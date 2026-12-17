@@ -1,8 +1,10 @@
-// The chat frame's measures: node dev/preview/frame.mjs [out.json]   (the preview running, PREVIEW_PORT default 5199)
-// For each width, on a PR and a ticket, in each mode, the frame's box (x, y, w, h) and the edges it shares with the page's
-// header: the title (the header's content edge) and the tab strip at its left, the header's last control ("More") at its right. It prints one
-// line per width and says whether the box is the same in every mode and every page, and whether its left and right edges
-// are the header's. CDP_PORT: the port Chrome is driven through (default 9335).
+// The dock's measures: node dev/preview/frame.mjs [out.json]   (the preview running, PREVIEW_PORT default 5199)
+// The dock is the app's one chat box (src/next/dock): ONE row under the whole stage, ONE box in it, --dock-w wide (capped by the
+// column), centred in the main column (the area right of the rail). For each width, on a PR (each of its modes), a stack, a ticket
+// and the places with no page box (the lists with nothing open, Agents, Standup), it takes the dock row's and the box's rects and
+// says: whether the box is the same (x, y, w, h) in every state; whether it is centred in the column; whether it is the width the
+// token says (or the column less its padding); whether the header controls keep their rects. CDP_PORT: the port Chrome is driven
+// through (default 9335). The exit code is 1 when any of it fails.
 import { spawn } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -53,15 +55,22 @@ const PAGES = [
   ['pr-104', '/review?design=next#acme/app%23104', ['activity', 'board', 'explain', 'check']],
   ['pr-107', '/review?design=next#acme/app%23107', ['activity', 'board', 'stack']],
   ['ticket-200', '/ship?design=next#AC-200', ['activity', 'board', 'ticket']],
+  // no page box: the shell's own (it only goes places)
+  ['work-list', '/work?design=next', [null]],
+  ['inbox', '/inbox?design=next', [null]],
+  ['agents', '/running?design=next', [null]],
+  ['standup', '/standup?design=next', [null]],
 ]
 const measure = `(() => {
   const box = (el) => { const r = el?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null }
-  const vis = (s) => [...document.querySelectorAll(s)].find((e) => e.checkVisibility())
-  const f = vis('.work-foot .work-box')
-  return { frame: box(f), mode: vis('.work-foot')?.dataset.mode, chip: vis('.work-mode')?.textContent,
-    crumb: (() => { const h = vis('.work-head'); return h && Math.round((h.getBoundingClientRect().x + parseFloat(getComputedStyle(h).paddingLeft)) * 10) / 10 })(), strip: box(vis('.work-slides'))?.[0], more: (() => { const b = box(vis('.work-row1 [aria-label="More actions"]')); return b && b[0] + b[2] })(),
-    stage: box(vis('.work-stage')),
-    ctl: Object.fromEntries([...document.querySelectorAll('.work-foot [data-control]')].filter((e) => e.checkVisibility()).map((e) => [e.dataset.control, box(e)?.slice(0, 3)])) }
+  const row = document.querySelector('.dock-row[data-dock]')
+  const f = row?.querySelector('.work-box')
+  const col = row?.parentElement
+  const tok = (() => { const t = document.createElement('div'); t.style.width = 'var(--dock-w)'; row.append(t); const w = t.getBoundingClientRect().width; t.remove(); return w })()
+  return { frame: box(f), row: box(row), col: box(col), tok, pad: parseFloat(getComputedStyle(row).getPropertyValue('--dock-pad')) * 16 || 24,
+    mode: row?.querySelector('.dock')?.dataset.mode, chip: row?.querySelector('.work-mode')?.textContent, owner: row?.dataset.owner,
+    nodes: document.querySelectorAll('textarea[data-composer]').length, focused: document.activeElement?.matches('textarea[data-composer]'),
+    ctl: Object.fromEntries([...row.querySelectorAll('[data-control]')].filter((e) => e.checkVisibility()).map((e) => [e.dataset.control, box(e)?.slice(0, 3)])) }
 })()`
 const out = []
 let bad = 0
@@ -72,13 +81,14 @@ for (const w of WIDTHS) {
     await send('Page.navigate', { url: `http://localhost:${port}${path}` })
     await sleep(4500)
     for (const m of modes) {
-      await ev(
-        `(() => { const t = [...document.querySelectorAll('.work-slides [role=tab]')].find((t) => t.dataset.pane === ${JSON.stringify(m)} || t.textContent.toLowerCase().startsWith(${JSON.stringify(m)})); t?.click() })()`,
-      )
+      if (m)
+        await ev(
+          `(() => { const t = [...document.querySelectorAll('.work-slides [role=tab]')].find((t) => t.dataset.pane === ${JSON.stringify(m)} || t.textContent.toLowerCase().startsWith(${JSON.stringify(m)})); t?.click() })()`,
+        )
       await sleep(600)
       const r = await ev(measure)
       out.push({ w, name, want: m, ...r })
-      rects.push(r)
+      rects.push({ name, ...r })
     }
   }
   if (rects.some((r) => !r.frame)) {
@@ -86,17 +96,21 @@ for (const w of WIDTHS) {
     bad++
     continue
   }
-  const same = rects.every((r) => r.frame.join() === rects[0].frame.join())
-  const left = rects.every((r) => Math.abs(r.frame[0] - r.crumb) <= 0.5 && Math.abs(r.frame[0] - r.strip) <= 0.5)
-  const right = rects.every((r) => r.more == null || Math.abs(r.frame[0] + r.frame[2] - r.more) <= 12) // (More is an icon button: its box ends a hair inside the padding)
-  const sameLR = rects.every(
-    (r) => r.frame[0] === rects[0].frame[0] && r.frame[0] + r.frame[2] === rects[0].frame[0] + rects[0].frame[2],
-  )
-  const ctlSame = rects.every((r) => JSON.stringify(r.ctl) === JSON.stringify(rects[0].ctl))
-  if (!same || !left || !sameLR || !ctlSame) bad++
+  const f0 = rects[0].frame
+  const same = rects.every((r) => r.frame.join() === f0.join())
+  const centred = rects.every((r) => Math.abs(r.frame[0] + r.frame[2] / 2 - (r.col[0] + r.col[2] / 2)) <= 0.5)
+  const width = rects.every((r) => Math.abs(r.frame[2] - Math.min(r.tok, r.col[2] - 2 * r.pad)) <= 0.5)
+  const one = rects.every((r) => r.nodes === 1)
+  // a control a mode does not light is hidden, never moved: wherever one shows, it is at the same place
+  const seen = {}
+  for (const r of rects) for (const [k, v] of Object.entries(r.ctl)) (seen[k] ??= new Set()).add(v.join())
+  const ctlSame = Object.values(seen).every((v) => v.size === 1)
+  const rowSame = rects.every((r) => r.row.join() === rects[0].row.join())
+  if (!same || !centred || !width || !one || !ctlSame || !rowSame) bad++
   console.log(
-    `${w}px  frame ${rects[0].frame?.join(',')}  same in ${rects.length} states: ${same}  left = title = tabs: ${left}  right ~ More: ${right}  header controls same: ${ctlSame} ${JSON.stringify(rects[0].ctl)}`,
+    `${w}px  box ${f0.join(',')}  same in ${rects.length} states: ${same}  row same: ${rowSame}  centred in the column: ${centred}  width = token/column: ${width}  one textarea: ${one}  header controls same: ${ctlSame}`,
   )
+  if (!same) for (const r of rects) console.log('   ', r.name, r.mode, r.frame.join())
 }
 if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(out, null, 1))
 chrome.kill()

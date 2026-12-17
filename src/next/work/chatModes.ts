@@ -4,6 +4,7 @@
 // dimmed and inert), so no mode switch ever moves anything. Pure, so it is tested on its own (chatModes.test.ts).
 import {
   Activity,
+  Compass,
   BookOpen,
   FileText,
   History,
@@ -18,7 +19,7 @@ import {
 /** What a mode asks of the page's tabs: the three slides and the panes beside them (Check, Stack, Domain, and the ones
  *  that open from a menu or a link: the description, the ticket, how it changed direction). */
 export type ModeId =
-  'activity' | 'board' | 'explain' | 'check' | 'stack' | 'domain' | 'description' | 'ticket' | 'turns'
+  'activity' | 'board' | 'explain' | 'check' | 'stack' | 'domain' | 'description' | 'ticket' | 'turns' | 'app'
 /** Each control of the box's header row, right side: where your words go, the answer link, the publishing switch, the
  *  model, the keys. The model's slot is filled by the model switcher (ChatFrame.tsx MODEL_SLOT); absent in Basic. */
 export type Control = 'to' | 'ask' | 'publish' | 'model' | 'hints'
@@ -107,6 +108,15 @@ export const MODES: Record<ModeId, Mode> = {
     tint: 'explain',
     placeholder: 'Ask about the turns…',
     controls: ['to', 'ask', 'model', 'hints'],
+  },
+  // where no page has the box (the lists, Agents, Standup…): it only goes places, with "/" and words like "open PR 104"
+  app: {
+    id: 'app',
+    label: 'Go to',
+    icon: Compass,
+    tint: 'agent',
+    placeholder: 'Go to… type / for places, or say “open PR 104”',
+    controls: ['to', 'hints'],
   },
 }
 export const TINTS: readonly Tint[] = ['agent', 'board', 'explain', 'check', 'stack', 'domain']

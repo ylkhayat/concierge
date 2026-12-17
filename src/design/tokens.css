@@ -128,6 +128,9 @@
   --tint-stack: oklch(0.54 0.12 200);
   --tint-domain: oklch(0.55 0.17 340);
   --on-tint: var(--on-accent);
+  /* the chat dock (src/next/dock): the box's one width, centred in the main column on every page, and its row's height */
+  --dock-w: 50rem;
+  --dock-h: 6.25rem;
   /* the three vitals of a PR or ticket, each its own colour wherever it shows (its box, its turns in the chat): the
      landing page's Build, Intent and Understanding */
   --vital-ship: oklch(0.62 0.2 276);

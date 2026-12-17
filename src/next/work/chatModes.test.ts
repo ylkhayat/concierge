@@ -18,6 +18,7 @@ const IDS = Object.keys(MODES) as ModeId[]
 test('every mode has a label, a placeholder, a tint that is a token, and a rule that sets it', () => {
   assert.deepEqual(IDS.sort(), [
     'activity',
+    'app',
     'board',
     'check',
     'description',
@@ -58,31 +59,39 @@ test('a mode lights controls and leaves the rest dim with their room kept: nothi
   assert.match(body, /visibility:\s*hidden/)
   assert.doesNotMatch(body, /display:\s*none/)
   assert.match(css, /transition:\s*--tint 200ms/) // the tint moves over 200ms
-  assert.match(css, /prefers-reduced-motion[^{]*\{[^]*?\.work-foot,[^]*?transition:\s*none/) // and not at all when motion is not welcome
+  assert.match(css, /prefers-reduced-motion[^{]*\{[^]*?\.dock,[^]*?transition:\s*none/) // and not at all when motion is not welcome
 })
 
-test('the frame stands at the header’s edges: the title, the tabs and the box share --gap at the left and --work-pad at the right', () => {
-  assert.match(css, /\.work-head,\s*\.work-switch,\s*\.work-stage,\s*\.work-foot\s*\{\s*--gap:/)
-  const padding = (sel: string) => new RegExp(`${sel}\\s*\\{[^}]*padding:\\s*([^;]+);`).exec(css)?.[1]?.trim()
-  assert.match(padding('\\.work-head') ?? '', /var\(--work-pad\) 0 var\(--gap\)$/)
-  assert.match(padding('\\.work-switch') ?? '', /0 var\(--work-pad\) 0 var\(--gap\)$/)
-  assert.match(padding('\\.work-foot') ?? '', /var\(--work-pad\) [^ ]+ var\(--gap\)$/)
+test('the dock is one box of one width, centred in the main column: the token, never a page’s own measure', () => {
+  assert.match(tokens, /--dock-w:\s*[\d.]+rem/) // one token (the box's measure), one for the row's height
+  assert.match(tokens, /--dock-h:\s*[\d.]+rem/)
+  const rule = (sel: string) => new RegExp(`${sel}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+  assert.match(rule('\\.work-foot-in'), /width:\s*min\(100%,\s*var\(--dock-w\)\)/)
+  assert.match(rule('\\.work-foot-in'), /margin-inline:\s*auto/)
+  assert.match(rule('\\.dock-row'), /height:\s*var\(--dock-h\)/)
+  // nothing of the page's header (--gap, --pp) reaches it
+  assert.doesNotMatch(rule('\\.dock-row') + rule('\\.dock'), /--gap|--pp|--pa/)
 })
 
-test('one box in one place: no slide, mode or width moves or resizes the foot', () => {
-  assert.doesNotMatch(css, /\.work\[data-slide[^\]]*\][^{]*\.work-foot/)
-  assert.doesNotMatch(css, /\.work-foot[^{}]*\{[^}]*translate/)
-  assert.doesNotMatch(css, /\.work-foot[^{}]*\{[^}]*\bwidth:/)
-  assert.match(css, /\.work-foot\s*\{[^}]*position:\s*relative/) // in the flow, under the stage
+test('one box in one place: no slide, mode or width moves or resizes the dock', () => {
+  assert.doesNotMatch(css, /\.work\[data-slide[^\]]*\][^{]*\.dock/)
+  assert.doesNotMatch(css, /\.dock[^{}]*\{[^}]*\btranslate\(\s*[^v]/) // (only the phone keyboard's lift moves it)
+  assert.match(css, /\.dock-row\s*\{[^}]*position:\s*relative/) // in the flow, under the stage
+  assert.doesNotMatch(css, /\.work-box\s*\{[^}]*border:[^;]*var\(--tint\)/) // the tint is on focus, not at rest
 })
 
-test('the composer is mounted once, under the whole stage: never inside a slide, a pane or what a pane switch replaces', () => {
-  assert.equal(layout.match(/<ChatFrame\b/g)?.length, 1)
-  assert.equal(layout.match(/\bbox=\{box\}/g)?.length, 1) // (the one place the page's composer is passed on)
-  // the pane layer is the stage's last child, the stage closes, and then comes the frame: it is a sibling of the stage
-  assert.match(layout, /<\/section>\s*<\/div>\s*<ChatFrame\b/)
-  assert.match(frame, /<footer className="work-foot chat-frame"/)
-  assert.doesNotMatch(layout, /pane\s*\?[^:]*box|open\s*&&\s*<ChatFrame/) // not behind a condition on the pane
+test('the composer is mounted once, in the shell, under the whole stage: never in a page, a slide or a pane', () => {
+  assert.doesNotMatch(layout, /<ChatFrame\b/) // the page registers; it does not draw
+  assert.equal(layout.match(/useRegisterDock\(/g)?.length, 1)
+  assert.equal(layout.match(/\bbox,\s*place:/g)?.length, 1) // (the one place the page's composer is passed on)
+  const dock = read('../dock/ChatDock.tsx')
+  assert.equal(dock.match(/<ChatFrame\b/g)?.length, 1)
+  assert.equal(dock.match(/<NextSteps\b/g)?.length, 1) // (the shell's own face; the pages' composers come in through the context)
+  const app = read('../NextApp.tsx')
+  assert.equal(app.match(/<ChatDock\b/g)?.length, 1)
+  // after the stage (the Caught/Suspense block), inside the main column: never under the route switch
+  assert.match(app, /<\/Caught>\s*<\/div>\s*\{\/\*[^]*?\*\/\}\s*<ChatDock\b/)
+  assert.match(frame, /<footer className="dock chat-frame"/)
 })
 
 test('the hanging sheet is gone for good: its component, its styles and its names', () => {

@@ -8,11 +8,12 @@
 // composer inside (components/NextSteps.tsx) is the page's, kept alive with it across tabs and modes (it is never under a
 // pane); pages kept alive behind (Open.tsx) draw the same frame in the same place.
 import { CloudOff, PenLine, Reply } from 'lucide-react'
-import { createContext, useContext, useRef, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { openRepoSettings } from '../../away.ts'
 import { BesideAsk, BesideSend, InsteadOfSend, ModeChip, ModelBody, ModelSlot } from '../../components/NextSteps.tsx'
 import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
+import { focusDock } from '../dock/dom.ts'
 import { offOf, type Mode } from './chatModes.ts'
 import { ModelPick } from './ModelPick.tsx'
 import { useModelChoice, type ModelPickState } from './useModelChoice.ts'
@@ -29,7 +30,6 @@ function PickHere() {
 }
 
 export function ChatFrame({
-  frame,
   subject,
   mode,
   label,
@@ -39,7 +39,6 @@ export function ChatFrame({
   held,
   box,
 }: {
-  frame: RefObject<HTMLElement | null> // the page (the box's field is found from it)
   subject: string // the PR or ticket shown: the model picked is kept for it
   mode: Mode
   label?: string // what the page calls the mode (its tab's name: 'Experience' for the domain of a designer)
@@ -61,7 +60,7 @@ export function ChatFrame({
   return (
     <Picked.Provider value={picked}>
       <ModelBody.Provider value={() => now.current.body}>
-        <footer className="work-foot chat-frame" data-mode={mode.id} data-off={offOf(mode) || undefined}>
+        <footer className="dock chat-frame" data-mode={mode.id} data-off={offOf(mode) || undefined}>
           <InsteadOfSend.Provider value={stop}>
             <BesideSend.Provider value={basic ? <></> : <PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
               <ModelSlot.Provider value={basic ? null : MODEL_SLOT}>
@@ -84,11 +83,7 @@ export function ChatFrame({
                           className="work-ask-switch"
                           onClick={() => {
                             ask.set(!ask.on)
-                            requestAnimationFrame(() =>
-                              frame.current
-                                ?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
-                                ?.focus({ preventScroll: true }),
-                            )
+                            requestAnimationFrame(() => focusDock('mode'))
                           }}
                         />
                       ) : null

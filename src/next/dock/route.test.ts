@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { corpus, ctxOf, JUDGED, STRICT, verdict, type Case } from './corpus.ts'
-import { decide, nameOf, newRouteId, normalise, once, route0, validateRoute, type RouteCtx } from './route.ts'
+import { decide, nameOf, newRouteId, normalise, once, validateRoute, type RouteCtx } from './route.ts'
 
 const rows = corpus().map((c) => ({ c, d: decide(c.text, ctxOf(c)) }))
 const pct = (a: number, b: number) => (b ? `${((100 * a) / b).toFixed(1)}%` : 'n/a')
@@ -29,7 +29,10 @@ test('per-tag precision and recall of tier 0', () => {
       `${tag.padEnd(20)} n=${String(rs.length).padStart(3)}  right moves ${tp}  wrong moves ${wrong}  missed ${miss}  precision ${pct(tp, tp + wrong)}  recall ${pct(tp, tp + miss)}${JUDGED.has(tag) ? '  (judged)' : ''}`,
     )
     rs.forEach((r, i) => {
-      if (v[i] === 'miss' || v[i] === 'wrong') misses.push(`${v[i]}: [${tag}] ${JSON.stringify(r.c.text.slice(0, 70))} -> ${r.d.action}${r.d.chip ? ' (chip)' : ''}`)
+      if (v[i] === 'miss' || v[i] === 'wrong')
+        misses.push(
+          `${v[i]}: [${tag}] ${JSON.stringify(r.c.text.slice(0, 70))} -> ${r.d.action}${r.d.chip ? ' (chip)' : ''}`,
+        )
     })
     if (!JUDGED.has(tag)) {
       tot.right += tp
@@ -42,7 +45,9 @@ test('per-tag precision and recall of tier 0', () => {
   const nav = rows.filter((r) => r.c.tag.startsWith('nav-'))
   const navTp = nav.filter((r) => verdict(r.c, r.d) === 'tp').length
   console.log(`\n${lines.join('\n')}`)
-  console.log(`\nprecision (gated groups): ${pct(tot.right, tot.right + tot.wrong)}   recall of nav-*: ${pct(navTp, nav.length)} (target 70%)`)
+  console.log(
+    `\nprecision (gated groups): ${pct(tot.right, tot.right + tot.wrong)}   recall of nav-*: ${pct(navTp, nav.length)} (target 70%)`,
+  )
   console.log(`\n${misses.join('\n')}\n`)
   assert.ok(tot.right / (tot.right + tot.wrong) >= 0.99, 'navigation precision under 99%')
   if (navTp / nav.length < 0.7) console.log('RECALL UNDER THE 70% TARGET')
@@ -53,7 +58,10 @@ test('every expected target passes validateRoute for its own context', () => {
     if (c.expect.decision === 'send' || c.tag === 'injection') continue
     const ctx = ctxOf(c)
     if (c.expect.target?.kind === 'pane' && !ctx.panes.includes(c.expect.target.id!)) continue // (a page without it)
-    const r = validateRoute({ decision: c.expect.decision, target: c.expect.target, confidence: 1, why: '', tier: 0 }, ctx)
+    const r = validateRoute(
+      { decision: c.expect.decision, target: c.expect.target, confidence: 1, why: '', tier: 0 },
+      ctx,
+    )
     assert.notEqual(r.decision, 'send', `${c.text} (${c.context.page}/${c.context.mode})`)
   }
 })
@@ -69,7 +77,13 @@ const ctx: RouteCtx = {
   here: { pr: 'acme/web#104' },
 }
 test('validateRoute never trusts a free-form target', () => {
-  const nav = (target: unknown, confidence = 1) => ({ decision: 'navigate' as const, target: target as never, confidence, why: '', tier: 0 as const })
+  const nav = (target: unknown, confidence = 1) => ({
+    decision: 'navigate' as const,
+    target: target as never,
+    confidence,
+    why: '',
+    tier: 0 as const,
+  })
   for (const t of [
     { kind: 'pane', id: '../../admin' },
     { kind: 'pane', id: 'terminal' },
@@ -90,7 +104,13 @@ test('validateRoute never trusts a free-form target', () => {
 })
 
 test('thresholds: 0.95 moves, 0.75 to 0.95 offers a chip and sends, under sends', () => {
-  const fake = (confidence: number) => () => ({ decision: 'navigate' as const, target: { kind: 'pane' as const, id: 'board' }, confidence, why: 'fake', tier: 1 as const })
+  const fake = (confidence: number) => () => ({
+    decision: 'navigate' as const,
+    target: { kind: 'pane' as const, id: 'board' },
+    confidence,
+    why: 'fake',
+    tier: 1 as const,
+  })
   assert.equal(decide('x', ctx, fake(0.97)).action, 'navigate')
   assert.equal(decide('x', ctx, fake(0.95)).action, 'navigate')
   const chip = decide('x', ctx, fake(0.8))
@@ -100,8 +120,22 @@ test('thresholds: 0.95 moves, 0.75 to 0.95 offers a chip and sends, under sends'
   assert.equal(low.action, 'send')
   assert.equal(low.chip, undefined)
   // a classifier that throws, or names a pane the page lacks, sends
-  assert.equal(decide('x', ctx, () => { throw new Error('boom') }).action, 'send')
-  assert.equal(decide('x', ctx, () => ({ decision: 'navigate', target: { kind: 'pane', id: 'nope' }, confidence: 1, why: '', tier: 1 })).action, 'send')
+  assert.equal(
+    decide('x', ctx, () => {
+      throw new Error('boom')
+    }).action,
+    'send',
+  )
+  assert.equal(
+    decide('x', ctx, () => ({
+      decision: 'navigate',
+      target: { kind: 'pane', id: 'nope' },
+      confidence: 1,
+      why: '',
+      tier: 1,
+    })).action,
+    'send',
+  )
 })
 
 test('a bare word offers a chip, it does not move', () => {

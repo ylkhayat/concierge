@@ -4,7 +4,23 @@
 // the slides 1 2 3, e s p …): they win over type-to-focus. Never over another field, a dialog, a popover, a tour.
 
 /** Single keys the shell and the pages own (NextApp's onKey, WorkLayout's useFrameKeys, the keys' sheet): they are never typed. */
-export const SHORTCUTS: ReadonlySet<string> = new Set(['j', 'k', 'g', 'o', 'r', 'e', 's', 'p', '1', '2', '3', '.', '[', ']', '?'])
+export const SHORTCUTS: ReadonlySet<string> = new Set([
+  'j',
+  'k',
+  'g',
+  'o',
+  'r',
+  'e',
+  's',
+  'p',
+  '1',
+  '2',
+  '3',
+  '.',
+  '[',
+  ']',
+  '?',
+])
 /** How long after `g` the next key is the chord's (g i, g w …), not a letter. */
 export const CHORD_MS = 900
 

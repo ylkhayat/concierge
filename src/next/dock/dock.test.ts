@@ -91,22 +91,49 @@ test('the "Moved to" note lasts 4 s, Back runs once, and a chip goes with its pa
 })
 
 // ── focus ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-const k = (key: string, o: Partial<KeyFacts> = {}): KeyFacts => ({ key, mod: false, typing: false, dialog: false, popover: false, touring: false, owns: false, filter: false, sinceG: 1e9, ...o })
+const k = (key: string, o: Partial<KeyFacts> = {}): KeyFacts => ({
+  key,
+  mod: false,
+  typing: false,
+  dialog: false,
+  popover: false,
+  touring: false,
+  owns: false,
+  filter: false,
+  sinceG: 1e9,
+  ...o,
+})
 test('shortcuts win over type-to-focus; any other printable key types; c always focuses', () => {
-  for (const key of ['j', 'k', 'g', 'o', 'r', 'e', 's', 'p', '1', '2', '3', '.', '?']) assert.equal(keyAction(k(key)), 'none', key)
+  for (const key of ['j', 'k', 'g', 'o', 'r', 'e', 's', 'p', '1', '2', '3', '.', '?'])
+    assert.equal(keyAction(k(key)), 'none', key)
   for (const key of ['a', 'b', 'w', 'x', 'z', 'ä', '4', '#', 'J']) assert.equal(keyAction(k(key)), 'type', key)
   assert.equal(keyAction(k('c')), 'focus')
   assert.equal(keyAction(k('/')), 'type')
   assert.equal(keyAction(k('/', { filter: true })), 'none') // the page's filter gets "/"
 })
 test('never over a field, a dialog, a popover, a tour, a key-owning control, a chord or a modifier', () => {
-  for (const o of [{ typing: true }, { dialog: true }, { popover: true }, { touring: true }, { owns: true }, { mod: true }, { sinceG: 200 }])
+  for (const o of [
+    { typing: true },
+    { dialog: true },
+    { popover: true },
+    { touring: true },
+    { owns: true },
+    { mod: true },
+    { sinceG: 200 },
+  ])
     assert.equal(keyAction(k('a', o)), 'none', JSON.stringify(o))
   assert.equal(keyAction(k('Enter')), 'none')
   assert.equal(keyAction(k('ArrowDown')), 'none')
   assert.equal(keyAction(k(' ')), 'none')
 })
-const f = (o: Partial<FocusFacts> = {}): FocusFacts => ({ active: 'none', dialog: false, popover: false, touring: false, coarse: false, ...o })
+const f = (o: Partial<FocusFacts> = {}): FocusFacts => ({
+  active: 'none',
+  dialog: false,
+  popover: false,
+  touring: false,
+  coarse: false,
+  ...o,
+})
 test('the box takes the focus on a change, unless something else holds it', () => {
   for (const why of ['target', 'mode', 'place', 'sent', 'closed', 'mount'] as const) {
     assert.equal(takesFocus(why, f()), true)
@@ -140,16 +167,37 @@ test('Esc: menu, then Back, then leave (the draft stays)', () => {
 // ── slash navigation ────────────────────────────────────────────────────────────────────────────────────────────────
 const go = () => () => {}
 const nav: NavCtx = {
-  page: { panes: [{ id: 'activity', label: 'Activity' }, { id: 'board', label: 'Board' }, { id: 'check', label: 'Check' }], mode: 'activity', go: () => {} },
+  page: {
+    panes: [
+      { id: 'activity', label: 'Activity' },
+      { id: 'board', label: 'Board' },
+      { id: 'check', label: 'Check' },
+    ],
+    mode: 'activity',
+    go: () => {},
+  },
   shell: {
     dest: 'work',
-    prs: [{ id: 'acme/web#104', title: 'Fix the cart' }, { id: 'acme/web#9', title: 'Docs' }],
+    prs: [
+      { id: 'acme/web#104', title: 'Fix the cart' },
+      { id: 'acme/web#9', title: 'Docs' },
+    ],
     tickets: [{ id: 'AC-200', title: 'Billing' }],
-    dests: [{ id: 'work', label: 'Work' }, { id: 'inbox', label: 'Inbox' }, { id: 'plans', label: 'Plans' }, { id: 'codebase', label: 'Codebase' }],
+    dests: [
+      { id: 'work', label: 'Work' },
+      { id: 'inbox', label: 'Inbox' },
+      { id: 'plans', label: 'Plans' },
+      { id: 'codebase', label: 'Codebase' },
+    ],
     settings: [{ id: 'limits', label: 'Limits' }],
     hasList: true,
     openPr: 'acme/web#9',
-    goPr: go(), goTicket: go(), goDest: go(), openSettings: go(), toList: go(), here: go,
+    goPr: go(),
+    goTicket: go(),
+    goDest: go(),
+    openSettings: go(),
+    toList: go(),
+    here: go,
   },
   find: (q) => (q.startsWith('lim') ? [{ page: 'limits', say: 'Spending limit' }] : []),
 }
@@ -177,7 +225,12 @@ test('slash parsing: what does not exist is said, never sent; what is not a navi
 test('the suggestions while you type "/"', () => {
   const ids = (t: string) => navItems(t, nav).map((i) => i.label)
   assert.deepEqual(ids('/bo'), ['Board'])
-  assert.ok(ids('/').includes('Check') && ids('/').includes('Inbox') && !ids('/').includes('Activity') && !ids('/').includes('Work'))
+  assert.ok(
+    ids('/').includes('Check') &&
+      ids('/').includes('Inbox') &&
+      !ids('/').includes('Activity') &&
+      !ids('/').includes('Work'),
+  )
   assert.deepEqual(ids('/pr 10'), ['PR 104'])
   assert.deepEqual(ids('/pr '), ['PR 104']) // the open one (9) is not offered
   assert.deepEqual(ids('/ticket '), ['Ticket AC-200'])

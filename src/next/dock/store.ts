@@ -24,7 +24,10 @@ const shallow = (a: object, b: object) => {
 }
 
 export function createDock<C extends Reg>(
-  timers: Timers = { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) },
+  timers: Timers = {
+    set: (f, ms) => setTimeout(f, ms),
+    clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+  },
 ) {
   let snap: Snapshot<C> = { rev: 0 }
   const subs = new Set<() => void>()
@@ -116,7 +119,10 @@ export const dock = createDock<import('./context.ts').DockCtx>()
 export const useDockSnapshot = () => useSyncExternalStore(dock.subscribe, dock.get, dock.get)
 
 /** One field of a target's slice (the in-flight send, where its last words went…), as state: `[value, set]`. */
-export function useSlice<T>(key: string, name: string): [T | undefined, (v: T | undefined | ((p: T | undefined) => T | undefined)) => void] {
+export function useSlice<T>(
+  key: string,
+  name: string,
+): [T | undefined, (v: T | undefined | ((p: T | undefined) => T | undefined)) => void] {
   const v = useSyncExternalStore(
     dock.subscribeSlices,
     () => dock.slice(key)?.[name] as T | undefined,

@@ -16,7 +16,11 @@ export type NavAction =
 export type NavItem = { id: string; label: string; hint?: string; group: string; action: NavAction }
 export type NavCtx = { page?: PageNav; shell: ShellNav; find?: (q: string) => { page: string; say: string }[] }
 
-const word = (s: string) => s.toLowerCase().replace(/[^a-z0-9#/. -]+/g, '').trim()
+const word = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9#/. -]+/g, '')
+    .trim()
 const MAX = 6
 
 /** The PRs whose id, number or title the words match, the open one aside. */
@@ -25,7 +29,9 @@ export function findPrs(q: string, prs: ShellNav['prs'], open?: string) {
   if (!w) return prs.filter((p) => p.id !== open).slice(0, MAX)
   const num = (id: string) => id.split('#').pop() ?? id
   const exact = prs.filter((p) => num(p.id) === w || p.id.toLowerCase() === w)
-  const part = prs.filter((p) => !exact.includes(p) && `${num(p.id)} ${p.id} ${p.title ?? ''}`.toLowerCase().includes(w))
+  const part = prs.filter(
+    (p) => !exact.includes(p) && `${num(p.id)} ${p.id} ${p.title ?? ''}`.toLowerCase().includes(w),
+  )
   return [...exact, ...part].filter((p) => p.id !== open || exact.includes(p)).slice(0, MAX)
 }
 export function findTickets(q: string, ts: ShellNav['tickets'], open?: string) {
@@ -44,23 +50,34 @@ export function parseNav(text: string, nav: NavCtx): { action: NavAction } | { e
   const head = m[1].toLowerCase(),
     arg = (m[2] ?? '').trim()
   const pane = nav.page?.panes.find((p) => p.id === head)
-  if (pane) return pane.id === nav.page?.mode ? { error: `Already on ${pane.label}` } : { action: { kind: 'pane', id: pane.id } }
+  if (pane)
+    return pane.id === nav.page?.mode
+      ? { error: `Already on ${pane.label}` }
+      : { action: { kind: 'pane', id: pane.id } }
   if (head === 'pr' || head === 'pull') {
     if (!arg) return undefined
     const hit = findPrs(arg, nav.shell.prs)
-    const exact = hit.filter((p) => (p.id.split('#').pop() ?? p.id) === arg.replace(/^#/, '') || p.id.toLowerCase() === arg.toLowerCase())
+    const exact = hit.filter(
+      (p) => (p.id.split('#').pop() ?? p.id) === arg.replace(/^#/, '') || p.id.toLowerCase() === arg.toLowerCase(),
+    )
     const one = exact.length === 1 ? exact[0] : hit.length === 1 ? hit[0] : undefined
-    return one ? { action: { kind: 'pr', id: one.id } } : { error: hit.length ? `More than one PR matches “${arg}”` : `No PR “${arg}” here` }
+    return one
+      ? { action: { kind: 'pr', id: one.id } }
+      : { error: hit.length ? `More than one PR matches “${arg}”` : `No PR “${arg}” here` }
   }
   if (head === 'ticket') {
     if (!arg) return undefined
     const hit = findTickets(arg, nav.shell.tickets)
     const one = hit.find((t) => t.id.toLowerCase() === arg.toLowerCase()) ?? (hit.length === 1 ? hit[0] : undefined)
-    return one ? { action: { kind: 'ticket', id: one.id } } : { error: hit.length ? `More than one ticket matches “${arg}”` : `No ticket “${arg}” here` }
+    return one
+      ? { action: { kind: 'ticket', id: one.id } }
+      : { error: hit.length ? `More than one ticket matches “${arg}”` : `No ticket “${arg}” here` }
   }
   if (head === 'settings') {
     if (!arg) return { action: { kind: 'settings' } }
-    const page = nav.shell.settings.find((s) => s.id === arg.toLowerCase() || s.label.toLowerCase() === arg.toLowerCase())?.id ?? nav.find?.(arg)[0]?.page
+    const page =
+      nav.shell.settings.find((s) => s.id === arg.toLowerCase() || s.label.toLowerCase() === arg.toLowerCase())?.id ??
+      nav.find?.(arg)[0]?.page
     return page ? { action: { kind: 'settings', page } } : { error: `Nothing in Settings called “${arg}”` }
   }
   const dest = nav.shell.dests.find((d) => d.id === head || d.label.toLowerCase() === head)
@@ -78,28 +95,78 @@ export function navItems(text: string, nav: NavCtx): NavItem[] {
   if (arg !== undefined && (head === 'pr' || head === 'ticket' || head === 'settings')) {
     if (head === 'pr')
       for (const p of findPrs(arg, nav.shell.prs, nav.shell.openPr))
-        out.push({ id: `go-pr-${p.id}`, label: `PR ${p.id.split('#').pop()}`, hint: [p.id, p.title].filter(Boolean).join(' · '), group: 'Go', action: { kind: 'pr', id: p.id } })
+        out.push({
+          id: `go-pr-${p.id}`,
+          label: `PR ${p.id.split('#').pop()}`,
+          hint: [p.id, p.title].filter(Boolean).join(' · '),
+          group: 'Go',
+          action: { kind: 'pr', id: p.id },
+        })
     if (head === 'ticket')
       for (const t of findTickets(arg, nav.shell.tickets, nav.shell.openTicket))
-        out.push({ id: `go-ticket-${t.id}`, label: `Ticket ${t.id}`, hint: t.title, group: 'Go', action: { kind: 'ticket', id: t.id } })
+        out.push({
+          id: `go-ticket-${t.id}`,
+          label: `Ticket ${t.id}`,
+          hint: t.title,
+          group: 'Go',
+          action: { kind: 'ticket', id: t.id },
+        })
     if (head === 'settings') {
       const seen = new Set<string>()
       for (const f of nav.find?.(arg) ?? [])
         if (!seen.has(f.say) && seen.size < MAX) {
           seen.add(f.say)
-          out.push({ id: `go-settings-${f.say}`, label: `Settings ${f.say}`, hint: nav.shell.settings.find((s) => s.id === f.page)?.label, group: 'Go', action: { kind: 'settings', page: f.page } })
+          out.push({
+            id: `go-settings-${f.say}`,
+            label: `Settings ${f.say}`,
+            hint: nav.shell.settings.find((s) => s.id === f.page)?.label,
+            group: 'Go',
+            action: { kind: 'settings', page: f.page },
+          })
         }
     }
     return out
   }
   for (const p of nav.page?.panes ?? [])
-    if (p.id !== nav.page?.mode) out.push({ id: `go-pane-${p.id}`, label: p.label, hint: 'tab of this page', group: 'Go', action: { kind: 'pane', id: p.id } })
+    if (p.id !== nav.page?.mode)
+      out.push({
+        id: `go-pane-${p.id}`,
+        label: p.label,
+        hint: 'tab of this page',
+        group: 'Go',
+        action: { kind: 'pane', id: p.id },
+      })
   for (const d of nav.shell.dests)
-    if (d.id !== nav.shell.dest) out.push({ id: `go-${d.id}`, label: d.label, hint: 'go to', group: 'Go', action: { kind: 'dest', id: d.id } })
-  out.push({ id: 'go-pr', label: 'PR <number>', hint: 'open a pull request, /pr 104', group: 'Go', action: { kind: 'dest', id: 'work' } })
-  out.push({ id: 'go-ticket', label: 'Ticket <id>', hint: 'open a ticket, /ticket AC-200', group: 'Go', action: { kind: 'dest', id: 'work' } })
-  out.push({ id: 'go-settings', label: 'Settings <search>', hint: 'find a setting, /settings limits', group: 'Go', action: { kind: 'settings' } })
-  return out.filter((i) => !head || word(`${i.label} ${i.hint ?? ''}`).split(/[\s/]+/).some((w) => w.startsWith(head)))
+    if (d.id !== nav.shell.dest)
+      out.push({ id: `go-${d.id}`, label: d.label, hint: 'go to', group: 'Go', action: { kind: 'dest', id: d.id } })
+  out.push({
+    id: 'go-pr',
+    label: 'PR <number>',
+    hint: 'open a pull request, /pr 104',
+    group: 'Go',
+    action: { kind: 'dest', id: 'work' },
+  })
+  out.push({
+    id: 'go-ticket',
+    label: 'Ticket <id>',
+    hint: 'open a ticket, /ticket AC-200',
+    group: 'Go',
+    action: { kind: 'dest', id: 'work' },
+  })
+  out.push({
+    id: 'go-settings',
+    label: 'Settings <search>',
+    hint: 'find a setting, /settings limits',
+    group: 'Go',
+    action: { kind: 'settings' },
+  })
+  return out.filter(
+    (i) =>
+      !head ||
+      word(`${i.label} ${i.hint ?? ''}`)
+        .split(/[\s/]+/)
+        .some((w) => w.startsWith(head)),
+  )
 }
 
 /** The router's whitelist from what the page and the shell offer now. */

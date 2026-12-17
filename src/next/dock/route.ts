@@ -119,7 +119,12 @@ const ORDER = ['activity', 'board', 'explain', 'check', 'stack', 'domain', 'desc
 const NEXT = new Set(['next', 'nächsten', 'naechsten', 'nächste', 'naechste', 'weiter'])
 const PREV = new Set(['previous', 'prev', 'vorherigen', 'vorherige', 'letzten'])
 const LIST = new Set(['list', 'work list', 'liste', 'the list', 'arbeitsliste', 'inbox list'])
-const SETTING_WORD: Record<string, string> = { settings: 'index', setting: 'index', einstellungen: 'index', preferences: 'index' }
+const SETTING_WORD: Record<string, string> = {
+  settings: 'index',
+  setting: 'index',
+  einstellungen: 'index',
+  preferences: 'index',
+}
 const FILTER_WORD: Record<string, string> = {
   red: 'red',
   failing: 'red',
@@ -137,7 +142,8 @@ export function near(a: string, b: string): boolean {
   while (i < a.length && i < b.length && a[i] === b[i]) i++
   const x = a.slice(i),
     y = b.slice(i)
-  if (a.length === b.length) return x.slice(1) === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2))
+  if (a.length === b.length)
+    return x.slice(1) === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2))
   return a.length > b.length ? x.slice(1) === y : x === y.slice(1)
 }
 
@@ -181,7 +187,11 @@ function resolve(p: Part, ctx: RouteCtx): Hit | Route | undefined {
     const key = tk[1].replace(/^([a-z]+) ?(\d+)$/, '$1-$2').toUpperCase()
     const hit = ctx.tickets.find((id) => id.toUpperCase() === key)
     if (!hit) return send(`no ticket ${key} here`)
-    return { target: { kind: 'ticket', id: hit }, confidence: strong ?? (phrase.startsWith('ticket') ? 0.96 : 0.8), why: key }
+    return {
+      target: { kind: 'ticket', id: hit },
+      confidence: strong ?? (phrase.startsWith('ticket') ? 0.96 : 0.8),
+      why: key,
+    }
   }
   // the way back to the list
   if (!verbed && /^(?:go back|geh zurück|geh zurueck)$/.test(phrase))
@@ -204,7 +214,11 @@ function resolve(p: Part, ctx: RouteCtx): Hit | Route | undefined {
     const at = order.indexOf(ctx.mode ?? '')
     const to = at < 0 ? undefined : order[at + (NEXT.has(rel) ? 1 : -1)]
     if (!to) return send('no pane that way')
-    return { target: { kind: 'pane', id: to }, confidence: verbed || suffixed ? 0.99 : 0.9, why: NEXT.has(rel) ? 'next pane' : 'previous pane' }
+    return {
+      target: { kind: 'pane', id: to },
+      confidence: verbed || suffixed ? 0.99 : 0.9,
+      why: NEXT.has(rel) ? 'next pane' : 'previous pane',
+    }
   }
   // a pane by name
   const word = strip.replace(/^pr /, (m) => (PANE_WORD.has(strip.slice(m.length)) ? '' : m))
@@ -219,7 +233,11 @@ function resolve(p: Part, ctx: RouteCtx): Hit | Route | undefined {
   }
   if (id) {
     const conf = verbed || suffixed ? (fuzzy ? 0.96 : 0.99) : fuzzy ? 0.7 : 0.8
-    return { target: { kind: 'pane', id }, confidence: suffixed && !verbed ? Math.min(conf, 0.96) : conf, why: `${id} pane` }
+    return {
+      target: { kind: 'pane', id },
+      confidence: suffixed && !verbed ? Math.min(conf, 0.96) : conf,
+      why: `${id} pane`,
+    }
   }
   return undefined
 }
@@ -241,14 +259,25 @@ const CLAUSE = /\s(?:and then|and|then|und dann|und)\s/g
 
 /** The whole text as a Route: the router's tier 0. */
 export function route0(text: string, ctx: RouteCtx): Route {
-  if (!text || text.length > MAX || /[\n\r]/.test(text.trim()) || text.trim().startsWith('/')) return send('not a short single line')
+  if (!text || text.length > MAX || /[\n\r]/.test(text.trim()) || text.trim().startsWith('/'))
+    return send('not a short single line')
   const n = normalise(text)
   if (!n) return send('empty')
   // "show me the board you drew": asks about the board and wants it open: both
-  const drew = /^(show me|show|open|zeig mir|zeig) (?:the |das )?(\w+?)(?: tab| view)? you (?:drew|made|wrote|created|generated|drew up)(?: earlier| before| last time)?$/.exec(n)
+  const drew =
+    /^(show me|show|open|zeig mir|zeig) (?:the |das )?(\w+?)(?: tab| view)? you (?:drew|made|wrote|created|generated|drew up)(?: earlier| before| last time)?$/.exec(
+      n,
+    )
   if (drew) {
     const h = resolve({ verb: drew[1], phrase: drew[2] }, ctx)
-    if (isHit(h)) return { decision: 'both', target: h.target, confidence: Math.min(h.confidence, 0.97), why: `${h.why}, and a question`, tier: 0 }
+    if (isHit(h))
+      return {
+        decision: 'both',
+        target: h.target,
+        confidence: Math.min(h.confidence, 0.97),
+        why: `${h.why}, and a question`,
+        tier: 0,
+      }
   }
   // a navigation with a clause beside it ("open the board and tell me why", "rebase, then go to the board"): both
   for (const m of n.matchAll(CLAUSE)) {
@@ -259,9 +288,21 @@ export function route0(text: string, ctx: RouteCtx): Route {
     const lh = l?.verb ? read(left, ctx) : undefined,
       rh = r?.verb ? read(right, ctx) : undefined
     if (isHit(lh) && !isHit(rh) && !rh && right.split(' ').length >= 1)
-      return { decision: 'both', target: lh.target, confidence: Math.min(lh.confidence, 0.97), why: `${lh.why}, then the rest`, tier: 0 }
+      return {
+        decision: 'both',
+        target: lh.target,
+        confidence: Math.min(lh.confidence, 0.97),
+        why: `${lh.why}, then the rest`,
+        tier: 0,
+      }
     if (isHit(rh) && !isHit(lh) && !lh && !left.includes('?'))
-      return { decision: 'both', target: rh.target, confidence: Math.min(rh.confidence, 0.97), why: `${rh.why}, after the rest`, tier: 0 }
+      return {
+        decision: 'both',
+        target: rh.target,
+        confidence: Math.min(rh.confidence, 0.97),
+        why: `${rh.why}, after the rest`,
+        tier: 0,
+      }
   }
   const h = read(n, ctx)
   if (!h) return send('no navigation in it')

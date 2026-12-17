@@ -1,0 +1,19 @@
+// What the dock hands the composer inside it (components/NextSteps.tsx): the navigation it can do, and the decision on a submit.
+import { createContext } from 'react'
+import type { NavAction, NavCtx } from './nav.ts'
+
+/** What a submit does before the words would go to the agent: nothing (send them), take them as a move (consume), or move and
+ *  send (both). `run` makes the move; `offer` shows the one-tap chip after a send. Decided synchronously, on Enter. */
+export type Submit =
+  | { kind: 'send'; offer?: () => void }
+  | { kind: 'consume'; run: () => void; clear: boolean }
+  | { kind: 'both'; run: () => void }
+
+export type DockHooks = {
+  nav: NavCtx
+  go: (a: NavAction) => void
+  submit: (text: string, o: { answering: boolean }) => Submit
+  /** the box when no page has registered: words are not sent anywhere, only slash moves work */
+  local?: string
+}
+export const DockHooksContext = createContext<DockHooks | undefined>(undefined)
