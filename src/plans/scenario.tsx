@@ -79,6 +79,7 @@ export function ScenarioBar({
   onSet,
   gh,
   line,
+  strip,
 }: {
   p: Plan
   whatIf: Plan
@@ -88,6 +89,8 @@ export function ScenarioBar({
   onSet: (ops: Op[]) => void
   gh?: boolean
   /** the new design: one line in the chat column, its Apply and Discard in the page's head */ line?: boolean
+  /** in the companion pane's strip (a fixed row of its own: strip.tsx): no border or padding of its own, it fills the row */
+  strip?: boolean
 }) {
   const ops = p.scenario?.ops ?? []
   // on GitHub the moves change the plan alone (the server writes nothing to Linear for it): no writes to confirm or list
@@ -124,9 +127,11 @@ export function ScenarioBar({
   return (
     <div
       className={
-        line
-          ? 'relative z-10 shrink-0 border-b border-line px-4 py-1.5 text-small'
-          : 'relative z-10 border-b border-line bg-fill/60 px-4 py-2 text-small animate-[detail-in_200ms_var(--ease-out)]'
+        strip
+          ? 'relative z-10 min-w-0 shrink text-small'
+          : line
+            ? 'relative z-10 shrink-0 border-b border-line px-4 py-1.5 text-small'
+            : 'relative z-10 border-b border-line bg-fill/60 px-4 py-2 text-small animate-[detail-in_200ms_var(--ease-out)]'
       }
     >
       <div

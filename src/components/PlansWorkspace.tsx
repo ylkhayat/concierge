@@ -9,16 +9,14 @@ import { Btn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { designNow } from '../lib.ts'
 import { useBasic } from '../level.ts'
-import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
+import { tracksOf } from '../next/dock/companion.ts'
+import { PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { useApi } from '../query.ts'
 import { Settled } from '../ui/Settled.tsx'
 import { NewPlan } from '../plans/list.tsx'
 import type { Summary, Toast } from '../plans/shared.tsx'
 import { PlanView } from '../plans/view.tsx'
 import { OPEN_PLAN } from '../plans/ties.tsx'
-
-/** Under this width of the view the plan's panel (chat, questions, brief) is a sheet: the chart never gets less than 560px. */
-const SHEET = 1280
 
 export function PlansWorkspace({ toast }: { toast: Toast }) {
   const basic = useBasic()
@@ -42,7 +40,9 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   const nx = designNow() === 'next'
   const root = useRef<HTMLDivElement>(null)
   const width = useBoxWidth(root, nx)
-  const beside = width >= BESIDE
+  // the page's layout by its own width (next/dock/companion.ts): the list's column, the conversation's lane, and the plan beside it or a tab of it
+  const tracks = tracksOf(width)
+  const beside = tracks.list !== undefined
   const [pane, setPane] = useState<'list' | 'detail'>(() =>
     new URLSearchParams(location.search).get('plan') ? 'detail' : 'list',
   )
@@ -61,7 +61,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
       <div ref={root} className="flat flex h-full min-h-0">
         <nav
           aria-label="Plans"
-          style={beside ? LIST_W : undefined}
+          style={beside ? { width: tracks.list } : undefined}
           className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}
         >
           <PageHead
@@ -158,7 +158,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
               <PlanView
                 id={current}
                 toast={toast}
-                asSheet={width < SHEET}
+                tracks={tracks}
                 onBack={beside ? undefined : () => setPane('list')}
               />
             </Settled>

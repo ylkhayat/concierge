@@ -5,8 +5,8 @@
 // per target. Where no page has it (a list with nothing open, Agents, Standup, Skills…) it is the shell's own: it takes you
 // places ("/board", "/pr 104", "open the board") and asks the assistant (assistant.ts): plain words there are a question, after the
 // slash commands and the router's tier 0 have had their say. On a PR, ticket or stack page words still go to the agent, and the
-// assistant is reached with `?` or `/ask`. Its answer is the card above the box (AssistantCard.tsx). Plans and Design keep their
-// own composers for now.
+// assistant is reached with `?` or `/ask`. Its answer is the card above the box (AssistantCard.tsx). A plan is an agent target too (its
+// words go to the planner); Design keeps its own composer for now.
 import { useEffect, useRef } from 'react'
 import { useLists } from '../../live.ts'
 import { SETTINGS } from '../../copy.ts'
@@ -19,6 +19,7 @@ import { AssistantCard } from './AssistantCard.tsx'
 import { askOf, planAsk } from './assistant.ts'
 import { assistant, useCard } from './assistantStore.ts'
 import type { ShellNav } from './context.ts'
+import { isPlanKey } from '../../plans/dock.ts'
 import { composer, facts, focusDock } from './dom.ts'
 import { changeOf, escAction, keyAction, liftOf } from './focus.ts'
 import { DockHooksContext, type DockHooks, type Submit } from './hooks.ts'
@@ -28,7 +29,7 @@ import { dock, useDockSnapshot } from './store.ts'
 
 /** What the shell gives the dock: where it is and how to go (NextApp.tsx owns the places). */
 export type Shell = Omit<ShellNav, 'prs' | 'tickets' | 'settings'> & {
-  hide: boolean // the place has its own composer (Plans, Design): no second box
+  hide: boolean // the place has its own composer (Design): no second box
   basic: boolean
   toast: (m: string, tone?: 'ok' | 'error') => void
 }
@@ -139,7 +140,10 @@ export function ChatDock({ shell }: { shell: Shell }) {
     // the box is the answer to the agent's question: plain words go to the agent, never read as a place (a "/" is still a command)
     if (o.answering) return { kind: 'send' }
     const id = newRouteId()
-    const d = decide(text, routeCtxOf(nav, ctx ? (ctx.key.includes('#') ? 'pr' : 'ticket') : nav.shell.dest))
+    const d = decide(
+      text,
+      routeCtxOf(nav, ctx ? (ctx.key.includes('#') ? 'pr' : isPlanKey(ctx.key) ? 'plan' : 'ticket') : nav.shell.dest),
+    )
     const act = d.target ? toAction(d.target) : undefined
     const move = () => guard(id) && act && perform(act)
     if (d.action === 'navigate' && act) return { kind: 'consume', clear: true, run: move }

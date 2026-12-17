@@ -5,6 +5,9 @@
 //    never shows the shell's own face between two pages
 //  - drafts are per target (typed on PR 104, intact after 107 and back)
 //  - shortcuts win over type-to-focus (j does not type), any other key types, c focuses
+//  - Plans is a page of the dock: "/plans" goes there in the same box (same DOM node as on Work and Inbox), the box is the planner's
+//    (mode Plan, owner plans:<id>), a draft is per plan (typed in one, back after the other), words go to the plan's say and
+//    nothing else, "?" asks the assistant instead, and the box is still the one node after "/inbox" and "/work" and back
 //  - slash navigation ("/board", "/pr 107", "/ticket AC-200") and the router's words ("open the board", "show me PR 104")
 //    move without sending anything to the agent, say "Moved to …" in the status slot and Esc/Back returns
 import { spawn } from 'node:child_process'
@@ -233,6 +236,93 @@ await say('')
 await say('why is the board empty?')
 s = await state()
 check('a question about the board is not a move', s.value.startsWith('why') && s.hash.includes('AC-200'), s)
+await say('')
+// Plans: the same box, the planner's, a draft per plan, words to its say
+// (counted by wrapping fetch: the browser's resource timing keeps 250 entries, and a long session has used them)
+await ev(
+  `window.__says = 0; const f = window.fetch; window.fetch = (u, i) => { if (i?.method === 'POST' && /\\/plans\\/[^/]+\\/say/.test(String(u))) window.__says++; return f(u, i) }; 0`,
+)
+const sayCount = () => ev(`window.__says`)
+const planNav = (i) =>
+  ev(`document.querySelector('nav[aria-label=Plans]')?.querySelectorAll('[data-nav]')[${i}]?.click()`)
+const path = () => ev(`location.pathname`)
+await say('/plans')
+await enter()
+await sleep(2500)
+s = await state()
+check(
+  '/plans: Plans opens, the box is the same node, focused, in Plan mode, owned by the plan',
+  (await path()).includes('plans') && s.same && s.focused && s.mode === 'plan' && /^plans:/.test(s.owner) && s.n === 1,
+  { ...s, path: await path() },
+)
+await shot('plans')
+await planNav(1) // Seat pausing (p1)
+await sleep(2500)
+s = await state()
+check(
+  'a plan opened from the list: same node, owner plans:p1, empty draft',
+  s.same && s.owner === 'plans:p1' && s.value === '' && s.n === 1,
+  s,
+)
+await ev(`document.querySelector('textarea[data-composer]').focus()`)
+await type('words for plan one')
+await planNav(2) // another plan
+await sleep(2500)
+s = await state()
+check(
+  'another plan: the same node, its own (empty) draft, one registrant',
+  s.same && s.owner === 'plans:p2' && s.value === '' && s.max === 1,
+  s,
+)
+await type('words for plan two')
+await planNav(1)
+await sleep(2500)
+s = await state()
+check(
+  'back on the first plan its draft is intact, in the box',
+  s.same && s.owner === 'plans:p1' && s.value === 'words for plan one',
+  s,
+)
+const says0 = await sayCount()
+await say('?')
+await say('? what needs me here')
+await enter()
+await sleep(1500)
+check(
+  '"?" asks the assistant: the planner is not told',
+  (await sayCount()) === says0 && (await ev(`!!document.querySelector('[data-assistant]')`)),
+  {
+    says: await sayCount(),
+    before: says0,
+  },
+)
+await esc()
+await say('')
+await say('add a spike for the billing provider')
+await enter()
+await sleep(1200)
+s = await state()
+check(
+  'plain words on a plan go to the planner (one say), the box empties and keeps the focus',
+  (await sayCount()) === says0 + 1 && s.value === '' && s.focused && s.same,
+  { says: await sayCount(), before: says0, s },
+)
+await sleep(3500)
+await say('/inbox')
+await enter()
+await sleep(2000)
+s = await state()
+check('/inbox: the same node', s.same && s.n === 1 && s.focused, s)
+await say('/work')
+await enter()
+await sleep(2000)
+s = await state()
+check('/work: the same node', s.same && s.n === 1, s)
+await say('/plans')
+await enter()
+await sleep(2500)
+s = await state()
+check('and /plans again: the same node, Plan mode', s.same && s.mode === 'plan' && s.n === 1 && s.focused, s)
 await say('')
 // pages with no composer: the shell's own face
 await ev(`document.querySelector('textarea[data-composer]').blur()`)
