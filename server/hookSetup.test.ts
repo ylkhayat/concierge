@@ -107,6 +107,28 @@ test('a repository gets its webhook only with admin rights, and an existing one 
     'PATCH /repos/o/r/hooks/7': { status: 200, json: { id: 7 } },
   })
   assert.deepEqual(await connectRepo(reuse.call, 'o/r', URL_, 's'), { repo: 'o/r', ok: true, id: 7, reused: true })
+
+  // the door's two names are one webhook: one registered as /hooks/github is moved to /hooks, never doubled (and back)
+  const SHORT = 'https://box.tail123.ts.net:8443/hooks'
+  const renamed = fake({
+    'GET /repos/o/r': { status: 200, json: { permissions: { admin: true } } },
+    'GET /repos/o/r/hooks?per_page=100': { status: 200, json: [{ id: 7, config: { url: URL_ } }] },
+    'PATCH /repos/o/r/hooks/7': { status: 200, json: { id: 7 } },
+  })
+  assert.deepEqual(await connectRepo(renamed.call, 'o/r', SHORT, 's'), { repo: 'o/r', ok: true, id: 7, reused: true })
+  assert.equal(
+    renamed.seen.some((x) => x.startsWith('POST')),
+    false,
+  )
+  const other = fake({
+    'GET /repos/o/r': { status: 200, json: { permissions: { admin: true } } },
+    'GET /repos/o/r/hooks?per_page=100': {
+      status: 200,
+      json: [{ id: 9, config: { url: 'https://other.example.net:8443/hooks' } }],
+    },
+    'POST /repos/o/r/hooks': { status: 201, json: { id: 10 } },
+  })
+  assert.equal(((await connectRepo(other.call, 'o/r', SHORT, 's')) as { reused?: boolean }).reused, false) // another host's is another webhook
   assert.equal(
     reuse.seen.some((s) => s.startsWith('POST')),
     false,
