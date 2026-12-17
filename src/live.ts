@@ -90,7 +90,7 @@ function connect(scope: string | undefined): () => void {
   es.addEventListener('stale', (e) => staleNow(JSON.parse(e.data)))
   es.addEventListener('health', (e) => {
     put(LIVE.health, JSON.parse(e.data) as Health)
-    staleNow(['/load', '/providers', '/usage/accounts', '/machines', '/infra', '/update'])
+    staleNow(['/load', '/providers', '/models', '/usage/accounts', '/machines', '/infra', '/update'])
   })
   es.addEventListener('exec', (e) => {
     put(LIVE.exec, JSON.parse(e.data) as ExecView)
