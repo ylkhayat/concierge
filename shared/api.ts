@@ -88,6 +88,17 @@ export const PlanFields = v.looseObject({
 /** POST /plans/:id/project: the Linear project (or GitHub Project) a plan contributes to. */
 export const PlanProject = v.looseObject({ project: text })
 /** POST /plans/:id/scenario, /scenario/add, /edit: moves on the board (each op is checked by the plan, not here). */
+/**
+ * POST /assistant/ask: a question to the read-only assistant, with where the person is (page.view: a place of the shell,
+ * target: "pr:<id>" or "ticket:<id>" when one is open, mode: the open pane), the model pick (Advanced only; Basic is
+ * always Auto) and the last turns of this conversation (the page keeps them; the server reads three).
+ */
+export const AssistantAsk = v.looseObject({
+  text,
+  page: v.optional(v.looseObject({ view: text, target: text, mode: text })),
+  model: v.optional(ModelChoice),
+  history: v.optional(v.array(v.looseObject({ q: v.string(), a: v.string() }))),
+})
 /** POST /plans/:id/ask: a quick question about the plan, or about one stream or ticket of it (about: its id). */
 export const PlanAsk = v.looseObject({ text, about: v.optional(v.string()) })
 export const PlanOps = v.looseObject({ ops: v.optional(v.array(v.looseObject({}))) })
