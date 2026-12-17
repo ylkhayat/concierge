@@ -15,5 +15,7 @@ export type DockHooks = {
   submit: (text: string, o: { answering: boolean }) => Submit
   /** the box when no page has registered: words are not sent anywhere, only slash moves work */
   local?: string
+  /** "Send to: Conductor" (src/next/conductor): whether it is the target, switching it, and what the box says then */
+  conductor?: { on: boolean; set: (on: boolean) => void; placeholder: string; draft: string }
 }
 export const DockHooksContext = createContext<DockHooks | undefined>(undefined)

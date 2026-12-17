@@ -12,6 +12,9 @@ import { useLists } from '../../live.ts'
 import { SETTINGS } from '../../copy.ts'
 import { SETTINGS_INDEX } from '../../settingsIndex.ts'
 import { NextSteps } from '../../components/NextSteps.tsx'
+import { ConductorCard } from '../conductor/ConductorCard.tsx'
+import { DRAFT_KEY, PLACEHOLDER } from '../conductor/target.ts'
+import { useConductorTarget } from '../conductor/useTarget.ts'
 import { MODES } from '../work/chatModes.ts'
 import { ChatFrame } from '../work/ChatFrame.tsx'
 import { useModelChoice } from '../work/useModelChoice.ts'
@@ -69,8 +72,9 @@ export function ChatDock({ shell }: { shell: Shell }) {
   }
   const card = useCard()
   const model = useModelChoice(ctx?.key ?? `app:${shell.dest}`) // (the same pick the box's switcher shows: Advanced only, else Auto)
-  const live = useRef({ nav, ctx, shell, model })
-  live.current = { nav, ctx, shell, model }
+  const cond = useConductorTarget(ctx?.key ?? `app:${shell.dest}`) // (Send to: Conductor, per page: src/next/conductor)
+  const live = useRef({ nav, ctx, shell, model, cond })
+  live.current = { nav, ctx, shell, model, cond }
   const guard = useRef(once()).current
 
   /** The one place a move is made: the page's own panes, or the shell's places. Says it, with the way back. */
@@ -136,6 +140,9 @@ export function ChatDock({ shell }: { shell: Shell }) {
       return 'error' in slash
         ? { kind: 'consume', clear: false, run: () => dock.say(slash.error, undefined, 'hint') }
         : { kind: 'consume', clear: true, run: () => perform(slash.action) }
+    // Send to: Conductor (or `/conductor <goal>`, `/ship <ticket|pr>`): a goal, drafted as a plan for you to approve
+    const goal = live.current.cond.submit(text, { prs: nav.shell.prs, tickets: nav.shell.tickets })
+    if (goal) return goal
     // the box is the answer to the agent's question: plain words go to the agent, never read as a place (a "/" is still a command)
     if (o.answering) return { kind: 'send' }
     const id = newRouteId()
@@ -168,13 +175,14 @@ export function ChatDock({ shell }: { shell: Shell }) {
     go: perform,
     submit,
     local: ctx ? undefined : 'Nothing is open to talk to: open a pull request or a ticket, or say where to go.',
+    conductor: { on: cond.on, set: cond.set, placeholder: PLACEHOLDER, draft: DRAFT_KEY },
   }
 
   // ── focus ───────────────────────────────────────────────────────────────────────────────────────────────────────
   const was = useRef<{ key: string; mode: string; place: string }>(undefined)
   const now = ctx
-    ? { key: ctx.key, mode: ctx.mode.id, place: ctx.place }
-    : { key: `app:${shell.dest}`, mode: 'app', place: '' }
+    ? { key: ctx.key, mode: cond.on ? 'conductor' : ctx.mode.id, place: ctx.place }
+    : { key: `app:${shell.dest}`, mode: cond.on ? 'conductor' : 'app', place: '' }
   // (read in the effect, not while rendering: a render can run twice and a commit is what the person sees)
   useEffect(() => {
     const why = changeOf(was.current, now)
@@ -220,13 +228,20 @@ export function ChatDock({ shell }: { shell: Shell }) {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector(':popover-open')) return
-      const inCard = !!t?.closest?.('[data-assistant]')
-      if (t !== composer() && !inCard) return
-      const a = escAction({ menu: false, card: !!assistant.get(), note: !!dock.get().note?.back, focused: !inCard })
+      const inCard = !!t?.closest?.('[data-assistant], [data-conductor-card]')
+      if ((t !== composer() && !inCard) || t?.closest?.('.cond-answer')) return // (an answer being typed leaves with its own Esc)
+      const { cond } = live.current
+      const a = escAction({
+        menu: false,
+        card: !!assistant.get() || cond.open,
+        note: !!dock.get().note?.back,
+        focused: !inCard,
+      })
       if (a === 'close-card') {
         e.preventDefault()
         e.stopImmediatePropagation()
-        assistant.close()
+        if (assistant.get()) assistant.close()
+        else cond.close()
         if (inCard) focusDock('sent')
       } else if (a === 'undo') {
         e.preventDefault()
@@ -259,7 +274,11 @@ export function ChatDock({ shell }: { shell: Shell }) {
   if (shell.hide) return <div ref={root} className="dock-row" data-hidden aria-hidden />
   return (
     <div ref={root} className="dock-row" data-dock data-owner={ctx?.id ?? ''} data-note={note ? '' : undefined}>
-      {card?.key === now.key && <AssistantCard card={card} nav={nav} go={perform} advanced={!shell.basic} />}
+      {card?.key === now.key ? (
+        <AssistantCard card={card} nav={nav} go={perform} advanced={!shell.basic} />
+      ) : (
+        cond.open && <ConductorCard nav={nav} go={perform} advanced={!shell.basic} target={cond} />
+      )}
       {/* reserved: the agent watch (DockCtx.watch) lives here, in the free space left of the box; empty for now */}
       <div className="dock-watch" data-watch={ctx?.watch ? '' : undefined}>
         {ctx?.watch}
@@ -267,8 +286,8 @@ export function ChatDock({ shell }: { shell: Shell }) {
       <DockHooksContext.Provider value={hooks}>
         <ChatFrame
           subject={ctx?.key ?? `app:${shell.dest}`}
-          mode={ctx?.mode ?? MODES.app}
-          label={ctx?.label}
+          mode={cond.on ? MODES.conductor : (ctx?.mode ?? MODES.app)}
+          label={cond.on ? undefined : ctx?.label}
           basic={shell.basic}
           ask={ctx?.ask}
           stop={ctx?.stop}
