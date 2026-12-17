@@ -213,29 +213,29 @@ export function ChatDock({ shell }: { shell: Shell }) {
     addEventListener('keydown', on, true)
     return () => removeEventListener('keydown', on, true)
   }, [])
-  // Esc in the box: its menu first (the menu's own handler), then Back from a move, then leave the box (the draft stays)
+  // Esc in the box (or on the card's own buttons): a menu or tip that is open first (its own Esc), then the assistant's card, then
+  // Back from a move, then leave the box (the draft stays). Heard before the page's own handlers (capture), so what a page does
+  // with Esc after it cannot swallow it.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
-      // (in the box, or on the card's own buttons; the menu took the key when it closed)
-      if (e.key !== 'Escape' || e.defaultPrevented || !(t === composer() || t?.closest?.('[data-assistant]'))) return
-      if (t !== composer()) {
-        if (assistant.get()) (e.preventDefault(), e.stopImmediatePropagation(), assistant.close(), focusDock('sent'))
-        return
-      }
-      const a = escAction({ menu: false, card: !!assistant.get(), note: !!dock.get().note?.back, focused: true })
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector(':popover-open')) return
+      const inCard = !!t?.closest?.('[data-assistant]')
+      if (t !== composer() && !inCard) return
+      const a = escAction({ menu: false, card: !!assistant.get(), note: !!dock.get().note?.back, focused: !inCard })
       if (a === 'close-card') {
         e.preventDefault()
         e.stopImmediatePropagation()
         assistant.close()
+        if (inCard) focusDock('sent')
       } else if (a === 'undo') {
         e.preventDefault()
         e.stopImmediatePropagation()
         dock.undo()
-      } else if (a === 'blur') (e.target as HTMLElement).blur()
+      } else if (a === 'blur') t?.blur()
     }
-    addEventListener('keydown', on)
-    return () => removeEventListener('keydown', on)
+    addEventListener('keydown', on, true)
+    return () => removeEventListener('keydown', on, true)
   }, [])
   // a phone: the dock rides above the keyboard
   const root = useRef<HTMLDivElement>(null)
