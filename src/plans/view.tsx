@@ -304,7 +304,10 @@ export function PlanView({
     <NextSteps
       thread={dockKey}
       replyUrl={`${path}/say`}
-      shipTo={(text) => (api(`${path}/say`, { text }) as Promise<Plan>).then((r) => (remember(path, r), r))}
+      shipTo={(text) => {
+        setPtab('chat') // (what was said, and the planner's answer, are in the conversation)
+        return (api(`${path}/say`, { text }) as Promise<Plan>).then((r) => (remember(path, r), r))
+      }}
       sendsTo="The planner"
       attach={attach}
       stepper
