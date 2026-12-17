@@ -30,6 +30,7 @@ import { startWebhookSetup } from './app/webhookSetup.ts'
 import { startTicketBoard } from './app/ticketBoard.ts'
 import { startLogins } from './app/logins.ts'
 import { startDrive } from './app/drive.ts'
+import { startConductor } from './conductorWire.ts'
 import { startSelfCheck } from './app/selfCheck.ts'
 import { startAnswers } from './app/answers.ts'
 import { startDrivers } from './app/drivers.ts'
@@ -54,6 +55,7 @@ startWebhookSetup()
 startTicketBoard()
 startLogins()
 startDrive()
+startConductor()
 startSelfCheck()
 startAnswers()
 startDrivers()

@@ -73,4 +73,16 @@ export const MIGRATIONS: Migration[] = [
       db.exec("DELETE FROM entries WHERE key LIKE 'outbox/%'")
     },
   },
+  {
+    // The conductors (conductor.ts): a goal and its plan as data, run by the server. Beside the entries, like jobs: the
+    // follower gets its rows in the replica answer, by `updated` (replica.ts), so an older machine never sees them.
+    n: 4,
+    name: 'a conductors table, for plans the server runs',
+    up: (db) =>
+      db.exec(`CREATE TABLE conductors (
+        id TEXT PRIMARY KEY, goal TEXT NOT NULL, targets TEXT NOT NULL, status TEXT NOT NULL, plan TEXT NOT NULL,
+        budget_usd REAL NOT NULL, spent_usd REAL NOT NULL DEFAULT 0, max_runs INTEGER NOT NULL, runs TEXT NOT NULL,
+        note TEXT, stopped TEXT, owner_machine TEXT, level TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL) STRICT;
+      CREATE INDEX conductors_updated ON conductors (updated);`),
+  },
 ]
