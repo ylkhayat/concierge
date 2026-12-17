@@ -13,20 +13,26 @@ const stored = (k: string) => {
   }
 }
 
+/** A target's draft, read and written outside a box (the dock, its tests). */
+export const draftOf = (key: string) => kept.get(key) ?? stored(key)
+export function setDraft(key: string, v: string) {
+  if (v) kept.set(key, v)
+  else kept.delete(key)
+  try {
+    if (v) sessionStorage.setItem(`draft:${key}`, v)
+    else sessionStorage.removeItem(`draft:${key}`)
+  } catch {
+    /* private window */
+  }
+}
+
 export function useDraft(key: string) {
   const [state, setState] = useState(() => ({ key, text: kept.get(key) ?? stored(key) }))
   // another PR or ticket in the same box: its own draft
   const text = state.key === key ? state.text : (kept.get(key) ?? stored(key))
   const setText = (v: string) => {
     setState({ key, text: v })
-    if (v) kept.set(key, v)
-    else kept.delete(key)
-    try {
-      if (v) sessionStorage.setItem(`draft:${key}`, v)
-      else sessionStorage.removeItem(`draft:${key}`)
-    } catch {
-      /* private window */
-    }
+    setDraft(key, v)
   }
   // words added from elsewhere (a passage quoted from the panel beside the chat) show in the open box at once
   useEffect(() => {
