@@ -1,4 +1,5 @@
 import { adopt, adv, useBasic } from '../level.ts'
+import { ChatDock } from './dock/ChatDock.tsx'
 import { useLevelSwitch } from './kit/LevelSwitch.tsx'
 import { startUsage } from './kit/usage.ts'
 // The new shell (the "next" design, behind its switch: lib.ts designNow). Home is one Inbox; Work lists everything;
@@ -1065,6 +1066,41 @@ export function NextApp() {
             </Suspense>
           </Caught>
         </div>
+        {/* the one chat box of the app, under the whole stage: the list and the open item alike (src/next/dock) */}
+        <ChatDock
+          shell={{
+            dest,
+            hide: !settingsOpen && (dest === 'plans' || dest === 'design'), // (their own composers, until the dock takes them in)
+            basic,
+            toast,
+            hasList: !!selected && listed,
+            openPr: shell.pr?.id,
+            openTicket: shell.ticket,
+            dests: [
+              { id: 'inbox', label: NAMES.inbox },
+              { id: 'work', label: NAMES.work },
+              ...(basic ? [] : [{ id: 'agents', label: NAMES.agents }]),
+              { id: 'standup', label: NAMES.standup },
+              ...(basic ? [] : [{ id: 'skills', label: NAMES.skills }]),
+              { id: 'plans', label: NAMES.plans },
+              ...(basic || !repos.length ? [] : [{ id: 'codebase', label: NAMES.codebase }]),
+            ],
+            goPr,
+            goTicket,
+            goDest: (d, arg) => (d === 'codebase' ? goCodebase(arg) : go(d as Dest)),
+            openSettings: (page) => (page ? setSettingsOpen(page as SettingsTab) : openSettings()),
+            toList: () => select(undefined),
+            // the way back to where you are now, made before a move (Esc or "Back" in the note)
+            here: () => {
+              const r = route,
+                was = settingsOpen
+              return () => {
+                write(r, 'push')
+                setSettingsOpen(was)
+              }
+            },
+          }}
+        />
       </div>
       {arr === 'one' && (
         <BottomBar

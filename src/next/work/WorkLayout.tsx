@@ -60,8 +60,9 @@ import { Quotable, StopAbove, Transcript } from '../../ui/Thread.tsx'
 import { checkpointsOf, totalsOf, type Checkpoint, type CheckIcon } from './board.ts'
 import { boardHover, boardOpen } from './Board.tsx'
 import { Chat } from './Chat.tsx'
-import { ChatFrame } from './ChatFrame.tsx'
-import { modeOf } from './chatModes.ts'
+import { composer } from '../dock/dom.ts'
+import { useRegisterDock } from '../dock/register.ts'
+import { MODES, modeOf, type ModeId } from './chatModes.ts'
 import { Spinner } from '../../design/Spinner.tsx'
 import { clock as hhmm } from '../../time.ts'
 import { clock, newSince, nextSlide, type Slide } from './slides.ts'
@@ -199,14 +200,14 @@ function usePageKeys(
         return
       }
       if (e.key === 'c' && Date.now() - g > 1000) {
-        const field = root.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
+        const field = composer() // the dock's box, under the whole app
         if (field) {
           e.preventDefault()
-          field.focus()
+          field.focus({ preventScroll: true })
         }
       } else if (e.key === PUBLISH_KEY) {
         // the publishing switch beside Send: off at once; on arms it, and p again turns it on (the kit's Confirm)
-        const sw = root.querySelector<HTMLButtonElement>('.work-publish:not(:disabled)')
+        const sw = document.querySelector<HTMLButtonElement>('.dock .work-publish:not(:disabled)')
         if (sw) {
           e.preventDefault()
           sw.focus()
@@ -673,6 +674,29 @@ export function WorkLayout({
     ...(temp ? [{ id: temp.id, go: () => onPane(temp.id) }] : []),
   ]
   const here = pane ?? slide
+  // the one chat box (the dock, mounted in the shell) is bound to this page while it is shown: what it is for this target,
+  // and the tabs "/board" or "open the check tab" can go to
+  const labelOf = (id: string) =>
+    id === 'explain'
+      ? (explain?.label ?? 'Explain')
+      : (panes.find((p) => p.id === id)?.label ?? MODES[id as ModeId]?.label ?? id)
+  useRegisterDock({
+    id: `work:${subject}`,
+    key: subject,
+    mode,
+    label: open?.label,
+    basic,
+    ask,
+    stop,
+    held,
+    box,
+    place: `${slide}:${pane ?? ''}`,
+    nav: {
+      panes: order.map((o) => ({ id: o.id, label: labelOf(o.id) })),
+      mode: here,
+      go: (id) => order.find((o) => o.id === id)?.go(),
+    },
+  })
   // what the open pane shows, kept while it fades out
   const [kept, setKept] = useState<PaneDef>()
   if (open && (kept?.id !== open.id || kept.body !== open.body)) setKept(open)
@@ -1002,18 +1026,6 @@ export function WorkLayout({
           </div>
         </section>
       </div>
-
-      <ChatFrame
-        frame={frame}
-        subject={subject}
-        mode={mode}
-        label={open?.label}
-        basic={basic}
-        ask={ask}
-        stop={stop}
-        held={held}
-        box={box}
-      />
     </div>
   )
 }

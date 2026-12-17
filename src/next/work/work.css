@@ -17,16 +17,14 @@
 }
 .work-head,
 .work-switch,
-.work-stage,
-.work-foot {
+.work-stage {
   --pp: 2.75rem;
   --pa: 2.75rem;
 }
 @container work (min-width: 820px) {
   .work-head,
   .work-switch,
-  .work-stage,
-  .work-foot {
+  .work-stage {
     --pp: 16.25rem;
     --pa: 19rem;
   }
@@ -34,8 +32,7 @@
 @container work (min-width: 1300px) {
   .work-head,
   .work-switch,
-  .work-stage,
-  .work-foot {
+  .work-stage {
     --pp: 20rem;
     --pa: 23rem;
   }
@@ -43,16 +40,14 @@
 @container work (max-width: 559.98px) {
   .work-head,
   .work-switch,
-  .work-stage,
-  .work-foot {
+  .work-stage {
     --pp: 0rem;
     --pa: 0rem;
   }
 }
 @container work (max-width: 699.98px) {
   .work-head,
-  .work-switch,
-  .work-foot {
+  .work-switch {
     --work-pad: 0.75rem;
   }
 }
@@ -62,8 +57,7 @@
    the page's edge, so the one action and "more" sit over the peek, at the same x on both slides */
 .work-head,
 .work-switch,
-.work-stage,
-.work-foot {
+.work-stage {
   --gap: max(var(--work-pad), calc((100cqw - var(--pp) - var(--col)) / 2));
 }
 .work-head {
@@ -1795,21 +1789,36 @@ p.work-pic-minute {
   inherits: true;
   initial-value: oklch(0.56 0.2 293);
 }
-.work {
-  --foot-h: 7rem; /* the box at rest (5.75rem: two lines of words) and its margins */
-}
-.work-foot {
+/* The dock: the app's one chat box, mounted once in the shell under the whole stage (src/next/dock/ChatDock.tsx). The row is a
+   fixed height on every page; the box inside is one width (--dock-w, tokens.css), centred in the main column, the same x on
+   every page and mode. Typing grows the box upward over the page: nothing under it moves. */
+.dock-row {
+  --dock-pad: 1.5rem;
   position: relative;
   z-index: 6;
   flex: none;
-  box-sizing: border-box;
-  height: var(--foot-h);
-  padding: 0.5rem var(--work-pad) 0.75rem var(--gap);
+  height: var(--dock-h);
   background: var(--bg-app);
+  transform: translateY(calc(var(--dock-lift, 0px) * -1));
+}
+.dock-row[data-hidden] {
+  height: 0;
+  overflow: hidden;
+}
+@media (max-width: 699.98px) {
+  .dock-row {
+    --dock-pad: 0.75rem;
+  }
+}
+.dock {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0.5rem var(--dock-pad) 0.75rem;
   --tint: var(--tint-agent);
   transition: --tint 200ms var(--ease-out);
 }
-.chat-frame[data-mode='activity'] {
+.chat-frame[data-mode='activity'],
+.chat-frame[data-mode='app'] {
   --tint: var(--tint-agent);
 }
 .chat-frame[data-mode='board'] {
@@ -1833,6 +1842,8 @@ p.work-pic-minute {
 .work-foot-in {
   container: foot / inline-size;
   position: relative;
+  width: min(100%, var(--dock-w));
+  margin-inline: auto;
   display: flex;
   height: 100%;
   flex-direction: column;
@@ -1849,18 +1860,22 @@ p.work-pic-minute {
   align-items: center;
   gap: 0.25rem 0.5rem;
   padding: 0.375rem 0.375rem 0.5rem 0.75rem;
-  border: 1px solid color-mix(in oklch, var(--tint) 38%, var(--line-strong, var(--line)));
+  border: 1px solid var(--line);
   border-radius: 1rem;
   background: var(--surface-1);
-  box-shadow:
-    var(--e1),
-    0 0 1.5rem -0.5rem color-mix(in oklch, var(--tint) 40%, transparent);
+  box-shadow: var(--e1);
+  transition:
+    border-color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
 }
 .work-box[data-asking] {
   border-color: color-mix(in oklch, var(--st-wait) 75%, transparent);
 }
 .work-box:focus-within {
   border-color: var(--tint);
+  box-shadow:
+    var(--e1),
+    0 0 1rem -0.5rem color-mix(in oklch, var(--tint) 30%, transparent);
 }
 .work-box[data-pulse] {
   animation: work-pulse 900ms ease-out 1;
@@ -1989,7 +2004,7 @@ p.work-pic-minute {
 .work-sendslot {
   display: flex;
   grid-area: send;
-  width: 5.75rem;
+  width: 2.25rem; /* an icon in the input's row: Send is one square, never a pill */
   align-self: end;
 }
 .work-sendslot > * {
@@ -2067,22 +2082,21 @@ p.work-pic-minute {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .work-box .work-publish .grid {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .work-box .work-publish {
-    gap: 0;
-  }
-  .work-sendslot {
-    width: 4.5rem;
-  }
+}
+/* Read-only / Publishing on: the lock and the arrow say it, the tip and the screen reader have the words */
+.work-box .work-publish .grid {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.work-box .work-publish {
+  gap: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .work-foot,
+  .dock,
+  .work-box,
   .work-controls > [data-control] {
     transition: none !important;
   }

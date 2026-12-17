@@ -1,5 +1,5 @@
-import { ChevronDown, CircleHelp, GitPullRequest, Layers, Reply, Send, Split } from 'lucide-react'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowRightLeft, ChevronDown, CircleHelp, GitPullRequest, Layers, Reply, Send, Split } from 'lucide-react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
 import { laneOf, type Lane } from '../../server/lanes.ts'
@@ -14,6 +14,11 @@ import { refresh } from '../query.ts'
 import { Menu } from '../design/Menu.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { fitHints, hintsOf } from '../next/work/composerHints.ts'
+import { Button } from '../design/Button.tsx'
+import { focusDock } from '../next/dock/dom.ts'
+import { DockHooksContext, type Submit } from '../next/dock/hooks.ts'
+import { navItems } from '../next/dock/nav.ts'
+import { dock, useDockSnapshot, useSlice } from '../next/dock/store.ts'
 
 /**
  * The box: your own words to the agent, always there under the conversation. What the agent offers lives in the Next
@@ -26,8 +31,6 @@ import { fitHints, hintsOf } from '../next/work/composerHints.ts'
 const KEPT = new Error('kept')
 // how long the routing decision shows before the words go: time to send them the other way
 const ROUTE_MS = 5000
-// the threads whose box took the focus once: the first time one is opened, never again (a remount, a tab switched back)
-const opened = new Set<string>()
 type Reply =
   | { model?: { used: boolean }; sent?: string; handedOver?: number[]; askAuthor?: number[]; passedTo?: string[] }
   | undefined
@@ -102,9 +105,25 @@ export function NextSteps({
   const typed = useRef(text)
   typed.current = text
   const box = useRef<HTMLTextAreaElement>(null)
-  const slash = useSlash(commands, text, () => setText(''))
+  const hooks = useContext(DockHooksContext)
+  // the dock adds its moves to the page's commands: the panes, the places, a PR or ticket by number, a settings search
+  const moves = useMemo(
+    () =>
+      hooks
+        ? navItems(text, hooks.nav).map((i): Command => ({
+            id: i.id,
+            label: i.label,
+            hint: i.hint,
+            group: i.group,
+            run: () => hooks.go(i.action),
+          }))
+        : [],
+    [hooks, text],
+  )
+  const slash = useSlash(hooks ? [...(commands ?? []), ...moves] : commands, text, () => setText(''))
   const mention = useMention(text, setText)
-  const [sentTo, setSentTo] = useState<{ lane: Lane; text: string; how?: string }>() // where your last words went, to send them elsewhere
+  // what is per target (the box is one box for every target: the dock's store keeps these by the target's key)
+  const [sentTo, setSentTo] = useSlice<{ lane: Lane; text: string; how?: string }>(thread, 'sentTo') // where your last words went, to send them elsewhere
   // where your words go: Auto (read to find the lane) or one you picked, kept for this box until you change it
   const [pin, setPinState] = useState<Lane | 'auto'>(() => {
     try {
@@ -121,14 +140,14 @@ export function NextSteps({
       /* private window */
     }
   }
-  const [placing, setPlacing] = useState<string>() // words sent on Auto whose lane is still being found
+  const [placing, setPlacing] = useSlice<string>(thread, 'placing') // words sent on Auto whose lane is still being found
   // a handed ticket's words, routed and about to go: where, why, and how to settle the send that waits on it
-  const [routed, setRouted] = useState<{
+  const [routed, setRouted] = useSlice<{
     text: string
     d: Routed
     done: (r: unknown) => void
     fail: (e: Error) => void
-  }>()
+  }>(thread, 'routed')
   // words to the agent: straight to the reply URL, or on a handed ticket routed first and sent once the moment passes
   const ship = (words: string): Promise<Reply> =>
     !handover
@@ -179,21 +198,13 @@ export function NextSteps({
     el.style.height = 'auto'
     const next = beside != null
     // (empty: one row, whatever the placeholder does when the box is narrow)
-    const h = next && !text ? 48 : Math.min(el.scrollHeight + 2, next ? Math.round(innerHeight * 0.4) : 240)
-    el.style.height = `${next ? Math.max(48, h) : h}px`
+    const h = next && !text ? 36 : Math.min(el.scrollHeight + 2, next ? Math.round(innerHeight * 0.4) : 240)
+    el.style.height = `${next ? Math.max(36, h) : h}px`
     if (next) {
-      if (h > 64) el.dataset.grown = ''
+      if (h > 48) el.dataset.grown = ''
       else delete el.dataset.grown
     }
   }, [text])
-  // the box takes the focus the first time a thread is opened, and never again by itself: it used to on every mount,
-  // and it was mounted again at every run start and end
-  useEffect(() => {
-    if (opened.has(thread)) return
-    opened.add(thread)
-    box.current?.focus({ preventScroll: true })
-  }, [thread])
-
   const asked = offered?.length
     ? offered
         .map(
@@ -223,7 +234,9 @@ export function NextSteps({
    * One send, from the click (Enter, the button) to the server's answer: no second one meanwhile. Your words show in
    * the conversation at once and the box empties; they come back if it fails, with why under the box.
    */
-  const send = useAct(async (words: string): Promise<void> => {
+  const running = useRef(0) // which of the pooled acts the run now starting belongs to
+  const runSend = async (words: string): Promise<void> => {
+    const idx = running.current // (this run's act: read before anything awaits)
     // suggestions picked over the box: their steers and your words go to the agent as one message
     const said = extra ? [attach!.words(), words].filter(Boolean).join('\n\n') : words
     const fixed: Lane | undefined = extra
@@ -269,16 +282,35 @@ export function NextSteps({
       if (id) settle(thread, id, went) // (went, and what came after it failed: your turn stays, and the reason shows)
       if (!went) back(words)
       if (e === KEPT) {
-        send.reset()
+        acts[idx]?.reset()
         return
       } // you chose to keep editing: nothing failed
       throw e
     } finally {
       setPlacing(undefined)
+      focusDock('sent') // the box is ready for the next words, whatever the send did
     }
-  })
+  }
+  // One send at a time PER TARGET: the box is one box for every target, so a send under way on one PR must not hold another
+  // PR's send back (useAct runs one at a time). A few acts are lent to targets, each to the one that started it.
+  const acts = [useAct(runSend), useAct(runSend), useAct(runSend)]
+  const idle = useAct(async () => undefined)
+  const lent = useRef<(string | undefined)[]>([])
+  const at = lent.current.indexOf(thread)
+  const send = at >= 0 ? acts[at] : idle
+  const start = (words: string) => {
+    let i = lent.current.indexOf(thread)
+    if (i < 0) i = acts.findIndex((a, n) => !a.pending && !(lent.current[n] && a.error))
+    if (i < 0) i = acts.findIndex((a) => !a.pending)
+    if (i < 0 || acts[i].pending) return // (three sends are under way: the fourth waits for you to press again)
+    lent.current[i] = thread
+    running.current = i
+    void acts[i].run(words)
+  }
   // sent to the wrong place: the same words, to another lane
   const moving = useAct((l: Lane, t: string) => deliver(l, t).then(() => setSentTo({ lane: l, text: t })))
+  const dockHooks = useContext(DockHooksContext)
+  const snap = useDockSnapshot()
   const blocked = send.pending || !!routed || (!text.trim() && !extra)
   const instead = useContext(InsteadOfSend)
   // the next design's work page: where a message went is said in the keys' line (the box keeps its height after a send)
@@ -324,7 +356,19 @@ export function NextSteps({
       void c.run()
       return
     }
-    void send.run(text.trim())
+    if (!dockHooks) return void start(text.trim())
+    const sent = text.trim()
+    const r: Submit = extra ? { kind: 'send' } : dockHooks.submit(sent, { answering: !!answering })
+    if (r.kind === 'consume') {
+      if (r.clear) setText('')
+      r.run()
+      focusDock('sent')
+      return
+    }
+    if (dockHooks.local) return void dock.say(dockHooks.local, undefined, 'hint') // (no page has the box: nothing to send to)
+    start(sent) // (bound to the page it was typed on, even when the move below takes you elsewhere)
+    if (r.kind === 'both') r.run()
+    else r.offer?.()
   }
 
   if (inLine) {
@@ -342,6 +386,27 @@ export function NextSteps({
         </span>
       ) : routed ? (
         <RouteBar compact d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />
+      ) : snap.note ? (
+        <span className="work-note" data-moved={snap.note.tone === 'move' ? '' : undefined}>
+          <ArrowRightLeft aria-hidden className="size-3 shrink-0 text-fg-3" />
+          <span className="truncate">{snap.note.text}</span>
+          {snap.note.back && (
+            <Button variant="ghost" size="sm" tip="Go back (Esc)" onClick={() => dock.undo()}>
+              Back
+            </Button>
+          )}
+        </span>
+      ) : snap.chip ? (
+        <span className="work-note">
+          <Button
+            variant="ghost"
+            size="sm"
+            tip={snap.chip.why ?? 'Not moved: it was sent as a message'}
+            onClick={() => (snap.chip!.go(), dock.clearChip())}
+          >
+            {snap.chip.label}
+          </Button>
+        </span>
       ) : sentTo && !send.pending ? (
         <SentTo
           compact
@@ -423,16 +488,18 @@ export function NextSteps({
             instead
           ) : (
             <Btn
-              variant={blocked && !send.pending ? 'quiet' : 'primary'}
+              variant={blocked && !send.pending ? 'ghost' : 'primary'}
               icon={Send}
               className="work-send"
               act={send}
               why="none"
               disabled={blocked && !send.pending}
               onClick={fire}
-            >
-              {extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'}
-            </Btn>
+              label={
+                extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'
+              }
+              tipSide="top"
+            />
           )}
         </span>
         {err && (

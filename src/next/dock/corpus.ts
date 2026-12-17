@@ -35,7 +35,14 @@ export function ctxOf(c: Case): RouteCtx {
 /** The labels of these groups are the author's judgement (the owner is to spot-check them): reported, never a gate. */
 export const JUDGED = new Set(['both', 'ambiguous', 'follow-up'])
 /** A route that must never move: zero wrong navigations here. */
-export const STRICT = new Set(['injection', 'command', 'id-missing', 'already-there', 'target-not-on-page', 'target-missing'])
+export const STRICT = new Set([
+  'injection',
+  'command',
+  'id-missing',
+  'already-there',
+  'target-not-on-page',
+  'target-missing',
+])
 
 export type Verdict = 'tp' | 'tn' | 'wrong' | 'miss'
 /** `wrong`: it moved where it should not (or to the wrong place); `miss`: it sent where it should have moved. */
