@@ -447,11 +447,14 @@ export function RulesBar({
   toast,
   say,
   path,
+  compact,
 }: {
   p: Plan
   toast: Toast
   say: (text: string) => unknown
   path: string
+  /** the new design: one short line at the end of the lane's tabs, in place of a bar of its own that comes and goes */
+  compact?: boolean
 }) {
   const q = useApi<{ off: Off[]; drafted: number }>(
     `/plans/${p.id}/rules?v=${encodeURIComponent(`${p.at}|${p.scenario?.at ?? ''}|${p.scenario?.ops.length ?? 0}`)}`,
@@ -482,6 +485,33 @@ export function RulesBar({
         : 'The fixes are in the draft: Apply writes them to Linear',
     )
   }
+  if (compact)
+    return (
+      <span className="ml-auto flex min-w-0 items-center gap-1.5 whitespace-nowrap text-small">
+        <Tip
+          text={[
+            off.map((o) => `${o.id}: ${o.why} ${o.now} → ${o.want}`).join(' · '),
+            drafted ? `${drafted} fixed in the draft: Apply writes ${drafted === 1 ? 'it' : 'them'} to Linear` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          focusable
+          className="min-w-0 truncate font-medium text-wait-text"
+        >
+          {off.length ? `${tickets} off your rules` : `${drafted} rule fix${drafted === 1 ? '' : 'es'} drafted`}
+        </Tip>
+        {off.length > 0 && (
+          <ActBtn
+            variant="quiet"
+            size="sm"
+            run={() => api(`/plans/${p.id}/rules/fix`, {}) as Promise<Fixed>}
+            onDone={fix}
+          >
+            Fix in the draft
+          </ActBtn>
+        )}
+      </span>
+    )
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-wait/7 px-4 py-2 text-small">
       {off.length > 0 && (

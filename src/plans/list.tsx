@@ -8,7 +8,12 @@ import { SkeletonBox } from '../design/Skeleton.tsx'
 import { api, designNow } from '../lib.ts'
 import { useBasic } from '../level.ts'
 import { refresh, remember, useApi } from '../query.ts'
+import { NextSteps } from '../components/NextSteps.tsx'
+import { useDraft } from '../draft.ts'
+import { useRegisterDock } from '../next/dock/register.ts'
+import { MODES } from '../next/work/chatModes.ts'
 import { Pick } from '../ui/Pick.tsx'
+import { NEW_PLAN, planKey } from './dock.ts'
 import { Chips, fmt, type LinearProject, type Org, type Toast } from './shared.tsx'
 
 /**
@@ -23,6 +28,9 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
   // initiative of projects (server/initiative.ts)
   const nx = designNow() === 'next'
   const basic = useBasic()
+  // the new design: the brief is written in the one chat box under the page (its draft is this page's: planKey('new')), and Enter
+  // there starts the plan like the button does
+  const [said, setSaid] = useDraft(planKey(NEW_PLAN))
   const [appetite, setAppetite] = useState(nx ? 3 : 0) // weeks the work is worth; 0: none set
   const [kind, setKind] = useState<'project' | 'initiative'>('project')
   const initiative = nx && kind === 'initiative'
@@ -57,18 +65,63 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
         `The plan is made, but: ${failed.current.join('; ')}. Say it again in its chat, or link it under Change.`,
         'error',
       )
+    if (nx) setSaid('') // (the brief was written in the box: it is spent)
     onMade(p.id)
   })
   const start = (key: string, body: object, link: string | undefined, first: string) =>
     void go.run(key, body, link, first)
   const busy = go.pending ? which : undefined
+  // the dock's send: the words are the brief; the plan is made (as the form says: its kind, appetite, method), the planner starts
+  // ("Break this down"), and the new plan opens. A failure throws: the words go back into the box, the reason under it
+  const makeFrom = async (text: string) => {
+    const first = text
+      .trim()
+      .split('\n')[0]
+      .replace(/^#+\s*/, '')
+    const p = (await api('/plans', {
+      title: title.trim() || (first.length > 60 ? `${first.slice(0, 59).trimEnd()}…` : first),
+      brief: text,
+      method,
+      ...(initiative ? { kind: 'initiative' } : { appetite }),
+      org: new URLSearchParams(location.search).get('focus')?.split('/')[0] || undefined,
+    })) as Plan
+    remember(`/plans/${p.id}`, p)
+    await (
+      api(`/plans/${p.id}/say`, {
+        text: initiative ? 'Shape this into projects that each ship on their own in 2 to 4 weeks.' : 'Break this down.',
+      }) as Promise<Plan>
+    ).catch((e: Error) => toast(`The plan is made, but the planner did not start: ${e.message}`, 'error'))
+    refresh('/plans')
+    setSaid('')
+    onMade(p.id)
+    return p
+  }
+  useRegisterDock({
+    id: 'plans:new',
+    key: planKey(NEW_PLAN),
+    mode: MODES.plan,
+    label: 'New plan',
+    basic,
+    box: (
+      <NextSteps
+        thread={planKey(NEW_PLAN)}
+        replyUrl="/plans"
+        shipTo={makeFrom}
+        sendsTo="The planner"
+        stepper
+        toast={toast}
+        placeholder="The problem, who has it, what success looks like, the constraints and the deadline…"
+      />
+    ),
+    place: planKey(NEW_PLAN),
+  })
   // for the application in focus, its organization (its compliance profile); none in focus: decided by the server (yours)
   const pitch = () =>
     start(
       'new',
       {
         title,
-        brief,
+        brief: words,
         method,
         ...(initiative ? { kind: 'initiative' } : { appetite }),
         org: new URLSearchParams(location.search).get('focus')?.split('/')[0] || undefined,
@@ -76,6 +129,7 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
       undefined,
       initiative ? 'Shape this into projects that each ship on their own in 2 to 4 weeks.' : 'Break this down.',
     )
+  const words = nx ? said : brief
   const field =
     'w-full rounded-ctl bg-surface-1 px-3 py-2 text-body text-fg-1 outline-none ring-1 ring-line transition-shadow placeholder:text-fg-4 focus:ring-2 focus:ring-accent/40'
   return (
@@ -103,13 +157,20 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
               placeholder={initiative ? 'Name the initiative' : 'Name the project'}
               className={`${field} font-semibold`}
             />
-            <textarea
-              value={brief}
-              onChange={(e) => setBrief(e.target.value)}
-              rows={8}
-              placeholder="The problem, who has it, what success looks like, the constraints and the deadline."
-              className={`${field} resize-y`}
-            />
+            {nx ? (
+              <p className="rounded-ctl bg-fill/60 px-3 py-2 text-small text-fg-3">
+                Write the brief in the box below: the problem, who has it, what success looks like, the constraints and
+                the deadline. Enter starts the plan.
+              </p>
+            ) : (
+              <textarea
+                value={brief}
+                onChange={(e) => setBrief(e.target.value)}
+                rows={8}
+                placeholder="The problem, who has it, what success looks like, the constraints and the deadline."
+                className={`${field} resize-y`}
+              />
+            )}
             {nx && (
               <Tabs
                 label="What it is"
@@ -173,7 +234,7 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
                 icon={Sparkles}
                 busy={busy === 'new'}
                 onClick={pitch}
-                disabled={!!busy || !brief.trim()}
+                disabled={!!busy || !words.trim()}
                 why="none"
                 className="ml-auto shadow-[0_8px_24px_-10px_var(--accent)] transition-transform disabled:opacity-40 disabled:shadow-none"
               >
@@ -246,7 +307,9 @@ export function ProjectList({
     .filter((x) => x.name.toLowerCase().includes(find.trim().toLowerCase()))
     .sort((a, b) => Number(b.mine) - Number(a.mine))
   // nothing to pick from, and no other organization or tracker to try: the column would say only that, so it is not drawn
+  // (the new design keeps the column: it came while the form was drawn and went when its reads ended, and the form moved with it)
   if (
+    designNow() !== 'next' &&
     !orgsQ.isLoading &&
     !q.isLoading &&
     !q.error &&

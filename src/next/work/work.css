@@ -1928,6 +1928,7 @@ p.work-pic-minute {
   --tint: var(--tint-check);
 }
 .chat-frame[data-mode='stack'],
+.chat-frame[data-mode='plan'],
 .chat-frame[data-mode='ticket'] {
   --tint: var(--tint-stack);
 }
@@ -2013,6 +2014,15 @@ p.work-pic-minute {
   align-items: center;
   gap: 0.375rem;
   overflow: hidden;
+}
+/* where the words go when there is nothing to choose (Plans: the planner): the picker's place, said plain */
+.work-to {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-micro);
+  color: var(--fg-3);
 }
 /* a narrow slot (the model control takes its share of the row): the chip says the lane alone, its tip says "Sent to …" */
 @container (max-width: 210px) {

@@ -24,6 +24,7 @@ test('every mode has a label, a placeholder, a tint that is a token, and a rule 
     'description',
     'domain',
     'explain',
+    'plan',
     'stack',
     'ticket',
     'turns',
@@ -113,4 +114,13 @@ test('a link to a pane (?pane=check, ?tpane=ticket, an old ?tab=) opens that pan
   // the pages read and write them under the same names
   assert.match(read('./PrPage.tsx'), /param\('pane'\) \?\? param\('tab'\)/)
   assert.match(read('./TicketPage.tsx'), /param\('tpane'\) \?\? param\('tab'\)/)
+})
+
+test('the plan mode: its words go to the planner, in the stack tint, with the model and publishing unlit', () => {
+  const m = MODES.plan
+  assert.equal(m.tint, 'stack')
+  assert.ok(m.controls.includes('to') && m.controls.includes('hints'))
+  assert.match(offOf(m), /publish/)
+  assert.match(offOf(m), /model/)
+  assert.equal(modeOf('plan').id, 'plan') // (a page may name it as a slide)
 })

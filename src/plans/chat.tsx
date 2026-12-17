@@ -1,5 +1,5 @@
 import { ArrowUp, Send, Sparkles } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { Gap } from '../../server/planOps.ts'
 import type { Plan } from '../../server/plans.ts'
 import type { Activity } from '../../server/runner.ts'
@@ -18,6 +18,9 @@ import { Ties } from './ties.tsx'
 import type { Stage } from './bar.tsx'
 import type { Toast } from './shared.tsx'
 import { answersText } from '../answersSaid.ts'
+import { draftOf, setDraft } from '../draft.ts'
+import { useMine } from '../mine.ts'
+import { planKey, picksOf } from './dock.ts'
 
 /** The brief as you wrote it, as a card: its paragraphs spaced, six lines of it until you ask for all. */
 function Brief({ text }: { text?: string }) {
@@ -78,6 +81,9 @@ function Brief({ text }: { text?: string }) {
   )
 }
 
+/** The lane's tabs: the conversation, the planner's questions, the brief; and, where the plan has no room beside it, the plan. */
+export type Tab = 'chat' | 'asks' | 'brief' | 'plan'
+
 // --- the chat: the planning partner, its questions as cards and what to do next one click away ------------------------
 export function Chat({
   p,
@@ -94,10 +100,24 @@ export function Chat({
   tab: shownTab,
   onTab,
   shown = true,
+  picks: liftedPicks,
+  onPicks,
+  planPane,
+  aside,
+  top,
 }: {
+  /** the new design: at the end of the tabs' row (a fixed row: what comes and goes here moves nothing) */
+  aside?: ReactNode
+  /** the new design: the first thing of the Brief tab (the project's new vision, once the planner wrote one) */
+  top?: ReactNode
+  /** the new design: the answers picked, kept by the page (they are the dock box's attachment: sent with your words) */
+  picks?: Record<number, number>
+  onPicks?: Dispatch<SetStateAction<Record<number, number>>>
+  /** the new design, where the plan is no room beside the conversation: the plan as a tab of it (this is its body) */
+  planPane?: ReactNode
   /** false while it is kept hidden (the sheet shut): its tabs measure again when it shows */ shown?: boolean
-  /** the new design: the open tab is kept by the page (the sheet's title says it) */ tab?: 'chat' | 'asks' | 'brief'
-  onTab?: (t: 'chat' | 'asks' | 'brief') => void
+  /** the new design: the open tab is kept by the page */ tab?: Tab
+  onTab?: (t: Tab) => void
   calm?: boolean
   /** the new design: the panel is a sheet (under 820 or so): per-item controls stay in view */ narrow?: boolean
   p: Plan
@@ -111,10 +131,12 @@ export function Chat({
   onExplore?: (g: Gap) => void
 }) {
   const [text, setText] = useState('')
-  const [picks, setPicks] = useState<Record<number, number>>({})
+  const [ownPicks, setOwnPicks] = useState<Record<number, number>>({})
+  const picks = liftedPicks ?? ownPicks,
+    setPicks = onPicks ?? setOwnPicks
   const nx = designNow() === 'next'
   const basic = useBasic()
-  const [ownTab, setOwnTab] = useState<'chat' | 'asks' | 'brief'>()
+  const [ownTab, setOwnTab] = useState<Tab>()
   const tab = onTab ? shownTab : ownTab,
     setTab = onTab ?? setOwnTab
   const scroll = useRef<HTMLDivElement>(null)
@@ -145,16 +167,17 @@ export function Chat({
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight + 2, 200)}px`
   }, [text])
-  // the agent's picks start chosen: you change only what you disagree with
+  // the agent's picks start chosen: you change only what you disagree with (kept by the page where it lifted them)
   useEffect(() => {
-    setPicks(Object.fromEntries((p.asks ?? []).map((a, i) => [i, a.pick ?? -1]).filter(([, j]) => (j as number) >= 0)))
-  }, [p.asks])
+    if (!onPicks) setPicks(picksOf(p.asks))
+  }, [p.asks]) // eslint-disable-line react-hooks/exhaustive-deps
   // the words go through the plan's one `say` write; the box is cleared only once it went through
   const send = async (words: string) => {
     if (!words.trim() || p.busy) return
     if (await say.run(words)) {
       setText('')
       setPicks({})
+      if (nx) setDraft(planKey(p.id), '') // (the dock's box held the notes)
     }
   }
   const asks = p.busy ? [] : (p.asks ?? [])
@@ -164,7 +187,7 @@ export function Chat({
   const quickNote = (a: Activity) =>
     a.kind === 'text' &&
     quickAt.has(a.at) && <p className="px-4 pb-1 text-micro text-fg-4">Quick answer · the draft is untouched</p>
-  const feed: Activity[] = [
+  const said: Activity[] = [
     ...p.messages.map((m): Activity =>
       m.who === 'you'
         ? { at: m.at, kind: 'you', text: m.text }
@@ -172,9 +195,11 @@ export function Chat({
     ),
     ...(p.busy && p.live ? [{ at: p.at, kind: 'text' as const, text: p.live }] : []),
   ]
+  // your words still on their way (sent from the dock's box) show at the end at once, as on a pull request's page
+  const feed = useMine(planKey(p.id), said)
   const answers = asks.flatMap((a, i) => (picks[i] !== undefined ? [{ q: a.q, a: a.options[picks[i]] }] : []))
   // the answers as one message, each question with its pick, then what you added (the feed shows them as a list)
-  const answer = () => send(answersText(answers, text))
+  const answer = () => send(answersText(answers, nx ? draftOf(planKey(p.id)) : text))
   // the new design: each question a part of the panel, its choices under it, and the answer on the last line, its
   // count at the start and the button at the end
   const questionsNx = asks.length > 0 && (
@@ -219,6 +244,8 @@ export function Chat({
             Answer{answers.length > 1 ? ` all ${answers.length}` : ''}
           </Btn>
         </Row>
+        {/* (the same answers go with the words in the dock's box: Enter there sends both) */}
+        <Why>{say.error}</Why>
       </div>
     </div>
   )
@@ -316,7 +343,7 @@ export function Chat({
       })}
     </div>
   )
-  const view = tab ?? (asks.length ? 'asks' : 'chat')
+  const view: Tab = tab === 'plan' && !planPane ? 'chat' : (tab ?? (asks.length ? 'asks' : 'chat'))
   const composer = (
     <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
       <textarea
@@ -364,12 +391,16 @@ export function Chat({
             onChange={setTab}
             options={[
               { id: 'chat', label: 'Chat' },
-              { id: 'asks', label: asks.length ? `Questions ${asks.length}` : 'Questions' },
+              // (counted from what the plan holds, not what shows: the tabs do not change their widths while the planner works)
+              { id: 'asks', label: p.asks?.length ? `Questions ${p.asks.length}` : 'Questions' },
               { id: 'brief', label: 'Brief' },
+              ...(planPane ? [{ id: 'plan' as const, label: 'Plan' }] : []),
             ]}
           />
+          {aside}
         </div>
-        <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        {view === 'plan' && planPane}
+        <div ref={scroll} hidden={view === 'plan'} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
           <div ref={inner}>
             {view === 'chat' && (
               <>
@@ -438,6 +469,7 @@ export function Chat({
             )}
             {view === 'brief' && nx && (
               <div className="pb-3">
+                {top}
                 <Brief text={p.brief || p.project?.vision} />
                 {!basic && <Ties p={p} />}
                 {notes.length > 0 && (
@@ -486,12 +518,7 @@ export function Chat({
             )}
           </div>
         </div>
-        {view !== 'brief' && (
-          <div className="shrink-0 space-y-1 px-3 pb-3 pt-1">
-            {composer}
-            <Why className="px-2">{say.error}</Why>
-          </div>
-        )}
+        {/* (no box of its own: the words are written in the dock, under the whole page; a failed send shows there) */}
       </div>
     )
   return (
