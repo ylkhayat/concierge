@@ -54,6 +54,7 @@ const view = (id: string, status: View['status'], steps: Step[], over: Partial<V
   runs: [],
   canEdit: true,
   holder: true,
+  modelUsd: 0,
   created: 1,
   updated: 1,
   ...over,
