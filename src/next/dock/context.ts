@@ -22,6 +22,9 @@ export type DockCtx = Reg & {
   box: ReactNode
   place: string // the slide and pane: a change of tab refocuses the box
   nav?: PageNav
+  /** the "agent watch" (a later stage fills it): a quiet strip of live lines left of the box, only while the agent works where you
+   *  are not looking. Drawn in the dock row's reserved left slot (.dock-watch), never moving the box. */
+  watch?: ReactNode
 }
 
 /** What the shell can go to (the dock reads it for slash navigation and the router's whitelist). */
