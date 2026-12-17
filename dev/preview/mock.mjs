@@ -596,6 +596,42 @@ const PUBLISH = () => ({
   publishWaiting:
     process.env.MOCK_PUBLISH === 'on' ? [] : [{ what: 'aligning the stack', at: new Date().toISOString() }],
 })
+// a planner run on the seat-pausing plan (POST /plans/p1/say): see the handler
+const PLAN_RUN_MS = Number(process.env.MOCK_RUN_MS ?? 3000)
+let planRun
+const planSaid = []
+const RUN_OPS = [
+  { op: 'add', id: 'n1', kind: 'ticket', title: 'Spike: provider zero-seat cycle', parent: 'e2', estimate: 2 },
+  { op: 'add', id: 'n2', kind: 'ticket', title: 'Notify admins when a seat is paused', parent: 'e3', estimate: 2 },
+  { op: 'move', id: 't4', rank: -1 },
+  { op: 'add', id: 'n3', kind: 'ticket', title: 'Audit log entry for pause and resume', parent: 'e3', estimate: 1 },
+]
+function withRun(base) {
+  const messages = [...base.messages, ...planSaid]
+  if (!planRun) return { ...base, messages }
+  const left = Date.now() - planRun.at
+  const busy = left < PLAN_RUN_MS
+  const n = busy ? Math.min(RUN_OPS.length, Math.floor(left / 700)) : RUN_OPS.length
+  const turn = 'tRun'
+  const ops = RUN_OPS.slice(0, n).map((o) => ({ ...o, turn }))
+  return {
+    ...base,
+    busy,
+    live: busy ? 'Looking at the billing tickets: the zero-seat cycle is the part nobody has checked…' : undefined,
+    messages: busy
+      ? messages
+      : [
+          ...messages,
+          {
+            who: 'agent',
+            text: 'Added four changes to the draft: a spike first, then the notices.',
+            at: new Date().toISOString(),
+            turn,
+          },
+        ],
+    scenario: { at: new Date().toISOString(), ops: [...(base.scenario?.ops ?? []), ...ops] },
+  }
+}
 const stale = (...paths) => {
   for (const r of pages) r.write(`event: stale\ndata: ${JSON.stringify(paths)}\n\n`)
 }
@@ -2119,8 +2155,19 @@ http
       })
     }
     if (p === '/plans/p2') return json(res, big)
-    if (p === '/plans/p1')
-      return json(res, {
+    // POST /plans/p1/say starts a planner run (MOCK_RUN_MS, 3000): the plan is busy with a live line, its draft grows by a change
+    // every 700ms, and its reply lands at the end; a second say while it works is refused as the server does ('It is still working')
+    if (req.method === 'POST' && p === '/plans/p1/say') {
+      const b = await bodyOf(req)
+      if (planRun && Date.now() - planRun.at < PLAN_RUN_MS) return json(res, { error: 'It is still working' }, 400)
+      planRun = { at: Date.now(), text: b.text }
+      planSaid.push({ who: 'you', text: b.text, at: new Date().toISOString() })
+      for (let t = 600; t <= PLAN_RUN_MS + 200; t += 600) setTimeout(() => stale('/plans/p1', '/plans'), t)
+      return json(res, withRun(planP1()))
+    }
+    if (p === '/plans/p1') return json(res, withRun(planP1()))
+    function planP1() {
+      return {
         ...plan,
         within: 'p4',
         // what Linear does not have yet (server/planSync.ts): the header's Write says how many
@@ -2164,7 +2211,8 @@ http
           step: 1,
           now: 'waiting',
         },
-      })
+      }
+    }
     if (p === '/plans/projects')
       return json(res, {
         projects: [

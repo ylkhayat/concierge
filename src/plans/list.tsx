@@ -307,7 +307,9 @@ export function ProjectList({
     .filter((x) => x.name.toLowerCase().includes(find.trim().toLowerCase()))
     .sort((a, b) => Number(b.mine) - Number(a.mine))
   // nothing to pick from, and no other organization or tracker to try: the column would say only that, so it is not drawn
+  // (the new design keeps the column: it came while the form was drawn and went when its reads ended, and the form moved with it)
   if (
+    designNow() !== 'next' &&
     !orgsQ.isLoading &&
     !q.isLoading &&
     !q.error &&

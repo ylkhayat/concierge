@@ -391,7 +391,8 @@ export function Chat({
             onChange={setTab}
             options={[
               { id: 'chat', label: 'Chat' },
-              { id: 'asks', label: asks.length ? `Questions ${asks.length}` : 'Questions' },
+              // (counted from what the plan holds, not what shows: the tabs do not change their widths while the planner works)
+              { id: 'asks', label: p.asks?.length ? `Questions ${p.asks.length}` : 'Questions' },
               { id: 'brief', label: 'Brief' },
               ...(planPane ? [{ id: 'plan' as const, label: 'Plan' }] : []),
             ]}
