@@ -1,0 +1,220 @@
+/* The conductor's card (ConductorCard.tsx): an overlay on the dock row like the assistant's (.dock-card, work.css), so it takes
+   no room. One size whatever it holds: a header, five step rows (more scroll inside), one quiet line. Rows never change height:
+   what a row holds at its right (its words, its one button, its edit keys, an answer field) takes the room the label leaves. */
+.cond-card {
+  --cond-row: 1.75rem;
+}
+.cond-in {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: min(100%, var(--dock-w));
+  height: calc(var(--cond-row) * 7 + 1.25rem);
+  margin-inline: auto;
+  display: grid;
+  grid-template-rows: var(--cond-row) calc(var(--cond-row) * 5) var(--cond-row);
+  gap: 0.125rem;
+  padding: 0.375rem 0.375rem 0.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface-1);
+  box-shadow: var(--e1);
+}
+.cond-head,
+.cond-foot,
+.cond-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: var(--cond-row);
+}
+.cond-goal {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--fg-1);
+}
+.cond-status {
+  flex: none;
+  min-width: 6rem;
+  text-align: left;
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.cond-status[data-status='blocked'] {
+  color: var(--st-wait-text);
+}
+.cond-status[data-status='failed'] {
+  color: var(--st-fail-text);
+}
+.cond-status[data-status='done'] {
+  color: var(--st-ok-text);
+}
+.cond-keys {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.125rem;
+  width: 13rem;
+  height: var(--cond-row);
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  margin-left: auto;
+}
+.cond-list {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cond-none {
+  margin: 0;
+  padding-top: 0.25rem;
+  font-size: var(--text-small);
+  color: var(--fg-3);
+}
+.cond-row {
+  padding-right: 0.125rem;
+  font-size: var(--text-small);
+  color: var(--fg-1);
+}
+.cond-row[data-tone='pending'],
+.cond-row[data-tone='skipped'] {
+  color: var(--fg-3);
+}
+.cond-row[data-tone='skipped'] .cond-label {
+  text-decoration: line-through;
+}
+.cond-ico {
+  display: inline-flex;
+  flex: none;
+}
+.cond-lead,
+.cond-label {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cond-link {
+  justify-content: flex-start;
+  height: auto;
+  padding: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.cond-link:hover,
+.cond-link:focus-visible {
+  color: var(--accent-text);
+}
+.cond-side {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  min-width: 0;
+  width: 45%;
+  height: var(--cond-row);
+}
+.cond-text {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-micro);
+  color: var(--fg-3);
+}
+.cond-row[data-tone='needs'] .cond-text {
+  color: var(--st-wait-text);
+}
+.cond-row[data-tone='failed'] .cond-text {
+  color: var(--st-fail-text);
+}
+.cond-edit {
+  display: flex;
+  flex: none;
+}
+.cond-answer {
+  min-width: 0;
+  flex: 1 1 auto;
+  height: calc(var(--cond-row) - 0.25rem);
+  padding: 0 0.5rem;
+  border-radius: var(--radius-ctl);
+  font-size: var(--text-small);
+  outline: none;
+  color: var(--fg-1);
+  background: color-mix(in oklch, var(--fill) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cond-answer:focus {
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 60%, transparent);
+}
+.cond-line {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-micro);
+  color: var(--fg-3);
+}
+.cond-line[data-bad] {
+  color: var(--st-fail-text);
+}
+.cond-caps {
+  flex: none;
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.cond-cap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--text-micro);
+  color: var(--fg-3);
+}
+.cond-num {
+  width: 3.5rem;
+  height: calc(var(--cond-row) - 0.25rem);
+  padding: 0 0.375rem;
+  border-radius: var(--radius-ctl);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  color: var(--fg-1);
+  background: color-mix(in oklch, var(--fill) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cond-num:focus {
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 60%, transparent);
+}
+
+/* the plan's one primary action (Approve / Stop everything): one width, so what stands beside it never moves */
+.cond-act {
+  display: flex;
+  width: 8.5rem;
+  justify-content: flex-end;
+}
