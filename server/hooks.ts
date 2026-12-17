@@ -1,6 +1,6 @@
 // GitHub webhooks: changes arrive the moment they happen, and the minute poll becomes a safety net (index.ts doPoll).
 // A listener of its own, apart from the app: its own HTTP server on 127.0.0.1 that answers ONE thing, POST
-// /hooks/github, and nothing else (no app routes, no files). Tailscale Funnel (hookSetup.ts) opens only that path to
+// /hooks (and its first name, /hooks/github), and nothing else (no app routes, no files). Tailscale Funnel (hookSetup.ts) opens only that path to
 // the internet, on its own port, so the app stays tailnet-only. Every delivery must carry GitHub's signature
 // (X-Hub-Signature-256, HMAC-SHA256 with a secret only Concierge and GitHub know); anything else is refused with no
 // word on why, and a sender that keeps failing it is cut off for a minute. A good delivery is answered 202 at once and
@@ -10,10 +10,10 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 
-export const HOOK_PATH = '/hooks/github' // what is advertised and funneled until the fleet serves the shorter one below
-/** The door's own name: GitHub's and Linear's webhooks both come through it. Answered as well as HOOK_PATH, so a webhook set up under either keeps working. */
-export const SHARED_PATH = '/hooks'
-const PATHS = new Set([HOOK_PATH, SHARED_PATH])
+export const HOOK_PATH = '/hooks' // the door's own name: GitHub's and Linear's webhooks both come through it
+/** The door's first name, still answered (and funneled: /hooks is a prefix) so a webhook set up under it keeps working. */
+export const LEGACY_PATH = '/hooks/github'
+const PATHS = new Set([HOOK_PATH, LEGACY_PATH])
 export const MAX_BODY = 1 << 20 // 1 MB: GitHub caps a payload at 25 MB, but nothing Concierge reads is near this
 export const EVENTS = [
   'pull_request',
