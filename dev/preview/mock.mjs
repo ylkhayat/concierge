@@ -1314,6 +1314,91 @@ http
       setupMock.config.customs = setupMock.config.customs.filter((c) => c.id !== id)
       return json(res, { level: setupMock.config.level, customs: setupMock.config.customs })
     }
+    // the chat box's model picker (server/routes/models.ts): the accounts' models and what Auto picks now; in Basic nothing is listed.
+    // A message's `model` field (server/modelChoice.ts) is checked against the same list: 422 for a signed-out account or an unknown model
+    const MODELS = [
+      {
+        id: 'claude',
+        label: 'Claude',
+        kind: 'claude',
+        tool: 'Claude Code',
+        usable: true,
+        takesModel: true,
+        default: 'sonnet',
+        models: [
+          ['claude-fable-5-2', 'Fable'],
+          ['opus', 'Opus', 'deepest'],
+          ['sonnet', 'Sonnet', 'balanced'],
+          ['haiku', 'Haiku', 'fastest'],
+        ],
+      },
+      {
+        id: 'openai',
+        label: 'OpenAI',
+        kind: 'openai',
+        tool: 'Codex',
+        usable: true,
+        takesModel: true,
+        default: 'gpt-5',
+        models: [
+          ['gpt-5', 'GPT-5'],
+          ['gpt-5-codex', 'GPT-5 Codex'],
+        ],
+      },
+      {
+        id: 'gemini',
+        label: 'Gemini',
+        kind: 'gemini',
+        tool: 'Gemini',
+        usable: false,
+        why: 'not signed in with Google',
+        takesModel: true,
+        models: [['gemini-2.5-pro', 'gemini-2.5-pro']],
+      },
+      {
+        id: 'copilot',
+        label: 'Copilot',
+        kind: 'copilot',
+        tool: 'Copilot',
+        usable: true,
+        takesModel: false,
+        default: 'auto',
+        models: [],
+      },
+    ].map((a) => ({
+      ...a,
+      models: a.models.map(([id, label, tier]) => ({ id, label, ...(tier && { tier }), name: `${a.tool} · ${label}` })),
+    }))
+    if (p === '/models') {
+      const advanced = setupMock.config.level === 'advanced'
+      return json(res, {
+        advanced,
+        auto: { account: 'claude', kind: 'claude', model: 'sonnet', label: 'Claude Code · Sonnet' },
+        accounts: advanced ? MODELS : [],
+      })
+    }
+    if (/^\/(prs\/[^/]+|exec\/[^/]+)\/reply$/.test(p) && req.method === 'POST') {
+      const b = await bodyOf(req)
+      const c = b?.model
+      if (c && setupMock.config.level === 'advanced') {
+        const a = MODELS.find((x) => x.id === c.account)
+        if (!a) return json(res, { error: `There is no account called "${c.account}".`, code: 'unknown-account' }, 422)
+        if (!a.usable)
+          return json(
+            res,
+            { error: `${a.label} can't take a run now: ${a.why}. Pick another, or Auto.`, code: 'signed-out' },
+            422,
+          )
+        if (c.model && !a.models.some((m) => m.id === c.model))
+          return json(res, { error: `${a.label} has no model "${c.model}".`, code: 'unknown-model' }, 422)
+        return json(res, {
+          ok: true,
+          sent: 'started',
+          model: { used: true, account: c.account, ...(c.model && { model: c.model }) },
+        })
+      }
+      return json(res, { ok: true, sent: 'started' })
+    }
     // the encrypted keys backups: listed, and a restore says what it took (nothing is written here)
     if (p === '/secrets/backups') return json(res, { files: mockBackups, last: mockBackups[0]?.at, folder: '/backups' })
     if (p.startsWith('/secrets/backups/')) return json(res, { error: 'No such backup' }, 404)

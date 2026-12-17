@@ -10,6 +10,7 @@
 // that are rarely wanted, are a Menu. A native <select> only inside a form the browser fills in.
 import { Check, ChevronsUpDown, type LucideIcon } from 'lucide-react'
 import {
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -210,6 +211,12 @@ export type SelectOption<T extends string> = {
   hint?: string
   icon?: LucideIcon
   disabled?: boolean
+  /** a heading the list shows above the first option of each group (options of a group sit together) */
+  group?: string
+  /** a quiet word at the row's end, on its line (a model's tier, what Auto picks now, why it is off) */
+  aside?: string
+  /** what the button says when this one is chosen, where its label is too short alone to tell it from another group's */
+  short?: string
 }
 
 /** One value among several: the button shows the chosen one, the list opens under it at least as wide. `label` says
@@ -225,8 +232,14 @@ export function Select<T extends string>({
   className = '',
   side = 'bottom',
   align = 'start',
+  tip,
+  keys,
 }: Place & {
   label: string
+  /** a line about the button on hover and focus (the list's own rows are not under it, as they are in a Tip's wrapper) */
+  tip?: ReactNode
+  /** the shortcut that opens it, in that tip */
+  keys?: string
   value: T | undefined
   options: SelectOption<T>[]
   onChange: (v: T) => void
@@ -249,6 +262,7 @@ export function Select<T extends string>({
           <span className="block truncate">{o.label}</span>
           {o.hint && <span className="block text-meta font-normal text-fg-3">{o.hint}</span>}
         </span>
+        {o.aside && <span className="shrink-0 text-meta font-normal text-fg-4">{o.aside}</span>}
         <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
       </>
     ),
@@ -268,6 +282,8 @@ export function Select<T extends string>({
         variant="outline"
         size={size}
         disabled={disabled}
+        tip={tip}
+        keys={keys}
         {...l.trigger}
         aria-haspopup="listbox"
         className={`min-w-0 justify-between text-fg-1 ${className}`}
@@ -275,7 +291,7 @@ export function Select<T extends string>({
         <span className="sr-only">{label}: </span>
         {chosen?.icon && <chosen.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
         <span className={`min-w-0 flex-1 truncate text-left ${chosen ? '' : 'text-fg-3'}`}>
-          {chosen?.label ?? placeholder}
+          {chosen ? (chosen.short ?? chosen.label) : placeholder}
         </span>
         <ChevronsUpDown aria-hidden className="size-3 shrink-0 text-fg-4" />
       </Button>
@@ -288,24 +304,30 @@ export function Select<T extends string>({
         onKeyDown={l.onListKey}
         className="pop menu-pop"
       >
-        {rows.map((r) => (
-          <Button
-            key={r.key}
-            variant="bare"
-            role="option"
-            data-row
-            tabIndex={-1}
-            aria-selected={!!r.on}
-            aria-disabled={r.disabled || undefined}
-            className={rowCls(r)}
-            onClick={() => {
-              if (r.disabled) return
-              l.close()
-              r.run()
-            }}
-          >
-            {r.node}
-          </Button>
+        {rows.map((r, k) => (
+          <Fragment key={r.key}>
+            {options[k].group && options[k].group !== options[k - 1]?.group && (
+              <div role="presentation" className={`label px-2 pb-1 pt-1.5 text-fg-4 ${k ? 'mt-1' : ''}`}>
+                {options[k].group}
+              </div>
+            )}
+            <Button
+              variant="bare"
+              role="option"
+              data-row
+              tabIndex={-1}
+              aria-selected={!!r.on}
+              aria-disabled={r.disabled || undefined}
+              className={rowCls(r)}
+              onClick={() => {
+                if (r.disabled) return
+                l.close()
+                r.run()
+              }}
+            >
+              {r.node}
+            </Button>
+          </Fragment>
         ))}
       </div>
     </>

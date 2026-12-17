@@ -72,9 +72,11 @@ const Gallery = !gallery
     ? (await import('./dev/DesignSheet.tsx')).DesignSheet
     : new URLSearchParams(location.search).get('gallery') === 'feedback'
       ? (await import('./dev/Feedback.tsx')).Feedback
-      : new URLSearchParams(location.search).get('gallery') === 'stacks'
-        ? (await import('./dev/StackSheet.tsx')).StackSheet
-        : (await import('./dev/Gallery.tsx')).Gallery
+      : new URLSearchParams(location.search).get('gallery') === 'modelpick'
+        ? (await import('./dev/ModelPickSheet.tsx')).ModelPickSheet
+        : new URLSearchParams(location.search).get('gallery') === 'stacks'
+          ? (await import('./dev/StackSheet.tsx')).StackSheet
+          : (await import('./dev/Gallery.tsx')).Gallery
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>{Gallery ? <Gallery /> : <Root />}</QueryClientProvider>
