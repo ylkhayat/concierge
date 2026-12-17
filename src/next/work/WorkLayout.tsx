@@ -1005,6 +1005,7 @@ export function WorkLayout({
 
       <ChatFrame
         frame={frame}
+        subject={subject}
         mode={mode}
         label={open?.label}
         basic={basic}

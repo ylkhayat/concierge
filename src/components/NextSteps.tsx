@@ -28,7 +28,9 @@ const KEPT = new Error('kept')
 const ROUTE_MS = 5000
 // the threads whose box took the focus once: the first time one is opened, never again (a remount, a tab switched back)
 const opened = new Set<string>()
-type Reply = { sent?: string; handedOver?: number[]; askAuthor?: number[]; passedTo?: string[] } | undefined
+type Reply =
+  | { model?: { used: boolean }; sent?: string; handedOver?: number[]; askAuthor?: number[]; passedTo?: string[] }
+  | undefined
 const HOW: Record<string, string> = {
   now: 'the agent reads it between steps',
   after: 'the agent takes it up as this turn ends',
@@ -45,6 +47,8 @@ export const BesideAsk = createContext<ReactNode>(null)
 export const ModeChip = createContext<ReactNode>(null)
 /** The model control in the box's header row, right side (the chat frame's one slot for it: ChatFrame.tsx); none: not drawn. */
 export const ModelSlot = createContext<ReactNode>(null)
+/** The request field the model control picked for the next message (`{ model }`, or none for Auto): added to every send to the agent. */
+export const ModelBody = createContext<() => Record<string, unknown> | undefined>(() => undefined)
 
 export function NextSteps({
   more: moreBody,
@@ -92,6 +96,7 @@ export function NextSteps({
   const beside = useContext(BesideSend)
   const mode = useContext(ModeChip)
   const model = useContext(ModelSlot)
+  const modelBody = useContext(ModelBody)
   const [text, setText] = useDraft(thread)
   const [focused, setFocused] = useState(false) // the next design's box: the agent's long question shows in full while you are in it
   const typed = useRef(text)
@@ -127,14 +132,14 @@ export function NextSteps({
   // words to the agent: straight to the reply URL, or on a handed ticket routed first and sent once the moment passes
   const ship = (words: string): Promise<Reply> =>
     !handover
-      ? api(replyUrl, { text: words, ...moreBody?.() })
+      ? api(replyUrl, { text: words, ...moreBody?.(), ...modelBody() })
       : api(handover.routeUrl, { text: words }).then(
           (d: Routed) =>
             new Promise<Reply>((done, fail) => setRouted({ text: words, d, done: done as (r: unknown) => void, fail })),
         )
   // the routed words go (the moment passed, or you chose a way): a write of its own, so its buttons answer on themselves
   const routing = useAct((r: NonNullable<typeof routed>, to: RouteTo) =>
-    api(replyUrl, { text: r.text, to }).then((x: Reply) => {
+    api(replyUrl, { text: r.text, to, ...modelBody() }).then((x: Reply) => {
       toast(
         to === 'pr'
           ? `Sent to #${r.d.pr}’s agent`
@@ -255,6 +260,7 @@ export function NextSteps({
         .filter(Boolean)
         .join(' ')
       if (elsewhere) toast(elsewhere)
+      if (r?.model?.used === false) toast('Told to the run already working: it keeps its model')
       if (r?.handedOver?.length && nextUrl) void refresh(nextUrl) // a handover took steps away: the card reads again
       // a discussion's turn is on the page with its answer; words handed on whole never come to this conversation
       if (id) settle(thread, id, true, lane !== 'ship' || (r?.handedOver?.length && !r.sent) ? 0 : undefined)
@@ -693,8 +699,11 @@ function SentTo({
           text={[to.how, to.lane === 'ship' && unsettled].filter(Boolean).join(' · ') || `Sent to ${WHERE[to.lane]}`}
           focusable
         >
-          <span className={`min-w-0 truncate rounded-chip px-1.5 py-0.5 font-semibold ${LANE[to.lane].cls}`}>
-            Sent to {WHERE[to.lane]}
+          <span
+            className={`min-w-0 shrink-0 whitespace-nowrap rounded-chip px-1.5 py-0.5 font-semibold ${LANE[to.lane].cls}`}
+          >
+            <span className="sent-pre">Sent to </span>
+            {WHERE[to.lane]}
           </span>
         </Tip>
         {onMove && (

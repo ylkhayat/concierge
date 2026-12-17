@@ -55,7 +55,8 @@ export function ModelPick({
   const options: SelectOption<string>[] = rowsOf(data).map((r) => ({
     value: r.value,
     label: r.label,
-    aside: r.hint,
+    // a quiet word on the row's line; why an account is off goes under its name instead, so the name is never cut
+    ...(r.disabled ? { hint: r.hint } : { aside: r.hint }),
     disabled: r.disabled,
     group: r.group,
     short: r.short,
