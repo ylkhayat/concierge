@@ -10,6 +10,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { launch } from './sandbox.ts'
 import { capOf, runIdOf, telemetryEnv, telemetryPort, watchRun } from './telemetry.ts'
 import { acpProcess } from './acp.ts'
+import { acquireWarm, withoutRunEnv } from './warm.ts'
 import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -1078,12 +1079,18 @@ function acpSpawn(
   picked?: string,
 ): AgentProcess {
   const r = acpRun(p, args, opts.cwd, publish, picked)
+  // a warm connection (warm.ts) when one was started the way this run needs; it carries no per-run OTel env, so the
+  // run's own is kept for a cold start only
+  const kind = kindOf(p),
+    warmEnv = withoutRunEnv(env, kind),
+    warm = acquireWarm({ account: p, kind, file: r.file, argv: r.argv, cwd: opts.cwd, env: warmEnv })
   const proc = acpProcess({
     ...r,
     provider: p,
-    kind: kindOf(p),
+    kind,
     cwd: opts.cwd,
-    env,
+    env: warm ? warmEnv : env,
+    warm,
     signal: opts.signal,
     price: (u) => costOf(p, r.model, u),
   })
