@@ -80,10 +80,11 @@ for (const w of WIDTHS)
     await send('Page.addScriptToEvaluateOnNewDocument', {
       source: `localStorage.setItem('role','developer'); localStorage.setItem('theme','${process.env.PLANS_THEME ?? 'dark'}'); localStorage.setItem('level','${level === 'advanced' ? 'advanced' : 'basic'}')
       // layout shifts, the conversation's own feed apart: its lines moving up as a reply comes in (it is pinned to the newest line)
-      // is what a conversation does; what is counted is everything else (the tabs, the pane, the strip, the board, the box)
+      // is what a conversation does, and the plan's own nodes (the board's boxes) are what the planner is drawing; what is counted is
+      // everything else (the tabs, the pane, the strip, the board's bar, the box)
       window.__shift = 0; window.__feed = 0
       new PerformanceObserver((l) => { for (const e of l.getEntries()) {
-        const inFeed = e.sources.length > 0 && e.sources.every((s) => { const n = s.node?.nodeType === 1 ? s.node : s.node?.parentElement; return !!n?.closest('.companion-lane .overflow-y-auto') })
+        const inFeed = e.sources.length > 0 && e.sources.every((s) => { const n = s.node?.nodeType === 1 ? s.node : s.node?.parentElement; return !!n?.closest('.companion-lane .overflow-y-auto, .pb-box, .pb-stream') })
         if (inFeed) window.__feed += e.value; else window.__shift += e.value } }).observe({ type: 'layout-shift', buffered: true })`,
     })
     const go = async (path) => {
@@ -128,9 +129,12 @@ for (const w of WIDTHS)
     )
     check(`${tag}: band ${band}`, r.band === band, r)
     const [laneW, beside] = WANT[band]
+    const zoom = await ev('Number(document.documentElement.style.zoom) || 1') // (a very wide window is drawn larger: main.tsx)
     check(
       `${tag}: lane ${laneW ?? 'fills'}, the plan ${beside ? 'beside it' : 'a tab of it'}`,
-      !!r.beside === beside && (laneW === undefined || +r.lane.split(',')[2] === laneW) && !!r.planTab === !beside,
+      !!r.beside === beside &&
+        (laneW === undefined || Math.abs(+r.lane.split(',')[2] - laneW * zoom) < 1) &&
+        !!r.planTab === !beside,
       r,
     )
     check(`${tag}: no layout shift once drawn`, r.shift < 0.0001, r.shift)
