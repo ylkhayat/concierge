@@ -28,7 +28,12 @@ export const KINDS: StepKind[] = [
 export type StepState = 'pending' | 'running' | 'waiting' | 'blocked-needs-you' | 'done' | 'failed' | 'skipped'
 
 /** Why a step waits for you: a press (land, another machine, someone else's PR, a post), a cap, or an answer. */
-export type Needs = { kind: 'press' | 'machine' | 'cap' | 'ask'; text: string }
+export type Needs = {
+  kind: 'press' | 'machine' | 'cap' | 'ask'
+  text: string
+  /** set when the step waits on a decision (conductor.ts): the choices the server offers, one of which the press names */
+  options?: string[]
+}
 
 export type Step = {
   id: string
@@ -42,8 +47,21 @@ export type Step = {
   needs?: Needs // set while the state is blocked-needs-you
   pressed?: boolean // the button was pressed for this step: it may run once (land: under a grant)
   result?: string // one line when it ended
+  decisions?: number // model decisions applied to this step (at most MAX_AUTO_DECISIONS, then it needs you)
+  deciding?: string // the event hash of a decision in flight: the step waits on it (job conductor.decide)
+  decided?: string // the last event hash a decision was made for: never judged twice
 }
-export type Plan = { steps: Step[] }
+/** What the model side did for a conductor, kept in the plan JSON (no migration): its cost counts against the conductor's cap. */
+export type Ai = {
+  planner?: 'model' | 'fallback' // who wrote the plan
+  why?: string // one line, when the model's plan was not used
+  usd: number // model calls' cost so far (plan, decisions, report)
+  calls: number
+  model?: import('./modelChoice.ts').Choice // the Advanced pick, kept for later calls
+  report?: string
+  reportBy?: 'model' | 'facts'
+}
+export type Plan = { steps: Step[]; ai?: Ai }
 export type Targets = { tickets?: string[]; prs?: string[]; repo?: string }
 
 export const TERMINAL: StepState[] = ['done', 'failed', 'skipped']
