@@ -217,6 +217,16 @@ test('ACP argv and policy come from the same flags as the CLI path', () =>
     assert.equal(c.policy.readOnly, false)
   }))
 
+test('a model picked by hand for one run is the one Copilot and Gemini are started with', () =>
+  withAccounts(() => {
+    const c = acpRun('cp', ['-p', 'hi'], '/work', true, 'gpt-5')
+    assert.equal(c.argv[c.argv.indexOf('--model') + 1], 'gpt-5')
+    assert.equal(c.model, 'gpt-5')
+    const g = acpRun('gm', ['-p', 'hi'], '/work', true, 'gemini-2.5-pro')
+    assert.equal(g.argv[g.argv.indexOf('-m') + 1], 'gemini-2.5-pro')
+    assert.equal(acpRun('cp', ['-p', 'hi'], '/work', true).model, 'auto') // not picked: as configured
+  }))
+
 test('acpRun reads the same flags the CLI adapters did: model tier, schema in words, folders, resume, built-in servers', () =>
   withAccounts(() => {
     const flags = ['-p', 'Decide', '--model', 'haiku', '--json-schema', '{"type":"object"}', '--output-format', 'json']

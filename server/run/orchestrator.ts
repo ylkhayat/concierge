@@ -95,6 +95,7 @@ export async function rebalance() {
     repo?: string
     t: {
       provider?: ProviderId
+      pick?: unknown
       sessionId: string
       state: string
       resumed?: boolean
@@ -120,6 +121,7 @@ export async function rebalance() {
       .map((r) => ({ key: runKey(r), repo: r.repo, t: r, work: 'exec' as Work, label: r.ids.join(' → ') })),
   ]
   for (const { key, repo, t, work, label } of items) {
+    if (t.pick) continue // picked by hand for this run: it stays where it was told to go
     const now = t.provider ?? 'claude',
       lead = providerFor(work, repo)
     if (lead === now || !available(lead) || rank(lead, work, repo) >= rank(now, work, repo) || moving.has(key)) continue
@@ -333,6 +335,7 @@ export function startOver(
   t: {
     sessionId: string
     provider?: ProviderId
+    pick?: unknown
     resumed?: boolean
     resume?: string
     costBefore?: number
@@ -347,6 +350,7 @@ export function startOver(
   })
   t.sessionId = randomUUID()
   delete t.provider
+  delete t.pick // a model picked for the account that failed means nothing on the next
   t.resumed = false
   delete t.resume
   t.costBefore = 0

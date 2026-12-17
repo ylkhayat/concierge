@@ -39,6 +39,8 @@ import { every } from '../every.ts'
 import { stackContract, stackSkillLine } from '../stackSkill.ts'
 import { bodyOf } from '../routes/validate.ts'
 import { boardHint } from '../../shared/board.ts'
+import { scoped } from '../modelChoice.ts'
+import { modelNote, pickOf } from '../routes/models.ts'
 import { TicketWords, Words } from '../../shared/api.ts'
 import { dropLeases, goWith, liveGo } from './alertsFeed.ts'
 import { ASK, OWN_PR, type Offer, REPLY_NOTE, continueExec, stepsFor, stepsKnown } from './answers.ts'
@@ -767,6 +769,8 @@ export function startStackMoves() {
     const msg = typeof text === 'string' ? text.trim().slice(0, 6000) : ''
     if (!run) return c.json({ error: 'Unknown run' }, 404)
     if (!msg) return c.json({ error: 'Pick something or write your answer' }, 400)
+    const chosen = await pickOf(c, b.body.model, 'exec', run.repo) // a model picked by hand (Advanced), checked before anything is touched
+    if (!chosen.ok) return chosen.res
     for (const id of run.ids)
       if (execBoard.tickets.some((t) => t.id === id)) {
         rememberSaid(`ticket:${id}`, msg)
@@ -779,17 +783,23 @@ export function startStackMoves() {
       d = driverFor(self) ?? { kind: 'run' as const, run }
     if (driverKey(d) !== self) sentOn(self, msg, d)
     const hint = boardHint(b.body.board, msg) // said on the Board (shared/board.ts)
-    if (d.kind === 'pr')
-      return c.json({
-        ...replyPr(
-          d.p,
-          msg,
-          `\n\n(Said on ${run.ids.join(', ')}, the ticket this pull request is for: one piece of work, which you drive.)${hint}`,
-        ),
-        driver: driverTag(d, self),
-      })
-    const r = replyRun(d.run, msg + hint, msg)
-    return c.json({ ...r.body, driver: driverTag(d, self) }, r.status)
+    const { out, used } = await scoped(chosen.pick, () => {
+      if (d.kind === 'pr')
+        return {
+          body: {
+            ...replyPr(
+              d.p,
+              msg,
+              `\n\n(Said on ${run.ids.join(', ')}, the ticket this pull request is for: one piece of work, which you drive.)${hint}`,
+            ),
+            driver: driverTag(d, self),
+          } as Record<string, unknown>,
+          status: 200 as 200 | 400,
+        }
+      const r = replyRun(d.run, msg + hint, msg)
+      return { body: { ...r.body, driver: driverTag(d, self) }, status: r.status }
+    })
+    return c.json({ ...out.body, ...modelNote(chosen.pick, used) }, out.status)
   })
   // where words on a handed ticket would go, before they are sent: shown with a one-click override (handover.ts)
   app.post('/exec/tickets/:id/route', async (c) => {
@@ -810,52 +820,61 @@ export function startStackMoves() {
     if (!t) return c.json({ error: 'Unknown ticket' }, 404)
     if (!msg) return c.json({ error: 'Write your direction first' }, 400)
     if (!t.repo) return c.json({ error: `No repository mapped for ${t.team}` }, 400)
-    const asked = msg + boardHint(b.body.board, msg) // what the agent reads: with the Board's note when said there (shared/board.ts)
-    // handed over to its PR: the words go to that PR's agent, or to a new PR stacked on it (handover.ts)
-    if (t.handed && !ticketBusy(t.id)) {
-      const r =
-        to === 'pr' || to === 'stack'
-          ? { to, pr: t.handed.main, why: 'you picked it', by: 'rule' as const }
-          : await routeFor(t, msg)
-      return sendHanded(t, msg, r).then(
-        (x) => c.json({ ok: true, routed: r, ...x }),
-        (e: Error) => c.json({ error: e.message }, 400),
-      )
-    }
-    if (ticketBusy(t.id) && t.run) {
-      // a parked ticket still lives in its run: your words go there
-      const run = state.execs[t.run.id]
-      // queued, not started: your direction waits with it, and it reads it the moment it starts
-      if (run?.state === 'queued') {
-        holdWords(run, `exec:${run.id}`, asked)
-        return c.json({ ok: true, sent: 'queued' })
+    const chosen = await pickOf(c, b.body.model, 'exec', t.repo) // a model picked by hand (Advanced), checked before anything is touched
+    if (!chosen.ok) return chosen.res
+    const repo = t.repo
+    const go = async (): Promise<Response> => {
+      const asked = msg + boardHint(b.body.board, msg) // what the agent reads: with the Board's note when said there (shared/board.ts)
+      // handed over to its PR: the words go to that PR's agent, or to a new PR stacked on it (handover.ts)
+      if (t.handed && !ticketBusy(t.id)) {
+        const r =
+          to === 'pr' || to === 'stack'
+            ? { to, pr: t.handed.main, why: 'you picked it', by: 'rule' as const }
+            : await routeFor(t, msg)
+        return sendHanded(t, msg, r).then(
+          (x) => c.json({ ok: true, routed: r, ...x }),
+          (e: Error) => c.json({ error: e.message }, 400),
+        )
       }
-      const sent = run ? tell(`exec:${run.id}`, asked, continueExec(run)) : 'idle'
-      if (sent !== 'idle') return c.json({ ok: true, sent })
-      for (let i = 0; i < 40 && ticketBusy(t.id); i++) await new Promise((r) => setTimeout(r, 250))
-      if (ticketBusy(t.id)) return c.json({ error: 'The agent is busy; try again in a moment', code: 'busy' }, 409)
-    }
-    // its PR's agent is at work (the same branch): it is told, and no run of the ticket is started beside it
-    const live = liveFor(`ticket:${t.id}`)
-    if (live) {
-      const sent = tellLive(
-        live,
-        `${asked}\n\n(Said on ${t.id} "${t.title}", the ticket this work is for: one piece of work, which you are at work on.)`,
-      )
-      if (sent !== 'idle') {
-        rememberSaid(`ticket:${t.id}`, msg)
-        if (t.run) sentOn(`exec:${t.run.id}`, msg, live)
-        return c.json({ ok: true, sent, driver: driverTag(live) })
+      if (ticketBusy(t.id) && t.run) {
+        // a parked ticket still lives in its run: your words go there
+        const run = state.execs[t.run.id]
+        // queued, not started: your direction waits with it, and it reads it the moment it starts
+        if (run?.state === 'queued') {
+          holdWords(run, `exec:${run.id}`, asked)
+          return c.json({ ok: true, sent: 'queued' })
+        }
+        const sent = run ? tell(`exec:${run.id}`, asked, continueExec(run)) : 'idle'
+        if (sent !== 'idle') return c.json({ ok: true, sent })
+        for (let i = 0; i < 40 && ticketBusy(t.id); i++) await new Promise((r) => setTimeout(r, 250))
+        if (ticketBusy(t.id)) return c.json({ error: 'The agent is busy; try again in a moment', code: 'busy' }, 409)
       }
+      // its PR's agent is at work (the same branch): it is told, and no run of the ticket is started beside it
+      const live = liveFor(`ticket:${t.id}`)
+      if (live) {
+        const sent = tellLive(
+          live,
+          `${asked}\n\n(Said on ${t.id} "${t.title}", the ticket this work is for: one piece of work, which you are at work on.)`,
+        )
+        if (sent !== 'idle') {
+          rememberSaid(`ticket:${t.id}`, msg)
+          if (t.run) sentOn(`exec:${t.run.id}`, msg, live)
+          return c.json({ ok: true, sent, driver: driverTag(live) })
+        }
+      }
+      const pr = t.pr ?? t.run?.prs[0]
+      // the ticket's session (sessionOf, inside enqueueExec) already knows the ticket; a fresh one is told where the work is
+      const where = `${t.id} "${t.title}" (${t.url})${pr ? `; its PR is ${pr.url}${t.branch ? ` on branch ${t.branch}` : ''}` : ''}`
+      const prompt =
+        `Direction from the ticket owner for ${where}:\n\n${asked}\n\nApply it to the existing implementation: work on the ticket's branch the way your exec command does (worktree, checks), ` +
+        `then update the PR (follow the repo's rules for amending or adding commits, and never rewrite history others built on). End with what changed.`
+      const run = enqueueExec([t.id], repo, false, { label: 'Your direction', prompt, said: msg, byYou: true })
+      return run ? c.json({ run }) : c.json({ error: 'Could not start the run' }, 400)
     }
-    const pr = t.pr ?? t.run?.prs[0]
-    // the ticket's session (sessionOf, inside enqueueExec) already knows the ticket; a fresh one is told where the work is
-    const where = `${t.id} "${t.title}" (${t.url})${pr ? `; its PR is ${pr.url}${t.branch ? ` on branch ${t.branch}` : ''}` : ''}`
-    const prompt =
-      `Direction from the ticket owner for ${where}:\n\n${asked}\n\nApply it to the existing implementation: work on the ticket's branch the way your exec command does (worktree, checks), ` +
-      `then update the PR (follow the repo's rules for amending or adding commits, and never rewrite history others built on). End with what changed.`
-    const run = enqueueExec([t.id], t.repo, false, { label: 'Your direction', prompt, said: msg, byYou: true })
-    return run ? c.json({ run }) : c.json({ error: 'Could not start the run' }, 400)
+    const { out: res, used } = await scoped(chosen.pick, go)
+    if (!chosen.pick) return res
+    // what it answered, and whether the run it started took the pick
+    return c.json({ ...(await res.json()), ...modelNote(chosen.pick, used) }, res.status as 200 | 400 | 409)
   })
 
   // crit stopped (crashed, rebooted, Finish with nothing open…): reattach the same session on the same port

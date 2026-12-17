@@ -107,10 +107,14 @@ const SLOT: Record<Tier, 'large' | 'small' | 'reading' | 'planner' | 'advisor' |
 }
 export const tierModel = (p: ProviderId, t: Tier) => config.providers?.models?.[p]?.[SLOT[t]]?.trim() || INHERIT[t]
 /** Claude Code's flags with each kind's word turned into the model this account runs it on (and the agents' one added when picked). */
-export function claudeModels(args: string[], p: ProviderId = 'claude'): string[] {
+export function claudeModels(args: string[], p: ProviderId = 'claude', picked?: string): string[] {
   const out = [...args],
     at = out.indexOf('--model')
-  if (at < 0) {
+  if (picked) {
+    // a model picked by hand for this run (modelChoice.ts): exactly that one, never read as a tier word
+    if (at < 0) out.push('--model', picked)
+    else out[at + 1] = picked
+  } else if (at < 0) {
     const m = tierModel(p, 'agents')
     if (m) out.push('--model', m)
   } else {
@@ -124,6 +128,18 @@ export function claudeModels(args: string[], p: ProviderId = 'claude'): string[]
   if (adv && adv !== 'off' && !out.includes('--advisor') && !/haiku|opus|fable/i.test(main) && main !== adv)
     out.push('--advisor', adv)
   return out
+}
+/**
+ * The flag that carries a model picked by hand for one run (modelChoice.ts) through the args to wherever the run
+ * starts, on this machine or another (a worker passes args on as they are): spawnProcess takes it out first and hands
+ * the model to the kind that starts, which uses it instead of the account's configured one. Never a CLI's own flag.
+ */
+export const PICK_FLAG = '--concierge-model'
+export function takePick(args: string[]): { args: string[]; pick?: string } {
+  const at = args.indexOf(PICK_FLAG)
+  if (at < 0) return { args }
+  const pick = args[at + 1]
+  return { args: [...args.slice(0, at), ...args.slice(at + 2)], ...(pick && { pick }) }
 }
 /** The models an account can be told to use, for its Models picker: read from the tool where it can say, else the known names. */
 export async function modelsOf(p: ProviderId): Promise<{ id: string; label: string }[]> {
@@ -519,10 +535,11 @@ export function codexModel(want: string | undefined, small: boolean, models: { s
 export function codexArgs(
   p: ProviderId,
   claudeArgs: string[],
+  picked?: string,
 ): { args: string[]; stdin: string; json: boolean; env?: Record<string, string> } {
   const o = parse(claudeArgs)
   const small = !!o.schema || o.readOnly || o.model === 'haiku'
-  const model = codexModel(modelOf(p, small ? 'small' : 'large'), small, offered(p))
+  const model = picked ?? codexModel(modelOf(p, small ? 'small' : 'large'), small, offered(p))
   const bank = o.mcp ? codexBank(p) : undefined
   const conf = [
     `approval_policy="never"`,
@@ -829,11 +846,14 @@ export async function finishGeminiLogin(p: ProviderId, code: string) {
 }
 
 // --- Llama: Claude Code on Ollama (its Anthropic-compatible API), with Claude's model names swapped for Ollama's
-export function llamaArgs(args: string[], p: ProviderId = 'llama'): string[] {
+export function llamaArgs(args: string[], p: ProviderId = 'llama', picked?: string): string[] {
   const out = [...args],
     at = out.indexOf('--model')
   const small = at >= 0 && out[at + 1] === 'haiku'
-  if (at >= 0) out[at + 1] = modelOf(p, small ? 'small' : 'large')!
+  if (picked) {
+    if (at >= 0) out[at + 1] = picked
+    else out.push('--model', picked)
+  } else if (at >= 0) out[at + 1] = modelOf(p, small ? 'small' : 'large')!
   else out.push('--model', modelOf(p, 'large')!)
   return out
 }
@@ -842,6 +862,7 @@ function llama(
   args: string[],
   opts: { cwd: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal },
   stdio: ['pipe' | 'ignore', 'pipe', 'pipe'],
+  picked?: string,
 ): AgentProcess {
   const env: NodeJS.ProcessEnv = {
     ...(opts.env ?? process.env),
@@ -853,7 +874,12 @@ function llama(
     ANTHROPIC_SMALL_FAST_MODEL: modelOf(p, 'small'),
   }
   delete env.CLAUDE_CODE_OAUTH_TOKEN
-  const child = launch('llama', 'claude', llamaArgs(args, p), { cwd: opts.cwd, env, signal: opts.signal, stdio })
+  const child = launch('llama', 'claude', llamaArgs(args, p, picked), {
+    cwd: opts.cwd,
+    env,
+    signal: opts.signal,
+    stdio,
+  })
   // Claude Code prices every run as if Claude did it: a local model costs nothing
   const out = new PassThrough()
   const proc = Object.assign(new EventEmitter(), {
@@ -929,7 +955,9 @@ type AgentOpts = {
   publish?: boolean // whether this run may publish (publish.ts); left out: what the switch says now (no click's grant)
   runId?: string // the run this child works for (telemetry.ts tags its numbers with it); left out: a new one
 }
-function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProcess {
+function spawnProcess(p: ProviderId, args0: string[], opts: AgentOpts): AgentProcess {
+  const { args: taken, pick } = takePick(args0) // a model picked by hand for this run (modelChoice.ts), if any
+  let args = taken
   // stdin stays open only for a run that takes messages mid-way (runAgent): `claude -p` otherwise waits for it to end
   const stdio: ['pipe' | 'ignore', 'pipe', 'pipe'] = [opts.stdin ? 'pipe' : 'ignore', 'pipe', 'pipe']
   // publishing (publish.ts): without the right, gh and git that never send, its pre-push refusing, no service key it would
@@ -939,7 +967,7 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
   const kind = kindOf(p),
     env = gateEnv(publish ? envOf(p, opts.env) : offEnv(envOf(p, opts.env)), publish) // the push gate (gate.ts): a push that doesn't typecheck is refused
   if (kind === 'claude') {
-    let a = claudeModels(args, p)
+    let a = claudeModels(args, p, pick)
     // what holds for every launch (launch.ts): connectors that start have their tools deferred (ToolSearch), never
     // loaded whole; a prompt too long for one argument (128 KB on Linux) goes in on stdin; its context is measured
     // its subagents run on the subagents' model (a skill's agent that names one keeps it); a quick call has none to start
@@ -976,9 +1004,9 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
     }
     return child
   }
-  if (kind === 'llama') return llama(p, args, { ...opts, env }, stdio)
-  if (kind === 'gemini' || kind === 'copilot') return acpSpawn(p, args, opts, env, publish)
-  const c = codexArgs(p, args)
+  if (kind === 'llama') return llama(p, args, { ...opts, env }, stdio, pick)
+  if (kind === 'gemini' || kind === 'copilot') return acpSpawn(p, args, opts, env, publish, pick)
+  const c = codexArgs(p, args, pick)
   const model = c.args[c.args.indexOf('-m') + 1]
   const child = launch('openai', 'codex', c.args, {
     cwd: opts.cwd,
@@ -995,11 +1023,11 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
  * A Gemini or Copilot run, over ACP (acp.ts) and nothing else: Claude Code's flags read for the prompt, the model, the
  * folders and resume, the agent started in its ACP mode, and what it may do decided here (acp.ts decide) from: read-only or not, may it publish (offDeny), the folders it may write in.
  */
-export function acpRun(p: ProviderId, claudeArgs: string[], cwd: string, publish: boolean) {
+export function acpRun(p: ProviderId, claudeArgs: string[], cwd: string, publish: boolean, picked?: string) {
   const o = parse(claudeArgs),
     kind = kindOf(p)
   const small = !!o.schema || o.readOnly || o.model === 'haiku'
-  const model = modelOf(p, small ? 'small' : 'large') ?? (kind === 'copilot' ? 'auto' : undefined)
+  const model = picked ?? modelOf(p, small ? 'small' : 'large') ?? (kind === 'copilot' ? 'auto' : undefined)
   const prompt =
     forCodex(o.prompt ?? '', [o.system, o.append].filter(Boolean).join('\n\n') || undefined) +
     (o.schema
@@ -1047,8 +1075,9 @@ function acpSpawn(
   opts: { cwd: string; signal?: AbortSignal },
   env: NodeJS.ProcessEnv,
   publish: boolean,
+  picked?: string,
 ): AgentProcess {
-  const r = acpRun(p, args, opts.cwd, publish)
+  const r = acpRun(p, args, opts.cwd, publish, picked)
   const proc = acpProcess({
     ...r,
     provider: p,

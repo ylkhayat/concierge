@@ -1,0 +1,100 @@
+// The model picker's route and the check every message route runs on its `model` field (server/modelChoice.ts decides
+// what a choice means; this reads the real accounts for it). Mounted next to the accounts routes (app/logins.ts).
+//   GET /models?work=review|revise|exec&repo=owner/name   what the chat box's picker lists (Advanced), and what Auto would pick now
+import type { Context } from 'hono'
+import type { Hono as App } from 'hono'
+import { type AccountView, type Auto, type Choice, type Pick, modelsView, resolve, TIER } from '../modelChoice.ts'
+import { levelOf } from '../level.ts'
+import { accounts, available, modelOf, modelsOf, providerFor, tierModel, kindOf, type Work } from '../providers.ts'
+import { whyNot } from '../run/orchestrator.ts'
+
+export type Deps = {
+  advanced: () => boolean
+  /** every account; `lean`: without asking each tool for its models (Basic only needs the names) */
+  accounts: (lean?: boolean) => Promise<AccountView[]>
+  auto: (work: Work, repo?: string) => Auto
+}
+
+// what an account's tool lists: asked at most once a minute (Codex starts a process to say)
+const listed = new Map<string, { at: number; models: AccountView['models'] }>()
+async function modelsFor(id: string): Promise<AccountView['models']> {
+  const hit = listed.get(id)
+  if (hit && Date.now() - hit.at < 60_000) return hit.models
+  const models = await Promise.race([
+    modelsOf(id).catch(() => []),
+    new Promise<[]>((r) => setTimeout(() => r([]), 4000)),
+  ])
+  const out = models.map((m) => ({ ...m, ...(TIER[m.id] && { tier: TIER[m.id] }) }))
+  listed.set(id, { at: Date.now(), models: out })
+  return out
+}
+
+/** What the account runs for this work when nothing is picked: Claude Code's agents model, the others' large one. */
+export const defaultOf = (id: string) => (kindOf(id) === 'claude' ? tierModel(id, 'agents') : modelOf(id, 'large'))
+
+export const realDeps: Deps = {
+  advanced: () => levelOf() === 'advanced',
+  accounts: async (lean) =>
+    Promise.all(
+      accounts().map(async (a) => {
+        const why = whyNot(a.id)?.why
+        return {
+          id: a.id,
+          label: a.label,
+          kind: a.kind,
+          usable: available(a.id),
+          ...(why && { why }),
+          models: lean ? [] : await modelsFor(a.id),
+          default: defaultOf(a.id),
+        }
+      }),
+    ),
+  auto: (work, repo) => {
+    const account = providerFor(work, repo)
+    return { account, model: defaultOf(account) }
+  },
+}
+
+const WORKS: Work[] = ['review', 'revise', 'exec']
+const workOf = (s: string | undefined): Work => (WORKS.includes(s as Work) ? (s as Work) : 'revise')
+
+export function modelsRoutes(app: App, deps: Deps = realDeps) {
+  app.get('/models', async (c) => {
+    const advanced = deps.advanced()
+    const auto = deps.auto(workOf(c.req.query('work')), c.req.query('repo') || undefined)
+    // Basic lists nothing and starts no process to ask: Auto is always used there
+    return c.json(modelsView(advanced, auto, await deps.accounts(!advanced)))
+  })
+}
+
+/**
+ * The pick a message carries, checked: none for Auto (and always in Basic, where the picker is not shown), else the
+ * account and model this one run goes to. A choice that can't be used answers 422 with why, and nothing starts.
+ */
+export async function pickOf(
+  c: Context,
+  choice: Choice | undefined,
+  work: Work,
+  repo?: string,
+  deps: Deps = realDeps,
+): Promise<{ ok: true; pick?: Pick } | { ok: false; res: Response }> {
+  if (!choice || !deps.advanced()) return { ok: true }
+  const r = resolve(deps.auto(work, repo), choice, await deps.accounts())
+  if (!r.ok) return { ok: false, res: c.json({ error: r.error, code: r.code }, r.status) }
+  return r.auto ? { ok: true } : { ok: true, pick: { account: r.account, ...(r.model && { model: r.model }) } }
+}
+
+/** What a message's answer says of its pick: nothing for Auto; else whether this message started the run that took it. */
+export const modelNote = (pick: Pick | undefined, used: boolean) =>
+  pick
+    ? {
+        model: {
+          used,
+          account: pick.account,
+          ...(pick.model && { model: pick.model }),
+          ...(!used && {
+            why: 'A run is already working or waiting: it reads your words and keeps the model it has. Pick again on the next message.',
+          }),
+        },
+      }
+    : {}

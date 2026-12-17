@@ -3,6 +3,7 @@ import { currentRole } from '../roles.ts'
 import { randomUUID } from 'node:crypto'
 import { isFollowUp, save, state, type JobKind, type Pr } from '../store.ts'
 import { providerFor, type ProviderId } from '../providers.ts'
+import { takenPick } from '../modelChoice.ts'
 import { transition } from '../lifecycle.ts'
 import { type Activity, FEED_CAP, append, bus, children, loadActivity, logFile, note } from './base.ts'
 import { STOPPED } from './execRuns.ts'
@@ -145,6 +146,8 @@ export function enqueue(pr: Pr, kind: JobKind = 'review', prompt?: string, said?
             0,
         }
   if (provider !== 'claude') pr.job.provider = provider
+  const picked = said ? takenPick() : undefined // a model picked by hand for the message that started this run (modelChoice.ts)
+  if (picked) pr.job.pick = picked
   if (said) pr.job.said = said
   if (currentRole() !== 'developer') pr.job.as = currentRole()
   if (after) pr.job.after = after
