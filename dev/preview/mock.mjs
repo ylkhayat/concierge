@@ -1303,6 +1303,77 @@ http
           tone: 'run',
         },
       })
+    // The assistant (server/routes/assistant.ts), faked: no model, no account. The words decide the case: "offline" is the
+    // unavailable answer (no account signed in), "slow" streams for seconds (to Stop it), "red" points at a PR with a Fix CI
+    // offer, "settings" names a Settings page, "long" an answer longer than three lines; any other is the short one with chips.
+    // ?stream=1 sends { partial } lines, then { done }.
+    if (p === '/assistant/ask' && req.method === 'POST') {
+      const b = await bodyOf(req),
+        t = String(b.text ?? '').toLowerCase()
+      const usd = 0.0042
+      const cost = { usd, provider: 'claude', model: 'haiku', tokens: 812 }
+      const mk = (answer, intents = [], more = {}) => ({
+        ok: true,
+        answer,
+        intents,
+        cost,
+        dropped: 0,
+        truncated: false,
+        ...more,
+      })
+      const out = /offline|sign/.test(t)
+        ? {
+            ok: false,
+            unavailable: true,
+            why: 'signin',
+            message: 'No account is signed in for the assistant. Commands still work.',
+          }
+        : /slow/.test(t)
+          ? mk(
+              'Looking through everything that is running right now, one agent at a time, to see which of them is waiting on you and which only looks quiet. Nothing is stuck, but two are close to their limits and one has been idle since the morning.',
+            )
+          : /red|ci\b/.test(t)
+            ? mk(
+                'PR 104 is red: the checkout test failed twice on the same assertion, so a re-run will not help. A fix round can read the failing check and commit a fix for you to publish.',
+                [
+                  { kind: 'open-pr', id: 'acme/app#104' },
+                  { kind: 'offer', action: 'fix-ci', id: 'acme/app#104' },
+                  { kind: 'offer', action: 'rerun-ci', id: 'acme/app#104' },
+                ],
+              )
+            : /setting|budget|limit/.test(t)
+              ? mk(
+                  'The daily budget lives in Limits. You have spent $6.10 of $20 today.',
+                  [{ kind: 'open-settings', page: 'limits' }],
+                  { capped: 'day' },
+                )
+              : /long/.test(t)
+                ? mk(
+                    'Three pull requests wait on you, and two tickets. PR 104 has a failing check; PR 105 has two review comments the agent could not settle; PR 106 is ready to publish but held by the switch. AC-200 asks which plan the proration should follow, AC-201 is done and only needs your look. Start with 104: it blocks the rest of its stack. Then answer AC-200 so its agent can carry on while you review. The rest can wait until tomorrow without costing anything, as nothing else is waiting on a decision.',
+                    [
+                      { kind: 'open-pr', id: 'acme/app#104' },
+                      { kind: 'open-ticket', id: 'AC-200' },
+                      { kind: 'open-pane', pane: 'board' },
+                    ],
+                  )
+                : mk('Two things wait on you: PR 104 (a failing check) and AC-200 (a question about the plan).', [
+                    { kind: 'open-pr', id: 'acme/app#104' },
+                    { kind: 'open-ticket', id: 'AC-200' },
+                  ])
+      if (!/stream=1/.test(req.url ?? '')) return json(res, out)
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+      const words = out.ok ? out.answer.split(' ') : []
+      const gap = /slow/.test(t) ? 350 : 40
+      if (/slow/.test(t)) await new Promise((r) => setTimeout(r, 1500)) // (thinking, before the first word)
+      let sofar = ''
+      for (const w of words) {
+        if (res.destroyed || res.writableEnded) return
+        sofar += (sofar ? ' ' : '') + w
+        res.write(JSON.stringify({ partial: sofar }) + '\n')
+        await new Promise((r) => setTimeout(r, gap))
+      }
+      return res.end(JSON.stringify({ done: out }) + '\n')
+    }
     if (p === '/events') {
       res.writeHead(204)
       return res.end()

@@ -110,15 +110,30 @@ export function NextSteps({
   const moves = useMemo(
     () =>
       hooks
-        ? navItems(text, hooks.nav).map((i): Command => ({
-            id: i.id,
-            label: i.label,
-            hint: i.hint,
-            group: i.group,
-            run: () => hooks.go(i.action),
-          }))
+        ? navItems(text, hooks.nav)
+            .map((i): Command => ({
+              id: i.id,
+              label: i.label,
+              hint: i.hint,
+              group: i.group,
+              run: () => hooks.go(i.action),
+            }))
+            .concat(
+              // the assistant is always one row of the list: `?` or `/ask`, then the question (it is a model run, so never silent)
+              /^\/\S*$/.test(text)
+                ? [
+                    {
+                      id: 'ask-assistant',
+                      label: 'Ask the assistant',
+                      hint: '? your question',
+                      group: 'Ask',
+                      run: () => setText('? '),
+                    },
+                  ]
+                : [],
+            )
         : [],
-    [hooks, text],
+    [hooks, text, setText],
   )
   const slash = useSlash(hooks ? [...(commands ?? []), ...moves] : commands, text, () => setText(''))
   const mention = useMention(text, setText)
