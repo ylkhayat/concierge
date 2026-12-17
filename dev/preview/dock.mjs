@@ -238,8 +238,11 @@ s = await state()
 check('a question about the board is not a move', s.value.startsWith('why') && s.hash.includes('AC-200'), s)
 await say('')
 // Plans: the same box, the planner's, a draft per plan, words to its say
-const sayCount = () =>
-  ev(`performance.getEntriesByType('resource').filter((e) => /\\/plans\\/[^/]+\\/say/.test(e.name)).length`)
+// (counted by wrapping fetch: the browser's resource timing keeps 250 entries, and a long session has used them)
+await ev(
+  `window.__says = 0; const f = window.fetch; window.fetch = (u, i) => { if (i?.method === 'POST' && /\\/plans\\/[^/]+\\/say/.test(String(u))) window.__says++; return f(u, i) }; 0`,
+)
+const sayCount = () => ev(`window.__says`)
 const planNav = (i) =>
   ev(`document.querySelector('nav[aria-label=Plans]')?.querySelectorAll('[data-nav]')[${i}]?.click()`)
 const path = () => ev(`location.pathname`)
