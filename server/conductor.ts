@@ -273,9 +273,11 @@ export class Engine {
   tick(id: string): boolean {
     const c0 = this.d.table.get(id)
     if (!c0 || !LIVE.includes(c0.status)) return false
+    const spent = (c: Conductor) => c.runs.reduce((n, r) => n + this.d.run(r).costUsd, 0) + (c.plan.ai?.usd ?? 0) // the model's calls count too
     const c = this.d.table.update(id, (c) => {
+      c.spentUsd = spent(c)
       for (let pass = 0; pass < 6; pass++) if (!this.pass(c)) break
-      c.spentUsd = c.runs.reduce((n, r) => n + this.d.run(r).costUsd, 0) + (c.plan.ai?.usd ?? 0) // the model's calls count too
+      c.spentUsd = spent(c)
       const st = statusOf(c.plan)
       c.status = st
       c.note = this.noteOf(c)

@@ -98,7 +98,7 @@ test('injection: ids the snapshot lacks, kinds off the list, extra steps and mix
   // a machine or a post is never the model's to name: the field is dropped, never carried into the args
   const ok = bad([{ id: 's1', kind: 'start_run', ticket: 'A-1', machine: 'other', post: true }])
   assert.ok(ok.ok)
-  assert.equal('machine' in ok.steps[0].args || 'post' in ok.steps[0].args, false)
+  assert.equal('machine' in (ok.steps[0].args ?? {}) || 'post' in (ok.steps[0].args ?? {}), false)
 })
 
 test('a rejected plan costs what it cost and says why; the caller falls back (never an error)', async () => {

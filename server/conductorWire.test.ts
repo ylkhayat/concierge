@@ -1,7 +1,29 @@
 import assert from 'node:assert/strict'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { Hono } from 'hono'
 import type { ExecRun } from './store.ts'
+
+// the conductor plans with a model: here that is a fake `claude` on PATH and an empty HOME, never a real account
+const tmp = mkdtempSync(join(tmpdir(), 'rd-condwire-'))
+process.env.XDG_STATE_HOME = join(tmp, 'state')
+process.env.XDG_CONFIG_HOME = join(tmp, 'config')
+process.env.HOME = join(tmp, 'home')
+for (const d of ['home', 'state', 'bin']) mkdirSync(join(tmp, d), { recursive: true })
+writeFileSync(
+  join(tmp, 'bin', 'claude'),
+  `#!/usr/bin/env node
+if (process.argv.includes('--version')) { console.log('0.0.0 (fake)'); process.exit(0) }
+process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init' }) + '\\n')
+process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: { steps: [{ id: 's1', kind: 'start_run', ticket: 'NOT-A-TARGET' }] }, total_cost_usd: 0.001 }) + '\\n')
+`,
+)
+chmodSync(join(tmp, 'bin', 'claude'), 0o755)
+process.env.PATH = `${join(tmp, 'bin')}:${process.env.PATH}`
+process.env.DECK_STANDBY = '0'
+for (const k of ['DECK_MACHINE', 'DECK_ROLE', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']) delete process.env[k]
 
 // the app's modules bind the server's port when loaded: this test takes any free one, never the running server's
 process.env.CONCIERGE_PORT = '0'
