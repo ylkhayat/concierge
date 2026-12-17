@@ -268,7 +268,7 @@ export function NextTicketThread(given: TicketThreadProps) {
           : answering
             ? 'Your answer…'
             : onLinear
-              ? 'Or tell the agent what to do instead…'
+              ? 'Or tell the agent instead…'
               : about && slide === 'board'
                 ? `Ask about ${about}…`
                 : 'Tell the agent…'

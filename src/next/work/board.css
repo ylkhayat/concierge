@@ -763,6 +763,30 @@
   stroke-linecap: round;
 }
 /* a step of the picture beside (Pair.tsx) pointed at: its file's box warms, by its fill alone (nothing moves, no ring) */
+/* a change the conversation made (Chat.tsx): its boxes take a fill while its chip is hovered, and once, fading, when it arrives live.
+   A fill only (no ring, no size): nothing moves */
+[data-touch]:is(.xb-region, .xb-line, .xb-card) {
+  background: color-mix(in oklch, var(--accent) 16%, var(--surface-2));
+}
+.xb-row[data-touch] {
+  background: var(--accent-soft);
+}
+[data-touch='pulse']:is(.xb-region, .xb-line, .xb-card, .xb-row) {
+  animation: xb-touch 1600ms var(--ease-out) 1;
+}
+@keyframes xb-touch {
+  0% {
+    background-color: color-mix(in oklch, var(--accent) 34%, var(--surface-2));
+  }
+  100% {
+    background-color: color-mix(in oklch, var(--accent) 0%, var(--surface-2));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-touch='pulse'] {
+    animation: none !important;
+  }
+}
 [data-mark]:is(.xb-region, .xb-line, .xb-card) {
   background: color-mix(in oklch, var(--vital-understanding) 14%, var(--surface-2));
 }

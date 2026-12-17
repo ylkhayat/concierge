@@ -1,0 +1,205 @@
+// The Board's conversation: the lane at the Board slide's left. Your words and the agent's answers, oldest at the top and
+// the newest at the foot (it opens there and stays there as messages arrive, unless you scrolled up to read), grouped by
+// turn, who and when said small. An answer that changed the board carries its changes as chips (chat.ts); a chip hovered or
+// focused lights those boxes on the map, a click goes to the first. The composer is the foot of this column (WorkLayout).
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  ArrowUpRight,
+  Eye,
+  EyeOff,
+  Layers,
+  Link2,
+  MapPin,
+  MessageSquareText,
+  PanelTopOpen,
+  Plus,
+  StickyNote,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react'
+import { Button } from '../../design/Button.tsx'
+import { Spinner } from '../../design/Spinner.tsx'
+import { Md } from '../../components/Md.tsx'
+import { type Activity } from '../../lib.ts'
+import { clock as hhmm } from '../../time.ts'
+import { exchangesOf } from './board.ts'
+import { boardChips, boardFocus, boardHover, boardOpen, boardTouch, onBoardChips } from './Board.tsx'
+import { turnsOf, type Chip, type ChipIcon, type Msg } from './chat.ts'
+
+const ICON: Record<ChipIcon, LucideIcon> = {
+  moved: MapPin,
+  opened: PanelTopOpen,
+  closed: Layers,
+  added: Plus,
+  noted: StickyNote,
+  linked: Link2,
+  removed: Trash2,
+  more: Layers,
+}
+const dayLabel = (iso: string) => {
+  const d = new Date(iso),
+    same = (a: Date, b: Date) => a.toDateString() === b.toDateString()
+  return same(d, new Date())
+    ? 'Today'
+    : same(d, new Date(Date.now() - 864e5))
+      ? 'Yesterday'
+      : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+}
+const LONG = 320
+
+/** One chip: what the agent did to the board with this message. Hover and focus light the boxes; a click goes to the first. */
+function ChipButton({ c }: { c: Chip }) {
+  const I = ICON[c.icon]
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="chat-chip"
+      data-real={c.real ? '' : undefined}
+      tip={c.real ? `${c.label}: it drew this with its answer` : `${c.label}: its words name these (not drawn by it)`}
+      tipSide="top"
+      onMouseEnter={() => boardTouch(c.keys)}
+      onMouseLeave={() => boardTouch()}
+      onFocus={() => boardTouch(c.keys)}
+      onBlur={() => boardTouch()}
+      onClick={() => c.keys[0] && boardFocus(c.keys[0])}
+    >
+      <I aria-hidden className="size-3 shrink-0" />
+      <span className="chat-chip-text">{c.label}</span>
+    </Button>
+  )
+}
+
+function Message({ m, turn, chips, last }: { m: Msg; turn: string; chips: Chip[]; last: boolean }) {
+  const [open, setOpen] = useState(false)
+  const long = m.who === 'agent' && (m.text.length > LONG || m.text.split('\n').filter((l) => l.trim()).length > 5)
+  return (
+    <li
+      className="chat-msg"
+      data-who={m.who}
+      data-failed={m.failed ? '' : undefined}
+      data-last={last ? '' : undefined}
+      onMouseEnter={() => boardHover(turn)}
+      onMouseLeave={() => boardHover()}
+    >
+      <p className="chat-meta">
+        <span>{m.who === 'you' ? 'You' : 'Agent'}</span>
+        <time>{hhmm(m.at)}</time>
+        {m.lead && <span className="chat-lead">{m.lead}</span>}
+        {m.who === 'agent' && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ArrowUpRight}
+            label="Show it on the board"
+            tipSide="top"
+            className="chat-show"
+            onClick={() => boardOpen(turn)}
+          />
+        )}
+      </p>
+      {m.who === 'you' ? (
+        <p className="chat-you">{m.text}</p>
+      ) : (
+        <div className="chat-text" data-open={open ? '' : undefined} data-long={long ? '' : undefined}>
+          <Md text={m.text} className="xb-md" />
+        </div>
+      )}
+      {long && (
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={open ? EyeOff : Eye}
+          className="chat-more"
+          onClick={() => setOpen(!open)}
+          label={open ? 'Less' : 'The whole answer'}
+        />
+      )}
+      {chips.length > 0 && (
+        <div className="chat-chips" role="group" aria-label="What it changed on the board">
+          {chips.map((c) => (
+            <ChipButton key={c.key} c={c} />
+          ))}
+        </div>
+      )}
+    </li>
+  )
+}
+
+export function Chat({
+  subject,
+  feed,
+  working,
+  since,
+  label,
+  fresh,
+}: {
+  subject: string
+  feed: Activity[]
+  working: boolean
+  since?: string
+  label: string
+  fresh: number
+}) {
+  const turns = useMemo(() => turnsOf(exchangesOf(feed)), [feed])
+  const chips = useSyncExternalStore(onBoardChips, () => boardChips(subject))
+  // it opens at its foot, and stays there as messages arrive (unless you scrolled up to read)
+  const box = useRef<HTMLDivElement>(null),
+    atFoot = useRef(true)
+  const count = turns.length + (working ? 1 : 0)
+  useLayoutEffect(() => {
+    const b = box.current
+    if (b && atFoot.current) b.scrollTop = b.scrollHeight
+  }, [count, chips])
+  const lastKey = turns.at(-1)?.key
+  return (
+    <div className="work-peek-in chat">
+      <div className="work-peek-head">
+        <span>Conversation</span>
+        {fresh > 0 && <span className="work-new">{fresh} new</span>}
+      </div>
+      <div
+        ref={box}
+        className="chat-lane"
+        onScroll={(e) => {
+          const b = e.currentTarget
+          atFoot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24
+        }}
+      >
+        <ol className="chat-list" aria-live="polite">
+          {turns.map((t) => (
+            <li key={t.key} className="chat-turn">
+              {t.newDay && t.day && <p className="chat-day">{dayLabel(t.at)}</p>}
+              <ol>
+                {t.msgs.map((m) => (
+                  <Message
+                    key={m.key}
+                    m={m}
+                    turn={t.exchange}
+                    chips={m.who === 'agent' ? (chips?.get(t.at) ?? []) : []}
+                    last={t.key === lastKey}
+                  />
+                ))}
+              </ol>
+            </li>
+          ))}
+          {working && (
+            <li className="chat-msg chat-working" data-who="agent">
+              <p className="chat-meta">
+                <Spinner size="sm" />
+                <span>{label || 'Working'}</span>
+                {since && <time>{hhmm(since)}</time>}
+              </p>
+            </li>
+          )}
+          {!turns.length && !working && (
+            <li className="chat-none">
+              <MessageSquareText aria-hidden className="size-4" />
+              <span>Say something below</span>
+            </li>
+          )}
+        </ol>
+      </div>
+    </div>
+  )
+}

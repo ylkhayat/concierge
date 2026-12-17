@@ -239,7 +239,7 @@ type Item = {
   board?: BoardOp[]
   tour?: TourStep[]
 }
-const plain = (s: string) =>
+export const plain = (s: string) =>
   s
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[*_`>#|]+/g, '')

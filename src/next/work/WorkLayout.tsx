@@ -60,6 +60,7 @@ import { Quotable, StopAbove, Transcript } from '../../ui/Thread.tsx'
 import { HangSheet } from './Sheet.tsx'
 import { checkpointsOf, totalsOf, type Checkpoint, type CheckIcon } from './board.ts'
 import { boardHover, boardOpen } from './Board.tsx'
+import { Chat } from './Chat.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { openRepoSettings } from '../../away.ts'
 import { clock as hhmm } from '../../time.ts'
@@ -837,15 +838,13 @@ export function WorkLayout({
               </Transcript>
             </div>
             <div className="work-peek work-peek-act" inert={slide !== 'board'}>
-              <Checkpoints
+              <Chat
                 subject={subject}
-                live={live}
+                feed={live.feed}
+                working={live.working}
+                since={live.since}
+                label={live.label}
                 fresh={fresh}
-                onBoard={(x) => boardOpen(x)}
-                onGo={(c) => {
-                  onSlide('activity')
-                  goToChapter(frame, c.chapter)
-                }}
               />
               <span className="work-rail" aria-hidden>
                 <ActivityIcon className="size-4" />
@@ -942,7 +941,7 @@ export function WorkLayout({
 
       <footer className="work-foot">
         <InsteadOfSend.Provider value={stop}>
-          <BesideSend.Provider value={basic ? null : <PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
+          <BesideSend.Provider value={basic ? <></> : <PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
             <BesideAsk.Provider
               value={
                 ask ? (
