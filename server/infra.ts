@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fleet } from './fleet.ts'
 import { DB_FILE, STATE_DIR } from './store.ts'
 import { replicaStatus } from './replica.ts'
+import { warmStats } from './warm.ts'
 
 type Beat = {
   name: string
@@ -53,12 +54,14 @@ export async function infraView() {
     ...((await fleet.view?.()) as Partial<Machines> | undefined),
     // how this machine keeps in step with the one holding the lease (replica.ts)
     replica: fleet.machine ? replicaStatus() : undefined,
+    warm: warmStats(), // warm agent connections per account (warm.ts)
   } as {
     version?: string
     startedAt: string
     stateBytes?: number
     fleetCode?: string
     replica?: ReturnType<typeof replicaStatus>
+    warm?: ReturnType<typeof warmStats>
   } & Machines
 }
 export type InfraView = Awaited<ReturnType<typeof infraView>>
