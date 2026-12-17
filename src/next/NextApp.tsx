@@ -1070,7 +1070,7 @@ export function NextApp() {
         <ChatDock
           shell={{
             dest,
-            hide: !settingsOpen && (dest === 'plans' || dest === 'design'), // (their own composers, until the dock takes them in)
+            hide: !settingsOpen && dest === 'design', // (its own composer, until the dock takes it in)
             basic,
             toast,
             hasList: !!selected && listed,

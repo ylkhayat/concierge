@@ -2,21 +2,16 @@
 // it the chat. The writes are made here (acts.ts, useAct) and handed down; the plan itself is read from the cache the
 // live stream keeps fresh.
 import { TicketTable } from './TicketTable.tsx'
+import { NextSteps } from '../components/NextSteps.tsx'
+import type { Attach } from '../thread/Vitals.tsx'
+import { Companion } from '../next/dock/Companion.tsx'
+import type { Tracks } from '../next/dock/companion.ts'
+import { useRegisterDock } from '../next/dock/register.ts'
+import { MODES } from '../next/work/chatModes.ts'
+import { PaneStrip } from './strip.tsx'
+import { answered, lastOf, nowOf, picksOf, planKey, saidWith } from './dock.ts'
 import { pendingText } from '../../server/planSync.ts'
-import {
-  ArrowLeft,
-  Check,
-  ExternalLink,
-  Flag,
-  MessageSquare,
-  Redo2,
-  RefreshCw,
-  Sparkles,
-  Trash2,
-  Undo2,
-  X,
-  CircleHelp,
-} from 'lucide-react'
+import { ArrowLeft, Check, ExternalLink, Flag, Redo2, RefreshCw, Sparkles, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
 import type { Op, Plan } from '../../server/plans.ts'
@@ -42,7 +37,7 @@ import { planStream } from '../planStream.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { useQueued } from './acts.ts'
 import { PlanBar, PlanChip, StageBar, stagesOf, verdictOf, type Stage } from './bar.tsx'
-import { Chat } from './chat.tsx'
+import { Chat, type Tab } from './chat.tsx'
 import { History, usePaced } from './history.tsx'
 import { Inspector } from './inspector.tsx'
 import { PrdPanel } from './prd.tsx'
@@ -117,32 +112,22 @@ export function PlanView({
   id,
   toast,
   onBack,
-  asSheet,
+  tracks,
 }: {
   id: string
   toast: Toast
   /** the new design, when the list is a pane of its own: the way back to it */ onBack?: () => void
-  /** the new design, when the view is too narrow for the panel beside the chart (under 1280px): the panel is a sheet */ asSheet?: boolean
+  /** the new design: how the page is laid out at the width it has (next/dock/companion.ts): the plan beside the conversation, or a tab of it */
+  tracks?: Tracks
 }) {
   const nx = designNow() === 'next'
   const basic = useBasic()
   const [createOpen, setCreateOpen] = useState(false)
-  // the new design, the panel as a sheet (the list is a pane of its own too): open or not
-  const [sheet, setSheet] = useState(false)
-  const [ptab, setPtab] = useState<'chat' | 'asks' | 'brief'>() // the panel's open tab, kept here: the sheet's title says it
-  const narrow = nx && (!!onBack || !!asSheet)
-  // the sheet is open: Esc closes it first (before the list's Esc takes the plan itself back to the list); a dialog or a menu on top keeps its own Esc
-  useEffect(() => {
-    if (!narrow || !sheet) return
-    const f = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], :popover-open')) return
-      e.preventDefault()
-      e.stopPropagation()
-      setSheet(false)
-    }
-    addEventListener('keydown', f, true)
-    return () => removeEventListener('keydown', f, true)
-  }, [narrow, sheet])
+  const [ptab, setPtab] = useState<Tab>() // the lane's open tab, kept here (the dock's panes name them)
+  // the answers picked to the planner's questions: the planner's own picks stand until you change them; they go with your words
+  const [picks, setPicks] = useState<Record<number, number>>({})
+  const beside = !nx || !tracks || tracks.beside
+  const narrow = nx && !beside // no room for the plan beside the conversation: it is a tab of it, per-item controls stay in view
   const path = `/plans/${id}`
   // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each step of a draft, and as
   // it creates its tickets), and this read is made again then (query.ts staleNow)
@@ -253,6 +238,9 @@ export function PlanView({
   // the new design's Tickets level is a table (TicketTable.tsx): it stays a table while its streams fold and open
   const [table, setTable] = useState(false)
   useEffect(() => {
+    setPicks(picksOf(p?.asks))
+  }, [p?.asks])
+  useEffect(() => {
     if (!p?.nodes.length || !wanted.current) return
     const l = wanted.current
     wanted.current = null
@@ -266,6 +254,91 @@ export function PlanView({
       setTable(true)
     }
   }, [p?.nodes.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  // ── the one chat box (the dock, mounted in the shell): bound to this plan while it is shown. What is typed here is the planner's:
+  // its draft is this plan's (planKey), the answers picked to its questions go with the words (the box's attachment), and what it
+  // is told reaches the planner's `say` (the plan it answers with is put in the cache). Registered before the plan has loaded,
+  // so the box does not show the shell's face while it is read ──────────────────────────────────────────────────────────────────
+  const dockKey = planKey(id)
+  const asksNow = p && !p.busy ? (p.asks ?? []) : []
+  const picked = answered(asksNow, picks)
+  const attach: Attach | undefined = picked.length
+    ? {
+        count: picked.length,
+        chips: (
+          <div
+            className="flex flex-wrap gap-1.5"
+            aria-label="Your answers: pick another to change it, press one to take it out"
+          >
+            {asksNow.flatMap((a, i) =>
+              picks[i] === undefined || a.options[picks[i]] === undefined
+                ? []
+                : [
+                    <Button
+                      key={i}
+                      variant="ghost"
+                      size="sm"
+                      icon={Check}
+                      tip={`${a.q} Press to take the answer out`}
+                      onClick={() =>
+                        setPicks((x) => {
+                          const n = { ...x }
+                          delete n[i]
+                          return n
+                        })
+                      }
+                      className="max-w-full truncate bg-surface-1 shadow-e1"
+                    >
+                      {a.options[picks[i]]}
+                    </Button>,
+                  ],
+            )}
+          </div>
+        ),
+        words: () => saidWith(asksNow, picks, ''),
+        merge: (words) => saidWith(asksNow, picks, words),
+        run: async () => undefined,
+        done: () => setPicks({}),
+      }
+    : undefined
+  const dockBox = (
+    <NextSteps
+      thread={dockKey}
+      replyUrl={`${path}/say`}
+      shipTo={(text) => (api(`${path}/say`, { text }) as Promise<Plan>).then((r) => (remember(path, r), r))}
+      sendsTo="The planner"
+      attach={attach}
+      stepper
+      toast={toast}
+      placeholder={
+        asksNow.length
+          ? 'Add to your answers, or tell it something else…'
+          : p?.nodes.length
+            ? 'Ask for changes: split an epic, add a milestone, move something first…'
+            : 'Tell it about the project: the problem, who has it, the deadline…'
+      }
+    />
+  )
+  const paneTabs: { id: Tab; label: string }[] = [
+    { id: 'chat', label: 'Chat' },
+    { id: 'asks', label: 'Questions' },
+    { id: 'brief', label: 'Brief' },
+    ...(beside ? [] : [{ id: 'plan' as const, label: 'Plan' }]),
+  ]
+  useRegisterDock({
+    id: `plans:${id}`,
+    key: dockKey,
+    mode: MODES.plan,
+    basic,
+    box: dockBox,
+    place: dockKey,
+    nav: nx
+      ? {
+          panes: paneTabs,
+          mode: ptab ?? (asksNow.length ? 'asks' : 'chat'),
+          go: (t) => setPtab(t as Tab),
+        }
+      : undefined,
+  })
   if (!p) return <PlanSkeleton />
   const ops = sendOps
   // the scenario: the moves being tried, shown on a copy of the plan (whatIf) until Apply; each move is kept at once
@@ -447,22 +520,8 @@ export function PlanView({
   )
   const OWN =
     'inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40'
-  const nAsks = p.busy ? 0 : (p.asks?.length ?? 0)
-  // the new design, narrow: the one way to the panel (chat, questions, brief)
-  const chatButton = narrow ? (
-    <Button
-      variant={nAsks ? 'outline' : 'ghost'}
-      size="sm"
-      icon={MessageSquare}
-      onClick={() => setSheet(true)}
-      aria-haspopup="dialog"
-    >
-      {nAsks ? `Chat ${nAsks}` : 'Chat'}
-    </Button>
-  ) : undefined
   const planBar = (
     <PlanBar
-      after={chatButton}
       chip={{
         stages,
         onStep: step,
@@ -707,6 +766,120 @@ export function PlanView({
           },
         ]),
   ]
+  // the companion pane (the new design): the plan as a live picture. A strip of one fixed row on top says what the planner is
+  // changing now, else the draft waiting (strip.tsx); the board under it starts at the same place in every state
+  const nowLine = nowOf({
+    busy: p.busy,
+    creating: p.creating,
+    made,
+    total: p.nodes.length,
+    last: lastOf(paced.at(-1), (x) => shown.nodes.find((n) => n.id === x)?.title),
+    drafted: tried.length,
+  })
+  const strip = (
+    <PaneStrip
+      now={nowLine}
+      draft={
+        tried.length > 0 ? (
+          <ScenarioBar
+            line
+            strip
+            p={p}
+            whatIf={whatIf}
+            people={people}
+            pace={pace}
+            toast={toast}
+            onSet={setTried}
+            gh={gh}
+          />
+        ) : undefined
+      }
+      tbd={p.tbd}
+      onTbd={setSelected}
+      onDiscard={() => {
+        const kept = tried
+        setTried([])
+        toast('Draft discarded', 'ok', { undo: () => setTried(kept) })
+      }}
+    />
+  )
+  const planPane = (
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-2/40">
+      {whatIf.nodes.length > 0 ? (
+        planBar
+      ) : (
+        <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5">
+          <span className="flex-1" />
+          <PlanChip stages={stages} onStep={step} />
+        </div>
+      )}
+      <InitiativeLine p={p} set={set} where={where} toast={toast} />
+      {strip}
+      <div className="relative min-h-56 flex-1">
+        {prdOn && !basic ? (
+          <PrdPanel p={p} say={sayTo} />
+        ) : !shown.nodes.length ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+            <Sparkles className="size-7 text-accent-text" />
+            <p className="text-body font-semibold text-fg-1">
+              {p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}
+            </p>
+            {!(p.busy || tried.length) && (
+              <p className="max-w-sm text-small text-fg-3">
+                Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and the
+                time it is worth marked.
+              </p>
+            )}
+          </div>
+        ) : boardOn ? (
+          <PlanBoard
+            p={board}
+            later={LATER}
+            selected={selected}
+            onSelect={setSelected}
+            asking={asking}
+            onAsk={(text, about) => {
+              setAsking(about)
+              void quick.elsewhere(toast)({ text, about })
+            }}
+          />
+        ) : level === 'tickets' && nx ? (
+          <TicketTable
+            p={board}
+            people={people}
+            pace={pace}
+            selected={selected}
+            onSelect={setSelected}
+            open={openSet}
+            onToggle={toggle}
+          />
+        ) : (
+          <PlanStream
+            p={board}
+            noGaps
+            narrow={narrow}
+            base={tried.length ? p : undefined}
+            draft={paced}
+            fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined}
+            onMove={p.creating ? undefined : move}
+            colorBy={basic ? 'epic' : colorBy}
+            people={people}
+            pace={pace}
+            selected={selected}
+            onSelect={setSelected}
+            onExplore={(g) => !p.busy && void sayTo(explore(g))}
+            compact={compact}
+            open={compact ? new Set() : openSet}
+            onToggle={toggle}
+            legend={legend && !basic}
+          />
+        )}
+        {selected && (
+          <Inspector p={whatIf} id={selected} onOps={ops} onMove={move} onClose={() => setSelected(undefined)} />
+        )}
+      </div>
+    </div>
+  )
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {nx && (
@@ -746,7 +919,6 @@ export function PlanView({
               what: 'A project broken down with an agent while you watch: change it in the chat, try moves as a draft, Apply when it reads right.',
               keys: [
                 ['⌘Z / ⇧⌘Z', 'undo and redo a change'],
-                ['Esc', 'closes the chat when it is a sheet'],
                 ['drag', 'a ticket to move it, or to the foot to cut it'],
               ],
             }}
@@ -777,146 +949,14 @@ export function PlanView({
         </header>
       )}
       {nx && (
-        <div className="relative flex min-h-0 min-w-0 flex-1">
-          <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-2/40">
-            {whatIf.nodes.length > 0 ? (
-              planBar
-            ) : (
-              <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5">
-                <span className="flex-1" />
-                <PlanChip stages={stages} onStep={step} />
-                {chatButton}
-              </div>
-            )}
-            <InitiativeLine p={p} set={set} where={where} toast={toast} />
-            {tried.length > 0 && (
-              <ScenarioBar
-                line
-                p={p}
-                whatIf={whatIf}
-                people={people}
-                pace={pace}
-                toast={toast}
-                onSet={setTried}
-                gh={gh}
-              />
-            )}
-            {/* the decisions still open (the planner keeps them, server/planOps.ts tbd): said, not guessed; each opens
-                what it hangs over */}
-            {!!p.tbd?.length && (
-              <div className="flex shrink-0 items-center gap-x-3 overflow-hidden whitespace-nowrap border-b border-line px-4 py-1.5 text-small">
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-wait-text">
-                  <CircleHelp aria-hidden className="size-3.5" />
-                  To be decided
-                </span>
-                {p.tbd.map((t) => (
-                  <Button
-                    key={t.what}
-                    variant="ghost"
-                    size="sm"
-                    disabled={!t.under}
-                    onClick={() => t.under && setSelected(t.under)}
-                    className="min-w-0 truncate"
-                  >
-                    {t.what}
-                  </Button>
-                ))}
-              </div>
-            )}
-            <div className="relative min-h-56 flex-1">
-              {prdOn && !basic ? (
-                <PrdPanel p={p} say={sayTo} />
-              ) : !shown.nodes.length ? (
-                <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-                  <Sparkles className="size-7 text-accent-text" />
-                  <p className="text-body font-semibold text-fg-1">
-                    {p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}
-                  </p>
-                  {!(p.busy || tried.length) && (
-                    <p className="max-w-sm text-small text-fg-3">
-                      Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and
-                      the time it is worth marked.
-                    </p>
-                  )}
-                </div>
-              ) : boardOn ? (
-                <PlanBoard
-                  p={board}
-                  later={LATER}
-                  selected={selected}
-                  onSelect={setSelected}
-                  asking={asking}
-                  onAsk={(text, about) => {
-                    setAsking(about)
-                    void quick.elsewhere(toast)({ text, about })
-                  }}
-                />
-              ) : level === 'tickets' && nx ? (
-                <TicketTable
-                  p={board}
-                  people={people}
-                  pace={pace}
-                  selected={selected}
-                  onSelect={setSelected}
-                  open={openSet}
-                  onToggle={toggle}
-                />
-              ) : (
-                <PlanStream
-                  p={board}
-                  noGaps
-                  narrow={narrow}
-                  base={tried.length ? p : undefined}
-                  draft={paced}
-                  fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined}
-                  onMove={p.creating ? undefined : move}
-                  colorBy={basic ? 'epic' : colorBy}
-                  people={people}
-                  pace={pace}
-                  selected={selected}
-                  onSelect={setSelected}
-                  onExplore={(g) => !p.busy && void sayTo(explore(g))}
-                  compact={compact}
-                  open={compact ? new Set() : openSet}
-                  onToggle={toggle}
-                  legend={legend && !basic}
-                />
-              )}
-              {selected && (
-                <Inspector p={whatIf} id={selected} onOps={ops} onMove={move} onClose={() => setSelected(undefined)} />
-              )}
-            </div>
-          </section>
-          {narrow && sheet && (
-            <div
-              role="presentation"
-              onClick={() => setSheet(false)}
-              className="absolute inset-0 z-20 bg-surface-2/70"
-            />
-          )}
-          {/* beside the chart, one panel (chat, questions or brief); in a narrow window the same panel is a sheet over its right edge, kept mounted so what you typed stays */}
-          <section
-            aria-label="Chat"
-            style={narrow ? undefined : { width: 'clamp(340px, 30%, 440px)' }}
-            className={`min-h-0 flex-col border-l border-line bg-surface-1 ${narrow ? `absolute inset-y-0 right-0 z-30 w-full max-w-md shadow-e3 ${sheet ? 'flex' : 'hidden'}` : 'flex shrink-0'}`}
-          >
-            {narrow && (
-              <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-5 pr-2">
-                <span className="text-small font-semibold text-fg-1">
-                  {(ptab ?? (nAsks ? 'asks' : 'chat')) === 'asks'
-                    ? `Questions${nAsks ? ` ${nAsks}` : ''}`
-                    : (ptab ?? 'chat') === 'brief'
-                      ? 'Brief'
-                      : 'Chat'}
-                </span>
-                <Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setSheet(false)} />
-              </div>
-            )}
-            {!basic && !narrow && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
-            {!basic && p.vision && <VisionCard p={p} set={set} toast={toast} />}
+        <Companion
+          tracks={tracks ?? { band: 'wide', beside: true }}
+          laneLabel="Chat"
+          paneLabel="The plan"
+          pane={planPane}
+          lane={
             <Chat
               narrow={narrow}
-              shown={!narrow || sheet}
               tab={ptab}
               onTab={setPtab}
               calm={tried.length > 0}
@@ -929,9 +969,14 @@ export function PlanView({
               onReplay={replayFrom}
               angles={board.gaps ?? []}
               onExplore={(g) => !p.busy && void sayTo(explore(g))}
+              picks={picks}
+              onPicks={setPicks}
+              planPane={beside ? undefined : planPane}
+              aside={!basic && !p.busy ? <RulesBar compact p={p} toast={toast} say={sayTo} path={path} /> : undefined}
+              top={!basic && p.vision ? <VisionCard p={p} set={set} toast={toast} /> : undefined}
             />
-          </section>
-        </div>
+          }
+        />
       )}
       {!nx && (
         <>

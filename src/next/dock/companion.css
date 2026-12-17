@@ -1,0 +1,32 @@
+/* The companion layout (Companion.tsx, companion.ts): a lane of the conversation and a pane of the live picture, side by side or
+   one of them at a time. Fixed tracks per band: the lane never changes its width because of what is in it, so a reply streaming
+   in or a plan changing moves nothing. */
+.companion {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.companion-lane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+}
+.companion[data-beside] > .companion-lane {
+  flex: 0 0 var(--lane-w);
+  border-right: 1px solid var(--line);
+  background: var(--surface-1);
+}
+.companion-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+}
+.companion[data-beside] > .companion-pane {
+  min-width: var(--pane-min);
+}
