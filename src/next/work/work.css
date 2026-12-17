@@ -1895,6 +1895,7 @@ p.work-pic-minute {
   text-overflow: ellipsis;
 }
 .work-slot {
+  container-type: inline-size;
   display: flex;
   min-width: 0;
   height: 1.5rem;
@@ -1902,6 +1903,12 @@ p.work-pic-minute {
   align-items: center;
   gap: 0.375rem;
   overflow: hidden;
+}
+/* a narrow slot (the model control takes its share of the row): the chip says the lane alone, its tip says "Sent to …" */
+@container (max-width: 210px) {
+  .work-slot .sent-pre {
+    display: none;
+  }
 }
 .work-slot .btn-ghost {
   height: 1.5rem;

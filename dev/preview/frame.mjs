@@ -60,7 +60,8 @@ const measure = `(() => {
   const f = vis('.work-foot .work-box')
   return { frame: box(f), mode: vis('.work-foot')?.dataset.mode, chip: vis('.work-mode')?.textContent,
     crumb: (() => { const h = vis('.work-head'); return h && Math.round((h.getBoundingClientRect().x + parseFloat(getComputedStyle(h).paddingLeft)) * 10) / 10 })(), strip: box(vis('.work-slides'))?.[0], more: (() => { const b = box(vis('.work-row1 [aria-label="More actions"]')); return b && b[0] + b[2] })(),
-    stage: box(vis('.work-stage')) }
+    stage: box(vis('.work-stage')),
+    ctl: Object.fromEntries([...document.querySelectorAll('.work-foot [data-control]')].filter((e) => e.checkVisibility()).map((e) => [e.dataset.control, box(e)?.slice(0, 3)])) }
 })()`
 const out = []
 let bad = 0
@@ -91,9 +92,10 @@ for (const w of WIDTHS) {
   const sameLR = rects.every(
     (r) => r.frame[0] === rects[0].frame[0] && r.frame[0] + r.frame[2] === rects[0].frame[0] + rects[0].frame[2],
   )
-  if (!same || !left || !sameLR) bad++
+  const ctlSame = rects.every((r) => JSON.stringify(r.ctl) === JSON.stringify(rects[0].ctl))
+  if (!same || !left || !sameLR || !ctlSame) bad++
   console.log(
-    `${w}px  frame ${rects[0].frame?.join(',')}  same in ${rects.length} states: ${same}  left = title = tabs: ${left}  right ~ More: ${right}`,
+    `${w}px  frame ${rects[0].frame?.join(',')}  same in ${rects.length} states: ${same}  left = title = tabs: ${left}  right ~ More: ${right}  header controls same: ${ctlSame} ${JSON.stringify(rects[0].ctl)}`,
   )
 }
 if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(out, null, 1))
