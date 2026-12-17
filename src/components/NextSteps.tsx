@@ -1,4 +1,14 @@
-import { ArrowRightLeft, ChevronDown, CircleHelp, GitPullRequest, Layers, Reply, Send, Split } from 'lucide-react'
+import {
+  ArrowRightLeft,
+  ChevronDown,
+  CircleHelp,
+  GitPullRequest,
+  Layers,
+  Reply,
+  Send,
+  Split,
+  Workflow,
+} from 'lucide-react'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
@@ -16,7 +26,7 @@ import { Tip } from '../design/Tip.tsx'
 import { fitHints, hintsOf } from '../next/work/composerHints.ts'
 import { Button } from '../design/Button.tsx'
 import { focusDock } from '../next/dock/dom.ts'
-import { DockHooksContext, type Submit } from '../next/dock/hooks.ts'
+import { DockHooksContext, type DockHooks, type Submit } from '../next/dock/hooks.ts'
 import { navItems } from '../next/dock/nav.ts'
 import { dock, useDockSnapshot, useSlice } from '../next/dock/store.ts'
 
@@ -106,12 +116,13 @@ export function NextSteps({
   const mode = useContext(ModeChip)
   const model = useContext(ModelSlot)
   const modelBody = useContext(ModelBody)
-  const [text, setText] = useDraft(thread)
+  const hooks = useContext(DockHooksContext)
+  const toConductor = hooks?.conductor // (Send to: Conductor: the box holds a goal, in a draft of its own)
+  const [text, setText] = useDraft(toConductor?.on ? toConductor.draft : thread)
   const [focused, setFocused] = useState(false) // the next design's box: the agent's long question shows in full while you are in it
   const typed = useRef(text)
   typed.current = text
   const box = useRef<HTMLTextAreaElement>(null)
-  const hooks = useContext(DockHooksContext)
   // the dock adds its moves to the page's commands: the panes, the places, a PR or ticket by number, a settings search
   const moves = useMemo(
     () =>
@@ -124,6 +135,19 @@ export function NextSteps({
               group: i.group,
               run: () => hooks.go(i.action),
             }))
+            .concat(
+              hooks.conductor && /^\/\S*$/.test(text)
+                ? [
+                    {
+                      id: 'conductor',
+                      label: 'Conductor',
+                      hint: '/conductor your goal · /ship AI-1659',
+                      group: 'Ask',
+                      run: () => setText('/conductor '),
+                    },
+                  ]
+                : [],
+            )
             .concat(
               // the assistant is always one row of the list: `?` or `/ask`, then the question (it is a model run, so never silent)
               /^\/\S*$/.test(text)
@@ -459,7 +483,9 @@ export function NextSteps({
                 </Tip>
               </>
             ) : (
-              (route && !route.force && <LanePicker pin={pin} onPin={setPin} />) ||
+              (((route && !route.force) || toConductor) && (
+                <LanePicker pin={pin} onPin={setPin} lanes={!!route && !route.force} conductor={toConductor} />
+              )) ||
               (sendsTo && (
                 <span className="work-to">
                   <span className="lane-prefix">Send to:</span> <span className="font-medium text-fg-2">{sendsTo}</span>
@@ -510,7 +536,7 @@ export function NextSteps({
               }
             }}
             maxLength={6000}
-            placeholder={placeholder ?? 'Tell the agent…'}
+            placeholder={toConductor?.on ? toConductor.placeholder : (placeholder ?? 'Tell the agent…')}
           />
         </div>
         <span className="work-sendslot">
@@ -550,11 +576,11 @@ export function NextSteps({
               <p>{asking}</p>
             </Tip>
           ) : (
-            route && !route.force && <LanePicker pin={pin} onPin={setPin} />
+            route && !route.force && <LanePicker pin={pin} onPin={setPin} lanes />
           )}
         </div>
       ) : (
-        route && !route.force && !answering && <LanePicker pin={pin} onPin={setPin} />
+        route && !route.force && !answering && <LanePicker pin={pin} onPin={setPin} lanes />
       )}
       <div className="relative" style={mention.open ? mention.anchor : slash.anchor}>
         {slash.menu}
@@ -862,10 +888,25 @@ function SentTo({
  * Where your words go, before you send: Auto (a small model reads them with the agent's last reply, in the background:
  * the box is yours again at once) or a lane you pick, which sends them straight there. Kept until you change it.
  */
-function LanePicker({ pin, onPin }: { pin: Lane | 'auto'; onPin: (l: Lane | 'auto') => void }) {
+function LanePicker({
+  pin,
+  onPin,
+  lanes,
+  conductor,
+}: {
+  pin: Lane | 'auto'
+  onPin: (l: Lane | 'auto') => void
+  lanes: boolean // the page has the agent's lanes (a PR or ticket); else the box is the shell's own: the assistant, or the conductor
+  conductor?: NonNullable<DockHooks['conductor']>
+}) {
   // one quiet control: four chips under every box were four choices to read before typing, and the first is right
   // almost every time
   const name = (l: Lane | 'auto') => (l === 'auto' ? 'Pick for me' : l === 'ship' ? 'The agent' : LANE[l].label)
+  const here = conductor?.on ? 'Conductor' : lanes ? name(pin) : 'Ask or go'
+  const pick = (f: () => void) => () => {
+    conductor?.set(false)
+    f()
+  }
   return (
     <Menu
       variant="ghost"
@@ -875,18 +916,46 @@ function LanePicker({ pin, onPin }: { pin: Lane | 'auto'; onPin: (l: Lane | 'aut
       label="Send to"
       className="-ml-1.5 text-fg-3"
       items={[
-        {
-          id: 'auto',
-          label: 'Pick for me',
-          icon: Split,
-          hint: 'Found from what you write; it says where it went',
-          onSelect: () => onPin('auto'),
-        },
-        // (named as the answer names them: "Sent to the agent"; "Ship" was also the view's name and a card's)
-        ...LANES.map((l) => ({ id: l, label: name(l), hint: LANE[l].hint, onSelect: () => onPin(l) })),
+        ...(lanes
+          ? [
+              {
+                id: 'auto',
+                label: 'Pick for me',
+                icon: Split,
+                hint: 'Found from what you write; it says where it went',
+                onSelect: pick(() => onPin('auto')),
+              },
+              // (named as the answer names them: "Sent to the agent"; "Ship" was also the view's name and a card's)
+              ...LANES.map((l) => ({
+                id: l,
+                label: name(l),
+                hint: LANE[l].hint,
+                onSelect: pick(() => onPin(l)),
+              })),
+            ]
+          : [
+              {
+                id: 'ask',
+                label: 'Ask or go',
+                icon: Split,
+                hint: 'Your words ask the assistant or take you somewhere',
+                onSelect: pick(() => undefined),
+              },
+            ]),
+        ...(conductor
+          ? [
+              {
+                id: 'conductor',
+                label: 'Conductor',
+                icon: Workflow,
+                hint: 'A goal: it drafts a plan, you approve it, it runs the work',
+                onSelect: () => conductor.set(true),
+              },
+            ]
+          : []),
       ]}
     >
-      <span className="lane-prefix">Send to:</span> <span className="font-medium text-fg-2">{name(pin)}</span>
+      <span className="lane-prefix">Send to:</span> <span className="font-medium text-fg-2">{here}</span>
       <ChevronDown className="size-3" />
     </Menu>
   )

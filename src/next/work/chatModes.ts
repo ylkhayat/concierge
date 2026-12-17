@@ -14,18 +14,30 @@ import {
   Shapes,
   SquareKanban,
   Waypoints,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react'
 
 /** What a mode asks of the page's tabs: the three slides and the panes beside them (Check, Stack, Domain, and the ones
  *  that open from a menu or a link: the description, the ticket, how it changed direction). */
 export type ModeId =
-  'activity' | 'board' | 'explain' | 'check' | 'stack' | 'domain' | 'description' | 'ticket' | 'turns' | 'plan' | 'app'
+  | 'activity'
+  | 'board'
+  | 'explain'
+  | 'check'
+  | 'stack'
+  | 'domain'
+  | 'description'
+  | 'ticket'
+  | 'turns'
+  | 'plan'
+  | 'app'
+  | 'conductor'
 /** Each control of the box's header row, right side: where your words go, the answer link, the publishing switch, the
  *  model, the keys. The model's slot is filled by the model switcher (ChatFrame.tsx MODEL_SLOT); absent in Basic. */
 export type Control = 'to' | 'ask' | 'publish' | 'model' | 'hints'
 /** The tints are tokens (tokens.css `--tint-<name>`). */
-export type Tint = 'agent' | 'board' | 'explain' | 'check' | 'stack' | 'domain'
+export type Tint = 'agent' | 'board' | 'explain' | 'check' | 'stack' | 'domain' | 'conductor'
 
 export type Mode = {
   id: ModeId
@@ -130,8 +142,18 @@ export const MODES: Record<ModeId, Mode> = {
     placeholder: 'Ask anything, or go: type / for places, or say “open PR 104”',
     controls: ['to', 'model', 'hints'],
   },
+  // the dock's "Send to: Conductor" (src/next/conductor): words are a goal, a plan is drafted for you to approve. The plan, its
+  // Approve and its Stop everything are the card above the box (ConductorCard.tsx), so the box lights only where it goes and the keys
+  conductor: {
+    id: 'conductor',
+    label: 'Conductor',
+    icon: Workflow,
+    tint: 'conductor',
+    placeholder: 'Say what to get done: “ship AI-1659”, “review my queue”…',
+    controls: ['to', 'hints'],
+  },
 }
-export const TINTS: readonly Tint[] = ['agent', 'board', 'explain', 'check', 'stack', 'domain']
+export const TINTS: readonly Tint[] = ['agent', 'board', 'explain', 'check', 'stack', 'domain', 'conductor']
 
 /** The mode of what is shown: the pane that is open, else the slide. A pane the table does not know (a stack's own tabs)
  *  is the stack's mode. */
