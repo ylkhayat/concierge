@@ -529,7 +529,9 @@ export function Board({
         pulseEnd.current = setTimeout(() => setPulse([]), 1800)
       }
       // not looking: nothing moved for you; the dock offers the way there, quietly
-      if (ops.length > 0 && !looking) offerBoard(subject)
+      // (and only for an answer that has just come: not for what a page that was still loading read in)
+      const said = feed.findLast((a) => a.board?.length)?.at
+      if (ops.length > 0 && !looking && said && Date.now() - Date.parse(said) < 60_000) offerBoard(subject)
     }, BEAT_MS)
     return () => clearTimeout(t)
   }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps

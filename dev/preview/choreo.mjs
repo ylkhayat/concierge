@@ -273,9 +273,9 @@ if (W >= 1440) {
 }
 
 // ── the status slot, Stop, the stack ──────────────────────────────────────────────────────────────────────────────────────────
-await go('/review?design=next&mock=stop#acme/app%23110')
+await go('/review?design=next&mock=stop#acme/app%23110', 7000)
 await pane('Board')
-await sleep(1500)
+await sleep(2000)
 const box = () =>
   ev(
     `(() => { const s = document.querySelector('.work-sendslot'); const b = s?.querySelector('button'); const box = document.querySelector('.dock .work-box'); const r = b?.getBoundingClientRect(), sr = s?.getBoundingClientRect(), br = box?.getBoundingClientRect(); return { w: r && Math.round(r.width), h: r && Math.round(r.height), x: r && Math.round(r.x), slot: sr && Math.round(sr.width), inside: !!(r && br && r.right <= br.right + 0.5 && r.left >= br.left), text: b?.textContent.trim(), label: b?.getAttribute('aria-label'), note: document.querySelector('.work-working')?.textContent ?? '' } })()`,
