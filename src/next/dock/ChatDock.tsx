@@ -3,7 +3,10 @@
 // textarea is the same DOM node throughout, so focus and typing survive everything. Pages REGISTER what it is for them
 // (register.ts: the target, the mode, the words and controls, the composer element) and the store (store.ts) keeps what is
 // per target. Where no page has it (a list with nothing open, Agents, Standup, Skills…) it is the shell's own: it takes you
-// places ("/board", "/pr 104", "open the board") and sends nothing. Plans and Design keep their own composers for now.
+// places ("/board", "/pr 104", "open the board") and asks the assistant (assistant.ts): plain words there are a question, after the
+// slash commands and the router's tier 0 have had their say. On a PR, ticket or stack page words still go to the agent, and the
+// assistant is reached with `?` or `/ask`. Its answer is the card above the box (AssistantCard.tsx). Plans and Design keep their
+// own composers for now.
 import { useEffect, useRef } from 'react'
 import { useLists } from '../../live.ts'
 import { SETTINGS } from '../../copy.ts'
@@ -11,6 +14,10 @@ import { SETTINGS_INDEX } from '../../settingsIndex.ts'
 import { NextSteps } from '../../components/NextSteps.tsx'
 import { MODES } from '../work/chatModes.ts'
 import { ChatFrame } from '../work/ChatFrame.tsx'
+import { useModelChoice } from '../work/useModelChoice.ts'
+import { AssistantCard } from './AssistantCard.tsx'
+import { askOf, planAsk } from './assistant.ts'
+import { assistant, useCard } from './assistantStore.ts'
 import type { ShellNav } from './context.ts'
 import { composer, facts, focusDock } from './dom.ts'
 import { changeOf, escAction, keyAction, liftOf } from './focus.ts'
@@ -60,8 +67,10 @@ export function ChatDock({ shell }: { shell: Shell }) {
     shell: { ...shell, ...lists, settings: SETTING_PAGES },
     find,
   }
-  const live = useRef({ nav, ctx, shell })
-  live.current = { nav, ctx, shell }
+  const card = useCard()
+  const model = useModelChoice(ctx?.key ?? `app:${shell.dest}`) // (the same pick the box's switcher shows: Advanced only, else Auto)
+  const live = useRef({ nav, ctx, shell, model })
+  live.current = { nav, ctx, shell, model }
   const guard = useRef(once()).current
 
   /** The one place a move is made: the page's own panes, or the shell's places. Says it, with the way back. */
@@ -100,8 +109,28 @@ export function ChatDock({ shell }: { shell: Shell }) {
     void ctx
   }).current
 
+  /** Asks the assistant, on the page the words were typed on: its card is that page's. */
+  const askNow = useRef((q: string) => {
+    const { ctx, shell, model, nav } = live.current
+    assistant.ask(ctx?.key ?? `app:${shell.dest}`, {
+      text: q,
+      page: { view: shell.dest, target: shell.openPr ?? shell.openTicket, mode: nav.page?.mode },
+      ...(model.body && { model: model.body.model }),
+    })
+  }).current
+
   const submit = useRef((text: string, o: { answering: boolean }): Submit => {
     const { nav, ctx } = live.current
+    // `?` and `/ask`: the assistant, on any page (never the agent's)
+    const explicit = askOf(text)
+    if (explicit !== undefined)
+      return explicit
+        ? { kind: 'consume', clear: true, run: () => askNow(explicit) }
+        : {
+            kind: 'consume',
+            clear: false,
+            run: () => dock.say('Ask after the ?, for example “? what needs me”', undefined, 'hint'),
+          }
     const slash = parseNav(text, nav)
     if (slash)
       return 'error' in slash
@@ -114,7 +143,11 @@ export function ChatDock({ shell }: { shell: Shell }) {
     const act = d.target ? toAction(d.target) : undefined
     const move = () => guard(id) && act && perform(act)
     if (d.action === 'navigate' && act) return { kind: 'consume', clear: true, run: move }
-    if (d.action === 'both' && act) return { kind: 'both', run: move }
+    // (no agent has the box here: a move with words after it is just the move)
+    if (d.action === 'both' && act)
+      return ctx ? { kind: 'both', run: move } : { kind: 'consume', clear: true, run: move }
+    const p = planAsk(text, { agent: !!ctx, answering: false })
+    if (p.kind === 'ask') return { kind: 'consume', clear: true, run: () => askNow(p.text) }
     const chip = d.chip && toAction(d.chip)
     if (chip)
       return {
@@ -151,6 +184,8 @@ export function ChatDock({ shell }: { shell: Shell }) {
   useEffect(() => {
     watch(now.key, ctx?.id)
   })
+  // an answer belongs to the page it was asked on: it stays across its tabs and modes, and goes when the page does
+  useEffect(() => assistant.forget(now.key))
   // type anywhere: a printable key with nothing focused goes into the box; the page's own single keys keep their meaning
   useEffect(() => {
     let g = 0
@@ -181,9 +216,19 @@ export function ChatDock({ shell }: { shell: Shell }) {
   // Esc in the box: its menu first (the menu's own handler), then Back from a move, then leave the box (the draft stays)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.target !== composer() || e.defaultPrevented) return // (the menu took it: it closed)
-      const a = escAction({ menu: false, note: !!dock.get().note?.back, focused: true })
-      if (a === 'undo') {
+      const t = e.target as HTMLElement | null
+      // (in the box, or on the card's own buttons; the menu took the key when it closed)
+      if (e.key !== 'Escape' || e.defaultPrevented || !(t === composer() || t?.closest?.('[data-assistant]'))) return
+      if (t !== composer()) {
+        if (assistant.get()) (e.preventDefault(), e.stopImmediatePropagation(), assistant.close(), focusDock('sent'))
+        return
+      }
+      const a = escAction({ menu: false, card: !!assistant.get(), note: !!dock.get().note?.back, focused: true })
+      if (a === 'close-card') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        assistant.close()
+      } else if (a === 'undo') {
         e.preventDefault()
         e.stopImmediatePropagation()
         dock.undo()
@@ -214,6 +259,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
   if (shell.hide) return <div ref={root} className="dock-row" data-hidden aria-hidden />
   return (
     <div ref={root} className="dock-row" data-dock data-owner={ctx?.id ?? ''} data-note={note ? '' : undefined}>
+      {card?.key === now.key && <AssistantCard card={card} nav={nav} go={perform} advanced={!shell.basic} />}
       {/* reserved: the agent watch (DockCtx.watch) lives here, in the free space left of the box; empty for now */}
       <div className="dock-watch" data-watch={ctx?.watch ? '' : undefined}>
         {ctx?.watch}
