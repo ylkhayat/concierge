@@ -421,7 +421,8 @@ export function NextSteps({
     return (
       <div className="work-row" style={{ display: 'contents' }}>
         {attach?.chips && <div className="work-chips">{attach.chips}</div>}
-        <div className="work-chead">
+        {/* the suggestion list opens above the header row (anchored on it), never over the mode and where words go */}
+        <div className="work-chead" style={mention.open ? mention.anchor : slash.anchor}>
           {mode}
           <div className="work-slot" data-note={note ? '' : undefined}>
             {note ? (
@@ -461,7 +462,7 @@ export function NextSteps({
             </span>
           </div>
         </div>
-        <div className="work-ta" data-note={note ? '' : undefined} style={mention.open ? mention.anchor : slash.anchor}>
+        <div className="work-ta" data-note={note ? '' : undefined}>
           {slash.menu}
           {mention.menu}
           <textarea

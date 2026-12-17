@@ -214,6 +214,10 @@ export function ChatDock({ shell }: { shell: Shell }) {
   if (shell.hide) return <div ref={root} className="dock-row" data-hidden aria-hidden />
   return (
     <div ref={root} className="dock-row" data-dock data-owner={ctx?.id ?? ''} data-note={note ? '' : undefined}>
+      {/* reserved: the agent watch (DockCtx.watch) lives here, in the free space left of the box; empty for now */}
+      <div className="dock-watch" data-watch={ctx?.watch ? '' : undefined}>
+        {ctx?.watch}
+      </div>
       <DockHooksContext.Provider value={hooks}>
         <ChatFrame
           subject={ctx?.key ?? `app:${shell.dest}`}

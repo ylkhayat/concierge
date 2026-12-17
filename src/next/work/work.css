@@ -1801,6 +1801,23 @@ p.work-pic-minute {
   background: var(--bg-app);
   transform: translateY(calc(var(--dock-lift, 0px) * -1));
 }
+.dock-watch {
+  /* the agent watch's slot: absolutely placed in the free space left of the capped, centred box (the box never moves for it),
+     the box's height, from 1440px up; nothing is drawn there until a page gives the dock a `watch` */
+  display: none;
+}
+@media (min-width: 1440px) {
+  .dock-watch {
+    position: absolute;
+    left: var(--dock-pad);
+    bottom: 0.75rem;
+    display: block;
+    box-sizing: border-box;
+    height: 4.875rem;
+    width: min(20rem, calc((100% - var(--dock-w)) / 2 - 2 * var(--dock-pad)));
+    overflow: hidden;
+  }
+}
 .dock-row[data-hidden] {
   height: 0;
   overflow: hidden;
