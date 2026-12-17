@@ -33,6 +33,16 @@ const SCREENS = [
   ['work-more', 'pr-107-explain', '/review?pane=explain#acme/app%23107', 'developer'],
   ['work-more', 'pr-111-board', '/review?pane=board#acme/app%23111', 'developer'],
   ['work-more', 'pr-111-explain', '/review?pane=explain#acme/app%23111', 'developer'],
+  // the chat frame in every mode (one box, same place and size; only its tint, label and controls change): the panes of the same page
+  ['frame', 'pr-104-activity', '/review#acme/app%23104', 'developer'],
+  ['frame', 'pr-104-check', '/review?pane=check#acme/app%23104', 'developer'],
+  ['frame', 'pr-107-activity', '/review#acme/app%23107', 'developer'],
+  ['frame', 'pr-107-stack', '/review?pane=stack#acme/app%23107', 'developer'],
+  ['frame', 'pr-107-domain', '/review?pane=domain#acme/app%23107', 'product'],
+  ['frame', 'pr-107-description', '/review?pane=description#acme/app%23107', 'developer'],
+  ['frame', 'pr-104-explain', '/review?pane=explain#acme/app%23104', 'developer'],
+  ['frame', 'ticket-200-ticket-pane', '/ship?tpane=ticket#AC-200', 'developer'],
+  ['frame', 'ticket-200-domain', '/ship?tpane=domain#AC-200', 'product'],
   // the picture of Intent and Understanding beside the Board, in each state (Pair.tsx; the mock's cards by PR number)
   ...[
     [105, 'agent'],

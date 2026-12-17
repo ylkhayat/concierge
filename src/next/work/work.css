@@ -18,8 +18,7 @@
 .work-head,
 .work-switch,
 .work-stage,
-.work-foot,
-.work-sheet {
+.work-foot {
   --pp: 2.75rem;
   --pa: 2.75rem;
 }
@@ -27,8 +26,7 @@
   .work-head,
   .work-switch,
   .work-stage,
-  .work-foot,
-  .work-sheet {
+  .work-foot {
     --pp: 16.25rem;
     --pa: 19rem;
   }
@@ -37,8 +35,7 @@
   .work-head,
   .work-switch,
   .work-stage,
-  .work-foot,
-  .work-sheet {
+  .work-foot {
     --pp: 20rem;
     --pa: 23rem;
   }
@@ -47,8 +44,7 @@
   .work-head,
   .work-switch,
   .work-stage,
-  .work-foot,
-  .work-sheet {
+  .work-foot {
     --pp: 0rem;
     --pa: 0rem;
   }
@@ -56,8 +52,7 @@
 @container work (max-width: 699.98px) {
   .work-head,
   .work-switch,
-  .work-foot,
-  .work-sheet {
+  .work-foot {
     --work-pad: 0.75rem;
   }
 }
@@ -66,7 +61,9 @@
 /* the header starts where the activity's reading column starts (centred in what the picture's peek leaves) and runs to
    the page's edge, so the one action and "more" sit over the peek, at the same x on both slides */
 .work-head,
-.work-switch {
+.work-switch,
+.work-stage,
+.work-foot {
   --gap: max(var(--work-pad), calc((100cqw - var(--pp) - var(--col)) / 2));
 }
 .work-head {
@@ -336,14 +333,14 @@
   }
 }
 
-/* --- the row of slides: the two names at the left (a dot and a count beside each), the sheets' buttons at the right -- */
+/* --- the row of tabs: the slides, then the panes, each with its dot or count -------------------------------------------- */
 .work-switch {
   flex: none;
   display: flex;
   height: 2.5rem;
   align-items: stretch;
   gap: 0.5rem;
-  padding: 0 calc(var(--work-pad) - 0.375rem) 0 calc(var(--gap) - 0.375rem);
+  padding: 0 var(--work-pad) 0 var(--gap);
   border-bottom: 1px solid var(--line);
 }
 .work-slides {
@@ -411,25 +408,6 @@
     opacity: 0.35;
   }
 }
-.work-sheets {
-  display: flex;
-  margin-left: auto;
-  align-items: center;
-  gap: 0.125rem;
-}
-.work-sheet-btn {
-  color: var(--fg-3);
-}
-.work-sheet-btn .work-dot {
-  width: auto;
-}
-.work-sheet-btn[aria-expanded='true'] {
-  color: var(--fg-1);
-  background: var(--fill);
-}
-.work-pips {
-  display: none;
-}
 @container work (max-width: 699.98px) {
   .work-switch {
     height: 2.75rem;
@@ -439,34 +417,41 @@
     justify-content: center;
   }
 }
-/* a phone: no peek; the two slides are two dots (and a swipe), their names kept for a screen reader */
-@container work (max-width: 559.98px) {
-  .work-slides {
+/* the names give way before the tabs run out of room: the panes' first (under 820px), then the slides' (a phone: the strip is
+   icons, each mark a dot over its corner; the names stay for a screen reader and the tip) */
+.work-tab-label {
+  min-width: 0;
+}
+@container work (max-width: 819.98px) {
+  .work-tab[data-pane] .work-tab-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .work-pips {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding-left: 0.75rem;
+}
+@container work (max-width: 559.98px) {
+  .work-tab .work-tab-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-  .work-pips > i {
-    width: 0.4375rem;
-    height: 0.4375rem;
-    border-radius: 9999px;
-    background: var(--fg-4);
-    opacity: 0.5;
-    transition:
-      opacity 200ms,
-      background 200ms;
+  .work-slides .work-tab {
+    position: relative;
+    min-width: 2.5rem;
+    padding: 0 0.5rem;
   }
-  .work-pips > i[data-on] {
-    background: var(--accent);
-    opacity: 1;
+  .work-slides .work-tab .work-dot {
+    position: absolute;
+    top: 0.125rem;
+    right: 0.125rem;
+    width: auto;
+  }
+  .work-slides .work-tab .work-dot > span:not(.sr-only) {
+    display: none;
   }
 }
 
@@ -967,9 +952,10 @@ p.work-pic-minute {
   scrollbar-gutter: stable;
 }
 .work-pane {
-  margin: 0 auto;
+  /* the content column: from where the title starts, as wide as the reading column */
+  margin: 0 auto 0 max(0px, calc(var(--gap) - var(--work-pad)));
   width: 100%;
-  max-width: 47.5rem;
+  max-width: var(--col);
 }
 .work-pane-pad {
   padding: 1rem var(--work-pad, 1.5rem) 1.5rem;
@@ -979,129 +965,6 @@ p.work-pic-minute {
   height: 2.5rem;
   align-items: center;
   padding: 0 0.5rem;
-}
-
-/* --- a sheet hangs from the row of slides over the page (Sheet.tsx): as wide as the page, down to near its foot ----- */
-.work-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  background: oklch(0.15 0.02 265 / 0.45);
-  opacity: 0;
-  transition: opacity 220ms var(--ease-out);
-}
-.work-scrim[data-down] {
-  opacity: 1;
-}
-.work-sheet {
-  position: absolute;
-  z-index: 41;
-  top: var(--sheet-top, 5.5rem);
-  right: 0;
-  bottom: 1.75rem;
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  outline: none;
-  color: var(--fg-1);
-  background: var(--surface-1);
-  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
-  box-shadow: var(--e3);
-  clip-path: inset(0 -3rem 100% -3rem);
-  opacity: 0.6;
-  transition:
-    clip-path 280ms var(--ease-out),
-    opacity 200ms var(--ease-out);
-}
-.work-sheet[data-down] {
-  clip-path: inset(0 -3rem -3rem -3rem);
-  opacity: 1;
-}
-.work-sheet:not([data-down]) {
-  transition-duration: 180ms;
-  transition-timing-function: var(--ease-in);
-}
-@container work (max-width: 559.98px) {
-  .work-sheet {
-    bottom: 0;
-    border-radius: 0;
-  }
-}
-.work-sheet-head {
-  display: flex;
-  height: 2.5rem;
-  flex: none;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0 calc(var(--work-pad) - 0.375rem) 0 var(--work-pad);
-  border-bottom: 1px solid var(--line);
-}
-.work-sheet-head > h2 {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--fg-1);
-}
-.work-sheet-body {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 0;
-  flex-direction: column;
-}
-
-/* --- the floor: what the agent asked (one fixed block), then the box ---------------------------------------------- */
-.work-foot {
-  position: relative;
-  z-index: 4;
-  flex: none;
-  border-top: 1px solid var(--line);
-  padding: 0.5rem calc(var(--work-pad) + var(--pp)) 0.5rem var(--work-pad);
-  background: var(--bg-app);
-}
-.work-foot-in {
-  container: foot / inline-size;
-  margin: 0 auto;
-  display: flex;
-  width: 100%;
-  max-width: 47.5rem;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-/* THE ROW: [send-to or the question] [the field] [read-only] [send]; 2.5rem whatever it holds, so the foot is never taller than 4rem. ONE border: the row's.
-   What you type grows upward over the board (an overlay anchored to the row's bottom): nothing under it, nor above, moves. */
-.work-box {
-  position: relative;
-  display: flex;
-  height: 3.75rem;
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px solid var(--line-strong, var(--line));
-  border-radius: var(--radius-card);
-  background: var(--surface-1);
-  padding: 0 0.375rem 0 0.75rem;
-  box-shadow: var(--e1);
-}
-.work-box[data-asking] {
-  border-color: color-mix(in oklch, var(--st-wait) 75%, transparent);
-}
-.work-box:focus-within {
-  border-color: var(--accent);
-}
-.work-box[data-pulse] {
-  animation: work-pulse 900ms ease-out 1;
-}
-/* the send-to picker, or the question in one line (its whole text in the tip; a long one in full over the row while you are in it), or the note of where your words went */
-.work-slot {
-  display: flex;
-  min-width: 4.5rem;
-  flex: 0 1 15rem;
-  align-items: center;
-  gap: 0.375rem;
-  overflow: hidden;
 }
 .work-q {
   display: block;
@@ -1136,66 +999,6 @@ p.work-pic-minute {
   flex-wrap: nowrap;
   width: auto;
 }
-.work-ask-switch {
-  flex: none;
-  color: var(--fg-3);
-}
-.work-ta {
-  position: relative;
-  height: 3.75rem;
-  min-width: 7rem;
-  flex: 1 1 0;
-}
-.work-ta > textarea {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  box-sizing: border-box;
-  height: 3.75rem;
-  min-height: 3.75rem;
-  max-height: 40vh;
-  resize: none;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  padding: 0.5rem 1.75rem 0.5rem 0.25rem;
-  font-size: var(--text-body);
-  line-height: 1.5rem;
-  color: var(--fg-1);
-  box-shadow: none;
-}
-.work-ta > textarea::placeholder {
-  color: var(--fg-3);
-}
-.work-ta > textarea:placeholder-shown {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.work-ta > textarea[data-grown] {
-  z-index: 7;
-  left: auto;
-  right: -0.5rem;
-  width: max(calc(100% + 1rem), min(26rem, 90cqw));
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-card);
-  background: var(--surface-2);
-  box-shadow:
-    0 0 0 1px var(--line-strong, var(--line)),
-    var(--e2);
-}
-.work-keys {
-  position: absolute;
-  top: 0.375rem;
-  right: 0;
-  display: flex;
-  height: 1.5rem;
-  align-items: center;
-  padding-left: 0.25rem;
-  background: var(--surface-1);
-  color: var(--fg-4);
-}
 .work-qpop {
   position: absolute;
   bottom: calc(100% + 0.5rem);
@@ -1227,40 +1030,12 @@ p.work-pic-minute {
   left: 0;
   right: 0;
 }
-.work-sendslot > * {
-  height: 2.25rem;
-}
-.work-sendslot {
-  display: flex;
-  width: 5.75rem;
-  flex: none;
-}
-.work-sendslot > * {
-  width: 100%;
-  justify-content: center;
-}
-/* a narrow board: the picker is its name, the switch its icon (its words stay for a screen reader and the tip) */
-@container foot (max-width: 36rem) {
-  .work-box .lane-prefix {
-    display: none;
-  }
-  .work-box .work-publish .grid {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .work-box .work-publish {
-    gap: 0;
-  }
-}
 @keyframes work-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 70%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--tint) 70%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 10px color-mix(in oklch, var(--accent) 0%, transparent);
+    box-shadow: 0 0 0 10px color-mix(in oklch, var(--tint) 0%, transparent);
   }
 }
 .work-held {
@@ -1353,10 +1128,7 @@ p.work-pic-minute {
   .work-tab,
   .work-track,
   .work-full,
-  .work-peek,
-  .work-scrim,
-  .work-sheet,
-  .work-pips > i {
+  .work-peek {
     transition: none !important;
   }
   .work-peek-lines[data-shift],
@@ -1365,12 +1137,6 @@ p.work-pic-minute {
   .work-dot[data-live] > i,
   .work-peek-state > i[data-live] {
     animation: none;
-  }
-  .work-box[data-pulse] {
-    animation: none;
-    box-shadow:
-      var(--e1),
-      0 0 0 2px var(--accent);
   }
 }
 
@@ -1461,7 +1227,7 @@ p.work-pic-minute {
   text-align: left;
 }
 
-/* --- the switch: Activity · Board · Explain, one control of three places (Explain is a sheet over the page) -------- */
+/* --- the switch: Activity · Board · Explain, one control of three places  -------- */
 .work-slides {
   align-self: center;
   height: 1.875rem;
@@ -1483,13 +1249,9 @@ p.work-pic-minute {
 .work-slides .work-tab[aria-selected='true']::after {
   display: none;
 }
-/* Activity and the Board keep their mark's room (a mark arrives with the first message: nothing beside it may move);
-   the last tab has nothing after it, so its mark takes room only when there is one */
-.work-slides .work-tab:last-child .work-dot {
-  width: auto;
-  min-width: 0.375rem;
-}
-.work-slides .work-tab:last-child .work-dot:empty {
+/* every tab keeps its mark's room (a mark arrives with the first message, a count with the first finding: nothing beside it
+   may move); the one that joins the strip while it is open (the description) is the last, so it moves nothing */
+.work-slides .work-tab[data-temp] .work-dot {
   display: none;
 }
 @container work (max-width: 699.98px) {
@@ -1679,25 +1441,21 @@ p.work-pic-minute {
 }
 
 /* --- the Board slide: the board in the middle, Intent above Understanding at the right --------------------------- */
-.work-stage,
-.work-foot {
+.work-stage {
   --pv: 2.75rem;
 }
 @container work (min-width: 900px) {
-  .work-stage,
-  .work-foot {
+  .work-stage {
     --pv: 16rem;
   }
 }
 @container work (min-width: 1100px) {
-  .work-stage,
-  .work-foot {
+  .work-stage {
     --pv: 19rem;
   }
 }
 @container work (min-width: 1300px) {
-  .work-stage,
-  .work-foot {
+  .work-stage {
     --pv: 22rem;
   }
 }
@@ -1790,15 +1548,6 @@ p.work-pic-minute {
       translate 200ms var(--ease-out);
   }
 }
-/* the box at the foot sits under the board, between the checkpoints and the vitals */
-.work[data-slide='explain'] .work-foot {
-  padding-left: calc(var(--pa) + var(--work-pad));
-  padding-right: calc(var(--pa) + var(--work-pad));
-}
-.work[data-slide='board'] .work-foot {
-  padding-left: calc(var(--pa) + var(--work-pad));
-  padding-right: calc(var(--pv) + var(--work-pad));
-}
 @media (prefers-reduced-motion: reduce) {
   .work-checks > li[data-new],
   .work-checks > li[data-icon='working'] svg {
@@ -1877,108 +1626,6 @@ p.work-pic-minute {
 .work-sent > * {
   flex-wrap: nowrap;
   white-space: nowrap;
-}
-
-/* --- the chat box as a composer: your words on top (two lines, growing upward), its tools in one bar under them -------
-   [ text                                   ]
-   [ send-to / the question   ·  ✎  read-only  Send ]
-   The box hangs from the foot's bottom edge and the foot keeps one height, so what you type grows over the page and
-   moves nothing. */
-.work-foot-in {
-  position: relative;
-  height: 6.5rem;
-}
-.work-box {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  height: auto;
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
-  grid-template-areas: 'ta ta ta ta ta' 'slot ask pub hints send';
-  align-items: center;
-  gap: 0.375rem 0.5rem;
-  padding: 0.75rem 0.625rem 0.5rem 1rem;
-  border-radius: 1rem;
-}
-.work-ta {
-  grid-area: ta;
-  height: auto;
-  min-width: 0;
-}
-.work-ta > textarea,
-.work-ta > textarea[data-grown] {
-  position: static;
-  z-index: auto;
-  display: block;
-  width: 100%;
-  height: 3rem;
-  min-height: 3rem;
-  max-height: 40vh;
-  padding: 0 1.75rem 0 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  white-space: pre-wrap;
-}
-.work-ta > textarea:placeholder-shown {
-  white-space: pre-wrap;
-}
-.work-hints {
-  grid-area: hints;
-  display: flex;
-  height: 1.5rem;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  white-space: nowrap;
-  font-size: var(--text-micro);
-  color: var(--fg-4);
-}
-.work-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-.work-hints .work-keys {
-  position: static;
-  height: 1.5rem;
-  padding: 0;
-}
-/* the placeholder is one line, ended by an ellipsis, never wrapped and clipped */
-.work-ta > textarea:placeholder-shown {
-  white-space: nowrap;
-}
-.work-keys {
-  top: 0;
-  background: transparent;
-}
-.work-slot {
-  grid-area: slot;
-  justify-self: start;
-  max-width: 100%;
-  flex: none;
-  min-height: 2rem;
-}
-.work-slot[data-note] {
-  justify-self: stretch;
-}
-.work-ask-switch {
-  grid-area: ask;
-}
-.work-publish {
-  grid-area: pub;
-}
-.work-sendslot > * {
-  height: 2.25rem;
-}
-.work-sendslot {
-  grid-area: send;
-}
-.work-sendslot .btn-primary,
-.work-sendslot .btn-quiet {
-  border-radius: 0.75rem;
 }
 
 /* A whole stack's page (StackLayout.tsx) is a PR's page; only a stack with no pull request yet lists its tickets. */
@@ -2135,94 +1782,347 @@ p.work-pic-minute {
   color: var(--fg-4);
 }
 
-/* --- the chat box docked at the conversation's foot ---------------------------------------------------------------
-   [ Send to: Pick for me ▾ (or the question)   ✎  read-only        / actions  @ link ]   <- one quiet line, fixed height
-   [ one line, growing upward to six                                        [ Send ]  ]
-   Send, Stop and Answer stand in the same place. The foot is out of the flow (the stage is as tall as the page, the
-   Activity and Explain slides stop above it), so a box that grows over the page moves nothing. */
+/* --- the chat frame (ChatFrame.tsx): ONE box, the same in every mode -------------------------------------------------------
+   It stands under the whole stage, in the flow (the stage is as tall as the page minus the frame, so no slide, pane or lane is
+   ever under it), at the page's content column: it starts where the title and the tabs start (--gap) and ends where the
+   header's controls end (--work-pad). Its rows never change:
+   [ mode · send to / the question ............ answer link · publish · model · ? ]
+   [ your words, growing upward over the page                                [Send] ]
+   A mode (data-mode, chatModes.ts) sets --tint, which moves over 200ms; the border, the glow and Send take it. A control
+   the mode does not light keeps its room (data-off). Typing grows the box upward, anchored at its foot: nothing moves. */
+@property --tint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: oklch(0.56 0.2 293);
+}
 .work {
-  --foot-h: 6.5rem;
+  --foot-h: 7rem; /* the box at rest (5.75rem: two lines of words) and its margins */
 }
 .work-foot {
+  position: relative;
+  z-index: 6;
+  flex: none;
+  box-sizing: border-box;
+  height: var(--foot-h);
+  padding: 0.5rem var(--work-pad) 0.75rem var(--gap);
+  background: var(--bg-app);
+  --tint: var(--tint-agent);
+  transition: --tint 200ms var(--ease-out);
+}
+.chat-frame[data-mode='activity'] {
+  --tint: var(--tint-agent);
+}
+.chat-frame[data-mode='board'] {
+  --tint: var(--tint-board);
+}
+.chat-frame[data-mode='explain'],
+.chat-frame[data-mode='description'],
+.chat-frame[data-mode='turns'] {
+  --tint: var(--tint-explain);
+}
+.chat-frame[data-mode='check'] {
+  --tint: var(--tint-check);
+}
+.chat-frame[data-mode='stack'],
+.chat-frame[data-mode='ticket'] {
+  --tint: var(--tint-stack);
+}
+.chat-frame[data-mode='domain'] {
+  --tint: var(--tint-domain);
+}
+.work-foot-in {
+  container: foot / inline-size;
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.work-box {
   position: absolute;
-  z-index: 4;
   left: 0;
   right: 0;
   bottom: 0;
-  height: var(--foot-h);
-  box-sizing: border-box;
-}
-.work-slide-act,
-.work-slide-exp,
-.work-slide-pic {
-  bottom: var(--foot-h);
-}
-.chat {
-  padding-bottom: 0;
-}
-@container work (min-width: 820px) {
-  .work-slide-pic {
-    bottom: 0;
-  }
-  .work-peek-act {
-    bottom: calc(-1 * var(--foot-h));
-  }
-  .chat {
-    padding-bottom: var(--foot-h);
-  }
-  /* ONE place for the box on every slide: the lane's foot. On the Activity and Explain slides it only slides (a
-     translate, no layout) to the middle, so switching slides moves nothing that is laid out */
-  .work[data-slide] .work-foot {
-    right: auto;
-    width: var(--pa);
-    border-top: 0;
-    padding: 0 0.75rem 0.5rem;
-    background: transparent;
-    transition: translate 260ms var(--ease-out);
-  }
-  .work[data-slide='activity'] .work-foot {
-    translate: calc((100cqw - var(--pp) - var(--pa)) / 2) 0;
-  }
-  .work[data-slide='explain'] .work-foot {
-    translate: calc((100cqw - var(--pa)) / 2) 0;
-  }
-}
-.work-foot-in {
-  height: 5rem;
-}
-.work-box {
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  grid-template-areas: 'slot ask pub hints' 'ta ta ta send';
-  gap: 0.25rem 0.375rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'head head' 'ta send';
+  align-items: center;
+  gap: 0.25rem 0.5rem;
   padding: 0.375rem 0.375rem 0.5rem 0.75rem;
+  border: 1px solid color-mix(in oklch, var(--tint) 38%, var(--line-strong, var(--line)));
+  border-radius: 1rem;
+  background: var(--surface-1);
+  box-shadow:
+    var(--e1),
+    0 0 1.5rem -0.5rem color-mix(in oklch, var(--tint) 40%, transparent);
 }
-.work-ta > textarea,
-.work-ta > textarea[data-grown] {
-  height: auto;
-  min-height: 2.25rem;
-  max-height: 9rem; /* six lines */
-  field-sizing: content;
-  padding: 0.375rem 0.25rem 0.375rem 0;
-  line-height: 1.5rem;
+.work-box[data-asking] {
+  border-color: color-mix(in oklch, var(--st-wait) 75%, transparent);
+}
+.work-box:focus-within {
+  border-color: var(--tint);
+}
+.work-box[data-pulse] {
+  animation: work-pulse 900ms ease-out 1;
+}
+/* the header row: the mode, where your words go (or the question), and the controls at the right */
+.work-chead {
+  grid-area: head;
+  display: flex;
+  height: 1.5rem;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+.work-mode {
+  display: inline-flex;
+  width: 6.75rem; /* one width for every mode's name: the picker beside it never moves */
+  height: 1.5rem;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-chip);
+  background: color-mix(in oklch, var(--tint) 14%, transparent);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  white-space: nowrap;
+  color: color-mix(in oklch, var(--tint) 70%, var(--fg-1));
+}
+.work-mode > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .work-slot {
+  display: flex;
+  min-width: 0;
   height: 1.5rem;
-  min-height: 1.5rem;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.375rem;
+  overflow: hidden;
 }
 .work-slot .btn-ghost {
   height: 1.5rem;
   min-height: 0;
   padding-inline: 0.375rem;
 }
+.work-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+.work-controls > [data-control] {
+  display: inline-flex;
+  align-items: center;
+  transition:
+    opacity 200ms var(--ease-out),
+    visibility 0s;
+}
+.work-controls > [data-control]:empty {
+  display: none;
+}
+/* a control the mode does not light: gone from sight and from the keyboard, its room kept */
+.chat-frame[data-off~='ask'] [data-control='ask'],
+.chat-frame[data-off~='publish'] [data-control='publish'],
+.chat-frame[data-off~='model'] [data-control='model'],
+.chat-frame[data-off~='hints'] [data-control='hints'] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 200ms var(--ease-out),
+    visibility 0s 200ms;
+}
+.work-ask-switch {
+  flex: none;
+  color: var(--fg-3);
+}
+.work-keys {
+  display: flex;
+  height: 1.5rem;
+  align-items: center;
+  padding: 0 0.25rem;
+  color: var(--fg-4);
+}
+.work-ta {
+  position: relative;
+  grid-area: ta;
+  min-width: 0;
+}
+.work-ta > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  min-height: 2.25rem;
+  max-height: 9rem; /* six lines */
+  field-sizing: content;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 0.375rem 0.25rem 0.375rem 0;
+  font-size: var(--text-body);
+  line-height: 1.5rem;
+  color: var(--fg-1);
+  box-shadow: none;
+  white-space: pre-wrap;
+}
+.work-ta > textarea::placeholder {
+  color: var(--fg-3);
+}
+/* the placeholder is one line, ended by an ellipsis, never wrapped and clipped */
+.work-ta > textarea:placeholder-shown {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-sendslot {
+  display: flex;
+  grid-area: send;
+  width: 5.75rem;
+  align-self: end;
+}
+.work-sendslot > * {
+  width: 100%;
+  height: 2.25rem;
+  justify-content: center;
+}
+.work-sendslot .btn-primary,
+.work-sendslot .btn-quiet {
+  border-radius: 0.75rem;
+}
+/* Send takes the mode's tint (the kit's primary button reads the accent) */
+.work-sendslot {
+  --accent: var(--tint);
+  --accent-hover: color-mix(in oklch, var(--tint) 88%, black);
+  --on-accent: var(--on-tint);
+}
+.work-chips {
+  position: absolute;
+  bottom: calc(100% + 0.375rem);
+  left: 0;
+  right: 0;
+}
+.work-why {
+  position: absolute;
+  bottom: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+}
+.work-qpop {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 0;
+  right: 0;
+  z-index: 8;
+  max-height: 40vh;
+  overflow-y: auto;
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+  padding: 0.625rem 0.75rem;
+  font-size: var(--text-small);
+  line-height: 1.4;
+  color: var(--fg-1);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--e2);
+  white-space: pre-wrap;
+}
+.work-held {
+  display: flex;
+  height: 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-ctl);
+  background: var(--fill);
+  padding: 0 0.75rem;
+  font-size: var(--text-small);
+  color: var(--fg-3);
+}
+/* the frame at a narrow width: the same rows, the picker is its name, the mode and the switch their icons (the words stay
+   for a screen reader and the tip) */
+@container foot (max-width: 36rem) {
+  .work-box .lane-prefix {
+    display: none;
+  }
+  .work-mode {
+    width: 1.75rem;
+    justify-content: center;
+    padding: 0;
+  }
+  .work-mode > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .work-box .work-publish .grid {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .work-box .work-publish {
+    gap: 0;
+  }
+  .work-sendslot {
+    width: 4.5rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-foot,
+  .work-controls > [data-control] {
+    transition: none !important;
+  }
+  .work-box[data-pulse] {
+    animation: none;
+    box-shadow:
+      var(--e1),
+      0 0 0 2px var(--tint);
+  }
+}
+
+/* --- a pane (Check, Stack, Domain, the description…): the body of a mode, one layer over the track, filling the stage -------
+   Under the frame, never over it. The track under it stays where it was (closing the pane, or any other tab, returns there). */
+.work-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-app);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 200ms var(--ease-out),
+    visibility 0s 200ms;
+}
+.work-panel[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 200ms var(--ease-out);
+}
+.work-panel-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-panel {
+    transition: none !important;
+  }
+}
 .work-q > p {
   font-weight: 500;
   color: var(--fg-2);
-}
-.work-sendslot > * {
-  height: 2.25rem;
-}
-.work-sendslot {
-  align-self: end;
 }
 
 /* a status line in the conversation: one quiet line (a push, the checks, comments), not a message */

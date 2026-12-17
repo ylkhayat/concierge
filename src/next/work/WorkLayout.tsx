@@ -1,13 +1,15 @@
 // The work page's layout in the next design, for a PR and a ticket alike. It says its state once and offers one action:
 //   row 1  back · id · the name on one line · the one action (a slot of one width) · "more"
 //   row 2  one status chip · one sentence (who has the move and why) · the run's steps while an agent works · quiet details
-//   row 3  one three-way switch (Activity · Board · Explain) at the left; the other sheets (Stack) at the right
-//   stage  two slides on one track: the one you are on takes the width, the other stays at its edge as a peek, in a
-//          minimal live form (the Board's vitals in a few words at the right; the activity's checkpoints at the left).
-//          Explain is a sheet that hangs over the page (the switch's third place opens it)
-//   floor  the box (when the agent asked, it is the answer box: the question is the header's sentence)
-// Every row has its height whatever it holds; going from one slide to the other moves the track and nothing else, and a
-// sheet hangs over the page (Sheet.tsx). It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
+//   row 3  one strip of tabs, the page's modes: Activity · Board · Explain, then its panes (Check, Stack, Domain), each
+//          with its count or dot on its own mark. A pane that opens from a menu or a link (the description) joins the strip
+//          while it is open
+//   stage  the body of the mode you are on, filling the same area: three slides on one track (the one you are on takes the
+//          width, the other stays at its edge as a peek, in a minimal live form) and a pane, one layer over the track
+//   floor  the chat frame (ChatFrame.tsx): ONE box, the same in every mode, under the whole stage; a mode changes only its
+//          tint, label, placeholder and which controls are lit (chatModes.ts)
+// Every row has its height whatever it holds; going from one mode to another moves the track or the layer and nothing else.
+// It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
 import {
   Activity as ActivityIcon,
   ArrowLeft,
@@ -16,7 +18,6 @@ import {
   ChevronDown,
   CircleCheck,
   CircleX,
-  CloudOff,
   Compass,
   Equal,
   GitBranch,
@@ -28,8 +29,6 @@ import {
   MessagesSquare,
   MessageSquareText,
   MoreHorizontal,
-  PenLine,
-  Reply,
   Target,
   Upload,
   UserRound,
@@ -58,17 +57,16 @@ import { StateBadge, type StatusTone } from '../../design/StateBadge.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { isTyping, useNow, type Activity } from '../../lib.ts'
 import { Quotable, StopAbove, Transcript } from '../../ui/Thread.tsx'
-import { HangSheet } from './Sheet.tsx'
 import { checkpointsOf, totalsOf, type Checkpoint, type CheckIcon } from './board.ts'
 import { boardHover, boardOpen } from './Board.tsx'
 import { Chat } from './Chat.tsx'
+import { ChatFrame } from './ChatFrame.tsx'
+import { modeOf } from './chatModes.ts'
 import { Spinner } from '../../design/Spinner.tsx'
-import { openRepoSettings } from '../../away.ts'
 import { clock as hhmm } from '../../time.ts'
 import { clock, newSince, nextSlide, type Slide } from './slides.ts'
 import { basicNow, useBasic } from '../../level.ts'
-import { BesideAsk, BesideSend, InsteadOfSend } from '../../components/NextSteps.tsx'
-import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
+import { PUBLISH_KEY } from '../../components/PublishSwitch.tsx'
 import './work.css'
 
 export type Size = 'narrow' | 'mid' | 'wide'
@@ -134,9 +132,9 @@ const slideOf = (key: string, at: Slide, has: boolean): Slide | undefined =>
             ? nextSlide(at, 1, { explain: has })
             : undefined
 /** The page's own keys, said in the controls' tips (a kbd) and in the ? sheet (src/shortcuts.ts): 1 and 2, ← and →, [ and ]
- *  go to a slide (3 and e: Explain, the last); a sheet's key opens it (s Stack); c writes in the box, . opens the "more" menu, Enter presses
+ *  go to a slide (3 and e: Explain, the last); a pane's key opens it (k Check, s Stack; again: back to the slide); c writes in the box, . opens the "more" menu, Enter presses
  *  the one button of the header (only where nothing has the focus: a focused control keeps its own Enter). Not while
- *  typing, with a modifier, with a sheet or anything else open over the page, or right after "g" (the chord's second key,
+ *  typing, with a modifier, with a dialog or anything else open over the page, or right after "g" (the chord's second key,
  *  "g c", is the codebase's). The slide keys are taken before anything else hears them ([ and ] stepped a stack before). */
 const TOUR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'h', 'l', 'Home', 'End', 'Escape'])
 function usePageKeys(
@@ -144,11 +142,13 @@ function usePageKeys(
   slide: Slide,
   hasExplain: boolean,
   onSlide: (s: Slide) => void,
-  sheets: { key?: string; id: string }[],
-  onSheet: (id: string) => void,
+  panes: { key?: string; id: string }[],
+  onPane: (id: string) => void,
+  open: string | undefined,
+  close: () => void,
 ) {
-  const latest = useRef({ slide, hasExplain, onSlide, sheets, onSheet })
-  latest.current = { slide, hasExplain, onSlide, sheets, onSheet }
+  const latest = useRef({ slide, hasExplain, onSlide, panes, onPane, open, close })
+  latest.current = { slide, hasExplain, onSlide, panes, onPane, open, close }
   useEffect(() => {
     let g = 0
     const on = (e: globalThis.KeyboardEvent) => {
@@ -164,7 +164,14 @@ function usePageKeys(
       )
         return // (a tooltip is not over the page)
       const root = frame.current
-      if (!root || !root.isConnected || !root.checkVisibility() || root.querySelector('.work-sheet')) return
+      if (!root || !root.isConnected || !root.checkVisibility()) return
+      // Esc on a pane goes back to the slide under it (not while a tour on the Board holds it, below)
+      if (e.key === 'Escape' && latest.current.open && !root.querySelector('[data-touring]')) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        latest.current.close()
+        return
+      }
       // a tour on the Board, under the pointer or holding the focus, takes its keys (Board.tsx)
       if (TOUR_KEYS.has(e.key) && root.querySelector('[data-touring]')) return
       const target = e.target as HTMLElement | null
@@ -184,13 +191,13 @@ function usePageKeys(
         latest.current.onSlide(to)
         return
       }
-      const sheet = latest.current.sheets.find((s) => s.key === e.key)
-      if (sheet) {
+      const pane = latest.current.panes.find((s) => s.key === e.key)
+      if (pane) {
         e.preventDefault()
         e.stopImmediatePropagation()
-        latest.current.onSheet(sheet.id)
+        latest.current.onPane(pane.id)
         return
-      } // (stopped here: the sheet's own listener, added as it opens, would hear this same key and close it)
+      }
       if (e.key === 'c' && Date.now() - g > 1000) {
         const field = root.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
         if (field) {
@@ -259,9 +266,9 @@ const Dot = ({ m, live }: { m?: Mark; live?: boolean }) => (
   </span>
 )
 
-/** A sheet of the page: what its button says, its key, and what it holds. `button`: it has a button in the row (others
- *  open from the menu or from a link: the description, the ticket). */
-export type SheetDef = {
+/** A pane of the page, a mode beside the slides: what its tab says, its key, and what it holds. `button`: it has a tab in the
+ *  strip (others open from the menu or from a link, the description, the ticket, and join the strip while they are open). */
+export type PaneDef = {
   id: string
   label: string
   title?: string
@@ -568,9 +575,9 @@ export function WorkLayout({
   picturePeek,
   explain,
   live,
-  sheets,
-  sheet,
-  onSheet,
+  panes,
+  pane,
+  onPane,
   children,
   ask,
   box,
@@ -601,9 +608,9 @@ export function WorkLayout({
   picturePeek: ReactNode // the same, in a few words, for its peek
   explain?: { label: string; icon: LucideIcon; tip: string; mark?: Mark; body: ReactNode } // the third slide, the right-most (a page without it has two); its body is drawn from the first time it is opened
   live: Live // the activity, for its peek
-  sheets: SheetDef[]
-  sheet?: string
-  onSheet: (id?: string) => void
+  panes: PaneDef[]
+  pane?: string // the pane open over the slide you are on, or none
+  onPane: (id?: string) => void
   children: ReactNode // the activity: the timeline
   ask?: { q: string; on: boolean; set: (on: boolean) => void } // what the agent asked: while `on` the box is its answer box (the question is its label); one link tells the agent something else instead, and back
   box: ReactNode // the composer
@@ -612,14 +619,21 @@ export function WorkLayout({
   follow?: unknown
   onAsk?: (quote: string) => void // a passage selected in the picture or a sheet, quoted into the box
 }) {
-  const toggleSheet = (id: string) => onSheet(sheet === id ? undefined : id)
+  const togglePane = (id: string) => onPane(pane === id ? undefined : id)
+  // a slide's tab closes the pane that is open (the slide is under it)
+  const goSlide = (s: Slide) => {
+    if (pane) onPane(undefined)
+    onSlide(s)
+  }
   usePageKeys(
     frame,
     slide,
     !!explain,
-    onSlide,
-    sheets.map((s) => ({ id: s.id, key: s.keys })),
-    toggleSheet,
+    goSlide,
+    panes.map((s) => ({ id: s.id, key: s.keys })),
+    togglePane,
+    pane,
+    () => onPane(undefined),
   )
   const onExplain = slide === 'explain'
   const [explained, setExplained] = useState(false) // opened once: it stays drawn (where you left it), and what starts when it opens has started
@@ -646,14 +660,27 @@ export function WorkLayout({
   const touch = useRef<{ x: number; y: number }>(undefined)
   const basic = useBasic()
   const [chatOpen, setChatOpen] = useState(false) // a narrow page: the conversation as a sheet over the map
-  const open = sheets.find((s) => s.id === sheet)
-  const sheetKeys = sheets.filter((s) => s.keys).map((s) => ({ key: s.keys!, id: s.id }))
-  const quoteFromSheet =
-    onAsk &&
-    ((q: string) => {
-      onSheet(undefined)
-      onAsk(q)
-    })
+  const open = panes.find((s) => s.id === pane)
+  const mode = modeOf(slide, pane)
+  // the strip: the slides, then the panes that have a tab; a pane opened from a menu or a link is the last, while it is open
+  const tabbed = panes.filter((s) => s.button)
+  const temp = open && !open.button ? open : undefined
+  const order: { id: string; go: () => void }[] = [
+    { id: 'activity', go: () => goSlide('activity') },
+    { id: 'board', go: () => goSlide('board') },
+    ...(explain ? [{ id: 'explain', go: () => goSlide('explain') }] : []),
+    ...tabbed.map((p) => ({ id: p.id, go: () => onPane(p.id) })),
+    ...(temp ? [{ id: temp.id, go: () => onPane(temp.id) }] : []),
+  ]
+  const here = pane ?? slide
+  // what the open pane shows, kept while it fades out
+  const [kept, setKept] = useState<PaneDef>()
+  if (open && (kept?.id !== open.id || kept.body !== open.body)) setKept(open)
+  useEffect(() => {
+    if (open) return
+    const t = setTimeout(() => setKept(undefined), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220)
+    return () => clearTimeout(t)
+  }, [open])
   return (
     <div ref={frame} className="work" data-work={subject} data-slide={slide}>
       <header className="work-head">
@@ -713,12 +740,17 @@ export function WorkLayout({
       <div className="work-switch">
         <div
           role="tablist"
-          aria-label="Slides"
+          aria-label="Modes"
           className="work-slides"
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
               e.preventDefault()
-              onSlide(nextSlide(slide, e.key === 'ArrowLeft' ? -1 : 1, { explain: !!explain }))
+              const i = Math.max(
+                  0,
+                  order.findIndex((o) => o.id === here),
+                ),
+                to = order[Math.max(0, Math.min(order.length - 1, i + (e.key === 'ArrowLeft' ? -1 : 1)))]
+              to.go()
               requestAnimationFrame(() =>
                 frame.current?.querySelector<HTMLElement>('.work-slides [aria-selected="true"]')?.focus(),
               )
@@ -730,16 +762,16 @@ export function WorkLayout({
             role="tab"
             icon={ActivityIcon}
             id={`${ids}-ta`}
-            aria-selected={slide === 'activity'}
+            aria-selected={here === 'activity'}
             aria-controls={`${ids}-a`}
-            tabIndex={slide === 'activity' ? 0 : -1}
+            tabIndex={here === 'activity' ? 0 : -1}
             tip={fresh ? `${fresh} new since you left it` : 'What happened and is happening'}
             keys="1"
             tipSide="bottom"
             className="work-tab"
-            onClick={() => onSlide('activity')}
+            onClick={() => goSlide('activity')}
           >
-            Activity
+            <span className="work-tab-label">Activity</span>
             <Dot m={activityMark} live={live.working && !fresh} />
           </Button>
           <Button
@@ -747,16 +779,16 @@ export function WorkLayout({
             role="tab"
             icon={LayoutDashboard}
             id={`${ids}-tp`}
-            aria-selected={onPicture}
+            aria-selected={here === 'board'}
             aria-controls={`${ids}-p`}
-            tabIndex={onPicture ? 0 : -1}
+            tabIndex={here === 'board' ? 0 : -1}
             tip={pictureMark?.tip ?? 'Talk with the agent on a board, with Intent and Understanding beside it'}
             keys="2"
             tipSide="bottom"
             className="work-tab"
-            onClick={() => onSlide('board')}
+            onClick={() => goSlide('board')}
           >
-            Board
+            <span className="work-tab-label">Board</span>
             <Dot m={pictureMark} />
           </Button>
           {explain && (
@@ -765,48 +797,41 @@ export function WorkLayout({
               role="tab"
               icon={explain.icon}
               id={`${ids}-te`}
-              aria-selected={onExplain}
+              aria-selected={here === 'explain'}
               aria-controls={`${ids}-e`}
-              tabIndex={onExplain ? 0 : -1}
+              tabIndex={here === 'explain' ? 0 : -1}
               tip={explain.tip}
               keys="3"
               tipSide="bottom"
               className="work-tab"
-              onClick={() => onSlide('explain')}
+              onClick={() => goSlide('explain')}
             >
-              {explain.label}
+              <span className="work-tab-label">{explain.label}</span>
               <Dot m={explain.mark} />
             </Button>
           )}
-        </div>
-        {/* (a phone: the two as dots, and a swipe) */}
-        <span aria-hidden className="work-pips">
-          <i data-on={at('activity')} />
-          <i data-on={at('board')} />
-          {explain && <i data-on={at('explain')} />}
-        </span>
-        <div className="work-sheets">
-          {sheets
-            .filter((s) => s.button)
-            .map((s) => (
-              <Button
-                key={s.id}
-                variant="ghost"
-                size="sm"
-                icon={s.icon}
-                keys={s.keys}
-                tip={s.tip}
-                tipSide="bottom"
-                data-sheet-button={s.id}
-                aria-expanded={sheet === s.id}
-                aria-haspopup="dialog"
-                className="work-sheet-btn"
-                onClick={() => toggleSheet(s.id)}
-              >
-                {s.label}
-                {s.mark && <Dot m={s.mark} />}
-              </Button>
-            ))}
+          {[...tabbed, ...(temp ? [temp] : [])].map((p) => (
+            <Button
+              key={p.id}
+              variant="ghost"
+              role="tab"
+              icon={p.icon}
+              id={`${ids}-t-${p.id}`}
+              aria-selected={here === p.id}
+              aria-controls={`${ids}-pane`}
+              tabIndex={here === p.id ? 0 : -1}
+              tip={p.tip ?? p.title ?? p.label}
+              keys={p.keys}
+              tipSide="bottom"
+              data-pane={p.id}
+              data-temp={p.button ? undefined : ''}
+              className="work-tab"
+              onClick={() => onPane(p.id)}
+            >
+              <span className="work-tab-label">{p.label}</span>
+              <Dot m={p.mark} />
+            </Button>
+          ))}
         </div>
       </div>
 
@@ -825,7 +850,7 @@ export function WorkLayout({
             onSlide(nextSlide(slide, dx < 0 ? 1 : -1, { explain: !!explain }))
         }}
       >
-        <div className="work-track" data-at={slide}>
+        <div className="work-track" data-at={slide} inert={!!open}>
           {/* the activity stays drawn while the picture is read, so it is where you left it when you come back */}
           <section
             id={`${ids}-a`}
@@ -959,72 +984,35 @@ export function WorkLayout({
             </section>
           )}
         </div>
+        {/* a pane: the body of its mode, one layer over the track, kept while it fades out; the track under it is inert */}
+        <section
+          id={`${ids}-pane`}
+          role="tabpanel"
+          aria-label={open?.title ?? open?.label}
+          className="work-panel"
+          data-on={open ? '' : undefined}
+          inert={!open}
+        >
+          <div className="work-panel-body">
+            {kept && (
+              <Quotable key={kept.id} onAsk={onAsk} fill={kept.fill} once={`${subject}:${kept.id}`}>
+                {kept.body}
+              </Quotable>
+            )}
+          </div>
+        </section>
       </div>
 
-      <footer className="work-foot">
-        <InsteadOfSend.Provider value={stop}>
-          <BesideSend.Provider value={basic ? <></> : <PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
-            <BesideAsk.Provider
-              value={
-                ask ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={ask.on ? PenLine : Reply}
-                    label={ask.on ? 'Tell the agent something else instead' : 'Answer its question instead'}
-                    className="work-ask-switch"
-                    onClick={() => {
-                      ask.set(!ask.on)
-                      requestAnimationFrame(() =>
-                        frame.current
-                          ?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
-                          ?.focus({ preventScroll: true }),
-                      )
-                    }}
-                  />
-                ) : null
-              }
-            >
-              <div className="work-foot-in">
-                {held ? (
-                  <p className="work-held">
-                    <CloudOff aria-hidden className="size-3.5 shrink-0 text-wait-text" />
-                    <span className="min-w-0 flex-1">Actions are off: no machine can work on this now ({held}).</span>
-                    <Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>
-                      Where it’s allowed
-                    </Button>
-                  </p>
-                ) : (
-                  <div
-                    className="work-box"
-                    data-asking={ask?.on ? '' : undefined}
-                    role={ask?.on ? 'group' : undefined}
-                    aria-label={ask?.on ? `Your answer to the agent’s question: ${ask.q}` : undefined}
-                  >
-                    {box}
-                  </div>
-                )}
-              </div>
-            </BesideAsk.Provider>
-          </BesideSend.Provider>
-        </InsteadOfSend.Provider>
-      </footer>
-
-      <HangSheet
+      <ChatFrame
         frame={frame}
-        open={open?.id}
-        title={open?.title ?? open?.label ?? ''}
-        icon={open?.icon}
-        keys={sheetKeys}
-        onOpen={(id) => onSheet(id)}
-        onClose={() => onSheet(undefined)}
-      >
-        {open && (
-          <Quotable key={open.id} onAsk={quoteFromSheet} fill={open.fill} once={`${subject}:${open.id}`}>
-            {open.body}
-          </Quotable>
-        )}
-      </HangSheet>
+        mode={mode}
+        label={open?.label}
+        basic={basic}
+        ask={ask}
+        stop={stop}
+        held={held}
+        box={box}
+      />
     </div>
   )
 }

@@ -13,8 +13,6 @@ import { useMention, useSlash, type Command } from '../ui/Slash.tsx'
 import { refresh } from '../query.ts'
 import { Menu } from '../design/Menu.tsx'
 import { Tip } from '../design/Tip.tsx'
-import { Kbd } from '../design/Kbd.tsx'
-import { basicNow } from '../level.ts'
 import { fitHints, hintsOf } from '../next/work/composerHints.ts'
 
 /**
@@ -37,16 +35,16 @@ const HOW: Record<string, string> = {
   queued: 'it waits in the queue: the agent reads it the moment it starts',
 }
 
-// (the composer's room for keys, in px: fitHints)
-const SEND_W = 92, // the send slot (5.75rem)
-  SLOT_MIN = 150, // the least the send-to picker or the question keeps
-  CHAR_W = 7 // a key and its word, per character
 /** What a page puts just left of Send (the new design's work page: the publishing switch, src/next/work/WorkLayout.tsx). */
 export const BesideSend = createContext<ReactNode>(null)
 /** What stands where Send is while the box is empty (the next design: Stop, while the agent runs; your words bring Send back). */
 export const InsteadOfSend = createContext<ReactNode>(null)
 /** What stands beside the question the box answers (the next design: the icon that says something else instead). */
 export const BesideAsk = createContext<ReactNode>(null)
+/** The mode chip at the left of the box's header row (the chat frame: src/next/work/ChatFrame.tsx). */
+export const ModeChip = createContext<ReactNode>(null)
+/** The model control in the box's header row, right side (the chat frame's one slot for it: ChatFrame.tsx); none: not drawn. */
+export const ModelSlot = createContext<ReactNode>(null)
 
 export function NextSteps({
   more: moreBody,
@@ -92,23 +90,13 @@ export function NextSteps({
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
   const beside = useContext(BesideSend)
+  const mode = useContext(ModeChip)
+  const model = useContext(ModelSlot)
   const [text, setText] = useDraft(thread)
   const [focused, setFocused] = useState(false) // the next design's box: the agent's long question shows in full while you are in it
   const typed = useRef(text)
   typed.current = text
   const box = useRef<HTMLTextAreaElement>(null)
-  const taBox = useRef<HTMLDivElement>(null)
-  const askSwitch = useContext(BesideAsk) != null
-  const [taW, setTaW] = useState(0) // the field's width: what the keys beside the box may take (fitHints)
-  useLayoutEffect(() => {
-    const el = taBox.current
-    if (!el) return
-    const read = () => setTaW(el.clientWidth)
-    read()
-    const o = new ResizeObserver(read)
-    o.observe(el)
-    return () => o.disconnect()
-  }, [])
   const slash = useSlash(commands, text, () => setText(''))
   const mention = useMention(text, setText)
   const [sentTo, setSentTo] = useState<{ lane: Lane; text: string; how?: string }>() // where your last words went, to send them elsewhere
@@ -336,10 +324,7 @@ export function NextSteps({
   if (inLine) {
     // the keys, said short beside the box (at most two that fit), the rest in the tip behind a "?" (never cut mid-word)
     const hints = hintsOf({ answering: answering !== undefined, commands: !!commands })
-    const room = Math.floor(
-      (taW + SEND_W - SLOT_MIN - (askSwitch ? 36 : 0) - (beside && !basicNow() ? 112 : 0)) / CHAR_W,
-    )
-    const fit = fitHints(hints, taW ? room : 0)
+    const fit = fitHints(hints, 0) // (every key waits in the "?" tip: the header row keeps one shape)
     const note =
       placing && !routed ? (
         <span className="work-note">
@@ -365,44 +350,47 @@ export function NextSteps({
     return (
       <div className="work-row" style={{ display: 'contents' }}>
         {attach?.chips && <div className="work-chips">{attach.chips}</div>}
-        <div className="work-slot" data-note={note ? '' : undefined}>
-          {note ? (
-            <div className="work-sent">{note}</div>
-          ) : answering && asking !== undefined ? (
-            <>
-              <Reply aria-hidden className="size-3.5 shrink-0 text-wait-text" />
-              <Tip focusable text={asking} side="top" align="start" className="work-q">
-                <p>{asking}</p>
-              </Tip>
-            </>
-          ) : (
-            route && !route.force && <LanePicker pin={pin} onPin={setPin} />
-          )}
-        </div>
-        {longAsk && focused && !text && (
-          <div className="work-qpop" role="note">
-            {asking}
+        <div className="work-chead">
+          {mode}
+          <div className="work-slot" data-note={note ? '' : undefined}>
+            {note ? (
+              <div className="work-sent">{note}</div>
+            ) : answering && asking !== undefined ? (
+              <>
+                <Reply aria-hidden className="size-3.5 shrink-0 text-wait-text" />
+                <Tip focusable text={asking} side="top" align="start" className="work-q">
+                  <p>{asking}</p>
+                </Tip>
+              </>
+            ) : (
+              route && !route.force && <LanePicker pin={pin} onPin={setPin} />
+            )}
           </div>
-        )}
-        <BesideAskSlot />
-        <div className="work-hints">
-          {fit.shown.map((h) => (
-            <span key={h.keys} className="work-hint">
-              <Kbd keys={h.keys} /> {h.word}
-            </span>
-          ))}
-          {fit.more.length > 0 && (
-            <Tip focusable text={fit.more.map((h) => h.long).join(' · ')} side="top" align="end" className="work-keys">
-              <CircleHelp aria-label="Keys" className="size-3.5" />
-            </Tip>
+          {longAsk && focused && !text && (
+            <div className="work-qpop" role="note">
+              {asking}
+            </div>
           )}
+          <div className="work-controls">
+            <span data-control="ask">
+              <BesideAskSlot />
+            </span>
+            <span data-control="publish">{beside}</span>
+            {model && <span data-control="model">{model}</span>}
+            <span data-control="hints" className="work-hints">
+              <Tip
+                focusable
+                text={fit.more.map((h) => h.long).join(' · ')}
+                side="top"
+                align="end"
+                className="work-keys"
+              >
+                <CircleHelp aria-label="Keys" className="size-3.5" />
+              </Tip>
+            </span>
+          </div>
         </div>
-        <div
-          ref={taBox}
-          className="work-ta"
-          data-note={note ? '' : undefined}
-          style={mention.open ? mention.anchor : slash.anchor}
-        >
+        <div className="work-ta" data-note={note ? '' : undefined} style={mention.open ? mention.anchor : slash.anchor}>
           {slash.menu}
           {mention.menu}
           <textarea
@@ -424,7 +412,6 @@ export function NextSteps({
             placeholder={placeholder ?? 'Tell the agent…'}
           />
         </div>
-        {beside}
         <span className="work-sendslot">
           {instead && !text.trim() && !extra && !send.pending ? (
             instead
