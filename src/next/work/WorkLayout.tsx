@@ -33,6 +33,7 @@ import {
   Target,
   Upload,
   UserRound,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import {
@@ -644,6 +645,7 @@ export function WorkLayout({
   // a finger: a sideways swipe on the stage goes to the other slide
   const touch = useRef<{ x: number; y: number }>(undefined)
   const basic = useBasic()
+  const [chatOpen, setChatOpen] = useState(false) // a narrow page: the conversation as a sheet over the map
   const open = sheets.find((s) => s.id === sheet)
   const sheetKeys = sheets.filter((s) => s.keys).map((s) => ({ key: s.keys!, id: s.id }))
   const quoteFromSheet =
@@ -873,6 +875,26 @@ export function WorkLayout({
               <Quotable onAsk={onAsk} fill once={`${subject}:picture`}>
                 {picture}
               </Quotable>
+              {/* a narrow page has no room for the lane beside the map: the same conversation, a sheet over it */}
+              <div className="work-chat-sheet" data-open={chatOpen ? '' : undefined} inert={!chatOpen}>
+                <Chat
+                  subject={subject}
+                  feed={live.feed}
+                  working={live.working}
+                  since={live.since}
+                  label={live.label}
+                  fresh={fresh}
+                />
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={chatOpen ? X : MessageSquareText}
+                label={chatOpen ? 'Close the conversation' : 'The conversation'}
+                tipSide="right"
+                className="work-chat-toggle"
+                onClick={() => setChatOpen(!chatOpen)}
+              />
             </div>
             <div className="work-peek work-peek-pic" inert={slide !== 'activity'}>
               <div className="work-peek-in">{picturePeek}</div>

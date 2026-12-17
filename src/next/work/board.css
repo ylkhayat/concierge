@@ -1800,8 +1800,13 @@
   white-space: nowrap;
   color: var(--fg-1);
 }
+.xb-tourline-go {
+  flex: none;
+  white-space: nowrap;
+}
 .xb-tourline-n {
   flex: none;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {

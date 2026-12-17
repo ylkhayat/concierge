@@ -4,6 +4,7 @@
 // focused lights those boxes on the map, a click goes to the first. The composer is the foot of this column (WorkLayout).
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
+  Activity as ActivityIcon,
   ArrowUpRight,
   Eye,
   EyeOff,
@@ -18,13 +19,14 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
+import { Tip } from '../../design/Tip.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { Md } from '../../components/Md.tsx'
 import { type Activity } from '../../lib.ts'
 import { clock as hhmm } from '../../time.ts'
-import { exchangesOf } from './board.ts'
+import { checkpointsOf, exchangesOf } from './board.ts'
 import { boardChips, boardFocus, boardHover, boardOpen, boardTouch, onBoardChips } from './Board.tsx'
-import { turnsOf, type Chip, type ChipIcon, type Msg } from './chat.ts'
+import { laneOf, STATUS_ICONS, turnsOf, type Chip, type ChipIcon, type Msg } from './chat.ts'
 
 const ICON: Record<ChipIcon, LucideIcon> = {
   moved: MapPin,
@@ -142,15 +144,39 @@ export function Chat({
   fresh: number
 }) {
   const turns = useMemo(() => turnsOf(exchangesOf(feed)), [feed])
+  // what happened outside the talk (a push, the checks, comments): quiet one-line status between the turns
+  const rows = useMemo(
+    () =>
+      laneOf(
+        turns,
+        checkpointsOf(feed, undefined, [], 44)
+          .filter((c) => STATUS_ICONS.has(c.icon) && !c.exchange)
+          .map((c) => ({ key: c.key, at: c.at, icon: c.icon, label: c.label })),
+      ),
+    [feed, turns],
+  )
   const chips = useSyncExternalStore(onBoardChips, () => boardChips(subject))
   // it opens at its foot, and stays there as messages arrive (unless you scrolled up to read)
   const box = useRef<HTMLDivElement>(null),
     atFoot = useRef(true)
-  const count = turns.length + (working ? 1 : 0)
+  const count = rows.length + (working ? 1 : 0)
   useLayoutEffect(() => {
     const b = box.current
     if (b && atFoot.current) b.scrollTop = b.scrollHeight
   }, [count, chips])
+  // (a message that grows after it is drawn, markdown, a chip: still at the foot if you were)
+  const list = useRef<HTMLOListElement>(null)
+  useLayoutEffect(() => {
+    const l = list.current,
+      b = box.current
+    if (!l || !b) return
+    const o = new ResizeObserver(() => {
+      if (atFoot.current) b.scrollTop = b.scrollHeight
+    })
+    o.observe(l)
+    o.observe(b)
+    return () => o.disconnect()
+  }, [])
   const lastKey = turns.at(-1)?.key
   return (
     <div className="work-peek-in chat">
@@ -166,23 +192,35 @@ export function Chat({
           atFoot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24
         }}
       >
-        <ol className="chat-list" aria-live="polite">
-          {turns.map((t) => (
-            <li key={t.key} className="chat-turn">
-              {t.newDay && t.day && <p className="chat-day">{dayLabel(t.at)}</p>}
-              <ol>
-                {t.msgs.map((m) => (
-                  <Message
-                    key={m.key}
-                    m={m}
-                    turn={t.exchange}
-                    chips={m.who === 'agent' ? (chips?.get(t.at) ?? []) : []}
-                    last={t.key === lastKey}
-                  />
-                ))}
-              </ol>
-            </li>
-          ))}
+        <ol ref={list} className="chat-list" aria-live="polite">
+          {rows.map((r) =>
+            r.kind === 'event' ? (
+              <li key={r.key} className="chat-event" data-icon={r.icon}>
+                <Tip text={r.label} side="right" align="center" className="chat-event-tip">
+                  <span className="chat-event-row">
+                    <ActivityIcon aria-hidden className="size-3 shrink-0" />
+                    <span className="chat-event-text">{r.label}</span>
+                    <time>{hhmm(r.at)}</time>
+                  </span>
+                </Tip>
+              </li>
+            ) : (
+              <li key={r.turn.key} className="chat-turn">
+                {r.turn.newDay && r.turn.day && <p className="chat-day">{dayLabel(r.turn.at)}</p>}
+                <ol>
+                  {r.turn.msgs.map((m) => (
+                    <Message
+                      key={m.key}
+                      m={m}
+                      turn={r.turn.exchange}
+                      chips={m.who === 'agent' ? (chips?.get(r.turn.at) ?? []) : []}
+                      last={r.turn.key === lastKey}
+                    />
+                  ))}
+                </ol>
+              </li>
+            ),
+          )}
           {working && (
             <li className="chat-msg chat-working" data-who="agent">
               <p className="chat-meta">

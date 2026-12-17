@@ -2615,8 +2615,14 @@ export function Board({
                   <Kbd keys="→" />
                 </span>
                 {onGo && (
-                  <Button variant="ghost" size="sm" onClick={() => onGo(tour.chapter)}>
-                    Read in Activity
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="xb-tourline-go"
+                    tip="Read it in the Activity"
+                    onClick={() => onGo(tour.chapter)}
+                  >
+                    Activity
                   </Button>
                 )}
                 <Button
