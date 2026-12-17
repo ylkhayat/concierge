@@ -122,6 +122,9 @@ export function enqueueExec(
     brief?: string
     byYou?: boolean
     publish?: boolean
+    conductor?: string // the conductor, step and attempt that start it (conductor.ts): set with the run, so a restart finds it
+    step?: string
+    attempt?: number
   },
 ): ExecRun | undefined {
   if (

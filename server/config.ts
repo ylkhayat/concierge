@@ -35,6 +35,8 @@ export type Config = {
   autoStart: boolean
   explainBudgetUsd: number // per explain run, passed as --max-budget-usd
   assistantCapUsd?: number // the most the assistant may spend a day (none: $0.50, assistant.ts); Advanced
+  conductorCapUsd?: number // the most one conductor may spend in all (conductor.ts; none: $2)
+  conductorMaxRuns?: number // the most runs one conductor may start (none: 6)
   repoAccounts?: Record<string, string> // "owner/repo" → the one account its work runs on (none: the order in Accounts)
   ciGate?: Record<string, string> // "owner/repo" → the check that decides its CI ("CI passed"): other checks, an autofix that fails by design, never turn a PR red (ci.ts)
   mergeOnGreen?: string[] // repositories whose Ship as one PR runs merge their PR themselves once its checks pass (your own projects)

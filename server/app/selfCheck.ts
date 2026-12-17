@@ -27,6 +27,7 @@ import { directionOf, setDirection } from '../stackDirection.ts'
 import { planStack, type PlanItem } from '../stackPlan.ts'
 import { plansRoutes } from '../routes/plans.ts'
 import { assistantRoutes } from '../routes/assistant.ts'
+import { conductorRoutes } from '../routes/conductor.ts'
 import { flowTick } from '../plans.ts'
 import { every } from '../every.ts'
 import { publishWhenDone } from '../publish.ts'
@@ -423,6 +424,7 @@ export function startSelfCheck() {
   plansRoutes(app)
   // the read-only assistant: server/routes/assistant.ts
   assistantRoutes(app)
+  conductorRoutes(app)
   // the plans' tickets, read from their trackers every ten minutes: how far each plan is, which waits for which
   // (plans.ts flowTick); only where the state is written (one machine of a fleet)
   every('plan flow', () => (fleet.elsewhere() ? undefined : flowTick().catch(() => {})), 10 * 60_000)

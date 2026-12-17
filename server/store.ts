@@ -20,6 +20,7 @@ import { drop, emptyMeta, entriesOf, merge, put, type Meta } from './merge.ts'
 import { Saver } from './saves.ts'
 import { StateDb } from './db.ts'
 import { Jobs } from './jobs.ts'
+import { Conductors } from './conductors.ts'
 export { config }
 
 export { STATE_DIR } from './paths.ts'
@@ -45,6 +46,9 @@ export type Job = {
   provider?: import('./providers.ts').ProviderId // who runs its session (none: Claude); a resume stays with it
   pick?: import('./modelChoice.ts').Pick // a model picked by hand for this run only (modelChoice.ts): gone with the run
   tokens?: { input: number; output: number } // what its last run read and wrote
+  conductor?: string // the conductor that started this run, and its step and attempt (conductor.ts): how a restart finds it again
+  step?: string
+  attempt?: number
   reviewDone?: boolean // the review/revise run finished for headSha; survives follow-up jobs
   roundAt?: string // when this review/revise round started; follow-ups (fix, push, reply) keep it
   leftNothing?: boolean // it ended with an empty deck-next block: by its own word, nothing left to do or answer
@@ -147,6 +151,9 @@ export type StackRef = {
 /** One exec run: one or more tickets, worked (and stacked) in order by the exec command. */
 export type ExecRun = {
   id: string
+  conductor?: string // the conductor that started this run, and its step and attempt (conductor.ts): how a restart finds it again
+  step?: string
+  attempt?: number
   byYou?: boolean // you started it by talking (your words, a Go, Resolve): with publishing on, what it marks is published when it ends (publish.ts)
   publish?: boolean // a publishing click started it (a Go's push order): it may publish whatever the switch says (publish.ts)
   handedSaid?: string[] // the hand-over lines already in its feed (index.ts settleHandover): each said once
@@ -524,6 +531,8 @@ useEventsTable(db)
  * reads one table. Only the lease holder works: a follower's rows are the holder's, applied by replica.ts.
  */
 export const jobs = new Jobs(db, () => fleet.machine ?? 'local')
+/** The conductors (conductors.ts): plans run by the server, one row each; followers get the rows in the replica answer like jobs. */
+export const conductors = new Conductors(db)
 const runKey = (entity: string, id: string, run: string) => runEventKey(entity as never, id, run)
 onTransition.push((entity, id, run, from, to) => {
   if (!fleet.mayWrite()) return

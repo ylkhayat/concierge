@@ -137,6 +137,17 @@ const KNOBS: Knob[] = [
     reset: () => ({ settings: { replanCapUsd: undefined } }),
   },
   {
+    id: 'conductorCaps',
+    label: 'Most one conductor may spend and start',
+    page: 'limits',
+    value: (u) =>
+      (u.conductorCapUsd !== undefined && u.conductorCapUsd !== 2) ||
+      (u.conductorMaxRuns !== undefined && u.conductorMaxRuns !== 6)
+        ? `${usd(u.conductorCapUsd ?? 2)}, ${u.conductorMaxRuns ?? 6} runs`
+        : undefined,
+    reset: () => ({ config: { conductorCapUsd: undefined, conductorMaxRuns: undefined } }),
+  },
+  {
     id: 'parallel',
     label: 'Parallel runs',
     page: 'limits',
