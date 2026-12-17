@@ -471,6 +471,7 @@ export function waitReason(): string | undefined {
     Object.values(state.base).filter((t) => t.state === 'queued').length
   if (!queued) return undefined
   if (fleet.elsewhere()) return `${fleet.elsewhere()} runs it now: nothing starts here`
+  if (!homeReady) return `getting the agents ready after a restart: ${queued} queued, they start in a moment`
   if (overBudget()) return `today's budget is spent ($${spentToday().toFixed(2)} of $${state.settings.dailyBudgetUsd})`
   const plan = planSpent()
   if (plan && !(['review', 'revise', 'exec'] as Work[]).some((w) => available(providerFor(w))))
@@ -480,6 +481,29 @@ export function waitReason(): string | undefined {
   const capped = workCapped()
   if (capped) return `${capped}: ${queued} queued`
   return undefined
+}
+
+/** How many queued runs were asked for before this one (oldest first is the order they start in). */
+export function runsAhead(queuedAt: string, self: string): number {
+  const earlier = (at?: string) => !!at && at < queuedAt
+  return (
+    Object.values(state.prs).filter((p) => p.id !== self && p.job?.state === 'queued' && earlier(p.job.queuedAt))
+      .length +
+    Object.values(state.execs).filter((r) => `exec:${r.id}` !== self && r.state === 'queued' && earlier(r.queuedAt))
+      .length
+  )
+}
+/** The line a queued run says of itself at once: why it waits, and how many are ahead ("Waiting for a free slot: 3 runs ahead"). */
+export function queuedLine(
+  t: Parameters<typeof queuedWhy>[0] & { queuedAt: string },
+  work: Work,
+  self: string,
+  repo?: string,
+): string {
+  const { why } = queuedWhy(t, work, undefined, repo),
+    n = runsAhead(t.queuedAt, self),
+    text = why.charAt(0).toUpperCase() + why.slice(1)
+  return n ? `${text} · ${n} ${n === 1 ? 'run' : 'runs'} ahead` : text
 }
 
 /**

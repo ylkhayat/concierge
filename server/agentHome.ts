@@ -270,7 +270,23 @@ async function codexHome() {
 }
 
 let slow: Promise<unknown> = Promise.resolve()
-/** Runs wait for this: the sessions they continue and the plugins they use are in place (or five minutes have passed). */
+/** Runs wait this long at most for the plugins' installs (they only add skills); the sessions' copy (first start only) is waited for. */
+export const PLUGINS_WAIT_MS = 10_000
+/**
+ * What a run waits for after a start: the sessions' first copy (a run continues those), the plugins' installs for a few
+ * seconds only (each install may take minutes, offline or failing, and every queued run sat behind it: nearly five
+ * minutes before anything showed after each restart). Never longer than `cap`.
+ */
+export function readyWhen(
+  sessionsDone: Promise<unknown>,
+  pluginsDone: Promise<unknown>,
+  pluginsMs = PLUGINS_WAIT_MS,
+  cap = 5 * 60_000,
+) {
+  const after = (ms: number) => new Promise((r) => setTimeout(r, ms).unref())
+  return Promise.race([Promise.all([sessionsDone, Promise.race([pluginsDone, after(pluginsMs)])]), after(cap)])
+}
+/** Runs wait for this: the sessions they continue are in place, and the plugins they use are, or ten seconds have passed. */
 export const agentHomesReady = () => slow
 /**
  * At start, before anything asks a tool who it is: each folder, its links, your settings and (the first time) your
@@ -291,10 +307,8 @@ export async function ensureAgentHomes() {
     await copyFile(join(USER_CLAUDE, '.credentials.json'), login)
     await chmod(login, 0o600)
   }
-  const work = Promise.all([sessions(), plugins().then(shareSkills)]).catch((e: Error) =>
-    console.warn('agent home:', e.message),
-  )
-  slow = Promise.race([work, new Promise((r) => setTimeout(r, 5 * 60_000).unref())])
+  const warn = (e: Error) => console.warn('agent home:', e.message)
+  slow = readyWhen(sessions().catch(warn), plugins().then(shareSkills).catch(warn))
   // your settings may change while it runs (a plugin enabled, a permission): followed every ten minutes
   every(
     'agent home',

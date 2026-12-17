@@ -100,6 +100,14 @@ export function placed(key: string, kind: string, t0: number, on?: string, now =
   again.delete(key)
   open.set(key, { key, kind, t0: Math.min(from || now, now), placed: now, ...(on && { on }) })
 }
+/** Where a start that has no first word yet stands, for the page to say at once: its workspace and prompt are being made,
+ *  its process is being asked for, or it is up and reading the task. Nothing once it has spoken (or never started). */
+export type Stage = 'preparing' | 'starting' | 'reading'
+export function stageOf(key: string): Stage | undefined {
+  const o = open.get(key)
+  if (!o) return
+  return o.asked === undefined ? 'preparing' : o.spawned === undefined ? 'starting' : 'reading'
+}
 /** Whether a start of `key` is being timed (its turn came and its first word hasn't). */
 export const timing = (key: string) => open.has(key)
 /** Its process is being asked for (spawn here, or the call to the other machine). */

@@ -71,3 +71,14 @@ test("the other tools' skills folder: your skills, your commands as skills, then
     ],
   )
 })
+
+test('runs wait ten seconds at most for plugins, and for the sessions copy as long as it takes', async () => {
+  const { readyWhen } = await import('./agentHome.ts')
+  const never = new Promise(() => {}),
+    t = Date.now()
+  await readyWhen(Promise.resolve(), never, 60) // a plugin install that never ends does not hold the queue
+  assert.ok(Date.now() - t < 500)
+  const t2 = Date.now()
+  await readyWhen(new Promise((r) => setTimeout(r, 120)), Promise.resolve(), 30)
+  assert.ok(Date.now() - t2 >= 110) // the sessions are waited for
+})

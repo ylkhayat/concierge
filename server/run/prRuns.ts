@@ -729,8 +729,14 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   runningOn.set(o.key, provider)
   children.set(o.key, child)
   // the process is there (on another machine: it took the run, and says what its own spawn took)
-  child.once('spawn', () => times.spawned(o.key))
-  child.once('worker-spawn', (ms: number) => times.spawned(o.key, ms))
+  // each stage of the start is pushed to the page as it comes (its line says "Starting the agent", then "Reading the task")
+  const staged = (ms?: number) => {
+    times.spawned(o.key, ms)
+    bus.emit(o.key.startsWith('exec:') ? 'exec' : 'change')
+  }
+  child.once('spawn', () => staged())
+  child.once('worker-spawn', (ms: number) => staged(ms))
+  bus.emit(o.key.startsWith('exec:') ? 'exec' : 'change') // its process is asked for: "Preparing the workspace" gives way to "Starting the agent"
   let timed = true // until its first word
   let buf = '',
     stderr = '',

@@ -10,6 +10,8 @@ export type NowInput = {
     plan?: { done: number; of: number }
     since?: string
     error?: string
+    start?: 'preparing' | 'starting' | 'reading' // running, and not yet its first word (startTimes.ts stageOf)
+    why?: string // queued: why it has not started, and how many are ahead (orchestrator.ts queuedWhy)
   }
   go?: Go
   op?: { label: string; state: 'running' | 'failed' | 'done'; error?: string }
@@ -23,8 +25,17 @@ export type NowInput = {
 
 const since = (at?: string) => (at ? { since: at } : {})
 
+/** What a run says until its first word is in: where its start stands, so a page is never blank while it waits. */
+export const STARTING = {
+  preparing: 'Preparing the workspace',
+  starting: 'Starting the agent',
+  reading: 'The agent is reading the task',
+} as const
+
 export function nowOf(i: NowInput): Now {
   const { run, op, go, replan } = i
+  if (run?.state === 'running' && run.start)
+    return { who: 'agent', state: 'working', line: STARTING[run.start], ...since(run.since), stop: true, tone: 'run' }
   if (run?.state === 'running') {
     const step = run.plan && run.plan.of > 0 ? `step ${Math.min(run.plan.done + 1, run.plan.of)} of ${run.plan.of}` : ''
     const detail = [run.phase, step].filter(Boolean).join(' · ')
@@ -43,6 +54,7 @@ export function nowOf(i: NowInput): Now {
       who: 'agent',
       state: 'queued',
       line: 'Queued: an agent starts when one is free',
+      ...(run.why && { detail: run.why }),
       ...since(run.since),
       stop: true,
       tone: 'run',
