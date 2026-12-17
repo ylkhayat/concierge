@@ -21,7 +21,7 @@ import { kindOf, type ProviderId } from './providers.ts'
 import { config } from './store.ts'
 import { knownConnections, ownServers } from './connections.ts'
 
-export const PURPOSES = ['agent', 'discussion', 'planner', 'explain', 'small', 'chore'] as const
+export const PURPOSES = ['agent', 'discussion', 'planner', 'explain', 'small', 'assistant', 'chore'] as const
 export type Purpose = (typeof PURPOSES)[number]
 /** The purposes a connection can be let into (Settings → Connections), and whether it is in by default. */
 export const USES = { agents: true, discussions: false, planner: false } as const
