@@ -3,7 +3,7 @@
 // inbox's), one line, nothing wraps: the page below starts at the same y on every view.
 import { CircleHelp, Ellipsis } from 'lucide-react'
 import './kit.css'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -153,7 +153,8 @@ export function PageHead({
 /** The width of a view's own box, read from the box itself (not the window): `box` is its ref. 0 until measured. */
 export function useBoxWidth(box: { current: HTMLElement | null }, on = true) {
   const [w, setW] = useState(0)
-  useEffect(() => {
+  // (a layout effect: the first paint already has the width, so a page that lays itself out by it does not draw one shape and then another)
+  useLayoutEffect(() => {
     const el = box.current
     if (!on || !el) return
     const f = () => setW(el.clientWidth)

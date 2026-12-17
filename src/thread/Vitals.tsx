@@ -165,6 +165,8 @@ export type Attach = {
   count: number
   chips: ReactNode
   words: () => string
+  /** the message when it is built with your words (answers to questions: "Q: … A: …" then "Notes: …"); none: the words after them */
+  merge?: (words: string) => string
   run: () => Promise<unknown>
   done: () => void
 }

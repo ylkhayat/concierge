@@ -13,13 +13,14 @@ import {
   ListChecks,
   Shapes,
   SquareKanban,
+  Waypoints,
   type LucideIcon,
 } from 'lucide-react'
 
 /** What a mode asks of the page's tabs: the three slides and the panes beside them (Check, Stack, Domain, and the ones
  *  that open from a menu or a link: the description, the ticket, how it changed direction). */
 export type ModeId =
-  'activity' | 'board' | 'explain' | 'check' | 'stack' | 'domain' | 'description' | 'ticket' | 'turns' | 'app'
+  'activity' | 'board' | 'explain' | 'check' | 'stack' | 'domain' | 'description' | 'ticket' | 'turns' | 'plan' | 'app'
 /** Each control of the box's header row, right side: where your words go, the answer link, the publishing switch, the
  *  model, the keys. The model's slot is filled by the model switcher (ChatFrame.tsx MODEL_SLOT); absent in Basic. */
 export type Control = 'to' | 'ask' | 'publish' | 'model' | 'hints'
@@ -108,6 +109,16 @@ export const MODES: Record<ModeId, Mode> = {
     tint: 'explain',
     placeholder: 'Ask about the turns…',
     controls: ['to', 'ask', 'model', 'hints'],
+  },
+  // a plan (Plans, src/plans/view.tsx) and a new plan: words go to the planner, which drafts changes on the plan. Where they go is
+  // said (not chosen), no model switcher yet (the planner's route takes none), and no publishing: the plan is applied from its page
+  plan: {
+    id: 'plan',
+    label: 'Plan',
+    icon: Waypoints,
+    tint: 'stack',
+    placeholder: 'Tell the planner…',
+    controls: ['to', 'hints'],
   },
   // where no page has the box (the lists, Agents, Standup…): it goes places ("/", "open PR 104") and asks the assistant
   // (src/next/dock/assistant.ts); the model switcher (Advanced) is the assistant's

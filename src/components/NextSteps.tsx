@@ -68,8 +68,14 @@ export function NextSteps({
   nextUrl,
   answering,
   asking,
+  shipTo,
+  sendsTo,
 }: {
   thread: string // the PR or ticket ("pr:<id>", "ticket:<id>"): whose draft the box keeps, and whose conversation shows your words at once
+  /** words to the agent by a send of the page's own, not a POST to `replyUrl` (Plans: the planner's `say`, and a new plan made from the words) */
+  shipTo?: (words: string) => Promise<unknown>
+  /** where the words go when there is no choice to make: said in the header row's slot, in place of the Send-to picker (Plans: "The planner") */
+  sendsTo?: string
   more?: () => Record<string, unknown> | undefined // more for the reply's body (the new design's Board: what is drawn); none: as before
   replyUrl: string
   placeholder?: string
@@ -166,7 +172,8 @@ export function NextSteps({
   // words to the agent: straight to the reply URL, or on a handed ticket routed first and sent once the moment passes
   const ship = (words: string): Promise<Reply> =>
     !handover
-      ? api(replyUrl, { text: words, ...moreBody?.(), ...modelBody() })
+      ? ((shipTo?.(words) as Promise<Reply> | undefined) ??
+        api(replyUrl, { text: words, ...moreBody?.(), ...modelBody() }))
       : api(handover.routeUrl, { text: words }).then(
           (d: Routed) =>
             new Promise<Reply>((done, fail) => setRouted({ text: words, d, done: done as (r: unknown) => void, fail })),
@@ -253,7 +260,7 @@ export function NextSteps({
   const runSend = async (words: string): Promise<void> => {
     const idx = running.current // (this run's act: read before anything awaits)
     // suggestions picked over the box: their steers and your words go to the agent as one message
-    const said = extra ? [attach!.words(), words].filter(Boolean).join('\n\n') : words
+    const said = extra ? (attach!.merge?.(words) ?? [attach!.words(), words].filter(Boolean).join('\n\n')) : words
     const fixed: Lane | undefined = extra
       ? 'ship'
       : !route
@@ -450,7 +457,12 @@ export function NextSteps({
                 </Tip>
               </>
             ) : (
-              route && !route.force && <LanePicker pin={pin} onPin={setPin} />
+              (route && !route.force && <LanePicker pin={pin} onPin={setPin} />) ||
+              (sendsTo && (
+                <span className="work-to">
+                  <span className="lane-prefix">Send to:</span> <span className="font-medium text-fg-2">{sendsTo}</span>
+                </span>
+              ))
             )}
           </div>
           {longAsk && focused && !text && (
