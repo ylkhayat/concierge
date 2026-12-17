@@ -1,11 +1,12 @@
 // The companion pane's strip: ONE row of a fixed height at the top of the plan's picture, always there. It says what the planner
 // is changing right now, else the draft waiting for you (its details; Apply is the page head's one primary), else that nothing
-// is changing; at its end the decisions still open. Its states take turns in the same box (a row that appears and goes pushed the
+// is changing; at its end, in a width of its own, the decisions still open. Its states take turns in the same box (a row that appears and goes pushed the
 // board down each time a reply began or ended), and what is in it is cut with an ellipsis, never wrapped.
 import { CircleHelp, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Plan } from '../../server/plans.ts'
 import { Button } from '../design/Button.tsx'
+import { Menu } from '../design/Menu.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import type { NowLine } from './dock.ts'
 
@@ -49,24 +50,26 @@ export function PaneStrip({
           <span className="max-w-96 truncate">{now.text}</span>
         </span>
       )}
+      {/* the decisions still open: one control of a width of its own at the end of the row (the chips it replaces took what the
+          left was not using, and moved with it); each opens what it hangs over */}
       {!!tbd?.length && (
-        <span className="ml-auto flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap">
-          <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-wait-text">
-            <CircleHelp aria-hidden className="size-3.5" />
-            To be decided
-          </span>
-          {tbd.map((t) => (
-            <Button
-              key={t.what}
-              variant="ghost"
-              size="sm"
-              disabled={!t.under}
-              onClick={() => t.under && onTbd(t.under)}
-              className="min-w-0 truncate"
-            >
-              {t.what}
-            </Button>
-          ))}
+        <span className="ml-auto flex w-44 shrink-0 justify-end">
+          <Menu
+            variant="ghost"
+            size="sm"
+            icon={CircleHelp}
+            label="Decisions still open"
+            align="end"
+            items={tbd.map((t) => ({
+              id: t.what,
+              label: t.what,
+              disabled: !t.under,
+              onSelect: () => t.under && onTbd(t.under),
+            }))}
+            className="text-wait-text"
+          >
+            To be decided {tbd.length}
+          </Menu>
         </span>
       )}
     </div>

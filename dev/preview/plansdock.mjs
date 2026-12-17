@@ -89,7 +89,9 @@ for (const w of WIDTHS)
     const go = async (path) => {
       await send('Page.navigate', { url: `http://localhost:${port}${path}` })
       await sleep(4500)
-      await ev('window.__shift = 0; window.__feed = 0; window.__ta = document.querySelector("textarea[data-composer]"); 0')
+      await ev(
+        'window.__shift = 0; window.__feed = 0; window.__ta = document.querySelector("textarea[data-composer]"); 0',
+      )
     }
     const shot = async (name) => {
       if (!SHOTS) return

@@ -380,7 +380,9 @@ export function NextSteps({
     }
     if (!dockHooks) return void start(text.trim())
     const sent = text.trim()
-    const r: Submit = extra ? { kind: 'send' } : dockHooks.submit(sent, { answering: !!answering })
+    // (picked suggestions or answers go with plain words; a "?" or a "/" is still the dock's: the assistant, a place)
+    const r: Submit =
+      extra && !/^[/?]/.test(sent) ? { kind: 'send' } : dockHooks.submit(sent, { answering: !!answering })
     if (r.kind === 'consume') {
       if (r.clear) setText('')
       r.run()
