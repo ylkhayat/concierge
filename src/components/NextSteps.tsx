@@ -13,6 +13,9 @@ import { useMention, useSlash, type Command } from '../ui/Slash.tsx'
 import { refresh } from '../query.ts'
 import { Menu } from '../design/Menu.tsx'
 import { Tip } from '../design/Tip.tsx'
+import { Kbd } from '../design/Kbd.tsx'
+import { basicNow } from '../level.ts'
+import { fitHints, hintsOf } from '../next/work/composerHints.ts'
 
 /**
  * The box: your own words to the agent, always there under the conversation. What the agent offers lives in the Next
@@ -34,6 +37,10 @@ const HOW: Record<string, string> = {
   queued: 'it waits in the queue: the agent reads it the moment it starts',
 }
 
+// (the composer's room for keys, in px: fitHints)
+const SEND_W = 92, // the send slot (5.75rem)
+  SLOT_MIN = 150, // the least the send-to picker or the question keeps
+  CHAR_W = 7 // a key and its word, per character
 /** What a page puts just left of Send (the new design's work page: the publishing switch, src/next/work/WorkLayout.tsx). */
 export const BesideSend = createContext<ReactNode>(null)
 /** What stands where Send is while the box is empty (the next design: Stop, while the agent runs; your words bring Send back). */
@@ -90,6 +97,18 @@ export function NextSteps({
   const typed = useRef(text)
   typed.current = text
   const box = useRef<HTMLTextAreaElement>(null)
+  const taBox = useRef<HTMLDivElement>(null)
+  const askSwitch = useContext(BesideAsk) != null
+  const [taW, setTaW] = useState(0) // the field's width: what the keys beside the box may take (fitHints)
+  useLayoutEffect(() => {
+    const el = taBox.current
+    if (!el) return
+    const read = () => setTaW(el.clientWidth)
+    read()
+    const o = new ResizeObserver(read)
+    o.observe(el)
+    return () => o.disconnect()
+  }, [])
   const slash = useSlash(commands, text, () => setText(''))
   const mention = useMention(text, setText)
   const [sentTo, setSentTo] = useState<{ lane: Lane; text: string; how?: string }>() // where your last words went, to send them elsewhere
@@ -315,7 +334,12 @@ export function NextSteps({
   }
 
   if (inLine) {
-    const hint = `${answering !== undefined ? 'c to write here · ' : ''}${commands ? '/ for actions · @ to link a ticket or PR · ' : ''}↵ to send`
+    // the keys, said short beside the box (at most two that fit), the rest in the tip behind a "?" (never cut mid-word)
+    const hints = hintsOf({ answering: answering !== undefined, commands: !!commands })
+    const room = Math.floor(
+      (taW + SEND_W - SLOT_MIN - (askSwitch ? 36 : 0) - (beside && !basicNow() ? 112 : 0)) / CHAR_W,
+    )
+    const fit = fitHints(hints, taW ? room : 0)
     const note =
       placing && !routed ? (
         <span className="work-note">
@@ -361,7 +385,24 @@ export function NextSteps({
           </div>
         )}
         <BesideAskSlot />
-        <div className="work-ta" data-note={note ? '' : undefined} style={mention.open ? mention.anchor : slash.anchor}>
+        <div className="work-hints">
+          {fit.shown.map((h) => (
+            <span key={h.keys} className="work-hint">
+              <Kbd keys={h.keys} /> {h.word}
+            </span>
+          ))}
+          {fit.more.length > 0 && (
+            <Tip focusable text={fit.more.map((h) => h.long).join(' · ')} side="top" align="end" className="work-keys">
+              <CircleHelp aria-label="Keys" className="size-3.5" />
+            </Tip>
+          )}
+        </div>
+        <div
+          ref={taBox}
+          className="work-ta"
+          data-note={note ? '' : undefined}
+          style={mention.open ? mention.anchor : slash.anchor}
+        >
           {slash.menu}
           {mention.menu}
           <textarea
@@ -380,13 +421,8 @@ export function NextSteps({
               }
             }}
             maxLength={6000}
-            placeholder={placeholder ?? 'Tell the agent what to do next…'}
+            placeholder={placeholder ?? 'Tell the agent…'}
           />
-          {!text && (
-            <Tip focusable text={hint} side="top" align="end" className="work-keys">
-              <CircleHelp aria-label="Keys" className="size-3.5" />
-            </Tip>
-          )}
         </div>
         {beside}
         <span className="work-sendslot">

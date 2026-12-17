@@ -412,7 +412,7 @@ export function NextPrThread(given: PrThreadProps) {
         answering
           ? 'Your answer…'
           : pr.closed
-            ? `It is ${pr.merged ? 'merged' : 'closed'}: what you ask here starts new work after it, on a new branch and a new PR`
+            ? `It is ${pr.merged ? 'merged' : 'closed'}: new work starts a new PR`
             : about && slide === 'board'
               ? `Ask about ${about}…`
               : 'Tell the agent…'

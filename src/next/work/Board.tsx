@@ -112,6 +112,7 @@ import {
 } from './whiteboard.ts'
 import { ROLE_WORD } from './stackRoles.ts'
 import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
+import { chipsOfExchange, touchedBy, type Chip } from './chat.ts'
 import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Term, type TermKind } from './mindmap.ts'
 import {
   beatsOf,
@@ -174,6 +175,15 @@ export function onBoardFile(f: (path?: string) => void) {
   const on = (e: Event) => f((e as CustomEvent<string | undefined>).detail)
   bus.addEventListener('file', on)
   return () => bus.removeEventListener('file', on)
+}
+// ...and the conversation beside it (Chat.tsx) talks to the map about what an agent message changed: a chip hovered or
+// focused lights those boxes (a fill, nothing moves); the chips themselves are published here, where the boxes' titles are
+export const boardTouch = (keys?: string[]) => bus.dispatchEvent(new CustomEvent('touch', { detail: keys }))
+const chipStore = new Map<string, Map<string, Chip[]>>()
+export const boardChips = (subject: string) => chipStore.get(subject)
+export function onBoardChips(f: () => void) {
+  bus.addEventListener('chips', f)
+  return () => bus.removeEventListener('chips', f)
 }
 // what is drawn now, per item: the keys the agent may name when you ask from the board (the page sends them)
 const drawnKeys = new Map<string, string[]>()
@@ -386,7 +396,15 @@ export function Board({
     setDrawing(true)
     clearTimeout(drawEnd.current)
     drawEnd.current = setTimeout(() => setDrawing(false), drawingMs(events.at(-1)?.ops.length ?? 0))
-    const t = setTimeout(() => setShownSig(sig), BEAT_MS)
+    const t = setTimeout(() => {
+      setShownSig(sig)
+      const hit = touchedBy(exChipsNow.current.get(lastTalk?.key ?? '') ?? [])
+      if (hit.length) {
+        setPulse(hit)
+        clearTimeout(pulseEnd.current)
+        pulseEnd.current = setTimeout(() => setPulse([]), 1800)
+      }
+    }, BEAT_MS)
     return () => clearTimeout(t)
   }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
   const folded = useMemo(() => foldBoard(base, used, local), [base, used, local])
@@ -394,6 +412,33 @@ export function Board({
   useEffect(() => {
     drawnKeys.set(subject, [...tree.nodes.keys()])
   }, [subject, tree])
+  // what each agent message changed on the board, as chips (chat.ts): its own drawing, else what its words name
+  const exChips = useMemo(() => {
+    const keys = new Set(tree.nodes.keys()),
+      title = (k: string) => tree.nodes.get(map ? (resolveKey(k, keys) ?? k) : k)?.title
+    return new Map(
+      talks
+        .filter((x) => x.reply)
+        .map((x) => [x.key, chipsOfExchange(x, x.ops?.length ? [] : autoOps(x, base), title)]),
+    )
+  }, [talks, tree, base, !!map]) // eslint-disable-line react-hooks/exhaustive-deps
+  const exChipsNow = useRef(exChips)
+  exChipsNow.current = exChips
+  useEffect(() => {
+    // (keyed by when the exchange began: the page's feed and the Board's are two arrays, their indexes differ)
+    chipStore.set(subject, new Map([...exChips].map(([k, v]) => [talks.find((x) => x.key === k)?.at ?? k, v])))
+    bus.dispatchEvent(new Event('chips'))
+  }, [subject, exChips]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a change made live pulses its boxes once (a fill that fades), as its chip appears; a chip hovered or focused lights them
+  const [pulse, setPulse] = useState<string[]>([])
+  const [touch, setTouch] = useState<string[]>()
+  const pulseEnd = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(pulseEnd.current), [])
+  useEffect(() => {
+    const on = (e: Event) => setTouch((e as CustomEvent<string[] | undefined>).detail)
+    bus.addEventListener('touch', on)
+    return () => bus.removeEventListener('touch', on)
+  }, [])
 
   // --- where you are: the exchange shown (the newest, until you pick another), or a box you clicked; your own opening
   const last = talks.at(-1)
@@ -894,6 +939,22 @@ export function Board({
             .sort((a, b) => b.node!.length - a.node!.length)[0]?.node,
     [marked, laid],
   )
+  // the boxes a chip (hovered) or a live change (pulsing) is about: each key's own box if it is on the map now, else the
+  // nearest box above it that is (a change inside a folded box lights the box that holds it)
+  const touchNodes = useMemo(() => {
+    const on = new Set(laid.items.flatMap((i) => (i.node ? [i.node] : []))),
+      keys = new Set(tree.nodes.keys()),
+      out = new Set<string>()
+    for (const k0 of [...(touch ?? []), ...pulse]) {
+      const k = keys.has(k0) ? k0 : (resolveKey(k0, keys) ?? k0)
+      if (!keys.has(k)) continue
+      const up = pathTo(tree, k)
+        .reverse()
+        .find((a) => on.has(a))
+      if (up) out.add(up)
+    }
+    return out
+  }, [touch, pulse, laid, tree])
 
   const [revHot, setRevHot] = useState<string>() // a review row under the pointer or the focus (the lane): the pointer goes to its box
   const on = (map && revHot) || view.at || view.focus || tree.roots[0]
@@ -2012,6 +2073,7 @@ export function Board({
         data-press={tv?.click === n.key ? '' : undefined}
         data-hot={hotNode === n.key ? '' : undefined}
         data-mark={markNode === n.key ? '' : undefined}
+        data-touch={touchNodes.has(n.key) ? (touch?.length ? 'hover' : 'pulse') : undefined}
         data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined}
         data-drawn={n.kind === 'drawn' ? '' : undefined}
         data-quiet={n.quiet ? '' : undefined}
