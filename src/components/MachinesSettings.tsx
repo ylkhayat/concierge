@@ -588,12 +588,14 @@ export function LinearAgent({ children }: { children?: ReactNode }) {
         <p className="text-meta text-fg-3">
           Assign a ticket to Concierge inside Linear and it runs here. Three steps: 1. in Linear, create an OAuth
           application with these two addresses and “Agent session events” on; 2. paste its three keys; 3. install it.
+          The webhook address is the one public door Concierge opens on the control plane. GitHub’s webhooks use it too
+          (the path says github, Linear’s are told apart by their signature).
         </p>
       </header>
       <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
         {row('Callback address', v.callback, '')}
         {row(
-          'Webhook address',
+          'Webhook address (the control plane’s public door)',
           v.webhook,
           'Turn on GitHub webhooks first (Machines): Linear’s come through the same door',
         )}
