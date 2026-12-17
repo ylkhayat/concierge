@@ -774,6 +774,50 @@ http
       pushAlerts()
       return json(res, { ok: true })
     }
+    // an agent edits a PR's Board on its own (nobody asked in words): /mock/agent-edit?pr=acme/app%23104&n=5 (n operations, 1 to 9;
+    // your message goes before it, `ago` seconds old (default now: you just sent it); ask=0 sends none)
+    if (p === '/mock/agent-edit') {
+      const q = new URL(req.url, 'http://x').searchParams,
+        key = q.get('pr') ?? 'acme/app#104',
+        n = Math.max(1, Math.min(9, Number(q.get('n') ?? 5)))
+      const all = [
+        { op: 'focus', at: 'server/billing' },
+        { op: 'expand', at: 'server/billing' },
+        {
+          op: 'box',
+          id: 'rule',
+          in: 'server/billing',
+          title: 'Proration rule',
+          text: 'Reads the pause date first',
+          keep: true,
+        },
+        {
+          op: 'box',
+          id: 'why-red',
+          in: 'server/billing',
+          title: 'Why it was red',
+          text: 'The test expected the old rounding',
+        },
+        { op: 'note', at: 'why-red', text: 'Fixed in invoice.test.ts' },
+        { op: 'link', from: 'rule', to: 'why-red', label: 'tested by' },
+        { op: 'focus', at: 'server/billing/invoice.ts' },
+        { op: 'remove', id: 'why-red' },
+        { op: 'collapse', at: 'server/billing' },
+      ]
+      if (q.get('ask') !== '0')
+        sayTo_(key, {
+          at: new Date(Date.now() - Number(q.get('ago') ?? 0) * 1000).toISOString(),
+          kind: 'you',
+          text: 'tidy the billing area on the board',
+        })
+      sayTo_(key, {
+        at: new Date().toISOString(),
+        kind: 'text',
+        text: 'Tidied the billing area: the rule is pinned and the red check is explained.',
+        board: all.slice(0, n),
+      })
+      return json(res, { ok: true, n })
+    }
     if (p === '/mock/status') {
       STATUS = new URL(req.url, 'http://x').searchParams.get('state') ?? 'good'
       for (const r of pages) r.write(`event: health\ndata: ${JSON.stringify(healthOf())}\n\n`)
@@ -2243,6 +2287,44 @@ http
           slots: [slot('macbookpro', 'acme/web', 1), slot('macbookpro', 'acme/web', 2), slot('studio', 'acme/web', 1)],
           jobs,
         })
+      // the agent watch (dock/AgentWatch.tsx): runs on the lists' own PRs and a ticket, their words changing every few seconds
+      // (?mock=watch1: one PR besides the open one; ?mock=watch3: two PRs and a ticket)
+      const watchMode = /[?&]mock=(watch[13]|stop)\b/.exec(req.headers.referer ?? '')?.[1] ?? process.env.MOCK_WATCH
+      if (watchMode) {
+        const say = (i) =>
+          ['Reviewing', 'Running tests', 'Implementing', 'Revising'][Math.floor(Date.now() / 7000 + i) % 4]
+        const mine = run('acme/app#104', 'pr', 'acme/app#104', '#104 Pause a seat', 'running', 2, {
+          doing: say(0),
+          machine: 'macbookpro',
+        })
+        const more = [
+          run('acme/app#105', 'pr', 'acme/app#105', '#105 Invite flow', 'running', 12, {
+            doing: say(1),
+            machine: 'studio',
+            model: 'sonnet',
+          }),
+          ...(watchMode === 'watch3'
+            ? [
+                run('acme/app#107', 'pr', 'acme/app#107', '#107 Seat export', 'running', 7, {
+                  doing: say(2),
+                  machine: 'macbookpro',
+                  model: 'opus',
+                }),
+                run('exec:run-AC-200', 'exec', 'AC-200', 'AC-200: Export the invoices as CSV', 'running', 4, {
+                  doing: say(3),
+                  machine: 'studio',
+                  model: 'sonnet',
+                }),
+              ]
+            : []),
+        ]
+        // (#110 is the list's own "preparing" PR: its agent is at work, so its box shows Stop)
+        const busy = run('acme/app#110', 'pr', 'acme/app#110', '#110 Chore billing', 'running', 1, {
+          doing: say(1),
+          machine: 'macbookpro',
+        })
+        return json(res, { jobs, runs: [mine, ...(watchMode === 'stop' ? [busy] : []), ...more], slots: [] })
+      }
       if (many) {
         const titles = [
           'Pause a seat',

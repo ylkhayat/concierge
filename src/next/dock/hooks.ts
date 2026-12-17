@@ -15,5 +15,7 @@ export type DockHooks = {
   submit: (text: string, o: { answering: boolean }) => Submit
   /** the box when no page has registered: words are not sent anywhere, only slash moves work */
   local?: string
+  /** the agent of this page is at work: what it is doing in plain words and since when (the status slot says it, quietly) */
+  working?: { words: string; since?: string }
 }
 export const DockHooksContext = createContext<DockHooks | undefined>(undefined)

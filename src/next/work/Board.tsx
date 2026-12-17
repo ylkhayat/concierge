@@ -112,6 +112,9 @@ import {
 } from './whiteboard.ts'
 import { ROLE_WORD } from './stackRoles.ts'
 import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
+import { dock } from '../dock/store.ts'
+import { stack, useStackShown } from '../dock/stack.ts'
+import { endOf, follows, FOLLOW_MS, frameAt, movesOf, nextAt, planOf, type Frame, type Plan } from './choreo.ts'
 import { chipsOfExchange, touchedBy, type Chip } from './chat.ts'
 import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Term, type TermKind } from './mindmap.ts'
 import {
@@ -178,6 +181,18 @@ export function onBoardFile(f: (path?: string) => void) {
 }
 // ...and the conversation beside it (Chat.tsx) talks to the map about what an agent message changed: a chip hovered or
 // focused lights those boxes (a fill, nothing moves); the chips themselves are published here, where the boxes' titles are
+/** Changes arrived while you are not on the Board: nothing moves; the dock offers the way there (its quiet chip), on this page only. */
+function offerBoard(subject: string) {
+  const d = dock.get()
+  const go = d.ctx?.nav?.go
+  if (!d.ctx || !go || d.ctx.key !== subject || d.ctx.nav?.mode === 'board') return
+  dock.offer({
+    label: 'Open Board?',
+    go: () => go('board'),
+    routeId: `board:${subject}`,
+    why: 'The agent changed the Board',
+  })
+}
 export const boardTouch = (keys?: string[]) => bus.dispatchEvent(new CustomEvent('touch', { detail: keys }))
 const chipStore = new Map<string, Map<string, Chip[]>>()
 export const boardChips = (subject: string) => chipStore.get(subject)
@@ -310,7 +325,9 @@ export function Board({
   rest,
   restKey,
   map,
+  looking = true,
 }: {
+  looking?: boolean // this Board is the pane on screen (the page says): only then may the agent's changes be played at you
   map?: { lens: Lens; setLens: (l: Lens) => void } // the nodes are a map of terms (mindmap.ts): its layout, its way back, its lens
   rest?: ReactNode // the map's lane when nothing is picked: the Next panel (Next.tsx); Esc and Close come back to it
   restKey?: string // the box that stands for it on the map (the Outcome's "N ways forward"): a click shows it
@@ -384,17 +401,124 @@ export function Board({
   const arriving = sig !== shownSig && !!lastTalk?.reply && shownSig.startsWith(`${subject}|`)
   const held = useRef(events)
   if (!arriving) held.current = events
-  const used = arriving ? held.current : events
+  // the agent's changes played one after another (choreo.ts): `base` is the board as it was, `ch` the sequence being played or just played
+  const baseEvents = useRef(events)
+  const [ch, setCh] = useState<{ plan: Plan; sig: string; frame: Frame; ops: number } | undefined>()
+  const playing = !!ch && !ch.frame.done
+  const used = useMemo(() => {
+    if (!ch || ch.sig !== sig || (ch.frame.done && !arriving)) return arriving ? held.current : events
+    const last = events.at(-1)
+    if (!last) return events
+    const part = { key: last.key, ops: last.ops.slice(0, ch.frame.applied) }
+    const base = baseEvents.current
+    return base.some((e) => e.key === last.key) ? base.map((e) => (e.key === last.key ? part : e)) : [...base, part]
+  }, [ch, arriving, events, sig]) // eslint-disable-line react-hooks/exhaustive-deps
   const [drawing, setDrawing] = useState(false)
   const drawEnd = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(drawEnd.current), [])
+  const chT = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [trailOn, setTrailOn] = useState(false)
+  const trailEnd = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(
+    () => () => {
+      clearTimeout(drawEnd.current)
+      clearTimeout(chT.current)
+      clearTimeout(trailEnd.current)
+    },
+    [],
+  )
+  // whether you are looking at this board, and since when (the follow rule: choreo.ts follows)
+  const lookingSince = useRef<number | undefined>(looking ? Date.now() : undefined)
+  const followUntil = useRef(0)
+  useEffect(() => {
+    const on = () => {
+      const l = looking && document.visibilityState === 'visible'
+      if (!l) lookingSince.current = undefined
+      else lookingSince.current ??= Date.now()
+    }
+    on()
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [looking])
+  const play = (plan: Plan, forSig: string, ops: number) => {
+    clearTimeout(chT.current)
+    clearTimeout(trailEnd.current)
+    const t0 = performance.now()
+    setTrailOn(true)
+    const step = () => {
+      const t = performance.now() - t0,
+        frame = frameAt(plan, t)
+      setCh({ plan, sig: forSig, frame, ops })
+      if (frame.done) return end(forSig)
+      const nx = nextAt(plan, t)
+      chT.current = setTimeout(step, Math.max(16, (nx ?? plan.total) - t))
+    }
+    step()
+  }
+  const replay = () => {
+    if (ch) play(ch.plan, ch.sig, ch.ops)
+  }
+  const end = (forSig: string) => {
+    clearTimeout(chT.current)
+    followUntil.current = Date.now() + FOLLOW_MS
+    setShownSig(forSig)
+    setDrawing(false)
+    const hit = touchedBy(exChipsNow.current.get(lastTalk?.key ?? '') ?? [])
+    if (hit.length) {
+      setPulse(hit)
+      clearTimeout(pulseEnd.current)
+      pulseEnd.current = setTimeout(() => setPulse([]), 1800)
+    }
+    clearTimeout(trailEnd.current)
+    trailEnd.current = setTimeout(() => setTrailOn(false), 6000)
+  }
+  // any key or click while it plays: to the end at once
+  useEffect(() => {
+    if (!playing) return
+    const skip = () => {
+      if (!ch) return
+      setCh({ ...ch, frame: endOf(ch.plan) })
+      end(ch.sig)
+    }
+    addEventListener('keydown', skip, true)
+    addEventListener('pointerdown', skip, true)
+    return () => {
+      removeEventListener('keydown', skip, true)
+      removeEventListener('pointerdown', skip, true)
+    }
+  }, [playing, ch]) // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     if (!arriving) {
       setShownSig(sig)
       return
     }
+    const ops = events.at(-1)?.ops ?? []
+    const mine = lastTalk?.kind === 'you' ? Date.parse(lastTalk.at) : undefined
+    const go =
+      ops.length > 0 &&
+      follows({
+        now: Date.now(),
+        looking: looking && document.visibilityState === 'visible',
+        askedAt: mine,
+        lookingSince: lookingSince.current,
+        following: Date.now() < followUntil.current,
+      })
     setDrawing(true)
     clearTimeout(drawEnd.current)
+    if (go) {
+      // (the sequence's own end says "done": the pointer says Drawing until then)
+      baseEvents.current = held.current
+      const title = (k: string) => (tree.nodes.get(k) ?? base.nodes.get(k))?.title
+      const plan = planOf(movesOf(ops, title), {
+        reduced: calm(),
+        dist: (a, b) => {
+          const x = a ? laidNow.current?.rectOf(a) : undefined,
+            y = b ? laidNow.current?.rectOf(b) : undefined
+          return x && y ? Math.hypot(y.x - x.x, y.y - x.y) : undefined
+        },
+      })
+      const t = setTimeout(() => play(plan, sig, ops.length), BEAT_MS)
+      return () => clearTimeout(t)
+    }
     drawEnd.current = setTimeout(() => setDrawing(false), drawingMs(events.at(-1)?.ops.length ?? 0))
     const t = setTimeout(() => {
       setShownSig(sig)
@@ -404,6 +528,8 @@ export function Board({
         clearTimeout(pulseEnd.current)
         pulseEnd.current = setTimeout(() => setPulse([]), 1800)
       }
+      // not looking: nothing moved for you; the dock offers the way there, quietly
+      if (ops.length > 0 && !looking) offerBoard(subject)
     }, BEAT_MS)
     return () => clearTimeout(t)
   }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -467,7 +593,14 @@ export function Board({
     // on the map an answer is a tour (tour.ts): it starts by itself when it arrives, whole; while it is written, Working
     if (map && last.reply) {
       // (whole: not while the run still writes, nor on a lane's placeholder)
-      if (!seenReply.current.has(last.key) && !working && !/^\s*(answering|thinking)…?\s*$/i.test(last.reply)) {
+      // (an answer that changed the board waits for its changes to be played first: one thing moves at a time)
+      const drew = (last.ops?.length ?? 0) > 0 && (playing || arriving)
+      if (
+        !drew &&
+        !seenReply.current.has(last.key) &&
+        !working &&
+        !/^\s*(answering|thinking)…?\s*$/i.test(last.reply)
+      ) {
         seenReply.current.add(last.key)
         startRef.current(last)
       }
@@ -475,7 +608,7 @@ export function Board({
     }
     setPick({ at: 'talk', key: last.key }) // a new question, or its reply: the agent turns to it, and your zoom gives way
     setHand((h) => ({ ...h, focus: undefined }))
-  }, [subject, last?.key, last?.reply, last?.ops?.length, working]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [subject, last?.key, last?.reply, last?.ops?.length, working, playing, arriving]) // eslint-disable-line react-hooks/exhaustive-deps
   const talk = pick?.at === 'talk' ? talks.find((x) => x.key === pick.key) : undefined
   const step = talk ? folded.steps.find((s) => s.key === talk.key) : undefined
   // --- the answer as a tour: at most four steps, each a place and a short text the pointer carries there --------------------
@@ -726,6 +859,7 @@ export function Board({
   const since = working ? (runSince ?? feed.findLast((a) => a.kind === 'section')?.at) : undefined
   const ptr = pointerOf({ working, last: lastItem }, { thinking: thinking && !arriving, drawing: drawing || arriving })
 
+  const chAt = playing ? ch!.frame.at : undefined // (the pointer goes where the sequence is: choreo.ts)
   const view: View = useMemo(() => {
     // a tour's step: the path to its place opened; deeper than the top, the map zooms to its part (the box and its
     // siblings fill the board); a thread card or a look out: the whole map, fitted
@@ -742,7 +876,7 @@ export function Board({
         ? rootOf(tree, step.focus)
         : undefined
     const focus = hand.focus === null ? undefined : (hand.focus ?? auto)
-    const at = pick?.at === 'node' ? pick.key : step?.at
+    const at = chAt && tree.nodes.has(chAt) ? chAt : pick?.at === 'node' ? pick.key : step?.at
     return {
       focus,
       at: at && tree.nodes.has(at) ? at : undefined,
@@ -753,7 +887,7 @@ export function Board({
       ),
       closed: new Set([...(step?.closed ?? []).filter((k) => !hand.open.has(k)), ...hand.closed]),
     }
-  }, [step, hand, pick, tree, !!map, tour ? tv : undefined]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [step, hand, pick, tree, !!map, tour ? tv : undefined, chAt]) // eslint-disable-line react-hooks/exhaustive-deps
   const laid = useMemo(
     () =>
       map
@@ -1626,7 +1760,21 @@ export function Board({
     return { threads, proof, links, log, any: threads.length + proof.length + links.length + log.length > 0 }
   }, [picked, mapSays, tree]) // eslint-disable-line react-hooks/exhaustive-deps
   const canOpen = laneMode && !tour && (!extras || extras.any)
-  const open = canOpen && laneOpen
+  const wantOpen = canOpen && laneOpen
+  // the one stack above the dock (dock/stack.ts): the strip and the assistant's card never overlap; the older folds to its line
+  const stacked = useStackShown()
+  const open = wantOpen && stacked.strip !== 'line'
+  const openSince = useRef(0)
+  useEffect(() => {
+    if (wantOpen) {
+      openSince.current ||= Date.now()
+      stack.want('strip', openSince.current)
+    } else {
+      openSince.current = 0
+      stack.want('strip', undefined)
+    }
+    return () => stack.want('strip', undefined)
+  }, [wantOpen])
   const outer = useRef<HTMLDivElement>(null),
     inner = useRef<HTMLDivElement>(null)
   const [dim, setDim] = useState({ total: 0, content: FOLD_H })
@@ -1652,6 +1800,10 @@ export function Board({
     : !open
       ? FOLD_H
       : Math.max(FOLD_H, Math.min(dim.content + 1, Math.floor(dim.total * 0.32)))
+  useEffect(() => {
+    stack.setHeight(laneMode && dockH ? dockH : 0)
+    return () => stack.setHeight(0)
+  }, [laneMode, dockH])
   const h = Math.min(boxH, BOX_MAX, boardH - 24)
   const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
@@ -2504,12 +2656,13 @@ export function Board({
                     {ptr.mode === 'working' && since && <Ticking since={since} />}
                   </>
                 )}
+                {thinking && talk && (
+                  // your words ride the tag, on the side away from the box the pointer is on: never over the tag, the box or the status pill
+                  <span className="xb-say xb-say-mine" data-side="br" data-up={tagAt.y < 0 ? '' : undefined}>
+                    <span className="xb-say-text">{plain(talk.ask).slice(0, 160)}</span>
+                  </span>
+                )}
               </span>
-              {thinking && talk && (
-                <span className="xb-say xb-say-mine" data-side="br">
-                  <span className="xb-say-text">{plain(talk.ask).slice(0, 160)}</span>
-                </span>
-              )}
             </div>
           </>
         )}
@@ -2589,6 +2742,33 @@ export function Board({
         <section ref={boxRef} className="xb-dock" aria-label="The agent" aria-live="polite">
           {box}
         </section>
+      )}
+      {ch && ch.sig === sig && (trailOn || !playing) && (
+        // the step trail and the replay control: an overlay on the board's foot (absolute, nothing under it moves). The step now, the
+        // last three faintly; once it has ended the lines fade and the replay icon stays until the next exchange
+        <div
+          className="xb-trail"
+          data-state={playing ? 'playing' : 'done'}
+          data-fade={!playing && !trailOn ? '' : undefined}
+          style={{ bottom: (laneMode ? (dockH ?? 0) : 0) + 12 }}
+        >
+          <div className="xb-trail-lines" aria-live="polite" aria-label="What the agent is changing on the board">
+            {[3, 2, 1, 0].map((age) => {
+              const t = ch.frame.trail.find((x) => x.age === age)
+              return (
+                <p key={age} className="xb-trail-line" data-age={age} data-on={t ? '' : undefined}>
+                  {t && <span className="xb-trail-dot" aria-hidden />}
+                  {t?.label ?? ''}
+                </p>
+              )
+            })}
+          </div>
+          <div className="xb-trail-foot">
+            {!playing && (
+              <Button variant="ghost" size="sm" icon={RotateCcw} label="Replay the changes" onClick={replay} />
+            )}
+          </div>
+        </div>
       )}
       {laneMode && (
         <section
