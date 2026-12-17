@@ -976,6 +976,7 @@ p.work-pic-minute {
 .work-sent,
 .work-note {
   display: flex;
+  min-height: 1.5rem; /* (a note with a button in it is this tall: one without keeps the row's height) */
   width: 100%;
   min-width: 0;
   align-items: center;
@@ -1826,7 +1827,8 @@ p.work-pic-minute {
   position: absolute;
   left: var(--dock-pad);
   right: var(--dock-pad);
-  bottom: calc(100% + 0.25rem);
+  /* (it stands above the Board's ask strip, whose height the Board tells as --strip-h: the two never overlap) */
+  bottom: calc(100% + 0.25rem + var(--strip-h, 0px));
   pointer-events: none;
 }
 .dock-card-in {
@@ -1895,6 +1897,18 @@ p.work-pic-minute {
 .dock-card-cost {
   flex: none;
   font-variant-numeric: tabular-nums;
+}
+.dock-card[data-line] .dock-card-in {
+  height: calc(var(--card-line) + 1rem);
+  grid-template-rows: var(--card-line);
+}
+.dock-card[data-line] .dock-card-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dock-card[data-line] .dock-card-foot {
+  display: none;
 }
 .dock-row[data-hidden] {
   height: 0;
@@ -2313,4 +2327,130 @@ p.work-pic-minute {
   .work-chat-sheet .work-peek-in {
     display: flex;
   }
+}
+
+/* The agent watch (src/next/dock/AgentWatch.tsx): plain mono lines in the slot left of the box. Four rows of one height, the
+   slot's own height: a run arriving fills a row that was already there, so nothing moves. No border, no box: text on the app. */
+.dock-watch-in {
+  --watch-row: 1.125rem;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-micro);
+  line-height: var(--watch-row);
+  color: var(--fg-3);
+}
+.dock-watch .dock-watch-row {
+  display: flex;
+  width: 100%;
+  height: var(--watch-row);
+  min-height: 0;
+  flex: none;
+  justify-content: flex-start;
+  gap: 0.375rem;
+  padding: 0 0.25rem 0 0;
+  font: inherit;
+  color: var(--fg-2);
+}
+.dock-watch .dock-watch-row b {
+  flex: none;
+  font-weight: 600;
+  color: var(--fg-1);
+}
+.dock-watch-w {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock-watch-words {
+  flex: 1 1 0;
+  text-align: left;
+}
+.dock-watch .dock-watch-row time {
+  margin-left: auto;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.dock-watch-dot {
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--accent);
+}
+.dock-watch-dot[data-queued] {
+  background: var(--fg-4);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dock-watch-dot:not([data-queued]) {
+    animation: dock-watch-pulse 1600ms ease-in-out infinite;
+  }
+}
+@keyframes dock-watch-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.dock-watch-line {
+  height: var(--watch-row);
+  margin: 0;
+  flex: none;
+  overflow: hidden;
+  padding-left: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: opacity 200ms var(--ease-out);
+}
+.dock-watch-line[data-age='0'] {
+  color: var(--fg-2);
+}
+.dock-watch-line[data-age='1'] {
+  opacity: 0.6;
+}
+.dock-watch-line[data-age='2'] {
+  opacity: 0.3;
+}
+.dock-watch-more {
+  padding-left: 0.75rem;
+}
+
+/* "Working · reading the diff · 0:42" in the status slot: after "Sent to the agent" (which keeps its menu), what is left of the row */
+.work-sentrow {
+  display: flex;
+  height: 1.5rem; /* (the row's own height whatever it holds, the height of a note with a button in it) */
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  overflow: hidden;
+}
+.work-sentrow > :first-child {
+  flex: none;
+}
+.work-working {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.work-working-t {
+  flex: none;
+  min-width: 3ch;
+  text-align: right;
+}
+.work-working-w {
+  min-width: 0;
+  flex: 1 1 0; /* (the words' box is the slot's width, not their own: a new word changes no box) */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

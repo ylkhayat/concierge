@@ -7,7 +7,7 @@
 // slash commands and the router's tier 0 have had their say. On a PR, ticket or stack page words still go to the agent, and the
 // assistant is reached with `?` or `/ask`. Its answer is the card above the box (AssistantCard.tsx). Plans and Design keep their
 // own composers for now.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useLists } from '../../live.ts'
 import { SETTINGS } from '../../copy.ts'
 import { SETTINGS_INDEX } from '../../settingsIndex.ts'
@@ -19,7 +19,12 @@ import { AssistantCard } from './AssistantCard.tsx'
 import { askOf, planAsk } from './assistant.ts'
 import { assistant, useCard } from './assistantStore.ts'
 import type { ShellNav } from './context.ts'
+import { AgentWatch } from './AgentWatch.tsx'
+import { hereOf, watchOf } from './watch.ts'
+import { useApi, useLive } from '../../query.ts'
+import type { Run } from '../agents/agentRows.ts'
 import { composer, facts, focusDock } from './dom.ts'
+import { stack, useStackShown } from './stack.ts'
 import { changeOf, escAction, keyAction, liftOf } from './focus.ts'
 import { DockHooksContext, type DockHooks, type Submit } from './hooks.ts'
 import { movedTo, parseNav, routeCtxOf, toAction, type NavAction, type NavCtx } from './nav.ts'
@@ -68,6 +73,27 @@ export function ChatDock({ shell }: { shell: Shell }) {
     find,
   }
   const card = useCard()
+  // the card's place in the stack above the box (stack.ts): stamped when this question's card first shows on this page
+  const cardOn = card?.key === (ctx ? ctx.key : `app:${shell.dest}`)
+  const cardSince = useRef<{ q: string; at: number }>(undefined)
+  useEffect(() => {
+    if (cardOn && card) {
+      if (cardSince.current?.q !== card.q) cardSince.current = { q: card.q, at: Date.now() }
+      stack.want('card', cardSince.current.at)
+    } else {
+      cardSince.current = undefined
+      stack.want('card', undefined)
+    }
+  }, [cardOn, card?.q]) // eslint-disable-line react-hooks/exhaustive-deps
+  const stacked = useStackShown()
+  // the agents at work, as the Agents page reads them (/running, shared with it): the watch is the ones you are not on, the status
+  // line is the one you are on
+  const runsQ = useApi<{ runs: Run[] }>('/running')
+  useLive(['/running'], () => runsQ.refetch(), 10_000)
+  const hereKey = ctx?.key
+  const watched = watchOf(runsQ.data?.runs, hereKey)
+  const here = hereOf(runsQ.data?.runs, hereKey)
+  const stripH = useSyncExternalStore(stack.subscribe, stack.getHeight, stack.getHeight)
   const model = useModelChoice(ctx?.key ?? `app:${shell.dest}`) // (the same pick the box's switcher shows: Advanced only, else Auto)
   const live = useRef({ nav, ctx, shell, model })
   live.current = { nav, ctx, shell, model }
@@ -167,6 +193,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
     nav,
     go: perform,
     submit,
+    working: here && { words: here.words, since: here.since },
     local: ctx ? undefined : 'Nothing is open to talk to: open a pull request or a ticket, or say where to go.',
   }
 
@@ -258,11 +285,32 @@ export function ChatDock({ shell }: { shell: Shell }) {
   // (the keys of a closed dialog: back to the box, when it was opened from there: the shell's dialogs close to where they were)
   if (shell.hide) return <div ref={root} className="dock-row" data-hidden aria-hidden />
   return (
-    <div ref={root} className="dock-row" data-dock data-owner={ctx?.id ?? ''} data-note={note ? '' : undefined}>
-      {card?.key === now.key && <AssistantCard card={card} nav={nav} go={perform} advanced={!shell.basic} />}
+    <div
+      ref={root}
+      className="dock-row"
+      data-dock
+      data-owner={ctx?.id ?? ''}
+      data-note={note ? '' : undefined}
+      style={{ ['--strip-h' as string]: `${stripH}px` }}
+    >
+      {card?.key === now.key && (
+        <AssistantCard card={card} nav={nav} go={perform} advanced={!shell.basic} line={stacked.card === 'line'} />
+      )}
       {/* reserved: the agent watch (DockCtx.watch) lives here, in the free space left of the box; empty for now */}
-      <div className="dock-watch" data-watch={ctx?.watch ? '' : undefined}>
-        {ctx?.watch}
+      <div className="dock-watch" data-watch={ctx?.watch || watched.lines.length ? '' : undefined}>
+        {ctx?.watch ?? (
+          <AgentWatch
+            lines={watched.lines}
+            more={watched.more}
+            advanced={!shell.basic}
+            open={(l) => {
+              // (validated: only a page the lists know, through the dock's own move)
+              const known = (l.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === l.id)
+              if (known) perform({ kind: l.go, id: l.id })
+              else dock.say(`${l.label} is not in your lists`, undefined, 'hint')
+            }}
+          />
+        )}
       </div>
       <DockHooksContext.Provider value={hooks}>
         <ChatFrame
