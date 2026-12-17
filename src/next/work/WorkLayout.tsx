@@ -10,6 +10,7 @@
 //          tint, label, placeholder and which controls are lit (chatModes.ts)
 // Every row has its height whatever it holds; going from one mode to another moves the track or the layer and nothing else.
 // It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
+import { withStage } from './startLine.ts'
 import {
   Activity as ActivityIcon,
   ArrowLeft,
@@ -343,7 +344,15 @@ export function Pop({
   )
 }
 
-export type Live = { feed: Activity[]; working: boolean; since?: string; tone: StatusTone; label: string }
+export type Live = {
+  feed: Activity[]
+  working: boolean
+  since?: string
+  tone: StatusTone
+  label: string
+  line?: string // where its start stands, in the server's words, until the agent's first word (startLine.ts)
+  detail?: string
+}
 
 /** The activity's state as the peek says it: "Working 1m 20s" while it works (the clock ticks), else the chip's word. */
 function Clock({ since }: { since: string }) {
@@ -434,8 +443,13 @@ function Checkpoints({
   const narrow = w > 0 && w < 230
   const chars = w ? Math.max(14, Math.min(40, Math.floor((w - (narrow ? 58 : 96)) / 6.9))) : 30
   const all = useMemo(
-    () => checkpointsOf(live.feed, live.working ? { since: live.since } : undefined, own, chars),
-    [live.feed, live.working, live.since, own, chars],
+    () =>
+      withStage(
+        checkpointsOf(live.feed, live.working ? { since: live.since } : undefined, own, chars),
+        live.line,
+        live.detail,
+      ),
+    [live.feed, live.working, live.since, live.line, live.detail, own, chars],
   )
   const totals = useMemo(() => totalsOf(live.feed), [live.feed])
   const seen = useRef<Set<string> | undefined>(undefined)

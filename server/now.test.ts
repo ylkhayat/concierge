@@ -197,3 +197,22 @@ test('what the agent left running is not your move: no "Ready for you" while it 
   assert.equal(n.state, 'running')
   assert.equal(n.stop, false)
 })
+
+test('a run that has started says where its start stands, before its first word, and a queued one says why it waits', () => {
+  const at = '2026-12-09T12:00:00Z'
+  for (const [start, line] of [
+    ['preparing', 'Preparing the workspace'],
+    ['starting', 'Starting the agent'],
+    ['reading', 'The agent is reading the task'],
+  ] as const) {
+    const n = nowOf(inp({ run: { state: 'running', since: at, start, phase: 'x' } }))
+    assert.equal(n.line, line)
+    assert.equal(n.state, 'working')
+    assert.equal(n.since, at)
+    assert.equal(n.stop, true)
+  }
+  assert.equal(nowOf(inp({ run: { state: 'running', since: at } })).line, 'The agent is working')
+  const q = nowOf(inp({ run: { state: 'queued', since: at, why: 'All 3 slots busy · 2 runs ahead' } }))
+  assert.equal(q.state, 'queued')
+  assert.equal(q.detail, 'All 3 slots busy · 2 runs ahead')
+})

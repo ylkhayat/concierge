@@ -972,7 +972,15 @@ export function NextTicketThread(given: TicketThreadProps) {
           </div>
         }
         picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
-        live={{ feed: all, working, since: now.since ?? run?.startedAt, tone: chip.tone, label: chip.label }}
+        live={{
+          feed: all,
+          working,
+          since: now.since ?? run?.startedAt,
+          tone: chip.tone,
+          label: chip.label,
+          line: working && now.who === 'agent' ? now.line : undefined,
+          detail: working && now.state === 'queued' ? now.detail : undefined,
+        }}
         panes={panes}
         pane={pane}
         onPane={(id) => setPane(id as Pane | undefined)}

@@ -43,6 +43,7 @@ const STARTED = Date.now()
 const DROPPED = { at: 0 } // MOCK_EVENTS_DROP: when the streams were cut (-1: armed)
 const EVENT_SEQ = { n: 1 } // the stream's ids, as the server numbers its patches
 const nextId = () => `mock:${++EVENT_SEQ.n}`
+let startedAtMock
 const LIVE = process.env.MOCK_LIVE
 // without MOCK_LIVE: #104 is reviewed with findings (2 blocking), #110 is being reviewed, #106 has a very long title
 {
@@ -1291,6 +1292,30 @@ http
           tone: 'fail',
         },
       })
+    // MOCK_START=<seconds per stage>: AC-202's start is slow and scripted, as server/now.ts says it: queued behind two runs,
+    // then Preparing the workspace, Starting the agent, reading the task, and at last working (its first word is in)
+    if (p === '/exec/run-AC-202/next' && process.env.MOCK_START) {
+      startedAtMock ??= Date.now()
+      const k = Math.floor((Date.now() - startedAtMock) / (Number(process.env.MOCK_START) * 1000))
+      const STEPS = [
+        ['queued', 'Queued: an agent starts when one is free', 'All 3 slots busy · 2 runs ahead'],
+        ['working', 'Preparing the workspace'],
+        ['working', 'Starting the agent'],
+        ['working', 'The agent is reading the task'],
+      ]
+      const [state, line, detail] = STEPS[k] ?? ['working', 'The agent is working', 'Implementing']
+      return json(res, {
+        now: {
+          who: 'agent',
+          state,
+          line,
+          ...(detail && { detail }),
+          since: new Date(startedAtMock).toISOString(),
+          stop: true,
+          tone: 'run',
+        },
+      })
+    }
     if (p === '/exec/run-AC-202/next')
       return json(res, {
         now: {

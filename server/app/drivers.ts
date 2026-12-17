@@ -17,6 +17,8 @@ import { pastBlocked } from '../conds.ts'
 import { sigOf } from '../facts.ts'
 import { offerOf } from '../offer.ts'
 import { nowOf } from '../now.ts'
+import { stageOf } from '../startTimes.ts'
+import { queuedLine } from '../run/orchestrator.ts'
 import type { Now, Replan } from '../contract.ts'
 import { changed } from '../facts.ts'
 import { decide, due, replanPrompt, spend } from '../replan.ts'
@@ -336,8 +338,12 @@ export function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
       ? {
           state: holder.state as 'running',
           phase: (holder as { phase?: string }).phase,
-          since: holder.startedAt,
+          since: holder.state === 'queued' ? (holder as ExecRun).queuedAt : holder.startedAt,
           error: holder.error,
+          start: stageOf(key),
+          ...(holder.state === 'queued' && {
+            why: queuedLine(holder as ExecRun, p ? (p.mine ? 'revise' : 'review') : 'exec', key, (p ?? run)?.repo),
+          }),
         }
       : { state: 'none' },
     go,

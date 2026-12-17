@@ -53,3 +53,16 @@ test("a wait counts from when it was asked for, or last put back in the queue: n
   placed('a/b#2', 'review', 1000, undefined, 9100)
   assert.equal(ended('a/b#2', 'answered', true, 9500)!.waitMs, 100)
 })
+
+test('a start says where it stands until its first word', async () => {
+  const { stageOf } = await import('./startTimes.ts')
+  assert.equal(stageOf('s/t#1'), undefined)
+  placed('s/t#1', 'exec', 100, undefined, 110)
+  assert.equal(stageOf('s/t#1'), 'preparing')
+  asked('s/t#1', 120)
+  assert.equal(stageOf('s/t#1'), 'starting')
+  spawned('s/t#1', undefined, 130)
+  assert.equal(stageOf('s/t#1'), 'reading')
+  output('s/t#1', true, 200)
+  assert.equal(stageOf('s/t#1'), undefined)
+})
