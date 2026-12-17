@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { Hono } from 'hono'
 import type { ExecRun } from './store.ts'
 
@@ -11,6 +11,11 @@ const { realDeps, engine } = await import('./conductorWire.ts')
 const { conductorRoutes } = await import('./routes/conductor.ts')
 const { changesSince } = await import('./replica.ts')
 const { config } = await import('./config.ts')
+
+// loading the app's modules starts its server and loops: end the process once the tests are done (as starts.test.ts)
+after(() => {
+  setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref()
+})
 
 const run = (id: string, o: Partial<ExecRun> = {}): ExecRun =>
   ({
