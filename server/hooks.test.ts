@@ -188,6 +188,7 @@ test('the listener: only a signed POST to the hook path, answered 202 and handle
   active = false // a worker: answered, nothing done
   assert.equal((await post('/hooks/github', body, ok)).status, 202)
   assert.equal(got.length, 1)
+  assert.equal((await post('/hooks', body, ok)).status, 202) // the door's shorter name, shared with Linear's, answers too
 
   const big = 'x'.repeat(MAX_BODY + 10)
   assert.equal(
