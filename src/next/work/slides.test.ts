@@ -3,18 +3,18 @@ import { test } from 'node:test'
 import type { Activity } from '../../lib.ts'
 import { clock, lastLines, lineOf, newSince, nextSlide, placeOf, SLIDES } from './slides.ts'
 
-const SHEETS = ['explain', 'stack', 'description'] as const
+const PANES = ['explain', 'stack', 'description'] as const
 
-test('a URL opens a slide, and a sheet over it; the old tabs and the picture open the Board', () => {
-  assert.deepEqual(placeOf(undefined, SHEETS), { slide: 'activity' })
-  assert.deepEqual(placeOf('activity', SHEETS), { slide: 'activity' })
+test('a URL opens a slide, and a pane over it; the old tabs and the picture open the Board', () => {
+  assert.deepEqual(placeOf(undefined, PANES), { slide: 'activity' })
+  assert.deepEqual(placeOf('activity', PANES), { slide: 'activity' })
   for (const old of ['overview', 'intent', 'understanding', 'picture', 'board'])
-    assert.deepEqual(placeOf(old, SHEETS), { slide: 'board' })
-  assert.deepEqual(placeOf('explain', SHEETS), { slide: 'activity', sheet: 'explain' })
-  assert.deepEqual(placeOf('stack', SHEETS), { slide: 'activity', sheet: 'stack' })
-  // a sheet this page doesn't have, or a word it doesn't know: the activity
+    assert.deepEqual(placeOf(old, PANES), { slide: 'board' })
+  assert.deepEqual(placeOf('explain', PANES), { slide: 'activity', pane: 'explain' })
+  assert.deepEqual(placeOf('stack', PANES), { slide: 'activity', pane: 'stack' })
+  // a pane this page doesn't have, or a word it doesn't know: the activity
   assert.deepEqual(placeOf('stack', ['ticket'] as const), { slide: 'activity' })
-  assert.deepEqual(placeOf('nonsense', SHEETS), { slide: 'activity' })
+  assert.deepEqual(placeOf('nonsense', PANES), { slide: 'activity' })
 })
 
 test('Explain is the right-most slide: a PR opens it by URL, a page without it (a ticket) never does', () => {

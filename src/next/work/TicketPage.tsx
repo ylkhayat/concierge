@@ -82,17 +82,18 @@ import { gist } from './board.ts'
 import type { Overlay } from '../../../server/explain.ts'
 import { useApi } from '../../query.ts'
 import { ago } from '../../time.ts'
+import { modeOf } from './chatModes.ts'
 import { placeOf, type Slide } from './slides.ts'
 import { askOf, chipOf, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { groups } from './menu.ts'
-import { goToChapter, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
+import { goToChapter, useFrame, WorkLayout, type Mark, type PaneDef } from './WorkLayout.tsx'
 
-// the sheets that hang over the page: the whole ticket, and the domain (not a developer's)
-type Sheet = 'ticket' | 'domain'
-const SHEETS: Sheet[] = ['ticket', 'domain']
-type Place = { slide: Slide; sheet?: Sheet }
+// the panes that hang over the page: the whole ticket, and the domain (not a developer's)
+type Pane = 'ticket' | 'domain'
+const PANES: Pane[] = ['ticket', 'domain']
+type Place = { slide: Slide; pane?: Pane }
 let last: Place | undefined // the slide carries over to the next ticket, and sits in the URL (`tpane`; an old `tab` link too)
-const paramOf = (p: Place) => p.sheet ?? (p.slide === 'board' ? 'board' : null)
+const paramOf = (p: Place) => p.pane ?? (p.slide === 'board' ? 'board' : null)
 
 export function NextTicketThread(given: TicketThreadProps) {
   const props = { ...given, t: useWholeTicket(given.t) } // its whole texts: the board carries their start
@@ -132,7 +133,7 @@ export function NextTicketThread(given: TicketThreadProps) {
 
   const [place, setPlaceState] = useState<Place>(() => {
     const v = param('tpane') ?? param('tab')
-    return v ? placeOf(v, SHEETS) : (last ?? { slide: 'activity' })
+    return v ? placeOf(v, PANES) : (last ?? { slide: 'activity' })
   })
   const setPlace = (p: Place) => {
     last = p
@@ -141,11 +142,11 @@ export function NextTicketThread(given: TicketThreadProps) {
     setParam('tab', null)
   }
   const setSlide = (s: Slide) => setPlace({ slide: s })
-  const setSheet = (s?: Sheet) => setPlace({ slide: place.slide, sheet: s })
-  const setOpen = (s: Sheet) => setSheet(s)
-  // a sheet this role doesn't have: none
+  const setPane = (s?: Pane) => setPlace({ slide: place.slide, pane: s })
+  const setOpen = (s: Pane) => setPane(s)
+  // a pane this role doesn't have: none
   const slide = place.slide,
-    sheet = place.sheet === 'domain' && role === 'developer' ? undefined : place.sheet
+    pane = place.pane === 'domain' && role === 'developer' ? undefined : place.pane
 
   // its PRs (and theirs, and their stack) are one Work with it: the same cards on every part
   const work = useWork(`ticket:${t.id}`)
@@ -271,7 +272,7 @@ export function NextTicketThread(given: TicketThreadProps) {
               ? 'Or tell the agent instead…'
               : about && slide === 'board'
                 ? `Ask about ${about}…`
-                : 'Tell the agent…'
+                : modeOf(slide, pane).placeholder
       }
     />
   )
@@ -878,7 +879,7 @@ export function NextTicketThread(given: TicketThreadProps) {
       t.labels,
     ],
   ) // eslint-disable-line react-hooks/exhaustive-deps
-  const sheets: SheetDef[] = [
+  const panes: PaneDef[] = [
     {
       id: 'ticket',
       label: 'Ticket',
@@ -972,9 +973,9 @@ export function NextTicketThread(given: TicketThreadProps) {
         }
         picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
         live={{ feed: all, working, since: now.since ?? run?.startedAt, tone: chip.tone, label: chip.label }}
-        sheets={sheets}
-        sheet={sheet}
-        onSheet={(id) => setSheet(id as Sheet | undefined)}
+        panes={panes}
+        pane={pane}
+        onPane={(id) => setPane(id as Pane | undefined)}
         ask={
           asked
             ? { q: plainAsk(asking_[0] ?? '') || 'the agent’s question', on: answering, set: (on) => setTell(!on) }

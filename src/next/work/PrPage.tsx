@@ -47,7 +47,7 @@ import type { Now, OfferedStep } from '../../../server/contract.ts'
 import type { FlowAction } from '../../../server/flow.ts'
 import type { Act } from '../../act.ts'
 import { useAct } from '../../act.ts'
-import { Check as CheckSheet, useCheck } from './Check.tsx'
+import { Check as CheckPane, useCheck } from './Check.tsx'
 import { useArm } from '../../arm.tsx'
 import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
 import { LinkedPills } from '../../components/Linked.tsx'
@@ -104,24 +104,25 @@ import { Board, boardFocus, boardKeys, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
 import { type WNode } from './whiteboard.ts'
 import { concernsOf, progressOf, settled } from './feedback.ts'
+import { modeOf } from './chatModes.ts'
 import { placeOf, type Slide } from './slides.ts'
 import { ExplainMap } from './ExplainMap.tsx'
 import { hasAsked, shouldStart } from './explainMap.ts'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
-import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
+import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type PaneDef } from './WorkLayout.tsx'
 
 const ExplainSlide = lazy(() => import('./ExplainSlide.tsx')) // (the map, the tour and what draws them: read when the slide is first opened)
 
-// the sheets that hang over the page: Explain, the stack, the domain (not a developer's), and what opens from the menu or
+// the panes that hang over the page: Explain, the stack, the domain (not a developer's), and what opens from the menu or
 // the picture with a way back (the description, the ticket it ships; from Explain: how it changed direction)
-type Sheet = 'stack' | 'check' | 'domain' | 'description' | 'ticket' | 'turns'
-const SHEETS: Sheet[] = ['stack', 'check', 'domain', 'description', 'ticket', 'turns']
-type Place = { slide: Slide; sheet?: Sheet }
+type Pane = 'stack' | 'check' | 'domain' | 'description' | 'ticket' | 'turns'
+const PANES: Pane[] = ['stack', 'check', 'domain', 'description', 'ticket', 'turns']
+type Place = { slide: Slide; pane?: Pane }
 // the slide carries over to the next PR, per role (each role keeps its place), and sits in the URL (`pane`; an old `tab` link too)
 const last: Partial<Record<Role, Place>> = {}
-const paramOf = (p: Place) => p.sheet ?? (p.slide === 'board' ? 'board' : p.slide === 'explain' ? 'explain' : null)
+const paramOf = (p: Place) => p.pane ?? (p.slide === 'board' ? 'board' : p.slide === 'explain' ? 'explain' : null)
 let lastWhole = false
 const out = (url: string) => {
   window.open(url, '_blank', 'noreferrer')
@@ -183,7 +184,7 @@ export function NextPrThread(given: PrThreadProps) {
 
   const [place, setPlaceState] = useState<Place>(() => {
     const v = param('pane') ?? param('tab')
-    return v ? placeOf(v, SHEETS, true) : (last[role] ?? { slide: 'activity' })
+    return v ? placeOf(v, PANES, true) : (last[role] ?? { slide: 'activity' })
   })
   const setPlace = (p: Place) => {
     last[role] = p
@@ -192,9 +193,9 @@ export function NextPrThread(given: PrThreadProps) {
     setParam('tab', null)
   }
   const setSlide = (s: Slide) => setPlace({ slide: s })
-  // a sheet opens over the slide you are on, and closing it leaves you there
-  const setSheet = (s?: Sheet) => setPlace({ slide: place.slide, sheet: s })
-  const setOpen = (s: Sheet) => setSheet(s)
+  // a pane opens over the slide you are on, and closing it leaves you there
+  const setPane = (s?: Pane) => setPlace({ slide: place.slide, pane: s })
+  const setOpen = (s: Pane) => setPane(s)
   // another role: back where that role was
   const was = useRef(role)
   useEffect(() => {
@@ -206,8 +207,8 @@ export function NextPrThread(given: PrThreadProps) {
     }
   }, [role])
   openTab.current = () => setSlide('explain')
-  // a sheet this PR or this role doesn't have: none
-  const has = (p?: Sheet) =>
+  // a pane this PR or this role doesn't have: none
+  const has = (p?: Pane) =>
     p === 'domain'
       ? role !== 'developer'
       : p === 'stack'
@@ -218,7 +219,7 @@ export function NextPrThread(given: PrThreadProps) {
             ? !basic
             : true
   const slide = place.slide,
-    sheet = has(place.sheet) ? place.sheet : undefined
+    pane = has(place.pane) ? place.pane : undefined
 
   // a PR in a stack can talk about itself or the whole stack: one decision, mapped to each PR
   const [wholeState, setWhole] = useState(() => lastWhole)
@@ -415,7 +416,7 @@ export function NextPrThread(given: PrThreadProps) {
             ? `It is ${pr.merged ? 'merged' : 'closed'}: new work starts a new PR`
             : about && slide === 'board'
               ? `Ask about ${about}…`
-              : 'Tell the agent…'
+              : modeOf(slide, pane).placeholder
       }
     />
   )
@@ -654,7 +655,7 @@ export function NextPrThread(given: PrThreadProps) {
     i.url && !prs.some((p) => p.id === i.id) ? out(i.url) : props.onSelect(i.id)
   const down = here > 0 ? items[here - 1] : undefined,
     up = here >= 0 && here < items.length - 1 ? items[here + 1] : undefined
-  // ([ and ] step between the slides now: down and up the stack are in the menu, and in the Stack sheet)
+  // ([ and ] step between the slides now: down and up the stack are in the menu, and in the Stack pane)
   const copyResume = () =>
     resumeCmd &&
     navigator.clipboard.writeText(resumeCmd).then(
@@ -772,7 +773,7 @@ export function NextPrThread(given: PrThreadProps) {
                 id: 'stack-waits',
                 label: `The stack waits on you (${covers.length} PRs)`,
                 icon: Layers,
-                hint: 'Answered at once, in the Stack sheet',
+                hint: 'Answered at once, in the Stack pane',
                 onSelect: () => setOpen('stack'),
               },
             ]
@@ -1294,10 +1295,10 @@ export function NextPrThread(given: PrThreadProps) {
     </div>
   )
 
-  // --- the sheets ---------------------------------------------------------------------------------------------------
+  // --- the panes ---------------------------------------------------------------------------------------------------
   const checks = useCheck(pr.mine ? undefined : pr.id),
     toPost = checks.filter((f) => !f.dropped).length
-  const sheets: SheetDef[] = [
+  const panes: PaneDef[] = [
     ...(checks.length
       ? [
           {
@@ -1321,7 +1322,7 @@ export function NextPrThread(given: PrThreadProps) {
                 }
               : {}),
             body: (
-              <CheckSheet
+              <CheckPane
                 id={pr.id}
                 list={checks}
                 onBoard={(path) => {
@@ -1488,9 +1489,9 @@ export function NextPrThread(given: PrThreadProps) {
         picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
         explain={explain}
         live={{ feed: all, working, since: now.since ?? job?.startedAt, tone: chip.tone, label: chip.label }}
-        sheets={sheets}
-        sheet={sheet}
-        onSheet={(id) => setSheet(id as Sheet | undefined)}
+        panes={panes}
+        pane={pane}
+        onPane={(id) => setPane(id as Pane | undefined)}
         ask={
           asked
             ? {

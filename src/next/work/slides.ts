@@ -1,4 +1,4 @@
-// The work page's two slides (Activity, the Board) and its sheets, as pure functions (slides.test.ts): which slide or sheet a URL opens, an
+// The work page's two slides (Activity, the Board) and its panes, as pure functions (slides.test.ts): which slide or pane a URL opens, an
 // activity line as one short line for the peek, and the peek's clock.
 import type { Activity } from '../../lib.ts'
 
@@ -10,13 +10,13 @@ export const nextSlide = (at: Slide, by: 1 | -1, has: { explain: boolean }): Sli
     i = list.indexOf(at)
   return list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + by))]
 }
-/** What the page's `pane` (a PR) or `tpane` (a ticket) parameter, or an old `tab` link, opens: a slide, and a sheet over it. `explain`: the page has that slide. */
+/** What the page's `pane` (a PR) or `tpane` (a ticket) parameter, or an old `tab` link, opens: a slide, and a pane over it. `explain`: the page has that slide. */
 export function placeOf<S extends string>(
   v: string | undefined,
-  sheets: readonly S[],
+  panes: readonly S[],
   explain = false,
-): { slide: Slide; sheet?: S } {
-  if (v && (sheets as readonly string[]).includes(v)) return { slide: 'activity', sheet: v as S }
+): { slide: Slide; pane?: S } {
+  if (v && (panes as readonly string[]).includes(v)) return { slide: 'activity', pane: v as S }
   if (explain && v === 'explain') return { slide: 'explain' }
   // the old tabs and slide: Overview, Intent and Understanding, the picture, are the Board now (its vitals hold them)
   if (v === 'board' || v === 'picture' || v === 'overview' || v === 'intent' || v === 'understanding')
