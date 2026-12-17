@@ -109,14 +109,15 @@ export const MODES: Record<ModeId, Mode> = {
     placeholder: 'Ask about the turns…',
     controls: ['to', 'ask', 'model', 'hints'],
   },
-  // where no page has the box (the lists, Agents, Standup…): it only goes places, with "/" and words like "open PR 104"
+  // where no page has the box (the lists, Agents, Standup…): it goes places ("/", "open PR 104") and asks the assistant
+  // (src/next/dock/assistant.ts); the model switcher (Advanced) is the assistant's
   app: {
     id: 'app',
-    label: 'Go to',
+    label: 'Ask or go',
     icon: Compass,
     tint: 'agent',
-    placeholder: 'Go to… type / for places, or say “open PR 104”',
-    controls: ['to', 'hints'],
+    placeholder: 'Ask anything, or go: type / for places, or say “open PR 104”',
+    controls: ['to', 'model', 'hints'],
   },
 }
 export const TINTS: readonly Tint[] = ['agent', 'board', 'explain', 'check', 'stack', 'domain']
