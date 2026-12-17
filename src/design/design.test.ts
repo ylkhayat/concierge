@@ -213,7 +213,7 @@ for (const [what, rx, most, use] of [
   [
     'refetchInterval (a read on a timer)',
     /\brefetchInterval\b/g,
-    13,
+    14, // (+1: the conductor's list, read every 2.5s only while one is live: the stream does not name /conductors yet; src/next/conductor/data.ts)
     'the live stream marks reads stale (query.ts staleNow, useLive)',
   ],
   ['setInterval(', /\bsetInterval\(/g, 25, 'an event, or useLive (query.ts) for a read that must follow changes'],

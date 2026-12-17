@@ -127,6 +127,7 @@
   --tint-check: oklch(0.56 0.14 65);
   --tint-stack: oklch(0.54 0.12 200);
   --tint-domain: oklch(0.55 0.17 340);
+  --tint-conductor: oklch(0.55 0.13 125);
   --on-tint: var(--on-accent);
   /* the chat dock (src/next/dock): the box's one width, centred in the main column on every page, and its row's height */
   --dock-w: 50rem;
@@ -191,6 +192,7 @@
   --tint-check: oklch(0.74 0.13 75);
   --tint-stack: oklch(0.72 0.1 200);
   --tint-domain: oklch(0.72 0.14 340);
+  --tint-conductor: oklch(0.74 0.13 125);
   --e1: 0 0 0 1px var(--line), 0 1px 2px oklch(0 0 0 / 0.2), inset 0 1px 0 oklch(1 0 0 / 0.05);
   --e2:
     0 0 0 1px var(--line-strong), 0 8px 24px -8px oklch(0 0 0 / 0.35), 0 2px 6px oklch(0 0 0 / 0.15),
