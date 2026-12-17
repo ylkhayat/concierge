@@ -12,7 +12,7 @@
 // Signed-in accounts only, through spawnAgent like every other launch: nothing here knows a key.
 import { createHash } from 'node:crypto'
 import { freemem, tmpdir } from 'node:os'
-import { reach } from './launch.ts'
+import { reach, type Purpose } from './launch.ts'
 import { kindOf, providerFor, spawnAgent, tokensOf, type AgentProcess, type ProviderId } from './providers.ts'
 import { overBudget } from './store.ts'
 
@@ -30,6 +30,7 @@ export type Question = {
   budget?: number // most it may spend (0.2)
   model?: string // haiku
   provider?: ProviderId // who answers (the account that takes small work)
+  purpose?: Extract<Purpose, 'small' | 'assistant'> // what it is for (the context it starts with is measured by purpose, launch.ts); small
   bare?: boolean // no tools at all (so for haiku); a larger model writing a long answer keeps its reading tools
   onPartial?: (json: string) => void // the answer as it is written, and where the time goes; never cached or shared
   now?: boolean // someone is waiting for it on screen: it doesn't queue behind the cap
@@ -119,7 +120,7 @@ export function ask<T>(question: Question): Promise<Asked<T>> {
   const q = full(question)
   stats.asked++
   const share = !q.onPartial && !q.fresh,
-    key = share ? sha([q.provider, q.model, q.bare, q.system, q.schema, q.prompt]) : ''
+    key = share ? sha([q.provider, q.model, q.bare, q.purpose, q.system, q.schema, q.prompt]) : ''
   if (share) {
     const hit = kept.get(key)
     if (hit && Date.now() - hit.at < TTL_MS) {
@@ -166,7 +167,7 @@ const flagsOf = (q: Full) => [
   // Haiku: no tools at all. A larger model writing a long answer (a whole skill file) never gets its structured
   // output out with no tools: it keeps its tools, minus everything that changes files or reaches out
   ...(q.bare ? [] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']),
-  ...reach({ purpose: 'small', provider: q.provider, ...(q.bare && { tools: [] }) }),
+  ...reach({ purpose: q.purpose ?? 'small', provider: q.provider, ...(q.bare && { tools: [] }) }),
   '--disable-slash-commands',
   '--setting-sources',
   '',
@@ -249,7 +250,7 @@ function startAhead(q: Full, sig: string) {
         cwd: tmpdir(),
         env: env(),
         stdin: true,
-        purpose: 'small',
+        purpose: q.purpose ?? 'small',
       }),
     )
   } catch {
@@ -296,7 +297,11 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
     else {
       try {
         p = reading(
-          spawnAgent(q.provider, ['-p', q.prompt, ...flagsOf(q)], { cwd: tmpdir(), env: env(), purpose: 'small' }),
+          spawnAgent(q.provider, ['-p', q.prompt, ...flagsOf(q)], {
+            cwd: tmpdir(),
+            env: env(),
+            purpose: q.purpose ?? 'small',
+          }),
         )
       } catch (e) {
         return reject(e as Error)
