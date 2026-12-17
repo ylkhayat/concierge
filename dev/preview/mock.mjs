@@ -39,6 +39,7 @@ import {
   stepsOf,
   variantOf,
 } from './mock/explain.mjs'
+import { conductorMock } from './mock/conductor.mjs'
 const STARTED = Date.now()
 const DROPPED = { at: 0 } // MOCK_EVENTS_DROP: when the streams were cut (-1: armed)
 const EVENT_SEQ = { n: 1 } // the stream's ids, as the server numbers its patches
@@ -680,6 +681,7 @@ const FOUND = [
   },
   { id: 'f5', path: 'server/seats.ts', line: 61, body: 'Rename `p` to `pausedAt` here.', dropped: true },
 ]
+const conductors = conductorMock({ json, bodyOf, level: () => setupMock.config.level })
 http
   .createServer(async (req, res) => {
     const p = new URL(req.url, 'http://x').pathname.replace(/^\/api/, '')
@@ -968,6 +970,8 @@ http
     // MOCK_MS: every answer waits that long, as a real server's does: what a page draws before its reads land is seen
     // (and measured: layout shifts only show when the answers are not instant)
     if (process.env.MOCK_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_MS)))
+    // the conductor (dev/preview/mock/conductor.mjs): a goal, its plan, approve / press / stop, one beat per POST /conductors/_tick
+    if (p.startsWith('/conductors') && (await conductors(p, req, res))) return
     // the Intent and Understanding cards of every PR (MOCK_CARDS=bare: written, no explanation behind them yet)
     // a review's findings (the Check sheet): #104 has five, the rest none; Keep / Drop flips one
     if (/^\/prs\/[^/]+\/findings$/.test(p))
