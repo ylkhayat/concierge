@@ -64,10 +64,11 @@ export function takesFocus(_why: Reason, f: FocusFacts): boolean {
   return true
 }
 
-export type EscAction = 'close-menu' | 'undo' | 'blur' | 'none'
-/** Esc in the box: the menu first, then the "Moved to" note's Back, then leave (the draft stays: it is stored per target). */
-export function escAction(f: { menu: boolean; note: boolean; focused: boolean }): EscAction {
+export type EscAction = 'close-menu' | 'close-card' | 'undo' | 'blur' | 'none'
+/** Esc in the box: the menu first, then the assistant's card, then the "Moved to" note's Back, then leave (the draft stays: it is stored per target). */
+export function escAction(f: { menu: boolean; card?: boolean; note: boolean; focused: boolean }): EscAction {
   if (f.menu) return 'close-menu'
+  if (f.card) return 'close-card'
   if (f.note) return 'undo'
   return f.focused ? 'blur' : 'none'
 }
