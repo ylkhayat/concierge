@@ -204,23 +204,32 @@ const StepSpec = v.object({
   args: v.optional(v.record(v.string(), v.unknown())),
   after: v.optional(v.array(v.string())),
 })
-/** POST /conductors: a goal and what it is about; caps are Advanced; `approve` starts it at once (else it is a draft to approve). */
+/**
+ * POST /conductors: a goal and what it is about; caps are Advanced; `approve` starts it at once (else it is a draft to
+ * approve). `model` is the pick for the model's calls (plan, decisions, report): Advanced only, Basic is always Auto.
+ */
 export const NewConductor = v.looseObject({
   goal: v.pipe(v.string(), v.minLength(1), v.maxLength(2000)),
   targets: v.optional(Targets),
   caps: v.optional(Caps),
+  model: v.optional(ModelChoice),
   approve: v.optional(v.boolean()),
 })
 /** POST /conductors/plan (dev): the plan the planner would write, nothing made. */
 export const ConductorPlanAsk = v.looseObject({
   goal: v.pipe(v.string(), v.minLength(1), v.maxLength(2000)),
   targets: v.optional(Targets),
+  model: v.optional(ModelChoice),
 })
-/** POST /conductors/:id/steps/:step/press: raiseUsd / raiseRuns for a cap, answer for a question; nothing for a press. */
+/**
+ * POST /conductors/:id/steps/:step/press: raiseUsd / raiseRuns for a cap, answer for a question, `choose` for a step that
+ * offers options (needs.options: retry, retry_large, skip, stop); nothing for a press.
+ */
 export const ConductorPress = v.looseObject({
   raiseUsd: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(500))),
   raiseRuns: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(100))),
   answer: v.optional(v.pipe(v.string(), v.maxLength(500))),
+  choose: v.optional(v.picklist(['retry', 'retry_large', 'skip', 'stop'])),
 })
 /** PUT /conductors/:id/plan (Advanced): the whole list of steps; steps that started stay as they are. */
 export const ConductorPlanEdit = v.object({ steps: v.pipe(v.array(StepSpec), v.minLength(1), v.maxLength(40)) })

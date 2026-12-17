@@ -7,7 +7,11 @@
 //   conductor.tick    key <cid>                     evaluate the plan: refresh what runs, start what is ready, re-run in a minute
 //                                                    (and at once on a change: kick()). A pure function of the rows and the runs.
 //   conductor.step    key <cid>:<step>:<attempt>    one effect: start a run, tell one, drive or restack a stack, land (pressed)
-//   conductor.decide  key <cid>:<step>:<event hash> reserved for stage B (a model call at a decision point); none is made here
+//   conductor.decide  key <cid>:<step>:<event hash> one bounded model call at a decision point (a run failed, CI red, a conflict
+//                                                    after a restack): the model picks one of the options THIS file offers
+//                                                    (retry, retry on the large model, skip, ask you, stop); anything else is
+//                                                    'blocked: needs you'. At most two per step. Key <cid>:report:final writes
+//                                                    the closing report. Both are absent without `Deps.model` (stage A behaviour).
 //
 // Consent (design s3, the owner's answers): `land` ALWAYS waits for a press, then runs under the publish gate's grant
 // (withGrant, publish.ts); a step on another machine, a run on someone else's PR, a step that posts, and spend over the
@@ -24,6 +28,8 @@ import type { Jobs, Job } from './jobs.ts'
 import type { Conductors, Conductor } from './conductors.ts'
 import { LIVE } from './conductors.ts'
 import { onceIn } from './effects.ts'
+import { MAX_AUTO_DECISIONS, hashOf, type Model, type Option } from './conductorAsk.ts'
+import type { Choice } from './modelChoice.ts'
 import {
   EFFECTFUL,
   fakePlanner,
@@ -33,6 +39,7 @@ import {
   nextSteps,
   statusOf,
   stepOf,
+  type Ai,
   type Needs,
   type Planner,
   type Plan,
@@ -55,6 +62,7 @@ export type RunInfo = {
   state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'gone'
   costUsd: number
   machine?: string
+  summary?: string // the run's own short last message, when it left one (a decision may read it, scrubbed)
 }
 export type PrInfo = {
   id: string
@@ -86,7 +94,7 @@ export type Deps = {
   ticketBusy(id: string): boolean
   pr(id: string): PrInfo | undefined
   repoOf(ticket: string, targets: Targets): string | undefined
-  startExec(ids: string[], repo: string, tag: Tag, said: string): RunRef | undefined // enqueueExec
+  startExec(ids: string[], repo: string, tag: Tag, said: string, o?: { large?: boolean }): RunRef | undefined // enqueueExec; large: the big model
   startPr(pr: string, kind: 'review' | 'revise', tag: Tag): RunRef | undefined // enqueue
   place(ref: RunRef, machine: string): void // where it should run (best effort: machines.ts decides)
   tell(ref: RunRef, text: string): 'now' | 'after' | 'queued' | 'idle'
@@ -97,7 +105,13 @@ export type Deps = {
   stop(ref: RunRef): 'stopped' | 'remote' | 'gone' // cancelExec/cancel, SIGTERM through the children registry
   note(ref: RunRef, text: string): void // the run's feed: "Started by the conductor: step 3"
   planner?: Planner
+  /** stage B: the model's plan, decisions and report (conductorAsk.ts makeModel); absent, only fakePlanner and no decisions */
+  model?: Model
+  /** the report goes to the dock's feed (alerts.ts); never to GitHub or Linear */
+  feed?(c: Conductor, text: string): void
 }
+const DECIDABLE: Step['kind'][] = ['start_run', 'drive_stack', 'restack', 'wait_for']
+export type PlannedBy = { steps: StepSpec[]; ai: Ai }
 
 export class ConductorError extends Error {
   readonly status: 400 | 403 | 404 | 409
@@ -128,18 +142,50 @@ export class Engine {
 
   // --- making and approving -------------------------------------------------------------------------------------------
   /** A conductor for a goal: the planner writes the steps, the server checks them. It waits for approval ('draft'), unless `approve`. */
+  /** The plan for a goal: the model's when it can write one, else the deterministic planner's, and which ran. Writes nothing. */
+  async plan(goal: string, targets: Targets, o: { pick?: Choice; capUsd?: number } = {}): Promise<PlannedBy> {
+    const m = this.d.model
+    if (m) {
+      const r = await m.plan(goal, targets, {
+        pick: this.d.level() === 'advanced' ? o.pick : undefined,
+        capUsd: o.capUsd ?? this.d.defaults().capUsd,
+      })
+      if (r.ok)
+        return {
+          steps: r.steps,
+          ai: {
+            planner: 'model',
+            usd: r.usd,
+            calls: r.cached || !r.usd ? 0 : 1,
+            ...(o.pick && this.d.level() === 'advanced' && { model: o.pick }),
+          },
+        }
+      return {
+        steps: await (this.d.planner ?? fakePlanner).plan(goal, targets),
+        ai: { planner: 'fallback', why: r.message, usd: r.usd, calls: r.usd ? 1 : 0 },
+      }
+    }
+    return {
+      steps: await (this.d.planner ?? fakePlanner).plan(goal, targets),
+      ai: { planner: 'fallback', why: 'No model is wired here', usd: 0, calls: 0 },
+    }
+  }
+  /** A conductor for a goal: the planner writes the steps, the server checks them. It waits for approval ('draft'), unless `approve`. */
   async create(o: {
     goal: string
     targets: Targets
     caps?: { usd?: number; runs?: number }
     approve?: boolean
+    model?: Choice // Advanced: the pick for the model's calls (Basic ignores it)
     steps?: StepSpec[] // a plan given (a test, a dev tool): checked like any other
   }): Promise<Conductor> {
     this.holder()
     const goal = o.goal.trim()
     if (!goal) throw new ConductorError(400, 'invalid', 'A goal is needed')
-    const specs = o.steps ?? (await (this.d.planner ?? fakePlanner).plan(goal, o.targets))
-    const plan: Plan = { steps: specs.map(stepOf) }
+    let specs = o.steps,
+      ai: Ai | undefined
+    if (!specs) ({ steps: specs, ai } = await this.plan(goal, o.targets, { pick: o.model, capUsd: o.caps?.usd }))
+    const plan: Plan = { steps: specs.map(stepOf), ...(ai && { ai }) }
     const bad = invalid(plan)
     if (bad) throw new ConductorError(400, 'invalid-plan', bad)
     const def = this.d.defaults()
@@ -172,6 +218,12 @@ export class Engine {
   start() {
     this.d.jobs.recover([TICK, STEP, DECIDE])
     for (const c of this.d.table.list({ live: true })) this.d.jobs.enqueue(TICK, c.id, { cid: c.id })
+    // a conductor that ended while the process went down still gets its report (the key makes it once)
+    for (const c of this.d.table.list({ limit: 20 })) this.reportDue(c)
+  }
+  private reportDue(c: Conductor) {
+    if (!this.d.model || (c.status !== 'done' && c.status !== 'failed') || c.plan.ai?.report) return
+    this.d.jobs.enqueue(DECIDE, `${c.id}:report:final`, { cid: c.id, step: 'report', hash: 'final' })
   }
   /** Something changed (a run ended, a PR moved): the ticks that wait for their time are due now. */
   kick(id?: string) {
@@ -210,7 +262,10 @@ export class Engine {
       await this.runStep(j)
       this.d.jobs.complete(j.id)
       this.d.jobs.expedite(TICK, j.key.split(':')[0])
-    } else this.d.jobs.complete(j.id) // decide: stage B; nothing makes one here
+    } else {
+      await this.decideJob(j)
+      this.d.jobs.complete(j.id)
+    }
   }
 
   // --- the tick ---------------------------------------------------------------------------------------------------------
@@ -220,11 +275,12 @@ export class Engine {
     if (!c0 || !LIVE.includes(c0.status)) return false
     const c = this.d.table.update(id, (c) => {
       for (let pass = 0; pass < 6; pass++) if (!this.pass(c)) break
-      c.spentUsd = c.runs.reduce((n, r) => n + this.d.run(r).costUsd, 0)
+      c.spentUsd = c.runs.reduce((n, r) => n + this.d.run(r).costUsd, 0) + (c.plan.ai?.usd ?? 0) // the model's calls count too
       const st = statusOf(c.plan)
       c.status = st
       c.note = this.noteOf(c)
     })!
+    this.reportDue(c)
     return LIVE.includes(c.status)
   }
   private noteOf(c: Conductor): string | undefined {
@@ -242,6 +298,13 @@ export class Engine {
     }
     // 1. what already runs or waits
     for (const s of c.plan.steps) {
+      if (s.deciding) {
+        // a decision is in flight for it: nothing else touches the step; its job again, same key, if it is gone
+        const key = `${c.id}:${s.id}:${s.deciding}`,
+          j = this.d.jobs.byKey(DECIDE, key)
+        if (!j || j.state === 'failed') this.d.jobs.enqueue(DECIDE, key, { cid: c.id, step: s.id, hash: s.deciding })
+        continue
+      }
       if (s.state === 'waiting' && EFFECTFUL.includes(s.kind) && !s.runRef) set(s, 'pending') // gated again below
       if (s.state === 'waiting' && s.runRef && s.kind === 'drive_stack') {
         const r = this.d.run(s.runRef)
@@ -262,6 +325,28 @@ export class Engine {
         }
       }
     }
+    // 1b. a step that failed where judgment helps goes to a decision (the model picks among options this file offers)
+    if (this.d.model)
+      for (const s of c.plan.steps) {
+        if (s.state !== 'failed' || !DECIDABLE.includes(s.kind)) continue
+        const hash = this.eventOf(c, s)
+        if (s.decided === hash) continue
+        const options = this.optionsOf(c, s)
+        const room = c.budgetUsd - c.spentUsd
+        if ((s.decisions ?? 0) >= MAX_AUTO_DECISIONS || room <= 0.0001 || this.d.overBudget()) {
+          const why =
+            (s.decisions ?? 0) >= MAX_AUTO_DECISIONS
+              ? 'it needs you after two automatic decisions'
+              : 'the model may not be asked now (cap or budget)'
+          set(s, 'blocked-needs-you', {
+            decided: hash,
+            needs: { kind: 'ask', text: `${label(s)}: ${s.result ?? 'did not work'}; ${why}`, options },
+          })
+          continue
+        }
+        set(s, 'waiting', { deciding: hash, waitingOn: 'deciding what to do next' })
+        this.d.jobs.enqueue(DECIDE, `${c.id}:${s.id}:${hash}`, { cid: c.id, step: s.id, hash })
+      }
     // 2. the plan: what is skipped, what may start
     const { ready, skip } = nextSteps(c.plan)
     for (const k of skip)
@@ -273,7 +358,10 @@ export class Engine {
     let reserved = c.plan.steps.filter(
       (s) => s.state === 'running' && !s.runRef && (s.kind === 'start_run' || s.kind === 'drive_stack'),
     ).length
-    for (const s of [...ready, ...c.plan.steps.filter((x) => x.state === 'waiting' && x.kind === 'wait_for')]) {
+    for (const s of [
+      ...ready,
+      ...c.plan.steps.filter((x) => x.state === 'waiting' && x.kind === 'wait_for' && !x.deciding),
+    ]) {
       if (s.kind === 'wait_for') this.waitFor(c, s, set)
       else if (s.kind === 'ask_user') {
         set(s, 'blocked-needs-you', { needs: { kind: 'ask', text: String(s.args.text ?? 'A question for you') } })
@@ -325,6 +413,141 @@ export class Engine {
     }
     if (p.reviewed) return set(s, 'done', { waitingOn: undefined, result: 'reviewed' })
     return set(s, 'waiting', { waitingOn: `waiting on the review of ${p.id}` })
+  }
+
+  // --- decision points ---------------------------------------------------------------------------------------------------
+  /** The step whose start a failure is about: the one itself, or the run step a wait_for waits on. CI and review waits have none. */
+  private targetOf(c: Conductor, s: Step): Step | undefined {
+    if (s.kind === 'wait_for' && (s.args.what ?? 'run') === 'run') {
+      const t = c.plan.steps.find((x) => x.id === s.args.step)
+      return t && EFFECTFUL.includes(t.kind) ? t : undefined
+    }
+    return EFFECTFUL.includes(s.kind) ? s : undefined
+  }
+  /** One event, one hash: the step, the start it is about, and what it said. A new attempt is a new event. */
+  private eventOf(c: Conductor, s: Step): string {
+    return hashOf(`${s.id}|${this.targetOf(c, s)?.attempt ?? 0}|${s.result ?? ''}`, 10)
+  }
+  /** The choices the SERVER offers for a failed step; the model picks one, and nothing else is a choice. */
+  private optionsOf(c: Conductor, s: Step): Option[] {
+    const t = this.targetOf(c, s),
+      out: Option[] = []
+    if (t && t.attempt < MAX_ATTEMPTS && (t.kind === 'restack' || c.runs.length < c.maxRuns)) {
+      out.push('retry')
+      if (t.kind === 'start_run' && typeof t.args.ticket === 'string' && t.args.large !== true) out.push('retry_large')
+    }
+    return [...out, 'skip', 'ask_user', 'stop']
+  }
+  /** Do a choice on the fresh row (the model's or yours): the one place a decision changes a step. */
+  private applyChoice(c: Conductor, s: Step, choice: string, reason: string, options: string[]) {
+    const t = this.targetOf(c, s)
+    const clear = { deciding: undefined, needs: undefined, waitingOn: undefined }
+    if ((choice === 'retry' || choice === 'retry_large') && t) {
+      Object.assign(t, { state: 'pending', runRef: undefined, result: undefined, ...clear })
+      if (choice === 'retry_large') t.args = { ...t.args, large: true }
+      if (t !== s) Object.assign(s, { state: 'pending', result: undefined, ...clear })
+    } else if (choice === 'skip')
+      Object.assign(s, { state: 'skipped', result: `skipped${reason ? `: ${reason}` : ''}`, ...clear })
+    else if (choice === 'stop') {
+      Object.assign(s, {
+        state: 'failed',
+        result: `${s.result ?? 'failed'}; stopped${reason ? `: ${reason}` : ''}`.slice(0, 300),
+        ...clear,
+      })
+      s.decided = this.eventOf(c, s) // the failure is final: it is not judged again under its new words
+    } else
+      Object.assign(s, {
+        state: 'blocked-needs-you',
+        deciding: undefined,
+        waitingOn: undefined,
+        needs: {
+          kind: 'ask',
+          text: `${label(s)}: ${reason || s.result || 'needs you'}`,
+          options: options.filter((o) => o !== 'ask_user'),
+        },
+      })
+  }
+  /** The decide job: one model call at a decision point (or the closing report); the answer is checked here, never trusted. */
+  private async decideJob(j: Job) {
+    const { cid, step: sid, hash } = j.payload as { cid: string; step: string; hash: string }
+    if (sid === 'report') return this.writeReport(cid)
+    const c = this.d.table.get(cid)
+    const s = c?.plan.steps.find((x) => x.id === sid)
+    // stale: stopped, replanned, or already decided (a restart ran this job again): nothing to do, nothing to pay
+    if (!c || !s || !LIVE.includes(c.status) || s.deciding !== hash) return
+    const options = this.optionsOf(c, s)
+    const t = this.targetOf(c, s)
+    const r = this.d.model
+      ? await this.d.model.decide({
+          goal: c.goal,
+          step: { id: s.id, label: label(s), kind: s.kind, ...(s.result && { result: s.result }) },
+          event: s.kind === 'wait_for' && s.args.what === 'ci' ? 'CI failed' : (s.result ?? 'it failed'),
+          ...(t?.runRef && this.d.run(t.runRef).summary && { summary: this.d.run(t.runRef).summary }),
+          options,
+          leftUsd: c.budgetUsd - c.spentUsd,
+          pick: c.plan.ai?.model,
+        })
+      : ({ ok: false, message: 'No model is wired here', usd: 0 } as const)
+    this.d.table.update(cid, (x) => {
+      x.plan.ai = {
+        ...x.plan.ai,
+        usd: (x.plan.ai?.usd ?? 0) + r.usd,
+        calls: (x.plan.ai?.calls ?? 0) + (r.usd > 0 ? 1 : 0),
+      }
+      x.spentUsd += r.usd
+      const y = x.plan.steps.find((q) => q.id === sid)
+      if (!y || y.deciding !== hash) return // replanned meanwhile: the money is counted, the answer is not used
+      const now = this.optionsOf(x, y)
+      y.decided = hash
+      y.decisions = (y.decisions ?? 0) + 1
+      if (r.ok && now.includes(r.choice)) this.applyChoice(x, y, r.choice, r.reason, now)
+      else
+        Object.assign(y, {
+          state: 'blocked-needs-you',
+          deciding: undefined,
+          waitingOn: undefined,
+          needs: {
+            kind: 'ask',
+            text: `${label(y)}: ${r.ok ? 'the model chose something not on offer' : r.message}`,
+            options: now,
+          },
+        })
+    })
+    this.kick(cid)
+  }
+  /** The closing report: the model's words when it can, else the facts line; posted to the feed once, never to GitHub or Linear. */
+  private async writeReport(cid: string) {
+    const c = this.d.table.get(cid)
+    if (!c || (c.status !== 'done' && c.status !== 'failed') || c.plan.ai?.report) return
+    const facts = this.report(c)
+    const r = this.d.model
+      ? await this.d.model.report({
+          goal: c.goal,
+          status: c.status,
+          steps: c.plan.steps
+            .filter((x) => x.kind !== 'report')
+            .map((x) => ({ label: label(x), state: x.state, ...(x.result && { result: x.result }) })),
+          runs: c.runs.length,
+          spentUsd: c.spentUsd,
+          leftUsd: c.budgetUsd - c.spentUsd,
+          pick: c.plan.ai?.model,
+        })
+      : undefined
+    const text = r?.ok ? r.text : facts
+    let wrote = false
+    const w = this.d.table.update(cid, (x) => {
+      if (x.plan.ai?.report) return false
+      wrote = true
+      x.plan.ai = {
+        ...x.plan.ai,
+        usd: (x.plan.ai?.usd ?? 0) + (r?.usd ?? 0),
+        calls: (x.plan.ai?.calls ?? 0) + (r && r.usd > 0 ? 1 : 0),
+        report: text,
+        reportBy: r?.ok ? 'model' : 'facts',
+      }
+      x.spentUsd += r?.usd ?? 0
+    })
+    if (wrote && w) this.d.feed?.(w, text)
   }
 
   /** May this step start now? Caps, who is busy, and what needs a press, in that order of cheapness. Called by the tick and again by the job. */
@@ -431,7 +654,9 @@ export class Engine {
               undo()
               return finish({ state: 'failed', result: `no repository for ${s.args.ticket}` })
             }
-            ref = this.d.startExec([s.args.ticket], repo, tag, `Started by the conductor: ${c.goal}`)
+            ref = this.d.startExec([s.args.ticket], repo, tag, `Started by the conductor: ${c.goal}`, {
+              large: s.args.large === true,
+            })
           } else ref = this.d.startPr(prOf(s), s.args.kind === 'revise' ? 'revise' : 'review', tag)
           if (!ref) {
             undo()
@@ -510,7 +735,11 @@ export class Engine {
 
   // --- you -----------------------------------------------------------------------------------------------------------------
   /** The button on a step that needs you: press (land, another machine, someone else's PR, a post), raise the cap, or answer. */
-  press(id: string, sid: string, b: { raiseUsd?: number; raiseRuns?: number; answer?: string } = {}): Conductor {
+  press(
+    id: string,
+    sid: string,
+    b: { raiseUsd?: number; raiseRuns?: number; answer?: string; choose?: string } = {},
+  ): Conductor {
     this.holder()
     const c0 = this.need(this.d.table.get(id))
     const s0 = c0.plan.steps.find((s) => s.id === sid)
@@ -525,16 +754,21 @@ export class Engine {
       if (this.d.overBudget())
         throw new ConductorError(409, 'daily', 'The daily budget is spent: raise it in Settings, not here')
     }
-    if (k === 'ask' && !b.answer?.trim()) throw new ConductorError(400, 'answer', 'An answer is needed')
+    const opts = s0.needs.options
+    if (opts) {
+      if (!b.choose || !opts.includes(b.choose))
+        throw new ConductorError(400, 'choose', `Choose one of: ${opts.join(', ')}`)
+    } else if (k === 'ask' && !b.answer?.trim()) throw new ConductorError(400, 'answer', 'An answer is needed')
     const r = this.d.table.update(id, (c) => {
       const s = c.plan.steps.find((x) => x.id === sid)!
-      if (k === 'cap') {
+      if (opts) this.applyChoice(c, s, b.choose!, '', opts)
+      else if (k === 'cap') {
         c.budgetUsd += Math.max(0, b.raiseUsd ?? 0)
         c.maxRuns += Math.max(0, Math.floor(b.raiseRuns ?? 0))
         s.state = 'pending'
       } else if (k === 'ask') Object.assign(s, { state: 'done', result: b.answer!.trim().slice(0, 500) })
       else Object.assign(s, { state: 'pending', pressed: true })
-      s.needs = undefined
+      if (!opts) s.needs = undefined
       c.status = 'running'
       c.note = undefined
     })!
@@ -612,8 +846,28 @@ export class Engine {
         throw new ConductorError(409, 'frozen', `${sid} has started: it can't go`)
     const bad = invalid({ steps })
     if (bad) throw new ConductorError(400, 'invalid-plan', bad)
+    // a replan that adds a step KIND the approved plan lacks, or a target it never named, needs a press (a draft is not approved yet)
+    if (c0.status !== 'draft') {
+      const kinds = new Set(c0.plan.steps.map((x) => x.kind))
+      const known = new Set<string>([...(c0.targets.tickets ?? []), ...(c0.targets.prs ?? [])])
+      const targetsOf = (x: { args: Record<string, unknown> }) =>
+        [x.args.ticket, x.args.pr].filter((t): t is string => typeof t === 'string')
+      for (const x of c0.plan.steps) targetsOf(x).forEach((t) => known.add(t))
+      for (const x of steps) {
+        const old = was.get(x.id)
+        if (old && old.kind === x.kind && JSON.stringify(old.args) === JSON.stringify(x.args)) continue
+        if (frozen(x) || x.kind === 'land') continue // started: unchanged; land: its own press stays
+        const fresh = targetsOf(x).find((t) => !known.has(t))
+        const why = !kinds.has(x.kind)
+          ? `a new kind of step: ${label(x)}`
+          : fresh
+            ? `a new target ${fresh}: ${label(x)}`
+            : undefined
+        if (why) Object.assign(x, { state: 'blocked-needs-you', needs: { kind: 'press', text: why } })
+      }
+    }
     const r = this.d.table.update(id, (c) => {
-      c.plan = { steps }
+      c.plan = { ...c.plan, steps }
     })!
     this.kick(id)
     return r
@@ -655,6 +909,10 @@ export type ConductorView = {
   caps: { usd: number; runs: number; spentUsd: number; runsStarted: number }
   runs: string[]
   stopped?: Conductor['stopped']
+  planner?: 'model' | 'fallback' // who wrote the plan; why the model's was not used is `plannerNote`
+  plannerNote?: string
+  report?: string // the closing report (at most 600 characters), once it is written
+  modelUsd: number // what the model's calls cost (plan, decisions, report): already part of caps.spentUsd
   canEdit: boolean // Advanced: the plan and the caps may be edited
   holder: boolean // this machine may act on it (a follower shows it read-only)
   created: number
@@ -686,6 +944,10 @@ export function viewOf(c: Conductor, o: { advanced: boolean; holder: boolean }):
     caps: { usd: c.budgetUsd, runs: c.maxRuns, spentUsd: c.spentUsd, runsStarted: c.runs.length },
     runs: c.runs,
     ...(c.stopped && { stopped: c.stopped }),
+    ...(c.plan.ai?.planner && { planner: c.plan.ai.planner }),
+    ...(c.plan.ai?.why && { plannerNote: c.plan.ai.why }),
+    ...(c.plan.ai?.report && { report: c.plan.ai.report }),
+    modelUsd: c.plan.ai?.usd ?? 0,
     canEdit: o.advanced && !['stopped', 'done', 'failed'].includes(c.status),
     holder: o.holder,
     created: c.created,

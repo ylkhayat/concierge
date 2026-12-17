@@ -30,7 +30,7 @@ export type Question = {
   budget?: number // most it may spend (0.2)
   model?: string // haiku
   provider?: ProviderId // who answers (the account that takes small work)
-  purpose?: Extract<Purpose, 'small' | 'assistant'> // what it is for (the context it starts with is measured by purpose, launch.ts); small
+  purpose?: Extract<Purpose, 'small' | 'assistant' | 'conductor'> // what it is for (the context it starts with is measured by purpose, launch.ts); small
   bare?: boolean // no tools at all (so for haiku); a larger model writing a long answer keeps its reading tools
   onPartial?: (json: string) => void // the answer as it is written, and where the time goes; never cached or shared
   now?: boolean // someone is waiting for it on screen: it doesn't queue behind the cap

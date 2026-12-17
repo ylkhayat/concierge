@@ -16,6 +16,15 @@ import { driveStack, sendReply, stackRunOf } from './app/stackMoves.ts'
 import { continueExec } from './app/answers.ts'
 import { treeChain } from './app/selfCheck.ts'
 import { Engine, type Deps, type PrInfo, type RunInfo, type RunRef, type Tag } from './conductor.ts'
+import { ask } from './ask.ts'
+import { alert } from './alerts.ts'
+import { liveSource } from './assistantSnapshot.ts'
+import { factsOf, makeModel, say as askSay, type AskDeps } from './conductorAsk.ts'
+import { resolve, scoped } from './modelChoice.ts'
+import { available, kindOf, providerFor } from './providers.ts'
+import { addSpend } from './store.ts'
+import { whyNot } from './run/orchestrator.ts'
+import { realDeps as models } from './routes/models.ts'
 
 const exec = (ref: RunRef): ExecRun | undefined => (ref.startsWith('exec:') ? state.execs[ref.slice(5)] : undefined)
 const prOfRef = (ref: RunRef): Pr | undefined => (ref.startsWith('pr:') ? state.prs[ref.slice(3)] : undefined)
@@ -29,6 +38,7 @@ const runInfo = (ref: RunRef): RunInfo => {
       state: r.state === 'interrupted' ? 'queued' : r.state,
       costUsd: r.costUsd ?? 0,
       ...(r.machine && { machine: r.machine }),
+      ...(r.error && { summary: r.error }),
     }
   const p = prOfRef(ref)
   if (p?.job)
@@ -36,6 +46,7 @@ const runInfo = (ref: RunRef): RunInfo => {
       state: p.job.state === 'interrupted' ? 'queued' : p.job.state,
       costUsd: Math.max(0, (p.job.sessionCostUsd ?? 0) - (p.job.sessionCostBefore ?? 0)),
       ...(p.job.machine && { machine: p.job.machine }),
+      ...(p.job.summary && { summary: p.job.summary }),
     }
   return { state: 'gone', costUsd: 0 }
 }
@@ -68,7 +79,33 @@ const say = (ref: RunRef, text: string) => {
   note(key, { at: new Date().toISOString(), kind: 'event', text })
 }
 
+/** What the model side is given: the same routing as the assistant (Auto in Basic, the pick in Advanced), the scoped facts, the gateway. */
+export const askDeps: AskDeps = {
+  advanced: () => levelOf() === 'advanced',
+  route: async (pick) => {
+    const auto = models.auto('small')
+    if (!pick && !available(auto.account))
+      return {
+        ok: false,
+        why: 'signin',
+        message: `${askSay('signin')} (${whyNot(auto.account)?.why ?? 'unavailable'})`,
+      }
+    if (!pick) return { ok: true, provider: providerFor('small'), auto: true }
+    const r = resolve(auto, pick, await models.accounts())
+    if (!r.ok) return { ok: false, why: 'model', message: r.error }
+    return { ok: true, provider: r.account, ...(r.model && { model: r.model }), auto: r.auto }
+  },
+  facts: async (t) => factsOf(await liveSource(), t),
+  overBudget,
+  addSpend: (usd, provider, tokens) => addSpend(usd, provider as never, tokens),
+  saved: () => save(),
+  ask,
+}
+
 export const realDeps: Deps = {
+  model: makeModel(askDeps),
+  feed: (c, text) =>
+    alert({ kind: 'system', id: `conductor:${c.id}`, label: 'Conductor', title: c.goal.slice(0, 80) }, text, 'info'),
   jobs,
   table: conductors,
   get ledger() {
@@ -95,8 +132,16 @@ export const realDeps: Deps = {
   pr: prInfo,
   repoOf: (_ticket, targets) =>
     targets.repo ?? (Object.keys(config.repos).length === 1 ? Object.keys(config.repos)[0] : undefined),
-  startExec: (ids, repo, tag, said) => {
-    const r = enqueueExec(ids, repo, false, { said, ...tag })
+  startExec: (ids, repo, tag, said, o) => {
+    const go = () => enqueueExec(ids, repo, false, { said, ...tag })
+    let r: ExecRun | undefined
+    const acct = providerFor('exec', repo)
+    // the large model: this run only (modelChoice.ts takes the pick inside enqueueExec, which runs synchronously here)
+    if (o?.large && kindOf(acct) === 'claude')
+      void scoped({ account: acct, model: 'opus' }, () => {
+        r = go()
+      })
+    else r = go()
     return r && `exec:${r.id}`
   },
   startPr: (id, kind, tag) => {

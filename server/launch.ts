@@ -10,6 +10,7 @@
 //   planner      Plans                                      only those on for the planner (off by default)
 //   explain      Explain, codebase maps, stack tours        none: they read the code
 //   small        one short structured answer (a verdict)    none
+//   conductor    the conductor's plan, a decision, a report  none (bare: no tools at all)
 //   chore        a fix it makes itself (a rebase's conflicts) none
 //
 // Wherever connectors come in, their tools are deferred (ToolSearch: names only, a tool loaded when it is about to be
@@ -21,7 +22,16 @@ import { kindOf, type ProviderId } from './providers.ts'
 import { config } from './store.ts'
 import { knownConnections, ownServers } from './connections.ts'
 
-export const PURPOSES = ['agent', 'discussion', 'planner', 'explain', 'small', 'assistant', 'chore'] as const
+export const PURPOSES = [
+  'agent',
+  'discussion',
+  'planner',
+  'explain',
+  'small',
+  'assistant',
+  'conductor',
+  'chore',
+] as const
 export type Purpose = (typeof PURPOSES)[number]
 /** The purposes a connection can be let into (Settings → Connections), and whether it is in by default. */
 export const USES = { agents: true, discussions: false, planner: false } as const
