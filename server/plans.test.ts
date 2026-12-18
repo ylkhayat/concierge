@@ -341,3 +341,40 @@ test("a rewrite of the PRD's Product part waits in the draft; a decision never d
 test('a PRD op with its text under another name still carries it', () => {
   assert.equal((opOf('@op {"op":"prd","text":"Agreed: X"}') as { product: string }).product, 'Agreed: X')
 })
+
+test('a spinoff makes a plan of its own on Apply: the items (and what is under them) move there, tied to this one, also when the draft already removed them here', async () => {
+  const { newPlan, edit, draft, applyScenario, planOf, plans } = await import('./plans.ts')
+  const p = newPlan('Chief of Staff', 'brief')
+  edit(p.id, [
+    { op: 'add', id: 'g', kind: 'goal', title: 'G' },
+    { op: 'add', id: 'e1', kind: 'epic', title: 'Knows my day', parent: 'g' },
+    { op: 'add', id: 'e4', kind: 'epic', title: 'Knows me', parent: 'g' },
+    { op: 'add', id: 't1', kind: 'ticket', title: 'Learned memory', parent: 'e4' },
+    { op: 'add', id: 't2', kind: 'ticket', title: 'Preferences', parent: 'e4' },
+    { op: 'link', from: 't1', to: 't2' },
+  ])
+  const q = planOf(p.id)
+  assert.equal(draft(q, { op: 'remove', id: 'e4' }, 'turn'), undefined) // the planner removed it first, as it did
+  assert.equal(draft(q, { op: 'spinoff', title: 'Knows me', ids: ['e4'], tie: 'needs' }, 'turn'), undefined)
+  assert.match(draft(q, { op: 'spinoff', title: 'X', ids: ['nope'] }, 'turn') ?? '', /none of those ids/)
+  const r = await applyScenario(p.id)
+  assert.deepEqual(
+    r.results.map((x) => [x.identifier, x.ok]),
+    [['New plan: Knows me (3 items)', true]],
+  )
+  assert.deepEqual(
+    planOf(p.id).nodes.map((n) => n.id),
+    ['g', 'e1'],
+  )
+  const made = plans().find((x) => x.title === 'Knows me')!
+  assert.deepEqual(
+    made.nodes.map((n) => [n.id, n.parent]),
+    [
+      ['e4', undefined],
+      ['t1', 'e4'],
+      ['t2', 'e4'],
+    ],
+  )
+  assert.deepEqual(made.links, [{ from: 't1', to: 't2' }])
+  assert.deepEqual(made.ties, [{ to: p.id, kind: 'needs' }])
+})
