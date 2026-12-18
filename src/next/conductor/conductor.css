@@ -42,6 +42,8 @@
 .cond-status {
   flex: none;
   min-width: 6rem;
+  height: 1rem; /* (a whole-pixel line: centred in the row, it never lands on a fraction that changes with the words) */
+  line-height: 1rem;
   text-align: left;
   font-size: var(--text-micro);
   font-variant-numeric: tabular-nums;

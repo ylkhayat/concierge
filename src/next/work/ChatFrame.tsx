@@ -60,7 +60,12 @@ export function ChatFrame({
   return (
     <Picked.Provider value={picked}>
       <ModelBody.Provider value={() => now.current.body}>
-        <footer className="dock chat-frame" data-mode={mode.id} data-off={offOf(mode) || undefined}>
+        <footer
+          className="dock chat-frame"
+          data-mode={mode.id}
+          data-off={offOf(mode) || undefined}
+          data-basic={basic ? '' : undefined}
+        >
           <InsteadOfSend.Provider value={stop}>
             <BesideSend.Provider value={basic ? <></> : <PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
               <ModelSlot.Provider value={basic ? null : MODEL_SLOT}>

@@ -21,6 +21,11 @@ const W = +(process.env.CH_W ?? 1440),
   THEME = process.env.CH_THEME ?? 'dark',
   LEVEL = process.env.CH_LEVEL ?? 'basic',
   SHOTS = process.env.CH_SHOTS
+await fetch(`http://127.0.0.1:${mock}/api/config`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ level: LEVEL }),
+}).catch(() => {})
 const chrome = spawn(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
