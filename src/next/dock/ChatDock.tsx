@@ -349,7 +349,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
       size.disconnect()
       document.documentElement.style.removeProperty('--dock-grow')
     }
-  }, [shell.hide])
+  }, [])
   // a phone: the dock rides above the keyboard
   useEffect(() => {
     const vv = window.visualViewport
