@@ -76,7 +76,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       stack?: string
       workspaces?: Workspace[]
       linearDesktop?: boolean
-      sandbox?: 'log' | 'enforce'
+      sandbox?: 'off' | 'log' | 'enforce'
       sandboxHosts?: string[]
       level?: 'basic' | 'advanced'
       secretsRecipient?: string
@@ -262,7 +262,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       ...(b.terminal && { terminal: b.terminal as 'Terminal' | 'iTerm' }),
       ...(b.workspaces && { workspaces: [...new Set(b.workspaces)] }),
       ...(typeof b.linearDesktop === 'boolean' && { linearDesktop: b.linearDesktop }),
-      ...((b.sandbox === 'log' || b.sandbox === 'enforce') && { sandbox: b.sandbox }),
+      ...((b.sandbox === 'off' || b.sandbox === 'log' || b.sandbox === 'enforce') && { sandbox: b.sandbox }),
       ...(Array.isArray(b.sandboxHosts) &&
         b.sandboxHosts.every(validHost) && {
           sandboxHosts: [...new Set(b.sandboxHosts.map((h) => h.toLowerCase()))].slice(0, 100),

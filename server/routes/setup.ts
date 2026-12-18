@@ -32,6 +32,7 @@ import {
 } from '../setup.ts'
 import { config, save, state } from '../store.ts'
 import { publishOn } from '../publish.ts'
+import { sandboxMode } from '../sandbox.ts'
 
 // --- onboarding and settings: everything the app needs, saved to ~/.config/concierge/config.json ---
 // The slow part of the setup view (reading every skill's source, following links, asking CLIs their versions): about
@@ -143,6 +144,7 @@ export const setupView = async (light = false, fresh = false) => {
       stack: config.agent.stack ?? '',
       workspaces: workspaces(),
       linearDesktop: !!config.linearDesktop,
+      sandbox: sandboxMode(),
       // Basic or Advanced, and the settings made in Advanced that still apply (level.ts)
       level: levelOf(),
       // a public age key the keys file is encrypted to in backups, and the quiet note while there is none (secretsBackup.ts)
