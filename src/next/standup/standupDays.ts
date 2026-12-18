@@ -130,6 +130,39 @@ export function groupLines(lines: Line[]): Group[] {
 /** The lines in the order the page draws them (and j / k walk them): group by group. */
 export const inOrder = (groups: Group[]) => groups.flatMap((g) => g.lines)
 
+/** What a mark says in words: the label over the rows that share it, so no row needs a hover to say why it is there. */
+export const MARK_WORDS: Record<Mark, string> = {
+  merged: 'Merged',
+  shipped: 'Shipped',
+  approved: 'Approved',
+  opened: 'Opened',
+  feedback: 'Worked in review',
+  reviewed: 'Reviewed',
+  closed: 'Closed',
+  progress: 'Progress',
+  asked: 'Asked',
+  wall: 'Hit a wall',
+  done: 'Done',
+  question: 'Waiting for your answer',
+  ci: 'CI failing',
+  waiting: 'Waiting for review',
+  answer: 'Answer the agent',
+  threads: 'Answer review threads',
+  review: 'Review',
+  tend: 'Get through review',
+  continue: 'Keep going',
+  pickup: 'Pick back up',
+  start: 'Start',
+}
+const MARK_ORDER = Object.keys(MARK_WORDS) as Mark[]
+export type Reason = { mark: Mark; lines: Line[] }
+/** Lines under why they are there (the order above: what you can act on first); inside a reason, by project as before. */
+export function groupReasons(lines: Line[]): Reason[] {
+  const by = new Map<Mark, Line[]>()
+  for (const l of inOrder(groupLines(lines))) by.set(l.mark, [...(by.get(l.mark) ?? []), l])
+  return MARK_ORDER.filter((m) => by.has(m)).map((mark) => ({ mark, lines: by.get(mark)! }))
+}
+
 /** "2 to talk about", or nothing. */
 export const pickedWords = (n: number) => (n > 0 ? `${n} to talk about` : '')
 

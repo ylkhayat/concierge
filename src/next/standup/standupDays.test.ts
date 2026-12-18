@@ -12,6 +12,7 @@ import {
   copyPicked,
   dayWords,
   groupLines,
+  groupReasons,
   inOrder,
   pickedWords,
   sinceWords,
@@ -104,4 +105,30 @@ test('what happened, why it is blocked and what is next each get an icon', () =>
   assert.equal(markOfBlocker('answer'), 'question')
   assert.equal(markOfBlocker('ci'), 'ci')
   assert.equal(markOfNext('pickup'), 'pickup')
+})
+
+test('rows sit under why they are there, what you can act on first, the project order kept inside', () => {
+  const l = (id: string, mark: Parameters<typeof groupReasons>[0][number]['mark'], project?: string) => ({
+    id,
+    title: id,
+    what: '',
+    mark,
+    project,
+  })
+  const g = groupReasons([
+    l('a', 'waiting', 'P'),
+    l('b', 'question'),
+    l('c', 'waiting', 'Q'),
+    l('d', 'ci', 'Q'),
+    l('e', 'waiting', 'Q'),
+  ])
+  assert.deepEqual(
+    g.map((r) => [r.mark, r.lines.map((x) => x.id)]),
+    [
+      ['question', ['b']],
+      ['ci', ['d']],
+      ['waiting', ['c', 'e', 'a']],
+    ],
+  )
+  assert.deepEqual(groupReasons([]), [])
 })
