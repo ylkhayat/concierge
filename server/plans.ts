@@ -19,7 +19,7 @@ const save = () => {
   stale('/plans')
 }
 
-import { cleanTies, tiedTo, tiesText, type Tied } from './planTies.ts'
+import { cleanTies, tiedTo, tiesText, type Tied, TIE_KINDS, type TieKind } from './planTies.ts'
 import {
   flowOf,
   flowText,
@@ -324,6 +324,22 @@ export function draft(p: Plan, o: Op, turn: string): string | undefined {
     const more = Object.keys(rest).filter((k) => !['op', 'id', 'turn', 'because'].includes(k))
     return more.length ? (draft(p, rest as Op, turn) ?? said) : said
   }
+  if (o.op === 'spinoff') {
+    // read from the plan as it is, not as drafted: what the draft already removed is exactly what moves out
+    const ids = (Array.isArray(o.ids) ? o.ids.map(String) : []).filter((x) => p.nodes.some((n) => n.id === x))
+    const inLinear = ids.filter((x) => p.nodes.find((n) => n.id === x)!.created)
+    if (!String(o.title ?? '').trim()) return 'spinoff: the new plan needs a title'
+    if (!ids.length) return 'spinoff: none of those ids is on the map'
+    if (inLinear.length)
+      return `spinoff: ${inLinear.join(', ')} ${inLinear.length === 1 ? 'is' : 'are'} already in Linear, so ${inLinear.length === 1 ? 'it stays' : 'they stay'} in this plan (move what is in Linear there by hand)`
+    o = {
+      ...o,
+      ids,
+      title: String(o.title).trim().slice(0, 120),
+      ...(o.brief && { brief: String(o.brief).slice(0, 4000) }),
+      tie: TIE_KINDS.includes(o.tie as TieKind) ? o.tie : undefined,
+    }
+  }
   if (!apply(applyAll(p, ops), o, 'agent'))
     return `${o.op}${target ? ` ${target}` : ''}: ${node?.created && o.op === 'remove' ? 'it is in Linear, so it is not removed from here' : 'it would change nothing on the map as it stands'}`
   const because = becauseOf(o.because)
@@ -427,6 +443,16 @@ export async function applyScenario(id: string) {
       results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) })
     }
   }
+  // work that leaves for a plan of its own: made first, from the plan as it is (the draft may already have removed it here)
+  for (const o of p.scenario.ops) {
+    if (o.op !== 'spinoff') continue
+    const made = spinOff(p, o)
+    results.push(
+      made
+        ? { identifier: `New plan: ${made.title} (${made.nodes.length} items)`, ok: true }
+        : { identifier: `New plan: ${o.title}`, ok: false, error: 'none of its items is on the map any more' },
+    )
+  }
   for (const o of p.scenario.ops) {
     apply(p, o, o.turn ? 'agent' : 'you')
     if (o.op === 'linear-write') (p.toWrite ??= []).push(o)
@@ -436,6 +462,43 @@ export async function applyScenario(id: string) {
   forget(id)
   save()
   return { plan: p, results }
+}
+
+/**
+ * A plan of its own for work that leaves this one: the named items and everything under them, with the links among
+ * them, in a new plan of the same method, team and organization (and initiative), tied to this one. Items already in
+ * Linear stay (draft refuses them). The caller's apply() then takes them off this plan's map.
+ */
+function spinOff(p: Plan, o: Extract<Op, { op: 'spinoff' }>): Plan | undefined {
+  const take = new Set(o.ids.filter((x) => p.nodes.some((n) => n.id === x && !n.created)))
+  for (let grew = true; grew;) {
+    grew = false
+    for (const n of p.nodes)
+      if (n.parent && take.has(n.parent) && !take.has(n.id) && !n.created) {
+        take.add(n.id)
+        grew = true
+      }
+  }
+  if (!take.size) return undefined
+  const q = newPlan(o.title, o.brief ?? `Split out of "${p.title}".`, p.method, undefined, p.org, undefined, p.within)
+  if (p.team) q.team = p.team
+  if (p.skill) q.skill = p.skill
+  // its top items hang from nothing there (their parent stayed behind)
+  q.nodes = p.nodes
+    .filter((n) => take.has(n.id))
+    .map((n) => {
+      const { parent, cutFrom: _c, synced: _s, ...rest } = structuredClone(n)
+      return { ...rest, ...(parent && take.has(parent) && { parent }) }
+    })
+  q.links = p.links.filter((l) => take.has(l.from) && take.has(l.to)).map((l) => ({ ...l }))
+  q.ties = [{ to: p.id, kind: o.tie ?? 'parallel' }]
+  q.messages.push({
+    who: 'agent',
+    text: `Split out of "${p.title}": ${q.nodes.length} item${q.nodes.length === 1 ? '' : 's'} moved here${o.tie === 'needs' ? ', to start after it' : ''}.`,
+    at: new Date().toISOString(),
+  })
+  save()
+  return q
 }
 
 /** The plan's tickets in Linear that don't follow its workspace's rules (planRules.ts). */
@@ -521,6 +584,7 @@ const PROTOCOL = [
   '  decision: {"op":"decision","text":"one sentence"} an engineering decision settled in this conversation (an approach chosen, a constraint found): added to the PRD\'s Engineering decisions at once.',
   '  move:   {"op":"move","id":"t3","rank":2.5,"parent":"e2","priority":1,"estimate":5,"cut":true} (its place in the order of work, under which epic, how urgent, how big, or cut to Later and back with cut:false; works on items in Linear too)',
   '  remove: {"op":"remove","id":"t3"} (its children go too)',
+  '  spinoff: {"op":"spinoff","title":"Knows me","brief":"what the new plan is for, in a few sentences","ids":["e4"],"tie":"needs|parallel|feeds"} work that leaves this plan for a plan of its own (the product manager says "move it to another project", "split this out", "its own project"): on Apply a new plan is made with those items and everything under them, tied to this one (tie as the new plan reads it: needs = it starts after this one; parallel = beside it; feeds = it comes first), and they leave this map. Use it instead of remove, never only a sentence in the PRD. Items already in Linear cannot move this way: say so.',
   '  link:   {"op":"link","from":"t1","to":"t2"} (t1 has to be done before t2) · unlink: the same with "unlink"',
   '  vision: {"op":"vision","text":"…"} (only when told you may)',
   '  ask:    {"op":"ask","q":"Should a paused member still get product emails?","options":["Yes, all of them","Only billing emails","None"],"pick":1}',
