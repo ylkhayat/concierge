@@ -603,7 +603,8 @@ export function Board({
       setHand({ open: new Set(), closed: new Set() })
       setCur(undefined)
     }
-    if (was0.current === subject && map) setTour(undefined)
+    // (a tour ends when another exchange comes; one that is showing its own exchange stays through the effect's other triggers)
+    if (was0.current === subject && map) setTour((t) => (t && t.key === last?.key ? t : undefined))
     if (!last || (map && !fresh(last))) {
       setPick(undefined)
       return
@@ -1899,9 +1900,15 @@ export function Board({
   // (what the bubble may cover, least first: free ground, then closed boxes elsewhere, then the step's own parts, then the
   // next step's box when nothing else is left; never the step's title nor off the board)
   const covers = tour
-    ? laid.items
-        .filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on)
-        .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 }))
+    ? [
+        ...laid.items
+          .filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on)
+          .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 })),
+        // (the step's own sentences and parts: covered last of all)
+        ...laid.items
+          .filter((i) => i.node === on && i.type !== 'region' && i.type !== 'line')
+          .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 20 })),
+      ]
     : []
   // the pointer's tip and the bubble from the node's ONE rectangle, in one call (tourPlayer.ts anchorOf): they cannot part
   const anchor =

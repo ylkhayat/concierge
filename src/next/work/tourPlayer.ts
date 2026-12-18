@@ -24,7 +24,7 @@ const cut = (a: Rect, b: Rect) =>
 
 /** The part of a node's rectangle the bubble must keep clear: a card whole, an open section (it holds half the board) its
  *  title row only. */
-export const headOf = (r: Rect): Rect => ({ ...r, h: Math.min(r.h, r.h <= 180 ? r.h : 34) })
+export const headOf = (r: Rect): Rect => ({ ...r, h: Math.min(r.h, r.h <= 320 ? r.h : 34) })
 
 /** Where the pointer's tip rests on a node: on its head row, just after its name (so the bubble hanging from the tip leaves the
  *  name clear), inside the board. */
@@ -82,12 +82,12 @@ export function anchorOf(i: {
   board: Rect
   size: { w: number; h: number }
   next?: Rect
-  others?: Rect[]
+  others?: (Rect & { weight?: number })[]
 }): Anchor {
   const tip = tipOf(i.node, i.titleLen, { w: i.board.x + i.board.w, h: i.board.y + i.board.h })
   const b = bubbleBeside(tip, i.size, headOf(i.node), i.board, [
     ...(i.next ? [{ ...i.next, weight: 100 }] : []),
-    ...(i.others ?? []).map((o) => ({ ...o, weight: 1 })),
+    ...(i.others ?? []).map((o) => ({ ...o, weight: o.weight ?? 1 })),
   ])
   return { tip, bubble: { x: tip.x + b.x, y: tip.y + b.y, side: b.side } }
 }
