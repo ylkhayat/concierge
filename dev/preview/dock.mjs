@@ -8,6 +8,10 @@
 //  - Plans is a page of the dock: "/plans" goes there in the same box (same DOM node as on Work and Inbox), the box is the planner's
 //    (mode Plan, owner plans:<id>), a draft is per plan (typed in one, back after the other), words go to the plan's say and
 //    nothing else, "?" asks the assistant instead, and the box is still the one node after "/inbox" and "/work" and back
+//  - Design is a page of the dock (role design, the default here): "/design", "/tokens" and "/components" open its views in the same box (one
+//    textarea node across Work, Plans, Design and Inbox), the box is the designer's (mode Design, owner design:<what is open>), a draft is
+//    per thing open (typed on the PR, not on tokens, back with the PR), words go to the design route (one say each) and nowhere else, "?" asks the
+//    assistant, and the box is the same node after "/inbox" and back
 //  - slash navigation ("/board", "/pr 107", "/ticket AC-200") and the router's words ("open the board", "show me PR 104")
 //    move without sending anything to the agent, say "Moved to …" in the status slot and Esc/Back returns
 import { spawn } from 'node:child_process'
@@ -61,7 +65,7 @@ await send('Runtime.enable')
 await send('Page.enable')
 await send('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: false })
 await send('Page.addScriptToEvaluateOnNewDocument', {
-  source: `localStorage.setItem('role','developer'); localStorage.setItem('theme', ${JSON.stringify(process.env.DOCK_THEME ?? 'dark')})`,
+  source: `localStorage.setItem('role', ${JSON.stringify(process.env.DOCK_ROLE ?? 'design')}); localStorage.setItem('level', ${JSON.stringify(process.env.DOCK_LEVEL ?? 'advanced')}); localStorage.setItem('theme', ${JSON.stringify(process.env.DOCK_THEME ?? 'dark')})`,
 })
 const key = async (k, o = {}) => {
   const text = k.length === 1 ? k : undefined
@@ -329,6 +333,114 @@ await enter()
 await sleep(2500)
 s = await state()
 check('and /plans again: the same node, Plan mode', s.same && s.mode === 'plan' && s.n === 1 && s.focused, s)
+await say('')
+// Design: the same box, the designer's, a draft per thing open, words to the design routes (counted by wrapping fetch)
+await ev(
+  `window.__dsays = []; const f2 = window.fetch; window.fetch = (u, i) => { if (i?.method === 'POST' && /\\/(visuals\\/(repos|chat|tokens)|prs\\/[^/]+\\/visuals)/.test(String(u)) && /"say"/.test(String(i.body ?? ''))) window.__dsays.push(decodeURIComponent(String(u))); return f2(u, i) }; 0`,
+)
+const dsays = () => ev(`window.__dsays.length`)
+await say('/design')
+await enter()
+await sleep(2500)
+s = await state()
+check(
+  '/design: Design opens, the box is the same node, focused, in Design mode, owned by what is open',
+  (await path()).includes('design') &&
+    s.same &&
+    s.focused &&
+    s.mode === 'design' &&
+    /^design:/.test(s.owner) &&
+    s.n === 1,
+  { ...s, path: await path() },
+)
+check(
+  'the box says where words go: The designer',
+  await ev(`document.querySelector('.dock-row[data-dock]').textContent.includes('The designer')`),
+)
+await shot('design')
+const d1 = s.owner
+await say('only on the PR')
+// a draft per thing open: the map's row, then back to the PR's
+const row = (t) =>
+  ev(
+    `[...document.querySelectorAll('nav[aria-label=Design] button, nav[aria-label=Design] a')].find((e) => e.textContent.includes(${JSON.stringify(t)}))?.click()`,
+  )
+await row('9 screens')
+await sleep(1500)
+s = await state()
+check(
+  'the map opened from the list: the same node, its own target and an empty draft',
+  s.same && /^design:map:/.test(s.owner) && s.owner !== d1 && s.value === '' && s.n === 1,
+  s,
+)
+await row('Captured for its latest')
+await sleep(1500)
+s = await state()
+check('back on the PR its draft is intact', s.same && s.owner === d1 && s.value === 'only on the PR', s)
+await say('/tokens')
+await enter()
+await sleep(2500)
+s = await state()
+check(
+  '/tokens: the tokens view, same node, a target of its own with an empty draft',
+  (await path()).includes('/design/tokens') &&
+    s.same &&
+    s.mode === 'design' &&
+    /^design:tokens:/.test(s.owner) &&
+    s.owner !== d1 &&
+    s.value === '' &&
+    s.n === 1,
+  { ...s, path: await path() },
+)
+await say('/components')
+await enter()
+await sleep(2500)
+s = await state()
+check(
+  '/components: the components view, same node, its own target',
+  s.same && /^design:components:/.test(s.owner) && s.n === 1,
+  s,
+)
+await say('/design')
+await enter()
+await sleep(2500)
+s = await state()
+check(
+  '/design again: the map view, Design mode, the same node',
+  s.same && s.mode === 'design' && s.n === 1 && !(await path()).includes('/design/'),
+  { ...s, path: await path() },
+)
+await say('')
+await say('?what is open')
+await enter()
+await sleep(1500)
+check(
+  '"?" asks the assistant: the designer is not told',
+  (await dsays()) === 0 && (await ev(`!!document.querySelector('[data-assistant]')`)),
+  { says: await dsays() },
+)
+await esc()
+await say('')
+await say('also at phone width')
+await enter()
+await sleep(1500)
+s = await state()
+check(
+  'plain words on a PR in Design go to its design route (one say), the box empties and keeps the focus',
+  (await dsays()) === 1 && s.value === '' && s.focused && s.same,
+  { says: await ev(`window.__dsays`), s },
+)
+await sleep(2500)
+await say('/inbox')
+await enter()
+await sleep(2000)
+s = await state()
+check('/inbox from Design: the same node', s.same && s.n === 1 && s.focused, s)
+await say('/design')
+await enter()
+await sleep(2500)
+s = await state()
+check('and /design again: the same node, Design mode', s.same && s.mode === 'design' && s.n === 1 && s.focused, s)
 await say('')
 // pages with no composer: the shell's own face
 await ev(`document.querySelector('textarea[data-composer]').blur()`)

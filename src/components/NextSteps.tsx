@@ -506,7 +506,13 @@ export function NextSteps({
               </>
             ) : (
               (((route && !route.force) || toConductor) && (
-                <LanePicker pin={pin} onPin={setPin} lanes={!!route && !route.force} conductor={toConductor} />
+                <LanePicker
+                  pin={pin}
+                  onPin={setPin}
+                  lanes={!!route && !route.force}
+                  conductor={toConductor}
+                  to={sendsTo}
+                />
               )) ||
               (sendsTo && (
                 <span className="work-to">
@@ -915,7 +921,9 @@ function LanePicker({
   onPin,
   lanes,
   conductor,
+  to,
 }: {
+  to?: string // where plain words go on a page that says it (Plans: "The planner", Design: "The designer"), in place of "Ask or go"
   pin: Lane | 'auto'
   onPin: (l: Lane | 'auto') => void
   lanes: boolean // the page has the agent's lanes (a PR or ticket); else the box is the shell's own: the assistant, or the conductor
@@ -924,7 +932,7 @@ function LanePicker({
   // one quiet control: four chips under every box were four choices to read before typing, and the first is right
   // almost every time
   const name = (l: Lane | 'auto') => (l === 'auto' ? 'Pick for me' : l === 'ship' ? 'The agent' : LANE[l].label)
-  const here = conductor?.on ? 'Conductor' : lanes ? name(pin) : 'Ask or go'
+  const here = conductor?.on ? 'Conductor' : lanes ? name(pin) : (to ?? 'Ask or go')
   const pick = (f: () => void) => () => {
     conductor?.set(false)
     f()
@@ -958,9 +966,11 @@ function LanePicker({
           : [
               {
                 id: 'ask',
-                label: 'Ask or go',
+                label: to ?? 'Ask or go',
                 icon: Split,
-                hint: 'Your words ask the assistant or take you somewhere',
+                hint: to
+                  ? `Your words go to ${to.toLowerCase()}`
+                  : 'Your words ask the assistant or take you somewhere',
                 onSelect: pick(() => undefined),
               },
             ]),
