@@ -68,7 +68,7 @@ await send('Emulation.setFocusEmulationEnabled', { enabled: true })
 await send('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: false })
 await send('Page.addScriptToEvaluateOnNewDocument', {
   source: `localStorage.setItem('role','developer'); localStorage.setItem('theme', ${JSON.stringify(THEME)}); localStorage.setItem('level', ${JSON.stringify(LEVEL)});
-  window.__shift = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__shift += e.value }).observe({ type: 'layout-shift', buffered: true })`,
+  window.__shift = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__shift += e.value; (window.__src ??= []).push(e.value.toFixed(4) + ' ' + e.sources.map((x) => (x.node?.className?.toString?.() || x.node?.nodeName) + ' ' + JSON.stringify(x.previousRect) + '>' + JSON.stringify(x.currentRect)).join(' | ')) } }).observe({ type: 'layout-shift', buffered: true })`,
 })
 let bad = 0
 const check = (name, ok, detail = '') => {
@@ -116,6 +116,37 @@ const SIZE = (r) => r.card?.split(',').slice(2).join(',')
 await go('/?design=next')
 const r0 = await rects()
 check('no card at rest', r0.card === null, r0)
+if (process.env.AC_ONLY === 'go') {
+  // ── asked to be taken: the dock goes there by itself, the card is one line, nothing shifts ───────────────────────────
+  const before = await rects()
+  await ask('take me to the most important')
+  await sleep(1800)
+  let g = await rects()
+  check('went to the PR (hash)', /104/.test(g.hash), g)
+  check('the card follows as one line', g.card !== null && g.state === 'done', g)
+  check(
+    'the "Moved to" note is there',
+    /Moved to/.test(g.flash) || /Moved to/.test(await ev('document.body.textContent')),
+    g,
+  )
+  check('no chips on the line', g.chips.length === 0, g)
+  check('no layout shift when it went and the card collapsed', g.shift < 0.00005, g)
+  console.log('shift', g.shift.toFixed(4))
+  await shot('went')
+  await sleep(3000)
+  const s1 = (await rects()).shift
+  await ask('? take me to the most important')
+  await sleep(1500)
+  g = await rects()
+  console.log(await ev('JSON.stringify(window.__src)'))
+  console.log('settled', s1.toFixed(4), 'after a second ask', g.shift.toFixed(4))
+  check('a second ask on the PR page shifts nothing more', g.shift - s1 < 0.00005, g)
+  console.log('final shift', (await rects()).shift.toFixed(4))
+  void before
+  console.log(errors.length ? errors.slice(0, 3) : 'no errors')
+  chrome.kill()
+  process.exit(bad || errors.length ? 1 : 0)
+}
 await ask('slow, what is running')
 await sleep(700)
 let r = await rects()
