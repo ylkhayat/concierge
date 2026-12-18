@@ -413,7 +413,7 @@ function Drawn({
   useEffect(() => {
     if (still) return
     const over = (e: PointerEvent) => {
-      const k = (e.target as Element).closest?.('.xb-stage [data-node]')?.getAttribute('data-node') ?? undefined
+      const k = (e.target as Element).closest?.('.xb-stage [data-key]')?.getAttribute('data-key') ?? undefined
       setOverBox((o) => (o === k ? o : k))
     }
     document.addEventListener('pointerover', over)

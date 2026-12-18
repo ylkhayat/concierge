@@ -283,8 +283,19 @@ const LENS_TOUR = [
     say: 'An admin can pause and resume a seat without losing anything.',
   },
 ]
+// a tour the way the server serves it now: each step names a node by address (shared/boardAddress.ts), the key beside it; the
+// order is odd on purpose: the end first, deep in Process, back to the top, across to the other lens, back into Process, then Input
+const ODD_TOUR = [
+  ['outcome', 'outcome', 'Where it ends: an admin can pause a seat and lose nothing.'],
+  ['solution/process/4', 'solution.process.step-5', 'The last step pins the version and the update script.'],
+  ['problem', 'problem', 'The problem: removing a member to stop paying loses their drafts.'],
+  ['solution/journey', 'solution.journey', 'In business terms: pause, sign out, billing skips the seat.'],
+  ['solution/process/1', 'solution.process.step-2', 'Technically the seat is marked paused with a `pausedAt` time.'],
+  ['solution/given', 'solution.given', 'It starts from the member and the seat.'],
+].map(([at, node, say]) => ({ at, node, say, title: node.split('.').pop() }))
 const boardReply = (keys, text = '', tour = false) => {
   const has = (k) => keys.includes(k)
+  if (tour && /odd/i.test(text)) return { text: 'Out of order on purpose.', tour: ODD_TOUR }
   if (tour && /lens/i.test(text))
     return {
       text: 'It reads one way as a design and another as a flow: the pause is a state on the seat, and for the admin it is one click.',

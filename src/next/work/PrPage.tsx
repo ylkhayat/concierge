@@ -100,7 +100,7 @@ import { Tabs } from '../../components/Tabs.tsx'
 import { cardMark, Details, named, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
 import { behindText } from './conflictText.ts'
-import { Board, boardFocus, boardKeys, boardShow } from './Board.tsx'
+import { Board, boardFocus, boardKeys, boardNodes, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
 import { type WNode } from './whiteboard.ts'
 import { concernsOf, progressOf, settled } from './feedback.ts'
@@ -395,7 +395,9 @@ export function NextPrThread(given: PrThreadProps) {
     <NextSteps
       more={() =>
         slideRef.current === 'board' && nextQ.data?.board
-          ? { board: { keys: boardKeys(pr.id), ...(nextQ.data.board >= 2 && { tour: true }) } }
+          ? {
+              board: { keys: boardKeys(pr.id), ...(nextQ.data.board >= 2 && { tour: true, nodes: boardNodes(pr.id) }) },
+            }
           : undefined
       }
       thread={`pr:${pr.id}`}
