@@ -2,149 +2,75 @@
 
 # Concierge
 
-Concierge is a free, open-source app on your own machine that runs AI coding agents for you: they review your pull requests, work through the feedback on them and ship your tickets.
-You read, decide and press Publish. Nothing reaches GitHub or Linear until you do.
+**[See what it does →](https://ylkhayat.github.io/concierge/)**
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/inbox-dark.webp">
-  <img src="docs/img/inbox-light.webp" alt="The Concierge inbox: what needs you first, one item to start with, and the chat box under the page." width="1440">
-</picture>
+A free, open-source AI code review and coding agent orchestrator that runs on your own machine. They review the PRs you're asked to look at, work through
+feedback on your PRs, and ship your Linear tickets. You read and decide: nothing reaches GitHub or Linear until you
+click.
 
-**[Overview](https://ylkhayat.github.io/concierge/)** · **[Try the demo, no account](https://ylkhayat.github.io/concierge/demo/)** · [Install](#install) · [Reference](docs/reference.md)
+One place for your working day: it brings the tools you already use together and replaces none of them: reviews are still written in [crit](https://crit.md),
+Claude Code, Codex, Copilot or Llama still do the work, and GitHub and Linear stay the source of truth.
 
-## Why use it
-
-1. **It is free.** MIT licensed. You pay only for the agent accounts you already have (a Claude, ChatGPT or Copilot plan, an API key, or local models), and a daily budget caps it ($20 by default).
-2. **It runs on your machine, with your accounts.** There is no hosted service and no Concierge account. Settings, runs and history stay in your home folder.
-3. **One chat box, everywhere.** The same box sits under every page. Type `/` to go somewhere, say what you want, or ask a question.
-4. **It reviews and ships, with guardrails.** Agents review pull requests, answer comments and ship tickets. Pushing, posting and landing wait for your press.
-5. **It scales to a fleet.** Several machines can work together, with a standby that takes over (a private extension for now).
-
-It brings the tools you already use together and replaces none of them: reviews are still written in [crit](https://crit.md), Claude Code, Codex, Copilot or Llama do the work, and GitHub and Linear stay the source of truth.
-
-## The new design
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/board-dark.webp">
-  <img src="docs/img/board-light.webp" alt="The Board of a pull request: a map of what the change does, with the conversation with the agent on its left." width="1440">
-</picture>
-
-- **One chat box under every page.** Same size, same place, always ready to type in. Its tint and label say what you are talking to: Activity, Board, Explain, Check, Stack, Domain, Plan, Design or the Conductor. `/` lists places to go. Plain words are handled by instant rules first; start with `?` to ask the read-only assistant, which can take you to the place it names (new).
-- **The Board.** A map of what a pull request does. Ask about it and a pointer walks you through the answer, node by node (new). A strip under the lists shows the agents at work.
-- **Explain and Check.** Explain reads a change from two angles: what changes for users, and which parts of the code it touches. Check ranks the review findings, with what to look at first on top; you keep or drop each one, then post or approve.
-- **Plans.** An agent breaks a brief into initiatives, projects and tickets. On wide screens the plan stays beside the chat. A move is a scenario first (when it lands, what finishes later) until you apply it, Linear included.
-- **The Conductor** (early). Say a goal such as `ship AC-1659`; it drafts a plan, you approve it, and it runs the steps as durable jobs. Landing, posting, deleting and spending past the cap always wait for your press. So far it has run against test doubles, not a long stretch of real work.
-- **Design.** For changes people see: the screens a pull request touches, before and after. Off until you turn it on.
-- **Agents and Machines.** Every running agent, with its machine, worktree and background commands, on one map.
-
-<table>
-<tr>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/check-dark.webp"><img src="docs/img/check-light.webp" alt="Check: the review findings ranked, each one kept or dropped by you." width="460"></picture></td>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/plans-dark.webp"><img src="docs/img/plans-light.webp" alt="Plans: an initiative split into projects, with the plan beside the chat." width="460"></picture></td>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/conductor-dark.webp"><img src="docs/img/conductor-light.webp" alt="The Conductor planning to ship a ticket; the landing step waits for a press." width="460"></picture></td>
-</tr>
-</table>
-
-Every screenshot here comes from the demo's made-up data (a fictional `acme/app` repository), made with `dev/docs/shots.mjs`.
-
-Also in this design: native `gh stack` for stacked pull requests, encrypted in-app backups of your keys ([how](docs/encrypting-backups.md)), a live stream that resumes where it left off, and a per-message model switcher in Advanced.
+It runs agents on **Claude** (Claude Code, with a claude.ai plan or an API key), **OpenAI** (Codex, with a ChatGPT
+plan or an API key), **Copilot** (GitHub Copilot's CLI, on your Copilot plan) and **Llama** (local models through Ollama). Add as many accounts as you like, and Concierge
+spreads the work across them.
 
 ## Install
-
-Pick one. After any of them, a short setup in the browser signs you in to GitHub and an agent (no tokens to paste into files) and picks your repositories (it can clone them for you).
-
-### A. Prebuilt image (Docker, nothing to build)
-
-```bash
-mkdir -p ~/.claude ~/.codex concierge/docker && cd concierge
-curl -fsSLO https://raw.githubusercontent.com/ylkhayat/concierge/main/docker-compose.image.yml
-curl -fsSL -o docker/seccomp-bwrap.json https://raw.githubusercontent.com/ylkhayat/concierge/main/docker/seccomp-bwrap.json
-printf 'HOST_UID=%s\nHOST_GID=%s\n' "$(id -u)" "$(id -g)" > .env
-docker compose -f docker-compose.image.yml up -d
-```
-
-Open http://127.0.0.1:4747. The image is `ghcr.io/ylkhayat/concierge`, published for amd64 and arm64 when a version is released. `CONCIERGE_TAG` in `.env` pins a version (`CONCIERGE_TAG=0.1.0`); the default follows `latest`. There is no updater container here: to update, `docker compose -f docker-compose.image.yml pull && docker compose -f docker-compose.image.yml up -d`. Use this file or the one in B, not both: they share the container name and the volumes.
-
-### B. Compose from source
 
 ```bash
 gh repo clone ylkhayat/concierge && cd concierge
 docker compose up -d --build
 ```
 
-Open http://127.0.0.1:4747. An updater container pulls `main` twice a day (and within a minute of Settings → Update now), rebuilds, and restarts Concierge once no agent is working. It drives Docker through Docker's socket; leave it out with `docker compose up -d review-deck` if you would rather update by hand (`git pull && docker compose up -d --build`).
+Open http://127.0.0.1:4747. A short setup signs you in to GitHub and an agent (no tokens to paste into files) and picks your repos (it can clone them for you).
 
-### C. Without Docker
+Several machines: clone the fleet extension into `fleet/` first; `docker compose` picks it up by itself (`docker-compose.override.yml` links to it). Have overrides of your own? List every file in `COMPOSE_FILE` in `.env` instead, e.g. `docker-compose.yml:fleet/compose.fleet.yml:mine.yml`.
 
-```bash
-gh repo clone ylkhayat/concierge && concierge/install.sh
-```
+On Docker Desktop, turn on host networking once (Settings → Resources → Network → Enable host networking), or the page won't answer. Nothing to fill in first: `.env` is optional (`.env.example` lists what it can change, such as `CODE_DIR`, the folder with your clones).
 
-It checks your tools (Node 22.18 or newer, git, `gh` signed in, an agent CLI), installs, starts and opens it.
+It keeps itself up to date: an updater container pulls `main` twice a day (and within a minute of Settings → Update now), rebuilds, and restarts Concierge once no agent is working. It drives Docker through Docker's socket; leave it out with `docker compose up -d review-deck` if you'd rather update by hand (`git pull && docker compose up -d --build`).
 
-**On Docker Desktop**, turn on host networking once (Settings → Resources → Network → Enable host networking), or the page will not answer. `.env` is optional (`.env.example` lists what it can change, such as `CODE_DIR`, the folder with your clones).
+Without Docker, run `./install.sh` instead.
 
-**Several machines** (source install): clone the fleet extension into `fleet/` first; `docker compose` picks it up by itself. Have overrides of your own? List every file in `COMPOSE_FILE` in `.env`, e.g. `docker-compose.yml:fleet/compose.fleet.yml:mine.yml`.
+## The new design
 
-## Try it without accounts
+One chat box sits under every page, tinted for where you are. Type to ask, `/` to move around, or let the assistant take you there. It starts in Basic and switches to Advanced for every control, and it is the default now (`?design=old` keeps the earlier one for a while). The assistant, the Conductor and the Board tour are new and still early.
 
-The [demo](https://ylkhayat.github.io/concierge/demo/) runs the new design in your browser on made-up pull requests and tickets. There is no server and no sign-in, and nothing is sent anywhere. It shows how the screens work; it does not run real agents.
+| | |
+|---|---|
+| ![Work: a pull request with the chat box under it](docs/img/work-activity-dark.webp) | ![Board: a tour that walks you through a change](docs/img/board-dark.webp) |
+| ![Plans: a plan next to the box that edits it](docs/img/plans-dark.webp) | ![Conductor: plans a goal and asks before anything irreversible](docs/img/conductor-dark.webp) |
 
-To run the same thing locally from a clone:
+Landing, posting, deleting and going over a cap always wait for your press.
 
-```bash
-pnpm install && pnpm demo:build
-npx vite preview --outDir docs --port 4900   # then open http://localhost:4900/demo/
-```
+## What it does
 
-## Basic and Advanced
-
-Concierge starts in **Basic**: it picks the model and the agent for each message and hides what you rarely need. **Advanced** shows every control, including a model switcher on each message. Switch any time in Settings. What you set in Advanced still applies in Basic.
-
-<table>
-<tr>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/settings-basic-dark.webp"><img src="docs/img/settings-basic-light.webp" alt="Settings in Basic: a short list, with a switch to Advanced." width="460"></picture></td>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/advanced-board-dark.webp"><img src="docs/img/advanced-board-light.webp" alt="The Board in Advanced, with a model switcher beside the chat box." width="460"></picture></td>
-</tr>
-</table>
-
-The new design is what these screenshots show, and it is the default. The earlier design is still there for now: add `?design=old` to the address once, or choose it in Settings → Preferences.
-
-## What always needs your press
-
-Agents prepare: they read, review, draft replies and commit fixes in their own worktrees. These wait for you, every time:
-
-- pushing a branch, and landing a stack;
-- posting a review, an approval or a reply on GitHub or Linear;
-- deleting;
-- spending past a run's cap, or running a step on someone else's pull request or on another machine.
-
-Agents never merge, apart from one setting you turn on yourself for your own projects. There is a limit on how many agents run at once and a daily budget, and agents only use the tools you allow. [Security](#security) has the rest.
+- **Reviews.** AI code review on your own machine: when someone requests your review, an agent prepares it. The findings come ranked, with what to check first on top; you keep or drop each, then post or approve.
+- **Your PRs.** One click works through the review comments. Another pushes and replies.
+- **Explain.** Each PR is explained from two angles: what changes for users, and which parts of the code it touches. It builds on a map of the whole repo.
+- **Ship.** A board of your Linear tickets. Pick tickets and agents ship them as PRs.
+- **Linear, both ways.** A ticket's status follows the work (In Progress, In Review, Done), and Concierge can be installed as an agent in your Linear workspace: delegate a ticket to it there, the run happens on your machine, and its result and questions show in Linear.
+- **Plans, for product managers.** A brief broken down with an agent into epics and user stories (MoSCoW, RICE,
+  acceptance criteria), drawn as one roadmap. Drag tickets earlier, onto another epic or into Later: every move is a
+  scenario first, with when it lands, the appetite, the critical path and what finishes later, until Apply writes it,
+  Linear included. One-click plays (fit the appetite, risk first, protect the date, balance owners), and readiness
+  against your compliance profile (Settings → Compliance, filled from Linear and your code): what each plan must cover
+  for GDPR, SOC 2 and the data you handle, whether the people building it can hold the work, and its risks.
+- **Intent and Understanding.** Beside every PR and ticket, two discussions with an agent: one settles what the work is meant to do and ends in a decision record you agree on, the other walks you through the change from every angle Explain shows. What they settle reaches the agent when you send it.
+- **Guard rails.** There is a limit on how many agents run at once and a daily budget ($20 by default). Agents only use the tools you allow. They never merge.
 
 ## Any number of machines
 
 Concierge can run on as many machines as you have, all online at once. Every one of them runs agents, and one is the
 main server your link opens. When it sleeps or goes offline, its standby takes over with every run and setting
 intact, and hands back once the first is up to date. The machines keep in step themselves over your tailnet, as
-changes, not a file sync. This is a private extension; open an issue to ask for access.
+changes, not a file sync. This is a private extension; ask the author for access.
 
 **Adding a machine:** sign it in to the same Tailscale, clone this repo, run `bin/join --check` (it checks Docker, Tailscale, your policy and the main server without changing anything, and says how to fix what is missing), then `bin/join`. It finds Concierge on your
 tailnet and asks to join. Signed in as the same person, it joins at once; anyone else waits for your approval in
 Settings → Machines, with a code both screens show. It then sets itself up as the standby (or a worker beside one), and
 your state, settings and sessions come over within a minute. Sign-ins stay per machine: Settings → Accounts signs it
 in. Your Tailscale policy must let your devices reach `tag:concierge:4748`.
-
-## FAQ
-
-**Which agents does it run?** Claude Code (a claude.ai plan or an API key), OpenAI Codex (a ChatGPT plan or an API key), GitHub Copilot's CLI and local models through Ollama. The Docker image also carries the Gemini CLI. Add as many accounts as you like and Concierge spreads the work across them.
-
-**Does my code leave my machine?** Concierge keeps its own files on your machine. What each agent run sends (code, pull request discussions, tickets) goes to the provider of the account that runs it, as it would if you ran that agent yourself. Use accounts your organisation has approved.
-
-**Do I need Linear?** No. Review and feedback rounds need only GitHub. Linear adds the ticket board and Ship, and Concierge can be installed as an agent in your Linear workspace.
-
-**How does it update?** A source install updates itself from the repository. The prebuilt image does not: pull the new image and start it again.
-
-**Can I change it?** Yes: see below. Most changes need no fork.
 
 ## Security
 
@@ -214,7 +140,7 @@ commits: Settings → Machines → Updates lists them, and an alert says so ever
 **Merge and update** there merges them into yours and pushes the result to your
 fork, or set `CONCIERGE_UPSTREAM=merge` in `.env` to do that on every update. If they conflict with your changes,
 nothing is touched and it says so: run `git merge upstream/main` and resolve the conflict. Fewer conflicts: keep your changes small and in their own files, and send the general ones back as a
-pull request. Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+pull request. Contributions are welcome.
 
 ### Its look
 
@@ -225,7 +151,3 @@ Change a value there and every screen follows. Components use only those names (
 shows all of it on one page, live.
 
 The native install, Docker details, configuration and development are in the [reference](docs/reference.md).
-
-## License
-
-[MIT](LICENSE)
