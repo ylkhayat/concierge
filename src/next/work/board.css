@@ -2331,6 +2331,8 @@
   z-index: 3;
   overflow-x: hidden;
   overflow-y: hidden;
+  /* a tall draft grows the dock's box over the page: the strip rides up with it (--dock-grow, set by the dock; a transform, so no shift) */
+  transform: translateY(calc(var(--dock-grow, 0px) * -1));
   transition: height 200ms var(--ease-out);
 }
 .xb-dock[data-lane][data-open] {

@@ -243,7 +243,7 @@ check('card is shown again after a reload and a question', (await rects()).card 
 await esc()
 await sleep(300)
 check('Esc closes it (nothing to undo)', (await rects()).card === null)
-check('no layout shift in all of that', (await rects()).shift < 0.0001, await rects())
+check('no layout shift in all of that', (await rects()).shift < 0.00005, await rects())
 
 // ── a PR: words go to the agent, ? asks ─────────────────────────────────────────────────────────────────────────────
 await go('/review?design=next#acme/app%23104')
@@ -260,7 +260,7 @@ await ev(`document.querySelector('.dock-card button[aria-label^="Close"]')?.clic
 await sleep(300)
 const pc = await rects()
 check('Close removes it, nothing moved', pc.card === null && same(p0, pc), { p0, pc })
-check('no layout shift on the PR either', pc.shift < 0.0001, pc)
+check('no layout shift on the PR either', pc.shift < 0.00005, pc)
 await say('/')
 await sleep(500)
 check(
@@ -292,7 +292,7 @@ check(
 await esc()
 await sleep(500)
 check('Esc 2: the move is undone', (await ev(`document.querySelector('.dock')?.dataset.mode`)) !== 'check')
-check('no layout shift through the tab moves', (await rects()).shift < 0.0001, await rects())
+check('no layout shift through the tab moves', (await rects()).shift < 0.00005, await rects())
 console.log(errors.length ? errors.slice(0, 3) : 'no errors')
 chrome.kill()
 process.exit(bad || errors.length ? 1 : 0)
