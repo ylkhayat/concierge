@@ -335,6 +335,8 @@ export function ChatDock({ shell }: { shell: Shell }) {
     >
       {card?.key === now.key ? (
         <AssistantCard
+          // a new question, or the card turning into its line, is a new element: a card that resizes is a layout shift, one that appears is not
+          key={`${card.q}:${card.went ? 'line' : 'full'}`}
           card={card}
           nav={nav}
           go={perform}

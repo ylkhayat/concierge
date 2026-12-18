@@ -1420,7 +1420,7 @@ http
       const b = await bodyOf(req),
         t = String(b.text ?? '').toLowerCase()
       const usd = 0.0042
-      const cost = { usd, provider: 'claude', model: 'haiku', tokens: 812 }
+      const cost = { usd, provider: 'claude', model: 'haiku', tokens: { input: 600, output: 212 } }
       const mk = (answer, intents = [], more = {}) => ({
         ok: true,
         answer,
@@ -1437,38 +1437,53 @@ http
             why: 'signin',
             message: 'No account is signed in for the assistant. Commands still work.',
           }
-        : /slow/.test(t)
-          ? mk(
-              'Looking through everything that is running right now, one agent at a time, to see which of them is waiting on you and which only looks quiet. Nothing is stuck, but two are close to their limits and one has been idle since the morning.',
-            )
-          : /red|ci\b/.test(t)
-            ? mk(
-                'PR 104 is red: the checkout test failed twice on the same assertion, so a re-run will not help. A fix round can read the failing check and commit a fix for you to publish.',
-                [
-                  { kind: 'open-pr', id: 'acme/app#104' },
-                  { kind: 'offer', action: 'fix-ci', id: 'acme/app#104' },
-                  { kind: 'offer', action: 'rerun-ci', id: 'acme/app#104' },
-                ],
-              )
-            : /setting|budget|limit/.test(t)
+        : /take me|most important|go to/.test(t)
+          ? // asked to be taken: one go, one short line (the dock moves there at once); "important" alone is answered with no model
+            mk('PR 104 is red and blocks its stack.', [], {
+              go: { kind: 'open-pr', id: 'acme/app#104' },
+              goWhy: 'Red, and it blocks the rest',
+              looked: 'pull requests and tickets',
+              ...(/important/.test(t) && { cost: { usd: 0, provider: 'concierge', local: true } }),
+            })
+          : /offline|sign/.test(t)
+            ? {
+                ok: false,
+                unavailable: true,
+                why: 'signin',
+                message: 'No account is signed in for the assistant. Commands still work.',
+              }
+            : /slow/.test(t)
               ? mk(
-                  'The daily budget lives in Limits. You have spent $6.10 of $20 today.',
-                  [{ kind: 'open-settings', page: 'limits' }],
-                  { capped: 'day' },
+                  'Looking through everything that is running right now, one agent at a time, to see which of them is waiting on you and which only looks quiet. Nothing is stuck, but two are close to their limits and one has been idle since the morning.',
                 )
-              : /long/.test(t)
+              : /red|ci\b/.test(t)
                 ? mk(
-                    'Three pull requests wait on you, and two tickets. PR 104 has a failing check; PR 105 has two review comments the agent could not settle; PR 106 is ready to publish but held by the switch. AC-200 asks which plan the proration should follow, AC-201 is done and only needs your look. Start with 104: it blocks the rest of its stack. Then answer AC-200 so its agent can carry on while you review. The rest can wait until tomorrow without costing anything, as nothing else is waiting on a decision.',
+                    'PR 104 is red: the checkout test failed twice on the same assertion, so a re-run will not help. A fix round can read the failing check and commit a fix for you to publish.',
                     [
                       { kind: 'open-pr', id: 'acme/app#104' },
-                      { kind: 'open-ticket', id: 'AC-200' },
-                      { kind: 'open-pane', pane: 'board' },
+                      { kind: 'offer', action: 'fix-ci', id: 'acme/app#104' },
+                      { kind: 'offer', action: 'rerun-ci', id: 'acme/app#104' },
                     ],
                   )
-                : mk('Two things wait on you: PR 104 (a failing check) and AC-200 (a question about the plan).', [
-                    { kind: 'open-pr', id: 'acme/app#104' },
-                    { kind: 'open-ticket', id: 'AC-200' },
-                  ])
+                : /setting|budget|limit/.test(t)
+                  ? mk(
+                      'The daily budget lives in Limits. You have spent $6.10 of $20 today.',
+                      [{ kind: 'open-settings', page: 'limits' }],
+                      { capped: 'day' },
+                    )
+                  : /long/.test(t)
+                    ? mk(
+                        'Three pull requests wait on you, and two tickets. PR 104 has a failing check; PR 105 has two review comments the agent could not settle; PR 106 is ready to publish but held by the switch. AC-200 asks which plan the proration should follow, AC-201 is done and only needs your look. Start with 104: it blocks the rest of its stack. Then answer AC-200 so its agent can carry on while you review. The rest can wait until tomorrow without costing anything, as nothing else is waiting on a decision.',
+                        [
+                          { kind: 'open-pr', id: 'acme/app#104' },
+                          { kind: 'open-ticket', id: 'AC-200' },
+                          { kind: 'open-pane', pane: 'board' },
+                        ],
+                      )
+                    : mk('Two things wait on you: PR 104 (a failing check) and AC-200 (a question about the plan).', [
+                        { kind: 'open-pr', id: 'acme/app#104' },
+                        { kind: 'open-ticket', id: 'AC-200' },
+                      ])
       if (!/stream=1/.test(req.url ?? '')) return json(res, out)
       res.writeHead(200, { 'content-type': 'application/x-ndjson' })
       const words = out.ok ? out.answer.split(' ') : []
