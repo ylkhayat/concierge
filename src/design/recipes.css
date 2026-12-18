@@ -492,6 +492,55 @@ html .key-hints[popover] {
   border-radius: var(--radius-chip);
   background: var(--surface-2);
 }
+/* while held, a key is one small tag, not a row of caps: the letters to press, close together, on the accent */
+.key-hints .kbd-group {
+  gap: 0.25rem;
+  padding: 0.0625rem 0.3125rem;
+  border-radius: var(--radius-chip);
+  background: var(--accent);
+  box-shadow: var(--e1);
+}
+.key-hints .kbd-seq {
+  gap: 0.1875rem;
+}
+.key-hints .kbd {
+  height: 0.875rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-accent);
+  font-weight: 600;
+  text-transform: lowercase;
+}
+.key-hints .kbd-or {
+  color: var(--on-accent);
+  opacity: 0.6;
+}
+/* the places behind a control (the rail's More), listed beside it */
+.key-legend {
+  position: absolute;
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0.3125rem 0.375rem 0.3125rem 0.5rem;
+  list-style: none;
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+  box-shadow: var(--e2);
+  font-size: var(--text-meta);
+  color: var(--fg-2);
+}
+.key-legend > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  white-space: nowrap;
+}
+.key-legend .kbd-group {
+  box-shadow: none;
+}
 html[data-design='next'] .key-hints[popover] {
   transition:
     opacity var(--dur-fast) var(--ease-out),

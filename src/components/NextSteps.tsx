@@ -152,7 +152,8 @@ export function NextSteps({
               label: i.label,
               hint: i.hint,
               group: i.group,
-              run: () => hooks.go(i.action),
+              cmd: i.cmd,
+              run: () => (i.fill ? setText(i.fill) : hooks.go(i.action)),
             }))
             .concat(
               hooks.conductor && /^\/\S*$/.test(text)
@@ -160,9 +161,18 @@ export function NextSteps({
                     {
                       id: 'conductor',
                       label: 'Conductor',
-                      hint: '/conductor your goal · /ship AI-1659',
+                      hint: 'a goal, drafted as a plan you approve',
                       group: 'Ask',
+                      cmd: '/conductor your goal',
                       run: () => setText('/conductor '),
+                    },
+                    {
+                      id: 'conductor-ship',
+                      label: 'Ship',
+                      hint: 'a ticket or pull request, to the end',
+                      group: 'Ask',
+                      cmd: '/ship AI-1659',
+                      run: () => setText('/ship '),
                     },
                   ]
                 : [],
@@ -173,9 +183,10 @@ export function NextSteps({
                 ? [
                     {
                       id: 'ask-assistant',
-                      label: 'Ask the assistant',
-                      hint: '? your question',
+                      label: 'The assistant',
+                      hint: 'a question about what is here',
                       group: 'Ask',
+                      cmd: '? your question',
                       run: () => setText('? '),
                     },
                   ]
