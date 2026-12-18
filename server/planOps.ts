@@ -48,6 +48,7 @@ export type Plan = {
   method: 'agile' | 'waterfall'
   skill?: string
   team?: string
+  repo?: string // the repository its work is for (owner/repo), as you set it; unset: read from its tickets (plans.ts repoOf)
   org?: string // the organization it is for (orgs.ts planOrg: its compliance profile, its trackers)
   nodes: PlanNode[]
   links: Link[]

@@ -184,9 +184,29 @@ export function newPlan(
   save()
   return p
 }
+/**
+ * The repository a plan's work is for: the one you set; else the one most of its tickets belong to (their prefix, as
+ * Ship maps them: config exec.repoByPrefix). None for a plan with no tickets anywhere and nothing set.
+ */
+export function repoOf(
+  p: Pick<Plan, 'repo' | 'nodes'>,
+  byPrefix = config.exec?.repoByPrefix ?? {},
+): string | undefined {
+  if (p.repo) return p.repo
+  const n = new Map<string, number>()
+  for (const x of p.nodes) {
+    // a Linear ticket by its prefix, a GitHub issue by its address
+    const r =
+      byPrefix[/^([A-Za-z][A-Za-z0-9]*)-\d+$/.exec(x.created?.identifier ?? '')?.[1] ?? ''] ??
+      /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|milestone)\//.exec(x.created?.url ?? '')?.[1]
+    if (r) n.set(r, (n.get(r) ?? 0) + 1)
+  }
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]
+}
 export function setPlan(
   id: string,
   v: Partial<Pick<Plan, 'title' | 'brief' | 'method' | 'skill' | 'team' | 'people' | 'pace' | 'vision' | 'org'>> & {
+    repo?: string | null
     appetite?: number | null
     ties?: unknown
     within?: string | null
@@ -204,6 +224,12 @@ export function setPlan(
     delete v.within
   }
   if (v.org !== undefined && !/^[\w.-]{1,100}$/.test(v.org)) throw new Error('Not an organization')
+  // the repository it is for; none (null or '') goes back to what its tickets say
+  if (v.repo !== undefined) {
+    if (v.repo && !/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(v.repo)) throw new Error('Not a repository')
+    p.repo = v.repo || undefined
+    delete v.repo
+  }
   // an appetite in weeks, counted from when it is set; none (0 or null) takes it away
   if (v.appetite !== undefined) {
     const w = Number(v.appetite)
@@ -528,6 +554,7 @@ function spinOff(p: Plan, pool: Pick<Plan, 'nodes' | 'links'>, o: Extract<Op, { 
   if (!take.size) return undefined
   const q = newPlan(o.title, o.brief ?? `Split out of "${p.title}".`, p.method, undefined, p.org, undefined, p.within)
   if (p.team) q.team = p.team
+  q.repo = repoOf(p)
   if (p.skill) q.skill = p.skill
   // its top items hang from nothing there (their parent stayed behind)
   q.nodes = pool.nodes
