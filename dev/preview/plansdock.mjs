@@ -137,7 +137,7 @@ for (const w of WIDTHS)
         !!r.planTab === !beside,
       r,
     )
-    check(`${tag}: no layout shift once drawn`, r.shift < 0.0001, r.shift)
+    check(`${tag}: no layout shift once drawn`, r.shift < 0.00005, r.shift)
     await shot('plan')
     if (!beside) {
       await ev(
@@ -174,7 +174,7 @@ for (const w of WIDTHS)
       stripOk,
       seen.map((s) => [s.kind, s.strip]),
     )
-    check(`${tag}: no layout shift through the run`, seen.at(-1).shift < 0.0001, seen.at(-1).shift)
+    check(`${tag}: no layout shift through the run`, seen.at(-1).shift < 0.00005, seen.at(-1).shift)
     // ── plan A -> B -> new -> A ──
     // (an in-app switch: the list's rows, where the list is beside; else by the url, which is a page load)
     if (beside || band === 'tabbed') {
@@ -200,7 +200,7 @@ for (const w of WIDTHS)
         sw.at(-1).owner === 'plans:new' && sw.at(-1).mode === 'plan',
         sw.at(-1),
       )
-      check(`${tag}: no layout shift in the switches`, sw.at(-1).shift < 0.005, sw.at(-1).shift)
+      check(`${tag}: no layout shift in the switches`, sw.at(-1).shift < 0.00005, sw.at(-1).shift)
       await shot('plan-new')
     }
     check(`${tag}: no errors`, errors.length === 0, errors.slice(0, 2))

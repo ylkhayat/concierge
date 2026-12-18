@@ -315,8 +315,42 @@ export function ChatDock({ shell }: { shell: Shell }) {
     addEventListener('keydown', on, true)
     return () => removeEventListener('keydown', on, true)
   }, [])
-  // a phone: the dock rides above the keyboard
   const root = useRef<HTMLDivElement>(null)
+  // a tall draft grows the box upward over the page: the layers above it (the card, the Board's ask strip) ride up with it, so the
+  // stack stays one (box, strip, card, in that order) and nothing is under anything. --dock-grow, on the root: both read it
+  useEffect(() => {
+    const row = root.current
+    if (!row) return
+    const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize)
+    let box: HTMLElement | null = null
+    const read = () => {
+      // (the box at rest starts 0.5rem under the row's top; what it rises above that is the growth)
+      const grow = box
+        ? Math.max(0, Math.round(row.getBoundingClientRect().top + 0.5 * rem() - box.getBoundingClientRect().top))
+        : 0
+      const s = document.documentElement.style
+      if (s.getPropertyValue('--dock-grow') !== `${grow}px`) s.setProperty('--dock-grow', `${grow}px`)
+    }
+    const size = new ResizeObserver(read)
+    // (the box is mounted by the page's frame, maybe after the row: find it again when the row's children change)
+    const find = () => {
+      const now = row.querySelector<HTMLElement>('.work-box')
+      if (now === box) return
+      if (box) size.unobserve(box)
+      box = now
+      if (box) size.observe(box)
+      read()
+    }
+    const watch = new MutationObserver(find)
+    watch.observe(row, { childList: true, subtree: true })
+    find()
+    return () => {
+      watch.disconnect()
+      size.disconnect()
+      document.documentElement.style.removeProperty('--dock-grow')
+    }
+  }, [shell.hide])
+  // a phone: the dock rides above the keyboard
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
