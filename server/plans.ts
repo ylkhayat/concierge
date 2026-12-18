@@ -452,7 +452,7 @@ export function spinNow(
   p: Plan,
   o: Extract<Op, { op: 'spinoff' }>,
   turn: string,
-  start: (id: string, say: string) => void = (id, say) => void talk(id, say).catch(() => {}),
+  start: (id: string, say: string) => void = (id, say) => void talk(id, say, false, true).catch(() => {}),
 ): string | undefined {
   const title = String(o.title ?? '')
     .trim()
@@ -476,6 +476,7 @@ export function spinNow(
   })
   if (!q) return 'spinoff: none of those items can move'
   for (const id of ids) draft(p, { op: 'remove', id }, turn)
+  p.spun = [...(p.spun ?? []), { id: q.id, title: q.title, turn }].slice(-20)
   start(
     q.id,
     `This plan was just split out of "${p.title}" with the items on the map. Shape it as a plan of its own: check that the items make a whole, fill what is missing (a goal over them, estimates, order, what it needs from "${p.title}"), list the gaps and the open decisions, and end with what to do next.`,
@@ -507,7 +508,7 @@ function spinOff(p: Plan, o: Extract<Op, { op: 'spinoff' }>): Plan | undefined {
   q.ties = [{ to: p.id, kind: o.tie ?? 'parallel' }]
   q.messages.push({
     who: 'agent',
-    text: `Split out of "${p.title}": ${q.nodes.length} item${q.nodes.length === 1 ? '' : 's'} moved here${o.tie === 'needs' ? ', to start after it' : ''}.`,
+    text: `This plan was split out of **${p.title}**: ${q.nodes.length} item${q.nodes.length === 1 ? '' : 's'} came with it${(o.tie ?? 'parallel') === 'needs' ? ', and it starts after that one' : ''}. It is local only: nothing is in Linear yet. I'm shaping it now.`,
     at: new Date().toISOString(),
   })
   save()
@@ -693,7 +694,7 @@ export function quickSince(messages: Plan['messages']): string {
     .join('\n')}`
 }
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
-export async function talk(id: string, text: string, again = false) {
+export async function talk(id: string, text: string, again = false, quiet = false) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   if (p.busy) throw new Error('It is still working')
@@ -702,7 +703,8 @@ export async function talk(id: string, text: string, again = false) {
   // (again: the same message, its session gone: it is already in the conversation and its step already taken)
   if (!again) {
     step(p) // the whole turn is one step back
-    p.messages.push({ who: 'you', text, at: new Date().toISOString() })
+    // (quiet: Concierge's own brief to the planner, not words of yours: it is not shown as said by you)
+    if (!quiet) p.messages.push({ who: 'you', text, at: new Date().toISOString() })
   }
   // a new session after the old one was lost (another machine of the fleet, or cleaned up): the conversation so far
   const earlier = again

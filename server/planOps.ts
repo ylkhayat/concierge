@@ -35,6 +35,7 @@ export type Link = { from: string; to: string } // `from` has to be done before 
 // quick: a short question and its answer from the small model (plans.ts quickAsk): no planner turn, the draft untouched
 export type Said = { who: 'you' | 'agent'; text: string; at: string; turn?: string; quick?: true } // turn: the draft changes this reply made
 export type Plan = {
+  spun?: { id: string; title: string; turn: string }[] // the plans split out of it, each with the reply that did it (plans.ts spinNow): the conversation shows them there
   refused?: string[] // the planner's changes that didn't go into the draft last turn: told to it at its next (plans.ts draft)
   undo?: number
   redo?: number // steps to undo and redo, as the page gets it (plans.ts withHistory); never kept
