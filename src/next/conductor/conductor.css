@@ -177,6 +177,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  height: 1rem; /* (one whole-pixel line whether it holds a tip or plain words) */
+  line-height: 1rem;
   font-size: var(--text-micro);
   color: var(--fg-3);
 }
