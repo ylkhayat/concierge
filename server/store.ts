@@ -120,6 +120,8 @@ export type ExplainTask = {
   costUsd?: number
   error?: string
   iteration?: number
+  landed?: number // parts of the explanation written so far (explainParts.ts): the page asks for it again as it grows
+  ahead?: boolean // queued by itself (explainAhead.ts), not asked for: it waits behind everything else
 }
 
 export type BaseTask = {

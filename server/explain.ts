@@ -30,6 +30,17 @@ import { ticketBrief } from './linear.ts'
 import { config, STATE_DIR, type Pr } from './store.ts'
 import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
 import { Lru } from './lru.ts'
+import {
+  PARTS,
+  SHARE,
+  assemble,
+  chooseTier,
+  partSchema,
+  readDiff,
+  isLarge,
+  validPart,
+  type Part,
+} from './explainParts.ts'
 
 // --- shapes ----------------------------------------------------------------------------------
 
@@ -98,6 +109,7 @@ export type Overlay = {
   facts: Facts
   levels?: import('./levels.ts').Levels // the change at five depths, by dimension (the Understanding board's meter)
   cards?: Partial<Record<IntentCard, string>> // the Intent board's cards in context, written in the same pass
+  pending?: Part[] // parts still being written, or that failed (explainParts.ts); absent: whole. A reader shows what is there
 }
 /** A guided reading of the PR: why it exists, then the change in the order that makes sense, then what does not belong. */
 export type Shape = { label: string; tone: 'ok' | 'bad' | 'neutral' }
@@ -587,8 +599,11 @@ export function buildPrompt(o: {
   interdiff?: string[]
   tickets?: string[]
   builds?: string[]
+  part?: Part // one part of the explanation (explainParts.ts); none: all of it in one pass
+  digest?: string // a large change, in a digest (explainParts.ts digestOf)
 }) {
   const { pr, base, head, facts } = o
+  const want = (p: Part) => !o.part || o.part === p
   const known = Object.keys(facts.views)
     .flatMap((v) => [v, ...facts.views[v].children.map((c) => c.drill ?? c.path)])
     .filter((p, i, a) => a.indexOf(p) === i && o.nodes[p] && !o.asks.some((a) => a.path === p))
@@ -631,7 +646,13 @@ export function buildPrompt(o: {
       '## Code that imports the changed files (blast radius, from the import graph)',
       ...facts.dependents.slice(0, 40).map((d) => `- ${d.path} imports ${d.imports}`),
     )
-  if (o.prev)
+  if (o.digest)
+    lines.push(
+      '',
+      '## The change in a digest (sizes, and the start of its biggest files; read the rest with git diff only where you need it)',
+      o.digest,
+    )
+  if (o.prev && o.part !== 'levels')
     lines.push(
       '',
       `## Previous explanation (iteration ${o.prev.iteration}, at ${o.prev.headSha.slice(0, 9)})`,
@@ -642,35 +663,45 @@ export function buildPrompt(o: {
 
   lines.push('', '## Tasks')
   let n = 1
-  if (o.needSkeleton)
+  if (o.needSkeleton && want('detail'))
     lines.push(
       `${n++}. \`skeleton\`: the business actors (people, customers, external systems) and the systems of this repo. Every system lists the folder paths it owns; cover these top-level folders where they are real systems: ${o.sig}. Edges are runtime relationships between systems (http, websocket, queue, db, sdk, import) with a short label. Use system ids that are short kebab-case.`,
     )
-  lines.push(
-    `${n++}. \`nodes\`: one entry per path below. A one-sentence summary of what the folder does, 2 to 4 responsibilities, and a businessRole when the folder maps to something a user or the business would recognise. Glance at file names and entry points; do not read everything.`,
-  )
-  for (const a of o.asks)
+  if (want('detail')) {
     lines.push(
-      a.mode === 'new'
-        ? `   - ${a.path}`
-        : `   - ${a.path} (update; it was: "${a.previous}"; since then these changed: ${a.changed?.join(', ')})`,
+      `${n++}. \`nodes\`: one entry per path below. A one-sentence summary of what the folder does, 2 to 4 responsibilities, and a businessRole when the folder maps to something a user or the business would recognise. Glance at file names and entry points; do not read everything.`,
     )
-  if (!o.asks.length) lines.push('   (none: return an empty array)')
-  lines.push(
-    `${n++}. \`overlay.touched\`: one entry for each of these paths, and only these: ${o.askTouched.length ? o.askTouched.join(', ') : '(none: return an empty array)'}. \`before\` (omit for added files) and \`after\` describe behaviour in one or two plain sentences; \`why\` is the reason for the change.`,
-  )
-  lines.push(
-    `${n++}. \`overlay.business\`: headline (12 words max), what, why, who is affected, risk (low, medium, high) and riskWhy (one sentence, at most 20 words: it shares a slide with the quick answers).`,
-  )
-  lines.push(
-    `${n++}. \`overlay.impact\`: up to 12 of the most significant dependents above (or other affected code you find), each with a concrete reason.`,
-  )
-  lines.push(
-    `${n++}. \`overlay.flows\`: 1 to 3 logic flows this PR changes, as Mermaid code (\`flowchart TD\` or \`sequenceDiagram\`), \`before\` (omit if the flow is new) and \`after\`, \`scope\` is the folder or file the flow lives in. At most 12 nodes, short labels, and no parentheses, quotes or semicolons inside labels.`,
-  )
-  lines.push(
-    `${n++}. \`overlay.tour\`: the guided tour, written as your instructions say: \`story\` (\`push\`, \`ticket\` when there is one, \`dimension\`, \`solution\`, \`before\` and \`after\` as shapes with \`label\` and \`tone\`, \`caption\`, \`questions\`), \`overview\` (\`what\`, \`why\`, \`who\`), \`focus\`, \`steps\` (each with \`title\`, \`what\`, \`why\`, \`check\`, \`paths\` from the changed files above, \`kind\`: context, core, supporting, tests or cleanup; every in-scope changed file in exactly one step) and \`outOfScope\` (an empty array when everything belongs).`,
-  )
+    for (const a of o.asks)
+      lines.push(
+        a.mode === 'new'
+          ? `   - ${a.path}`
+          : `   - ${a.path} (update; it was: "${a.previous}"; since then these changed: ${a.changed?.join(', ')})`,
+      )
+    if (!o.asks.length) lines.push('   (none: return an empty array)')
+    lines.push(
+      `${n++}. \`overlay.touched\`: one entry for each of these paths, and only these: ${o.askTouched.length ? o.askTouched.join(', ') : '(none: return an empty array)'}. \`before\` (omit for added files) and \`after\` describe behaviour in one or two plain sentences; \`why\` is the reason for the change.`,
+    )
+  }
+  if (want('tour'))
+    lines.push(
+      `${n++}. \`overlay.business\`: headline (12 words max), what, why, who is affected, risk (low, medium, high) and riskWhy (one sentence, at most 20 words: it shares a slide with the quick answers).`,
+    )
+  if (want('detail')) {
+    lines.push(
+      `${n++}. \`overlay.impact\`: up to 12 of the most significant dependents above (or other affected code you find), each with a concrete reason.`,
+    )
+    lines.push(
+      `${n++}. \`overlay.flows\`: 1 to 3 logic flows this PR changes, as Mermaid code (\`flowchart TD\` or \`sequenceDiagram\`), \`before\` (omit if the flow is new) and \`after\`, \`scope\` is the folder or file the flow lives in. At most 12 nodes, short labels, and no parentheses, quotes or semicolons inside labels.`,
+    )
+  }
+  if (want('tour'))
+    lines.push(
+      `${n++}. \`overlay.tour\`: the guided tour, written as your instructions say: \`story\` (\`push\`, \`ticket\` when there is one, \`dimension\`, \`solution\`, \`before\` and \`after\` as shapes with \`label\` and \`tone\`, \`caption\`, \`questions\`), \`overview\` (\`what\`, \`why\`, \`who\`), \`focus\`, \`steps\` (each with \`title\`, \`what\`, \`why\`, \`check\`, \`paths\` from the changed files above, \`kind\`: context, core, supporting, tests or cleanup; every in-scope changed file in exactly one step) and \`outOfScope\` (an empty array when everything belongs).`,
+    )
+  if (o.part === 'levels')
+    lines.push(
+      `${n++}. \`overlay.levels\` and \`overlay.cards\`: the ladder and the Intent cards, written as your instructions say.`,
+    )
   return lines.join('\n')
 }
 
@@ -752,7 +783,15 @@ export type Progress = (step: string) => void
 /** One explain iteration. Returns the overlay, or the previous one when nothing changed. */
 export async function explain(
   pr: Pr,
-  opts: { fresh?: boolean; signal?: AbortSignal; progress: Progress; below?: Pr[] },
+  opts: {
+    fresh?: boolean
+    signal?: AbortSignal
+    progress: Progress
+    below?: Pr[]
+    landed?: (part: Part, ok: boolean) => void // a part is written (the page can show it)
+    call?: typeof callClaude // the model call (tests pass a stub)
+    method?: typeof method // the skill's words (tests pass a stub)
+  },
 ): Promise<Overlay> {
   const repo = config.repos[pr.repo]
   if (!repo) throw new Error(`no local checkout for ${pr.repo}`)
@@ -762,10 +801,11 @@ export async function explain(
   const base = await mergeBase(repo, pr.base, pr.headSha)
   const prev = opts.fresh ? undefined : loadOverlay(pr)
   // nothing changed: keep it, unless its tour is missing or predates the story slides; then files carry over and the tour is written
-  if (prev && prev.headSha === pr.headSha && prev.baseSha === base && prev.tour?.story) {
+  const resume = !!prev && prev.headSha === pr.headSha && prev.baseSha === base && !!prev.pending?.length
+  if (prev && prev.headSha === pr.headSha && prev.baseSha === base && prev.tour?.story && !resume) {
     if ((prev.levels?.v ?? 0) >= 3) return prev // drawn before the one board with its stories in plain terms (v3): drawn again
     // explained before the levels existed: only they are written, from the explanation it has
-    const o = await withLevels(prev, pr, opts.signal, progress)
+    const o = await withLevels(prev, pr, opts.signal, progress, opts)
     writeJson(join(OVERLAYS(pr), `${pr.headSha}.json`), o)
     return o
   }
@@ -781,9 +821,11 @@ export async function explain(
 
   // iteration > 1: carry over every touched entry whose file did not change since the last head
   let interdiff: string[] | undefined
-  if (prev) interdiff = (await diff(repo, prev.headSha, pr.headSha).catch(() => undefined))?.map((c) => c.path)
+  if (prev && !resume)
+    interdiff = (await diff(repo, prev.headSha, pr.headSha).catch(() => undefined))?.map((c) => c.path)
   const current = new Set(facts.changes.map((c) => c.path))
-  const { kept, ask: askTouched } = carryOver(prev?.touched, [...current], interdiff)
+  // a retry of the parts that failed (the same head): what is whole stays, those are written again
+  const { kept, ask: askTouched } = carryOver(resume ? undefined : prev?.touched, [...current], interdiff)
 
   progress(
     `Explaining ${askTouched.length} changed file${askTouched.length === 1 ? '' : 's'}${kept.length ? `, reusing ${kept.length}` : ''}${asks.length ? `, mapping ${asks.length} folder${asks.length === 1 ? '' : 's'}` : ''}`,
@@ -803,97 +845,187 @@ export async function explain(
       ? [`#${b.number} "${b.title}": ${o.business.headline}. ${o.tour?.story?.solution ?? o.business.what}`]
       : [`#${b.number} "${b.title}" (not explained yet)`]
   })
-  const prompt = buildPrompt({
-    pr,
-    base,
-    head: pr.headSha,
-    facts,
-    skeleton,
-    needSkeleton,
-    sig,
-    nodes,
-    asks,
-    askTouched,
-    prev,
-    interdiff,
-    tickets,
-    builds,
-  })
-  writeJson(join(OVERLAYS(pr), 'last-prompt.json'), { prompt }) // for debugging what was (not) asked
-  const { result, cost } = await callClaude(
-    prompt,
-    cwd,
-    opts.signal,
-    progress,
-    SCHEMA,
-    config.explainBudgetUsd ?? 1.5,
-    await method('explainChange', `${FORMAT}\n\noverlay.levels: ${LEVELS_SYSTEM}\n\noverlay.cards: ${CARDS_SYSTEM}`),
-    undefined,
-    pr.repo,
-  )
-
-  // persist the shared knowledge first, so even a later failure leaves the atlas richer
+  const run: Part[] = resume ? prev!.pending! : [...PARTS]
+  const diffRead = await readDiff(repo, base, pr.headSha)
+  const digest = diffRead && isLarge(diffRead.size) ? diffRead.digest : undefined
+  const changedPaths = facts.changes.map((c) => c.path)
+  const promptOf = (part: Part) =>
+    buildPrompt({
+      pr,
+      base,
+      head: pr.headSha,
+      facts,
+      skeleton,
+      needSkeleton,
+      sig,
+      nodes,
+      asks,
+      askTouched,
+      prev: resume ? undefined : prev,
+      interdiff,
+      tickets,
+      builds,
+      part,
+      digest,
+    })
+  writeJson(join(OVERLAYS(pr), 'last-prompt.json'), { prompt: promptOf(run[0]) }) // for debugging what was (not) asked
   const now = new Date().toISOString()
-  if (usable(result.skeleton)) {
-    skeleton = { signature: sig, ...result.skeleton! }
-    writeJson(join(ATLAS(pr.repo), 'skeleton.json'), skeleton)
-  }
-  const fresh = loadNodes(pr.repo)
-  for (const n of result.nodes) {
-    const sha = tree.get(n.path)?.sha
-    if (!sha) continue
-    fresh[n.path] = {
-      sha,
-      children: (idx.get(n.path) ?? []).map((p) => p.split('/').pop()!),
-      summary: n.summary,
-      responsibilities: n.responsibilities,
-      businessRole: n.businessRole,
-      at: now,
-    }
-  }
-  writeJson(join(ATLAS(pr.repo), 'nodes.json'), fresh)
-
-  const overlay: Overlay = {
-    iteration: (prev?.iteration ?? 0) + 1,
+  const start: Overlay = {
+    iteration: resume ? prev!.iteration : (prev?.iteration ?? 0) + 1,
     headSha: pr.headSha,
     baseSha: base,
-    prevHeadSha: prev?.headSha,
-    createdAt: now,
-    costUsd: cost,
+    prevHeadSha: resume ? prev!.prevHeadSha : prev?.headSha,
+    createdAt: resume ? prev!.createdAt : now,
+    costUsd: resume ? prev!.costUsd : 0,
     reused: kept.length,
     asked: askTouched.length,
     nodesAsked: asks.length,
     nodesKnown: knownCount(facts, nodes, asks),
-    ...result.overlay,
-    touched: [...kept, ...result.overlay.touched.filter((t) => current.has(t.path))],
+    ...(resume ? { ...prev!, pending: undefined } : { business: undefined as never, impact: [], flows: [] }),
+    touched: resume && !run.includes('detail') ? prev!.touched : kept,
     facts,
   }
-  // the levels come with the explanation; an answer without them (an old skill, a cut-off) gets them on their own
-  const lv = (result.overlay as { levels?: Parameters<typeof levelsOf>[0] }).levels
-  const done = lv?.nodes.length
-    ? await newcomer({ ...overlay, levels: levelsOf(lv, overlay) }, pr)
-    : await withLevels(overlay, pr, opts.signal, progress)
-  writeJson(join(OVERLAYS(pr), `${pr.headSha}.json`), done)
-  writeJson(join(OVERLAYS(pr), 'latest.json'), { head: pr.headSha })
-  return overlay
+  const budget = config.explainBudgetUsd ?? 1.5
+  const how = opts.method ?? method
+  const system = await how('explainChange', FORMAT)
+  const systemLevels = await how(
+    'explainChange',
+    `${FORMAT}\n\noverlay.levels: ${LEVELS_SYSTEM}\n\noverlay.cards: ${CARDS_SYSTEM}`,
+  )
+  const sink = {
+    write: (o: Overlay) => {
+      writeJson(join(OVERLAYS(pr), `${pr.headSha}.json`), o)
+      writeJson(join(OVERLAYS(pr), 'latest.json'), { head: pr.headSha })
+    },
+    landed: opts.landed,
+  }
+  const asm = assemble(start, run, current, sink, (raw, o) => levelsOf(raw, o))
+  const call = opts.call ?? callClaude
+  const ctrl = new AbortController() // the tour failing ends the others: nothing is written without it
+  const stop = () => ctrl.abort()
+  opts.signal?.addEventListener('abort', stop, { once: true })
+  const schema = (part: Part) => partSchema(SCHEMA, part)
+  /** One part: the tier the knob and the size pick, and the large one again when the small one's answer is not whole. */
+  const runPart = async (part: Part) => {
+    const setting = config.explainTier
+    const tier = chooseTier(part, setting, diffRead?.size)
+    const ask = (small: boolean) =>
+      call(
+        promptOf(part),
+        cwd,
+        ctrl.signal,
+        progress,
+        schema(part),
+        budget * SHARE[part],
+        part === 'levels' ? systemLevels : system,
+        small ? 'haiku' : undefined,
+        pr.repo,
+      )
+    let cost = 0
+    if (tier === 'small') {
+      try {
+        const r = await ask(true)
+        cost += r.cost
+        if (validPart(part, r.result, changedPaths, true)) return { r, cost }
+        console.warn(
+          `explain ${pr.repo}#${pr.number}: the small model's ${part} was not whole; the large one writes it`,
+        )
+      } catch (e) {
+        if (ctrl.signal.aborted) throw e
+        console.warn(
+          `explain ${pr.repo}#${pr.number}: ${part} on the small model failed: ${(e as Error).message.split('\n')[0]}`,
+        )
+      }
+    }
+    const r = await ask(false)
+    cost += r.cost
+    if (!validPart(part, r.result, changedPaths, false)) throw new Error(`the ${part} came back empty`)
+    return { r, cost }
+  }
+  const doing = run.map(async (part) => {
+    try {
+      const { r, cost } = await runPart(part)
+      const result = r.result as any
+      if (part === 'detail') {
+        // persist the shared knowledge first, so even a later failure leaves the atlas richer
+        const at = new Date().toISOString()
+        if (usable(result.skeleton)) {
+          skeleton = { signature: sig, ...result.skeleton! }
+          writeJson(join(ATLAS(pr.repo), 'skeleton.json'), skeleton)
+        }
+        const fresh = loadNodes(pr.repo)
+        for (const n of result.nodes) {
+          const sha = tree.get(n.path)?.sha
+          if (!sha) continue
+          fresh[n.path] = {
+            sha,
+            children: (idx.get(n.path) ?? []).map((p) => p.split('/').pop()!),
+            summary: n.summary,
+            responsibilities: n.responsibilities,
+            businessRole: n.businessRole,
+            at,
+          }
+        }
+        writeJson(join(ATLAS(pr.repo), 'nodes.json'), fresh)
+      }
+      asm.land(part, result, cost)
+    } catch (e) {
+      if (part === 'tour') {
+        stop() // no tour, no explanation: the rest is not paid for
+        throw e
+      }
+      if (!ctrl.signal.aborted)
+        console.warn(`explain ${pr.repo}#${pr.number}: ${part}: ${(e as Error).message.split('\n')[0]}`)
+      asm.fail(part, (e as Error).message)
+    }
+  })
+  try {
+    await Promise.all(doing)
+  } finally {
+    opts.signal?.removeEventListener('abort', stop)
+  }
+  if (opts.signal?.aborted) throw new Error('cancelled')
+  let drawn = false
+  // the levels the old way (from the explanation, once it is whole) when their own call did not give any
+  if (run.includes('levels') && asm.failed.has('levels') && asm.overlay.tour) {
+    const w = await withLevels(asm.overlay, pr, opts.signal, progress, opts)
+    if (w.levels) {
+      asm.setLevels(w.levels, w.costUsd - asm.overlay.costUsd)
+      drawn = true // withLevels did the newcomer pass as well
+    }
+  }
+  // the newcomer pass reads the ladder: the explanation is written again with the words it adds
+  let done = asm.overlay
+  if (run.includes('levels') && done.levels && !drawn) {
+    done = await newcomer(done, pr, opts)
+    if (done !== asm.overlay) sink.write(done)
+  }
+  return done
 }
 
 /** The explanation with its five levels (levels.ts); a failure leaves it without them, the old map drawn instead. */
-async function withLevels(o: Overlay, pr: Pr, signal: AbortSignal | undefined, progress: Progress): Promise<Overlay> {
+type Ways = Pick<Parameters<typeof explain>[1], 'call' | 'method'>
+async function withLevels(
+  o: Overlay,
+  pr: Pr,
+  signal: AbortSignal | undefined,
+  progress: Progress,
+  ways: Ways = {},
+): Promise<Overlay> {
   progress('Drawing the levels')
   try {
-    const { result, cost } = await callClaude<Parameters<typeof levelsOf>[0]>(
+    const { result, cost } = await (ways.call ?? callClaude)<Parameters<typeof levelsOf>[0]>(
       levelsPrompt(o),
       tmpdir(),
       signal,
       progress,
       LEVELS_SCHEMA,
       0.6,
-      await method('explainChange', LEVELS_SYSTEM), // the skill's voice (whom it is for), the levels' format
+      await (ways.method ?? method)('explainChange', LEVELS_SYSTEM), // the skill's voice (whom it is for), the levels' format
       undefined,
       pr.repo,
     )
-    return await newcomer({ ...o, costUsd: o.costUsd + cost, levels: levelsOf(result, o) }, pr)
+    return await newcomer({ ...o, costUsd: o.costUsd + cost, levels: levelsOf(result, o) }, pr, ways)
   } catch (e) {
     console.warn(`levels ${pr.repo}#${pr.number}: ${(e as Error).message.split('\n')[0]}`)
     return o
@@ -920,7 +1052,7 @@ const NEWCOMER_SCHEMA = {
     },
   },
 }
-async function newcomer(o: Overlay, pr: Pr): Promise<Overlay> {
+async function newcomer(o: Overlay, pr: Pr, ways: Ways = {}): Promise<Overlay> {
   const lv = o.levels
   if (!lv) return o
   try {
@@ -928,7 +1060,7 @@ async function newcomer(o: Overlay, pr: Pr): Promise<Overlay> {
       .filter((n) => n.level <= 3)
       .map((n) => `${n.title}: ${n.before ? `${n.before} → ` : ''}${n.after}${n.why ? ` (${n.why})` : ''}`)
       .join('\n')
-    const { result, cost } = await callClaude<{ terms: Term[] }>(
+    const { result, cost } = await (ways.call ?? callClaude)<{ terms: Term[] }>(
       JSON.stringify({
         text,
         glossary: (lv.glossary ?? []).map((t) => t.term),
