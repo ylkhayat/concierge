@@ -108,7 +108,7 @@ Concierge starts in **Basic**: it picks the model and the agent for each message
 </tr>
 </table>
 
-The new design is what these screenshots show. In a build from this repository you switch to it in Settings → Preferences, or add `?design=next` to the address once.
+The new design is what these screenshots show, and it is the default. The earlier design is still there for now: add `?design=old` to the address once, or choose it in Settings → Preferences.
 
 ## What always needs your press
 
