@@ -167,9 +167,10 @@ export function Chat({
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight + 2, 200)}px`
   }, [text])
-  // the agent's picks start chosen: you change only what you disagree with (kept by the page where it lifted them)
+  // no answer starts chosen: its pick is only marked, and one click takes them all. Before, every steer you typed
+  // went out with its picks as your answers (kept by the page where it lifted them)
   useEffect(() => {
-    if (!onPicks) setPicks(picksOf(p.asks))
+    if (!onPicks) setPicks({})
   }, [p.asks]) // eslint-disable-line react-hooks/exhaustive-deps
   // the words go through the plan's one `say` write; the box is cleared only once it went through
   const send = async (words: string) => {
@@ -232,6 +233,11 @@ export function Chat({
       ))}
       <div className="border-t border-line px-4 pt-3">
         <Row label={`${answers.length} of ${asks.length} answered`}>
+          {answers.length < asks.length && asks.some((x) => x.pick !== undefined) && (
+            <Button variant="ghost" size="sm" onClick={() => setPicks((x) => ({ ...picksOf(asks), ...x }))}>
+              Take its picks
+            </Button>
+          )}
           <Btn
             variant={calm ? 'outline' : 'primary'}
             size="sm"
