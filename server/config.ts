@@ -74,7 +74,7 @@ export type Config = {
   // Basic (unset) or Advanced: how much of Concierge to tune (level.ts); the same on every machine and browser
   level?: 'basic' | 'advanced'
   secretsRecipient?: string // a PUBLIC age key (age1...): backups of the keys file are encrypted to it (secretsBackup.ts); the private half is never here
-  sandbox?: 'log' | 'enforce' // the agent sandbox's mode (sandbox.ts, docs/sandbox.md): log hosts and confine nothing, or enforce the host list and write confinement; unset: log
+  sandbox?: 'off' | 'log' | 'enforce' // the agent sandbox's mode (sandbox.ts, docs/sandbox.md): off (runs are not sandboxed), log hosts and confine nothing, or enforce the host list and write confinement; unset: log
   sandboxHosts?: string[] // hosts the sandbox lets agents reach, beyond its table (sandbox.ts HOSTS)
   linearDesktop?: boolean // open Linear links in the Linear desktop app (linear://) instead of the browser
   workspaces?: Workspace[] // which halves of the app you use; unset: Review, plus Exec once it has a command

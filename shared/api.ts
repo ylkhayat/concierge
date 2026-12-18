@@ -128,8 +128,8 @@ export const ConfigBody = v.looseObject({
   stack: text,
   workspaces: v.optional(v.array(v.looseObject({}))),
   linearDesktop: flag,
-  /** The agent sandbox: log (hosts logged, nothing confined; the default) or enforce (server/sandbox.ts) */
-  sandbox: v.optional(v.picklist(['log', 'enforce'])),
+  /** The agent sandbox: off (runs not sandboxed), log (hosts logged, nothing confined; the default) or enforce (server/sandbox.ts) */
+  sandbox: v.optional(v.picklist(['off', 'log', 'enforce'])),
   /** Hosts the sandbox lets agents reach, beyond its table */
   sandboxHosts: v.optional(
     v.pipe(

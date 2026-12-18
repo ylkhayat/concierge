@@ -1,8 +1,12 @@
 # Agent sandbox (stage 1)
 
-Always on. Each agent run (Claude, Codex, Copilot, Gemini, Llama) starts inside a sandbox made with Anthropic's
-[sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime) (bubblewrap on Linux). There are two modes,
-set with `sandbox` in the config (or `POST /config {"sandbox": "enforce"}`):
+On by default. Each agent run (Claude, Codex, Copilot, Gemini, Llama) starts inside a sandbox made with Anthropic's
+[sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime) (bubblewrap on Linux). There are three modes,
+set with `sandbox` in the config, in Settings (Limits, Sandbox) or with `POST /config {"sandbox": "enforce"}`:
+
+- **`off`.** Runs are not sandboxed: nothing is initialised or wrapped, the agent has the full access of the machine
+  (and, in Docker, of the container). The first line of each run's stderr says `[sandbox] the sandbox is OFF ... This
+  run is NOT sandboxed.` Settings shows a short warning. Use it when the sandbox itself gets in the way of a run.
 
 - **`log` (the default).** Every host is allowed through the sandbox's proxy and written down; files are not confined.
   It protects nothing yet: it teaches you which hosts each CLI really needs. Each run's stderr ends with the hosts it
@@ -46,5 +50,18 @@ Neither mode hides secrets from the agent. Masking them (so a prompt-injected ag
 3. Set `"sandbox": "enforce"`. A run that needed a host you missed shows it as refused in its stderr and in the log:
    add it, or go back to `log`.
 
-There is no off. To drop the looser seccomp profile you would have to remove it from `docker-compose.yml`, and then every
-run goes on unsandboxed with the note above.
+`off` does not undo the looser seccomp profile: the container keeps it. To drop it, remove it from
+`docker-compose.yml`; every run then goes on unsandboxed with the note above, as it does in `off`.
+
+## Cleanup, and tools that hang
+
+- **A run's whole process group is ended with it.** The wrapper leads a process group; when the run ends (exit, error,
+  abort, kill, timeout) the group gets SIGTERM and, after 3 seconds, SIGKILL; on server exit every live group gets
+  SIGKILL. A reaper (at the sandbox's start and every minute) also kills what a crash or an earlier version left: a
+  `socat` that is exactly sandbox-runtime's relay (`socat TCP6-LISTEN:3128|1080,ipv6only=0,fork,reuseaddr,backlog=4096
+  UNIX-CONNECT:.../claude-http-<hex>.sock`, or its TCP4 twin), owned by the server's user, older than a minute, with no
+  live run among its ancestors. Each reaping is logged (`sandbox: reaped ...`). It never matches anything looser.
+- **Runs start with `GH_PROMPT_DISABLED`, `GH_NO_UPDATE_NOTIFIER`, `GH_NO_EXTENSION_UPDATE_NOTIFIER`,
+  `GH_SPINNER_DISABLED`, `NO_COLOR` and `GIT_TERMINAL_PROMPT=0`** (unless the run's env sets them), so gh and git never
+  wait on a prompt or an update check nobody can answer. Neither tool has a request timeout setting; a hung network
+  call is ended by the run's own stop.

@@ -1,7 +1,8 @@
 // Agent sandboxing, stage 1 (docs/sandbox.md): an egress allowlist and write confinement for the agent CLIs, with
-// Anthropic's sandbox-runtime (bubblewrap on Linux). Always on: every `launch` goes through it, in config `sandbox`
-// mode 'log' (the default) or 'enforce'.
+// Anthropic's sandbox-runtime (bubblewrap on Linux). On by default: every `launch` goes through it, in config `sandbox`
+// mode 'log' (the default) or 'enforce'; mode 'off' skips it (no init, no wrapper) and the run's first stderr line says so.
 //
+//   off      the runs are not sandboxed. Nothing is started, wrapped or logged.
 //   log      sandbox-runtime cannot only watch: a proxy either lets a host through or it doesn't. So 'log' is "every host
 //            allowed through the proxy, and each one logged", the filesystem left open. Writes are NOT logged
 //            (sandbox-runtime reports denied writes only; a log mode that denied nothing would see none). Use it to learn
@@ -19,14 +20,16 @@ import { join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { randomBytes } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
 import { config } from './store.ts'
 import { CONFIG_DIR, STATE_DIR, setting } from './paths.ts'
 import { capture, startChild } from './proc.ts'
 
-export type SandboxMode = 'log' | 'enforce'
+export type SandboxMode = 'off' | 'log' | 'enforce'
 
-/** The mode: config `sandbox` when it is 'enforce', else 'log'. */
-export const sandboxMode = (): SandboxMode => (config.sandbox === 'enforce' ? 'enforce' : 'log')
+/** The mode: config `sandbox` when it is 'off' or 'enforce', else 'log'. */
+export const sandboxMode = (): SandboxMode =>
+  config.sandbox === 'enforce' ? 'enforce' : config.sandbox === 'off' ? 'off' : 'log'
 
 // --- the policy: one table ---------------------------------------------------------------------------------------
 // Derived from the spike (dev/spikes/sandbox) and each CLI's docs; a first answer, not a measured one. Run once in 'log'
@@ -126,6 +129,22 @@ type Manager = {
 export const deps = {
   startChild,
   capture,
+  signalGroup: (pid: number, sig: NodeJS.Signals) => {
+    try {
+      process.kill(-pid, sig)
+    } catch {
+      /* gone already */
+    }
+  },
+  processes: (): Proc[] => readProcs(),
+  signal: (pid: number, sig: NodeJS.Signals) => {
+    try {
+      process.kill(pid, sig)
+    } catch {
+      /* gone already */
+    }
+  },
+  now: () => Date.now(),
   load: async (): Promise<Manager> => {
     // for tests only (server/test-env.ts sets it): runs start as plain children, as when sandbox-runtime is missing
     if (setting('SANDBOX_RUNTIME') === 'none') throw new Error('sandbox-runtime is switched off for this test run')
@@ -182,6 +201,7 @@ export function initSandbox(): Promise<boolean> {
       )
       manager = m
       failure = undefined
+      startReaper()
       console.log(`sandbox: ${mode()}`)
       return true
     } catch (e) {
@@ -197,6 +217,45 @@ export const sandboxFailure = () => failure
 
 // --- starting a child ------------------------------------------------------------------------------------------------
 export type LaunchOpts = Parameters<typeof startChild>[2]
+
+/**
+ * What a tool must not wait on in a run nobody watches: gh's login prompts, its update check and its spinner, git's
+ * password prompt. Set only when the run's env does not say otherwise. (These are real, documented variables of gh and
+ * git; no per-request timeout exists for either, so none is invented.)
+ */
+export const QUIET_TOOLS: Record<string, string> = {
+  GH_PROMPT_DISABLED: '1',
+  GH_NO_UPDATE_NOTIFIER: '1',
+  GH_NO_EXTENSION_UPDATE_NOTIFIER: '1',
+  GH_SPINNER_DISABLED: '1',
+  NO_COLOR: '1',
+  GIT_TERMINAL_PROMPT: '0',
+}
+const quiet = (env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv => {
+  const e = { ...(env ?? process.env) }
+  for (const [k, v] of Object.entries(QUIET_TOOLS)) e[k] ??= v
+  return e
+}
+
+// --- ending a run's whole tree ---------------------------------------------------------------------------------------
+// A wrapped run is bash > bwrap > (its own pid and session namespace) > the agent, and socat bridges of its own. The
+// child leads a process group (proc.ts startChild); the group is signalled when the child exits (a SIGTERM), but
+// anything in it that ignores SIGTERM (a pid 1 of a namespace does, from outside) stays. So the group gets a SIGKILL
+// after a short grace, whatever the way the run ended, and on server exit.
+const GRACE_MS = 3000
+const live = new Set<number>() // the pids (= group ids) of runs still going
+let exitHook = false
+function endGroup(pid: number) {
+  deps.signalGroup(pid, 'SIGTERM')
+  setTimeout(() => deps.signalGroup(pid, 'SIGKILL'), GRACE_MS).unref()
+}
+function watchExit() {
+  if (exitHook) return
+  exitHook = true
+  process.on('exit', () => {
+    for (const pid of live) deps.signalGroup(pid, 'SIGKILL')
+  })
+}
 /** Quote one word for sh. */
 export const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 const MAX_COMMAND = 100_000 // one -c argument may be 128 KB on Linux, and the sandbox wraps the command in more of it
@@ -219,7 +278,11 @@ export function launch(kind: string, file: string, args: readonly string[], o: L
   let real: ChildProcess | undefined,
     killed: NodeJS.Signals | number | undefined | null = null
   shim.kill = (sig?: NodeJS.Signals | number) => {
-    if (real) return real.kill(sig)
+    if (real) {
+      const ok = real.kill(sig)
+      if (real.pid && sig !== 0) endGroup(real.pid) // the whole tree, not only the wrapper
+      return ok
+    }
     killed = sig ?? 'SIGTERM'
     return true
   }
@@ -230,7 +293,9 @@ export function launch(kind: string, file: string, args: readonly string[], o: L
     let id: string | undefined,
       start: { file: string; args: readonly string[]; env?: NodeJS.ProcessEnv } = { file, args, env: o.env }
     try {
-      if (!(await initSandbox())) note(`not running: ${failure ?? 'it could not start'}. This run is NOT sandboxed.`)
+      if (mode() === 'off') note('the sandbox is OFF (config sandbox: off). This run is NOT sandboxed.')
+      else if (!(await initSandbox()))
+        note(`not running: ${failure ?? 'it could not start'}. This run is NOT sandboxed.`)
       else {
         const env = o.env ?? process.env
         const git = o.cwd ? await gitFolder(o.cwd) : undefined
@@ -259,7 +324,7 @@ export function launch(kind: string, file: string, args: readonly string[], o: L
           o.cwd,
           { commandId: id },
         )
-        start = { file: w.argv[0], args: w.argv.slice(1), env: o.env } // the env is the run's own: sandbox-runtime bakes its proxy variables into the command
+        start = { file: w.argv[0], args: w.argv.slice(1), env: quiet(o.env) } // the env is the run's own: sandbox-runtime bakes its proxy variables into the command
         note(
           mode() === 'log'
             ? 'log mode: every host allowed and logged, files not confined.'
@@ -272,14 +337,23 @@ export function launch(kind: string, file: string, args: readonly string[], o: L
       note(`could not wrap the command (${(e as Error).message}). This run is NOT sandboxed.`)
       start = { file, args, env: o.env }
     }
-    real = deps.startChild(start.file, start.args, { ...o, env: start.env })
-    if (killed !== null) real.kill(killed as NodeJS.Signals)
+    real = deps.startChild(start.file, start.args, { ...o, env: quiet(start.env) })
+    const pid = real.pid
+    if (pid) {
+      live.add(pid)
+      watchExit()
+    }
+    if (killed !== null) shim.kill(killed as NodeJS.Signals)
     real.stdout?.pipe(out)
     real.stderr?.pipe(err, { end: false })
     inn?.pipe(real.stdin!)
     real.on('error', (e) => shim.emit('error', e))
     real.on('exit', (c, s) => shim.emit('exit', c, s))
     real.once('close', (c, s) => {
+      if (pid) {
+        live.delete(pid)
+        endGroup(pid) // what the run left behind: its bridges, an MCP server, a hung tool
+      }
       if (id) manager?.unregisterCommandNetworkLists(id)
       if (id) {
         const hosts = [...seen].filter(([, v]) => v.at >= since)
@@ -324,4 +398,84 @@ export function resetSandboxForTest() {
   starting = undefined
   failure = undefined
   seen.clear()
+  live.clear()
+}
+
+// --- the reaper: bridges nobody owns -----------------------------------------------------------------------------------
+export type Proc = { pid: number; ppid: number; uid: number; cmd: string; startedMs: number }
+/** The processes of this machine, from /proc (Linux); none where there is no /proc. */
+function readProcs(): Proc[] {
+  const out: Proc[] = []
+  let names: string[]
+  try {
+    names = readdirSync('/proc')
+  } catch {
+    return out
+  }
+  let up = 0
+  const hz = 100
+  try {
+    up = Number(readFileSync('/proc/uptime', 'utf8').split(' ')[0])
+  } catch {
+    return out
+  }
+  const boot = Date.now() - up * 1000
+  for (const n of names) {
+    if (!/^\d+$/.test(n)) continue
+    try {
+      const stat = readFileSync(`/proc/${n}/stat`, 'utf8')
+      const f = stat.slice(stat.lastIndexOf(')') + 2).split(' ') // from field 3 (state)
+      if (f[0] === 'Z' || f[0] === 'X') continue
+      const uid = Number(/^Uid:\s+(\d+)/m.exec(readFileSync(`/proc/${n}/status`, 'utf8'))?.[1])
+      const cmd = readFileSync(`/proc/${n}/cmdline`, 'utf8').split('\0').join(' ').trim()
+      out.push({ pid: +n, ppid: +f[1], uid, cmd, startedMs: boot + (Number(f[19]) / hz) * 1000 })
+    } catch {
+      /* gone while we looked */
+    }
+  }
+  return out
+}
+
+/**
+ * The relay sandbox-runtime starts inside a run's namespace (linux-sandbox-utils.js buildSandboxCommand), exactly:
+ * `socat TCP6-LISTEN:<3128|1080>,ipv6only=0,fork,reuseaddr,backlog=4096 UNIX-CONNECT:<its socket>` (or the TCP4 twin
+ * where IPv6 fails). Nothing looser: a socat of anyone else's is never matched.
+ */
+export const BRIDGE =
+  /^(?:\S*\/)?socat (?:TCP6-LISTEN:(?:3128|1080),ipv6only=0|TCP4-LISTEN:(?:3128|1080)),fork,reuseaddr,backlog=4096 UNIX-CONNECT:\S*claude-(?:http|socks)-[0-9a-f]+\.sock$/
+const BRIDGE_GRACE_MS = 60_000 // a bridge is born with its run; younger than this is never judged
+
+/**
+ * Kill the bridges that belong to no run of ours: a socat matching BRIDGE, owned by our uid, older than the grace, with
+ * no live run's process among its ancestors. Returns the pids signalled (and logs each). SIGTERM, then SIGKILL after a grace.
+ */
+export function reapBridges(): number[] {
+  const all = deps.processes()
+  if (!all.length) return []
+  const byPid = new Map(all.map((p) => [p.pid, p]))
+  const owned = (p: Proc) => {
+    for (let q: Proc | undefined = p, n = 0; q && n < 64; q = byPid.get(q.ppid), n++)
+      if (live.has(q.pid) || live.has(q.ppid)) return true
+    return false
+  }
+  const me = process.getuid?.()
+  const now = deps.now()
+  const reaped: number[] = []
+  for (const p of all) {
+    if (!BRIDGE.test(p.cmd) || p.uid !== me || now - p.startedMs < BRIDGE_GRACE_MS || owned(p)) continue
+    deps.signal(p.pid, 'SIGTERM')
+    setTimeout(() => deps.signal(p.pid, 'SIGKILL'), GRACE_MS).unref()
+    reaped.push(p.pid)
+  }
+  if (reaped.length) console.warn(`sandbox: reaped ${reaped.length} orphaned proxy bridge(s): pid ${reaped.join(', ')}`)
+  return reaped
+}
+
+let reaper: NodeJS.Timeout | undefined
+/** Reap now and every minute (once started; the timer does not keep the server alive). */
+export function startReaper(every = 60_000) {
+  if (reaper) return
+  reapBridges()
+  reaper = setInterval(reapBridges, every)
+  reaper.unref()
 }
