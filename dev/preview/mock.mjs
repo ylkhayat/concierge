@@ -2134,8 +2134,7 @@ http
               },
             ],
           })
-    if (process.env.MOCK_TOKENS && p === '/visuals/tokens/acme/web/draft')
-      return json(res, { changes: [], turns: [] })
+    if (process.env.MOCK_TOKENS && p === '/visuals/tokens/acme/web/draft') return json(res, { changes: [], turns: [] })
     if (p === '/setup')
       return json(res, {
         checks: { github: { ok: true, detail: 'Signed in as me' }, crit: { ok: true, detail: '' } },
