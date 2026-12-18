@@ -866,7 +866,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
-  const here = p.idea ? undefined : await checkoutOf(p)
+  const here = await checkoutOf(p)
   const repoNote = here
     ? `This plan is for the repository ${here.repo}, checked out in your working directory. Read it before you shape or size work (its README and CLAUDE.md, how it is laid out, the code a ticket would touch) and let what is there decide the tickets: name the real modules and files, say what exists already, size by what you saw. You only read: nothing in it is changed.\n\n---\n\n`
     : repoOf(p)
@@ -877,13 +877,13 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Removed in the draft and in no other plan (no plan was made for them; they can still be split out by id, though they are off the map): ${out.map((n) => `${n.id} "${n.title}"`).join(', ')}. If the product manager meant any of them for a plan of its own, make it now with op spinoff; saying so in the PRD makes no plan.\n\n---\n\n`
     : ''
   const umbrella = [planLevelNote(), initiativeText(p, plans())].filter(Boolean).join('\n\n')
-  const ideaPrompt = `${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans())}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
+  const ideaPrompt = `${repoNote}${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans())}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
   const prompt = p.idea
     ? ideaPrompt
     : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${repoNote}${told}${outNote}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   // its repository, to read while it plans (never to change): in its checkout here, with the reading tools
-  const code = p.idea ? undefined : await checkoutOf(p)
+  const code = await checkoutOf(p)
   const provider = providerFor('review', code?.repo)
   const child = spawnAgent(
     provider,
