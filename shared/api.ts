@@ -63,6 +63,8 @@ export const NewPlanBody = v.looseObject({
   method: v.nullish(v.picklist(['agile', 'waterfall'])),
   appetite: v.nullish(v.number()),
   org: v.nullish(v.string()),
+  /** the repository its work is for (owner/repo): its planner reads it */
+  repo: v.nullish(v.string()),
   /** an initiative: a plan that umbrellas projects (server/initiative.ts); none: a project */
   kind: v.nullish(v.picklist(['initiative'])),
   /** a project made inside an initiative (its id) */

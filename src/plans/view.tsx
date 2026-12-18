@@ -473,7 +473,7 @@ export function PlanView({
             />
           )}
           {(() => {
-            // the repository its work is for: the list groups the plans by it
+            // the repository its work is for: its planner reads it, and the list groups the plans by it
             const repos = orgsQ.data?.find((o) => o.owner === checks.data?.org)?.repos ?? []
             return repos.length ? (
               <div>
@@ -481,7 +481,6 @@ export function PlanView({
                 <InlineList
                   value={p.repo ?? ''}
                   options={[
-                    { value: '', label: 'From its tickets', hint: 'none until it has some' },
                     ...repos.map((r) => ({
                       value: r.includes('/') ? r : `${checks.data?.org}/${r}`,
                       label: r.split('/').pop()!,

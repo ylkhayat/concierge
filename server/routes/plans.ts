@@ -117,6 +117,7 @@ export function plansRoutes(app: App) {
         b.kind ?? undefined,
         b.within ?? undefined,
         !!b.idea,
+        b.repo ?? undefined,
       ),
     )
   })
