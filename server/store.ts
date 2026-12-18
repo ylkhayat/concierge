@@ -786,9 +786,24 @@ export const runCap = (): string[] => {
 // Explanations and the codebase map keep their caches, so they simply run again. One still queued never started, so
 // it just waits on (the queue is pumped at startup); older state marked those interrupted too, and those go back.
 export const MAX_CONTINUES = 3 // restarts in a row before a run waits for you instead: a run that keeps dying stops costing
+/** A run that had been going this long when the server stopped is not brought back by itself: it is more likely stuck than
+ *  working, and a deploy (or any restart) would otherwise revive it again and again. It waits for you instead (Run it again).
+ *  RESUME_HOURS changes it; 0 turns the limit off. */
+export const resumeLimitMs = () => Number(process.env.RESUME_HOURS ?? 3) * 3600_000
+export const tooOldToResume = (run: Pick<Job & ExecRun, 'startedAt' | 'queuedAt'>, now = Date.now()) => {
+  const limit = resumeLimitMs()
+  const from = Date.parse(run.startedAt ?? run.queuedAt)
+  return limit > 0 && Number.isFinite(from) && now - from > limit
+}
 export function pickUp(entity: 'job' | 'exec', id: string, runId: string, run: Job | ExecRun) {
   const deploy = run.deployStop
   delete run.deployStop
+  if (tooOldToResume(run)) {
+    run.error = `It had been running for over ${resumeLimitMs() / 3600_000} hours when the server restarted, so it was not started again by itself. Run it again to continue.`
+    return transition(entity, id, runId, run, 'interrupted', 'too old to resume', { continuing: false } as Partial<
+      Job & ExecRun
+    >)
+  }
   if (deploy)
     return transition(entity, id, runId, run, 'queued', 'restart (deploy)', {
       continuing: true,
