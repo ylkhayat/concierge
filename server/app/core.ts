@@ -516,7 +516,7 @@ export function afterSync(fresh: string[], openBefore: Set<string>) {
     // the tour of a PR of yours, or one you were asked to review, written before you open it (explainAhead.ts)
     const open = Object.values(state.prs)
     for (const p of aheadCandidates(open, {
-      on: config.explainAhead === true, // (none: off: it spends your accounts' quota unasked)
+      on: config.explainAhead !== false,
       overBudget: overBudget(),
       spentToday: spentToday(),
       dailyBudget: state.settings.dailyBudgetUsd,

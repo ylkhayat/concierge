@@ -7,7 +7,7 @@ import type { Pr } from './store.ts'
 export const AHEAD = { perPoll: 2, spendFraction: 0.5 }
 
 export type AheadWorld = {
-  on: boolean // the knob (config.explainAhead, none: off)
+  on: boolean // the knob (config.explainAhead, none: on)
   overBudget: boolean
   spentToday: number
   dailyBudget: number | null
