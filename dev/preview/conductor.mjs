@@ -253,7 +253,7 @@ check(
   r,
 )
 await shot('done')
-check('no layout shift through the whole life', r.shift < 0.0005, [r.shift, await ev('window.__who')])
+check('no layout shift through the whole life', r.shift < 0.00005, [r.shift, await ev('window.__who')])
 
 // ── Esc: the card first, the target stays, then the box is left ─────────────────────────────────────────────────────────
 await ev(`document.querySelector('textarea[data-composer]').focus()`)
@@ -377,7 +377,7 @@ check(
   r,
 )
 await shot('follower')
-check('no layout shift in all of that', (await state()).shift < 0.0005, [
+check('no layout shift in all of that', (await state()).shift < 0.00005, [
   (await state()).shift,
   await ev('window.__who.slice(-4)'),
 ])

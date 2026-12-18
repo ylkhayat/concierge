@@ -116,6 +116,17 @@ for (const w of WIDTHS) {
   const seen = {}
   for (const r of rects) for (const [k, v] of Object.entries(r.ctl)) (seen[k] ??= new Set()).add(v.join())
   const ctlSame = Object.values(seen).every((v) => v.size === 1)
+  if (!ctlSame)
+    console.log(
+      '  controls that move:',
+      JSON.stringify(
+        Object.fromEntries(
+          Object.entries(seen)
+            .filter(([, v]) => v.size > 1)
+            .map(([k, v]) => [k, [...v]]),
+        ),
+      ),
+    )
   const rowSame = rects.every((r) => r.row.join() === rects[0].row.join())
   // the agent watch's slot: where it shows (1440px up) it is one rect in every state, left of the box and clear of the rail's edge;
   // below that it is not drawn at all

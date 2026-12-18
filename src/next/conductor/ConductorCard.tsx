@@ -499,7 +499,7 @@ function CapsEditor({
     return (
       <>
         <span className="cond-caps">{capsLine(c.caps)}</span>
-        {c.canEdit && (
+        {c.canEdit ? (
           <Button
             variant="ghost"
             size="sm"
@@ -507,6 +507,8 @@ function CapsEditor({
             label="Change caps"
             onClick={() => set({ usd: String(c.caps.usd), runs: String(c.caps.runs) })}
           />
+        ) : (
+          <span aria-hidden className="size-6 flex-none" /> // (the button's room, kept: the caps stay where they were)
         )}
       </>
     )

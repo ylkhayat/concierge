@@ -1827,8 +1827,9 @@ p.work-pic-minute {
   position: absolute;
   left: var(--dock-pad);
   right: var(--dock-pad);
-  /* (it stands above the Board's ask strip, whose height the Board tells as --strip-h: the two never overlap) */
-  bottom: calc(100% + 0.25rem + var(--strip-h, 0px));
+  /* (it stands above the Board's ask strip, whose height the Board tells as --strip-h, and above what a tall draft has grown the box by,
+     --dock-grow, set by the dock: the layers never overlap) */
+  bottom: calc(100% + 0.25rem + var(--strip-h, 0px) + var(--dock-grow, 0px));
   pointer-events: none;
 }
 .dock-card-in {
@@ -2044,10 +2045,18 @@ p.work-pic-minute {
   font-size: var(--text-micro);
   color: var(--fg-3);
 }
+/* the lane's chip is one width whichever lane it names (Understanding is the longest): a re-route changes no neighbour's place */
+.work-slot .sent-chip {
+  display: inline-block;
+  min-width: 9rem;
+}
 /* a narrow slot (the model control takes its share of the row): the chip says the lane alone, its tip says "Sent to …" */
 @container (max-width: 210px) {
   .work-slot .sent-pre {
     display: none;
+  }
+  .work-slot .sent-chip {
+    min-width: 6.25rem;
   }
 }
 .work-slot .btn-ghost {
@@ -2068,8 +2077,21 @@ p.work-pic-minute {
     opacity 200ms var(--ease-out),
     visibility 0s;
 }
-.work-controls > [data-control]:empty {
+.work-controls > [data-control]:empty:not([data-control='ask']) {
   display: none;
+}
+/* the publishing switch is drawn when the server's health has said whether it holds runs: its room is there from the first paint (Advanced) */
+.chat-frame:not([data-basic]) .work-controls > [data-control='publish'] {
+  display: inline-flex;
+  min-width: 2.125rem;
+  height: 1.5rem;
+  justify-content: center;
+}
+/* the answer-or-tell switch's room is always there (empty or not): the controls are one width in every state */
+.work-controls > [data-control='ask'] {
+  width: 1.5rem;
+  height: 1.5rem;
+  justify-content: center;
 }
 /* a control the mode does not light: gone from sight and from the keyboard, its room kept */
 .chat-frame[data-off~='ask'] [data-control='ask'],

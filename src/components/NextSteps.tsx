@@ -438,6 +438,7 @@ export function NextSteps({
     // the keys, said short beside the box (at most two that fit), the rest in the tip behind a "?" (never cut mid-word)
     const hints = hintsOf({ answering: answering !== undefined, commands: !!commands })
     const fit = fitHints(hints, 0) // (every key waits in the "?" tip: the header row keeps one shape)
+    // (with the Conductor as the target the agent's "Sent to" and "Working" are not about these words: the slot keeps the Send to menu)
     const note =
       placing && !routed ? (
         <span className="work-note">
@@ -470,7 +471,7 @@ export function NextSteps({
             {snap.chip.label}
           </Button>
         </span>
-      ) : sentTo && !send.pending ? (
+      ) : toConductor?.on ? null : sentTo && !send.pending ? (
         <span className="work-sentrow">
           <SentTo
             compact
@@ -851,7 +852,7 @@ function SentTo({
           focusable
         >
           <span
-            className={`min-w-0 shrink-0 whitespace-nowrap rounded-chip px-1.5 py-0.5 font-semibold ${LANE[to.lane].cls}`}
+            className={`sent-chip min-w-0 shrink-0 whitespace-nowrap rounded-chip px-1.5 py-0.5 text-center font-semibold ${LANE[to.lane].cls}`}
           >
             <span className="sent-pre">Sent to </span>
             {WHERE[to.lane]}
