@@ -105,20 +105,6 @@ export function TurnChanges({
             <span className="truncate">{o.why ?? o.mutation}</span>
           </Tip>
         ))}
-      {/* work that leaves for a plan of its own: made when you apply the draft */}
-      {ops
-        .filter((o): o is Extract<Op, { op: 'spinoff' }> => o.op === 'spinoff')
-        .map((o, i) => (
-          <Tip
-            key={`s${i}`}
-            text={`A new plan, "${o.title}", with ${o.ids.length} item${o.ids.length === 1 ? '' : 's'} from this one (and what sits under them): made when you apply the draft`}
-            focusable
-            className={`inline-flex max-w-65 items-center gap-1 text-meta text-fg-1 ${nx ? 'px-1 py-0.5' : 'rounded-full bg-fill px-2 py-0.5 ring-1 ring-line'}`}
-          >
-            <span className="font-mono text-fg-3">New plan</span>
-            <span className="truncate">{o.title}</span>
-          </Tip>
-        ))}
       {ops.some((o) => o.op === 'prd') && (
         <Tip
           text="The PRD's Product part, rewritten: written when you apply the draft"

@@ -342,8 +342,8 @@ test('a PRD op with its text under another name still carries it', () => {
   assert.equal((opOf('@op {"op":"prd","text":"Agreed: X"}') as { product: string }).product, 'Agreed: X')
 })
 
-test('a spinoff makes a plan of its own on Apply: the items (and what is under them) move there, tied to this one, also when the draft already removed them here', async () => {
-  const { newPlan, edit, draft, applyScenario, planOf, plans } = await import('./plans.ts')
+test('a spinoff makes a plan of its own at once, local only: the items are copied there, tied to this one, its planner is started, and they leave this plan with the draft', async () => {
+  const { newPlan, edit, spinNow, applyScenario, planOf, plans } = await import('./plans.ts')
   const p = newPlan('Chief of Staff', 'brief')
   edit(p.id, [
     { op: 'add', id: 'g', kind: 'goal', title: 'G' },
@@ -353,19 +353,11 @@ test('a spinoff makes a plan of its own on Apply: the items (and what is under t
     { op: 'add', id: 't2', kind: 'ticket', title: 'Preferences', parent: 'e4' },
     { op: 'link', from: 't1', to: 't2' },
   ])
-  const q = planOf(p.id)
-  assert.equal(draft(q, { op: 'remove', id: 'e4' }, 'turn'), undefined) // the planner removed it first, as it did
-  assert.equal(draft(q, { op: 'spinoff', title: 'Knows me', ids: ['e4'], tie: 'needs' }, 'turn'), undefined)
-  assert.match(draft(q, { op: 'spinoff', title: 'X', ids: ['nope'] }, 'turn') ?? '', /none of those ids/)
-  const r = await applyScenario(p.id)
-  assert.deepEqual(
-    r.results.map((x) => [x.identifier, x.ok]),
-    [['New plan: Knows me (3 items)', true]],
-  )
-  assert.deepEqual(
-    planOf(p.id).nodes.map((n) => n.id),
-    ['g', 'e1'],
-  )
+  const q = planOf(p.id),
+    started: string[] = []
+  const start = (id: string) => void started.push(id)
+  assert.match(spinNow(q, { op: 'spinoff', title: 'X', ids: ['nope'] }, 'turn', start) ?? '', /none of those ids/)
+  assert.equal(spinNow(q, { op: 'spinoff', title: 'Knows me', ids: ['e4'], tie: 'needs' }, 'turn', start), undefined)
   const made = plans().find((x) => x.title === 'Knows me')!
   assert.deepEqual(
     made.nodes.map((n) => [n.id, n.parent]),
@@ -377,4 +369,13 @@ test('a spinoff makes a plan of its own on Apply: the items (and what is under t
   )
   assert.deepEqual(made.links, [{ from: 't1', to: 't2' }])
   assert.deepEqual(made.ties, [{ to: p.id, kind: 'needs' }])
+  assert.deepEqual(started, [made.id]) // its planner starts by itself
+  assert.equal(planOf(p.id).nodes.length, 5) // still here until the draft is applied
+  assert.equal(spinNow(q, { op: 'spinoff', title: 'knows me', ids: ['e4'] }, 'turn2', start), undefined) // said again: made once
+  assert.equal(plans().filter((x) => x.title === 'Knows me').length, 1)
+  await applyScenario(p.id)
+  assert.deepEqual(
+    planOf(p.id).nodes.map((n) => n.id),
+    ['g', 'e1'],
+  )
 })
