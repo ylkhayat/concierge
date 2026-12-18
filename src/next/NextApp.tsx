@@ -90,7 +90,7 @@ import { Open, type Opened } from './shell/Open.tsx'
 import { BottomBar, Rail, type Place } from './shell/Rail.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
 import { AlertsButton, AlertsPopover } from './shell/Alerts.tsx'
-import { fixOf, TroubleButton, useTroubles } from './shell/Status.tsx'
+import { fixOf, TroubleButton, useTroubles, useUpdate } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
 import './shell/shell.css'
@@ -667,6 +667,7 @@ export function NextApp() {
     })),
   ]
   const troubles = useTroubles()
+  const update = useUpdate()
   const { scope, several } = useScope()
   const youItems: MenuItem[] = [
     { heading: `${me?.name ?? me?.login ?? 'You'} · Concierge ${label(VERSION)}` },
@@ -1123,7 +1124,7 @@ export function NextApp() {
               id: `trouble:${t.id}`,
               label: t.says,
               icon: AlertTriangle,
-              onSelect: fixOf(t, setSettingsOpen) ?? (() => {}),
+              onSelect: fixOf(t, setSettingsOpen, update.run) ?? (() => {}),
             })),
             ...youItems.slice(1),
           ])}
