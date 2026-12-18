@@ -638,7 +638,7 @@ export function pumpNow() {
       !below(p).some((b) => b.explain?.state === 'queued' || b.explain?.state === 'running') &&
       available(providerFor('review', p.repo)) &&
       hereHas(p.repo)
-        ? [{ prio: 0, at: p.explain.queuedAt, go: () => startExplain(p) }]
+        ? [{ prio: p.explain.ahead ? 2 : 0, at: p.explain.queuedAt, go: () => startExplain(p) }] // one written ahead of time waits behind all else
         : []),
     ]),
     // a repository's Storybook set up (Design): on a machine with its checkout, like a run of its tickets
@@ -828,8 +828,18 @@ export const below = (pr: Pr): Pr[] => {
 }
 export const explainedNow = (p: Pr) => p.explain?.state === 'done' && p.explain.headSha === p.headSha
 
-export function enqueueExplain(pr: Pr, fresh = false) {
-  if (!config.repos[pr.repo] || children.has(`${pr.id}:explain`) || pr.explain?.state === 'queued') return
+export function enqueueExplain(pr: Pr, fresh = false, ahead = false) {
+  if (!config.repos[pr.repo] || children.has(`${pr.id}:explain`)) return
+  if (pr.explain?.state === 'queued') {
+    // asked for while it waited as a background one: it is now yours, and takes its place with your own work
+    if (!ahead && pr.explain.ahead) {
+      pr.explain.ahead = undefined
+      save()
+      bus.emit('change')
+      pump()
+    }
+    return
+  }
   // a stacked PR is explained on top of the ones below: those missing or out of date go first (pump keeps the order)
   for (const b of below(pr)) if (!explainedNow(b) && b.explain?.state !== 'running') enqueueExplain(b)
   const queuedAt = new Date().toISOString()
@@ -837,7 +847,15 @@ export function enqueueExplain(pr: Pr, fresh = false) {
     'explain',
     pr.id,
     queuedAt,
-    { ...pr.explain, headSha: pr.headSha, fresh, queuedAt, error: undefined, step: 'Queued' } as ExplainTask,
+    {
+      ...pr.explain,
+      headSha: pr.headSha,
+      fresh,
+      queuedAt,
+      error: undefined,
+      step: 'Queued',
+      ahead: ahead || undefined,
+    } as ExplainTask,
     'queued',
     'queued',
   )
@@ -853,7 +871,12 @@ export function startExplain(pr: Pr) {
   children.set(key, { kill: () => (ctrl.abort(), true) })
   const ev = (to: JobState, cause: string, extra: Partial<ExplainTask> = {}) =>
     transition('explain', pr.id, task.queuedAt, task, to, cause, extra, { costUsd: task.costUsd })
-  ev('running', 'started', { startedAt: new Date().toISOString(), endedAt: undefined, costUsd: undefined })
+  ev('running', 'started', {
+    startedAt: new Date().toISOString(),
+    endedAt: undefined,
+    costUsd: undefined,
+    landed: undefined,
+  })
   save()
   bus.emit('change')
   let last = 0
@@ -864,7 +887,17 @@ export function startExplain(pr: Pr) {
       bus.emit('change')
     } // throttle list pushes
   }
-  explain(pr, { fresh: task.fresh, signal: ctrl.signal, progress, below: below(pr) })
+  explain(pr, {
+    fresh: task.fresh,
+    signal: ctrl.signal,
+    progress,
+    below: below(pr),
+    landed: () => {
+      task.landed = (task.landed ?? 0) + 1 // its address changes: the page asks for the explanation again
+      save()
+      bus.emit('change')
+    },
+  })
     .then((o) => {
       // a cached overlay for this head costs nothing and keeps its iteration
       const ran = o.createdAt >= task.startedAt!

@@ -115,6 +115,21 @@ const KNOBS: Knob[] = [
     reset: () => ({ config: { explainBudgetUsd: undefined } }),
   },
   {
+    id: 'explainTier',
+    label: 'Model that writes explanations',
+    page: 'limits',
+    // Basic is Auto: the large model writes the tour, the small one the detail of a modest change (explainParts.ts chooseTier)
+    value: (u) => (u.explainTier && u.explainTier !== 'auto' ? `${u.explainTier} model` : undefined),
+    reset: () => ({ config: { explainTier: undefined } }),
+  },
+  {
+    id: 'explainAhead',
+    label: 'Explain ahead of time',
+    page: 'limits',
+    value: (u) => (u.explainAhead === false ? 'off' : undefined),
+    reset: () => ({ config: { explainAhead: undefined } }),
+  },
+  {
     id: 'assistantCap',
     label: 'Most the assistant may spend a day',
     page: 'limits',

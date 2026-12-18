@@ -144,5 +144,9 @@ export const keepSame =
   <T>(prev: T | undefined, q?: { queryKey: readonly unknown[] }) =>
     typeof q?.queryKey[0] === 'string' && q.queryKey[0].startsWith(prefix) ? prev : undefined
 /** A PR's explanation, one read for Explain, Overview and the cards: versioned by its run and push, so a new one reads again. */
-export const explainPath = (pr: { id: string; headSha: string; explain?: { state?: string; endedAt?: string } }) =>
-  `/prs/${encodeURIComponent(pr.id)}/explain?v=${pr.explain?.state ?? ''}:${pr.explain?.endedAt ?? ''}:${pr.headSha}`
+export const explainPath = (pr: {
+  id: string
+  headSha: string
+  explain?: { state?: string; endedAt?: string; landed?: number }
+}) =>
+  `/prs/${encodeURIComponent(pr.id)}/explain?v=${pr.explain?.state ?? ''}:${pr.explain?.endedAt ?? ''}:${pr.headSha}:${pr.explain?.landed ?? ''}`
