@@ -12,6 +12,7 @@ import { Btn } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { baselineKey, busy, PageLoading, useNarrow, type Toast } from './common.tsx'
 import { Blueprint } from './Board.tsx'
+import { DesignDock, useShip } from '../next/design/DesignDock.tsx'
 import { Conversation, TalkButton } from './Conversation.tsx'
 
 /**
@@ -45,11 +46,17 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
   )
   const setUp = useAct(() => api(path, { setup: true }), told('Setting its Storybook up, then its map'))
   const say = useAct((text: string) => api(path, { say: text }), told())
+  // the new design: the box is the dock's (also while the map is being read: the box does not go and come back)
+  const ship = useShip(path, { onDone: () => void refresh(path) })
+  const dockBox = designNow() === 'next' && (
+    <DesignDock kind="map" id={repo} ship={ship} stop={busy(t) ? stop : undefined} toast={toast} />
+  )
   if (!b) {
     if (designNow() !== 'next') return <PageLoading />
     // the new design: the heading is there at once; a read that fails says so (and why it is empty) instead of sitting on skeletons
     return (
       <div className="flat flex h-full min-h-0 flex-col">
+        {dockBox}
         <PageHead
           name={<h1 className="truncate text-title font-semibold text-fg-1">{repo.split('/')[1]}</h1>}
           sub={q.isError ? 'Its map could not be read' : 'Reading its map…'}
@@ -107,6 +114,7 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
               : undefined
   return (
     <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
+      {dockBox}
       <div className={nx ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'min-h-0 min-w-0 flex-1 overflow-y-auto'}>
         {nx && (
           <PageHead
@@ -243,7 +251,14 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
         </div>
       </div>
       {(showTalk || narrow) && (
-        <Conversation talk={talkTo} id={baselineKey(repo)} feed={feed} live={busy(t)} say={say} toast={toast} />
+        <Conversation
+          talk={talkTo}
+          id={baselineKey(repo)}
+          feed={feed}
+          live={busy(t)}
+          say={nx ? undefined : say}
+          toast={toast}
+        />
       )}
     </div>
   )

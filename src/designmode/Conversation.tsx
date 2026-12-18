@@ -120,7 +120,7 @@ export function DraftChat({
   talk: Talk
   draft?: TokenDraft
   task?: VisualsTask & { prUrl?: string }
-  say: Act<[string]>
+  say?: Act<[string]> // none: the new design, where the box is the dock's (src/next/design/DesignDock.tsx)
   confirm: Act
   discard: Act
 }) {
@@ -191,7 +191,7 @@ export function DraftChat({
         </div>
       )}
       <Why className="px-3 pb-1">{discard.error ?? confirm.error}</Why>
-      <Compose say={say} placeholder="A warmer accent, rounder cards…" />
+      {say && <Compose say={say} placeholder="A warmer accent, rounder cards…" />}
     </TalkFrame>
   )
 }
@@ -210,7 +210,7 @@ export function Conversation({
   id: string
   feed: Activity[]
   live: boolean
-  say: Act<[string]>
+  say?: Act<[string]> // none: the new design, where the box is the dock's
   toast: Toast
   hint?: string
   placeholder?: string
@@ -228,7 +228,7 @@ export function Conversation({
           </p>
         )}
       </div>
-      <Compose say={say} placeholder={placeholder ?? 'Also at phone width, the empty state…'} />
+      {say && <Compose say={say} placeholder={placeholder ?? 'Also at phone width, the empty state…'} />}
     </TalkFrame>
   )
 }

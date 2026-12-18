@@ -23,6 +23,7 @@ test('every mode has a label, a placeholder, a tint that is a token, and a rule 
     'check',
     'conductor',
     'description',
+    'design',
     'domain',
     'explain',
     'plan',

@@ -1949,6 +1949,9 @@ p.work-pic-minute {
 .chat-frame[data-mode='domain'] {
   --tint: var(--tint-domain);
 }
+.chat-frame[data-mode='design'] {
+  --tint: var(--tint-design);
+}
 .chat-frame[data-mode='conductor'] {
   --tint: var(--tint-conductor);
 }

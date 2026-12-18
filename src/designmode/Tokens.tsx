@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Shot, VisualSet } from '../../server/visuals.ts'
 import type { VisualsTask } from '../../server/store.ts'
-import { api } from '../lib.ts'
+import { api, designNow } from '../lib.ts'
 import type { Token, TokenBook } from '../../server/tokens.ts'
 import type { DraftChange, TokenDraft } from '../../server/tokenDraft.ts'
 import { draftCss, valueWith } from '../tokenCss.ts'
@@ -15,6 +15,7 @@ import { baselineKey, BodyLoading, busy, useNarrow, type Toast } from './common.
 import { PageSkeleton } from './Board.tsx'
 import { DraftChat, Conversation, TalkButton } from './Conversation.tsx'
 import { Impact } from './Review.tsx'
+import { DesignDock, useShip } from '../next/design/DesignDock.tsx'
 
 /**
  * Design's Components or Tokens view of a project: what Design read of it, and a conversation of its own beside it
@@ -95,6 +96,15 @@ export function Aspect({
     ...kept,
     onError: (e) => setDraft((d) => d && { ...d, busy: false, error: e.message }),
   }) // it used to stay "Drafting…" for ever
+  // the new design: the box is the dock's, its words go where `say` / `sayChat` send them, and a refusal rejects (the words come back)
+  // the new design: the box is the dock's; a refusal rejects (the words come back)
+  const nx = designNow() === 'next'
+  const shipDraft = useShip<TokenDraft>(draftPath, {
+    before: addTurn,
+    onDone: keep,
+    onError: (e) => setDraft((d) => d && { ...d, busy: false, error: e.message }),
+  })
+  const shipChat = useShip(chatPath, { onDone: () => void refresh(chatPath) })
   const discard = useAct(() => api(draftPath, { discard: true }), kept)
   const confirm = useAct(() => api(draftPath, { confirm: true }), {
     onDone: (d) => {
@@ -135,6 +145,15 @@ export function Aspect({
   const count = view === 'tokens' ? books.reduce((n, b) => n + b.tokens.length, 0) : parts.length
   return (
     <div className="flex h-full min-h-0">
+      {nx && (
+        <DesignDock
+          kind={view}
+          id={repo}
+          ship={view === 'tokens' ? shipDraft : shipChat}
+          stop={busy(t) ? stop : undefined}
+          toast={toast}
+        />
+      )}
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         <div className="space-y-3 p-4 max-lg:pb-16">
           <header className="card px-4 py-3.5">
@@ -255,7 +274,14 @@ export function Aspect({
         </div>
       </div>
       {(talk || narrow) && view === 'tokens' && (
-        <DraftChat talk={talkTo} draft={draft} task={t} say={say} confirm={confirm} discard={discard} />
+        <DraftChat
+          talk={talkTo}
+          draft={draft}
+          task={t}
+          say={nx ? undefined : say}
+          confirm={confirm}
+          discard={discard}
+        />
       )}
       {(talk || narrow) && view !== 'tokens' && (
         <Conversation
@@ -263,7 +289,7 @@ export function Aspect({
           id={`design-${view}:${repo}`}
           feed={feed}
           live={busy(t)}
-          say={sayChat}
+          say={nx ? undefined : sayChat}
           toast={toast}
           hint={
             'Ask about a component (its states, its props, where it is used), or for a change: a new state, a story, a fix. A change comes back as a PR.'

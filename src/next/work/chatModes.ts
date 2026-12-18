@@ -11,6 +11,7 @@ import {
   Layers,
   LayoutDashboard,
   ListChecks,
+  Palette,
   Shapes,
   SquareKanban,
   Waypoints,
@@ -31,13 +32,14 @@ export type ModeId =
   | 'ticket'
   | 'turns'
   | 'plan'
+  | 'design'
   | 'app'
   | 'conductor'
 /** Each control of the box's header row, right side: where your words go, the answer link, the publishing switch, the
  *  model, the keys. The model's slot is filled by the model switcher (ChatFrame.tsx MODEL_SLOT); absent in Basic. */
 export type Control = 'to' | 'ask' | 'publish' | 'model' | 'hints'
 /** The tints are tokens (tokens.css `--tint-<name>`). */
-export type Tint = 'agent' | 'board' | 'explain' | 'check' | 'stack' | 'domain' | 'conductor'
+export type Tint = 'agent' | 'board' | 'explain' | 'check' | 'stack' | 'domain' | 'design' | 'conductor'
 
 export type Mode = {
   id: ModeId
@@ -132,6 +134,16 @@ export const MODES: Record<ModeId, Mode> = {
     placeholder: 'Tell the planner…',
     controls: ['to', 'hints'],
   },
+  // Design (src/next/design/dock.ts): words go to the designer (what the screens or the tokens should show, or a change that comes back
+  // as a PR). Where they go is said, no model switcher (the design routes take none), no publishing: a PR is made from the page
+  design: {
+    id: 'design',
+    label: 'Design',
+    icon: Palette,
+    tint: 'design',
+    placeholder: 'Tell the designer…',
+    controls: ['to', 'hints'],
+  },
   // where no page has the box (the lists, Agents, Standup…): it goes places ("/", "open PR 104") and asks the assistant
   // (src/next/dock/assistant.ts); the model switcher (Advanced) is the assistant's
   app: {
@@ -153,7 +165,7 @@ export const MODES: Record<ModeId, Mode> = {
     controls: ['to', 'hints'],
   },
 }
-export const TINTS: readonly Tint[] = ['agent', 'board', 'explain', 'check', 'stack', 'domain', 'conductor']
+export const TINTS: readonly Tint[] = ['agent', 'board', 'explain', 'check', 'stack', 'domain', 'design', 'conductor']
 
 /** The mode of what is shown: the pane that is open, else the slide. A pane the table does not know (a stack's own tabs)
  *  is the stack's mode. */
