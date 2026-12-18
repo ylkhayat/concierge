@@ -457,8 +457,9 @@ export function spinNow(
   const title = String(o.title ?? '')
     .trim()
     .slice(0, 120)
-  const ids = (Array.isArray(o.ids) ? o.ids.map(String) : []).filter((x) => p.nodes.some((n) => n.id === x))
-  const inLinear = ids.filter((x) => p.nodes.find((n) => n.id === x)!.created)
+  const pool = everOf(p)
+  const ids = (Array.isArray(o.ids) ? o.ids.map(String) : []).filter((x) => pool.nodes.some((n) => n.id === x))
+  const inLinear = ids.filter((x) => pool.nodes.find((n) => n.id === x)!.created)
   if (!title) return 'spinoff: the new plan needs a title'
   const had = plans().find(
     (x) => x.id !== p.id && x.title.toLowerCase() === title.toLowerCase() && x.ties?.some((t) => t.to === p.id),
@@ -467,7 +468,7 @@ export function spinNow(
   if (!ids.length) return 'spinoff: none of those ids is on the map'
   if (inLinear.length)
     return `spinoff: ${inLinear.join(', ')} ${inLinear.length === 1 ? 'is' : 'are'} already in Linear, so ${inLinear.length === 1 ? 'it stays' : 'they stay'} in this plan (move what is in Linear there by hand)`
-  const q = spinOff(p, {
+  const q = spinOff(p, pool, {
     ...o,
     title,
     ids,
@@ -483,11 +484,42 @@ export function spinNow(
   )
   return undefined
 }
-function spinOff(p: Plan, o: Extract<Op, { op: 'spinoff' }>): Plan | undefined {
-  const take = new Set(o.ids.filter((x) => p.nodes.some((n) => n.id === x && !n.created)))
+/**
+ * Everything the plan holds or held in its draft: each item as it last stood (most of a young plan lives only in its
+ * draft, and what the draft removed is exactly what a split takes), and every link there was.
+ */
+export function everOf(p: Plan): Pick<Plan, 'nodes' | 'links'> {
+  const nodes = new Map<string, PlanNode>(),
+    links = new Map<string, Plan['links'][number]>()
+  const cur = structuredClone({ ...p, scenario: undefined })
+  const note = () => {
+    for (const n of cur.nodes) nodes.set(n.id, structuredClone(n))
+    for (const l of cur.links) links.set(`${l.from}>${l.to}`, { ...l })
+  }
+  note()
+  for (const o of p.scenario?.ops ?? []) {
+    apply(cur, o, 'agent')
+    note()
+  }
+  return { nodes: [...nodes.values()], links: [...links.values()] }
+}
+/** What the draft removed and no plan split out of this one holds: work that may have been meant for a plan of its own. */
+export function leftOut(p: Plan): PlanNode[] {
+  const removed = new Set((p.scenario?.ops ?? []).flatMap((o) => (o.op === 'remove' ? [o.id] : [])))
+  if (!removed.size) return []
+  const kept = new Set(
+    plans()
+      .filter((x) => x.ties?.some((t) => t.to === p.id))
+      .flatMap((x) => x.nodes.map((n) => n.id)),
+  )
+  // only groups of work (a ticket merged away is not a project)
+  return everOf(p).nodes.filter((n) => removed.has(n.id) && !kept.has(n.id) && n.kind !== 'ticket')
+}
+function spinOff(p: Plan, pool: Pick<Plan, 'nodes' | 'links'>, o: Extract<Op, { op: 'spinoff' }>): Plan | undefined {
+  const take = new Set(o.ids.filter((x) => pool.nodes.some((n) => n.id === x && !n.created)))
   for (let grew = true; grew;) {
     grew = false
-    for (const n of p.nodes)
+    for (const n of pool.nodes)
       if (n.parent && take.has(n.parent) && !take.has(n.id) && !n.created) {
         take.add(n.id)
         grew = true
@@ -498,13 +530,13 @@ function spinOff(p: Plan, o: Extract<Op, { op: 'spinoff' }>): Plan | undefined {
   if (p.team) q.team = p.team
   if (p.skill) q.skill = p.skill
   // its top items hang from nothing there (their parent stayed behind)
-  q.nodes = p.nodes
+  q.nodes = pool.nodes
     .filter((n) => take.has(n.id))
     .map((n) => {
-      const { parent, cutFrom: _c, synced: _s, ...rest } = structuredClone(n)
+      const { parent, cutFrom: _c, synced: _s, by: _b, ...rest } = structuredClone(n)
       return { ...rest, ...(parent && take.has(parent) && { parent }) }
     })
-  q.links = p.links.filter((l) => take.has(l.from) && take.has(l.to)).map((l) => ({ ...l }))
+  q.links = pool.links.filter((l) => take.has(l.from) && take.has(l.to)).map((l) => ({ ...l }))
   q.ties = [{ to: p.id, kind: o.tie ?? 'parallel' }]
   q.messages.push({
     who: 'agent',
@@ -783,11 +815,15 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
+  const out = p.idea ? [] : leftOut(p)
+  const outNote = out.length
+    ? `Removed in the draft and in no other plan (no plan was made for them; they can still be split out by id, though they are off the map): ${out.map((n) => `${n.id} "${n.title}"`).join(', ')}. If the product manager meant any of them for a plan of its own, make it now with op spinoff; saying so in the PRD makes no plan.\n\n---\n\n`
+    : ''
   const umbrella = [planLevelNote(), initiativeText(p, plans())].filter(Boolean).join('\n\n')
   const ideaPrompt = `${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans())}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
   const prompt = p.idea
     ? ideaPrompt
-    : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+    : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${told}${outNote}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
   const child = spawnAgent(

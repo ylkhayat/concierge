@@ -384,3 +384,29 @@ test('a spinoff makes a plan of its own at once, local only: the items are copie
     ['g', 'e1'],
   )
 })
+
+test('a split takes what lives only in the draft, also once the draft removed it (a young plan is mostly draft)', async () => {
+  const { newPlan, draft, spinNow, leftOut, planOf, plans } = await import('./plans.ts')
+  const p = planOf(newPlan('Young', 'brief').id)
+  for (const o of [
+    { op: 'add', id: 'e4', kind: 'epic', title: 'Knows me' },
+    { op: 'add', id: 't1', kind: 'ticket', title: 'Memory', parent: 'e4' },
+    { op: 'remove', id: 'e4' },
+  ] as const)
+    assert.equal(draft(p, o, 'a'), undefined)
+  assert.deepEqual(
+    leftOut(p).map((n) => n.id),
+    ['e4'],
+  ) // the planner is told: removed, and in no plan
+  assert.equal(
+    spinNow(p, { op: 'spinoff', title: 'Knows me', ids: ['e4'] }, 'b', () => {}),
+    undefined,
+  )
+  assert.deepEqual(
+    plans()
+      .find((x) => x.title === 'Knows me' && x.ties?.[0].to === p.id)!
+      .nodes.map((n) => n.id),
+    ['e4', 't1'],
+  )
+  assert.deepEqual(leftOut(p), [])
+})

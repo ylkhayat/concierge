@@ -17,6 +17,7 @@ import { type Context } from 'hono'
 import {
   addToProject as addPlanToProject,
   applyScenario as applyPlanScenario,
+  spinNow,
   applyVision,
   create as createPlan,
   setScenario as setPlanScenario,
@@ -369,6 +370,14 @@ export function plansRoutes(app: App) {
     } catch (e) {
       return planErr(c, e)
     }
+  })
+  // work split out into a plan of its own, by hand (the planner does it with op spinoff)
+  app.post('/plans/:id/spinoff', async (c) => {
+    const b = (await c.req.json().catch(() => ({}))) as { title?: string; ids?: string[]; tie?: string }
+    const p = planOf(c.req.param('id'))
+    if (!p) return c.json({ error: 'No such plan' }, 404)
+    const no = spinNow(p, { op: 'spinoff', title: b.title ?? '', ids: b.ids ?? [], tie: b.tie as never }, 'you')
+    return no ? c.json({ error: no }, 400) : c.json(p)
   })
   app.post('/plans/:id/scenario/apply', async (c) => {
     try {
