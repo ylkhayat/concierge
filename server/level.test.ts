@@ -52,3 +52,11 @@ test('the agents and the planner are told the level', () => {
   assert.match(planLevelNote('basic'), /at most two questions/)
   assert.match(planLevelNote('advanced'), /what-if/)
 })
+
+test('the explain tier and background explaining are listed only when changed from automatic', () => {
+  assert.deepEqual(customs({ explainTier: 'auto' }, {}), [])
+  const by = Object.fromEntries(customs({ explainTier: 'small', explainAhead: false }, {}).map((c) => [c.id, c]))
+  assert.equal(by.explainTier.value, 'small model')
+  assert.equal(by.explainAhead.value, 'off')
+  assert.deepEqual(resetOf('explainTier', { explainTier: 'small' })!.config, { explainTier: undefined })
+})

@@ -26,6 +26,7 @@ import {
   waitReason,
 } from '../runner.ts'
 import { loadBase } from '../explain.ts'
+import { aheadCandidates } from '../explainAhead.ts'
 import { belongsTo } from '../worktrees.ts'
 import { ciRed, flowInOf, flowOf, saidOf, workLeft, type Flow } from '../flow.ts'
 import { fill } from '../config.ts'
@@ -512,6 +513,18 @@ export function afterSync(fresh: string[], openBefore: Set<string>) {
       )
         enqueueExplain(p)
     }
+    // the tour of a PR of yours, or one you were asked to review, written before you open it (explainAhead.ts)
+    const open = Object.values(state.prs)
+    for (const p of aheadCandidates(open, {
+      on: config.explainAhead !== false,
+      overBudget: overBudget(),
+      spentToday: spentToday(),
+      dailyBudget: state.settings.dailyBudgetUsd,
+      hasRepo: (r) => !!config.repos[r],
+      queued: open.filter((x) => x.explain?.ahead && (x.explain.state === 'queued' || x.explain.state === 'running'))
+        .length,
+    }))
+      enqueueExplain(p, false, true)
     refreshBaseMaps().catch((e) => console.error('codebase map:', e.message))
     // a stack of yours with a branch left behind (a push into its middle) is aligned at once; on the first poll after a
     // start (a deploy, a hand-over from the other machine), your checkout catches up with GitHub too

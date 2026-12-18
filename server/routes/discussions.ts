@@ -16,6 +16,7 @@ import {
   remarksSent,
   reset,
   say,
+  sayLocal,
   settled,
   takeCards,
   takeOldRemarks,
@@ -23,6 +24,8 @@ import {
   type Topic,
 } from '../discussions.ts'
 import { config, save, state, type Pr } from '../store.ts'
+import { loadOverlay } from '../explain.ts'
+import { answerFromTour } from '../tourReply.ts'
 import type { Hono as App } from 'hono'
 import type { TicketView, workOfMember as WorkOfMemberFn } from '../index.ts'
 type WorkOfMember = typeof WorkOfMemberFn
@@ -340,6 +343,15 @@ export function discussionsRoutes(
     const { target, topic, text } = await c.req.json<{ target: string; topic: Topic; text: string }>()
     if (!text?.trim() || !['intent', 'understanding'].includes(topic)) return c.json({ error: 'Nothing to say' }, 400)
     try {
+      // "walk me through it" with the explanation already stored: answered from it, no run (tourReply.ts)
+      const pr = state.prs[target]
+      if (
+        topic === 'understanding' &&
+        answerFromTour(text, pr, pr && loadOverlay(pr), (reply, actions) =>
+          sayLocal(target, topic, text.trim(), reply, actions),
+        )
+      )
+        return c.json(view(target))
       const { context, cwd } = await discussionContext(target, topic)
       // asked about the review: the open threads go along (the discussion reads code and git, not GitHub), so it can
       // answer at once instead of the question going to the PR's own agent, whose whole session would have to resume
@@ -447,6 +459,15 @@ export function discussionsRoutes(
     if (!['intent', 'understanding'].includes(topic)) return c.json({ error: 'No such card' }, 400)
     live(target, member)
     try {
+      const pr = state.prs[target]
+      const words = (text ?? '').trim()
+      if (
+        topic === 'understanding' &&
+        answerFromTour(words, pr, pr && loadOverlay(pr), (reply, actions) =>
+          sayLocal(target, topic, words, reply, actions),
+        )
+      )
+        return c.json(view(target))
       const { context, cwd, version } = await discussionContext(target, topic)
       askCard(target, topic, (text ?? '').trim().slice(0, 4000), {
         context,

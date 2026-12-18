@@ -85,3 +85,12 @@ export function laneOf(text: string, answering = false): Lane {
   // ties go to the read-only lanes: intent over understanding, either over ship
   return s.intent === best ? 'intent' : s.understanding === best ? 'understanding' : 'ship'
 }
+
+const TOUR_ASK =
+  /^(?:(?:please|pls|can you|could you|would you)\s+)*(?:walk me through|take me through|guide me through|give me (?:a |an |the )?(?:tour|summary|overview|rundown|recap)(?: of (?:it|this|the (?:pr|change|diff|work)))?|help me understand|summari[sz]e|recap)(?:\s+(?:it|this|that|the (?:pr|change|diff|work)|everything))?(?:\s+(?:please|pls))?[\s.!?]*$/
+
+/**
+ * A plain ask for the tour or the gist ("walk me through it", "give me a summary"), nothing more specific: answered
+ * from the stored explanation when there is one. One that names a part ("walk me through the retry logic") is not this.
+ */
+export const asksForTour = (text: string) => TOUR_ASK.test(text.trim().replace(FILLER, '').toLowerCase())
