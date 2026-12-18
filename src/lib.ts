@@ -304,20 +304,20 @@ export function setPalette(p: Palette) {
 }
 if (paletteNow()) document.documentElement.dataset.palette = paletteNow() // before the first paint
 
-/** Which design the desktop app wears: 'next' is the new shell (src/next), a preview behind a switch (Settings →
- *  Preferences, or ?design=next / ?design=old in the address); absent is today's. Per browser. */
+/** Which design the desktop app wears: 'next' is the new shell (src/next) and the default; the earlier one stays behind a
+ *  switch for now (Settings → Preferences, or ?design=old / ?design=next in the address). Per browser: only an explicit
+ *  'old' keeps the earlier design. */
 export type Design = 'next' | ''
 export const designNow = (): Design => {
   try {
-    return localStorage.getItem('design') === 'next' ? 'next' : ''
+    return localStorage.getItem('design') === 'old' ? '' : 'next'
   } catch {
-    return ''
+    return 'next'
   }
 }
 export function setDesign(d: Design) {
   try {
-    if (d) localStorage.setItem('design', d)
-    else localStorage.removeItem('design')
+    localStorage.setItem('design', d ? 'next' : 'old')
   } catch {
     /* private window */
   }
