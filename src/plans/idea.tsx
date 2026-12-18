@@ -31,6 +31,16 @@ const remembered = () => {
   }
 }
 
+const REPO_KEY = 'idea:repo'
+const rememberedRepo = () => {
+  try {
+    const f = new URLSearchParams(location.search).get('focus')
+    return (f?.includes('/') ? f : undefined) || localStorage.getItem(REPO_KEY) || undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** A short line for a context: its owner, and where its work is managed. */
 const where = (o: Org) => (o.personal ? 'You' : o.tracker === 'linear' ? 'Linear' : 'GitHub Projects')
 
@@ -40,9 +50,23 @@ function useContext() {
   const [ctx, setCtx] = useState<string | undefined>(remembered)
   const list = orgs.data ?? []
   const chosen = list.find((o) => o.owner === ctx) ?? list[0]
+  // the repository the idea is for (its agent reads it): the one in focus, else the one used last here, else the first
+  const repos = (chosen?.repos ?? []).map((r) => (r.includes('/') ? r : `${chosen!.owner}/${r}`))
+  const [picked, setPicked] = useState<string | undefined>(rememberedRepo)
+  const repo = repos.find((r) => r === picked) ?? repos[0]
   return {
     list,
     chosen,
+    repos,
+    repo,
+    setRepo: (r: string) => {
+      setPicked(r)
+      try {
+        localStorage.setItem(REPO_KEY, r)
+      } catch {
+        /* not kept */
+      }
+    },
     set: (owner: string) => {
       setCtx(owner)
       try {
@@ -74,6 +98,7 @@ export function NewIdea({ onMade, toast }: { onMade: (id: string) => void; toast
       brief: text,
       idea: true,
       org: c.chosen?.owner,
+      repo: c.repo,
     })
     if (!p) throw new Error('The idea was not kept')
     remember(`/plans/${p.id}`, p)
@@ -110,7 +135,7 @@ export function NewIdea({ onMade, toast }: { onMade: (id: string) => void; toast
         {c.chosen ? where(c.chosen) : 'a tracker'} until you make it a project.
       </p>
       {/* its row is kept whether the contexts have come or not: nothing moves when they do */}
-      <div className="flex h-14 flex-col items-center gap-1.5">
+      <div className="flex h-24 flex-col items-center gap-1.5">
         {c.list.length > 0 && (
           <>
             <span className="text-meta text-fg-3">For</span>
@@ -120,6 +145,14 @@ export function NewIdea({ onMade, toast }: { onMade: (id: string) => void; toast
               onChange={c.set}
               options={c.list.map((o) => ({ value: o.owner, label: o.owner, hint: where(o) }))}
             />
+            {c.repos.length > 0 && (
+              <Pick
+                label="The repository this idea is for"
+                value={c.repo ?? ''}
+                onChange={c.setRepo}
+                options={c.repos.map((r) => ({ value: r, label: r.split('/').pop()! }))}
+              />
+            )}
           </>
         )}
       </div>
