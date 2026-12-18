@@ -370,6 +370,11 @@ test('a spinoff makes a plan of its own at once, local only: the items are copie
   assert.deepEqual(made.links, [{ from: 't1', to: 't2' }])
   assert.deepEqual(made.ties, [{ to: p.id, kind: 'needs' }])
   assert.deepEqual(started, [made.id]) // its planner starts by itself
+  assert.deepEqual(planOf(p.id).spun, [{ id: made.id, title: 'Knows me', turn: 'turn' }]) // the conversation shows it under that reply
+  assert.deepEqual(
+    made.messages.map((m) => m.who),
+    ['agent'],
+  ) // no words put in your mouth
   assert.equal(planOf(p.id).nodes.length, 5) // still here until the draft is applied
   assert.equal(spinNow(q, { op: 'spinoff', title: 'knows me', ids: ['e4'] }, 'turn2', start), undefined) // said again: made once
   assert.equal(plans().filter((x) => x.title === 'Knows me').length, 1)
