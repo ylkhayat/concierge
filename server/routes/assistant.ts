@@ -1,6 +1,6 @@
 // The assistant's route (assistant.ts): a question in, a short answer and at most three checked intents out.
 //   POST /assistant/ask { text, page: { view, target?, mode? }, model?, history? }
-//     200 { ok: true, answer, intents, cost: { usd, provider, model?, tokens?, cached? }, capped?, dropped, truncated }
+//     200 { ok: true, answer, intents, cost: { usd, provider, model?, tokens?: { input, output }, cached?, local? }, go?, goWhy?, looked?, capped?, dropped, truncated }
 //     200 { ok: false, unavailable: true, why, message }   no account, a budget or cap spent, a model that can't be used: words, not an error
 //     400 { error, code: 'invalid' }                       a body that isn't the shape
 //   With ?stream=1 the answer comes as lines of JSON (application/x-ndjson): { partial } with the answer so far, as it is
@@ -57,7 +57,13 @@ export function assistantRoutes(app: App, deps: Deps = realDeps) {
     if (!b.ok) return b.res
     const req = {
       text: b.body.text,
-      page: b.body.page && { view: b.body.page.view ?? 'inbox', target: b.body.page.target, mode: b.body.page.mode },
+      page: b.body.page && {
+        view: b.body.page.view ?? 'inbox',
+        target: b.body.page.target,
+        mode: b.body.page.mode,
+        start: b.body.page.start,
+        startWhy: b.body.page.startWhy,
+      },
       model: b.body.model,
       history: b.body.history,
     }

@@ -9,6 +9,9 @@
 // words go to the planner); Design keeps its own composer for now.
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useLists } from '../../live.ts'
+import { useHeldRows } from '../inbox/heldStore.ts'
+import { useInbox } from '../inbox/useInbox.ts'
+import type { Item as InboxItem } from '../inbox/waiting.ts'
 import { SETTINGS } from '../../copy.ts'
 import { SETTINGS_INDEX } from '../../settingsIndex.ts'
 import { NextSteps } from '../../components/NextSteps.tsx'
@@ -19,7 +22,7 @@ import { MODES } from '../work/chatModes.ts'
 import { ChatFrame } from '../work/ChatFrame.tsx'
 import { useModelChoice } from '../work/useModelChoice.ts'
 import { AssistantCard } from './AssistantCard.tsx'
-import { askOf, planAsk } from './assistant.ts'
+import { askOf, goAction, planAsk } from './assistant.ts'
 import { assistant, useCard } from './assistantStore.ts'
 import type { ShellNav } from './context.ts'
 import { isPlanKey } from '../../plans/dock.ts'
@@ -100,8 +103,12 @@ export function ChatDock({ shell }: { shell: Shell }) {
   const stripH = useSyncExternalStore(stack.subscribe, stack.getHeight, stack.getHeight)
   const model = useModelChoice(ctx?.key ?? `app:${shell.dest}`) // (the same pick the box's switcher shows: Advanced only, else Auto)
   const cond = useConductorTarget(ctx?.key ?? `app:${shell.dest}`) // (Send to: Conductor, per page: src/next/conductor)
-  const live = useRef({ nav, ctx, shell, model, cond })
-  live.current = { nav, ctx, shell, model, cond }
+  // "Start here" as the Inbox shows it (the list on screen, else the live one): the server answers "what is most important" from it
+  const heldInbox = useHeldRows<InboxItem & { gone?: boolean }>('inbox')
+  const liveInbox = useInbox()
+  const startItem = (heldInbox?.filter((r) => !r.gone) ?? liveInbox)?.[0]
+  const live = useRef({ nav, ctx, shell, model, cond, startItem })
+  live.current = { nav, ctx, shell, model, cond, startItem }
   const guard = useRef(once()).current
 
   /** The one place a move is made: the page's own panes, or the shell's places. Says it, with the way back. */
@@ -142,12 +149,26 @@ export function ChatDock({ shell }: { shell: Shell }) {
 
   /** Asks the assistant, on the page the words were typed on: its card is that page's. */
   const askNow = useRef((q: string) => {
-    const { ctx, shell, model, nav } = live.current
-    assistant.ask(ctx?.key ?? `app:${shell.dest}`, {
-      text: q,
-      page: { view: shell.dest, target: shell.openPr ?? shell.openTicket, mode: nav.page?.mode },
-      ...(model.body && { model: model.body.model }),
-    })
+    const { ctx, shell, model, nav, startItem } = live.current
+    assistant.ask(
+      ctx?.key ?? `app:${shell.dest}`,
+      {
+        text: q,
+        page: {
+          view: shell.dest,
+          target: shell.openPr ?? shell.openTicket,
+          mode: nav.page?.mode,
+          ...(startItem && { start: startItem.key, startWhy: startItem.why }),
+        },
+        ...(model.body && { model: model.body.model }),
+      },
+      // the answer's one place, for words typed here: through the dock's own move (validated against what this page offers)
+      (go) => {
+        const a = goAction(go, live.current.nav)
+        if (a) perform(a)
+        return !!a
+      },
+    )
   }).current
 
   const submit = useRef((text: string, o: { answering: boolean }): Submit => {
@@ -313,7 +334,13 @@ export function ChatDock({ shell }: { shell: Shell }) {
       style={{ ['--strip-h' as string]: `${stripH}px` }}
     >
       {card?.key === now.key ? (
-        <AssistantCard card={card} nav={nav} go={perform} advanced={!shell.basic} line={stacked.card === 'line'} />
+        <AssistantCard
+          card={card}
+          nav={nav}
+          go={perform}
+          advanced={!shell.basic}
+          line={stacked.card === 'line' || !!card.went}
+        />
       ) : (
         cond.open && <ConductorCard nav={nav} go={perform} advanced={!shell.basic} target={cond} />
       )}

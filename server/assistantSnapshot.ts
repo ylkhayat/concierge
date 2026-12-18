@@ -65,6 +65,7 @@ export type Dests = {
   prs: string[]
   tickets: string[]
   settings: string[]
+  titles?: Record<string, string> // id -> title, to tell whether an answer names the item
 }
 
 /** Characters in the snapshot at most (about 1.5k tokens): the room each section may take is below. */
@@ -128,47 +129,69 @@ const ranked = <T extends { id: string }>(rows: T[], target: string | undefined,
  * counts and what concerns them), every line scrubbed and clipped, the whole at most SNAPSHOT_CHARS. `dests` is the
  * list of places an answer may name. Pure: the caller reads the data (liveSource) and passes it in.
  */
-export function buildSnapshot(src: Source, page: Page): { text: string; dests: Dests; truncated: boolean } {
-  const lists = page.view === 'work' || page.view === 'inbox' || page.view === 'agents' || !!page.target
+export type Topic = 'runs' | 'usage' | 'settings' | 'work' | 'overview' | 'all'
+export function buildSnapshot(
+  src: Source,
+  page: Page,
+  topic: Topic = 'all',
+): { text: string; dests: Dests; shown: Dests; truncated: boolean } {
+  const all = topic === 'all'
+  const want = {
+    prs: all || topic === 'work' || topic === 'overview',
+    tickets: all || topic === 'work' || topic === 'overview',
+    alerts: all || topic === 'work',
+    runs: all || topic === 'runs',
+    machines: all || topic === 'runs',
+    usage: all || topic === 'usage',
+    settings: all || topic === 'settings',
+  }
+  const few = topic === 'overview' // a small overview: the few that wait on you
+  const lists = all || topic === 'work'
   const prs = ranked(src.prs, page.target, (p) => !!p.waiting || p.ci === 'red'),
     tickets = ranked(src.tickets, page.target, (t) => !!t.waiting)
   const parts = [
     `On screen: ${datum(page.view, 20)}${page.target ? `, ${datum(page.target, 80)}` : ''}${page.mode ? `, pane ${datum(page.mode, 20)}` : ''}`,
-    `Counts: ${src.prs.length} pull requests (${src.prs.filter((p) => p.waiting).length} waiting on you, ${src.prs.filter((p) => p.ci === 'red').length} red), ${src.tickets.length} tickets, ${src.runs.filter((r) => r.state === 'running').length} runs going, ${src.machines.filter((m) => !m.online).length} machines offline`,
-    section(
-      'Pull requests',
-      lists || page.view === 'standup' ? prs.map(prLine) : prs.slice(0, 8).map(prLine),
-      ROOM.prs,
-    ),
-    section(
-      'Tickets',
-      lists || page.view === 'standup' ? tickets.map(ticketLine) : tickets.slice(0, 8).map(ticketLine),
-      ROOM.tickets,
-    ),
-    section(
-      'Alerts',
-      src.alerts.slice(0, 15).map((a) => `- ${datum(a.tone, 8)} | ${datum(a.target, 60)} | ${datum(a.text, 100)}`),
-      ROOM.alerts,
-    ),
-    section(
-      'Runs',
-      src.runs
-        .slice(0, 15)
-        .map(
-          (r) =>
-            `- ${datum(r.id, 30)} | ${datum(r.entity, 10)} | ${datum(r.provider, 12)} | ${datum(r.state, 12)}${r.costUsd ? ` | $${r.costUsd.toFixed(2)}` : ''}`,
-        ),
-      ROOM.runs,
-    ),
-    section(
-      'Machines',
-      src.machines.map(
-        (m) =>
-          `- ${datum(m.name, 30)} | ${m.online ? 'online' : 'offline'}${m.slots !== undefined ? ` | ${m.running ?? 0}/${m.slots} slots` : ''}`,
+    `Counts: ${
+      [
+        want.prs &&
+          `${src.prs.length} pull requests (${src.prs.filter((p) => p.waiting).length} waiting on you, ${src.prs.filter((p) => p.ci === 'red').length} red)`,
+        want.tickets && `${src.tickets.length} tickets`,
+        want.runs && `${src.runs.filter((r) => r.state === 'running').length} runs going`,
+        want.machines && `${src.machines.filter((m) => !m.online).length} machines offline`,
+      ]
+        .filter(Boolean)
+        .join(', ') || 'none for this question'
+    }`,
+    want.prs && section('Pull requests', lists ? prs.map(prLine) : prs.slice(0, few ? 5 : 8).map(prLine), ROOM.prs),
+    want.tickets &&
+      section('Tickets', lists ? tickets.map(ticketLine) : tickets.slice(0, few ? 5 : 8).map(ticketLine), ROOM.tickets),
+    want.alerts &&
+      section(
+        'Alerts',
+        src.alerts.slice(0, 15).map((a) => `- ${datum(a.tone, 8)} | ${datum(a.target, 60)} | ${datum(a.text, 100)}`),
+        ROOM.alerts,
       ),
-      ROOM.machines,
-    ),
-    src.usage.days.length
+    want.runs &&
+      section(
+        'Runs',
+        src.runs
+          .slice(0, 15)
+          .map(
+            (r) =>
+              `- ${datum(r.id, 30)} | ${datum(r.entity, 10)} | ${datum(r.provider, 12)} | ${datum(r.state, 12)}${r.costUsd ? ` | $${r.costUsd.toFixed(2)}` : ''}`,
+          ),
+        ROOM.runs,
+      ),
+    want.machines &&
+      section(
+        'Machines',
+        src.machines.map(
+          (m) =>
+            `- ${datum(m.name, 30)} | ${m.online ? 'online' : 'offline'}${m.slots !== undefined ? ` | ${m.running ?? 0}/${m.slots} slots` : ''}`,
+        ),
+        ROOM.machines,
+      ),
+    want.usage && src.usage.days.length
       ? fit(
           [
             `Spend today $${src.usage.todayUsd.toFixed(2)}${src.usage.budgetUsd != null ? ` of $${src.usage.budgetUsd}` : ''}; last days: ${src.usage.days.map((d) => `${datum(d.day, 10).slice(5)} $${d.usd.toFixed(2)}`).join(', ')}`,
@@ -176,24 +199,35 @@ export function buildSnapshot(src: Source, page: Page): { text: string; dests: D
           ROOM.usage,
         ).text
       : '',
-    section(
-      'Settings (setting: page)',
-      src.settings.map((s) => `- ${datum(s.say, 70)}: ${datum(s.page, 14)}`),
-      ROOM.settings,
-    ),
-  ].filter(Boolean)
+    want.settings &&
+      section(
+        'Settings (setting: page)',
+        src.settings.map((s) => `- ${datum(s.say, 70)}: ${datum(s.page, 14)}`),
+        ROOM.settings,
+      ),
+  ].filter(Boolean) as string[]
+  const dests: Dests = {
+    views: [...VIEWS],
+    panes: panesFor(page.target),
+    prs: src.prs.map((p) => p.id),
+    tickets: src.tickets.map((t) => t.id),
+    settings: [...SETTINGS_PAGES],
+    titles: Object.fromEntries([...src.prs, ...src.tickets].map((x) => [x.id, x.title])),
+  }
   let text = parts.join('\n\n')
   const truncated = text.length > SNAPSHOT_CHARS || parts.some((p) => /\(showing \d+ of \d+\)/.test(p))
   if (text.length > SNAPSHOT_CHARS) text = text.slice(0, SNAPSHOT_CHARS - 20) + '\n[cut: too long]'
   return {
     text: scrub(text), // once more over the whole: a secret split by a clip is still a secret
     truncated,
-    dests: {
-      views: [...VIEWS],
-      panes: panesFor(page.target),
-      prs: src.prs.map((p) => p.id),
-      tickets: src.tickets.map((t) => t.id),
-      settings: [...SETTINGS_PAGES],
+    dests,
+    // what the prompt may list: the places of this question only (a question about runs is not shown the pull requests)
+    shown: {
+      views: dests.views,
+      panes: dests.panes,
+      prs: want.prs ? (few ? prs.slice(0, 5) : prs).map((p) => p.id) : [],
+      tickets: want.tickets ? (few ? tickets.slice(0, 5) : tickets).map((t) => t.id) : [],
+      settings: want.settings || all ? dests.settings : [],
     },
   }
 }

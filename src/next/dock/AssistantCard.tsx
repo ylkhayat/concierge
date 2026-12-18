@@ -71,13 +71,27 @@ export function AssistantCard({
     // the answer as it is written: the last of it in view
     if (card.state === 'streaming' && text.current) text.current.scrollTop = text.current.scrollHeight
   }, [card.text, card.state])
-  const chips = card.state === 'done' || card.state === 'stopped' ? chipsOf(card.intents, nav) : []
+  const chips =
+    card.state === 'done' || card.state === 'stopped'
+      ? chipsOf(
+          card.go
+            ? [card.go, ...card.intents.filter((i) => JSON.stringify(i) !== JSON.stringify(card.go))]
+            : card.intents,
+          nav,
+        )
+      : []
   const quiet = card.state === 'unavailable' || card.state === 'failed'
   const note =
     card.state === 'stopped'
       ? 'Stopped'
       : card.state === 'done'
-        ? [cappedNote(card.capped), card.truncated ? 'From part of the list' : ''].filter(Boolean).join(' · ')
+        ? [
+            cappedNote(card.capped),
+            // what it was drawn from, in plain words (Advanced only)
+            advanced && card.looked ? `Looked at: ${card.looked}${card.truncated ? ', part of it' : ''}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
         : ''
   return (
     <section
@@ -114,7 +128,7 @@ export function AssistantCard({
             c.kind === 'go' ? (
               <Button
                 key={c.id}
-                variant="ghost"
+                variant={c.primary ? 'primary' : 'ghost'}
                 size="sm"
                 icon={ICON[c.icon] as never}
                 tip="Go there"

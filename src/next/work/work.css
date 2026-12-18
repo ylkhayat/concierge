@@ -1885,7 +1885,7 @@ p.work-pic-minute {
   font-size: var(--text-micro);
   color: var(--fg-3);
 }
-.dock-card-foot > .btn-ghost {
+.dock-card-foot > button {
   flex: none;
 }
 .dock-card-note {
