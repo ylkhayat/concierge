@@ -32,17 +32,6 @@ It keeps itself up to date: an updater container pulls `main` twice a day (and w
 
 Without Docker, run `./install.sh` instead.
 
-## The new design
-
-One chat box sits under every page, tinted for where you are. Type to ask, `/` to move around, or let the assistant take you there. It starts in Basic and switches to Advanced for every control, and it is the default now (`?design=old` keeps the earlier one for a while). The assistant, the Conductor and the Board tour are new and still early.
-
-| | |
-|---|---|
-| ![Work: a pull request with the chat box under it](docs/img/work-activity-dark.webp) | ![Board: a tour that walks you through a change](docs/img/board-dark.webp) |
-| ![Plans: a plan next to the box that edits it](docs/img/plans-dark.webp) | ![Conductor: plans a goal and asks before anything irreversible](docs/img/conductor-dark.webp) |
-
-Landing, posting, deleting and going over a cap always wait for your press.
-
 ## What it does
 
 - **Reviews.** AI code review on your own machine: when someone requests your review, an agent prepares it. The findings come ranked, with what to check first on top; you keep or drop each, then post or approve.
