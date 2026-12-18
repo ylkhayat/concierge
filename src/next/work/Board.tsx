@@ -130,6 +130,9 @@ import {
   type Place,
   type TourStep,
 } from './tour.ts'
+import { TOUR_CAP } from '../../../shared/board.ts'
+import { anchorOf, nextLive, stepKey, wantFor } from './tourPlayer.ts'
+import { addressesOf, attrsOf, type Address } from '../../../shared/boardAddress.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -203,6 +206,9 @@ export function onBoardChips(f: () => void) {
 // what is drawn now, per item: the keys the agent may name when you ask from the board (the page sends them)
 const drawnKeys = new Map<string, string[]>()
 export const boardKeys = (subject: string) => drawnKeys.get(subject) ?? []
+const drawnNodes = new Map<string, { k: string; t?: string }[]>()
+/** The boxes the agent may name in a tour (their keys and titles; the server turns the keys into addresses). */
+export const boardNodes = (subject: string) => drawnNodes.get(subject) ?? []
 
 const STATE_ICON: Record<ConcernState, LucideIcon> = {
   open: CircleDot,
@@ -537,9 +543,19 @@ export function Board({
   }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
   const folded = useMemo(() => foldBoard(base, used, local), [base, used, local])
   const tree = useMemo(() => treeOf([...nodes, ...folded.drawn]), [nodes, folded.drawn])
+  // every box's address (shared/boardAddress.ts): its id and place, the same for the server, the DOM and the tour
+  const addrs = useMemo(
+    () => addressesOf([...tree.nodes.values()].map((n) => ({ key: n.key, parent: n.parent, title: n.title }))),
+    [tree],
+  )
+  const addrOf = useMemo(() => new Map<string, Address>(addrs.map((a) => [a.key, a])), [addrs])
   useEffect(() => {
     drawnKeys.set(subject, [...tree.nodes.keys()])
-  }, [subject, tree])
+    drawnNodes.set(
+      subject,
+      addrs.map((a) => ({ k: a.key, t: a.title })),
+    )
+  }, [subject, tree, addrs])
   // what each agent message changed on the board, as chips (chat.ts): its own drawing, else what its words name
   const exChips = useMemo(() => {
     const keys = new Set(tree.nodes.keys()),
@@ -587,7 +603,8 @@ export function Board({
       setHand({ open: new Set(), closed: new Set() })
       setCur(undefined)
     }
-    if (was0.current === subject && map) setTour(undefined)
+    // (a tour ends when another exchange comes; one that is showing its own exchange stays through the effect's other triggers)
+    if (was0.current === subject && map) setTour((t) => (t && t.key === last?.key ? t : undefined))
     if (!last || (map && !fresh(last))) {
       setPick(undefined)
       return
@@ -648,10 +665,12 @@ export function Board({
     const steps: MapStep[] = x.tour?.length
       ? x.tour
           .flatMap((s) => {
-            const a = there(s.at)
+            // (a step names a node by its address, or as an older tour did by its key; one that names none is not shown)
+            const k = s.node ? (addrs.find((x) => x.id === s.node)?.key ?? s.at) : s.at,
+              a = typeof k === 'string' && typeof s.say === 'string' ? there(k) : undefined
             return a ? [{ ...s, ...a }] : []
           })
-          .slice(0, MAX_TOUR)
+          .slice(0, TOUR_CAP)
       : drawnAt
         ? [{ at: resolveKey(drawnAt, keys)!, say: x.reply }]
         : tourFrom(x.reply, places, top, x.kind === 'you' ? depthOf(x.ask) : MAX_TOUR).map((s) => ({
@@ -712,29 +731,7 @@ export function Board({
   // (a step's box as the map has it now: its nearest existing ancestor when the key is not drawn, so the agent lights that)
   const stepAt = (st: MapStep) => (keySet.has(st.at) ? st.at : (resolveKey(st.at, keySet) ?? tree.roots[0]))
   const [lensR, setLensR] = useState<{ x: number; y: number; w: number; h: number }>()
-  const wantOf = (st0: MapStep) => {
-    const top = tree.roots[0],
-      st = { ...st0, at: stepAt(st0) },
-      t = tree.nodes.get(st.at)
-    if (!t) return { open: [] as string[], at: top, focus: undefined as string | undefined }
-    const up = pathTo(tree, st.at).filter((k) => k !== top && k !== st.at)
-    const look = st.look ?? (t.kind === 'thread' ? 'stay' : up.length ? 'in' : 'out')
-    const kids = (tree.kids.get(st.at) ?? []).length > 0
-    // deeper than the map shows: it zooms to the part (the box among its neighbours fills the board), the last move
-    let z = t.parent
-    while (z && z !== top && (tree.kids.get(z) ?? []).length < 2 && tree.nodes.get(z)?.parent !== top)
-      z = tree.nodes.get(z)?.parent
-    const focus = look === 'in' && z && z !== top && t.kind !== 'thread' ? z : undefined
-    // (a thread that is a row in the lane: the box it is about)
-    return {
-      focus,
-      open: [
-        ...up.filter((k) => tree.nodes.get(k)?.kind !== 'thread'),
-        ...(look !== 'out' && kids && t.kind !== 'thread' ? [st.at] : []),
-      ],
-      at: t.kind === 'thread' && rest && t.parent ? t.parent : st.at,
-    }
-  }
+  const wantOf = (st0: MapStep) => wantFor(tree, { ...st0, at: stepAt(st0) }, !!rest)
   const laidNow = useRef<{ rectOf: (k: string) => { x: number; y: number } | undefined }>(undefined)
   useEffect(() => {
     if (!map || !tour) {
@@ -854,7 +851,22 @@ export function Board({
   useEffect(() => {
     if (tour && tour.steps.length > 1 && tour.i === tour.steps.length - 1) logUse('tour:end')
   }, [tour?.key, tour?.i]) // eslint-disable-line react-hooks/exhaustive-deps
-  const goStep = (i: number) => setTour((t) => (t ? { ...t, i: Math.max(0, Math.min(t.steps.length - 1, i)) } : t))
+  // (a step whose node is gone by the time its turn comes is passed over, in the direction going: never a pointer on nothing;
+  // said once, quietly, to a screen reader)
+  const lensNow = useRef({ tree, lens: map?.lens })
+  lensNow.current = { tree, lens: map?.lens }
+  const [skipNote, setSkipNote] = useState('')
+  const goStep = (i: number) =>
+    setTour((t) => {
+      if (!t) return t
+      const to = Math.max(0, Math.min(t.steps.length - 1, i)),
+        { tree: tr, lens } = lensNow.current
+      if (!lens || stepKey(tr, t.steps[to].at, lens)) return { ...t, i: to }
+      const dir = to >= t.i ? 1 : -1,
+        ok = nextLive(t.steps, to, dir, tr, lens) ?? nextLive(t.steps, to, dir === 1 ? -1 : 1, tr, lens)
+      queueMicrotask(() => setSkipNote('A step was skipped: its place is no longer on the board.'))
+      return ok === undefined ? t : { ...t, i: ok }
+    })
   const thinking =
     !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
   const lastItem = useMemo(() => feed.findLast((a) => a.kind !== 'event'), [feed])
@@ -1188,7 +1200,7 @@ export function Board({
           st &&
           (!document.activeElement || document.activeElement === document.body || st.contains(document.activeElement))
         )
-          (st.querySelector<HTMLElement>(`[data-node="${CSS.escape(k ?? '')}"] > .xb-hit`) ?? st).focus({
+          (st.querySelector<HTMLElement>(`[data-key="${CSS.escape(k ?? '')}"] > .xb-hit`) ?? st).focus({
             preventScroll: true,
           })
       }),
@@ -1234,7 +1246,7 @@ export function Board({
       if (to) {
         setCur(to)
         requestAnimationFrame(() =>
-          root.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(to)}"] > .xb-hit`)?.focus(),
+          root.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(to)}"] > .xb-hit`)?.focus(),
         )
       }
     } else if (e.key === 'f' && (cur ?? on)) {
@@ -1888,29 +1900,50 @@ export function Board({
   // (what the bubble may cover, least first: free ground, then closed boxes elsewhere, then the step's own parts, then the
   // next step's box when nothing else is left; never the step's title nor off the board)
   const covers = tour
-    ? laid.items
-        .filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on)
-        .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 }))
+    ? [
+        ...laid.items
+          .filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on)
+          .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 })),
+        // (the step's own sentences and parts: covered last of all)
+        ...laid.items
+          .filter((i) => i.node === on && i.type !== 'region' && i.type !== 'line')
+          .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 20 })),
+      ]
     : []
-  const cardAt = bubbleAt(
-    tip,
-    cardSize,
-    titleRect,
-    { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) },
-    [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers],
-  ) // (it may reach over the lane: its one line stays at the lane's foot)
+  // the pointer's tip and the bubble from the node's ONE rectangle, in one call (tourPlayer.ts anchorOf): they cannot part
+  const anchor =
+    tour && map && onRect && restT !== undefined
+      ? anchorOf({
+          node: onRect,
+          titleLen: restT.length,
+          board: { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) },
+          size: cardSize,
+          next: nextRect,
+          others: covers,
+        })
+      : undefined
+  const ptip = anchor?.tip ?? tip
+  const cardAt = anchor
+    ? { x: anchor.bubble.x - ptip.x, y: anchor.bubble.y - ptip.y, side: anchor.bubble.side }
+    : bubbleAt(
+        tip,
+        cardSize,
+        titleRect,
+        { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) },
+        [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers],
+      ) // (it may reach over the lane: its one line stays at the lane's foot)
   // the pointer travels: longer for a longer way (travelMs), eased in and out. Decided while rendering, so the move and
   // its transition reach the page in the same commit (set a beat later, the pointer had already jumped)
-  const [gl, setGl] = useState({ on, x: tip.x, y: tip.y, ms: 0, n: 0 })
+  const [gl, setGl] = useState({ on, x: ptip.x, y: ptip.y, ms: 0, n: 0 })
   if (gl.on !== on)
     setGl({
       on,
-      x: tip.x,
-      y: tip.y,
-      ms: calm() ? 0 : (tv?.ms ?? travelMs(Math.hypot(tip.x - gl.x, tip.y - gl.y))),
+      x: ptip.x,
+      y: ptip.y,
+      ms: calm() ? 0 : (tv?.ms ?? travelMs(Math.hypot(ptip.x - gl.x, ptip.y - gl.y))),
       n: gl.n + 1,
     })
-  else if (!gl.ms && (gl.x !== tip.x || gl.y !== tip.y)) setGl({ ...gl, x: tip.x, y: tip.y })
+  else if (!gl.ms && (gl.x !== ptip.x || gl.y !== ptip.y)) setGl({ ...gl, x: ptip.x, y: ptip.y })
   const glide = gl.ms
   useEffect(() => {
     if (!gl.ms) return
@@ -2214,7 +2247,8 @@ export function Board({
       <div
         key={p.id}
         data-id={p.id}
-        data-node={n.key}
+        data-key={n.key}
+        {...(addrOf.get(n.key) ? attrsOf(addrOf.get(n.key)!) : {})}
         data-big={p.big ? '' : undefined}
         data-tile={p.tile ? '' : undefined}
         data-rows={p.type === 'card' && p.open ? '' : undefined}
@@ -2640,8 +2674,8 @@ export function Board({
               data-click={tv?.click ? '' : undefined}
               data-mode={ptr.mode}
               data-thinking={thinking ? '' : undefined}
-              data-near={tip.x > fieldW - 280 ? '' : undefined}
-              style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }}
+              data-near={ptip.x > fieldW - 280 ? '' : undefined}
+              style={{ transform: `translate(${ptip.x}px, ${ptip.y}px)` }}
               aria-hidden
             >
               <svg viewBox="0 0 20 22" className="xb-cursor">
@@ -2669,6 +2703,11 @@ export function Board({
           </>
         )}
       </div>
+      {tour && skipNote && (
+        <span className="sr-only" role="status">
+          {skipNote}
+        </span>
+      )}
       {area.w > 0 && tour && stepOn && (
         // the step's text beside the pointer, in the agent's voice: whole (it scrolls inside itself past its height)
         // the agent talking from its pointer: one layer that travels with it (the same move), its text when it is there
@@ -2679,7 +2718,7 @@ export function Board({
           data-step={tour.i + 1}
           data-steps={tour.steps.length}
           style={{
-            transform: `translate(${tip.x}px, ${tip.y}px)`,
+            transform: `translate(${ptip.x}px, ${ptip.y}px)`,
             ...(glide ? { transition: `transform ${glide}ms cubic-bezier(0.65, 0, 0.35, 1)` } : {}),
           }}
         >
@@ -2691,7 +2730,7 @@ export function Board({
             aria-label={`The agent, step ${tour.i + 1} of ${tour.steps.length}`}
             aria-live="polite"
             style={{
-              maxWidth: Math.round(Math.max(200, Math.min(320, Math.max(tip.x, fieldW - tip.x) - 20))),
+              maxWidth: Math.round(Math.max(200, Math.min(320, Math.max(ptip.x, fieldW - ptip.x) - 20))),
               transform: travel ? 'translate(12px, 12px)' : `translate(${cardAt.x}px, ${cardAt.y}px)`,
             }}
           >

@@ -76,7 +76,7 @@ import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { cardMark, Details, named, questionNodes, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
-import { Board, boardKeys } from './Board.tsx'
+import { Board, boardKeys, boardNodes } from './Board.tsx'
 import { changeNodes, type WNode } from './whiteboard.ts'
 import { gist } from './board.ts'
 import type { Overlay } from '../../../server/explain.ts'
@@ -248,7 +248,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     <NextSteps
       more={() =>
         slideRef.current === 'board' && nextQ.data?.board
-          ? { board: { keys: boardKeys(t.id), ...(nextQ.data.board >= 2 && { tour: true }) } }
+          ? { board: { keys: boardKeys(t.id), ...(nextQ.data.board >= 2 && { tour: true, nodes: boardNodes(t.id) }) } }
           : undefined
       }
       thread={`ticket:${t.id}`}

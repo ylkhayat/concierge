@@ -5,6 +5,7 @@
 // it) and serves the operations beside the text, on the feed line (Activity.board). Which keys exist is the page's to
 // judge: an operation naming one it does not know is dropped there (src/next/work/whiteboard.ts).
 import * as v from 'valibot'
+import { addressesOf, keyOfId } from './boardAddress.ts'
 
 const key = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200))
 const words = (n: number) => v.pipe(v.string(), v.trim(), v.maxLength(n))
@@ -31,10 +32,15 @@ export const MAX_OPS = 8
  *  `say` at most SAY_MAX characters (minimal markdown), a `title` of a few words; `look` says whether the map zooms in to the
  *  place, out to the whole, or stays; `ops` draw on the board when the step shows. */
 export const MAX_TOUR = 4,
-  SAY_MAX = 320
+  SAY_MAX = 320,
+  TOUR_CAP = 12 // (the most steps a stored tour may hold; MAX_TOUR is what a tour derived from words takes)
+/** What the agent sends is `{ node: ID, text }` (an address of the Board, boardAddress.ts); an older tour is `{ at: KEY, say }`.
+ *  Either is read; the page gets `at` (the key) and `say`, and `node` when the step named an address. */
 export const TourStep = v.object({
-  at: key,
-  say: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(SAY_MAX)),
+  at: v.optional(key),
+  node: v.optional(key),
+  say: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(SAY_MAX))),
+  text: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(SAY_MAX))),
   title: v.optional(
     v.pipe(
       words(60),
@@ -44,7 +50,14 @@ export const TourStep = v.object({
   look: v.optional(v.picklist(['in', 'out', 'stay'])),
   ops: v.optional(v.array(v.unknown())),
 })
-export type TourStep = { at: string; say: string; title?: string; look?: 'in' | 'out' | 'stay'; ops?: BoardOp[] }
+export type TourStep = {
+  at: string
+  node?: string
+  say: string
+  title?: string
+  look?: 'in' | 'out' | 'stay'
+  ops?: BoardOp[]
+}
 
 /** How deep a question asks to go, as the most steps its answer may take: a yes/no or a short question 1, "where/what is
  *  X" 2, "why/how/explain/walk me through" 4, anything else 3. (The hint tells the agent; the page applies it to an answer
@@ -68,6 +81,9 @@ export function depthOf(question: string): number {
 const Ask = v.object({
   keys: v.pipe(v.array(v.pipe(v.string(), v.maxLength(200))), v.maxLength(400)),
   tour: v.optional(v.boolean()),
+  nodes: v.optional(
+    v.pipe(v.array(v.object({ k: v.pipe(v.string(), v.maxLength(200)), t: v.optional(words(60)) })), v.maxLength(400)),
+  ),
 })
 
 // the block: a fence named board, anywhere in the message (before or after the deck-next block)
@@ -107,6 +123,7 @@ export function boardOps(text: string): BoardOp[] | undefined {
 export function boardTour(text: string, keys?: readonly string[]): TourStep[] | undefined {
   if (!text.includes('```board')) return undefined
   const known = keys && new Set(keys)
+  const byId = keys && keyOfId(addressesOf(keys.map((key) => ({ key }))))
   const place = (k: string) => {
     if (!known || known.has(k)) return k
     for (let p = k; p.includes('/');) {
@@ -126,8 +143,13 @@ export function boardTour(text: string, keys?: readonly string[]): TourStep[] | 
     const steps = (raw as { tour?: unknown })?.tour
     for (const x of Array.isArray(steps) ? steps : []) {
       const r = v.safeParse(TourStep, x)
-      const at = r.success ? place(r.output.at) : undefined
-      if (!r.success || !at || out.length >= MAX_TOUR) continue
+      const say = r.success ? (r.output.text ?? r.output.say) : undefined
+      // a step names its place by address (`node`, never invented: one the page sent, else the step is dropped) or, as an
+      // older agent wrote it, by key (`at`: the longest key of its path)
+      const node = r.success && r.output.node ? r.output.node : undefined
+      const nodeKey = node ? byId?.get(node) : undefined
+      const at = !r.success || !say ? undefined : node ? nodeKey : r.output.at ? place(r.output.at) : undefined
+      if (!r.success || !say || !at || out.length >= (node ? TOUR_CAP : MAX_TOUR)) continue
       const ops = (r.output.ops ?? [])
         .flatMap((o) => {
           const q = v.safeParse(BoardOp, o)
@@ -136,7 +158,8 @@ export function boardTour(text: string, keys?: readonly string[]): TourStep[] | 
         .slice(0, MAX_OPS)
       out.push({
         at,
-        say: r.output.say,
+        ...(node && { node }),
+        say,
         ...(r.output.title && { title: r.output.title }),
         ...(r.output.look && { look: r.output.look }),
         ...(ops.length && { ops }),
@@ -157,14 +180,21 @@ export function boardHint(board: unknown, words = ''): string {
   const keys = [...new Set(r.output.keys.map((k) => k.trim()).filter(Boolean))].slice(0, 120)
   if (r.output.tour) {
     const n = depthOf(words)
+    // the addresses it may name (boardAddress.ts), each with the box's title: data to choose from, never to invent
+    const titles = new Map((r.output.nodes ?? []).map((x) => [x.k, x.t]))
+    const list = addressesOf(keys.map((k) => ({ key: k })))
+      .map((a) => (titles.get(a.key) ? `${a.id} (${titles.get(a.key)})` : a.id))
+      .join(', ')
     return (
       `\n\n${HEAD} Answer as you would anyway, in full. Then add one fenced block \`\`\`board holding {"tour":[…]}: your answer told again as a tour over the board, from the big picture to the exact spot, ` +
       (n === 1
         ? 'in 1 step (the question is short: one place, one short text). '
         : `in ${n === 2 ? '1 or 2' : `2 to ${n}`} steps (at most ${n}: fewer when the answer has fewer points; never pad). `) +
-      `Each step is {"at":K,"say":TEXT,"title":TITLE,"look":"in"|"out"|"stay"}: K the place it is about, TEXT what to say there (at most ${SAY_MAX} characters, plain words, \`code\` and **bold** only), TITLE at most 6 words, look "in" to zoom to the place, "out" to show the whole map. ` +
-      `A step may add "ops", the drawing operations: {"op":"note","at":K,"text":…} {"op":"box","id":NEW,"in":K,"title":…} {"op":"link","from":K,"to":K,"label":…}. ` +
-      'K is one of these keys: ' +
+      `Each step is {"node":ID,"text":TEXT,"title":TITLE,"look":"in"|"out"|"stay"}: ID the node it is about, TEXT what to say there (at most ${SAY_MAX} characters, plain words, \`code\` and **bold** only), TITLE at most 6 words, look "in" to zoom to the place, "out" to show the whole map. ` +
+      `The steps go in the order you visit the nodes, any order. A step may add "ops", the drawing operations: {"op":"note","at":K,"text":…} {"op":"box","id":NEW,"in":K,"title":…} {"op":"link","from":K,"to":K,"label":…}, K a key below. ` +
+      'ID is one of these node ids (never another): ' +
+      (list || '(none)') +
+      '. K is one of these keys: ' +
       (keys.length ? keys.join(', ') : '(none)') +
       '. ' +
       'Put the block before any deck-next block. ' +
