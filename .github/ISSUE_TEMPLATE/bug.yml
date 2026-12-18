@@ -1,0 +1,39 @@
+name: Bug
+description: Something does not work, or works differently from what the page or the docs say.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead. A screenshot helps; look it over first, since pages can show private repository names.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Prebuilt image (docker-compose.image.yml)
+        - Docker Compose from source
+        - Without Docker (install.sh)
+        - The demo in the browser
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings → About, or the image tag.
+  - type: dropdown
+    id: level
+    attributes:
+      label: Basic or Advanced
+      options: [Basic, Advanced, Not sure]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker logs concierge --tail 100`, or `Concierge logs`. Remove tokens, repository names and anything else private first."
+      render: shell
