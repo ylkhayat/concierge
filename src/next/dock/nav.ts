@@ -145,7 +145,6 @@ export function navItems(text: string, nav: NavCtx): NavItem[] {
       out.push({
         id: `go-pane-${p.id}`,
         label: p.label,
-        hint: 'tab of this page',
         group: 'This page',
         cmd: `/${p.id}`,
         action: { kind: 'pane', id: p.id },
