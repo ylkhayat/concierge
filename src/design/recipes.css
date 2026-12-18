@@ -517,6 +517,10 @@ html .key-hints[popover] {
   color: var(--on-accent);
   opacity: 0.6;
 }
+/* the name under a badge steps back while the key shows, so the two are never read through each other */
+[data-keyed] > span:last-child {
+  opacity: 0;
+}
 /* the places behind a control (the rail's More), listed beside it */
 .key-legend {
   position: absolute;
