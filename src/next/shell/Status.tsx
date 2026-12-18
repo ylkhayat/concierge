@@ -36,6 +36,7 @@ export function useTroubles(): Trouble[] {
     syncPaused: !!h.slowed && h.slowed > Date.now(),
     claude,
     machinesDown: (load?.machines ?? []).filter((m) => !m.up).length,
+    machinesUp: (load?.machines ?? []).filter((m) => m.up).length + 1, // (this machine answers: you are reading it)
     budgetPct: h.cap ? (h.spent / h.cap) * 100 : undefined,
     stale: !!u?.version && u.version !== VERSION,
     behind: !!u?.latest && !!runs && !u.latest.sha.startsWith(runs) && !runs.startsWith(u.latest.sha),

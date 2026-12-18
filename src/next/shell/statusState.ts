@@ -5,6 +5,7 @@ export type Parts = {
   /** GitHub asked us to slow down */ syncPaused: boolean
   /** the claude.ai sign-in: false is signed out, undefined not read yet */ claude?: boolean
   machinesDown: number
+  /** machines that answer now (this one counts): the setup works on its own, so another being off is not trouble */ machinesUp?: number
   /** today's spend as a share of the cap, none without a cap */ budgetPct?: number
   /** this tab is older than the server it talks to */ stale?: boolean
   /** a newer version is out than the one running */ behind?: boolean
@@ -37,13 +38,14 @@ export function troublesOf(p: Parts): Trouble[] {
       tone: 'fail',
       fix: 'accounts',
     },
-    p.machinesDown > 0 && {
-      id: 'machines',
-      word: 'Machine',
-      says: `${p.machinesDown} machine${p.machinesDown === 1 ? ' is' : 's are'} down`,
-      tone: 'wait',
-      fix: 'machines',
-    },
+    p.machinesDown > 0 &&
+      !p.machinesUp && {
+        id: 'machines',
+        word: 'Machine',
+        says: `No machine answers: ${p.machinesDown} down`,
+        tone: 'wait',
+        fix: 'machines',
+      },
     pct !== undefined &&
       pct >= NEAR && {
         id: 'budget',

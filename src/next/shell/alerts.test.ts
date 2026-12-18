@@ -154,8 +154,10 @@ test('health: nothing is said while all is well; what is wrong comes worst first
   const ok = { connected: true, syncFailed: false, syncPaused: false, claude: true, machinesDown: 0, budgetPct: 40 }
   assert.deepEqual(troublesOf(ok), [])
   assert.deepEqual(troublesOf({ ...ok, claude: undefined, budgetPct: undefined }), []) // not read yet is not a problem
+  // another machine being off is nothing to say while one answers: only when none does
+  assert.deepEqual(troublesOf({ ...ok, machinesDown: 2, machinesUp: 1 }), [])
   assert.deepEqual(
-    troublesOf({ ...ok, machinesDown: 1, budgetPct: 91, syncPaused: true }).map((t) => [t.id, t.fix]),
+    troublesOf({ ...ok, machinesDown: 1, machinesUp: 0, budgetPct: 91, syncPaused: true }).map((t) => [t.id, t.fix]),
     [
       ['machines', 'machines'],
       ['budget', 'usage'],
