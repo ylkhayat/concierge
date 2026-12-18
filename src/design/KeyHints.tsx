@@ -49,7 +49,10 @@ export function KeyHints() {
       if (!seen.length) return
       clearTimeout(clear)
       on = true
-      setSpots(seen)
+      // the page may be zoomed (main.tsx): a control's box is measured in the window's pixels, the badges are laid out in
+      // the page's, so without this every badge lands lower and further right than what it names
+      const z = Number(document.documentElement.style.zoom) || 1
+      setSpots(seen.map((x) => ({ ...x, left: Math.round(x.left / z), top: Math.round(x.top / z) })))
       requestAnimationFrame(() => {
         if (on)
           try {
