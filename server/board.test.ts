@@ -165,3 +165,40 @@ test('the tour note goes only to a page that asks for it, sized to the question'
   assert.equal(depthOf('Walk me through the change'), 4)
   assert.equal(depthOf('Summarise the seat pause for the release notes'), 3)
 })
+
+test('a tour step names a node by its address: unknown ids dropped, never invented, up to 12, old shape still read', () => {
+  const ids = ['solution.process.step-3', 'thread.8700', 'outcome']
+  const steps = [
+    { node: 'outcome', text: 'It ends here.' },
+    { node: 'solution.process.step-3', text: 'The loop counts twice.', look: 'in' },
+    { node: 'solution.process.step-9', text: 'Not on the board.' },
+    { node: 'x', text: 'y', at: 'work' }, // (an id that is not one: dropped even with a key beside it)
+    { node: 'thread.8700', text: 'z'.repeat(400) }, // (too long: dropped)
+    { at: 'work', say: 'An old step.' },
+    { node: 'thread.8700', text: 'Last.', x: 1, coordinates: { x: 4, y: 5 } },
+  ]
+  const t = boardTour(reply({ tour: steps }), keys)!
+  assert.deepEqual(
+    t.map((s) => [s.at, s.node, s.say]),
+    [
+      ['outcome', 'outcome', 'It ends here.'],
+      ['solution/process/2', 'solution.process.step-3', 'The loop counts twice.'],
+      ['work', undefined, 'An old step.'],
+      ['thread:8700', 'thread.8700', 'Last.'],
+    ],
+  )
+  assert.equal(ids.length, 3)
+  assert.ok(t.every((s) => !('coordinates' in s) && !('x' in s)))
+  // no keys sent: an address cannot be checked, so it is not kept
+  assert.equal(boardTour(reply({ tour: [{ node: 'outcome', text: 'a' }] })), undefined)
+  // up to 12 steps by address
+  const many = Array.from({ length: 15 }, (_, i) => ({ node: 'outcome', text: `s${i}` }))
+  assert.equal(boardTour(reply({ tour: many }), keys)!.length, 12)
+})
+
+test('the tour note lists the node ids the agent may name, with their titles, and asks for node and text', () => {
+  const h = boardHint({ keys, tour: true, nodes: [{ k: 'solution/process/2', t: 'Vendored sources' }] }, 'Why?')
+  assert.match(h, /\{"node":ID,"text":TEXT/)
+  assert.match(h, /solution\.process\.step-3 \(Vendored sources\)/)
+  assert.match(h, /thread\.8700/)
+})
