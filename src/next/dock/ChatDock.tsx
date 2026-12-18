@@ -6,7 +6,7 @@
 // places ("/board", "/pr 104", "open the board") and asks the assistant (assistant.ts): plain words there are a question, after the
 // slash commands and the router's tier 0 have had their say. On a PR, ticket or stack page words still go to the agent, and the
 // assistant is reached with `?` or `/ask`. Its answer is the card above the box (AssistantCard.tsx). A plan is an agent target too (its
-// words go to the planner); Design keeps its own composer for now.
+// words go to the planner), and so is what is open in Design (its words go to the designer).
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useLists } from '../../live.ts'
 import { useHeldRows } from '../inbox/heldStore.ts'
@@ -26,6 +26,7 @@ import { askOf, goAction, planAsk } from './assistant.ts'
 import { assistant, useCard } from './assistantStore.ts'
 import type { ShellNav } from './context.ts'
 import { isPlanKey } from '../../plans/dock.ts'
+import { isDesignKey } from '../design/dock.ts'
 import { AgentWatch } from './AgentWatch.tsx'
 import { hereOf, watchOf } from './watch.ts'
 import { useApi, useLive } from '../../query.ts'
@@ -40,7 +41,6 @@ import { dock, useDockSnapshot } from './store.ts'
 
 /** What the shell gives the dock: where it is and how to go (NextApp.tsx owns the places). */
 export type Shell = Omit<ShellNav, 'prs' | 'tickets' | 'settings'> & {
-  hide: boolean // the place has its own composer (Design): no second box
   basic: boolean
   toast: (m: string, tone?: 'ok' | 'error') => void
 }
@@ -196,7 +196,18 @@ export function ChatDock({ shell }: { shell: Shell }) {
     const id = newRouteId()
     const d = decide(
       text,
-      routeCtxOf(nav, ctx ? (ctx.key.includes('#') ? 'pr' : isPlanKey(ctx.key) ? 'plan' : 'ticket') : nav.shell.dest),
+      routeCtxOf(
+        nav,
+        ctx
+          ? isDesignKey(ctx.key)
+            ? 'design'
+            : ctx.key.includes('#')
+              ? 'pr'
+              : isPlanKey(ctx.key)
+                ? 'plan'
+                : 'ticket'
+          : nav.shell.dest,
+      ),
     )
     const act = d.target ? toAction(d.target) : undefined
     const move = () => guard(id) && act && perform(act)
@@ -323,7 +334,6 @@ export function ChatDock({ shell }: { shell: Shell }) {
   }, [])
 
   // (the keys of a closed dialog: back to the box, when it was opened from there: the shell's dialogs close to where they were)
-  if (shell.hide) return <div ref={root} className="dock-row" data-hidden aria-hidden />
   return (
     <div
       ref={root}

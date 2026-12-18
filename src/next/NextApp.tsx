@@ -1,5 +1,6 @@
 import { adopt, adv, useBasic } from '../level.ts'
 import { ChatDock } from './dock/ChatDock.tsx'
+import { designDests, designViewOfDest } from './design/dock.ts'
 import { useLevelSwitch } from './kit/LevelSwitch.tsx'
 import { startUsage } from './kit/usage.ts'
 // The new shell (the "next" design, behind its switch: lib.ts designNow). Home is one Inbox; Work lists everything;
@@ -1070,7 +1071,6 @@ export function NextApp() {
         <ChatDock
           shell={{
             dest,
-            hide: !settingsOpen && dest === 'design', // (its own composer, until the dock takes it in)
             basic,
             toast,
             hasList: !!selected && listed,
@@ -1083,11 +1083,17 @@ export function NextApp() {
               { id: 'standup', label: NAMES.standup },
               ...(basic ? [] : [{ id: 'skills', label: NAMES.skills }]),
               { id: 'plans', label: NAMES.plans },
+              ...designDests({ role, basic }),
               ...(basic || !repos.length ? [] : [{ id: 'codebase', label: NAMES.codebase }]),
             ],
             goPr,
             goTicket,
-            goDest: (d, arg) => (d === 'codebase' ? goCodebase(arg) : go(d as Dest)),
+            goDest: (d, arg) => {
+              const v = designViewOfDest(d) // (/design, /components, /tokens: Design, on that view)
+              if (v) go('design', undefined, v)
+              else if (d === 'codebase') goCodebase(arg)
+              else go(d as Dest)
+            },
             openSettings: (page) => (page ? setSettingsOpen(page as SettingsTab) : openSettings()),
             toList: () => select(undefined),
             // the way back to where you are now, made before a move (Esc or "Back" in the note)

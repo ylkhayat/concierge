@@ -43,6 +43,7 @@ import {
 } from './common.tsx'
 import { Blueprint } from './Board.tsx'
 import { Conversation, TalkButton } from './Conversation.tsx'
+import { DesignDock, useShip } from '../next/design/DesignDock.tsx'
 
 /** One PR's visuals: its screens before and after (one capture at a time, newest first), its switch, and the conversation. */
 export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[]; toast: Toast }) {
@@ -90,6 +91,11 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
   )
   const say = useAct((text: string) => api(path, { say: text }), told())
   const nx = designNow() === 'next'
+  // the new design: the box is the dock's (also while the PR is being read: the box does not go and come back)
+  const ship = useShip<Full>(path, { onDone: (v) => remember(path, v) })
+  const dockBox = nx && (
+    <DesignDock kind="pr" id={id} ship={ship} stop={busy(p?.task) ? stop : undefined} toast={toast} />
+  )
   // the new design, where the conversation is a sheet: its way in is in the header's menu, with a dot while the agent has said something you have not opened it for
   const talked = `design:talked:${id}`
   const said = feed.filter((a) => a.kind === 'text').length
@@ -110,7 +116,13 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
     }
   }
   const unread = nx && narrow && said > seen
-  if (!p) return <PageLoading />
+  if (!p)
+    return (
+      <>
+        {dockBox}
+        <PageLoading />
+      </>
+    )
   const s = standing(p, set?.sha)
   // the new design: one heading with the one primary; the switch, the way to GitHub and the rest are in its menu
   const more: MenuItem[] = [
@@ -153,6 +165,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
   ]
   return (
     <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
+      {dockBox}
       {nx && (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <PageHead
@@ -318,7 +331,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
         id={id}
         feed={feed}
         live={busy(p.task)}
-        say={say}
+        say={nx ? undefined : say}
         toast={toast}
         talk={{ open: sheet, onClose: () => setSheet(false) }}
       />
