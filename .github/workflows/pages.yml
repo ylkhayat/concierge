@@ -1,0 +1,42 @@
+# The public site: docs/ plus the interactive demo (pnpm demo:build, the new design running on the preview's made-up data).
+# It does nothing until the repository variable PAGES_FROM_ACTIONS is set to true (Settings → Secrets and variables →
+# Actions → Variables) and Settings → Pages → Source is "GitHub Actions". Until then Pages keeps serving docs/ as it is,
+# without the demo.
+name: pages
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'dev/demo/**', 'dev/preview/**', 'src/**', 'shared/**', 'demo.html', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    if: vars.PAGES_FROM_ACTIONS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm demo:build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4

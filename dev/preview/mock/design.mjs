@@ -152,7 +152,7 @@ export const draw = (boxes, w = 1280, h = 800) =>
     .join('')}</svg>`
 export const PARTS = Object.keys(HUE).map((name) => ({
   name,
-  file: `apps/rumanna/components/${name === 'AppShell' ? 'layout/' : ''}${name}.tsx`,
+  file: `apps/learn/components/${name === 'AppShell' ? 'layout/' : ''}${name}.tsx`,
   kind: name === 'AppShell' ? 'layout' : 'component',
 }))
 export const baseline = {
@@ -161,7 +161,7 @@ export const baseline = {
   at: new Date(now - 3600e3).toISOString(),
   source: 'storybook',
   summary:
-    "The design system of rumanna: 15 components in four layers, their states in stories, and the app's three domains as a storyline.",
+    "The design system of learn: 15 components in four layers, their states in stories, and the app's three domains as a storyline.",
   impact: { changed: PARTS, affected: [] },
   shots: [
     ...PARTS.filter((x) => x.name !== 'AppShell').map((x) => ({
@@ -184,7 +184,7 @@ export const baseline = {
       note: 'What a learner does here',
       after: `board-${sc.id}.png`,
       thumb: `board-${sc.id}.png`,
-      book: sc.domain === 'Settings' ? 'buffehgi' : 'rumanna',
+      book: sc.domain === 'Settings' ? 'admin' : 'learn',
       story: sc.id,
       height: 800,
       marks: sc.boxes.map(([part, x, y, w, h]) => ({ x, y, w, h, part })),
@@ -202,21 +202,21 @@ export const prSet = {
     affected: [
       {
         name: 'RuleCard',
-        file: 'apps/rumanna/components/RuleCard.tsx',
+        file: 'apps/learn/components/RuleCard.tsx',
         kind: 'component',
         via: ['LevelChip'],
         depth: 1,
       },
       {
         name: 'CoursesPage',
-        file: 'apps/rumanna/app/(app)/courses/page.tsx',
+        file: 'apps/learn/app/(app)/courses/page.tsx',
         kind: 'screen',
         via: ['CourseCard', 'LevelChip'],
         depth: 2,
       },
       {
         name: 'AppShell',
-        file: 'apps/rumanna/components/layout/AppShell.tsx',
+        file: 'apps/learn/components/layout/AppShell.tsx',
         kind: 'layout',
         via: ['CourseCard'],
         depth: 3,
@@ -269,12 +269,12 @@ export const prSet = {
 }
 export const vTask = undefined
 export const prView = {
-  id: 'ylkhayat/elbuffeh#21',
-  repo: 'ylkhayat/elbuffeh',
+  id: 'acme/web#21',
+  repo: 'acme/web',
   number: 21,
-  title: 'feat(rumanna): courses, fast fitted corrections and learner choices',
-  url: 'https://github.com/ylkhayat/elbuffeh/pull/21',
-  author: 'ylkhayat',
+  title: 'feat(learn): courses, fast fitted corrections and learner choices',
+  url: 'https://github.com/acme/web/pull/21',
+  author: 'dev4',
   mine: true,
   draft: false,
   headSha: 'abc1234',
