@@ -413,7 +413,7 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .ag-r { width: 36%; height: 44px; border-radius: 11px; background: var(--s1); box-shadow: var(--e1); display: flex; align-items: center; gap: 9px; padding: 0 12px; white-space: nowrap; }
 .ag-r i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--run); transition: background .3s; }
 .ag-r span { overflow: hidden; text-overflow: ellipsis; flex: 1; }
-.ag-r small { font: 11px var(--mono); color: var(--fg3); }
+.ag-r small { font: 11px var(--mono); color: var(--fg3); min-width: 4ch; text-align: right; }
 .ag-r button { display: none; font: 600 11.5px var(--sans); color: var(--on-accent); background: var(--accent); border: 0; border-radius: 7px; padding: 4px 9px; cursor: pointer; }
 .ag-r.s-ask i { background: var(--wait); } .ag-r.s-ask button { display: inline-block; } .ag-r.s-ask small { display: none; }
 .ag-r.s-done i { background: var(--ok); }
@@ -438,7 +438,7 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .story button::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accent); }
 .story.auto button.on::after { animation: st-fill var(--dur, 6s) linear forwards; }
 @keyframes st-fill { to { width: 100%; } }
-.d-app { position: relative; margin-top: 14px; height: 540px; display: grid; grid-template-columns: 74px 1fr; border-radius: 18px; background: var(--bg); box-shadow: var(--e1); overflow: hidden; }
+.d-app { position: relative; margin-top: 14px; height: 600px; display: grid; grid-template-columns: 74px 1fr; border-radius: 18px; background: var(--bg); box-shadow: var(--e1); overflow: hidden; }
 .d-rail { display: flex; flex-direction: column; gap: 4px; padding: 10px 7px; background: var(--s2); }
 .d-rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 7px; border: 0; background: none; color: var(--fg3); font: 500 11px var(--sans); border-radius: 11px; cursor: pointer; transition: color .2s, background .2s; }
 .d-rail button svg { width: 18px; height: 18px; }
@@ -447,7 +447,8 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .d-rail button.hide { display: none; }
 .badge { position: absolute; top: 3px; right: 10px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 700 10px/17px var(--sans); transform: scale(0); transition: transform .35s cubic-bezier(.3,1.6,.5,1); }
 .badge.on { transform: scale(1); } .badge.pop { animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
-.d-views { position: relative; min-width: 0; }
+.d-main { position: relative; min-width: 0; }
+.d-views { position: absolute; inset: 0 0 80px 0; min-width: 0; }
 .d-v { position: absolute; inset: 0; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; opacity: 0; visibility: hidden; transform: translateY(8px) scale(.995); transition: opacity .35s, transform .5s var(--ease), visibility 0s .35s; }
 .d-v.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 .d-h { display: flex; align-items: center; gap: 12px; min-height: 32px; }
@@ -493,7 +494,7 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .d-toast { position: absolute; left: 50%; top: 14px; transform: translate(-50%, -20px); opacity: 0; padding: 9px 16px; border-radius: 11px; background: var(--s1); box-shadow: var(--e3); font-size: 13px; white-space: nowrap; transition: opacity .3s, transform .45s var(--ease); pointer-events: none; }
 .d-toast.on { opacity: 1; transform: translate(-50%, 0); }
 .lnk { color: var(--accent-text); font-weight: 600; text-decoration: none; } .lnk:hover { text-decoration: underline; }
-@media (max-width: 760px) { .d-app { grid-template-columns: 1fr; grid-template-rows: 1fr 58px; height: 600px; } .d-rail { order: 2; flex-direction: row; justify-content: space-around; padding: 4px; } .d-rail button { flex: 1; } .d-cards { grid-template-columns: 1fr; } .d-card { min-height: 0; } .d-bars, .adr, .d-orb { display: none; } .story { display: none; } .d-h small { display: none; } }
+@media (max-width: 760px) { .d-app { grid-template-columns: 1fr; grid-template-rows: 1fr 58px; height: 680px; } .d-rail { order: 2; flex-direction: row; justify-content: space-around; padding: 4px; } .d-rail button { flex: 1; } .d-cards { grid-template-columns: 1fr; } .d-card { min-height: 0; } .d-bars, .adr, .d-orb { display: none; } .story { display: none; } .d-h small { display: none; } }
 /* what it does: six tiles, a drawing and a few words each; one opens its view in the demo above. Calm until hovered */
 .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
 .tile { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 18px; background: var(--s2); padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 4px; transition: background .25s; }
@@ -531,27 +532,39 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .tiles-note { margin-top: 14px; color: var(--fg3); font-size: 13.5px; text-align: center; }
 @media (max-width: 900px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 520px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
-/* the popover and the cursor on the Agents board */
-.ag-pop { position: absolute; left: 0; top: 0; z-index: 3; width: 280px; border-radius: 14px; background: var(--s1); box-shadow: var(--e3); padding: 12px; display: flex; flex-direction: column; gap: 10px; opacity: 0; pointer-events: none; transform-origin: top left; transition: opacity .25s; }
-.ag-pop.on { opacity: 1; pointer-events: auto; animation: pop-in .35s cubic-bezier(.3,1.4,.5,1); }
-@keyframes pop-in { from { opacity: 0; scale: .92; } }
-.ag-pop .ph { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.ag-pop .ph i { width: 7px; height: 7px; border-radius: 50%; flex: none; } .ag-pop .ph i.w { background: var(--wait); } .ag-pop .ph i.ok { background: var(--ok); }
-.ag-pop .ph em { font-style: normal; font-weight: 500; color: var(--fg3); }
-.ag-pop .x { margin-left: auto; border: 0; background: none; color: var(--fg3); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }
-.ag-pop .msg { font-size: 13.5px; padding: 9px 11px; border-radius: 11px 11px 11px 4px; background: var(--s2); }
-.ag-pop .chips { display: flex; gap: 6px; } .ag-pop .chips span { padding: 5px 10px; border-radius: 8px; font-size: 12.5px; background: var(--s2); color: var(--fg2); cursor: pointer; transition: background .2s, color .2s; }
-.ag-pop .chips span.on { background: var(--accent); color: var(--on-accent); }
-.ag-pop .rows { display: flex; flex-direction: column; gap: 6px; font-size: 13px; } .ag-pop .rows div { display: flex; align-items: center; gap: 8px; }
-.ag-pop .rows b { width: 8px; height: 8px; border-radius: 3px; } .ag-pop .rows b.f { background: oklch(0.64 0.2 25); } .ag-pop .rows b.it { background: oklch(0.75 0.15 70); } .ag-pop .rows b.un { background: oklch(0.68 0.14 230); }
-.ag-pop .rows small { margin-left: auto; color: var(--fg3); font-size: 12px; transition: color .3s; } .ag-pop .rows small.ok { color: var(--ok); font-weight: 600; }
-.ag-pop .reply { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 11px; border-radius: 10px; background: var(--s2); font-size: 12.5px; color: var(--fg4); } .ag-pop .reply .d-btn { margin-left: auto; }
-.ag-cur { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; opacity: 0; transition: transform .9s cubic-bezier(.45,0,.2,1), opacity .3s; }
-.ag-cur.on { opacity: 1; }
-.ag-cur svg { width: 18px; height: 18px; fill: var(--fg1); stroke: var(--bg); stroke-width: 1.5; filter: drop-shadow(0 2px 4px oklch(0 0 0 / .4)); }
-.ag-cur span { position: absolute; left: 14px; top: 16px; padding: 2px 8px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; }
-.ag-cur.click::after { content: ""; position: absolute; left: -8px; top: -8px; width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 2px var(--accent); animation: ripple .5s ease-out forwards; }
-@keyframes ripple { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+/* the one chat box under every view, and the card that floats above it (an agent's question, the assistant, the Conductor's steps) */
+.dock { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; display: flex; align-items: center; justify-content: center; padding: 0 16px 4px; --mh: 150; }
+.dbox { width: min(50rem, 100%); height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: 16px; background: var(--s1); box-shadow: var(--e1); }
+.dbox:focus-within { box-shadow: var(--e1), 0 0 0 2px var(--accent); }
+.dchip { flex: none; width: 96px; height: 28px; display: inline-flex; align-items: center; justify-content: flex-start; padding-left: 12px; gap: 7px; border-radius: 9px; background: oklch(0.62 0.17 var(--mh) / .16); color: color-mix(in oklch, oklch(0.6 0.17 var(--mh)) 55%, var(--fg1)); font: 600 12px var(--sans); transition: background .4s, color .4s; }
+.dchip b { display: block; width: 62px; white-space: nowrap; }
+.dchip i { width: 7px; height: 7px; border-radius: 50%; background: oklch(0.65 0.17 var(--mh)); }
+.dbox input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 400 14.5px var(--sans); color: var(--fg1); }
+.dbox input::placeholder { color: var(--fg4); opacity: 1; }
+.dsent { flex: none; width: 118px; font-size: 11.5px; color: var(--ok); opacity: 0; transition: opacity .3s; white-space: nowrap; text-align: right; }
+.dsent.on { opacity: 1; }
+.dhelp, .dsend { flex: none; display: grid; place-items: center; border: 0; cursor: pointer; transition: transform .2s, opacity .2s; }
+.dhelp { width: 28px; height: 28px; border-radius: 50%; background: none; color: var(--fg3); } .dhelp:hover { color: var(--fg1); }
+.dsend { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--on-accent); } .dsend.press { transform: scale(.88); }
+.dhelp svg, .dsend svg { width: 17px; height: 17px; }
+.dk { position: absolute; left: 50%; bottom: 74px; z-index: 3; width: min(50rem, calc(100% - 32px)); transform: translate(-50%, 10px); border-radius: 16px; background: var(--s1); box-shadow: var(--e3); padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; opacity: 0; visibility: hidden; transition: opacity .25s, transform .4s var(--ease), visibility 0s .25s; }
+.dk.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
+.dk .ph { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.dk .ph i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--accent); } .dk .ph i.w { background: var(--wait); } .dk .ph i.ok { background: var(--ok); } .dk .ph i.c { background: oklch(0.75 0.15 95); }
+.dk .ph em { font-style: normal; font-weight: 500; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; }
+.dk .x { margin-left: auto; border: 0; background: none; color: var(--fg3); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.dk .msg { font-size: 13.5px; color: var(--fg2); }
+.dk .row { display: flex; gap: 8px; align-items: center; } .dk .row .d-btn { margin-left: auto; }
+.dk .chips { display: flex; gap: 6px; } .dk .chips button { border: 0; font: inherit; padding: 5px 11px; border-radius: 8px; font-size: 12.5px; background: var(--s2); color: var(--fg2); cursor: pointer; transition: background .2s, color .2s; }
+.dk .chips button.on { background: var(--accent); color: var(--on-accent); }
+.dk .gate { font-size: 12px; color: var(--fg3); }
+.dk .rows { display: flex; flex-direction: column; gap: 5px; font-size: 13px; } .dk .rows div { display: flex; align-items: center; gap: 8px; }
+.dk .rows b { width: 8px; height: 8px; border-radius: 3px; } .dk .rows b.f { background: oklch(0.64 0.2 25); } .dk .rows b.it { background: oklch(0.75 0.15 70); } .dk .rows b.un { background: oklch(0.68 0.14 230); }
+.dk .rows small { margin-left: auto; color: var(--fg3); font-size: 12px; transition: color .3s; } .dk .rows small.ok { color: var(--ok); font-weight: 600; }
+.dk .steps { display: flex; flex-direction: column; gap: 6px; font-size: 13px; } .dk .steps div { display: flex; align-items: center; gap: 8px; }
+.dk .steps b { width: 12px; height: 12px; border-radius: 50%; flex: none; } .dk .steps b.ok { background: var(--ok); } .dk .steps b.run { box-shadow: inset 0 0 0 2px var(--run); } .dk .steps b.gt { background: var(--wait); }
+.dk .steps small { margin-left: auto; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; color: oklch(from var(--wait) calc(l + .05) c h); background: oklch(from var(--wait) l c h / .18); }
+@media (max-width: 760px) { .dock { padding: 0 10px 4px; } .dbox input { font-size: 16px; } .dsent, .dhelp { display: none; } .dchip { width: 92px; } .dk { width: calc(100% - 20px); } .dk .ph em { display: none; } }
 .ag-r.s-done { cursor: pointer; } .ag-r.s-ask { cursor: pointer; }
 /* Fleet is by access: its own material, a deep gradient, and the tile asks by email */
 .tile.fleet { background: radial-gradient(120% 100% at 100% 0%, oklch(0.55 0.2 300 / .45), transparent 60%), radial-gradient(100% 90% at 0% 100%, oklch(0.6 0.16 220 / .35), transparent 60%), oklch(0.2 0.04 285); color: oklch(0.97 0.01 285); box-shadow: inset 0 1px 0 oklch(1 0 0 / .08); }
@@ -575,35 +588,12 @@ footer .theme { margin-left: auto; display: inline-flex; background: color-mix(i
 footer .theme button { font: inherit; font-size: 12px; border: 0; background: none; color: var(--fg3); padding: 3px 10px; border-radius: 7px; cursor: pointer; }
 footer .theme button[aria-pressed="true"] { background: var(--s1); color: var(--fg1); box-shadow: var(--e1); }
 
-/* effects adapted from React Bits (reactbits.dev, MIT + Commons Clause, (c) David Haz): Aurora, Particles, Blur Text,
-   Shiny Text, Spotlight Card, Star Border; ported to plain CSS and JS since this page has no build */
+/* hero effects, plain CSS and a small canvas: a faint field of dots, the headline rising in, calm text and button */
 .particles { position: absolute; inset: -60px 0 auto; width: 100%; height: 720px; z-index: -1; pointer-events: none; -webkit-mask: linear-gradient(#000 60%, transparent); mask: linear-gradient(#000 60%, transparent); }
-.aurora canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.aurora.gl { background: none; filter: none; animation: none; height: 640px; inset: -60px 0 auto;
-  -webkit-mask: linear-gradient(#000 55%, transparent); mask: linear-gradient(#000 55%, transparent); }
-/* Blur Text: each word comes in out of a blur, one after another */
-.bt { display: inline-block; filter: blur(10px); opacity: 0; transform: translateY(-40px); will-change: transform, filter, opacity; }
-.bt.in { animation: bt 0.7s var(--ease) forwards; animation-delay: calc(var(--i) * 120ms); }
-@keyframes bt { 50% { filter: blur(5px); opacity: .5; transform: translateY(4px); } to { filter: blur(0); opacity: 1; transform: none; } }
-/* Shiny Text: a light sweeps across */
-.shiny { background: linear-gradient(110deg, var(--fg3) 40%, var(--fg1) 50%, var(--fg3) 60%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 3s linear infinite; }
-@keyframes shine { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-/* Spotlight Card: a soft light and a lit rim follow the pointer */
-.spot { position: relative; isolation: isolate; }
-.spot::after, .spot .rim { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .4s; }
-.spot::after { z-index: -1; background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklch, var(--accent) 16%, transparent), transparent 70%); }
-.spot .rim { z-index: 1; padding: 1px; background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklch, var(--accent) 70%, transparent), transparent 70%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-.spot:hover::after, .spot:hover .rim { opacity: 1; }
-/* Star Border: two lights travel along the edge of the main button */
-.star { position: relative; display: inline-flex; padding: 1.5px; border-radius: 11px; overflow: hidden; }
-.star > .btn { position: relative; z-index: 1; }
-.star::before, .star::after { content: ""; position: absolute; width: 300%; height: 50%; border-radius: 50%; opacity: .8; background: radial-gradient(circle, oklch(0.85 0.12 var(--h)), transparent 12%); }
-.star::before { bottom: -12px; right: -250%; animation: star-b 5s linear infinite alternate; }
-.star::after { top: -12px; left: -250%; animation: star-t 5s linear infinite alternate; }
-@keyframes star-b { from { transform: translateX(0); opacity: 1; } to { transform: translateX(-100%); opacity: 0; } }
-@keyframes star-t { from { transform: translateX(0); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .bt { filter: none; opacity: 1; transform: none; } .bt.in { animation: none; } .shiny, .star::before, .star::after { animation: none; } .shiny { color: var(--fg2); background: none; } }
+h1 { animation: rise .8s var(--ease) both; }
+.shiny { color: var(--fg2); }
+.star { display: inline-flex; }
+@media (prefers-reduced-motion: reduce) { h1 { animation: none; } }
 
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
 .reveal.in { opacity: 1; transform: none; }
@@ -643,13 +633,14 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       <a class="btn btn-quiet" href="https://github.com/ylkhayat/concierge">View the code</a>
     </div>
 
-    <div class="demo modes" id="demo" role="region" aria-label="Interactive demo: plan a project, ship it with agents, answer them, review and see the change" style="--h:150">
+    <div class="demo modes" id="demo" role="region" aria-label="Interactive demo: one chat box to plan a project, ship it with agents, answer them, ask what needs you and see the change" style="--h:150">
       <div class="d-top">
         <div class="mswitch" role="tablist" aria-label="Work as"><span class="mpill" aria-hidden="true"></span><button role="tab" aria-selected="false" data-r="0">Developer</button><button role="tab" aria-selected="true" data-r="1">Product</button><button role="tab" aria-selected="false" data-r="2">Design</button></div>
         <div class="story" id="story"><button data-s="0">Plan</button><button data-s="1">Ship</button><button data-s="2">Answer</button><button data-s="3">Review</button><button data-s="4">See it</button></div>
       </div>
       <div class="d-app">
-        <nav class="d-rail"><button type="button" data-v="inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Inbox<span class=badge></span></button><button type="button" data-v="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Agents</button><button type="button" data-v="plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg>Plans</button><button type="button" data-v="design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>Design</button></nav>
+        <nav class="d-rail" aria-label="Views"><button type="button" data-v="inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Inbox<span class=badge></span></button><button type="button" data-v="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>Work</button><button type="button" data-v="plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg>Plans</button><button type="button" data-v="design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>More</button></nav>
+        <div class="d-main">
         <div class="d-views">
           <section class="d-v" data-v="plans">
             <div class="d-h"><b>Seat pausing</b><small id="d-verdict">Drafting…</small><button type="button" class="d-btn" id="d-ship" disabled>Ship the must-haves</button></div>
@@ -657,7 +648,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
             <div class="d-tbd"><span>?</span>To be decided<em>Who builds it</em><em>Who owns the DPIA</em></div>
           </section>
           <section class="d-v" data-v="agents">
-            <div class="d-h"><b>Agents</b><small id="d-agsum">Nothing running</small><span class="excl">Fleet · by access</span></div>
+            <div class="d-h"><b>Work</b><small id="d-agsum">Nothing running</small><span class="excl">Fleet · by access</span></div>
             <div class="ag" id="ag"><svg aria-hidden="true"></svg>
               <div class="ag-foot"><span><i style="background:var(--wait)"></i><b data-n="ask">0</b> need you</span><span><i style="background:var(--run)"></i><b data-n="run">0</b> working</span><span><i style="background:var(--ok)"></i><b data-n="done">0</b> ready</span><button type="button" id="ag-sleep">Put Desktop to sleep</button></div>
             </div>
@@ -671,6 +662,9 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
             <div class="bp" id="d-bp"></div>
           </section>
           <div class="d-toast" id="d-toast"></div>
+        </div>
+        <div class="dk" id="dk" role="status" aria-live="polite"></div>
+        <form class="dock" id="dock" autocomplete="off"><div class="dbox"><span class="dchip"><i></i><b id="d-mode">Plan</b></span><input id="d-in" type="text" aria-label="Message Concierge. Type / for places, ? to ask" placeholder="Ask about the plan..." spellcheck="false" enterkeyhint="send"><span class="dsent" id="d-sent">Sent to the agent</span><button type="button" class="dhelp" id="d-help" aria-label="What can I type?"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg></button><button type="submit" class="dsend" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></form>
         </div>
       </div>
     </div>
@@ -730,7 +724,6 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     <span>Concierge</span>
     <a href="https://github.com/ylkhayat/concierge">GitHub</a>
     <a href="https://github.com/ylkhayat/concierge/blob/main/docs/reference.md">Reference</a>
-    <a href="https://reactbits.dev" target="_blank" rel="noreferrer">Effects from React Bits</a>
     <div class="theme" role="group" aria-label="Theme">
       <button type="button" data-t="system">Auto</button><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button>
     </div>
@@ -760,336 +753,72 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied' } catch { e.target.textContent = 'Select and copy' }
     setTimeout(() => (e.target.textContent = 'Copy'), 1600)
   })
-  // ---- React Bits, adapted (MIT + Commons Clause, Copyright (c) 2026 David Haz, https://reactbits.dev) ----
+  // a faint field of dots in the workspace hues, drifting slowly; still when motion is reduced
   {
-  const MAX_STOPS = 5;
-  const MAX_LAYERS = 3;
-  const INTRO_SECONDS = 2.4;
-
-  const VERTEX = `#version 300 es
-  in vec2 aPosition;
-  void main() {
-    gl_Position = vec4(aPosition, 0.0, 1.0);
-  }`;
-
-  const FRAGMENT = `#version 300 es
-  precision highp float;
-  precision highp int;
-  uniform vec2 uResolution;
-  uniform float uTime;
-  uniform vec3 uStops[${MAX_STOPS}];
-  uniform int uStopCount;
-  uniform float uAmplitude;
-  uniform float uBlend;
-  uniform float uHeight;
-  uniform float uScale;
-  uniform float uGlow;
-  uniform float uBrightness;
-  uniform int uLayers;
-  uniform float uFlip;
-  uniform vec3 uPointer;
-  uniform float uReveal;
-  uniform float uOpacity;
-  uniform float uLightMode;
-  out vec4 outColor;
-
-  vec3 permute(vec3 x) {
-    return mod(((x * 34.0) + 1.0) * x, 289.0);
-  }
-
-  float snoise(vec2 v) {
-    const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
-    vec2 i = floor(v + dot(v, C.yy));
-    vec2 x0 = v - i + dot(i, C.xx);
-    vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-    vec4 x12 = x0.xyxy + C.xxzz;
-    x12.xy -= i1;
-    i = mod(i, 289.0);
-    vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
-    vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
-    m = m * m;
-    m = m * m;
-    vec3 x = 2.0 * fract(p * C.www) - 1.0;
-    vec3 h = abs(x) - 0.5;
-    vec3 ox = floor(x + 0.5);
-    vec3 a0 = x - ox;
-    m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
-    vec3 g;
-    g.x = a0.x * x0.x + h.x * x0.y;
-    g.yz = a0.yz * x12.xz + h.yz * x12.yw;
-    return 130.0 * dot(m, g);
-  }
-
-  float smootherstep(float edge0, float edge1, float x) {
-    float t = clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
-    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
-  }
-
-  vec3 oklabToLinear(vec3 c) {
-    float l = c.x + 0.3963377774 * c.y + 0.2158037573 * c.z;
-    float m = c.x - 0.1055613458 * c.y - 0.0638541728 * c.z;
-    float s = c.x - 0.0894841775 * c.y - 1.2914855480 * c.z;
-    l = l * l * l;
-    m = m * m * m;
-    s = s * s * s;
-    return vec3(
-      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-      -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
-    );
-  }
-
-  vec3 toSrgb(vec3 c) {
-    c = clamp(c, 0.0, 1.0);
-    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  }
-
-  vec3 ramp(float t) {
-    float x = clamp(t, 0.0, 1.0) * float(uStopCount - 1);
-    int i = int(min(floor(x), float(uStopCount - 2)));
-    float f = x - float(i);
-    f = f * f * (3.0 - 2.0 * f);
-    vec3 lch = mix(uStops[i], uStops[i + 1], f);
-    lch.x = mix(lch.x, min(lch.x, 0.7), uLightMode);
-    return toSrgb(oklabToLinear(vec3(lch.x, lch.y * cos(lch.z), lch.y * sin(lch.z))));
-  }
-
-  float hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-  }
-
-  void main() {
-    vec2 frag = gl_FragCoord.xy;
-    float y = 1.0 - frag.y / uResolution.y;
-    y = mix(y, 1.0 - y, uFlip);
-    float u = frag.x / uResolution.x;
-    float X = (frag.x - uResolution.x * 0.5) / uResolution.y;
-    float t = uTime;
-    float reach = uPointer.z * exp(-pow((X - uPointer.x) / 0.38, 2.0));
-
-    vec3 glow = vec3(0.0);
-    float cover = 0.0;
-    for (int k = 0; k < ${MAX_LAYERS}; k++) {
-      if (k >= uLayers) break;
-      float layer = float(k);
-      float seed = layer * 13.7;
-      float pace = t * (1.0 - layer * 0.18);
-      float warp = snoise(vec2(X * 0.45 * uScale + pace * 0.02 + seed, pace * 0.05 + seed));
-      float wave = snoise(vec2(X * 0.75 * uScale + warp * 0.35 - pace * 0.03 + seed, pace * 0.07 - seed)) * 0.72
-        + snoise(vec2(X * 1.6 * uScale + warp * 0.5 + pace * 0.04 - seed, pace * 0.1 + seed * 0.5)) * 0.28;
-      float hem = uHeight + layer * 0.07 + wave * 0.15 * uAmplitude;
-      hem += reach * 0.08 * (layer < 0.5 ? 1.0 : 0.4);
-      hem = mix(-0.25, hem, uReveal);
-
-      float soft = (0.04 + uBlend * 0.16) * (1.0 + layer * 0.9);
-      float rise = hem - y;
-      float low = -soft - uGlow * 0.14;
-      float high = 0.26 + soft * 0.6;
-      float body = pow(smootherstep(low, high, rise), 1.5 + uGlow * 0.6);
-      float lobes = 0.86 + 0.14 * snoise(vec2(X * 0.9 * uScale - pace * 0.025 + seed, y * 0.3 + pace * 0.04));
-      float alpha = body * lobes * (layer < 0.5 ? 1.0 : 0.32 / layer);
-      alpha = clamp(alpha * (1.0 + reach * 0.25 * smootherstep(0.9, 0.0, abs(y - hem))), 0.0, 1.0);
-
-      vec3 tint = ramp(u + 0.05 * sin(pace * 0.08 + layer * 2.3) + layer * 0.1 + max(rise, 0.0) * 0.05);
-      glow = 1.0 - (1.0 - glow) * (1.0 - tint * alpha);
-      cover = 1.0 - (1.0 - cover) * (1.0 - alpha);
-    }
-
-    float fade = smootherstep(0.0, 0.7, uReveal) * uOpacity;
-    float strength = clamp(uBrightness, 0.0, 2.0);
-    glow *= fade * min(strength, 1.0);
-    cover *= fade * min(strength, 1.0);
-    glow = 1.0 - pow(1.0 - glow, vec3(max(strength, 1.0)));
-    float dither = (hash(frag) - 0.5) / 255.0;
-
-    if (uLightMode > 0.5) {
-      vec3 tint = cover > 0.0001 ? glow / cover : vec3(0.0);
-      cover *= smootherstep(0.0, 0.25, cover);
-      float alpha = cover * 0.7;
-      outColor = vec4(tint * alpha + dither, clamp(alpha + dither, 0.0, 1.0));
-      return;
-    }
-    outColor = vec4(glow + dither, clamp(cover + dither, 0.0, 1.0));
-  }`;
-
-  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-
-  const toOklch = rgb => {
-    const [r, g, b] = rgb.map(c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
-    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-    const lab = [
-      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
-    ];
-    return [lab[0], Math.hypot(lab[1], lab[2]), Math.atan2(lab[2], lab[1])];
-  };
-
-  const unwrapHues = stops => {
-    const known = stops.findIndex(stop => stop[1] > 0.02);
-    const anchor = known === -1 ? 0 : stops[known][2];
-    let previous = anchor;
-    return stops.map(stop => {
-      let hue = stop[1] > 0.02 ? stop[2] : previous;
-      while (hue - previous > Math.PI) hue -= Math.PI * 2;
-      while (hue - previous < -Math.PI) hue += Math.PI * 2;
-      previous = hue;
-      return [stop[0], stop[1], hue];
-    });
-  };
-
-  const compile = (gl, type, source) => {
-    const shader = gl.createShader(type);
-    if (!shader) return null;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
-    gl.deleteShader(shader);
-    return null;
-  };
-
-  const link = gl => {
-    const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
-    const program = gl.createProgram();
-    if (!vertex || !fragment || !program) return null;
-    gl.attachShader(program, vertex);
-    gl.attachShader(program, fragment);
-    gl.bindAttribLocation(program, 0, 'aPosition');
-    gl.linkProgram(program);
-    gl.deleteShader(vertex);
-    gl.deleteShader(fragment);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      gl.deleteProgram(program);
-      return null;
-    }
-    const uniforms = {};
-    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < count; i++) {
-      const info = gl.getActiveUniform(program, i);
-      if (info) uniforms[info.name.replace('[0]', '')] = gl.getUniformLocation(program, info.name);
-    }
-    return { program, uniforms };
-  };
-
-  // Aurora, as the component does it: one full-screen triangle, the shader draws the curtain; the CSS gradient stays
-  // as the fallback without WebGL2
-  const host = document.querySelector('.aurora')
-  const canvas = document.createElement('canvas')
-  const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
-  const prog = gl && link(gl)
-  if (prog) {
-    host.classList.add('gl'); host.append(canvas)
-    const u = prog.uniforms
-    gl.bindVertexArray(gl.createVertexArray())
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-    const STOPS = [[0.6, 0.2, 293], [0.64, 0.15, 250], [0.62, 0.18, 320], [0.6, 0.2, 293]].map(([l, c, h]) => [l, c, h * Math.PI / 180])
-    const palette = new Float32Array(MAX_STOPS * 3); unwrapHues(STOPS).forEach((s, i) => palette.set(s, i * 3))
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const dark = () => root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
-    let clock = 0, reveal = reduce ? 1 : 0, last = 0, raf = 0, seen = true
-    const draw = () => {
-      gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(prog.program)
-      gl.uniform2f(u.uResolution, canvas.width, canvas.height); gl.uniform1f(u.uTime, clock)
-      gl.uniform3fv(u.uStops, palette); gl.uniform1i(u.uStopCount, STOPS.length)
-      gl.uniform1f(u.uAmplitude, 1); gl.uniform1f(u.uBlend, 0.6); gl.uniform1f(u.uHeight, 0.38); gl.uniform1f(u.uScale, 1)
-      gl.uniform1f(u.uGlow, 0.6); gl.uniform1f(u.uBrightness, dark() ? 0.9 : 1); gl.uniform1i(u.uLayers, 2); gl.uniform1f(u.uFlip, 0)
-      gl.uniform3f(u.uPointer, 0, 0.5, 0); gl.uniform1f(u.uReveal, 1 - Math.pow(1 - reveal, 3))
-      gl.uniform1f(u.uOpacity, dark() ? 0.42 : 0.35); gl.uniform1f(u.uLightMode, dark() ? 0 : 1)
-      gl.drawArrays(gl.TRIANGLES, 0, 3)
-    }
-    const frame = (now) => {
-      raf = 0
-      if (!seen || document.hidden) return
-      const dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60
-      last = now; clock += dt * 0.6; reveal = Math.min(1, reveal + dt / INTRO_SECONDS)
-      draw(); if (!reduce) raf = requestAnimationFrame(frame)
-    }
-    const wake = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame) } }
-    new ResizeObserver(() => {
-      const r = Math.min(devicePixelRatio || 1, 1.5)
-      canvas.width = Math.round(host.clientWidth * r); canvas.height = Math.round(host.clientHeight * r); draw(); wake()
-    }).observe(host)
-    new IntersectionObserver((es) => { seen = es.some((e) => e.isIntersecting); if (seen) wake() }).observe(host)
-    document.addEventListener('visibilitychange', wake)
-    document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('click', () => { draw(); wake() }))
-  }
-
-  // Particles: a slow field of dots in the workspace hues that twinkle and lean toward the pointer
   const pc = document.querySelector('.particles'), px = pc.getContext('2d')
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
   const HUES = [293, 250, 320, 55]
-  const dots = Array.from({ length: innerWidth < 640 ? 60 : 140 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), r: 0.6 + Math.random() * 1.4, h: HUES[Math.random() * HUES.length | 0], t: Math.random() * 6.3, vx: (Math.random() - 0.5) * 0.00012, vy: -0.00004 - Math.random() * 0.00012 }))
-  let mx = 0, my = 0, tx = 0, ty = 0, pr = 0, pseen = true
-  addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth - 0.5; ty = e.clientY / innerHeight - 0.5 }, { passive: true })
+  const dots = Array.from({ length: innerWidth < 640 ? 50 : 110 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), r: 0.6 + Math.random() * 1.2, h: HUES[Math.random() * HUES.length | 0], vx: (Math.random() - 0.5) * 0.0002, vy: (Math.random() - 0.5) * 0.0002, t: Math.random() * 6 }))
+  let pr = 0, pseen = true
   const size = () => { const r = Math.min(devicePixelRatio || 1, 2); pc.width = pc.clientWidth * r; pc.height = pc.clientHeight * r; px.setTransform(r, 0, 0, r, 0, 0) }
   const paint = () => {
     pr = 0
     if (!pseen || document.hidden) return
     const w = pc.clientWidth, h = pc.clientHeight, dk = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
-    mx += (tx - mx) * 0.04; my += (ty - my) * 0.04
     px.clearRect(0, 0, w, h)
     for (const d of dots) {
       if (!still) { d.x = (d.x + d.vx + 1) % 1; d.y = (d.y + d.vy + 1) % 1; d.t += 0.02 }
       const a = (0.35 + 0.45 * Math.sin(d.t)) * (0.4 + d.z * 0.6)
       px.fillStyle = `oklch(${dk ? 0.85 : 0.6} 0.14 ${d.h} / ${a.toFixed(3)})`
-      px.beginPath(); px.arc(d.x * w + mx * 40 * d.z, d.y * h + my * 30 * d.z, d.r * (0.6 + d.z * 0.7), 0, 6.3); px.fill()
+      px.beginPath(); px.arc(d.x * w, d.y * h, d.r * (0.6 + d.z * 0.7), 0, 6.3); px.fill()
     }
     if (!still) pr = requestAnimationFrame(paint)
   }
   new ResizeObserver(() => { size(); if (!pr) paint() }).observe(pc)
   new IntersectionObserver((es) => { pseen = es.some((e) => e.isIntersecting); if (pseen && !pr) paint() }).observe(pc)
   document.addEventListener('visibilitychange', () => { if (!pr) paint() })
-
-  // Blur Text: the headline's words, then its highlighted half as one piece so the gradient stays whole
-  const h1 = document.querySelector('h1')
-  let n = 0
-  for (const node of [...h1.childNodes]) {
-    if (node.nodeType === 3) {
-      const frag = document.createDocumentFragment()
-      for (const part of node.textContent.split(/(\s+)/)) {
-        if (!part.trim()) { frag.append(part); continue }
-        const s = document.createElement('span'); s.className = 'bt'; s.style.setProperty('--i', n++); s.textContent = part; frag.append(s)
-      }
-      node.replaceWith(frag)
-    } else { node.classList.add('bt'); node.style.setProperty('--i', n++) }
-  }
-  requestAnimationFrame(() => h1.querySelectorAll('.bt').forEach((s) => s.classList.add('in')))
-
-  // Spotlight Card: the light follows the pointer over each card
-  document.querySelectorAll('.feat, .agent, .stack-group, .step').forEach((c) => {
-    c.classList.add('spot'); c.append(Object.assign(document.createElement('span'), { className: 'rim' }))
-    c.addEventListener('pointermove', (e) => { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', `${e.clientX - r.left}px`); c.style.setProperty('--my', `${e.clientY - r.top}px`) })
-  })
+  document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('click', () => { if (!pr) paint() }))
   }
 
-// the demo: one state behind every view. It tells one story by itself (plan, ship, answer, review, see it), one thing
-// moving at a time, until you touch it; then every control is yours and the views still feed each other
+// the demo: one state behind every view, and one chat box under all of them. The story is typed into the box by itself
+// (plan, ship, answer, ask, see it), one thing moving at a time, until you touch it; then the box and every control are yours
 ;(() => {
   const D = document.getElementById('demo'); if (!D) return
   const $ = (q) => D.querySelector(q), $$ = (q) => [...D.querySelectorAll(q)]
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
   const HUES = [276, 150, 335], ROLE_OF = { plans: 1, design: 2, agents: 0, inbox: 0 }
   const pill = $('.mpill'), roles = $$('.mswitch button'), story = $('#story'), steps = $$('#story button')
-  const toastEl = $('#d-toast')
+  const toastEl = $('#d-toast'), dock = $('#dock'), input = $('#d-in'), sentEl = $('#d-sent'), modeEl = $('#d-mode'), sendBtn = $('.dsend'), dk = $('#dk')
   let auto = !still, timers = [], view = '', role = 1
   const later = (f, ms) => { const t = setTimeout(f, still ? 0 : ms); timers.push(t); return t }
   const clearTimeline = () => { timers.forEach(clearTimeout); timers = [] }
   let tt
   const toast = (t) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toastEl.classList.remove('on'), 2400) }
-  const press = (b) => { b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 180) }
+  const press = (b) => { if (!b) return; b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 180) }
+  const wait = (ms) => new Promise((res) => later(res, ms))
+
+  // ---- the one box: a chip for the mode (tinted), the text, a send button. Always ready to type
+  const MODES = { inbox: ['Ask or go', 276, 'Ask about the inbox...'], agents: ['Board', 215, 'Ask about the board...'], plans: ['Plan', 150, 'Ask about the plan...'],
+    design: ['Design', 335, 'Ask about this change...'], conductor: ['Conductor', 95, 'Say what to get done...'], ask: ['Ask or go', 276, 'Ask about the board...'] }
+  const setMode = (k) => { const [m, h, p] = MODES[k]; modeEl.textContent = m; dock.style.setProperty('--mh', h); input.placeholder = p }
+  let gen = 0
+  // types a short message, presses send, then does what the message asks. False when the viewer took over meanwhile
+  const typeSend = async (text, act) => {
+    const g = ++gen; input.value = ''
+    if (still) input.value = text
+    else for (const ch of text) { await wait(38); if (g !== gen) return false; input.value += ch }
+    await wait(still ? 0 : 380); if (g !== gen) return false
+    press(sendBtn); input.value = ''
+    if (!/^[/?]/.test(text)) { sentEl.classList.add('on'); setTimeout(() => sentEl.classList.remove('on'), 1800) }
+    act(); return true
+  }
 
   const setRole = (r) => { role = r; D.style.setProperty('--h', HUES[r]); pill.style.transform = `translateX(${r * 100}%)`; roles.forEach((b, i) => b.setAttribute('aria-selected', String(i === r))) }
   const go = (v) => {
     view = v; setRole(ROLE_OF[v])
     $$('.d-rail button').forEach((b) => b.classList.toggle('on', b.dataset.v === v))
     $$('.d-v').forEach((s) => s.classList.toggle('on', s.dataset.v === v))
+    if (!dk.classList.contains('on') || cardKind === 'hint') setMode(v)
     if (v === 'agents') place()
     if (v === 'inbox') renderInbox()
     if (v === 'design') lightDesign()
@@ -1103,17 +832,20 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   const P = [[0, 1], [0, 2], [1, 3], [1, 4], [1, 5], [2, 6], [2, 7]]
   const map = $('#d-pmap'), msvg = map.querySelector('svg'), shipBtn = $('#d-ship'), verdict = $('#d-verdict')
   let drawn = false
-  const drawPlan = () => {
-    drawn = false; shipBtn.disabled = true; verdict.textContent = 'Drafting…'
-    map.querySelectorAll('.n').forEach((n) => n.remove()); msvg.innerHTML = ''
+  const clearPlan = () => { drawn = false; shipBtn.disabled = true; verdict.textContent = 'Waiting for a goal'; map.querySelectorAll('.n').forEach((n) => n.remove()); msvg.innerHTML = '' }
+  const drawPlan = (fast) => {
+    clearPlan(); verdict.textContent = 'Drafting…'
     const xy = (i) => [N[i][2] / 100 * map.clientWidth, N[i][3]]
-    N.forEach(([k, label], i) => later(() => {
-      const el = document.createElement('span'); el.className = `n ${k}`; el.textContent = label
+    const add = (i) => {
+      const [k, label] = N[i], el = document.createElement('span'); el.className = `n ${k}`; el.textContent = label
       el.style.left = xy(i)[0] + 'px'; el.style.top = xy(i)[1] + 'px'; map.appendChild(el)
       P.filter(([, b]) => b === i).forEach(([a]) => { const [x1, y1] = xy(a), [x2, y2] = xy(i), w = map.querySelectorAll('.n')[a].offsetWidth
         msvg.insertAdjacentHTML('beforeend', `<path d="M${x1 + w} ${y1 + 15} C ${x1 + w + 30} ${y1 + 15}, ${x2 - 30} ${y2 + 15}, ${x2} ${y2 + 15}"/>`) })
-    }, 200 + i * 260))
-    later(() => { drawn = true; shipBtn.disabled = false; verdict.textContent = 'About 1 week for the must-haves, 2 with the rest' }, 200 + N.length * 260)
+    }
+    const fin = () => { drawn = true; shipBtn.disabled = false; verdict.textContent = 'About 1 week for the must-haves, 2 with the rest' }
+    if (fast) { N.forEach((_, i) => add(i)); fin(); return }
+    N.forEach((_, i) => later(() => add(i), 200 + i * 260))
+    later(fin, 200 + N.length * 260)
   }
 
   // ---- Agents: machines wired to runs, runs to the command they run
@@ -1155,12 +887,13 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   }
   const ship = () => {
     if (runs.length) return
+    shipBtn.disabled = true
     WORK.forEach(([t, cmds, ask], k) => {
       const m = free().id, r = { t, cmds, ask, i: 0, s: 'run', min: 1 + k * 2, m, home: m }
       runs.push(r)
       r.el = el('ag-r s-run', `<i></i><span>${t}</span><small>${r.min}m</small><button type="button">Answer</button>`)
       r.c = el('ag-c', cmds[0])
-      r.el.addEventListener('click', () => { if (r.s === 'ask' || r.s === 'done') { stopAuto(); openPop(r) } })
+      r.el.addEventListener('click', () => { if (r.s === 'ask') { stopAuto(); showAsk(r) } else if (r.s === 'done') { stopAuto(); showReady(r) } })
     })
     map.querySelectorAll('.n.must').forEach((n) => n.classList.add('sent'))
     place()
@@ -1169,7 +902,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     for (const r of runs) {
       if (r.s !== 'run') continue
       r.min += 2; r.el.querySelector('small').textContent = `${r.min}m`
-      if (r.i < r.cmds.length - 1) { r.i++; r.c.textContent = r.cmds[r.i]; if (r.ask && r.i === 2) { r.s = 'ask'; onAsk?.(r) } }
+      if (r.i < r.cmds.length - 1) { r.i++; r.c.textContent = r.cmds[r.i]; if (r.ask && r.i === 2) { r.s = 'ask'; landAsk(r); onAsk?.(r) } }
       else { r.s = 'done'; r.c.textContent = 'Ready for review'; onDone?.(r) }
       r.el.className = `ag-r s-${r.s}`
     }
@@ -1184,53 +917,58 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     place()
   })
 
-  // ---- the chat popover: opens beside a run on the board. A run that asks gets its question and a reply; a finished
-  // run gets its review, intent and understanding, and Approve. The cursor drives it in the story; a click does too
-  const pop = document.createElement('div'); pop.className = 'ag-pop'; ag.appendChild(pop)
-  const cur = document.createElement('div'); cur.className = 'ag-cur'
-  cur.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 2l16 9.5-7 1.6-3.6 6.9z"/></svg><span>You</span>'; ag.appendChild(cur)
-  let popRun = null
-  const rel = (node) => { const a = ag.getBoundingClientRect(), b = node.getBoundingClientRect(); return { x: b.left - a.left, y: b.top - a.top, w: b.width, h: b.height } }
-  const closePop = () => { pop.classList.remove('on'); popRun = null }
-  const openPop = (r) => {
-    popRun = r
-    const ask = r.s === 'ask'
-    pop.innerHTML = ask
-      ? `<div class="ph"><i class="w"></i>${r.t}<em>asks you</em><button class="x" type="button" aria-label="Close">×</button></div>
-         <div class="msg">${r.ask.q}</div>
-         <div class="chips">${r.ask.opts.map((o, i) => `<span class="${i ? '' : 'on'}">${o}</span>`).join('')}</div>
-         <div class="reply"><span>Reply to the agent…</span><button class="d-btn" type="button">Send</button></div>`
-      : `<div class="ph"><i class="ok"></i>${r.t}<em>ready</em><button class="x" type="button" aria-label="Close">×</button></div>
-         <div class="rows"><div><b class="f"></b>4 findings<small>1 to check first</small></div><div><b class="it"></b>Intent<small class="iv">proposed</small></div><div><b class="un"></b>Understanding<small>users · code · tour</small></div></div>
-         <div class="reply"><span>Ask about it…</span><button class="d-btn" type="button">Approve</button></div>`
-    pop.querySelector('.x').addEventListener('click', (e) => { e.stopPropagation(); stopAuto(); closePop() })
-    pop.querySelectorAll('.chips span').forEach((c) => c.addEventListener('click', () => { stopAuto(); pick(c) }))
-    pop.querySelector('.d-btn').addEventListener('click', () => { stopAuto(); ask ? send(r) : approve(r, true) })
-    const b = rel(r.el), W = ag.clientWidth, H = ag.clientHeight - 52
-    let x = Math.min(b.x + b.w - 40, W - 290), y = b.y + b.h + 6
-    if (y + 170 > H) y = Math.max(8, b.y - 176)
-    pop.style.transform = `translate(${Math.max(8, x)}px,${y}px)`
-    pop.classList.remove('on'); void pop.offsetWidth; pop.classList.add('on')
+  // ---- the card above the box: where an agent's question lands, the assistant answers, the Conductor shows its steps.
+  // It floats over the view (no layout moves) and every card ends in a press of yours
+  let cardRun = null, cardKind = ''
+  const X = '<button class="x" type="button" aria-label="Close">×</button>'
+  const hideCard = () => { dk.classList.remove('on'); cardRun = null; cardKind = ''; ag.classList.remove('ag-hot'); ag.querySelectorAll('.hot').forEach((n) => n.classList.remove('hot')); setMode(view) }
+  const showCard = (kind, mode, html, run = null) => {
+    cardKind = kind; cardRun = run; dk.innerHTML = html; setMode(mode)
+    dk.querySelector('.x')?.addEventListener('click', () => { stopAuto(); hideCard() })
+    dk.classList.remove('on'); void dk.offsetWidth; dk.classList.add('on')
   }
-  const pick = (c) => pop.querySelectorAll('.chips span').forEach((x) => x.classList.toggle('on', x === c))
+  const showAsk = (r) => {
+    if (cardRun === r && cardKind === 'ask') return
+    showCard('ask', 'agents', `<div class="ph"><i class="w"></i>${r.t}<em>asks you</em>${X}</div><div class="msg">${r.ask.q}</div>
+      <div class="row"><span class="chips">${r.ask.opts.map((o, i) => `<button type="button" class="${i ? '' : 'on'}">${o}</button>`).join('')}</span><button class="d-btn" type="button">Send</button></div>`, r)
+    dk.querySelectorAll('.chips button').forEach((c) => c.addEventListener('click', () => { stopAuto(); pick(c) }))
+    dk.querySelector('.d-btn').addEventListener('click', () => { stopAuto(); send(r) })
+  }
+  const landAsk = (r) => { if (!cardRun && (!dk.classList.contains('on') || cardKind === 'conductor' || cardKind === 'hint')) showAsk(r) }
+  const pick = (c) => dk.querySelectorAll('.chips button').forEach((x) => x.classList.toggle('on', x === c))
   const send = (r) => {
-    press(pop.querySelector('.d-btn'))
+    press(dk.querySelector('.d-btn'))
     r.s = 'run'; r.ask = null; r.el.className = 'ag-r s-run'
-    setTimeout(closePop, 250); toast('Sent. The agent picks it up'); place()
+    setTimeout(hideCard, 250); toast('Sent. The agent picks it up'); place(); if (view === 'inbox') setTimeout(renderInbox, 300)
   }
-  const approve = (r, thenDesign) => {
-    press(pop.querySelector('.d-btn'))
-    const iv = pop.querySelector('.iv'); if (iv) { iv.textContent = 'accepted'; iv.classList.add('ok') }
+  const showReady = (r) => {
+    showCard('ready', 'agents', `<div class="ph"><i class="ok"></i>${r.t}<em>ready</em>${X}</div>
+      <div class="rows"><div><b class="f"></b>4 findings<small>1 to check first</small></div><div><b class="it"></b>Intent<small class="iv">proposed</small></div><div><b class="un"></b>Understanding<small>users · code · tour</small></div></div>
+      <div class="row"><span class="gate">Posting and landing stay yours to press</span><button class="d-btn" type="button">Approve</button></div>`, r)
+    dk.querySelector('.d-btn').addEventListener('click', () => { stopAuto(); approve(r) })
+  }
+  const approve = (r) => {
+    press(dk.querySelector('.d-btn'))
+    const iv = dk.querySelector('.iv'); if (iv) { iv.textContent = 'accepted'; iv.classList.add('ok') }
     r.c.textContent = 'Approved'
-    setTimeout(closePop, 700); toast('Approved. See what it changes')
-    if (thenDesign) setTimeout(() => go('design'), 1400)
+    setTimeout(hideCard, 800); toast('Approved. See what it changes')
   }
-  // the cursor: glides to a point on the board and clicks
-  const curAt = (x, y) => { cur.classList.add('on'); cur.style.transform = `translate(${x}px,${y}px)` }
-  const click = () => { cur.classList.remove('click'); void cur.offsetWidth; cur.classList.add('click') }
-  const wait = (ms) => new Promise((res) => later(res, ms))
-  const glide = async (node, dx = 0.7, dy = 0.5) => { const b = rel(node); curAt(b.x + b.w * dx, b.y + b.h * dy); await wait(950); click(); await wait(250) }
-  const hideCur = () => cur.classList.remove('on')
+  const showConductor = () => showCard('conductor', 'conductor', `<div class="ph"><i class="c"></i>ship the must-haves<em>Conductor</em>${X}</div>
+    <div class="steps"><div><b class="ok"></b>Start 3 agents, one per must-have</div><div><b class="run"></b>Wait for the runs</div><div class="g"><b class="gt"></b>Land the stack<small>needs your press</small></div></div>`)
+  const takeMe = (r) => {
+    go('agents'); showReady(r)
+    ag.classList.add('ag-hot'); r.el.classList.add('hot'); r.c.classList.add('hot')
+  }
+  const showAssist = () => {
+    const rr = runs.find((r) => r.s === 'done'), ar = runs.find((r) => r.s === 'ask'), working = runs.filter((r) => r.s === 'run').length
+    const [text, label, open] = rr ? [`${rr.t} is ready: 4 findings, 1 to check first.${working ? ` ${working} more still working.` : ''}`, `Open ${rr.t}`, () => takeMe(rr)]
+      : ar ? [`${ar.t} asks you: ${ar.ask.q}`, 'Answer it', () => { go('agents'); showAsk(ar) }]
+      : ['Nothing needs you yet. Plan and ship, then ask again.', '', null]
+    showCard('assist', 'ask', `<div class="ph"><i class="a"></i>Assistant${X}</div><div class="msg">${text}</div>${open ? `<div class="row"><button class="d-btn go" type="button">${label}</button></div>` : ''}`)
+    if (open) dk.querySelector('.go').addEventListener('click', () => { stopAuto(); open() })
+  }
+  const showHint = (t) => showCard('hint', 'ask', `<div class="ph"><i class="a"></i>Try<em>/ goes places, ? asks</em>${X}</div><div class="msg">${t}</div>`)
+  const HELP = 'Type /inbox, /work, /plans or /design to go there. Type ? to ask what needs you. Or say “plan seat pausing”.'
 
   // ---- Inbox: what waits on you; an answer resumes the run on the board
   const renderInbox = () => {
@@ -1241,7 +979,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       const c = document.createElement('div'); c.className = 'd-ask'
       c.innerHTML = `<span class="who"><i></i>${r.t} · asks you</span><span class="q">${r.ask.q}</span><span class="opts">${r.ask.opts.map((o, i) => `<span class="${i ? '' : 'on'}">${o}</span>`).join('')}<button type="button" class="d-btn">Send</button></span>`
       c.querySelectorAll('.opts > span').forEach((o) => o.addEventListener('click', () => { c.querySelectorAll('.opts > span').forEach((x) => x.classList.toggle('on', x === o)) }))
-      c.querySelector('.d-btn').addEventListener('click', () => { c.classList.add('gone'); r.s = 'run'; r.ask = null; r.el.className = 'ag-r s-run'; toast('Sent. The agent picks it up'); place(); setTimeout(renderInbox, 450) })
+      c.querySelector('.d-btn').addEventListener('click', () => { c.classList.add('gone'); r.s = 'run'; r.ask = null; r.el.className = 'ag-r s-run'; if (cardRun === r) hideCard(); toast('Sent. The agent picks it up'); place(); setTimeout(renderInbox, 450) })
       $('#d-asks').appendChild(c)
     }
   }
@@ -1252,59 +990,83 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   const bp = $('#d-bp'); bp.innerHTML = rows.map(([d, on]) => `<div class="row"><b>${d}</b>${on.map(scr).join('')}</div>`).join('')
   const lightDesign = () => { bp.classList.remove('lit'); void bp.offsetWidth; setTimeout(() => bp.classList.add('lit'), still ? 0 : 500) }
 
-  // ---- controls
-  $$('.d-rail button').forEach((b) => b.addEventListener('click', () => { stopAuto(); go(b.dataset.v) }))
-  roles.forEach((b, i) => b.addEventListener('click', () => { stopAuto(); go(['agents', 'plans', 'design'][i]) }))
-  shipBtn.addEventListener('click', () => { stopAuto(); doShip(); setTimeout(() => go('agents'), 700) })
-  const doShip = () => { if (!drawn) return; press(shipBtn); shipBtn.disabled = true; ship(); toast('3 must-haves sent to agents. The nice-to-haves wait') }
+  // ---- what each typed line does
+  const reset = () => {
+    hideCard()
+    runs.forEach((r) => { r.el.remove(); r.c.remove() }); runs = []
+    if (asleep) sleepBtn.click()
+    place(); clearPlan()
+  }
+  const aShip = () => { if (!runs.length) doShip(); go('agents'); showConductor() }
+  const doShip = () => { if (!drawn) return; press(shipBtn); ship(); toast('3 must-haves sent to agents. The nice-to-haves wait') }
+  const CMD = ['plan seat pausing', 'ship the must-haves', '', '? what needs me', '/design']
+  const route = (raw) => {
+    const t = raw.trim().toLowerCase(); if (!t) return
+    if (t[0] === '/') {
+      const v = { inbox: 'inbox', work: 'agents', board: 'agents', agents: 'agents', plans: 'plans', plan: 'plans', design: 'design', more: 'design' }[t.slice(1).trim()]
+      if (!v) return showHint(HELP)
+      hideCard(); go(v); if (v === 'plans' && !map.querySelector('.n')) drawPlan(); return
+    }
+    if (t[0] === '?') return showAssist()
+    if (/\bship\b/.test(t)) { if (!runs.length && !drawn) return showHint('Plan first: say “plan seat pausing”.'); return aShip() }
+    if (/\bplan\b/.test(t)) { clearTimeline(); reset(); go('plans'); return drawPlan() }
+    showHint(HELP)
+  }
+  const ensure = () => { if (!runs.length) { drawPlan(true); ship() } }
   const forceAsk = (r) => { if (r.ask && r.s !== 'ask') { r.i = 2; r.s = 'ask'; r.c.textContent = r.cmds[2]; r.el.className = 'ag-r s-ask'; place() } }
   const forceDone = (r) => { if (r.s !== 'done') { r.ask = null; r.s = 'done'; r.i = r.cmds.length - 1; r.c.textContent = 'Ready for review'; r.el.className = 'ag-r s-done'; place() } }
 
-  // ---- the story, told by itself: one step at a time
-  const reset = () => {
-    closePop(); hideCur()
-    runs.forEach((r) => { r.el.remove(); r.c.remove() }); runs = []
-    if (asleep) sleepBtn.click()
-    place(); drawPlan()
-  }
+  // ---- the story, told by itself: one step at a time, each typed into the box
   const STORY = [
-    () => { mark(0, 7); reset(); go('plans'); later(() => { doShip(); later(() => STORY[1](), 1200) }, 200 + N.length * 260 + 2600) },
-    () => { mark(1, 6); go('agents'); const next = () => { onAsk = null; later(() => STORY[2](), 1400) }; if (runs.some((r) => r.s === 'ask')) next(); else onAsk = next },
+    async () => { mark(0, 9); reset(); go('plans'); if (!await typeSend(CMD[0], drawPlan)) return; await wait(200 + N.length * 260 + 2400); STORY[1]() },
     async () => {
-      mark(2, 7); go('agents'); const r = runs.find((x) => x.s === 'ask'); if (!r) return
-      curAt(ag.clientWidth - 120, ag.clientHeight - 90); await wait(500)
-      await glide(r.el.querySelector('button'), 0.5, 0.5); openPop(r); await wait(1300)
-      await glide(pop.querySelectorAll('.chips span')[1]); pick(pop.querySelectorAll('.chips span')[1]); await wait(600)
-      await glide(pop.querySelector('.d-btn')); send(r); await wait(700); hideCur()
+      mark(1, 8); if (!await typeSend(CMD[1], aShip)) return
+      const next = () => { onAsk = null; later(() => STORY[2](), 1800) }; if (runs.some((r) => r.s === 'ask')) next(); else onAsk = next
+    },
+    async () => {
+      mark(2, 8); go('agents'); const r = runs.find((x) => x.s === 'ask'); if (!r) return
+      showAsk(r); await wait(1800)
+      pick(dk.querySelectorAll('.chips button')[1]); await wait(1000)
+      send(r); await wait(900)
       onDone = (d) => { if (d === runs[0]) { onDone = null; later(() => STORY[3](), 1200) } }
       if (runs[0].s === 'done') { onDone = null; later(() => STORY[3](), 1200) }
     },
     async () => {
-      mark(3, 7); go('agents'); const r = runs[0]
-      await glide(r.el, 0.45, 0.5); openPop(r); await wait(2200)
-      await glide(pop.querySelector('.d-btn')); approve(r, false); await wait(900); hideCur(); await wait(700); STORY[4]()
+      mark(3, 10); go('agents'); const r = runs[0]
+      if (!await typeSend(CMD[3], showAssist)) return; await wait(2600)
+      press(dk.querySelector('.go')); takeMe(r); await wait(2600)
+      approve(r); await wait(1500); STORY[4]()
     },
-    () => { mark(4, 6); go('design'); later(() => STORY[0](), 6000) },
+    async () => { mark(4, 7); hideCard(); if (!await typeSend(CMD[4], () => go('design'))) return; later(() => STORY[0](), 6000) },
   ]
-  const stopAuto = () => { if (!auto) return; auto = false; clearTimeline(); onAsk = onDone = null; hideCur(); story.classList.remove('auto'); if (!drawn) drawPlan() }
-  const jump = (k) => {
-    closePop(); hideCur()
-    if (k === 0) { reset(); go('plans'); return }
-    if (!runs.length) { drawn = true; ship() }
-    if (k === 1) return go('agents')
-    if (k === 2) { forceAsk(runs[0]); go('agents'); return setTimeout(() => openPop(runs[0]), 400) }
+  const stopAuto = () => { if (!auto) return; auto = false; clearTimeline(); onAsk = onDone = null; story.classList.remove('auto'); if (!drawn && !map.querySelector('.n')) drawPlan() }
+  const jump = async (k) => {
+    hideCard()
+    if (k === 0) { reset(); go('plans'); return typeSend(CMD[0], drawPlan) }
+    if (k === 1) { if (!runs.length) { drawPlan(true); go('plans') } return typeSend(CMD[1], aShip) }
+    ensure()
+    if (k === 2) { forceAsk(runs[0]); go('agents'); return setTimeout(() => showAsk(runs[0]), 300) }
     forceDone(runs[0])
-    if (k === 3) { go('agents'); return setTimeout(() => openPop(runs[0]), 400) }
-    go('design')
+    if (k === 3) { go('agents'); return typeSend(CMD[3], showAssist) }
+    typeSend(CMD[4], () => go('design'))
   }
-  steps.forEach((b, k) => b.addEventListener('click', () => { stopAuto(); clearTimeline(); steps.forEach((x, i) => x.classList.toggle('on', i === k)); jump(k) }))
+
+  // ---- controls
+  $$('.d-rail button').forEach((b) => b.addEventListener('click', () => { stopAuto(); gen++; hideCard(); go(b.dataset.v) }))
+  roles.forEach((b, i) => b.addEventListener('click', () => { stopAuto(); gen++; hideCard(); go(['agents', 'plans', 'design'][i]) }))
+  shipBtn.addEventListener('click', () => { stopAuto(); gen++; doShip(); setTimeout(aShip, 500) })
+  dock.addEventListener('submit', (e) => { e.preventDefault(); stopAuto(); gen++; const t = input.value; input.value = ''; if (!/^[/?]/.test(t.trim()) && t.trim()) { sentEl.classList.add('on'); setTimeout(() => sentEl.classList.remove('on'), 1800) } route(t) })
+  input.addEventListener('focus', () => { if (auto) { stopAuto() } gen++; input.value = '' })
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideCard(); input.blur() } })
+  $('#d-help').addEventListener('click', () => { stopAuto(); gen++; input.value = ''; showHint(HELP) })
+  steps.forEach((b, k) => b.addEventListener('click', () => { stopAuto(); clearTimeline(); gen++; steps.forEach((x, i) => x.classList.toggle('on', i === k)); jump(k) }))
   document.querySelectorAll('.tile[data-go]').forEach((t) => t.addEventListener('click', () => {
-    stopAuto(); clearTimeline()
+    stopAuto(); clearTimeline(); gen++
     D.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
     jump({ plans: 0, agents: 1, inbox: 2, review: 3, design: 4 }[t.dataset.go] ?? 1)
   }))
-  setInterval(() => { if (!document.hidden && runs.length && !popRun) tick() }, still ? 1e9 : 1900)
-  addEventListener('resize', () => { place(); closePop() })
+  setInterval(() => { if (!document.hidden && runs.length && !cardRun) tick() }, still ? 1e9 : 1900)
+  addEventListener('resize', place)
   setRole(1); go('plans')
   let started = false
   new IntersectionObserver((es) => {
