@@ -7,6 +7,7 @@ import { test } from 'node:test'
 // the state file as a deploy leaves it: runs that were going when the server stopped, in a throwaway state dir
 const dir = mkdtempSync(join(tmpdir(), 'rd-restart-'))
 process.env.XDG_STATE_HOME = dir
+process.env.RESUME_HOURS = '0' // (these runs are from January: the limit on how old a run may be to resume is tested in storeResume.test.ts)
 mkdirSync(join(dir, 'review-deck'), { recursive: true })
 const at = '2026-01-01T00:00:00.000Z',
   began = '2026-01-01T00:01:00.000Z'
