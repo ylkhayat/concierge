@@ -126,7 +126,7 @@ const KNOBS: Knob[] = [
     id: 'explainAhead',
     label: 'Explain ahead of time',
     page: 'limits',
-    value: (u) => (u.explainAhead === false ? 'off' : undefined),
+    value: (u) => (u.explainAhead === true ? 'on' : undefined),
     reset: () => ({ config: { explainAhead: undefined } }),
   },
   {
