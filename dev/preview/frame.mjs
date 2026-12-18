@@ -50,7 +50,7 @@ const send = (method, params = {}) =>
 const ev = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.value
 await send('Runtime.enable')
 await send('Page.enable')
-await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('role','developer')` })
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('role','design')` })
 const PAGES = [
   ['pr-104', '/review?design=next#acme/app%23104', ['activity', 'board', 'explain', 'check']],
   ['pr-107', '/review?design=next#acme/app%23107', ['activity', 'board', 'stack']],
@@ -65,6 +65,11 @@ const PAGES = [
   ['plan-p2', '/plans?design=next&plan=p2', [null]],
   ['plan-new', '/plans?design=next&plan=new', [null]],
   ['plans-list', '/plans?design=next', [null]],
+  // Design: a PR's captures, a map, the components, the tokens: the designer's box, the same box
+  ['design-pr', '/design?design=next', [null]],
+  ['design-map', '/design?design=next#repo%3Aylkhayat%2Felbuffeh', [null]],
+  ['design-components', '/design/components?design=next', [null]],
+  ['design-tokens', '/design/tokens?design=next', [null]],
 ]
 const measure = `(() => {
   const box = (el) => { const r = el?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null }
