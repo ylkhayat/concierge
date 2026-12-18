@@ -9,7 +9,7 @@ import type { Tracks } from '../next/dock/companion.ts'
 import { useRegisterDock } from '../next/dock/register.ts'
 import { MODES } from '../next/work/chatModes.ts'
 import { PaneStrip } from './strip.tsx'
-import { answered, lastOf, nowOf, picksOf, planKey, saidWith } from './dock.ts'
+import { answered, lastOf, nowOf, planKey, saidWith } from './dock.ts'
 import { pendingText } from '../../server/planSync.ts'
 import { ArrowLeft, Check, ExternalLink, Flag, Redo2, RefreshCw, Sparkles, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -238,7 +238,7 @@ export function PlanView({
   // the new design's Tickets level is a table (TicketTable.tsx): it stays a table while its streams fold and open
   const [table, setTable] = useState(false)
   useEffect(() => {
-    setPicks(picksOf(p?.asks))
+    setPicks({}) // nothing is answered until you pick: words you send are a steer, not its picks said back as yours
   }, [p?.asks])
   useEffect(() => {
     if (!p?.nodes.length || !wanted.current) return
