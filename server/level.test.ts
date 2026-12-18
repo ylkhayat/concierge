@@ -55,8 +55,8 @@ test('the agents and the planner are told the level', () => {
 
 test('the explain tier and background explaining are listed only when changed from automatic', () => {
   assert.deepEqual(customs({ explainTier: 'auto' }, {}), [])
-  const by = Object.fromEntries(customs({ explainTier: 'small', explainAhead: false }, {}).map((c) => [c.id, c]))
+  const by = Object.fromEntries(customs({ explainTier: 'small', explainAhead: true }, {}).map((c) => [c.id, c]))
   assert.equal(by.explainTier.value, 'small model')
-  assert.equal(by.explainAhead.value, 'off')
+  assert.equal(by.explainAhead.value, 'on')
   assert.deepEqual(resetOf('explainTier', { explainTier: 'small' })!.config, { explainTier: undefined })
 })

@@ -35,7 +35,7 @@ export type Config = {
   autoStart: boolean
   explainBudgetUsd: number // per explain run, passed as --max-budget-usd; its parts share it (explainParts.ts)
   explainTier?: 'auto' | 'small' | 'large' // which model writes an explanation's parts: auto picks by the size of the change, the large one for the voice (Advanced; none: auto)
-  explainAhead?: boolean // explain your PRs and the ones you review in the background when they appear or move, behind your own work (explainAhead.ts; none: on)
+  explainAhead?: boolean // explain your PRs and the ones you review in the background when they appear or move, behind your own work (explainAhead.ts; none: off: it spends your accounts' quota unasked)
   assistantCapUsd?: number // the most the assistant may spend a day (none: $0.50, assistant.ts); Advanced
   conductorCapUsd?: number // the most one conductor may spend in all (conductor.ts; none: $2)
   conductorMaxRuns?: number // the most runs one conductor may start (none: 6)
