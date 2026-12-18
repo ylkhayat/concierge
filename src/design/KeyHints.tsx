@@ -18,6 +18,7 @@ export function KeyHints() {
     let timer: ReturnType<typeof setTimeout> | undefined,
       clear: ReturnType<typeof setTimeout> | undefined,
       on = false
+    const keyed: HTMLElement[] = []
     const show = () => {
       if (!document.hasFocus()) return
       const win = { width: innerWidth, height: innerHeight }
@@ -45,6 +46,11 @@ export function KeyHints() {
         )
         if (!hit || !(el.contains(hit) || hit.contains(el))) continue
         seen.push(spot)
+        // a badge over a rail item's name stands in for it: the name steps back while the key shows (recipes.css)
+        if (spot.centred) {
+          el.dataset.keyed = ''
+          keyed.push(el)
+        }
       }
       if (!seen.length) return
       clearTimeout(clear)
@@ -65,6 +71,7 @@ export function KeyHints() {
     const hide = () => {
       clearTimeout(timer)
       timer = undefined
+      for (const el of keyed.splice(0)) delete el.dataset.keyed
       if (!on) return
       on = false
       try {
