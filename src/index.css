@@ -243,6 +243,8 @@ body {
   line-height: 1.65;
   color: var(--color-zinc-700);
   overflow-wrap: anywhere;
+  /* rendered markdown has a newline between its blocks: under an ancestor's pre-wrap (.work-full) each one showed as an empty line */
+  white-space: normal;
 }
 .prose > :first-child {
   margin-top: 0;
