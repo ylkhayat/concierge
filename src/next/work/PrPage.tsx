@@ -636,6 +636,10 @@ export function NextPrThread(given: PrThreadProps) {
           tone: 'danger',
           variant: 'outline',
           className: 'work-send',
+          size: 'md',
+          children: undefined, // an icon in Send's own slot, never a pill (the slot is one square)
+          label: 'Stop',
+          tip: 'Stop',
           tipSide: 'top',
           why: 'above',
         })
@@ -1274,6 +1278,7 @@ export function NextPrThread(given: PrThreadProps) {
         working={working}
         since={now.since ?? job?.startedAt}
         subject={pr.id}
+        looking={slide === 'board'}
         onAbout={setAbout}
         onCompose={compose}
         rest={nextPanel}

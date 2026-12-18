@@ -72,7 +72,8 @@ const measure = `(() => {
   const f = row?.querySelector('.work-box')
   const col = row?.parentElement
   const tok = (() => { const t = document.createElement('div'); t.style.width = 'var(--dock-w)'; row.append(t); const w = t.getBoundingClientRect().width; t.remove(); return w })()
-  return { frame: box(f), row: box(row), col: box(col), tok, pad: parseFloat(getComputedStyle(row).getPropertyValue('--dock-pad')) * 16 || 24,
+  const wt = row?.querySelector('.dock-watch')
+  return { frame: box(f), watch: wt && getComputedStyle(wt).display !== 'none' ? box(wt) : null, row: box(row), col: box(col), tok, pad: parseFloat(getComputedStyle(row).getPropertyValue('--dock-pad')) * 16 || 24,
     mode: row?.querySelector('.dock')?.dataset.mode, chip: row?.querySelector('.work-mode')?.textContent, owner: row?.dataset.owner,
     nodes: document.querySelectorAll('textarea[data-composer]').length, focused: document.activeElement?.matches('textarea[data-composer]'),
     ctl: Object.fromEntries([...row.querySelectorAll('[data-control]')].filter((e) => e.checkVisibility()).map((e) => [e.dataset.control, box(e)?.slice(0, 3)])) }
@@ -111,9 +112,19 @@ for (const w of WIDTHS) {
   for (const r of rects) for (const [k, v] of Object.entries(r.ctl)) (seen[k] ??= new Set()).add(v.join())
   const ctlSame = Object.values(seen).every((v) => v.size === 1)
   const rowSame = rects.every((r) => r.row.join() === rects[0].row.join())
-  if (!same || !centred || !width || !one || !ctlSame || !rowSame) bad++
+  // the agent watch's slot: where it shows (1440px up) it is one rect in every state, left of the box and clear of the rail's edge;
+  // below that it is not drawn at all
+  const wtRects = rects.map((r) => r.watch)
+  const watchOk =
+    w < 1440
+      ? wtRects.every((r) => !r)
+      : wtRects.every(
+          (r) =>
+            r && r.join() === wtRects[0].join() && r[0] + r[2] <= rects[0].frame[0] + 0.5 && r[0] >= rects[0].col[0],
+        )
+  if (!same || !centred || !width || !one || !ctlSame || !rowSame || !watchOk) bad++
   console.log(
-    `${w}px  box ${f0.join(',')}  same in ${rects.length} states: ${same}  row same: ${rowSame}  centred in the column: ${centred}  width = token/column: ${width}  one textarea: ${one}  header controls same: ${ctlSame}`,
+    `${w}px  box ${f0.join(',')}  same in ${rects.length} states: ${same}  row same: ${rowSame}  centred in the column: ${centred}  width = token/column: ${width}  one textarea: ${one}  header controls same: ${ctlSame}  watch slot ${w < 1440 ? 'hidden' : 'one rect, left of the box'}: ${watchOk}`,
   )
   if (!same) for (const r of rects) console.log('   ', r.name, r.mode, r.frame.join())
 }
