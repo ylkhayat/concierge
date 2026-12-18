@@ -1,0 +1,30 @@
+title: "My setup: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tell others how you run Concierge. Leave out anything private: repository names, tokens, hostnames.
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Prebuilt image
+        - Docker Compose from source
+        - Without Docker
+        - Several machines
+  - type: input
+    id: agents
+    attributes:
+      label: Agents and accounts
+      description: For example "Claude Code on a Max plan, Codex on an API key".
+  - type: textarea
+    id: work
+    attributes:
+      label: What you use it for
+      description: Reviews, feedback rounds, tickets, plans. How many repositories, roughly how many pull requests a week.
+  - type: textarea
+    id: tips
+    attributes:
+      label: What you changed or would tell a newcomer
+      description: Settings, skills, limits, anything that made it fit better.

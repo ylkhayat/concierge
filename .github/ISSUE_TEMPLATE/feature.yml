@@ -1,0 +1,21 @@
+name: Feature or change
+description: Something you would like Concierge to do, or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The situation first, before the solution. What takes too long, or goes wrong, today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like instead
+      description: If you have a picture of it, say how it would look in the chat box and on the page.
+  - type: textarea
+    id: press
+    attributes:
+      label: Does it push, post or delete anything?
+      description: Anything outward-facing waits for a press. Say where you would expect that press to be.

@@ -1,5 +1,5 @@
 # Concierge from the prebuilt image (ghcr.io/ylkhayat/concierge): nothing is built on your machine.
-#   mkdir -p concierge/docker && cd concierge
+#   mkdir -p ~/.claude ~/.codex concierge/docker && cd concierge   (the two folders are mounted: Docker would create them as root)
 #   curl -fsSLO https://raw.githubusercontent.com/ylkhayat/concierge/main/docker-compose.image.yml
 #   curl -fsSL -o docker/seccomp-bwrap.json https://raw.githubusercontent.com/ylkhayat/concierge/main/docker/seccomp-bwrap.json
 #   printf 'HOST_UID=%s\nHOST_GID=%s\n' "$(id -u)" "$(id -g)" > .env

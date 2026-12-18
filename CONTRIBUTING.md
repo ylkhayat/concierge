@@ -19,6 +19,12 @@ MOCK_PORT=4841 PREVIEW_PORT=5241 npx vite --config dev/preview/vite.config.mjs
 
 `dev/preview/shot.mjs` takes a screenshot of a page, and `dev/preview/shift.mjs` measures layout shift.
 
+The same mock also runs inside the browser as a static demo, with no server: `pnpm demo:build` writes it to `docs/demo/app/` (not committed; `docs/demo/index.html` is its frame). `dev/docs/shots.mjs` and `dev/docs/optimize.sh` make the screenshots under `docs/img/` from the mock, so they never show real repositories.
+
+## Where to start
+
+Issues labelled [good first issue](https://github.com/ylkhayat/concierge/labels/good%20first%20issue) are small and say where to look. If none fits, the preview above is a safe place to try a change to a page: it needs no account and no agent. For anything larger, open an issue first so we can agree on the shape.
+
 ## Before you open a pull request
 
 ```bash
@@ -38,7 +44,8 @@ CI runs the same three steps.
 | `src/design/` | The component kit (buttons, dialogs, menus) and the rules its tests enforce |
 | `src/components/`, `src/thread/`, `src/settings/` | The current default design, and the parts the new one still reuses |
 | `dev/preview/` | The mock server and the tools above |
-| `docs/` | The public page |
+| `docs/` | The public page, the reference and the screenshots (`docs/img/`) |
+| `dev/demo/` | The static demo build (`pnpm demo:build`) |
 
 `CLAUDE.md` describes how work moves through the server (runs, fixes, publishing); read it before changing that.
 
