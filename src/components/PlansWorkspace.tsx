@@ -18,6 +18,9 @@ import { IdeaView, NewIdea } from '../plans/idea.tsx'
 import type { Summary, Toast } from '../plans/shared.tsx'
 import { PlanView } from '../plans/view.tsx'
 import { OPEN_PLAN } from '../plans/ties.tsx'
+import { byRepo, standOf } from '../plans/listRows.ts'
+
+const TONE = { idle: 'text-fg-3', run: 'text-run-text', ok: 'text-ok-text' }
 
 export function PlansWorkspace({ toast }: { toast: Toast }) {
   const basic = useBasic()
@@ -41,6 +44,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
         ...(x.kind === 'initiative' ? plans.filter((y) => y.within === x.id).map((y) => ({ x: y, under: true })) : []),
       ])
   }, [plans])
+  const groups = useMemo(() => byRepo(ordered), [ordered])
   // the new design: the list as the inbox's column; when the view is too narrow for it beside the plan it is a pane of its own
   const nx = designNow() === 'next'
   const root = useRef<HTMLDivElement>(null)
@@ -132,38 +136,55 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
                 </span>
               </Button>
             ))}
-            {ordered.map(({ x, under }) => (
-              <Button
-                variant="ghost"
-                key={x.id}
-                data-nav
-                onClick={() => choose(x.id)}
-                aria-current={current === x.id && (beside || pane === 'detail')}
-                className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !py-2 text-left ${under ? '!pl-10 !pr-5' : '!px-5'} ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}
-              >
-                <span className="flex w-full items-center gap-1.5 text-small font-medium text-fg-1">
-                  {(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}
-                  {x.kind === 'initiative' && !(x.busy || x.creating) && (
-                    <Target aria-hidden className="size-3.5 shrink-0 text-accent-text" />
-                  )}
-                  <span className="truncate">{x.title}</span>
-                </span>
-                <span
-                  className={`block w-full truncate text-meta font-normal ${(x.busy || x.creating) && current !== x.id ? 'text-run-text' : 'text-fg-3'}`}
-                >
-                  {(x.busy || x.creating) && current !== x.id
-                    ? x.creating
-                      ? 'Creating its tickets…'
-                      : x.count
-                        ? 'Replanning…'
-                        : 'Drafting…'
-                    : x.kind === 'initiative'
-                      ? ((n) => `Initiative · ${n} project${n === 1 ? '' : 's'}`)(
-                          plans.filter((y) => y.within === x.id).length,
-                        )
-                      : `${x.count} items${x.made ? ` · ${x.made} in Linear` : ''}${x.weeks ? ` · ${x.weeks} wk` : ''} · ${x.method}`}
-                </span>
-              </Button>
+            {groups.map((g) => (
+              <div key={g.repo ?? ''}>
+                {(groups.length > 1 || g.repo) && (
+                  <p className="label truncate px-5 pb-1 pt-3 text-fg-4">
+                    {g.repo ? g.repo.split('/')[1] : 'No repository yet'}
+                  </p>
+                )}
+                {g.rows.map(({ x, under }) => (
+                  <Button
+                    variant="ghost"
+                    key={x.id}
+                    data-nav
+                    onClick={() => choose(x.id)}
+                    aria-current={current === x.id && (beside || pane === 'detail')}
+                    className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !py-2 text-left ${under ? '!pl-10 !pr-5' : '!px-5'} ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}
+                  >
+                    <span className="flex w-full items-center gap-1.5 text-small font-medium text-fg-1">
+                      {(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}
+                      {x.kind === 'initiative' && !(x.busy || x.creating) && (
+                        <Target aria-hidden className="size-3.5 shrink-0 text-accent-text" />
+                      )}
+                      <span className="truncate">{x.title}</span>
+                    </span>
+                    <span
+                      className={`block w-full truncate text-meta font-normal ${(x.busy || x.creating) && current !== x.id ? 'text-run-text' : 'text-fg-3'}`}
+                    >
+                      {(x.busy || x.creating) && current !== x.id
+                        ? x.creating
+                          ? 'Creating its tickets…'
+                          : x.count
+                            ? 'Replanning…'
+                            : 'Drafting…'
+                        : x.kind === 'initiative'
+                          ? ((n) => `Initiative · ${n} project${n === 1 ? '' : 's'}`)(
+                              plans.filter((y) => y.within === x.id).length,
+                            )
+                          : `${x.count} items${x.weeks ? ` · ${x.weeks} wk` : ''}${x.draft ? ` · draft of ${x.draft}` : ''}`}
+                    </span>
+                    {x.kind !== 'initiative' &&
+                      (({ published, started }) => (
+                        <span className="flex w-full items-center gap-1.5 truncate text-meta font-normal">
+                          <span className={TONE[published.tone]}>{published.text}</span>
+                          <span className="text-fg-4">·</span>
+                          <span className={TONE[started.tone]}>{started.text}</span>
+                        </span>
+                      ))(standOf(x))}
+                  </Button>
+                ))}
+              </div>
             ))}
           </div>
         </nav>

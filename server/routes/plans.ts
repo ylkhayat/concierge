@@ -35,6 +35,7 @@ import {
   planOf,
   plans as allPlans,
   setPlan,
+  repoOf,
   talk as talkPlan,
   undoRedo as undoRedoPlan,
   withHistory,
@@ -89,6 +90,9 @@ export function plansRoutes(app: App) {
           // an initiative and its projects (server/initiative.ts); a project's weeks
           ...(p.idea && { idea: p.idea, brief: p.brief.slice(0, 200) }),
           ...(p.org && { org: p.org }),
+          // where its work is for, and what of it is only a draft here (the list groups by the one and says the other)
+          ...(repoOf(p) && { repo: repoOf(p) }),
+          ...(p.scenario?.ops.length && { draft: p.scenario.ops.length }),
           ...(p.kind && { kind: p.kind }),
           ...(p.within && { within: p.within }),
           ...(p.appetite && { weeks: p.appetite.weeks }),
@@ -269,11 +273,23 @@ export function plansRoutes(app: App) {
     const a = await bodyOf(c, PlanFields)
     if (!a.ok) return a.res
     // only a plan's own fields: the body is no way to write the rest of it (its nodes, its messages)
-    const { title, brief, method, skill, team, vision, org, people, pace, appetite, ties, within } = a.body
+    const { title, brief, method, skill, team, vision, org, repo, people, pace, appetite, ties, within } = a.body
     const fields = Object.fromEntries(
-      Object.entries({ title, brief, method, skill, team, vision, org, people, pace, appetite, ties, within }).filter(
-        ([, x]) => x !== undefined,
-      ),
+      Object.entries({
+        title,
+        brief,
+        method,
+        skill,
+        team,
+        vision,
+        org,
+        repo,
+        people,
+        pace,
+        appetite,
+        ties,
+        within,
+      }).filter(([, x]) => x !== undefined),
     )
     try {
       return c.json(withHistory(setPlan(c.req.param('id'), fields)))

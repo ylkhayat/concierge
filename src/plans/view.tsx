@@ -472,6 +472,26 @@ export function PlanView({
               onChange={(o) => void set({ org: o })}
             />
           )}
+          {(() => {
+            // the repository its work is for: the list groups the plans by it
+            const repos = orgsQ.data?.find((o) => o.owner === checks.data?.org)?.repos ?? []
+            return repos.length ? (
+              <div>
+                <p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Repository</p>
+                <InlineList
+                  value={p.repo ?? ''}
+                  options={[
+                    { value: '', label: 'From its tickets', hint: 'none until it has some' },
+                    ...repos.map((r) => ({
+                      value: r.includes('/') ? r : `${checks.data?.org}/${r}`,
+                      label: r.split('/').pop()!,
+                    })),
+                  ]}
+                  onPick={(v) => void set({ repo: v })}
+                />
+              </div>
+            ) : null
+          })()}
           <Chips
             label="Method"
             value={p.method}

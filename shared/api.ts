@@ -93,6 +93,7 @@ export const PlanFields = v.looseObject({
   team: text,
   vision: text,
   org: text,
+  repo: v.nullish(v.string()),
   people: v.optional(v.number()),
   pace: v.optional(v.number()),
   appetite: v.nullish(v.number()),
