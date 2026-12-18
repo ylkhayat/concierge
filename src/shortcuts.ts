@@ -5,9 +5,9 @@ import type { View } from './views.ts'
 
 const nextDesign = () => {
   try {
-    return localStorage.getItem('design') === 'next'
+    return localStorage.getItem('design') !== 'old'
   } catch {
-    return false
+    return true
   }
 }
 
