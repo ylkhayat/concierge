@@ -57,11 +57,13 @@ export function AssistantCard({
   nav,
   go,
   advanced,
+  line,
 }: {
   card: Card
   nav: NavCtx
   go: (a: NavAction) => void
   advanced: boolean
+  line?: boolean // the older of the card and the Board's ask strip: one line, the strip is the whole one (stack.ts)
 }) {
   const running = card.state === 'thinking' || card.state === 'streaming'
   const text = useRef<HTMLParagraphElement>(null)
@@ -82,6 +84,7 @@ export function AssistantCard({
       className="dock-card"
       data-assistant
       data-state={card.state}
+      data-line={line ? '' : undefined}
       aria-label="Assistant"
       aria-live="polite"
       aria-busy={running || undefined}

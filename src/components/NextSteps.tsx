@@ -13,7 +13,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
 import { laneOf, type Lane } from '../../server/lanes.ts'
-import { api, sendKey } from '../lib.ts'
+import { api, sendKey, useNow } from '../lib.ts'
+import { clockOf } from '../next/dock/watch.ts'
 import { useDraft } from '../draft.ts'
 import { armedCls } from '../arm.tsx'
 import { useAct } from '../act.ts'
@@ -57,6 +58,20 @@ export const InsteadOfSend = createContext<ReactNode>(null)
 /** What stands beside the question the box answers (the next design: the icon that says something else instead). */
 export const BesideAsk = createContext<ReactNode>(null)
 /** The mode chip at the left of the box's header row (the chat frame: src/next/work/ChatFrame.tsx). */
+/** What the agent of this page is doing, quietly, in the status slot: "Working · reading the diff · 0:42". One line, never wraps. */
+function Working({ words, since }: { words: string; since?: string }) {
+  const now = useNow(1000)
+  return (
+    <span className="work-working" role="status">
+      <i className="dock-watch-dot" aria-hidden />
+      {/* (the words are a node of their own, new for each: a changed word is a new thing, not an old one that grew; the clock keeps the right end) */}
+      <span className="work-working-w">
+        Working · <span key={words}>{words}</span>
+      </span>
+      {since && <time className="work-working-t">{clockOf(now - Date.parse(since))}</time>}
+    </span>
+  )
+}
 export const ModeChip = createContext<ReactNode>(null)
 /** The model control in the box's header row, right side (the chat frame's one slot for it: ChatFrame.tsx); none: not drawn. */
 export const ModelSlot = createContext<ReactNode>(null)
@@ -456,13 +471,20 @@ export function NextSteps({
           </Button>
         </span>
       ) : sentTo && !send.pending ? (
-        <SentTo
-          compact
-          to={sentTo}
-          unsettled={route?.unsettled}
-          busy={moving.pending}
-          onMove={route ? (l) => void moving.run(l, sentTo.text) : undefined}
-        />
+        <span className="work-sentrow">
+          <SentTo
+            compact
+            to={sentTo}
+            unsettled={route?.unsettled}
+            busy={moving.pending}
+            onMove={route ? (l) => void moving.run(l, sentTo.text) : undefined}
+          />
+          {dockHooks?.working && <Working {...dockHooks.working} />}
+        </span>
+      ) : dockHooks?.working ? (
+        <span className="work-note">
+          <Working {...dockHooks.working} />
+        </span>
       ) : null
     const longAsk = !!answering && !!asking && (asking.length > 150 || asking.includes('\n'))
     const err = send.error ?? routing.error ?? moving.error

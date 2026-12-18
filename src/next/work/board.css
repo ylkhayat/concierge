@@ -2349,6 +2349,8 @@
   margin: 0;
 }
 .xb-dock-acts {
+  min-width: 3.5rem; /* (two icons wide always: the second coming moves the first by nothing) */
+  justify-content: flex-end;
   position: absolute;
   top: 0.25rem;
   right: 0.375rem;
@@ -2490,15 +2492,89 @@
 /* your question, while the agent works on it: the same bubble at the pointer the answer is then written in, your words
    in your own colour (the page's text, not the agent's accent); under the pointer's tag, never on it */
 .xb-say-mine {
-  top: 2.5rem;
-  left: 0.75rem;
+  top: calc(100% + 0.25rem);
+  left: 0;
   max-width: 20rem;
+  white-space: normal;
+  pointer-events: none;
   animation: xb-in 200ms var(--ease-out);
 }
 .xb-say-mine .xb-say-text {
   color: var(--fg-1);
 }
+.xb-say-mine[data-up] {
+  top: auto;
+  bottom: calc(100% + 0.25rem);
+}
 .xb-pointer[data-near] .xb-say-mine {
   left: auto;
   right: 0;
+}
+/* the ask strip is never wider than the dock box under it (--dock-w), from the pane's left: where the pane is narrower it is the
+   pane's whole width; its corners say it is a piece of that column, not the pane's whole floor */
+.xb-dock[data-lane] {
+  max-width: var(--dock-w);
+  border-radius: 0.75rem 0.75rem 0 0;
+}
+
+/* The step trail of a played sequence (choreo.ts): an overlay on the board's foot, four lines of one height (the step now at the
+   foot, the last three fading up) and a row for the replay icon. Absolute, so nothing under it moves; no border, no box. */
+.xb-trail {
+  --trail-row: 1.25rem;
+  position: absolute;
+  left: 0.75rem;
+  z-index: 2;
+  display: flex;
+  max-width: min(22rem, calc(100% - 1.5rem));
+  flex-direction: column;
+  pointer-events: none;
+  font-size: var(--text-micro);
+  line-height: var(--trail-row);
+  transition: opacity 400ms var(--ease-out);
+}
+.xb-trail[data-fade] .xb-trail-lines {
+  opacity: 0;
+}
+.xb-trail-lines {
+  transition: opacity 400ms var(--ease-out);
+}
+.xb-trail-line {
+  display: flex;
+  height: var(--trail-row);
+  margin: 0;
+  align-items: center;
+  gap: 0.375rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-3);
+}
+.xb-trail-line[data-age='0'] {
+  font-weight: 600;
+  color: var(--fg-1);
+}
+.xb-trail-line[data-age='1'] {
+  opacity: 0.55;
+}
+.xb-trail-line[data-age='2'] {
+  opacity: 0.35;
+}
+.xb-trail-line[data-age='3'] {
+  opacity: 0.2;
+}
+.xb-trail-dot {
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--fg-4);
+}
+.xb-trail-line[data-age='0'] .xb-trail-dot {
+  background: var(--accent);
+}
+.xb-trail-foot {
+  display: flex;
+  height: 2rem;
+  align-items: center;
+  pointer-events: auto;
 }

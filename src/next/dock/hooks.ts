@@ -17,5 +17,7 @@ export type DockHooks = {
   local?: string
   /** "Send to: Conductor" (src/next/conductor): whether it is the target, switching it, and what the box says then */
   conductor?: { on: boolean; set: (on: boolean) => void; placeholder: string; draft: string }
+  /** the agent of this page is at work: what it is doing in plain words and since when (the status slot says it, quietly) */
+  working?: { words: string; since?: string }
 }
 export const DockHooksContext = createContext<DockHooks | undefined>(undefined)

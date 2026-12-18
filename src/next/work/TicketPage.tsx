@@ -366,17 +366,16 @@ export function NextTicketThread(given: TicketThreadProps) {
   const stop: ReactNode = canStop ? (
     <Btn
       variant="outline"
-      size="sm"
       tone="danger"
       icon={Square}
       iconClass="size-3 fill-current"
       className="work-send"
       act={stopping}
       why="above"
-      tip="Ends the agent’s run. What it did so far stays"
-    >
-      {stopping.pending ? 'Stopping…' : 'Stop'}
-    </Btn>
+      label={stopping.pending ? 'Stopping…' : 'Stop'}
+      tip="Stop"
+      tipSide="top"
+    />
   ) : undefined
   const primary: ReactNode = t.busy ? undefined : handed ? (
     handedPr && (
