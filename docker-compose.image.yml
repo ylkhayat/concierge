@@ -1,0 +1,115 @@
+# Concierge from the prebuilt image (ghcr.io/ylkhayat/concierge): nothing is built on your machine.
+#   mkdir -p concierge/docker && cd concierge
+#   curl -fsSLO https://raw.githubusercontent.com/ylkhayat/concierge/main/docker-compose.image.yml
+#   curl -fsSL -o docker/seccomp-bwrap.json https://raw.githubusercontent.com/ylkhayat/concierge/main/docker/seccomp-bwrap.json
+#   printf 'HOST_UID=%s\nHOST_GID=%s\n' "$(id -u)" "$(id -g)" > .env
+#   docker compose -f docker-compose.image.yml up -d
+# Then open http://127.0.0.1:4747. There is no checkout here, so there is no updater container: to update, run
+#   docker compose -f docker-compose.image.yml pull && docker compose -f docker-compose.image.yml up -d
+# (CONCIERGE_TAG in .env pins a version, e.g. CONCIERGE_TAG=0.1.0; the default follows latest.) Use this file or
+# docker-compose.yml, not both: they share the container name and the volumes.
+# Docker Desktop: turn on host networking once (Settings → Resources → Network → Enable host networking).
+# Several machines (the fleet extension) and Settings → Update now need the source install (docker-compose.yml).
+services:
+  review-deck:
+    image: ghcr.io/ylkhayat/concierge:${CONCIERGE_TAG:-latest}
+    pull_policy: always
+    container_name: concierge
+    # DECK_RESTART=no: something else starts and stops it (an extension in fleet/)
+    restart: ${DECK_RESTART:-unless-stopped}
+    # Host networking: the dashboard and every crit server (each review picks its own random port on 127.0.0.1)
+    # are reachable from your browser as-is. On Docker Desktop turn it on once:
+    # Settings → Resources → Network → "Enable host networking" (Docker Desktop 4.34+).
+    network_mode: host
+    # DECK_MEMORY=20g: the most the agents may take together. Past it the kernel ends the biggest process in here (a
+    # typecheck, as a rule) instead of starving the machine: Tailscale, the standby and the server's own host stay up.
+    # Unset: no limit
+    mem_limit: ${DECK_MEMORY:-0}
+    # The agent sandbox (docs/sandbox.md) needs bubblewrap to create namespaces, which Docker's default seccomp profile
+    # forbids: this is that profile plus unshare, setns, clone, clone3, mount, umount2 and pivot_root. No capability is added.
+    # Without it the sandbox cannot start and runs go on unsandboxed, with a note in their stderr.
+    security_opt:
+      - seccomp=./docker/seccomp-bwrap.json
+    # your settings, then the fleet's (.env.fleet: several machines, written by its bin/sync-setup) when there is one
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.fleet
+        required: false
+    environment:
+      # the home and code paths inside the container: by default the same as on your machine, so ~ and absolute
+      # paths in config.json work; with two machines both set the same DECK_HOME/DECK_CODE, so state, sessions
+      # and worktree paths are identical on each and sync as they are
+      HOME: ${DECK_HOME:-${HOME}}
+      # crit's folder as the container sees it (the volume below). .env's CRIT_DIR is the host side of that mount, and
+      # env_file passed it in as is: the server read findings from a path that only exists on the host, and found none
+      CRIT_DIR: ${DECK_HOME:-${HOME}}/.crit
+      # where the encrypted backups of your keys are written (server/secretsSchedule.ts): the volume below, or the folder .env's
+      # BACKUP_DIR names (a synced one, say). Always /backups in here; .env's BACKUP_DIR is the host side of that mount
+      BACKUP_DIR: /backups
+      # each agent tool keeps its own folder (sign-in, connectors, sessions, Claude's plugins) in Concierge's state, per
+      # machine: it reads your ~/.claude and ~/.codex (skills, commands, settings) and never writes its own files into
+      # them (agentHome.ts)
+      CLAUDE_CONFIG_DIR: ${DECK_HOME:-${HOME}}/.local/state/${CONCIERGE_DIRNAME:-concierge}/claude-home
+      CODEX_HOME: ${DECK_HOME:-${HOME}}/.local/state/${CONCIERGE_DIRNAME:-concierge}/codex-home
+      # Concierge's own clones and their worktrees, on the container's disk (git through a macOS bind mount takes minutes per
+      # worktree); set DECK_CLONES= (empty) in .env to work in your clones instead
+      DECK_CLONES: ${DECK_CLONES-${DECK_HOME:-${HOME}}/.local/share/clones}
+      COPILOT_HOME: ${DECK_HOME:-${HOME}}/.local/state/${CONCIERGE_DIRNAME:-concierge}/copilot-home
+      # the Azure sign-in in the config folder, which every machine syncs: one az login (Settings) for all of them
+      AZURE_CONFIG_DIR: ${DECK_HOME:-${HOME}}/.config/${CONCIERGE_DIRNAME:-concierge}/azure
+      # agents start their connectors with npx: use what's in the cache instead of asking the registry every time
+      npm_config_prefer_offline: "true"
+      # uv's Pythons next to your clones, so a worktree's .venv resolves inside the container and on a Linux host alike
+      UV_PYTHON_INSTALL_DIR: ${DECK_CODE:-${CODE_DIR:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/codebases}}/.uv-python
+      # worktrees share one installed copy of each package: pnpm's global virtual store links a worktree's node_modules into
+      # it (a new worktree installs in seconds and takes ~1 MB instead of a minute and 1.2 GB), and uv's cache sits on the
+      # clones' drive (hard links work there, not across from a volume), so a .venv is links instead of copies. Your own installs on the host are untouched.
+      pnpm_config_virtual_store_type: global
+      UV_CACHE_DIR: ${DECK_CODE:-${CODE_DIR:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/codebases}}/.uv-cache
+      UV_LINK_MODE: hardlink
+    volumes:
+      # your clones, at the SAME absolute path, so config.json's repo paths and agent worktrees line up
+      # CODE_DIR empty: Concierge's own folder for clones, in its state (setup says so, and where)
+      - ${CODE_DIR:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/codebases}:${DECK_CODE:-${CODE_DIR:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/codebases}}
+      # its settings and state, shared with a native install (CONCIERGE_DIRNAME: the folders' name; an install from
+      # before the rename keeps review-deck, which bin/update writes into .env)
+      - ${HOME}/.config/${CONCIERGE_DIRNAME:-concierge}:${DECK_HOME:-${HOME}}/.config/${CONCIERGE_DIRNAME:-concierge}
+      - ${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}:${DECK_HOME:-${HOME}}/.local/state/${CONCIERGE_DIRNAME:-concierge}
+      # the review and revise skills' working files per PR (findings, crit.env, the diff, revise's worktrees): kept
+      # inside its state, so a redeploy, a Docker restart or a hand-over to the other machine doesn't lose a review mid-way
+      - ${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/review-pr:${DECK_HOME:-${HOME}}/.local/state/review-pr
+      - ${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/revise:${DECK_HOME:-${HOME}}/.local/state/revise
+      # your Claude Code skills, commands and settings: read by the agents, and changed only by what you do on the
+      # Skills page (install, remove). each tool's own files go to its folder above, not here
+      - ${HOME}/.claude:${DECK_HOME:-${HOME}}/.claude
+      # the folder your skills' links point into (a skills repository you keep elsewhere, whichever tool they are for), at
+      # the same path so they work here: bin/skill-links finds it (bin/update, run by the updater). None: an empty folder, out of the way
+      - ${SKILL_LINKS:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/no-links}:${SKILL_LINKS:-/.no-skill-links}
+      - ${SKILL_LINKS:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/no-links}:${SKILL_LINKS_AT:-/.no-skill-links-at}
+      # your Codex config and skills, read the same way
+      - ${HOME}/.codex:${DECK_HOME:-${HOME}}/.codex
+      # crit reviews: kept in a volume, not your host ~/.crit (its session files hold pids that mean
+      # nothing across the container boundary); CRIT_DIR puts them in a folder instead, so they can sync
+      - ${CRIT_DIR:-crit}:${DECK_HOME:-${HOME}}/.crit
+      # encrypted backups of your keys (Settings, Machines, Backup key): kept in a volume so a rebuild keeps them. To have them
+      # land in a cloud-synced folder instead, put its full path in .env as BACKUP_DIR=/Users/you/Dropbox/concierge-backups
+      - ${BACKUP_DIR:-backups}:/backups
+      # caches that survive a rebuild: without them every redeploy re-downloads the agents' connectors (npm) and
+      # tools (~/.cache), and the first runs after it are slow
+      - npm-cache:${DECK_HOME:-${HOME}}/.npm
+      - tool-cache:${DECK_HOME:-${HOME}}/.cache
+      - clones:${DECK_HOME:-${HOME}}/.local/share/clones # Concierge's own clones (DECK_CLONES)
+      - gh-extensions:${DECK_HOME:-${HOME}}/.local/share/gh # gh stack
+      - azure-config:${DECK_HOME:-${HOME}}/.azure # your Azure sign-in survives rebuilds
+      - atlas-config:${DECK_HOME:-${HOME}}/.config/atlascli # your Atlas sign-in survives rebuilds
+
+volumes:
+  clones:
+  crit:
+  backups:
+  npm-cache:
+  tool-cache:
+  atlas-config:
+  azure-config:
+  gh-extensions:
