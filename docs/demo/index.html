@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concierge demo: fictional data, nothing is sent anywhere</title>
+<meta name="description" content="Try Concierge's interface in your browser. Made-up pull requests and tickets, no account, no server: nothing leaves this page.">
+<meta name="robots" content="noindex, follow">
+<link rel="canonical" href="https://ylkhayat.github.io/concierge/">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { --bg: #fafafa; --fg: #1c1b22; --fg2: #55535f; --line: rgba(0,0,0,.1); --accent: #7c3aed; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14121c; --fg: #f3f2f7; --fg2: #a9a6b8; --line: rgba(255,255,255,.12); --accent: #a78bfa; } }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 14px; border-bottom: 1px solid var(--line); min-height: 44px; }
+  header strong { font-weight: 600; }
+  header span { color: var(--fg2); }
+  header nav { margin-left: auto; display: flex; gap: 14px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font: 12px ui-monospace, "SF Mono", Menlo, monospace; padding: 1px 5px; border-radius: 4px; background: var(--line); }
+  iframe { flex: 1; width: 100%; border: 0; min-height: 0; }
+  noscript { padding: 24px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Demo: fictional data, nothing is sent anywhere.</strong>
+  <span>Try <code>open PR 107</code>, <code>? what should I look at first</code> or <code>/conductor ship AC-200</code> in the box at the bottom. Changes are not kept.</span>
+  <nav><a href="../">About Concierge</a><a href="../#install">Install it</a><a href="https://github.com/ylkhayat/concierge">GitHub</a></nav>
+</header>
+<iframe src="app/index.html" title="Concierge, running on made-up data" loading="eager"></iframe>
+<noscript>The demo needs JavaScript. <a href="../">Back to the overview</a>.</noscript>
+</body>
+</html>
