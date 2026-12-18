@@ -42,6 +42,8 @@ export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement 
       label="Alerts"
       tip={tip}
       tipSide="right"
+      keys="g a"
+      data-alerts-button
       aria-haspopup="dialog"
       onClick={(e) => {
         const p = pop.current

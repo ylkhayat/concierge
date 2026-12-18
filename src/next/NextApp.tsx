@@ -638,6 +638,9 @@ export function NextApp() {
       ]),
     ),
     p: () => go('plans'),
+    // what the rail's foot holds: the alerts, and Settings (in You)
+    a: () => document.querySelector<HTMLElement>('[data-alerts-button]')?.click(),
+    ',': () => openSettings(),
     ...(role === 'design' && { m: () => go('design', undefined, 'map') }),
     ...(role === 'design' && !basic && { t: () => go('design', undefined, 'tokens') }),
   }
@@ -763,6 +766,8 @@ export function NextApp() {
     ...moreItems
       .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i && !!i.keys)
       .map((i) => [i.keys!, i.label] as [string, string]),
+    ['g a', 'Alerts'],
+    ['g ,', 'Settings'],
     ['j / k', 'Walk the list (the arrows too)'],
     ['↵', 'Open the row you are on'],
     ['Esc', 'Back to the list, clear the filter, close'],
@@ -834,6 +839,7 @@ export function NextApp() {
         <Rail
           places={[...main, ...own]}
           more={plain(moreItems)}
+          hidden={coarse ? [] : [['g ,', 'Settings']]}
           moreOn={moreOn}
           moreName={moreOn ? NAMES[dest] : undefined}
           moreIcon={moreOn ? MORE_ICON[dest] : undefined}

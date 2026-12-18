@@ -22,9 +22,20 @@ export function KeyHints() {
       if (!document.hasFocus()) return
       const win = { width: innerWidth, height: innerHeight }
       const seen: Spot[] = []
-      for (const { el, keys } of registered()) {
+      for (const { el, keys, rows } of registered()) {
         if (!el.isConnected || el.closest('[inert]') || (el as HTMLButtonElement).disabled) continue
         const r = el.getBoundingClientRect()
+        // a control that holds several places: their names and keys in a small list beside it, level with it
+        if (rows) {
+          if (rows.length && r.width > 0)
+            seen.push({
+              keys: '',
+              rows,
+              left: Math.round(r.right + 6),
+              top: Math.round(Math.min(r.top, win.height - rows.length * 22 - 16)),
+            })
+          continue
+        }
         const spot = badgeSpot(r, win, keys)
         if (!spot) continue
         // covered by something else (a dialog, a menu, a panel scrolled under): its badge would point at nothing
@@ -93,13 +104,24 @@ export function KeyHints() {
   }, [])
   return (
     <div ref={box} popover="manual" aria-hidden data-noshift className="key-hints">
-      {spots.map((s, i) => (
-        <Kbd
-          key={i}
-          keys={s.keys}
-          style={{ left: s.left, top: s.top, translate: s.centred ? '-50% -50%' : '-100% -50%' }}
-        />
-      ))}
+      {spots.map((s, i) =>
+        s.rows ? (
+          <ul key={i} className="key-legend" style={{ left: s.left, top: s.top }}>
+            {s.rows.map(([keys, name]) => (
+              <li key={keys}>
+                <span>{name}</span>
+                <Kbd keys={keys} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Kbd
+            key={i}
+            keys={s.keys}
+            style={{ left: s.left, top: s.top, translate: s.centred ? '-50% -50%' : '-100% -50%' }}
+          />
+        ),
+      )}
     </div>
   )
 }
