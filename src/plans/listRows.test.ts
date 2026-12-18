@@ -12,9 +12,8 @@ const s = (id: string, more: Partial<Summary> = {}): Summary => ({
   at: '',
   ...more,
 })
-test('plans are grouped by repository, the ones with none last, an initiative with its projects', () => {
+test('plans are grouped by repository, an initiative with its projects', () => {
   const g = byRepo([
-    { x: s('a'), under: false },
     { x: s('b', { repo: 'o/agent' }), under: false },
     { x: s('i', { repo: 'o/client', kind: 'initiative' }), under: false },
     { x: s('p', { repo: 'o/agent' }), under: true },
@@ -25,7 +24,6 @@ test('plans are grouped by repository, the ones with none last, an initiative wi
     [
       ['o/agent', ['b', 'c']],
       ['o/client', ['i', 'p']],
-      [undefined, ['a']],
     ],
   )
 })

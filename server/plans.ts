@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 // Plans: a product manager's brief, broken down with an agent into a project of epics and tickets, drawn live as a map
 // while the agent works, edited by hand, then created in Linear with its parents, dependencies and priorities.
 // The agent changes the map with op lines in its reply ("@op {json}", one per line); each is applied the moment its
@@ -161,6 +162,7 @@ export function newPlan(
   kind?: 'initiative',
   within?: string,
   idea?: boolean,
+  repo?: string,
 ): Plan {
   // a project inside an initiative: only an initiative that exists holds one
   const holder = within ? planOf(within) : undefined
@@ -176,6 +178,7 @@ export function newPlan(
     at: new Date().toISOString(),
     ...(appetite && appetite > 0 && { appetite: { weeks: Math.min(52, appetite), from: new Date().toISOString() } }),
     ...(org && /^[\w.-]{1,100}$/.test(org) && { org }),
+    ...(repo && /^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo) && { repo }),
     ...(idea && { idea: {} }),
     ...(kind === 'initiative' && { kind }),
     ...(kind !== 'initiative' && holder?.kind === 'initiative' && { within: holder.id }),
@@ -185,23 +188,43 @@ export function newPlan(
   return p
 }
 /**
- * The repository a plan's work is for: the one you set; else the one most of its tickets belong to (their prefix, as
- * Ship maps them: config exec.repoByPrefix). None for a plan with no tickets anywhere and nothing set.
+ * The repository a plan's work is for. Every plan has one: the one set on it; else the one most of its tickets are in
+ * (a Linear ticket by its prefix, as Ship maps them; a GitHub issue by its address); else its organization's first
+ * watched repository; else the first watched one. None only where no repository is watched at all.
  */
 export function repoOf(
-  p: Pick<Plan, 'repo' | 'nodes'>,
+  p: Pick<Plan, 'repo' | 'nodes'> & { org?: string },
   byPrefix = config.exec?.repoByPrefix ?? {},
+  watched = Object.keys(config.repos ?? {}),
 ): string | undefined {
   if (p.repo) return p.repo
   const n = new Map<string, number>()
   for (const x of p.nodes) {
-    // a Linear ticket by its prefix, a GitHub issue by its address
     const r =
       byPrefix[/^([A-Za-z][A-Za-z0-9]*)-\d+$/.exec(x.created?.identifier ?? '')?.[1] ?? ''] ??
       /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|milestone)\//.exec(x.created?.url ?? '')?.[1]
     if (r) n.set(r, (n.get(r) ?? 0) + 1)
   }
-  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]
+  return (
+    [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ??
+    (p.org ? watched.find((r) => r.startsWith(`${p.org}/`)) : undefined) ??
+    watched[0]
+  )
+}
+/** The checkout of a plan's repository on this machine, for its planner to read; none when it is not here. */
+async function checkoutOf(p: Plan): Promise<{ repo: string; dir: string } | undefined> {
+  const repo = repoOf(p),
+    dir = repo && config.repos[repo]
+  if (
+    !repo ||
+    !dir ||
+    !(await stat(dir).then(
+      (x) => x.isDirectory(),
+      () => false,
+    ))
+  )
+    return undefined
+  return { repo, dir }
 }
 export function setPlan(
   id: string,
@@ -224,10 +247,10 @@ export function setPlan(
     delete v.within
   }
   if (v.org !== undefined && !/^[\w.-]{1,100}$/.test(v.org)) throw new Error('Not an organization')
-  // the repository it is for; none (null or '') goes back to what its tickets say
+  // the repository it is for (a plan always has one: there is no taking it away, only another)
   if (v.repo !== undefined) {
-    if (v.repo && !/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(v.repo)) throw new Error('Not a repository')
-    p.repo = v.repo || undefined
+    if (!v.repo || !/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(v.repo)) throw new Error('Not a repository')
+    p.repo = v.repo
     delete v.repo
   }
   // an appetite in weeks, counted from when it is set; none (0 or null) takes it away
@@ -276,6 +299,7 @@ export const withHistory = <T extends Plan | undefined>(p: T) =>
     ...p,
     undo: hist.get(p.id)?.past.length ?? 0,
     redo: hist.get(p.id)?.future.length ?? 0,
+    repo: repoOf(p),
     tied: tiedView(p),
     flow: flowOf(p, plans()),
     pending: pendingOf(p, plans()),
@@ -842,6 +866,12 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
+  const here = p.idea ? undefined : await checkoutOf(p)
+  const repoNote = here
+    ? `This plan is for the repository ${here.repo}, checked out in your working directory. Read it before you shape or size work (its README and CLAUDE.md, how it is laid out, the code a ticket would touch) and let what is there decide the tickets: name the real modules and files, say what exists already, size by what you saw. You only read: nothing in it is changed.\n\n---\n\n`
+    : repoOf(p)
+      ? `This plan is for the repository ${repoOf(p)}. It is not checked out on this machine, so you cannot read it now: say so where a ticket's size or shape rests on code you have not seen.\n\n---\n\n`
+      : ''
   const out = p.idea ? [] : leftOut(p)
   const outNote = out.length
     ? `Removed in the draft and in no other plan (no plan was made for them; they can still be split out by id, though they are off the map): ${out.map((n) => `${n.id} "${n.title}"`).join(', ')}. If the product manager meant any of them for a plan of its own, make it now with op spinoff; saying so in the PRD makes no plan.\n\n---\n\n`
@@ -850,9 +880,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const ideaPrompt = `${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans())}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
   const prompt = p.idea
     ? ideaPrompt
-    : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${told}${outNote}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+    : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${repoNote}${told}${outNote}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
-  const provider = providerFor('review')
+  // its repository, to read while it plans (never to change): in its checkout here, with the reading tools
+  const code = p.idea ? undefined : await checkoutOf(p)
+  const provider = providerFor('review', code?.repo)
   const child = spawnAgent(
     provider,
     [
@@ -871,8 +903,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
         purpose: 'planner',
         provider,
         repo: ws,
-        tools: [],
-        allowed: config.agent.allowedTools.filter((t) => t.startsWith('mcp__')),
+        tools: code ? ['Read', 'Grep', 'Glob', 'Bash'] : [],
+        allowed: [
+          ...(code ? ['Read', 'Grep', 'Glob', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(ls:*)'] : []),
+          ...config.agent.allowedTools.filter((t) => t.startsWith('mcp__')),
+        ],
       }),
       '--disable-slash-commands',
       '--setting-sources',
@@ -883,7 +918,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       '3', // the planner's model (Settings → Models)
       ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
     ],
-    { cwd: tmpdir(), purpose: 'planner' },
+    { cwd: code?.dir ?? tmpdir(), purpose: 'planner' },
   )
   // the text as it streams: each finished line is an op (applied now) or part of the reply
   let pending = '',
@@ -1334,7 +1369,7 @@ const githubBody = (n: PlanNode) =>
     .filter(Boolean)
     .join('\n\n')
 async function createOnGithub(p: Plan, o: Org) {
-  const repo = o.repos[0] // ponytail: the organization's first watched repository; a pick per plan when an organization's work spans several
+  const repo = repoOf(p) && o.repos.includes(repoOf(p)!) ? repoOf(p)! : o.repos[0] // the plan's own repository, when it is one of the organization's
   if (!repo) throw new Error(`${o.owner} has no repository here to put the issues in: add one in Settings → Workspaces`)
   if (p.creating || p.busy) throw new Error('Wait for it to finish')
   Object.assign(p, { creating: true, error: undefined })

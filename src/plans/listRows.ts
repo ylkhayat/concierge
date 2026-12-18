@@ -3,7 +3,7 @@
 import type { Summary } from './shared.tsx'
 
 export type Row = { x: Summary; under: boolean }
-/** Groups in the order their first plan comes; the plans with no repository last. An initiative's projects stay under it. */
+/** Groups in the order their first plan comes (every plan has a repository: server/plans.ts repoOf). An initiative's projects stay under it. */
 export function byRepo(rows: Row[]): { repo?: string; rows: Row[] }[] {
   const out: { repo?: string; rows: Row[] }[] = []
   let last: { repo?: string; rows: Row[] } | undefined
@@ -13,7 +13,7 @@ export function byRepo(rows: Row[]): { repo?: string; rows: Row[] }[] {
     g.rows.push(r)
     last = g
   }
-  return [...out.filter((g) => g.repo), ...out.filter((g) => !g.repo)]
+  return out
 }
 
 export type Stand = { text: string; tone: 'idle' | 'run' | 'ok' }

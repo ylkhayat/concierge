@@ -415,8 +415,11 @@ test('a plan is for the repository set on it, else the one most of its tickets a
   const { repoOf } = await import('./plans.ts')
   const n = (identifier: string, url = '') =>
     ({ id: identifier, kind: 'ticket', title: 't', created: { id: '1', identifier, url } }) as never
-  assert.equal(repoOf({ nodes: [n('AI-1'), n('AI-2'), n('WA-3')] }, { AI: 'o/agent', WA: 'o/web' }), 'o/agent')
+  assert.equal(repoOf({ nodes: [n('AI-1'), n('AI-2'), n('WA-3')] }, { AI: 'o/agent', WA: 'o/web' }, []), 'o/agent')
   assert.equal(repoOf({ nodes: [n('#4', 'https://github.com/me/app/issues/4')] }, {}), 'me/app')
   assert.equal(repoOf({ repo: 'o/set', nodes: [n('AI-1')] }, { AI: 'o/agent' }), 'o/set')
-  assert.equal(repoOf({ nodes: [] }, {}), undefined)
+  // none is not an answer while a repository is watched: its organization's first, else the first
+  assert.equal(repoOf({ nodes: [], org: 'me' }, {}, ['o/agent', 'me/app']), 'me/app')
+  assert.equal(repoOf({ nodes: [] }, {}, ['o/agent', 'me/app']), 'o/agent')
+  assert.equal(repoOf({ nodes: [] }, {}, []), undefined)
 })

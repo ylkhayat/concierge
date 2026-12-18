@@ -208,11 +208,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
             ))}
             {groups.map((g) => (
               <div key={g.repo ?? ''}>
-                {(groups.length > 1 || g.repo) && (
-                  <p className="label truncate px-5 pb-1 pt-3 text-fg-4">
-                    {g.repo ? g.repo.split('/')[1] : 'No repository yet'}
-                  </p>
-                )}
+                {g.repo && <p className="label truncate px-5 pb-1 pt-3 text-fg-4">{g.repo?.split('/')[1]}</p>}
                 {g.rows.map(({ x, under }) => (
                   <Button
                     variant="ghost"
