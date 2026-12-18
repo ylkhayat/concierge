@@ -26,7 +26,9 @@ import {
   linearTeams,
   linkProject,
   syncProject,
+  dropIdea,
   newPlan,
+  promote as promoteIdea,
   planOf,
   plans as allPlans,
   setPlan,
@@ -52,7 +54,9 @@ import {
   PlanFields,
   PlanOps,
   PlanProject,
+  DropBody,
   PlanRulesBody,
+  PromoteBody,
   TrackerBody,
   Words,
   WorkspaceBody,
@@ -78,6 +82,8 @@ export function plansRoutes(app: App) {
           count: nodes.length,
           made: nodes.filter((n) => n.created).length,
           // an initiative and its projects (server/initiative.ts); a project's weeks
+          ...(p.idea && { idea: p.idea, brief: p.brief.slice(0, 200) }),
+          ...(p.org && { org: p.org }),
           ...(p.kind && { kind: p.kind }),
           ...(p.within && { within: p.within }),
           ...(p.appetite && { weeks: p.appetite.weeks }),
@@ -101,8 +107,29 @@ export function plansRoutes(app: App) {
         b.org ?? undefined,
         b.kind ?? undefined,
         b.within ?? undefined,
+        !!b.idea,
       ),
     )
+  })
+  app.post('/plans/:id/drop', async (c) => {
+    const a = await bodyOf(c, DropBody)
+    if (!a.ok) return a.res
+    try {
+      return c.json(dropIdea(c.req.param('id'), a.body.dropped))
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
+  // an idea made a project or an initiative: the planner starts on its brief
+  app.post('/plans/:id/promote', async (c) => {
+    const a = await bodyOf(c, PromoteBody)
+    if (!a.ok) return a.res
+    try {
+      await promoteIdea(c.req.param('id'), a.body.as, a.body.within ?? undefined)
+      return c.json(withHistory(planOf(c.req.param('id'))))
+    } catch (e) {
+      return planErr(c, e)
+    }
   })
   // which organization a plan is for, and the compliance profile it is checked against (its own, the shared one, or off)
   app.get('/plans/:id/checks', async (c) => {

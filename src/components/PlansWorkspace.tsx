@@ -2,7 +2,7 @@
 // the right one map of the project (PlanStream): where it stands, what is done, going on, still to refine, and the
 // angles not explored yet, faint, one click from the planner. Not another Linear: the tickets themselves live there.
 // The parts are in src/plans/: this file is the list of plans and the choice between them; one plan is plans/view.tsx.
-import { ArrowLeft, Plus, Target, Waypoints } from 'lucide-react'
+import { ArrowLeft, Lightbulb, Plus, Target, Waypoints } from 'lucide-react'
 import { PlansMap } from '../plans/PlansMap.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Btn, Button } from '../design/Button.tsx'
@@ -14,6 +14,7 @@ import { PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { useApi } from '../query.ts'
 import { Settled } from '../ui/Settled.tsx'
 import { NewPlan } from '../plans/list.tsx'
+import { IdeaView, NewIdea } from '../plans/idea.tsx'
 import type { Summary, Toast } from '../plans/shared.tsx'
 import { PlanView } from '../plans/view.tsx'
 import { OPEN_PLAN } from '../plans/ties.tsx'
@@ -21,11 +22,15 @@ import { OPEN_PLAN } from '../plans/ties.tsx'
 export function PlansWorkspace({ toast }: { toast: Toast }) {
   const basic = useBasic()
   const list = useApi<{ plans: Summary[] }>('/plans') // a saved plan refreshes it at once (live.ts)
-  const [open, setOpen] = useState<string | 'new' | 'map' | undefined>(
+  const [open, setOpen] = useState<string | 'new' | 'idea' | 'map' | undefined>(
     () => new URLSearchParams(location.search).get('plan') ?? undefined,
   )
-  const plans = useMemo(() => list.data?.plans ?? [], [list.data])
-  const current = open ?? (list.data ? (plans[0]?.id ?? 'new') : undefined)
+  const all = useMemo(() => list.data?.plans ?? [], [list.data])
+  // ideas apart (server/ideas.ts): the ones kept, newest first; the ones set aside are out of the list
+  const ideas = useMemo(() => all.filter((x) => x.idea && !x.idea.dropped), [all])
+  const plans = useMemo(() => all.filter((x) => !x.idea), [all])
+  const current = open ?? (list.data ? (plans[0]?.id ?? ideas[0]?.id ?? 'new') : undefined)
+  const idea = all.find((x) => x.id === current)?.idea ? current : undefined
   // each initiative with its projects under it, then the plans that are part of none (server/initiative.ts)
   const ordered = useMemo(() => {
     const isIn = (x: Summary) => !!x.within && plans.some((y) => y.id === x.within && y.kind === 'initiative')
@@ -94,6 +99,39 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
                 How they are tied
               </Button>
             )}
+            <Button
+              variant="ghost"
+              data-nav
+              icon={Lightbulb}
+              onClick={() => choose('idea')}
+              aria-current={current === 'idea' && (beside || pane === 'detail')}
+              className={`w-full !justify-start rounded-none !px-5 ${current === 'idea' && beside ? 'bg-fill' : ''}`}
+            >
+              New idea
+            </Button>
+            {ideas.map((x) => (
+              <Button
+                variant="ghost"
+                key={x.id}
+                data-nav
+                onClick={() => choose(x.id)}
+                aria-current={current === x.id && (beside || pane === 'detail')}
+                className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}
+              >
+                <span className="flex w-full items-center gap-1.5 text-small font-medium text-fg-1">
+                  {x.busy ? (
+                    <Spinner size="xs" className="text-run-text" />
+                  ) : (
+                    <Lightbulb aria-hidden className="size-3.5 shrink-0 text-fg-3" />
+                  )}
+                  <span className="truncate">{x.title}</span>
+                </span>
+                <span className="block w-full truncate text-meta font-normal text-fg-3">
+                  Idea{x.org ? ` · ${x.org}` : ''}
+                  {x.idea?.size ? ` · ${x.idea.size}` : ''}
+                </span>
+              </Button>
+            ))}
             {ordered.map(({ x, under }) => (
               <Button
                 variant="ghost"
@@ -142,6 +180,17 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
               )}
               <NewPlan onMade={choose} toast={toast} />
             </>
+          ) : current === 'idea' ? (
+            <>
+              {!beside && (
+                <div className="shrink-0 px-3 pt-2">
+                  <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>
+                    All plans
+                  </Button>
+                </div>
+              )}
+              <NewIdea onMade={choose} toast={toast} />
+            </>
           ) : current === 'map' && !basic ? (
             <>
               {!beside && (
@@ -153,6 +202,16 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
               )}
               <PlansMap plans={plans} />
             </>
+          ) : idea ? (
+            <Settled fill key={idea}>
+              <IdeaView
+                id={idea}
+                toast={toast}
+                initiatives={all}
+                onBack={beside ? undefined : () => setPane('list')}
+                onMade={() => choose(idea)}
+              />
+            </Settled>
           ) : current ? (
             <Settled fill key={current}>
               <PlanView

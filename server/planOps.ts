@@ -77,6 +77,8 @@ export type Plan = {
   // initiative (`linearInitiative`, `linked`: the projects linked to it); on GitHub, `ghProject` holds every project's issues
   kind?: 'initiative'
   within?: string
+  // still an idea (ideas.ts): kept here, shaped in conversation, nothing in a tracker; ended by making it a project or an initiative
+  idea?: import('./ideas.ts').Idea
   split?: Record<string, string>
   linearInitiative?: { id: string; url: string }
   linked?: string[]
@@ -167,6 +169,7 @@ export type Op = { turn?: string; because?: Because[] } & (
   // the PRD (prd.ts): Product's part rewritten (in the draft, written on Apply), or an engineering decision (added at once)
   | { op: 'prd'; product: string; why?: string }
   | { op: 'decision'; text: string }
+  | import('./ideas.ts').IdeaOp // an idea's name, brief, size (ideas.ts)
 )
 export const LINEAR_STATES = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled'] as const
 /** An owner nobody has named yet: the item's assignee, said as such, and no one in Linear. */

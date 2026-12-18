@@ -44,6 +44,7 @@ import { getMe, gh, ghSend, graphql } from './github.ts'
 import { whyEnded } from './outcome.ts'
 import { initiativeText, projectsOf, PROJECT_WEEKS } from './initiative.ts'
 import { planLevelNote } from './level.ts'
+import { applyIdea, aroundText, IDEA_PROTOCOL, promote as promoteIdea, type Size } from './ideas.ts'
 export * from './planOps.ts'
 
 const all = () => (state.plans ??= {})
@@ -110,6 +111,25 @@ export const writeHeldDecisions = () => {
 }
 export const planOf = (id: string) => all()[id]
 
+/** An idea set aside (out of the list) or brought back. */
+export function dropIdea(id: string, dropped: boolean) {
+  const p = planOf(id)
+  if (!p?.idea) throw new Error('It is not an idea')
+  p.idea = dropped ? { ...p.idea, dropped: true } : { ...p.idea, dropped: undefined }
+  save()
+  return p
+}
+
+/** An idea made a project or an initiative (ideas.ts): the stage ends and the planner starts on its brief. */
+export async function promote(id: string, as: Size, within?: string) {
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
+  const { say } = promoteIdea(p, as, plans(), within)
+  save()
+  await talk(id, say)
+  return p
+}
+
 export function newPlan(
   title: string,
   brief: string,
@@ -118,6 +138,7 @@ export function newPlan(
   org?: string,
   kind?: 'initiative',
   within?: string,
+  idea?: boolean,
 ): Plan {
   // a project inside an initiative: only an initiative that exists holds one
   const holder = within ? planOf(within) : undefined
@@ -133,6 +154,7 @@ export function newPlan(
     at: new Date().toISOString(),
     ...(appetite && appetite > 0 && { appetite: { weeks: Math.min(52, appetite), from: new Date().toISOString() } }),
     ...(org && /^[\w.-]{1,100}$/.test(org) && { org }),
+    ...(idea && { idea: {} }),
     ...(kind === 'initiative' && { kind }),
     ...(kind !== 'initiative' && holder?.kind === 'initiative' && { within: holder.id }),
   }
@@ -602,11 +624,13 @@ export async function talk(id: string, text: string, again = false) {
   })
   save()
   // the method is the planning skill picked for this plan, else the one in Settings → Skills (method.ts)
-  const skill = await skillBody(p.skill || slot('plan')).catch((e: Error) => {
-    Object.assign(p, { busy: false, error: e.message })
-    save()
-    throw e
-  })
+  const skill = p.idea
+    ? ''
+    : await skillBody(p.skill || slot('plan')).catch((e: Error) => {
+        Object.assign(p, { busy: false, error: e.message })
+        save()
+        throw e
+      })
   // a big project's map: each item short (its description cut), and Linear's own marked by its state
   // the map as drafted so far, and which items the draft changes
   const seen = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
@@ -646,7 +670,7 @@ export async function talk(id: string, text: string, again = false) {
 What this plan must cover for it (id: title, and the ticket covering it):\n${cov.map((x) => `- ${x.ob.id}: ${x.ob.title} (${x.ob.area})${x.by ? ` · covered by ${x.by.id}` : ' · NOT COVERED'}`).join('\n')}
 Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in your gaps op (area compliance, security, rollout or research), most important first; add tickets for them when asked. Set "risk" on tickets that carry a real risk.`
     : ''
-  await queued(id, () => readPrd(p)).catch(() => {})
+  if (!p.idea) await queued(id, () => readPrd(p)).catch(() => {})
   const agreed = p.prd?.text?.trim()
     ? (() => {
         const x = partsOf(p.prd!.text)
@@ -658,7 +682,10 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     : ''
   p.refused = undefined
   const umbrella = [planLevelNote(), initiativeText(p, plans())].filter(Boolean).join('\n\n')
-  const prompt = `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+  const ideaPrompt = `${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans())}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
+  const prompt = p.idea
+    ? ideaPrompt
+    : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
   const child = spawnAgent(
@@ -671,7 +698,9 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       '--verbose',
       '--include-partial-messages',
       '--append-system-prompt',
-      `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}`,
+      p.idea
+        ? IDEA_PROTOCOL
+        : `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}`,
       // no tools of its own; the connectors you let into discussions and plans (a meeting's transcript, Linear, Sentry…)
       ...reach({
         purpose: 'planner',
@@ -712,7 +741,10 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const line = (l: string) => {
     const raw = opOf(l),
       o = raw && withinRules(raw, rules)
-    if (o && BOARD.has(o.op)) {
+    if (o?.op === 'idea') applyIdea(p, o, plans())
+    else if (o && p.idea && BOARD.has(o.op)) {
+      // an idea has no map: what it draws is left out
+    } else if (o && BOARD.has(o.op)) {
       const no = draft(p, o, turn)
       if (no) refused.push(no)
       else drew = true
