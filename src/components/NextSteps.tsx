@@ -8,6 +8,7 @@ import {
   Send,
   Split,
   Workflow,
+  CloudOff,
 } from 'lucide-react'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Direction } from '../../server/moves.ts'
@@ -73,6 +74,9 @@ function Working({ words, since }: { words: string; since?: string }) {
   )
 }
 export const ModeChip = createContext<ReactNode>(null)
+/** Nothing can be sent from this box now (no machine can work on its repository, or no account runs where it does): the
+ *  box stays as it is, its controls off, and its header says why in a line (`fix`: where to change it). ChatFrame.tsx */
+export const OffNow = createContext<{ why: string; fix?: ReactNode } | undefined>(undefined)
 /** The model control in the box's header row, right side (the chat frame's one slot for it: ChatFrame.tsx); none: not drawn. */
 export const ModelSlot = createContext<ReactNode>(null)
 /** The request field the model control picked for the next message (`{ model }`, or none for Auto): added to every send to the agent. */
@@ -372,7 +376,8 @@ export function NextSteps({
   const moving = useAct((l: Lane, t: string) => deliver(l, t).then(() => setSentTo({ lane: l, text: t })))
   const dockHooks = useContext(DockHooksContext)
   const snap = useDockSnapshot()
-  const blocked = send.pending || !!routed || (!text.trim() && !extra)
+  const off = useContext(OffNow)
+  const blocked = send.pending || !!routed || !!off || (!text.trim() && !extra)
   const instead = useContext(InsteadOfSend)
   // the next design's work page: where a message went is said in the keys' line (the box keeps its height after a send)
   const inLine = beside != null // (the next design's page puts the publishing switch beside Send: its mark here)
@@ -495,8 +500,22 @@ export function NextSteps({
         {/* the suggestion list opens above the header row (anchored on it), never over the mode and where words go */}
         <div className="work-chead" style={mention.open ? mention.anchor : slash.anchor}>
           {mode}
-          <div className="work-slot" data-note={note ? '' : undefined}>
-            {note ? (
+          <div className="work-slot" data-note={note || off ? '' : undefined}>
+            {off ? (
+              <span className="work-off" role="status">
+                <CloudOff aria-hidden className="size-3.5 shrink-0" />
+                <Tip
+                  focusable
+                  text={`Nothing can be sent from here now: ${off.why}`}
+                  side="top"
+                  align="start"
+                  className="work-off-w"
+                >
+                  <span>Off for now: {off.why}</span>
+                </Tip>
+                {off.fix}
+              </span>
+            ) : note ? (
               <div className="work-sent">{note}</div>
             ) : answering && asking !== undefined ? (
               <>
@@ -527,7 +546,7 @@ export function NextSteps({
               {asking}
             </div>
           )}
-          <div className="work-controls">
+          <div className="work-controls" inert={!!off}>
             <span data-control="ask">
               <BesideAskSlot />
             </span>
@@ -565,7 +584,14 @@ export function NextSteps({
               }
             }}
             maxLength={6000}
-            placeholder={toConductor?.on ? toConductor.placeholder : (placeholder ?? 'Tell the agent…')}
+            disabled={!!off}
+            placeholder={
+              off
+                ? 'Nothing can run here right now'
+                : toConductor?.on
+                  ? toConductor.placeholder
+                  : (placeholder ?? 'Tell the agent…')
+            }
           />
         </div>
         <span className="work-sendslot">
