@@ -1226,7 +1226,7 @@ http
               machine: process.env.MOCK_MACHINE,
               viewer: {
                 here: false,
-                device: 'youssefs-macbook-pro-16-inch-2026-work',
+                device: 'alex-laptop',
                 os: 'macOS',
                 ip: '100.101.102.103',
               },
@@ -1703,12 +1703,12 @@ http
       const R = process.env.MOCK_REAL,
         sha = R.replace(/\/$/, '').split('/').pop(),
         sb = /^\/visuals\/sb\/[^/]+\/[0-9a-f]+\/(.+)$/.exec(p)
-      if (p === '/visuals/repos/ylkhayat/elbuffeh') {
+      if (p === '/visuals/repos/acme/web') {
         const m = JSON.parse(readFileSync(`${R}/manifest.json`, 'utf8'))
-        return json(res, { repo: 'ylkhayat/elbuffeh', mode: 'auto', sets: [{ ...m, sha }], task: { state: 'done' } })
+        return json(res, { repo: 'acme/web', mode: 'auto', sets: [{ ...m, sha }], task: { state: 'done' } })
       }
       // the Tokens draft, in memory: a message "drafts" the first colour, warmer
-      if (p === '/visuals/tokens/ylkhayat/elbuffeh/draft') {
+      if (p === '/visuals/tokens/acme/web/draft') {
         globalThis.draft ??= { changes: [], turns: [] }
         const d = globalThis.draft
         if (req.method !== 'POST') return json(res, d)
@@ -1757,12 +1757,12 @@ http
         })
         return
       }
-      if (p === '/visuals/tokens/ylkhayat/elbuffeh') {
+      if (p === '/visuals/tokens/acme/web') {
         const { booksIn } = await import('../../server/tokens.ts')
-        return json(res, { repo: 'ylkhayat/elbuffeh', sha, books: await booksIn(`${R}/storybook`) })
+        return json(res, { repo: 'acme/web', sha, books: await booksIn(`${R}/storybook`) })
       }
       if (p === '/mockServiceWorker.js') {
-        const b = /\/visuals\/sb\/[^/]+\/[0-9a-f]+\/([^/]+)\//.exec(req.headers.referer ?? '')?.[1] ?? 'rumanna'
+        const b = /\/visuals\/sb\/[^/]+\/[0-9a-f]+\/([^/]+)\//.exec(req.headers.referer ?? '')?.[1] ?? 'learn'
         res.writeHead(200, { 'content-type': 'text/javascript' })
         return res.end(readFileSync(`${R}/storybook/${b}/mockServiceWorker.js`))
       }
@@ -1931,7 +1931,7 @@ http
         joined: true,
         repos: [
           {
-            repo: 'ylkhayat/elbuffeh',
+            repo: 'acme/web',
             mode: 'auto',
             baseline:
               process.env.MOCK_MAP === 'none'
@@ -1969,12 +1969,12 @@ http
         ],
       })
     // MOCK_MAP: the blueprint's page before its map: none (nothing set up), stories (its components, no screens), running (the map being made), bare (the answer is only {sets: []})
-    if (p === '/visuals/repos/ylkhayat/elbuffeh' && process.env.MOCK_MAP === 'bare') return json(res, { sets: [] }) // an answer with nothing in it but the empty list: the page must still say what is missing
-    if (p === '/visuals/repos/ylkhayat/elbuffeh') {
+    if (p === '/visuals/repos/acme/web' && process.env.MOCK_MAP === 'bare') return json(res, { sets: [] }) // an answer with nothing in it but the empty list: the page must still say what is missing
+    if (p === '/visuals/repos/acme/web') {
       const m = process.env.MOCK_MAP,
         stories = { ...baseline, shots: baseline.shots.filter((x) => !x.domain) }
       return json(res, {
-        repo: 'ylkhayat/elbuffeh',
+        repo: 'acme/web',
         mode: 'auto',
         sets: m === 'none' ? [] : m ? [stories] : [baseline],
         task:
@@ -1985,12 +1985,12 @@ http
                   state: 'running',
                   board: true,
                   machine: 'macbookpro',
-                  prUrl: 'https://github.com/ylkhayat/elbuffeh/pull/22',
+                  prUrl: 'https://github.com/acme/web/pull/22',
                 }
-              : { state: 'done', prUrl: 'https://github.com/ylkhayat/elbuffeh/pull/22' },
+              : { state: 'done', prUrl: 'https://github.com/acme/web/pull/22' },
       })
     }
-    if (p === '/visuals/setup/ylkhayat/elbuffeh/activity' && process.env.MOCK_MAP === 'running')
+    if (p === '/visuals/setup/acme/web/activity' && process.env.MOCK_MAP === 'running')
       return json(res, [
         {
           at: new Date().toISOString(),
@@ -2113,15 +2113,15 @@ http
       })
     }
     // MOCK_TOKENS=1|fail: the tokens page's read (a small book), or a read that fails
-    if (process.env.MOCK_TOKENS && p === '/visuals/tokens/ylkhayat/elbuffeh')
+    if (process.env.MOCK_TOKENS && p === '/visuals/tokens/acme/web')
       return process.env.MOCK_TOKENS === 'fail'
         ? json(res, { error: 'Could not read the Storybook' }, 500)
         : json(res, {
-            repo: 'ylkhayat/elbuffeh',
+            repo: 'acme/web',
             sha: 'c0ffee1',
             books: [
               {
-                book: 'rumanna',
+                book: 'learn',
                 themes: ['default', 'dark'],
                 tokens: [
                   { name: '--accent', kind: 'color', values: { default: '#d6338a', dark: '#f06ab0' }, uses: 41 },
@@ -2134,7 +2134,7 @@ http
               },
             ],
           })
-    if (process.env.MOCK_TOKENS && p === '/visuals/tokens/ylkhayat/elbuffeh/draft')
+    if (process.env.MOCK_TOKENS && p === '/visuals/tokens/acme/web/draft')
       return json(res, { changes: [], turns: [] })
     if (p === '/setup')
       return json(res, {

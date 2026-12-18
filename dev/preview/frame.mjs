@@ -67,7 +67,7 @@ const PAGES = [
   ['plans-list', '/plans?design=next', [null]],
   // Design: a PR's captures, a map, the components, the tokens: the designer's box, the same box
   ['design-pr', '/design?design=next', [null]],
-  ['design-map', '/design?design=next#repo%3Aylkhayat%2Felbuffeh', [null]],
+  ['design-map', '/design?design=next#repo%3Aacme%2Fweb', [null]],
   ['design-components', '/design/components?design=next', [null]],
   ['design-tokens', '/design/tokens?design=next', [null]],
 ]
