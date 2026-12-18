@@ -29,11 +29,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-.nd-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 28px; }
-.nd-grid figure { margin: 0; }
-.nd-grid img { width: 100%; height: auto; border-radius: 12px; box-shadow: var(--e1); display: block; }
-.nd-grid figcaption { margin-top: 8px; font-size: 13px; color: var(--fg3); }
-@media (max-width: 720px) { .nd-grid { grid-template-columns: 1fr; } }
 /* the app's own tokens (src/index.css): tinted neutrals, one accent hue per workspace, one meaning per status colour */
 :root {
   --n-h: 265; --n-c: 0.006; --h: 293;
@@ -700,18 +695,6 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       <ul aria-label="Connects to"><li>GitHub</li><li>Linear</li><li>Sentry</li><li>Tailscale</li></ul>
     </div>
     <p class="tiles-note">Free and open source, on the plans you already pay for. Fleet is by access.</p>
-  </section>
-
-  <section id="new-design" class="wrap" aria-labelledby="nd-h">
-    <div class="reveal">
-      <p class="kicker">The new design</p>
-      <h2 id="nd-h">One chat box, under every page.</h2>
-      <p class="sub">The same box is on every view, tinted for where you are. Type to ask, <code>/</code> to move around, or let the assistant take you there. It starts in Basic and switches to Advanced for every control. What the assistant, the Conductor and the Board tour do is new and still early.</p>
-    </div>
-    <div class="nd-grid reveal">
-      <figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/work-activity-dark.webp"><img src="img/work-activity-light.webp" alt="Work: a pull request with the chat box under it" width="1440" height="900" loading="lazy"></picture><figcaption>Work</figcaption></figure><figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/board-dark.webp"><img src="img/board-light.webp" alt="Board: a tour that walks you through a change" width="1440" height="900" loading="lazy"></picture><figcaption>Board</figcaption></figure><figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/plans-dark.webp"><img src="img/plans-light.webp" alt="Plans: a plan next to the box that edits it" width="1440" height="900" loading="lazy"></picture><figcaption>Plans</figcaption></figure><figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/conductor-dark.webp"><img src="img/conductor-light.webp" alt="Conductor: plans a goal and asks before anything irreversible" width="1440" height="900" loading="lazy"></picture><figcaption>Conductor</figcaption></figure>
-    </div>
-    <p class="tiles-note">Landing, posting, deleting and going over a cap always wait for your press.</p>
   </section>
 
   <section id="install" class="wrap">
