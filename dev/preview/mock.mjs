@@ -7,6 +7,29 @@ import http from 'node:http'
 import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
+const mockIdea = {
+  id: 'i1',
+  title: 'Let teams pause a plan',
+  brief:
+    'Teams on a paid plan want to pause billing for a month instead of cancelling.\n\nSmallest version: a pause button in billing, one month, access kept read-only. Unknown: what happens to seats added while paused.',
+  method: 'agile',
+  org: 'acme',
+  nodes: [],
+  links: [],
+  costUsd: 0.04,
+  at: new Date().toISOString(),
+  idea: { size: 'project', why: 'One button, one state, one email: about three weeks.' },
+  messages: [
+    { who: 'you', text: 'what if teams could pause their plan instead of cancelling', at: new Date().toISOString() },
+    {
+      who: 'agent',
+      text: 'Pausing keeps the customer, which cancelling does not. Who asks for it most: small teams between projects, or seasonal ones?',
+      at: new Date().toISOString(),
+    },
+  ],
+  asks: [{ q: 'Who asks for it most?', options: ['Small teams between projects', 'Seasonal teams', 'Both'], pick: 0 }],
+  suggest: ['Name the smallest version', 'Check what churn looks like today'],
+}
 import { SCREENS, HUE, draw, PARTS, baseline, prSet, vTask, prView } from './mock/design.mjs'
 import {
   repoOf,
@@ -2189,6 +2212,19 @@ http
       messages: [],
     }
     if (p === '/plans/p4') return json(res, initiative)
+    if (p === '/orgs' && process.env.MOCK_IDEA)
+      return json(res, [
+        { owner: 'acme', personal: false, tracker: 'linear', guessed: false, repos: ['acme/web'] },
+        { owner: 'me', personal: true, tracker: 'github', guessed: true, repos: [] },
+      ])
+    // an idea (server/ideas.ts): kept in a context, shaped in conversation; POST /plans/i1/say answers at once, /promote ends the stage
+    if (req.method === 'POST' && p === '/plans' && process.env.MOCK_IDEA) return json(res, { ...mockIdea, id: 'i2' })
+    if (req.method === 'POST' && p === '/plans/i1/promote') {
+      mockIdea.idea = undefined
+      return json(res, mockIdea)
+    }
+    if (req.method === 'POST' && p === '/plans/i1/say') return json(res, mockIdea)
+    if (p === '/plans/i1') return json(res, mockIdea)
     if (p === '/plans/p4/split') return json(res, { made: [{ id: 'p5', title: 'Usage reports for admins' }] })
     if (p === '/plans/p4/initiative') return json(res, { url: '#', waiting: [] })
     if (p === '/plans' && process.env.MOCK_PLANS === 'none') return json(res, { plans: [] })
@@ -2206,8 +2242,10 @@ http
           plan,
           big,
           ...(process.env.MOCK_PLANS === 'more' ? [drafting] : []),
+          ...(process.env.MOCK_IDEA ? [mockIdea] : []),
         ].map((x) => ({
           id: x.id,
+          ...(x.idea && { idea: x.idea, brief: x.brief, org: x.org }),
           title: x.title,
           ...(x.kind && { kind: x.kind }),
           ...(x.id === 'p1' && { within: 'p4', weeks: 3 }),

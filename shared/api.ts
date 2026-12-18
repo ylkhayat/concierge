@@ -67,6 +67,15 @@ export const NewPlanBody = v.looseObject({
   kind: v.nullish(v.picklist(['initiative'])),
   /** a project made inside an initiative (its id) */
   within: v.nullish(v.string()),
+  /** still an idea (server/ideas.ts): shaped in conversation, nothing in a tracker */
+  idea: v.nullish(v.boolean()),
+})
+/** POST /plans/:id/drop: an idea set aside, or brought back. */
+export const DropBody = v.looseObject({ dropped: v.boolean() })
+/** POST /plans/:id/promote: an idea made a project or an initiative (inside the initiative `within`, for a project). */
+export const PromoteBody = v.looseObject({
+  as: v.picklist(['project', 'initiative']),
+  within: v.nullish(v.string()),
 })
 /** POST /plans/:id: a change to a plan's own fields (appetite: weeks, or null for none). Only these are kept. */
 export const PlanFields = v.looseObject({

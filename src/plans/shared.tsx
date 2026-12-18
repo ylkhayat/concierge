@@ -18,6 +18,10 @@ export type Summary = {
   busy?: boolean
   creating?: boolean
   at: string
+  /** still an idea (server/ideas.ts), with the start of its brief; the workspace it is for */
+  idea?: import('../../server/ideas.ts').Idea
+  brief?: string
+  org?: string
   /** every tie that counts: said on it, or held by its tracker (server/planFlow.ts) */
   ties?: (import('../../server/planTies.ts').Tie & { from?: 'linear' | 'github'; why?: string })[]
   /** how far it is in its tracker, what it can do now, and the plans it waits for (an older server sends none) */
