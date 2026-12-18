@@ -7,7 +7,8 @@ import {
   forgetAll,
   keep,
   keptFor,
-  rowsOf,
+  modelsOf,
+  providersOf,
   stillThere,
   subscribe,
   valueOf,
@@ -84,37 +85,43 @@ test('a choice goes to the dropdown value and back', () => {
     assert.deepEqual(choiceOf(valueOf(c)), c)
 })
 
-test('the rows: Auto first with what it picks now, models under their tool, a signed-out account off with why', () => {
-  const rows = rowsOf(VIEW)
-  assert.deepEqual(rows[0], {
-    value: AUTO,
-    label: 'Auto',
-    short: 'Auto',
-    hint: 'Sonnet via Claude Code',
-    kind: 'claude',
-  })
+test('who answers: Auto with what it picks now, then each account by its tool, one that cannot run off with why', () => {
   assert.deepEqual(
-    rows.slice(1).map((r) => [r.group, r.label, r.hint, !!r.disabled]),
+    providersOf(VIEW).map((r) => [r.value, r.label, r.hint, !!r.disabled]),
     [
-      ['Claude Code', 'Opus', 'deepest', false],
-      ['Claude Code', 'Sonnet', 'balanced', false],
-      ['Codex', 'OpenAI', 'not signed in', true],
-      ['Copilot', 'Its own model', 'auto', false],
+      [AUTO, 'Auto', 'Sonnet via Claude Code', false],
+      ['claude', 'Claude Code', undefined, false],
+      ['openai', 'Codex', 'not signed in', true],
+      ['copilot', 'Copilot', undefined, false],
     ],
   )
-  assert.equal(rows[1].short, 'Claude Code · Opus') // the closed button names the tool too
   assert.deepEqual(
-    rowsOf(undefined).map((r) => r.value),
+    providersOf(undefined).map((r) => r.value),
     [AUTO],
   ) // before it loads: Auto alone, same button
-})
-
-test('two accounts of one tool are told apart in their heading', () => {
   const two: ModelsView = { ...VIEW, accounts: [VIEW.accounts[0], { ...VIEW.accounts[0], id: 'work', label: 'Work' }] }
   assert.deepEqual(
-    [...new Set(rowsOf(two).map((r) => r.group))],
-    [undefined, 'Claude Code (Claude)', 'Claude Code (Work)'],
+    providersOf(two).map((r) => r.label),
+    ['Auto', 'Claude Code (Claude)', 'Claude Code (Work)'],
   )
+})
+
+test("on which model: the account's default then its models; nothing to choose with Auto or a tool that lists none", () => {
+  assert.deepEqual(modelsOf(VIEW, undefined), { rows: [{ value: '', label: 'Sonnet' }], fixed: true })
+  const m = modelsOf(VIEW, { account: 'claude' })
+  assert.equal(m.fixed, false)
+  assert.deepEqual(
+    m.rows.map((r) => [r.value, r.label, r.hint]),
+    [
+      ['', 'Default (Sonnet)', undefined],
+      ['opus', 'Opus', 'deepest'],
+      ['sonnet', 'Sonnet', 'balanced'],
+    ],
+  )
+  assert.deepEqual(modelsOf(VIEW, { account: 'copilot' }), {
+    rows: [{ value: '', label: 'Default (auto)' }],
+    fixed: true,
+  })
 })
 
 test('what Auto picks reads as a line', () => {

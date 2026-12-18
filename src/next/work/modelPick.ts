@@ -8,6 +8,8 @@
 export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
 export type ModelsView = {
   advanced: boolean
+  /** why nothing can be sent for this repository now (no machine, or no account where it runs) */
+  off?: string
   auto: { account: string; kind: Kind; model?: string; label: string }
   accounts: {
     id: string
@@ -54,60 +56,46 @@ export type Row = {
   /** a quiet line beside or under it */
   hint?: string
   disabled?: boolean
-  /** its heading: the tool (an account's name too when a tool has several) */
-  group?: string
-  /** what the closed button says */
-  short?: string
   kind?: Kind
 }
 
-/** The dropdown's rows: Auto first with what it would pick now beside it, then each account's models under its tool. A
- *  signed-out or limited account is one disabled row that says why; one that can't list its models, one row for itself. */
-export function rowsOf(v: ModelsView | undefined): Row[] {
-  const auto: Row = {
-    value: AUTO,
-    label: 'Auto',
-    short: 'Auto',
-    hint: v && viaOf(v.auto.label),
-  }
+/**
+ * The first dropdown, who answers: Auto with what it would pick now beside it, then each account by its tool (its name
+ * too when a tool has several). One that can't take this work now (signed out, at its limit, not on a machine this
+ * repository runs on, that machine off) is listed off, saying why: the list is what exists, the state is what is true now.
+ */
+export function providersOf(v: ModelsView | undefined): Row[] {
+  const auto: Row = { value: AUTO, label: 'Auto', hint: v && viaOf(v.auto.label) }
   if (!v) return [auto]
   const several = (k: Kind) => v.accounts.filter((a) => a.kind === k).length > 1
-  const rows: Row[] = [{ ...auto, kind: v.auto.kind }]
-  for (const a of v.accounts) {
-    const group = several(a.kind) ? `${a.tool} (${a.label})` : a.tool
-    if (!a.usable) {
-      rows.push({
-        value: valueOf({ account: a.id }),
-        label: a.label,
-        hint: a.why ?? "can't run now",
-        disabled: true,
-        group,
-        kind: a.kind,
-      })
-      continue
-    }
-    if (!a.takesModel) {
-      rows.push({
-        value: valueOf({ account: a.id }),
-        label: 'Its own model',
-        hint: a.default,
-        short: group,
-        group,
-        kind: a.kind,
-      })
-      continue
-    }
-    for (const m of a.models)
-      rows.push({
-        value: valueOf({ account: a.id, model: m.id }),
-        label: m.label,
-        hint: m.tier,
-        short: m.name,
-        group,
-        kind: a.kind,
-      })
+  return [
+    { ...auto, kind: v.auto.kind },
+    ...v.accounts.map((a): Row => ({
+      value: a.id,
+      label: several(a.kind) ? `${a.tool} (${a.label})` : a.tool,
+      kind: a.kind,
+      ...(!a.usable && { disabled: true, hint: a.why ?? "can't run now" }),
+    })),
+  ]
+}
+
+/** No model named: the account runs what it would for this work. */
+export const ITS_OWN = ''
+/**
+ * The second dropdown, on which model: the chosen account's own default first (named), then its models. With Auto, or an
+ * account that can't list its models, there is nothing to choose: one row saying what will run, and `fixed`.
+ */
+export function modelsOf(v: ModelsView | undefined, c: ModelChoice): { rows: Row[]; fixed: boolean } {
+  const a = c && v?.accounts.find((x) => x.id === c.account)
+  if (!a) {
+    const auto = v?.accounts.find((x) => x.id === v.auto.account)
+    const name = auto?.models.find((m) => m.id === v?.auto.model)?.label ?? v?.auto.model
+    return { rows: [{ value: ITS_OWN, label: name ?? 'Auto' }], fixed: true }
   }
-  return rows
+  const own = a.models.find((m) => m.id === a.default)?.label ?? a.default
+  const first: Row = { value: ITS_OWN, label: own ? `Default (${own})` : 'Default' }
+  if (!a.takesModel) return { rows: [first], fixed: true }
+  return { rows: [first, ...a.models.map((m): Row => ({ value: m.id, label: m.label, hint: m.tier }))], fixed: false }
 }
 
 /** Whether a kept choice still exists in what the server lists now (an account signed out or removed meanwhile): a

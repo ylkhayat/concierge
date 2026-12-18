@@ -7,15 +7,26 @@
 // does not light, keeping their room. Answering ("Answer") and "Pick for me" are states of this box, not other boxes. The
 // composer inside (components/NextSteps.tsx) is the page's, kept alive with it across tabs and modes (it is never under a
 // pane); pages kept alive behind (Open.tsx) draw the same frame in the same place.
-import { CloudOff, PenLine, Reply } from 'lucide-react'
+import { PenLine, Reply } from 'lucide-react'
 import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { openRepoSettings } from '../../away.ts'
-import { BesideAsk, BesideSend, InsteadOfSend, ModeChip, ModelBody, ModelSlot } from '../../components/NextSteps.tsx'
+import {
+  BesideAsk,
+  BesideSend,
+  InsteadOfSend,
+  ModeChip,
+  ModelBody,
+  ModelSlot,
+  OffNow,
+} from '../../components/NextSteps.tsx'
+import { useLists } from '../../live.ts'
+import { isPlanKey } from '../../plans/dock.ts'
+import { isDesignKey } from '../design/dock.ts'
 import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import { focusDock } from '../dock/dom.ts'
 import { offOf, type Mode } from './chatModes.ts'
-import { ModelPick } from './ModelPick.tsx'
+import { ModelPick, useSendable } from './ModelPick.tsx'
 import { useModelChoice, type ModelPickState } from './useModelChoice.ts'
 
 /** SLOT for the model switcher (branch feat/model-pick: <ModelPick /> with useModelChoice). Mount it here, nowhere else: the
@@ -45,18 +56,35 @@ export function ChatFrame({
   basic: boolean
   ask?: { q: string; on: boolean; set: (on: boolean) => void } // what the agent asked: while `on` the box is its answer box
   stop?: ReactNode // Stop, where Send is while the box is empty (the agent is running)
-  held?: string // why no machine can work on its application now: the box says so instead
+  held?: string // why no machine can work on its application now: the box stays, off, and says so in its header
   box: ReactNode // the composer
 }) {
   const model = useModelChoice(subject)
   const now = useRef(model)
   now.current = model
   const pr = subject.includes('#')
+  // the repository of what is open: a pull request's is in its id, a ticket's is the one its work goes to. What can
+  // answer depends on it and on the machines that answer now (ModelPick.tsx), so both follow the open item
+  const ticket = !pr && !subject.startsWith('app:') && !isPlanKey(subject) && !isDesignKey(subject)
+  const ticketRepo = useLists((_, exec) => (ticket ? exec?.tickets.find((t) => t.id === subject)?.repo : undefined))
   const picked = {
     model,
     work: pr ? ('revise' as const) : ('exec' as const),
-    repo: pr ? subject.split('#')[0] : undefined,
+    repo: pr ? subject.split('#')[0] : (ticketRepo ?? undefined),
   }
+  // nothing can be sent now: the page's own word on its machines (held), else the server's on machines and accounts
+  const cant = useSendable(picked.work, picked.repo)
+  const why = held ?? cant
+  const off = why
+    ? {
+        why,
+        fix: /^no account/.test(why) ? undefined : (
+          <Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>
+            Where it’s allowed
+          </Button>
+        ),
+      }
+    : undefined
   return (
     <Picked.Provider value={picked}>
       <ModelBody.Provider value={() => now.current.body}>
@@ -95,26 +123,17 @@ export function ChatFrame({
                     }
                   >
                     <div className="work-foot-in">
-                      {held ? (
-                        <p className="work-held">
-                          <CloudOff aria-hidden className="size-3.5 shrink-0 text-wait-text" />
-                          <span className="min-w-0 flex-1">
-                            Actions are off: no machine can work on this now ({held}).
-                          </span>
-                          <Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>
-                            Where it’s allowed
-                          </Button>
-                        </p>
-                      ) : (
+                      <OffNow.Provider value={off}>
                         <div
                           className="work-box"
+                          data-off-now={off ? '' : undefined}
                           data-asking={ask?.on ? '' : undefined}
                           role={ask?.on ? 'group' : undefined}
                           aria-label={ask?.on ? `Your answer to the agent’s question: ${ask.q}` : undefined}
                         >
                           {box}
                         </div>
-                      )}
+                      </OffNow.Provider>
                     </div>
                   </BesideAsk.Provider>
                 </ModeChip.Provider>

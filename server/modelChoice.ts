@@ -115,6 +115,8 @@ export function nameOf(a: AccountView, id: string | undefined, several: boolean)
 export type ModelsView = {
   /** Advanced shows the picker; in Basic Auto is always used and nothing is listed */
   advanced: boolean
+  /** why nothing can be sent for this repository now (no machine, or no account where it runs): the box is off, saying so */
+  off?: string
   /** what Auto would pick right now for this work, so the picker can say "Auto (Sonnet via Claude Code)" */
   auto: { account: ProviderId; kind: Kind; model?: string; label: string }
   accounts: {
@@ -131,11 +133,12 @@ export type ModelsView = {
 }
 
 /** The picker's options from the real accounts (providers.ts, in server/routes/models.ts), as plain data. */
-export function modelsView(advanced: boolean, auto: Auto, accounts: AccountView[]): ModelsView {
+export function modelsView(advanced: boolean, auto: Auto, accounts: AccountView[], off?: string): ModelsView {
   const a = accounts.find((x) => x.id === auto.account)
   const several = (k: Kind) => accounts.filter((x) => x.kind === k).length > 1
   return {
     advanced,
+    ...(off && { off }),
     auto: {
       account: auto.account,
       kind: a?.kind ?? 'claude',
