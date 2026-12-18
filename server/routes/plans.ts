@@ -26,7 +26,9 @@ import {
   linearTeams,
   linkProject,
   syncProject,
+  aboutIdea,
   dropIdea,
+  foldIdea,
   newPlan,
   promote as promoteIdea,
   planOf,
@@ -54,7 +56,9 @@ import {
   PlanFields,
   PlanOps,
   PlanProject,
+  AboutBody,
   DropBody,
+  FoldBody,
   PlanRulesBody,
   PromoteBody,
   TrackerBody,
@@ -110,6 +114,25 @@ export function plansRoutes(app: App) {
         !!b.idea,
       ),
     )
+  })
+  app.post('/plans/:id/about', async (c) => {
+    const a = await bodyOf(c, AboutBody)
+    if (!a.ok) return a.res
+    try {
+      return c.json(aboutIdea(c.req.param('id'), a.body.about, a.body.effect ?? undefined))
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
+  app.post('/plans/:id/fold', async (c) => {
+    const a = await bodyOf(c, FoldBody)
+    if (!a.ok) return a.res
+    try {
+      await foldIdea(c.req.param('id'), a.body.into)
+      return c.json(withHistory(planOf(c.req.param('id'))))
+    } catch (e) {
+      return planErr(c, e)
+    }
   })
   app.post('/plans/:id/drop', async (c) => {
     const a = await bodyOf(c, DropBody)

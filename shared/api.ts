@@ -77,6 +77,13 @@ export const PromoteBody = v.looseObject({
   as: v.picklist(['project', 'initiative']),
   within: v.nullish(v.string()),
 })
+/** POST /plans/:id/about: the project an idea is about (null: none) and what it does to it. */
+export const AboutBody = v.looseObject({
+  about: v.nullable(v.string()),
+  effect: v.nullish(v.picklist(['supplement', 'reshape', 'separate'])),
+})
+/** POST /plans/:id/fold: an idea folded into the project it is about. */
+export const FoldBody = v.looseObject({ into: v.string() })
 /** POST /plans/:id: a change to a plan's own fields (appetite: weeks, or null for none). Only these are kept. */
 export const PlanFields = v.looseObject({
   title: text,

@@ -139,6 +139,7 @@ export function IdeaView({
   initiatives,
   onBack,
   onMade,
+  onFolded,
 }: {
   id: string
   toast: Toast
@@ -146,6 +147,8 @@ export function IdeaView({
   onBack?: () => void
   /** the idea became a plan: the page shows it as one */
   onMade: () => void
+  /** the idea was folded into a project: the page shows that project */
+  onFolded: (id: string) => void
 }) {
   const basic = useBasic()
   const path = `/plans/${id}`
@@ -169,6 +172,13 @@ export function IdeaView({
       },
     },
   )
+  const about = useAct(
+    (target: string | null, effect?: string) => api(`${path}/about`, { about: target, effect }) as Promise<Plan>,
+    { apply: (r) => remember(path, r), onError: (e) => toast(e.message, 'error') },
+  )
+  const fold = useAct((target: string) => api(`${path}/fold`, { into: target }) as Promise<Plan>, {
+    apply: () => refresh('/plans'),
+  })
   const drop = useAct((dropped: boolean) => api(`${path}/drop`, { dropped }) as Promise<Plan>, {
     apply: (r) => {
       remember(path, r)
@@ -214,14 +224,34 @@ export function IdeaView({
   const asks = p.busy ? [] : (p.asks ?? [])
   const suggest = p.busy ? [] : (p.suggest ?? [])
   const size = idea?.size
-  const inside = initiatives.filter((x) => x.kind === 'initiative' && !x.idea && (x.org ?? '') === (p.org ?? ''))
+  const projects = initiatives.filter(
+    (x) => (x.kind !== 'initiative' && !x.idea && !x.org) || !p.org || x.org === p.org,
+  )
+  const target = projects.find((x) => x.id === idea?.about)
+  const effect = idea?.effect
+  const published = !!target?.made
+  const folding = !!target && (effect === 'supplement' || effect === 'reshape')
+  const inside = initiatives.filter((x) => x.kind === 'initiative' && !x.idea && (!x.org || !p.org || x.org === p.org))
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageHead
         name={p.title}
         sub={`Idea${p.org ? ` · ${p.org}` : ''}${p.costUsd ? ` · $${p.costUsd.toFixed(2)}` : ''}`}
         primary={
-          idea && (
+          idea &&
+          (folding ? (
+            <Btn
+              variant="primary"
+              icon={ArrowRight}
+              busy={fold.pending}
+              disabled={!!p.busy}
+              onClick={() => void fold.run(target.id).then((r) => r && onFolded(target.id))}
+              why="none"
+            >
+              {effect === 'reshape' ? 'Reshape' : 'Add to'} “
+              {target.title.length > 28 ? `${target.title.slice(0, 27)}…` : target.title}”
+            </Btn>
+          ) : (
             <Btn
               variant="primary"
               icon={size === 'initiative' ? Target : ArrowRight}
@@ -232,7 +262,7 @@ export function IdeaView({
             >
               {size === 'initiative' ? 'Make it an initiative' : 'Make it a project'}
             </Btn>
-          )
+          ))
         }
       />
       {onBack && (
@@ -256,17 +286,61 @@ export function IdeaView({
             </div>
             <p className="whitespace-pre-wrap text-small text-fg-1">{p.brief || 'Nothing yet.'}</p>
             {idea?.why && <p className="text-meta text-fg-3">{idea.why}</p>}
+            {/* what it is about, if it is about a project that exists: where that stands decides how much a change costs */}
+            {target && effect && (
+              <p className="text-small text-fg-1">
+                {effect === 'supplement' ? 'Adds to' : effect === 'reshape' ? 'Reshapes' : 'Stands apart from'}{' '}
+                <span className="font-medium">{target.title}</span>
+                <span className="text-fg-3">
+                  {' '}
+                  · {published ? 'published: its tickets are in the tracker' : 'still a draft: free to change'}
+                </span>
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {size !== 'initiative' && inside.length > 0 && (
+              {projects.length > 0 && (
+                <select
+                  aria-label="The project it is about"
+                  value={idea?.about ?? ''}
+                  onChange={(e) =>
+                    void about.run(e.target.value || null, e.target.value ? (effect ?? 'supplement') : undefined)
+                  }
+                  className="field max-w-72 text-small"
+                >
+                  <option value="">About no project</option>
+                  {projects.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      About {x.title} · {x.made ? 'published' : 'draft'}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {target && (
                 <Pick
-                  label="Part of an initiative"
-                  value={into ?? ''}
-                  onChange={(v) => setInto(v || undefined)}
+                  label="What it does to the project"
+                  value={effect ?? 'supplement'}
+                  onChange={(v) => void about.run(target.id, v)}
                   options={[
-                    { value: '', label: 'On its own' },
-                    ...inside.map((x) => ({ value: x.id, label: x.title })),
+                    { value: 'supplement', label: 'Adds to it' },
+                    { value: 'reshape', label: 'Reshapes it' },
+                    { value: 'separate', label: 'Separate' },
                   ]}
                 />
+              )}
+              {size !== 'initiative' && !folding && inside.length > 0 && (
+                <select
+                  aria-label="Part of an initiative"
+                  value={into ?? ''}
+                  onChange={(e) => setInto(e.target.value || undefined)}
+                  className="field max-w-72 text-small"
+                >
+                  <option value="">Not part of an initiative</option>
+                  {inside.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      Part of {x.title}
+                    </option>
+                  ))}
+                </select>
               )}
               {size === 'initiative' ? (
                 <Btn
@@ -283,17 +357,17 @@ export function IdeaView({
                   variant="outline"
                   size="sm"
                   disabled={!!p.busy || promote.pending}
-                  onClick={() => void promote.run('initiative')}
+                  onClick={() => void promote.run(target ? 'project' : 'initiative')}
                   why="none"
                 >
-                  Make it an initiative
+                  {target ? 'Make it a project of its own' : 'Make it an initiative'}
                 </Btn>
               )}
               <Button variant="ghost" size="sm" onClick={() => void drop.run(true)}>
                 Set aside
               </Button>
             </div>
-            <Why>{promote.error ?? drop.error}</Why>
+            <Why>{promote.error ?? fold.error ?? drop.error}</Why>
           </section>
           {feed.length > 0 && <ActivityFeed feed={feed} live={!!p.busy} toast={toast} pin={false} />}
           {asks.map((a, i) => (

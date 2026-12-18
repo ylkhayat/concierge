@@ -18,7 +18,12 @@ const mockIdea = {
   links: [],
   costUsd: 0.04,
   at: new Date().toISOString(),
-  idea: { size: 'project', why: 'One button, one state, one email: about three weeks.' },
+  idea: {
+    size: 'project',
+    why: 'One button, one state, one email: about three weeks.',
+    about: 'p1',
+    effect: 'reshape',
+  },
   messages: [
     { who: 'you', text: 'what if teams could pause their plan instead of cancelling', at: new Date().toISOString() },
     {
