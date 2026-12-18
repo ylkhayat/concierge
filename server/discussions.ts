@@ -848,6 +848,22 @@ export function say(
   child.on('close', (code) => finish(code && !out.trim() ? err || `it stopped (${code})` : undefined))
 }
 
+/**
+ * A reply the app already has (the stored tour, tourReply.ts): the two messages are added, its action offered, and no
+ * run starts. Nothing is spent. A discussion that is busy answering is left alone (false), so its turn is not mixed up.
+ */
+export function sayLocal(target: string, topic: Topic, text: string, reply: string, actions: Action[]): boolean {
+  const k = keyOf(target, topic)
+  const d = all()[k] ?? discussionsOf(target)[topic]
+  if (d.busy) return false
+  const at = new Date().toISOString()
+  d.messages.push({ who: 'you', text, at }, { who: 'agent', text: reply, at })
+  Object.assign(d, { stage: d.stage === 'new' ? 'open' : d.stage, actions, error: undefined, failed: undefined })
+  all()[k] = d
+  save(target)
+  return true
+}
+
 /** What a discussion settled, for the other one and the main chat: its summary, and its record once it has one. */
 export function settled(d: Discussion): string {
   if (!d.messages.length) return ''
