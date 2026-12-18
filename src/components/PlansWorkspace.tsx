@@ -210,6 +210,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
                 initiatives={all}
                 onBack={beside ? undefined : () => setPane('list')}
                 onMade={() => choose(idea)}
+                onFolded={choose}
               />
             </Settled>
           ) : current ? (

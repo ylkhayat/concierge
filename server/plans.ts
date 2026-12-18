@@ -44,7 +44,7 @@ import { getMe, gh, ghSend, graphql } from './github.ts'
 import { whyEnded } from './outcome.ts'
 import { initiativeText, projectsOf, PROJECT_WEEKS } from './initiative.ts'
 import { planLevelNote } from './level.ts'
-import { applyIdea, aroundText, IDEA_PROTOCOL, promote as promoteIdea, type Size } from './ideas.ts'
+import { applyIdea, aroundText, fold, IDEA_PROTOCOL, promote as promoteIdea, type Effect, type Size } from './ideas.ts'
 export * from './planOps.ts'
 
 const all = () => (state.plans ??= {})
@@ -118,6 +118,28 @@ export function dropIdea(id: string, dropped: boolean) {
   p.idea = dropped ? { ...p.idea, dropped: true } : { ...p.idea, dropped: undefined }
   save()
   return p
+}
+
+/** An idea said to be about a project (or not): what it does to it, and the project. */
+export function aboutIdea(id: string, about: string | null, effect?: Effect) {
+  const p = planOf(id)
+  if (!p?.idea) throw new Error('It is not an idea')
+  const of = about ? planOf(about) : undefined
+  if (about && (!of || of.idea || of.id === id)) throw new Error('Not a project')
+  p.idea = { ...p.idea, about: of?.id, effect: of ? (effect ?? p.idea.effect ?? 'supplement') : undefined }
+  save()
+  return p
+}
+
+/** An idea folded into the project it is about: the idea ends, and that project's planner takes its requirements. */
+export async function foldIdea(id: string, into: string) {
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
+  const target = planOf(into)
+  const { say } = fold(p, target)
+  save()
+  await talk(into, say)
+  return target!
 }
 
 /** An idea made a project or an initiative (ideas.ts): the stage ends and the planner starts on its brief. */
