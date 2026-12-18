@@ -140,8 +140,8 @@ export type Op = { turn?: string; because?: Because[] } & (
       refine?: string
     } & Best)
   | { op: 'remove'; id: string }
-  // work that leaves this plan for a plan of its own: on Apply a new plan is made with these items (and what sits under
-  // them), tied to this one, and they are gone from here (plans.ts applyScenario makes it; here they only leave the map)
+  // work that leaves this plan for a plan of its own: the new plan is made at once, local only, with these items (and
+  // what sits under them), tied to this one (plans.ts spinNow); their removal from this map goes through the draft
   | { op: 'spinoff'; title: string; brief?: string; ids: string[]; tie?: import('./planTies.ts').TieKind }
   | { op: 'link' | 'unlink'; from: string; to: string }
   | { op: 'vision'; text: string } // a new vision for the project (only when you lead it)
@@ -192,7 +192,6 @@ export const BOARD = new Set<Op['op']>([
   'add',
   'update',
   'remove',
-  'spinoff',
   'link',
   'unlink',
   'move',
@@ -364,13 +363,6 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
         if (!parent) delete n.parent
         else if (has(parent) && parent !== n.id && !under(parent, n.id)) n.parent = parent
       }
-      return true
-    }
-    case 'spinoff': {
-      // on this map its items leave (the new plan is made on Apply). True even when an earlier remove in the same draft
-      // already took them off: the new plan is the change
-      if (!String(o.title ?? '').trim() || !Array.isArray(o.ids)) return false
-      for (const id of o.ids) apply(p, { op: 'remove', id }, by)
       return true
     }
     case 'remove': {

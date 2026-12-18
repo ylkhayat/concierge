@@ -324,22 +324,6 @@ export function draft(p: Plan, o: Op, turn: string): string | undefined {
     const more = Object.keys(rest).filter((k) => !['op', 'id', 'turn', 'because'].includes(k))
     return more.length ? (draft(p, rest as Op, turn) ?? said) : said
   }
-  if (o.op === 'spinoff') {
-    // read from the plan as it is, not as drafted: what the draft already removed is exactly what moves out
-    const ids = (Array.isArray(o.ids) ? o.ids.map(String) : []).filter((x) => p.nodes.some((n) => n.id === x))
-    const inLinear = ids.filter((x) => p.nodes.find((n) => n.id === x)!.created)
-    if (!String(o.title ?? '').trim()) return 'spinoff: the new plan needs a title'
-    if (!ids.length) return 'spinoff: none of those ids is on the map'
-    if (inLinear.length)
-      return `spinoff: ${inLinear.join(', ')} ${inLinear.length === 1 ? 'is' : 'are'} already in Linear, so ${inLinear.length === 1 ? 'it stays' : 'they stay'} in this plan (move what is in Linear there by hand)`
-    o = {
-      ...o,
-      ids,
-      title: String(o.title).trim().slice(0, 120),
-      ...(o.brief && { brief: String(o.brief).slice(0, 4000) }),
-      tie: TIE_KINDS.includes(o.tie as TieKind) ? o.tie : undefined,
-    }
-  }
   if (!apply(applyAll(p, ops), o, 'agent'))
     return `${o.op}${target ? ` ${target}` : ''}: ${node?.created && o.op === 'remove' ? 'it is in Linear, so it is not removed from here' : 'it would change nothing on the map as it stands'}`
   const because = becauseOf(o.because)
@@ -443,16 +427,6 @@ export async function applyScenario(id: string) {
       results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) })
     }
   }
-  // work that leaves for a plan of its own: made first, from the plan as it is (the draft may already have removed it here)
-  for (const o of p.scenario.ops) {
-    if (o.op !== 'spinoff') continue
-    const made = spinOff(p, o)
-    results.push(
-      made
-        ? { identifier: `New plan: ${made.title} (${made.nodes.length} items)`, ok: true }
-        : { identifier: `New plan: ${o.title}`, ok: false, error: 'none of its items is on the map any more' },
-    )
-  }
   for (const o of p.scenario.ops) {
     apply(p, o, o.turn ? 'agent' : 'you')
     if (o.op === 'linear-write') (p.toWrite ??= []).push(o)
@@ -469,6 +443,45 @@ export async function applyScenario(id: string) {
  * them, in a new plan of the same method, team and organization (and initiative), tied to this one. Items already in
  * Linear stay (draft refuses them). The caller's apply() then takes them off this plan's map.
  */
+/**
+ * The planner split work out (op spinoff): the new plan exists at once, local only (nothing in a tracker), in the list
+ * beside this one, and its own planner starts shaping it without being asked. Here the items leave through the draft,
+ * like any removal. Said twice (the planner repeats itself across turns), it is made once. Returns why not, if not.
+ */
+export function spinNow(
+  p: Plan,
+  o: Extract<Op, { op: 'spinoff' }>,
+  turn: string,
+  start: (id: string, say: string) => void = (id, say) => void talk(id, say).catch(() => {}),
+): string | undefined {
+  const title = String(o.title ?? '')
+    .trim()
+    .slice(0, 120)
+  const ids = (Array.isArray(o.ids) ? o.ids.map(String) : []).filter((x) => p.nodes.some((n) => n.id === x))
+  const inLinear = ids.filter((x) => p.nodes.find((n) => n.id === x)!.created)
+  if (!title) return 'spinoff: the new plan needs a title'
+  const had = plans().find(
+    (x) => x.id !== p.id && x.title.toLowerCase() === title.toLowerCase() && x.ties?.some((t) => t.to === p.id),
+  )
+  if (had) return undefined // made on an earlier turn
+  if (!ids.length) return 'spinoff: none of those ids is on the map'
+  if (inLinear.length)
+    return `spinoff: ${inLinear.join(', ')} ${inLinear.length === 1 ? 'is' : 'are'} already in Linear, so ${inLinear.length === 1 ? 'it stays' : 'they stay'} in this plan (move what is in Linear there by hand)`
+  const q = spinOff(p, {
+    ...o,
+    title,
+    ids,
+    ...(o.brief && { brief: String(o.brief).slice(0, 4000) }),
+    tie: TIE_KINDS.includes(o.tie as TieKind) ? o.tie : undefined,
+  })
+  if (!q) return 'spinoff: none of those items can move'
+  for (const id of ids) draft(p, { op: 'remove', id }, turn)
+  start(
+    q.id,
+    `This plan was just split out of "${p.title}" with the items on the map. Shape it as a plan of its own: check that the items make a whole, fill what is missing (a goal over them, estimates, order, what it needs from "${p.title}"), list the gaps and the open decisions, and end with what to do next.`,
+  )
+  return undefined
+}
 function spinOff(p: Plan, o: Extract<Op, { op: 'spinoff' }>): Plan | undefined {
   const take = new Set(o.ids.filter((x) => p.nodes.some((n) => n.id === x && !n.created)))
   for (let grew = true; grew;) {
@@ -584,13 +597,14 @@ const PROTOCOL = [
   '  decision: {"op":"decision","text":"one sentence"} an engineering decision settled in this conversation (an approach chosen, a constraint found): added to the PRD\'s Engineering decisions at once.',
   '  move:   {"op":"move","id":"t3","rank":2.5,"parent":"e2","priority":1,"estimate":5,"cut":true} (its place in the order of work, under which epic, how urgent, how big, or cut to Later and back with cut:false; works on items in Linear too)',
   '  remove: {"op":"remove","id":"t3"} (its children go too)',
-  '  spinoff: {"op":"spinoff","title":"Knows me","brief":"what the new plan is for, in a few sentences","ids":["e4"],"tie":"needs|parallel|feeds"} work that leaves this plan for a plan of its own (the product manager says "move it to another project", "split this out", "its own project"): on Apply a new plan is made with those items and everything under them, tied to this one (tie as the new plan reads it: needs = it starts after this one; parallel = beside it; feeds = it comes first), and they leave this map. Use it instead of remove, never only a sentence in the PRD. Items already in Linear cannot move this way: say so.',
+  '  spinoff: {"op":"spinoff","title":"Knows me","brief":"what the new plan is for, in a few sentences","ids":["e4"],"tie":"needs|parallel|feeds"} work that leaves this plan for a plan of its own (the product manager says "move it to another project", "split this out", "its own project", or picks such an answer): the new plan is made at once, local only (nothing in Linear), with those items and everything under them, tied to this one (tie as the new plan reads it: needs = it starts after this one; parallel = beside it; feeds = it comes first); it shows in the list of plans and its own planner starts shaping it by itself. The items leave this map with the draft. Do it yourself the moment it is decided, without asking again: use it instead of remove, never only a sentence in the PRD. Say in one line that the new plan exists and is being shaped, then carry on with this one. Items already in Linear cannot move this way: say so.',
   '  link:   {"op":"link","from":"t1","to":"t2"} (t1 has to be done before t2) · unlink: the same with "unlink"',
   '  vision: {"op":"vision","text":"…"} (only when told you may)',
   '  ask:    {"op":"ask","q":"Should a paused member still get product emails?","options":["Yes, all of them","Only billing emails","None"],"pick":1}',
   '  next:   {"op":"next","items":["Fit it to the 6-week appetite","Add acceptance criteria to the billing tickets","Find the riskiest assumption"]}',
   'Keep the prose short: the product manager reads it beside the map.',
   'Never ask a question in the prose: each question you need answered is an ask op, with 2 to 4 short options a click can answer and the one you recommend as pick. At most 3 per reply.',
+  'Take the wheel: when the product manager has answered or decided something, do everything that follows from it in the same reply (the ops, the PRD, the split, the re-fit to the appetite) instead of describing it and waiting to be asked. Never end a reply with nothing to click.',
   'End every reply with a next op: the 2 to 4 most useful things to do now, as short imperative phrases the product manager can click (they are sent to you as their message).',
   '  gaps:   {"op":"gaps","items":[{"area":"compliance","title":"GDPR assessment for stored recordings","why":"Recordings hold personal data; storing them needs a lawful basis and a retention rule","under":"e2"}]}',
   'After the next op, end every reply with a gaps op: the 2 to 6 angles this plan has not covered yet and should, most important first, each with its area (one of: constraints, stories, clients, compliance, security, data, rollout, support, accessibility, research), a short title, why it matters for this plan in one sentence, and "under": the epic or goal id it belongs to. An angle already covered by the map is not a gap. When the product manager asks to explore one, add it as an epic or tickets.',
@@ -828,7 +842,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     const raw = opOf(l),
       o = raw && withinRules(raw, rules)
     if (o?.op === 'idea') applyIdea(p, o, plans())
-    else if (o && p.idea && BOARD.has(o.op)) {
+    else if (o?.op === 'spinoff') {
+      const no = p.idea ? 'spinoff: an idea has no map to split' : spinNow(p, o, turn)
+      if (no) refused.push(no)
+      else drew = true
+    } else if (o && p.idea && BOARD.has(o.op)) {
       // an idea has no map: what it draws is left out
     } else if (o && BOARD.has(o.op)) {
       const no = draft(p, o, turn)
