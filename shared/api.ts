@@ -95,7 +95,9 @@ export const PlanProject = v.looseObject({ project: text })
  */
 export const AssistantAsk = v.looseObject({
   text,
-  page: v.optional(v.looseObject({ view: text, target: text, mode: text })),
+  page: v.optional(
+    v.looseObject({ view: text, target: text, mode: text, start: v.optional(text), startWhy: v.optional(text) }),
+  ),
   model: v.optional(ModelChoice),
   history: v.optional(v.array(v.looseObject({ q: v.string(), a: v.string() }))),
 })

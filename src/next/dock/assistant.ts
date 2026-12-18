@@ -16,11 +16,22 @@ export type Intent =
   | { kind: 'open-settings'; page?: string; search?: string }
   | { kind: 'filter-work'; list: 'pr' | 'ticket'; query: string }
   | { kind: 'offer'; action: OfferAction; id: string }
-export type Cost = { usd: number; provider: string; model?: string; tokens?: number; cached?: boolean }
+/** As the server sends it (server/assistant.ts Cost): tokens is { input, output }, never a number. */
+export type Cost = {
+  usd: number
+  provider?: string
+  model?: string
+  tokens?: { input?: number; output?: number } | number
+  cached?: boolean
+  local?: boolean // no model was called
+}
 export type Answer = {
   ok: true
   answer: string
   intents: Intent[]
+  go?: Intent // the one place to take the person: done at once, for an ask typed in this dock
+  goWhy?: string
+  looked?: string // what the answer was drawn from ("runs")
   cost: Cost
   capped?: 'day' | 'question'
   dropped: number
@@ -76,8 +87,8 @@ export function planAsk(text: string, o: { agent: boolean; answering: boolean })
 // ── an intent as a chip ──────────────────────────────────────────────────────────────────────────────────────────────
 export type ChipIcon = 'pr' | 'ticket' | 'pane' | 'settings' | 'filter' | 'ci' | 'fix' | 'explain'
 export type AnswerChip =
-  | { id: string; icon: ChipIcon; label: string; kind: 'go'; action: NavAction }
-  | { id: string; icon: ChipIcon; label: string; kind: 'offer'; action: OfferAction; pr: string }
+  | { id: string; icon: ChipIcon; label: string; kind: 'go'; action: NavAction; primary?: boolean }
+  | { id: string; icon: ChipIcon; label: string; kind: 'offer'; action: OfferAction; pr: string; primary?: boolean }
 const OFFER_LABEL: Record<OfferAction, { label: string; icon: ChipIcon }> = {
   'rerun-ci': { label: 'Re-run CI', icon: 'ci' },
   'fix-ci': { label: 'Fix CI', icon: 'fix' },
@@ -97,6 +108,10 @@ const ok = (nav: NavCtx, t: Target) =>
 export function chipsOf(intents: Intent[], nav: NavCtx): AnswerChip[] {
   const out: AnswerChip[] = []
   const num = (id: string) => id.split('#').pop() ?? id
+  const named = (head: string, title?: string) => {
+    const t = (title ?? '').replace(/\s+/g, ' ').trim()
+    return t ? `${head} · ${t.length > 26 ? `${t.slice(0, 25).trimEnd()}…` : t}` : head
+  }
   for (const i of intents) {
     switch (i.kind) {
       case 'open-pr':
@@ -104,7 +119,7 @@ export function chipsOf(intents: Intent[], nav: NavCtx): AnswerChip[] {
           out.push({
             id: `pr:${i.id}`,
             icon: 'pr',
-            label: `PR ${num(i.id)}`,
+            label: named(`PR ${num(i.id)}`, nav.shell.prs.find((p) => p.id === i.id)?.title),
             kind: 'go',
             action: { kind: 'pr', id: i.id },
           })
@@ -114,7 +129,7 @@ export function chipsOf(intents: Intent[], nav: NavCtx): AnswerChip[] {
           out.push({
             id: `ticket:${i.id}`,
             icon: 'ticket',
-            label: i.id,
+            label: named(i.id, nav.shell.tickets.find((t) => t.id === i.id)?.title),
             kind: 'go',
             action: { kind: 'ticket', id: i.id },
           })
@@ -164,7 +179,17 @@ export function chipsOf(intents: Intent[], nav: NavCtx): AnswerChip[] {
         break
     }
   }
+  // one click gets there: the first place is the main one
+  const first = out.find((c) => c.kind === 'go')
+  if (first) first.primary = true
   return out
+}
+
+/** The place the answer's one `go` names, as the dock's own move, or nothing when this page does not offer it (checked as a chip is). */
+export function goAction(go: Intent | undefined, nav: NavCtx): NavAction | undefined {
+  if (!go || go.kind === 'offer') return undefined
+  const c = chipsOf([go], nav)[0]
+  return c?.kind === 'go' ? c.action : undefined
 }
 
 /** The offer's call: the existing action route of a pull request (server/app/stackMoves.ts), as the page's own buttons make it. */
@@ -173,12 +198,18 @@ export const offerCall = (pr: string, action: OfferAction) => ({
   body: { action, scope: 'this' as const },
 })
 
-/** The cost, small, for Advanced: "$0.0042 · haiku · 812 tokens", or "cached" when nothing was spent. */
+/** "1.2k tokens": a number, or the sum of what went in and came out. */
+export function tokensOf(t: Cost['tokens']): string {
+  const n =
+    typeof t === 'number' ? t : t && typeof t === 'object' ? (Number(t.input) || 0) + (Number(t.output) || 0) : 0
+  if (!Number.isFinite(n) || n <= 0) return ''
+  return `${n < 1000 ? n : `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace(/\.0$/, '')}k`} tokens`
+}
+/** The cost, small, for Advanced: "$0.0042 · haiku · 812 tokens", "no model call" when Concierge answered itself, "cached" when nothing was spent. */
 export function costLine(c: Cost): string {
+  if (c.local) return 'no model call'
   const usd = c.cached || !c.usd ? 'cached' : c.usd < 0.01 ? `$${c.usd.toFixed(4)}` : `$${c.usd.toFixed(2)}`
-  return [usd, c.model ?? c.provider, c.tokens ? `${c.tokens.toLocaleString('en-US')} tokens` : '']
-    .filter(Boolean)
-    .join(' · ')
+  return [usd, c.model ?? c.provider, tokensOf(c.tokens)].filter(Boolean).join(' · ')
 }
 /** A capped answer's one quiet word. */
 export const cappedNote = (c: 'day' | 'question' | undefined) =>
@@ -193,6 +224,11 @@ export type Card = {
   state: CardState
   text: string
   intents: Intent[]
+  go?: Intent
+  goWhy?: string
+  followed?: boolean
+  went?: boolean // the person was taken to `go`: the card is one line now, and follows them to the page once
+  looked?: string
   cost?: Cost
   capped?: 'day' | 'question'
   truncated?: boolean
@@ -207,10 +243,12 @@ export const historyOf = (c: Card | undefined, key: string): Turn[] =>
 
 export type AskReq = {
   text: string
-  page: { view: string; target?: string; mode?: string }
+  page: { view: string; target?: string; mode?: string; start?: string; startWhy?: string }
   model?: { account: string; model?: string }
   history?: Turn[]
 }
+/** Takes the person to the answer's `go` through the dock's own move; says whether it did. */
+export type Goer = (go: Intent) => boolean
 export type Sender = (req: AskReq, signal: AbortSignal, onPartial: (so: string) => void) => Promise<Reply>
 
 /** The call, streaming: resolves to the reply, rejects when stopped (AbortError) or when the server is not reachable. */
@@ -260,7 +298,7 @@ export function createAssistant(send: Sender = askServer) {
       return () => void subs.delete(f)
     },
     /** Asks. A question while one is under way stops that one first (it is the older words). */
-    async ask(key: string, req: AskReq): Promise<void> {
+    async ask(key: string, req: AskReq, onGo?: Goer): Promise<void> {
       ctl?.abort()
       const mine = (ctl = new AbortController())
       const turns = historyOf(card, key)
@@ -271,16 +309,22 @@ export function createAssistant(send: Sender = askServer) {
           if (live()) patch({ state: 'streaming', text: so })
         })
         if (!live()) return
-        if (r.ok)
+        if (r.ok) {
+          // the person asked to be taken: done once, for this ask only (`live` is false for any older or replaced answer)
+          const went = !!r.go && !!onGo && onGo(r.go)
           patch({
             state: 'done',
             text: r.answer,
             intents: r.intents,
+            go: r.go,
+            goWhy: r.goWhy,
+            went,
+            looked: r.looked,
             cost: r.cost,
             capped: r.capped,
             truncated: r.truncated,
           })
-        else patch({ state: 'unavailable', message: r.message, text: '', intents: [] })
+        } else patch({ state: 'unavailable', message: r.message, text: '', intents: [] })
       } catch (e) {
         if (mine.signal.aborted || !live()) return
         patch({ state: 'failed', message: e instanceof Error ? e.message : 'The assistant could not answer just now.' })
@@ -300,9 +344,11 @@ export function createAssistant(send: Sender = askServer) {
       set(undefined)
       return true
     },
-    /** The page changed: a card of another page goes. */
+    /** The page changed: a card of another page goes, except one that took the person there: it follows them once, as its line. */
     forget(key: string) {
-      if (card && card.key !== key) store.close()
+      if (!card || card.key === key) return
+      if (card.went && !card.followed) set({ ...card, key, followed: true })
+      else store.close()
     },
   }
   return store
