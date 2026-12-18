@@ -13,7 +13,8 @@
     "check": "pnpm format:check && pnpm typecheck && pnpm test",
     "test:shard": "node scripts/shard.mjs",
     "test:profile": "node scripts/shard.mjs profile",
-    "test:affected": "node scripts/affected.mjs"
+    "test:affected": "node scripts/affected.mjs",
+    "demo:build": "vite build --config dev/demo/vite.config.mjs && mv docs/demo/app/demo.html docs/demo/app/index.html"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",
