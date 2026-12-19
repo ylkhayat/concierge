@@ -67,6 +67,7 @@ export function replyPr(p: Pr, msg: string, linked: string) {
     sendReply(
       t,
       `Handed over from the agent on #${p.number} ("${p.title}"): do these here, on this PR.\n${lines.join('\n')}${ctx}`,
+      `Handed over from #${p.number}:\n${lines.join('\n')}`, // (what the feed shows: not its context)
     )
     logged(p.id, `Handed over to #${n}'s agent: ${lines.map((l) => l.replace(/^- /, '')).join('; ')}`)
   }
@@ -91,7 +92,7 @@ export function replyPr(p: Pr, msg: string, linked: string) {
     ok: true,
     handedOver,
     askAuthor: [...foreign.there.keys()],
-    sent: here ? sendReply(p, here + linked + handedNote(p)) : undefined,
+    sent: here ? sendReply(p, here + linked + handedNote(p), here) : undefined,
   }
 }
 /**

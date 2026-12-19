@@ -484,7 +484,9 @@ export const workRunOf = (p: Pr) => {
   const d = p.mine ? liveFor(p.id) : undefined
   return d?.kind === 'run' ? d.run : undefined
 }
-export function sendReply(p: Pr, msg: string): string | undefined {
+/** Words to a PR's agent. `said` is what the feed shows as sent (your own words); `msg` is the whole prompt, which may carry
+ *  more for the agent (where it came from, steps handed over to it): it is not shown as if you had written it. */
+export function sendReply(p: Pr, msg: string, said = msg): string | undefined {
   // a stack its own agent drives now: words for one of its PRs go to that agent, not to a run of the PR's own (unless
   // one is already going: it is never stopped, it reads them between steps)
   // the same for the ticket's run while it works (its branch is this PR's): no PR run is started beside it
@@ -523,7 +525,7 @@ export function sendReply(p: Pr, msg: string): string | undefined {
         'Read it with gh and the checkout here before acting. ' +
         OWN_PR +
         'Push, post or submit only if I said so above.)',
-      msg,
+      said,
     )
     return 'started'
   }
@@ -537,7 +539,7 @@ export function sendReply(p: Pr, msg: string): string | undefined {
     holdWords(p.job, p.id, msg)
     return 'queued'
   }
-  enqueue(p, 'reply', msg + REPLY_NOTE, msg)
+  enqueue(p, 'reply', msg + REPLY_NOTE, said)
   return 'started'
 }
 export async function runOffer(run: ExecRun | undefined, pay: boolean): Promise<Offer | typeof ASK> {
@@ -645,9 +647,14 @@ export async function sendHanded(t: TicketView, msg: string, r: Routed): Promise
     const sent = sendReply(
       p,
       `Handed over from ticket ${t.id} ("${t.title}"): it handed over to this PR, so its new work comes to you. Do this here, on this PR:\n\n${msg}`,
+      msg, // (the feed shows what you said, not the wrapper)
     )
-    note(feed, { at, kind: 'you', text: msg })
-    note(feed, { at, kind: 'event', text: `Sent to #${h.main}'s agent (${r.why}).` })
+    // (your words show once: in the PR's feed, where its agent reads them; here they are named in the event)
+    note(feed, {
+      at,
+      kind: 'event',
+      text: `Sent to #${h.main}'s agent (${r.why}): “${msg.replace(/\s+/g, ' ').slice(0, 140)}”`,
+    })
     bus.emit('exec')
     return { sent }
   }
