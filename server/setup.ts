@@ -6,10 +6,11 @@ import { access, lstat, mkdir, readdir, readFile, readlink, rm, stat, symlink } 
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { capture } from './proc.ts'
-import { config, configured, repoPath, WORK_DIR } from './config.ts'
+import { config, configured, repoPath, saveConfig, WORK_DIR } from './config.ts'
 import { STATE_DIR } from './paths.ts'
 import { CONCIERGE_SKILLS, ownHomes, refreshSkills } from './agentHome.ts'
 import { forgetSkillScan } from './skillScan.ts'
+import { clear, definitelyGone, FRESH_MS, strike, type Strikes } from './skillGuard.ts'
 import { getMe, myRepos, repoByName, searchRepos, type RepoHit } from './github.ts'
 
 const run = capture
@@ -446,6 +447,25 @@ export const sourceSlug = (url: string) =>
     .join('-')
     .replace(/[^\w.-]/g, '_')
 let fetched: { key: string; at: number } | undefined
+// a source that is gone is taken off the list (skillGuard.ts): after several checks over time that say so, never for a network trouble
+const doubts: Strikes = new Map()
+const answered = new Map<string, number>() // when each source last answered (a fetch or a clone that worked)
+/** Every source answered lately: a skill that is missing then is really missing, not just not fetched yet. */
+export const sourcesAnswered = (now = Date.now()) =>
+  skillSources().every((u) => now - (answered.get(u) ?? 0) < FRESH_MS)
+async function dropSource(url: string, why: string) {
+  if (!skillSources().includes(url)) return
+  saveConfig({ skillSources: skillSources().filter((u) => u !== url) })
+  fetched = undefined // the list changed: its clone goes and the agents' links are redone
+  console.warn(`skills: ${url} is gone (${why}): taken off the list`)
+  const { alert } = await import('./alerts.ts')
+  alert(
+    { kind: 'system', id: 'skills', label: 'Skills', title: 'Skills' },
+    `The skill source ${url.replace(/^https?:\/\/(www\.)?/, '')} can no longer be reached, so it was removed. What used its skills is back on the defaults.`,
+    'info',
+    true,
+  )
+}
 /** Every source cloned and current (fetched again after 10 minutes, or when the list changed), and the agents' links redone. */
 async function sourceClone() {
   const urls = skillSources(),
@@ -466,13 +486,13 @@ async function sourceClone() {
         await rm(dir, { recursive: true, force: true })
         await run('git', ['clone', '-q', '--depth', '1', url, dir], { timeout: 120_000 })
       }
+      answered.set(url, Date.now())
+      clear(doubts, url)
     } catch (e) {
-      console.warn(
-        `skills: ${url}: ${String((e as { stderr?: string }).stderr || (e as Error).message)
-          .trim()
-          .split('\n')
-          .pop()}`,
-      )
+      const said = String((e as { stderr?: string }).stderr || (e as Error).message)
+      console.warn(`skills: ${url}: ${said.trim().split('\n').pop()}`)
+      if (definitelyGone(said) ? strike(doubts, url) : (clear(doubts, url), false))
+        await dropSource(url, said.trim().split('\n').pop() ?? '')
     }
   }
   // a source taken off the list goes
