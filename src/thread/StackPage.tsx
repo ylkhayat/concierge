@@ -1,4 +1,4 @@
-import { NextPanel } from '../next/work/Next.tsx'
+import { LaneFoldCtx, NextPanel } from '../next/work/Next.tsx'
 import { pathOf } from '../next/work/path.ts'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
@@ -25,7 +25,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
-import { Fragment, useEffect, useState, type ComponentProps } from 'react'
+import { Fragment, useContext, useEffect, useState, type ComponentProps } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import { useNext } from '../components/Moves.tsx'
 import { sayNow, settle, useMineList } from '../mine.ts'
@@ -54,6 +54,12 @@ import { Spinner } from '../design/Spinner.tsx'
 // the PRs that wait on you, by what they wait for (CI failing is one reason, whatever its sentence says)
 const askOf = (p: PrView) =>
   p.job && p.job.state !== 'running' && p.job.state !== 'queued' ? askLine(p.job.next) : undefined
+/** The board's lane for the stack: open, the panel with the stack agent's own cards; folded, the one line only (those
+ *  cards are not one line). */
+function StackLane({ action, ...p }: ComponentProps<typeof NextPanel>) {
+  const folded = useContext(LaneFoldCtx)
+  return <NextPanel {...p} action={folded ? undefined : action} />
+}
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
 /**
  * Where the stack's parts sit: the chat's layout, or in the new design the PR page's frame (next/work/StackLayout.tsx),
@@ -754,7 +760,7 @@ export function StackPage({
       next={
         anchor &&
         (nx ? (
-          <NextPanel
+          <StackLane
             stops={stops}
             next={stackNext}
             replyUrl={`/stacks/${encodeURIComponent(anchor.id)}/reply`}

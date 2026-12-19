@@ -1498,7 +1498,7 @@
 }
 .nx-stop {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr;
   align-items: center;
   gap: 0 0.5rem;
   padding: 0.1875rem 0.5rem;
@@ -1521,13 +1521,16 @@
 .nx-stop[data-state='done'] {
   color: var(--fg-2);
 }
-.nx-stop[data-state='done'] .nx-mark {
+.nx-stop[data-state='done'] .nx-icon {
   color: var(--st-ok);
 }
 .nx-stop[data-state='blocked'] {
   color: var(--st-fail-text);
 }
-.nx-stop[data-state='later'] .nx-mark {
+.nx-stop[data-state='blocked'] .nx-icon {
+  color: var(--st-fail-text);
+}
+.nx-stop[data-state='later'] .nx-icon {
   color: var(--fg-4);
 }
 .nx-stop[data-state='now'] {
@@ -1535,7 +1538,7 @@
   color: var(--fg-1);
   font-weight: 500;
 }
-.nx-stop[data-state='now'] .nx-mark {
+.nx-stop[data-state='now'] .nx-icon {
   color: var(--accent-text);
 }
 .nx-todo {
@@ -1689,9 +1692,6 @@
     white-space: nowrap;
     font-size: var(--text-meta);
     font-weight: 500;
-  }
-  .nx-in .nx-stop[aria-current] .nx-mark {
-    display: none;
   }
 }
 /* --- an answer as a tour (tour.ts): the pointer travels, its card rides beside it --- */
@@ -1952,8 +1952,7 @@
   .nx[data-reviews] .nx-stop:not([aria-current]) .nx-stop-name {
     display: none;
   }
-  .nx[data-reviews] .nx-stop[aria-current] .nx-stop-name,
-  .nx[data-reviews] .nx-stop[aria-current] .nx-mark {
+  .nx[data-reviews] .nx-stop[aria-current] .nx-stop-name {
     display: none;
   }
   .nx[data-reviews] .nx-stop[aria-current] .nx-todo {
