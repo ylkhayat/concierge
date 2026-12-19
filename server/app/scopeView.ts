@@ -55,7 +55,7 @@ export const HERE_ONLY =
 // shows the main server's, so Settings → Machines lists the whole fleet on any machine's localhost
 // (an account's machines and its sync check ask every machine, which only the main one knows)
 export const FLEET_VIEW =
-  /^\/api\/(hooks|machines|machines\/joins|machines\/[^/]+\/logs|fleet\/alignment|repos\/held|accounts\/[^/]+\/(machines|security))$/
+  /^\/api\/(hooks|models|machines|machines\/joins|machines\/[^/]+\/logs|fleet\/alignment|repos\/held|accounts\/[^/]+\/(machines|security))$/
 // one click sent twice (a double click, a slow network, two tabs): the same words to the same agent within a few seconds
 // go once; the second is answered as if sent. On the machine that acts (a follower hands it on above)
 export const SENDS =

@@ -10,6 +10,8 @@ import { Menu } from '../design/Menu.tsx'
 import { api, designNow } from '../lib.ts'
 import { useBasic } from '../level.ts'
 import { refresh, remember, useApi } from '../query.ts'
+import { Spinner } from '../design/Spinner.tsx'
+import { openPlan } from './ties.tsx'
 
 /**
  * The draft's changes as the board shows them: what is there when it opens at once, then each new one of the planner's
@@ -36,6 +38,41 @@ export function usePaced(ops: Op[] = [], key?: string): [Op[], (i: number) => vo
   return [ops.slice(0, n), (i) => i >= 0 && setN(i)]
 }
 
+/** The plans this reply split out: each one row in the conversation, with how its own planner is getting on, and the way there. */
+function Spun({ spun }: { spun: { id: string; title: string }[] }) {
+  return spun.length ? (
+    <div className="mt-2 space-y-1">
+      {spun.map((x) => (
+        <SpunRow key={x.id} id={x.id} title={x.title} />
+      ))}
+    </div>
+  ) : null
+}
+function SpunRow({ id, title }: { id: string; title: string }) {
+  const q = useApi<Plan>(`/plans/${id}`).data
+  if (!q) return null // (deleted since)
+  const n = q.nodes.length,
+    asks = q.asks?.length ?? 0
+  return (
+    <div className="flex w-full items-center gap-2 rounded-chip bg-fill px-3 py-2">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-small font-medium text-fg-1">New plan · {q.title || title}</span>
+        <span className="flex items-center gap-1.5 text-meta text-fg-3">
+          {q.busy && <Spinner size="xs" />}
+          {q.busy
+            ? 'Its planner is shaping it'
+            : q.error
+              ? 'Its planner stopped: open it to carry on'
+              : `${n} item${n === 1 ? '' : 's'} · local only${asks ? ` · ${asks} question${asks === 1 ? '' : 's'} for you` : ' · shaped, ready to refine'}`}
+        </span>
+      </span>
+      <Button variant="outline" size="sm" onClick={() => openPlan(id)}>
+        Open
+      </Button>
+    </div>
+  )
+}
+
 export function TurnChanges({
   id,
   turn,
@@ -59,7 +96,9 @@ export function TurnChanges({
   })
   const all = p?.scenario?.ops ?? [],
     ops = all.filter((o) => o.turn === turn)
-  if (!p || !ops.length) return null
+  const spun = (p?.spun ?? []).filter((x) => x.turn === turn)
+  if (!p || (!ops.length && !spun.length)) return null
+  if (!ops.length) return <Spun spun={spun} />
   const whatIf = applyAll(p, all)
   const name = (x: string) => whatIf.nodes.find((n) => n.id === x)?.title ?? p.nodes.find((n) => n.id === x)?.title ?? x
   const verb = (o: Op) =>
@@ -76,88 +115,49 @@ export function TurnChanges({
   }
   const btn = 'rounded-full px-1.5 py-0.5 text-meta text-fg-3 hover:bg-hover'
   return (
-    <div className={`group/turn mt-2 flex flex-wrap items-center gap-1 ${nx ? 'gap-x-3' : ''}`}>
-      {[...ids].slice(0, 12).map(([x, o]) => (
-        <Button
-          variant="bare"
-          key={x}
-          onClick={() => onSelect?.(x)}
-          tip={o.because?.map((b) => `${b.source}: ${b.text}`).join(' · ') || undefined}
-          className={`inline-flex max-w-60 items-center gap-1 text-meta text-fg-1 transition-colors ${nx ? 'rounded-chip px-1 py-0.5 hover:bg-hover' : 'rounded-full bg-fill px-2 py-0.5 hover:bg-fill-strong'}`}
-        >
-          <span className="font-mono text-fg-3">{verb(o)}</span>
-          <span className="truncate">{name(x)}</span>
-          {o.because?.length ? <span className="size-1.5 shrink-0 rounded-full bg-fg-3" /> : null}
-        </Button>
-      ))}
-      {ids.size > 12 && <span className="px-1 text-meta text-fg-3">+{ids.size - 12} more</span>}
-      {/* what it drafted for Linear itself (a view, a label, a milestone…): made when you apply the draft */}
-      {ops
-        .filter((o): o is Extract<Op, { op: 'linear-write' }> => o.op === 'linear-write')
-        .map((o, i) => (
-          <Tip
-            key={`w${i}`}
-            text={`${o.mutation}${o.target ? ` on ${o.target}` : ''}: made in Linear when you apply the draft`}
-            focusable
-            className={`inline-flex max-w-65 items-center gap-1 text-meta text-fg-1 ${nx ? 'px-1 py-0.5' : 'rounded-full bg-fill px-2 py-0.5 ring-1 ring-line'}`}
-          >
-            <span className="font-mono text-fg-3">Linear</span>
-            <span className="truncate">{o.why ?? o.mutation}</span>
-          </Tip>
-        ))}
-      {ops.some((o) => o.op === 'prd') && (
-        <Tip
-          text="The PRD's Product part, rewritten: written when you apply the draft"
-          focusable
-          className={`inline-flex items-center gap-1 text-meta text-fg-1 ${nx ? 'px-1 py-0.5' : 'rounded-full bg-fill px-2 py-0.5 ring-1 ring-line'}`}
-        >
-          <span className="font-mono text-fg-3">PRD</span>
-          <span className="truncate">Product's part</span>
-        </Tip>
-      )}
-      {!p.busy && !nx && (
-        <>
+    <>
+      <Spun spun={spun} />
+      <div className={`group/turn mt-2 flex flex-wrap items-center gap-1 ${nx ? 'gap-x-3' : ''}`}>
+        {[...ids].slice(0, 12).map(([x, o]) => (
           <Button
             variant="bare"
-            onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))}
-            tip="Watch these changes again on the board"
-            className={`${btn} hover:text-fg-1`}
+            key={x}
+            onClick={() => onSelect?.(x)}
+            tip={o.because?.map((b) => `${b.source}: ${b.text}`).join(' · ') || undefined}
+            className={`inline-flex max-w-60 items-center gap-1 text-meta text-fg-1 transition-colors ${nx ? 'rounded-chip px-1 py-0.5 hover:bg-hover' : 'rounded-full bg-fill px-2 py-0.5 hover:bg-fill-strong'}`}
           >
-            Replay
+            <span className="font-mono text-fg-3">{verb(o)}</span>
+            <span className="truncate">{name(x)}</span>
+            {o.because?.length ? <span className="size-1.5 shrink-0 rounded-full bg-fg-3" /> : null}
           </Button>
-          <Btn
-            variant="bare"
-            act={drop}
-            onClick={discard}
-            tip="Take this reply's changes out of the draft (⌘Z brings them back)"
-            className={`${btn} hover:text-fail-text`}
+        ))}
+        {ids.size > 12 && <span className="px-1 text-meta text-fg-3">+{ids.size - 12} more</span>}
+        {/* what it drafted for Linear itself (a view, a label, a milestone…): made when you apply the draft */}
+        {ops
+          .filter((o): o is Extract<Op, { op: 'linear-write' }> => o.op === 'linear-write')
+          .map((o, i) => (
+            <Tip
+              key={`w${i}`}
+              text={`${o.mutation}${o.target ? ` on ${o.target}` : ''}: made in Linear when you apply the draft`}
+              focusable
+              className={`inline-flex max-w-65 items-center gap-1 text-meta text-fg-1 ${nx ? 'px-1 py-0.5' : 'rounded-full bg-fill px-2 py-0.5 ring-1 ring-line'}`}
+            >
+              <span className="font-mono text-fg-3">Linear</span>
+              <span className="truncate">{o.why ?? o.mutation}</span>
+            </Tip>
+          ))}
+        {ops.some((o) => o.op === 'prd') && (
+          <Tip
+            text="The PRD's Product part, rewritten: written when you apply the draft"
+            focusable
+            className={`inline-flex items-center gap-1 text-meta text-fg-1 ${nx ? 'px-1 py-0.5' : 'rounded-full bg-fill px-2 py-0.5 ring-1 ring-line'}`}
           >
-            Discard
-          </Btn>
-        </>
-      )}
-      {/* the new design: on hover or focus of the reply; where there is no hover (a narrow window, a touch screen) one menu of its own */}
-      {!p.busy &&
-        nx &&
-        !basic &&
-        (narrow ? (
-          <Menu
-            variant="ghost"
-            icon={Ellipsis}
-            label="More about this reply"
-            side="bottom"
-            align="end"
-            items={[
-              {
-                id: 'replay',
-                label: 'Replay on the board',
-                onSelect: () => onReplay?.(all.findIndex((o) => o.turn === turn)),
-              },
-              { id: 'discard', label: 'Discard its changes', danger: true, onSelect: discard },
-            ]}
-          />
-        ) : (
-          <span className="inline-flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/turn:opacity-100 pointer-coarse:opacity-100">
+            <span className="font-mono text-fg-3">PRD</span>
+            <span className="truncate">Product's part</span>
+          </Tip>
+        )}
+        {!p.busy && !nx && (
+          <>
             <Button
               variant="bare"
               onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))}
@@ -175,9 +175,51 @@ export function TurnChanges({
             >
               Discard
             </Btn>
-          </span>
-        ))}
-    </div>
+          </>
+        )}
+        {/* the new design: on hover or focus of the reply; where there is no hover (a narrow window, a touch screen) one menu of its own */}
+        {!p.busy &&
+          nx &&
+          !basic &&
+          (narrow ? (
+            <Menu
+              variant="ghost"
+              icon={Ellipsis}
+              label="More about this reply"
+              side="bottom"
+              align="end"
+              items={[
+                {
+                  id: 'replay',
+                  label: 'Replay on the board',
+                  onSelect: () => onReplay?.(all.findIndex((o) => o.turn === turn)),
+                },
+                { id: 'discard', label: 'Discard its changes', danger: true, onSelect: discard },
+              ]}
+            />
+          ) : (
+            <span className="inline-flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/turn:opacity-100 pointer-coarse:opacity-100">
+              <Button
+                variant="bare"
+                onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))}
+                tip="Watch these changes again on the board"
+                className={`${btn} hover:text-fg-1`}
+              >
+                Replay
+              </Button>
+              <Btn
+                variant="bare"
+                act={drop}
+                onClick={discard}
+                tip="Take this reply's changes out of the draft (⌘Z brings them back)"
+                className={`${btn} hover:text-fail-text`}
+              >
+                Discard
+              </Btn>
+            </span>
+          ))}
+      </div>
+    </>
   )
 }
 

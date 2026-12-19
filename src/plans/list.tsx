@@ -16,6 +16,12 @@ import { Pick } from '../ui/Pick.tsx'
 import { NEW_PLAN, planKey } from './dock.ts'
 import { Chips, fmt, type LinearProject, type Org, type Toast } from './shared.tsx'
 
+// the repository in focus is the one a new plan is for (its planner reads it); with none in focus the server picks the organization's first
+const focusRepo = () => {
+  const f = new URLSearchParams(location.search).get('focus')
+  return f?.includes('/') ? { repo: f } : {}
+}
+
 /**
  * Starting a plan: pitch a new project on the left (its name, the brief, the method), or pick one of your Linear
  * projects in the list on the right to plan into it (yours to lead: it may also reshape the vision; else tickets only).
@@ -84,6 +90,7 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
       method,
       ...(initiative ? { kind: 'initiative' } : { appetite }),
       org: new URLSearchParams(location.search).get('focus')?.split('/')[0] || undefined,
+      ...focusRepo(),
     })) as Plan
     remember(`/plans/${p.id}`, p)
     await (
@@ -125,6 +132,8 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
         method,
         ...(initiative ? { kind: 'initiative' } : { appetite }),
         org: new URLSearchParams(location.search).get('focus')?.split('/')[0] || undefined,
+        ...focusRepo(),
+        ...focusRepo(),
       },
       undefined,
       initiative ? 'Shape this into projects that each ship on their own in 2 to 4 weeks.' : 'Break this down.',

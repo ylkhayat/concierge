@@ -35,6 +35,7 @@ export type Link = { from: string; to: string } // `from` has to be done before 
 // quick: a short question and its answer from the small model (plans.ts quickAsk): no planner turn, the draft untouched
 export type Said = { who: 'you' | 'agent'; text: string; at: string; turn?: string; quick?: true } // turn: the draft changes this reply made
 export type Plan = {
+  spun?: { id: string; title: string; turn: string }[] // the plans split out of it, each with the reply that did it (plans.ts spinNow): the conversation shows them there
   refused?: string[] // the planner's changes that didn't go into the draft last turn: told to it at its next (plans.ts draft)
   undo?: number
   redo?: number // steps to undo and redo, as the page gets it (plans.ts withHistory); never kept
@@ -47,6 +48,7 @@ export type Plan = {
   method: 'agile' | 'waterfall'
   skill?: string
   team?: string
+  repo?: string // the repository its work is for (owner/repo), as you set it; unset: read from its tickets (plans.ts repoOf)
   org?: string // the organization it is for (orgs.ts planOrg: its compliance profile, its trackers)
   nodes: PlanNode[]
   links: Link[]
@@ -140,6 +142,9 @@ export type Op = { turn?: string; because?: Because[] } & (
       refine?: string
     } & Best)
   | { op: 'remove'; id: string }
+  // work that leaves this plan for a plan of its own: the new plan is made at once, local only, with these items (and
+  // what sits under them), tied to this one (plans.ts spinNow); their removal from this map goes through the draft
+  | { op: 'spinoff'; title: string; brief?: string; ids: string[]; tie?: import('./planTies.ts').TieKind }
   | { op: 'link' | 'unlink'; from: string; to: string }
   | { op: 'vision'; text: string } // a new vision for the project (only when you lead it)
   | { op: 'ask'; q: string; options: string[]; pick?: number } // a question for the product manager, with its options

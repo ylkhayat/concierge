@@ -17,6 +17,7 @@ import { type Context } from 'hono'
 import {
   addToProject as addPlanToProject,
   applyScenario as applyPlanScenario,
+  spinNow,
   applyVision,
   create as createPlan,
   setScenario as setPlanScenario,
@@ -34,6 +35,7 @@ import {
   planOf,
   plans as allPlans,
   setPlan,
+  repoOf,
   talk as talkPlan,
   undoRedo as undoRedoPlan,
   withHistory,
@@ -88,6 +90,9 @@ export function plansRoutes(app: App) {
           // an initiative and its projects (server/initiative.ts); a project's weeks
           ...(p.idea && { idea: p.idea, brief: p.brief.slice(0, 200) }),
           ...(p.org && { org: p.org }),
+          // where its work is for, and what of it is only a draft here (the list groups by the one and says the other)
+          ...(repoOf(p) && { repo: repoOf(p) }),
+          ...(p.scenario?.ops.length && { draft: p.scenario.ops.length }),
           ...(p.kind && { kind: p.kind }),
           ...(p.within && { within: p.within }),
           ...(p.appetite && { weeks: p.appetite.weeks }),
@@ -112,6 +117,7 @@ export function plansRoutes(app: App) {
         b.kind ?? undefined,
         b.within ?? undefined,
         !!b.idea,
+        b.repo ?? undefined,
       ),
     )
   })
@@ -268,11 +274,23 @@ export function plansRoutes(app: App) {
     const a = await bodyOf(c, PlanFields)
     if (!a.ok) return a.res
     // only a plan's own fields: the body is no way to write the rest of it (its nodes, its messages)
-    const { title, brief, method, skill, team, vision, org, people, pace, appetite, ties, within } = a.body
+    const { title, brief, method, skill, team, vision, org, repo, people, pace, appetite, ties, within } = a.body
     const fields = Object.fromEntries(
-      Object.entries({ title, brief, method, skill, team, vision, org, people, pace, appetite, ties, within }).filter(
-        ([, x]) => x !== undefined,
-      ),
+      Object.entries({
+        title,
+        brief,
+        method,
+        skill,
+        team,
+        vision,
+        org,
+        repo,
+        people,
+        pace,
+        appetite,
+        ties,
+        within,
+      }).filter(([, x]) => x !== undefined),
     )
     try {
       return c.json(withHistory(setPlan(c.req.param('id'), fields)))
@@ -369,6 +387,14 @@ export function plansRoutes(app: App) {
     } catch (e) {
       return planErr(c, e)
     }
+  })
+  // work split out into a plan of its own, by hand (the planner does it with op spinoff)
+  app.post('/plans/:id/spinoff', async (c) => {
+    const b = (await c.req.json().catch(() => ({}))) as { title?: string; ids?: string[]; tie?: string }
+    const p = planOf(c.req.param('id'))
+    if (!p) return c.json({ error: 'No such plan' }, 404)
+    const no = spinNow(p, { op: 'spinoff', title: b.title ?? '', ids: b.ids ?? [], tie: b.tie as never }, 'you')
+    return no ? c.json({ error: no }, 400) : c.json(p)
   })
   app.post('/plans/:id/scenario/apply', async (c) => {
     try {

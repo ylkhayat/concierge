@@ -2,7 +2,8 @@
 // is given `keys` (Tip, Button) registers itself here, so a control needs no second prop. Pure helpers, tested beside.
 import { parseAlternatives, parseKeys } from './keys.ts'
 
-type Entry = { el: HTMLElement; keys: string }
+/** `rows`: a legend instead of one badge, for a control that holds several places (the rail's More): each name with its keys */
+type Entry = { el: HTMLElement; keys: string; rows?: [string, string][] }
 const entries = new Set<Entry>()
 
 /** Registers a control and its shortcut; returns the way to take it off again. */
@@ -13,10 +14,18 @@ export function addHint(el: HTMLElement, keys: string) {
     entries.delete(e)
   }
 }
+/** Registers a control that stands for several shortcuts: while the modifier is held, they are listed beside it. */
+export function addLegend(el: HTMLElement, rows: [string, string][]) {
+  const e = { el, keys: '', rows }
+  entries.add(e)
+  return () => {
+    entries.delete(e)
+  }
+}
 export const registered = () => [...entries]
 
 type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number }
-export type Spot = { left: number; top: number; keys: string; centred?: boolean }
+export type Spot = { left: number; top: number; keys: string; centred?: boolean; rows?: [string, string][] }
 
 /** How wide the badge is, about: a cap is 20px, the gaps between them 2–6. Enough to keep it on screen. */
 export const badgeWidth = (keys: string) =>

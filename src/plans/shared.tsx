@@ -22,6 +22,9 @@ export type Summary = {
   idea?: import('../../server/ideas.ts').Idea
   brief?: string
   org?: string
+  /** the repository its work is for (set on it, or read from its tickets), and how many changes are only a draft */
+  repo?: string
+  draft?: number
   /** every tie that counts: said on it, or held by its tracker (server/planFlow.ts) */
   ties?: (import('../../server/planTies.ts').Tie & { from?: 'linear' | 'github'; why?: string })[]
   /** how far it is in its tracker, what it can do now, and the plans it waits for (an older server sends none) */
