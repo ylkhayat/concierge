@@ -1754,6 +1754,39 @@ export function Board({
     }
   }
   const laneMode = !!map && docked
+  // the lane sits exactly over the dock's box (its left edge and width), so the two read as one: the box is centred in the
+  // main column, the lane is placed in the pane, and the two differ by the columns beside them
+  useLayoutEffect(() => {
+    const el = boxRef.current,
+      box = document.querySelector<HTMLElement>('.dock-row .work-box')
+    if (!laneMode || !el || !box) return
+    const fit = () => {
+      const pane = el.offsetParent?.getBoundingClientRect(),
+        b = box.getBoundingClientRect()
+      if (!pane?.width || !b.width) return
+      // (where the box reaches past the pane, the lane keeps to the pane: its edge is the pane's)
+      const l = Math.max(0, b.left - pane.left),
+        r = Math.min(pane.width, b.right - pane.left)
+      el.style.left = `${Math.round(l)}px`
+      el.style.right = 'auto'
+      el.style.width = `${Math.round(Math.max(0, r - l))}px`
+      el.style.maxWidth = 'none'
+    }
+    fit()
+    const o = new ResizeObserver(fit)
+    o.observe(box)
+    if (el.parentElement) o.observe(el.parentElement)
+    o.observe(document.documentElement)
+    // (columns beside it settle after the first paint: look again as they do)
+    // (and when a slide of the page ends: the pane moves by a transform, which no observer sees)
+    const t = [120, 400, 1200].map((ms) => setTimeout(fit, ms))
+    document.addEventListener('transitionend', fit, true)
+    return () => {
+      o.disconnect()
+      t.forEach(clearTimeout)
+      document.removeEventListener('transitionend', fit, true)
+    }
+  }, [laneMode])
   // (what the lane would say more than the map already does: when the picked box is open with its Given / Does / Gives,
   // its threads, proof, links and iterations; none of those: nothing to open)
   const mapSays =

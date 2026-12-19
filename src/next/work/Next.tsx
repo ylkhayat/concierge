@@ -238,7 +238,9 @@ export function NextPanel({
     const ask = d?.steps.find((m) => m.act === 'decide' && m.blocking),
       publishes = !!d?.steps.some((m) => m.act === 'publish')
     const text = here
-      ? `${here.label}${here.count ? ` · ${here.count}` : ''}${here.todo ? `: ${here.todo}` : ''}`
+      ? here.todo
+        ? `${here.todo}${here.count ? ` · ${here.count}` : ''}`
+        : `${here.label}${here.count ? ` · ${here.count}` : ''}`
       : 'Nothing is waiting on you'
     return (
       <div className="nx nx-fold" data-live={live ? '' : undefined}>
