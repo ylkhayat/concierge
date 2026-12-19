@@ -1,3 +1,4 @@
+import { NextSteps } from '../components/NextSteps.tsx'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
 // A stack as one thing: its pull requests in a compact table (bottom first), what waits on you across all of them as
 // one answer, the actions that make sense for the whole stack, and the tickets it carries. Nothing is stored for a
@@ -924,45 +925,16 @@ export function StackPage({
       composer={
         members.length > 0 &&
         (nx ? (
-          // the new design: the PR page's box (its field, a line saying where it goes, Send at the end)
-          <div className="work-box">
-            <div className="work-ta">
-              <textarea
-                value={words}
-                onChange={(e) => setWords(e.target.value)}
-                onKeyDown={(e) => {
-                  if (sendKey(e)) {
-                    e.preventDefault()
-                    say()
-                  }
-                }}
-                placeholder="Tell the stack: one agent works it through, bottom first…"
-                aria-label="A message to the whole stack"
-                className="resize-none text-body outline-none placeholder:text-fg-4"
-              />
-            </div>
-            <span className="work-slot work-note">
-              {saying.error ? (
-                <Why>{saying.error}</Why>
-              ) : (
-                `To all ${to.length} pull request${to.length === 1 ? '' : 's'}, bottom first`
-              )}
-            </span>
-            <div className="work-sendslot">
-              <Btn
-                variant="primary"
-                size="sm"
-                icon={Send}
-                act={saying}
-                why="none"
-                disabled={!words.trim() || !to.length}
-                onClick={say}
-                tip="Send (Enter)"
-              >
-                Send
-              </Btn>
-            </div>
-          </div>
+          // the new design: the one chat box, the same as a PR's and a ticket's (its mode chip, where it goes, Send inside the box)
+          <NextSteps
+            thread={thread}
+            replyUrl="/stacks/drive"
+            shipTo={driveTo}
+            sendsTo="The stack’s agent"
+            stepper
+            toast={toast}
+            placeholder="Tell the stack: one agent works it through, bottom first…"
+          />
         ) : (
           <Box>
             {/* the stack agent's next moves, the same live panel as a PR's or a ticket's: Go runs them */}
