@@ -4,8 +4,6 @@
 // card's own write (Moves.tsx useGo), its steps' progress while it runs and their outcome when it ended.
 import {
   Check,
-  CircleDashed,
-  CircleDot,
   CircleX,
   GitMerge,
   GitPullRequest,
@@ -21,7 +19,6 @@ import {
   Workflow,
   GitBranch,
   ListChecks,
-  X,
   type LucideIcon,
 } from 'lucide-react'
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
@@ -48,7 +45,6 @@ const STOP_ICON: Record<StopKey, LucideIcon> = {
   pr: GitPullRequest,
 }
 const STATE_WORD: Record<Stop['state'], string> = { done: 'done', now: 'now', blocked: 'blocked', later: 'later' }
-const MARK: Record<Stop['state'], LucideIcon> = { done: Check, now: CircleDot, blocked: X, later: CircleDashed }
 const STEP_MARK: Partial<Record<Go['steps'][number]['state'], LucideIcon>> = {
   done: Check,
   failed: CircleX,
@@ -78,8 +74,7 @@ export function Path({ stops }: { stops: Stop[] }) {
   return (
     <ol className="nx-path" aria-label="The path to done">
       {stops.map((s) => {
-        const I = STOP_ICON[s.key],
-          M = MARK[s.state]
+        const I = STOP_ICON[s.key]
         return (
           <li
             key={s.key}
@@ -89,13 +84,12 @@ export function Path({ stops }: { stops: Stop[] }) {
             aria-current={s === here ? 'step' : undefined}
           >
             <Tip text={`${s.label}${s.count ? ` · ${s.count}` : ''}: ${STATE_WORD[s.state]}`} focusable>
-              <I aria-label={s.label} className="size-3.5 shrink-0" />
+              <I aria-label={`${s.label}: ${STATE_WORD[s.state]}`} className="nx-icon size-3.5 shrink-0" />
             </Tip>
             <span className="nx-stop-name">
               {s.label}
               {s.count && <span className="nx-count">{s.count}</span>}
             </span>
-            <M aria-hidden className="nx-mark size-3 shrink-0" />
             {s.todo && s === here && <span className="nx-todo">{s.todo}</span>}
           </li>
         )
