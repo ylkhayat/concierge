@@ -355,7 +355,12 @@ export async function busyUnder(pid?: number): Promise<boolean> {
   const all = await ps().catch(() => undefined)
   if (!all) return true
   return below(pid, all).some(
-    (p) => p.pid !== pid && !/\bmcp\b|mcp-server|@modelcontextprotocol|npm exec|npx /i.test(p.cmd),
+    // (the connectors, and the sandbox's own helpers: its proxy bridges live as long as the run and are not work)
+    (p) =>
+      p.pid !== pid &&
+      !/\bmcp\b|mcp-server|@modelcontextprotocol|npm exec|npx |\bsocat\b.*(claude-(http|socks)|UNIX-CONNECT)/i.test(
+        p.cmd,
+      ),
   )
 }
 
