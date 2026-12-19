@@ -1,3 +1,5 @@
+import { NextPanel } from '../next/work/Next.tsx'
+import { pathOf } from '../next/work/path.ts'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
 // A stack as one thing: its pull requests in a compact table (bottom first), what waits on you across all of them as
@@ -413,6 +415,233 @@ export function StackPage({
   // (the new design's foot is the box's frame already)
   const Box = nx ? Fragment : Composer
 
+  const ownNode = (() => {
+    const own = stackAsk ? (
+      <div className="card px-3.5 py-2.5 text-small">
+        <p className="text-fg-1">
+          <span className="mr-1.5 inline-block size-1.5 rounded-full bg-wait align-middle" />
+          The stack agent asks: {stackAsk}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {stackOpts.map((o, i) => (
+            <ActBtn
+              key={o}
+              variant="outline"
+              size="sm"
+              run={() => driveTo(`Your question: ${stackAsk}\nMy answer: (${String.fromCharCode(97 + i)}) ${o}`)}
+              className="max-w-full truncate text-left"
+              title={o}
+            >
+              ({String.fromCharCode(97 + i)}) {o}
+            </ActBtn>
+          ))}
+          <span className="text-meta text-fg-3">
+            {stackOpts.length ? 'or answer below' : 'Answer below: the next run starts with it'}
+          </span>
+          {stepBtn && <span className="ml-auto">{stepBtn}</span>}
+        </div>
+      </div>
+    ) : // something to land (or landing, or a land that failed): the step card, with Publish, even while a PR waits on you
+    // (it lists those too). Before, the "waits on you" panel hid Publish whenever one PR asked anything
+    !mineHere.length && (fresh.length > 0 || decide.length > 0 || answers.length > 0) ? (
+      <div className="card space-y-2 px-3.5 py-2.5 text-small">
+        {decide.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="size-1.5 shrink-0 rounded-full bg-ok" />
+            <span className="min-w-48 flex-1 text-fg-1">
+              {decide.length} reviewed:{' '}
+              {[
+                toApprove.length && `${toApprove.length} to approve`,
+                toComment.length && `${toComment.length} with blocking findings to post`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              . Each row below says which; Edit opens its PR.
+            </span>
+            <Btn
+              variant="primary"
+              size="sm"
+              className="shrink-0"
+              icon={Tick}
+              act={accepting}
+              armed={armed === 'accept'}
+              onClick={() => arm('accept', () => void accepting.run())}
+              title="Each PR's suggested verdict goes to GitHub: an approve (non-blocking findings as comments), or the findings as comments where one blocks"
+            >
+              {armed === 'accept' ? (
+                <ArmLabel>{`Confirm: accept ${decide.length}`}</ArmLabel>
+              ) : (
+                <>Accept all {decide.length}</>
+              )}
+            </Btn>
+          </div>
+        )}
+        {answers.map((p) => (
+          <button
+            key={p.id}
+            onClick={() => onSelect(p.id)}
+            title={askOf(p) ?? p.flow.why}
+            className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal"
+          >
+            <span className="size-1.5 shrink-0 rounded-full bg-wait" />
+            <span className="min-w-0 flex-1 truncate text-fg-2">
+              #{p.number}: the agent asks you: {askOf(p) ?? p.flow.why}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">
+              Answer
+              <ArrowRight className="size-3.5" />
+            </span>
+          </button>
+        ))}
+        {fresh.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="size-1.5 shrink-0 rounded-full bg-wait" />
+            <span className="min-w-48 flex-1 text-fg-1">
+              {fresh.length} not reviewed yet: #{fresh[0].number}
+              {fresh.length > 1 ? `–#${fresh.at(-1)!.number}` : ''}
+            </span>
+            <Btn
+              variant={decide.length ? 'outline' : 'primary'}
+              size="sm"
+              className="shrink-0"
+              icon={ArrowRight}
+              act={reviewing}
+            >
+              Review {fresh.length === 1 ? 'it' : `the ${fresh.length}`}
+            </Btn>
+          </div>
+        )}
+      </div>
+    ) : card && !readyN && !landingNow.length && !pubFailed ? undefined : asks.length === 1 &&
+      !readyN &&
+      !landingNow.length &&
+      !pubFailed ? (
+      <Button
+        variant="bare"
+        onClick={() => onSelect(asks[0].id)}
+        className="card flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-small transition-colors hover:bg-hover"
+      >
+        <span className="size-1.5 shrink-0 rounded-full bg-wait" />
+        <span className="min-w-0 flex-1 truncate text-fg-1">
+          Only #{asks[0].number} waits on you: {askOf(asks[0]) ?? asks[0].flow.why}
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">
+          Open
+          <ArrowRight className="size-3.5" />
+        </span>
+      </Button>
+    ) : // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
+    mineHere.length > 0 || failed.length > 0 ? (
+      <div className="card max-h-[40vh] space-y-2 overflow-y-auto px-3.5 py-2.5 text-small">
+        {landingNow.length > 0 && <Landing prs={landingNow} />}
+        {mineHere.length > 0 && !landingNow.length && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`size-1.5 shrink-0 rounded-full ${landingNow.length || spinning ? 'bg-run animate-pulse' : goal ? 'bg-wait' : 'bg-ok'}`}
+            />
+            <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
+            {/* the last Publish, as a badge: what it landed or why it failed shows on hover, never as lines of its own */}
+            {pubFailed ? (
+              <StateBadge
+                tone="fail"
+                label="publish failed"
+                title="Publish failed"
+                at={
+                  pubFailed.endedAt &&
+                  new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                }
+                detail={pubFailed.result ?? pubFailed.last ?? 'It stopped without saying why'}
+                hint="Nothing was pushed. Publish again once this is put right."
+              />
+            ) : (
+              landed && (
+                <StateBadge
+                  tone="ok"
+                  label="published"
+                  title="Published"
+                  at={new Date(landed.endedAt!).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                  detail={landed.result ?? ''}
+                />
+              )
+            )}
+            {stepBtn}
+          </div>
+        )}
+        {mineHere.length > 0 && !landingNow.length && <div className="pl-3.5">{stepOpts}</div>}
+        {offered.some((a) => a.id !== 'smart-rebase') && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant="bare"
+              onClick={() => setMore(!more)}
+              aria-expanded={more}
+              className="text-meta text-fg-3 hover:text-fg-1"
+            >
+              {more ? 'Less' : `More actions (${offered.filter((a) => a.id !== 'smart-rebase').length})`}
+            </Button>
+            {more &&
+              offered
+                .filter((a) => a.id !== 'smart-rebase')
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() => act(a)}
+                    title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint}
+                    className={`relative btn-ghost btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}
+                  >
+                    {armed === a.id ? (
+                      <ArmLabel>{`Confirm: ${a.label.toLowerCase()}`}</ArmLabel>
+                    ) : (
+                      <>
+                        {a.label}
+                        <span className="ml-1 tabular-nums text-fg-3">{a.counts.stack}</span>
+                      </>
+                    )}
+                    {armed === a.id && <ArmBar on="plain" />}
+                  </button>
+                ))}
+          </div>
+        )}
+        {/* one line per failure, not per PR: a land that failed once fails on every PR it held */}
+        {failGroups.map(([why, ps]) => (
+          <Button
+            variant="bare"
+            key={why}
+            onClick={() => onSelect(ps[0].id)}
+            title={ps.map((p) => `#${p.number}`).join(', ')}
+            className="flex w-full items-center gap-2 text-left hover:text-fg-1"
+          >
+            <TriangleAlert className="size-3.5 shrink-0 text-fail-text" />
+            <span className="min-w-0 flex-1 truncate text-fg-2">
+              {ps.length > 1 ? `#${ps[0].number}–#${ps.at(-1)!.number} (${ps.length})` : `#${ps[0].number}`}: {why}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">
+              Open
+              <ArrowRight className="size-3.5" />
+            </span>
+          </Button>
+        ))}
+      </div>
+    ) : undefined
+    return own && <div className="[&_.card]:bg-transparent [&_.card]:px-0 [&_.card]:shadow-none">{own}</div>
+  })()
+  const stops = pathOf({
+    pr: {
+      questions: asks.length,
+      ci: members.some((p) => p.ci?.state === 'failure')
+        ? 'failure'
+        : members.some((p) => p.ci?.state === 'pending')
+          ? 'pending'
+          : members.length && members.every((p) => p.ci?.state === 'success')
+            ? 'success'
+            : undefined,
+      unpublished: members.some((p) => !!p.fixWaiting) || undefined,
+      approved: members.length ? members.every((p) => p.reviewDecision === 'APPROVED') : undefined,
+      merged: false,
+    },
+  })
   return (
     // the chat's own layout, so a stack reads like a PR: its header, the PRs where the conversation is, what waits on
     // you docked under them, and a panel beside. The page itself never scrolls: each part scrolls inside its place
@@ -523,7 +752,16 @@ export function StackPage({
         />
       }
       next={
-        anchor && (
+        anchor &&
+        (nx ? (
+          <NextPanel
+            stops={stops}
+            next={stackNext}
+            replyUrl={`/stacks/${encodeURIComponent(anchor.id)}/reply`}
+            idle={asks.length ? `Waits on you: ${asks.map((p) => `#${p.number}`).join(', ')}` : undefined}
+            action={ownNode}
+          />
+        ) : (
           <Dock
             next={stackNext}
             fallback={
@@ -544,223 +782,9 @@ export function StackPage({
                   : { who: 'nobody', state: 'done', line: 'Nothing waits on you here', tone: 'idle' }
             }
             replyUrl={`/stacks/${encodeURIComponent(anchor.id)}/reply`}
-            own={(() => {
-              const own = stackAsk ? (
-                <div className="card px-3.5 py-2.5 text-small">
-                  <p className="text-fg-1">
-                    <span className="mr-1.5 inline-block size-1.5 rounded-full bg-wait align-middle" />
-                    The stack agent asks: {stackAsk}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {stackOpts.map((o, i) => (
-                      <ActBtn
-                        key={o}
-                        variant="outline"
-                        size="sm"
-                        run={() =>
-                          driveTo(`Your question: ${stackAsk}\nMy answer: (${String.fromCharCode(97 + i)}) ${o}`)
-                        }
-                        className="max-w-full truncate text-left"
-                        title={o}
-                      >
-                        ({String.fromCharCode(97 + i)}) {o}
-                      </ActBtn>
-                    ))}
-                    <span className="text-meta text-fg-3">
-                      {stackOpts.length ? 'or answer below' : 'Answer below: the next run starts with it'}
-                    </span>
-                    {stepBtn && <span className="ml-auto">{stepBtn}</span>}
-                  </div>
-                </div>
-              ) : // something to land (or landing, or a land that failed): the step card, with Publish, even while a PR waits on you
-              // (it lists those too). Before, the "waits on you" panel hid Publish whenever one PR asked anything
-              !mineHere.length && (fresh.length > 0 || decide.length > 0 || answers.length > 0) ? (
-                <div className="card space-y-2 px-3.5 py-2.5 text-small">
-                  {decide.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="size-1.5 shrink-0 rounded-full bg-ok" />
-                      <span className="min-w-48 flex-1 text-fg-1">
-                        {decide.length} reviewed:{' '}
-                        {[
-                          toApprove.length && `${toApprove.length} to approve`,
-                          toComment.length && `${toComment.length} with blocking findings to post`,
-                        ]
-                          .filter(Boolean)
-                          .join(', ')}
-                        . Each row below says which; Edit opens its PR.
-                      </span>
-                      <Btn
-                        variant="primary"
-                        size="sm"
-                        className="shrink-0"
-                        icon={Tick}
-                        act={accepting}
-                        armed={armed === 'accept'}
-                        onClick={() => arm('accept', () => void accepting.run())}
-                        title="Each PR's suggested verdict goes to GitHub: an approve (non-blocking findings as comments), or the findings as comments where one blocks"
-                      >
-                        {armed === 'accept' ? (
-                          <ArmLabel>{`Confirm: accept ${decide.length}`}</ArmLabel>
-                        ) : (
-                          <>Accept all {decide.length}</>
-                        )}
-                      </Btn>
-                    </div>
-                  )}
-                  {answers.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => onSelect(p.id)}
-                      title={askOf(p) ?? p.flow.why}
-                      className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal"
-                    >
-                      <span className="size-1.5 shrink-0 rounded-full bg-wait" />
-                      <span className="min-w-0 flex-1 truncate text-fg-2">
-                        #{p.number}: the agent asks you: {askOf(p) ?? p.flow.why}
-                      </span>
-                      <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">
-                        Answer
-                        <ArrowRight className="size-3.5" />
-                      </span>
-                    </button>
-                  ))}
-                  {fresh.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="size-1.5 shrink-0 rounded-full bg-wait" />
-                      <span className="min-w-48 flex-1 text-fg-1">
-                        {fresh.length} not reviewed yet: #{fresh[0].number}
-                        {fresh.length > 1 ? `–#${fresh.at(-1)!.number}` : ''}
-                      </span>
-                      <Btn
-                        variant={decide.length ? 'outline' : 'primary'}
-                        size="sm"
-                        className="shrink-0"
-                        icon={ArrowRight}
-                        act={reviewing}
-                      >
-                        Review {fresh.length === 1 ? 'it' : `the ${fresh.length}`}
-                      </Btn>
-                    </div>
-                  )}
-                </div>
-              ) : card && !readyN && !landingNow.length && !pubFailed ? undefined : asks.length === 1 &&
-                !readyN &&
-                !landingNow.length &&
-                !pubFailed ? (
-                <Button
-                  variant="bare"
-                  onClick={() => onSelect(asks[0].id)}
-                  className="card flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-small transition-colors hover:bg-hover"
-                >
-                  <span className="size-1.5 shrink-0 rounded-full bg-wait" />
-                  <span className="min-w-0 flex-1 truncate text-fg-1">
-                    Only #{asks[0].number} waits on you: {askOf(asks[0]) ?? asks[0].flow.why}
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">
-                    Open
-                    <ArrowRight className="size-3.5" />
-                  </span>
-                </Button>
-              ) : // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
-              mineHere.length > 0 || failed.length > 0 ? (
-                <div className="card max-h-[40vh] space-y-2 overflow-y-auto px-3.5 py-2.5 text-small">
-                  {landingNow.length > 0 && <Landing prs={landingNow} />}
-                  {mineHere.length > 0 && !landingNow.length && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`size-1.5 shrink-0 rounded-full ${landingNow.length || spinning ? 'bg-run animate-pulse' : goal ? 'bg-wait' : 'bg-ok'}`}
-                      />
-                      <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
-                      {/* the last Publish, as a badge: what it landed or why it failed shows on hover, never as lines of its own */}
-                      {pubFailed ? (
-                        <StateBadge
-                          tone="fail"
-                          label="publish failed"
-                          title="Publish failed"
-                          at={
-                            pubFailed.endedAt &&
-                            new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                          }
-                          detail={pubFailed.result ?? pubFailed.last ?? 'It stopped without saying why'}
-                          hint="Nothing was pushed. Publish again once this is put right."
-                        />
-                      ) : (
-                        landed && (
-                          <StateBadge
-                            tone="ok"
-                            label="published"
-                            title="Published"
-                            at={new Date(landed.endedAt!).toLocaleTimeString([], {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                            detail={landed.result ?? ''}
-                          />
-                        )
-                      )}
-                      {stepBtn}
-                    </div>
-                  )}
-                  {mineHere.length > 0 && !landingNow.length && <div className="pl-3.5">{stepOpts}</div>}
-                  {offered.some((a) => a.id !== 'smart-rebase') && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Button
-                        variant="bare"
-                        onClick={() => setMore(!more)}
-                        aria-expanded={more}
-                        className="text-meta text-fg-3 hover:text-fg-1"
-                      >
-                        {more ? 'Less' : `More actions (${offered.filter((a) => a.id !== 'smart-rebase').length})`}
-                      </Button>
-                      {more &&
-                        offered
-                          .filter((a) => a.id !== 'smart-rebase')
-                          .map((a) => (
-                            <button
-                              key={a.id}
-                              onClick={() => act(a)}
-                              title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint}
-                              className={`relative btn-ghost btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}
-                            >
-                              {armed === a.id ? (
-                                <ArmLabel>{`Confirm: ${a.label.toLowerCase()}`}</ArmLabel>
-                              ) : (
-                                <>
-                                  {a.label}
-                                  <span className="ml-1 tabular-nums text-fg-3">{a.counts.stack}</span>
-                                </>
-                              )}
-                              {armed === a.id && <ArmBar on="plain" />}
-                            </button>
-                          ))}
-                    </div>
-                  )}
-                  {/* one line per failure, not per PR: a land that failed once fails on every PR it held */}
-                  {failGroups.map(([why, ps]) => (
-                    <Button
-                      variant="bare"
-                      key={why}
-                      onClick={() => onSelect(ps[0].id)}
-                      title={ps.map((p) => `#${p.number}`).join(', ')}
-                      className="flex w-full items-center gap-2 text-left hover:text-fg-1"
-                    >
-                      <TriangleAlert className="size-3.5 shrink-0 text-fail-text" />
-                      <span className="min-w-0 flex-1 truncate text-fg-2">
-                        {ps.length > 1 ? `#${ps[0].number}–#${ps.at(-1)!.number} (${ps.length})` : `#${ps[0].number}`}:{' '}
-                        {why}
-                      </span>
-                      <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">
-                        Open
-                        <ArrowRight className="size-3.5" />
-                      </span>
-                    </Button>
-                  ))}
-                </div>
-              ) : undefined
-              return own && <div className="[&_.card]:bg-transparent [&_.card]:px-0 [&_.card]:shadow-none">{own}</div>
-            })()}
+            own={ownNode}
           />
-        )
+        ))
       }
       vitals={
         <div className="max-h-72 overflow-auto">
