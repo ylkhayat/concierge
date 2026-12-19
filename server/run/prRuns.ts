@@ -97,7 +97,7 @@ import {
   usedBy,
 } from './base.ts'
 import { devlogArgs, devlogs, runKey } from './execRuns.ts'
-import { type Ended, HANG_MS, HUNG, STALL_MS, WAIT_MS } from './oneRun.ts'
+import { type Ended, HANG_MS, HARD_HANG_MS, HUNG, STALL_MS, WAIT_MS } from './oneRun.ts'
 import {
   CRIT_URL,
   LABEL,
@@ -754,7 +754,15 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   const usedHere = new Set<string>() // company skills this run loaded, counted once each
   const stamp = stamper()
   const watch = setInterval(() => {
-    if (!hung && !waiting && !resulted && Date.now() - lastOut >= HANG_MS)
+    if (!hung && !waiting && !resulted && Date.now() - lastOut >= HARD_HANG_MS) {
+      hung = true
+      note(o.key, {
+        at: new Date().toISOString(),
+        kind: 'event',
+        text: `No output for ${HARD_HANG_MS / 60_000} minutes, though something is still running under it (a command that never answers). Stopping it and continuing in the same conversation.`,
+      })
+      child.kill('SIGTERM')
+    } else if (!hung && !waiting && !resulted && Date.now() - lastOut >= HANG_MS)
       void ('busy' in child ? (child as { busy: () => Promise<boolean> }).busy() : busyUnder(child.pid)).then(
         (busy) => {
           if (busy || hung || Date.now() - lastOut < HANG_MS) return
