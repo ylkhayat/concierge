@@ -3,8 +3,9 @@
 // brings the method. Settings → Skills sets which skill each one uses; the defaults are the names in the skill source
 // (config.skillSource, github.com/ylkhayat/skills unless you pick another).
 import { readFile } from 'node:fs/promises'
-import { config } from './config.ts'
-import { pluginSkill, skillFile } from './setup.ts'
+import { config, saveConfig } from './config.ts'
+import { pluginSkill, skillFile, sourcesAnswered } from './setup.ts'
+import { clear, pickedAndGone, strike, type Strikes } from './skillGuard.ts'
 import { every } from './every.ts'
 
 export { FEATURES, TRACKS, type Track } from './features.ts'
@@ -44,7 +45,39 @@ export const keptBody = (f: Feature) => kept.get(f)
 export const keptMethod = (f: Feature) => (kept.get(f) ? `\n\n${kept.get(f)}` : '')
 export const missing = (f: Feature) =>
   `${FEATURES[f].label} needs the skill "${skillFor(f)}", which isn't installed: install it, or pick another in Settings → Skills`
+// a skill you picked for a feature that is not there any more, while every source answers, goes back to the default after
+// several checks over time (skillGuard.ts): the pick is deleted, so Settings shows the default again
+const doubts: Strikes = new Map()
+async function forgetGonePicks() {
+  const picks = config.skills
+  if (!picks || !sourcesAnswered()) return
+  const found = new Set<string>()
+  for (const s of new Set(Object.values(picks))) if (s?.trim() && (await skillPath(s.trim()))) found.add(s.trim())
+  const defaults = Object.fromEntries(Object.entries(FEATURES).map(([f, x]) => [f, x.skill]))
+  const gone = pickedAndGone(picks, defaults, (s) => found.has(s))
+  for (const f of Object.keys(picks)) if (!gone.includes(f)) clear(doubts, f)
+  const confirmed = gone.filter((f) => strike(doubts, `${f}:${picks[f as Feature]}`))
+  if (!confirmed.length) return
+  const rest = Object.fromEntries(Object.entries(picks).filter(([f]) => !confirmed.includes(f)))
+  saveConfig({ skills: rest })
+  for (const f of confirmed) clear(doubts, `${f}:${picks[f as Feature]}`)
+  const says = confirmed
+    .map(
+      (f) =>
+        `${FEATURES[f as Feature]?.label ?? f}: “${picks[f as Feature]}” is gone, now ${FEATURES[f as Feature]?.skill}`,
+    )
+    .join('; ')
+  console.warn(`skills: picks no longer there, back to the defaults (${says})`)
+  const { alert } = await import('./alerts.ts')
+  alert(
+    { kind: 'system', id: 'skills', label: 'Skills', title: 'Skills' },
+    `A skill you picked is no longer there, so its feature is back on the default skill. ${says}.`,
+    'info',
+    true,
+  )
+}
 async function keep() {
+  await forgetGonePicks().catch((e: Error) => console.warn('skills:', e.message))
   for (const f of SYNC) kept.set(f, await skillBody(skillFor(f)).catch(() => undefined))
 }
 void keep()
