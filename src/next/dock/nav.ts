@@ -13,7 +13,17 @@ export type NavAction =
   | { kind: 'settings'; page?: string }
   | { kind: 'list' }
 
-export type NavItem = { id: string; label: string; hint?: string; group: string; action: NavAction }
+/** `cmd`: what is typed for it, exactly as parseNav reads it. `fill`: it needs an argument, so picking it writes the
+ *  command in the box for you to finish instead of going somewhere else. */
+export type NavItem = {
+  id: string
+  label: string
+  hint?: string
+  group: string
+  action: NavAction
+  cmd?: string
+  fill?: string
+}
 export type NavCtx = { page?: PageNav; shell: ShellNav; find?: (q: string) => { page: string; say: string }[] }
 
 const word = (s: string) =>
@@ -98,6 +108,7 @@ export function navItems(text: string, nav: NavCtx): NavItem[] {
         out.push({
           id: `go-pr-${p.id}`,
           label: `PR ${p.id.split('#').pop()}`,
+          cmd: `/pr ${p.id.split('#').pop()}`,
           hint: [p.id, p.title].filter(Boolean).join(' · '),
           group: 'Go',
           action: { kind: 'pr', id: p.id },
@@ -107,6 +118,7 @@ export function navItems(text: string, nav: NavCtx): NavItem[] {
         out.push({
           id: `go-ticket-${t.id}`,
           label: `Ticket ${t.id}`,
+          cmd: `/ticket ${t.id}`,
           hint: t.title,
           group: 'Go',
           action: { kind: 'ticket', id: t.id },
@@ -119,6 +131,7 @@ export function navItems(text: string, nav: NavCtx): NavItem[] {
           out.push({
             id: `go-settings-${f.say}`,
             label: `Settings ${f.say}`,
+            cmd: `/settings ${f.say.toLowerCase()}`,
             hint: nav.shell.settings.find((s) => s.id === f.page)?.label,
             group: 'Go',
             action: { kind: 'settings', page: f.page },
@@ -132,38 +145,49 @@ export function navItems(text: string, nav: NavCtx): NavItem[] {
       out.push({
         id: `go-pane-${p.id}`,
         label: p.label,
-        hint: 'tab of this page',
-        group: 'Go',
+        group: 'This page',
+        cmd: `/${p.id}`,
         action: { kind: 'pane', id: p.id },
       })
   for (const d of nav.shell.dests)
     if (d.id !== nav.shell.dest)
-      out.push({ id: `go-${d.id}`, label: d.label, hint: 'go to', group: 'Go', action: { kind: 'dest', id: d.id } })
+      out.push({
+        id: `go-${d.id}`,
+        label: d.label,
+        group: 'Go to',
+        cmd: `/${d.id}`,
+        action: { kind: 'dest', id: d.id },
+      })
   out.push({
     id: 'go-pr',
-    label: 'PR <number>',
-    hint: 'open a pull request, /pr 104',
-    group: 'Go',
+    label: 'A pull request',
+    hint: 'by number or words of its title',
+    group: 'Open',
+    cmd: '/pr 104',
+    fill: '/pr ',
     action: { kind: 'dest', id: 'work' },
   })
   out.push({
     id: 'go-ticket',
-    label: 'Ticket <id>',
-    hint: 'open a ticket, /ticket AC-200',
-    group: 'Go',
+    label: 'A ticket',
+    hint: 'by id or words of its title',
+    group: 'Open',
+    cmd: '/ticket AC-200',
+    fill: '/ticket ',
     action: { kind: 'dest', id: 'work' },
   })
   out.push({
     id: 'go-settings',
-    label: 'Settings <search>',
-    hint: 'find a setting, /settings limits',
-    group: 'Go',
+    label: 'Settings',
+    hint: 'or a setting by name',
+    group: 'Open',
+    cmd: '/settings limits',
     action: { kind: 'settings' },
   })
   return out.filter(
     (i) =>
       !head ||
-      word(`${i.label} ${i.hint ?? ''}`)
+      word(`${i.cmd ?? ''} ${i.label} ${i.hint ?? ''}`)
         .split(/[\s/]+/)
         .some((w) => w.startsWith(head)),
   )

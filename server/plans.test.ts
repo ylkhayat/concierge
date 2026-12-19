@@ -341,3 +341,85 @@ test("a rewrite of the PRD's Product part waits in the draft; a decision never d
 test('a PRD op with its text under another name still carries it', () => {
   assert.equal((opOf('@op {"op":"prd","text":"Agreed: X"}') as { product: string }).product, 'Agreed: X')
 })
+
+test('a spinoff makes a plan of its own at once, local only: the items are copied there, tied to this one, its planner is started, and they leave this plan with the draft', async () => {
+  const { newPlan, edit, spinNow, applyScenario, planOf, plans } = await import('./plans.ts')
+  const p = newPlan('Chief of Staff', 'brief')
+  edit(p.id, [
+    { op: 'add', id: 'g', kind: 'goal', title: 'G' },
+    { op: 'add', id: 'e1', kind: 'epic', title: 'Knows my day', parent: 'g' },
+    { op: 'add', id: 'e4', kind: 'epic', title: 'Knows me', parent: 'g' },
+    { op: 'add', id: 't1', kind: 'ticket', title: 'Learned memory', parent: 'e4' },
+    { op: 'add', id: 't2', kind: 'ticket', title: 'Preferences', parent: 'e4' },
+    { op: 'link', from: 't1', to: 't2' },
+  ])
+  const q = planOf(p.id),
+    started: string[] = []
+  const start = (id: string) => void started.push(id)
+  assert.match(spinNow(q, { op: 'spinoff', title: 'X', ids: ['nope'] }, 'turn', start) ?? '', /none of those ids/)
+  assert.equal(spinNow(q, { op: 'spinoff', title: 'Knows me', ids: ['e4'], tie: 'needs' }, 'turn', start), undefined)
+  const made = plans().find((x) => x.title === 'Knows me')!
+  assert.deepEqual(
+    made.nodes.map((n) => [n.id, n.parent]),
+    [
+      ['e4', undefined],
+      ['t1', 'e4'],
+      ['t2', 'e4'],
+    ],
+  )
+  assert.deepEqual(made.links, [{ from: 't1', to: 't2' }])
+  assert.deepEqual(made.ties, [{ to: p.id, kind: 'needs' }])
+  assert.deepEqual(started, [made.id]) // its planner starts by itself
+  assert.deepEqual(planOf(p.id).spun, [{ id: made.id, title: 'Knows me', turn: 'turn' }]) // the conversation shows it under that reply
+  assert.deepEqual(
+    made.messages.map((m) => m.who),
+    ['agent'],
+  ) // no words put in your mouth
+  assert.equal(planOf(p.id).nodes.length, 5) // still here until the draft is applied
+  assert.equal(spinNow(q, { op: 'spinoff', title: 'knows me', ids: ['e4'] }, 'turn2', start), undefined) // said again: made once
+  assert.equal(plans().filter((x) => x.title === 'Knows me').length, 1)
+  await applyScenario(p.id)
+  assert.deepEqual(
+    planOf(p.id).nodes.map((n) => n.id),
+    ['g', 'e1'],
+  )
+})
+
+test('a split takes what lives only in the draft, also once the draft removed it (a young plan is mostly draft)', async () => {
+  const { newPlan, draft, spinNow, leftOut, planOf, plans } = await import('./plans.ts')
+  const p = planOf(newPlan('Young', 'brief').id)
+  for (const o of [
+    { op: 'add', id: 'e4', kind: 'epic', title: 'Knows me' },
+    { op: 'add', id: 't1', kind: 'ticket', title: 'Memory', parent: 'e4' },
+    { op: 'remove', id: 'e4' },
+  ] as const)
+    assert.equal(draft(p, o, 'a'), undefined)
+  assert.deepEqual(
+    leftOut(p).map((n) => n.id),
+    ['e4'],
+  ) // the planner is told: removed, and in no plan
+  assert.equal(
+    spinNow(p, { op: 'spinoff', title: 'Knows me', ids: ['e4'] }, 'b', () => {}),
+    undefined,
+  )
+  assert.deepEqual(
+    plans()
+      .find((x) => x.title === 'Knows me' && x.ties?.[0].to === p.id)!
+      .nodes.map((n) => n.id),
+    ['e4', 't1'],
+  )
+  assert.deepEqual(leftOut(p), [])
+})
+
+test('a plan is for the repository set on it, else the one most of its tickets are in', async () => {
+  const { repoOf } = await import('./plans.ts')
+  const n = (identifier: string, url = '') =>
+    ({ id: identifier, kind: 'ticket', title: 't', created: { id: '1', identifier, url } }) as never
+  assert.equal(repoOf({ nodes: [n('AI-1'), n('AI-2'), n('WA-3')] }, { AI: 'o/agent', WA: 'o/web' }, []), 'o/agent')
+  assert.equal(repoOf({ nodes: [n('#4', 'https://github.com/me/app/issues/4')] }, {}), 'me/app')
+  assert.equal(repoOf({ repo: 'o/set', nodes: [n('AI-1')] }, { AI: 'o/agent' }), 'o/set')
+  // none is not an answer while a repository is watched: its organization's first, else the first
+  assert.equal(repoOf({ nodes: [], org: 'me' }, {}, ['o/agent', 'me/app']), 'me/app')
+  assert.equal(repoOf({ nodes: [] }, {}, ['o/agent', 'me/app']), 'o/agent')
+  assert.equal(repoOf({ nodes: [] }, {}, []), undefined)
+})

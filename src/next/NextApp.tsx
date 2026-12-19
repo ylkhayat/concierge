@@ -90,7 +90,7 @@ import { Open, type Opened } from './shell/Open.tsx'
 import { BottomBar, Rail, type Place } from './shell/Rail.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
 import { AlertsButton, AlertsPopover } from './shell/Alerts.tsx'
-import { fixOf, TroubleButton, useTroubles } from './shell/Status.tsx'
+import { fixOf, TroubleButton, useTroubles, useUpdate } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
 import './shell/shell.css'
@@ -638,6 +638,9 @@ export function NextApp() {
       ]),
     ),
     p: () => go('plans'),
+    // what the rail's foot holds: the alerts, and Settings (in You)
+    a: () => document.querySelector<HTMLElement>('[data-alerts-button]')?.click(),
+    ',': () => openSettings(),
     ...(role === 'design' && { m: () => go('design', undefined, 'map') }),
     ...(role === 'design' && !basic && { t: () => go('design', undefined, 'tokens') }),
   }
@@ -667,6 +670,7 @@ export function NextApp() {
     })),
   ]
   const troubles = useTroubles()
+  const update = useUpdate()
   const { scope, several } = useScope()
   const youItems: MenuItem[] = [
     { heading: `${me?.name ?? me?.login ?? 'You'} · Concierge ${label(VERSION)}` },
@@ -762,6 +766,8 @@ export function NextApp() {
     ...moreItems
       .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i && !!i.keys)
       .map((i) => [i.keys!, i.label] as [string, string]),
+    ['g a', 'Alerts'],
+    ['g ,', 'Settings'],
     ['j / k', 'Walk the list (the arrows too)'],
     ['↵', 'Open the row you are on'],
     ['Esc', 'Back to the list, clear the filter, close'],
@@ -833,6 +839,7 @@ export function NextApp() {
         <Rail
           places={[...main, ...own]}
           more={plain(moreItems)}
+          hidden={coarse ? [] : [['g ,', 'Settings']]}
           moreOn={moreOn}
           moreName={moreOn ? NAMES[dest] : undefined}
           moreIcon={moreOn ? MORE_ICON[dest] : undefined}
@@ -1123,7 +1130,7 @@ export function NextApp() {
               id: `trouble:${t.id}`,
               label: t.says,
               icon: AlertTriangle,
-              onSelect: fixOf(t, setSettingsOpen) ?? (() => {}),
+              onSelect: fixOf(t, setSettingsOpen, update.run) ?? (() => {}),
             })),
             ...youItems.slice(1),
           ])}

@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 // Plans: a product manager's brief, broken down with an agent into a project of epics and tickets, drawn live as a map
 // while the agent works, edited by hand, then created in Linear with its parents, dependencies and priorities.
 // The agent changes the map with op lines in its reply ("@op {json}", one per line); each is applied the moment its
@@ -19,7 +20,7 @@ const save = () => {
   stale('/plans')
 }
 
-import { cleanTies, tiedTo, tiesText, type Tied } from './planTies.ts'
+import { cleanTies, tiedTo, tiesText, type Tied, TIE_KINDS, type TieKind } from './planTies.ts'
 import {
   flowOf,
   flowText,
@@ -161,6 +162,7 @@ export function newPlan(
   kind?: 'initiative',
   within?: string,
   idea?: boolean,
+  repo?: string,
 ): Plan {
   // a project inside an initiative: only an initiative that exists holds one
   const holder = within ? planOf(within) : undefined
@@ -176,6 +178,7 @@ export function newPlan(
     at: new Date().toISOString(),
     ...(appetite && appetite > 0 && { appetite: { weeks: Math.min(52, appetite), from: new Date().toISOString() } }),
     ...(org && /^[\w.-]{1,100}$/.test(org) && { org }),
+    ...(repo && /^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo) && { repo }),
     ...(idea && { idea: {} }),
     ...(kind === 'initiative' && { kind }),
     ...(kind !== 'initiative' && holder?.kind === 'initiative' && { within: holder.id }),
@@ -184,9 +187,49 @@ export function newPlan(
   save()
   return p
 }
+/**
+ * The repository a plan's work is for. Every plan has one: the one set on it; else the one most of its tickets are in
+ * (a Linear ticket by its prefix, as Ship maps them; a GitHub issue by its address); else its organization's first
+ * watched repository; else the first watched one. None only where no repository is watched at all.
+ */
+export function repoOf(
+  p: Pick<Plan, 'repo' | 'nodes'> & { org?: string },
+  byPrefix = config.exec?.repoByPrefix ?? {},
+  watched = Object.keys(config.repos ?? {}),
+): string | undefined {
+  if (p.repo) return p.repo
+  const n = new Map<string, number>()
+  for (const x of p.nodes) {
+    const r =
+      byPrefix[/^([A-Za-z][A-Za-z0-9]*)-\d+$/.exec(x.created?.identifier ?? '')?.[1] ?? ''] ??
+      /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|milestone)\//.exec(x.created?.url ?? '')?.[1]
+    if (r) n.set(r, (n.get(r) ?? 0) + 1)
+  }
+  return (
+    [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ??
+    (p.org ? watched.find((r) => r.startsWith(`${p.org}/`)) : undefined) ??
+    watched[0]
+  )
+}
+/** The checkout of a plan's repository on this machine, for its planner to read; none when it is not here. */
+async function checkoutOf(p: Plan): Promise<{ repo: string; dir: string } | undefined> {
+  const repo = repoOf(p),
+    dir = repo && config.repos[repo]
+  if (
+    !repo ||
+    !dir ||
+    !(await stat(dir).then(
+      (x) => x.isDirectory(),
+      () => false,
+    ))
+  )
+    return undefined
+  return { repo, dir }
+}
 export function setPlan(
   id: string,
   v: Partial<Pick<Plan, 'title' | 'brief' | 'method' | 'skill' | 'team' | 'people' | 'pace' | 'vision' | 'org'>> & {
+    repo?: string | null
     appetite?: number | null
     ties?: unknown
     within?: string | null
@@ -204,6 +247,12 @@ export function setPlan(
     delete v.within
   }
   if (v.org !== undefined && !/^[\w.-]{1,100}$/.test(v.org)) throw new Error('Not an organization')
+  // the repository it is for (a plan always has one: there is no taking it away, only another)
+  if (v.repo !== undefined) {
+    if (!v.repo || !/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(v.repo)) throw new Error('Not a repository')
+    p.repo = v.repo
+    delete v.repo
+  }
   // an appetite in weeks, counted from when it is set; none (0 or null) takes it away
   if (v.appetite !== undefined) {
     const w = Number(v.appetite)
@@ -250,6 +299,7 @@ export const withHistory = <T extends Plan | undefined>(p: T) =>
     ...p,
     undo: hist.get(p.id)?.past.length ?? 0,
     redo: hist.get(p.id)?.future.length ?? 0,
+    repo: repoOf(p),
     tied: tiedView(p),
     flow: flowOf(p, plans()),
     pending: pendingOf(p, plans()),
@@ -438,6 +488,116 @@ export async function applyScenario(id: string) {
   return { plan: p, results }
 }
 
+/**
+ * A plan of its own for work that leaves this one: the named items and everything under them, with the links among
+ * them, in a new plan of the same method, team and organization (and initiative), tied to this one. Items already in
+ * Linear stay (draft refuses them). The caller's apply() then takes them off this plan's map.
+ */
+/**
+ * The planner split work out (op spinoff): the new plan exists at once, local only (nothing in a tracker), in the list
+ * beside this one, and its own planner starts shaping it without being asked. Here the items leave through the draft,
+ * like any removal. Said twice (the planner repeats itself across turns), it is made once. Returns why not, if not.
+ */
+export function spinNow(
+  p: Plan,
+  o: Extract<Op, { op: 'spinoff' }>,
+  turn: string,
+  start: (id: string, say: string) => void = (id, say) => void talk(id, say, false, true).catch(() => {}),
+): string | undefined {
+  const title = String(o.title ?? '')
+    .trim()
+    .slice(0, 120)
+  const pool = everOf(p)
+  const ids = (Array.isArray(o.ids) ? o.ids.map(String) : []).filter((x) => pool.nodes.some((n) => n.id === x))
+  const inLinear = ids.filter((x) => pool.nodes.find((n) => n.id === x)!.created)
+  if (!title) return 'spinoff: the new plan needs a title'
+  const had = plans().find(
+    (x) => x.id !== p.id && x.title.toLowerCase() === title.toLowerCase() && x.ties?.some((t) => t.to === p.id),
+  )
+  if (had) return undefined // made on an earlier turn
+  if (!ids.length) return 'spinoff: none of those ids is on the map'
+  if (inLinear.length)
+    return `spinoff: ${inLinear.join(', ')} ${inLinear.length === 1 ? 'is' : 'are'} already in Linear, so ${inLinear.length === 1 ? 'it stays' : 'they stay'} in this plan (move what is in Linear there by hand)`
+  const q = spinOff(p, pool, {
+    ...o,
+    title,
+    ids,
+    ...(o.brief && { brief: String(o.brief).slice(0, 4000) }),
+    tie: TIE_KINDS.includes(o.tie as TieKind) ? o.tie : undefined,
+  })
+  if (!q) return 'spinoff: none of those items can move'
+  for (const id of ids) draft(p, { op: 'remove', id }, turn)
+  p.spun = [...(p.spun ?? []), { id: q.id, title: q.title, turn }].slice(-20)
+  start(
+    q.id,
+    `This plan was just split out of "${p.title}" with the items on the map. Shape it as a plan of its own: check that the items make a whole, fill what is missing (a goal over them, estimates, order, what it needs from "${p.title}"), list the gaps and the open decisions, and end with what to do next.`,
+  )
+  return undefined
+}
+/**
+ * Everything the plan holds or held in its draft: each item as it last stood (most of a young plan lives only in its
+ * draft, and what the draft removed is exactly what a split takes), and every link there was.
+ */
+export function everOf(p: Plan): Pick<Plan, 'nodes' | 'links'> {
+  const nodes = new Map<string, PlanNode>(),
+    links = new Map<string, Plan['links'][number]>()
+  const cur = structuredClone({ ...p, scenario: undefined })
+  const note = () => {
+    for (const n of cur.nodes) nodes.set(n.id, structuredClone(n))
+    for (const l of cur.links) links.set(`${l.from}>${l.to}`, { ...l })
+  }
+  note()
+  for (const o of p.scenario?.ops ?? []) {
+    apply(cur, o, 'agent')
+    note()
+  }
+  return { nodes: [...nodes.values()], links: [...links.values()] }
+}
+/** What the draft removed and no plan split out of this one holds: work that may have been meant for a plan of its own. */
+export function leftOut(p: Plan): PlanNode[] {
+  const removed = new Set((p.scenario?.ops ?? []).flatMap((o) => (o.op === 'remove' ? [o.id] : [])))
+  if (!removed.size) return []
+  const kept = new Set(
+    plans()
+      .filter((x) => x.ties?.some((t) => t.to === p.id))
+      .flatMap((x) => x.nodes.map((n) => n.id)),
+  )
+  // only groups of work (a ticket merged away is not a project)
+  return everOf(p).nodes.filter((n) => removed.has(n.id) && !kept.has(n.id) && n.kind !== 'ticket')
+}
+function spinOff(p: Plan, pool: Pick<Plan, 'nodes' | 'links'>, o: Extract<Op, { op: 'spinoff' }>): Plan | undefined {
+  const take = new Set(o.ids.filter((x) => pool.nodes.some((n) => n.id === x && !n.created)))
+  for (let grew = true; grew;) {
+    grew = false
+    for (const n of pool.nodes)
+      if (n.parent && take.has(n.parent) && !take.has(n.id) && !n.created) {
+        take.add(n.id)
+        grew = true
+      }
+  }
+  if (!take.size) return undefined
+  const q = newPlan(o.title, o.brief ?? `Split out of "${p.title}".`, p.method, undefined, p.org, undefined, p.within)
+  if (p.team) q.team = p.team
+  q.repo = repoOf(p)
+  if (p.skill) q.skill = p.skill
+  // its top items hang from nothing there (their parent stayed behind)
+  q.nodes = pool.nodes
+    .filter((n) => take.has(n.id))
+    .map((n) => {
+      const { parent, cutFrom: _c, synced: _s, by: _b, ...rest } = structuredClone(n)
+      return { ...rest, ...(parent && take.has(parent) && { parent }) }
+    })
+  q.links = pool.links.filter((l) => take.has(l.from) && take.has(l.to)).map((l) => ({ ...l }))
+  q.ties = [{ to: p.id, kind: o.tie ?? 'parallel' }]
+  q.messages.push({
+    who: 'agent',
+    text: `This plan was split out of **${p.title}**: ${q.nodes.length} item${q.nodes.length === 1 ? '' : 's'} came with it${(o.tie ?? 'parallel') === 'needs' ? ', and it starts after that one' : ''}. It is local only: nothing is in Linear yet. I'm shaping it now.`,
+    at: new Date().toISOString(),
+  })
+  save()
+  return q
+}
+
 /** The plan's tickets in Linear that don't follow its workspace's rules (planRules.ts). */
 export async function rulesCheck(id: string) {
   const p = planOf(id)
@@ -521,12 +681,14 @@ const PROTOCOL = [
   '  decision: {"op":"decision","text":"one sentence"} an engineering decision settled in this conversation (an approach chosen, a constraint found): added to the PRD\'s Engineering decisions at once.',
   '  move:   {"op":"move","id":"t3","rank":2.5,"parent":"e2","priority":1,"estimate":5,"cut":true} (its place in the order of work, under which epic, how urgent, how big, or cut to Later and back with cut:false; works on items in Linear too)',
   '  remove: {"op":"remove","id":"t3"} (its children go too)',
+  '  spinoff: {"op":"spinoff","title":"Knows me","brief":"what the new plan is for, in a few sentences","ids":["e4"],"tie":"needs|parallel|feeds"} work that leaves this plan for a plan of its own (the product manager says "move it to another project", "split this out", "its own project", or picks such an answer): the new plan is made at once, local only (nothing in Linear), with those items and everything under them, tied to this one (tie as the new plan reads it: needs = it starts after this one; parallel = beside it; feeds = it comes first); it shows in the list of plans and its own planner starts shaping it by itself. The items leave this map with the draft. Do it yourself the moment it is decided, without asking again: use it instead of remove, never only a sentence in the PRD. Say in one line that the new plan exists and is being shaped, then carry on with this one. Items already in Linear cannot move this way: say so.',
   '  link:   {"op":"link","from":"t1","to":"t2"} (t1 has to be done before t2) · unlink: the same with "unlink"',
   '  vision: {"op":"vision","text":"…"} (only when told you may)',
   '  ask:    {"op":"ask","q":"Should a paused member still get product emails?","options":["Yes, all of them","Only billing emails","None"],"pick":1}',
   '  next:   {"op":"next","items":["Fit it to the 6-week appetite","Add acceptance criteria to the billing tickets","Find the riskiest assumption"]}',
   'Keep the prose short: the product manager reads it beside the map.',
   'Never ask a question in the prose: each question you need answered is an ask op, with 2 to 4 short options a click can answer and the one you recommend as pick. At most 3 per reply.',
+  'Take the wheel: when the product manager has answered or decided something, do everything that follows from it in the same reply (the ops, the PRD, the split, the re-fit to the appetite) instead of describing it and waiting to be asked. Never end a reply with nothing to click.',
   'End every reply with a next op: the 2 to 4 most useful things to do now, as short imperative phrases the product manager can click (they are sent to you as their message).',
   '  gaps:   {"op":"gaps","items":[{"area":"compliance","title":"GDPR assessment for stored recordings","why":"Recordings hold personal data; storing them needs a lawful basis and a retention rule","under":"e2"}]}',
   'After the next op, end every reply with a gaps op: the 2 to 6 angles this plan has not covered yet and should, most important first, each with its area (one of: constraints, stories, clients, compliance, security, data, rollout, support, accessibility, research), a short title, why it matters for this plan in one sentence, and "under": the epic or goal id it belongs to. An angle already covered by the map is not a gap. When the product manager asks to explore one, add it as an epic or tickets.',
@@ -615,7 +777,7 @@ export function quickSince(messages: Plan['messages']): string {
     .join('\n')}`
 }
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
-export async function talk(id: string, text: string, again = false) {
+export async function talk(id: string, text: string, again = false, quiet = false) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   if (p.busy) throw new Error('It is still working')
@@ -624,7 +786,8 @@ export async function talk(id: string, text: string, again = false) {
   // (again: the same message, its session gone: it is already in the conversation and its step already taken)
   if (!again) {
     step(p) // the whole turn is one step back
-    p.messages.push({ who: 'you', text, at: new Date().toISOString() })
+    // (quiet: Concierge's own brief to the planner, not words of yours: it is not shown as said by you)
+    if (!quiet) p.messages.push({ who: 'you', text, at: new Date().toISOString() })
   }
   // a new session after the old one was lost (another machine of the fleet, or cleaned up): the conversation so far
   const earlier = again
@@ -703,13 +866,25 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
+  const here = await checkoutOf(p)
+  const repoNote = here
+    ? `This plan is for the repository ${here.repo}, checked out in your working directory. Read it before you shape or size work (its README and CLAUDE.md, how it is laid out, the code a ticket would touch) and let what is there decide the tickets: name the real modules and files, say what exists already, size by what you saw. You only read: nothing in it is changed.\n\n---\n\n`
+    : repoOf(p)
+      ? `This plan is for the repository ${repoOf(p)}. It is not checked out on this machine, so you cannot read it now: say so where a ticket's size or shape rests on code you have not seen.\n\n---\n\n`
+      : ''
+  const out = p.idea ? [] : leftOut(p)
+  const outNote = out.length
+    ? `Removed in the draft and in no other plan (no plan was made for them; they can still be split out by id, though they are off the map): ${out.map((n) => `${n.id} "${n.title}"`).join(', ')}. If the product manager meant any of them for a plan of its own, make it now with op spinoff; saying so in the PRD makes no plan.\n\n---\n\n`
+    : ''
   const umbrella = [planLevelNote(), initiativeText(p, plans())].filter(Boolean).join('\n\n')
-  const ideaPrompt = `${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans())}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
+  const ideaPrompt = `${repoNote}${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans())}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
   const prompt = p.idea
     ? ideaPrompt
-    : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+    : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${repoNote}${told}${outNote}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
-  const provider = providerFor('review')
+  // its repository, to read while it plans (never to change): in its checkout here, with the reading tools
+  const code = await checkoutOf(p)
+  const provider = providerFor('review', code?.repo)
   const child = spawnAgent(
     provider,
     [
@@ -728,8 +903,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
         purpose: 'planner',
         provider,
         repo: ws,
-        tools: [],
-        allowed: config.agent.allowedTools.filter((t) => t.startsWith('mcp__')),
+        tools: code ? ['Read', 'Grep', 'Glob', 'Bash'] : [],
+        allowed: [
+          ...(code ? ['Read', 'Grep', 'Glob', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(ls:*)'] : []),
+          ...config.agent.allowedTools.filter((t) => t.startsWith('mcp__')),
+        ],
       }),
       '--disable-slash-commands',
       '--setting-sources',
@@ -740,7 +918,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       '3', // the planner's model (Settings → Models)
       ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
     ],
-    { cwd: tmpdir(), purpose: 'planner' },
+    { cwd: code?.dir ?? tmpdir(), purpose: 'planner' },
   )
   // the text as it streams: each finished line is an op (applied now) or part of the reply
   let pending = '',
@@ -764,7 +942,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     const raw = opOf(l),
       o = raw && withinRules(raw, rules)
     if (o?.op === 'idea') applyIdea(p, o, plans())
-    else if (o && p.idea && BOARD.has(o.op)) {
+    else if (o?.op === 'spinoff') {
+      const no = p.idea ? 'spinoff: an idea has no map to split' : spinNow(p, o, turn)
+      if (no) refused.push(no)
+      else drew = true
+    } else if (o && p.idea && BOARD.has(o.op)) {
       // an idea has no map: what it draws is left out
     } else if (o && BOARD.has(o.op)) {
       const no = draft(p, o, turn)
@@ -1187,7 +1369,7 @@ const githubBody = (n: PlanNode) =>
     .filter(Boolean)
     .join('\n\n')
 async function createOnGithub(p: Plan, o: Org) {
-  const repo = o.repos[0] // ponytail: the organization's first watched repository; a pick per plan when an organization's work spans several
+  const repo = repoOf(p) && o.repos.includes(repoOf(p)!) ? repoOf(p)! : o.repos[0] // the plan's own repository, when it is one of the organization's
   if (!repo) throw new Error(`${o.owner} has no repository here to put the issues in: add one in Settings → Workspaces`)
   if (p.creating || p.busy) throw new Error('Wait for it to finish')
   Object.assign(p, { creating: true, error: undefined })

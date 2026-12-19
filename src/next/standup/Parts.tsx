@@ -33,11 +33,10 @@ import { appColor } from '../../appColor.ts'
 import { dayOf } from '../../components/Standup.tsx'
 import { Button } from '../../design/Button.tsx'
 import { hide } from '../../design/pop.ts'
-import { Tip } from '../../design/Tip.tsx'
 import { hrefOf, linkTo } from '../../links.ts'
 import { ago } from '../../time.ts'
 import type { Written } from '../../../server/store.ts'
-import { groupLines, inOrder, type Line, type Mark, type Part } from './standupDays.ts'
+import { groupReasons, MARK_WORDS, type Line, type Mark, type Part } from './standupDays.ts'
 
 const ICON: Record<Mark, LucideIcon> = {
   merged: GitMerge,
@@ -64,54 +63,45 @@ const ICON: Record<Mark, LucideIcon> = {
 }
 const TONE: Record<Part, string> = { did: 'text-ok-text', blockers: 'text-fail-text', next: 'text-accent-text' }
 
-/** One ticket on one line (36px): its state icon, its title, its reference; the pin takes the reference's place on hover or focus. A link; Space picks it. */
+/** One ticket on one line (36px): its title and its reference; the pin takes the reference's place on hover or focus. Why it is
+ *  here is the label over it (no tooltip: one covered the rows next to it). A link; Space picks it. */
 function Row({
   line,
-  part,
   picked,
   onOpen,
   onPick,
 }: {
   line: Line
-  part: Part
   picked: boolean
   onOpen: () => void
   onPick: () => void
 }) {
-  const Icon = ICON[line.mark]
   return (
     <li className="group/row relative">
       <span
         aria-hidden
         className={`absolute inset-y-1.5 left-0 rounded-full ${picked ? 'w-1 bg-accent' : line.project ? `w-0.5 ${appColor(line.project).bar}` : 'w-0'}`}
       />
-      <Tip text={line.project ? `${line.what} · ${line.project}` : line.what} side="top" align="start">
-        <a
-          {...linkTo(hrefOf('ticket', line.id), onOpen)}
-          data-nav
-          data-line={line.id}
-          aria-label={`${line.id} ${line.title}, ${line.what}${picked ? ', to talk about' : ''}`}
-          onKeyDown={(e) => {
-            if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-              e.preventDefault()
-              onPick()
-            }
-          }}
-          className={`flex h-9 min-w-0 items-center gap-2.5 rounded-ctl pl-3 pr-2 outline-offset-0 ${picked ? 'bg-accent-soft' : 'hov'}`}
+      <a
+        {...linkTo(hrefOf('ticket', line.id), onOpen)}
+        data-nav
+        data-line={line.id}
+        aria-label={`${line.id} ${line.title}, ${line.what}${picked ? ', to talk about' : ''}`}
+        onKeyDown={(e) => {
+          if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            e.preventDefault()
+            onPick()
+          }
+        }}
+        className={`flex h-9 min-w-0 items-center gap-2.5 rounded-ctl pl-4 pr-2 outline-offset-0 ${picked ? 'bg-accent-soft' : 'hov'}`}
+      >
+        <span className="min-w-0 flex-1 truncate text-small text-fg-1">{line.title || line.id}</span>
+        <span
+          className={`w-16 shrink-0 truncate text-right font-mono text-meta text-fg-4 group-hover/row:opacity-0 group-focus-within/row:opacity-0 ${picked ? 'opacity-0' : ''}`}
         >
-          {picked ? (
-            <Pin aria-hidden className="size-3.5 shrink-0 fill-current text-accent-text" />
-          ) : (
-            <Icon aria-hidden className={`size-3.5 shrink-0 ${TONE[part]}`} />
-          )}
-          <span className="min-w-0 flex-1 truncate text-small text-fg-1">{line.title || line.id}</span>
-          <span
-            className={`w-16 shrink-0 truncate text-right font-mono text-meta text-fg-4 group-hover/row:opacity-0 group-focus-within/row:opacity-0 ${picked ? 'opacity-0' : ''}`}
-          >
-            {line.id}
-          </span>
-        </a>
-      </Tip>
+          {line.id}
+        </span>
+      </a>
       <Button
         variant="ghost"
         size="sm"
@@ -271,7 +261,8 @@ export function Panel({
   onAdd: (line: string) => void
   onRemove: (i: number) => void
 }) {
-  const rows = inOrder(groupLines(lines ?? []))
+  const reasons = groupReasons(lines ?? [])
+  const rows = reasons.flatMap((r) => r.lines)
   const count = rows.length + mine.length
   const talk = rows.filter((l) => picks.has(l.id)).length
   const fail = part === 'blockers' && rows.length > 0
@@ -279,7 +270,7 @@ export function Panel({
     <section
       aria-label={title}
       data-col={index}
-      className={`card ${active ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col @4xl:flex border ${fail ? 'border-fail/50' : 'border-transparent'}`}
+      className={`card ${active ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col @4xl:flex`}
     >
       <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
         <h2 className={`truncate text-body font-semibold ${fail ? 'text-fail-text' : 'text-fg-1'}`}>{title}</h2>
@@ -307,20 +298,29 @@ export function Panel({
           <p className="px-4 py-3 text-small text-fg-4">{quiet}</p>
         ) : (
           <div className="standup-in pb-2">
-            {rows.length > 0 && (
-              <ul>
-                {rows.map((l) => (
-                  <Row
-                    key={`${l.id}:${l.mark}`}
-                    line={l}
-                    part={part}
-                    picked={picks.has(l.id)}
-                    onOpen={() => onOpen(l.id)}
-                    onPick={() => onPick(l.id)}
-                  />
-                ))}
-              </ul>
-            )}
+            {reasons.map((r) => {
+              const Icon = ICON[r.mark]
+              return (
+                <section key={r.mark} aria-label={MARK_WORDS[r.mark]}>
+                  <h3 className="flex h-8 items-center gap-2 pl-4 pr-3 text-meta font-medium text-fg-3">
+                    <Icon aria-hidden className={`size-3.5 shrink-0 ${TONE[part]}`} />
+                    <span className="truncate">{MARK_WORDS[r.mark]}</span>
+                    <span className="tabular-nums text-fg-4">{r.lines.length}</span>
+                  </h3>
+                  <ul>
+                    {r.lines.map((l) => (
+                      <Row
+                        key={`${l.id}:${l.mark}`}
+                        line={l}
+                        picked={picks.has(l.id)}
+                        onOpen={() => onOpen(l.id)}
+                        onPick={() => onPick(l.id)}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              )
+            })}
             {mine.length > 0 && (
               <ul>
                 {mine.map((x, i) => (

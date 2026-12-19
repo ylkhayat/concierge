@@ -136,3 +136,33 @@ test('the answer says when no run took the pick', () => {
   assert.equal(n.used, false)
   assert.match(n.why, /already working or waiting/)
 })
+
+test('what can answer follows the repository and its machines: an account that runs nowhere it does is off, and with none the box is off', async () => {
+  const { offWhy } = await import('./models.ts')
+  // (the real deps ask machines.ts whyNowhere per account; here: as it would answer for two repositories)
+  const forRepo = (repo?: string): AccountView[] =>
+    ACCOUNTS.map((a) =>
+      repo === 'acme/app' && a.id !== 'openai'
+        ? { ...a, usable: false, why: 'acme/app runs on windows, where it isn’t signed in' }
+        : repo === 'acme/off'
+          ? { ...a, usable: false, why: 'x' }
+          : a,
+    )
+  const d: Deps = {
+    ...deps(true),
+    accounts: async (_lean, repo) => forRepo(repo),
+    held: (repo) => (repo === 'acme/off' ? 'acme/off is only allowed on windows, which isn’t online' : undefined),
+  }
+  const a = new Hono()
+  modelsRoutes(a, d)
+  const get = async (q: string) => (await (await a.request(`/models?work=revise${q}`)).json()) as any
+  assert.equal((await get('')).off, undefined)
+  const app1 = await get('&repo=acme/app')
+  assert.deepEqual(
+    app1.accounts.map((x: any) => x.usable),
+    [false, false, false],
+  )
+  assert.match(app1.off, /^no account can run now/)
+  assert.equal((await get('&repo=acme/off')).off, 'acme/off is only allowed on windows, which isn’t online')
+  assert.equal(offWhy('r', forRepo(), {}), undefined)
+})

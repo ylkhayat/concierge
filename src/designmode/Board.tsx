@@ -701,9 +701,11 @@ export const Mini = memo(function Mini({
     () => (shown.length ? snap(ready ? page.current?.contentDocument : undefined, shown, W, H) : []),
     [shown.map((m) => `${m.x},${m.y}`).join(), ready, W, H, moved],
   ) // eslint-disable-line react-hooks/exhaustive-deps
+  // no content-visibility here: a state that has just come to the front was, for one frame, as tall as its intrinsic
+  // size said and not as its screen is, and everything under it jumped and came back (the page inside is lazy as it is)
   return (
     <div
-      className={`animate-[fade-in_220ms_var(--ease-out)_both] transition-opacity duration-500 ease-out [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${mode === 'dim' ? 'opacity-30' : ''}`}
+      className={`animate-[fade-in_220ms_var(--ease-out)_both] transition-opacity duration-500 ease-out ${mode === 'dim' ? 'opacity-30' : ''}`}
     >
       <div
         ref={frame}
@@ -770,54 +772,66 @@ function ScreenCell({
 }) {
   const many = col.variants.length > 1,
     sh = col.variants[at]
+  // its states differ in height, and a lit component brings another state to the front: the cell keeps the room of its
+  // tallest one (and of its two lines), so the rows under it never move
+  const tall = Math.max(
+    ...col.variants.map((v) => (v.height ?? Math.round((v.width ?? 1280) * 0.625)) / (v.width ?? 1280)),
+  )
   return (
-    <div className="group/cell min-w-0" onMouseEnter={() => onOver(true)} onMouseLeave={() => onOver(false)}>
-      <div className="relative">
-        {/* its other states, as the edges of cards under this one */}
-        {many && (
-          <>
-            <span
-              aria-hidden
-              className="absolute inset-x-3 -bottom-2 h-3 rounded-b-ctl bg-surface-1 opacity-60 ring-1 ring-line"
-            />
-            <span
-              aria-hidden
-              className="absolute inset-x-1.5 -bottom-1 h-3 rounded-b-ctl bg-surface-1 ring-1 ring-line"
-            />
-          </>
-        )}
-        <div className="relative">{children}</div>
+    <div className="group/cell grid min-w-0" onMouseEnter={() => onOver(true)} onMouseLeave={() => onOver(false)}>
+      <div aria-hidden className="invisible col-start-1 row-start-1">
+        <div style={{ aspectRatio: `1 / ${tall}` }} />
+        <div className="h-13" />
       </div>
-      <div className="mt-3.5 flex items-baseline gap-2">
-        <p className="min-w-0 flex-1 truncate text-small font-medium text-fg-1">{col.name}</p>
-        {many && (
-          <kbd className="shrink-0 rounded-chip px-1 font-sans text-micro text-fg-4 opacity-0 ring-1 ring-line transition-opacity duration-200 group-hover/cell:opacity-100">
-            tab
-          </kbd>
-        )}
-      </div>
-      <div className="mt-0.5 flex h-4 items-center gap-2">
-        <p className="min-w-0 flex-1 truncate text-micro text-fg-3">
-          {many || sh.variant !== col.name ? sh.variant : sh.note}
-        </p>
-        {many && (
-          <span className="flex shrink-0 items-center gap-0.5" role="group" aria-label={`States of ${col.name}`}>
-            {col.variants.map((v, i) => (
-              <Btn
-                variant="bare"
-                key={i}
-                label={v.variant ?? v.name}
-                aria-pressed={i === at}
-                onClick={() => onAt(i)}
-                className="grid size-3 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <span
-                  className={`block rounded-full transition-all duration-200 ${i === at ? 'h-1.5 w-3 bg-accent' : 'size-1.5 bg-fg-4/50 hover:bg-fg-3'}`}
-                />
-              </Btn>
-            ))}
-          </span>
-        )}
+      <div className="col-start-1 row-start-1 flex min-w-0 flex-col">
+        <div className="relative">
+          {/* its other states, as the edges of cards under this one */}
+          {many && (
+            <>
+              <span
+                aria-hidden
+                className="absolute inset-x-3 -bottom-2 h-3 rounded-b-ctl bg-surface-1 opacity-60 ring-1 ring-line"
+              />
+              <span
+                aria-hidden
+                className="absolute inset-x-1.5 -bottom-1 h-3 rounded-b-ctl bg-surface-1 ring-1 ring-line"
+              />
+            </>
+          )}
+          <div className="relative">{children}</div>
+        </div>
+        {/* its name and dots sit at the foot of the room the cell keeps: a shorter state leaves them where they are */}
+        <div className="mt-auto flex items-baseline gap-2 pt-3.5">
+          <p className="min-w-0 flex-1 truncate text-small font-medium text-fg-1">{col.name}</p>
+          {many && (
+            <kbd className="shrink-0 rounded-chip px-1 font-sans text-micro text-fg-4 opacity-0 ring-1 ring-line transition-opacity duration-200 group-hover/cell:opacity-100">
+              tab
+            </kbd>
+          )}
+        </div>
+        <div className="mt-0.5 flex h-4 items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-micro text-fg-3">
+            {many || sh.variant !== col.name ? sh.variant : sh.note}
+          </p>
+          {many && (
+            <span className="flex shrink-0 items-center gap-0.5" role="group" aria-label={`States of ${col.name}`}>
+              {col.variants.map((v, i) => (
+                <Btn
+                  variant="bare"
+                  key={i}
+                  label={v.variant ?? v.name}
+                  aria-pressed={i === at}
+                  onClick={() => onAt(i)}
+                  className="grid size-3 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <span
+                    className={`block rounded-full transition-all duration-200 ${i === at ? 'h-1.5 w-3 bg-accent' : 'size-1.5 bg-fg-4/50 hover:bg-fg-3'}`}
+                  />
+                </Btn>
+              ))}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -1207,6 +1221,7 @@ export function Blueprint({
     used = shownCard ? (usage.get(shownCard) ?? []) : []
   const story = shownCard ? set.shots.find((x) => x.lens === 'changed' && x.part === shownCard && x.after) : undefined
   const domainsOf = (xs: Shot[]) => [...new Set(xs.map((x) => x.domain))]
+  const mostDomains = Math.min(6, Math.max(0, ...[...usage.values()].map((xs) => domainsOf(xs).length)))
 
   // a component picked: on the open screen, glide to it; not on it, open the first screen that has it
   const pick = (n: string) => {
@@ -1422,28 +1437,29 @@ export function Blueprint({
                 <span className="min-w-0 flex-1 truncate text-small font-semibold text-fg-1">{bare(shownCard)}</span>
                 {part && <KindChip kind={part.kind} />}
               </div>
-              {part?.file && (
-                <p className="mt-1 truncate font-mono text-micro text-fg-4" title={part.file}>
-                  {part.file}
-                </p>
-              )}
-              {story && (
+              {/* every part of the card keeps its room (a file, a picture, the most domains any component is in): the card is one size whatever it names */}
+              <p className="mt-1 h-4 truncate font-mono text-micro text-fg-4" title={part?.file}>
+                {part?.file}
+              </p>
+              {story ? (
                 <img
                   src={shotUrl(pr, set.sha, story.after!)}
                   alt=""
-                  className="mt-2 max-h-20 w-full rounded-chip bg-fill object-contain ring-1 ring-line"
+                  className="mt-2 h-20 w-full rounded-chip bg-fill object-contain ring-1 ring-line"
                 />
+              ) : (
+                <div aria-hidden className="mt-2 h-20 rounded-chip bg-fill/50" />
               )}
               <p className="mt-2 text-meta text-fg-2">
                 {used.length
                   ? `On ${used.length} of ${screens.length} screens, in ${domainsOf(used).length} domain${domainsOf(used).length === 1 ? '' : 's'}`
                   : 'On no screen of the map: only in its own stories'}
               </p>
-              <ul className="mt-1 space-y-0.5">
+              <ul className="mt-1 space-y-0.5" style={{ minHeight: `${mostDomains * 1.125 - 0.125}rem` }}>
                 {domainsOf(used)
                   .slice(0, 6)
                   .map((d) => (
-                    <li key={d} className="flex gap-1.5 text-micro">
+                    <li key={d} className="flex h-4 items-center gap-1.5 text-micro">
                       <span className="shrink-0 font-medium text-fg-2">{d}</span>
                       <span className="truncate text-fg-3">
                         {[...new Set(used.filter((x) => x.domain === d).map((x) => x.screen ?? x.variant))].join(', ')}

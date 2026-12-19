@@ -2,7 +2,8 @@
 // "More", and at the foot the Status control and you. Under 700 the same places are a bar of four along the bottom.
 // A place is a link (it has an address; a modified click opens it in a new tab); what opens a list is the kit's Menu.
 import { Ellipsis, type LucideIcon } from 'lucide-react'
-import type { ReactNode, Ref } from 'react'
+import { useEffect, useRef, type ReactNode, type Ref } from 'react'
+import { addLegend } from '../../design/hints.ts'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { plainClick } from '../inbox/Inbox.tsx'
@@ -68,6 +69,7 @@ export function Rail({
   labelled,
   head,
   foot,
+  hidden,
 }: {
   places: Place[]
   more: MenuItem[]
@@ -77,7 +79,20 @@ export function Rail({
   labelled: boolean
   head?: ReactNode
   foot: ReactNode
+  /** keys of places that have no control of their own on the rail (Settings): listed with More's */
+  hidden?: [string, string][]
 }) {
+  // what More holds has keys too: while ⌘ / Ctrl is held they are listed beside it (design/KeyHints.tsx), as each
+  // place on the rail wears its own
+  const moreAt = useRef<HTMLSpanElement>(null)
+  const legend = [
+    ...more.flatMap((i): [string, string][] => ('id' in i && i.keys ? [[i.keys, i.label]] : [])),
+    ...(hidden ?? []),
+  ]
+  const legendKey = legend.map((r) => r.join(':')).join('|')
+  useEffect(() => {
+    return moreAt.current && legend.length ? addLegend(moreAt.current, legend) : undefined
+  }, [legendKey]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <nav
       aria-label="Places"
@@ -89,19 +104,21 @@ export function Rail({
         <PlaceLink key={p.key} p={p} labelled={labelled} />
       ))}
       {/* while one of its views is open, it names it (same icon, same width): the rail says where you are */}
-      <Menu
-        variant="ghost"
-        label={moreName ? `${moreName}, in More` : 'More'}
-        tip={labelled ? undefined : (moreName ?? 'More')}
-        tipSide="right"
-        side="right"
-        align="start"
-        items={more}
-        className={item(labelled, moreOn)}
-      >
-        <MoreIcon aria-hidden className="size-5" />
-        {labelled && <Name>{moreName ?? 'More'}</Name>}
-      </Menu>
+      <span ref={moreAt} className="block w-full">
+        <Menu
+          variant="ghost"
+          label={moreName ? `${moreName}, in More` : 'More'}
+          tip={labelled ? undefined : (moreName ?? 'More')}
+          tipSide="right"
+          side="right"
+          align="start"
+          items={more}
+          className={item(labelled, moreOn)}
+        >
+          <MoreIcon aria-hidden className="size-5" />
+          {labelled && <Name>{moreName ?? 'More'}</Name>}
+        </Menu>
+      </span>
       <span className="flex-1" />
       {foot}
     </nav>

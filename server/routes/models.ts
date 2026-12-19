@@ -7,11 +7,15 @@ import { type AccountView, type Auto, type Choice, type Pick, modelsView, resolv
 import { levelOf } from '../level.ts'
 import { accounts, available, modelOf, modelsOf, providerFor, tierModel, kindOf, type Work } from '../providers.ts'
 import { whyNot } from '../run/orchestrator.ts'
+import { heldWhy, whyNowhere } from '../machines.ts'
 
 export type Deps = {
   advanced: () => boolean
   /** every account; `lean`: without asking each tool for its models (Basic only needs the names) */
-  accounts: (lean?: boolean) => Promise<AccountView[]>
+  /** `repo`: an account that no machine allowed that repository can run now is not usable for it (machines.ts whyNowhere) */
+  accounts: (lean?: boolean, repo?: string) => Promise<AccountView[]>
+  /** why no machine can work on `repo` now, whatever the account (machines.ts heldWhy) */
+  held?: (repo: string) => string | undefined
   auto: (work: Work, repo?: string) => Auto
 }
 
@@ -34,15 +38,19 @@ export const defaultOf = (id: string) => (kindOf(id) === 'claude' ? tierModel(id
 
 export const realDeps: Deps = {
   advanced: () => levelOf() === 'advanced',
-  accounts: async (lean) =>
+  held: heldWhy,
+  accounts: async (lean, repo) =>
     Promise.all(
       accounts().map(async (a) => {
-        const why = whyNot(a.id)?.why
+        // its own state first (signed out, at its limit), then where this repository's work can go: the machines it is
+        // allowed on, which of them answer now, and whether this account is signed in there
+        const nowhere = repo ? whyNowhere(repo, a.id) : undefined
+        const why = whyNot(a.id)?.why ?? nowhere
         return {
           id: a.id,
           label: a.label,
           kind: a.kind,
-          usable: available(a.id),
+          usable: available(a.id) && !nowhere,
           ...(why && { why }),
           models: lean ? [] : await modelsFor(a.id),
           default: defaultOf(a.id),
@@ -55,15 +63,32 @@ export const realDeps: Deps = {
   },
 }
 
+/** Why nothing can be sent for `repo` now: no machine can work on it, or no account can run where it is. None: something can. */
+export function offWhy(
+  repo: string | undefined,
+  all: AccountView[],
+  deps: { held?: Deps['held'] },
+): string | undefined {
+  const held = repo ? deps.held?.(repo) : undefined
+  if (held) return held
+  if (all.length && all.every((a) => !a.usable)) {
+    const whys = [...new Set(all.map((a) => a.why).filter(Boolean))]
+    return whys.length === 1 ? `no account can run now: ${whys[0]}` : 'no account can run now'
+  }
+  return undefined
+}
+
 const WORKS: Work[] = ['review', 'revise', 'exec']
 const workOf = (s: string | undefined): Work => (WORKS.includes(s as Work) ? (s as Work) : 'revise')
 
 export function modelsRoutes(app: App, deps: Deps = realDeps) {
   app.get('/models', async (c) => {
     const advanced = deps.advanced()
-    const auto = deps.auto(workOf(c.req.query('work')), c.req.query('repo') || undefined)
+    const repo = c.req.query('repo') || undefined
+    const auto = deps.auto(workOf(c.req.query('work')), repo)
     // Basic lists nothing and starts no process to ask: Auto is always used there
-    return c.json(modelsView(advanced, auto, await deps.accounts(!advanced)))
+    const all = await deps.accounts(!advanced, repo)
+    return c.json(modelsView(advanced, auto, all, offWhy(repo, all, deps)))
   })
 }
 
@@ -79,7 +104,7 @@ export async function pickOf(
   deps: Deps = realDeps,
 ): Promise<{ ok: true; pick?: Pick } | { ok: false; res: Response }> {
   if (!choice || !deps.advanced()) return { ok: true }
-  const r = resolve(deps.auto(work, repo), choice, await deps.accounts())
+  const r = resolve(deps.auto(work, repo), choice, await deps.accounts(false, repo))
   if (!r.ok) return { ok: false, res: c.json({ error: r.error, code: r.code }, r.status) }
   return r.auto ? { ok: true } : { ok: true, pick: { account: r.account, ...(r.model && { model: r.model }) } }
 }
