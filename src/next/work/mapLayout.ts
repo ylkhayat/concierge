@@ -43,6 +43,7 @@ const ALL = 99,
   CARD_MID = 52,
   CARD_CHIP = 32,
   SIDE_MIN = 440,
+  DEMO_MIN = 1000, // the least room in which pictures get their own ground beside the map
   CG = 8,
   BUS = 30
 export const SETTLED = 'settled' // the one box the settled threads fold into
@@ -98,7 +99,31 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
     : [...threads, ...(settledN ? [SETTLED] : []), ...(showSettled ? t.kids.get(SETTLED)! : [])]
   const side = W0 >= SIDE_MIN && cardKeys.length > 0
   const cw = side ? Math.max(168, Math.min(330, W0 * 0.36)) : 0
-  const W = side ? W0 - cw - BUS : W0
+  // --- the pictures: beside the map, never inside a column of it. A wide board gives them their own ground at a picture's
+  // ratio (16:10), in the order they were made; the tour goes to one by its key like to any box. A narrow board keeps a
+  // picture as a tile in its parent (below).
+  const visKeys = order.filter((k) => t.nodes.get(k)!.kind === 'visual')
+  const room0 = side ? W0 - cw - BUS : W0
+  const demo = visKeys.length > 0 && room0 >= DEMO_MIN
+  const dw = demo ? Math.min(VIS_W, Math.round(room0 * 0.42)) : 0
+  const W = room0 - (demo ? dw + BUS : 0)
+  if (demo) {
+    const vh = Math.min(TILE_HEAD + dw * 0.625, (H0 - (visKeys.length - 1) * TILE_GAP) / visKeys.length)
+    visKeys.forEach((k, i) =>
+      items.push({
+        id: k,
+        node: k,
+        type: 'line',
+        x: PAD + W + BUS,
+        y: PAD + MAP_HEAD + i * (vh + TILE_GAP),
+        w: dw,
+        h: vh,
+        depth: k.split('/').length,
+        count: 0,
+        open: false,
+      }),
+    )
+  }
   const cards: Placed[] = []
   let H = H0
   if (side) {
@@ -179,7 +204,10 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
     )
   }
   const kids = (k: string) => t.kids.get(k) ?? []
-  const parts = (k: string) => kids(k).filter((c) => t.nodes.get(c)!.kind !== 'thread' && c !== SETTLED)
+  const parts = (k: string) =>
+    kids(k).filter(
+      (c) => t.nodes.get(c)!.kind !== 'thread' && c !== SETTLED && !(demo && t.nodes.get(c)!.kind === 'visual'),
+    )
   const term = (k: string) => t.nodes.get(k)?.term
   const depthOf = (k: string) => k.split('/').length
   const F = view.focus && t.nodes.has(view.focus) && parts(view.focus).length ? view.focus : root

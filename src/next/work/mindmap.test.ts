@@ -14,7 +14,7 @@ import {
   tileOf,
   type Term,
 } from './mindmap.ts'
-import { tagPlace, treeOf, VIS_H, VIS_W } from './whiteboard.ts'
+import { tagPlace, treeOf, VIS_W } from './whiteboard.ts'
 
 const intent = {
   status: 's',
@@ -803,7 +803,10 @@ test('a visual on the map: its tile where there is room, smaller as the board gi
   ])
   const view = { open: new Set(['solution/process']), closed: new Set<string>(), focus: 'solution' }
   const roomy = layoutMap(t, view, { w: 1600, h: 1400 }).items.find((i) => i.id === 'pic')!
-  assert.ok(roomy.w <= VIS_W && roomy.h === VIS_H, `roomy: ${roomy.w}x${roomy.h}`)
+  // (a wide board: beside the map on its own ground, at a picture's ratio, clear of every box of the map)
+  const wide = layoutMap(t, view, { w: 1600, h: 1400 })
+  assert.ok(roomy.w === VIS_W && Math.abs(roomy.h - 34 - roomy.w * 0.625) < 1, `roomy: ${roomy.w}x${roomy.h}`)
+  for (const b of wide.items) assert.ok(b.id === 'pic' || b.x + b.w <= roomy.x, `${b.id} under the picture`)
   for (const area of [
     { w: 900, h: 600 },
     { w: 470, h: 380 },
