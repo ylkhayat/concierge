@@ -908,8 +908,6 @@
   }
 }
 
-/* the cards fail together: their one reason and one retry are said above them (the cards are told to be quiet: TopicCard's quiet) */
-
 /* the "more" menu: as tall as the window allows; where more is below, a fade and a small chevron at its foot say so, and go at the end */
 .work-row1 .menu-pop {
   max-height: calc(100dvh - 4.5rem);
