@@ -198,8 +198,13 @@ test('a tour step names a node by its address: unknown ids dropped, never invent
   )
   assert.equal(ids.length, 3)
   assert.ok(t.every((s) => !('coordinates' in s) && !('x' in s)))
-  // no keys sent: an address cannot be checked, so it is not kept
-  assert.equal(boardTour(reply({ tour: [{ node: 'outcome', text: 'a' }] })), undefined)
+  // no keys sent (a run's message, read as it streams): the address is kept as written, and the page judges it
+  assert.deepEqual(boardTour(reply({ tour: [{ node: 'outcome', text: 'a' }] })), [
+    { at: 'outcome', node: 'outcome', say: 'a' },
+  ])
+  // a step may stand on a box or a visual made in the same answer
+  const own = [{ node: 'v1', text: 'See it.', ops: [{ op: 'visual', id: 'v1', in: 'work', title: 'Flow' }] }]
+  assert.equal(boardTour(reply({ tour: own }), keys)![0].at, 'v1')
   // up to 12 steps by address
   const many = Array.from({ length: 15 }, (_, i) => ({ node: 'outcome', text: `s${i}` }))
   assert.equal(boardTour(reply({ tour: many }), keys)!.length, 12)

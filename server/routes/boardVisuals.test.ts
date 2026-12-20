@@ -31,8 +31,8 @@ test('GET /visuals/:ref answers a sandboxed document: making, then ready and cac
   assert.equal(ready.headers.get('cache-control'), 'private, max-age=3600')
   const doc = await ready.text()
   assert.match(doc, /<p class="v">drawn<\/p>/)
-  assert.match(doc, /color-scheme:dark/) // dark unless asked
-  assert.match(await (await get(`/visuals/${ref}?theme=light`)).text(), /color-scheme:light/)
+  assert.match(doc, /--bg:oklch\(0\.225/) // dark unless asked
+  assert.match(await (await get(`/visuals/${ref}?theme=light`)).text(), /--bg:oklch\(0\.975/)
 })
 
 test('GET /visuals/:ref refuses a malformed ref or theme, and an unknown ref is a placeholder', async () => {

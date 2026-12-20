@@ -64,8 +64,10 @@ test('the three documents: a placeholder, the fragment in the theme, a failure',
     // our script runs before the fragment, so a fragment that leaves a tag open can't swallow it
     assert.ok(doc.indexOf('postMessage') < doc.indexOf('A → B'))
   }
-  assert.match(light, /color-scheme:light/)
-  assert.match(dark, /color-scheme:dark/)
+  // each theme's own tokens, and no color-scheme (it would paint an opaque page behind the picture)
+  assert.match(light, /--bg:oklch\(0\.975/)
+  assert.match(dark, /--bg:oklch\(0\.225/)
+  assert.doesNotMatch(light + dark, /color-scheme/)
 })
 
 test('a ref is never written into a script unescaped', () => {
