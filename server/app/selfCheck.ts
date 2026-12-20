@@ -26,6 +26,7 @@ import { cachedStackCheck, checkingStack, checkStack } from '../stackCheck.ts'
 import { directionOf, setDirection } from '../stackDirection.ts'
 import { planStack, type PlanItem } from '../stackPlan.ts'
 import { plansRoutes } from '../routes/plans.ts'
+import { boardVisualsRoutes } from '../routes/boardVisuals.ts'
 import { assistantRoutes } from '../routes/assistant.ts'
 import { conductorRoutes } from '../routes/conductor.ts'
 import { flowTick } from '../plans.ts'
@@ -422,6 +423,8 @@ export function startSelfCheck() {
   })
   // the plans routes: server/routes/plans.ts
   plansRoutes(app)
+  // the Board's visuals: server/routes/boardVisuals.ts
+  boardVisualsRoutes(app)
   // the read-only assistant: server/routes/assistant.ts
   assistantRoutes(app)
   conductorRoutes(app)

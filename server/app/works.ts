@@ -201,6 +201,8 @@ export function workNow(members: { key: string; label: string }[], here: string)
 }
 
 export const app = new Hono().basePath('/api')
+// a Board visual's document (routes/boardVisuals.ts)
+const VISUAL = /^\/api\/visuals\/[a-z0-9]{8,40}$/
 // every refusal carries a code beside its sentence, so a page (or a script) decides on the code and shows the sentence:
 // the route's own when it gave one (elsewhere, held, busy, handed_over), else the kind its status means
 export const CODE: Record<number, string> = {
@@ -310,7 +312,10 @@ export function startWorks() {
     }
     // a read from another site's page is refused too (an <img> or a link there pointing here): it couldn't see the
     // answer, but some reads start work that is paid for (a ticket's environment, an agent's next steps)
-    if (site === 'cross-site') return c.json({ error: 'Refused: this request came from another website' }, 403)
+    // (a Board visual is the exception: it reloads itself from inside its sandbox, whose origin is no site's, and reading
+    // one starts nothing)
+    if (site === 'cross-site' && !(m === 'GET' && VISUAL.test(c.req.path)))
+      return c.json({ error: 'Refused: this request came from another website' }, 403)
     await next()
   })
   // your own publishing clicks: each such route's operation goes out under its grant (publish.ts clickGrants)
@@ -354,7 +359,14 @@ export function startWorks() {
     return c.json({ error: e instanceof Error ? e.message : String(e) }, 500)
   })
   app.use('*', async (c, next) => {
-    if (c.req.method !== 'GET' || c.req.path.endsWith('/events') || c.req.path.includes('/debug/')) return next()
+    // (a Board visual says itself how long it keeps: routes/boardVisuals.ts)
+    if (
+      c.req.method !== 'GET' ||
+      c.req.path.endsWith('/events') ||
+      c.req.path.includes('/debug/') ||
+      VISUAL.test(c.req.path)
+    )
+      return next()
     await tagged(c, next)
     if (c.res.status === 200 || c.res.status === 304) c.header('Cache-Control', 'no-cache') // kept, but asked again every time
   })

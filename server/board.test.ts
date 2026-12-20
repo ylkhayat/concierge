@@ -245,3 +245,43 @@ test('both board notes tell the agent it may allocate a visual, and to write in 
     assert.equal(dropBoardHint('Why?' + hint), 'Why?')
   }
 })
+
+test('a feed line names each visual by a ref fixed by the message, the same for its text and result lines', async () => {
+  const { drawer, entryOf } = await import('./boardVisuals.ts')
+  let calls = 0
+  drawer.draw = async () => {
+    calls++
+    return '<p>drawn</p>'
+  }
+  const op = { op: 'visual', id: 'v1', in: 'change', title: 'Flow' }
+  const own = { op: 'visual', id: 'v2', in: 'change', title: 'Own' }
+  const text = `${reply([op, own])}\n\`\`\`visual v2\n<p>own</p>\n\`\`\``
+  const said = parseLine(
+    JSON.stringify({
+      timestamp: '2026-12-14T10:00:00.000Z',
+      type: 'assistant',
+      message: { content: [{ type: 'text', text }] },
+    }),
+  )
+  const end = parseLine(JSON.stringify({ timestamp: '2026-12-14T10:00:05.000Z', type: 'result', result: text }))
+  const again = parseLine(
+    JSON.stringify({
+      timestamp: '2026-12-14T10:00:00.000Z',
+      type: 'assistant',
+      message: { content: [{ type: 'text', text }] },
+    }),
+  )
+  const refs = said[0].visuals!
+  assert.deepEqual(
+    refs.map((x) => x.id),
+    ['v1', 'v2'],
+  )
+  for (const x of refs) assert.match(x.ref, /^[a-z0-9]{8,40}$/)
+  assert.deepEqual(end[0].visuals, refs)
+  assert.deepEqual(again[0].visuals, refs)
+  assert.ok(!said[0].text.includes('<p>own</p>'))
+  await new Promise((r) => setTimeout(r, 100))
+  assert.equal(calls, 1) // only v1 is drawn, and once
+  assert.equal((await entryOf(refs[0].ref))?.html, '<p>drawn</p>')
+  assert.equal((await entryOf(refs[1].ref))?.html, '<p>own</p>')
+})
