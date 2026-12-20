@@ -74,7 +74,7 @@ import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { cardMark, Details, named, usePin, useSend, useVia } from './parts.tsx'
-import { againOf, PicturePeek, viewOf, type Fact } from './Picture.tsx'
+import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
 import { mapNodes, mapOf } from './mindmap.ts'
 import type { Intent, Understanding } from '../../../server/card.ts'
 import { Board, boardKeys, boardNodes } from './Board.tsx'
@@ -728,6 +728,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const write = useAct(() =>
     (api('/discussions/refresh', { target, member: `ticket:${t.id}` }) as Promise<Discussions>).then(talks.set),
   )
+  useWriteAhead(`ticket:${t.id}`, place.slide === 'board', talks.d, write)
   // --- where it stands, and the ticket in a line --------------------------------------------------------------------
   const facts = ticketFacts(asked ? { ...t, agentWaiting: false, lastComment: undefined } : t, basic)
   const first = t.description

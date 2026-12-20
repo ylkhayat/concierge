@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 // What the work pages add around the Board: its peek beside the Activity (where it stands, in a few facts), and what the
 // cards (Intent and Understanding, whose lines the map is made of) need on the map itself.
 import { cardOf, type Intent, type Understanding } from '../../../server/card.ts'
@@ -46,4 +47,27 @@ export function againOf(
     go: () => void write.run(),
     icon: 'run',
   }
+}
+
+// ponytail: asked for once per subject in this tab; a restart of the page may ask again, which the server answers from
+// what it has. If opening boards ever costs too much, queue the cards ahead on the server (as explainAhead.ts does).
+const asked = new Set<string>()
+/** The Board writes its own map: opened with no card written (and none being written or failed), it asks for both, once.
+ *  Nobody presses "Write it" to see what a piece of work is. */
+export function useWriteAhead(
+  subject: string,
+  on: boolean,
+  d: { intent?: CardView; understanding?: CardView } | undefined,
+  write: { run: () => unknown },
+) {
+  const none =
+    !!d &&
+    !d.intent?.brief &&
+    !d.understanding?.brief &&
+    ![tileOf(d.intent).state, tileOf(d.understanding).state].some((x) => x === 'writing' || x === 'failed')
+  useEffect(() => {
+    if (!on || !none || asked.has(subject)) return
+    asked.add(subject)
+    void write.run()
+  }, [on, none, subject]) // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -21,7 +21,7 @@ import { Board } from './Board.tsx'
 import { concernsOf } from './feedback.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
 import { rolesOf } from './stackRoles.ts'
-import { againOf, viewOf } from './Picture.tsx'
+import { againOf, useWriteAhead, viewOf } from './Picture.tsx'
 import type { Slide } from './slides.ts'
 import { useFrame, WorkLayout } from './WorkLayout.tsx'
 import './work.css'
@@ -106,6 +106,7 @@ export function StackLayout<Id extends string>({
     }
   }
   const write = useAct(() => (api('/discussions/refresh', { target, member }) as Promise<Discussions>).then(talks.set))
+  useWriteAhead(`stack:${target}`, slide === 'board', talks.d, write)
   // the product lens of the whole stack, one for all its PRs (written on request)
   const domainPath = bottom && `/stacks/domain?pr=${enc(bottom.id)}`
   const dom = useApi<{ domain: Domain | null; writing?: boolean }>(lens === 'business' ? domainPath : undefined)

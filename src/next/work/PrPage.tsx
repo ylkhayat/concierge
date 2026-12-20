@@ -91,7 +91,7 @@ import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { cardMark, Details, named, StackList, usePin, useSend, useVia } from './parts.tsx'
-import { againOf, PicturePeek, viewOf, type Fact } from './Picture.tsx'
+import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
 import { behindText } from './conflictText.ts'
 import { Board, boardFocus, boardKeys, boardNodes, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
@@ -1005,6 +1005,7 @@ export function NextPrThread(given: PrThreadProps) {
   const write = useAct(() =>
     (api('/discussions/refresh', { target, member: `pr:${pr.id}` }) as Promise<Discussions>).then(talks.set),
   )
+  useWriteAhead(pr.id, slide === 'board', talks.d, write)
   // --- what the Board knows of the change: its explanation (the boxes' answers, the minute), where it stands ----------
   const ex = useApi<{ overlay?: Overlay; nodes?: Known['nodes']; stale: boolean }>(explainPath(pr), {
     placeholderData: keepSame(`/prs/${enc(pr.id)}/explain`),
