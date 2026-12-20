@@ -9,7 +9,8 @@
 import type { Hono as App } from 'hono'
 import { stream } from 'hono/streaming'
 import { AssistantAsk } from '../../shared/api.ts'
-import { userConfig } from '../config.ts'
+import { config, userConfig } from '../config.ts'
+import { codebase } from '../explain.ts'
 import { ask } from '../ask.ts'
 import { answer, DAY_CAP_USD, say, type Deps, type Why } from '../assistant.ts'
 import { liveSource } from '../assistantSnapshot.ts'
@@ -39,6 +40,18 @@ export const realDeps: Deps = {
     return { ok: true, provider: r.account, ...(r.model && { model: r.model }), auto: r.auto }
   },
   source: liveSource,
+  codebase: async (repo) => {
+    const path = config.repos[repo]
+    const data = path ? await codebase(repo, path).catch(() => undefined) : undefined
+    if (!data) return undefined
+    // (the shallow folders first: they are the map's boxes; 160 places at most, each with a short line of what it does)
+    const places = Object.entries(data.folders)
+      .filter(([p]) => p)
+      .sort((a, b) => a[0].split('/').length - b[0].split('/').length || b[1].files - a[1].files)
+      .slice(0, 160)
+      .map(([at, f]) => ({ at, ...(f.summary && { what: f.summary.replace(/\s+/g, ' ').slice(0, 100) }) }))
+    return { path, places }
+  },
   overBudget,
   use: () => (state.assistant ??= { usd: {}, asks: [] }),
   saved: () => save('assistant'),

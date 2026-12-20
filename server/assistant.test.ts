@@ -486,3 +486,23 @@ test('start here works with no account and no budget (it costs nothing)', async 
   const r = await answer({ text: 'what needs me', page: { view: 'inbox', start: 'pr:acme/web#104' } }, d)
   assert.ok(r.ok && r.go)
 })
+
+test('the guide: steps are held to the map (the nearest mapped folder above), none twice in a row, eight at most', async () => {
+  const { tourOf } = await import('./assistant.ts')
+  const places = [{ at: 'src/lib' }, { at: 'src/lib/store' }, { at: 'src/main' }]
+  const got = tourOf(
+    [
+      { at: './src/lib/store/slices/', say: 'The slices live here.' },
+      { at: 'src/lib/store', say: 'Again.' },
+      { at: 'nowhere/else', say: 'Not on the map.' },
+      { at: 'src/main', say: '' },
+      { at: 'src/main/state', say: 'The main process keeps its own state.' },
+    ],
+    places,
+  )
+  assert.deepEqual(got, [
+    { at: 'src/lib/store', say: 'The slices live here.' },
+    { at: 'src/main', say: 'The main process keeps its own state.' },
+  ])
+  assert.deepEqual(tourOf('nope', places), [])
+})

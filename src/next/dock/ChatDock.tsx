@@ -22,7 +22,7 @@ import { MODES } from '../work/chatModes.ts'
 import { ChatFrame } from '../work/ChatFrame.tsx'
 import { useModelChoice } from '../work/useModelChoice.ts'
 import { AssistantCard } from './AssistantCard.tsx'
-import { askOf, goAction, planAsk } from './assistant.ts'
+import { askOf, codebaseGuide, goAction, planAsk } from './assistant.ts'
 import { assistant, useCard } from './assistantStore.ts'
 import type { ShellNav } from './context.ts'
 import { isPlanKey } from '../../plans/dock.ts'
@@ -156,7 +156,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
         text: q,
         page: {
           view: shell.dest,
-          target: shell.openPr ?? shell.openTicket,
+          target: shell.dest === 'codebase' ? codebaseGuide.repo : (shell.openPr ?? shell.openTicket),
           mode: nav.page?.mode,
           ...(startItem && { start: startItem.key, startWhy: startItem.why }),
         },

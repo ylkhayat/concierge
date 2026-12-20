@@ -12,6 +12,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Boxes,
   Briefcase,
@@ -46,6 +47,7 @@ import { Btn } from '../design/Btn.tsx'
 import { Button } from '../design/Button.tsx'
 import { RepoList } from './RepoList.tsx'
 import { useAct } from '../act.ts'
+import { codebaseGuide, type TourStep } from '../next/dock/assistant.ts'
 
 type Plan = {
   folders: number
@@ -382,6 +384,23 @@ function Map_({
     setSelected(path === entry && sys ? sys.id : path)
     setQuery('')
   }
+
+  // the guide: a question asked on this map is answered as places to walk through (the dock hands them over). Nothing is
+  // drawn: each step opens the map to its folder, selects it, and says one sentence
+  const [tour, setTour] = useState<{ steps: TourStep[]; i: number }>()
+  useEffect(() => {
+    codebaseGuide.repo = repo
+    codebaseGuide.onTour = (steps) => setTour({ steps, i: 0 })
+    setTour(undefined)
+    return () => {
+      codebaseGuide.repo = undefined
+      codebaseGuide.onTour = undefined
+    }
+  }, [repo])
+  const step = tour?.steps[tour.i]
+  useEffect(() => {
+    if (step && d) reveal(step.at)
+  }, [tour, !!d]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -801,6 +820,49 @@ function Map_({
                 <Background variant={BackgroundVariant.Dots} gap={18} size={1} className="!bg-transparent opacity-60" />
                 <Controls showInteractive={false} className={flowControls} />
               </ReactFlow>
+            )}
+            {tour && step && (
+              <div
+                role="group"
+                aria-label="The guide"
+                className="absolute left-1/2 top-3 z-10 flex w-[34rem] max-w-[calc(100%-2rem)] -translate-x-1/2 items-start gap-3 rounded-card bg-surface-2 px-3 py-2.5 shadow-e2"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono text-micro text-fg-3">{step.at}</p>
+                  <p className="mt-0.5 text-body text-fg-1">{step.say}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-0.5 text-micro text-fg-3">
+                  <span className="mr-1 tabular-nums">
+                    {tour.i + 1} / {tour.steps.length}
+                  </span>
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    icon={ArrowLeft}
+                    iconClass="size-4"
+                    label="The step before"
+                    disabled={tour.i === 0}
+                    onClick={() => setTour((t) => t && { ...t, i: Math.max(0, t.i - 1) })}
+                  />
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    icon={ArrowRight}
+                    iconClass="size-4"
+                    label="The next step"
+                    disabled={tour.i === tour.steps.length - 1}
+                    onClick={() => setTour((t) => t && { ...t, i: Math.min(t.steps.length - 1, t.i + 1) })}
+                  />
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    icon={X}
+                    iconClass="size-4"
+                    label="End the guide"
+                    onClick={() => setTour(undefined)}
+                  />
+                </div>
+              </div>
             )}
             {d && (
               <div
