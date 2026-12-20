@@ -48,3 +48,9 @@
     animation: none;
   }
 }
+/* a row of the alerts panel: the pointer and the keyboard's place light it the same way, with the popover's row wash */
+.row-wash:hover,
+.row-wash:focus-visible,
+.row-wash:has(:focus-visible) {
+  background: var(--overlay-row);
+}

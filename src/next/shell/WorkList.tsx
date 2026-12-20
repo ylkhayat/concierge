@@ -289,7 +289,6 @@ export function WorkList({
             variant={selecting ? 'quiet' : 'ghost'}
             size="sm"
             icon={ListChecks}
-            tip={selecting ? 'Stop selecting' : 'Select several to run together'}
             aria-pressed={selecting}
             onClick={() => (selecting ? leave() : setSelecting(true))}
           >

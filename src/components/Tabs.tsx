@@ -86,7 +86,6 @@ export function Tabs<T extends string>({
             key={o.id}
             variant="bare"
             data-tab
-            tip={o.title}
             tabIndex={on || at < 0 ? 0 : -1}
             onClick={() => onChange(o.id)}
             role={as === 'tab' ? 'tab' : 'radio'}

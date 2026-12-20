@@ -395,7 +395,7 @@ export function NextSteps({
   const after = (
     <>
       {placing && !routed && (
-        <span className="flex min-w-0 items-center gap-1.5 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]">
+        <span className="flex min-w-0 items-center gap-1.5 text-micro text-fg-3">
           <Split className="size-3 shrink-0 animate-pulse text-accent" />
           <span className="truncate">
             Sent · finding where “{placing.slice(0, 60)}
@@ -471,7 +471,7 @@ export function NextSteps({
           <ArrowRightLeft aria-hidden className="size-3 shrink-0 text-fg-3" />
           <span className="truncate">{snap.note.text}</span>
           {snap.note.back && (
-            <Button variant="ghost" size="sm" tip="Go back (Esc)" onClick={() => dock.undo()}>
+            <Button variant="ghost" size="sm" keys="Escape" onClick={() => dock.undo()}>
               Back
             </Button>
           )}
@@ -515,15 +515,7 @@ export function NextSteps({
             {off ? (
               <span className="work-off" role="status">
                 <CloudOff aria-hidden className="size-3.5 shrink-0" />
-                <Tip
-                  focusable
-                  text={`Nothing can be sent from here now: ${off.why}`}
-                  side="top"
-                  align="start"
-                  className="work-off-w"
-                >
-                  <span>Off for now: {off.why}</span>
-                </Tip>
+                <span className="work-off-w">Off for now: {off.why}</span>
                 {off.fix}
               </span>
             ) : note ? (
@@ -531,9 +523,9 @@ export function NextSteps({
             ) : answering && asking !== undefined ? (
               <>
                 <Reply aria-hidden className="size-3.5 shrink-0 text-wait-text" />
-                <Tip focusable text={asking} side="top" align="start" className="work-q">
+                <div className="work-q">
                   <p>{asking}</p>
-                </Tip>
+                </div>
               </>
             ) : (
               (((route && !route.force) || toConductor) && (
@@ -638,9 +630,9 @@ export function NextSteps({
       {asking !== undefined ? (
         <div className="work-slot">
           {answering ? (
-            <Tip focusable text={asking} side="top" align="start" className="work-q">
+            <div className="work-q">
               <p>{asking}</p>
-            </Tip>
+            </div>
           ) : (
             route && !route.force && <LanePicker pin={pin} onPin={setPin} lanes />
           )}
@@ -795,10 +787,7 @@ function RouteBar({
     )
   }
   return (
-    <div
-      role="status"
-      className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]"
-    >
+    <div role="status" className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-3">
       <span className="inline-flex items-center gap-1 rounded-chip bg-run/12 px-1.5 py-0.5 font-semibold text-run-text">
         {d.to === 'pr' ? <GitPullRequest className="size-3" /> : <Layers className="size-3" />}
         {d.to === 'pr' ? `Goes to #${d.pr}’s agent` : open ? `Starts a new PR stacked on #${d.pr}` : 'Starts a new PR'}
@@ -885,7 +874,8 @@ function SentTo({
     return (
       <div role="status" className="flex min-w-0 items-center gap-1 text-micro text-fg-3">
         <Tip
-          text={[to.how, to.lane === 'ship' && unsettled].filter(Boolean).join(' · ') || `Sent to ${WHERE[to.lane]}`}
+          text={[to.how, to.lane === 'ship' && unsettled].filter(Boolean).join(' · ')}
+          off={!to.how && !(to.lane === 'ship' && unsettled)}
           focusable
         >
           <span
@@ -918,10 +908,7 @@ function SentTo({
     )
   }
   return (
-    <div
-      role="status"
-      className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]"
-    >
+    <div role="status" className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-3">
       <span className={`rounded-chip px-1.5 py-0.5 font-semibold ${LANE[to.lane].cls}`}>Sent to {WHERE[to.lane]}</span>
       {to.how && <span>{to.how}</span>}
       {to.lane === 'ship' && unsettled && (

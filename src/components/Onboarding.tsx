@@ -554,7 +554,6 @@ export function Onboarding({
                                 <ActBtn
                                   variant="bare"
                                   run={() => clone(s.repo)}
-                                  tip="Clone it into your code folder with the GitHub CLI"
                                   why="none"
                                   className="shrink-0 rounded-ctl px-2.5 py-1.5 text-small font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent/10"
                                 >

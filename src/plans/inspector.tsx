@@ -559,7 +559,6 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
               variant="bare"
               key={h.id}
               onClick={() => n.parent !== h.id && onMove({ op: 'move', id: n.id, parent: h.id })}
-              tip={h.title}
               className={`${chip(n.parent === h.id)} max-w-40 truncate`}
             >
               {h.title}

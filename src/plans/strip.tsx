@@ -36,7 +36,7 @@ export function PaneStrip({
         <>
           {draft}
           {onDiscard && (
-            <Button variant="ghost" size="sm" icon={Trash2} tip="Take the draft out of the plan" onClick={onDiscard}>
+            <Button variant="ghost" size="sm" icon={Trash2} onClick={onDiscard}>
               Discard
             </Button>
           )}

@@ -161,7 +161,6 @@ export function TurnChanges({
             <Button
               variant="bare"
               onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))}
-              tip="Watch these changes again on the board"
               className={`${btn} hover:text-fg-1`}
             >
               Replay
@@ -202,7 +201,6 @@ export function TurnChanges({
               <Button
                 variant="bare"
                 onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))}
-                tip="Watch these changes again on the board"
                 className={`${btn} hover:text-fg-1`}
               >
                 Replay

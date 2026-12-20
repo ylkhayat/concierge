@@ -287,7 +287,7 @@ export function StandupFlow({
               <>
                 <span className="font-medium text-fg-1">Focusing on {picked}</span>
                 <span className="text-fg-3">· the rest is dimmed</span>
-                <Button variant="ghost" size="sm" icon={X} onClick={focus.clear} tip="Esc" className="ml-auto">
+                <Button variant="ghost" size="sm" icon={X} onClick={focus.clear} keys="Escape" className="ml-auto">
                   Clear
                 </Button>
               </>

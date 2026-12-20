@@ -245,7 +245,6 @@ export function Readiness({
               key={x.id}
               onClick={() => setOpen(open === x.id ? undefined : x.id)}
               aria-expanded={open === x.id}
-              tip={x.hint}
               className={`flex w-full !justify-between gap-2 !px-1.5 font-normal ${open === x.id ? 'bg-fill' : ''}`}
             >
               <span className="flex min-w-0 items-center gap-2 text-fg-2">

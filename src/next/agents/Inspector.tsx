@@ -415,14 +415,7 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
           </span>
         )}
         {(run.session || working || run.state === 'done') && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={SquareTerminal}
-            label="Resume in Terminal"
-            tip="Opens its session in Terminal"
-            act={resume}
-          />
+          <Button variant="ghost" size="sm" icon={SquareTerminal} label="Resume in Terminal" act={resume} />
         )}
         <Menu
           variant="ghost"
@@ -914,7 +907,7 @@ function MachinePane({ name, ctx, close }: { name: string; ctx: Ctx; close?: Rea
                   size="sm"
                   icon={Briefcase}
                   disabled={!host.up}
-                  tip={host.up ? 'Concierge starts the next jobs on this machine' : 'It does not answer'}
+                  tip={host.up ? undefined : 'It does not answer'}
                   onClick={() => ctx.onJobsOn(host)}
                 >
                   Run jobs here

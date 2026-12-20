@@ -207,13 +207,7 @@ export function StackList({
         {items.map((x, i) => (
           <li key={x.id} className="work-stack-row" aria-current={x.id === current}>
             <span className="w-4 shrink-0 text-right text-micro tabular-nums text-fg-4">{i + 1}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="work-stack-open"
-              tip={x.id === current ? 'You are here' : x.state}
-              onClick={() => onOpen(x)}
-            >
+            <Button variant="ghost" size="sm" className="work-stack-open" onClick={() => onOpen(x)}>
               <span aria-hidden className={`size-2 shrink-0 rounded-full ${x.dot}`} />
               <span className="shrink-0 font-mono font-semibold">{x.ref}</span>
               <span className="work-stack-name">{plain(x.title)}</span>
