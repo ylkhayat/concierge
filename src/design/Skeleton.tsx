@@ -119,3 +119,53 @@ export function ThreadSkeleton() {
     </div>
   )
 }
+
+// --- the new design's skeletons: still bars at the real heights (frame.css: .skel-row), so what arrives lands on them
+const BAR = ['w-3/5', 'w-2/5', 'w-1/2', 'w-2/3', 'w-1/3', 'w-3/5']
+/** `rows` rows of a list on their way, at the row's own height (`size`: the ListRow's) with its lead mark and one
+ *  trailing slot. `label`: a section label's bar over them. */
+export function SkeletonRows({
+  rows = 6,
+  size = 'md',
+  label,
+  className = '',
+}: {
+  rows?: number
+  size?: 'sm' | 'md' | '2'
+  label?: boolean
+  className?: string
+}) {
+  return (
+    <div aria-busy="true" aria-label="Loading" className={className}>
+      {label && (
+        <div className="section-label">
+          <span className="skel-bar w-20" />
+        </div>
+      )}
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} data-size={size} className="skel-row">
+          <span className="skel-bar size-4 shrink-0 rounded-full" />
+          <span className="min-w-0 flex-1">
+            <span className={`skel-bar block ${BAR[i % BAR.length]}`} />
+            {size === '2' && <span className="skel-bar mt-2 block w-1/4" />}
+          </span>
+          <span className="skel-bar w-8 shrink-0" />
+        </div>
+      ))}
+    </div>
+  )
+}
+/** A reading pane on its way: a heading's bar and paragraphs of still lines on the reading column. */
+export function SkeletonText({ blocks = 3, className = '' }: { blocks?: number; className?: string }) {
+  return (
+    <div aria-busy="true" aria-label="Loading" className={`flex flex-col gap-6 ${className}`}>
+      {Array.from({ length: blocks }, (_, b) => (
+        <div key={b} className="flex flex-col gap-3">
+          {(b % 2 ? ['w-full', 'w-4/5'] : ['w-full', 'w-11/12', 'w-3/5']).map((w, i) => (
+            <span key={i} className={`skel-bar ${w}`} />
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}

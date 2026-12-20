@@ -12,6 +12,7 @@ import { addHint } from './hints.ts'
 import { hide, showAt, type Place } from './pop.ts'
 
 const REST = 350 // ms the pointer rests before it shows; the keyboard doesn't wait
+const REST_NEXT = 450 // the new design: the first tip of a group waits a little longer, its neighbours not at all (CHAIN)
 const LEAVE = 120 // ms to cross from the control onto a card you can point into
 
 const CHAIN = 300 // ms after one tip closes in which the next control's tip shows at once, with no rest and no entrance
@@ -98,7 +99,10 @@ function Hover({
       onPointerEnter={(e) => {
         if (e.pointerType !== 'touch') {
           clearTimeout(timer.current)
-          timer.current = setTimeout(open, pop.current?.matches(':popover-open') || chaining() ? 0 : REST)
+          timer.current = setTimeout(
+            open,
+            pop.current?.matches(':popover-open') || chaining() ? 0 : nextOn() ? REST_NEXT : REST,
+          )
         }
       }}
       onPointerLeave={() => {

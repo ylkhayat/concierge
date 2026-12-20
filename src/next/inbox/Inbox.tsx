@@ -108,7 +108,7 @@ export function Inbox({
   const Line = onAgents ? 'a' : 'div'
   return (
     <section aria-label="Inbox" className="@container flex h-full min-h-0 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 px-5">
+      <header className="flex h-page-head shrink-0 items-center gap-2 px-pane-pad">
         <h1 className="text-title font-semibold text-fg-1">Inbox</h1>
         {/* what waits out: in the heading's row, over nothing the list holds, so pressing it is the only thing that moves a row */}
         <span aria-live="polite" className="flex min-w-0 flex-1 justify-end">

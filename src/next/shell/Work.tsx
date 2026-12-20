@@ -59,7 +59,7 @@ export function Work({
   return (
     <section aria-label="Work" className="flex h-full min-h-0 flex-col">
       {/* the place's name, and under it the two-way switch across the column: the list below has its own filter */}
-      <header className="flex h-14 shrink-0 items-center px-5">
+      <header className="flex h-page-head shrink-0 items-center px-pane-pad">
         <h1 className="text-title font-semibold text-fg-1">Work</h1>
       </header>
       {kinds.length > 1 && (

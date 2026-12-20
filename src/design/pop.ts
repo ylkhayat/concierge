@@ -103,6 +103,21 @@ export function showAt(pop: HTMLElement, anchor: HTMLElement, place: Place = {},
   }
   placeNow(pop, anchor, place, opts)
 }
+/** How tall an open popover may be so that it ends inside the window: `undefined` when it already does. Pure: its
+ *  rect and the window's height in, a height out (never under `min`, so a list keeps a few rows to scroll in). */
+export function clampHeight(r: { top: number; bottom: number }, winH: number, pad = 8, min = 120) {
+  const over = Math.max(0, r.bottom - (winH - pad)),
+    under = Math.max(0, pad - r.top)
+  if (!over && !under) return undefined
+  return Math.max(min, Math.round(r.bottom - r.top - over - under))
+}
+/** An open popover taller than the room it has (a long menu near the window's edge) is given the room's height and
+ *  scrolls inside. Measured once, as it opens: the browser has already flipped it to the side with more room. */
+export function fitInWindow(pop: HTMLElement) {
+  pop.style.maxHeight = ''
+  const h = clampHeight(pop.getBoundingClientRect(), innerHeight)
+  if (h !== undefined) pop.style.maxHeight = `${h}px`
+}
 export function hide(pop: HTMLElement | null | undefined) {
   try {
     if (pop?.matches(':popover-open')) pop.hidePopover()

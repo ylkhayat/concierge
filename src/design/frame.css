@@ -1,0 +1,764 @@
+/* The new design's frame (overhaul v3): the few shapes every page is built from, each once. A page is a header of one
+   height over a body of panes; a pane is a heading, an optional bar and rows; everything that must line up with the
+   chat box takes its column. The arrangement is asked of the box the page is in (a container named `stage`), never of
+   the window: narrow under 700, mid, wide from 1100, ultra from 1700 (the same numbers as @mid: @wide: @ultra: and
+   design/bands.ts). The components that wear these classes are in src/next/kit (Page.tsx, Panes.tsx, Row.tsx); the
+   contract is dev/overhaul/v3/foundation.md. All in the components layer: a utility on the element still wins.
+   The sizes are tokens that only the new design sets (tokens.css, "next:light"): nothing here is used with the flag off. */
+@layer components {
+  /* --- type: a size with its line box, weight and spacing (a one-line label never takes a paragraph's line height) */
+  .type-micro {
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    font-weight: var(--font-weight-medium);
+  }
+  .type-meta {
+    font-size: var(--fs-meta);
+    line-height: var(--lh-meta);
+  }
+  .type-small {
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    letter-spacing: -0.006em;
+  }
+  .type-body {
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    letter-spacing: -0.009em;
+  }
+  .type-reading {
+    font-size: var(--fs-reading);
+    line-height: var(--lh-reading);
+    letter-spacing: -0.011em;
+    max-width: var(--measure);
+  }
+  .type-heading {
+    font-size: var(--fs-heading);
+    line-height: var(--lh-heading);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: -0.012em;
+    color: var(--fg-1);
+  }
+  .type-title {
+    font-size: var(--fs-title);
+    line-height: var(--lh-title);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: -0.014em;
+    color: var(--fg-1);
+  }
+  /* figures that are compared (a clock, a cost, a count): every digit one width, in the UI face */
+  .nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* --- the stage: the box whose width picks the arrangement */
+  .stage {
+    container: stage / inline-size;
+    min-width: 0;
+    min-height: 0;
+  }
+  .page {
+    container: stage / inline-size;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+  /* one left edge per pane. A page's header and bar, and everything in its main pane, start at --page-pad (24), the
+     edge of the reading column and of the chat box; a list, side or context pane is denser and starts at 16 (its own
+     header too). Inside either, parts just read --pane-pad */
+  .page > .page-head,
+  .page > .bar,
+  .pane-main {
+    --pane-pad: var(--page-pad);
+  }
+  @container stage (max-width: 699.98px) {
+    .page > *,
+    .stage > * {
+      --page-pad: 16px;
+    }
+  }
+  /* a page's header: one height on every page, one line, nothing wraps. Slots left to right: lead (the way back),
+     crumb, title, status (a chip and one sentence), then the tools and the actions at the right */
+  .page-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    height: var(--head-h);
+    min-width: 0;
+    padding-inline: var(--pane-pad);
+  }
+  .page-head-title {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-head-crumb {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    color: var(--fg-3);
+    font-size: var(--fs-small);
+    white-space: nowrap;
+  }
+  .page-head-status {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 8px;
+  }
+  .page-head-acts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+  /* the bar under a header or over a list: tabs, a filter, a view switch. One height, a hairline under it */
+  .bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: var(--bar-h);
+    min-width: 0;
+    padding-inline: var(--pane-pad);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .bar-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+  .page-body {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* --- panes: list | main | side | context, side by side as the stage allows.
+     narrow  one pane: the list, or (data-open) the main one; side and context are the page's sheets
+     mid     the same, and the side pane beside the main one
+     wide    list beside main beside side
+     ultra   and the context pane; the list a step wider */
+  .panes {
+    display: flex;
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .pane-main {
+    flex: 1 1 0;
+  }
+  .pane-list {
+    flex: 1 1 0;
+  }
+  .pane-side,
+  .pane-context {
+    display: none;
+    flex: none;
+  }
+  .pane-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  @container stage (max-width: 1099.98px) {
+    .panes[data-open] > .pane-list,
+    .panes[data-list]:not([data-open]) > :is(.pane-main, .pane-side) {
+      display: none;
+    }
+  }
+  @container stage (min-width: 700px) {
+    .pane-side {
+      display: flex;
+      width: var(--side-pane-w);
+    }
+    .pane + .pane {
+      box-shadow: inset 1px 0 0 var(--line);
+    }
+  }
+  @container stage (min-width: 1100px) {
+    .pane-list {
+      flex: none;
+      width: var(--list-w);
+    }
+  }
+  @container stage (min-width: 1700px) {
+    .pane-list {
+      width: var(--list-w-ultra);
+    }
+    .pane-context {
+      display: flex;
+      width: var(--context-w);
+    }
+  }
+  /* a pane's own heading: its name at the left, its few controls at the right */
+  .pane-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: var(--pane-head-h);
+    min-width: 0;
+    padding-inline: var(--pane-pad);
+    color: var(--fg-2);
+    font-size: var(--fs-meta);
+    font-weight: var(--font-weight-medium);
+  }
+
+  /* --- columns: what is read is capped and centred in its pane; what lines up with the chat box takes its width */
+  .col {
+    width: min(100% - 2 * var(--page-pad), var(--col));
+    margin-inline: auto;
+  }
+  .dock-col {
+    width: min(100% - 2 * var(--page-pad), var(--dock-w));
+    margin-inline: auto;
+  }
+  /* a scroll region the chat box floats over ends clear of it (and of a card open over it: --dock-over) */
+  .dock-clear {
+    padding-bottom: calc(var(--dock-h) + var(--dock-over) + 16px);
+    scroll-padding-bottom: calc(var(--dock-h) + var(--dock-over) + 16px);
+  }
+
+  /* --- rows: one line, one height, slots that keep their width whether or not they hold anything */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--row-h);
+    min-width: 0;
+    margin-inline: calc(var(--pane-pad) - 8px);
+    padding-inline: 8px;
+    border-radius: var(--radius-ctl);
+    color: var(--fg-2);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    text-align: left;
+    outline-offset: -2px;
+    transition: background-color 150ms var(--ease-state);
+  }
+  .row[data-size='sm'] {
+    height: var(--row-h-sm);
+  }
+  .row[data-size='2'] {
+    height: var(--row-h-2);
+  }
+  :is(a, button, [role='option'], [role='row'], [tabindex]).row {
+    cursor: default;
+  }
+  @media (any-hover: hover) {
+    :is(a, button, [role='option'], [tabindex]).row:hover {
+      background: var(--surface-hover);
+    }
+  }
+  .row:is([aria-current='true'], [aria-current='page'], [aria-selected='true'], [data-on]) {
+    background: var(--sel-fill);
+    color: var(--fg-1);
+  }
+  /* a row that holds controls of its own: the row is a box, this is the part of it that is pressed (the rest of the
+     row's width), and the controls sit after it */
+  .row[data-hit] {
+    padding-inline: 0 4px;
+  }
+  @media (any-hover: hover) {
+    .row[data-hit]:hover {
+      background: var(--surface-hover);
+    }
+  }
+  .row-hit {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 8px;
+    height: 100%;
+    min-width: 0;
+    padding-inline: 8px 4px;
+    border-radius: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: default;
+    outline-offset: -2px;
+  }
+  .row-lead {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    color: var(--fg-3);
+  }
+  .row-title {
+    min-width: 0;
+    flex: 1 1 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg-1);
+    font-weight: var(--font-weight-medium);
+  }
+  .row-sub {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg-3);
+    font-size: var(--fs-meta);
+    font-weight: 400;
+    line-height: var(--lh-meta);
+  }
+  .row-slot {
+    flex: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg-3);
+    font-size: var(--fs-meta);
+    font-variant-numeric: tabular-nums;
+  }
+  .row-slot[data-align='end'] {
+    text-align: right;
+  }
+  /* the name over a group of rows: 12px, one casing, its count after it */
+  .section-label {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: var(--row-h-sm);
+    min-width: 0;
+    padding-inline: var(--pane-pad);
+    color: var(--fg-3);
+    font-size: var(--fs-meta);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--lh-meta);
+  }
+  .section-label > .count {
+    color: var(--fg-4);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  /* a name and its value, in a context pane: the names one column, the values the rest */
+  .prop {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--row-h-sm);
+    min-width: 0;
+    padding-inline: var(--pane-pad);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+  .prop > dt {
+    flex: none;
+    width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg-3);
+  }
+  .prop > dd {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 6px;
+    color: var(--fg-1);
+  }
+
+  /* --- small parts */
+  /* a status mark: 6px, its colour from the tone (tone.ts); it breathes only while work is going on */
+  .dot {
+    position: relative;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+  }
+  .dot[data-live]::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: inherit;
+    background: inherit;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .dot[data-live]::after {
+      animation: dot-live 2s var(--ease-state) infinite;
+    }
+  }
+  /* a chip: a short fact or a choice on one line, 24px (28 in a toolbar). It says; as a button it opens something */
+  .chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    height: var(--ctl-sm);
+    padding: 0 8px;
+    border-radius: var(--radius-ctl);
+    background: var(--fill);
+    color: var(--fg-2);
+    font-size: var(--fs-meta);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--lh-meta);
+    white-space: nowrap;
+    transition:
+      background-color 150ms var(--ease-state),
+      color 150ms var(--ease-state);
+  }
+  .chip[data-size='md'] {
+    height: var(--ctl-md);
+    font-size: var(--fs-small);
+  }
+  .chip[data-look='ghost'] {
+    background: transparent;
+    color: var(--fg-3);
+  }
+  .chip > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+  .chip > .chip-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @media (any-hover: hover) {
+    button.chip:hover:not(:disabled) {
+      background: var(--fill-strong);
+      color: var(--fg-1);
+    }
+    button.chip[data-look='ghost']:hover:not(:disabled) {
+      background: var(--surface-hover);
+    }
+  }
+  button.chip[aria-expanded='true'] {
+    background: var(--surface-active);
+    color: var(--fg-1);
+  }
+  button.chip:disabled {
+    opacity: 0.4;
+  }
+  /* the segmented switch: two or three choices, all in view; only its thumb moves */
+  .seg {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    height: var(--ctl-md);
+    padding: 2px;
+    border-radius: var(--radius-ctl);
+    background: var(--fill);
+  }
+  .seg[data-size='sm'] {
+    height: var(--ctl-sm);
+  }
+  .seg[data-full] {
+    display: flex;
+    width: 100%;
+  }
+  .seg-thumb {
+    position: absolute;
+    inset-block: 2px;
+    left: 0;
+    border-radius: calc(var(--radius-ctl) - 2px);
+    background: var(--surface-2);
+    box-shadow: var(--e1);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .seg-thumb[data-moves] {
+      transition:
+        transform var(--dur) var(--ease-state),
+        width var(--dur) var(--ease-state);
+    }
+  }
+  .seg-opt {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 10px;
+    border-radius: calc(var(--radius-ctl) - 2px);
+    color: var(--fg-3);
+    font-size: var(--fs-meta);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--lh-meta);
+    white-space: nowrap;
+    transition: color 150ms var(--ease-state);
+  }
+  .seg[data-full] > .seg-opt {
+    flex: 1 1 0;
+  }
+  .seg-opt:is([aria-checked='true'], [aria-selected='true']),
+  .seg-opt:hover {
+    color: var(--fg-1);
+  }
+  /* tabs that switch a page's pane: words on the bar, the chosen one underlined in ink (never the accent) */
+  .tabs {
+    display: flex;
+    align-self: stretch;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 0;
+    margin-left: -8px;
+  }
+  .tab {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    color: var(--fg-3);
+    font-size: var(--fs-small);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--lh-small);
+    white-space: nowrap;
+    outline-offset: -2px;
+    border-radius: var(--radius-ctl);
+    transition: color 150ms var(--ease-state);
+  }
+  .tab:hover {
+    color: var(--fg-1);
+  }
+  .tab[aria-selected='true'] {
+    color: var(--fg-1);
+  }
+  .tab[aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset-inline: 8px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--fg-1);
+  }
+  .tab-icon {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+  }
+  .tab-icon > .dot {
+    position: absolute;
+    top: -1px;
+    right: -2px;
+    box-shadow: 0 0 0 2px var(--bg-app);
+  }
+  .tab-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    background: var(--fill);
+    color: var(--fg-3);
+    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  /* a search or filter field: 28px, its icon inside at the left, a way to clear at the right */
+  .search {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+  }
+  .search > svg {
+    position: absolute;
+    left: 8px;
+    width: 14px;
+    height: 14px;
+    color: var(--fg-4);
+    pointer-events: none;
+  }
+  .search > input {
+    width: 100%;
+    min-width: 0;
+    height: var(--ctl-md);
+    padding: 0 28px;
+    border-radius: var(--radius-ctl);
+    background: transparent;
+    color: var(--fg-1);
+    font-size: var(--fs-small);
+    outline: none;
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow 150ms var(--ease-state);
+  }
+  .search > input::placeholder {
+    color: var(--fg-4);
+  }
+  .search > input:hover {
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .search > input:focus {
+    box-shadow: var(--field-focus);
+  }
+  .search[data-look='ghost'] > input:not(:focus, :hover) {
+    box-shadow: none;
+  }
+  /* a person or an agent: a picture, or their initials on a quiet fill */
+  .avatar {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--fill-strong);
+    color: var(--fg-2);
+    font-size: 9px;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1;
+    letter-spacing: 0;
+    user-select: none;
+  }
+  .avatar[data-size='sm'] {
+    width: 16px;
+    height: 16px;
+    font-size: 8px;
+  }
+  .avatar[data-size='lg'] {
+    width: 28px;
+    height: 28px;
+    font-size: var(--fs-micro);
+  }
+  .avatar > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* --- nothing here, it failed, it is on its way: each at the place and the size of what it stands in for */
+  .state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 32px 24px;
+    text-align: center;
+  }
+  .state[data-align='start'] {
+    align-items: flex-start;
+    padding: 16px var(--pane-pad);
+    text-align: left;
+  }
+  .state > svg {
+    width: 20px;
+    height: 20px;
+    margin-bottom: 8px;
+    color: var(--fg-4);
+  }
+  .state-title {
+    color: var(--fg-1);
+    font-size: var(--fs-small);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--lh-small);
+  }
+  .state-hint {
+    max-width: 44ch;
+    color: var(--fg-3);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+  .state-act {
+    margin-top: 12px;
+  }
+  /* one quiet line, a row tall: a section of a list with nothing in it, a pane that failed */
+  .state-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--row-h);
+    min-width: 0;
+    padding-inline: var(--pane-pad);
+    color: var(--fg-4);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+  .state-line > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+  .state-line > span:first-of-type {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .state-line[data-tone='fail'] {
+    color: var(--st-fail-text);
+  }
+  /* a row on its way: the row's own height and slots, each a still bar */
+  .skel-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--row-h);
+    padding-inline: var(--pane-pad);
+  }
+  .skel-row[data-size='sm'] {
+    height: var(--row-h-sm);
+  }
+  .skel-row[data-size='2'] {
+    height: var(--row-h-2);
+  }
+  .skel-bar {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--fill);
+  }
+
+  /* --- the Board's ground and its soft box, for any page that draws a map (Board, Agents, Codebase, a plan) */
+  .ground {
+    background-color: var(--bg-app);
+    background-image: radial-gradient(circle, color-mix(in oklch, var(--fg-4) 28%, transparent) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .soft-box {
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+    box-shadow: var(--e1);
+  }
+}
+@keyframes dot-live {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.4);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}

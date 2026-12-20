@@ -1,12 +1,18 @@
-// The one heading of every view in the new design: the title at the inbox's size, baseline and inset, an optional
-// one-line subtitle, and at the right at most ONE primary button and one "more" menu. A fixed height (h-14, the
-// inbox's), one line, nothing wraps: the page below starts at the same y on every view.
-import { CircleHelp, Ellipsis } from 'lucide-react'
+// The one heading of every page in the new design: one height (--head-h, 48px), one line, nothing wraps, so the page
+// below starts at the same y everywhere. Slots, left to right, always in this order:
+//   lead     the way back, where the list is a pane of its own
+//   crumb    where the page hangs: a repo, a plan, a ref (quiet, a chevron after it)
+//   name     the title: a string is drawn at the title size; a node (an editable name) is the caller's
+//   status   how the work stands, said once: a chip and one sentence (StatusLine). Or `sub`: one quiet line
+//   tools    a view switch or a filter that belongs to the whole page (a Segmented, a Chip)
+//   help, primary (at most ONE primary button), more (everything else that was a button: one menu)
+import { ChevronRight, CircleHelp, Ellipsis } from 'lucide-react'
 import './kit.css'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
+import { StatusLine, type Status } from './StatusLine.tsx'
 
 /** The widest measure of a view's BODY with no list column (Agents, Standup): 1200px, from the heading's own left inset (never centred). The heading itself is not inside it: it spans the content area, at the inbox's x. */
 export const PAGE = 'w-full max-w-300'
@@ -87,10 +93,19 @@ export function PageHead({
   stack,
   fit,
   help,
+  crumb,
+  status,
+  tools,
   className = '',
 }: {
   /** what the view is for and its real keys, behind a quiet "?" */
   help?: Help
+  /** where the page hangs, before its name: "acme/app", a plan's name */
+  crumb?: ReactNode
+  /** how the work stands: the page's ONE statement of it (a chip and a sentence). Takes the place of `sub` */
+  status?: Status
+  /** a control for the whole page, before its actions: a view switch, a filter */
+  tools?: ReactNode
 
   /** the name and the one line under it are two lines of one block (a long title that gets the room, its status in full under it) */
   stack?: boolean
@@ -116,8 +131,14 @@ export function PageHead({
   const back = useContext(BackLead)
   lead ??= back
   return (
-    <header className={`flex h-14 min-w-0 shrink-0 items-center gap-3 px-5 ${className}`}>
+    <header className={`page-head ${className}`}>
       {lead}
+      {crumb !== undefined && (
+        <span className="page-head-crumb">
+          {crumb}
+          <ChevronRight aria-hidden className="size-3.5 text-fg-4" />
+        </span>
+      )}
       {stack ? (
         <div className="flex min-w-0 flex-1 flex-col justify-center">
           {name}
@@ -126,16 +147,21 @@ export function PageHead({
       ) : (
         <>
           {typeof name === 'string' ? (
-            <h1 className="shrink-0 text-title font-semibold text-fg-1">{name}</h1>
+            <h1 className="type-title shrink-0">{name}</h1>
           ) : (
             <div className={`min-w-0 ${fit ? 'shrink max-w-sm' : `flex-1 ${wrap ? 'max-w-lg flex-3' : 'max-w-sm'}`}`}>
               {name}
             </div>
           )}
-          {sub !== undefined && <div className="min-w-0 flex-1 truncate text-small text-fg-3">{sub}</div>}
-          {sub === undefined && typeof name === 'string' && <span className="flex-1" />}
+          {status ? (
+            <StatusLine {...status} className="flex-1" />
+          ) : (
+            sub !== undefined && <div className="min-w-0 flex-1 truncate text-small text-fg-3">{sub}</div>
+          )}
+          {!status && sub === undefined && typeof name === 'string' && <span className="flex-1" />}
         </>
       )}
+      {tools}
       {help && <HelpTip help={help} />}
       {primary}
       {more && more.length > 0 && (

@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './design/tokens.css'; /* every colour, size, corner and curve: the one file to change */
 @import './design/recipes.css'; /* buttons, cards, labels: each shape once */
+@import './design/frame.css'; /* the new design's frame: pages, panes, bars, rows (dev/overhaul/v3/foundation.md) */
 
 /* theme is a class on <html>, set before paint by index.html and toggled in Settings */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -558,6 +559,23 @@ dialog.palette::backdrop {
 dialog {
   backdrop-filter: blur(24px) saturate(1.5);
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
+}
+/* --- the new design (overhaul v3): one selected look per kind, both fills and nothing else (no ring, no lift, no
+   shadow); the stage behind every page is flat (the dotted ground is the Board's own) ------------------------------ */
+:root[data-design='next'] .sel {
+  background: var(--sel-fill);
+  box-shadow: none;
+}
+:root[data-design='next'] .sel-row {
+  background: var(--sel-wash);
+  box-shadow: none;
+}
+:root[data-design='next'] .grain,
+:root.dark[data-design='next'] .grain {
+  background-image: none;
+}
+:root[data-design='next'] .hov {
+  transition: background-color 150ms var(--ease-state);
 }
 /* the feed's runs off screen are neither laid out nor painted until they scroll near (the browser's own
    virtualization); each remembers its last height, so the scrollbar doesn't jump. Not the lists' rows: until a row was

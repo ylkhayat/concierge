@@ -28,6 +28,13 @@
   --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
   --ease-snappy: cubic-bezier(0.2, 0.9, 0.3, 1);
+  /* a state changing in place (a hover leaving, a fill, a thumb): the new design's working curve */
+  --ease-state: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  /* the four arrangements, by the width of the box a page is in (never the window): under 700 narrow, then mid, wide,
+     ultra. As variants: @mid:, @wide:, @ultra: (with a name: @wide/stage:). The same numbers in JS: design/bands.ts */
+  --container-mid: 700px;
+  --container-wide: 1100px;
+  --container-ultra: 1700px;
   /* motion: appear with ease-out, leave with ease-in, move with ease-inout; springs for drawers and the rail */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
@@ -85,6 +92,18 @@
   --dur-fast: 120ms;
   --dur: 180ms;
   --dur-slow: 320ms;
+  --fs-micro: 10.5px;
+  --fs-meta: 11.5px;
+  --fs-small: 12.5px;
+  --fs-body: 13px;
+  --fs-reading: 14.5px;
+  --fs-heading: 16px;
+  --fs-title: 18px;
+  --fs-display: 24px;
+  --r-chip: 6px;
+  --r-ctl: 10px;
+  --r-card: 14px;
+  --r-panel: 20px;
   --bg-rail: oklch(calc(var(--l) - 0.005) var(--n-c) var(--n-h) / 0.7);
   --bg-app: oklch(var(--l) calc(var(--n-c) * 1.3) var(--n-h));
   /* a terminal: the same dark code theme in both modes (a job's output, a command) */
@@ -201,6 +220,156 @@
     inset 0 1px 0 oklch(1 0 0 / 0.05);
   --e3: 0 0 0 1px var(--line-strong), 0 24px 64px -16px oklch(0 0 0 / 0.45), inset 0 1px 0 oklch(1 0 0 / 0.05);
 }
+/* next:light ======================================================================================================
+   THE NEW DESIGN'S SCALE (overhaul v3). Everything from here to "next:end" applies only under
+   :root[data-design='next']; with the flag off not one value above changes. The contract for builders, token by
+   token, is dev/overhaul/v3/foundation.md. Neutrals: a nearly grey ink (a trace of the app's blue), surfaces a small
+   step apart (about 1.05:1), hairlines that show and stay quiet, text in four tiers and never pure black or white.
+   tokens.test.ts holds both themes to their contrast floors. */
+:root[data-design='next'] {
+  --n-h: 265;
+  --n-c: 0.004;
+  --l: 0.985;
+  /* --- type: 11 / 12 / 13 / 14 / 15 / 16 / 18, each with its line box on the 4px grid (recipes: type-*) */
+  --fs-micro: 11px;
+  --fs-meta: 12px;
+  --fs-small: 13px;
+  --fs-body: 14px;
+  --fs-reading: 15px;
+  --fs-heading: 16px;
+  --fs-title: 18px;
+  --fs-display: 18px;
+  --lh-micro: 16px;
+  --lh-meta: 16px;
+  --lh-small: 20px;
+  --lh-body: 20px;
+  --lh-reading: 24px;
+  --lh-heading: 24px;
+  --lh-title: 24px;
+  --font-weight-medium: 510;
+  --font-weight-semibold: 590;
+  --tracking-label: 0;
+  /* --- corners: three. A control (and anything inside one), a card or box, an overlay (menu, dialog, the chat box) */
+  --r-chip: 6px;
+  --r-ctl: 6px;
+  --r-card: 8px;
+  --r-panel: 12px;
+  /* --- controls: three heights, nothing between. 24 inline and in rows, 28 toolbars and headers, 32 primary and the chat box */
+  --ctl-sm: 24px;
+  --ctl-md: 28px;
+  --ctl-lg: 32px;
+  --btn-pad: 0 10px;
+  --btn-pad-sm: 0 8px;
+  --btn-pad-lg: 0 12px;
+  --btn-sq: var(--ctl-md);
+  --btn-sq-sm: var(--ctl-sm);
+  --btn-sq-lg: var(--ctl-lg);
+  --btn-fs-lg: var(--fs-small);
+  /* --- spacing for CSS files (in markup the same steps are p-1, 2, 3, 4, 6, 8) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-6: 24px;
+  --s-8: 32px;
+  /* --- the frame: one height per kind of bar and row, one width per kind of pane */
+  --head-h: 48px; /* a page's header, on every page */
+  --bar-h: 40px; /* the bar under it: tabs, a toolbar */
+  --pane-head-h: 36px; /* a pane's own heading inside a page */
+  --row-h: 36px; /* a list row, one line */
+  --row-h-sm: 32px; /* a dense row: a menu's, a property's */
+  --row-h-2: 52px; /* a row with a second line under its title */
+  --rail-w: 56px; /* the icon rail */
+  --side-w: 232px; /* the labelled sidebar (ultra) */
+  --nav-w: 240px; /* a page's own nav column (Settings) */
+  --list-w: 360px; /* a list beside its item: 320 at mid, 360 at wide, 420 at ultra (the Panes recipe picks) */
+  --list-w-mid: 320px;
+  --list-w-ultra: 420px;
+  --side-pane-w: 320px; /* a side pane at wide (a picture, a conversation beside a board) */
+  --context-w: 352px; /* the context pane that appears at ultra */
+  --page-pad: 24px; /* a page's inline gutter (16 under 700) */
+  --pane-pad: 16px; /* a pane's inline padding: its header's and its rows' left edge */
+  --col: 720px; /* a reading or form column */
+  --measure: 72ch; /* running text never wider */
+  --dock-w: 800px; /* the chat box, and everything that lines up with it (.dock-col) */
+  --dock-h: 100px;
+  --dock-over: 0px; /* the height of a card open over the chat box: a page pads its scroll by it (.dock-clear) */
+  /* --- stacking inside a page (popovers, menus, tips and dialogs are the browser's top layer: no number) */
+  --z-ground: 0;
+  --z-wires: 1;
+  --z-boxes: 2;
+  --z-head: 5;
+  --z-lane: 10;
+  --z-dock: 20;
+  --z-pointer: 30;
+  --z-bubble: 31;
+  --z-sheet: 40;
+  /* --- motion: 120 leaving and hovers, 160 a state changing, 280 something travelling (200 to 350) */
+  --dur-fast: 120ms;
+  --dur: 160ms;
+  --dur-slow: 280ms;
+  /* --- neutrals, light */
+  --bg-app: oklch(var(--l) var(--n-c) var(--n-h));
+  --bg-rail: oklch(calc(var(--l) - 0.02) var(--n-c) var(--n-h));
+  --surface-1: oklch(1 0 0);
+  --surface-2: oklch(1 0 0);
+  --fill: oklch(calc(var(--l) - 0.03) var(--n-c) var(--n-h));
+  --fill-strong: oklch(calc(var(--l) - 0.065) var(--n-c) var(--n-h));
+  --surface-hover: oklch(0.2 0.01 var(--n-h) / 0.045);
+  --surface-active: oklch(0.2 0.01 var(--n-h) / 0.08);
+  --sel-fill: oklch(0.2 0.01 var(--n-h) / 0.065);
+  --sel-wash: color-mix(in oklab, var(--accent) 11%, transparent);
+  --line: oklch(0.2 0.01 var(--n-h) / 0.08);
+  --line-strong: oklch(0.2 0.01 var(--n-h) / 0.14);
+  --fg-1: oklch(0.24 0.008 var(--n-h));
+  --fg-2: oklch(0.4 0.008 var(--n-h));
+  --fg-3: oklch(0.5 0.008 var(--n-h));
+  --fg-4: oklch(0.6 0.006 var(--n-h));
+  --focus-ring: color-mix(in oklch, var(--fg-1) 40%, transparent);
+  --kbd-bg: oklch(0.2 0.01 var(--n-h) / 0.08);
+  --aurora: 0;
+  /* --- elevation: a card is a hairline and a breath of shadow; a popover and a dialog pair the hairline with a soft drop */
+  --overlay: color-mix(in oklab, var(--surface-2) 94%, transparent);
+  --overlay-row: oklch(0.2 0.01 var(--n-h) / 0.055);
+  --backdrop: oklch(0.2 0.01 var(--n-h) / 0.28);
+  --e1: 0 0 0 1px var(--line), 0 1px 2px oklch(0.2 0.02 var(--n-h) / 0.05);
+  --e2:
+    0 0 0 1px oklch(0.2 0.01 var(--n-h) / 0.09), 0 4px 16px -2px oklch(0.2 0.02 var(--n-h) / 0.1),
+    0 1px 4px -1px oklch(0.2 0.02 var(--n-h) / 0.08);
+  --e3:
+    0 0 0 1px oklch(0.2 0.01 var(--n-h) / 0.09), 0 16px 48px -8px oklch(0.2 0.02 var(--n-h) / 0.2),
+    0 4px 12px -4px oklch(0.2 0.02 var(--n-h) / 0.08);
+}
+/* next:dark */
+:root.dark[data-design='next'] {
+  --n-c: 0.006;
+  --d: 0.185;
+  --bg-app: oklch(var(--d) var(--n-c) var(--n-h));
+  --bg-rail: oklch(calc(var(--d) - 0.022) var(--n-c) var(--n-h));
+  --surface-1: oklch(calc(var(--d) + 0.02) var(--n-c) var(--n-h));
+  --surface-2: oklch(calc(var(--d) + 0.04) var(--n-c) var(--n-h));
+  --fill: oklch(calc(var(--d) + 0.06) var(--n-c) var(--n-h));
+  --fill-strong: oklch(calc(var(--d) + 0.1) var(--n-c) var(--n-h));
+  --surface-hover: oklch(1 0 0 / 0.05);
+  --surface-active: oklch(1 0 0 / 0.085);
+  --sel-fill: oklch(1 0 0 / 0.075);
+  --sel-wash: color-mix(in oklab, var(--accent) 14%, transparent);
+  --line: oklch(1 0 0 / 0.07);
+  --line-strong: oklch(1 0 0 / 0.12);
+  --fg-1: oklch(0.94 0.004 var(--n-h));
+  --fg-2: oklch(0.8 0.006 var(--n-h));
+  --fg-3: oklch(0.68 0.008 var(--n-h));
+  --fg-4: oklch(0.56 0.008 var(--n-h));
+  --kbd-bg: oklch(1 0 0 / 0.1);
+  --aurora: 0;
+  --overlay: color-mix(in oklab, oklch(calc(var(--d) + 0.05) var(--n-c) var(--n-h)) 94%, transparent);
+  --overlay-row: oklch(1 0 0 / 0.07);
+  --backdrop: oklch(0 0 0 / 0.5);
+  --e1: 0 0 0 1px var(--line), 0 1px 2px oklch(0 0 0 / 0.2);
+  --e2: 0 0 0 1px oklch(1 0 0 / 0.08), 0 4px 24px oklch(0 0 0 / 0.36), 0 2px 4px oklch(0 0 0 / 0.2);
+  --e3: 0 0 0 1px oklch(1 0 0 / 0.08), 0 16px 56px -8px oklch(0 0 0 / 0.6), 0 7px 32px oklch(0 0 0 / 0.35);
+}
+/* next:end */
 /* palettes (Settings → Appearance): the neutrals' tint and depth, on top of light or dark; the accents stay each
    workspace's. Light and dark each get their own step of the same palette */
 :root[data-palette='midnight'] {
@@ -333,22 +502,48 @@
   --color-idle: var(--st-idle);
   /* corners: controls (buttons, rows, chips), cards, panels and sheets */
   --tracking-label: 0.07em;
-  --radius-chip: 6px;
-  --radius-ctl: 10px;
-  --radius-card: 14px;
-  --radius-panel: 20px;
+  --radius-chip: var(--r-chip);
+  --radius-ctl: var(--r-ctl);
+  --radius-card: var(--r-card);
+  --radius-panel: var(--r-panel);
+  --radius-overlay: var(--r-panel);
+  /* the new design's frame as sizes: h-page-head, h-page-bar, h-pane-head, h-row-md, h-ctl-md, px-page-pad,
+     px-pane-pad, w-list-w, w-rail-w, max-w-col-w, w-dock-w… (the tokens are set under :root[data-design='next'] only).
+     The names are long on purpose: a short one (bar, side) made a utility out of a class the app already had (pb-bar) */
+  --spacing-page-head: var(--head-h);
+  --spacing-page-bar: var(--bar-h);
+  --spacing-pane-head: var(--pane-head-h);
+  --spacing-row-md: var(--row-h);
+  --spacing-row-sm: var(--row-h-sm);
+  --spacing-row-2: var(--row-h-2);
+  --spacing-ctl-sm: var(--ctl-sm);
+  --spacing-ctl-md: var(--ctl-md);
+  --spacing-ctl-lg: var(--ctl-lg);
+  --spacing-page-pad: var(--page-pad);
+  --spacing-pane-pad: var(--pane-pad);
+  --spacing-rail-w: var(--rail-w);
+  --spacing-side-w: var(--side-w);
+  --spacing-nav-w: var(--nav-w);
+  --spacing-list-w: var(--list-w);
+  --spacing-side-pane-w: var(--side-pane-w);
+  --spacing-context-w: var(--context-w);
+  --spacing-col-w: var(--col);
+  --spacing-dock-w: var(--dock-w);
   --shadow-e1: var(--e1);
   --shadow-e2: var(--e2);
   --shadow-e3: var(--e3);
-  /* seven sizes, nothing in between: badges, metadata, secondary, body, reading, titles, display */
-  --text-micro: 10.5px;
-  --text-meta: 11.5px;
-  --text-small: 12.5px;
-  --text-body: 13px;
-  --text-reading: 14.5px;
-  --text-title: 18px;
+  /* the sizes, nothing in between: badges, metadata, secondary, body, reading, a pane's title, a page's title, display.
+     Each reads --fs-* (below: the old design's values on :root, the new design's on :root[data-design='next']) */
+  --text-micro: var(--fs-micro);
+  --text-meta: var(--fs-meta);
+  --text-small: var(--fs-small);
+  --text-body: var(--fs-body);
+  --text-reading: var(--fs-reading);
+  --text-heading: var(--fs-heading);
+  --text-heading--letter-spacing: -0.012em;
+  --text-title: var(--fs-title);
   --text-title--letter-spacing: -0.014em;
-  --text-display: 24px;
+  --text-display: var(--fs-display);
   --text-display--letter-spacing: -0.022em;
 }
 /* the existing violet (and indigo) utilities follow the workspace hue too, keeping Tailwind's lightness and chroma:

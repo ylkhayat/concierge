@@ -7,6 +7,11 @@
 // acts) and keeps the states. `tone="danger"` for what removes or stops something. Three sizes. With an icon and no
 // words it is a square of the same height, and `label` is required: it names the button to a screen reader and shows
 // as its tooltip, on hover and on focus. A press shows by colour and nothing shrinks.
+//
+// In the new design the three sizes are the three control heights (24 / 28 / 32: sm inline and in rows, md in toolbars
+// and headers, lg the primary and the chat box). `IconButton` is the icon-only form said shortly. The kit's own parts
+// that are buttons (a Chip, a tab, a list row, a segment) wear their recipe through `variant` too (chip, tab, row,
+// hit, seg): the look is the recipe's (design/frame.css), the states are this button's.
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import { Check, type LucideIcon } from 'lucide-react'
 import { ArmBar, ArmLabel, armedCls } from '../arm.tsx'
@@ -24,7 +29,7 @@ type Common = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   done?: boolean
   error?: string
   /** bare: no recipe and no layout, the caller's own (a link in a line of text, a chip that acts, a row of a menu); the states are the same */
-  variant: 'primary' | 'quiet' | 'outline' | 'ghost' | 'bare'
+  variant: 'primary' | 'quiet' | 'outline' | 'ghost' | 'bare' | Part
   size?: 'sm' | 'md' | 'lg'
   /** danger: it removes or stops something */
   tone?: 'danger'
@@ -49,8 +54,17 @@ export type ButtonProps = Worded | IconOnly
 /** What the older `Btn` took: the same, with nothing required of an icon-only one (its callers pass aria-label). */
 type Loose = Common & { children?: ReactNode; icon?: LucideIcon; label?: string }
 
+/** A part of the kit that is a button: its whole look is its recipe's (frame.css). Used by the kit's components. */
+type Part = 'chip' | 'tab' | 'row' | 'hit' | 'seg'
+const PART: Partial<Record<Loose['variant'], string>> = {
+  chip: 'chip',
+  tab: 'tab',
+  row: 'row',
+  hit: 'row-hit',
+  seg: 'seg-opt',
+}
 // whole names: Tailwind only ships the classes it can read in the source
-const LOOK = { primary: 'btn-primary', quiet: 'btn-quiet', outline: 'btn-outline', ghost: 'btn-ghost', bare: '' }
+const LOOK = { primary: 'btn-primary', quiet: 'btn-quiet', outline: 'btn-outline', ghost: 'btn-ghost' }
 const SIZE = { sm: 'btn-sm', md: '', lg: 'btn-lg' }
 
 /** A failure's reason, on one line, in the fail tone: under or beside the control it belongs to. */
@@ -119,7 +133,7 @@ function Any({
         if (onClick) onClick(e)
         else void act?.run()
       }}
-      className={`${variant === 'bare' ? '' : `${LOOK[variant]} ${SIZE[size]} ${alone ? 'btn-icon' : ''} inline-flex items-center justify-center gap-1.5`} ${tone === 'danger' ? 'btn-danger' : ''} ${placed ? '' : 'relative'} ${armed ? armedCls : ''} ${b ? 'cursor-default' : ''} ${className}`}
+      className={`${variant === 'bare' ? '' : (PART[variant] ?? `${LOOK[variant as keyof typeof LOOK]} ${SIZE[size]} ${alone ? 'btn-icon' : ''} inline-flex items-center justify-center gap-1.5`)} ${tone === 'danger' ? 'btn-danger' : ''} ${placed ? '' : 'relative'} ${armed ? armedCls : ''} ${b ? 'cursor-default' : ''} ${className}`}
     >
       {armed && <ArmBar on={variant === 'primary' ? 'color' : 'plain'} />}
       {!over && mark}
@@ -158,6 +172,11 @@ function Any({
 
 /** The button. An icon-only one must say what it is (`label`). */
 export const Button = Any as (p: ButtonProps) => ReactNode
+/** An icon alone, the quiet kind by default: a toolbar's, a header's, a row's. `label` is its name and its tooltip. */
+export const IconButton = ({
+  variant = 'ghost',
+  ...rest
+}: Omit<IconOnly, 'variant'> & { variant?: IconOnly['variant'] }) => <Any variant={variant} {...rest} />
 /** The button under its older name: every `<Btn>` in the app is this one. */
 export const Btn = Any
 

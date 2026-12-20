@@ -7,8 +7,18 @@ import { test } from 'node:test'
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 const light = css.slice(css.indexOf(':root {'), css.indexOf(':root.dark {')),
-  dark = css.slice(css.indexOf(':root.dark {'), css.indexOf('/* palettes'))
-const num = (block: string, name: string) => Number(new RegExp(`--${name}:\\s*([\\d.]+)`).exec(block)?.[1])
+  dark = css.slice(css.indexOf(':root.dark {'), css.indexOf('/* next:light')),
+  // the new design's own values (:root[data-design='next']), which stand over the ones above
+  nextLight = css.slice(css.indexOf('/* next:light'), css.indexOf('/* next:dark')),
+  nextDark = css.slice(css.indexOf('/* next:dark'), css.indexOf('/* next:end'))
+/** A number a theme sets, from the first of its blocks that sets it. */
+const num = (block: string | string[], name: string) =>
+  Number(
+    [block]
+      .flat()
+      .map((b) => new RegExp(`--${name}:\\s*([\\d.]+)`).exec(b)?.[1])
+      .find((v) => v !== undefined),
+  )
 
 /** WCAG relative luminance of an OKLCH colour (through linear sRGB, clipped to the gamut). */
 const lum = (L: number, C: number, h: number) => {
@@ -29,14 +39,15 @@ const ratio = (a: number, b: number) => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-type Theme = { name: string; block: string; base: number; nc: number; nh: number }
+/** `blocks`: where a theme's values are written, the strongest first (the browser's cascade, by hand). */
+type Theme = { name: string; blocks: string[]; base: number; nc: number; nh: number }
 /** A token's luminance in a theme: `oklch(L C H)` with L a number or `calc(var(--l|--d) ± n)`, C a number or a multiple
  *  of the neutral's chroma, H a number, the neutral's hue or the accent's (`hue`). The light theme's value stands in
  *  the dark one when it sets none of its own, as in the browser. */
 const tokenLum = (t: Theme, name: string, hue = 293, accentL = num(light, 'accent-l')): number => {
-  const v =
-    new RegExp(`--${name}:\\s*oklch\\(([^;]*?)\\);`).exec(t.block)?.[1] ??
-    new RegExp(`--${name}:\\s*oklch\\(([^;]*?)\\);`).exec(light)?.[1]
+  const v = [...t.blocks, light]
+    .map((b) => new RegExp(`--${name}:\\s*oklch\\(([^;]*?)\\);`).exec(b)?.[1])
+    .find((x) => x !== undefined)
   if (!v) return NaN
   const parts =
     v
@@ -81,8 +92,22 @@ test('the accent has a hue per workspace', () =>
   assert.ok(HUES.length >= 6, `found ${HUES.map(([h]) => h).join(', ')}`))
 
 for (const t of [
-  { name: 'light', block: light, base: num(light, 'l'), nc: num(light, 'n-c'), nh: num(light, 'n-h') },
-  { name: 'dark', block: dark, base: num(dark, 'd'), nc: num(dark, 'n-c'), nh: num(light, 'n-h') },
+  { name: 'light', blocks: [light], base: num(light, 'l'), nc: num(light, 'n-c'), nh: num(light, 'n-h') },
+  { name: 'dark', blocks: [dark], base: num(dark, 'd'), nc: num(dark, 'n-c'), nh: num(light, 'n-h') },
+  {
+    name: 'next light',
+    blocks: [nextLight],
+    base: num(nextLight, 'l'),
+    nc: num(nextLight, 'n-c'),
+    nh: num(nextLight, 'n-h'),
+  },
+  {
+    name: 'next dark',
+    blocks: [nextDark, nextLight, dark],
+    base: num(nextDark, 'd'),
+    nc: num(nextDark, 'n-c'),
+    nh: num(nextLight, 'n-h'),
+  },
 ] satisfies Theme[]) {
   const surfaces = ['bg-app', 'surface-1', 'surface-2', 'fill'].map((s) => [s, tokenLum(t, s)] as const)
   const holds = (token: string, floor: number, on = surfaces, hue?: number, accentL?: number) => {
@@ -135,3 +160,36 @@ for (const t of [
     }
   })
 }
+
+// The new design's scale (foundation.md): text in tiers that read without glare, surfaces a small step apart, and the
+// controls' three heights. Change a token and this says whether the page is still comfortable.
+for (const [name, blocks, base] of [
+  ['next light', [nextLight], num(nextLight, 'l')],
+  ['next dark', [nextDark, nextLight, dark], num(nextDark, 'd')],
+] as const) {
+  const t: Theme = { name, blocks: [...blocks], base, nc: num([...blocks], 'n-c'), nh: num(nextLight, 'n-h') }
+  const on = (a: string, b: string) => ratio(tokenLum(t, a), tokenLum(t, b))
+  test(`${name}: text sits in four tiers on the page, the first never at full glare`, () => {
+    const r = ['fg-1', 'fg-2', 'fg-3', 'fg-4'].map((f) => on(f, 'bg-app'))
+    assert.ok(r[0] >= 13 && r[0] <= 17.5, `fg-1 on the page: ${r[0].toFixed(1)}:1 (13 to 17.5)`)
+    assert.ok(r[1] >= 8 && r[1] < r[0], `fg-2 on the page: ${r[1].toFixed(1)}:1 (8 or more)`)
+    assert.ok(r[2] >= 5 && r[2] < r[1], `fg-3 on the page: ${r[2].toFixed(1)}:1 (5 or more)`)
+    assert.ok(r[3] >= 3.3 && r[3] < r[2], `fg-4 on the page: ${r[3].toFixed(1)}:1 (3.3 or more)`)
+  })
+  test(`${name}: each surface is a small step from the page, never a jump`, () => {
+    for (const s of ['bg-rail', 'surface-1', 'surface-2', 'fill']) {
+      const r = on(s, 'bg-app')
+      assert.ok(r <= 1.3, `--${s} against the page: ${r.toFixed(2)}:1 (at most 1.3)`)
+    }
+    assert.ok(on('bg-rail', 'bg-app') >= 1.02, 'the rail is a step dimmer than the page')
+  })
+}
+test('the new design has three control heights, three corners and a type ramp on whole pixels', () => {
+  const px = (n: string) => Number(new RegExp(`--${n}:\\s*(\\d+)px;`).exec(nextLight)?.[1])
+  assert.deepEqual(['ctl-sm', 'ctl-md', 'ctl-lg'].map(px), [24, 28, 32])
+  assert.deepEqual([...new Set(['r-chip', 'r-ctl', 'r-card', 'r-panel'].map(px))], [6, 8, 12])
+  assert.deepEqual(
+    ['fs-micro', 'fs-meta', 'fs-small', 'fs-body', 'fs-reading', 'fs-heading', 'fs-title'].map(px),
+    [11, 12, 13, 14, 15, 16, 18],
+  )
+})

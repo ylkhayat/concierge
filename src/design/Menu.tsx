@@ -8,6 +8,11 @@
 // Which one for which job: two to five options that fit on a line are a Tabs or a Pick (all visible, one click);
 // more, or options that need a line of explanation each, are a Select. Actions that don't fit beside each other, or
 // that are rarely wanted, are a Menu. A native <select> only inside a form the browser fills in.
+//
+// In the new design every row is 32px and one line: a hint follows its label on the same line, quieter and cut short
+// (it used to be a second line, so rows were of two heights); a shortcut is key chips at the row's end. A Menu may
+// also hold a `segmented` row: a setting of two or three values chosen in place (a theme, a level), so three rows of
+// radio items are one. A list taller than the room it opens into is given that room and scrolls inside (pop.ts).
 import { Check, ChevronsUpDown, type LucideIcon } from 'lucide-react'
 import {
   Fragment,
@@ -23,7 +28,8 @@ import {
 import { Button, type ButtonProps } from './Button.tsx'
 import { Kbd, nextOn } from './Kbd.tsx'
 import { move, navKey, typeTo } from './listNav.ts'
-import { anchorTo, hide, placeNow, type Place } from './pop.ts'
+import { anchorTo, fitInWindow, hide, placeNow, type Place } from './pop.ts'
+import { Segmented } from './Segmented.tsx'
 
 export type MenuItem =
   | {
@@ -38,6 +44,13 @@ export type MenuItem =
     }
   | { separator: true }
   | { heading: string }
+  /** a setting of two or three values, chosen in the menu itself (it stays open): its name at the left, the switch at the right */
+  | {
+      segmented: string
+      value: string
+      options: { id: string; label: ReactNode; icon?: LucideIcon }[]
+      onChange: (v: string) => void
+    }
 const isRow = (i: MenuItem): i is Extract<MenuItem, { id: string }> => 'id' in i
 
 type Row = {
@@ -57,7 +70,8 @@ function useList({ rows, place, fit, first = 0 }: { rows: Row[]; place: Place; f
     pop = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const typed = useRef({ text: '', at: 0 })
-  const els = () => [...(pop.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
+  // the rows the arrows walk: each item, and the chosen option of a segmented row
+  const els = () => [...(pop.current?.querySelectorAll<HTMLElement>('[data-row], .menu-seg [tabindex="0"]') ?? [])]
   const focus = (i: number) => els()[i]?.focus()
   useLayoutEffect(() => {
     if (pop.current && button.current) anchorTo(pop.current, button.current, place, { fit })
@@ -83,6 +97,7 @@ function useList({ rows, place, fit, first = 0 }: { rows: Row[]; place: Place; f
       return
     }
     placeNow(p, button.current, place, { fit })
+    fitInWindow(p)
     focus(to)
   }
   const onListKey = (e: KeyboardEvent) => {
@@ -140,6 +155,7 @@ export function Menu({
   align = 'start',
   ...button
 }: ButtonProps & Place & { items: MenuItem[] }) {
+  const next = nextOn()
   const rows: Row[] = items.filter(isRow).map((i) => ({
     key: i.id,
     text: i.label,
@@ -149,10 +165,17 @@ export function Menu({
     node: (
       <>
         {i.icon && <i.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate">{i.label}</span>
-          {i.hint && <span className="block text-meta font-normal text-fg-3">{i.hint}</span>}
-        </span>
+        {next ? (
+          <>
+            <span className="shrink-0 truncate">{i.label}</span>
+            <span className="menu-hint flex-1">{i.hint}</span>
+          </>
+        ) : (
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{i.label}</span>
+            {i.hint && <span className="block text-meta font-normal text-fg-3">{i.hint}</span>}
+          </span>
+        )}
         {i.keys &&
           (nextOn() ? <Kbd keys={i.keys} /> : <kbd className="shrink-0 font-sans text-meta text-fg-4">{i.keys}</kbd>)}
       </>
@@ -178,6 +201,28 @@ export function Menu({
             return (
               <div key={k} role="presentation" className="label px-2 pb-1 pt-1.5 text-fg-4">
                 {i.heading}
+              </div>
+            )
+          if ('segmented' in i)
+            return (
+              <div
+                key={k}
+                role="presentation"
+                className="menu-seg"
+                // left and right (Home, End) change the value here; up and down go on to the menu's next row
+                onKeyDown={(e) => {
+                  if (/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) e.stopPropagation()
+                }}
+              >
+                <span className="min-w-0 truncate">{i.segmented}</span>
+                <Segmented
+                  size="sm"
+                  arrows="x"
+                  label={i.segmented}
+                  value={i.value}
+                  options={i.options}
+                  onChange={i.onChange}
+                />
               </div>
             )
           const r = rows[n++]
@@ -248,6 +293,7 @@ export function Select<T extends string>({
   disabled?: boolean
   className?: string
 }) {
+  const next = nextOn()
   const chosen = options.find((o) => o.value === value)
   const rows: Row[] = options.map((o) => ({
     key: o.value,
@@ -258,10 +304,17 @@ export function Select<T extends string>({
     node: (
       <>
         {o.icon && <o.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate">{o.label}</span>
-          {o.hint && <span className="block text-meta font-normal text-fg-3">{o.hint}</span>}
-        </span>
+        {next ? (
+          <>
+            <span className="shrink-0 truncate">{o.label}</span>
+            <span className="menu-hint flex-1">{o.hint}</span>
+          </>
+        ) : (
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{o.label}</span>
+            {o.hint && <span className="block text-meta font-normal text-fg-3">{o.hint}</span>}
+          </span>
+        )}
         {o.aside && <span className="shrink-0 text-meta font-normal text-fg-4">{o.aside}</span>}
         <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
       </>

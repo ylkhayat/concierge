@@ -1042,7 +1042,7 @@ export function NextApp() {
                 <div className="flex min-h-0 flex-1">
                   {beside && (
                     <aside className={column} style={columnStyle}>
-                      <h1 className="flex h-14 shrink-0 items-center px-5 text-title font-semibold text-fg-1">
+                      <h1 className="flex h-page-head shrink-0 items-center px-pane-pad text-title font-semibold text-fg-1">
                         Repositories
                       </h1>
                       <div className="min-h-0 flex-1">
