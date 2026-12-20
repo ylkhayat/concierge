@@ -58,6 +58,7 @@ const VERB: Record<BoardOp['op'], [ChipIcon, string]> = {
   expand: ['opened', 'Opened'],
   collapse: ['closed', 'Closed'],
   box: ['added', 'Added'],
+  visual: ['added', 'Added'],
   note: ['noted', 'Noted on'],
   link: ['linked', 'Linked'],
   remove: ['removed', 'Removed'],
@@ -71,6 +72,7 @@ export function keysOf(o: BoardOp): string[] {
     case 'note':
       return [o.at]
     case 'box':
+    case 'visual':
       return [o.id]
     case 'link':
       return [o.from, o.to]

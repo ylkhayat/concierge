@@ -43,6 +43,7 @@ export function movesOf(ops: readonly BoardOp[], title: (key: string) => string 
       case 'collapse':
         return { kind: 'collapse', at: o.at, label: `Closes ${q(title(o.at), o.at)}`, op }
       case 'box':
+      case 'visual':
         return o.keep
           ? { kind: 'pin', at: o.in, label: `Pins ${q(o.title, o.id)}`, op }
           : { kind: 'add', at: o.in, label: `Adds ${q(o.title, o.id)}`, op }

@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as v from 'valibot'
-import { boardHint, boardOps, boardTour, depthOf, dropBoardHint, withoutBoard } from '../shared/board.ts'
+import {
+  boardHint,
+  boardOps,
+  boardTour,
+  boardVisuals,
+  depthOf,
+  dropBoardHint,
+  VISUAL_MAX,
+  withoutBoard,
+} from '../shared/board.ts'
 import { TicketWords, Words } from '../shared/api.ts'
 import { fromAgent, proseOf } from './next.ts'
 import { parseLine } from './runner.ts'
@@ -201,4 +210,38 @@ test('the tour note lists the node ids the agent may name, with their titles, an
   assert.match(h, /\{"node":ID,"text":TEXT/)
   assert.match(h, /solution\.process\.step-3 \(Vendored sources\)/)
   assert.match(h, /thread\.8700/)
+})
+
+test('a visual op allocates a spot; its ```visual block fills it, and neither block reaches the text', () => {
+  const op = { op: 'visual', id: 'v1', in: 'change', title: 'Before and after', brief: 'The old and the new order' }
+  const html = '<div style="color:var(--fg-1)">A → B</div>'
+  const text = `${reply([op])}\n\n\`\`\`visual v1\n${html}\n\`\`\`\n\n\`\`\`visual stray\n<p>no op</p>\n\`\`\``
+  assert.deepEqual(boardOps(text), [op])
+  assert.deepEqual(boardVisuals(text), [{ id: 'v1', title: 'Before and after', brief: op.brief, html }])
+  assert.equal(withoutBoard(text).trim(), 'The rule now lives in `server/billing/invoice.ts`.')
+  assert.equal(proseOf(text), 'The rule now lives in `server/billing/invoice.ts`.')
+  // no block: the maker draws it; one over the cap is dropped, not cut
+  assert.deepEqual(boardVisuals(reply([op])), [{ id: 'v1', title: 'Before and after', brief: op.brief }])
+  const big = `${reply([op])}\n\`\`\`visual v1\n${'x'.repeat(VISUAL_MAX + 1)}\n\`\`\``
+  assert.equal(boardVisuals(big)[0].html, undefined)
+  // in a tour step's ops too; at most three, the same id once; no title: no visual
+  const many = Array.from({ length: 5 }, (_, i) => ({ ...op, id: `v${i}` }))
+  const toured = reply({
+    tour: [{ node: 'outcome', text: 'a', ops: [...many, many[0], { ...op, id: 'x', title: '' }] }],
+  })
+  assert.deepEqual(
+    boardVisuals(toured).map((x) => x.id),
+    ['v0', 'v1', 'v2'],
+  )
+  assert.deepEqual(boardVisuals('No block.'), [])
+})
+
+test('both board notes tell the agent it may allocate a visual, and to write in Simplified Technical English', () => {
+  for (const hint of [boardHint({ keys }), boardHint({ keys, tour: true }, 'Why?')]) {
+    assert.match(hint, /"op":"visual"/)
+    assert.match(hint, /```visual NEW/)
+    assert.match(hint, /prefers-reduced-motion/)
+    assert.match(hint, /Simplified Technical English/)
+    assert.equal(dropBoardHint('Why?' + hint), 'Why?')
+  }
 })

@@ -24,6 +24,16 @@ export const BoardOp = v.variant('op', [
   v.object({ op: v.literal('note'), at: key, text: v.pipe(words(200), v.minLength(1)), keep }),
   v.object({ op: v.literal('link'), from: key, to: key, label: v.optional(words(60)), keep }),
   v.object({ op: v.literal('remove'), id: key }),
+  // a spot for a visual (a small themed HTML explainer) under `in`: the agent fills it with a ```visual <id> block in the
+  // same message, or Concierge's maker draws it from `title`, `brief` and the answer (server/visuals.ts)
+  v.object({
+    op: v.literal('visual'),
+    id: key,
+    in: key,
+    title: v.pipe(words(80), v.minLength(1)),
+    brief: v.optional(words(400)),
+    keep,
+  }),
 ])
 export type BoardOp = v.InferOutput<typeof BoardOp>
 export const MAX_OPS = 8
@@ -88,9 +98,52 @@ const Ask = v.object({
 
 // the block: a fence named board, anywhere in the message (before or after the deck-next block)
 const BLOCK = /\n?```board[ \t]*\n([\s\S]*?)\n```[ \t]*(?=\n|$)/g
+// a visual's own block: ```visual <id>, an HTML fragment, ```
+const VISUAL = /\n?```visual[ \t]+([^\s`]+)[ \t]*\n([\s\S]*?)\n```[ \t]*(?=\n|$)/g
+/** The most visuals one message may allocate, and the longest fragment the agent may write for one. */
+export const MAX_VISUALS = 3,
+  VISUAL_MAX = 40_000
 
-/** The message without its board block(s): what every reader shows. */
-export const withoutBoard = (text: string) => (text.includes('```board') ? text.replace(BLOCK, '') : text)
+/** The message without its board and visual blocks: what every reader shows. */
+export const withoutBoard = (text: string) =>
+  text.includes('```board') || text.includes('```visual') ? text.replace(BLOCK, '').replace(VISUAL, '') : text
+
+/** The visuals a message allocates (its board block's `visual` ops, in the array or in a tour's steps), at most
+ *  MAX_VISUALS, each with the fragment the agent wrote for it in a ```visual <id> block (none: the maker draws it; one
+ *  over VISUAL_MAX is dropped, a cut fragment would not parse). A visual block no op allocates is ignored. */
+export function boardVisuals(text: string): { id: string; html?: string; title: string; brief?: string }[] {
+  if (!text.includes('```board')) return []
+  const ops: Extract<BoardOp, { op: 'visual' }>[] = []
+  for (const m of text.matchAll(BLOCK)) {
+    let raw: unknown
+    try {
+      raw = JSON.parse(m[1])
+    } catch {
+      continue
+    }
+    const xs = Array.isArray(raw)
+      ? raw
+      : Array.isArray((raw as { tour?: unknown })?.tour)
+        ? (raw as { tour: { ops?: unknown }[] }).tour.flatMap((t) => (Array.isArray(t?.ops) ? t.ops : []))
+        : []
+    for (const x of xs) {
+      const r = v.safeParse(BoardOp, x)
+      const o = r.success ? r.output : undefined
+      if (o?.op === 'visual' && !ops.some((x) => x.id === o.id)) ops.push(o)
+    }
+  }
+  const html = new Map<string, string>()
+  for (const m of text.matchAll(VISUAL)) {
+    const h = m[2].trim()
+    if (h && h.length <= VISUAL_MAX && !html.has(m[1])) html.set(m[1], h)
+  }
+  return ops.slice(0, MAX_VISUALS).map((o) => ({
+    id: o.id,
+    title: o.title,
+    ...(o.brief && { brief: o.brief }),
+    ...(html.has(o.id) && { html: html.get(o.id) }),
+  }))
+}
 
 /** The operations a message's board block holds, each checked: what is malformed is dropped, the rest kept in order (at
  *  most MAX_OPS). None when there is no block or it does not parse. */
@@ -169,6 +222,15 @@ export function boardTour(text: string, keys?: readonly string[]): TourStep[] | 
   return out.length ? out : undefined
 }
 
+// how the agent may allocate a visual and fill it (the rules the maker follows too: server/visuals.ts), and how it writes
+// the board's words: the board has little room, so short plain sentences are part of the contract
+export const VISUAL_RULES = `an HTML fragment: inline CSS and JS only, no network, no external files; colours and fonts only from var(--bg) var(--fg-1) var(--fg-2) var(--fg-3) var(--line) var(--accent) var(--ok) var(--warn) var(--bad) var(--font) var(--mono); transparent background; fits 480px wide; honours prefers-reduced-motion`
+const VISUAL_HINT =
+  `When a picture, a sequence, a before/after, a state machine or an animation explains better than words, add {"op":"visual","id":NEW,"in":K,"title":…,"brief":…} (brief: what it must show; at most ${MAX_VISUALS}). ` +
+  `Fill it after the board block with a fenced block \`\`\`visual NEW holding ${VISUAL_RULES} (at most ${VISUAL_MAX} characters), or leave it to Concierge's maker with a good brief. `
+const STE_HINT =
+  'Write the board text in ASD-STE100 Simplified Technical English: one fact per sentence, at most 20 words, active voice, present tense, the same word for the same thing. '
+
 // the note's first and last words, so a reader of your words (the feed) can take it off again (dropBoardHint)
 const HEAD = "(Asked from Concierge's Board.",
   TAIL = 'End of the Board note.)'
@@ -191,7 +253,9 @@ export function boardHint(board: unknown, words = ''): string {
         ? 'in 1 step (the question is short: one place, one short text). '
         : `in ${n === 2 ? '1 or 2' : `2 to ${n}`} steps (at most ${n}: fewer when the answer has fewer points; never pad). `) +
       `Each step is {"node":ID,"text":TEXT,"title":TITLE,"look":"in"|"out"|"stay"}: ID the node it is about, TEXT what to say there (at most ${SAY_MAX} characters, plain words, \`code\` and **bold** only), TITLE at most 6 words, look "in" to zoom to the place, "out" to show the whole map. ` +
-      `The steps go in the order you visit the nodes, any order. A step may add "ops", the drawing operations: {"op":"note","at":K,"text":…} {"op":"box","id":NEW,"in":K,"title":…} {"op":"link","from":K,"to":K,"label":…}, K a key below. ` +
+      `The steps go in the order you visit the nodes, any order. A step may add "ops", the drawing operations: {"op":"note","at":K,"text":…} {"op":"box","id":NEW,"in":K,"title":…} {"op":"link","from":K,"to":K,"label":…} {"op":"visual","id":NEW,"in":K,"title":…,"brief":…}, K a key below. ` +
+      VISUAL_HINT +
+      STE_HINT +
       'ID is one of these node ids (never another): ' +
       (list || '(none)') +
       '. K is one of these keys: ' +
@@ -203,7 +267,9 @@ export function boardHint(board: unknown, words = ''): string {
   }
   return (
     `\n\n${HEAD} Answer as you would anyway. After your answer you may add one fenced block \`\`\`board holding a JSON array of at most ${MAX_OPS} operations that show on the board what your answer is about: ` +
-    '{"op":"focus","at":K} {"op":"expand","at":K} {"op":"collapse","at":K} {"op":"box","id":NEW,"in":K,"title":…,"text":…,"keep":bool} {"op":"note","at":K,"text":…,"keep":bool} {"op":"link","from":K,"to":K,"label":…,"keep":bool} {"op":"remove","id":ID}. ' +
+    '{"op":"focus","at":K} {"op":"expand","at":K} {"op":"collapse","at":K} {"op":"box","id":NEW,"in":K,"title":…,"text":…,"keep":bool} {"op":"note","at":K,"text":…,"keep":bool} {"op":"link","from":K,"to":K,"label":…,"keep":bool} {"op":"visual","id":NEW,"in":K,"title":…,"brief":…,"keep":bool} {"op":"remove","id":ID}. ' +
+    VISUAL_HINT +
+    STE_HINT +
     'K is one of these keys (or an id you made earlier): ' +
     (keys.length ? keys.join(', ') : '(none)') +
     '. ' +
