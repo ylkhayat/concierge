@@ -4,6 +4,7 @@
 // the operations below. The server cuts the block out of the text everyone reads (withoutBoard: an old page never sees
 // it) and serves the operations beside the text, on the feed line (Activity.board). Which keys exist is the page's to
 // judge: an operation naming one it does not know is dropped there (src/next/work/whiteboard.ts).
+import { Diagram, DIAGRAM_HINT, diagramHtml } from './diagram.ts'
 import * as v from 'valibot'
 import { addressesOf, keyOfId } from './boardAddress.ts'
 
@@ -32,6 +33,9 @@ export const BoardOp = v.variant('op', [
     in: key,
     title: v.pipe(words(80), v.minLength(1)),
     brief: v.optional(words(400)),
+    // the data of a diagram Concierge draws itself (shared/diagram.ts); one that does not hold is left out, never a
+    // reason to refuse the visual (the maker draws it then)
+    spec: v.optional(v.fallback(v.optional(Diagram), undefined)),
     keep,
   }),
 ])
@@ -156,7 +160,7 @@ export function boardVisuals(text: string): { id: string; html?: string; title: 
     id: o.id,
     title: o.title,
     ...(o.brief && { brief: o.brief }),
-    ...(html.has(o.id) && { html: html.get(o.id) }),
+    ...(o.spec ? { html: diagramHtml(o.spec) } : html.has(o.id) && { html: html.get(o.id) }),
   }))
 }
 
@@ -266,10 +270,13 @@ function withVisualSteps(steps: TourStep[]): TourStep[] {
 
 // how the agent may allocate a visual and fill it (the rules the maker follows too: server/visuals.ts), and how it writes
 // the board's words: the board has little room, so short plain sentences are part of the contract
-export const VISUAL_RULES = `an HTML fragment: inline CSS and JS only, no network, no external files; colours and fonts only from var(--bg) var(--fg-1) var(--fg-2) var(--fg-3) var(--line) var(--accent) var(--ok) var(--warn) var(--bad) var(--font) var(--mono); transparent background; laid out for a wide frame (16:10, from 480 to 1200px wide: width 100%, sizes in relative units, an svg with a viewBox), with no scrolling inside and text of at least 12px; honours prefers-reduced-motion. The picture replaces words, it never adds them: at most 12 words in the whole picture besides the names of things; no legend list, no numbered captions under it, no paragraph, no title (the board shows the title). Choose the form first: a sequence drawn as lanes and arrows, two states side by side, a state machine, a small chart; never decoration. One idea, at most 7 marks, each named on the mark itself. Make it large and calm: it fills its frame, the marks are big, the space between them is generous, one thing is the focus. Everything is visible at rest at full strength; motion only replays the order (one mark after another, a slow loop), it never hides or dims what is not playing. Text is var(--fg-1) to var(--fg-3), never a mark's colour; colour says a state only (var(--ok) var(--warn) var(--bad), each with a word or an icon) and var(--accent) marks the one thing that changed; 2px lines, quiet var(--line) frames, no gradients, no shadows`
+export const VISUAL_RULES = `an HTML fragment: inline CSS and JS only, no network, no external files. Be inventive: an interactive explanation (click, drag, a slider that changes what happens), an animated walk through the code path, a chart, a small simulation or a game that teaches the point; choose what makes this one idea obvious and a little delightful. It must look designed: colours and fonts only from var(--bg) var(--fg-1) var(--fg-2) var(--fg-3) var(--line) var(--accent) var(--ok) var(--warn) var(--bad) var(--font) var(--mono); transparent background; no gradients, no shadows, 2px lines, corners of 6 to 8px, one accent, generous space. It must be responsive: it fills a wide frame (16:10, from 480 to 1200px wide) with width 100%, flex or grid, an svg with a viewBox, and nothing scrolls inside. It replaces words, it never adds them: at most 20 words in the whole picture besides the names of things, said on the marks themselves; no legend list, no numbered captions, no paragraph, no title (the board shows the title). Everything is readable at rest; controls are plain <button> and <input type="range"> (they are already styled); text is at least 12px and never a mark's colour; honours prefers-reduced-motion`
 const VISUAL_HINT =
-  `When a picture, a sequence, a before/after, a state machine or an animation explains better than words, add {"op":"visual","id":NEW,"in":K,"title":…,"brief":…} (brief: what it must show; at most ${MAX_VISUALS}). ` +
-  `Fill it after the board block with a fenced block \`\`\`visual NEW holding ${VISUAL_RULES} (at most ${VISUAL_MAX} characters), or leave it to Concierge's maker with a good brief. The board has pages: the map, and one page for each picture. A step whose node is that NEW id turns to the picture's page: the board shows it alone and large while you say what to see in it; a step on a map node turns back. `
+  `When a picture explains better than words, add {"op":"visual","id":NEW,"in":K,"title":…} and draw it one of three ways (at most ${MAX_VISUALS} visuals; a picture replaces words: do not also list in text what it shows). ` +
+  `(1) Write it yourself, after the board block, in a fenced block \`\`\`visual NEW holding ${VISUAL_RULES} (at most ${VISUAL_MAX} characters). ` +
+  `(2) For a plain sequence or a before/after, add "spec":SPEC to the op and Concierge draws it in its own design; SPEC is ${DIAGRAM_HINT}. ` +
+  `(3) Or add "brief" (what it must show) and Concierge's maker draws it while you go on. ` +
+  `The board has pages: the map, and one page for each picture. A step whose node is that NEW id turns to the picture's page: the board shows it alone and large while you say what to see or try in it, in one short sentence; a step on a map node turns back. `
 const STE_HINT =
   'Write the board text in ASD-STE100 Simplified Technical English: one fact per sentence, at most 20 words, active voice, present tense, the same word for the same thing. '
 

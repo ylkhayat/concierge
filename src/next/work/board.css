@@ -2462,6 +2462,34 @@
     transition: none;
   }
 }
+/* a wide board: the lane is a panel on the board's right, its whole height, always open. It takes nothing from the map's
+   height and never slides over it; what it holds goes in one column */
+.xb-dock[data-lane][data-side] {
+  top: 0;
+  right: 0;
+  left: auto;
+  width: 24rem; /* SIDE_W (Board.tsx) */
+  max-width: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg-app);
+  transform: none;
+  transition: none;
+}
+.xb-dock[data-lane][data-side] .xb-dock-in {
+  padding: 0.5rem 0.75rem 1rem;
+}
+.xb-dock[data-lane][data-side] .xb-dock-acts {
+  display: none;
+}
+.xb-dock[data-lane][data-side] .nx-in {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
 /* (the lane is as tall as its content, not a share of a height: the panel's grid has no height to split) */
 .xb-dock[data-lane] .nx,
 .xb-dock[data-lane] .nx-in {

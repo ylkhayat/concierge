@@ -145,6 +145,8 @@ import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
 import './board.css'
 
+const SIDE_W = 384, // the lane as a panel on the board's right
+  SIDE_MIN_W = 1180 // the least board on which it is one
 const FOLD_H = 36 /* the lane folded: 2.25rem */,
   BOX_MAX = 420,
   DOCK = 640,
@@ -1779,6 +1781,11 @@ export function Board({
       box = document.querySelector<HTMLElement>('.dock-row .work-box')
     if (!laneMode || !el || !box) return
     const fit = () => {
+      // (as the panel on the board's right it is placed by its own rule, not over the box)
+      if (el.hasAttribute('data-side')) {
+        el.style.left = el.style.right = el.style.width = el.style.maxWidth = ''
+        return
+      }
       const pane = el.offsetParent?.getBoundingClientRect(),
         b = box.getBoundingClientRect()
       if (!pane?.width || !b.width) return
@@ -1832,11 +1839,19 @@ export function Board({
       any: threads.length + proof.length + links.length + log.length > 0 || !!proved,
     }
   }, [picked, mapSays, tree]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [dim, setDim] = useState({ total: 0, content: FOLD_H, w: 0 })
   const canOpen = laneMode && !tour && (!extras || extras.any)
-  const wantOpen = canOpen && laneOpen
+  // a wide board: the lane is a panel on the board's right, always open, the board's whole height. It takes no height
+  // from the map and never grows over it; under SIDE_MIN_W it is the strip at the foot, folded to a line
+  const side = laneMode && dim.w >= SIDE_MIN_W
+  const wantOpen = canOpen && laneOpen && !side
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (side && el) el.style.left = el.style.right = el.style.width = el.style.maxWidth = ''
+  }, [side])
   // the one stack above the dock (dock/stack.ts): the strip and the assistant's card never overlap; the older folds to its line
   const stacked = useStackShown()
-  const open = wantOpen && stacked.strip !== 'line'
+  const open = side ? canOpen : wantOpen && stacked.strip !== 'line'
   const openSince = useRef(0)
   useEffect(() => {
     if (wantOpen) {
@@ -1850,16 +1865,15 @@ export function Board({
   }, [wantOpen])
   const outer = useRef<HTMLDivElement>(null),
     inner = useRef<HTMLDivElement>(null)
-  const [dim, setDim] = useState({ total: 0, content: FOLD_H })
   useLayoutEffect(() => {
     const a = outer.current,
       b = inner.current
     if (!a || !b || !laneMode) return
     const read = () =>
       setDim((d) =>
-        d.total === a.clientHeight && d.content === b.offsetHeight
+        d.total === a.clientHeight && d.content === b.offsetHeight && d.w === a.clientWidth
           ? d
-          : { total: a.clientHeight, content: b.offsetHeight },
+          : { total: a.clientHeight, content: b.offsetHeight, w: a.clientWidth },
       )
     read()
     const o = new ResizeObserver(read)
@@ -1870,9 +1884,11 @@ export function Board({
   // the lane's height is decided at once (the map takes the rest in one move); only the lane's own edge slides
   const dockH = !laneMode
     ? undefined
-    : !open
-      ? FOLD_H
-      : Math.max(FOLD_H, Math.min(dim.content + 1, Math.floor(dim.total * 0.32)))
+    : side
+      ? 0
+      : !open
+        ? FOLD_H
+        : Math.max(FOLD_H, Math.min(dim.content + 1, Math.floor(dim.total * 0.32)))
   useEffect(() => {
     stack.setHeight(laneMode && dockH ? dockH : 0)
     return () => stack.setHeight(0)
@@ -2578,6 +2594,7 @@ export function Board({
         style={{
           ...(glide ? ({ '--glide-ms': `${glide}ms` } as CSSProperties) : {}),
           ...(laneMode && dim.total > 0 && dockH !== undefined ? { flex: 'none', height: dim.total - dockH } : {}),
+          ...(side ? { marginRight: SIDE_W } : {}),
         }}
         data-board-keys
         onKeyDown={onKey}
@@ -2958,7 +2975,8 @@ export function Board({
           data-reviews={laneRevs ? '' : undefined}
           aria-label="The agent"
           aria-live="polite"
-          style={{ height: dockH }}
+          data-side={side ? '' : undefined}
+          style={side ? undefined : { height: dockH }}
         >
           <div ref={inner} className="xb-dock-in">
             {tour ? (

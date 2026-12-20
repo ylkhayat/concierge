@@ -5,6 +5,7 @@
 // brief and the answer's words. GET /api/visuals/:ref (server/routes/boardVisuals.ts) answers documentOf: always a whole
 // document, which the page shows in a sandboxed iframe.
 // Never blocks the thread: every read and write is fs/promises.
+import { DIAGRAM_HINT, diagramHtml, diagramOf } from '../shared/diagram.ts'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -120,8 +121,15 @@ const READY = (ref: string) =>
 // most (the frame follows the height it then says): the page a picture is shown on is wide, and a small drawing in its corner reads as broken
 const FIT =
   "<script>(function(){function fit(){var b=document.body;if(!b)return;b.style.zoom='';var w=0;for(var i=0;i<b.children.length;i++){var c=b.children[i];if(c.tagName!=='SCRIPT'&&c.tagName!=='STYLE')w=Math.max(w,c.getBoundingClientRect().right)}var W=innerWidth;if(!w||w>=W*0.85)return;var z=Math.min(2,W/(w+8));if(z>1.05)b.style.zoom=z}addEventListener('DOMContentLoaded',fit);addEventListener('resize',fit)})()</script>"
+// the document's own ground: the type, and a few plain controls already in the board's look, so a fragment that uses a
+// <button> or a slider looks designed without styling it
 const BASE =
-  'html,body{margin:0;background:transparent;color:var(--fg-1);font:13px/1.45 var(--font)}body{max-width:100%;overflow-x:hidden}' +
+  '*,*::before,*::after{box-sizing:border-box}html,body{margin:0;background:transparent;color:var(--fg-1);font:13px/1.45 var(--font)}body{max-width:100%;overflow-x:hidden}' +
+  'svg{max-width:100%}svg text{font-family:var(--font);fill:var(--fg-1)}code,pre,kbd{font-family:var(--mono);font-size:12px}' +
+  'button{font:510 12.5px var(--font);color:var(--fg-1);background:transparent;border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;transition:background .12s,border-color .12s}' +
+  'button:hover{background:color-mix(in oklch,var(--fg-1) 7%,transparent)}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}' +
+  'button[aria-pressed=true],button.on{border-color:var(--accent);background:color-mix(in oklch,var(--accent) 16%,transparent)}' +
+  'input[type=range]{accent-color:var(--accent);width:100%}label{font-size:12px;color:var(--fg-2)}' +
   '@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:0s!important;animation-iteration-count:1!important;transition-duration:0s!important}}'
 
 /**
@@ -147,7 +155,7 @@ export function fragmentOf(out: string): string | undefined {
   return html && html.length <= VISUAL_MAX ? html : undefined
 }
 
-const SYSTEM = `You draw one small visual for a code-review board: a picture, a sequence, a before/after, a state machine or a short animation that explains one point better than words. Answer with one self-contained ${VISUAL_RULES}. Under 30000 characters. No <html>, <head> or <body> tags. Labels are few and short, in ASD-STE100 Simplified Technical English: active voice, present tense, the same word for the same thing.`
+const SYSTEM = `You make one visual for a code-review board: it makes one point obvious, better than words. Answer with one self-contained ${VISUAL_RULES}. Under 30000 characters. No <html>, <head> or <body> tags. Only for a plain sequence or a before/after with nothing to try in it, you may answer instead with JSON and nothing else, which Concierge draws itself: ${DIAGRAM_HINT}. Words are in ASD-STE100 Simplified Technical English: active voice, present tense, the same word for the same thing.`
 export const promptOf = (b: Brief) =>
   `Title: ${b.title}\n${b.brief ? `What it must show: ${b.brief}\n` : ''}\nThe answer it explains:\n${b.context.slice(0, 6000)}`
 
@@ -155,7 +163,7 @@ export const promptOf = (b: Brief) =>
 export type Draw = (prompt: string, system: string) => Promise<string>
 const SCHEMA = {
   type: 'object',
-  properties: { html: { type: 'string', description: 'the HTML fragment' } },
+  properties: { html: { type: 'string', description: 'the diagram as JSON text, or the HTML fragment' } },
   required: ['html'],
 }
 // the small-model gateway (ask.ts: the budget, the cap on processes), loaded when first needed: base.ts imports this
@@ -167,13 +175,13 @@ const drawReal: Draw = async (prompt, system) => {
     import('./providers.ts'),
   ])
   const provider = providerFor('small')
-  const r = await ask<{ html: string }>({ prompt, system, schema: SCHEMA, model: 'sonnet', provider, budget: 0.6 })
+  const r = await ask<{ html: string }>({ prompt, system, schema: SCHEMA, model: 'opus', provider, budget: 1.5 }) // (taste matters here more than speed)
   addSpend(r.costUsd, r.provider, r.tokens)
   return r.out.html
 }
 
 /** Who draws and how long it may take: the gateway and 90 seconds, or a test's stand-in (no test calls a real model). */
-export const drawer: { draw: Draw; timeoutMs: number } = { draw: drawReal, timeoutMs: 90_000 }
+export const drawer: { draw: Draw; timeoutMs: number } = { draw: drawReal, timeoutMs: 240_000 }
 
 const MAKERS = 2 // at most this many at once
 let running = 0
@@ -196,7 +204,9 @@ export async function make(ref: string, b: Brief): Promise<VisualEntry> {
         timer = setTimeout(() => no(new Error('timed out')), drawer.timeoutMs)
       }),
     ]).catch(() => '')
-    const html = fragmentOf(out)
+    // (a diagram's data, drawn by our own renderer; an HTML fragment only when the maker could not say it as one)
+    const spec = diagramOf(out)
+    const html = spec ? diagramHtml(spec) : fragmentOf(out)
     const e: VisualEntry = {
       state: html ? 'ready' : 'failed',
       ...(html && { html }),

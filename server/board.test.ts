@@ -321,3 +321,21 @@ test('a visual made in a tour gets its own step, looked into', () => {
   )
   assert.equal(t[1].say, 'Before and after.')
 })
+
+test('a visual with a spec is drawn by Concierge itself; a spec that does not hold leaves the visual to the maker', async () => {
+  const { diagramOf } = await import('../shared/diagram.ts')
+  const spec = {
+    kind: 'sequence',
+    actors: ['Caller', 'Brain'],
+    panels: [{ title: 'After', steps: [{ from: 1, to: 0, label: 'Asks <the> offer', state: 'new' }] }],
+  }
+  const block = (s: unknown) =>
+    '```board\n' + JSON.stringify([{ op: 'visual', id: 'f', in: 'work', title: 'Flow', spec: s }]) + '\n```'
+  const [v] = boardVisuals(block(spec))
+  assert.match(v.html!, /<svg viewBox/)
+  assert.match(v.html!, /Asks &lt;the&gt; offer/) // (its words are text, never markup)
+  const [bad] = boardVisuals(block({ ...spec, kind: 'nope' }))
+  assert.equal(bad.id, 'f')
+  assert.equal(bad.html, undefined)
+  assert.ok(diagramOf('```json\n' + JSON.stringify(spec) + '\n```'))
+})
