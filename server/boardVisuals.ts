@@ -65,7 +65,7 @@ const FONT = "'Inter Variable', 'Inter', ui-sans-serif, -apple-system, BlinkMacS
   MONO = "ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace"
 const TOKENS: Record<Theme, Record<string, string>> = {
   light: {
-    '--bg': 'oklch(0.975 0.0078 265)',
+    '--bg': 'oklch(0.985 0.0039 265)',
     '--fg-1': 'oklch(0.22 0.01 265)',
     '--fg-2': 'oklch(0.42 0.01 265)',
     '--fg-3': 'oklch(0.53 0.01 265)',
@@ -77,10 +77,10 @@ const TOKENS: Record<Theme, Record<string, string>> = {
     '--bad': 'oklch(0.5 0.19 25)',
   },
   dark: {
-    '--bg': 'oklch(0.225 0.013 265)',
-    '--fg-1': 'oklch(0.9 0.006 265)',
-    '--fg-2': 'oklch(0.78 0.008 265)',
-    '--fg-3': 'oklch(0.69 0.01 265)',
+    '--bg': 'oklch(0.165 0.004 265)',
+    '--fg-1': 'oklch(0.96 0.003 265)',
+    '--fg-2': 'oklch(0.85 0.012 265)',
+    '--fg-3': 'oklch(0.66 0.012 265)',
     '--fg-4': 'oklch(0.58 0.01 265)',
     '--line': 'oklch(0.9 0.02 265 / 0.09)',
     '--accent': 'oklch(0.7 0.14 293)',

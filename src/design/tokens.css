@@ -25,6 +25,9 @@
    The palette overrides at the end only keep older markup on-theme; nothing new should lean on them.
    See it all live at /?gallery=design in the dev server. */
 @theme {
+  /* Inter's in-between weights: a medium that reads as emphasis without turning bold */
+  --font-weight-medium: 510;
+  --font-weight-semibold: 590;
   --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
   --ease-snappy: cubic-bezier(0.2, 0.9, 0.3, 1);
@@ -78,8 +81,8 @@
 }
 :root {
   --n-h: 265;
-  --n-c: 0.006;
-  --l: 0.975; /* how light the light theme's page is; --d below, how dark the dark one's (a palette sets them) */
+  --n-c: 0.003;
+  --l: 0.985; /* how light the light theme's page is; --d below, how dark the dark one's (a palette sets them) */
   --accent-h: 293; /* Review: violet */
   transition: --accent-h 420ms var(--ease-out);
   --dur-fast: 120ms;
@@ -155,8 +158,9 @@
   --e3: 0 0 0 1px var(--line-strong), 0 24px 64px -16px oklch(0 0 0 / 0.35);
 }
 :root.dark {
-  --n-c: 0.013;
-  --d: 0.225;
+  /* near-black and almost neutral: the ground recedes, the content and the one accent carry the page */
+  --n-c: 0.004;
+  --d: 0.165;
   --bg-rail: oklch(calc(var(--d) - 0.025) var(--n-c) var(--n-h) / 0.6);
   --bg-app: oklch(var(--d) var(--n-c) var(--n-h));
   --surface-1: oklch(calc(var(--d) + 0.035) var(--n-c) var(--n-h));
@@ -179,9 +183,9 @@
   --st-wait-text: oklch(0.84 0.12 80);
   --st-ok-text: oklch(0.82 0.12 155);
   --st-fail-text: oklch(0.78 0.13 25);
-  --fg-1: oklch(0.9 0.006 var(--n-h));
-  --fg-2: oklch(0.78 0.008 var(--n-h));
-  --fg-3: oklch(0.69 0.01 var(--n-h));
+  --fg-1: oklch(0.96 0.003 var(--n-h));
+  --fg-2: oklch(0.85 0.012 var(--n-h));
+  --fg-3: oklch(0.66 0.012 var(--n-h));
   --fg-4: oklch(0.58 0.01 var(--n-h));
   --accent: oklch(0.7 0.14 var(--accent-h));
   --accent-hover: oklch(0.75 0.13 var(--accent-h));
@@ -333,10 +337,10 @@
   --color-idle: var(--st-idle);
   /* corners: controls (buttons, rows, chips), cards, panels and sheets */
   --tracking-label: 0.07em;
-  --radius-chip: 6px;
-  --radius-ctl: 10px;
-  --radius-card: 14px;
-  --radius-panel: 20px;
+  --radius-chip: 4px;
+  --radius-ctl: 6px;
+  --radius-card: 8px;
+  --radius-panel: 12px;
   --shadow-e1: var(--e1);
   --shadow-e2: var(--e2);
   --shadow-e3: var(--e3);

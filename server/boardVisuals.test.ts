@@ -41,7 +41,7 @@ test('the three documents: a placeholder, the fragment in the theme, a failure',
     dark = documentOf(ready, ref, 'dark')
   for (const [doc, fg] of [
     [light, '--fg-1:oklch(0.22 0.01 265)'],
-    [dark, '--fg-1:oklch(0.9 0.006 265)'],
+    [dark, '--fg-1:oklch(0.96 0.003 265)'],
   ]) {
     assert.ok(doc.includes(fg))
     for (const v of [
@@ -65,8 +65,8 @@ test('the three documents: a placeholder, the fragment in the theme, a failure',
     assert.ok(doc.indexOf('postMessage') < doc.indexOf('A → B'))
   }
   // each theme's own tokens, and no color-scheme (it would paint an opaque page behind the picture)
-  assert.match(light, /--bg:oklch\(0\.975/)
-  assert.match(dark, /--bg:oklch\(0\.225/)
+  assert.match(light, /--bg:oklch\(0\.985/)
+  assert.match(dark, /--bg:oklch\(0\.165/)
   assert.doesNotMatch(light + dark, /color-scheme/)
 })
 
