@@ -312,10 +312,7 @@ export function startWorks() {
     }
     // a read from another site's page is refused too (an <img> or a link there pointing here): it couldn't see the
     // answer, but some reads start work that is paid for (a ticket's environment, an agent's next steps)
-    // (a Board visual is the exception: it reloads itself from inside its sandbox, whose origin is no site's, and reading
-    // one starts nothing)
-    if (site === 'cross-site' && !(m === 'GET' && VISUAL.test(c.req.path)))
-      return c.json({ error: 'Refused: this request came from another website' }, 403)
+    if (site === 'cross-site') return c.json({ error: 'Refused: this request came from another website' }, 403)
     await next()
   })
   // your own publishing clicks: each such route's operation goes out under its grant (publish.ts clickGrants)

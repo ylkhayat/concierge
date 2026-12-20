@@ -24,13 +24,12 @@ test('a ref is a fixed 16-character hex of its seed', () => {
   assert.match(refOf('anything'), /^[0-9a-f]{16}$/)
 })
 
-test('the three documents: a placeholder that reloads, the fragment in the theme, a failure', () => {
+test('the three documents: a placeholder, the fragment in the theme, a failure', () => {
   const ref = 'abcdef0123456789'
   for (const doc of [documentOf(undefined, ref, 'dark'), documentOf({ ...ready, state: 'making' }, ref, 'dark')]) {
     assert.match(doc, /^<!DOCTYPE html>/)
     assert.match(doc, /state:'making'/)
-    assert.match(doc, /location\.reload\(\)/)
-    assert.match(doc, /n>=150/) // gives up after five minutes: never spins for ever
+    assert.doesNotMatch(doc, /reload/) // the page that holds the frame asks again, never the frame itself
     assert.doesNotMatch(doc, /A → B/)
   }
   const failed = documentOf({ ...ready, state: 'failed' }, ref, 'light')

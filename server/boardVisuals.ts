@@ -109,10 +109,9 @@ export const visualHeaders = (state: VisualEntry['state']) => ({
 const lit = (s: string) => JSON.stringify(s).replace(/</g, '\\u003c')
 const page = (head: string, body = '') =>
   `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${head}</head><body>${body}</body></html>`
-// a placeholder reloads every 2s while the maker works, at most 150 times (5 minutes, the count kept in its hash, which
-// a reload keeps): a visual that never comes says failed instead of spinning for ever
-const MAKING = (ref: string) =>
-  `<script>(function(){var r=${lit(ref)},n=+location.hash.slice(1)||0;if(n>=150){parent.postMessage({visual:r,state:'failed'},'*');return}parent.postMessage({visual:r,state:'making'},'*');setTimeout(function(){location.hash=String(n+1);location.reload()},2000)})()</script>`
+// a placeholder only says so: the page that holds the frame asks again (a reload from inside the sandbox would come
+// from no site at all, and the server refuses reads from another site)
+const MAKING = (ref: string) => `<script>parent.postMessage({visual:${lit(ref)},state:'making'},'*')</script>`
 const FAILED = (ref: string) => `<script>parent.postMessage({visual:${lit(ref)},state:'failed'},'*')</script>`
 // ready: says its height once the page is laid out, and again when it changes (an animation that grows, a font)
 const READY = (ref: string) =>
@@ -164,7 +163,7 @@ const drawReal: Draw = async (prompt, system) => {
     import('./providers.ts'),
   ])
   const provider = providerFor('small')
-  const r = await ask<{ html: string }>({ prompt, system, schema: SCHEMA, model: 'haiku', provider, budget: 0.3 })
+  const r = await ask<{ html: string }>({ prompt, system, schema: SCHEMA, model: 'sonnet', provider, budget: 0.6 })
   addSpend(r.costUsd, r.provider, r.tokens)
   return r.out.html
 }
