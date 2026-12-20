@@ -615,10 +615,10 @@ html[data-design='next'] .key-hints[popover]:not(:popover-open) {
   &[aria-disabled='true'] {
     opacity: 0.4;
   }
+  /* the selected row is told by its colour and its check, never by weight: a bolder word is a wider row */
   &[aria-selected='true'],
   &[aria-checked='true'] {
     color: var(--fg-1);
-    font-weight: 500;
   }
 }
 @utility menu-danger {
