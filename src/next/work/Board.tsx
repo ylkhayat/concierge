@@ -1969,6 +1969,10 @@ export function Board({
         ...laid.items
           .filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on)
           .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 })),
+        // (a picture is what the step is showing: the bubble goes beside it, never over it)
+        ...laid.items
+          .filter((i) => i.node && tree.nodes.get(i.node)?.kind === 'visual')
+          .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 200 })),
         // (the step's own sentences and parts: covered last of all)
         ...laid.items
           .filter((i) => i.node === on && i.type !== 'region' && i.type !== 'line')
