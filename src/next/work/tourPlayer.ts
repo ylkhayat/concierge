@@ -13,6 +13,7 @@ import type { Tree } from './whiteboard.ts'
 import { pathTo } from './whiteboard.ts'
 import { beatsOf, seenBeats } from './tour.ts'
 import { lensOf, resolveKey, type Lens } from './mindmap.ts'
+import { addressOf } from '../../../shared/boardAddress.ts'
 
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Side = 'br' | 'bl' | 'tr' | 'tl'
@@ -94,6 +95,23 @@ export function anchorOf(i: {
 
 // --- resolve ---------------------------------------------------------------------------------------------------------------
 
+/** The key a step names: its node's address among the board's, else a box the agent drew in this answer named by its id
+ *  (drawn by the ops of this step or an earlier one: on the board before the tour starts, its key is that id, or writes the
+ *  same address), else the key it was given (an older tour). */
+export function stepTarget(
+  s: { node?: string; at?: string },
+  addrs: readonly { id: string; key: string }[],
+  tree: Tree,
+): string | undefined {
+  if (s.node) {
+    const a = addrs.find((x) => x.id === s.node)
+    if (a) return a.key
+    if (tree.nodes.has(s.node)) return s.node
+    for (const k of tree.nodes.keys()) if (addressOf(k) === s.node) return k
+  }
+  return s.at
+}
+
 /** The key a step's node is drawn by now: the key itself, else (it is not drawn) the nearest drawn box above it, else none. A key
  *  only the other lens draws is kept (the reveal switches the lens first). */
 export function stepKey(tree: Tree, key: string, lens: Lens): string | undefined {
@@ -141,7 +159,13 @@ export function wantFor(tree: Tree, st: { at: string; look?: 'in' | 'out' | 'sta
   let z = t.parent
   while (z && z !== top && (tree.kids.get(z) ?? []).length < 2 && tree.nodes.get(z)?.parent !== top)
     z = tree.nodes.get(z)?.parent
-  const focus = look === 'in' && z && z !== top && t.kind !== 'thread' ? z : undefined
+  // (a visual looked into is focused itself: it takes the board at its larger size)
+  const focus =
+    t.kind === 'visual' && st.look === 'in'
+      ? st.at
+      : look === 'in' && z && z !== top && t.kind !== 'thread'
+        ? z
+        : undefined
   return {
     focus,
     open: [

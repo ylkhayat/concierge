@@ -10,6 +10,7 @@ import {
   nextLive,
   revealPlan,
   stepKey,
+  stepTarget,
   tipOf,
   wantFor,
   type Rect,
@@ -163,4 +164,29 @@ test('dwell: from the text length, between 2 and 9 seconds', () => {
   assert.equal(dwellMs('Short.'), 2000)
   assert.ok(dwellMs('word '.repeat(20)) > 2000 && dwellMs('word '.repeat(20)) < 9000)
   assert.equal(dwellMs('word '.repeat(200)), 9000)
+})
+
+test('a step on a visual the answer drew: found by its id, revealed like a drawn box, focused itself only when it looks in', () => {
+  const drawn = treeOf([
+    ...[...tree.nodes.values()],
+    { key: 'pause-flow', parent: 'solution/process/2', kind: 'visual', title: 'Pause flow' },
+    { key: 'Odd Id', parent: 'solution/process', kind: 'visual', title: 'Odd' },
+  ])
+  const addrs = [{ id: 'solution.process.step-3', key: 'solution/process/2' }] // (what the page had when it asked)
+  assert.equal(stepTarget({ node: 'pause-flow' }, addrs, drawn), 'pause-flow', 'by its id: its key')
+  assert.equal(stepTarget({ node: 'odd-id' }, addrs, drawn), 'Odd Id', 'by the address its key writes')
+  assert.equal(stepTarget({ node: 'solution.process.step-3' }, addrs, drawn), 'solution/process/2')
+  assert.equal(stepTarget({ node: 'nowhere', at: 'outcome' }, addrs, drawn), 'outcome', 'none: the key it was given')
+  assert.equal(stepKey(drawn, 'pause-flow', 'technical'), 'pause-flow')
+  const inn = wantFor(drawn, { at: 'pause-flow', look: 'in' }, false)
+  assert.equal(inn.focus, 'pause-flow')
+  assert.ok(inn.open.includes('solution/process/2'), 'the way to it opened')
+  const plain = wantFor(drawn, { at: 'pause-flow' }, false)
+  assert.notEqual(plain.focus, 'pause-flow', 'no look in: shown in its place, like any drawn box')
+  assert.ok(plain.open.includes('solution/process/2'))
+  assert.deepEqual(
+    revealPlan({ lens: 'technical', open: [] }, inn, { at: 'pause-flow' }, drawn).filter((r) => r.do === 'lens'),
+    [],
+    'never a lens switch for it',
+  )
 })

@@ -135,7 +135,7 @@ import {
   type TourStep,
 } from './tour.ts'
 import { TOUR_CAP } from '../../../shared/board.ts'
-import { anchorOf, nextLive, stepKey, wantFor } from './tourPlayer.ts'
+import { anchorOf, nextLive, stepKey, stepTarget, wantFor } from './tourPlayer.ts'
 import { addressesOf, attrsOf, type Address } from '../../../shared/boardAddress.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
@@ -673,7 +673,7 @@ export function Board({
       ? x.tour
           .flatMap((s) => {
             // (a step names a node by its address, or as an older tour did by its key; one that names none is not shown)
-            const k = s.node ? (addrs.find((x) => x.id === s.node)?.key ?? s.at) : s.at,
+            const k = stepTarget(s, addrs, tree),
               a = typeof k === 'string' && typeof s.say === 'string' ? there(k) : undefined
             return a ? [{ ...s, ...a }] : []
           })
