@@ -192,15 +192,8 @@ export const boardHover = (exchange?: string) => bus.dispatchEvent(new CustomEve
 export const boardOpen = (exchange: string) => bus.dispatchEvent(new CustomEvent('open', { detail: exchange }))
 /** A component (or box) of the board, focused: the page's menu and links bring you to it (the review's feedback). */
 export const boardFocus = (key: string) => bus.dispatchEvent(new CustomEvent('focus', { detail: key }))
-// ...and the picture of Intent and Understanding beside it (Pair.tsx): a step pointed at marks its file's box (a fill),
-// a step's "Show on the board" opens that box, and the file box you are on marks its step there
-export const boardMark = (path?: string) => bus.dispatchEvent(new CustomEvent('mark', { detail: path }))
+/** A file's box, opened from elsewhere on the page. */
 export const boardShow = (path: string) => bus.dispatchEvent(new CustomEvent('show', { detail: path }))
-export function onBoardFile(f: (path?: string) => void) {
-  const on = (e: Event) => f((e as CustomEvent<string | undefined>).detail)
-  bus.addEventListener('file', on)
-  return () => bus.removeEventListener('file', on)
-}
 // ...and the conversation beside it (Chat.tsx) talks to the map about what an agent message changed: a chip hovered or
 // focused lights those boxes (a fill, nothing moves); the chips themselves are published here, where the boxes' titles are
 /** Changes arrived while you are not on the Board: nothing moves; the dock offers the way there (its quiet chip), on this page only. */

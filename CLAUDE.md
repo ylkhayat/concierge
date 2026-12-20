@@ -160,3 +160,12 @@ past it (`server/conds.ts`). Nothing waits on a thing that will never come; a ne
 `src/design/Btn.tsx`): pending, done, or failed with the reason beside it. Toasts are for errors and for what happened
 elsewhere. What loads has its height (`Skeleton`); a slot of the page never appears, vanishes or changes place with
 its content. `src/design/design.test.ts` counts what still goes around this, and each count only goes down.
+
+## The Board is the one place to understand
+
+- **One surface.** What a piece of work is, why, and how it works are read on the Board. There is no separate Explain, Intent or Understanding page: their cards are the Board's map (Problem, Solution, Outcome), and the Board writes the map itself when it is opened and nothing is written.
+- **The agent drives.** A question asked on the Board is answered as a tour: the agent's cursor goes from the big picture to the exact spot, in at most four steps. A box title that is too long is cut, never a reason to drop the note that lets the agent tour and draw.
+- **Visuals.** When a picture explains better than words, the agent allocates a spot with a `visual` op and either writes the HTML itself (a ```visual block) or leaves a brief for the maker, a cheaper model that draws while the guide goes on. A visual is untrusted: it runs in a sandboxed frame with no network, served with its own CSP, coloured only by the theme's tokens. Never loosen that to make a picture work.
+- **Simplified Technical English.** Board text follows ASD-STE100: one fact per sentence, at most 20 words, active voice, present tense, the same word for the same thing.
+- **Proof, not claims.** A step of the Understanding may carry what was run and whether it passed; the Board shows it as a mark on the step. A step with no proof is not shown as proved.
+- **Old content stays.** The agent adds beside what is there and moves the view; it does not clear the board to answer.

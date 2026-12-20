@@ -9,7 +9,17 @@
 // depth that fits, then shorter boxes, then fewer cards, then "+N" for the rest. Pure and tested (mindmap.test.ts).
 import type { Rect } from './board.ts'
 import { tileOf } from './mindmap.ts'
-import { focusedVisual, PAD, VIS_W, type Laid, type Placed, type Tree, type View, type Wire } from './whiteboard.ts'
+import {
+  focusedVisual,
+  PAD,
+  VIS_H,
+  VIS_W,
+  type Laid,
+  type Placed,
+  type Tree,
+  type View,
+  type Wire,
+} from './whiteboard.ts'
 
 export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the lens
 const BOX = 34,
@@ -186,7 +196,7 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
 
   // a visual: its picture under its head, smaller as the board gives up lines (cfg.L), its head alone at the last
   const isVis = (k: string) => t.nodes.get(k)?.kind === 'visual'
-  const visH = (cfg: Cfg) => [BOX, 96, 150, 220, 300][cfg.L]
+  const visH = (cfg: Cfg) => [BOX, 96, 150, 220, VIS_H][cfg.L]
   const boxH = (k: string, cfg: Cfg) =>
     isVis(k)
       ? visH(cfg)
@@ -393,7 +403,8 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
               type: 'line',
               x: x + i * (cw + TILE_GAP),
               y: cy,
-              w: cw,
+              // (a picture alone in its row takes the room a picture needs, not a card's)
+              w: isVis(c) && row.length === 1 ? Math.min(w, VIS_W) : cw,
               h: hrow,
               depth: depthOf(c),
               count: parts(c).length,
