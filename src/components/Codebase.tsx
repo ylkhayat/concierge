@@ -409,6 +409,8 @@ function Map_({
   // once the box is on the map: it is opened when the step says so, it wears the selection ring, and the map comes to
   // it: whole, in the middle, at a size that reads
   const cameTo = useRef('')
+  const treeAt = useRef<unknown>(undefined)
+  const comeT = useRef<ReturnType<typeof setTimeout>>(undefined)
   const vp = useViewport()
   const at = useMemo(() => {
     const byId = new Map(nodes.map((n) => [n.id, n]))
@@ -431,13 +433,16 @@ function Map_({
     if (cameTo.current === key || !canvas.current) return
     cameTo.current = key
     const el = canvas.current
+    // (boxes were opened for this step: the map first moves by itself to show them, then this takes over)
+    const moved = treeAt.current !== tree
+    treeAt.current = tree
     const zoom = Math.max(0.6, Math.min(1.1, (el.clientWidth - 160) / at.w, (el.clientHeight - 260) / at.h))
     // (after the map's own move to what was opened, which this replaces; a little above the middle: the bubble is under it)
-    const t = setTimeout(
+    clearTimeout(comeT.current) // (only a newer move replaces it: the ring's own update of the boxes must not cancel it)
+    comeT.current = setTimeout(
       () => void rf.setCenter(at.x + at.w / 2, at.y + at.h / 2 + 40 / zoom, { zoom, duration: calm() ? 0 : 420 }),
-      80,
+      moved ? 520 : 80,
     )
-    return () => clearTimeout(t)
   }, [tour, guided, at, nodes, rf]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!tour) {
