@@ -116,6 +116,10 @@ const FAILED = (ref: string) => `<script>parent.postMessage({visual:${lit(ref)},
 // ready: says its height once the page is laid out, and again when it changes (an animation that grows, a font)
 const READY = (ref: string) =>
   `<script>(function(){var r=${lit(ref)};function say(){parent.postMessage({visual:r,state:'ready',height:document.documentElement.scrollHeight},'*')}addEventListener('DOMContentLoaded',function(){say();if(window.ResizeObserver)new ResizeObserver(say).observe(document.body)});addEventListener('load',say)})()</script>`
+// a picture drawn narrower than its page (a fixed 480px, as older ones are) is enlarged to fill it, to twice its size at
+// most (the frame follows the height it then says): the page a picture is shown on is wide, and a small drawing in its corner reads as broken
+const FIT =
+  "<script>(function(){function fit(){var b=document.body;if(!b)return;b.style.zoom='';var w=0;for(var i=0;i<b.children.length;i++){var c=b.children[i];if(c.tagName!=='SCRIPT'&&c.tagName!=='STYLE')w=Math.max(w,c.getBoundingClientRect().right)}var W=innerWidth;if(!w||w>=W*0.85)return;var z=Math.min(2,W/(w+8));if(z>1.05)b.style.zoom=z}addEventListener('DOMContentLoaded',fit);addEventListener('resize',fit)})()</script>"
 const BASE =
   'html,body{margin:0;background:transparent;color:var(--fg-1);font:13px/1.45 var(--font)}body{max-width:100%;overflow-x:hidden}' +
   '@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:0s!important;animation-iteration-count:1!important;transition-duration:0s!important}}'
@@ -130,7 +134,7 @@ const BASE =
 export function documentOf(entry: VisualEntry | undefined, ref: string, theme: Theme): string {
   if (!entry || entry.state === 'making') return page(MAKING(ref))
   if (entry.state === 'failed' || !entry.html) return page(FAILED(ref))
-  return page(`<style>${rootOf(theme)}${BASE}</style>${READY(ref)}`, entry.html)
+  return page(`<style>${rootOf(theme)}${BASE}</style>${READY(ref)}${FIT}`, entry.html)
 }
 
 // --- the maker
