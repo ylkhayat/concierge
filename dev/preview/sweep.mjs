@@ -2,6 +2,9 @@
 //   node dev/preview/sweep.mjs <out dir> [group or screen names, comma separated; default all]
 // Needs the preview running (PREVIEW_PORT, default 5199). CDP_PORT as in shot.mjs.
 // SWEEP_WIDTHS=1920,1440,1100,820   SWEEP_THEMES=dark,light   SWEEP_DESIGN=next|old   SWEEP_WAIT=3500 (ms per capture)
+// SWEEP_LEVEL=advanced|basic sets the mock's level for the run (localStorage does not: the mock's answer wins) and
+// puts back the one it found. The page is warmed first (a cold vite takes ~12s for its first page: that capture used
+// to be black). A capture that hangs (30s) or comes back blank counts as failed and the run goes on.
 // Writes <name>-<width>-<theme>.png per capture and, with ImageMagick, one sheet per screen and theme:
 // sheet-<name>-<theme>.png, the widths side by side. Prints the page errors per capture. Look at the sheets.
 import { spawn, spawnSync } from 'node:child_process'
@@ -64,6 +67,15 @@ const SCREENS = [
   ['views', 'codebase', '/codebase', 'developer'],
   ['views', 'plans', '/plans', 'product'],
   ['views', 'design', '/design', 'design'],
+  // Plans, screen by screen (the mock's plans by id)
+  ...['p1', 'p2', 'p3', 'i1', 'new', 'idea', 'map'].map((p) => ['plans', `plans-${p}`, `/plans?plan=${p}`, 'product']),
+  // the kit's gallery, a section per capture (src/dev/NextKit.tsx)
+  ...['tokens', 'button', 'choice', 'small', 'rows', 'states', 'head', 'frame'].map((s) => [
+    'kit',
+    `kit-${s}`,
+    `/?gallery=kit&only=${s}`,
+    'developer',
+  ]),
 ]
 
 const [out, pick] = process.argv.slice(2)
@@ -133,15 +145,48 @@ ws.addEventListener('message', (e) => {
     )
 })
 const send = (method, params = {}) =>
-  new Promise((r) => {
+  new Promise((r, no) => {
     const i = ++id
-    wait4.set(i, r)
+    const t = setTimeout(() => {
+      wait4.delete(i)
+      no(new Error(`${method} did not answer in 30s`))
+    }, 30000)
+    wait4.set(i, (v) => {
+      clearTimeout(t)
+      r(v)
+    })
     ws.send(JSON.stringify({ id: i, method, params }))
   })
 await send('Runtime.enable')
 await send('Page.enable')
 
-let bad = 0
+// the mock's level for this run, and the one to put back
+const level = process.env.SWEEP_LEVEL
+const config = (body) =>
+  fetch(`${base}/api/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+    .then((r) => r.json())
+    .catch(() => undefined)
+const levelWas = level
+  ? (
+      await fetch(`${base}/api/level`)
+        .then((r) => r.json())
+        .catch(() => undefined)
+    )?.level
+  : undefined
+if (level) await config(JSON.stringify({ level }))
+// warm the page: the first one from a cold vite compiles for seconds, and its capture came out black
+await send('Page.navigate', { url: base + '/' })
+for (let i = 0; i < 60; i++) {
+  await sleep(500)
+  const r = await send('Runtime.evaluate', {
+    expression: 'document.getElementById("root")?.childElementCount > 0',
+    returnByValue: true,
+  }).catch(() => undefined)
+  if (r?.result?.value) break
+}
+
+let bad = 0,
+  broken = 0 // captures that hung or came back blank: the run fails on these
 for (const theme of themes)
   for (const [, name, path, role] of screens) {
     const files = []
@@ -155,11 +200,19 @@ for (const theme of themes)
       })
       await send('Page.navigate', { url: base + path })
       await sleep(wait)
-      const shot = await send('Page.captureScreenshot', { format: 'png' })
+      const shot = await send('Page.captureScreenshot', { format: 'png' }).catch((e) => {
+        logs.push('HUNG ' + e.message)
+      })
       const f = join(out, `${name}-${w}-${theme}.png`)
-      writeFileSync(f, Buffer.from(shot.data, 'base64'))
-      files.push(f)
-      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.identifier })
+      const png = Buffer.from(shot?.data ?? '', 'base64')
+      // a real screen is hundreds of KB; a blank frame a few
+      if (png.length < 8000) logs.push(`BLANK capture (${png.length} bytes)`)
+      if (png.length) {
+        writeFileSync(f, png)
+        files.push(f)
+      }
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.identifier }).catch(() => {})
+      if (logs.some((l) => /^(HUNG|BLANK)/.test(l))) broken++
       if (logs.length) {
         bad++
         console.log(`${name} ${w} ${theme}: ${[...new Set(logs)].slice(0, 3).join(' | ')}`)
@@ -174,6 +227,7 @@ for (const theme of themes)
     ])
     console.log(r.status === 0 ? `sheet ${sheet}` : `captured ${name} ${theme} (no sheet: ImageMagick missing)`)
   }
+if (level && levelWas) await config(JSON.stringify({ level: levelWas }))
 console.log(bad ? `${bad} captures had page errors` : 'no page errors')
 chrome.kill()
-process.exit(0)
+process.exit(broken ? 1 : 0)
