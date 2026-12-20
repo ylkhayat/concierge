@@ -155,7 +155,7 @@ export function fragmentOf(out: string): string | undefined {
   return html && html.length <= VISUAL_MAX ? html : undefined
 }
 
-const SYSTEM = `You make one visual for a code-review board: it makes one point obvious, better than words. Answer with one self-contained ${VISUAL_RULES}. Under 30000 characters. No <html>, <head> or <body> tags. Only for a plain sequence or a before/after with nothing to try in it, you may answer instead with JSON and nothing else, which Concierge draws itself: ${DIAGRAM_HINT}. Words are in ASD-STE100 Simplified Technical English: active voice, present tense, the same word for the same thing.`
+const SYSTEM = `You make one visual for a code-review board: it makes one point obvious, better than words. Answer with the data of a diagram as JSON and nothing else; Concierge draws and plays it. The JSON is ${DIAGRAM_HINT}. Words are in ASD-STE100 Simplified Technical English: active voice, present tense, the same word for the same thing. Only when neither can show the point (a chart, a layout, a small game), answer instead with one self-contained ${VISUAL_RULES}. Under 30000 characters. No <html>, <head> or <body> tags.`
 export const promptOf = (b: Brief) =>
   `Title: ${b.title}\n${b.brief ? `What it must show: ${b.brief}\n` : ''}\nThe answer it explains:\n${b.context.slice(0, 6000)}`
 

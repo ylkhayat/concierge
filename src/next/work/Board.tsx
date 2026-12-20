@@ -145,8 +145,8 @@ import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
 import './board.css'
 
-const SIDE_W = 384, // the lane as a panel on the board's right
-  SIDE_MIN_W = 1180 // the least board on which it is one
+const SIDE_W = 320, // the lane as a panel on the board's right
+  SIDE_MIN_W = 1280 // the least board on which it is one
 const FOLD_H = 36 /* the lane folded: 2.25rem */,
   BOX_MAX = 420,
   DOCK = 640,
@@ -922,7 +922,7 @@ export function Board({
   const laid = useMemo(
     () =>
       map
-        ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest, caption: tour ? 92 : 0 })
+        ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest, caption: tour ? 116 : 0 })
         : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }),
     [tree, folded.notes, view, fieldW, boardH, !!map, !!rest],
   )
@@ -1843,8 +1843,9 @@ export function Board({
   const canOpen = laneMode && !tour && (!extras || extras.any)
   // a wide board: the lane is a panel on the board's right, always open, the board's whole height. It takes no height
   // from the map and never grows over it; under SIDE_MIN_W it is the strip at the foot, folded to a line
-  const side = laneMode && dim.w >= SIDE_MIN_W
-  const wantOpen = canOpen && laneOpen && !side
+  const wide = laneMode && dim.w >= SIDE_MIN_W
+  const side = wide && laneOpen && !tour && tree.nodes.get(view.focus ?? '')?.kind !== 'visual'
+  const wantOpen = canOpen && laneOpen && !wide // (wide: it opens as the panel, never upward over the map)
   useLayoutEffect(() => {
     const el = boxRef.current
     if (side && el) el.style.left = el.style.right = el.style.width = el.style.maxWidth = ''
@@ -2002,6 +2003,14 @@ export function Board({
           others: covers,
         })
       : undefined
+  // (a picture's page: what the guide says is a caption in the room kept above the picture, at its left edge; the
+  // pointer rests before it. Never over the picture, never under the board's foot)
+  const onPic = tree.nodes.get(on ?? '')?.kind === 'visual'
+  if (anchor && onPic && onRect) {
+    const y = Math.max(MAP_HEAD + 6, onRect.y - cardSize.h - 10)
+    anchor.tip = { x: onRect.x + 2, y: y + 4 }
+    anchor.bubble = { x: onRect.x + 18, y, side: 'br' }
+  }
   const ptip = anchor?.tip ?? tip
   const cardAt = anchor
     ? { x: anchor.bubble.x - ptip.x, y: anchor.bubble.y - ptip.y, side: anchor.bubble.side }

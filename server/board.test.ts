@@ -339,3 +339,21 @@ test('a visual with a spec is drawn by Concierge itself; a spec that does not ho
   assert.equal(bad.html, undefined)
   assert.ok(diagramOf('```json\n' + JSON.stringify(spec) + '\n```'))
 })
+
+test('a visual with a flow spec is played by Concierge; a flow whose moves name no box is refused', () => {
+  const note = (spec: unknown) =>
+    '```board\n' + JSON.stringify([{ op: 'visual', id: 'f', in: 'work', title: 'Flow', spec }]) + '\n```'
+  const flow = {
+    kind: 'flow',
+    nodes: [
+      { id: 'a', label: 'Caller', col: 0, row: 0 },
+      { id: 'b', label: 'Brain', col: 1, row: 0 },
+    ],
+    scenes: [{ say: 'The caller asks.', moves: [{ path: ['a', 'b'] }] }],
+  }
+  const ok = boardVisuals(note(flow))
+  assert.equal(ok.length, 1)
+  assert.match(ok[0].html ?? '', /class="fl"/)
+  const bad = boardVisuals(note({ ...flow, scenes: [{ say: 'x', moves: [{ path: ['a', 'nope'] }] }] }))
+  assert.equal(bad[0]?.html, undefined)
+})

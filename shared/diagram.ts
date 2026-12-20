@@ -3,6 +3,7 @@
 // theme's tokens only, the words on the marks themselves, no legend, no captions. Pure: data in, an HTML fragment out
 // (served like any visual: sandboxed, server/boardVisuals.ts).
 import * as v from 'valibot'
+import { Flow, FLOW_HINT, flowHtml, soundFlow } from './flow.ts'
 
 const short = (n: number) =>
   v.pipe(
@@ -16,7 +17,7 @@ const Step = v.object({
   label: v.optional(short(28)),
   state: v.optional(v.picklist(['new', 'changed', 'gap'])),
 })
-export const Diagram = v.object({
+const Sequence = v.object({
   kind: v.literal('sequence'),
   actors: v.pipe(v.array(short(16)), v.minLength(2), v.maxLength(6)),
   panels: v.pipe(
@@ -25,13 +26,16 @@ export const Diagram = v.object({
     v.maxLength(2),
   ),
 })
+type Sequence = v.InferOutput<typeof Sequence>
+export const Diagram = v.variant('kind', [Sequence, Flow])
 export type Diagram = v.InferOutput<typeof Diagram>
 
 /** How to write one, for the agent and the maker. */
-export const DIAGRAM_HINT =
+const SEQUENCE_HINT =
   '{"kind":"sequence","actors":[NAME,…],"panels":[{"title":"Before","steps":[{"from":I,"to":I,"label":WORDS,"state":"new"|"changed"|"gap"}]},{"title":"After","steps":[…]}]}: ' +
   '2 to 6 actors (short names), 1 or 2 panels (two for a before and after, on the same actors), at most 8 steps a panel in the order they happen; from and to are indexes into actors (the same index: the actor does it itself); ' +
   'label at most 4 words, said on the arrow; state only where it matters: new (added by the change), changed, gap (it is missing or it fails)'
+export const DIAGRAM_HINT = `one of two. A flow that plays (the one to choose for how a system behaves, a before and after, a path a request takes): ${FLOW_HINT}. Or, for a plain order of calls between a few actors, a sequence: ${SEQUENCE_HINT}`
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -52,7 +56,7 @@ const CSS =
   '.dg-s{opacity:0;animation:dg-in .45s ease-out forwards;animation-delay:calc(var(--i)*.35s + .15s)}' +
   '@keyframes dg-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}'
 
-function panel(d: Diagram, p: Diagram['panels'][number]): string {
+function panel(d: Sequence, p: Sequence['panels'][number]): string {
   const n = d.actors.length,
     W = COL * n,
     H = TOP + (p.steps.length - 1) * ROW + 30
@@ -101,7 +105,9 @@ function panel(d: Diagram, p: Diagram['panels'][number]): string {
 
 /** The diagram as an HTML fragment: one svg a panel, side by side where there is room, one under the other where not. */
 export const diagramHtml = (d: Diagram): string =>
-  `<style>${CSS}</style><div class="dg">${d.panels.map((p) => panel(d, p)).join('')}</div>`
+  d.kind === 'flow'
+    ? flowHtml(d)
+    : `<style>${CSS}</style><div class="dg">${d.panels.map((p) => panel(d, p)).join('')}</div>`
 
 /** A diagram from what a model wrote (an object, or its JSON as text, fenced or not): none when it is not one. */
 export function diagramOf(raw: unknown): Diagram | undefined {
@@ -115,5 +121,6 @@ export function diagramOf(raw: unknown): Diagram | undefined {
     }
   }
   const r = v.safeParse(Diagram, x)
-  return r.success ? r.output : undefined
+  if (!r.success) return undefined
+  return r.output.kind === 'flow' ? soundFlow(r.output) : r.output
 }

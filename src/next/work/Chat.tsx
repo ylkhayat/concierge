@@ -19,7 +19,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
-import { Spinner } from '../../design/Spinner.tsx'
 import { Md } from '../../components/Md.tsx'
 import { type Activity } from '../../lib.ts'
 import { clock as hhmm } from '../../time.ts'
@@ -218,15 +217,7 @@ export function Chat({
               </li>
             ),
           )}
-          {working && (
-            <li className="chat-msg chat-working" data-who="agent">
-              <p className="chat-meta">
-                <Spinner size="sm" />
-                <span>{label || 'Working'}</span>
-                {since && <time>{hhmm(since)}</time>}
-              </p>
-            </li>
-          )}
+          {/* (that the agent works is said once, in the box under the page: not here again) */}
           {!turns.length && !working && (
             <li className="chat-none">
               <MessageSquareText aria-hidden className="size-4" />
