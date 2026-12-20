@@ -74,6 +74,7 @@ import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { cardMark, Details, named, usePin, useSend, useVia } from './parts.tsx'
+import { tileOf } from '../../thread/cards.ts'
 import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
 import { mapNodes, mapOf } from './mindmap.ts'
 import type { Intent, Understanding } from '../../../server/card.ts'
@@ -771,10 +772,11 @@ export function NextTicketThread(given: TicketThreadProps) {
       title: t.title,
       intent: viewOf<Intent>(talks.d?.intent),
       understanding: viewOf<Understanding>(talks.d?.understanding),
+      writing: write.pending || tileOf(talks.d?.understanding).state === 'writing',
       write: { technical: { label: 'Write it', go: () => void write.run() } },
     })
     return mapNodes(root, [], 'technical').nodes.map((n) => (n.key === 'work' && again ? { ...n, open: again } : n))
-  }, [talks.d, t.title, basic]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [talks.d, t.title, basic, write.pending]) // eslint-disable-line react-hooks/exhaustive-deps
   const nodes = useMemo(
     (): WNode[] => [
       {

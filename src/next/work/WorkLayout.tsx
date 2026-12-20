@@ -514,9 +514,9 @@ export function WorkLayout({
               {crumb.text}
             </a>
           </Tip>
-          <Tip focusable text={name} side="bottom" align="start" className="work-name">
+          <span className="work-name inline-flex min-w-0 max-w-full">
             <h1>{name}</h1>
-          </Tip>
+          </span>
           <div className="work-primary">
             {primaryWait ? <span aria-hidden className="work-skel" /> : withKey(primary)}
           </div>
@@ -533,12 +533,12 @@ export function WorkLayout({
         </div>
         <div className="work-row2">
           <StateBadge tone={chip.tone} label={chip.label} hint={chip.hint} className="work-chip" />
-          <Tip focusable text={sayTip} side="bottom" align="start" className="work-say">
+          <span className="work-say inline-flex min-w-0 max-w-full">
             <p role="status">
               <b>{say.lead}</b>
               {say.rest && ` · ${say.rest}`}
             </p>
-          </Tip>
+          </span>
           {ledger && !basic && (
             <StopAbove.Provider value={!!canStop}>
               <Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">
@@ -614,7 +614,7 @@ export function WorkLayout({
               aria-selected={here === p.id}
               aria-controls={`${ids}-pane`}
               tabIndex={here === p.id ? 0 : -1}
-              tip={p.tip ?? p.title ?? p.label}
+              tip={p.tip}
               keys={p.keys}
               tipSide="bottom"
               data-pane={p.id}

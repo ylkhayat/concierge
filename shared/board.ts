@@ -91,8 +91,23 @@ export function depthOf(question: string): number {
 const Ask = v.object({
   keys: v.pipe(v.array(v.pipe(v.string(), v.maxLength(200))), v.maxLength(400)),
   tour: v.optional(v.boolean()),
+  // a box's title is cut to fit, never a reason to refuse: one long title (a pull request's own, on the root) took the
+  // whole note away, and the agent then never drew or toured at all
   nodes: v.optional(
-    v.pipe(v.array(v.object({ k: v.pipe(v.string(), v.maxLength(200)), t: v.optional(words(60)) })), v.maxLength(400)),
+    v.pipe(
+      v.array(
+        v.object({
+          k: v.pipe(v.string(), v.maxLength(200)),
+          t: v.optional(
+            v.pipe(
+              v.string(),
+              v.transform((t) => t.trim().slice(0, 60)),
+            ),
+          ),
+        }),
+      ),
+      v.maxLength(400),
+    ),
   ),
 })
 

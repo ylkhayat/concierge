@@ -210,6 +210,11 @@ test('a tour step names a node by its address: unknown ids dropped, never invent
   assert.equal(boardTour(reply({ tour: many }), keys)!.length, 12)
 })
 
+test('a long box title is cut, never a reason to drop the whole note', () => {
+  const h = boardHint({ keys, tour: true, nodes: [{ k: 'work', t: 'x'.repeat(90) }] }, 'Why?')
+  assert.match(h, /\(x{60}\)/)
+})
+
 test('the tour note lists the node ids the agent may name, with their titles, and asks for node and text', () => {
   const h = boardHint({ keys, tour: true, nodes: [{ k: 'solution/process/2', t: 'Vendored sources' }] }, 'Why?')
   assert.match(h, /\{"node":ID,"text":TEXT/)

@@ -91,6 +91,7 @@ import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { cardMark, Details, named, StackList, usePin, useSend, useVia } from './parts.tsx'
+import { tileOf } from '../../thread/cards.ts'
 import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
 import { behindText } from './conflictText.ts'
 import { Board, boardFocus, boardKeys, boardNodes, boardShow } from './Board.tsx'
@@ -1091,6 +1092,7 @@ export function NextPrThread(given: PrThreadProps) {
         recommended: d.recommended,
         steps: (d.steps ?? []).map((s) => s.text),
       })),
+      writing: write.pending || tileOf(talks.d?.understanding).state === 'writing',
       write: {
         business: dom.data?.writing
           ? undefined
@@ -1117,6 +1119,8 @@ export function NextPrThread(given: PrThreadProps) {
           : n,
     )
   }, [
+    write.pending,
+    talks.d,
     basic,
     lens,
     pr.title,

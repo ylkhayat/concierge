@@ -21,6 +21,7 @@ import { Board } from './Board.tsx'
 import { concernsOf } from './feedback.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
 import { rolesOf } from './stackRoles.ts'
+import { tileOf } from '../../thread/cards.ts'
 import { againOf, useWriteAhead, viewOf } from './Picture.tsx'
 import type { Slide } from './slides.ts'
 import { useFrame, WorkLayout } from './WorkLayout.tsx'
@@ -147,6 +148,7 @@ export function StackLayout<Id extends string>({
       forwardPanel: true,
       forward: [],
       stack: members.map((p, i) => ({ number: p.number, title: p.title, here: false, role: roles.all[i].role })),
+      writing: write.pending || tileOf(talks.d?.understanding).state === 'writing',
       write: {
         business: dom.data?.writing
           ? undefined
@@ -173,7 +175,7 @@ export function StackLayout<Id extends string>({
             : []
       return prs.length ? { ...n, prs } : n
     })
-  }, [basic, lens, name, intent, understanding, members, dom.data, roles, talks.d]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [basic, lens, name, intent, understanding, members, dom.data, roles, talks.d, write.pending]) // eslint-disable-line react-hooks/exhaustive-deps
   const picture = (
     <div className="work-board">
       <Board
