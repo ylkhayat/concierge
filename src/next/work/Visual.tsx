@@ -14,7 +14,7 @@ const STATES: readonly unknown[] = ['making', 'ready', 'failed']
 
 // the document's own version: raised when the server's wrapper round a picture changes, so a browser that kept the old
 // document for its hour asks again
-const DOC = 2
+const DOC = 3
 export function Visual({
   name,
   brief,

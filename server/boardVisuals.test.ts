@@ -151,3 +151,18 @@ test('allocate: the agent’s own html is ready at once; else made once, whateve
   assert.equal(e?.brief, 'b')
   assert.equal(await entryOf('cccc000000000000'), undefined)
 })
+
+test("a stored flow is served in today's player", async () => {
+  const { diagramHtml, diagramOf } = await import('../shared/diagram.ts')
+  const flow = diagramOf({
+    kind: 'flow',
+    nodes: [
+      { id: 'a', label: 'Caller', col: 0, row: 0 },
+      { id: 'b', label: 'Brain', col: 1, row: 0 },
+    ],
+    scenes: [{ say: 'The caller asks.', moves: [{ path: ['a', 'b'] }] }],
+  })!
+  const old = diagramHtml(flow).replace('height:100vh', 'max-width:1180px').replace(' data-fit', '')
+  assert.doesNotMatch(old, /data-fit/)
+  assert.equal(diagramOf(/<script type="application\/json">([\s\S]*?)<\/script>/.exec(old)![1])!.kind, 'flow')
+})

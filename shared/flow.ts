@@ -61,19 +61,20 @@ export const FLOW_HINT =
   'In a scene, each move is a request that travels along path from box to box (drop: it is thrown away at the end of its path), count adds to the counters when the scene ends, and say is the one sentence shown under the picture. ' +
   'Tell it as a story: the scenes of the old behaviour first (title "Before"), then the new ("After"); counters for what the change saves or adds (calls, runs, drops). tone marks a state only: accent what the change adds, bad what fails or is lost, ok what ends well, warn what waits'
 
+// (.fl is the whole frame, never more: nothing scrolls)
 const CSS =
-  '.fl{display:flex;flex-direction:column;gap:10px;padding:10px 14px 12px;max-width:1180px;margin:0 auto}' +
+  '.fl{display:flex;flex-direction:column;gap:10px;height:100vh;padding:10px 14px 12px}' +
   '.fl-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;min-height:20px}' +
   '.fl-title{font:590 11px/1.4 var(--font);letter-spacing:.07em;text-transform:uppercase;color:var(--fg-3)}' +
   '.fl-c{font:12px var(--mono);color:var(--fg-3)}.fl-c b{display:inline-block;min-width:1.2em;font-weight:600;color:var(--fg-1);transition:color .3s}.fl-c b.up{color:var(--accent)}' +
-  '.fl svg{display:block;width:100%;height:auto;overflow:visible}' +
+  '.fl svg{display:block;flex:1 1 0;min-height:0;width:100%;height:0;overflow:visible}' +
   '.fl-n rect{fill:color-mix(in oklch,var(--fg-1) 4%,transparent);stroke:var(--line);stroke-width:1.5;transition:stroke .25s,fill .25s,opacity .25s}' +
   '.fl-n{cursor:pointer;transition:opacity .25s}.fl-n text{pointer-events:none}' +
   '.fl-n .l{font:590 14px var(--font);fill:var(--fg-1);text-anchor:middle}.fl-n .s{font:11.5px var(--font);fill:var(--fg-3);text-anchor:middle}' +
   '.fl-n.hit rect{stroke:var(--tone,var(--accent));fill:color-mix(in oklch,var(--tone,var(--accent)) 14%,transparent)}' +
   '.fl-e{stroke:var(--fg-3);stroke-width:1.5;fill:none;opacity:.3;transition:opacity .25s,stroke .25s}.fl-e.on{opacity:1;stroke:var(--tone,var(--accent));stroke-width:2}' +
   '.fl .dim{opacity:.18}' +
-  '.fl-say{margin:0;min-height:2.9em;font:13.5px/1.45 var(--font);color:var(--fg-1)}.fl-say i{font-style:normal;color:var(--fg-3);margin-right:.5em}' +
+  '.fl-say{margin:0;min-height:2.9em;flex:none;font:13.5px/1.45 var(--font);color:var(--fg-1)}.fl-say i{font-style:normal;color:var(--fg-3);margin-right:.5em}' +
   '.fl-bar{display:flex;align-items:center;gap:8px}.fl-bar button{min-width:30px;padding:4px 8px}' +
   '.fl-dots{display:flex;gap:6px;margin-left:6px}.fl-dots button{min-width:0;width:22px;height:6px;padding:0;border:0;border-radius:3px;background:var(--line)}.fl-dots button.on{background:var(--accent)}'
 
@@ -129,7 +130,7 @@ label();go(0,true)})()`
 
 /** The flow as an HTML fragment: its data as JSON beside the player that draws and plays it. */
 export const flowHtml = (f: Flow): string =>
-  `<style>${CSS}</style><div class="fl"><script type="application/json">${JSON.stringify(f).replace(/</g, '\\u003c')}</script><script>${PLAYER}</script></div>`
+  `<style>${CSS}</style><div class="fl" data-fit><script type="application/json">${JSON.stringify(f).replace(/</g, '\\u003c')}</script><script>${PLAYER}</script></div>`
 
 /** A flow that holds together: every move runs between boxes that exist, and no two boxes share a cell. */
 export function soundFlow(f: Flow): Flow | undefined {

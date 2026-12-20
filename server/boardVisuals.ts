@@ -120,7 +120,7 @@ const READY = (ref: string) =>
 // a picture drawn narrower than its page (a fixed 480px, as older ones are) is enlarged to fill it, to twice its size at
 // most (the frame follows the height it then says): the page a picture is shown on is wide, and a small drawing in its corner reads as broken
 const FIT =
-  "<script>(function(){function fit(){var b=document.body;if(!b)return;b.style.zoom='';var w=0;for(var i=0;i<b.children.length;i++){var c=b.children[i];if(c.tagName!=='SCRIPT'&&c.tagName!=='STYLE')w=Math.max(w,c.getBoundingClientRect().right)}var W=innerWidth;if(!w||w>=W*0.85)return;var z=Math.min(2,W/(w+8));if(z>1.05)b.style.zoom=z}addEventListener('DOMContentLoaded',fit);addEventListener('resize',fit)})()</script>"
+  "<script>(function(){function fit(){var b=document.body;if(!b||b.querySelector('[data-fit]'))return;b.style.zoom='';var w=0;for(var i=0;i<b.children.length;i++){var c=b.children[i];if(c.tagName!=='SCRIPT'&&c.tagName!=='STYLE')w=Math.max(w,c.getBoundingClientRect().right)}var W=innerWidth;if(!w||w>=W*0.85)return;var z=Math.min(2,W/(w+8));if(z>1.05)b.style.zoom=z}addEventListener('DOMContentLoaded',fit);addEventListener('resize',fit)})()</script>"
 // the document's own ground: the type, and a few plain controls already in the board's look, so a fragment that uses a
 // <button> or a slider looks designed without styling it
 const BASE =
@@ -142,10 +142,20 @@ const BASE =
 export function documentOf(entry: VisualEntry | undefined, ref: string, theme: Theme): string {
   if (!entry || entry.state === 'making') return page(MAKING(ref))
   if (entry.state === 'failed' || !entry.html) return page(FAILED(ref))
-  return page(`<style>${rootOf(theme)}${BASE}</style>${READY(ref)}${FIT}`, entry.html)
+  return page(`<style>${rootOf(theme)}${BASE}</style>${READY(ref)}${FIT}`, replayed(entry.html))
 }
 
 // --- the maker
+
+// a flow is kept with its data beside the player it was made with: it is served in today's player, so a fix to the
+// player reaches the pictures already on a board
+function replayed(html: string): string {
+  const m = /^<style>[^<]*<\/style><div class="fl"[^>]*><script type="application\/json">([\s\S]*?)<\/script>/.exec(
+    html,
+  )
+  const spec = m && diagramOf(m[1])
+  return spec ? diagramHtml(spec) : html
+}
 
 /** The model's answer as a fragment: without a ```html fence around it; none when empty or over VISUAL_MAX. */
 export function fragmentOf(out: string): string | undefined {
