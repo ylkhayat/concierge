@@ -922,7 +922,7 @@ export function Board({
   const laid = useMemo(
     () =>
       map
-        ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest })
+        ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest, caption: tour ? 92 : 0 })
         : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }),
     [tree, folded.notes, view, fieldW, boardH, !!map, !!rest],
   )
@@ -1995,6 +1995,7 @@ export function Board({
       ? anchorOf({
           node: onRect,
           titleLen: restT.length,
+          whole: tree.nodes.get(on ?? '')?.kind === 'visual',
           board: { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) },
           size: cardSize,
           next: nextRect,

@@ -69,7 +69,12 @@ const TILE_MIN = 260,
   TILE_MAX = 420,
   TILE_GAP = 12
 
-export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o: { lane?: boolean } = {}): Laid {
+export function layoutMap(
+  t: Tree,
+  view: View,
+  area: { w: number; h: number },
+  o: { lane?: boolean; caption?: number } = {},
+): Laid {
   const items: Placed[] = [],
     wires: Wire[] = []
   const W0 = Math.max(0, area.w - 2 * PAD),
@@ -78,7 +83,8 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
   if (!root) return { items, wires, rectOf: () => undefined }
   // a visual focused takes the board alone, at its larger size (the way back above it steps out)
   if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') {
-    const r = focusedVisual(view.focus, W0, H0 - PAGES_FOOT, MAP_HEAD) // (clear of the pages' strip at the foot)
+    const cap = o.caption ?? 0 // (a tour is on it: room above the picture for what the guide says, never over it)
+    const r = focusedVisual(view.focus, W0, H0 - PAGES_FOOT - cap, MAP_HEAD + cap) // (clear of the pages' strip at the foot)
     items.push(r)
     return { items, wires, rectOf: (k) => (k === r.node ? r : undefined), zoom: view.focus }
   }

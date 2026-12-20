@@ -84,9 +84,10 @@ export function anchorOf(i: {
   size: { w: number; h: number }
   next?: Rect
   others?: (Rect & { weight?: number })[]
+  whole?: boolean // the node is a picture: the bubble keeps clear of all of it, not only of its head
 }): Anchor {
   const tip = tipOf(i.node, i.titleLen, { w: i.board.x + i.board.w, h: i.board.y + i.board.h })
-  const b = bubbleBeside(tip, i.size, headOf(i.node), i.board, [
+  const b = bubbleBeside(tip, i.size, i.whole ? i.node : headOf(i.node), i.board, [
     ...(i.next ? [{ ...i.next, weight: 100 }] : []),
     ...(i.others ?? []).map((o) => ({ ...o, weight: o.weight ?? 1 })),
   ])
