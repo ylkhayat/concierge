@@ -159,13 +159,8 @@ export function wantFor(tree: Tree, st: { at: string; look?: 'in' | 'out' | 'sta
   let z = t.parent
   while (z && z !== top && (tree.kids.get(z) ?? []).length < 2 && tree.nodes.get(z)?.parent !== top)
     z = tree.nodes.get(z)?.parent
-  // (a visual looked into is focused itself: it takes the board at its larger size)
-  const focus =
-    t.kind === 'visual' && st.look === 'in'
-      ? st.at
-      : look === 'in' && z && z !== top && t.kind !== 'thread'
-        ? z
-        : undefined
+  // (a visual is a page of its own: a step on it turns to that page, whatever way it looks)
+  const focus = t.kind === 'visual' ? st.at : look === 'in' && z && z !== top && t.kind !== 'thread' ? z : undefined
   return {
     focus,
     open: [

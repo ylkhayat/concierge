@@ -187,6 +187,7 @@ const QUESTIONS: [Question, string][] = [
 ]
 
 // --- the strip beside the board talks to it: a row hovered lights its pin, a row clicked opens its exchange here --------
+const MAP_PAGE = ':map'
 const bus = new EventTarget()
 export const boardHover = (exchange?: string) => bus.dispatchEvent(new CustomEvent('hover', { detail: exchange }))
 export const boardOpen = (exchange: string) => bus.dispatchEvent(new CustomEvent('open', { detail: exchange }))
@@ -2563,6 +2564,8 @@ export function Board({
   }
   const cardIds = new Set(laid.items.filter((i) => i.type === 'card').map((i) => `wire:${i.node}`))
   const maker = makerAt(laid.items, (k) => visual[k] === 'making')
+  // the board's pages: the map, and one page for each picture (a picture is shown alone, large, never as a box of the map)
+  const pages = map ? [...tree.nodes.values()].filter((n) => n.kind === 'visual') : []
   const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined,
     zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
   return (
@@ -2741,6 +2744,22 @@ export function Board({
                           ))
                         })()}
                     </nav>
+                    {pages.length > 0 && (
+                      <Tabs
+                        size="sm"
+                        label="Pages of the board"
+                        value={zoomed?.kind === 'visual' ? zoomed.key : MAP_PAGE}
+                        onChange={(v) => (v === MAP_PAGE ? fitAll() : focusOn(v))}
+                        options={[
+                          { id: MAP_PAGE, label: 'Map', icon: MapIcon },
+                          ...pages.map((n) => ({
+                            id: n.key,
+                            label: <span className="max-w-40 truncate">{n.title}</span>,
+                            icon: ImageIcon,
+                          })),
+                        ]}
+                      />
+                    )}
                     <Tabs
                       size="sm"
                       label="Lens"

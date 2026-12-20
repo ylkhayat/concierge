@@ -795,28 +795,20 @@ test("a point's check rides its step to the board: the run, pass or fail, what i
     assert.equal(provedOf(bad), undefined)
 })
 
-test('a visual on the map: its tile where there is room, smaller as the board gives way, never off it; focused, the board', () => {
+test('a visual is a page of its own: never a box of the map, alone and large when its page is shown', () => {
   const t0 = mapNodes(tech, [], 'technical').nodes
   const t = treeOf([
     ...t0,
     { key: 'pic', parent: 'solution/process', kind: 'visual', title: 'How a pause flows', visual: { ref: 'abcd1234' } },
   ])
   const view = { open: new Set(['solution/process']), closed: new Set<string>(), focus: 'solution' }
-  const roomy = layoutMap(t, view, { w: 1600, h: 1400 }).items.find((i) => i.id === 'pic')!
-  // (a wide board: beside the map on its own ground, at a picture's ratio, clear of every box of the map)
-  const wide = layoutMap(t, view, { w: 1600, h: 1400 })
-  assert.ok(roomy.w === VIS_W && Math.abs(roomy.h - 34 - roomy.w * 0.625) < 1, `roomy: ${roomy.w}x${roomy.h}`)
-  for (const b of wide.items) assert.ok(b.id === 'pic' || b.x + b.w <= roomy.x, `${b.id} under the picture`)
   for (const area of [
-    { w: 900, h: 600 },
+    { w: 1600, h: 1400 },
     { w: 470, h: 380 },
   ]) {
     const l = layoutMap(t, view, area)
-    for (const b of l.items)
-      assert.ok(
-        b.x >= 0 && b.y >= 0 && b.x + b.w <= area.w + 0.5 && b.y + b.h <= area.h + 0.5,
-        `@${area.w}: ${b.id} off the board`,
-      )
+    assert.ok(!l.items.some((i) => i.id === 'pic'), `@${area.w}: the picture is on the map`)
+    assert.ok(l.rectOf('pic'), 'its key answers with the box it belongs to')
   }
   const z = layoutMap(t, { ...view, focus: 'pic' }, { w: 1200, h: 800 })
   assert.equal(z.zoom, 'pic')

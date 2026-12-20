@@ -166,7 +166,7 @@ test('dwell: from the text length, between 2 and 9 seconds', () => {
   assert.equal(dwellMs('word '.repeat(200)), 9000)
 })
 
-test('a step on a visual the answer drew: found by its id, revealed like a drawn box, focused itself only when it looks in', () => {
+test('a step on a visual the answer drew: found by its id, revealed like a drawn box, shown on its own page', () => {
   const drawn = treeOf([
     ...[...tree.nodes.values()],
     { key: 'pause-flow', parent: 'solution/process/2', kind: 'visual', title: 'Pause flow' },
@@ -182,7 +182,7 @@ test('a step on a visual the answer drew: found by its id, revealed like a drawn
   assert.equal(inn.focus, 'pause-flow')
   assert.ok(inn.open.includes('solution/process/2'), 'the way to it opened')
   const plain = wantFor(drawn, { at: 'pause-flow' }, false)
-  assert.notEqual(plain.focus, 'pause-flow', 'no look in: shown in its place, like any drawn box')
+  assert.equal(plain.focus, 'pause-flow', 'a picture is a page: a step on it turns to it, whatever way it looks')
   assert.ok(plain.open.includes('solution/process/2'))
   assert.deepEqual(
     revealPlan({ lens: 'technical', open: [] }, inn, { at: 'pause-flow' }, drawn).filter((r) => r.do === 'lens'),
