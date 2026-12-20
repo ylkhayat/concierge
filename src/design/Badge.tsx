@@ -37,7 +37,7 @@ export function Badge({
   return (
     <span
       {...rest}
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium tabular-nums transition-colors duration-300 ${SIZE[size]} ${form === 'soft' ? t.soft : `${t.text} px-0`} ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium tabular-nums transition-colors duration-150 ${SIZE[size]} ${form === 'soft' ? t.soft : `${t.text} px-0`} ${className}`}
     >
       {busy ? (
         <Spinner size="xs" />

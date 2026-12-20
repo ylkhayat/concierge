@@ -192,7 +192,7 @@ function SlashMenu({
             onPick(c)
           }}
           onMouseMove={() => on || onHover(i)}
-          className={`flex w-full items-baseline gap-3 rounded-chip px-2 py-1 text-left ${on ? 'bg-hover' : ''}`}
+          className={`flex w-full items-baseline gap-3 min-h-7 rounded-chip px-2 py-1 text-left ${on ? 'slash-on bg-hover' : ''}`}
         >
           <span className="w-44 shrink-0 truncate font-mono text-meta text-fg-1">{c.cmd ?? `/${slug(c.label)}`}</span>
           <span className="min-w-0 flex-1 truncate text-meta text-fg-3">

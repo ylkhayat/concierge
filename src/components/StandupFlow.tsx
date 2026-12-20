@@ -89,7 +89,7 @@ function BoxNode({ lane, stage, hue, onOpen }: Box) {
   const quiet = focus.on.size > 0 && !rows.some((r) => focus.on.has(r.id))
   return (
     <div
-      className={`card relative text-left transition-opacity duration-200 ${quiet ? 'opacity-40 hover:opacity-80' : ''}`}
+      className={`card relative text-left transition-opacity duration-120 ${quiet ? 'opacity-40 hover:opacity-80' : ''}`}
     >
       <p className="flex h-[38px] items-center gap-2 border-b border-line px-3">
         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: laneColour(hue) }} />

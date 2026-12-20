@@ -36,7 +36,7 @@ export function RoleSwitch({ onJoin, wide }: { onJoin: () => void; wide?: boolea
               <span
                 data-role-tile={r}
                 style={on ? { viewTransitionName: 'role-tile' } : undefined}
-                className={`flex size-9 items-center justify-center rounded-ctl text-white transition-opacity duration-200 ${on ? '' : 'opacity-45 group-hover:opacity-100'}`}
+                className={`flex size-9 items-center justify-center rounded-ctl text-white transition-opacity duration-120 ${on ? '' : 'opacity-45 group-hover:opacity-100'}`}
               >
                 <x.icon className="size-[18px]" />
               </span>

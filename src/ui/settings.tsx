@@ -131,10 +131,10 @@ export function Toggle({
       aria-checked={on}
       aria-label={label}
       onClick={() => flip('t', !on, onChange(!on))}
-      className={`h-[22px] w-9 shrink-0 rounded-full transition-colors duration-300 ${on ? 'bg-accent' : 'bg-fill-strong'}`}
+      className={`h-[22px] w-9 shrink-0 rounded-full transition-colors duration-120 ${on ? 'bg-accent' : 'bg-fill-strong'}`}
     >
       <span
-        className={`absolute top-[3px] size-4 rounded-full bg-white shadow-sm transition-all duration-300 ease-[var(--ease-snappy)] ${on ? 'left-[17px]' : 'left-[3px]'}`}
+        className={`absolute top-[3px] size-4 rounded-full bg-white shadow-sm transition-all duration-120 ease-[var(--ease-snappy)] ${on ? 'left-[17px]' : 'left-[3px]'}`}
       />
     </Button>
   )

@@ -596,8 +596,9 @@ html[data-design='next'] .key-hints[popover]:not(:popover-open) {
   width: 100%;
   align-items: center;
   gap: 0.5rem;
+  min-height: 1.75rem;
   border-radius: var(--radius-chip);
-  padding: 0.375rem 0.5rem;
+  padding: 0.25rem 0.5rem;
   font-size: var(--text-small);
   color: var(--fg-2);
   text-align: left;
@@ -825,6 +826,38 @@ html[data-design='next'] dialog.modal::backdrop {
   background: oklch(0.1 0.01 var(--n-h) / 0.5);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+}
+/* the new design's menus and popovers: they open in 110 ms with a fade and a 3px rise (no scale: Linear's do not grow) and
+   close at once. Tips and the key legend have their own entrance above */
+html[data-design='next'] [popover]:not(.tip, .key-hints) {
+  opacity: 1;
+  scale: none;
+  translate: 0 0;
+  transition:
+    opacity 110ms var(--ease-out),
+    translate 110ms var(--ease-out),
+    display 110ms allow-discrete,
+    overlay 110ms allow-discrete;
+}
+html[data-design='next'] [popover]:not(.tip, .key-hints, :popover-open) {
+  opacity: 0;
+  translate: 0 3px;
+  transition: none;
+}
+@starting-style {
+  html[data-design='next'] [popover]:not(.tip, .key-hints):popover-open {
+    opacity: 0;
+    translate: 0 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-design='next'] [popover]:not(.tip, .key-hints) {
+    transition: none;
+    translate: none;
+  }
+}
+html[data-design='next'] .slash-on {
+  background: var(--overlay-row);
 }
 html[data-design='next'] .menu-item:hover:not([aria-disabled='true']),
 html[data-design='next'] .menu-item:focus-visible {
