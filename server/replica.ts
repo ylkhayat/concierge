@@ -205,6 +205,8 @@ const ROOTS: Root[] = [
       'org-skills',
       // Design's screenshots, per PR and commit (visuals.ts): captured on the machine that has the checkout, shown anywhere
       'visuals',
+      // the Board's visuals (boardVisuals.ts): made on the machine that read the message, shown anywhere
+      'board-visuals',
     ],
   },
   { id: 'config', dir: CONFIG_DIR, walk: [''] },
