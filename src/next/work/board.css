@@ -2574,23 +2574,27 @@
 }
 
 /* A visual (Visual.tsx): the node's head row, its picture under it filling the rest; no border of its own, the card's one.
-   The frame takes no pointer until the node is yours (data-live): the board's clicks and keys pass over it until then. */
-:is(.xb-line, .xb-card, .xb-row)[data-kind='visual'] {
-  flex-direction: column;
-  align-items: stretch;
-}
+   The whole card is the node's button (a click picks it, a double click focuses it); the picture lies over it and takes
+   no pointer until the node is yours (data-live): until then the board's clicks and keys pass through it. */
 :is(.xb-line, .xb-card, .xb-row)[data-kind='visual'] > .xb-hit {
-  height: 2.125rem;
-  flex: none;
-  justify-content: center;
+  position: absolute;
+  inset: 0;
+  height: auto;
+  justify-content: flex-start;
+  padding-top: 0.5rem;
 }
 .xb-visual {
-  position: relative;
-  min-height: 0;
-  flex: 1 1 auto;
-  margin: 0 0.5rem 0.5rem;
+  position: absolute;
+  top: 2.125rem;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.5rem;
   overflow: hidden;
   border-radius: var(--radius-ctl);
+  pointer-events: none;
+}
+[data-live] > .xb-visual {
+  pointer-events: auto;
 }
 .xb-visual-skel {
   position: absolute;
@@ -2657,11 +2661,12 @@
     transition: none;
   }
 }
-:is(.xb-line, .xb-card)[data-kind='visual'] > .xb-side {
+:is(.xb-line, .xb-card, .xb-row)[data-kind='visual'] > .xb-side {
   top: 0;
   right: 0.5rem;
   height: 2.125rem;
   align-items: center;
+  translate: none;
 }
 [data-kind='visual'] > .xb-side > * {
   pointer-events: auto;
