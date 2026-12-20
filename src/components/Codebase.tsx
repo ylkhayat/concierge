@@ -383,6 +383,7 @@ function Map_({
     focus.current = path === entry && sys ? sys.id : path
     setSelected(path === entry && sys ? sys.id : path)
     setQuery('')
+    return focus.current
   }
 
   // the guide: a question asked on this map is answered as places to walk through (the dock hands them over). Nothing is
@@ -398,9 +399,55 @@ function Map_({
     }
   }, [repo])
   const step = tour?.steps[tour.i]
+  const [guided, setGuided] = useState<string>() // the box the step is on
   useEffect(() => {
-    if (step && d) reveal(step.at)
+    setGuided(step && d ? reveal(step.at) : undefined)
   }, [tour, !!d]) // eslint-disable-line react-hooks/exhaustive-deps
+  // once the box is on the map: it wears the selection ring and the map comes to it, alone in the middle and readable
+  const cameTo = useRef('')
+  useEffect(() => {
+    if (!tour || !guided || !nodes.some((n) => n.id === guided)) return
+    if (nodes.some((n) => !!n.selected !== (n.id === guided)))
+      setNodes((ns) => ns.map((n) => (!!n.selected === (n.id === guided) ? n : { ...n, selected: n.id === guided })))
+    const key = `${tour.i}:${guided}`
+    if (cameTo.current === key) return
+    cameTo.current = key
+    // (after the map's own move to what was opened, which this replaces)
+    const t = setTimeout(
+      () =>
+        void rf.fitView({
+          nodes: [{ id: guided }],
+          duration: calm() ? 0 : 420,
+          maxZoom: 1.15,
+          minZoom: 0.6,
+          padding: 1.2,
+        }),
+      80,
+    )
+    return () => clearTimeout(t)
+  }, [tour, guided, nodes, rf])
+  useEffect(() => {
+    if (!tour) {
+      cameTo.current = ''
+      return
+    }
+    // left and right walk the steps, Escape ends it (not while words are being typed)
+    const on = (e: KeyboardEvent) => {
+      const el = document.activeElement as HTMLInputElement | null
+      const typing =
+        !!el &&
+        (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName)) &&
+        (el.value ?? el.textContent ?? '') !== ''
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'ArrowRight') setTour((t) => t && { ...t, i: Math.min(t.steps.length - 1, t.i + 1) })
+      else if (e.key === 'ArrowLeft') setTour((t) => t && { ...t, i: Math.max(0, t.i - 1) })
+      else if (e.key === 'Escape') setTour(undefined)
+      else return
+      e.preventDefault()
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
