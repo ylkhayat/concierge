@@ -3,7 +3,6 @@
 // conversation in the page's one scroll, the box on the floor.
 import {
   ArrowUpRight,
-  BookOpen,
   Bookmark,
   Check,
   ChevronLeft,
@@ -33,8 +32,6 @@ import {
   Children,
   cloneElement,
   isValidElement,
-  lazy,
-  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -86,7 +83,6 @@ import {
   withTurns,
   WorkStrip,
   type Discussions,
-  type View,
 } from '../../thread/Discussion.tsx'
 import { nowOf } from '../../thread/Dock.tsx'
 import { DomainView } from '../../thread/DomainView.tsx'
@@ -97,7 +93,7 @@ import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { Tabs } from '../../components/Tabs.tsx'
-import { cardMark, Details, named, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
+import { cardMark, Details, named, StackList, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
 import { behindText } from './conflictText.ts'
 import { Board, boardFocus, boardKeys, boardNodes, boardShow } from './Board.tsx'
@@ -106,23 +102,19 @@ import { type WNode } from './whiteboard.ts'
 import { concernsOf, progressOf, settled } from './feedback.ts'
 import { modeOf } from './chatModes.ts'
 import { placeOf, type Slide } from './slides.ts'
-import { ExplainMap } from './ExplainMap.tsx'
-import { hasAsked, shouldStart } from './explainMap.ts'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type PaneDef } from './WorkLayout.tsx'
 
-const ExplainSlide = lazy(() => import('./ExplainSlide.tsx')) // (the map, the tour and what draws them: read when the slide is first opened)
-
-// the panes that hang over the page: Explain, the stack, the domain (not a developer's), and what opens from the menu or
-// the picture with a way back (the description, the ticket it ships; from Explain: how it changed direction)
+// the panes that hang over the page: the check, the stack, the domain (not a developer's), and what opens from the menu
+// (the description, the ticket it ships, how it changed direction)
 type Pane = 'stack' | 'check' | 'domain' | 'description' | 'ticket' | 'turns'
 const PANES: Pane[] = ['stack', 'check', 'domain', 'description', 'ticket', 'turns']
 type Place = { slide: Slide; pane?: Pane }
 // the slide carries over to the next PR, per role (each role keeps its place), and sits in the URL (`pane`; an old `tab` link too)
 const last: Partial<Record<Role, Place>> = {}
-const paramOf = (p: Place) => p.pane ?? (p.slide === 'board' ? 'board' : p.slide === 'explain' ? 'explain' : null)
+const paramOf = (p: Place) => p.pane ?? (p.slide === 'board' ? 'board' : null)
 let lastWhole = false
 const out = (url: string) => {
   window.open(url, '_blank', 'noreferrer')
@@ -136,7 +128,7 @@ const viewOf = <T extends Intent | Understanding>(c?: CardView): T | undefined =
 
 export function NextPrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
-  const openTab = useRef<(t: 'explain') => void>(undefined) // the hook's chips open the Explain slide
+  const openTab = useRef<(t: 'explain') => void>(undefined) // the hook's chips that asked for Explain open the Board
   // what is happening and what comes next, read once for the page: kept under the PR alone, never under its last run's end
   const nextUrl = `/prs/${enc(given.pr.id)}/next`
   const nextQ = useNext(nextUrl)
@@ -184,7 +176,7 @@ export function NextPrThread(given: PrThreadProps) {
 
   const [place, setPlaceState] = useState<Place>(() => {
     const v = param('pane') ?? param('tab')
-    return v ? placeOf(v, PANES, true) : (last[role] ?? { slide: 'activity' })
+    return v ? placeOf(v, PANES) : (last[role] ?? { slide: 'activity' })
   })
   const setPlace = (p: Place) => {
     last[role] = p
@@ -206,7 +198,7 @@ export function NextPrThread(given: PrThreadProps) {
       setParam('pane', paramOf(p))
     }
   }, [role])
-  openTab.current = () => setSlide('explain')
+  openTab.current = () => setSlide('board')
   // a pane this PR or this role doesn't have: none
   const has = (p?: Pane) =>
     p === 'domain'
@@ -237,13 +229,6 @@ export function NextPrThread(given: PrThreadProps) {
     const working = p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
     return send(`/prs/${enc(p.id)}/${working ? 'steer' : 'reply'}`, { text })
   }
-  // a view the discussion points to: Explain opens on it (Explain reads its view as it opens)
-  const [explainKey, setExplainKey] = useState(0)
-  const openView = (v: View) => {
-    setParam('view', v === 'tour' ? null : v)
-    setExplainKey((k) => k + 1)
-    setSlide('explain')
-  }
   // one way in, whatever it is doing: a running agent reads your words between steps, a queued one when it starts
   const steerMain = (text: string) => send(`/prs/${enc(pr.id)}/reply`, { text })
   const lane = useLaneActions({
@@ -251,7 +236,6 @@ export function NextPrThread(given: PrThreadProps) {
     target,
     onChange: talks.set,
     onSteer: steerMain,
-    onView: openView,
     toast,
     mine: pr.mine,
   })
@@ -348,13 +332,6 @@ export function NextPrThread(given: PrThreadProps) {
               ]
             : []),
         ]),
-    {
-      id: 'explain',
-      group: 'Read',
-      label: 'Explain',
-      hint: 'What changes for users, and which parts of the code',
-      run: () => setSlide('explain'),
-    },
     { id: 'description', group: 'Read', label: 'Description', run: () => setOpen('description') },
     ...adv(basic, { id: 'turns', group: 'Read', label: 'How it changed direction', run: () => setOpen('turns') }),
     ...(url ? [{ id: 'crit', group: 'Open', label: 'Open crit', run: () => out(url) }] : []),
@@ -1086,8 +1063,7 @@ export function NextPrThread(given: PrThreadProps) {
     risk: biz?.risk,
     loading: !ex.data && !ex.isError,
     empty: biz ? 'Explained: the tour has it' : explaining ? 'Being explained now' : 'Not explained yet',
-    go: biz ? { label: 'Take the tour', run: () => setSlide('explain') } : undefined,
-  } // (not explained: the row's Explain is the way)
+  }
   const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
   const open = marks.reduce((n, m) => n + (m.count ?? 0), 0)
   const pictureMark: Mark | undefined = open
@@ -1417,44 +1393,12 @@ export function NextPrThread(given: PrThreadProps) {
       label: 'How it changed direction',
       icon: History,
       body: (
-        <SubView back="Explain" onBack={() => setSlide('explain')}>
+        <div className="work-pane work-pane-pad">
           <Turns pr={pr} />
-        </SubView>
+        </div>
       ),
     }),
   ]
-
-  // --- Explain, the third slide: opening it starts the explanation when there is none (ExplainSlide.tsx) ------------------
-  const startsOnOpen = shouldStart({
-    active: true,
-    loaded: !!ex.data,
-    overlay: !!ex.data?.overlay,
-    state: pr.explain?.state,
-    repo: !!pr.repoPath,
-    asked: hasAsked(pr),
-  })
-  const explain = {
-    label: 'Explain',
-    icon: BookOpen,
-    tip: startsOnOpen ? 'Starts the explanation' : 'What changes for users, and which parts of the code',
-    ...(explaining
-      ? { mark: { dot: 'run' as const, word: 'being written', tip: 'The explanation is being written' } }
-      : {}),
-    body: (
-      <Suspense fallback={<ExplainMap building />}>
-        <ExplainSlide
-          pr={pr}
-          toast={toast}
-          prs={prs}
-          onSelect={props.onSelect}
-          active={slide === 'explain'}
-          developer={role === 'developer'}
-          viewKey={explainKey}
-          onTurns={basic ? undefined : () => setOpen('turns')}
-        />
-      </Suspense>
-    ),
-  }
 
   return (
     <>
@@ -1494,7 +1438,6 @@ export function NextPrThread(given: PrThreadProps) {
         pictureMark={pictureMark}
         picture={picture}
         picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
-        explain={explain}
         live={{
           feed: all,
           working,

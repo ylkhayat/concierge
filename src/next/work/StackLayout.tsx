@@ -228,7 +228,7 @@ export function StackLayout<Id extends string>({
       say={{ lead: say.lead, rest: say.rest ?? '', time: '' }}
       sayTip={[say.lead, say.rest].filter(Boolean).join(' · ')}
       meta={meta}
-      slide={slide === 'explain' ? 'activity' : slide}
+      slide={slide}
       onSlide={setSlide}
       picture={picture}
       picturePeek={<p className="text-meta text-fg-3">The stack’s map, its intent and its understanding</p>}

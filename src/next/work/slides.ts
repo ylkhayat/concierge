@@ -2,24 +2,25 @@
 // activity line as one short line for the peek, and the peek's clock.
 import type { Activity } from '../../lib.ts'
 
-export type Slide = 'activity' | 'board' | 'explain'
-/** The slides in order, left to right: `3` and `e` go to the last, ← and → to the one beside. A page without an Explain slide (a ticket) has the first two. */
-export const SLIDES: readonly Slide[] = ['activity', 'board', 'explain']
-export const nextSlide = (at: Slide, by: 1 | -1, has: { explain: boolean }): Slide => {
-  const list = SLIDES.filter((s) => s !== 'explain' || has.explain),
-    i = list.indexOf(at)
-  return list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + by))]
+export type Slide = 'activity' | 'board'
+/** The slides in order, left to right: ← and → go to the one beside. */
+export const SLIDES: readonly Slide[] = ['activity', 'board']
+export const nextSlide = (at: Slide, by: 1 | -1): Slide => {
+  const i = SLIDES.indexOf(at)
+  return SLIDES[Math.max(0, Math.min(SLIDES.length - 1, (i < 0 ? 0 : i) + by))]
 }
-/** What the page's `pane` (a PR) or `tpane` (a ticket) parameter, or an old `tab` link, opens: a slide, and a pane over it. `explain`: the page has that slide. */
-export function placeOf<S extends string>(
-  v: string | undefined,
-  panes: readonly S[],
-  explain = false,
-): { slide: Slide; pane?: S } {
+/** What the page's `pane` (a PR) or `tpane` (a ticket) parameter, or an old `tab` link, opens: a slide, and a pane over it. */
+export function placeOf<S extends string>(v: string | undefined, panes: readonly S[]): { slide: Slide; pane?: S } {
   if (v && (panes as readonly string[]).includes(v)) return { slide: 'activity', pane: v as S }
-  if (explain && v === 'explain') return { slide: 'explain' }
-  // the old tabs and slide: Overview, Intent and Understanding, the picture, are the Board now (its vitals hold them)
-  if (v === 'board' || v === 'picture' || v === 'overview' || v === 'intent' || v === 'understanding')
+  // the old tabs and slides: Overview, Intent and Understanding, the picture, Explain, are the Board now
+  if (
+    v === 'board' ||
+    v === 'picture' ||
+    v === 'overview' ||
+    v === 'intent' ||
+    v === 'understanding' ||
+    v === 'explain'
+  )
     return { slide: 'board' }
   return { slide: 'activity' }
 }

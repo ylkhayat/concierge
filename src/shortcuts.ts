@@ -32,7 +32,6 @@ export const shortcuts = (views: View[], codebase: boolean): [string, string][] 
     ...(nextDesign()
       ? ([
           ['1 / 2, ← / →, [ / ]', 'The activity or the picture of a PR or ticket'],
-          ['e', 'Explain a PR (again: close it)'],
           ['s', 'The stack of a PR (again: close it)'],
           ['Esc', 'Close the sheet over a PR or ticket'],
           ['c', 'Write in the box of a PR or ticket'],
@@ -63,7 +62,6 @@ export const KEYS = {
   open: 'Enter',
   activity: '1',
   picture: '2',
-  explain: 'e',
   stack: 's',
   crit: 'o',
   resume: 'r',

@@ -110,7 +110,7 @@ test('the model switcher has one slot, in the header row, Advanced only', () => 
 
 test('a link to a pane (?pane=check, ?tpane=ticket, an old ?tab=) opens that pane over the first slide', () => {
   const PR = ['stack', 'check', 'domain', 'description', 'ticket', 'turns'] as const
-  for (const p of PR) assert.deepEqual(placeOf(p, PR, true), { slide: 'activity', pane: p })
+  for (const p of PR) assert.deepEqual(placeOf(p, PR), { slide: 'activity', pane: p })
   assert.deepEqual(placeOf('check', ['ticket', 'domain'] as const), { slide: 'activity' }) // (a pane this page doesn't have)
   assert.deepEqual(placeOf('domain', ['ticket', 'domain'] as const), { slide: 'activity', pane: 'domain' })
   // the pages read and write them under the same names
