@@ -43,6 +43,7 @@ const ALL = 99,
   CARD_MID = 52,
   CARD_CHIP = 32,
   SIDE_MIN = 440,
+  PAGES_FOOT = 44,
   CG = 8,
   BUS = 30
 export const SETTLED = 'settled' // the one box the settled threads fold into
@@ -77,7 +78,7 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
   if (!root) return { items, wires, rectOf: () => undefined }
   // a visual focused takes the board alone, at its larger size (the way back above it steps out)
   if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') {
-    const r = focusedVisual(view.focus, W0, H0, MAP_HEAD)
+    const r = focusedVisual(view.focus, W0, H0 - PAGES_FOOT, MAP_HEAD) // (clear of the pages' strip at the foot)
     items.push(r)
     return { items, wires, rectOf: (k) => (k === r.node ? r : undefined), zoom: view.focus }
   }

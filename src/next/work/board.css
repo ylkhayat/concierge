@@ -1102,6 +1102,18 @@
   gap: 0.5rem;
   pointer-events: none;
 }
+/* the board's pages (the map, each picture): one floating strip at the foot of the board, in its middle, over the ground */
+.xb-pages {
+  position: absolute;
+  left: 50%;
+  bottom: 0.75rem;
+  z-index: 5;
+  max-width: calc(100% - 2rem);
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: var(--e2);
+}
 .xb-maphead > * {
   pointer-events: auto;
 }

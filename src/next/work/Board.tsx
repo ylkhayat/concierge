@@ -2706,71 +2706,75 @@ export function Board({
                   setCur(c)
                 }
                 return (
-                  <div className="xb-maphead" style={{ width: Math.max(0, fieldW - 2 * PAD), height: MAP_HEAD - 8 }}>
-                    <nav className="xb-crumbs" aria-label="Where you are on the map">
-                      {crumbs.length > 1 &&
-                        (() => {
-                          // the middle of a long way back folds into one "…" menu before any word is cut
-                          const narrow = fieldW < 720,
-                            mid = crumbs.length > (narrow ? 2 : 3) ? crumbs.slice(narrow ? 0 : 1, -2) : [],
-                            shown = mid.length ? [...(narrow ? [] : [crumbs[0]]), '…', ...crumbs.slice(-2)] : crumbs
-                          return shown.map((c, i) => (
-                            <span key={c} className="xb-crumb">
-                              {i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}
-                              {c === '…' ? (
-                                <Menu
-                                  variant="ghost"
-                                  size="sm"
-                                  label={`${mid.length} more levels`}
-                                  items={mid.map((m) => ({
-                                    id: m,
-                                    label: tree.nodes.get(m)?.title ?? m,
-                                    onSelect: () => show(m),
-                                  }))}
-                                >
-                                  …
-                                </Menu>
-                              ) : (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-current={i === shown.length - 1 ? 'location' : undefined}
-                                  onClick={() => show(c)}
-                                >
-                                  <span className="truncate">{tree.nodes.get(c)?.title}</span>
-                                </Button>
-                              )}
-                            </span>
-                          ))
-                        })()}
-                    </nav>
-                    {pages.length > 0 && (
+                  <>
+                    <div className="xb-maphead" style={{ width: Math.max(0, fieldW - 2 * PAD), height: MAP_HEAD - 8 }}>
+                      <nav className="xb-crumbs" aria-label="Where you are on the map">
+                        {crumbs.length > 1 &&
+                          (() => {
+                            // the middle of a long way back folds into one "…" menu before any word is cut
+                            const narrow = fieldW < 720,
+                              mid = crumbs.length > (narrow ? 2 : 3) ? crumbs.slice(narrow ? 0 : 1, -2) : [],
+                              shown = mid.length ? [...(narrow ? [] : [crumbs[0]]), '…', ...crumbs.slice(-2)] : crumbs
+                            return shown.map((c, i) => (
+                              <span key={c} className="xb-crumb">
+                                {i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}
+                                {c === '…' ? (
+                                  <Menu
+                                    variant="ghost"
+                                    size="sm"
+                                    label={`${mid.length} more levels`}
+                                    items={mid.map((m) => ({
+                                      id: m,
+                                      label: tree.nodes.get(m)?.title ?? m,
+                                      onSelect: () => show(m),
+                                    }))}
+                                  >
+                                    …
+                                  </Menu>
+                                ) : (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-current={i === shown.length - 1 ? 'location' : undefined}
+                                    onClick={() => show(c)}
+                                  >
+                                    <span className="truncate">{tree.nodes.get(c)?.title}</span>
+                                  </Button>
+                                )}
+                              </span>
+                            ))
+                          })()}
+                      </nav>
                       <Tabs
                         size="sm"
-                        label="Pages of the board"
-                        value={zoomed?.kind === 'visual' ? zoomed.key : MAP_PAGE}
-                        onChange={(v) => (v === MAP_PAGE ? fitAll() : focusOn(v))}
+                        label="Lens"
+                        value={map.lens}
+                        onChange={(v) => map.setLens(v as Lens)}
                         options={[
-                          { id: MAP_PAGE, label: 'Map', icon: MapIcon },
-                          ...pages.map((n) => ({
-                            id: n.key,
-                            label: <span className="max-w-40 truncate">{n.title}</span>,
-                            icon: ImageIcon,
-                          })),
+                          { id: 'business', label: 'Business' },
+                          { id: 'technical', label: 'Technical' },
                         ]}
                       />
+                    </div>
+                    {pages.length > 0 && (
+                      <div className="xb-pages">
+                        <Tabs
+                          size="sm"
+                          label="Pages of the board"
+                          value={zoomed?.kind === 'visual' ? zoomed.key : MAP_PAGE}
+                          onChange={(v) => (v === MAP_PAGE ? fitAll() : focusOn(v))}
+                          options={[
+                            { id: MAP_PAGE, label: 'Map', icon: MapIcon },
+                            ...pages.map((n) => ({
+                              id: n.key,
+                              label: <span className="max-w-40 truncate">{n.title}</span>,
+                              icon: ImageIcon,
+                            })),
+                          ]}
+                        />
+                      </div>
                     )}
-                    <Tabs
-                      size="sm"
-                      label="Lens"
-                      value={map.lens}
-                      onChange={(v) => map.setLens(v as Lens)}
-                      options={[
-                        { id: 'business', label: 'Business' },
-                        { id: 'technical', label: 'Technical' },
-                      ]}
-                    />
-                  </div>
+                  </>
                 )
               })()}
             {zoomed && zr && !map && zoomed.kind !== 'visual' && (
