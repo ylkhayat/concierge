@@ -6,13 +6,13 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useViewport,
   type Edge,
   type Node,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
   ArrowLeft,
-  ArrowRight,
   ArrowUpRight,
   Boxes,
   Briefcase,
@@ -20,6 +20,7 @@ import {
   Cpu,
   Folder,
   Map as MapIcon,
+  MessageCircleQuestion,
   Minimize2,
   RefreshCw,
   Search,
@@ -48,6 +49,8 @@ import { Button } from '../design/Button.tsx'
 import { RepoList } from './RepoList.tsx'
 import { useAct } from '../act.ts'
 import { codebaseGuide, type TourStep } from '../next/dock/assistant.ts'
+import { Kbd } from '../design/Kbd.tsx'
+import '../next/work/board.css' // (the guide is the Board's: its pointer, its bubble, its line)
 
 type Plan = {
   folders: number
@@ -388,10 +391,10 @@ function Map_({
 
   // the guide: a question asked on this map is answered as places to walk through (the dock hands them over). Nothing is
   // drawn: each step opens the map to its folder, selects it, and says one sentence
-  const [tour, setTour] = useState<{ steps: TourStep[]; i: number }>()
+  const [tour, setTour] = useState<{ steps: TourStep[]; i: number; ask: string }>()
   useEffect(() => {
     codebaseGuide.repo = repo
-    codebaseGuide.onTour = (steps) => setTour({ steps, i: 0 })
+    codebaseGuide.onTour = (steps, ask) => setTour({ steps, i: 0, ask })
     setTour(undefined)
     return () => {
       codebaseGuide.repo = undefined
@@ -403,29 +406,39 @@ function Map_({
   useEffect(() => {
     setGuided(step && d ? reveal(step.at) : undefined)
   }, [tour, !!d]) // eslint-disable-line react-hooks/exhaustive-deps
-  // once the box is on the map: it wears the selection ring and the map comes to it, alone in the middle and readable
+  // once the box is on the map: it is opened when the step says so, it wears the selection ring, and the map comes to
+  // it: whole, in the middle, at a size that reads
   const cameTo = useRef('')
+  const vp = useViewport()
+  const at = useMemo(() => {
+    const byId = new Map(nodes.map((n) => [n.id, n]))
+    let n = guided ? byId.get(guided) : undefined
+    if (!n) return undefined
+    const r = { x: 0, y: 0, w: Number(n.style?.width ?? 260), h: Number(n.style?.height ?? 120) }
+    for (; n; n = n.parentId ? byId.get(n.parentId) : undefined) {
+      r.x += n.position.x
+      r.y += n.position.y
+    }
+    return r
+  }, [nodes, guided])
   useEffect(() => {
-    if (!tour || !guided || !nodes.some((n) => n.id === guided)) return
+    if (!tour || !guided || !at) return
+    const node = nodes.find((n) => n.id === guided)
+    if (step?.open && node?.data.expandPath && !open.has(guided)) return setOpen((p) => new Set([...p, guided]))
     if (nodes.some((n) => !!n.selected !== (n.id === guided)))
       setNodes((ns) => ns.map((n) => (!!n.selected === (n.id === guided) ? n : { ...n, selected: n.id === guided })))
-    const key = `${tour.i}:${guided}`
-    if (cameTo.current === key) return
+    const key = `${tour.i}:${guided}:${at.w}x${at.h}`
+    if (cameTo.current === key || !canvas.current) return
     cameTo.current = key
-    // (after the map's own move to what was opened, which this replaces)
+    const el = canvas.current
+    const zoom = Math.max(0.6, Math.min(1.1, (el.clientWidth - 160) / at.w, (el.clientHeight - 260) / at.h))
+    // (after the map's own move to what was opened, which this replaces; a little above the middle: the bubble is under it)
     const t = setTimeout(
-      () =>
-        void rf.fitView({
-          nodes: [{ id: guided }],
-          duration: calm() ? 0 : 420,
-          maxZoom: 1.15,
-          minZoom: 0.6,
-          padding: 1.2,
-        }),
+      () => void rf.setCenter(at.x + at.w / 2, at.y + at.h / 2 + 40 / zoom, { zoom, duration: calm() ? 0 : 420 }),
       80,
     )
     return () => clearTimeout(t)
-  }, [tour, guided, nodes, rf])
+  }, [tour, guided, at, nodes, rf]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!tour) {
       cameTo.current = ''
@@ -868,48 +881,81 @@ function Map_({
                 <Controls showInteractive={false} className={flowControls} />
               </ReactFlow>
             )}
-            {tour && step && (
-              <div
-                role="group"
-                aria-label="The guide"
-                className="absolute left-3 top-3 z-10 flex w-[34rem] max-w-[calc(100%-1.5rem)] items-start gap-3 rounded-card bg-surface-2 px-3 py-2.5 shadow-e2"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-micro text-fg-3">{step.at}</p>
-                  <p className="mt-0.5 text-body text-fg-1">{step.say}</p>
+            {tour && step && at && (
+              <>
+                {/* the Board's own guide: the pointer on the box, what it says in a bubble under it, the steps as dots */}
+                <div
+                  className="xb-pointer"
+                  data-mode="tour"
+                  style={{
+                    transform: `translate(${at.x * vp.zoom + vp.x + 30 * vp.zoom}px, ${at.y * vp.zoom + vp.y + 20 * vp.zoom}px)`,
+                    transition: 'transform 120ms linear',
+                  }}
+                  aria-hidden
+                >
+                  <svg viewBox="0 0 20 22" className="xb-cursor">
+                    <path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" />
+                  </svg>
                 </div>
-                <div className="flex shrink-0 items-center gap-0.5 text-micro text-fg-3">
-                  <span className="mr-1 tabular-nums">
-                    {tour.i + 1} / {tour.steps.length}
+                <div
+                  className="xb-tourfollow"
+                  style={{
+                    transform: `translate(${at.x * vp.zoom + vp.x}px, ${(at.y + at.h) * vp.zoom + vp.y + 10}px)`,
+                    transition: 'transform 120ms linear',
+                  }}
+                >
+                  <section
+                    className="xb-say"
+                    data-side="br"
+                    aria-label={`The guide, step ${tour.i + 1} of ${tour.steps.length}`}
+                    aria-live="polite"
+                    style={{ maxWidth: 340 }}
+                  >
+                    <p className="xb-say-text">
+                      {step.say}{' '}
+                      <span className="xb-say-n">
+                        {tour.i + 1}/{tour.steps.length}
+                      </span>
+                    </p>
+                    {tour.steps.length > 1 && (
+                      <span className="xb-say-steps">
+                        {tour.steps.map((_, i) => (
+                          <Button
+                            key={i}
+                            variant="ghost"
+                            size="sm"
+                            className="xb-say-step"
+                            aria-label={`Step ${i + 1}`}
+                            aria-current={i === tour.i ? 'step' : undefined}
+                            onClick={() => setTour((t) => t && { ...t, i })}
+                          >
+                            <i />
+                          </Button>
+                        ))}
+                      </span>
+                    )}
+                  </section>
+                </div>
+                <p className="xb-tourline absolute left-3 top-3 z-10 max-w-[calc(100%-1.5rem)] rounded-card bg-surface-2 px-3 py-1.5 shadow-e2">
+                  <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" />
+                  <span className="xb-tourline-ask">{tour.ask || step.at}</span>
+                  <span className="xb-tourline-n">
+                    Step {tour.i + 1} of {tour.steps.length}
                   </span>
-                  <Btn
+                  <span className="xb-tourline-keys" aria-hidden>
+                    <Kbd keys="←" />
+                    <Kbd keys="→" />
+                  </span>
+                  <Button
                     variant="ghost"
                     size="sm"
-                    icon={ArrowLeft}
-                    iconClass="size-4"
-                    label="The step before"
-                    disabled={tour.i === 0}
-                    onClick={() => setTour((t) => t && { ...t, i: Math.max(0, t.i - 1) })}
-                  />
-                  <Btn
-                    variant="ghost"
-                    size="sm"
-                    icon={ArrowRight}
-                    iconClass="size-4"
-                    label="The next step"
-                    disabled={tour.i === tour.steps.length - 1}
-                    onClick={() => setTour((t) => t && { ...t, i: Math.min(t.steps.length - 1, t.i + 1) })}
-                  />
-                  <Btn
-                    variant="ghost"
-                    size="sm"
+                    label="Leave the tour"
+                    keys="Esc"
                     icon={X}
-                    iconClass="size-4"
-                    label="End the guide"
                     onClick={() => setTour(undefined)}
                   />
-                </div>
-              </div>
+                </p>
+              </>
             )}
             {d && (
               <div

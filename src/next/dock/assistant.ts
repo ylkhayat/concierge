@@ -240,12 +240,12 @@ export const HISTORY = 3
 
 /** The Codebase map and the dock, joined: the map says which repository it shows (the question is about that one), and
  *  a guide's steps reach the map, which walks through them. One map at a time. */
-export type TourStep = { at: string; say: string }
+export type TourStep = { at: string; say: string; open?: true }
 export const codebaseGuide = {
   repo: undefined as string | undefined,
-  onTour: undefined as ((steps: TourStep[]) => void) | undefined,
-  play(steps: TourStep[]) {
-    this.onTour?.(steps)
+  onTour: undefined as ((steps: TourStep[], ask: string) => void) | undefined,
+  play(steps: TourStep[], ask = '') {
+    this.onTour?.(steps, ask)
   },
 }
 export const historyOf = (c: Card | undefined, key: string): Turn[] =>
@@ -324,7 +324,7 @@ export function createAssistant(send: Sender = askServer) {
         if (r.ok) {
           // the person asked to be taken: done once, for this ask only (`live` is false for any older or replaced answer)
           const went = !!r.go && !!onGo && onGo(r.go)
-          if (r.tour?.length) codebaseGuide.play(r.tour)
+          if (r.tour?.length) codebaseGuide.play(r.tour, req.text)
           patch({
             state: 'done',
             text: r.answer,
