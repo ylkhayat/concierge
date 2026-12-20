@@ -243,12 +243,30 @@ export function boardTour(text: string, keys?: readonly string[]): TourStep[] | 
       })
     }
   }
-  return out.length ? out : undefined
+  return out.length ? withVisualSteps(out) : undefined
+}
+
+/** A picture gets its own step: right after the step that makes it, the tour goes to the visual itself and looks in (it
+ *  takes the board at its large size), so a picture is never left as a small tile beside what the guide points at. A step
+ *  the agent already put on the visual looks in too. */
+function withVisualSteps(steps: TourStep[]): TourStep[] {
+  const made = new Set(steps.flatMap((s) => (s.ops ?? []).flatMap((o) => (o.op === 'visual' ? [o.id] : []))))
+  const visited = new Set(steps.map((s) => s.at))
+  return steps
+    .flatMap((s): TourStep[] => [
+      made.has(s.at) ? { ...s, look: 'in' } : s,
+      ...(s.ops ?? []).flatMap((o): TourStep[] =>
+        o.op === 'visual' && !visited.has(o.id)
+          ? [{ at: o.id, node: o.id, say: (o.brief || o.title).slice(0, SAY_MAX), title: o.title, look: 'in' }]
+          : [],
+      ),
+    ])
+    .slice(0, TOUR_CAP)
 }
 
 // how the agent may allocate a visual and fill it (the rules the maker follows too: server/visuals.ts), and how it writes
 // the board's words: the board has little room, so short plain sentences are part of the contract
-export const VISUAL_RULES = `an HTML fragment: inline CSS and JS only, no network, no external files; colours and fonts only from var(--bg) var(--fg-1) var(--fg-2) var(--fg-3) var(--line) var(--accent) var(--ok) var(--warn) var(--bad) var(--font) var(--mono); transparent background; fits 480px wide; honours prefers-reduced-motion`
+export const VISUAL_RULES = `an HTML fragment: inline CSS and JS only, no network, no external files; colours and fonts only from var(--bg) var(--fg-1) var(--fg-2) var(--fg-3) var(--line) var(--accent) var(--ok) var(--warn) var(--bad) var(--font) var(--mono); transparent background; laid out for a wide frame (16:10, from 480 to 1200px wide: width 100%, sizes in relative units, an svg with a viewBox), with no scrolling inside and text of at least 12px; honours prefers-reduced-motion. Design it as a data visual: choose the form before anything else (a sequence, two columns for before and after, a state machine, a small chart; never decoration); one idea, at most 7 marks or steps; label the marks directly with few short words; text is always var(--fg-1) to var(--fg-3), never a mark's colour; colour only says a state (var(--ok) var(--warn) var(--bad), each with a word or an icon, never colour alone) and var(--accent) marks the one thing that changed; thin 2px lines, quiet var(--line) frames, no gradients, no shadows`
 const VISUAL_HINT =
   `When a picture, a sequence, a before/after, a state machine or an animation explains better than words, add {"op":"visual","id":NEW,"in":K,"title":…,"brief":…} (brief: what it must show; at most ${MAX_VISUALS}). ` +
   `Fill it after the board block with a fenced block \`\`\`visual NEW holding ${VISUAL_RULES} (at most ${VISUAL_MAX} characters), or leave it to Concierge's maker with a good brief. `

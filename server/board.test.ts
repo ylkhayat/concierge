@@ -295,3 +295,29 @@ test('a feed line names each visual by a ref fixed by the message, the same for 
   assert.equal((await entryOf(refs[0].ref))?.html, '<p>drawn</p>')
   assert.equal((await entryOf(refs[1].ref))?.html, '<p>own</p>')
 })
+
+test('a visual made in a tour gets its own step, looked into', () => {
+  const t = boardTour(
+    '```board\n' +
+      JSON.stringify({
+        tour: [
+          {
+            node: 'work',
+            text: 'The flow.',
+            ops: [{ op: 'visual', id: 'flow', in: 'work', title: 'Flow', brief: 'Before and after.' }],
+          },
+          { node: 'work', text: 'Then this.' },
+        ],
+      }) +
+      '\n```',
+  )!
+  assert.deepEqual(
+    t.map((s) => [s.at, s.look]),
+    [
+      ['work', undefined],
+      ['flow', 'in'],
+      ['work', undefined],
+    ],
+  )
+  assert.equal(t[1].say, 'Before and after.')
+})

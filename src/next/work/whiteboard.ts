@@ -444,7 +444,7 @@ const GAP = 12,
 /** A visual's tile at zoom 1 (its picture fills it under a head row), and focused (it takes the board, up to VIS_FOCUS). */
 export const VIS_W = 600,
   VIS_H = 360,
-  VIS_FOCUS = { w: 960, h: 640 }
+  VIS_FOCUS = { w: 1280, h: 800 }
 /** A visual's height down the board's ladder: whole while every row fits, smaller as boxes give up rows, its head alone last. */
 export const visualH = (most: number) =>
   most === Infinity ? VIS_H : most >= 10 ? 220 : most >= 5 ? 150 : most >= 2 ? 96 : ROW + 6
