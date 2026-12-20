@@ -200,7 +200,16 @@ export function boardTour(text: string, keys?: readonly string[]): TourStep[] | 
       // a step names its place by address (`node`, never invented: one the page sent, else the step is dropped) or, as an
       // older agent wrote it, by key (`at`: the longest key of its path)
       const node = r.success && r.output.node ? r.output.node : undefined
-      const nodeKey = node ? byId?.get(node) : undefined
+      // (no keys given, as when a run's message is read: the place is kept as written and the page judges it. A box or a
+      // visual made in this same answer is a place too, by its id)
+      const made = new Set(
+        (Array.isArray(steps) ? steps : []).flatMap((t: { ops?: unknown }) =>
+          (Array.isArray(t?.ops) ? t.ops : []).flatMap((o: { op?: unknown; id?: unknown }) =>
+            (o?.op === 'box' || o?.op === 'visual') && typeof o.id === 'string' ? [o.id] : [],
+          ),
+        ),
+      )
+      const nodeKey = node ? (made.has(node) ? node : byId ? byId.get(node) : node) : undefined
       const at = !r.success || !say ? undefined : node ? nodeKey : r.output.at ? place(r.output.at) : undefined
       if (!r.success || !say || !at || out.length >= (node ? TOUR_CAP : MAX_TOUR)) continue
       const ops = (r.output.ops ?? [])

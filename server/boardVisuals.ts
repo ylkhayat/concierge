@@ -92,7 +92,7 @@ const TOKENS: Record<Theme, Record<string, string>> = {
 const rootOf = (theme: Theme) =>
   `:root{${Object.entries(TOKENS[theme])
     .map(([k, v]) => `${k}:${v};`)
-    .join('')}--font:${FONT};--mono:${MONO};color-scheme:${theme}}`
+    .join('')}--font:${FONT};--mono:${MONO}}`
 
 /** What every visual document is served with. The sandbox makes it an opaque origin even when opened on its own (no
  *  cookies, no storage, no app API); nothing may load from anywhere. */

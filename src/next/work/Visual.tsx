@@ -40,6 +40,14 @@ export function Visual({
     addEventListener('message', on)
     return () => removeEventListener('message', on)
   }, [at])
+  // while it is being made the frame only says so: the board asks again every 2 seconds, for 5 minutes at most (then it
+  // reads as failed: the words stand in)
+  const [tries, setTries] = useState(0)
+  useEffect(() => {
+    if (st.state !== 'making') return
+    const t = setTimeout(() => (tries >= 150 ? setSt({ state: 'failed' }) : setTries((n) => n + 1)), 2000)
+    return () => clearTimeout(t)
+  }, [st.state, tries])
   const said = useRef(onState)
   said.current = onState
   useEffect(() => {
@@ -63,7 +71,7 @@ export function Visual({
         referrerPolicy="no-referrer"
         aria-label={name}
         tabIndex={live ? 0 : -1}
-        src={`/api/visuals/${encodeURIComponent(at)}?theme=${dark ? 'dark' : 'light'}`}
+        src={`/api/visuals/${encodeURIComponent(at)}?theme=${dark ? 'dark' : 'light'}${tries ? `&n=${tries}` : ''}`}
         style={ready && st.height ? { height: st.height } : undefined}
       />
     </div>
