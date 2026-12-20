@@ -67,7 +67,7 @@ const CSS =
   '.fl-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;min-height:20px}' +
   '.fl-title{font:590 11px/1.4 var(--font);letter-spacing:.07em;text-transform:uppercase;color:var(--fg-3)}' +
   '.fl-c{font:12px var(--mono);color:var(--fg-3)}.fl-c b{display:inline-block;min-width:1.2em;font-weight:600;color:var(--fg-1);transition:color .3s}.fl-c b.up{color:var(--accent)}' +
-  '.fl svg{display:block;flex:1 1 0;min-height:0;width:100%;height:0;overflow:visible}' +
+  '.fl svg{display:block;flex:1 1 0;min-height:0;width:100%;height:0;margin:0 auto;overflow:visible}' +
   '.fl-n rect{fill:color-mix(in oklch,var(--fg-1) 4%,transparent);stroke:var(--line);stroke-width:1.5;transition:stroke .25s,fill .25s,opacity .25s}' +
   '.fl-n{cursor:pointer;transition:opacity .25s}.fl-n text{pointer-events:none}' +
   '.fl-n .l{font:590 14px var(--font);fill:var(--fg-1);text-anchor:middle}.fl-n .s{font:11.5px var(--font);fill:var(--fg-3);text-anchor:middle}' +
@@ -88,7 +88,7 @@ function H(t,c,p,x){var e=document.createElement(t);if(c)e.className=c;if(x!=nul
 var N={},cols=0,rows=0;D.nodes.forEach(function(n){n.hh=n.sub?30:24;n.cx=n.col*CW+CW/2;n.cy=n.row*CH+CH/2;N[n.id]=n;cols=Math.max(cols,n.col+1);rows=Math.max(rows,n.row+1)});
 var top=H('div','fl-top',el),title=H('span','fl-title',top),C={};
 (D.counters||[]).forEach(function(c){var s=H('span','fl-c',top,c+' ');C[c]=H('b','',s,'0')});
-var svg=S('svg',{viewBox:'0 0 '+cols*CW+' '+rows*CH,role:'img'},el);var gE=S('g',{},svg),gN=S('g',{},svg),gT=S('g',{},svg);
+var svg=S('svg',{viewBox:'0 0 '+cols*CW+' '+rows*CH,role:'img'},el);svg.style.maxWidth=Math.round(cols*CW*1.3)+'px';var gE=S('g',{},svg),gN=S('g',{},svg),gT=S('g',{},svg);
 function clip(a,b){var dx=b.cx-a.cx,dy=b.cy-a.cy,t=Math.min(dx?(HW+5)/Math.abs(dx):9,dy?(a.hh+5)/Math.abs(dy):9);return[a.cx+dx*t,a.cy+dy*t]}
 var E={};function edge(a,b){var k=a+'>'+b;if(E[k]||!N[a]||!N[b]||a===b)return E[k];var p=clip(N[a],N[b]),q=clip(N[b],N[a]);
 var ang=Math.atan2(q[1]-p[1],q[0]-p[0]),hx=q[0]-Math.cos(ang)*9,hy=q[1]-Math.sin(ang)*9;
