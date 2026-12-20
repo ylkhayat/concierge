@@ -5,14 +5,14 @@
 // says: whether the box is the same (x, y, w, h) in every state; whether it is centred in the column; whether it is the width the
 // token says (or the column less its padding); whether the header controls keep their rects. CDP_PORT: the port Chrome is driven
 // through (default 9335). The exit code is 1 when any of it fails.
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const port = process.env.PREVIEW_PORT ?? 5199,
   cdp = process.env.CDP_PORT ?? 9335
 const WIDTHS = (process.env.FRAME_WIDTHS ?? '2576,1920,1440,1100,820,768').split(',').map(Number)
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

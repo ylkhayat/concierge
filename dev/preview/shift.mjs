@@ -2,12 +2,12 @@
 // MOCK_MS=250 so answers take time, as a real server's do), runs SHIFT_STEPS (JS expressions, ";;" between them, each run in
 // the page then waited SHIFT_WAIT ms), and print every layout shift the browser recorded after each, with what moved.
 // CDP_PORT: the port Chrome is driven through (default 9334), so two can run at once
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const [url, role = 'developer', w = '1500', h = '900'] = process.argv.slice(2)
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

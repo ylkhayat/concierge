@@ -10,7 +10,7 @@
 //  - the Stop button is an icon in Send's own slot; the status slot says what the agent is doing; the ask strip and the assistant
 //    card never overlap
 //  - the browser's layout-shift total stays 0.0000 through all of it, and the dock box never moves
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,7 +26,7 @@ await fetch(`http://127.0.0.1:${mock}/api/config`, {
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ level: LEVEL }),
 }).catch(() => {})
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

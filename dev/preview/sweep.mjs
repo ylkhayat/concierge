@@ -4,7 +4,8 @@
 // SWEEP_WIDTHS=1920,1440,1100,820   SWEEP_THEMES=dark,light   SWEEP_DESIGN=next|old   SWEEP_WAIT=3500 (ms per capture)
 // Writes <name>-<width>-<theme>.png per capture and, with ImageMagick, one sheet per screen and theme:
 // sheet-<name>-<theme>.png, the widths side by side. Prints the page errors per capture. Look at the sheets.
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -90,7 +91,7 @@ if (
   console.error(`no preview at ${base}: start the mock and vite first`)
   process.exit(1)
 }
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

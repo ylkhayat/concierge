@@ -2,12 +2,12 @@
 // CDP_PORT: the port Chrome is driven through (default 9333), so two can run at once
 // Sets the role first (SHOT_LS / SHOT_SS: more localStorage / sessionStorage, as JSON); prints the page's errors. CHROME: the
 // browser (default: Chrome on a Mac).
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const [url, out, wait = '8000', role = 'developer', w = '1600', h = '960', hover] = process.argv.slice(2)
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

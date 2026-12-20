@@ -3,7 +3,7 @@
 //   node dev/docs/shots.mjs <out dir> [scene names, comma separated]      CDP_PORT default 9380; SHOT_THEMES=dark,light
 // The conductor card and the assistant card come from dev/preview/conductor.mjs and assistant.mjs (CD_SHOTS / AC_SHOTS).
 // Writes <scene>-<theme>.png at 1440x900. dev/docs/optimize.sh turns them into the webp files under docs/img/.
-import { spawn } from 'node:child_process'
+import { launch } from '../preview/chrome.mjs'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ const port = process.env.PREVIEW_PORT ?? 5199,
 const themes = (process.env.SHOT_THEMES ?? 'dark,light').split(',')
 const base = `http://localhost:${port}`
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

@@ -8,7 +8,7 @@
 //   talk   the open PR's run says a line every 50 ms (activity, applied every 200 ms), 10 s
 //   open   the time from a click on a row to its page (the title), and to its feed, over five rows
 //   mount  a list of BENCH_BIG (400) PRs: rows in the DOM and what the first draw cost
-import { spawn } from 'node:child_process'
+import { launch } from '../preview/chrome.mjs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,7 +33,7 @@ const up = async (url) => {
 }
 const kids = []
 const start = (cmd, args, env) => {
-  const k = spawn(cmd, args, { cwd: root, env: { ...process.env, ...env }, stdio: 'ignore' })
+  const k = launch(cmd, args, { cwd: root, env: { ...process.env, ...env }, stdio: 'ignore' })
   kids.push(k)
   return k
 }

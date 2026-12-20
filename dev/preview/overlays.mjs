@@ -8,7 +8,7 @@
 //  - the browser's layout-shift total stays 0.0000 (its own input excepted: typing is the person's)
 //  - Esc takes them off one at a time in a fixed order: the card, then the move is undone, then the box lets go
 //  - no console error, no page error
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,7 +27,7 @@ const api = (path, body) =>
   }).then((r) => r.json())
 await api('/config', { level: LEVEL }).catch(() => {})
 await api('/conductors/_reset').catch(() => {})
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

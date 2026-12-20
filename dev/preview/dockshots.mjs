@@ -9,7 +9,7 @@
 //  - shortcuts win over type-to-focus (j does not type), any other key types, c focuses
 //  - slash navigation ("/board", "/pr 107", "/ticket AC-200") and the router's words ("open the board", "show me PR 104")
 //    move without sending anything to the agent, say "Moved to …" in the status slot and Esc/Back returns
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ const port = process.env.PREVIEW_PORT ?? 5199,
   cdp = process.env.CDP_PORT ?? 9336
 const W = +(process.env.DOCK_W ?? 1440)
 const SHOTS = process.argv[2]
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',
