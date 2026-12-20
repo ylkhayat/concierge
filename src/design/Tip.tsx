@@ -11,7 +11,7 @@ import { Kbd, nextOn } from './Kbd.tsx'
 import { addHint } from './hints.ts'
 import { hide, showAt, type Place } from './pop.ts'
 
-const REST = 350 // ms the pointer rests before it shows; the keyboard doesn't wait
+const REST = 550 // ms the pointer must lie still on the control before it shows (a pointer passing over shows nothing); the keyboard doesn't wait
 const LEAVE = 120 // ms to cross from the control onto a card you can point into
 
 const CHAIN = 300 // ms after one tip closes in which the next control's tip shows at once, with no rest and no entrance
@@ -19,7 +19,29 @@ const CHAIN = 300 // ms after one tip closes in which the next control's tip sho
 let shown: ((fast?: boolean) => void) | undefined // one at a time: opening one closes the other
 let lastClosed = 0
 // in the new design, moving on from one tip to the next shows the next at once
+// (it only spares the entrance now: a tip always waits for the pointer to rest, or a sweep over a toolbar lit every one)
 const chaining = () => nextOn() && (!!shown || performance.now() - lastClosed < CHAIN)
+// a menu or popover that just closed hands the focus back to its button: that is not a reason to describe the button
+let popClosed = 0
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'toggle',
+    (e) => {
+      const t = e.target as HTMLElement
+      if (
+        (e as ToggleEvent).newState === 'closed' &&
+        !t.classList?.contains('tip') &&
+        !t.classList?.contains('hover-card')
+      )
+        popClosed = performance.now()
+    },
+    true,
+  )
+  // a tip never rides along with a scroll
+  const away = () => shown?.(true)
+  addEventListener('wheel', away, { passive: true, capture: true })
+  addEventListener('scroll', away, { passive: true, capture: true })
+}
 
 type Props = Place & {
   children: ReactNode
@@ -69,6 +91,11 @@ function Hover({
     clearTimeout(timer.current)
     const a = anchor()
     if (!a || !pop.current || off) return
+    // inside a menu or a popover the rows speak for themselves: only an icon's name (labels) or its keys still show
+    // its own menu or list is open: the list is the answer
+    if (a.getAttribute('aria-expanded') === 'true' || a.querySelector('[aria-expanded="true"]')) return
+    if (!labels && !keys && a.closest('[popover]:not(.tip):not(.hover-card), dialog')?.matches(':popover-open, [open]'))
+      return
     const chained = chaining()
     if (shown && shown !== close) shown(true)
     shown = close
@@ -98,8 +125,14 @@ function Hover({
       onPointerEnter={(e) => {
         if (e.pointerType !== 'touch') {
           clearTimeout(timer.current)
-          timer.current = setTimeout(open, pop.current?.matches(':popover-open') || chaining() ? 0 : REST)
+          timer.current = setTimeout(open, pop.current?.matches(':popover-open') ? 0 : REST)
         }
+      }}
+      onPointerMove={(e) => {
+        // resting, not passing: each move starts the wait again until the tip is up
+        if (e.pointerType === 'touch' || pop.current?.matches(':popover-open')) return
+        clearTimeout(timer.current)
+        timer.current = setTimeout(open, REST)
       }}
       onPointerLeave={() => {
         clearTimeout(timer.current)
@@ -110,7 +143,7 @@ function Hover({
         if (!pop.current?.contains(e.target as Node)) close()
       }}
       onFocus={(e) => {
-        if ((e.target as HTMLElement).matches(':focus-visible')) open()
+        if ((e.target as HTMLElement).matches(':focus-visible') && performance.now() - popClosed > 400) open()
       }}
       onBlur={() => close()}
       onKeyDown={(e) => {

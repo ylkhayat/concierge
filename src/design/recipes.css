@@ -788,11 +788,11 @@ dialog.modal[data-edge='right']:not([open]) {
   }
 }
 
-/* --- the new design's one overlay material: tooltips, menus, popovers and dialogs are the same lifted glass ---------
+/* --- the new design's one overlay material: tooltips, menus, popovers and dialogs are the same lifted, opaque surface ---------
    A step above the page (--overlay), one quiet hairline, a lit top edge and a deep soft drop; rows in it light with a
    neutral wash (no accent tint, no ring); a dialog's page dims and blurs behind it */
 :root[data-design='next'] {
-  --overlay: color-mix(in oklab, var(--surface-2) 94%, transparent);
+  --overlay: var(--surface-2); /* opaque: what is under a menu or a popover never reads through it */
   --overlay-row: oklch(0.2 0.01 var(--n-h) / 0.055);
   --e2:
     0 0 0 1px oklch(0.2 0.01 var(--n-h) / 0.09), 0 12px 32px -10px oklch(0.2 0.02 var(--n-h) / 0.2),
@@ -802,7 +802,7 @@ dialog.modal[data-edge='right']:not([open]) {
     0 6px 16px -6px oklch(0.2 0.02 var(--n-h) / 0.12);
 }
 :root.dark[data-design='next'] {
-  --overlay: color-mix(in oklab, oklch(calc(var(--d) + 0.075) var(--n-c) var(--n-h)) 92%, transparent);
+  --overlay: oklch(calc(var(--d) + 0.075) var(--n-c) var(--n-h));
   --overlay-row: oklch(1 0 0 / 0.065);
   --e2:
     0 0 0 1px oklch(1 0 0 / 0.075), inset 0 1px 0 oklch(1 0 0 / 0.07), 0 16px 40px -12px oklch(0 0 0 / 0.6),
