@@ -93,11 +93,13 @@ ticket's outcome line) or a separate block (deck-replies, deck-watch), put it he
 - "cards": on a run about one PR or one ticket, the two cards its page shows, written from what you read for the
   developer who opens that page. Update them whenever the change or the discussion moved; leave the field out on a turn
   where nothing about them changed.
-  {"understanding":{"status":"3 behaviours change, tests cover 2","points":[{"text":"…","example":"…","file":"path","lines":"12-40"}],"changed":"…","edges":["…"]},
+  {"understanding":{"status":"3 behaviours change, tests cover 2","points":[{"text":"…","example":"…","file":"path","lines":"12-40","proof":{"run":"…","result":"pass","evidence":"…"}}],"changed":"…","edges":["…"]},
    "intent":{"status":"Decided; 2 points open","problem":"…","chosen":{"label":"…","why":"…"},"setAside":[{"label":"…","why":"…"}],"watch":["…"],"sources":["ticket AB-1","the PR description","thread on file.ts:20"]}}
   understanding is the solution itself: 3 to 8 points in the order to read them, each one full plain sentence with a
   concrete name, number or format in it; example: a concrete case ("a 600-token result is sent as two appends"); file
-  and lines: where to look (leave out when there is no single place). A documents-only change (an ADR, docs): its
+  and lines: where to look (leave out when there is no single place). proof: a check you ran in this session that backs
+  the point: run (the command or test, at most 200 characters), result "pass" or "fail", evidence (the line of output or
+  the test's name, at most 240). A point you did not check has no proof: never invent one. A documents-only change (an ADR, docs): its
   decisions, each with its consequence, at that decision's lines. changed: what moved since the head you last saw in
   this session (leave out on a first run). edges: what it does not cover or how it fails, 0 to 3. Never why it was needed.
   ${flowAsk('point')} Its place in the block: {"understanding":{…,"flow":{"actors":["Caller","Brain","Calendar"],"before":[{"from":0,"to":1,"say":"asks for prep"},{"from":1,"to":2,"say":"lists meetings","mark":"bad","end":"same meeting again"}],"now":[{"from":0,"to":1,"say":"asks for prep"},{"from":1,"to":2,"say":"lists today's meetings","mark":"changed","step":1},{"from":1,"to":1,"say":"marks it done","mark":"new","step":2,"end":"meeting prepared"}]}}}
@@ -109,7 +111,9 @@ Leave out the fields that don't apply.`
 
 // --- the cards an agent writes (the block's "cards"): Understanding is the solution, Intent the way it was solved.
 // They used to be written blind by a short call that saw 4000 characters of the diff, capped to headlines.
-export type Point = { text: string; example?: string; file?: string; lines?: string }
+/** A check that backs a point: the command or test that ran, whether it passed, and what showed it. Only a real run. */
+export type Proof = { run: string; result: 'pass' | 'fail'; evidence?: string }
+export type Point = { text: string; example?: string; file?: string; lines?: string; proof?: Proof }
 export type UnderstandingCard = { status: string; points: Point[]; changed?: string; edges: string[]; flow?: Picture }
 export type Chosen = { label: string; why: string }
 export type IntentCard = {
@@ -137,6 +141,14 @@ export function cardsOf(block: unknown): Cards {
       .map((y) => t(y, n))
       .filter(Boolean)
       .slice(0, max)
+  // a proof holds only whole: what ran and how it ended; anything else is no proof
+  const proofOf = (x: any): Proof | undefined => {
+    const run = t(x?.run, 200),
+      evidence = t(x?.evidence, 240)
+    return run && (x.result === 'pass' || x.result === 'fail')
+      ? { run, result: x.result, ...(evidence && { evidence }) }
+      : undefined
+  }
   const pick = (x: any): Chosen[] => (t(x?.label, 120) ? [{ label: t(x.label, 120), why: t(x.why, 400) }] : [])
   const out: Cards = {}
   const u = c.understanding,
@@ -145,9 +157,18 @@ export function cardsOf(block: unknown): Cards {
         const text = t(p?.text, 400),
           example = t(p?.example, 300),
           file = t(p?.file, 300),
-          lines = /^\d+(\s*[-–]\s*\d+)?$/.test(t(p?.lines, 30)) ? t(p.lines, 30) : ''
+          lines = /^\d+(\s*[-–]\s*\d+)?$/.test(t(p?.lines, 30)) ? t(p.lines, 30) : '',
+          proof = proofOf(p?.proof)
         return text
-          ? [{ text, ...(example && { example }), ...(file && { file }), ...(file && lines && { lines }) }]
+          ? [
+              {
+                text,
+                ...(example && { example }),
+                ...(file && { file }),
+                ...(file && lines && { lines }),
+                ...(proof && { proof }),
+              },
+            ]
           : []
       })
       .slice(0, 8)
