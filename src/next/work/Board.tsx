@@ -40,7 +40,9 @@ import {
   Clock,
   Flag,
   Footprints,
+  ImageIcon,
   Map as MapIcon,
+  Minimize2,
   Scale,
   Split,
   UserRound,
@@ -96,7 +98,9 @@ import {
   drawingMs,
   tagPlace,
   foldBoard,
+  isDrawn,
   layoutBoard,
+  makerAt,
   nearest,
   PAD,
   pathTo,
@@ -116,7 +120,7 @@ import { dock } from '../dock/store.ts'
 import { stack, useStackShown } from '../dock/stack.ts'
 import { endOf, follows, FOLLOW_MS, frameAt, movesOf, nextAt, planOf, type Frame, type Plan } from './choreo.ts'
 import { chipsOfExchange, touchedBy, type Chip } from './chat.ts'
-import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Term, type TermKind } from './mindmap.ts'
+import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Proved, type Term, type TermKind } from './mindmap.ts'
 import {
   beatsOf,
   bubbleAt,
@@ -138,6 +142,7 @@ import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
+import { Maker, Visual, type VisualState } from './Visual.tsx'
 import './board.css'
 
 const FOLD_H = 36 /* the lane folded: 2.25rem */,
@@ -302,6 +307,7 @@ function iconOf(n: WNode, open: boolean): LucideIcon {
   if (n.upd) return UPD_ICON[n.upd]
   if (n.kind === 'question') return n.key.includes('understanding') ? Compass : MessageCircleQuestion
   if (n.kind === 'drawn') return n.keep ? Square : SquareDashed
+  if (n.kind === 'visual') return ImageIcon
   return n.parent === 'ticket' ? GitPullRequest : Square
 }
 
@@ -386,6 +392,7 @@ export function Board({
       to = (k: string) => (map ? (resolveKey(k, keys) ?? k) : k)
     return talks.map((x) => ({
       key: x.key,
+      ...(x.visuals && { visuals: x.visuals }),
       ops: [...(x.ops ?? []), ...autoOps(x, base)].map(
         (o) =>
           ({
@@ -1277,7 +1284,7 @@ export function Board({
 
   const detailOf = (n: WNode): string | undefined => {
     const lines = (t?: string) => t && plain(t.replace(/```[\s\S]*?```/g, ' ')).slice(0, 220)
-    if (n.kind === 'drawn') return undefined // its text is its sub line already
+    if (isDrawn(n)) return undefined // its text is its sub line already
     if ((n.kind === 'file' || n.kind === 'folder') && known && !n.key.startsWith('review:')) {
       const t = lines(nodeAnswer(n, 'what', known).body)
       return t && !/no summary/i.test(t) ? t : undefined
@@ -1467,7 +1474,7 @@ export function Board({
   ) : picked ? (
     <>
       {head(
-        picked.kind === 'drawn'
+        isDrawn(picked)
           ? picked.keep
             ? 'Drawn by the agent'
             : 'Drawn for now'
@@ -1477,8 +1484,8 @@ export function Board({
               .join(' › ') || 'This work',
         nodeAnswer(picked, asked, known).title,
       )}
-      {picked.kind === 'drawn'
-        ? picked.text && <p className="xb-p">{picked.text}</p>
+      {isDrawn(picked)
+        ? (picked.text ?? picked.visual?.brief) && <p className="xb-p">{picked.text ?? picked.visual?.brief}</p>
         : (() => {
             // never only a title: what the box says, and when it says nothing, what it is and what it holds ("4 rules, 2 changed")
             const a = nodeAnswer(picked, asked, known),
@@ -1489,6 +1496,7 @@ export function Board({
                 {picked.term && (!says || picked.term.parts.length > 0) && (
                   <p className={`xb-p${says ? ' xb-quiet' : ''}`}>{holdsOf(picked.term)}</p>
                 )}
+                {picked.term?.proved && <ProvedLines p={picked.term.proved} />}
               </>
             )
           })()}
@@ -1803,8 +1811,16 @@ export function Board({
     )
     const proof = picked.term?.proof ?? [],
       links = picked.term?.links ?? [],
-      log = picked.log ?? []
-    return { threads, proof, links, log, any: threads.length + proof.length + links.length + log.length > 0 }
+      log = picked.log ?? [],
+      proved = picked.term?.proved
+    return {
+      threads,
+      proof,
+      links,
+      log,
+      proved,
+      any: threads.length + proof.length + links.length + log.length > 0 || !!proved,
+    }
   }, [picked, mapSays, tree]) // eslint-disable-line react-hooks/exhaustive-deps
   const canOpen = laneMode && !tour && (!extras || extras.any)
   const wantOpen = canOpen && laneOpen
@@ -2065,6 +2081,9 @@ export function Board({
   }, [laid]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const basic = useBasic()
+  // each visual's state as its frame says it (Visual.tsx): the maker's cursor rests on one being made
+  const [visual, setVisual] = useState<Record<string, VisualState>>({})
+  const isVis = (p: Placed) => !!p.node && p.type !== 'note' && tree.nodes.get(p.node)?.kind === 'visual'
   const at = (p: Placed) => ({ transform: `translate(${p.x}px, ${p.y}px)`, width: p.w, height: p.h })
   const keepMenu = (n: WNode) => (
     <Menu
@@ -2183,6 +2202,7 @@ export function Board({
         </div>
       )
     const n = tree.nodes.get(p.node!)!
+    const vis = n.kind === 'visual'
     const I = iconOf(n, !!p.open),
       kids = p.count ?? 0
     const lit = view.at === n.key
@@ -2295,8 +2315,9 @@ export function Board({
         data-hot={hotNode === n.key ? '' : undefined}
         data-mark={markNode === n.key ? '' : undefined}
         data-touch={touchNodes.has(n.key) ? (touch?.length ? 'hover' : 'pulse') : undefined}
-        data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined}
-        data-drawn={n.kind === 'drawn' ? '' : undefined}
+        data-temp={isDrawn(n) && !n.keep ? '' : undefined}
+        data-drawn={isDrawn(n) ? '' : undefined}
+        data-live={vis && (laid.zoom === n.key || (pick?.at === 'node' && pick.key === n.key)) ? '' : undefined}
         data-quiet={n.quiet ? '' : undefined}
         data-state={n.state}
         data-size={
@@ -2354,6 +2375,7 @@ export function Board({
                 {p.tile?.n === undefined && <I aria-hidden className="size-3.5 shrink-0" />}
                 {n.who && p.type !== 'row' && !(map && p.type === 'card') && <Face who={n.who} />}
                 <span className="xb-name">{n.title}</span>
+                {n.term?.proved && <ProvedMark r={n.term.proved.result} />}
                 {n.term?.change && n.term.change !== 'same' && p.type !== 'region' && (
                   <span className="xb-change" data-c={n.term.change}>
                     {n.term.change}
@@ -2461,6 +2483,15 @@ export function Board({
             </>
           )}
         </Btn>
+        {vis && p.h >= 72 && (
+          <Visual
+            name={n.title}
+            brief={n.visual?.brief}
+            at={n.visual?.ref}
+            live={laid.zoom === n.key || (pick?.at === 'node' && pick.key === n.key)}
+            onState={(st) => setVisual((v) => (v[n.key] === st ? v : { ...v, [n.key]: st }))}
+          />
+        )}
         <span className="xb-side">
           {!!redN && (
             <span className="xb-red" aria-label={`${redN} open concern${redN === 1 ? '' : 's'}`}>
@@ -2474,7 +2505,10 @@ export function Board({
             </span>
           )}
           {toneOn && <i className="xb-tone" aria-hidden />}
-          {n.kind === 'drawn' && !basic && keepMenu(n)}
+          {isDrawn(n) && !basic && keepMenu(n)}
+          {vis && laid.zoom === n.key && (
+            <Button variant="ghost" size="sm" icon={Minimize2} label="Step out" keys="Esc" onClick={back} />
+          )}
           {n.open && p.type !== 'row' && (
             <Button
               variant="ghost"
@@ -2490,6 +2524,7 @@ export function Board({
     )
   }
   const cardIds = new Set(laid.items.filter((i) => i.type === 'card').map((i) => `wire:${i.node}`))
+  const maker = makerAt(laid.items, (k) => visual[k] === 'making')
   const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined,
     zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
   return (
@@ -2515,7 +2550,9 @@ export function Board({
                   <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />
                 ))}
             </svg>
-            {laid.items.filter((p) => p.type === 'region' || p.type === 'line' || p.type === 'text').map(item)}
+            {laid.items
+              .filter((p) => !isVis(p) && (p.type === 'region' || p.type === 'line' || p.type === 'text'))
+              .map(item)}
             <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
               {laid.wires
                 .filter((w) => cardIds.has(w.id))
@@ -2541,8 +2578,14 @@ export function Board({
                   />
                 ))}
             </svg>
-            {laid.items.filter((p) => p.type === 'card').map(item)}
-            {laid.items.filter((p) => p.type === 'row' || p.type === 'note' || p.type === 'more').map(item)}
+            {laid.items.filter((p) => !isVis(p) && p.type === 'card').map(item)}
+            {/* (the visuals in a group of their own: a frame that changes from a line to a card is never mounted again, so it
+                never reloads) */}
+            {laid.items.filter(isVis).map(item)}
+            {laid.items
+              .filter((p) => !isVis(p) && (p.type === 'row' || p.type === 'note' || p.type === 'more'))
+              .map(item)}
+            {maker && <Maker x={maker.x} y={maker.y} />}
             {ghosts.map((g) => (
               <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />
             ))}
@@ -2673,7 +2716,7 @@ export function Board({
                   </div>
                 )
               })()}
-            {zoomed && zr && !map && (
+            {zoomed && zr && !map && zoomed.kind !== 'visual' && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -2952,6 +2995,15 @@ export function Board({
                     </ul>
                   </section>
                 )}
+                {extras.proved && (
+                  <section>
+                    <h4>
+                      <ProvedMark r={extras.proved.result} />
+                      Check
+                    </h4>
+                    <ProvedLines p={extras.proved} />
+                  </section>
+                )}
                 {extras.proof.length > 0 && (
                   <section>
                     <h4>
@@ -3113,6 +3165,26 @@ function tileBody(t: Term, nl: number): ReactNode {
     </>
   )
 }
+
+/** A claim's check on its node's head: one icon, its colour the result (the words are in the node's opened body). */
+const ProvedMark = ({ r }: { r: 'pass' | 'fail' }) => {
+  const P = r === 'pass' ? CircleCheck : CircleX
+  return (
+    <P
+      role="img"
+      aria-label={r === 'pass' ? 'Its check passed' : 'Its check failed'}
+      className="xb-proved size-3.5 shrink-0"
+      data-r={r}
+    />
+  )
+}
+/** What was run and what it showed, in mono, one line each. */
+const ProvedLines = ({ p }: { p: Proved }) => (
+  <p className="xb-proved-lines" data-r={p.result}>
+    <code>{p.run}</code>
+    {p.evidence && <code>{p.evidence}</code>}
+  </p>
+)
 
 const REVIEW_ROWS = 6 // the rows the lane holds at 900px high (the least urgent fold into +N)
 const plain = (s: string) =>

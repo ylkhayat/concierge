@@ -7,8 +7,8 @@
 // the one it is already at), then the change appears and the pointer DWELLS there a fixed short while (DWELL, one place for every
 // number). Long runs are capped: past CAP beats the rest is ONE beat, "and N more changes". Any key or click skips to the end;
 // reduced motion plays the same trail with no glide, all at once.
-import type { BoardOp } from '../../../shared/board.ts'
 import { travelMs } from './tour.ts'
+import type { Op } from './whiteboard.ts'
 
 export type MoveKind = 'focus' | 'expand' | 'collapse' | 'add' | 'edit' | 'link' | 'remove' | 'pin'
 /** One change. `op`: its index in the agent's list (moves and ops are one to one: what is applied is "the first n ops"). */
@@ -33,7 +33,7 @@ export const GLIDE_MAX = 640
 const q = (t: string | undefined, k: string) => `“${(t ?? k.split('/').pop() ?? k).slice(0, 36)}”`
 
 /** The agent's operations as moves, each with a few plain words (`title`: how the board names a key). */
-export function movesOf(ops: readonly BoardOp[], title: (key: string) => string | undefined = () => undefined): Move[] {
+export function movesOf(ops: readonly Op[], title: (key: string) => string | undefined = () => undefined): Move[] {
   return ops.map((o, op): Move => {
     switch (o.op) {
       case 'focus':
@@ -47,6 +47,10 @@ export function movesOf(ops: readonly BoardOp[], title: (key: string) => string 
         return o.keep
           ? { kind: 'pin', at: o.in, label: `Pins ${q(o.title, o.id)}`, op }
           : { kind: 'add', at: o.in, label: `Adds ${q(o.title, o.id)}`, op }
+      case 'visual':
+        return o.keep
+          ? { kind: 'pin', at: o.in, label: `Pins ${q(o.title, o.id)}`, op }
+          : { kind: 'add', at: o.in, label: `Draws ${q(o.title, o.id)}`, op }
       case 'note':
         return { kind: o.keep ? 'pin' : 'edit', at: o.at, label: `Writes on ${q(title(o.at), o.at)}`, op }
       case 'link':

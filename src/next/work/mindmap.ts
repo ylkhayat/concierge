@@ -40,11 +40,22 @@ export type Term = {
   parts: Term[] // the same shape again: how `does` breaks down
   links: { to: string; label?: string }[] // to sibling or cousin keys (default between parts: in order)
   proof?: { file: string; lines?: string; excerpt?: string }[] // where the recursion ends
+  proved?: Proved // the check that backs its claim, and whether it passed
   tone?: Tone
   act?: { label: string; go: () => void } // a missing part's way to make it (the same action its own sheet has)
   flow?: 'row' | 'chain' // its parts in sequence: side by side with arrows (row), or one under the other with arrows (chain); else a list
 }
 
+/** A claim's check: what was run, whether it passed, what it showed. */
+export type Proved = { run: string; result: 'pass' | 'fail'; evidence?: string }
+/** An Understanding point's `proof`, read for what it is (server/card.ts adds the field): a run and a pass or fail, else none. */
+export function provedOf(p: unknown): Proved | undefined {
+  const x = (p as { proof?: { run?: unknown; result?: unknown; evidence?: unknown } } | undefined)?.proof
+  const run = typeof x?.run === 'string' ? line(x.run) : undefined
+  if (!run || (x!.result !== 'pass' && x!.result !== 'fail')) return undefined
+  const evidence = typeof x!.evidence === 'string' ? line(x!.evidence) : undefined
+  return { run, result: x!.result, ...(evidence && { evidence }) }
+}
 const T = (key: string, term: string, kind: TermKind, o: Partial<Term> = {}): Term => ({
   key,
   term,
@@ -294,6 +305,7 @@ function technical(u: Understanding | undefined, x: MapInput): Term[] {
     T(`solution/process/${k}`, termOf(p.label ?? p.text) || `Step ${k + 1}`, 'step', {
       does: line(p.text),
       gives: line(p.example),
+      ...(provedOf(p) && { proved: provedOf(p) }),
       ...(p.file && { proof: [{ file: p.file, ...(p.lines && { lines: p.lines }) }] }),
       // where the recursion ends: the file it is proved in, a part of its own (a concern on that file pins to it)
       parts: p.file

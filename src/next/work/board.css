@@ -2579,3 +2579,119 @@
   align-items: center;
   pointer-events: auto;
 }
+
+/* A visual (Visual.tsx): the node's head row, its picture under it filling the rest; no border of its own, the card's one.
+   The frame takes no pointer until the node is yours (data-live): the board's clicks and keys pass over it until then. */
+:is(.xb-line, .xb-card, .xb-row)[data-kind='visual'] {
+  flex-direction: column;
+  align-items: stretch;
+}
+:is(.xb-line, .xb-card, .xb-row)[data-kind='visual'] > .xb-hit {
+  height: 2.125rem;
+  flex: none;
+  justify-content: center;
+}
+.xb-visual {
+  position: relative;
+  min-height: 0;
+  flex: 1 1 auto;
+  margin: 0 0.5rem 0.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-ctl);
+}
+.xb-visual-skel {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.xb-visual-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--ease-out);
+}
+.xb-visual[data-state='ready'] .xb-visual-frame {
+  opacity: 1;
+}
+[data-live] > .xb-visual .xb-visual-frame {
+  pointer-events: auto;
+}
+.xb-visual-words {
+  margin: 0;
+  padding: 0.25rem 0.25rem 0;
+  overflow: hidden;
+  font-size: var(--text-small);
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+/* the maker's cursor: the guide's shape in its own tint, resting on the visual it makes, moving gently in place */
+.xb-maker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px oklch(0 0 0 / 0.3));
+  transition: transform 200ms var(--ease-out);
+  animation: xb-maker-in 150ms var(--ease-out);
+}
+.xb-maker .xb-cursor {
+  animation: xb-maker-idle 1.6s var(--ease-inout) infinite alternate;
+}
+.xb-maker .xb-cursor path {
+  fill: var(--tint-design);
+}
+@keyframes xb-maker-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes xb-maker-idle {
+  to {
+    transform: translate(4px, 3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xb-maker,
+  .xb-maker .xb-cursor {
+    animation: none;
+    transition: none;
+  }
+}
+:is(.xb-line, .xb-card)[data-kind='visual'] > .xb-side {
+  top: 0;
+  right: 0.5rem;
+  height: 2.125rem;
+  align-items: center;
+}
+[data-kind='visual'] > .xb-side > * {
+  pointer-events: auto;
+}
+/* a claim's check (mindmap.ts Term.proved): its icon in the head coloured by the result; its run and what it showed, mono */
+.xb-proved[data-r='pass'] {
+  color: var(--st-ok-text);
+}
+.xb-proved[data-r='fail'] {
+  color: var(--st-fail-text);
+}
+.xb-proved-lines {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0.375rem 0 0;
+}
+.xb-proved-lines code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  color: var(--fg-2);
+}

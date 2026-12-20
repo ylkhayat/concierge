@@ -1,8 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { layoutMap } from './mapLayout.ts'
-import { attach, holdsOf, lensOf, mapNodes, mapOf, resolveKey, rollUp, termOf, tileOf, type Term } from './mindmap.ts'
-import { tagPlace, treeOf } from './whiteboard.ts'
+import {
+  attach,
+  holdsOf,
+  lensOf,
+  mapNodes,
+  mapOf,
+  provedOf,
+  resolveKey,
+  rollUp,
+  termOf,
+  tileOf,
+  type Term,
+} from './mindmap.ts'
+import { tagPlace, treeOf, VIS_H, VIS_W } from './whiteboard.ts'
 
 const intent = {
   status: 's',
@@ -751,4 +763,63 @@ test('a stacked work keeps Problem → Solution → Outcome side by side, its st
     assert.ok(at('stack').y >= low, `${w}: the stack under them`)
     assert.ok(at('stack').y + at('stack').h <= 820, `${w}: on the board`)
   }
+})
+
+test("a point's check rides its step to the board: the run, pass or fail, what it showed; a malformed one is none", () => {
+  const u = {
+    ...understanding,
+    points: [
+      {
+        ...understanding.points[0],
+        proof: { run: 'node --test seats.test.ts', result: 'pass', evidence: '12 passed' },
+      },
+      { ...understanding.points[1], proof: { run: 'npm run e2e', result: 'fail' } },
+      { ...understanding.points[2], proof: { run: '', result: 'pass' } },
+    ],
+  }
+  const r = mapOf({ lens: 'technical', title: 't', intent: intent as never, understanding: u as never })
+  const step = (k: number) => r.parts[1].parts.find((p) => p.key === 'solution/process')!.parts[k]
+  assert.deepEqual(step(0).proved, { run: 'node --test seats.test.ts', result: 'pass', evidence: '12 passed' })
+  assert.deepEqual(step(1).proved, { run: 'npm run e2e', result: 'fail' })
+  assert.equal(step(2).proved, undefined)
+  assert.equal(tech.parts[1].parts.find((p) => p.key === 'solution/process')!.parts[0].proved, undefined) // (no proof: none)
+  const nodes = mapNodes(r, [], 'technical').nodes
+  assert.equal(nodes.find((n) => n.key === 'solution/process/0')!.term!.proved!.result, 'pass')
+  for (const bad of [
+    undefined,
+    {},
+    { proof: 'x' },
+    { proof: { run: 'a', result: 'maybe' } },
+    { proof: { result: 'pass' } },
+  ])
+    assert.equal(provedOf(bad), undefined)
+})
+
+test('a visual on the map: its tile where there is room, smaller as the board gives way, never off it; focused, the board', () => {
+  const t0 = mapNodes(tech, [], 'technical').nodes
+  const t = treeOf([
+    ...t0,
+    { key: 'pic', parent: 'solution/process', kind: 'visual', title: 'How a pause flows', visual: { ref: 'abcd1234' } },
+  ])
+  const view = { open: new Set(['solution/process']), closed: new Set<string>(), focus: 'solution' }
+  const roomy = layoutMap(t, view, { w: 1600, h: 1400 }).items.find((i) => i.id === 'pic')!
+  assert.ok(roomy.w <= VIS_W && roomy.h === VIS_H, `roomy: ${roomy.w}x${roomy.h}`)
+  for (const area of [
+    { w: 900, h: 600 },
+    { w: 470, h: 380 },
+  ]) {
+    const l = layoutMap(t, view, area)
+    for (const b of l.items)
+      assert.ok(
+        b.x >= 0 && b.y >= 0 && b.x + b.w <= area.w + 0.5 && b.y + b.h <= area.h + 0.5,
+        `@${area.w}: ${b.id} off the board`,
+      )
+  }
+  const z = layoutMap(t, { ...view, focus: 'pic' }, { w: 1200, h: 800 })
+  assert.equal(z.zoom, 'pic')
+  assert.deepEqual(
+    z.items.map((i) => i.id),
+    ['pic'],
+  )
+  assert.ok(z.items[0].w > VIS_W && z.items[0].y >= 36, 'under the way back, larger than its tile')
 })

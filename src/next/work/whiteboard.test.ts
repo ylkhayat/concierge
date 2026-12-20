@@ -17,6 +17,10 @@ import {
   type WNode,
   orth,
   routeLink,
+  makerAt,
+  VIS_H,
+  VIS_W,
+  type Op,
 } from './whiteboard.ts'
 
 const changes = [
@@ -572,4 +576,123 @@ test('the agent tag stays inside the padded board, beside the tip and off the co
   const all = { x: 0, y: 0, w: 700, h: 500 }
   const o2 = tagPlace({ x: 16, y: 16 }, tag, undefined, [all], board)
   assert.ok(16 + o2.x >= board.x && 16 + o2.y >= board.y)
+})
+
+const vev = (key: string, visuals: { id: string; ref: string }[], ...ops: Op[]) => ({ key, ops, visuals })
+test('a visual is drawn like a box: under what it names, its ref by its id, kept or gone with the talk, removable', () => {
+  const f = foldBoard(t, [
+    vev(
+      'e1',
+      [{ id: 'flow', ref: 'abc12345' }],
+      {
+        op: 'visual',
+        id: 'flow',
+        in: 'server/billing',
+        title: 'How proration flows',
+        brief: 'Three steps',
+        keep: true,
+      },
+      { op: 'visual', id: 'tmp', in: 'checks', title: 'Why red' },
+      { op: 'visual', id: 'lost', in: 'nowhere', title: 'x' },
+    ),
+  ])
+  assert.deepEqual(
+    f.drawn.map((d) => [d.key, d.parent, d.kind, d.keep, d.visual]),
+    [
+      ['flow', 'server/billing', 'visual', true, { brief: 'Three steps', ref: 'abc12345' }],
+      ['tmp', 'checks', 'visual', false, { brief: undefined, ref: undefined }], // (no ref: a server too old to make it)
+    ],
+  )
+  assert.equal(f.steps[0].at, 'flow')
+  const quiet = (k: string) => vev(k, [], { op: 'focus', at: 'review' })
+  const later = foldBoard(t, [
+    vev(
+      'e1',
+      [{ id: 'flow', ref: 'abc12345' }],
+      { op: 'visual', id: 'flow', in: 'change', title: 'F' },
+      { op: 'visual', id: 'tmp', in: 'checks', title: 'T', keep: true },
+    ),
+    quiet('e2'),
+    quiet('e3'),
+  ])
+  assert.deepEqual(
+    later.drawn.map((d) => d.key),
+    ['tmp'],
+    'a temporary visual goes once two exchanges did not touch it; a kept one stays',
+  )
+  // drawn again later without a ref on that line: it keeps the one it had
+  const again = foldBoard(t, [
+    vev('e1', [{ id: 'flow', ref: 'abc12345' }], { op: 'visual', id: 'flow', in: 'change', title: 'F' }),
+    vev('e2', [], { op: 'visual', id: 'flow', in: 'change', title: 'F, again' }),
+  ])
+  assert.deepEqual(again.drawn[0].visual, { brief: undefined, ref: 'abc12345' })
+  assert.equal(again.drawn[0].title, 'F, again')
+  const rm = foldBoard(t, [
+    vev('e1', [], { op: 'visual', id: 'flow', in: 'change', title: 'F', keep: true }),
+    vev('e2', [], { op: 'remove', id: 'flow' }),
+  ])
+  assert.equal(rm.drawn.length, 0)
+})
+
+test("a visual's tile: 480 by 300 where there is room, smaller as the board gives way, never off it; focused it takes the board", () => {
+  const drawn = (n: number): WNode[] =>
+    Array.from({ length: n }, (_, i) => ({
+      key: `v${i}`,
+      parent: 'change',
+      kind: 'visual' as const,
+      title: `Picture ${i}`,
+      visual: { ref: `ref${i}aaaaa` },
+    }))
+  const roomy = treeOf([...base, ...drawn(1)])
+  const free: { focus?: string; open: Set<string>; closed: Set<string> } = { open: new Set(), closed: new Set() }
+  const big = layoutBoard(roomy, [], { ...free, at: 'v0' }, { w: 1400, h: 1000 }).items.find((i) => i.id === 'v0')!
+  assert.ok(big.w <= VIS_W && big.h >= VIS_H - 2, `roomy: ${big.w}x${big.h}`)
+  for (const area of [
+    { w: 1000, h: 700 },
+    { w: 520, h: 560 },
+    { w: 380, h: 420 },
+    { w: 820, h: 300 },
+  ])
+    for (const n of [1, 3]) {
+      const tr = treeOf([...base, ...drawn(n)])
+      for (const view of [free, { ...free, focus: 'change' }]) {
+        const l = layoutBoard(tr, [], view, area)
+        fits(l.items, area, `${n} visuals ${area.w}x${area.h} ${view.focus ?? 'overview'}`)
+        assert.ok(l.rectOf('v0'), 'what the agent drew is on the board, or the box holding it')
+      }
+    }
+  const tight = layoutBoard(treeOf([...base, ...drawn(3)]), [], free, { w: 820, h: 300 }).items.find(
+    (i) => i.id === 'v0',
+  )!
+  assert.ok(tight.h < VIS_H, `smaller on a short board: ${tight.h}`)
+  // focused: the visual alone, larger, in the middle; Esc's way back is its parent
+  const z = layoutBoard(roomy, [], { ...free, focus: 'v0' }, { w: 1200, h: 800 })
+  assert.equal(z.zoom, 'v0')
+  assert.deepEqual(
+    z.items.map((i) => [i.id, i.type]),
+    [['v0', 'card']],
+  )
+  assert.ok(z.items[0].w > VIS_W && z.items[0].h > VIS_H)
+  fits(z.items, { w: 1200, h: 800 }, 'focused visual')
+})
+
+test("the maker's cursor rests on the first visual being made, in its picture; none when none is", () => {
+  const items: Placed[] = [
+    { id: 'a', node: 'a', type: 'row', x: 0, y: 0, w: 200, h: 28, depth: 0 },
+    { id: 'v', node: 'v', type: 'row', x: 10, y: 40, w: 480, h: 300, depth: 0 },
+    { id: 'w', node: 'w', type: 'card', x: 600, y: 40, w: 200, h: 34, depth: 0 },
+  ]
+  assert.equal(
+    makerAt(items, () => false),
+    undefined,
+  )
+  assert.deepEqual(
+    makerAt(items, (k) => k === 'v' || k === 'w'),
+    { x: 250, y: 40 + 34 + (300 - 34) / 2 },
+  )
+  assert.deepEqual(
+    makerAt(items, (k) => k === 'w'),
+    { x: 700, y: 57 },
+    'a visual that is only its head: the middle of the head',
+  )
 })
