@@ -12,6 +12,9 @@ import { useIsDark } from '../../lib.ts'
 export type VisualState = 'making' | 'ready' | 'failed'
 const STATES: readonly unknown[] = ['making', 'ready', 'failed']
 
+// the document's own version: raised when the server's wrapper round a picture changes, so a browser that kept the old
+// document for its hour asks again
+const DOC = 2
 export function Visual({
   name,
   brief,
@@ -71,7 +74,7 @@ export function Visual({
         referrerPolicy="no-referrer"
         aria-label={name}
         tabIndex={live ? 0 : -1}
-        src={`/api/visuals/${encodeURIComponent(at)}?theme=${dark ? 'dark' : 'light'}${tries ? `&n=${tries}` : ''}`}
+        src={`/api/visuals/${encodeURIComponent(at)}?theme=${dark ? 'dark' : 'light'}&d=${DOC}${tries ? `&n=${tries}` : ''}`}
         style={ready && st.height ? { height: st.height } : undefined}
       />
     </div>
