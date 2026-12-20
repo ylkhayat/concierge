@@ -278,7 +278,7 @@
 }
 .xb-ghost {
   pointer-events: none;
-  animation: xb-out 260ms var(--ease-out) both;
+  animation: xb-out 200ms var(--ease-out) both;
 }
 @keyframes xb-out {
   to {
@@ -356,8 +356,7 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--accent-text);
-  animation: xb-pop 260ms var(--ease-out) both;
-}
+} /* (a new pin's pill fades in once, from Board.tsx: a CSS entrance replayed whenever the box was drawn anew) */
 .xb-side .xb-pill[aria-current='true'] {
   background: var(--accent);
   color: var(--on-accent);
@@ -378,12 +377,6 @@
 [data-drawn]:focus-within .xb-more,
 .xb-more[aria-expanded='true'] {
   opacity: 1;
-}
-@keyframes xb-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
 }
 /* the links the agent draws: the board's own connector line, with an arrow; for now, dashed */
 .xb-edges {
@@ -2694,4 +2687,16 @@
   font-family: var(--font-mono);
   font-size: var(--text-meta);
   color: var(--fg-2);
+}
+/* the boxes slide to a new place (Board.tsx FLIP_MS, 200ms, easeOut): the pointer, its words and the box beside it move with
+   them, never ahead of them; a glide of the pointer's own (longer) keeps its own length */
+.xb-stage[data-moving]:not([data-glide]) :is(.xb-pointer, .xb-box, .xb-maker),
+.xb[data-moving] > .xb-tourfollow {
+  transition: transform 200ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .xb-stage[data-moving] :is(.xb-pointer, .xb-box, .xb-maker),
+  .xb[data-moving] > .xb-tourfollow {
+    transition: none;
+  }
 }

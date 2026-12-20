@@ -150,7 +150,21 @@ const FOLD_H = 36 /* the lane folded: 2.25rem */,
   DOCK = 640,
   THINK_MS = 90_000,
   LONG = 380,
-  FLIP_MS = 260
+  FLIP_MS = 200 // a box moving to its new place, a zoom, a focus: transform only, one length, one easing (easeOut)
+/** The motion tokens' easing (tokens.css --ease-out), read once: the animations played from script use the same curve as CSS. */
+let ease: string | undefined
+const easeOut = () =>
+  (ease ??= getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim() || 'ease-out')
+/** Where an element is drawn now: mid-slide, where its running slide has it (so a new move starts from there, never from
+ *  where the last one was going); else undefined. */
+const drawnAt = (el: HTMLElement) => {
+  const sliding = el
+    .getAnimations()
+    .some((a) => a.effect instanceof KeyframeEffect && a.effect.getKeyframes().some((k) => k.transform))
+  if (!sliding) return undefined
+  const m = new DOMMatrixReadOnly(getComputedStyle(el).transform)
+  return { x: m.m41, y: m.m42 }
+}
 const LENS = 'lens:switch' // where the tour's pointer goes to change the lens (not a box)
 type MapStep = TourStep // (a step's key may be one only the other lens draws: the pointer then switches the lens first, whichever way the tour goes)
 /** A drawn line as thin rectangles, one per stretch between its corners (what the pointer's tag keeps off). */
@@ -919,16 +933,18 @@ export function Board({
   laidNow.current = laid
   // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
   const [over, setOver] = useState<string>()
+  // (only a concern hovered changes the links: hovering any other box re-routes nothing)
+  const overThread = over && tree.nodes.get(over)?.kind === 'thread' ? over : undefined
   const concernLinks = useMemo(
     () =>
-      [...new Set([view.at, over])].flatMap((k) => {
+      [...new Set([view.at, overThread])].flatMap((k) => {
         const n = k ? tree.nodes.get(k) : undefined
         if (n?.kind !== 'thread' || !n.pointsAt) return []
         let to: string | undefined = n.pointsAt
         while (to && !laid.rectOf(to)) to = tree.nodes.get(to)?.parent
         return to ? [{ id: `about:${n.key}`, from: n.key, to, label: n.lines, keep: true, touched: 0 }] : []
       }),
-    [view.at, over, tree, laid],
+    [view.at, overThread, tree, laid],
   )
   const routed = useMemo(() => {
     const boxes = laid.items.filter((p) => p.type !== 'region').map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h }))
@@ -2026,7 +2042,16 @@ export function Board({
   const prev = useRef(new Map<string, Placed>())
   const first = useRef(true)
   const [ghosts, setGhosts] = useState<Placed[]>([])
-  const movingT = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const movingT = useRef<ReturnType<typeof setTimeout>>(undefined),
+    ghostT = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const prevPins = useRef(new Map<string, number>())
+  useEffect(
+    () => () => {
+      clearTimeout(movingT.current)
+      clearTimeout(ghostT.current)
+    },
+    [],
+  )
   useLayoutEffect(() => {
     const stage = root.current
     if (!stage || !area.w) return
@@ -2040,14 +2065,17 @@ export function Board({
           from = prev.current.get(id)
         if (!to) continue
         if (from && (from.x !== to.x || from.y !== to.y || from.w !== to.w || from.h !== to.h)) {
-          // one motion: it slides from where it was (no scale: text never stretches); a new size cross-fades in
-          const resized = from.w !== to.w || from.h !== to.h
+          // one motion: it slides from where it was (no scale: text never stretches); a new size cross-fades in. Moved
+          // again mid-slide (the agent's changes come faster than a slide): from where it is now, never a jump back
+          const resized = from.w !== to.w || from.h !== to.h,
+            here = drawnAt(el) ?? from
+          for (const a of el.getAnimations()) a.cancel()
           el.animate(
             [
-              { transform: `translate(${from.x}px, ${from.y}px)`, ...(resized && { opacity: 0.55 }) },
+              { transform: `translate(${here.x}px, ${here.y}px)`, ...(resized && { opacity: 0.55 }) },
               { transform: `translate(${to.x}px, ${to.y}px)`, ...(resized && { opacity: 1 }) },
             ],
-            { duration: FLIP_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+            { duration: FLIP_MS, easing: easeOut() },
           )
           moved = true
         } else if (!from) {
@@ -2059,26 +2087,39 @@ export function Board({
             easing: 'ease-out',
           })
         }
+        // a pin new on a box that was there: its pill fades in once (never again when the box is drawn anew)
+        const node = to.node,
+          n = node ? (pins.get(node)?.length ?? 0) : 0
+        if (from && node && n && prevPins.current.get(node) !== n)
+          el.querySelector(':scope > .xb-side .xb-pill')?.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 150,
+            easing: easeOut(),
+          })
       }
       const gone = [...prev.current.values()].filter(
         (p) => !now.has(p.id) && (p.type === 'note' || !tree.nodes.has(p.node ?? '')),
       )
       if (gone.length) {
         setGhosts(gone)
-        setTimeout(() => setGhosts([]), FLIP_MS)
+        clearTimeout(ghostT.current)
+        ghostT.current = setTimeout(() => setGhosts([]), FLIP_MS)
       }
-      // the lines are drawn for where the boxes end: hidden while they travel, back once they are there
+      // the lines are drawn for where the boxes end: hidden while they travel, back once they are there; the pointer, its
+      // words and the box beside it travel with the boxes (the same length and curve) instead of jumping ahead of them
       if (moved) {
         stage.dataset.moving = ''
+        if (outer.current) outer.current.dataset.moving = ''
         clearTimeout(movingT.current)
         movingT.current = setTimeout(() => {
           delete stage.dataset.moving
+          if (outer.current) delete outer.current.dataset.moving
         }, FLIP_MS)
       }
     }
     first.current = false
     prev.current = now
-  }, [laid]) // eslint-disable-line react-hooks/exhaustive-deps
+    prevPins.current = new Map([...pins].map(([k, xs]) => [k, xs.length]))
+  }, [laid, pins]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const basic = useBasic()
   // each visual's state as its frame says it (Visual.tsx): the maker's cursor rests on one being made
