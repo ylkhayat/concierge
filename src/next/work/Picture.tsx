@@ -1,170 +1,19 @@
-// The picture: the second slide of a work page. Intent and Understanding side by side, each helping the other give the
-// whole of it, each scrolling inside its own column; above them one slim strip with where it stands (a few facts) and
-// what it is in one minute. And the same in a few words, for its peek beside the activity.
-import { ArrowRight, Compass, RotateCcw, Target } from 'lucide-react'
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import { Btn, Button } from '../../design/Button.tsx'
-import { Confirm } from '../../design/Confirm.tsx'
-import { Skeleton, SkeletonBox } from '../../design/Skeleton.tsx'
-import { Tip } from '../../design/Tip.tsx'
-import { COST, pairAction, tileOf } from '../../thread/cards.ts'
-import type { Discussions, Topic } from '../../thread/Discussion.tsx'
-import { TopicCard } from '../../thread/Vitals.tsx'
-import { cardMark } from './parts.tsx'
-import { PairPicture } from './Pair.tsx'
+// What the work pages add around the Board: its peek beside the Activity (where it stands, in a few facts), and what the
+// cards (Intent and Understanding, whose lines the map is made of) need on the map itself.
+import { cardOf, type Intent, type Understanding } from '../../../server/card.ts'
+import type { CardView } from '../../../server/discussions.ts'
+import { COST, tileOf } from '../../thread/cards.ts'
 
 export type FactTone = 'ok' | 'wait' | 'fail' | 'run' | 'idle'
 /** One thing about where it stands, in a few words: its tone is its dot. */
 export type Fact = { k: string; tone: FactTone; text: string }
-/** What it is, in one minute: a line, and the way to the whole of it. */
-export type Minute = {
-  label: string
-  text?: string
-  more?: string
-  risk?: 'low' | 'medium' | 'high'
-  loading?: boolean
-  empty: string
-  go?: { label: string; run: () => void }
-}
-type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' | 'fill' | 'quiet' | 'sub'>
 
-const SUB: Record<Topic, string> = {
-  intent: 'What this change is meant to do',
-  understanding: 'What you should know before you trust it',
-}
-const NAME: Record<Topic, string> = { intent: 'Intent', understanding: 'Understanding' }
-
-const FactChip = ({ f }: { f: Fact }) => (
-  <Tip text={`${f.k}: ${f.text}`} side="bottom">
-    <span className="work-fact" data-tone={f.tone}>
-      <i aria-hidden />
-      <span className="sr-only">{f.k}: </span>
-      {f.text}
-    </span>
-  </Tip>
-)
-
-export function Picture({
-  facts,
-  minute,
-  scope,
-  d,
-  card,
-}: {
-  facts: Fact[]
-  minute: Minute
-  scope?: ReactNode
-  d?: Discussions
-  card: CardProps
-}) {
-  // one cause is said once, over both: the two cards fail together (a budget reached, a machine gone)
-  const failed = [d?.intent, d?.understanding].filter((c) => tileOf(c).state === 'failed')
-  const why = [
-    ...new Set(failed.map((c) => tileOf(c).why?.replace(/^The card couldn.t be written:\s*/i, '')).filter(Boolean)),
-  ].join(' · ')
-  const over = pairAction(d?.intent, d?.understanding) === 'over' && !!(d?.intent?.brief || d?.understanding?.brief)
-  return (
-    <div className="work-pic">
-      <div className="work-pic-strip">
-        <div className="work-pic-row">
-          <span className="work-pic-label">Where it stands</span>
-          <div className="work-pic-facts">
-            {facts.map((f) => (
-              <FactChip key={f.k} f={f} />
-            ))}
-          </div>
-          {scope}
-        </div>
-        <div className="work-pic-row">
-          <span className="work-pic-label">{minute.label}</span>
-          {minute.loading ? (
-            <SkeletonBox className="h-3.5 min-w-0 flex-1 rounded-chip" />
-          ) : minute.text ? (
-            <Tip
-              focusable
-              text={minute.more ? `${minute.text} ${minute.more}` : minute.text}
-              side="bottom"
-              align="start"
-              className="work-pic-minute"
-            >
-              <p>{minute.text}</p>
-            </Tip>
-          ) : (
-            <p className="work-pic-minute text-fg-3">{minute.empty}</p>
-          )}
-          {minute.risk && (
-            <span className="work-risk" data-risk={minute.risk}>
-              {minute.risk} risk
-            </span>
-          )}
-          {minute.go && (
-            <Button variant="ghost" size="sm" className="work-pic-go" onClick={minute.go.run}>
-              {minute.go.label}
-              <ArrowRight aria-hidden className="size-3.5" />
-            </Button>
-          )}
-          {over && (
-            <Confirm
-              variant="ghost"
-              size="sm"
-              icon={RotateCcw}
-              className="work-startover shrink-0"
-              confirm={`Confirm: start both over (${COST})`}
-              run={() => card.write.run(true)}
-              detail="Forgets both cards and what was asked, and writes both from scratch. Your remarks stay."
-            >
-              Start over
-            </Confirm>
-          )}
-        </div>
-      </div>
-      {failed.length > 0 && (
-        <div role="alert" className="work-failed work-pic-failed">
-          <p>
-            {failed.length > 1
-              ? 'Intent and Understanding couldn’t be written'
-              : `${NAME[failed[0] === d?.intent ? 'intent' : 'understanding']} couldn’t be written`}
-            {why && `: ${why}`}
-          </p>
-          <Btn variant="outline" size="sm" icon={RotateCcw} act={card.write} onClick={() => void card.write.run()}>
-            Try again · {COST}
-          </Btn>
-        </div>
-      )}
-      <div className="work-pic-cols">
-        {(['intent', 'understanding'] as const).map((t) => (
-          <section key={t} aria-label={NAME[t]} className="work-pic-col">
-            {d ? (
-              <TopicCard
-                {...card}
-                fill
-                quiet
-                sub={SUB[t]}
-                topic={t}
-                d={d[t]}
-                other={d[t === 'intent' ? 'understanding' : 'intent']}
-              />
-            ) : (
-              <div className="card h-full p-4">
-                <Skeleton lines={7} size="body" />
-              </div>
-            )}
-          </section>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/** The picture in a few words, at the activity's right: each card's state and open questions, the facts, the minute. */
-export function PicturePeek({ facts, minute, d }: { facts: Fact[]; minute: Minute; d?: Discussions }) {
+/** The Board in a few words, at the activity's right: where it stands. */
+export function PicturePeek({ facts }: { facts: Fact[] }) {
   return (
     <>
       <div className="work-peek-head">
         <span>Board</span>
-      </div>
-      <div className="work-peek-pair">
-        <PairPicture d={d} still />
       </div>
       <ul className="work-peek-facts">
         {facts.slice(0, 4).map((f) => (
@@ -174,76 +23,27 @@ export function PicturePeek({ facts, minute, d }: { facts: Fact[]; minute: Minut
           </li>
         ))}
       </ul>
-      <div className="work-peek-minute">
-        <p className="work-peek-name">
-          {minute.label}
-          {minute.risk && (
-            <span className="work-risk" data-risk={minute.risk}>
-              {minute.risk}
-            </span>
-          )}
-        </p>
-        <p className="work-peek-text">{minute.loading ? '…' : (minute.text ?? minute.empty)}</p>
-      </div>
     </>
   )
 }
 
-/** The Board's right column: Intent above Understanding, each half the height and scrolling inside itself, their
- *  questions answered in place. On a page under 900px it is a rail of two icons (each with its open questions) that
- *  opens the two as a panel over the board's right side; Esc, a click outside or the rail again closes it. */
-export function Vitals({ d, card, scope }: { d?: Discussions; card: CardProps; scope?: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const me = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (!open) return
-    // (a card pinned from the picture floats in the top layer: a press in it, or the Esc that closes it, leaves the panel open)
-    const out = (e: PointerEvent) => {
-      if (!me.current?.contains(e.target as Node) && !(e.target as Element).closest?.('[popover]')) setOpen(false)
-    }
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('.pp-pin:popover-open')) {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        setOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', out, true)
-    window.addEventListener('keydown', esc, true)
-    return () => {
-      document.removeEventListener('pointerdown', out, true)
-      window.removeEventListener('keydown', esc, true)
-    }
-  }, [open])
-  return (
-    <aside ref={me} className="work-vitals" data-open={open ? '' : undefined} aria-label="Intent and Understanding">
-      <div className="work-vitals-rail">
-        {(['intent', 'understanding'] as const).map((t) => {
-          const m = cardMark(d?.[t]),
-            I = t === 'intent' ? Target : Compass
-          return (
-            <Btn
-              key={t}
-              variant="ghost"
-              size="sm"
-              icon={I}
-              label={`${NAME[t]}${m.count ? `: ${m.count} open` : ''}`}
-              tipSide="left"
-              aria-expanded={open}
-              className="work-vitals-pick"
-              data-topic={t}
-              onClick={() => setOpen(!open)}
-            >
-              {m.count ? <span className="work-vitals-count">{m.count}</span> : undefined}
-            </Btn>
-          )
-        })}
-      </div>
-      <div className="work-vitals-in">
-        {scope && <div className="work-vitals-scope">{scope}</div>}
-        {/* one picture: the decision leading into the path, in every state the two cards can be in */}
-        <PairPicture d={d} card={card} />
-      </div>
-    </aside>
-  )
+/** A card's structured view, which the map is made of: as its agent wrote it, else made from its fields. */
+export const viewOf = <T extends Intent | Understanding>(c?: CardView): T | undefined =>
+  c?.brief ? ((c.brief.view ?? cardOf(c.topic, c.brief)) as T) : undefined
+
+/** The map's root carries the one way to write the cards again when they are out of date or failed (a missing card has
+ *  its own "Write it" on the map). */
+export function againOf(
+  d: { intent?: CardView; understanding?: CardView } | undefined,
+  write: { run: () => unknown },
+  basic: boolean,
+): { label: string; go: () => void; icon: 'run' } | undefined {
+  const states = [tileOf(d?.intent).state, tileOf(d?.understanding).state]
+  if (states.includes('writing') || !(d?.intent?.brief || d?.understanding?.brief)) return undefined
+  if (!states.includes('failed') && !states.includes('stale')) return undefined
+  return {
+    label: states.includes('failed') ? 'Try again' : basic ? 'Write both again' : `Write both again · ${COST}`,
+    go: () => void write.run(),
+    icon: 'run',
+  }
 }

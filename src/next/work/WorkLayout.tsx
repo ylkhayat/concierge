@@ -404,9 +404,9 @@ export function WorkLayout({
   meta?: ReactNode // quiet details, on one line
   slide: Slide
   onSlide: (s: Slide) => void
-  pictureMark?: Mark // the picture's open questions, on its name and its peek
-  picture: ReactNode // the picture: Intent and Understanding side by side, under where it stands
-  picturePeek: ReactNode // the same, in a few words, for its peek
+  pictureMark?: Mark // the Board's open questions, on its name and its peek
+  picture: ReactNode // the Board, the whole slide
+  picturePeek: ReactNode // where it stands, in a few words, for its peek
   live: Live // the activity, for its peek
   panes: PaneDef[]
   pane?: string // the pane open over the slide you are on, or none
@@ -595,7 +595,7 @@ export function WorkLayout({
             aria-selected={here === 'board'}
             aria-controls={`${ids}-p`}
             tabIndex={here === 'board' ? 0 : -1}
-            tip={pictureMark?.tip ?? 'Talk with the agent on a board, with Intent and Understanding beside it'}
+            tip={pictureMark?.tip ?? 'Talk with the agent on a board'}
             keys="2"
             tipSide="bottom"
             className="work-tab"
@@ -722,7 +722,7 @@ export function WorkLayout({
               </span>
               <Button
                 variant="ghost"
-                tip="The Board: talk with the agent, Intent and Understanding beside it"
+                tip="The Board: talk with the agent on it"
                 keys="2"
                 tipSide="left"
                 className="work-peek-hit"

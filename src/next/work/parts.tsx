@@ -1,22 +1,16 @@
-// The parts both work pages share: what the agent asked (pinned over the box), the Intent and Understanding tabs, the
-// stack as a list, and the small writes of the "more" menu.
+// The parts both work pages share: what the agent asked (pinned over the box), a card's mark, the stack as a list, and
+// the small writes of the "more" menu.
 import { askOnBookmark } from '../shell/notify.ts'
-import { ArrowUpRight, RotateCcw } from 'lucide-react'
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { ArrowUpRight } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CardView } from '../../../server/discussions.ts'
 import { useAct } from '../../act.ts'
-import { Btn, Button } from '../../design/Button.tsx'
-import { Confirm } from '../../design/Confirm.tsx'
+import { Button } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
-import { Skeleton } from '../../design/Skeleton.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
-import { Tabs } from '../../components/Tabs.tsx'
-import { basicNow, useBasic } from '../../level.ts'
 import { api, isTyping } from '../../lib.ts'
-import { COST, pairAction, tileOf } from '../../thread/cards.ts'
-import type { Discussions, Topic } from '../../thread/Discussion.tsx'
-import { TopicCard } from '../../thread/Vitals.tsx'
+import { tileOf } from '../../thread/cards.ts'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
@@ -44,136 +38,6 @@ export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: n
   if (tile.state === 'stale')
     return { dot: 'idle', tip: `${tile.text} · ${tile.why ?? 'out of date'}`, word: 'out of date' }
   return { tip: tile.text }
-}
-
-/** The Board's Questions component: what Intent and Understanding still ask, each card a box and each question a box
- *  in it (none open: none). */
-export function questionNodes(d?: { intent?: CardView; understanding?: CardView }): import('./whiteboard.ts').WNode[] {
-  const per = (['intent', 'understanding'] as const)
-    .map((t) => {
-      const v = d?.[t]?.brief?.view,
-        open = v && 'open' in v ? ((v.open as string[] | undefined) ?? []) : []
-      return { t, open }
-    })
-    .filter((x) => x.open.length)
-  const all = per.reduce((n, x) => n + x.open.length, 0)
-  if (!all) return [{ key: 'questions', kind: 'component', title: 'Questions', sub: 'None open', tone: 'ok' }]
-  return [
-    { key: 'questions', kind: 'component', title: 'Questions', sub: `${all} open`, tone: 'wait' },
-    ...per.flatMap(({ t, open }) => [
-      {
-        key: `q:${t}`,
-        parent: 'questions',
-        kind: 'question' as const,
-        title: NAME[t],
-        sub: `${open.length} open`,
-        tone: 'wait' as const,
-        points: open,
-      },
-      ...open.map((q, i) => ({
-        key: `q:${t}:${i}`,
-        parent: `q:${t}`,
-        kind: 'question' as const,
-        title: q.replace(/[*_`]+/g, ''),
-        body: q,
-      })),
-    ]),
-  ]
-}
-
-const SUB: Record<Topic, string> = {
-  intent: 'What this change is meant to do, as the agent understood it',
-  understanding: 'What you should know before you approve',
-}
-const NAME: Record<Topic, string> = { intent: 'Intent', understanding: 'Understanding' }
-type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' | 'fill'>
-/** Intent's or Understanding's tab: the card as one page, in the tab's own scroll. A PR in a stack says first whether
- *  the cards are about this PR or the whole stack. */
-export function CardTab({
-  topic,
-  d,
-  scope,
-  ...card
-}: CardProps & {
-  topic: Topic
-  d?: Discussions
-  scope?: { size: number; stack: boolean; set: (stack: boolean) => void }
-}) {
-  // one cause is said once: the two cards fail together (a budget reached, a machine gone), so one line says why and one
-  // button writes both again; the card is told to be quiet about it (TopicCard's `quiet`: no alert, no retry, no bars)
-  const basic = useBasic()
-  const failed = [d?.intent, d?.understanding].filter((c) => tileOf(c).state === 'failed')
-  const why = [
-    ...new Set(failed.map((c) => tileOf(c).why?.replace(/^The card couldn.t be written:\s*/i, '')).filter(Boolean)),
-  ].join(' · ')
-  // "Start over" forgets both cards and what was asked: it is asked twice, on the button (the quiet card has none of its own)
-  const over = pairAction(d?.intent, d?.understanding) === 'over' && !!d?.[topic]?.brief
-  return (
-    <div className="work-pane work-pane-pad space-y-3">
-      {/* said on the tab of the card that failed (and on both when both did, naming the other) */}
-      {failed.includes(d?.[topic] as CardView) && (
-        <div role="alert" className="work-failed">
-          <p>
-            {failed.length > 1
-              ? `${NAME[topic]} couldn’t be written, nor could ${NAME[topic === 'intent' ? 'understanding' : 'intent']}`
-              : `${NAME[topic]} couldn’t be written`}
-            {why && `: ${why}`}
-          </p>
-          {card.write && (
-            <Btn variant="outline" size="sm" icon={RotateCcw} act={card.write} onClick={() => void card.write.run()}>
-              Try again{!basicNow() && ` · ${COST}`}
-            </Btn>
-          )}
-        </div>
-      )}
-      {scope && !basic && (
-        <div className="flex h-7 items-center gap-2 text-small">
-          <span className="text-fg-3">Intent and Understanding of</span>
-          <Tabs
-            size="sm"
-            label="Scope"
-            value={scope.stack ? 'stack' : 'pr'}
-            onChange={(v) => scope.set(v === 'stack')}
-            options={[
-              { id: 'pr', label: 'This PR' },
-              { id: 'stack', label: `The stack (${scope.size})` },
-            ]}
-          />
-        </div>
-      )}
-      {d ? (
-        <>
-          <TopicCard
-            {...card}
-            quiet
-            sub={SUB[topic]}
-            topic={topic}
-            d={d[topic]}
-            other={d[topic === 'intent' ? 'understanding' : 'intent']}
-          />
-          {over && (
-            <div className="flex h-8 items-center justify-end">
-              <Confirm
-                variant="ghost"
-                size="sm"
-                icon={RotateCcw}
-                className="work-startover"
-                confirm={basicNow() ? 'Confirm: start both over' : `Confirm: start both over (${COST})`}
-                run={() => card.write.run(true)}
-                detail="Forgets both cards and what was asked, and writes both from scratch. Your remarks stay."
-              >
-                Start over
-              </Confirm>
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="card p-4">
-          <Skeleton lines={7} size="body" />
-        </div>
-      )}
-    </div>
-  )
 }
 
 /** The stack, bottom to top, each with how it stands: a row opens it here (or on GitHub where it isn't tracked here). */
