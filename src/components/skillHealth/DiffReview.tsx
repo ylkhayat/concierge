@@ -1,10 +1,15 @@
 // The change Concierge prepared for a skill, to check before it is committed: each edit with the lines around it, the
-// words it changes marked, line numbers on both sides, and why; Take or Skip each, or all. A summary stays at the top
-// while you read (tokens and score before and after, edits taken). Keys while the review has focus: j and k move
-// between edits, t takes, s skips. "Whole file" shows each file before and after: side by side when there is room.
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Keyboard } from 'lucide-react'
+// words it changes marked, line numbers on both sides, and why (the finding it fixes, when it fixes one); Take or Skip
+// each, or all. A summary stays at the top while you read (tokens and score before and after, edits taken). Keys while
+// the review has focus: j and k move between edits, t takes, s skips. "Whole file" shows each file before and after.
+// Every diff here is one renderer (Rows): unified in a narrow box, side by side from 768px of its own width; the
+// markdown read as markdown (headings, lists, code), unchanged runs folded, and a whole file with a map of where its
+// changes are and its headings to jump to.
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, Keyboard } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
+import { Dot } from '../../design/Dot.tsx'
+import { Select } from '../../design/Menu.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { useAct } from '../../act.ts'
@@ -12,13 +17,30 @@ import { api } from '../../lib.ts'
 import { refresh } from '../../query.ts'
 import type { HealthDetail } from '../../../server/skillHealthRun.ts'
 import type { Hunk } from '../../../server/skillHealth.ts'
-import { folded, lineOps, pairs, pairWords, type Op, type Row, type Seg } from './diff.ts'
+import {
+  blocks,
+  folded,
+  foldAt,
+  lineOps,
+  marks,
+  mdKinds,
+  pairs,
+  pairWords,
+  sections,
+  type MdKind,
+  type Op,
+  type Row,
+  type Seg,
+} from './diff.ts'
+import { blockLabels, type BlockLabel } from './timeline.ts'
 import { kTok } from './SkillHealth.tsx'
+import '../../next/views/views.css'
 
 const TAG = { cut: 'Cut', merge: 'Merge', edit: 'Edit', keep: 'Kept' } as const
 const CTX = 3
 type Decision = 'accept' | 'reject'
 type FileText = HealthDetail['files'][number]
+type Finding = Parameters<typeof blockLabels>[2][number]
 
 /** `only`: the ids of the hunks to show (one lever's edits); the rest of the change is left out of this review. */
 export function DiffReview({ d, only }: { d: HealthDetail; only?: string[] }) {
@@ -68,7 +90,7 @@ export function DiffReview({ d, only }: { d: HealthDetail; only?: string[] }) {
       onKeyDown={onKey}
       onFocus={() => setKeys(true)}
       onBlur={(e) => !box.current?.contains(e.relatedTarget as Node) && setKeys(false)}
-      className="sk-diff rounded-card outline-none"
+      className="sk-diff @container rounded-card outline-none"
       aria-label="Review the change"
     >
       <div className="sticky top-0 z-10 flex h-ctl-lg items-center gap-2 bg-surface-2">
@@ -124,6 +146,7 @@ export function DiffReview({ d, only }: { d: HealthDetail; only?: string[] }) {
               i={i}
               h={h}
               file={files.get(h.file)}
+              fixes={fixesOf(d, h)}
               shift={shiftBefore(
                 p.hunks.filter((x) => x.tag !== 'keep'),
                 h,
@@ -144,7 +167,15 @@ export function DiffReview({ d, only }: { d: HealthDetail; only?: string[] }) {
       ) : (
         <div className="space-y-3">
           {d.files.map((f) => (
-            <WholeFile key={f.path} f={f} />
+            <WholeFile
+              key={f.path}
+              f={f}
+              names={['now', 'with the change']}
+              findings={{
+                fixed: d.findings.filter((x) => live.some((h) => fixesOf(d, h)?.line === x.lines[0])),
+                open: [],
+              }}
+            />
           ))}
           {!d.files.length && <p className="text-small text-fg-3">The files are not here: check again.</p>}
         </div>
@@ -159,10 +190,24 @@ const shiftBefore = (hs: Hunk[], h: Hunk, decisionOf: (h: Hunk) => Decision) =>
     .filter((x) => x.file === h.file && x.start < h.start && decisionOf(x) === 'accept')
     .reduce((n, x) => n + x.new.length - x.old.length, 0)
 
+/** The finding an edit fixes, read from its id (rule:file:line) against what the checks found there. */
+const fixesOf = (d: HealthDetail, h: Hunk): BlockLabel | undefined => {
+  const rule = h.id.split(':')[0]
+  const f = d.findings.find(
+    (x) =>
+      x.rule === rule &&
+      x.file === h.file &&
+      x.lines[0] <= h.start + Math.max(0, h.old.length - 1) &&
+      x.lines[1] >= h.start,
+  )
+  return f && { rule, line: f.lines[0], fixed: true }
+}
+
 function HunkCard({
   i,
   h,
   file,
+  fixes,
   shift,
   decision,
   current,
@@ -172,40 +217,45 @@ function HunkCard({
   i: number
   h: Hunk
   file?: FileText
+  fixes?: BlockLabel
   shift: number
   decision: Decision
   current: boolean
   onFocus: () => void
   onDecide: (v: Decision) => void
 }) {
-  const lines = file?.before.split('\n') ?? []
+  const lines = useMemo(() => file?.before.split('\n') ?? [], [file])
+  const kindsA = useMemo(() => mdKinds(lines), [lines])
+  const kindsNew = useMemo(() => mdKinds(h.new), [h.new])
   const s = h.start - 1
   const before = lines.slice(Math.max(0, s - CTX), s)
   const afterCtx = lines.slice(s + h.old.length, s + h.old.length + CTX)
-  const w = pairWords(h.old, h.new)
   const on = decision === 'accept'
   const newAt = h.start + shift
-  const rows: { a?: number; b?: number; mark: ' ' | '-' | '+'; segs: Seg[] }[] = [
+  // the edit as a diff's ops: the lines around it, then its old lines removed and its new ones added (skipped: the old
+  // lines stay, as plain context)
+  const ops: Op[] = [
     ...before.map((t, k) => ({
+      kind: 'same' as const,
+      text: t,
       a: s - before.length + k + 1,
       b: newAt - before.length + k,
-      mark: ' ' as const,
-      segs: [{ text: t }],
     })),
-    // skipped: the old lines stay, as plain context
-    ...w.a.map((segs, k) =>
+    ...h.old.map((t, k) =>
       on
-        ? { a: h.start + k, mark: '-' as const, segs }
-        : { a: h.start + k, b: newAt + k, mark: ' ' as const, segs: [{ text: h.old[k] }] },
+        ? { kind: 'del' as const, text: t, a: h.start + k }
+        : { kind: 'same' as const, text: t, a: h.start + k, b: newAt + k },
     ),
-    ...(on ? w.b.map((segs, k) => ({ b: newAt + k, mark: '+' as const, segs })) : []),
+    ...(on ? h.new.map((t, k) => ({ kind: 'add' as const, text: t, b: newAt + k })) : []),
     ...afterCtx.map((t, k) => ({
+      kind: 'same' as const,
+      text: t,
       a: h.start + h.old.length + k,
       b: newAt + (on ? h.new.length : h.old.length) + k,
-      mark: ' ' as const,
-      segs: [{ text: t }],
     })),
-  ]
+  ].map((o, k) => ({ ...o, i: k }))
+  const kindOf = (o: Op): MdKind =>
+    o.a !== undefined ? (kindsA[o.a - 1] ?? 'text') : (kindsNew[(o.b ?? newAt) - newAt] ?? 'text')
   return (
     <div
       data-hunk={i}
@@ -217,6 +267,7 @@ function HunkCard({
         <span className="nums font-mono text-fg-3">
           {h.file}:{h.start}
         </span>
+        {fixes && <Label l={fixes} />}
         <span className="min-w-0 truncate text-fg-2">{h.why}</span>
         <span className="ml-auto">
           <Segmented<Decision>
@@ -231,108 +282,303 @@ function HunkCard({
           />
         </span>
       </div>
-      <div className="pb-2 font-mono text-meta">
-        {rows.map((r, k) => (
-          <Line key={k} a={r.a} b={r.b} mark={r.mark} segs={r.segs} />
-        ))}
-        {!on && <p className="px-3 pt-1 font-sans text-meta text-fg-3">Skipped: the lines stay as they are.</p>}
+      <div className="pb-2">
+        <Rows rows={ops} kindOf={kindOf} />
+        {!on && <p className="px-3 pt-1 text-meta text-fg-3">Skipped: the lines stay as they are.</p>}
       </div>
     </div>
   )
 }
 
+/** What a changed block touches: a finding it fixes (a check), or one the newer text still has (its severity dot). */
+function Label({ l }: { l: BlockLabel }) {
+  return (
+    <span className="nums inline-flex shrink-0 items-center gap-1 font-sans text-meta text-fg-3">
+      {l.fixed ? <Check className="size-3 text-ok-text" aria-hidden /> : <Dot tone="wait" />}
+      {l.fixed ? 'fixes ' : ''}
+      <span className="text-fg-2">{l.rule}</span> at :{l.line}
+    </span>
+  )
+}
+
+const MD: Record<MdKind, string> = {
+  h1: 'font-semibold text-fg-1',
+  h2: 'font-semibold text-fg-1',
+  h3: 'font-medium text-fg-1',
+  fence: 'text-fg-4',
+  code: 'sk-code',
+  list: '',
+  quote: 'text-fg-3 italic',
+  front: 'text-fg-3',
+  text: '',
+}
+/** An unchanged line read as markdown: a list's marker and `code` spans set apart (a changed line keeps its marks). */
+function md(text: string, kind: MdKind): ReactNode {
+  if (kind === 'code' || kind === 'fence' || kind === 'front') return text
+  const lead = kind === 'list' ? /^(\s*)([-*+]|\d+[.)])(\s)/.exec(text) : null
+  const rest = lead ? text.slice(lead[0].length) : text
+  const parts = rest.split(/(`[^`]+`)/g)
+  return (
+    <>
+      {lead && (
+        <>
+          {lead[1]}
+          <span className="text-accent-text">{lead[2]}</span>
+          {lead[3]}
+        </>
+      )}
+      {parts.map((p, k) =>
+        p.startsWith('`') && p.endsWith('`') && p.length > 1 ? (
+          <span key={k} className="text-accent-text">
+            {p}
+          </span>
+        ) : (
+          p
+        ),
+      )}
+    </>
+  )
+}
+
 /** One line of a diff: its old and new numbers, its mark, its words (the changed ones washed). */
 function Line({
+  op,
   a,
   b,
   mark,
   segs,
-  dim,
+  kind = 'text',
   single,
 }: {
+  op?: number
   a?: number
   b?: number
   mark: ' ' | '-' | '+'
   segs: Seg[]
-  dim?: boolean
+  kind?: MdKind
   single?: boolean // one number (a side of a split view)
 }) {
   const tone = mark === '-' ? 'bg-fail/10 text-fail-text' : mark === '+' ? 'bg-ok/10 text-ok-text' : 'text-fg-2'
   const hot = mark === '-' ? 'bg-fail/25' : 'bg-ok/25'
+  const plain = segs.length === 1 && !segs[0].hot
   return (
-    <div className={`flex leading-5 ${dim ? 'opacity-60' : ''} ${mark === ' ' ? '' : tone}`}>
+    <div data-op={op} className={`flex leading-5 ${mark === ' ' ? '' : tone}`}>
       <span className="nums w-8 shrink-0 pr-1 text-right text-fg-4 select-none">{a ?? ''}</span>
       {!single && <span className="nums w-8 shrink-0 pr-1 text-right text-fg-4 select-none">{b ?? ''}</span>}
       <span className="w-4 shrink-0 text-center select-none">{mark === ' ' ? '' : mark}</span>
-      <span className={`min-w-0 flex-1 pr-3 break-words whitespace-pre-wrap ${mark === ' ' ? 'text-fg-2' : ''}`}>
-        {segs.map((s, i) =>
-          s.hot ? (
-            <mark key={i} className={`rounded-chip text-inherit ${hot}`}>
-              {s.text}
-            </mark>
-          ) : (
-            <span key={i}>{s.text}</span>
-          ),
-        )}
+      <span
+        className={`min-w-0 flex-1 pr-3 break-words whitespace-pre-wrap ${mark === ' ' ? 'text-fg-2' : ''} ${MD[kind]}`}
+      >
+        {plain
+          ? md(segs[0].text, kind)
+          : segs.map((s, i) =>
+              s.hot ? (
+                <mark key={i} className={`rounded-chip text-inherit ${hot}`}>
+                  {s.text}
+                </mark>
+              ) : (
+                <span key={i}>{s.text}</span>
+              ),
+            )}
         {!segs.some((s) => s.text) && ' '}
       </span>
     </div>
   )
 }
 
-/** A file before and after: unified when narrow, side by side from the mid arrangement; long unchanged runs fold. */
+/**
+ * The rows of a diff, drawn twice and shown once by the box's own width: unified under 768px, side by side from there.
+ * `labels`: what each changed block touches, by its first op; `onUnfold` opens a fold.
+ */
+function Rows({
+  rows,
+  kindOf,
+  labels,
+  onUnfold,
+  headOf,
+}: {
+  rows: Row[]
+  kindOf: (o: Op) => MdKind
+  labels?: Map<number, BlockLabel[]>
+  onUnfold?: (from: number) => void
+  /** the first heading a fold hides */
+  headOf?: (f: { at: number; count: number }) => string | undefined
+}) {
+  const label = (i?: number) => {
+    const ls = i !== undefined ? labels?.get(i) : undefined
+    return ls ? (
+      <div className="flex h-row-sm items-center gap-3 pl-16">
+        {ls.map((l) => (
+          <Label key={`${l.rule}:${l.line}`} l={l} />
+        ))}
+      </div>
+    ) : null
+  }
+  return (
+    <div className="font-mono text-meta">
+      <div className="@3xl:hidden">
+        {wordRows(rows).map((r, k) =>
+          r.kind === 'fold' ? (
+            <Fold key={k} f={r} head={headOf?.(r)} onOpen={onUnfold} />
+          ) : (
+            <div key={k} className="contents">
+              {label(r.i)}
+              <Line op={r.i} a={r.a} b={r.b} mark={MARK[r.kind]} segs={r.segs} kind={kindOf(r)} />
+            </div>
+          ),
+        )}
+      </div>
+      <div className="hidden @3xl:block">
+        {splitRows(rows).map((r, k) =>
+          r.fold ? (
+            <Fold key={k} f={r.fold} head={headOf?.(r.fold)} onOpen={onUnfold} />
+          ) : (
+            <div key={k} className="contents">
+              {r.left?.kind !== 'same' && label(r.left?.i ?? r.right?.i)}
+              <div className="grid grid-cols-2">
+                <Half op={r.left} segs={r.ls} kindOf={kindOf} />
+                <Half right op={r.right} segs={r.rs} kindOf={kindOf} />
+              </div>
+            </div>
+          ),
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** A file before and after: one renderer (Rows), its unchanged runs folded, a map of where the changes sit at its right
+ *  edge, and its headings to jump to. Long files scroll in their own box, so the page around them stays put. */
 export function WholeFile({
   f,
-  labels,
+  names,
+  findings,
 }: {
   f: { path: string; before: string; after: string }
-  labels?: [string, string]
+  /** the two sides' names ("v2", "v3") */
+  names?: [string, string]
+  /** the findings the newer text fixed (on the older's lines) and the ones it still has (on its own): each changed
+   *  block says which it touches */
+  findings?: { fixed: Finding[]; open: Finding[] }
 }) {
   const [open, setOpen] = useState<Set<number>>(new Set())
-  const ops = useMemo(() => lineOps(f.before.split('\n'), f.after.split('\n')), [f.before, f.after])
+  const [want, setWant] = useState<{ i: number; at: number }>() // a jump waiting for its fold to open
+  const box = useRef<HTMLDivElement>(null)
+  const a = useMemo(() => f.before.split('\n'), [f.before]),
+    b = useMemo(() => f.after.split('\n'), [f.after])
+  const ops = useMemo(() => lineOps(a, b), [a, b])
+  const kinds = useMemo(() => ({ a: mdKinds(a), b: mdKinds(b) }), [a, b])
+  const kindOf = (o: Op): MdKind => (o.b !== undefined ? kinds.b[o.b - 1] : kinds.a[(o.a ?? 1) - 1]) ?? 'text'
   const rows = folded(ops, CTX, open)
-  const changed = ops.some((o) => o.kind !== 'same')
+  const map = useMemo(() => marks(ops), [ops])
+  const heads = useMemo(() => sections(ops), [ops])
+  const labels = useMemo(
+    () => findings && blockLabels(blocks(ops), f.path, findings.fixed, findings.open),
+    [ops, findings, f.path],
+  )
+  const changed = map.length > 0
   const unfold = (from: number) => setOpen((s) => new Set([...s, from]))
+  const jump = (i: number) => {
+    const fold = foldAt(rows, i)
+    if (fold !== undefined) unfold(fold)
+    setWant({ i, at: Date.now() })
+  }
+  // once the line is drawn (its fold open), bring it to the top of the box: the box scrolls, never the page
+  useLayoutEffect(() => {
+    if (!want || !box.current) return
+    const el = [...box.current.querySelectorAll<HTMLElement>(`[data-op="${want.i}"]`)].find((x) => x.offsetParent)
+    if (el) box.current.scrollTo({ top: Math.max(0, el.offsetTop - 8) })
+  }, [want, open])
+  const deleted = ops.filter((o) => o.kind === 'del').length,
+    added = ops.filter((o) => o.kind === 'add').length
   return (
-    <div className="overflow-hidden rounded-card bg-surface-1">
+    <div className="@container overflow-hidden rounded-card bg-surface-1">
       <div className="flex h-row-sm items-center gap-2 px-3 text-meta">
         <span className="font-mono text-fg-1">{f.path}</span>
         <span className="nums text-fg-3">
-          {ops.filter((o) => o.kind === 'del').length} removed · {ops.filter((o) => o.kind === 'add').length} added
+          <span className="text-fail-text">−{deleted}</span> <span className="text-ok-text">+{added}</span>
         </span>
-        {labels && (
-          <span className="ml-auto text-fg-3">
-            {labels[0]} → {labels[1]}
-          </span>
-        )}
+        <span className="ml-auto flex items-center gap-2">
+          {heads.length > 1 && (
+            <Select<string>
+              size="sm"
+              look="ghost"
+              label="Jump to a section"
+              placeholder="Sections"
+              value={undefined}
+              onChange={(i) => jump(Number(i))}
+              options={heads.map((h, k) => {
+                const next = heads[k + 1]?.i ?? ops.length
+                return {
+                  value: String(h.i),
+                  label: `${'#'.repeat(h.level)} ${h.text}`,
+                  ...(map.some((m) => m.to >= h.i && m.from < next) && { hint: 'changed' }),
+                }
+              })}
+            />
+          )}
+          {names && (
+            <span className="text-fg-3">
+              {names[0]} → {names[1]}
+            </span>
+          )}
+        </span>
       </div>
       {!changed ? (
         <p className="px-3 pb-2 text-meta text-fg-3">The same text.</p>
       ) : (
-        <>
-          <div className="pb-2 font-mono text-meta @mid:hidden">
-            {wordRows(rows).map((r, k) =>
-              r.kind === 'fold' ? (
-                <Fold key={k} count={r.count} onOpen={() => unfold(r.from)} />
-              ) : (
-                <Line key={k} a={r.a} b={r.b} mark={MARK[r.kind]} segs={r.segs} />
-              ),
-            )}
+        <div className="sk-dv">
+          <div ref={box} className="sk-dv-body">
+            <Rows
+              rows={rows}
+              kindOf={kindOf}
+              labels={labels}
+              onUnfold={unfold}
+              headOf={(fd) => heads.find((h) => h.i >= fd.at && h.i < fd.at + fd.count)?.text}
+            />
           </div>
-          <div className="hidden pb-2 font-mono text-meta @mid:block">
-            {splitRows(rows).map((r, k) =>
-              r.fold ? (
-                <Fold key={k} count={r.fold.count} onOpen={() => unfold(r.fold!.from)} />
-              ) : (
-                <div key={k} className="grid grid-cols-2">
-                  <Half op={r.left} segs={r.ls} />
-                  <Half right op={r.right} segs={r.rs} />
-                </div>
-              ),
-            )}
-          </div>
-        </>
+          <Minimap ops={ops.length} map={map} heads={heads} onJump={jump} />
+        </div>
       )}
+    </div>
+  )
+}
+
+/** Where the changes sit in the whole file, at the diff's right edge: red for removed, green for added, both for a
+ *  rewrite; a tick for each heading. A press jumps to the change nearest it. */
+function Minimap({
+  ops,
+  map,
+  heads,
+  onJump,
+}: {
+  ops: number
+  map: ReturnType<typeof marks>
+  heads: { i: number }[]
+  onJump: (i: number) => void
+}) {
+  return (
+    <div
+      className="sk-dv-map"
+      aria-hidden
+      onPointerDown={(e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        const at = ((e.clientY - r.top) / r.height) * ops
+        const near = map.reduce((x, m) => (Math.abs(m.from - at) < Math.abs(x.from - at) ? m : x), map[0])
+        if (near) onJump(near.from)
+      }}
+    >
+      {heads.map((h) => (
+        <span key={`h${h.i}`} className="sk-dv-head" style={{ top: `${(h.i / ops) * 100}%` }} />
+      ))}
+      {map.map((m) => (
+        <span
+          key={m.from}
+          className="sk-dv-mark"
+          data-kind={m.kind}
+          style={{ top: `${m.top * 100}%`, height: `${m.height * 100}%` }}
+        />
+      ))}
     </div>
   )
 }
@@ -369,16 +615,26 @@ function splitRows(rows: Row[]) {
     return { ...p, ls: w?.a[0] ?? [{ text: p.left?.text ?? '' }], rs: w?.b[0] ?? [{ text: p.right?.text ?? '' }] }
   })
 }
-function Half({ op, segs, right }: { op?: Op; segs: Seg[]; right?: boolean }) {
+function Half({ op, segs, right, kindOf }: { op?: Op; segs: Seg[]; right?: boolean; kindOf: (o: Op) => MdKind }) {
   if (!op) return <div className="bg-fill" />
-  return <Line single a={right ? op.b : op.a} mark={MARK[op.kind]} segs={segs} />
+  return <Line single op={op.i} a={right ? op.b : op.a} mark={MARK[op.kind]} segs={segs} kind={kindOf(op)} />
 }
-function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
+/** A run of unchanged lines, folded: how many, and the first heading in it, so you know what you would open. */
+function Fold({
+  f,
+  head,
+  onOpen,
+}: {
+  f: { from: number; count: number }
+  head?: string
+  onOpen?: (from: number) => void
+}) {
   return (
-    <div className="flex h-row-sm items-center pl-16">
-      <Button variant="ghost" size="sm" className="font-sans" onClick={onOpen}>
-        {count} unchanged line{count === 1 ? '' : 's'}
+    <div className="flex h-row-sm items-center gap-2 pl-16 font-sans">
+      <Button variant="ghost" size="sm" disabled={!onOpen} onClick={() => onOpen?.(f.from)}>
+        {f.count} unchanged line{f.count === 1 ? '' : 's'}
       </Button>
+      {head && <span className="min-w-0 truncate text-fg-4"># {head}</span>}
     </div>
   )
 }

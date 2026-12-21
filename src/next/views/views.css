@@ -123,6 +123,259 @@ html[data-design='next'] .sk-page {
 html[data-design='next'] .sk-page {
   padding-top: var(--s-2);
 }
-html[data-design='next'] .sk-page .sk-diff {
-  max-width: 1200px;
+/* a skill's page: a measure of its own on a wide screen (three columns, never edge to edge past 2000px) */
+html[data-design='next'] [data-skill-page] .sk-head > *,
+html[data-design='next'] [data-skill-page] .sk-page {
+  max-width: 2000px;
+}
+/* its columns (SkillSections.tsx SkillColumns): in reading order under 900px of the stage, each column a stack from
+   there. Two columns: what it is and its history at the left (narrower under 1300px), what to do at the right; three
+   from 1700px */
+html[data-design='next'] .sk-cols {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+html[data-design='next'] .sk-col {
+  display: contents;
+}
+/* in one column the versions come before the compare they drive: what it is, the change, the versions, the compare,
+   the findings (within a column of the wider layouts the same order holds) */
+html[data-design='next'] .sk-col[data-col='main'] > * {
+  order: 2;
+}
+html[data-design='next'] .sk-col[data-col='rail'] > :first-child {
+  order: 3;
+}
+html[data-design='next'] .sk-col[data-col='main'] > .sk-compare {
+  order: 4;
+}
+html[data-design='next'] .sk-col[data-col='rail'] > :last-child {
+  order: 5;
+}
+@container stage (min-width: 900px) {
+  html[data-design='next'] .sk-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'info main' 'rail main';
+    align-items: start;
+  }
+  html[data-design='next'] .sk-col {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--s-4);
+  }
+  html[data-design='next'] .sk-col[data-col='info'] {
+    grid-area: info;
+  }
+  html[data-design='next'] .sk-col[data-col='main'] {
+    grid-area: main;
+  }
+  html[data-design='next'] .sk-col[data-col='rail'] {
+    grid-area: rail;
+  }
+}
+@container stage (min-width: 1300px) {
+  html[data-design='next'] .sk-cols {
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+  }
+}
+@container stage (min-width: 1700px) {
+  html[data-design='next'] .sk-cols {
+    grid-template-columns: minmax(0, 25rem) minmax(0, 1fr) minmax(0, 24rem);
+    grid-template-rows: auto;
+    grid-template-areas: 'info main rail';
+  }
+}
+/* a usage part: its name, its bar, its share */
+html[data-design='next'] .sk-part {
+  grid-template-columns: 10rem 1fr 3rem;
+}
+
+/* --- a diff (DiffReview.tsx): the lines in a box of their own height at most, the map of its changes at its right */
+.sk-dv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10px;
+}
+.sk-dv-body {
+  position: relative;
+  max-height: min(70vh, 48rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: var(--s-2);
+}
+.sk-dv-map {
+  position: relative;
+  margin: 2px 2px 2px 0;
+  border-radius: var(--radius-chip);
+  background: var(--fill);
+  cursor: default;
+}
+.sk-dv-mark {
+  position: absolute;
+  inset-inline: 0;
+  min-height: 3px;
+  border-radius: 1px;
+  background: var(--color-ok);
+}
+.sk-dv-mark[data-kind='del'] {
+  background: var(--color-fail);
+}
+.sk-dv-mark[data-kind='mod'] {
+  background: linear-gradient(90deg, var(--color-fail) 50%, var(--color-ok) 50%);
+}
+.sk-dv-head {
+  position: absolute;
+  inset-inline: 2px;
+  height: 1px;
+  background: var(--fg-4);
+}
+/* a line inside a code fence: a quiet wash, as a code block reads */
+.sk-code {
+  background: var(--fill);
+}
+
+/* --- the versions timeline (Versions.tsx): a node per version, a line through their rings */
+.sk-tl {
+  position: relative;
+}
+.sk-node {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: var(--row-h-2);
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: var(--radius-ctl);
+  transition: background-color 150ms var(--ease-state);
+}
+.sk-node::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 21px;
+  width: 2px;
+  background: var(--line);
+}
+.sk-node:first-child::before {
+  top: 50%;
+}
+.sk-node:last-child::before {
+  bottom: 50%;
+}
+.sk-node:only-child::before {
+  display: none;
+}
+@media (any-hover: hover) {
+  .sk-node:has(.sk-node-hit):hover {
+    background: var(--surface-hover);
+  }
+}
+.sk-node[data-on] {
+  background: var(--sel-fill);
+}
+.sk-node[data-coming] {
+  opacity: 0.75;
+}
+.sk-node-body {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+}
+.sk-node-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 20px;
+  min-width: 0;
+  white-space: nowrap;
+}
+/* the whole node picks it; its links and its Revert sit over that */
+.sk-node-hit {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+}
+.sk-node :is(a, button:not(.sk-node-hit)) {
+  position: relative;
+  z-index: 1;
+}
+.sk-ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: var(--fs-micro);
+  color: var(--fg-2);
+}
+.sk-ring > svg {
+  position: absolute;
+  inset: 0;
+}
+.sk-ring > span {
+  position: relative;
+}
+.sk-ring[data-role] {
+  color: var(--fg-1);
+  font-weight: var(--font-weight-medium);
+}
+.sk-spark {
+  display: block;
+  width: 100%;
+  height: 36px;
+}
+/* a legend's key: score a line, tokens a dashed line, a compare's two shapes */
+.sk-key {
+  display: inline-block;
+  width: 12px;
+  height: 0;
+  border-top: 2px solid var(--accent);
+}
+.sk-key[data-k='tokens'] {
+  border-top: 2px dashed var(--fg-4);
+}
+.sk-key[data-k='from'] {
+  border-top: 2px dashed var(--fg-2);
+}
+.sk-key[data-k='to'] {
+  height: 8px;
+  border-top: 2px solid var(--accent);
+  background: color-mix(in oklab, var(--accent) 16%, transparent);
+}
+
+/* --- Compare: the radars at the left, each axis's move beside them */
+.sk-cmp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-6);
+}
+.sk-deltas {
+  border-collapse: collapse;
+}
+.sk-deltas th {
+  padding-right: var(--s-4);
+  color: var(--fg-2);
+  font-weight: 400;
+  text-align: left;
+}
+.sk-deltas td {
+  height: 24px;
+  padding-inline: 4px;
+  text-align: right;
+}
+.sk-deltas td:last-child {
+  min-width: 4rem;
+}
+.sk-deltas tr[data-sum] > * {
+  padding-top: var(--s-2);
+  color: var(--fg-1);
+  font-weight: var(--font-weight-medium);
 }

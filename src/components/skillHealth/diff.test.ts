@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { folded, lineOps, pairs, pairWords, wordDiff } from './diff.ts'
+import { blocks, folded, foldAt, lineOps, marks, mdKinds, pairs, pairWords, sections, wordDiff } from './diff.ts'
 
 test('lineOps: kept, removed and added lines with their numbers on each side', () => {
   const ops = lineOps(['a', 'b', 'c', 'd'], ['a', 'x', 'c', 'd', 'e'])
@@ -50,4 +50,80 @@ test('wordDiff: the changed words marked; a line rewritten whole gets no marks',
   assert.equal(p.a.length, 2)
   assert.equal(p.b.length, 1)
   assert.ok(p.b[0].some((s) => s.hot && s.text === 'THREE'))
+})
+
+test('foldAt: the fold that hides a line, by its place among the ops; none for a line in view', () => {
+  const a = Array.from({ length: 20 }, (_, i) => `l${i}`)
+  const b = [...a]
+  b[10] = 'changed'
+  const ops = lineOps(a, b)
+  const rows = folded(ops)
+  assert.equal(foldAt(rows, 2), 0) // in the first run's fold, opened by its start
+  assert.equal(foldAt(rows, 9), undefined) // context around the change
+  assert.equal(foldAt(rows, 19), 12) // the last run starts after the change (del and add are ops 10 and 11)
+  assert.equal(foldAt(folded(ops, 3, new Set([0])), 2), undefined)
+})
+
+test('blocks and marks: each changed run, its old and new lines, and where it sits in the file', () => {
+  const ops = lineOps(['a', 'b', 'c', 'd'], ['a', 'x', 'c', 'd', 'e'])
+  assert.deepEqual(
+    blocks(ops).map((b) => [b.kind, b.from, b.to, b.a, b.b]),
+    [
+      ['mod', 1, 2, [2, 2], [2, 2]],
+      ['add', 5, 5, undefined, [5, 5]],
+    ],
+  )
+  const m = marks(ops)
+  assert.equal(m.length, 2)
+  assert.equal(m[0].top, 1 / 6)
+  assert.equal(m[0].height, 2 / 6)
+  assert.equal(m[1].top + m[1].height, 1) // the last line ends the map
+  assert.deepEqual(marks([]), [])
+})
+
+test('mdKinds: headings, lists, quotes, code fences and the front matter, read in order', () => {
+  const k = mdKinds([
+    '---',
+    'name: x',
+    '---',
+    '# Title',
+    '## Phase 3',
+    '- one',
+    '1. two',
+    '> said',
+    '```sh',
+    '# not a heading',
+    '```',
+    'plain',
+  ])
+  assert.deepEqual(k, [
+    'front',
+    'front',
+    'front',
+    'h1',
+    'h2',
+    'list',
+    'list',
+    'quote',
+    'fence',
+    'code',
+    'fence',
+    'text',
+  ])
+})
+
+test("sections: the newer text's headings with their place, none from code or from removed lines", () => {
+  const ops = lineOps(
+    ['# Skill', '## Old', 'x', '```', '## code', '```'],
+    ['# Skill', '## Phase 3', 'x', '```', '## code', '```'],
+  )
+  const s = sections(ops)
+  assert.deepEqual(
+    s.map((x) => [x.level, x.text]),
+    [
+      [1, 'Skill'],
+      [2, 'Phase 3'],
+    ],
+  )
+  assert.equal(ops[s[1].i].text, '## Phase 3')
 })

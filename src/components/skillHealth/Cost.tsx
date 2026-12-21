@@ -196,12 +196,21 @@ export function Levers({ d }: { d: HealthDetail }) {
   )
   return (
     <div>
-      {p.analysis && (
-        <p className="nums pb-1 text-small text-fg-2">
-          <span className="font-medium text-fg-1">~{usd(p.analysis.savingMonthlyUsd)}/month</span> expected for{' '}
-          {usd(p.analysis.costUsd)} of analysis
-        </p>
-      )}
+      {p.analysis &&
+        (() => {
+          const head = (
+            <span className="nums">
+              <span className="font-medium text-fg-1">~{usd(p.analysis.savingMonthlyUsd)}/month</span> expected for{' '}
+              {usd(p.analysis.costUsd)} of analysis
+            </span>
+          )
+          return p.summary ? (
+            <Summary text={p.summary} lead={head} />
+          ) : (
+            <p className="flex h-ctl-sm items-center text-small">{head}</p>
+          )
+        })()}
+      {!p.analysis && p.summary && <Summary text={p.summary} />}
       {levers.map((l) =>
         row(l.id, l.hunks, {
           name: (
@@ -242,6 +251,23 @@ function Saving({ l }: { l: Lever }) {
         {usd(s.monthlyUsd)}/mo
       </span>
     </Tip>
+  )
+}
+
+/** What the analysis said, in one line: its first sentence, the whole of it behind Why (opened in place). */
+export function Summary({ text, lead }: { text: string; lead?: ReactNode }) {
+  const first = /^[^.!?]*[.!?]/.exec(text)?.[0] ?? text
+  return (
+    <details className="group text-small">
+      <summary className="flex h-ctl-sm cursor-default list-none items-center gap-2 text-fg-2">
+        <span className="min-w-0 truncate">{lead ?? first}</span>
+        <span className="inline-flex shrink-0 items-center gap-0.5 text-fg-3 hover:text-fg-1">
+          Why
+          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+        </span>
+      </summary>
+      <p className="max-w-col-w pb-1 text-fg-2">{text}</p>
+    </details>
   )
 }
 
