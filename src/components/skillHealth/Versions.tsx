@@ -400,6 +400,7 @@ export function Compare({ d, pick }: { d: HealthDetail; pick: Pick }) {
         paths.map((p) => (
           <WholeFile
             key={`${p}:${a.hash}:${b.hash}`}
+            skill={d.key.split('/').pop()}
             f={{
               path: p,
               before: ta.find((f) => f.path === p)?.text ?? '',

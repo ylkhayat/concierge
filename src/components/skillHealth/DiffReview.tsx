@@ -60,6 +60,7 @@ export function DiffReview({
   post?: (ids: string[], decision: Decision) => Promise<unknown>
 }) {
   const p = d.proposal!
+  const skill = d.key.split('/').pop()
   const [view, setView] = useState<'edits' | 'file'>('edits')
   const [said, setSaid] = useState<Record<string, Decision>>({}) // shown at once; the server catches up
   const [at, setAt] = useState(0)
@@ -163,6 +164,7 @@ export function DiffReview({
               i={i}
               h={h}
               file={files.get(h.file)}
+              skill={skill}
               fixes={fixesOf(d, h)}
               shift={shiftBefore(
                 p.hunks.filter((x) => x.tag !== 'keep'),
@@ -177,7 +179,7 @@ export function DiffReview({
           ))}
           {kept.length > 0 && (
             <p className="text-meta text-fg-3">
-              Kept as is: {kept.map((h) => `${h.file}:${h.start} (${h.why})`).join('; ')}
+              Kept as is: {kept.map((h) => `${skill}/${h.file}:${h.start} (${h.why})`).join('; ')}
             </p>
           )}
         </div>
@@ -187,6 +189,7 @@ export function DiffReview({
             <WholeFile
               key={f.path}
               f={f}
+              skill={skill}
               names={['now', 'with the change']}
               findings={{
                 fixed: d.findings.filter((x) => live.some((h) => fixesOf(d, h)?.line === x.lines[0])),
@@ -224,6 +227,7 @@ function HunkCard({
   i,
   h,
   file,
+  skill,
   fixes,
   shift,
   decision,
@@ -234,6 +238,7 @@ function HunkCard({
   i: number
   h: Hunk
   file?: FileText
+  skill?: string
   fixes?: BlockLabel
   shift: number
   decision: Decision
@@ -282,6 +287,7 @@ function HunkCard({
       <div className="flex h-row-sm items-center gap-2 px-3 text-meta">
         <span className="font-medium text-fg-1">{TAG[h.tag]}</span>
         <span className="nums font-mono text-fg-3">
+          <span className="text-fg-2">{skill}/</span>
           {h.file}:{h.start}
         </span>
         {fixes && <Label l={fixes} />}
@@ -468,10 +474,13 @@ function Rows({
  *  edge, and its headings to jump to. Long files scroll in their own box, so the page around them stays put. */
 export function WholeFile({
   f,
+  skill,
   names,
   findings,
 }: {
   f: { path: string; before: string; after: string }
+  /** the skill the file is in: its folder, shown before the path (every skill has a SKILL.md) */
+  skill?: string
   /** the two sides' names ("v2", "v3") */
   names?: [string, string]
   /** the findings the newer text fixed (on the older's lines) and the ones it still has (on its own): each changed
@@ -511,7 +520,10 @@ export function WholeFile({
   return (
     <div className="@container overflow-hidden rounded-card bg-surface-1">
       <div className="flex h-row-sm items-center gap-2 px-3 text-meta">
-        <span className="font-mono text-fg-1">{f.path}</span>
+        <span className="font-mono text-fg-1">
+          {skill && <span className="text-fg-3">{skill}/</span>}
+          {f.path}
+        </span>
         <span className="nums text-fg-3">
           <span className="text-fail-text">−{deleted}</span> <span className="text-ok-text">+{added}</span>
         </span>
