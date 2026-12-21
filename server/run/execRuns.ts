@@ -79,6 +79,7 @@ import { retryDelay, whyEnded } from '../outcome.ts'
 import { refusedForLimit } from '../usage.ts'
 import { keptMethod } from '../method.ts'
 import { cardsIn, DECIDE_NOTE, expandResult, type Cards } from '../next.ts'
+import { contractNote } from '../skillContracts.ts'
 import { WT_NOTE } from '../gate.ts'
 import { every } from '../every.ts'
 import * as times from '../startTimes.ts'
@@ -574,6 +575,7 @@ export function startExec(run: ExecRun, on?: string) {
         WT_NOTE +
         handoverNote(run.ids) +
         (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') +
+        (run.role ? '' : contractNote('exec')) +
         DECIDE_NOTE +
         keptMethod('everyRun') +
         levelNote() +

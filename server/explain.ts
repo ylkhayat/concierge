@@ -2,6 +2,7 @@
 // Two caches keep work from being redone:
 //   atlas/<repo>/nodes.json     what a folder is, keyed by path and the git tree sha it was written for
 //   explain/<repo>-<n>/<head>   the PR overlay; a new push only re-explains files changed since the last head
+import { contractNote } from './skillContracts.ts'
 import { reach } from './launch.ts'
 import { tmpdir } from 'node:os'
 import { LEVELS_SCHEMA, LEVELS_SYSTEM, STORY_RULE, levelsOf, levelsPrompt, type Term } from './levels.ts'
@@ -887,10 +888,10 @@ export async function explain(
   }
   const budget = config.explainBudgetUsd ?? 1.5
   const how = opts.method ?? method
-  const system = await how('explainChange', FORMAT)
+  const system = await how('explainChange', FORMAT + contractNote('explainChange'))
   const systemLevels = await how(
     'explainChange',
-    `${FORMAT}\n\noverlay.levels: ${LEVELS_SYSTEM}\n\noverlay.cards: ${CARDS_SYSTEM}`,
+    `${FORMAT}${contractNote('explainChange')}\n\noverlay.levels: ${LEVELS_SYSTEM}\n\noverlay.cards: ${CARDS_SYSTEM}`,
   )
   const sink = {
     write: (o: Overlay) => {

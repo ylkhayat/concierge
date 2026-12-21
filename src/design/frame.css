@@ -317,6 +317,13 @@
     color: var(--fg-1);
     font-weight: var(--font-weight-medium);
   }
+  /* with a hint on its line the title keeps its own width and the hint gives way first */
+  .row-title:has(+ .row-slot) {
+    flex: 0 1 auto;
+  }
+  .row-title + .row-slot {
+    flex: 1 1 0;
+  }
   .row-sub {
     display: block;
     overflow: hidden;

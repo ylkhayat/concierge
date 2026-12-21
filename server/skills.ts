@@ -1,6 +1,8 @@
 // How the skills are used, and how well they work: counted from the lifecycle log (events.jsonl), where every run's
 // last event names the skills it used and how often you steered it. Runs from before that was recorded get their
 // skills read back from their activity logs, once, and kept here.
+import { CONCIERGE_SKILLS } from './agentHome.ts'
+import { removeSourceSkill } from './skillOverride.ts'
 import { method } from './method.ts'
 import { runs } from './lifecycle.ts'
 import { activityBetween, commandSkill } from './runner.ts'
@@ -428,6 +430,8 @@ export async function removeSkill(name: string): Promise<string> {
   if (name.includes(':')) throw new Error("A plugin's skill: turn the plugin off in Claude Code instead")
   const file = await skillFile(name)
   if (!file) throw new Error(`Can't find ${name}`)
+  // a source's skill: removed in the settings, so the next fetch doesn't bring it back (and never moved into your ~/.claude)
+  if (file.startsWith(CONCIERGE_SKILLS)) return removeSourceSkill(name)
   const isCommand = file.endsWith(`${basename(name)}.md`) && basename(dirname(file)) === 'commands'
   const from = isCommand ? file : dirname(file)
   const bin = join(homedir(), '.claude', isCommand ? 'commands' : 'skills', '.removed')

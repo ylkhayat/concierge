@@ -1,7 +1,7 @@
 // First-run onboarding: check the tools, find local checkouts, suggest repos, install the skills from the skill source.
 import { fleet } from './fleet.ts'
 import { assertCommand } from './publish.ts'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { access, lstat, mkdir, readdir, readFile, readlink, rm, stat, symlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -525,6 +525,11 @@ async function sourceClone() {
       await symlink(join(dir, f), join(CONCIERGE_SKILLS, name, 'SKILL.md')).catch(() => {})
     }
   }
+  // skill health (skillHealthRun.ts): what came in is checked, and the removed, held and patched skills laid over the links
+  await import('./skillHealthRun.ts').then(
+    (m) => m.afterFetch(),
+    (e: Error) => console.warn('skill health:', e.message),
+  )
   fetched = { key, at: Date.now() }
   forgetSkillScan()
   await refreshSkills().catch((e: Error) => console.warn('skills: relinking:', e.message)) // the agents see what was fetched
@@ -653,6 +658,32 @@ export async function skillFile(name: string): Promise<string | undefined> {
     join(CONCIERGE_SKILLS, name, 'SKILL.md'),
     join(ORG_SKILLS, name, 'SKILL.md'),
   ])
+}
+
+/**
+ * The copy of a skill that runs instead of Concierge's own (CONCIERGE_SKILLS): yours in ~/.claude (skills, commands,
+ * synced buckets) wins every lookup above. Concierge's patch, hold or removal only acts on its own folder, so where
+ * this answers a path, none of the three changes what runs.
+ */
+export function shadowedBy(name: string): string | undefined {
+  const at = (...p: string[]) => (existsSync(join(...p)) ? join(...p) : undefined)
+  const ls = (d: string) => {
+    try {
+      return readdirSync(d)
+    } catch {
+      return [] as string[]
+    }
+  }
+  return (
+    at(SKILLS_DIR, name, 'SKILL.md') ??
+    at(homedir(), '.claude', 'commands', `${basename(name)}.md`) ??
+    ls(SKILLS_DIR)
+      .flatMap((d) => [
+        at(SKILLS_DIR, d, name, 'SKILL.md'),
+        ...ls(join(SKILLS_DIR, d)).map((b) => at(SKILLS_DIR, d, b, name, 'SKILL.md')),
+      ])
+      .find(Boolean)
+  )
 }
 
 export const skillExists = async (command: string) => {

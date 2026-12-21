@@ -93,6 +93,7 @@ export type Config = {
     { tracker?: 'linear' | 'github'; compliance?: import('./readiness.ts').Compliance; workspace?: boolean }
   >
   skillSources?: string[] // git repositories of skills you added (onboarding, Settings → Skills): their skills reach the agents (setup.ts)
+  removedSkills?: string[] // skills of the sources you took out of use (Settings → Skills): never linked again, until you restore one (skillOverride.ts)
   // Exec mode: ship your Linear tickets with a command such as /my-exec
   exec: {
     command: string // {ids} becomes the ticket ids in order, space separated; '' turns exec mode off

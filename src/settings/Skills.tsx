@@ -14,6 +14,7 @@ import { Tip } from '../design/Tip.tsx'
 import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
+import { SkillHealth } from './skillHealth/SkillHealth.tsx'
 
 const FLAT_HINT =
   'How Concierge explains, briefs, plans and writes is a skill of yours. It brings the facts and the format its pages read; the skill brings the method.'
@@ -383,6 +384,7 @@ export function Skills({
               )}
             </div>
           </Group>
+          <SkillHealth />
           {!nx && <FeatureSkills saveConfig={saveConfig} flat />}
           {setup.needed.some((s) => s.from === 'settings') && (
             <Group

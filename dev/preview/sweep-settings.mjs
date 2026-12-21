@@ -15,19 +15,19 @@ import { join } from 'node:path'
 
 const pr = (n) => `/review#acme/app%23${n}`
 const SCREENS = [
-  ['settings','set-overview','/?settings=overview','developer'],
-  ['settings','set-roles','/?settings=roles','developer'],
-  ['settings','set-workflows','/?settings=workflows','developer'],
-  ['settings','set-skills','/?settings=skills','developer'],
-  ['settings','set-limits','/?settings=limits','developer'],
-  ['settings','set-accounts','/?settings=accounts','developer'],
-  ['settings','set-spend','/?settings=spend','developer'],
-  ['settings','set-compliance','/?settings=compliance','developer'],
-  ['settings','set-repos','/?settings=repos','developer'],
-  ['settings','set-connections','/?settings=connections','developer'],
-  ['settings','set-machines','/?settings=machines','developer'],
-  ['settings','set-appearance','/?settings=appearance','developer'],
-  ['settings','set-about','/?settings=about','developer'],
+  ['settings', 'set-overview', '/?settings=overview', 'developer'],
+  ['settings', 'set-roles', '/?settings=roles', 'developer'],
+  ['settings', 'set-workflows', '/?settings=workflows', 'developer'],
+  ['settings', 'set-skills', '/?settings=skills', 'developer'],
+  ['settings', 'set-limits', '/?settings=limits', 'developer'],
+  ['settings', 'set-accounts', '/?settings=accounts', 'developer'],
+  ['settings', 'set-spend', '/?settings=spend', 'developer'],
+  ['settings', 'set-compliance', '/?settings=compliance', 'developer'],
+  ['settings', 'set-repos', '/?settings=repos', 'developer'],
+  ['settings', 'set-connections', '/?settings=connections', 'developer'],
+  ['settings', 'set-machines', '/?settings=machines', 'developer'],
+  ['settings', 'set-appearance', '/?settings=appearance', 'developer'],
+  ['settings', 'set-about', '/?settings=about', 'developer'],
 ]
 
 const [out, pick] = process.argv.slice(2)
