@@ -269,7 +269,7 @@ export function Usage({
       <AccountUsage />
       <div className={`grid gap-3 ${stats.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         {stats.map(([label, usd, hint]) => (
-          <div key={label} className="card p-4 ">
+          <div key={label} className="card set-flat p-4 ">
             <div className="text-small font-medium text-fg-3">{label}</div>
             <div className="mt-1 font-mono text-display font-semibold tabular-nums">${usd.toFixed(2)}</div>
             <div className="text-meta text-fg-3">{hint}</div>

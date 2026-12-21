@@ -40,6 +40,7 @@ import { Button, IconButton } from '../design/Button.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { SearchField } from '../design/SearchField.tsx'
 import { Segmented } from '../design/Segmented.tsx'
+import { Col } from '../next/kit/Page.tsx'
 import { PaneScroll } from '../next/kit/Panes.tsx'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import { ListRow, SectionLabel } from '../next/kit/Row.tsx'
@@ -57,6 +58,7 @@ import { Appearance } from '../settings/Appearance.tsx'
 import { About, HowItWorks } from '../settings/About.tsx'
 import { HowItWorksNext } from '../settings/HowItWorksNext.tsx'
 import { MachinesPage } from '../settings/MachinesPage.tsx'
+import '../settings/settings.css'
 export type { SettingsTab, SaveConfig } from '../settings/shared.ts'
 export { Agents, blocked, type AccountView, type ProvidersView } from '../settings/Accounts.tsx'
 export { Exec } from '../settings/Limits.tsx'
@@ -599,9 +601,7 @@ export function SettingsDialog({
           <RowFail.Provider value={fail ?? {}}>
             <LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
               <Caught key={tab} what={`Settings: ${current.label}`}>
-                <div className="animate-[fade-in_120ms] px-page-pad pb-6 pt-2">
-                  <div className="max-w-col-w">{pageBody}</div>
-                </div>
+                <Col className="animate-[fade-in_120ms] pb-6 pt-2">{pageBody}</Col>
               </Caught>
             </LoadFail.Provider>
           </RowFail.Provider>

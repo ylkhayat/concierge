@@ -101,11 +101,11 @@ export const tokens = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n)
 
 export const KIND_TONE: Record<Kind, string> = {
-  claude: 'bg-wait/10 text-wait-text ring-wait/20',
-  openai: 'bg-ok/10 text-ok-text ring-ok/20',
-  llama: 'bg-run/10 text-run-text ring-run/20',
-  copilot: 'bg-fg-3/10 text-fg-2 ring-zinc-500/25',
-  gemini: 'bg-accent/10 text-accent-text ring-accent/20',
+  claude: 'bg-wait/10 text-wait-text',
+  openai: 'bg-ok/10 text-ok-text',
+  llama: 'bg-run/10 text-run-text',
+  copilot: 'bg-fg-3/10 text-fg-2',
+  gemini: 'bg-accent/10 text-accent-text',
 }
 
 /** Why an account can't take work now, in a few words; nothing when it can. */
@@ -338,7 +338,7 @@ export function Agents({
         </Button>
         <header className="card flex items-start gap-3 px-4 py-3.5">
           <span
-            className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
+            className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[a.kind]}`}
             aria-hidden
           >
             {KINDS.find(([k]) => k === a.kind)![1][0]}
@@ -403,7 +403,7 @@ export function Agents({
         </header>
         {tested[a.id] && !tested[a.id].busy && (
           <p
-            className={`rounded-ctl px-2.5 py-1.5 text-meta ring-1 [overflow-wrap:anywhere] ${tested[a.id].ok ? 'bg-ok/10 text-ok-text ring-ok/20' : 'bg-fail/10 text-fail-text ring-fail/20'}`}
+            className={`rounded-ctl px-2.5 py-1.5 text-meta [overflow-wrap:anywhere] ${tested[a.id].ok ? 'bg-ok/10 text-ok-text' : 'bg-fail/10 text-fail-text'}`}
           >
             {tested[a.id].ok
               ? `It answers (${((tested[a.id].ms ?? 0) / 1000).toFixed(1)}s): “${tested[a.id].text}”`
@@ -417,7 +417,7 @@ export function Agents({
         {at === 'overview' && (
           <div className="card space-y-2.5 px-4 py-3.5 text-meta text-fg-3">
             {a.who?.samePlanAs && (
-              <p className="rounded-ctl bg-wait/7 px-2.5 py-1.5 text-wait-text ring-1 ring-wait/20">
+              <p className="rounded-ctl bg-wait/7 px-2.5 py-1.5 text-wait-text">
                 Same claude.ai login as {a.who.samePlanAs}: runs on either spend one plan.
               </p>
             )}
@@ -493,7 +493,7 @@ export function Agents({
             ]
             return (
               out.length > 0 && (
-                <p className="rounded-ctl bg-wait/7 px-3.5 py-2.5 text-small text-wait-text ring-1 ring-wait/20">
+                <p className="rounded-ctl bg-wait/7 px-3.5 py-2.5 text-small text-wait-text">
                   {out.map((r) => (
                     <span key={r.chosen} className="block">
                       <b>{r.chosenLabel}</b> can't run: {blocked(byId.get(r.chosen)!)}.{' '}
@@ -528,7 +528,7 @@ export function Agents({
                         <th key={a.id} className="min-w-0 px-1 py-2.5 text-center font-medium text-fg-2">
                           <span className="inline-flex max-w-full flex-col items-center gap-1">
                             <span
-                              className={`flex size-6 items-center justify-center rounded-chip text-micro font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
+                              className={`flex size-6 items-center justify-center rounded-chip text-micro font-semibold ${KIND_TONE[a.kind]}`}
                             >
                               {KINDS.find(([k]) => k === a.kind)![1][0]}
                             </span>
@@ -622,7 +622,7 @@ export function Agents({
               <div key={a.id} className={`card flex flex-col ${compact ? 'px-3.5 py-3' : 'px-4 py-3.5'}`}>
                 <div className={`flex gap-3 ${compact ? 'items-center' : 'items-start'}`}>
                   <span
-                    className={`${compact ? '' : 'mt-0.5'} flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
+                    className={`${compact ? '' : 'mt-0.5'} flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[a.kind]}`}
                     aria-hidden
                   >
                     {KINDS.find(([k]) => k === a.kind)![1][0]}
@@ -711,7 +711,7 @@ export function Agents({
                 </div>
                 {tested[a.id] && !tested[a.id].busy && (
                   <p
-                    className={`mt-2 rounded-ctl px-2.5 py-1.5 text-meta ring-1 [overflow-wrap:anywhere] ${tested[a.id].ok ? 'bg-ok/10 text-ok-text ring-ok/20' : 'bg-fail/10 text-fail-text ring-fail/20'}`}
+                    className={`mt-2 rounded-ctl px-2.5 py-1.5 text-meta [overflow-wrap:anywhere] ${tested[a.id].ok ? 'bg-ok/10 text-ok-text' : 'bg-fail/10 text-fail-text'}`}
                   >
                     {tested[a.id].ok
                       ? `It answers (${((tested[a.id].ms ?? 0) / 1000).toFixed(1)}s): “${tested[a.id].text}”`
@@ -719,7 +719,7 @@ export function Agents({
                   </p>
                 )}
                 {a.who?.samePlanAs && (
-                  <p className="mt-2 rounded-ctl bg-wait/7 px-2.5 py-1.5 text-meta text-wait-text ring-1 ring-wait/20">
+                  <p className="mt-2 rounded-ctl bg-wait/7 px-2.5 py-1.5 text-meta text-wait-text">
                     Same claude.ai login as {a.who.samePlanAs}: runs on either spend one plan.
                   </p>
                 )}
@@ -920,9 +920,7 @@ export function Agents({
                 >
                   <GripVertical className="size-4 shrink-0 text-fg-4" aria-hidden />
                   <span className="w-5 text-right font-semibold tabular-nums text-fg-3">{i + 1}.</span>
-                  <span
-                    className={`shrink-0 rounded-chip px-1.5 py-px text-micro font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
-                  >
+                  <span className={`shrink-0 rounded-chip px-1.5 py-px text-micro font-semibold ${KIND_TONE[a.kind]}`}>
                     {KINDS.find(([k]) => k === a.kind)![1]}
                   </span>
                   <span className="font-medium">{a.label}</span>
@@ -1103,7 +1101,7 @@ export function AccountRow({
       className="card flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover"
     >
       <span
-        className={`flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
+        className={`flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[a.kind]}`}
         aria-hidden
       >
         {KINDS.find(([k]) => k === a.kind)![1][0]}
@@ -1143,7 +1141,7 @@ export function StatusPill({ a, notReadyOn }: { a: AccountView; notReadyOn?: str
   return (
     <span
       title={why || 'Can take work'}
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-px text-micro font-medium ring-1 ring-inset ${why ? 'bg-wait/10 text-wait-text ring-wait/20' : 'bg-ok/10 text-ok-text ring-ok/20'}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-px text-micro font-medium ${why ? 'bg-wait/10 text-wait-text' : 'bg-ok/10 text-ok-text'}`}
     >
       <span className={`size-1.5 rounded-full ${why ? 'bg-wait' : 'bg-ok'}`} />
       {label}
@@ -1220,7 +1218,7 @@ export function LlamaModels({ a, set }: { a: AccountView; set: (b: object, m: st
   const tried = other.trim() ? checks[other.trim()] : undefined
   const triedOk = !!tried && tried !== 'checking' && !tried.error
   return (
-    <div className="basis-full space-y-1.5 rounded-ctl bg-fill/60 px-3 py-2.5 text-small ring-1 ring-line ">
+    <div className="basis-full space-y-1.5 rounded-ctl bg-fill/60 px-3 py-2.5 text-small ">
       {(
         [
           ['large', 'Agents'],
@@ -1343,7 +1341,7 @@ export function AccountUsage() {
   const peak = Math.max(...a.days.map((d) => d.input + d.output), 1)
   const live = (w?: Window) => (w && w.resetsAt * 1000 > Date.now() ? w : undefined)
   const bar = (title: string, w?: Window) => (
-    <div className="min-w-0 flex-1 basis-40 rounded-ctl px-3 py-2.5 ring-1 ring-line ">
+    <div className="min-w-0 flex-1 basis-40 rounded-ctl px-3 py-2.5 ">
       <div className="flex items-baseline justify-between text-small">
         <span className="font-medium text-fg-2 ">{title}</span>
         <span className="font-mono font-semibold tabular-nums">{live(w) ? `${Math.round(w!.used * 100)}%` : '–'}</span>
@@ -1556,7 +1554,7 @@ export function AccountModels({
         <ChevronRight className="size-3.5 transition-transform group-open/am:rotate-90" />
         Models<span className="font-normal text-fg-4">{shown ? `· ${shown} picked` : '· all default'}</span>
       </summary>
-      {open && <div className="mt-2 divide-y divide-line rounded-ctl ring-1 ring-line">{rows}</div>}
+      {open && <div className="mt-2 divide-y divide-line rounded-ctl ">{rows}</div>}
     </details>
   )
 }

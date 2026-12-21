@@ -1,0 +1,51 @@
+/* Settings in the new design: groups and setting rows sit on the page ground under a quiet label, a hairline between
+   rows, no card around them (src/ui/settings.tsx draws them; the old design keeps its card). */
+:root[data-design='next'] [data-set-group] {
+  --set-row-h: 44px;
+}
+:root[data-design='next'] [data-set-group] > header {
+  padding: 0 0 var(--s-1);
+}
+:root[data-design='next'] [data-set-group] > header h3 {
+  font-size: var(--fs-meta);
+  font-weight: 510;
+  line-height: 16px;
+  color: var(--fg-3);
+}
+:root[data-design='next'] [data-set-group] > header p {
+  color: var(--fg-4);
+}
+:root[data-design='next'] [data-set-group] > .card {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+:root[data-design='next'] [data-set-group] [data-setting-row] {
+  min-height: var(--set-row-h);
+  padding-inline: 0;
+}
+:root[data-design='next'] [data-set-group] [data-setting-row] > span:first-child {
+  width: 16px;
+  height: 16px;
+  background: none;
+}
+:root[data-design='next'] [data-set-group] [data-setting-row] > span:first-child > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--fg-4);
+}
+
+/* a box that held rows or numbers is a section on the ground: a hairline over it, nothing around it */
+:root[data-design='next'] .card.set-flat {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+:root[data-design='next'] .card.set-flat > :is(header, div) {
+  padding-inline: 0;
+}

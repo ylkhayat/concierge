@@ -178,7 +178,7 @@ export function Repositories({
             org = setup?.cloneOn?.[`${owner}/*`] ?? [],
             orgVis = (vis.orgs?.[owner] ?? 'off') as VisMode
           return (
-            <section key={owner} className="card overflow-hidden">
+            <section key={owner} className="card set-flat overflow-hidden">
               <WorkspaceHead
                 owner={owner}
                 personal={!!o?.personal}
@@ -188,7 +188,7 @@ export function Repositories({
               />
               {/* what every repository here gets unless it says otherwise */}
               {!basic && (
-                <div className="border-b border-line bg-fill/30 px-4 py-1">
+                <div className="border-b border-line px-4 py-1">
                   {(setup?.machines?.length ?? 0) > 1 && (
                     <Setting
                       label="Clone on"

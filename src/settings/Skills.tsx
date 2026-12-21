@@ -93,7 +93,7 @@ export function FeatureSkills({
             </div>
             <span
               title={f.found ? 'Installed' : 'Not installed: this feature fails until it is, or you pick another'}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${f.found ? 'bg-fill text-fg-1' : 'bg-fail/10 text-fail-text ring-1 ring-fail/30'}`}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${f.found ? 'bg-fill text-fg-1' : 'bg-fail/10 text-fail-text'}`}
             >
               {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
               {f.skill}
@@ -147,7 +147,7 @@ export function FeatureSkills({
         )}
       </div>
       {open === f.key && (
-        <div className="border-t border-line bg-fill/30 px-3.5 py-2.5">
+        <div className="border-t border-line px-3.5 py-2.5">
           <div className="mb-1.5 flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1">
               <Search className="size-3.5 text-fg-4" />
@@ -257,7 +257,7 @@ export function SkillSources({
       .join('-')
       .replace(/[^\w.-]/g, '_')
   return (
-    <div className="card overflow-hidden">
+    <div className="card set-flat overflow-hidden">
       {list.map((url) => {
         const from = skills.filter((x) => x.source === slug(url))
         return (
@@ -421,7 +421,7 @@ export function Skills({
                         ? "Concierge's copy, in its own folder"
                         : 'Not available to the agents here'
                   }
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${s.installed ? 'bg-fill text-fg-2' : 'bg-wait/10 text-wait-text ring-1 ring-wait/30'}`}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${s.installed ? 'bg-fill text-fg-2' : 'bg-wait/10 text-wait-text'}`}
                 >
                   {s.installed ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
                   {s.name}
@@ -448,7 +448,7 @@ export function Skills({
                     <span
                       key={s.name}
                       title={s.found ? 'On this machine' : 'Missing on this machine'}
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${main ? 'font-semibold text-fg-1' : 'text-fg-2'} ${s.found ? 'bg-fill' : 'bg-fail/10 text-fail-text ring-1 ring-fail/30'}`}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${main ? 'font-semibold text-fg-1' : 'text-fg-2'} ${s.found ? 'bg-fill' : 'bg-fail/10 text-fail-text'}`}
                     >
                       {s.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}/
                       {s.name}
