@@ -84,7 +84,7 @@ export type Config = {
   access?: { logins: string[] } // who may open it through the tailnet link (access.ts), by their Tailscale login
   compliance?: import('./readiness.ts').Compliance // where its users are, its certifications, data, required reviews, and the people who build it: what every plan is checked against
   skills?: Partial<Record<import('./method.ts').Feature, string>> // which skill each feature uses (method.ts); unset: its default
-  skillSource?: string // the git repo a new setup's skills come from (Settings → Skills); unset: github.com/ylkhayat/skills
+  skillSource?: string // the git repo a new setup's skills come from (Settings → Skills); unset: github.com/ylkhayat/agent-skills
   // where each organization manages its work (orgs.ts), and what its plans are checked against (its own compliance
   // profile, readiness.ts profileFor; none: the shared one, or off for your personal one)
   // workspace: added as a workspace in Settings → Workspaces (one with watched repositories is one anyway)

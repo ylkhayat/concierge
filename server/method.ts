@@ -1,7 +1,7 @@
 // How Concierge does each thing it writes for you (explains a change, briefs a ticket, writes the standup…) is a
 // skill you pick, not text in Concierge: it brings the facts and the output format its page reads back, the skill
 // brings the method. Settings → Skills sets which skill each one uses; the defaults are the names in the skill source
-// (config.skillSource, github.com/ylkhayat/skills unless you pick another).
+// (config.skillSource, github.com/ylkhayat/agent-skills unless you pick another).
 import { readFile } from 'node:fs/promises'
 import { config, saveConfig } from './config.ts'
 import { pluginSkill, skillFile, sourcesAnswered } from './setup.ts'

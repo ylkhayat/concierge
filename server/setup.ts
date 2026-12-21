@@ -429,7 +429,7 @@ export async function ensureClones() {
 // into Concierge's state and kept current; their skills reach the agents through one folder of links
 // (agentHome.ts CONCIERGE_SKILLS: the first source wins a name, and yours win over all of them). Nothing is ever written
 // into your ~/.claude. A new setup has none: you add the ones you want.
-export const DEFAULT_SOURCE = 'https://github.com/ylkhayat/skills' // what a setup from before the list used, unless it picked one
+export const DEFAULT_SOURCE = 'https://github.com/ylkhayat/skills' // what a setup from before the list used, unless it picked one (renamed agent-skills on GitHub, which redirects; kept so the source's key and its health history stay)
 const SOURCES_DIR = join(STATE_DIR, 'skill-sources')
 const ORG_SKILLS = join(STATE_DIR, 'org-skills', 'skills') // your organization's skills as every machine shares them (orgSkills.ts)
 /** The sources this setup uses: its list; else the one source it picked before; else, set up before sources were
