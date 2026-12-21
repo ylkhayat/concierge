@@ -76,6 +76,7 @@ import { useApi } from '../query.ts'
 import { currentRole, ready, ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
 import { scopeDefault, setScope, useScope } from '../scope.ts'
 import { shortcuts } from '../shortcuts.ts'
+import type { SheetGroup } from '../components/ShortcutSheet.tsx'
 import { toast, TOASTER } from '../toast.ts'
 import { Caught } from '../ui/Caught.tsx'
 import { label, VERSION } from '../version.ts'
@@ -772,6 +773,57 @@ export function NextApp() {
     ...shortcuts([], false).filter(([k]) => !['⌘K', '?', 'j / k', '/', 'Esc'].includes(k)),
   ]
 
+  // the ? sheet: only what answers on this page, in groups (src/components/ShortcutSheet.tsx)
+  const sheetGroups: SheetGroup[] = [
+    {
+      title: 'Go to',
+      rows: [
+        ...paletteViews.filter((p) => p.keys).map((p) => [p.keys!, p.label] as [string, string]),
+        ...moreItems
+          .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i && !!i.keys)
+          .map((i) => [i.keys!, i.label] as [string, string]),
+        ['g a', 'Alerts'],
+        ['g ,', 'Settings'],
+        ['mod+k', 'Jump anywhere, run a command'],
+      ],
+    },
+    {
+      title: 'Lists',
+      rows:
+        listed || dest === 'codebase'
+          ? [
+              ['j / k', 'Walk the list'],
+              ['enter', 'Open the row you are on'],
+              ...(dest === 'work' || dest === 'codebase' ? ([['/', 'Filter the list']] as [string, string][]) : []),
+              ['esc', 'Back to the list, clear the filter'],
+            ]
+          : [['esc', 'Close']],
+    },
+    {
+      title: 'Open item',
+      rows:
+        listed && selected
+          ? [
+              ['1 / 2', 'Activity or board'],
+              ['s', 'The stack'],
+              ['c', 'Write in the box'],
+              ['.', 'The more menu'],
+              ['o', 'Open crit'],
+              ['r', 'Resume the session in a terminal'],
+              ['g h', 'Open on GitHub'],
+            ]
+          : [],
+    },
+    {
+      title: 'Chat box',
+      rows: [
+        ['enter', 'Send'],
+        ['shift+enter', 'A new line'],
+        ['/', 'Places to go (in the box)'],
+      ],
+    },
+  ]
+
   useWebMcp({
     get prs() {
       const all = livePrs()
@@ -1154,6 +1206,7 @@ export function NextApp() {
         onPr={goPr}
         onTicket={goTicket}
         keys={keys}
+        sheet={sheetGroups}
         commands={[
           ...paletteViews.map((p) => ({ id: p.key, label: `Go to ${p.label}`, run: p.go })),
           ...moreItems
