@@ -1,7 +1,7 @@
-// Every screen of the new design at every width, in one run and one Chrome:
+// Every screen at every width, in one run and one Chrome:
 //   node dev/preview/sweep.mjs <out dir> [group or screen names, comma separated; default all]
 // Needs the preview running (PREVIEW_PORT, default 5199). CDP_PORT as in shot.mjs.
-// SWEEP_WIDTHS=1920,1440,1100,820   SWEEP_THEMES=dark,light   SWEEP_DESIGN=next|old   SWEEP_WAIT=3500 (ms per capture)
+// SWEEP_WIDTHS=1920,1440,1100,820   SWEEP_THEMES=dark,light   SWEEP_WAIT=3500 (ms per capture)
 // SWEEP_LEVEL=advanced|basic sets the mock's level for the run (localStorage does not: the mock's answer wins) and
 // puts back the one it found. The page is warmed first (a cold vite takes ~12s for its first page: that capture used
 // to be black). A capture that hangs (30s) or comes back blank counts as failed and the run goes on.
@@ -89,7 +89,6 @@ const want = pick ? pick.split(',') : undefined
 const screens = SCREENS.filter(([g, n]) => !want || want.includes(g) || want.includes(n))
 const widths = (process.env.SWEEP_WIDTHS ?? '1920,1440,1100,820').split(',').map(Number)
 const themes = (process.env.SWEEP_THEMES ?? 'dark').split(',')
-const design = process.env.SWEEP_DESIGN ?? 'next'
 const wait = Number(process.env.SWEEP_WAIT) || 3500
 const base = `http://localhost:${process.env.PREVIEW_PORT ?? 5199}`
 const cdp = process.env.CDP_PORT ?? 9333
@@ -197,7 +196,7 @@ for (const theme of themes)
       await send('Page.navigate', { url: 'about:blank' })
       await sleep(100)
       const s = await send('Page.addScriptToEvaluateOnNewDocument', {
-        source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); localStorage.setItem('design', ${JSON.stringify(design)}); localStorage.setItem('theme', ${JSON.stringify(theme)}) } catch {}`,
+        source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); localStorage.setItem('theme', ${JSON.stringify(theme)}) } catch {}`,
       })
       await send('Page.navigate', { url: base + path })
       await sleep(wait)

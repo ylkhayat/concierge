@@ -1,6 +1,6 @@
 # Overhaul v3 foundation: the contract for builders
 
-Everything here applies only under `:root[data-design='next']`. The old design and the phone app are unchanged.
+Everything here applies to the desktop app (the earlier design, and the switch to it, are gone; the tokens are set on `:root`). The phone app shares the tokens.
 See it live: `/?gallery=kit` (add `&theme=light`, `&only=tokens|button|choice|small|rows|states|head|frame`).
 Captures: `dev/overhaul/v3/shots/foundation/`. Sweep group: `kit`.
 

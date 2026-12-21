@@ -1,5 +1,7 @@
 # Concierge "next" design: the spec both builders share
 
+> History. The toggle this spec describes is retired: the new design is the only desktop design, and `designNow`, `?design=` and `data-design` are gone.
+
 The owner asked for a major overhaul behind a toggle: "extremely intuitive", all viewports, smooth, and no "layout shifts, flickerings and unstable content, empty screens, crowded UI and many CTAs". The current app stays exactly as it is when the toggle is off. Repository: /Users/youssef/personal/concierge (React 19, Tailwind v4 tokens, react-query; read CLAUDE.md, PRODUCT.md, DESIGN.md first). Independent reviewers scored today's screens 27 to 33 of 40; the recurring causes are the reasons for every rule below.
 
 ## The idea in five lines

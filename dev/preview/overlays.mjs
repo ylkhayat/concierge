@@ -128,7 +128,7 @@ const stackOk = (name, L) => {
   check(`stack: ${name} (${order.join(' > ') || 'none'})`, bad.length === 0, { bad, L })
 }
 
-await send('Page.navigate', { url: `http://localhost:${port}/review?design=next&mock=watch3#acme/app%23104` })
+await send('Page.navigate', { url: `http://localhost:${port}/review?mock=watch3#acme/app%23104` })
 await sleep(6000)
 await pane('Board')
 await sleep(1500)

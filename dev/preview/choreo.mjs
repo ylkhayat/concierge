@@ -122,7 +122,7 @@ const shiftLog = () => ev('JSON.stringify(window.__ls)')
 const shifts = () => ev(`+window.__shift.toFixed(4)`)
 
 // ── the Board: a sequence plays for you ────────────────────────────────────────────────────────────────────────────────────
-await go('/review?design=next&mock=watch1#acme/app%23104')
+await go('/review?mock=watch1#acme/app%23104')
 await pane('Board')
 await sleep(1500)
 const r0 = await rects()
@@ -245,7 +245,7 @@ if (W >= 1440) {
   )
   await shot('watch-1')
 } else check('watch hidden below 1440', !w1.shown, w1)
-await go('/review?design=next&mock=watch3#acme/app%23104')
+await go('/review?mock=watch3#acme/app%23104')
 await pane('Board')
 await sleep(1500)
 const wr = await rects()
@@ -278,7 +278,7 @@ if (W >= 1440) {
 }
 
 // ── the status slot, Stop, the stack ──────────────────────────────────────────────────────────────────────────────────────────
-await go('/review?design=next&mock=stop#acme/app%23110', 7000)
+await go('/review?mock=stop#acme/app%23110', 7000)
 await pane('Board')
 await sleep(2000)
 const box = () =>
@@ -311,7 +311,7 @@ await ev(
 )
 await sleep(300)
 await shot('working-activity-stop')
-await go('/review?design=next&mock=watch1#acme/app%23104')
+await go('/review?mock=watch1#acme/app%23104')
 await pane('Board')
 await sleep(1500)
 const ss0 = await shifts()

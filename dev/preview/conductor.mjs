@@ -160,7 +160,7 @@ const still = async (name, r0 = base) => {
 const ADV = LEVEL === 'advanced'
 
 // ── Send to: Conductor, on the lists page ─────────────────────────────────────────────────────────────────────────────────
-await go('/?design=next')
+await go('/')
 base = await state()
 check('no card at rest', base.card === null && base.tas === 1, base)
 check('the box says where words go', /Ask or go/.test(base.to), base)
@@ -270,7 +270,7 @@ check(
 )
 
 // ── a stop, with what it could not undo ──────────────────────────────────────────────────────────────────────────────────
-await go('/?design=next')
+await go('/')
 await say('/conductor ship AC-201')
 await enter()
 await sleep(1500)
@@ -415,7 +415,7 @@ if (ADV) {
 await still('end')
 
 // ── /ship on another page ────────────────────────────────────────────────────────────────────────────────────────────────
-await go('/review?design=next#acme/app%23104')
+await go('/review#acme/app%23104')
 await say('/ship AC-206')
 await enter()
 await sleep(1500)

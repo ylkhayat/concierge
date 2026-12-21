@@ -122,7 +122,7 @@ for (const theme of themes)
         source: `localStorage.setItem('theme', ${JSON.stringify(theme)})`,
       })
     ).identifier
-    await go('/review?design=next#acme/app%23104')
+    await go('/review#acme/app%23104')
     await shot(name('activity'))
     await tab('board')
     await sleep(900)
@@ -142,7 +142,7 @@ for (const theme of themes)
     await shot(name('moved'))
     await esc()
     await sleep(500)
-    await go('/ship?design=next#AC-200')
+    await go('/ship#AC-200')
     await shot(name('ticket'))
     await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sid })
   }

@@ -107,7 +107,7 @@ const go = async (path) => {
   await sleep(5500)
 }
 
-await go('/review?design=next#acme/app%23104')
+await go('/review#acme/app%23104')
 let s = await state()
 check('the box has the focus when the page opens', s.focused, s)
 check('one textarea, owned by the PR page', s.n === 1 && s.owner === 'work:acme/app#104', s)
@@ -444,7 +444,7 @@ check('and /design again: the same node, Design mode', s.same && s.mode === 'des
 await say('')
 // pages with no composer: the shell's own face
 await ev(`document.querySelector('textarea[data-composer]').blur()`)
-await go('/running?design=next')
+await go('/running')
 s = await state()
 check('Agents: the box is there, the shell’s own, and focused', s.owner === '' && s.mode === 'app' && s.n === 1, s)
 check('no errors', errors.length === 0, errors.slice(0, 3))

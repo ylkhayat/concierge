@@ -1268,7 +1268,7 @@ http
         )
       }
       // MOCK_INBOX_MS=n: every n ms the fifth PR starts or stops waiting on you and the first ticket's question is answered
-      // or asked again: rows that arrive in and leave the new design's inbox while it is read (its "2 new" pill)
+      // or asked again: rows that arrive in and leave the inbox while it is read (its "2 new" pill)
       if (process.env.MOCK_INBOX_MS) {
         timers.push(
           setInterval(() => {

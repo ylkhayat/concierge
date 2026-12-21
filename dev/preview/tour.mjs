@@ -94,7 +94,7 @@ const key = async (k) => {
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code })
 }
 await send('Page.navigate', {
-  url: `http://localhost:${port}/review?design=next#${encodeURIComponent(PR)}`,
+  url: `http://localhost:${port}/review#${encodeURIComponent(PR)}`,
 })
 await sleep(5000)
 await ev(`[...document.querySelectorAll('[role=tab]')].find((e) => e.textContent.trim().startsWith('Board'))?.click()`)

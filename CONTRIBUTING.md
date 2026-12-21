@@ -40,9 +40,10 @@ CI runs the same three steps.
 |---|---|
 | `server/` | The Hono server: `index.ts` puts it together from its parts in `app/` (one module per concern, each with a `start…()` for what it does at start-up), `routes/` holds routes by feature, `runner.ts` starts and follows agent runs (its parts are in `run/`), `store.ts` is the state |
 | `shared/` | Types and request shapes used by both sides (`api.ts`) |
-| `src/next/` | The new design (the default; `?design=old` shows the earlier one): `shell/` the frame and lists, `work/` a pull request's or ticket's page, `inbox/`, `kit/` |
+| `src/next/` | The desktop app (`NextApp.tsx`): `shell/` the frame and lists, `work/` a pull request's or ticket's page, `inbox/`, `kit/` |
 | `src/design/` | The component kit (buttons, dialogs, menus) and the rules its tests enforce |
-| `src/components/`, `src/thread/`, `src/settings/` | The current default design, and the parts the new one still reuses |
+| `src/components/`, `src/thread/`, `src/settings/` | The views and parts the desktop app is built from (Settings, Skills, Plans, Codebase, …) |
+| `src/mobile/` | The phone app (`MobileApp.tsx`), on the same API |
 | `dev/preview/` | The mock server and the tools above |
 | `docs/` | The public page, the reference and the screenshots (`docs/img/`) |
 | `dev/demo/` | The static demo build (`pnpm demo:build`) |

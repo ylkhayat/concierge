@@ -52,24 +52,24 @@ await send('Runtime.enable')
 await send('Page.enable')
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('role','design')` })
 const PAGES = [
-  ['pr-104', '/review?design=next#acme/app%23104', ['activity', 'board', 'explain', 'check']],
-  ['pr-107', '/review?design=next#acme/app%23107', ['activity', 'board', 'stack']],
-  ['ticket-200', '/ship?design=next#AC-200', ['activity', 'board', 'ticket']],
+  ['pr-104', '/review#acme/app%23104', ['activity', 'board', 'explain', 'check']],
+  ['pr-107', '/review#acme/app%23107', ['activity', 'board', 'stack']],
+  ['ticket-200', '/ship#AC-200', ['activity', 'board', 'ticket']],
   // no page box: the shell's own (it only goes places)
-  ['work-list', '/work?design=next', [null]],
-  ['inbox', '/inbox?design=next', [null]],
-  ['agents', '/running?design=next', [null]],
-  ['standup', '/standup?design=next', [null]],
+  ['work-list', '/work', [null]],
+  ['inbox', '/inbox', [null]],
+  ['agents', '/running', [null]],
+  ['standup', '/standup', [null]],
   // Plans is a page of the dock like the rest: a plan (the planner's box), a new plan, and the list on its own (the shell's face)
-  ['plan-p1', '/plans?design=next&plan=p1', [null]],
-  ['plan-p2', '/plans?design=next&plan=p2', [null]],
-  ['plan-new', '/plans?design=next&plan=new', [null]],
-  ['plans-list', '/plans?design=next', [null]],
+  ['plan-p1', '/plans?plan=p1', [null]],
+  ['plan-p2', '/plans?plan=p2', [null]],
+  ['plan-new', '/plans?plan=new', [null]],
+  ['plans-list', '/plans', [null]],
   // Design: a PR's captures, a map, the components, the tokens: the designer's box, the same box
-  ['design-pr', '/design?design=next', [null]],
-  ['design-map', '/design?design=next#repo%3Aacme%2Fweb', [null]],
-  ['design-components', '/design/components?design=next', [null]],
-  ['design-tokens', '/design/tokens?design=next', [null]],
+  ['design-pr', '/design', [null]],
+  ['design-map', '/design#repo%3Aacme%2Fweb', [null]],
+  ['design-components', '/design/components', [null]],
+  ['design-tokens', '/design/tokens', [null]],
 ]
 const measure = `(() => {
   const box = (el) => { const r = el?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null }

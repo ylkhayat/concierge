@@ -112,14 +112,14 @@ for (const w of WIDTHS)
     const tag = `${w} ${level}`
     const band = bandFor(w)
     // ── a plan, at this width ──
-    await go('/plans?design=next&plan=p1')
+    await go('/plans?plan=p1')
     let r = await rects()
     // the dock box where Work puts it: the main column's centre, --dock-w (or the column less its padding)
     const work = await (async () => {
-      await go('/review?design=next#acme/app%23104')
+      await go('/review#acme/app%23104')
       return (await rects()).box
     })()
-    await go('/plans?design=next&plan=p1')
+    await go('/plans?plan=p1')
     r = await rects()
     check(`${tag}: the dock box is where Work puts it`, r.box === work, { plans: r.box, work })
     check(
