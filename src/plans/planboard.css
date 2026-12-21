@@ -238,7 +238,6 @@
 }
 .title-field-copy {
   visibility: hidden;
-  overflow: hidden;
   white-space: pre;
   height: 0;
   min-width: 4ch;
@@ -261,9 +260,6 @@
 }
 .title-field-input:focus-visible {
   background: var(--surface-1);
-}
-.title-field {
-  margin-inline: calc(-1 * var(--s-2));
 }
 
 /* the board on its way: still cards at the size a stream has, in a row on the ground */
@@ -327,6 +323,7 @@
 /* the title's box is a flex box, so the field sits on the head's centre line with no strut under it */
 .plan-root .page-head > div:has(> .title-field) {
   display: flex;
+  margin-inline-start: calc(-1 * var(--s-2)); /* (the words, not the field's padding, line up with the edge) */
 }
 .plan-root .plan-status > :first-child {
   flex: none;
