@@ -39,7 +39,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { Toaster } from 'sonner'
 import type { Alert } from '../../server/alerts.ts'
 import {
-  Boot,
   BudgetBanner,
   CodebaseLive,
   DesignLive,
@@ -92,6 +91,7 @@ import type { Item } from './inbox/waiting.ts'
 import { OWN_BACK } from './pages.ts'
 import { Open, type Opened } from './shell/Open.tsx'
 import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
+import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
 import { AlertsButton, AlertsPopover } from './shell/Alerts.tsx'
 import { fixOf, StatusSlot, useTroubles, useUpdate } from './shell/Status.tsx'
@@ -853,7 +853,7 @@ export function NextApp() {
     coarse ? items.map((i) => ('keys' in i && i.keys ? { ...i, keys: undefined } : i)) : items
 
   // after every hook: an early return above one changes their count between renders
-  if (configured === undefined) return <Boot />
+  if (configured === undefined) return <ShellBoot />
   if (configured === false || setupOpen) {
     return (
       <Suspense fallback={<Waiting />}>
