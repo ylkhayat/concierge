@@ -92,7 +92,7 @@ export function ChangePage({ id, lead, onPick }: { id: string; lead?: ReactNode;
           tools={
             c && (
               <>
-                {!drafting && <Discard id={c.id} status={c.status} />}
+                {!drafting && <Discard id={c.id} status={c.status} closed={closedOf(c)} />}
                 <LandAction c={c} />
               </>
             )
@@ -383,9 +383,27 @@ const Word = ({ w }: { w: string }) => (
  */
 function LandAction({ c }: { c: ChangeDetail }) {
   const redo = useChangeAct('redraft', { id: c.id })
-  if (c.status === 'committed') return <Landed c={c} />
+  // every pull request closed unmerged: where they went, and Redraft (drafted afresh from the instruction)
+  const closed = closedOf(c)
+  if (c.status === 'committed' && !closed) return <Landed c={c} />
   const d = c.draft
   const drafting = c.status === 'drafting'
+  if (closed)
+    return (
+      <span className="flex items-center gap-3">
+        <Landed c={c} />
+        <Button
+          variant="primary"
+          size="sm"
+          icon={RefreshCw}
+          act={redo}
+          busy={redo.pending}
+          tip="Its pull request was closed: draft it again from the instruction, on main as it is now"
+        >
+          <Word w="Redraft" />
+        </Button>
+      </span>
+    )
   if (drafting || c.stale || !d)
     return (
       <Button
@@ -525,9 +543,14 @@ function SkillDiff({ c, sk }: { c: ChangeDetail; sk: D['skills'][number] }) {
   )
 }
 
-function Discard({ id, status }: { id: string; status: string }) {
+/** Every pull request of a landed change closed unmerged: it can be drafted again, or discarded. */
+const closedOf = (c: Pick<ChangeDetail, 'status' | 'commits' | 'settled'>) => {
+  const srcs = Object.keys(c.commits ?? {})
+  return c.status === 'committed' && srcs.length > 0 && srcs.every((k) => c.settled?.[k] === 'dropped')
+}
+function Discard({ id, status, closed }: { id: string; status: string; closed?: boolean }) {
   const go = useChangeAct('discard', { id })
-  if (status === 'committed') return null
+  if (status === 'committed' && !closed) return null
   return (
     <Confirm variant="ghost" size="sm" icon={Trash2} confirm="Discard?" onConfirm={() => void go.run()}>
       Discard

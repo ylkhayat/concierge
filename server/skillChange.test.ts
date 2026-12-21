@@ -20,6 +20,7 @@ import {
   markDropped,
   pickSources,
   redraft,
+  discard,
   settleChanges,
   startChange,
   staleChanges,
@@ -565,6 +566,36 @@ test('a source whose .gitignore lists the skills it ships: a new skill is drafte
   assert.match(g('show', `${branch}:skills/crit/scripts/crit.py`), /crit/)
   assert.match(g('show', `${branch}:.gitignore`), /!\/skills\/review-exchange\/\n!\/skills\/crit\/\n/)
   assert.throws(() => g('show', `${branch}:skills/crit/__pycache__/x.pyc`))
+})
+
+test('its pull request closed unmerged: Redraft opens the change again, drafted afresh on main; Discard drops it', async () => {
+  const { bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  await land(c.id, s)
+  assert.throws(() => redraft(c.id, '', s), /landed already/)
+  s.changes[c.id].settled = { src: 'dropped' }
+  let prompt = ''
+  useDraftAgent(async (p) => {
+    prompt = p.prompt
+    return splitCrit()(p)
+  })
+  redraft(c.id, '', s)
+  await settle(s, c.id)
+  const d = s.changes[c.id]
+  assert.equal(d.status, 'ready', d.error ?? '')
+  assert.equal(d.commits, undefined)
+  assert.equal(d.settled, undefined)
+  assert.equal(d.drafts.length, 2)
+  assert.doesNotMatch(prompt, /The folders hold the last draft/, 'drafted afresh, not on the closed draft')
+  const again = await land(c.id, s)
+  assert.equal(again.status, 'committed')
+  again.settled = { src: 'dropped' }
+  discard(c.id, s)
+  assert.equal(s.changes[c.id].status, 'discarded')
 })
 
 // --- the checks alone ----------------------------------------------------------------------------------------------

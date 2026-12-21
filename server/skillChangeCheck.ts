@@ -101,6 +101,7 @@ export type Change = {
   // what became of each source's PR (skillLanding.ts): on main (however it got there), or dropped; and, by skill key, the
   // version that carries it when its text does
   settled?: Record<string, 'landed' | 'dropped'>
+  reopened?: boolean // its PR closed, drafted again from the instruction (skillChange.ts redraft): not from the last draft
   made?: Record<string, string>
   at: string
 }

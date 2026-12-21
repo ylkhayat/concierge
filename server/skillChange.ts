@@ -445,7 +445,17 @@ export function startChange(
 export function redraft(id: string, note: string | undefined, s: Store = healthStore()) {
   const c = need(id, s)
   if (c.status === 'drafting') throw new Error('It is drafting already')
-  if (c.status === 'committed') throw new Error('It landed already: start a new change')
+  if (c.status === 'committed') {
+    // its pull requests were all closed unmerged: it opens again, drafted afresh from the instruction on main as it is
+    const srcs = Object.keys(c.commits ?? {})
+    if (!srcs.length || !srcs.every((k) => c.settled?.[k] === 'dropped'))
+      throw new Error('It landed already: start a new change')
+    c.commits = undefined
+    c.settled = undefined
+    c.made = undefined
+    c.stale = undefined
+    c.reopened = true
+  }
   c.status = 'drafting'
   c.since = new Date().toISOString()
   c.error = undefined
@@ -469,7 +479,7 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
       return p
     })
     const prev = c.drafts.at(-1)
-    const fromPrev = !!prev && !c.stale
+    const fromPrev = !!prev && !c.stale && !c.reopened
     // a clash with main and no new words from the owner: the same draft onto main, only the clashing lines to settle
     const rebase = !!prev && !!c.stale?.conflict && !note?.trim()
     const scs: Scratch[] = []
@@ -590,6 +600,7 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
     if (n === 1 && d.title) c.title = d.title
     c.status = 'ready'
     c.stale = undefined
+    c.reopened = undefined
     c.carried = undefined
     c.error = undefined
   } catch (e) {
@@ -691,7 +702,9 @@ export function fixReference(id: string, at: RefAt, s: Store = healthStore()) {
 }
 export function discard(id: string, s: Store = healthStore()) {
   const c = need(id, s)
-  if (c.status === 'committed') throw new Error('It landed already: revert its PR on GitHub')
+  const srcs = Object.keys(c.commits ?? {})
+  const closed = srcs.length > 0 && srcs.every((k) => c.settled?.[k] === 'dropped')
+  if (c.status === 'committed' && !closed) throw new Error('It landed already: revert its PR on GitHub')
   c.status = 'discarded'
   saveHealth()
   onChange()
@@ -748,7 +761,7 @@ export async function land(id: string, s: Store = healthStore(), clone = editClo
           files,
           remove,
           message: msg,
-          branch: `concierge/change-${c.id}-${stamp}`,
+          branch: `concierge/change-${c.id}-d${d.n}-${stamp}`,
           title: msg.split('\n')[0],
           body: msg.split('\n').slice(2).join('\n'),
           ghRepo: ghRepo(place.url!),
