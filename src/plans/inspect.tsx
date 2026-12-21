@@ -239,7 +239,9 @@ export function InspectorPane({ p, id, onOps, onMove, onClose }: Props) {
           <>
             <SectionLabel count={blocks.length}>Holds up</SectionLabel>
             {blocks.map((l, i) => (
-              <ListRow key={`${l.from}>${l.to}#${i}`} size="sm" title={name(l.to)} />
+              <div key={`${l.from}>${l.to}#${i}`} data-size="sm" className="row">
+                <span className="row-title">{name(l.to)}</span>
+              </div>
             ))}
           </>
         )}

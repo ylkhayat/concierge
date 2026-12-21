@@ -4,7 +4,6 @@ import type { Gap } from '../../server/planOps.ts'
 import type { Plan } from '../../server/plans.ts'
 import type { Activity } from '../../server/runner.ts'
 import type { Act } from '../act.ts'
-import { Empty } from '../design/Empty.tsx'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { GithubSignIn } from '../components/MachinesSettings.tsx'
 import { Btn, Button, Why } from '../design/Button.tsx'
@@ -436,7 +435,7 @@ export function Chat({
                     }
                   />
                 ) : (
-                  <Empty quiet align="start" title="Nothing said yet" />
+                  <p className="state-line">Nothing said yet</p>
                 )}
                 {p.error && (
                   <div className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-ctl bg-fail/10 px-3 py-2 text-small text-fail-text">

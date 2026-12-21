@@ -48,7 +48,7 @@ export function columnsOf(plans: MapPlan[]): Map<string, number> {
 
 /** a plan's card (title on up to two lines, then its standing) and the most room a tie's wire is given between two columns */
 export const BOX = { w: 280, h: 64 },
-  MPAD = 24,
+  MPAD = 40,
   GAP_MAX = 240
 export type LaidMap = {
   boxes: (MapPlan & Rect & { col: number })[]
