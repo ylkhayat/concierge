@@ -1,0 +1,121 @@
+// Committing an approved skill change to a source we own. Concierge's clone of a source (setup.ts sourceClone) is
+// shallow and reset every ten minutes, so edits never go there: each owned source gets a writable full clone of its
+// own (STATE_DIR/skill-edits/<slug>), and every change is a commit on a branch of its own, pushed, or a pull request.
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { capture } from './proc.ts'
+
+// a command's outcome as data: capture throws on a non-zero exit, with what it said
+type Out = { ok: boolean; stdout: string; stderr: string }
+export const tryRun = (cmd: string, args: string[], o: { cwd?: string; timeout?: number } = {}): Promise<Out> =>
+  capture(cmd, args, o).then(
+    (r) => ({ ok: true, ...r }),
+    (e: { stdout?: string; stderr?: string; message?: string }) => ({
+      ok: false,
+      stdout: e.stdout ?? '',
+      stderr: e.stderr || e.message || '',
+    }),
+  )
+const git = async (dir: string, args: string[], timeout = 60_000) => {
+  const r = await tryRun('git', ['-C', dir, ...args], { timeout })
+  if (!r.ok) throw new Error(`git ${args[0]}: ${(r.stderr || r.stdout).trim().split('\n').pop()}`)
+  return r.stdout.trim()
+}
+
+/** The writable clone of `url` in `root`: cloned once (full history), fetched on every use. */
+export async function editClone(url: string, dir: string): Promise<string> {
+  const had = await tryRun('git', ['-C', dir, 'remote', 'get-url', 'origin'], { timeout: 5000 })
+  if (!had.ok || had.stdout.trim() !== url) {
+    await rm(dir, { recursive: true, force: true })
+    await mkdir(dirname(dir), { recursive: true })
+    const r = await tryRun('git', ['clone', '-q', url, dir], { timeout: 180_000 })
+    if (!r.ok) throw new Error(`clone ${url}: ${r.stderr.trim().split('\n').pop()}`)
+  } else await git(dir, ['fetch', '-q', '--prune', 'origin'], 120_000)
+  return dir
+}
+
+/** The default branch the clone's origin has (main, master, …). */
+export async function defaultBranch(dir: string): Promise<string> {
+  const head = await git(dir, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')
+  if (head) return head.replace(/^origin\//, '')
+  await git(dir, ['remote', 'set-head', 'origin', '--auto']).catch(() => {})
+  return (
+    await git(dir, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD']).catch(() => 'origin/main')
+  ).replace(/^origin\//, '')
+}
+
+/** Can we push to this clone's origin? A dry-run push of a new ref: the remote checks our right to write, nothing lands. */
+export async function canPush(dir: string): Promise<boolean> {
+  const r = await tryRun(
+    'git',
+    ['-C', dir, 'push', '--dry-run', '--porcelain', 'origin', `HEAD:refs/heads/concierge-probe-${Date.now()}`],
+    { timeout: 30_000 },
+  )
+  return r.ok
+}
+
+export type Committed = { sha: string; branch: string; base: string; pr?: string; files: string[] }
+
+/**
+ * Write `files` (paths in the repo, their whole new text) on a new branch off the default branch, commit, and push the
+ * branch (`push`), or push it and open a pull request (`pr`). `check` sees each file as the default branch has it and
+ * may refuse (the skill changed since the proposal was made). Nothing is ever pushed to the default branch itself.
+ */
+export async function commitFiles(p: {
+  dir: string
+  files: { path: string; text: string }[]
+  message: string
+  branch: string
+  how: 'push' | 'pr'
+  title?: string
+  body?: string
+  check?: (path: string, now: string) => void
+  ghRepo?: string // owner/name, for the PR
+}): Promise<Committed> {
+  const base = await defaultBranch(p.dir)
+  await git(p.dir, ['checkout', '-q', '-B', p.branch, `origin/${base}`])
+  for (const f of p.files) {
+    const at = join(p.dir, f.path)
+    p.check?.(f.path, await readFile(at, 'utf8').catch(() => ''))
+    await mkdir(dirname(at), { recursive: true })
+    await writeFile(at, f.text)
+  }
+  await git(p.dir, ['add', '--', ...p.files.map((f) => f.path)])
+  if (!(await git(p.dir, ['status', '--porcelain'])).trim())
+    throw new Error('Nothing to commit: the source already has it')
+  await git(p.dir, ['commit', '-q', '-m', p.message])
+  const sha = await git(p.dir, ['rev-parse', 'HEAD'])
+  await git(p.dir, ['push', '-q', '-u', 'origin', `${p.branch}:${p.branch}`], 120_000)
+  let pr: string | undefined
+  if (p.how === 'pr') {
+    const r = await tryRun(
+      'gh',
+      [
+        'pr',
+        'create',
+        ...(p.ghRepo ? ['-R', p.ghRepo] : []),
+        '--base',
+        base,
+        '--head',
+        p.branch,
+        '--title',
+        p.title ?? p.message.split('\n')[0],
+        '--body',
+        p.body ?? p.message,
+      ],
+      { cwd: p.dir, timeout: 60_000 },
+    )
+    if (!r.ok) throw new Error(`gh pr create: ${r.stderr.trim().split('\n').pop()}`)
+    pr = r.stdout.trim().split('\n').pop()
+  }
+  return { sha, branch: p.branch, base, pr, files: p.files.map((f) => f.path) }
+}
+
+/** Undo a commit made here: a revert commit on the same branch, pushed. */
+export async function revertCommit(dir: string, c: { sha: string; branch: string }): Promise<string> {
+  await git(dir, ['checkout', '-q', '-B', c.branch, `origin/${c.branch}`])
+  await git(dir, ['revert', '--no-edit', c.sha])
+  const sha = await git(dir, ['rev-parse', 'HEAD'])
+  await git(dir, ['push', '-q', 'origin', `${c.branch}:${c.branch}`], 120_000)
+  return sha
+}
