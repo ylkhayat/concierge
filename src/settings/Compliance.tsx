@@ -160,11 +160,11 @@ export function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: S
                 People {newPeople.length > 0 && `· ${newPeople.length} new`}
                 {updates.length > 0 && ` · ${updates.length} to update`}
               </p>
-              <ul className="max-h-48 space-y-0.5 overflow-y-auto">
+              <ul className="flush-col -mx-2 max-h-48 space-y-0.5 overflow-y-auto px-2">
                 {[...newPeople, ...updates].map((m) => (
                   <li
                     key={m.linearId ?? m.name}
-                    className="flex flex-wrap items-center gap-2 rounded-ctl px-2 py-1 text-small hover:bg-hover"
+                    className="row-inset flex flex-wrap items-center gap-2 py-1 text-small hover:bg-hover"
                   >
                     <span className="min-w-0 flex-1 truncate text-fg-1">
                       {m.name}

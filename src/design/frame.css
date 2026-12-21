@@ -241,16 +241,33 @@
     scroll-padding-bottom: calc(var(--dock-h) + var(--dock-over) + 16px);
   }
 
-  /* --- rows: one line, one height, slots that keep their width whether or not they hold anything */
+  /* --- rows: one line, one height, slots that keep their width whether or not they hold anything.
+     THE INSET: a row's words start on its pane's edge (--pane-pad in from the pane), where the headings and the rows
+     with no fill start, and its fill (hover, open, selected) reaches 8px past them on each side: the fill takes a
+     negative margin equal to its padding. So the words are 8px in from the fill at the left and at the right, and in
+     line with everything above and below whether the row is filled or not. A row a page builds itself (a grid, a
+     table's line) takes `.row-inset` for the same geometry. In a column whose contents start at its own edge (a page's
+     padded column: `.flush-col`), --pane-pad is 0 and the fill hangs 8px outside the column. A hairline between rows
+     belongs to what holds the row (its li, a wrapper), never to the row: on the row it would hang out with the fill. */
+  .row,
+  .row-inset {
+    margin-inline: calc(var(--pane-pad) - 8px);
+    padding-inline: 8px;
+    border-radius: var(--radius-ctl);
+  }
+  /* (a button or a table's line does not stretch by itself: it takes the room its margins give it) */
+  .row-inset {
+    width: calc(100% + 16px - 2 * var(--pane-pad));
+  }
+  .flush-col {
+    --pane-pad: 0px;
+  }
   .row {
     display: flex;
     align-items: center;
     gap: 8px;
     height: var(--row-h);
     min-width: 0;
-    margin-inline: calc(var(--pane-pad) - 8px);
-    padding-inline: 8px;
-    border-radius: var(--radius-ctl);
     color: var(--fg-2);
     font-size: var(--fs-small);
     line-height: var(--lh-small);

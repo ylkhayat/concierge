@@ -513,14 +513,14 @@ export function WorkflowCard({
                 />
               </span>
             </div>
-            <ul className="max-h-64 space-y-0.5 overflow-y-auto">
-              {!all && <li className="px-2 py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
+            <ul className="flush-col -mx-2 max-h-64 space-y-0.5 overflow-y-auto px-2">
+              {!all && <li className="py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
               {shown.map((x) => (
                 <li key={x.invoke}>
                   <Button
                     variant="bare"
                     onClick={() => pick(x.command)}
-                    className={`flex w-full items-start gap-3 rounded-ctl px-2.5 py-1.5 text-left transition-colors ${x.invoke === head(value) ? 'sel' : 'hover:bg-hover'}`}
+                    className={`row-inset flex items-start gap-3 py-1.5 text-left transition-colors ${x.invoke === head(value) ? 'sel' : 'hover:bg-hover'}`}
                   >
                     <span className="shrink-0 font-mono text-small text-fg-1">{x.invoke}</span>
                     <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.description}</span>
@@ -685,7 +685,7 @@ export function RoleSlots({
   const unset = SLOTS.filter(([k]) => !has(k))
   return (
     <section className="space-y-2">
-      <header className="px-0.5">
+      <header>
         <h3 className="text-small font-semibold text-fg-1">{ROLES[role].label}: what it runs</h3>
         <p className="text-meta text-fg-3">
           Runs you start while working as this role use these; one left alone uses the developer’s.

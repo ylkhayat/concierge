@@ -29,7 +29,7 @@ function useFlip() {
 export function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section data-set-group className="space-y-2">
-      <header className="px-0.5">
+      <header>
         <h3 className="text-small font-semibold text-fg-1 ">{title}</h3>
         {hint && <p className="text-meta text-fg-3">{hint}</p>}
       </header>
