@@ -5,6 +5,8 @@
 import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../design/Button.tsx'
+import { Tip } from '../design/Tip.tsx'
+import { SectionLabel } from '../next/kit/Row.tsx'
 import { Tabs } from '../components/Tabs.tsx'
 import { Skeleton } from '../components/Connections.tsx'
 import { api } from '../lib.ts'
@@ -63,47 +65,46 @@ export function HowItWorksNext({ saveConfig, go }: { saveConfig: SaveConfig; go:
   const on = (w: string) => routing.find((r) => r.work === w)?.label
   return (
     <>
-      <Tabs
-        label="Role"
-        value={role}
-        onChange={setShown}
-        options={roles.map((r) => ({
-          id: r,
-          label: v.joined.includes(r) ? ROLES[r].label : `${ROLES[r].label} · join`,
-          icon: ROLES[r].icon,
-        }))}
-      />
-      {/* the role: what it is about, what it sees, and whether you are in it */}
-      <div className="flex items-center gap-3">
-        <p className="min-w-0 flex-1 text-small text-fg-3">
-          {x.hint}. <span className="text-fg-2">Sees {views.join(', ')}.</span>
-        </p>
-        {joined ? (
-          <span className="flex shrink-0 items-center gap-1">
-            {working === role ? (
-              <span className="px-2 text-meta text-fg-3">You work as this</span>
-            ) : (
-              <Button variant="ghost" size="sm" onClick={() => setRole(role)}>
-                Work as {x.label}
-              </Button>
-            )}
-            {v.joined.length > 1 && (
-              <Button variant="ghost" size="sm" onClick={() => void post(v.joined.filter((y) => y !== role))}>
-                Leave
-              </Button>
-            )}
-          </span>
-        ) : (
-          <Button
-            variant="primary"
-            size="sm"
-            icon={x.icon}
-            onClick={() => void post([...v.joined, role]).then(() => setRole(role))}
-            className="shrink-0"
-          >
-            Join as {x.label}
-          </Button>
-        )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs
+          label="Role"
+          value={role}
+          onChange={setShown}
+          options={roles.map((r) => ({
+            id: r,
+            label: v.joined.includes(r) ? ROLES[r].label : `${ROLES[r].label} · join`,
+            icon: ROLES[r].icon,
+          }))}
+        />
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          {joined ? (
+            <>
+              {working === role ? (
+                <Tip text={`${x.hint}. Sees ${views.join(', ')}.`}>
+                  <span className="px-2 text-meta text-fg-3">You work as this</span>
+                </Tip>
+              ) : (
+                <Button variant="ghost" size="sm" onClick={() => setRole(role)}>
+                  Work as {x.label}
+                </Button>
+              )}
+              {v.joined.length > 1 && (
+                <Button variant="ghost" size="sm" onClick={() => void post(v.joined.filter((y) => y !== role))}>
+                  Leave
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={x.icon}
+              onClick={() => void post([...v.joined, role]).then(() => setRole(role))}
+            >
+              Join as {x.label}
+            </Button>
+          )}
+        </span>
       </div>
       {err && (
         <p role="alert" className="rounded-ctl bg-fail/10 px-3 py-2 text-small text-fail-text">
@@ -122,10 +123,7 @@ export function HowItWorksNext({ saveConfig, go }: { saveConfig: SaveConfig; go:
         <RoleSlots role={role} v={v} onSaved={(y) => remember('/roles', { ...v, ...y })} />
       )}
       {/* the skill each of its features runs, by track */}
-      <h3 className="text-body font-semibold text-fg-1">What each feature runs</h3>
-      <p className="-mt-4 text-small text-fg-3">
-        Concierge brings the facts and the format its pages read; the skill brings the method. Pick another by its name.
-      </p>
+      <SectionLabel className="!px-0">What each feature runs</SectionLabel>
       <FeatureSkills saveConfig={saveConfig} only={TRACKS_OF[role]} />
       {/* on which account: the work and who takes it, one line */}
       {routing.length > 0 && (

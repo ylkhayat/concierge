@@ -80,7 +80,7 @@ export function FeatureSkills({
     <div key={f.key} data-row className="border-t border-line first:border-t-0">
       <div
         className={
-          flat ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5' : 'flex items-center gap-3 px-3.5 py-2.5'
+          flat ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5' : 'flex min-h-row-2 items-center gap-3 py-2'
         }
       >
         {flat ? (
@@ -124,7 +124,7 @@ export function FeatureSkills({
                 <span className="shrink-0 text-body font-medium text-fg-1">{f.label}</span>
                 <span className="truncate text-meta text-fg-3">{f.hint}</span>
               </div>
-              {f.why && <p className="text-small text-fg-2">{f.why}</p>}
+              {f.why && <p className="truncate text-small text-fg-2">{f.why}</p>}
             </div>
             <Button
               variant="outline"
@@ -135,17 +135,17 @@ export function FeatureSkills({
                 setOpen(open === f.key ? undefined : f.key)
                 setFilter('')
               }}
-              className={`shrink-0 font-mono ${f.found ? '' : 'text-fail-text'}`}
+              className={`w-48 shrink-0 justify-between font-mono ${f.found ? '' : 'text-fail-text'}`}
             >
               {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
-              {f.skill}
+              <span className="min-w-0 flex-1 truncate text-left">{f.skill}</span>
               <ChevronDown className={`size-3 text-fg-4 transition-transform ${open === f.key ? 'rotate-180' : ''}`} />
             </Button>
           </>
         )}
       </div>
       {open === f.key && (
-        <div className="border-t border-line px-3.5 py-2.5">
+        <div className="border-t border-line py-2.5">
           <div className="mb-1.5 flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1">
               <Search className="size-3.5 text-fg-4" />
