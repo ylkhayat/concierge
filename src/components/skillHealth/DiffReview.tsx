@@ -20,7 +20,8 @@ const CTX = 3
 type Decision = 'accept' | 'reject'
 type FileText = HealthDetail['files'][number]
 
-export function DiffReview({ d }: { d: HealthDetail }) {
+/** `only`: the ids of the hunks to show (one lever's edits); the rest of the change is left out of this review. */
+export function DiffReview({ d, only }: { d: HealthDetail; only?: string[] }) {
   const p = d.proposal!
   const [view, setView] = useState<'edits' | 'file'>('edits')
   const [said, setSaid] = useState<Record<string, Decision>>({}) // shown at once; the server catches up
@@ -33,8 +34,9 @@ export function DiffReview({ d }: { d: HealthDetail }) {
       refresh('/skills/health')
     }),
   )
-  const live = p.hunks.filter((h) => h.tag !== 'keep')
-  const kept = p.hunks.filter((h) => h.tag === 'keep')
+  const ours = only ? p.hunks.filter((h) => only.includes(h.id)) : p.hunks
+  const live = ours.filter((h) => h.tag !== 'keep')
+  const kept = ours.filter((h) => h.tag === 'keep')
   const decisionOf = (h: Hunk): Decision => said[h.id] ?? h.decision ?? 'accept'
   const taken = live.filter((h) => decisionOf(h) === 'accept').length
   const decide = (ids: string[], decision: Decision) => {
@@ -122,7 +124,11 @@ export function DiffReview({ d }: { d: HealthDetail }) {
               i={i}
               h={h}
               file={files.get(h.file)}
-              shift={shiftBefore(live, h, decisionOf)}
+              shift={shiftBefore(
+                p.hunks.filter((x) => x.tag !== 'keep'),
+                h,
+                decisionOf,
+              )}
               decision={decisionOf(h)}
               current={keys && i === at}
               onFocus={() => setAt(i)}

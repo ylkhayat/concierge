@@ -48,6 +48,7 @@ import {
 } from './skillHealth/join.ts'
 import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
 import { HealthSections, ScoresSection, useSkillHealth } from './skillHealth/SkillSections.tsx'
+import { BiggestSavings, MoneySection } from './skillHealth/Cost.tsx'
 import { useHealthAct } from './skillHealth/SkillHealth.tsx'
 type Owner = Role | 'shared'
 
@@ -1235,7 +1236,7 @@ function Overview({
         {/* the three lists take the room the window leaves (data-fit): each shows the rows that fit, "N more" the rest */}
         <div
           data-fit
-          className="sk-lists col-span-full grid min-h-0 grid-cols-1 gap-4 *:min-w-0 @mid:grid-cols-2 @ultra:grid-cols-3"
+          className="sk-lists col-span-full grid min-h-0 grid-cols-1 gap-4 *:min-w-0 @mid:grid-cols-2 @ultra:grid-cols-4"
         >
           <WaitsOnYou
             hv={hv}
@@ -1258,6 +1259,7 @@ function Overview({
           />
           <Weakest hv={hv} health={health} onPick={onPick} />
           <TokenShare rows={v.skills} onPick={onPick} top={5} />
+          <BiggestSavings hv={hv} health={health} onPick={onPick} />
         </div>
         <div className="col-span-full">
           <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" height={96} />
@@ -1717,6 +1719,7 @@ function Detail({
         )}
         {r.runs > 0 && <DayChart bare perDay={r.perDay} days={days} label="Runs per day" height={64} />}
       </section>
+      {h && <MoneySection d={hd.data} />}
       {h && <HealthSections d={hd.data} removed={h.removed} />}
       {!h && improveCard}
     </>

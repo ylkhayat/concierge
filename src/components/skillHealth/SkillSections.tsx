@@ -11,6 +11,7 @@ import type { HealthDetail } from '../../../server/skillHealthRun.ts'
 import { useHealthAct } from './SkillHealth.tsx'
 import { Copies, Findings, Proposal, Scores, Stale, useAnalysis } from './SkillPanel.tsx'
 import { DiffReview } from './DiffReview.tsx'
+import { Levers } from './Cost.tsx'
 import { Versions } from './Versions.tsx'
 
 export const useSkillHealth = (key?: string) =>
@@ -51,7 +52,15 @@ export function HealthSections({ d, removed }: { d?: HealthDetail; removed?: boo
         {d.copies && <Copies name={d.name} copies={d.copies} />}
         <Proposal d={d} owned={d.owned} />
         {p?.stale && <Stale d={d} />}
-        {reviewable ? <DiffReview key={d.key} d={d} /> : <NoChange d={d} none={!p} />}
+        {reviewable ? (
+          p.levers?.length ? (
+            <Levers key={d.key} d={d} />
+          ) : (
+            <DiffReview key={d.key} d={d} />
+          )
+        ) : (
+          <NoChange d={d} none={!p} />
+        )}
       </section>
       <section className="card col-span-full">
         <SectionLabel count={d.findings.length}>Findings</SectionLabel>

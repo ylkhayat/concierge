@@ -1,7 +1,7 @@
 // A skill's versions, newest first: when each was first read, where it came from (upstream, a change approved here, a
 // revert), its source commit, its score and how it moved, and what was proposed against it with what became of that.
 // Two versions picked side by side: one radar with both shapes, and their text as a diff.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { ListRow } from '../../next/kit/Row.tsx'
 import { Select } from '../../design/Menu.tsx'
@@ -13,6 +13,7 @@ import type { Version, ProposalEvent } from '../../../server/skillVersions.ts'
 import { AXES } from '../../../server/skillScore.ts'
 import { MiniRadar, Radar } from './Radar.tsx'
 import { WholeFile } from './DiffReview.tsx'
+import { EffectLine } from './Cost.tsx'
 
 const FROM = {
   first: 'First read',
@@ -36,6 +37,8 @@ const scores = (v: Version) => AXES.map((a) => v.axes[a.id] ?? 0)
 
 export function Versions({ d }: { d: HealthDetail }) {
   const vs = d.versions
+  // what each version did to a run's cost, read from the runs now (the analysis's copy when there is none)
+  const effects = d.measured.length ? d.measured : (d.proposal?.measured ?? [])
   // the newest two until you pick: a version that lands becomes the current one by itself
   const [pa, setA] = useState<string>()
   const [pb, setB] = useState<string>()
@@ -47,7 +50,15 @@ export function Versions({ d }: { d: HealthDetail }) {
       <div className="overflow-hidden rounded-card bg-surface-1">
         {d.coming && <ComingRow c={d.coming} prev={vs[vs.length - 1]} />}
         {[...vs].reverse().map((v, i, all) => (
-          <VersionRow key={`${v.n}-${v.hash}`} v={v} prev={all[i + 1]} picked={v.hash === a || v.hash === b} />
+          <VersionRow
+            key={`${v.n}-${v.hash}`}
+            v={v}
+            prev={all[i + 1]}
+            picked={v.hash === a || v.hash === b}
+            effect={
+              effects.find((e) => e.version === v.n) && <EffectLine e={effects.find((e) => e.version === v.n)!} d={d} />
+            }
+          />
         ))}
       </div>
       {vs.length > 1 && (
@@ -140,7 +151,18 @@ function ComingRow({ c, prev }: { c: NonNullable<HealthDetail['coming']>; prev?:
   )
 }
 
-function VersionRow({ v, prev, picked }: { v: Version; prev?: Version; picked: boolean }) {
+function VersionRow({
+  v,
+  prev,
+  picked,
+  effect,
+}: {
+  v: Version
+  prev?: Version
+  picked: boolean
+  /** what it did to a run's cost against the version before: said in place of what was proposed against it */
+  effect?: ReactNode
+}) {
   const delta = prev ? v.overall - prev.overall : 0
   const url = linkOf(v.by)
   return (
@@ -155,7 +177,7 @@ function VersionRow({ v, prev, picked }: { v: Version; prev?: Version; picked: b
           {v.same && <span className="text-fg-3">same as v{v.same}</span>}
         </span>
       }
-      hint={<Events events={v.proposals} />}
+      hint={effect ?? <Events events={v.proposals} />}
       slots={[
         {
           w: 72,

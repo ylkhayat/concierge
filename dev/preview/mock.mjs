@@ -908,6 +908,14 @@ http
         )
         return json(res, { ok: true, result: null, view: healthMock.view })
       }
+      // Revert: a revert commit on its branch, as the server's; the measured effect no longer offers it
+      if (p === '/skills/health/revert' && d?.proposal?.status === 'committed') {
+        d.proposal.status = 'reverted'
+        d.proposal.commit.reverted = 'b0d1e5c'
+        for (const e of d.measured ?? []) delete e.revert
+        const row = healthMock.view.skills.find((r) => r.key === b.key)
+        if (row?.proposal) row.proposal.status = 'reverted'
+      }
       if (p === '/skills/health/hunk' && d?.proposal) {
         const ids = new Set(b.ids ?? [b.id])
         for (const h of d.proposal.hunks) if (ids.has(h.id)) h.decision = b.decision
