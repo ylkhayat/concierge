@@ -1804,12 +1804,21 @@ function CheckUpdates({ hv, toast }: { hv?: HealthView; toast: Toast }) {
       )
     was.current = running
   }, [running, run])
-  const said =
+  const last =
     run && !run.running
       ? run.error
-        ? `Last check failed ${ago(run.at)}: ${run.error}`
-        : `Last checked ${ago(run.at)}: ${run.changes.length ? run.changes.join(', ') : 'no changes'}`
-      : 'Fetch every skill source now and check what changed'
+        ? `Last check failed ${ago(run.at)}: ${run.error}.`
+        : `Last checked ${ago(run.at)}: ${run.changes.length ? run.changes.join(', ') : 'no changes'}.`
+      : 'Fetch every skill source now and check what changed.'
+  // each source's last sync (the ten-minute fetch or this button): when, and what came and went
+  const synced = (hv?.places ?? [])
+    .filter((p) => p.sync)
+    .map(
+      (p) =>
+        `${p.label}: ${p.sync!.error ? `failed ${ago(p.sync!.at)} (${p.sync!.error})` : `synced ${ago(p.sync!.at)}${p.sync!.changes.length ? `, ${p.sync!.changes.join(', ')}` : ''}`}.`,
+    )
+  const gone = hv?.gone?.length ? [`Removed upstream (history kept): ${hv.gone.map((g) => g.name).join(', ')}.`] : []
+  const said = [last, ...synced, ...gone].join(' ')
   return (
     <Button variant="ghost" size="sm" icon={RefreshCw} act={act} busy={running} tip={said}>
       {running ? 'Checking' : 'Check for updates'}

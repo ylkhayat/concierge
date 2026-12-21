@@ -78,6 +78,7 @@ export type Store = {
   copies: { name: string; newest: { where: string; path: string }; stale: { where: string; path: string }[] }[]
   owned: Record<string, { owned: boolean; at: number }> // by source url
   versions: Record<string, Version[]> // by skill key, oldest first (skillVersions.ts)
+  gone: Record<string, { name: string; place: string; at: string }> // skills no source has now: their history, kept 90 days
   baselined?: string // when the first check ran: what it found then is flagged, not held
   at?: string
 }
@@ -101,8 +102,19 @@ export function healthStore(): Store {
     copies: [],
     owned: {},
     versions: {},
+    gone: {},
   }
-  for (const k of ['skills', 'cache', 'proposals', 'overrides', 'held', 'allowed', 'owned', 'versions'] as const)
+  for (const k of [
+    'skills',
+    'cache',
+    'proposals',
+    'overrides',
+    'held',
+    'allowed',
+    'owned',
+    'versions',
+    'gone',
+  ] as const)
     store[k] ??= {}
   store.places ??= []
   store.copies ??= []

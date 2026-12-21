@@ -478,8 +478,47 @@ export function fetchSourcesNow(): Promise<void> {
   })().finally(() => (fetching = undefined))
   return fetching
 }
+/** A git link with its GitHub repository renamed: the same form (https or ssh, .git or not), the new owner/name. */
+export function withRepo(url: string, full: string): string {
+  return url.replace(/(github\.com[:/])[^/\s]+\/[^/\s]+?((?:\.git)?\/?)$/, `$1${full}$2`)
+}
+const renameChecked = new Map<string, number>()
+/** A GitHub source renamed or moved (GitHub still redirects its old link): its new link, asked once a day. */
+async function renamedTo(url: string): Promise<string | undefined> {
+  const repo = url.match(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/)?.[1]
+  if (!repo || Date.now() - (renameChecked.get(url) ?? 0) < 24 * 3600_000) return
+  renameChecked.set(url, Date.now())
+  const r = await run('gh', ['api', `repos/${repo}`, '--jq', '.full_name'], { timeout: 20_000 }).catch(() => undefined)
+  const full = r?.stdout.trim()
+  return full && full.includes('/') && full.toLowerCase() !== repo.toLowerCase() ? withRepo(url, full) : undefined
+}
+/** Each source's last sync: when, what it changed (skills linked and gone, a new link), or why it failed. */
+export type SourceSync = { at: string; changes: string[]; error?: string }
+const syncs = new Map<string, SourceSync>()
+export const sourceSyncs = () => Object.fromEntries(syncs)
+/** The skills and commands a source's clone gives, by name. */
+async function namesIn(root: string): Promise<Set<string>> {
+  const dir = (await exists(join(root, 'skills'))) ? join(root, 'skills') : root
+  const out = new Set<string>()
+  for (const e of await readdir(dir, { withFileTypes: true }).catch(() => []))
+    if (e.isDirectory() && !e.name.startsWith('.') && (await exists(join(dir, e.name, 'SKILL.md')))) out.add(e.name)
+  for (const f of await readdir(join(root, 'commands')).catch(() => [] as string[]))
+    if (f.endsWith('.md') && !f.startsWith('.')) out.add(f.slice(0, -3))
+  return out
+}
 /** Every source cloned and current (fetched again after 10 minutes, or when the list changed), and the agents' links redone. */
 async function sourceClone() {
+  // a source renamed upstream: its new link, quietly (its skills keep their history by name: skillHealthRun.ts carryHistory)
+  const renames: Record<string, string> = {}
+  for (const url of skillSources()) {
+    const to = await renamedTo(url)
+    if (to && !skillSources().includes(to)) renames[to] = url
+  }
+  if (Object.keys(renames).length) {
+    const back = new Map(Object.entries(renames).map(([to, from]) => [from, to]))
+    saveConfig({ skillSources: skillSources().map((u) => back.get(u) ?? u) })
+    for (const [to, from] of Object.entries(renames)) console.log(`skills: ${from} is now ${to}: followed`)
+  }
   const urls = skillSources(),
     key = urls.join(' ')
   if (fetched?.key === key && Date.now() - fetched.at < 600_000) return
@@ -489,6 +528,7 @@ async function sourceClone() {
     const had = (
       await run('git', ['-C', dir, 'remote', 'get-url', 'origin'], { timeout: 5000 }).catch(() => ({ stdout: '' }))
     ).stdout.trim()
+    const was = await namesIn(dir)
     try {
       if (had === url) {
         // fetched and reset, not pulled: a source whose history was rewritten still updates
@@ -500,8 +540,22 @@ async function sourceClone() {
       }
       answered.set(url, Date.now())
       clear(doubts, url)
+      const now = await namesIn(dir)
+      const renamed = renames[url]
+        ? [`renamed from ${renames[url].replace(/^https?:\/\/(www\.)?github\.com\//, '').replace(/\.git$/, '')}`]
+        : []
+      // a fetch says what came and went; a first clone, how many it brought
+      const changes =
+        had === url
+          ? [
+              ...[...now].filter((n) => !was.has(n)).map((n) => `+ ${n}`),
+              ...[...was].filter((n) => !now.has(n)).map((n) => `− ${n}`),
+            ]
+          : [`cloned: ${now.size} skills`]
+      syncs.set(url, { at: new Date().toISOString(), changes: [...renamed, ...changes] })
     } catch (e) {
       const said = String((e as { stderr?: string }).stderr || (e as Error).message)
+      syncs.set(url, { at: new Date().toISOString(), changes: [], error: said.trim().split('\n').pop() })
       console.warn(`skills: ${url}: ${said.trim().split('\n').pop()}`)
       if (definitelyGone(said) ? strike(doubts, url) : (clear(doubts, url), false))
         await dropSource(url, said.trim().split('\n').pop() ?? '')

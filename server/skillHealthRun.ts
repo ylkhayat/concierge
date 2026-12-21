@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { CLAUDE_HOME, CONCIERGE_SKILLS, refreshSkills } from './agentHome.ts'
 import { STATE_DIR } from './paths.ts'
-import { skillSources, sourceSlug, localCheckouts, shadowedBy } from './setup.ts'
+import { skillSources, sourceSlug, sourceSyncs, localCheckouts, shadowedBy } from './setup.ts'
 import { CONTRACTS } from './skillContracts.ts'
 import {
   applyHunks,
@@ -312,6 +312,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
     Object.assign(skills, out)
   }
   s.places = ps
+  carryHistory(s.skills, skills, s)
   s.skills = skills
   await copiesOf(ps, docs, s)
   versionAll(ps, docs, s)
@@ -319,6 +320,34 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
   holdNew(ps, s)
   s.at = new Date().toISOString()
   saveHealth()
+}
+
+/**
+ * A skill that moved (to another source, or its source renamed: its key's place changed) is the same skill: its history
+ * and its proposal follow it to the new key, once, when the old key is gone and exactly one new key has its name. Two
+ * sources that both have it keep two histories; nothing moves back and forth.
+ */
+export function carryHistory(
+  before: Record<string, { name: string }>,
+  after: Record<string, { name: string }>,
+  s: Pick<Store, 'versions' | 'proposals' | 'gone'>,
+) {
+  const lost = Object.keys(before).filter((k) => !after[k])
+  const fresh = Object.keys(after).filter((k) => !before[k] && !s.versions[k])
+  for (const old of lost) {
+    const name = before[old].name
+    const to = fresh.filter((k) => after[k].name === name)
+    if (to.length !== 1 || lost.filter((k) => before[k].name === name).length !== 1) continue
+    const k = to[0]
+    if (s.versions[old]) s.versions[k] = s.versions[old]
+    delete s.versions[old]
+    delete s.gone[old]
+    const p = s.proposals[old]
+    if (p) {
+      delete s.proposals[old]
+      if (p.status === 'pending') s.proposals[k] = { ...p, key: k, place: k.split('/')[0] }
+    }
+  }
 }
 
 /** A skill's hash, as a check takes it: every file it ships, path and text. */
@@ -348,7 +377,15 @@ function versionAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
       s.versions[key] = r.list
       if (r.changed) saveBlob(sk.hash, blobOf(d.files))
     }
-  for (const k of Object.keys(s.versions)) if (!s.skills[k]) delete s.versions[k]
+  // a skill gone from every source keeps its history, said as removed upstream, for 90 days
+  const now = Date.now()
+  for (const k of Object.keys(s.versions))
+    if (!s.skills[k] && !s.gone[k]) s.gone[k] = { name: k.slice(k.indexOf('/') + 1), place: k.split('/')[0], at }
+  for (const [k, g] of Object.entries(s.gone))
+    if (s.skills[k] || now - Date.parse(g.at) > 90 * 864e5) {
+      delete s.gone[k]
+      if (!s.skills[k]) delete s.versions[k]
+    }
   pruneBlobs(blobsIn(s.versions))
 }
 /** A proposal's event in its skill's history, as it stands now. */
@@ -983,7 +1020,9 @@ export function healthView(s: Store = healthStore()) {
       label: p.label,
       owned: p.owned,
       commit: p.commit.slice(0, 7),
+      ...(p.url && sourceSyncs()[p.url] && { sync: sourceSyncs()[p.url] }),
     })),
+    gone: Object.entries(s.gone).map(([key, g]) => ({ key, ...g })),
     skills: Object.values(s.skills)
       .map((sk) => {
         const p = s.proposals[sk.key]
