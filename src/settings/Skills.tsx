@@ -165,14 +165,14 @@ export function FeatureSkills({
               </Button>
             )}
           </div>
-          <ul className="max-h-64 space-y-0.5 overflow-y-auto">
-            {!all && <li className="px-2 py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
+          <ul className="flush-col -mx-2 max-h-64 space-y-0.5 overflow-y-auto px-2">
+            {!all && <li className="py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
             {shown.map((x) => (
               <li key={x.invoke}>
                 <Button
                   variant="bare"
                   onClick={() => void set(f.key, x.name, f.label)}
-                  className={`flex w-full items-start gap-3 rounded-ctl px-2.5 py-1.5 text-left transition-colors ${x.name === f.skill ? 'sel' : 'hover:bg-hover'}`}
+                  className={`row-inset flex items-start gap-3 py-1.5 text-left transition-colors ${x.name === f.skill ? 'sel' : 'hover:bg-hover'}`}
                 >
                   <span className="shrink-0 font-mono text-small text-fg-1">{x.name}</span>
                   <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.description}</span>

@@ -66,6 +66,11 @@
 .shell[data-arr='ultra'] .shell-list {
   width: var(--list-w-ultra);
 }
+/* behind Settings the list stays mounted (its rows where they were) but is not drawn: Settings takes the content area
+   (`hidden` alone loses to the display above, which is unlayered) */
+.shell-list.hidden {
+  display: none;
+}
 /* a list page says the agents at work once, in the list's foot: the dock's mono lines leave it */
 .shell-main[data-listed] .dock-watch {
   display: none;

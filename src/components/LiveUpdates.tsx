@@ -117,7 +117,7 @@ export function LiveUpdates({ toast }: { toast: Toast }) {
 
   return (
     <section className="space-y-2">
-      <header className="px-0.5">
+      <header>
         <h3 className="text-small font-semibold text-fg-1">Live updates (GitHub webhooks)</h3>
         <p className="text-meta text-fg-3">
           GitHub tells Concierge the moment a PR changes. Polling then drops to every 10 minutes, as a safety net. Only

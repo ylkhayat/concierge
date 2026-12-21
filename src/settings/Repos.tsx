@@ -438,14 +438,16 @@ export function OwnerRepos({
   )
   if (!open)
     return (
-      <Button
-        variant="bare"
-        onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-small font-medium text-accent-text hover:bg-hover"
-      >
-        <Plus className="size-3.5" />
-        Add from {owner}&rsquo;s repositories
-      </Button>
+      <div>
+        <Button
+          variant="bare"
+          onClick={() => setOpen(true)}
+          className="row-inset flex items-center gap-2 py-2.5 text-left text-small font-medium text-accent-text hover:bg-hover"
+        >
+          <Plus className="size-3.5" />
+          Add from {owner}&rsquo;s repositories
+        </Button>
+      </div>
     )
   return (
     <div className="space-y-2 px-4 py-3">
@@ -723,12 +725,12 @@ export function RepoCard({
           : 'Not mapped'
       : undefined
   return (
-    <div className={open ? 'bg-fill/20' : ''}>
+    <div>
       <Button
         variant="bare"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover"
+        className={`row-inset flex items-center gap-3 py-3 text-left transition-colors hover:bg-hover ${open ? 'rounded-b-none bg-fill/20' : ''}`}
       >
         <ChevronRight
           className={`size-4 shrink-0 text-fg-4 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
@@ -788,7 +790,7 @@ export function RepoCard({
         )}
       </Button>
       {open && (
-        <div className="animate-[rise-in_220ms_var(--ease-snappy)_both] border-t border-line px-4 pb-3 pl-[4.25rem] pt-1">
+        <div className="animate-[rise-in_220ms_var(--ease-snappy)_both] row-inset rounded-t-none border-t border-line bg-fill/20 pb-3 pl-20 pt-1">
           {!basic && (
             <>
               {machines.length > 1 && onAllow && (

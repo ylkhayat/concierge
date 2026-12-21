@@ -25,6 +25,9 @@
 }
 :root[data-design='next'] [data-set-group] [data-setting-row] {
   min-height: var(--set-row-h);
+}
+/* a setting row has no fill: its words start on the column's edge, where the headings start, in a group or not */
+:root[data-design='next'] [data-settings-page] [data-setting-row] {
   padding-inline: 0;
 }
 :root[data-design='next'] [data-set-group] [data-setting-row] > span:first-child {
@@ -66,8 +69,24 @@
 :root[data-design='next'] [data-settings-page] .card:not(.card .card) :is(th, td):first-child {
   padding-left: 0;
 }
+/* a card that is pressed (an account) is a row on that ground: its words on the column's edge and its fill 8px past
+   them on each side (frame.css .row-inset), while its hairline stays on the column's edges */
+:root[data-design='next'] [data-settings-page] :is(button, a).card:not(.card .card) {
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-top: 0;
+  border-radius: var(--radius-ctl);
+  background: linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 1px no-repeat;
+}
 :root[data-design='next'] [data-settings-page] :is(button, a).card:not(.card .card):hover {
-  background: var(--surface-hover);
+  background:
+    linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 1px no-repeat,
+    var(--surface-hover);
+}
+/* a flattened section no longer clips: a row's fill hangs 8px outside it */
+:root[data-design='next'] [data-settings-page] .card.set-flat {
+  overflow: visible;
 }
 
 /* a field drawn as a label around its input ("$ 12") is a 28px control like the others */
@@ -79,4 +98,20 @@
 /* a chosen pill is a fill (the accent wash) and a check, never a coloured outline */
 :root[data-design='next'] [data-settings-page] :is([aria-pressed='true'], [role='radio'][aria-checked='true']) {
   box-shadow: none;
+}
+
+/* the page's measure. The form column is the chat box's column: its edges are the box's (data-dock-stage="col", at most
+   --dock-w), so what you type lines up with what you set. From ultra it widens for tables (the machines, who does what)
+   and the context pane stands beside it, held in view while the column scrolls; the whole never wider than a Skills
+   page (1600), never edge to edge on a 2560 screen. Below 700 the column is the pane. */
+:root[data-design='next'] .set-stage {
+  max-width: 1600px;
+}
+:root[data-design='next'] .set-col {
+  max-width: var(--dock-w);
+}
+@container stage (min-width: 1700px) {
+  :root[data-design='next'] .set-col {
+    max-width: 960px;
+  }
 }

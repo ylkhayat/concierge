@@ -521,7 +521,7 @@ export function Agents({
           })()}
           {!basic && (
             <section className="space-y-2">
-              <header className="px-0.5">
+              <header>
                 <h3 className="text-small font-semibold text-fg-1">Who does what</h3>
                 <p className="text-meta text-fg-3">
                   The account each kind of work runs on. A continued session stays where it started.
@@ -553,7 +553,7 @@ export function Agents({
                       const chosen = v.use[w] ?? v.fallback[0] ?? 'claude',
                         r = v.routing.find((x) => x.work === w)
                       return (
-                        <tr key={w} className="hover:bg-hover/50">
+                        <tr key={w}>
                           <td className="px-4 py-2.5">
                             <div className="font-medium text-fg-1">{title}</div>
                             <div className="text-meta text-fg-3">
@@ -603,7 +603,7 @@ export function Agents({
 
       <section className="space-y-2">
         {!compact && (
-          <header className="px-0.5">
+          <header>
             <h3 className="text-small font-semibold text-fg-1">Accounts</h3>
             <p className="text-meta text-fg-3">
               Open one for its models, the machines it works on, and how its sign-in is kept and synced.
@@ -833,14 +833,16 @@ export function Agents({
               Add another account
             </Button>
           ) : (
-            <Button
-              variant="bare"
-              onClick={() => setAdding({ kind: 'claude', label: '', host: '' })}
-              className="flex h-11 w-full items-center gap-2 border-t border-line px-1 text-small font-medium text-accent-text transition-colors hover:bg-hover"
-            >
-              <Plus className="size-4" />
-              Add an account
-            </Button>
+            <div className="border-t border-line">
+              <Button
+                variant="bare"
+                onClick={() => setAdding({ kind: 'claude', label: '', host: '' })}
+                className="row-inset flex h-11 items-center gap-2 text-small font-medium text-accent-text transition-colors hover:bg-hover"
+              >
+                <Plus className="size-4" />
+                Add an account
+              </Button>
+            </div>
           )}
         </div>
       </section>

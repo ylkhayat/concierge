@@ -488,7 +488,7 @@ function Bank({ toast }: { toast: Toast }) {
 function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
     <section className="space-y-3">
-      <header className="px-0.5">
+      <header>
         <h3 className="text-small font-semibold text-fg-1">{title}</h3>
         <p className="text-meta text-fg-3">{hint}</p>
       </header>

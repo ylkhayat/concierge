@@ -653,15 +653,21 @@ export function SettingsDialog({
           <RowFail.Provider value={fail ?? {}}>
             <LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
               <Caught key={tab} what={`Settings: ${current.label}`}>
-                <div className="flex items-start gap-8 px-page-pad pb-6 pt-2">
-                  <div data-settings-page className="w-full min-w-0 max-w-col-w animate-[fade-in_120ms]">
+                {/* the page's measure (settings.css .set-stage): the form column, the chat box on its edges, and at
+                    ultra the context pane beside it; words and rows start on the column's own edge (flush-col) */}
+                <div className="set-stage flex items-start gap-8 px-page-pad pb-6 pt-2">
+                  <div
+                    data-settings-page
+                    data-dock-stage="col"
+                    className="set-col flush-col min-w-0 flex-1 animate-[fade-in_120ms]"
+                  >
                     <AsideNode.Provider value={ultra ? asideNode : null}>{pageBody}</AsideNode.Provider>
                   </div>
                   {ultra && (
                     <aside
                       ref={setAsideNode}
                       aria-label="About this page"
-                      className="w-context-w shrink-0 border-l border-line pl-6"
+                      className="set-aside flush-col sticky top-2 w-context-w shrink-0 border-l border-line pl-6"
                     />
                   )}
                 </div>

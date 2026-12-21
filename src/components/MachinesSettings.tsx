@@ -314,7 +314,7 @@ export function MachinesSettings() {
                   <Button
                     variant="bare"
                     onClick={() => setTab(x.name)}
-                    className="grid h-11 w-full items-center gap-x-3 text-left transition-colors hover:bg-hover"
+                    className="row-inset grid h-11 items-center gap-x-3 text-left transition-colors hover:bg-hover"
                     style={{ gridTemplateColumns: 'minmax(0, 1fr) repeat(4, 4.75rem)' }}
                   >
                     <span className="flex min-w-0 items-center gap-2">
@@ -469,7 +469,7 @@ export function SharedKeys({
   if (!v?.length) return null
   return (
     <div className="space-y-2">
-      <header className="px-0.5">
+      <header>
         <h3 className="text-small font-semibold text-fg-1">{heading}</h3>
         <p className="text-meta text-fg-3">
           {hint ??
@@ -589,7 +589,7 @@ export function LinearAgent({ children }: { children?: ReactNode }) {
   )
   return (
     <div className="space-y-4">
-      <header className="px-0.5">
+      <header>
         <h3 className="text-small font-semibold text-fg-1">Delegate from Linear</h3>
         <p className="text-meta text-fg-3">
           Assign a ticket to Concierge inside Linear and it runs here. Three steps: 1. in Linear, create an OAuth
