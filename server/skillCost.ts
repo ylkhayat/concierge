@@ -33,6 +33,7 @@ export type RunCost = {
   coldTokens: number // the tokens that first call wrote (its context not shared with an earlier run)
   writingUsd: number // what it wrote that is no tool call (its answers, its thinking)
   helpersUsd: number // helper agents (models other than the main one)
+  sideUsd: number // other models no helper call explains (an end-of-turn check, a permission check run on a small model)
   items: Item[]
 }
 
@@ -226,6 +227,7 @@ export function runCost(
     coldTokens: 0,
     writingUsd: 0,
     helpersUsd: 0,
+    sideUsd: 0,
     items: [],
   }
   if (!measured) return base
@@ -295,9 +297,9 @@ export function runCost(
     baseTokens,
     coldUsd: calls[0] ? pIn * (CW - CR) * calls[0].cw * scale : 0,
     coldTokens: calls[0]?.cw ?? 0,
-    // helpers no call started (none to give them to) are writing it did through them
-    writingUsd: writingUsd * scale + (hs.length ? 0 : helpersUsd),
+    writingUsd: writingUsd * scale,
     helpersUsd,
+    sideUsd: hs.length ? 0 : helpersUsd,
     items: items.map(({ from: _f, gone: _g, use: _u, ...it }) => it),
   }
 }
@@ -325,7 +327,7 @@ export type CostProfile = {
   measured: number // of them, with per-call usage
   days: number
   perMonth: { runs: number; usd: number } // every run that used it, not just those read
-  perRun: { usd: number; tokens: number; calls: number; rounds: number }
+  perRun: { usd: number; read: number; tokens: number; calls: number; rounds: number } // read: the runs read, on average
   finished: number // share of runs (not stopped by you) that finished
   skillTokens: number
   skillUsdPerToken: number // what one token of SKILL.md costs a run, carried through its calls (measured)
@@ -361,6 +363,7 @@ export function costProfile(
   const tokOf = (r: RunCost, f: (i: Item) => boolean) => r.items.filter(f).reduce((a, i) => a + i.tokens, 0)
   const perRunUsd = o.all.runs ? o.all.usd / o.all.runs : mean(list.map((r) => r.costUsd))
   const skillUsd = sum((r) => of(r, (i) => i.kind === 'skill'))
+  const readUsd = sum((r) => r.costUsd) // the runs read: their parts are shares of their cost
   const parts: Part[] = [
     { id: 'skill', label: 'The skill text, read again on every call', usd: skillUsd, tokens: o.skillTokens },
     {
@@ -376,6 +379,12 @@ export function costProfile(
       tokens: sum((r) => r.baseTokens),
     },
     { id: 'writing', label: 'What the agent wrote and thought', usd: sum((r) => r.writingUsd), tokens: 0 },
+    {
+      id: 'side',
+      label: 'Other models with no helper call behind them (end-of-turn and permission checks)',
+      usd: sum((r) => r.sideUsd),
+      tokens: 0,
+    },
     {
       id: 'messages',
       label: 'Your messages and the end-of-turn checks',
@@ -395,7 +404,7 @@ export function costProfile(
       tokens: sum((r) => tokOf(r, (i) => i.kind === 'tool' && i.step === undefined)),
     },
   ]
-    .map((p) => ({ ...p, share: perRunUsd ? p.usd / perRunUsd : 0 }))
+    .map((p) => ({ ...p, share: readUsd ? p.usd / readUsd : 0 }))
     .filter((p) => p.usd > 0.0005)
     .sort((a, b) => b.usd - a.usd)
 
@@ -462,6 +471,7 @@ export function costProfile(
     perMonth: { runs: (o.all.runs * 30) / o.days, usd: (o.all.usd * 30) / o.days },
     perRun: {
       usd: perRunUsd,
+      read: readUsd,
       tokens: sum((r) => r.tokens),
       calls: sum((r) => r.calls),
       rounds: sum((r) => r.rounds),
@@ -484,7 +494,7 @@ export function profileText(p: CostProfile): string {
   const $ = (n: number) => `$${n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`
   const pct = (n: number) => `${Math.round(n * 100)}%`
   return [
-    `${Math.round(p.perMonth.runs)} runs a month, ${$(p.perMonth.usd)} a month, ${$(p.perRun.usd)} a run; ${Math.round(p.perRun.calls)} model calls and ${p.perRun.rounds.toFixed(1)} rounds a run; ${pct(p.finished)} finish. Read from ${p.measured} runs' logs.`,
+    `${Math.round(p.perMonth.runs)} runs a month, ${$(p.perMonth.usd)} a month, ${$(p.perRun.usd)} a run; ${pct(p.finished)} finish. The ${p.measured} newest runs read from their logs: ${$(p.perRun.read)} a run, ${Math.round(p.perRun.calls)} model calls and ${p.perRun.rounds.toFixed(1)} rounds.`,
     `One token of the skill text costs ${$(p.skillUsdPerToken * 1000)} a run per thousand (it is read again on every call).`,
     "Where a run's cost goes:",
     ...p.parts

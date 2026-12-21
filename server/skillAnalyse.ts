@@ -252,7 +252,7 @@ const emptyProfile = (files: SkillFile[]): CostProfile => ({
   measured: 0,
   days: 30,
   perMonth: { runs: 0, usd: 0 },
-  perRun: { usd: 0, tokens: 0, calls: 0, rounds: 0 },
+  perRun: { usd: 0, read: 0, tokens: 0, calls: 0, rounds: 0 },
   finished: 1,
   skillTokens: tokensOfText(files[0]?.text ?? ''),
   skillUsdPerToken: 0,

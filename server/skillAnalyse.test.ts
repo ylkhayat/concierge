@@ -24,7 +24,7 @@ const profile: CostProfile = {
   measured: 30,
   days: 30,
   perMonth: { runs: 500, usd: 700 },
-  perRun: { usd: 1.4, tokens: 900_000, calls: 40, rounds: 1.5 },
+  perRun: { usd: 1.4, read: 1.4, tokens: 900_000, calls: 40, rounds: 1.5 },
   finished: 0.95,
   skillTokens: 7_000,
   skillUsdPerToken: 0.00002, // $0.02 a run per thousand

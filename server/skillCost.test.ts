@@ -193,6 +193,14 @@ test('the profile: parts largest first that add up to a run, and what the runs s
   const total = p.parts.reduce((a, x) => a + x.usd, 0)
   assert.ok(Math.abs(total - 1.2) < 1e-6, `parts cover the run: ${total}`)
   for (let i = 1; i < p.parts.length; i++) assert.ok(p.parts[i - 1].usd >= p.parts[i].usd)
+  // shares are of the runs read, whatever the average of all runs is
+  const cheap = costProfile(list, {
+    days: 30,
+    all: { runs: 60, usd: 30, done: 50, judged: 55 },
+    skillTokens: 2_000,
+    steps,
+  })
+  assert.ok(Math.abs(cheap.parts.reduce((a, x) => a + x.share, 0) - 1) < 1e-6)
   assert.ok(p.skillUsdPerToken > 0)
   const ids = p.signals.map((s) => s.id)
   for (const id of ['repeat-read', 'test-rerun', 'long-output', 'helpers', 'failures', 'cold-start'])
@@ -276,4 +284,11 @@ test('effects: each version against the one before it, from the runs between the
   assert.equal(es[0].before.runs, 10)
   assert.equal(es[0].after.runs, 10)
   assert.equal(es[0].verdict, 'better')
+})
+
+test('a small model with no helper call behind it (an end-of-turn check) is its own part, not the writing', () => {
+  const lines = [call('a', [10, 10_000, 0], 10, [{ type: 'text', text: 'hi' }]), end(0.3, 0.1)]
+  const r = runCost(lines, { id: 'h', at: '', to: 'done', costUsd: 0.4 }, { name: 's', tokens: 0 })
+  assert.equal(r.sideUsd, 0.1)
+  assert.ok(Math.abs(r.baseUsd + r.writingUsd - 0.3) < 1e-9)
 })
