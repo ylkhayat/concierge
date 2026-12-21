@@ -1,4 +1,5 @@
 // One PR's visuals: its screens before and after, through the lenses (changed, affected, all).
+import { Dot } from '../design/Dot.tsx'
 import {
   Check,
   ChevronRight,
@@ -200,7 +201,8 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
             <div className="space-y-3 px-pane-pad pb-6">
               {setting.error && <Why>{setting.error}</Why>}
               <p className="truncate text-meta text-fg-3">
-                <span className={TONE[s.tone]}>{s.text}</span>
+                <Dot tone={s.tone} className="mr-1.5 inline-block align-middle" />
+                {s.text}
                 {p.ui?.is && ` · ${p.ui.why.charAt(0).toUpperCase() + p.ui.why.slice(1)}`}
               </p>
               {p.sets.length > 1 && (
@@ -459,7 +461,7 @@ export function ShotPair({
   const nx = designNow() === 'next'
   return (
     <div
-      className={`grid min-w-0 ${nx ? 'overflow-hidden rounded-ctl ring-1 ring-line' : 'gap-3'} ${shot.before && shot.after ? (nx ? 'sm:grid-cols-2 sm:divide-x sm:divide-line' : 'sm:grid-cols-2') : ''}`}
+      className={`grid min-w-0 ${nx ? 'overflow-hidden rounded-ctl' : 'gap-3'} ${shot.before && shot.after ? (nx ? 'sm:grid-cols-2 sm:divide-x sm:divide-line' : 'sm:grid-cols-2') : ''}`}
     >
       {(['before', 'after'] as const).map((side) =>
         shot[side] ? (

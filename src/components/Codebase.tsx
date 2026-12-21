@@ -33,6 +33,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Codebase as Data } from '../../server/explain.ts'
 import { api, designNow, flowControls, useIsDark, type Health, calm } from '../lib.ts'
+import { Empty, ErrorState } from '../design/Empty.tsx'
 import { PageHead, useRowKeys } from '../next/kit/PageHead.tsx'
 import {
   edgeTypes,
@@ -913,6 +914,54 @@ function Map_({
               <div className="flex h-full items-center justify-center gap-2 text-body text-fg-3">
                 <Spinner size="md" className="text-accent" />
                 Loading the map…
+              </div>
+            ) : d === null && nx ? (
+              // the new design: the kit's states, no tile behind the icon, one action
+              <div className="flex h-full items-center justify-center">
+                {lost && !mapping ? (
+                  <ErrorState
+                    title={`Couldn’t read the map of ${repo}`}
+                    error="Nothing was lost."
+                    retry={() => {
+                      setLost(false)
+                      setAgain((n) => n + 1)
+                    }}
+                  />
+                ) : (
+                  <Empty
+                    icon={MapIcon}
+                    title={mapping ? 'Mapping this codebase' : `${repo} isn’t mapped yet`}
+                    hint={
+                      <>
+                        {failed && (
+                          <span className="block text-wait-text">
+                            The last try didn’t finish: {task?.error ?? 'it failed'}
+                          </span>
+                        )}
+                        {mapping
+                          ? (task?.step ?? 'Getting started') +
+                            (task?.total ? ` · ${task.done}/${task.total} folders` : '')
+                          : 'Map its default branch once to browse every system and folder.'}
+                      </>
+                    }
+                    action={
+                      !mapping && (
+                        <Btn
+                          variant="primary"
+                          size="md"
+                          act={mapAct}
+                          why="none"
+                          icon={MapIcon}
+                          onClick={() => startMap()}
+                        >
+                          <Swap on={failed} alt="Try again">
+                            Map the codebase
+                          </Swap>
+                        </Btn>
+                      )
+                    }
+                  />
+                )}
               </div>
             ) : d === null ? (
               <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
