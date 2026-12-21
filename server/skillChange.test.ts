@@ -109,6 +109,7 @@ function storeFor(bare: string, clone: string): Store {
     },
     cache: {},
     proposals: {},
+    superseded: {},
     overrides: {},
     held: {},
     allowed: {},

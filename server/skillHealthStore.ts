@@ -8,6 +8,7 @@ import type { Finding, Hunk } from './skillHealth.ts'
 import type { Analysis, Lever } from './skillAnalyse.ts'
 import type { CostProfile, Effect } from './skillCost.ts'
 import type { SkillScore } from './skillScore.ts'
+import type { Plan } from './skillPlan.ts'
 import type { Version } from './skillVersions.ts'
 import type { Change } from './skillChangeCheck.ts'
 
@@ -70,6 +71,7 @@ export type Proposal = {
   levers?: Lever[]
   analysis?: Analysis
   measured?: Effect[]
+  plan?: Plan // what to change, step by step (skillPlan.ts): the levers, the open findings, the weak axes, Concierge's own cost
 }
 export type Override = {
   name: string
@@ -105,6 +107,8 @@ export type Store = {
   skills: Record<string, SkillHealth> // by key, as last checked
   cache: Record<string, Record<string, SkillHealth>> // `<place>@<commit>` → its skills, checked
   proposals: Record<string, Proposal>
+  // a committed change a newer proposal took the place of (Analyse again after it landed): still settled, still revertable
+  superseded: Record<string, Proposal>
   overrides: Record<string, Override> // by skill name
   held: Record<string, Held> // by skill name
   allowed: Record<string, string> // `<name>@<hash>` → when you allowed it
@@ -131,6 +135,7 @@ export function healthStore(): Store {
     skills: {},
     cache: {},
     proposals: {},
+    superseded: {},
     overrides: {},
     held: {},
     allowed: {},
@@ -147,6 +152,7 @@ export function healthStore(): Store {
     'skills',
     'cache',
     'proposals',
+    'superseded',
     'overrides',
     'held',
     'allowed',

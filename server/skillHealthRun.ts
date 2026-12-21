@@ -509,6 +509,7 @@ function proposeAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
         was.after = afterOf(d, was, s)
         continue
       }
+      supersede(key, s)
       s.proposals[key] = {
         key,
         name: d.name,
@@ -706,9 +707,44 @@ export async function afterFetch() {
 
 // what to propose, the prompt and its pricing live in skillAnalyse.ts: here only its seam into the proposals
 
+type AnalyseAsk = (
+  prompt: string,
+  schema: object,
+  system: string,
+  budget: number,
+  model: string,
+) => Promise<{ out: import('./skillAnalyse.ts').ModelOut; costUsd: number }>
+let analyseAsk: AnalyseAsk | undefined
+/** Tests: the model Analyse asks (unset: the gateway's). */
+export const useAnalyseAsk = (f?: AnalyseAsk) => {
+  analyseAsk = f
+}
+
+/**
+ * Whether Analyse may run on a skill: always, on the text it reads now, except while a committed change of it is out
+ * as a pull request and not on main yet (a new proposal would be made against the text that PR replaces).
+ */
+export function canAnalyse(p: Proposal | undefined, hashNow?: string): { ok: boolean; why?: string } {
+  if (p?.status === 'committed' && !p.landed && !(p.resultHash && p.resultHash === hashNow))
+    return { ok: false, why: 'Its pull request is still open: Analyse again once it lands' }
+  return { ok: true }
+}
+/** The committed change of a skill: its proposal, or the one a newer proposal took the place of. */
+export const committedOf = (key: string, s: Store = healthStore()) => {
+  const p = s.proposals[key]
+  return p && ['committed', 'reverted'].includes(p.status) ? p : s.superseded[key]
+}
+/** A committed change about to be replaced by a newer proposal: kept aside, still settled and revertable. */
+function supersede(key: string, s: Store) {
+  const was = s.proposals[key]
+  if (was && ['committed', 'reverted'].includes(was.status) && was.commit) s.superseded[key] = was
+}
+
 /** A model pass over one skill: edits as hunks, guarded so no contract the skill must produce is cut. */
 export async function analyse(key: string, s: Store = healthStore()) {
   if (analysing.has(key) && analysing.get(key) === undefined) return
+  const may = canAnalyse(s.proposals[key], s.skills[key]?.hash)
+  if (!may.ok) throw new Error(may.why)
   analysing.set(key, undefined)
   analysedSince.set(key, new Date().toISOString())
   onChange()
@@ -730,7 +766,9 @@ export async function analyse(key: string, s: Store = healthStore()) {
       files,
       contracts,
       findings,
-      (q, sc, sy, b, m) => haiku<import('./skillAnalyse.ts').ModelOut>(q, sc, sy, b, m),
+      analyseAsk ?? ((q, sc, sy, b, m) => haiku<import('./skillAnalyse.ts').ModelOut>(q, sc, sy, b, m)),
+      undefined,
+      A.balanceOf(sk.score, sk.findings),
     )
     const { out, costUsd } = r
     const hunks: Hunk[] = r.hunks
@@ -739,8 +777,10 @@ export async function analyse(key: string, s: Store = healthStore()) {
         ? s.proposals[key].hunks
         : proposalOf({ name: sk.name, source: p.key, files }, sk.findings).hunks
     ).filter((h) => h.tag !== 'keep')
+    const { addsShout, planOf } = await import('./skillPlan.ts')
     const all = guardHunks([
-      ...hunks,
+      // an edit that adds MUST, NEVER and the like is not offered: the models are capable, rules are removed, not added
+      ...hunks.filter((h) => !addsShout(h)),
       ...rules.filter(
         (r) =>
           !hunks.some(
@@ -753,6 +793,7 @@ export async function analyse(key: string, s: Store = healthStore()) {
     ])
     const before = loadTokens(files)
     const after = loadTokens(files, all)
+    supersede(key, s)
     s.proposals[key] = {
       key,
       name: sk.name,
@@ -771,14 +812,24 @@ export async function analyse(key: string, s: Store = healthStore()) {
     }
     const levers = A.leversOf(out, all, files, r.profile)
     const analysis = A.analysisOf(levers, r)
+    const doc = { name: sk.name, source: p.key, files: read }
     Object.assign(s.proposals[key], {
       summary: A.summaryOf(out, levers, analysis),
       levers,
       analysis,
+      plan: planOf({
+        doc,
+        findings: sk.findings,
+        score: sk.score,
+        hunks: all,
+        levers,
+        profile: r.profile,
+        apply: applyText,
+      }),
       ...(r.profile && { profile: r.profile }),
       measured: await A.measuredEffects(sk.name, s.versions[key] ?? []).catch(() => []),
     })
-    s.proposals[key].after = afterOf({ name: sk.name, source: p.key, files: read }, s.proposals[key], s)
+    s.proposals[key].after = afterOf(doc, s.proposals[key], s)
     note(s.proposals[key], s)
     saveHealth()
     analysing.delete(key)
@@ -973,7 +1024,7 @@ async function settleAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
     const [place, ...rest] = key.split('/')
     return docs.get(place)?.find((d) => d.name === rest.join('/'))?.files
   }
-  for (const p of Object.values(s.proposals)) {
+  for (const p of [...Object.values(s.proposals), ...Object.values(s.superseded)]) {
     const sk = s.skills[p.key]
     const files = filesOf(p.key)
     if (p.status !== 'committed' || !p.commit || !sk || !files) continue
@@ -1128,7 +1179,7 @@ export function reject(key: string, s: Store = healthStore()) {
 
 /** Undo a landed proposal: a revert commit off the source's main, opened as a pull request. */
 export async function revert(key: string, s: Store = healthStore()) {
-  const p = need(key, s)
+  const p = committedOf(key, s) ?? need(key, s)
   const place = s.places.find((x) => x.key === p.place)
   if (p.status !== 'committed' || !p.commit || !place?.url) throw new Error('Only a committed change can be reverted')
   if (!p.landed) throw new Error('It is not on main yet: close its pull request instead')
@@ -1372,7 +1423,9 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
         ? { since: analysedSince.get(key) ?? new Date().toISOString() }
         : undefined,
     analyseError: analysing.get(key),
-    ...changeState(sk, p, s.versions[key] ?? []),
+    ...changeState(sk, committedOf(key, s), s.versions[key] ?? []),
+    // Analyse: offered on the text as it reads now, whatever became of the last change (but an open PR's)
+    analyse: canAnalyse(p, sk.hash),
     ...comingOfChange(key, sk, s),
     change: changeOf(key, s),
     held: s.held[sk.name]?.place === sk.place ? s.held[sk.name] : undefined,

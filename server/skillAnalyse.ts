@@ -16,7 +16,8 @@ import {
   type RunCost,
   type Totals,
 } from './skillCost.ts'
-import { tokensOf as tokensOfText, type Hunk, type SkillFile } from './skillHealth.ts'
+import { tokensOf as tokensOfText, type Finding, type Hunk, type SkillFile } from './skillHealth.ts'
+import { AXES, type SkillScore } from './skillScore.ts'
 
 /** The deep tier, by its provider-neutral word: each account turns it into its strongest planning model. */
 export const DEEP = 'planner'
@@ -193,6 +194,7 @@ export const ANALYSE_SYSTEM = `You cut what an agent skill costs without hurting
 You get the skill (numbered lines), where its runs' money goes (measured from their logs), and the formats Concierge reads.
 Look at the biggest parts of the cost first, not at the skill's size: an instruction that makes the agent read every file, run the full suite each step, start a helper per item or print long output costs far more than its own words.
 The best change usually deletes text: rules a capable model follows anyway, step-by-step recipes, MUST/NEVER emphasis, double-checks, micromanaged tool use. Delete it; never swap it for a more elaborate instruction. Never add rules, checklists, guards or steps; the only exceptions are a contract Concierge reads and a gotcha the runs show agents hit.
+Write so any agent can run it: name the capability, not one provider's tool. Where the skill's scores are weak, aim there: each open finding is worth an edit when one fixes it.
 Commands the runs repeat the same way every time may become a script the skill calls (say in script what it runs and the one line it hands back). Text needed only sometimes may move to a reference read on demand.
 For each proposal: part (the id of the cost part it acts on), share (the fraction of that part it removes, 0 to 1, honest), confidence (0 to 1 that outcomes hold), risk (what could get worse), and its edits as line ranges of the files given (1-based, inclusive), each tagged cut (delete), merge (a copy replaced by a pointer), edit (rewrite shorter) or keep. replacement is the range's new text ("" for cut). Keep every contract marked "the skill must keep it". A few proposals that matter beat many small ones. Never invent facts. Return only the structured output.`
 
@@ -202,6 +204,7 @@ export function analysePrompt(
   profile: CostProfile | undefined,
   contracts: string,
   findings: string,
+  balance = '',
 ) {
   const numbered = files
     .map(
@@ -213,7 +216,25 @@ export function analysePrompt(
     )
     .join('\n\n')
     .slice(0, 150_000)
-  return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\nWhere its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\nPropose the changes.`
+  return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\nWhere its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\n${balance ? `${balance}\n\n` : ''}Propose the changes.`
+}
+
+/** The skill's scores, weakest first, for the model to aim at: the axes under 70 with their reasons. */
+export function balanceOf(score: SkillScore | undefined, findings: Finding[]) {
+  const weak = [...(score?.axes ?? [])].filter((a) => a.score < 70).sort((a, b) => a.score - b.score)
+  if (!weak.length) return ''
+  const lines = weak.map(
+    (a) =>
+      `- ${a.label} ${a.score}/100 (${AXES.find((x) => x.id === a.id)?.means}): ${a.why}${
+        a.rules.length
+          ? `; behind it: ${findings
+              .filter((f) => a.rules.includes(f.rule))
+              .map((f) => `${f.rule} ${f.file}:${f.lines[0]}`)
+              .join(', ')}`
+          : ''
+      }`,
+  )
+  return `Its weakest scores, to raise first:\n${lines.join('\n')}`
 }
 
 /** The model's edits as hunks of the files given; an edit outside a file is dropped. */
@@ -303,11 +324,12 @@ export async function analyseSkill(
     model: string,
   ) => Promise<{ out: ModelOut; costUsd: number }>,
   profile?: CostProfile,
+  balance = '',
 ) {
   const p = profile ?? (await profileFor(sk.name, files).catch(() => undefined))
   const budgetUsd = Number(process.env.CONCIERGE_SKILL_ANALYSE_BUDGET) || budgetFor(p?.perMonth.usd ?? 0)
   const { out, costUsd } = await ask(
-    analysePrompt(sk, files, p, contracts, findings),
+    analysePrompt(sk, files, p, contracts, findings, balance),
     ANALYSE_SCHEMA,
     ANALYSE_SYSTEM,
     budgetUsd,
