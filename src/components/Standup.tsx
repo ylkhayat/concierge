@@ -869,11 +869,7 @@ export function WrittenPanel({
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-small font-semibold text-fg-3">Written summary</h2>
         {w && (
-          <button
-            onClick={onCopy}
-            title="Copy the written summary"
-            className="btn-ghost btn-sm inline-flex items-center gap-1"
-          >
+          <button onClick={onCopy} className="btn-ghost btn-sm inline-flex items-center gap-1">
             <Copy className="size-3.5" />
             Copy the summary
           </button>

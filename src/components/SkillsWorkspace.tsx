@@ -1,6 +1,7 @@
 // The Skills workspace: your skills and the company's, how much each is used and how well it works, what is trending,
 // and what to change, always weighing the goal against the cost (its runs, and the tokens it takes to load). Read from
 // /skills/view (server/skills.ts); changes are proposed by a model on demand, and nothing changes until you act.
+import { Tip } from '../design/Tip.tsx'
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Copy, Minus, Sparkles, Trash2, Wand, Workflow } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
@@ -1310,9 +1311,9 @@ function Detail({
                     style={{ width: `${Math.max(2, p.v * 100)}%` }}
                   />
                 </span>
-                <span className="text-right tabular-nums text-fg-1" title={p.note}>
-                  {pct(p.v)}
-                </span>
+                <Tip text={p.note} className="justify-self-end">
+                  <span className="text-right tabular-nums text-fg-1">{pct(p.v)}</span>
+                </Tip>
               </li>
             ))}
           </ul>

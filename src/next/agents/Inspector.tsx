@@ -231,6 +231,9 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
   const kids = ctx.g.nodes.filter((n) => n.kind === 'kid' && n.kid!.run === run.key && n.kid!.kind !== 'more')
   const parent = row.parent ? ctx.g.byId.get(`a:${row.parent}`) : undefined
   const more: MenuItem[] = [
+    ...(run.session || working || run.state === 'done'
+      ? [{ id: 'resume', label: 'Resume in Terminal', icon: SquareTerminal, onSelect: () => void resume.run() }]
+      : []),
     ...(run.session
       ? [
           {
@@ -292,7 +295,7 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
         head={row.title}
         close={close}
       />
-      <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 pt-3">
+      <div className="flex shrink-0 items-center gap-2 px-5 pt-3">
         {canOpen(row) && (
           <Button variant="primary" size="sm" icon={ArrowUpRight} keys={KEYS.crit} onClick={() => ctx.onOpen(row)}>
             {run.kind === 'pr' ? 'Open the pull request' : 'Open the ticket'}
@@ -301,7 +304,7 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
         {working && (
           <span data-stop className="contents">
             <Button
-              variant="quiet"
+              variant="ghost"
               size="sm"
               tone="danger"
               icon={Square}
@@ -314,14 +317,12 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
             </Button>
           </span>
         )}
-        {(run.session || working || run.state === 'done') && (
-          <Button variant="ghost" size="sm" icon={SquareTerminal} label="Resume in Terminal" act={resume} />
-        )}
         <Menu
           variant="ghost"
           size="sm"
           icon={Ellipsis}
           label="More about this agent"
+          className="ml-auto"
           items={more}
           side="bottom"
           align="end"

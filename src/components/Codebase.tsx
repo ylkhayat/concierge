@@ -1,3 +1,4 @@
+import { Tip } from '../design/Tip.tsx'
 import {
   Background,
   BackgroundVariant,
@@ -1222,15 +1223,16 @@ function DeeperCard({
           Mapping them now…
         </p>
       ) : (
-        <button
-          onClick={onMap}
-          disabled={busy}
-          title={busy ? 'Another map is running; this one can start after it' : undefined}
-          className="inline-flex items-center gap-1.5 btn-primary btn-sm disabled:pointer-events-none disabled:opacity-40"
-        >
-          <MapIcon className="size-3.5" />
-          Map deeper{est != null && ` · ~$${est.toFixed(2)}`}
-        </button>
+        <Tip text={busy ? 'Another map is running; this one can start after it' : undefined}>
+          <button
+            onClick={onMap}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 btn-primary btn-sm disabled:pointer-events-none disabled:opacity-40"
+          >
+            <MapIcon className="size-3.5" />
+            Map deeper{est != null && ` · ~$${est.toFixed(2)}`}
+          </button>
+        </Tip>
       )}
     </section>
   )
