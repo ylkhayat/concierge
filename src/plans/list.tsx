@@ -222,9 +222,13 @@ export function NewPlan({
         }
       >
         {(side || tab === 'new') && (
-          <section aria-label="The brief" className="flex min-w-0 flex-1 flex-col">
+          <section
+            aria-label="The brief"
+            style={{ '--right-w': side ? '340px' : '0px' } as CSSProperties}
+            className="flex min-w-0 flex-1 flex-col"
+          >
             <PaneScroll dock>
-              <Col dock className="space-y-6 pt-6">
+              <Col dock className="plan-dockcol space-y-6 pt-6">
                 <label className="block space-y-2">
                   <span className="type-small text-fg-2">{initiative ? 'Initiative' : 'Project'}</span>
                   <input
@@ -616,6 +620,8 @@ export function ProjectPane({
       <div className="space-y-2 px-pane-pad pb-2">
         {(orgsQ.data?.length ?? 0) > 1 && o && (
           <Select
+            size="md"
+            look="ghost"
             label="Organization"
             value={o.owner}
             onChange={(v) => {
@@ -632,7 +638,7 @@ export function ProjectPane({
         )}
         {o && (
           <Tabs
-            size="sm"
+            size="md"
             label={`Where ${o.owner} manages its work`}
             value={o.tracker}
             onChange={(t) => void tracker.run(t)}

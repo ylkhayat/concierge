@@ -99,6 +99,9 @@ export function Chat({
   onExplore,
   calm,
   narrow,
+  views,
+  viewValue,
+  onView,
   tab: shownTab,
   onTab,
   shown = true,
@@ -118,6 +121,10 @@ export function Chat({
   /** the new design, where the plan is no room beside the conversation: the plan as a tab of it (this is its body) */
   planPane?: ReactNode
   /** false while it is kept hidden (the sheet shut): its tabs measure again when it shows */ shown?: boolean
+  /** the new design, where the board is a tab of this row: its views (Board, Tickets…) take the place of the one Board tab; `viewValue` marks the open one */
+  views?: { id: string; label: string }[]
+  viewValue?: string
+  onView?: (id: string) => void
   /** the new design: the open tab is kept by the page */ tab?: Tab
   onTab?: (t: Tab) => void
   calm?: boolean
@@ -392,10 +399,10 @@ export function Chat({
           <TabBar
             key={String(shown)}
             label="What the panel shows"
-            value={view}
-            onChange={setTab}
+            value={view === 'plan' && views ? (viewValue ?? 'board') : view}
+            onChange={(id) => (views?.some((v) => v.id === id) ? onView?.(id) : setTab(id as Tab))}
             tabs={[
-              ...(planPane ? [{ id: 'plan' as const, label: 'Board' }] : []),
+              ...(planPane ? (views ?? [{ id: 'plan' as const, label: 'Board' }]) : []),
               { id: 'chat', label: 'Chat' },
               // (counted from what the plan holds, not what shows: the tabs do not change their widths while the planner works)
               {

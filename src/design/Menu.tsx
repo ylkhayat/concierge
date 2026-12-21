@@ -13,7 +13,7 @@
 // (it used to be a second line, so rows were of two heights); a shortcut is key chips at the row's end. A Menu may
 // also hold a `segmented` row: a setting of two or three values chosen in place (a theme, a level), so three rows of
 // radio items are one. A list taller than the room it opens into is given that room and scrolls inside (pop.ts).
-import { Check, ChevronsUpDown, type LucideIcon } from 'lucide-react'
+import { Check, ChevronDown, ChevronsUpDown, type LucideIcon } from 'lucide-react'
 import {
   Fragment,
   useEffect,
@@ -279,8 +279,11 @@ export function Select<T extends string>({
   align = 'start',
   tip,
   keys,
+  look = 'outline',
 }: Place & {
   label: string
+  /** `ghost`: no box, one chevron, as a Menu's own button looks (a value in a row of properties) */
+  look?: 'outline' | 'ghost'
   /** a line about the button on hover and focus (the list's own rows are not under it, as they are in a Tip's wrapper) */
   tip?: ReactNode
   /** the shortcut that opens it, in that tip */
@@ -332,7 +335,7 @@ export function Select<T extends string>({
   return (
     <>
       <Button
-        variant="outline"
+        variant={look === 'ghost' ? 'ghost' : 'outline'}
         size={size}
         disabled={disabled}
         tip={tip}
@@ -346,7 +349,11 @@ export function Select<T extends string>({
         <span className={`min-w-0 flex-1 truncate text-left ${chosen ? '' : 'text-fg-3'}`}>
           {chosen ? (chosen.short ?? chosen.label) : placeholder}
         </span>
-        <ChevronsUpDown aria-hidden className="size-3 shrink-0 text-fg-4" />
+        {look === 'ghost' ? (
+          <ChevronDown aria-hidden className="size-3.5 shrink-0 text-fg-4" />
+        ) : (
+          <ChevronsUpDown aria-hidden className="size-3 shrink-0 text-fg-4" />
+        )}
       </Button>
       <div
         ref={l.pop}

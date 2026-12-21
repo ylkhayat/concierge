@@ -95,7 +95,7 @@ export function PlanChip({
       wide
       label={
         <span>
-          Plan<span className="text-fg-3">{current < 0 ? ' · done' : ` · ${stages[current].label}`}</span>
+          Plan<span className="plan-chip-word text-fg-3">{current < 0 ? ' · done' : ` · ${stages[current].label}`}</span>
         </span>
       }
       place={{ side: 'bottom', align: 'end' }}
@@ -331,7 +331,10 @@ export function PlanBar({
   lead,
   after,
   chip,
+  noSwitch,
 }: {
+  /** the views' switch is elsewhere (the lane's tab row, where the board is a tab of it) */
+  noSwitch?: boolean
   lead?: ReactNode
   /** the new design: the "Plan" chip's own parts (the steps, the work cut) */ chip?: {
     stages: Stage[]
@@ -463,26 +466,28 @@ export function PlanBar({
   if (nx)
     return (
       <>
-        <Tabs
-          size="md"
-          as="tab"
-          label="How much to show"
-          value={prdOn && !basic ? 'prd' : basic && level !== 'board' ? 'tickets' : (level ?? 'streams')}
-          onChange={(v) => (v === 'prd' ? !prdOn && onPrd() : onLevel(v))}
-          options={[
-            { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
-            ...(basic
-              ? []
-              : [
-                  { id: 'overview' as const, label: 'Overview', title: 'Every stream as one line of progress' },
-                  { id: 'streams' as const, label: 'Streams', title: 'Each stream with its tickets along it' },
-                ]),
-            { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },
-            ...(basic
-              ? []
-              : [{ id: 'prd' as const, label: 'Agreement', title: 'What product and engineering agreed' }]),
-          ]}
-        />
+        {!noSwitch && (
+          <Tabs
+            size="md"
+            as="tab"
+            label="How much to show"
+            value={prdOn && !basic ? 'prd' : basic && level !== 'board' ? 'tickets' : (level ?? 'streams')}
+            onChange={(v) => (v === 'prd' ? !prdOn && onPrd() : onLevel(v))}
+            options={[
+              { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
+              ...(basic
+                ? []
+                : [
+                    { id: 'overview' as const, label: 'Overview', title: 'Every stream as one line of progress' },
+                    { id: 'streams' as const, label: 'Streams', title: 'Each stream with its tickets along it' },
+                  ]),
+              { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },
+              ...(basic
+                ? []
+                : [{ id: 'prd' as const, label: 'Agreement', title: 'What product and engineering agreed' }]),
+            ]}
+          />
+        )}
         {chip ? (
           <PlanChip
             stages={chip.stages}

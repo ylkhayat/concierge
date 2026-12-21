@@ -374,6 +374,25 @@
 .plan-root .plan-status > :first-child {
   flex: none;
 }
+/* the verdict's sentence is whole or not there: when the row has no room for it after the chip it wraps under it and is clipped */
+.plan-root .plan-status {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  height: var(--ctl-md);
+  overflow: hidden;
+}
+.plan-root .plan-status > :last-child:not(:first-child) {
+  flex: none;
+  max-width: none;
+  overflow: visible;
+  white-space: nowrap;
+}
+/* under the wide band the stage chip is its icon-less name only: the step it is at goes (it is the first line of its popover) */
+@container stage (max-width: 1099.98px) {
+  .plan-chip-word {
+    display: none;
+  }
+}
 
 /* the page head at mid and narrow: one line, nothing wraps; the verdict gives up its sentence before the buttons give up their words */
 .plan-root .page-head button {
@@ -400,4 +419,15 @@
   .strip-when {
     display: none;
   }
+}
+
+/* a column that shares the chat box's edges when the list stands beside it: the box is centred on the whole page, so the
+   column starts where the box does (the list's width and a right pane's are told as --beside-w and --right-w), and
+   never nearer a pane's edge than the page padding */
+.plan-dockcol {
+  --w: min(var(--dock-w), calc(100% + var(--beside-w, 0px) + var(--right-w, 0px) - 2 * var(--page-pad)));
+  --ml: max(var(--page-pad), calc((100% + var(--right-w, 0px) - var(--beside-w, 0px) - var(--w)) / 2));
+  margin-left: var(--ml);
+  margin-right: 0;
+  width: min(var(--w), calc(100% - var(--ml) - var(--page-pad)));
 }

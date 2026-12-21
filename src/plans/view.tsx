@@ -454,6 +454,7 @@ export function PlanView({
             : undefined
   const setLevel = (l: Level) => {
     if (narrow) setPtab('plan') // (the head's switch and the lane's tabs are one state: the board is a tab here)
+    setPrdOn(false)
     setBoardOn(l === 'board')
     setTable(l === 'tickets')
     try {
@@ -954,6 +955,25 @@ export function PlanView({
     </section>
   )
   // the lane: the conversation; at wide a box you pressed is edited in its track (the conversation stays mounted, hidden)
+  // where the board is a tab of the lane's row (mid and narrow), its views are tabs of that row too: one switch, not two
+  const views = [
+    { id: 'board', label: 'Board' },
+    ...(basic
+      ? []
+      : [
+          { id: 'overview', label: 'Overview' },
+          { id: 'streams', label: 'Streams' },
+        ]),
+    { id: 'tickets', label: 'Tickets' },
+    ...(basic ? [] : [{ id: 'prd', label: 'Agreement' }]),
+  ]
+  const viewValue = prdOn && !basic ? 'prd' : basic && level !== 'board' ? 'tickets' : (level ?? 'streams')
+  const onView = (id: string) => {
+    setPtab('plan')
+    if (id === 'prd') {
+      if (!prdOn) setPrdOn(true)
+    } else setLevel(id as Level)
+  }
   const lane = (
     <>
       <div className="flex min-h-0 flex-1 flex-col" hidden={!!selected && band === 'wide'}>
@@ -962,6 +982,9 @@ export function PlanView({
           tab={ptab}
           onTab={setPtab}
           calm={tried.length > 0}
+          views={narrow ? views : undefined}
+          viewValue={viewValue}
+          onView={onView}
           p={p}
           toast={toast}
           say={say}
@@ -1004,6 +1027,7 @@ export function PlanView({
               }
               tools={
                 <PlanBar
+                  noSwitch={narrow}
                   chip={{
                     stages,
                     onStep: step,

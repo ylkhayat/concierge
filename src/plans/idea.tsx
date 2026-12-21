@@ -10,7 +10,7 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { atLeast } from '../design/bands.ts'
 import { Badge } from '../design/Badge.tsx'
-import { Btn, Button, Why } from '../design/Button.tsx'
+import { Btn, Why } from '../design/Button.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { Select, type MenuItem } from '../design/Menu.tsx'
 import { SkeletonText } from '../design/Skeleton.tsx'
@@ -27,7 +27,7 @@ import type { Tracks } from './tracks.ts'
 import { MODES } from '../next/work/chatModes.ts'
 import { useMine } from '../mine.ts'
 import { refresh, remember, useApi } from '../query.ts'
-import { Pick } from '../ui/Pick.tsx'
+import { Pick, PickPill } from '../ui/Pick.tsx'
 import { NEW_PLAN, planKey } from './dock.ts'
 import type { Org, Summary, Toast } from './shared.tsx'
 
@@ -140,7 +140,7 @@ export function NewIdea({ onMade, toast }: { onMade: (id: string) => void; toast
     <Page label="New idea" head={<PageHead name="New idea" />}>
       <section aria-label="Keep an idea" className="flex min-w-0 flex-1 flex-col">
         <PaneScroll dock>
-          <Col dock className="flex min-h-full flex-col justify-center gap-3 py-6">
+          <Col dock className="plan-dockcol flex min-h-full flex-col justify-center gap-3 py-6">
             <Lightbulb aria-hidden className="size-5 text-accent-text" />
             <h2 className="type-heading">Keep an idea here first</h2>
             <p className="type-small max-w-[var(--measure)] text-fg-3">
@@ -153,7 +153,8 @@ export function NewIdea({ onMade, toast }: { onMade: (id: string) => void; toast
                 <>
                   <span className="type-meta text-fg-3">For</span>
                   <Select
-                    size="sm"
+                    size="md"
+                    look="ghost"
                     label="The context this idea is for"
                     value={c.chosen?.owner}
                     onChange={c.set}
@@ -161,7 +162,8 @@ export function NewIdea({ onMade, toast }: { onMade: (id: string) => void; toast
                   />
                   {c.repos.length > 0 && (
                     <Select
-                      size="sm"
+                      size="md"
+                      look="ghost"
                       label="The repository this idea is for"
                       value={c.repo}
                       onChange={c.setRepo}
@@ -301,17 +303,18 @@ export function IdeaView({
   const inside = initiatives.filter((x) => x.kind === 'initiative' && !x.idea && (!x.org || !p.org || x.org === p.org))
   const band = tracks?.band ?? 'wide'
   const side = atLeast(band, 'wide')
+  const rightW = band === 'ultra' ? 440 : 360
   const clip = (t: string) => (t.length > 28 ? `${t.slice(0, 27)}…` : t)
   const conversation = (
     <PaneScroll dock>
-      <Col dock className="space-y-4 py-4">
+      <Col dock className="plan-dockcol space-y-4 py-4">
         {feed.length > 0 ? (
-          <ActivityFeed feed={feed} live={!!p.busy} toast={toast} pin={false} />
+          <ActivityFeed feed={feed} live={!!p.busy} still toast={toast} pin={false} />
         ) : (
           <Empty quiet title="Nothing said yet" />
         )}
         {asks.map((a, i) => (
-          <div key={i} className="space-y-2">
+          <div key={i} className="space-y-2 px-4">
             <p className="type-small font-medium">{a.q}</p>
             <Pick
               label={a.q}
@@ -322,15 +325,15 @@ export function IdeaView({
           </div>
         ))}
         {suggest.length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 px-4">
             {suggest.map((x) => (
-              <Button key={x} variant="quiet" size="sm" onClick={() => void say.run(x)}>
+              <PickPill key={x} on={false} onClick={() => void say.run(x)}>
                 {x}
-              </Button>
+              </PickPill>
             ))}
           </div>
         )}
-        {p.error && <Why>{p.error}</Why>}
+        {p.error && <Why className="px-4">{p.error}</Why>}
       </Col>
     </PaneScroll>
   )
@@ -360,7 +363,8 @@ export function IdeaView({
           {projects.length > 0 && (
             <Property name="About">
               <Select
-                size="sm"
+                size="md"
+                look="ghost"
                 label="The project it is about"
                 value={idea?.about ?? ''}
                 align="end"
@@ -375,7 +379,8 @@ export function IdeaView({
           {target && (
             <Property name="Relation">
               <Select
-                size="sm"
+                size="md"
+                look="ghost"
                 label="What it does to the project"
                 value={effect ?? 'supplement'}
                 align="end"
@@ -391,7 +396,8 @@ export function IdeaView({
           {size !== 'initiative' && !folding && inside.length > 0 && (
             <Property name="Part of">
               <Select
-                size="sm"
+                size="md"
+                look="ghost"
                 label="Part of an initiative"
                 value={into ?? ''}
                 align="end"
@@ -489,16 +495,16 @@ export function IdeaView({
       }
     >
       {(side || tab === 'chat') && (
-        <section aria-label="Conversation" className="flex min-w-0 flex-1 flex-col">
+        <section
+          aria-label="Conversation"
+          style={{ '--right-w': side ? `${rightW}px` : '0px' } as CSSProperties}
+          className="flex min-w-0 flex-1 flex-col"
+        >
           {conversation}
         </section>
       )}
       {side ? (
-        <aside
-          aria-label="Brief"
-          className="plan-context"
-          style={{ '--context-w': band === 'ultra' ? '440px' : '360px' } as CSSProperties}
-        >
+        <aside aria-label="Brief" className="plan-context" style={{ '--context-w': `${rightW}px` } as CSSProperties}>
           {brief}
         </aside>
       ) : (

@@ -83,7 +83,11 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : undefined, nx)
   if (nx)
     return (
-      <div ref={root} className="stage flat flex h-full min-h-0">
+      <div
+        ref={root}
+        className="stage flat flex h-full min-h-0"
+        style={{ '--beside-w': `${beside ? tracks.list : 0}px` } as React.CSSProperties}
+      >
         <nav
           aria-label="Plans"
           style={beside ? { width: tracks.list } : undefined}
