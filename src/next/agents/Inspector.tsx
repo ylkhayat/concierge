@@ -26,6 +26,7 @@ import { ago, clock } from '../../time.ts'
 import { baseOf, TermBlock, type Task } from '../../components/Running.tsx'
 import { StopBtn } from '../../components/Background.tsx'
 import { Badge } from '../../design/Badge.tsx'
+import { Dot } from '../../design/Dot.tsx'
 import { Button } from '../../design/Button.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import type { Tone } from '../../design/tone.ts'
@@ -342,11 +343,8 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
                   ctx={ctx}
                   right={<span className="shrink-0 truncate text-meta text-fg-4">{x.machine.split('.')[0]}</span>}
                 >
-                  <span
-                    aria-hidden
-                    className={`size-2 shrink-0 rounded-chip ${x.busy ? 'bg-run' : 'border border-fg-3'}`}
-                  />
-                  <span className="truncate font-mono text-meta">{slotName(x)}</span>
+                  <Dot tone={x.busy ? 'run' : 'idle'} hollow={!x.busy} />
+                  <span className="truncate text-meta">{slotName(x)}</span>
                 </Pick>
               </li>
             ))}
@@ -402,7 +400,7 @@ function Steps({ run }: { run: Run }) {
       <ul aria-busy={!last.length} className="h-35">
         {last.map((a, i) => (
           <li key={`${a.at}:${i}`} className="flex h-7 items-center gap-2 text-small">
-            <span className="w-10 shrink-0 font-mono text-micro tabular-nums text-fg-4">{clock(a.at)}</span>
+            <span className="nums w-10 shrink-0 text-micro text-fg-4">{clock(a.at)}</span>
             <span
               className={`w-12 shrink-0 truncate text-meta ${a.kind === 'error' ? 'text-fail-text' : a.kind === 'denied' ? 'text-wait-text' : 'text-fg-3'}`}
             >
@@ -711,14 +709,14 @@ function SlotPane({ x, ctx, close }: { x: Held; ctx: Ctx; close?: ReactNode }) {
       <Head
         kind={
           <>
-            <span aria-hidden className={`size-2.5 rounded-chip ${x.busy ? 'bg-run' : 'border border-fg-3'}`} />
+            <Dot tone={x.busy ? 'run' : 'idle'} hollow={!x.busy} />
             Worktree{x.adhoc ? ', made by its agent' : ''}
             <Badge tone={x.busy ? 'run' : 'idle'} size="micro">
               {x.busy ? 'in use' : 'free'}
             </Badge>
           </>
         }
-        head={<span className="font-mono">{slotName(x)}</span>}
+        head={slotName(x)}
         close={close}
       />
       <Block name="Where" className="mt-1">
@@ -823,11 +821,8 @@ function MachinePane({ name, ctx, close }: { name: string; ctx: Ctx; close?: Rea
                     </span>
                   }
                 >
-                  <span
-                    aria-hidden
-                    className={`size-2 shrink-0 rounded-chip ${x.busy ? 'bg-run' : 'border border-fg-3'}`}
-                  />
-                  <span className="truncate font-mono text-meta">{slotName(x)}</span>
+                  <Dot tone={x.busy ? 'run' : 'idle'} hollow={!x.busy} />
+                  <span className="truncate text-meta">{slotName(x)}</span>
                 </Pick>
               </li>
             )
