@@ -321,3 +321,12 @@
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
+
+/* the page head at mid and narrow: one line, nothing wraps; the verdict gives up its sentence before the buttons give up their words */
+.plan-root .page-head button {
+  white-space: nowrap;
+}
+.plan-root[data-band='mid'] .page-head,
+.plan-root[data-band='narrow'] .page-head {
+  gap: 6px;
+}

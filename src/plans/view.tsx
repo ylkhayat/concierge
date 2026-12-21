@@ -992,7 +992,7 @@ export function PlanView({
     </>
   )
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="plan-root flex min-h-0 min-w-0 flex-1 flex-col" data-band={band}>
       {nx && (
         <Page
           label="Plan"
@@ -1002,7 +1002,12 @@ export function PlanView({
               name={<TitleField value={p.title} label="Plan name" onSave={(title) => set({ title })} />}
               status={
                 whatIf.nodes.length
-                  ? { tone: v.short.tone, label: v.short.label, sentence: v.short.rest, live: false }
+                  ? {
+                      tone: v.short.tone,
+                      label: v.short.label,
+                      sentence: band === 'wide' || band === 'ultra' ? v.short.rest : undefined,
+                      live: false,
+                    }
                   : undefined
               }
               tools={
