@@ -36,7 +36,7 @@ test('a change is committed on a branch of its own and pushed; the default branc
   assert.equal(await canPush(dir), true)
   const c = await commitFiles({
     dir,
-    files: [{ path: 'skills/x/SKILL.md', text: '---\nname: x\n---\nKeep.\n' }],
+    files: [{ path: 'skills/x/SKILL.md', edit: (now) => now.replace('Old line.\n', '') }],
     message: 'x: cut a line',
     branch: 'concierge/skill-x',
     how: 'push',
@@ -55,13 +55,18 @@ test('a file that changed since the proposal is refused before anything is commi
   await assert.rejects(
     commitFiles({
       dir,
-      files: [{ path: 'skills/x/SKILL.md', text: 'new' }],
+      files: [
+        {
+          path: 'skills/x/SKILL.md',
+          edit: (now) => {
+            if (!now.includes('Something else')) throw new Error('changed since')
+            return 'new'
+          },
+        },
+      ],
       message: 'm',
       branch: 'b',
       how: 'push',
-      check: (_p, now) => {
-        if (!now.includes('Something else')) throw new Error('changed since')
-      },
     }),
     /changed since/,
   )

@@ -58,27 +58,26 @@ export type Committed = { sha: string; branch: string; base: string; pr?: string
 
 /**
  * Write `files` (paths in the repo, their whole new text) on a new branch off the default branch, commit, and push the
- * branch (`push`), or push it and open a pull request (`pr`). `check` sees each file as the default branch has it and
- * may refuse (the skill changed since the proposal was made). Nothing is ever pushed to the default branch itself.
+ * branch (`push`), or push it and open a pull request (`pr`). Each file's `edit` sees it as the default branch has it
+ * and may refuse (the skill changed since the proposal was made). Nothing is ever pushed to the default branch itself.
  */
 export async function commitFiles(p: {
   dir: string
-  files: { path: string; text: string }[]
+  files: { path: string; edit: (now: string) => string }[] // each file's new text, from its text on the default branch
   message: string
   branch: string
   how: 'push' | 'pr'
   title?: string
   body?: string
-  check?: (path: string, now: string) => void
   ghRepo?: string // owner/name, for the PR
 }): Promise<Committed> {
   const base = await defaultBranch(p.dir)
   await git(p.dir, ['checkout', '-q', '-B', p.branch, `origin/${base}`])
   for (const f of p.files) {
     const at = join(p.dir, f.path)
-    p.check?.(f.path, await readFile(at, 'utf8').catch(() => ''))
+    const text = f.edit(await readFile(at, 'utf8').catch(() => '')) // may refuse: the skill changed since
     await mkdir(dirname(at), { recursive: true })
-    await writeFile(at, f.text)
+    await writeFile(at, text)
   }
   await git(p.dir, ['add', '--', ...p.files.map((f) => f.path)])
   if (!(await git(p.dir, ['status', '--porcelain'])).trim())

@@ -525,6 +525,11 @@ async function sourceClone() {
       await symlink(join(dir, f), join(CONCIERGE_SKILLS, name, 'SKILL.md')).catch(() => {})
     }
   }
+  // skill health (skillHealthRun.ts): what came in is checked, and the removed, held and patched skills laid over the links
+  await import('./skillHealthRun.ts').then(
+    (m) => m.afterFetch(),
+    (e: Error) => console.warn('skill health:', e.message),
+  )
   fetched = { key, at: Date.now() }
   forgetSkillScan()
   await refreshSkills().catch((e: Error) => console.warn('skills: relinking:', e.message)) // the agents see what was fetched

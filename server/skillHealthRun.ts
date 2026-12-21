@@ -1,0 +1,871 @@
+// Skill health, run: reads every place a skill comes from (each skill source, your ~/.claude/skills, the plugins you
+// installed), checks each skill with the rules (skillHealth.ts), keeps the findings per source commit, and keeps one
+// proposal per skill pending until you approve it on the page. Approved: a commit on a branch of a source we own
+// (skillCommit.ts), or a local override for one we don't (skillOverride.ts). Runs after every fetch, and on demand.
+import { lstat, readdir, readFile, readlink, rename, stat, mkdir } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, dirname, join, relative } from 'node:path'
+import { CLAUDE_HOME, CONCIERGE_SKILLS, refreshSkills } from './agentHome.ts'
+import { STATE_DIR } from './paths.ts'
+import { skillSources, sourceSlug, localCheckouts } from './setup.ts'
+import { CONTRACTS } from './skillContracts.ts'
+import {
+  applyHunks,
+  checkSkill,
+  contractCheck,
+  contractsOf,
+  diffHunks,
+  divergedCopies,
+  guardHunks,
+  hashOf,
+  hunkDiff,
+  proposalOf,
+  RULES,
+  tokensOf,
+  type Copy,
+  type Finding,
+  type Hunk,
+  type SkillDoc,
+  type SkillFile,
+} from './skillHealth.ts'
+import {
+  HEALTH_DIR,
+  healthStore,
+  saveHealth,
+  type Place,
+  type Proposal,
+  type SkillHealth,
+  type Store,
+} from './skillHealthStore.ts'
+import { applySkillLayers, patched, removedSkills } from './skillOverride.ts'
+import { canPush, commitFiles, editClone, revertCommit, tryRun } from './skillCommit.ts'
+
+const SOURCES_DIR = join(STATE_DIR, 'skill-sources')
+const EDITS_DIR = join(STATE_DIR, 'skill-edits')
+const MY_SKILLS = join(homedir(), '.claude', 'skills')
+/** The writable clone of a source we own, where approved changes are committed. */
+export const editDir = (url: string) => join(EDITS_DIR, sourceSlug(url))
+const ghRepo = (url: string) =>
+  url
+    .match(/github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/)
+    ?.slice(1)
+    .join('/')
+const exists = (p: string) =>
+  stat(p).then(
+    () => true,
+    () => false,
+  )
+
+// --- where skills come from --------------------------------------------------------------------------------------
+
+/** Can Concierge push to this source? GitHub's word on our permission, else a dry-run push from the writable clone. */
+export async function ownedOf(url: string, s: Store = healthStore()): Promise<boolean> {
+  const hit = s.owned[url]
+  if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.owned
+  let owned = false
+  const repo = ghRepo(url)
+  const gh = repo
+    ? await tryRun('gh', ['api', `repos/${repo}`, '--jq', '.permissions.push'], { timeout: 20_000 })
+    : undefined
+  if (gh?.ok) owned = gh.stdout.trim() === 'true'
+  else if (await exists(join(editDir(url), '.git'))) owned = await canPush(editDir(url))
+  s.owned[url] = { owned, at: Date.now() }
+  return owned
+}
+
+const skillsIn = async (root: string) => ((await exists(join(root, 'skills'))) ? join(root, 'skills') : root)
+const gitHead = (dir: string) =>
+  tryRun('git', ['-C', dir, 'rev-parse', 'HEAD'], { timeout: 5000 }).then((r) => (r.ok ? r.stdout.trim() : ''))
+
+/** The places a skill comes from, each with what it is at now. */
+export async function places(s: Store = healthStore()): Promise<Place[]> {
+  const out: Place[] = []
+  for (const url of skillSources()) {
+    const owned = await ownedOf(url, s)
+    // ours: read from the writable clone (full, current) when there is one; else Concierge's shallow clone
+    const root = owned && (await exists(join(editDir(url), '.git'))) ? editDir(url) : join(SOURCES_DIR, sourceSlug(url))
+    if (!(await exists(root))) continue
+    out.push({
+      key: sourceSlug(url),
+      kind: 'source',
+      label: url.replace(/^https?:\/\/(www\.)?github\.com\//, '').replace(/\.git$/, ''),
+      url,
+      dir: await skillsIn(root),
+      commit: (await gitHead(root)) || 'unknown',
+      owned,
+    })
+  }
+  if (await exists(MY_SKILLS)) {
+    const names = (await readdir(MY_SKILLS).catch(() => [] as string[])).filter((n) => !n.startsWith('.'))
+    const marks = await Promise.all(
+      names.map(
+        async (n) => `${n}:${(await stat(join(MY_SKILLS, n, 'SKILL.md')).catch(() => undefined))?.mtimeMs ?? 0}`,
+      ),
+    )
+    out.push({
+      key: 'mine',
+      kind: 'mine',
+      label: '~/.claude/skills',
+      dir: MY_SKILLS,
+      commit: hashOf(marks.join()),
+      owned: false,
+    })
+  }
+  const installed = await readFile(join(CLAUDE_HOME, 'plugins', 'installed_plugins.json'), 'utf8').then(
+    (t) =>
+      Object.entries(
+        (JSON.parse(t) as { plugins?: Record<string, { installPath?: string; version?: string }[]> }).plugins ?? {},
+      ),
+    () => [] as [string, { installPath?: string; version?: string }[]][],
+  )
+  for (const [name, v] of installed) {
+    const dir = v[0]?.installPath && join(v[0].installPath, 'skills')
+    if (!dir || !(await exists(dir))) continue
+    out.push({
+      key: `plugin:${name}`,
+      kind: 'plugin',
+      label: name,
+      dir,
+      commit: v[0].version ?? basename(v[0].installPath!),
+      owned: false,
+    })
+  }
+  return out
+}
+
+const TEXT = /\.(md|py|sh|ts|js|mjs|json|txt|ya?ml|toml)$/i
+/** A skill's text files (SKILL.md first), two folders deep at most. */
+export async function readSkill(dir: string): Promise<SkillFile[]> {
+  const out: SkillFile[] = []
+  const walk = async (d: string, depth: number) => {
+    for (const e of await readdir(d, { withFileTypes: true }).catch(() => [])) {
+      if (e.name.startsWith('.') || e.name === 'node_modules') continue
+      const at = join(d, e.name)
+      const st = await stat(at).catch(() => undefined)
+      if (st?.isDirectory() && depth < 2) await walk(at, depth + 1)
+      else if (st?.isFile() && TEXT.test(e.name) && st.size < 300_000)
+        out.push({ path: relative(dir, at), text: await readFile(at, 'utf8').catch(() => '') })
+    }
+  }
+  await walk(dir, 0)
+  return out.sort((a, b) => (a.path === 'SKILL.md' ? -1 : b.path === 'SKILL.md' ? 1 : a.path.localeCompare(b.path)))
+}
+async function docsOf(p: Place): Promise<SkillDoc[]> {
+  const names = (await readdir(p.dir).catch(() => [] as string[])).filter((n) => !n.startsWith('.')).sort()
+  const docs = await Promise.all(
+    names.map(async (name) => {
+      const dir = join(p.dir, name)
+      if (!(await exists(join(dir, 'SKILL.md')))) return undefined
+      return { name, source: p.key, files: await readSkill(dir) } satisfies SkillDoc
+    }),
+  )
+  return docs.filter((d): d is SkillDoc => !!d)
+}
+
+// --- the check -----------------------------------------------------------------------------------------------------
+
+let running: Promise<void> | undefined
+const analysing = new Map<string, string | undefined>() // key → its error once failed
+let lastError: string | undefined
+let onChange: () => void = () => {}
+/** Told when the findings or proposals change (the server sends the page its view again). */
+export const whenHealthChanges = (f: () => void) => {
+  onChange = f
+}
+
+/** Check every place (skipped where its commit and the set around it are as last checked, unless `force`). */
+export function checkAll(force = false): Promise<void> {
+  running ??= runCheck(force)
+    .then(
+      () => {
+        lastError = undefined
+      },
+      (e: Error) => {
+        lastError = e.message
+        console.warn('skill health:', e.message)
+      },
+    )
+    .finally(() => {
+      running = undefined
+      onChange()
+    })
+  return running
+}
+
+async function runCheck(force: boolean, s: Store = healthStore()) {
+  const ps = await places(s)
+  const docs = new Map(await Promise.all(ps.map(async (p) => [p.key, await docsOf(p)] as const)))
+  const ctxKey = hashOf(ps.map((p) => `${p.key}@${p.commit}`).join())
+  const agents = ps.filter((p) => p.kind !== 'plugin').flatMap((p) => docs.get(p.key) ?? [])
+  const installed = new Set([...docs.values()].flat().map((d) => d.name))
+  const skills: Record<string, SkillHealth> = {}
+  for (const p of ps) {
+    const ck = `${p.key}@${p.commit}`
+    const hit = s.cache[ck]
+    if (!force && hit && Object.values(hit).every((x) => (x as SkillHealth & { ctx?: string }).ctx === ctxKey)) {
+      Object.assign(skills, hit)
+      continue
+    }
+    const mine = docs.get(p.key) ?? []
+    const all = p.kind === 'plugin' ? [...agents, ...mine] : agents
+    const out: Record<string, SkillHealth> = {}
+    for (const d of mine) {
+      const key = `${p.key}/${d.name}`
+      const findings = checkSkill(d, { all, installed, contracts: CONTRACTS })
+      const prev = s.skills[key]
+      const hash = hashOf(d.files.map((f) => `${f.path}\n${f.text}`).join('\n'))
+      if (prev && prev.hash !== hash) findings.unshift(...contractCheck(prev.contracts, d))
+      out[key] = Object.assign(
+        {
+          key,
+          name: d.name,
+          place: p.key,
+          hash,
+          tokens: d.files.filter((f) => /\.md$/i.test(f.path)).reduce((n, f) => n + tokensOf(f.text), 0),
+          files: d.files.map((f) => f.path),
+          findings,
+          contracts: contractsOf(d),
+        },
+        { ctx: ctxKey },
+      )
+    }
+    s.cache[ck] = out
+    Object.assign(skills, out)
+  }
+  s.places = ps
+  s.skills = skills
+  await copiesOf(ps, docs, s)
+  proposeAll(ps, docs, s)
+  holdNew(ps, s)
+  s.at = new Date().toISOString()
+  saveHealth()
+}
+
+/** For every skill with mechanical hunks: its pending proposal (kept as it is while the skill is the same). */
+function proposeAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
+  for (const p of ps) {
+    if (p.kind === 'mine') continue
+    for (const d of docs.get(p.key) ?? []) {
+      const key = `${p.key}/${d.name}`
+      const sk = s.skills[key]
+      const was = s.proposals[key]
+      const base = Object.fromEntries(d.files.map((f) => [f.path, hashOf(f.text)]))
+      const same = was && Object.entries(was.base).every(([f, h]) => base[f] === h)
+      if (same && was.origin !== 'rules') continue // a model's or a copy's proposal stays until the skill changes
+      if (was && ['committed', 'reverted'].includes(was.status) && same) continue
+      if (was?.status === 'overridden') continue // the override is re-applied on the skill as it is (skillOverride.ts)
+      const prop = proposalOf(d, sk.findings)
+      const live = prop.hunks.filter((h) => h.tag !== 'keep')
+      if (!live.length) {
+        if (was && was.status === 'pending' && was.origin === 'rules') delete s.proposals[key]
+        continue
+      }
+      if (same && was) {
+        // the same skill: decisions made on its hunks stay
+        const said = new Map(was.hunks.map((h) => [h.id, h.decision]))
+        was.hunks = prop.hunks.map((h) => ({ ...h, ...(said.get(h.id) && { decision: said.get(h.id) }) }))
+        was.tokensAfter = prop.tokensAfter
+        continue
+      }
+      s.proposals[key] = {
+        key,
+        name: d.name,
+        place: p.key,
+        owned: p.owned,
+        base: Object.fromEntries([...new Set(prop.hunks.map((h) => h.file))].map((f) => [f, base[f]])),
+        hunks: prop.hunks,
+        origin: 'rules',
+        status: 'pending',
+        tokensBefore: prop.tokensBefore,
+        tokensAfter: prop.tokensAfter,
+        at: new Date().toISOString(),
+      }
+    }
+  }
+  // a proposal for a skill that is gone goes too, unless it was committed (its record stays)
+  for (const [k, pr] of Object.entries(s.proposals)) if (!s.skills[k] && pr.status === 'pending') delete s.proposals[k]
+}
+
+// --- copies of one skill in several places -------------------------------------------------------------------------
+
+/** When a file last changed: its last commit, or its own time when it has edits not committed (or no git). */
+async function changedAt(file: string): Promise<number> {
+  const dir = dirname(file)
+  const st = await tryRun('git', ['-C', dir, 'status', '--porcelain', '--', basename(file)], { timeout: 5000 })
+  if (st.ok && !st.stdout.trim()) {
+    const r = await tryRun('git', ['-C', dir, 'log', '-1', '--format=%ct', '--', basename(file)], { timeout: 5000 })
+    if (r.ok && r.stdout.trim()) return Number(r.stdout.trim()) * 1000
+  }
+  return (await stat(file).catch(() => undefined))?.mtimeMs ?? 0
+}
+/** Other clones on disk of an owned source, and the folders your ~/.claude/skills links point into. */
+async function otherClones(ps: Place[]): Promise<{ where: string; dir: string }[]> {
+  const out = new Map<string, string>()
+  const repos = new Set(ps.flatMap((p) => (p.url ? [ghRepo(p.url)?.toLowerCase()] : [])).filter(Boolean))
+  for (const [repo, dirs] of await localCheckouts().catch(() => new Map<string, string[]>()))
+    if (repos.has(repo)) for (const d of dirs) out.set(await skillsIn(d), d.replace(homedir(), '~'))
+  for (const n of await readdir(MY_SKILLS).catch(() => [] as string[])) {
+    const to = await readlink(join(MY_SKILLS, n)).catch(() => '')
+    if (to) out.set(dirname(to), dirname(dirname(to)).replace(homedir(), '~'))
+  }
+  for (const p of ps) out.delete(p.dir)
+  return [...out].map(([dir, where]) => ({ where, dir }))
+}
+async function copiesOf(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
+  const list: Copy[] = []
+  const seen = new Set<string>()
+  const add = async (name: string, where: string, dir: string, owned: boolean) => {
+    const file = join(dir, name, 'SKILL.md')
+    const real = await import('node:fs/promises').then((f) => f.realpath(file).catch(() => file))
+    if (seen.has(real)) return
+    seen.add(real)
+    const text = await readFile(file, 'utf8').catch(() => undefined)
+    if (text !== undefined) list.push({ name, where, path: join(dir, name), text, at: await changedAt(real), owned })
+  }
+  const names = new Set(
+    ps.filter((p) => p.kind !== 'plugin').flatMap((p) => (docs.get(p.key) ?? []).map((d) => d.name)),
+  )
+  for (const p of ps.filter((x) => x.kind !== 'plugin'))
+    for (const d of docs.get(p.key) ?? []) await add(d.name, p.label, p.dir, p.owned)
+  // Concierge's own shallow clone of an owned source we read from the writable one
+  for (const p of ps.filter((x) => x.owned && x.url)) {
+    const shallow = await skillsIn(join(SOURCES_DIR, sourceSlug(p.url!)))
+    if (shallow !== p.dir) for (const n of names) await add(n, `Concierge's clone of ${p.label}`, shallow, false)
+  }
+  for (const c of await otherClones(ps)) for (const n of names) await add(n, c.where, c.dir, false)
+  const div = divergedCopies(list)
+  s.copies = div.map((d) => ({
+    name: d.name,
+    newest: { where: d.newest.where, path: d.newest.path },
+    stale: d.stale.map((x) => ({ where: x.where, path: x.path })),
+  }))
+  for (const d of div) {
+    const ownedPlace = ps.find((p) => p.owned && (docs.get(p.key) ?? []).some((x) => x.name === d.name))
+    const target =
+      ownedPlace ?? ps.find((p) => p.kind !== 'plugin' && (docs.get(p.key) ?? []).some((x) => x.name === d.name))
+    const sk = target && s.skills[`${target.key}/${d.name}`]
+    if (sk && !sk.findings.some((f) => f.rule === 'diverged-copy')) sk.findings.push(d.finding)
+    // a proposal that brings the newest into the owned source, unless the owned copy is the newest
+    if (!ownedPlace || d.newest.path === join(ownedPlace.dir, d.name)) continue
+    const key = `${ownedPlace.key}/${d.name}`
+    const was = s.proposals[key]
+    const from = await readSkill(d.newest.path)
+    const to = (docs.get(ownedPlace.key) ?? []).find((x) => x.name === d.name)!
+    const base = Object.fromEntries(to.files.map((f) => [f.path, hashOf(f.text)]))
+    if (
+      was &&
+      was.origin === 'copies' &&
+      was.from === d.newest.where &&
+      Object.entries(was.base).every(([f, h]) => base[f] === h)
+    )
+      continue
+    const hunks: Hunk[] = []
+    for (const f of from.filter((x) => /\.(md|py|sh)$/i.test(x.path))) {
+      const now = to.files.find((x) => x.path === f.path)?.text ?? ''
+      if (now !== f.text) hunks.push(...diffHunks(f.path, now, f.text, 'diverged-copy', `As in ${d.newest.where}`))
+    }
+    if (!hunks.length) continue
+    const after =
+      to.files.reduce((n, f) => n + tokensOf(f.text), 0) +
+      from.reduce((n, f) => n + tokensOf(f.text), 0) -
+      to.files.reduce((n, f) => n + tokensOf(f.text), 0)
+    s.proposals[key] = {
+      key,
+      name: d.name,
+      place: ownedPlace.key,
+      owned: true,
+      base: Object.fromEntries([...new Set(hunks.map((h) => h.file))].map((f) => [f, base[f] ?? hashOf('')])),
+      hunks,
+      origin: 'copies',
+      from: d.newest.where,
+      status: 'pending',
+      tokensBefore: sk?.tokens ?? 0,
+      tokensAfter: after,
+      summary: `Brings ${d.name} as ${d.newest.where} has it (the newest of ${d.stale.length + 1} copies) into ${ownedPlace.label}.`,
+      at: new Date().toISOString(),
+    }
+  }
+}
+
+// --- held at install -----------------------------------------------------------------------------------------------
+
+const RISKY = new Set(['concierge-conflict', 'contract-removed'])
+/**
+ * A skill of a source we don't own that comes in (a new source, or a fetch that changed it) with a high finding is held:
+ * left out of the agents' folder until you allow it or pick the default instead. What the first check finds is only
+ * flagged (nothing you already ran is taken away). Plugins can't be held, only flagged.
+ */
+function holdNew(ps: Place[], s: Store) {
+  const first = !s.baselined
+  const fresh: string[] = []
+  for (const sk of Object.values(s.skills)) {
+    const p = ps.find((x) => x.key === sk.place)
+    if (!p || p.kind !== 'source' || p.owned) continue
+    const high = sk.findings.filter((f) => f.severity === 'high' && RISKY.has(f.rule))
+    const ok = s.allowed[`${sk.name}@${sk.hash}`]
+    if (!high.length || ok) {
+      if (s.held[sk.name]?.place === sk.place && (!high.length || ok)) delete s.held[sk.name]
+      continue
+    }
+    if (first) {
+      s.allowed[`${sk.name}@${sk.hash}`] = new Date().toISOString()
+      continue
+    }
+    if (s.held[sk.name]?.hash === sk.hash) continue
+    s.held[sk.name] = {
+      name: sk.name,
+      place: sk.place,
+      at: new Date().toISOString(),
+      hash: sk.hash,
+      why: high.map((f) => f.why.split('. ')[0]),
+    }
+    fresh.push(sk.name)
+  }
+  s.baselined ??= new Date().toISOString()
+  if (fresh.length)
+    void import('./alerts.ts').then(({ alert }) =>
+      alert(
+        { kind: 'system', id: 'skill-health', label: 'Skills', title: 'Skills' },
+        `Held before any run uses ${fresh.length === 1 ? 'it' : 'them'}: ${fresh.join(', ')}. ${fresh.length === 1 ? 'It tells' : 'They tell'} the agent to do what Concierge owns (a merge, its own worktree, an ungated push). Settings → Skills: allow, or use the default instead.`,
+        'warn',
+        true,
+      ),
+    )
+}
+
+/** After a fetch (setup.ts sourceClone): check what changed, then lay the removed, held and patched skills over. */
+export async function afterFetch() {
+  await checkAll().catch(() => {})
+  await applySkillLayers().catch((e: Error) => console.warn('skill layers:', e.message))
+}
+
+// --- the model pass --------------------------------------------------------------------------------------------------
+
+const ANALYSE = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    edits: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          file: { type: 'string' },
+          start: { type: 'number' },
+          end: { type: 'number' },
+          tag: { type: 'string', enum: ['cut', 'merge', 'edit', 'keep'] },
+          why: { type: 'string' },
+          replacement: { type: 'string' },
+        },
+        required: ['file', 'start', 'end', 'tag', 'why', 'replacement'],
+      },
+    },
+  },
+  required: ['summary', 'edits'],
+}
+const ANALYSE_SYSTEM = `You slim agent skills. Current models are capable: a skill is a short guide, not a rule book.
+Cut: rules a capable model follows anyway, step-by-step recipes it can write itself, MUST/NEVER emphasis, standing orders to double-check or to spawn agents, passages repeated inside the skill or copied from another skill, formats Concierge already states in its own prompt.
+Keep: gotchas, the why behind a choice, conventions a model could not guess, exact text where a mistake is costly, and every contract marked "the skill must keep it".
+Return edits as line ranges of the files given (1-based, inclusive, as numbered), each tagged cut (delete), merge (replace a copy by a pointer to where it lives), edit (rewrite shorter) or keep (a contract or gotcha you checked and left). replacement is the new text of the range ("" for cut, the same text for keep). Never invent facts. Return only the structured output.`
+
+/** A model pass over one skill: edits as hunks, guarded so no contract the skill must produce is cut. */
+export async function analyse(key: string, s: Store = healthStore()) {
+  if (analysing.has(key) && analysing.get(key) === undefined) return
+  analysing.set(key, undefined)
+  onChange()
+  try {
+    const sk = s.skills[key]
+    const p = s.places.find((x) => x.key === sk?.place)
+    if (!sk || !p) throw new Error(`No skill ${key}: check again`)
+    const dir = join(p.dir, sk.name)
+    const files = (await readSkill(dir)).filter((f) => /\.md$/i.test(f.path))
+    const numbered = files
+      .map(
+        (f) =>
+          `=== ${f.path}\n${f.text
+            .split('\n')
+            .map((l, i) => `${i + 1}| ${l}`)
+            .join('\n')}`,
+      )
+      .join('\n\n')
+      .slice(0, 150_000)
+    const contracts = CONTRACTS.map(
+      (c) =>
+        `- ${c.label}: ${c.format}${c.skillOwned ? ' (the skill must keep it: its own script writes it)' : ` (Concierge states it in ${c.stated}: a copy here may go)`}`,
+    ).join('\n')
+    const findings = sk.findings.map((f) => `- ${f.rule} ${f.file}:${f.lines.join('-')}: ${f.why}`).join('\n')
+    const prompt = `The skill "${sk.name}" (${p.label}, about ${sk.tokens} tokens in its markdown):\n\n${numbered}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\nPropose the edits.`
+    const { haiku } = await import('./ask.ts')
+    const { out, costUsd } = await haiku<{
+      summary: string
+      edits: { file: string; start: number; end: number; tag: Hunk['tag']; why: string; replacement: string }[]
+    }>(prompt, ANALYSE, ANALYSE_SYSTEM, Number(process.env.CONCIERGE_SKILL_ANALYSE_BUDGET) || 1.5, 'sonnet')
+    const hunks: Hunk[] = []
+    for (const e of out.edits ?? []) {
+      const f = files.find((x) => x.path === e.file)
+      const lines = f?.text.split('\n')
+      if (!f || !lines || e.start < 1 || e.end < e.start || e.end > lines.length) continue
+      const old = lines.slice(e.start - 1, e.end)
+      hunks.push({
+        id: `model:${e.file}:${e.start}`,
+        file: e.file,
+        start: e.start,
+        old,
+        new: e.tag === 'cut' ? [] : e.tag === 'keep' ? old : e.replacement.replace(/\n$/, '').split('\n'),
+        tag: e.tag,
+        rule: 'model',
+        why: e.why,
+      })
+    }
+    const rules = (
+      s.proposals[key]?.origin === 'rules'
+        ? s.proposals[key].hunks
+        : proposalOf({ name: sk.name, source: p.key, files }, sk.findings).hunks
+    ).filter((h) => h.tag !== 'keep')
+    const all = guardHunks([
+      ...hunks,
+      ...rules.filter(
+        (r) =>
+          !hunks.some(
+            (m) =>
+              m.file === r.file &&
+              r.start < m.start + Math.max(1, m.old.length) &&
+              m.start < r.start + Math.max(1, r.old.length),
+          ),
+      ),
+    ])
+    const before = files.reduce((n, f) => n + tokensOf(f.text), 0)
+    const after = files.reduce(
+      (n, f) =>
+        n +
+        tokensOf(
+          applyHunks(
+            f.text,
+            all.filter((h) => h.file === f.path),
+          ).text,
+        ),
+      0,
+    )
+    s.proposals[key] = {
+      key,
+      name: sk.name,
+      place: p.key,
+      owned: p.owned,
+      base: Object.fromEntries(files.map((f) => [f.path, hashOf(f.text)])),
+      hunks: all,
+      origin: 'model',
+      status: 'pending',
+      tokensBefore: before,
+      tokensAfter: after,
+      summary: out.summary,
+      costUsd,
+      at: new Date().toISOString(),
+    }
+    saveHealth()
+    analysing.delete(key)
+  } catch (e) {
+    analysing.set(key, (e as Error).message)
+    throw e
+  } finally {
+    onChange()
+  }
+}
+
+// --- acting on a proposal ------------------------------------------------------------------------------------------
+
+const need = (key: string, s: Store) => {
+  const p = s.proposals[key]
+  if (!p) throw new Error(`No proposal for ${key}: check again`)
+  return p
+}
+/** Accept or reject one hunk (unset: accepted when the proposal is approved). */
+export function decide(key: string, id: string, decision: 'accept' | 'reject', s: Store = healthStore()) {
+  const p = need(key, s)
+  const h = p.hunks.find((x) => x.id === id)
+  if (!h) throw new Error('That edit is no longer in the proposal')
+  h.decision = decision
+  const place = s.places.find((x) => x.key === p.place)
+  if (place)
+    void readSkill(join(place.dir, p.name)).then((files) => {
+      p.tokensAfter = files
+        .filter((f) => /\.md$/i.test(f.path))
+        .reduce(
+          (n, f) =>
+            n +
+            tokensOf(
+              applyHunks(
+                f.text,
+                p.hunks.filter((x) => x.file === f.path),
+              ).text,
+            ),
+          0,
+        )
+      saveHealth()
+      onChange()
+    })
+  saveHealth()
+  onChange()
+}
+
+const commitMessage = (p: Proposal) => {
+  const taken = p.hunks.filter((h) => h.decision !== 'reject' && h.tag !== 'keep')
+  const by = new Map<string, number>()
+  for (const h of taken) by.set(h.rule, (by.get(h.rule) ?? 0) + 1)
+  const label = (r: string) => RULES.find((x) => x.id === r)?.label.toLowerCase() ?? (r === 'model' ? 'model edits' : r)
+  const head =
+    p.origin === 'copies'
+      ? `${p.name}: bring in the newest copy (${p.from})`
+      : `${p.name}: ${[...by].map(([r, n]) => `${label(r)} (${n})`).join(', ')}`
+  return `${head.slice(0, 100)}\n\n${p.summary ? `${p.summary}\n\n` : ''}About ${p.tokensBefore} tokens before, ${p.tokensAfter} after.\nApproved in Concierge (Settings → Skills, skill health): ${taken.length} edit${taken.length === 1 ? '' : 's'}.`
+}
+
+/** The new text of each file a proposal touches, from its text now; refused when the skill changed since. */
+const editsOf = (p: Proposal) =>
+  [...new Set(p.hunks.filter((h) => h.decision !== 'reject' && h.tag !== 'keep').map((h) => h.file))].map((file) => ({
+    file,
+    edit: (now: string) => {
+      if (p.base[file] && hashOf(now) !== p.base[file] && !(p.base[file] === hashOf('') && !now))
+        throw new Error(`${p.name}/${file} changed since this was proposed: check again`)
+      const r = applyHunks(
+        now,
+        p.hunks.filter((h) => h.file === file),
+      )
+      if (r.failed.length) throw new Error(`${r.failed.length} edit(s) no longer apply to ${file}: check again`)
+      return r.text
+    },
+  }))
+
+/**
+ * Approve a proposal. A source we own: one commit for the skill on a branch of its own, pushed (`push`) or opened as a
+ * pull request (`pr`). One we don't: a local override (`override`), applied whenever the skill is loaded.
+ */
+export async function approve(key: string, how: 'push' | 'pr' | 'override', s: Store = healthStore()) {
+  const p = need(key, s)
+  if (p.status !== 'pending') throw new Error(`This proposal is ${p.status}`)
+  const place = s.places.find((x) => x.key === p.place)
+  if (!place) throw new Error(`${p.place} is no longer a skill source`)
+  if (how === 'override') {
+    s.overrides[p.name] = {
+      name: p.name,
+      place: p.place,
+      dir: join(place.dir, p.name),
+      hunks: p.hunks.filter((h) => h.decision !== 'reject' && h.tag !== 'keep'),
+      base: p.base,
+      at: new Date().toISOString(),
+    }
+    p.status = 'overridden'
+    saveHealth()
+    await applySkillLayers()
+    await refreshSkills().catch(() => {})
+    onChange()
+    return p
+  }
+  if (!place.owned || !place.url)
+    throw new Error(`Concierge can't push to ${place.label}: patch it locally, or fork it`)
+  const dir = await editClone(place.url, editDir(place.url))
+  const prefix = relative(dir, join(await skillsIn(dir), p.name))
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
+  try {
+    const c = await commitFiles({
+      dir,
+      files: editsOf(p).map((e) => ({ path: join(prefix, e.file), edit: e.edit })),
+      message: commitMessage(p),
+      branch: `concierge/skill-${p.name}-${stamp}`,
+      how,
+      title: commitMessage(p).split('\n')[0],
+      body: `${commitMessage(p).split('\n').slice(2).join('\n')}\n\n${p.hunks
+        .filter((h) => h.decision !== 'reject' && h.tag !== 'keep')
+        .map((h) => `- ${h.file}:${h.start} ${h.tag}: ${h.why}`)
+        .join('\n')}`,
+      ghRepo: ghRepo(place.url),
+    })
+    p.status = 'committed'
+    p.commit = { ...c, repo: ghRepo(place.url) }
+    p.error = undefined
+  } catch (e) {
+    p.error = (e as Error).message
+    saveHealth()
+    onChange()
+    throw e
+  }
+  saveHealth()
+  onChange()
+  return p
+}
+
+/** Not wanted: the proposal is dropped until the skill changes. */
+export function reject(key: string, s: Store = healthStore()) {
+  need(key, s).status = 'rejected'
+  saveHealth()
+  onChange()
+}
+
+/** Undo a committed proposal: a revert commit on its branch, pushed. */
+export async function revert(key: string, s: Store = healthStore()) {
+  const p = need(key, s)
+  const place = s.places.find((x) => x.key === p.place)
+  if (p.status !== 'committed' || !p.commit || !place?.url) throw new Error('Only a committed change can be reverted')
+  const dir = await editClone(place.url, editDir(place.url))
+  p.commit.reverted = await revertCommit(dir, p.commit)
+  p.status = 'reverted'
+  saveHealth()
+  onChange()
+  return p
+}
+
+/** Copy a skill we don't own (with its local patch, if any) into a source we own: a commit on a branch, or a PR. */
+export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, s: Store = healthStore()) {
+  const sk = s.skills[key]
+  const from = s.places.find((x) => x.key === sk?.place)
+  const target = s.places.find((x) => x.owned && x.url && (!to || x.key === to))
+  if (!sk || !from) throw new Error(`No skill ${key}: check again`)
+  if (!target?.url) throw new Error('No skill source Concierge can push to: add one of yours first')
+  const files = await readSkill(join(from.dir, sk.name))
+  const o = s.overrides[sk.name]
+  const changed = o ? (await patched(o)).files : new Map<string, string>()
+  const dir = await editClone(target.url, editDir(target.url))
+  const prefix = relative(dir, join(await skillsIn(dir), sk.name))
+  const c = await commitFiles({
+    dir,
+    files: files.map((f) => ({ path: join(prefix, f.path), edit: () => changed.get(f.path) ?? f.text })),
+    message: `${sk.name}: fork from ${from.label}${o ? ', with its local patch' : ''}`,
+    branch: `concierge/fork-${sk.name}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
+    how,
+    ghRepo: ghRepo(target.url),
+  })
+  return { ...c, repo: ghRepo(target.url) }
+}
+
+/** A prefilled issue for the skill's author, its address only: you open it, after you confirmed. */
+export function tellAuthor(key: string, s: Store = healthStore()) {
+  const sk = s.skills[key]
+  const place = s.places.find((x) => x.key === sk?.place)
+  const repo = place?.url && ghRepo(place.url)
+  if (!sk || !repo) throw new Error('Only a skill from a GitHub source has an author to tell')
+  const body = [
+    `Concierge's skill checks found these in \`${sk.name}\`:`,
+    '',
+    ...sk.findings
+      .slice(0, 20)
+      .map((f) => `- **${f.rule}** \`${f.file}:${f.lines.join('-')}\`: ${f.why} Suggested: ${f.edit}`),
+  ].join('\n')
+  return `https://github.com/${repo}/issues/new?${new URLSearchParams({ title: `${sk.name}: ${sk.findings.length} skill check findings`, body: body.slice(0, 6000) })}`
+}
+
+/**
+ * Diverged copies, past the proposal: point your ~/.claude/skills link for the skill at Concierge's clone of the owned
+ * source (`relink`), or move the stale copies out of the way into Concierge's state (`tidy`, nothing deleted). Each only
+ * after you confirmed on the page.
+ */
+export async function settleCopies(name: string, action: 'relink' | 'tidy', s: Store = healthStore()) {
+  const c = s.copies.find((x) => x.name === name)
+  if (!c) throw new Error(`${name} has no diverged copies`)
+  const owned = s.places.find((p) => p.owned && p.url)
+  if (action === 'relink') {
+    if (!owned?.url) throw new Error('No source of yours to point at')
+    const target = join(await skillsIn(join(SOURCES_DIR, sourceSlug(owned.url))), name)
+    if (!(await exists(join(target, 'SKILL.md'))))
+      throw new Error(`Concierge's clone of ${owned.label} has no ${name} yet`)
+    const at = join(MY_SKILLS, name)
+    const st = await lstat(at).catch(() => undefined)
+    if (st && !st.isSymbolicLink())
+      throw new Error(`~/.claude/skills/${name} is a folder of yours, not a link: move it yourself`)
+    const { rm, symlink } = await import('node:fs/promises')
+    await rm(at, { force: true })
+    await symlink(target, at)
+    return `~/.claude/skills/${name} now points at ${target.replace(homedir(), '~')}`
+  }
+  const away = join(HEALTH_DIR, 'stale-copies', new Date().toISOString().slice(0, 10))
+  const moved: string[] = []
+  for (const st of c.stale) {
+    if (st.path.startsWith(CONCIERGE_SKILLS) || st.path.startsWith(SOURCES_DIR) || st.path.startsWith(EDITS_DIR))
+      continue
+    const to = join(away, st.where.replace(/[^\w.-]+/g, '_'), name)
+    await mkdir(dirname(to), { recursive: true })
+    await rename(st.path, to)
+    moved.push(st.where)
+  }
+  return moved.length
+    ? `Moved ${name} out of ${moved.join(', ')} into ${away.replace(homedir(), '~')}`
+    : 'Nothing to move'
+}
+
+// --- what the page reads -----------------------------------------------------------------------------------------------
+
+const counts = (fs: Finding[]) => ({
+  high: fs.filter((f) => f.severity === 'high').length,
+  medium: fs.filter((f) => f.severity === 'medium').length,
+  low: fs.filter((f) => f.severity === 'low').length,
+})
+/** The page's list: every skill with its badge, and what waits on you. */
+export function healthView(s: Store = healthStore()) {
+  const removed = removedSkills()
+  return {
+    at: s.at,
+    busy: !!running,
+    error: lastError,
+    analysing: [...analysing].filter(([, e]) => e === undefined).map(([k]) => k),
+    failed: Object.fromEntries([...analysing].filter(([, e]) => e !== undefined)),
+    places: s.places.map((p) => ({
+      key: p.key,
+      kind: p.kind,
+      label: p.label,
+      owned: p.owned,
+      commit: p.commit.slice(0, 7),
+    })),
+    skills: Object.values(s.skills)
+      .map((sk) => {
+        const p = s.proposals[sk.key]
+        const live = p?.hunks.filter((h) => h.tag !== 'keep') ?? []
+        return {
+          key: sk.key,
+          name: sk.name,
+          place: sk.place,
+          tokens: sk.tokens,
+          counts: counts(sk.findings),
+          top: sk.findings[0] && { rule: sk.findings[0].rule, severity: sk.findings[0].severity },
+          ...(p && {
+            proposal: {
+              status: p.status,
+              origin: p.origin,
+              edits: live.length,
+              rejected: live.filter((h) => h.decision === 'reject').length,
+              tokensBefore: p.tokensBefore,
+              tokensAfter: p.tokensAfter,
+              ...(p.commit && { commit: p.commit }),
+              ...(p.error && { error: p.error }),
+            },
+          }),
+          held: s.held[sk.name]?.place === sk.place,
+          patched: s.overrides[sk.name]?.place === sk.place ? { stale: !!s.overrides[sk.name].stale } : undefined,
+          removed: removed.has(sk.name) && sk.place !== 'mine',
+        }
+      })
+      .sort((a, b) => a.place.localeCompare(b.place) || a.name.localeCompare(b.name)),
+    held: Object.values(s.held),
+    copies: s.copies,
+    removed: [...removed],
+    rules: RULES,
+  }
+}
+export type HealthView = ReturnType<typeof healthView>
+
+/** One skill in full: its findings with their lines, and its proposal with every hunk. */
+export async function healthDetail(key: string, s: Store = healthStore()) {
+  const sk = s.skills[key]
+  if (!sk) throw new Error(`No skill ${key}`)
+  const p = s.proposals[key]
+  return {
+    key,
+    name: sk.name,
+    place: sk.place,
+    owned: !!s.places.find((x) => x.key === sk.place)?.owned,
+    tokens: sk.tokens,
+    findings: sk.findings.map(({ hunks, ...f }) => ({ ...f, fixable: !!hunks?.length })),
+    proposal: p && { ...p, diff: p.hunks.map(hunkDiff) },
+    held: s.held[sk.name]?.place === sk.place ? s.held[sk.name] : undefined,
+    patched: s.overrides[sk.name]?.place === sk.place ? s.overrides[sk.name] : undefined,
+    copies: s.copies.find((c) => c.name === sk.name),
+  }
+}
+export type HealthDetail = Awaited<ReturnType<typeof healthDetail>>
