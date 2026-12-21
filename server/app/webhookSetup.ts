@@ -24,6 +24,7 @@ import { watchTailnet } from '../tailscale.ts'
 import { gitIdentity } from '../gitIdentity.ts'
 import { skillsAdviceRoutes } from '../routes/skillsAdvice.ts'
 import { skillHealthRoutes } from '../routes/skillHealth.ts'
+import { skillChangeRoutes } from '../routes/skillChange.ts'
 import { standupRoutes } from '../routes/standup.ts'
 import { discussionsRoutes } from '../routes/discussions.ts'
 import { every } from '../every.ts'
@@ -227,6 +228,7 @@ export function startWebhookSetup() {
   // the skillsAdvice routes: server/routes/skillsAdvice.ts
   skillsAdviceRoutes(app)
   skillHealthRoutes(app) // skill health: findings, proposals, approve (server/routes/skillHealth.ts)
+  skillChangeRoutes(app) // a change across skills: draft, review, land (server/routes/skillChange.ts)
   app.get('/runs', async (c) => {
     const days = Math.min(90, Number(c.req.query('days')) || 7)
     let list = await runs(days)

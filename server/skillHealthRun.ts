@@ -46,6 +46,8 @@ import {
 import { applySkillLayers, patched, removedSkills } from './skillOverride.ts'
 import { withGrant } from './publish.ts'
 import { canPush, commitFiles, editClone, revertCommit, tryRun } from './skillCommit.ts'
+import { changeFor, changeProposals, staleChanges } from './skillChange.ts'
+import { noteOf } from './skillChangeCheck.ts'
 
 const SOURCES_DIR = join(STATE_DIR, 'skill-sources')
 const EDITS_DIR = join(STATE_DIR, 'skill-edits')
@@ -375,6 +377,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
   await copiesOf(ps, docs, s)
   versionAll(ps, docs, s)
   proposeAll(ps, docs, s)
+  staleChanges(s) // a change across skills whose skills moved on upstream: stale, redraft it (skillChange.ts)
   holdNew(ps, s)
   s.at = new Date().toISOString()
   saveHealth()
@@ -426,7 +429,11 @@ function versionAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
       const sk = s.skills[key]
       if (!sk) continue
       sk.score = scoreSkill(d, sk.findings)
-      const mine = Object.values(s.proposals).filter((x) => x.key === key)
+      // a landed change across skills names the version it made, as an approved proposal does
+      const mine = [
+        ...Object.values(s.proposals).filter((x) => x.key === key),
+        ...(changeProposals(key, s) as unknown as Proposal[]),
+      ]
       const r = recordVersion(
         s.versions[key],
         { hash: sk.hash, commit: p.commit, tokens: sk.tokens, score: sk.score, at },
@@ -922,6 +929,30 @@ export function changeState(sk: SkillHealth, p: Proposal | undefined, versions: 
   }
 }
 
+/** The open change across skills a skill is in, as its page and its row say it. */
+function changeOf(key: string, s: Store) {
+  const hit = changeFor(key, s)
+  return hit && { id: hit.c.id, title: hit.c.title, status: hit.c.status, note: noteOf(hit.sk), stale: !!hit.c.stale }
+}
+/** A committed change across skills, not on main yet: the version it makes, on the skill's timeline, said what it does. */
+function comingOfChange(key: string, sk: SkillHealth, s: Store) {
+  const hit = changeFor(key, s)
+  const commit = hit?.c.commits?.[sk.place]
+  if (!hit || hit.c.status !== 'committed' || !commit) return {}
+  const versions = s.versions[key] ?? []
+  return {
+    coming: {
+      n: (versions.at(-1)?.n ?? 0) + 1,
+      commit,
+      at: hit.c.at,
+      tokens: hit.sk.tokens.after,
+      ...(hit.sk.score?.after !== undefined && { overall: hit.sk.score.after }),
+      fixed: [] as NonNullable<Proposal['fixed']>,
+      note: noteOf(hit.sk),
+    },
+  }
+}
+
 /** A checkout's repository by the name of the source that is it (yours: "Personal"), else owner/name. */
 const homeName = (url: string) => {
   const src = skillSources().find((u) => sameRepo(u, url))
@@ -1196,6 +1227,8 @@ export function healthView(s: Store = healthStore()) {
             },
           }),
           held: s.held[sk.name]?.place === sk.place,
+          // part of an open change across skills (skillChange.ts): its title and what it does to this one
+          ...(changeOf(sk.key, s) && { change: changeOf(sk.key, s) }),
           patched: s.overrides[sk.name]?.place === sk.place ? { stale: !!s.overrides[sk.name].stale } : undefined,
           shadowed: shadowOf(
             sk.name,
@@ -1258,6 +1291,8 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
         : undefined,
     analyseError: analysing.get(key),
     ...changeState(sk, p, s.versions[key] ?? []),
+    ...comingOfChange(key, sk, s),
+    change: changeOf(key, s),
     held: s.held[sk.name]?.place === sk.place ? s.held[sk.name] : undefined,
     patched: s.overrides[sk.name]?.place === sk.place ? s.overrides[sk.name] : undefined,
     shadowed: shadowOf(

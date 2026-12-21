@@ -189,6 +189,35 @@ html[data-design='next'] .sk-col[data-col='rail'] > :last-child {
     grid-template-areas: 'info main rail';
   }
 }
+/* a change across skills (skillHealth/Change.tsx): its checks and actions in a rail, each skill's diff beside it from
+   900px of the stage, in one column under */
+html[data-design='next'] .sk-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-4);
+}
+html[data-design='next'] .sk-change-rail,
+html[data-design='next'] .sk-change-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+@container stage (min-width: 900px) {
+  html[data-design='next'] .sk-change {
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+@container stage (min-width: 1700px) {
+  html[data-design='next'] .sk-change {
+    grid-template-columns: minmax(0, 32rem) minmax(0, 1fr);
+  }
+}
+/* a skill's line in the checks: kind, name, what happens to it, then the checks at fixed widths */
+html[data-design='next'] .sk-check {
+  grid-template-columns: 0.875rem minmax(5rem, 9rem) minmax(0, 1fr) 0.875rem 1.75rem 1.75rem 4.75rem 3.5rem;
+}
 /* a usage part: its name, its bar, its share */
 html[data-design='next'] .sk-part {
   grid-template-columns: 10rem 1fr 3rem;

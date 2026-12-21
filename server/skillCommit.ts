@@ -74,6 +74,7 @@ export async function commitFiles(p: {
   title?: string
   body?: string
   ghRepo?: string // owner/name, for the PR
+  remove?: { path: string; check?: (now: string) => void }[] // files the change deletes (a moved script's old place); each may refuse
 }): Promise<Committed> {
   const base = await defaultBranch(p.dir)
   await git(p.dir, ['checkout', '-q', '-B', p.branch, `origin/${base}`])
@@ -83,7 +84,12 @@ export async function commitFiles(p: {
     await mkdir(dirname(at), { recursive: true })
     await writeFile(at, text)
   }
-  await git(p.dir, ['add', '--', ...p.files.map((f) => f.path)])
+  for (const r of p.remove ?? []) {
+    r.check?.(await readFile(join(p.dir, r.path), 'utf8').catch(() => ''))
+    await rm(join(p.dir, r.path), { force: true })
+  }
+  const paths = [...p.files.map((f) => f.path), ...(p.remove ?? []).map((r) => r.path)]
+  if (paths.length) await git(p.dir, ['add', '-A', '--', ...paths])
   if (!(await git(p.dir, ['status', '--porcelain'])).trim())
     throw new Error('Nothing to commit: the source already has it')
   await git(p.dir, ['commit', '-q', '-m', p.message])
@@ -115,7 +121,7 @@ export async function commitFiles(p: {
     }
     pr = r.stdout.trim().split('\n').pop()
   }
-  return { sha, branch: p.branch, base, pr, files: p.files.map((f) => f.path) }
+  return { sha, branch: p.branch, base, pr, files: paths }
 }
 
 /** Undo a commit made here: a revert commit on the same branch, pushed. */

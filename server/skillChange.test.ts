@@ -1,0 +1,366 @@
+// A change across skills, against temp git repositories (a bare origin, a clone standing in for Concierge's): the agent is
+// a scripted edit of the scratch clone; landing pushes to the bare origin only, through the publish gate.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { STATE_DIR } from './paths.ts'
+import { resetHealth, type Store } from './skillHealthStore.ts'
+import {
+  decideEdits,
+  decideSkill,
+  land,
+  markDropped,
+  redraft,
+  startChange,
+  staleChanges,
+  useDraftAgent,
+  changeDetail,
+} from './skillChange.ts'
+import {
+  checksOf,
+  contractRows,
+  groupBySkill,
+  passagesOf,
+  refRows,
+  splitsOf,
+  type ChangeSkill,
+  type CheckCtx,
+} from './skillChangeCheck.ts'
+
+Object.assign(process.env, {
+  GIT_AUTHOR_NAME: 't',
+  GIT_AUTHOR_EMAIL: 't@t',
+  GIT_COMMITTER_NAME: 't',
+  GIT_COMMITTER_EMAIL: 't@t',
+  CONCIERGE_SKILL_CHANGE_BUDGET: '2',
+})
+const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+const CRIT =
+  'Start crit with the PR worktree and author each finding as a crit comment; a focus_key of null is invisible on the page.'
+const NORM = '- `Norm: <the convention>` and `Source: <link>` on lines of their own, after `![norm]`.'
+const REVIEW_PR = `---\nname: review-pr\ndescription: Review a pull request.\n---\n# Review\n\nRead the diff and the ticket before you judge anything in the change.\n\n${CRIT}\n\n${NORM}\n\nRender with \`scripts/crit.py\` once the findings are in.\n`
+const REVISE = `---\nname: revise\ndescription: Revise your own PR.\n---\n# Revise\n\nNever rewrite published history on a branch somebody else already reviewed.\n\n${CRIT}\n\nAsk the reviewer once when a thread has two readings that lead to different fixes.\n`
+const EXCHANGE = `---\nname: review-exchange\ndescription: Shared vocabulary.\n---\n# Exchange\n\nThe renderer lives at \`review-pr/scripts/crit.py\` and owns the badge markdown for every finding.\n`
+
+function origin() {
+  const root = mkdtempSync(join(tmpdir(), 'skill-change-'))
+  const bare = join(root, 'skills.git'),
+    seed = join(root, 'seed')
+  sh(root, 'init', '-q', '--bare', '-b', 'main', bare)
+  sh(root, 'clone', '-q', bare, seed)
+  const w = (p: string, t: string) => {
+    mkdirSync(join(seed, 'skills', p, '..'), { recursive: true })
+    writeFileSync(join(seed, 'skills', p), t)
+  }
+  w('review-pr/SKILL.md', REVIEW_PR)
+  w('review-pr/scripts/crit.py', 'print("crit")\n')
+  w('revise/SKILL.md', REVISE)
+  w('review-exchange/SKILL.md', EXCHANGE)
+  sh(seed, 'add', '.')
+  sh(seed, 'commit', '-q', '-m', 'seed')
+  sh(seed, 'push', '-q', 'origin', 'HEAD:main')
+  // Concierge's clone of the source: what the checks read
+  const clone = join(root, 'concierge-clone')
+  sh(root, 'clone', '-q', bare, clone)
+  return { root, bare, clone }
+}
+function storeFor(bare: string, clone: string): Store {
+  const sk = (name: string, hash: string) => ({
+    key: `src/${name}`,
+    name,
+    place: 'src',
+    hash,
+    tokens: 100,
+    files: ['SKILL.md'],
+    findings: [],
+    contracts: [],
+  })
+  return {
+    places: [
+      {
+        key: 'src',
+        kind: 'source',
+        label: 'Personal',
+        url: bare,
+        dir: join(clone, 'skills'),
+        commit: 'x',
+        owned: true,
+      },
+    ],
+    skills: {
+      'src/review-pr': sk('review-pr', 'h1'),
+      'src/revise': sk('revise', 'h2'),
+      'src/review-exchange': sk('review-exchange', 'h3'),
+    },
+    cache: {},
+    proposals: {},
+    overrides: {},
+    held: {},
+    allowed: {},
+    copies: [],
+    owned: {},
+    versions: {},
+    gone: {},
+    changes: {},
+  }
+}
+/** The scripted agent: crit split out of review-pr and revise, the script moved, one passage dropped without a word. */
+const splitCrit =
+  (o: { point?: boolean } = {}) =>
+  async (p: { cwd: string; prompt: string; system: string }) => {
+    const sk = join(p.cwd, 'src', 'skills')
+    assert.match(p.system, /provider-neutral/)
+    assert.match(p.prompt, /review-pr/)
+    mkdirSync(join(sk, 'crit', 'scripts'), { recursive: true })
+    writeFileSync(
+      join(sk, 'crit', 'SKILL.md'),
+      `---\nname: crit\ndescription: Run crit for a review.\n---\n# crit\n\n${CRIT}\n\n${NORM}\n\nRender with \`scripts/crit.py\` once the findings are in.\n`,
+    )
+    sh(join(p.cwd, 'src'), 'mv', 'skills/review-pr/scripts/crit.py', 'skills/crit/scripts/crit.py')
+    writeFileSync(
+      join(sk, 'review-pr', 'SKILL.md'),
+      `---\nname: review-pr\ndescription: Review a pull request.\n---\n# Review\n\nRead the diff and the ticket before you judge anything in the change.\n\n${o.point === false ? '' : 'For crit, use the `crit` skill.\n'}`,
+    )
+    // revise: crit goes (it is in crit now), and one passage goes without a word (unmatched)
+    writeFileSync(
+      join(sk, 'revise', 'SKILL.md'),
+      `---\nname: revise\ndescription: Revise your own PR.\n---\n# Revise\n\nNever rewrite published history on a branch somebody else already reviewed.\n\nSee the \`crit\` skill.\n`,
+    )
+    return {
+      costUsd: 0.42,
+      text: 'Done.\n{"title": "Split out crit", "summary": "crit is its own skill.", "dropped": []}',
+    }
+  }
+const settle = async (s: Store, id: string) => {
+  for (let i = 0; i < 400 && s.changes[id].status === 'drafting'; i++) await sleep(25)
+}
+
+test('a drafted change: grouped by skill (the new one first), the checks before the owner sees it', async () => {
+  const { bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'Move everything about crit into a new skill crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  assert.equal(s.changes[c.id].status, 'ready', s.changes[c.id].error ?? '')
+  const d = s.changes[c.id].drafts[0]
+  assert.equal(s.changes[c.id].title, 'Split out crit')
+  assert.equal(d.costUsd, 0.42)
+  assert.deepEqual(
+    d.skills.map((x) => [x.name, x.kind]),
+    [
+      ['crit', 'new'],
+      ['review-pr', 'changed'],
+      ['revise', 'changed'],
+    ],
+  )
+  assert.deepEqual(d.skills[0].splitFrom, ['review-pr', 'revise'])
+  assert.deepEqual(d.skills[1].splitTo, ['crit'])
+  // contracts: the NORM lines moved into crit, which review-pr points to
+  assert.deepEqual(
+    d.checks.contracts.filter((x) => x.id === 'norm-finding').map((x) => [x.skill, x.state, x.to]),
+    [['review-pr', 'moved', 'crit']],
+  )
+  // nothing lost: the crit passages are found in crit, the moved script too; revise's dropped line is listed
+  const lost = d.checks.passages.filter((p) => !p.to && !p.dropped)
+  assert.deepEqual(
+    lost.map((p) => [p.skill, p.text.slice(0, 20)]),
+    [['revise', 'Ask the reviewer onc']],
+  )
+  assert.equal(d.checks.passages.find((p) => p.file === 'scripts/crit.py')?.to, 'crit')
+  // references: review-pr → crit resolves; review-exchange (untouched) still names the old script path
+  assert.ok(d.checks.refs.some((r) => r.skill === 'review-pr' && r.ref === 'crit' && r.ok))
+  const moved = d.checks.refs.find((r) => r.kind === 'moved' && r.skill === 'review-exchange')
+  assert.equal(moved?.fix, 'crit/scripts/crit.py')
+  assert.equal(moved?.ok, false)
+  // the owner marks the dropped line: no longer lost
+  markDropped(c.id, lost[0].id, true, s)
+  assert.equal(s.changes[c.id].drafts[0].checks.passages.filter((p) => !p.to && !p.dropped).length, 0)
+  // the detail the page reads: files before and after per skill
+  const view = changeDetail(c.id, s)
+  assert.equal(view.draft?.skills[0].files.find((f) => f.path === 'SKILL.md')?.before, '')
+  assert.ok(view.draft?.rows.find((r) => r.name === 'review-pr')?.contracts === 'moved')
+})
+
+test('take and skip a whole skill: its edits leave the change and the checks follow', async () => {
+  const { bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  decideSkill(c.id, 'revise', false, s)
+  const d = s.changes[c.id].drafts[0]
+  const rv = d.skills.find((x) => x.name === 'revise')!
+  assert.equal(rv.tokens.after, rv.tokens.before)
+  assert.equal(d.checks.passages.filter((p) => p.skill === 'revise').length, 0)
+  assert.deepEqual(d.skills.find((x) => x.name === 'crit')?.splitFrom, ['review-pr'])
+  decideSkill(c.id, 'revise', true, s)
+  assert.ok(s.changes[c.id].drafts[0].checks.passages.some((p) => p.skill === 'revise'))
+  // one edit skipped: the moved script stays where it was, so its old path is no longer a broken reference
+  const rp = s.changes[c.id].drafts[0].skills.find((x) => x.name === 'review-pr')!
+  const gone = rp.hunks.find((h) => h.file === 'scripts/crit.py')!
+  decideEdits(c.id, 'review-pr', [gone.id], 'reject', s)
+  const d2 = s.changes[c.id].drafts[0]
+  assert.ok(!d2.checks.refs.some((r) => r.kind === 'moved' && r.skill === 'review-exchange'))
+  assert.equal(
+    d2.checks.passages.find((p) => p.file === 'scripts/crit.py'),
+    undefined,
+  )
+})
+
+test('stale when a skill of the change moves on upstream; Redraft keeps the history of drafts', async () => {
+  const { bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  s.skills['src/revise'].hash = 'moved-on'
+  staleChanges(s)
+  assert.deepEqual(s.changes[c.id].stale?.skills, ['revise'])
+  await assert.rejects(land(c.id, 'push', s), /changed since: redraft/)
+  redraft(c.id, 'keep the reviewer line', s)
+  await settle(s, c.id)
+  assert.equal(s.changes[c.id].drafts.length, 2)
+  assert.equal(s.changes[c.id].drafts[1].note, 'keep the reviewer line')
+  assert.equal(s.changes[c.id].stale, undefined)
+})
+
+test('lands as one commit per repository, through the gate, on a branch of its own; main untouched', async () => {
+  const { root, bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const owner = join(homedir(), '.local', 'state', 'review-deck', 'skill-health', 'store.json')
+  const before = existsSync(owner) ? statSync(owner).mtimeMs : undefined
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  const done = await land(c.id, 'push', s)
+  assert.equal(done.status, 'committed')
+  const branch = done.commits!.src.branch
+  const g = (...a: string[]) => sh(root, '--git-dir', bare, ...a)
+  assert.equal(g('log', '-1', '--format=%s', 'main'), 'seed')
+  assert.match(g('show', `${branch}:skills/crit/SKILL.md`), /name: crit/)
+  assert.match(g('show', `${branch}:skills/crit/scripts/crit.py`), /crit/)
+  assert.throws(() => g('show', `${branch}:skills/review-pr/scripts/crit.py`))
+  const msg = g('log', '-1', '--format=%B', branch)
+  assert.match(msg, /crit: new, split from review-pr, revise/)
+  assert.match(msg, /review-pr: split out to `crit`/)
+  // the owner's state never written: everything lives in the test's state folder
+  assert.ok(!STATE_DIR.startsWith(join(homedir(), '.local', 'state')), STATE_DIR)
+  assert.equal(existsSync(owner) ? statSync(owner).mtimeMs : undefined, before)
+  assert.ok(!existsSync(join(STATE_DIR, 'skill-changes', c.id)), 'the scratch clones are gone')
+})
+
+test('a file changed upstream since the draft is refused at land, nothing pushed', async () => {
+  const { root, bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  writeFileSync(join(other, 'skills', 'revise', 'SKILL.md'), 'changed upstream\n')
+  sh(other, 'commit', '-qam', 'upstream')
+  sh(other, 'push', '-q', 'origin', 'HEAD:main')
+  await assert.rejects(land(c.id, 'push', s), /revise\/SKILL.md changed since this was drafted/)
+  assert.equal(sh(root, '--git-dir', bare, 'branch', '--list', 'concierge/change-*'), '')
+})
+
+// --- the checks alone ----------------------------------------------------------------------------------------------
+
+const sk = (name: string, files: { path: string; before?: string; after?: string }[]) =>
+  groupBySkill(
+    'src',
+    files.map((f) => ({ ...f, path: `${name}/${f.path}` })),
+  )[0]
+const ctx = (o: Partial<CheckCtx> = {}): CheckCtx => ({
+  trees: { src: ['review-pr/SKILL.md', 'review-pr/scripts/crit.py', 'revise/SKILL.md'] },
+  outside: { passages: {}, refs: [] },
+  known: [],
+  picks: [],
+  paths: [],
+  ...o,
+})
+
+test('contracts: kept, moved into a skill it points to, lost when nothing points there, stated when Concierge says it', () => {
+  const crit = sk('crit', [
+    { path: 'SKILL.md', after: `---\nname: crit\n---\n${NORM}\nPrint crit is at http://localhost:<port>\n` },
+  ])
+  const pointed = sk('review-pr', [
+    { path: 'SKILL.md', before: `${NORM}\ncrit is at http://x\n`, after: 'Use the `crit` skill.\n' },
+  ])
+  const alone = sk('review-pr', [{ path: 'SKILL.md', before: `${NORM}\ncrit is at http://x\n`, after: 'Reviews.\n' }])
+  const rows = (x: ChangeSkill) => contractRows([crit, x]).map((r) => [r.id, r.state])
+  assert.deepEqual(rows(pointed), [
+    ['crit-url', 'moved'],
+    ['norm-finding', 'moved'],
+  ])
+  assert.deepEqual(rows(alone), [
+    ['crit-url', 'stated'],
+    ['norm-finding', 'lost'],
+  ])
+  // loaded by the same runs (the cost profile): moved, without a pointer
+  assert.deepEqual(
+    contractRows([crit, alone], { 'review-pr': ['crit'] }).map((r) => r.state),
+    ['moved', 'moved'],
+  )
+})
+
+test('nothing lost: a passage found again (reflowed, in another skill) is matched; one gone is listed', () => {
+  const a = 'Never rewrite published history on a branch somebody else already reviewed, even for a typo.'
+  const b = 'Ask the reviewer once when a thread has two readings that lead to different fixes.'
+  const from = sk('revise', [{ path: 'SKILL.md', before: `# R\n\n${a}\n\n${b}\n`, after: '# R\n' }])
+  const to = sk('crit', [{ path: 'SKILL.md', after: `# C\n\n- ${a.replace('branch ', 'branch\n  ')}\n` }])
+  const ps = passagesOf([from, to])
+  assert.deepEqual(
+    ps.map((p) => [p.text.slice(0, 5), p.to]),
+    [
+      ['Never', 'crit'],
+      ['Ask t', undefined],
+    ],
+  )
+  // the agent's word: dropped on purpose
+  assert.equal(passagesOf([from, to], {}, [ps[1].id])[1].dropped, 'owner')
+  splitsOf([from, to], ps)
+  assert.deepEqual(to.splitFrom, ['revise'])
+})
+
+test('references: a moved script named by its old path, a pointer to a skill not there, a removed skill a feature picks', () => {
+  const crit = sk('crit', [
+    { path: 'SKILL.md', after: '---\nname: crit\n---\nRun `scripts/crit.py`.\n' },
+    { path: 'scripts/crit.py', after: 'x\n' },
+  ])
+  const rp = sk('review-pr', [
+    {
+      path: 'SKILL.md',
+      before: 'Run `scripts/crit.py`.\n',
+      after: 'Run `scripts/crit.py`.\nUse the `critter` skill.\n',
+    },
+    { path: 'scripts/crit.py', before: 'x\n' },
+  ])
+  const refs = refRows([crit, rp], ctx({ paths: ['review-pr/scripts/crit.py'] }))
+  const broken = refs.filter((r) => !r.ok).map((r) => [r.skill, r.kind, r.ref, r.fix])
+  assert.deepEqual(broken, [
+    ['review-pr', 'moved', 'scripts/crit.py', 'crit/scripts/crit.py'],
+    ['review-pr', 'skill', 'critter', undefined],
+    ['review-pr', 'concierge', 'Concierge names review-pr/scripts/crit.py', 'crit/scripts/crit.py'],
+  ])
+  assert.ok(refs.some((r) => r.skill === 'crit' && r.kind === 'path' && r.ok))
+  // a removed skill a feature picks: warned, with its replacement
+  const gone = sk('revise', [{ path: 'SKILL.md', before: `# R\n\n${CRIT}\n` }])
+  const into = sk('crit', [{ path: 'SKILL.md', after: `# C\n\n${CRIT}\n` }])
+  const all = [into, gone]
+  const checks = checksOf(all, ctx({ picks: [{ where: 'Revise command', skill: 'revise' }] }))
+  assert.deepEqual(
+    checks.refs.filter((r) => r.kind === 'pick').map((r) => [r.ref, r.fix]),
+    [['Revise command: revise', 'crit']],
+  )
+})

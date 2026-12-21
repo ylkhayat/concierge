@@ -9,6 +9,7 @@ import type { Analysis, Lever } from './skillAnalyse.ts'
 import type { CostProfile, Effect } from './skillCost.ts'
 import type { SkillScore } from './skillScore.ts'
 import type { Version } from './skillVersions.ts'
+import type { Change } from './skillChangeCheck.ts'
 
 export const HEALTH_DIR = join(STATE_DIR, 'skill-health')
 const FILE = join(HEALTH_DIR, 'store.json')
@@ -92,6 +93,7 @@ export type Store = {
   owned: Record<string, { owned: boolean; at: number }> // by source url
   versions: Record<string, Version[]> // by skill key, oldest first (skillVersions.ts)
   gone: Record<string, { name: string; place: string; at: string }> // skills no source has now: their history, kept 90 days
+  changes: Record<string, Change> // changes across skills (skillChange.ts), by id: kept apart from the per-skill proposals
   baselined?: string // when the first check ran: what it found then is flagged, not held
   at?: string
 }
@@ -116,8 +118,10 @@ export function healthStore(): Store {
     owned: {},
     versions: {},
     gone: {},
+    changes: {},
   }
   for (const k of [
+    'changes',
     'skills',
     'cache',
     'proposals',
