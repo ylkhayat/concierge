@@ -332,7 +332,7 @@
 
 /* --- a card over the box (AssistantCard.tsx; the conductor's is conductor.css) ---------------------------------------
    An overlay on the pane (absolute, above the box): it takes no room, so it coming, streaming or going moves nothing.
-   One size always: three lines of answer (the rest scrolls inside) and one line below for chips, the quiet words and
+   One size always: two lines of answer (the rest scrolls inside) and one line below for chips, the quiet words and
    the cost (Advanced). The page under it ends its scroll clear of it (place.ts sets --dock-over on the pane). */
 .dock-card {
   --card-line: 20px;
@@ -352,10 +352,11 @@
   pointer-events: auto;
   box-sizing: border-box;
   width: min(100%, var(--dock-w));
+  height: calc(var(--card-line) * 2 + 54px);
   margin-inline: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
+  grid-template-rows: calc(var(--card-line) * 2) var(--ctl-md);
   gap: 4px 8px;
   padding: 12px 8px 8px 12px;
   border: 1px solid var(--line);
@@ -372,10 +373,6 @@
 .dock-card-text {
   margin: 0;
   min-width: 0;
-  /* as tall as its words, one to three lines (the rest scrolls); a run still being written holds its three, so the
-     card does not grow line by line under the eye */
-  min-height: var(--card-line);
-  max-height: calc(var(--card-line) * 3);
   overflow-y: auto;
   overscroll-behavior: contain;
   font-size: var(--fs-small);
@@ -383,10 +380,6 @@
   color: var(--fg-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.dock-card[data-state='thinking'] .dock-card-text,
-.dock-card[data-state='streaming'] .dock-card-text {
-  min-height: calc(var(--card-line) * 3);
 }
 .dock-card-text[data-quiet] {
   color: var(--fg-3);
@@ -417,10 +410,6 @@
 }
 .dock-card-foot > button {
   flex: none;
-}
-/* nothing to say below (no chip, no note, no cost): no row */
-.dock-card-foot:not(:has(button, .dock-card-note:not(:empty), .dock-card-cost)) {
-  display: none;
 }
 .dock-card-note {
   min-width: 0;
