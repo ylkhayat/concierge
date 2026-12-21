@@ -188,7 +188,7 @@ export function layoutBoard(m: BoardModel, area: { w: number; h: number }): Laid
     const more = s.tickets.length - rows
     const lines = s.tickets.slice(0, rows).map((t) => linesOf(t.title, w - 46, 6.3))
     const body = lines.reduce((a, l) => a + l * LINE + 8, 0)
-    return { ...s, rows, more, nameLines, lines, h: head + 8 + body + (more ? ROW : 0) }
+    return { ...s, rows, more, nameLines, lines, h: head + 8 + body + (more || !s.tickets.length ? ROW : 0) }
   })
   // each row as tall as its tallest box, and every box in it that tall, so a row has one bottom edge
   const rowH = Array.from({ length: rowsN }, (_, r) =>

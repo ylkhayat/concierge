@@ -873,6 +873,7 @@ export function PlanView({
         ) : undefined
       }
       tbd={p.tbd}
+      nodes={p.nodes}
       onTbd={setSelected}
       onDiscard={() => {
         const kept = tried

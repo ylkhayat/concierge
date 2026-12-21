@@ -3,7 +3,7 @@
 // the head's one primary), else that nothing is changing; at its end, in a width of its own, the decisions still open. Its states
 // take turns in the same row (a row that appears and goes pushed the board down each time a reply began or ended), and what is
 // in it is cut with an ellipsis, never wrapped.
-import { CircleHelp, Trash2 } from 'lucide-react'
+import { CircleHelp, Flag, Layers, Target, Ticket, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Plan } from '../../server/plans.ts'
 import { Button } from '../design/Button.tsx'
@@ -17,9 +17,12 @@ export function PaneStrip({
   draft,
   lead,
   tbd,
+  nodes,
   onTbd,
   onDiscard,
 }: {
+  /** the plan's boxes: a decision says which box it hangs over, and under which epic */
+  nodes?: Plan['nodes']
   now: NowLine
   /** the draft waiting, drawn by the scenario bar in this row (its details open from it) */
   draft?: ReactNode
@@ -43,12 +46,26 @@ export function PaneStrip({
             icon={CircleHelp}
             label="Decisions still open"
             align="end"
-            items={tbd.map((t) => ({
-              id: t.what,
-              label: t.what,
-              disabled: !t.under,
-              onSelect: () => t.under && onTbd(t.under),
-            }))}
+            items={tbd.map((t) => {
+              const n = nodes?.find((x) => x.id === t.under)
+              const epic = n?.kind === 'ticket' ? nodes?.find((x) => x.id === n.parent) : undefined
+              return {
+                id: t.what,
+                label: t.what,
+                icon: n
+                  ? n.kind === 'goal'
+                    ? Target
+                    : n.kind === 'ticket'
+                      ? Ticket
+                      : n.kind === 'epic'
+                        ? Layers
+                        : Flag
+                  : undefined,
+                hint: (epic ?? n)?.short ?? (epic ?? n)?.title,
+                disabled: !t.under,
+                onSelect: () => t.under && onTbd(t.under),
+              }
+            })}
             className="text-wait-text"
           >
             To be decided {tbd.length}

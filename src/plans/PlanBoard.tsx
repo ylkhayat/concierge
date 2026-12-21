@@ -141,21 +141,24 @@ export function PlanBoard({
                   />
                 )}
               </header>
-              <p className="pb-meta">
-                <span
-                  className="pb-bar"
-                  style={{ '--done': s.tickets.length ? s.done / s.tickets.length : 0 } as React.CSSProperties}
-                />
-                <span>
-                  {s.done}/{s.tickets.length}
-                  {s.points ? ` · ${s.points} pt` : ''}
-                </span>
-              </p>
+              {s.tickets.length > 0 && (
+                <p className="pb-meta">
+                  <span
+                    className="pb-bar"
+                    style={{ '--done': s.tickets.length ? s.done / s.tickets.length : 0 } as React.CSSProperties}
+                  />
+                  <span>
+                    {s.done}/{s.tickets.length}
+                    {s.points ? ` · ${s.points} pt` : ''}
+                  </span>
+                </p>
+              )}
               <ul>
                 {s.tickets.slice(0, s.rows).map((t, i) => (
                   <Ticket key={t.id} t={t} lines={s.lines[i]} on={selected === t.id} onSelect={onSelect} />
                 ))}
                 {s.more > 0 && <li className="pb-more">+{s.more} more</li>}
+                {!s.tickets.length && <li className="pb-more">No tickets yet</li>}
               </ul>
             </section>
           ))}
