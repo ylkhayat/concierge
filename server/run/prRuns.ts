@@ -70,6 +70,7 @@ import { retryDelay, whyEnded } from '../outcome.ts'
 import { limitHit, refusedForLimit } from '../usage.ts'
 import { keptMethod, missing, skillBody, skillFor } from '../method.ts'
 import { cardsIn, DECIDE_NOTE, expandResult } from '../next.ts'
+import { contractNote } from '../skillContracts.ts'
 import { stackNote } from '../side.ts'
 import { sideOnlyEnv, WT_NOTE } from '../gate.ts'
 import { gateOn, mayPublish, noGrant, OFF_NOTE, ON_NOTE, publishOn } from '../publish.ts'
@@ -1232,6 +1233,7 @@ export function start(pr: Pr, on?: string) {
           normsNote(pr.repo) +
           (pr.mine ? stackNote(pr) + WATCH_NOTE : '') +
           WT_NOTE +
+          contractNote(pr.mine ? 'revise' : 'review', { crit: reviewIn() !== 'concierge' }) +
           DECIDE_NOTE +
           keptMethod('everyRun') +
           levelNote() +

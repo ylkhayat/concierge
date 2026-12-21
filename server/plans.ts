@@ -666,7 +666,7 @@ export function opOf(line: string): Op | undefined {
 }
 
 // how a plan is drawn: fixed, whatever skill breaks the brief down
-const PROTOCOL = [
+export const PROTOCOL = [
   'You draw the plan on a live map the product manager watches while you write.',
   'Change the map only with op lines. Each op line is alone on its line, exactly: @op {json}',
   '  add:    {"op":"add","id":"e1","kind":"goal|milestone|epic|ticket","title":"…","parent":"g","priority":1-4,"estimate":points,"description":"…"}',
