@@ -333,13 +333,14 @@ export function stackOrder<T extends { base?: string; head?: string }>(prs: T[])
 }
 
 /**
- * The goal of an unattended Ship run, checked after each turn by a small model: a prompt Stop hook, which is what
- * Claude Code's /goal is, passed with --settings so the run keeps its own command. It may stop once every ticket has
- * its outcome line and nothing it started still runs, or when it can't go on without the person; otherwise it is sent
- * back with what is missing. (Claude Code ends it anyway after 8 sends back with no tool used in between.)
+ * The goal of an unattended Ship run, checked at the end of each turn: a Stop hook, passed with --settings so the run
+ * keeps its own command. It may stop once every ticket has its outcome and nothing it started still runs, or when it
+ * can't go on without the person; otherwise it is sent back with what is missing. The check is a script
+ * (bin/stop-check.mjs), not a model: it reads the closing block, the outcome lines and the background tasks.
  */
 export function goalSettings(ids: string[], role?: string): string {
-  return stopHook(shipDone(ids, role), true)
+  const done = role === 'prep' || role === 'side' || role === 'stack' ? role : 'exec'
+  return stopHook({ done, ...(done === 'exec' && { ids }), settled: true })
 }
 
 /**
@@ -348,36 +349,19 @@ export function goalSettings(ids: string[], role?: string): string {
  */
 export function handGoalSettings(kind: 'review' | 'revise', crit = true): string {
   // no crit (read in Concierge): asking for its link made a review say three times over that it can't give one
-  if (!crit)
-    return stopHook(
-      `a closing deck-next block: its "state", and the steps or decisions for the person (the ${kind === 'review' ? 'findings' : 'drafted replies'} are read in Concierge, there is no crit link to print)`,
-      false,
-    )
-  return stopHook(
-    `the line \`crit is at http://localhost:<port>\` printed in this run (or its message says the ${kind === 'review' ? 'findings' : 'drafted replies'} are ready in crit), and a closing deck-next block giving the person steps or decisions to act on`,
-    false,
-  ) // crit stays up in the background, waiting for the person: that is the point
+  // crit stays up in the background, waiting for the person: that is the point (settled: false)
+  return stopHook({ done: kind, crit, settled: false })
 }
 
-function shipDone(ids: string[], role?: string) {
-  return role === 'prep'
-    ? 'a closing deck-next block with "prep": "<branch>" or "none" (or a line `PREP <branch>`)'
-    : role === 'side'
-      ? 'a closing deck-next block with "state": "done" or "failed" and "why" (what changed: branch, commit, PR if any; or why not)'
-      : role === 'stack'
-        ? 'a closing deck-next block with "state": "done" or "needs-you" (and "why": the question), "prs" with an entry per PR, and directions'
-        : `a closing deck-next block whose "tickets" has every ticket (${ids.join(', ')}) with its state (shipped, ready, refined or failed), or for each its outcome line: \`<ID> <branch> <sha> shipped\`, \`<ID> <branch> <sha> ready\` (inside a stack), \`<ID> refined\` (it asked on the ticket) or \`<ID> failed: <reason>\``
+export type StopSpec = {
+  done: 'exec' | 'prep' | 'side' | 'stack' | 'review' | 'revise'
+  ids?: string[]
+  settled: boolean
+  crit?: boolean
 }
-
-function stopHook(done: string, settled: boolean): string {
-  const prompt = [
-    'An unattended coding agent wants to end its turn. Decide whether it may. The hook input, as JSON: $ARGUMENTS',
-    'It may stop (ok true) when any of these holds:',
-    `1. Its last message (last_assistant_message) has ${done}${settled ? ', and background_tasks is empty' : ''}.`,
-    '2. Its last message asks the person a decision it cannot go on without (in a deck-next block, or on the ticket).',
-    'If stop_hook_active is true and its last message says what blocks it, answer impossible with that as the reason.',
-    `Otherwise answer ok false, and in reason name exactly what is missing from 1${settled ? ' (and which background task still runs: wait for it, then finish)' : ''}.`,
-    'Reply with JSON only: {"ok": true}, {"ok": false, "reason": "..."} or {"ok": false, "reason": "...", "impossible": true}.',
-  ].join('\n')
-  return JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'prompt', prompt, timeout: 60 }] }] } })
+// the machine that starts the agent may not be this one (a fleet machine): the node and the script's path come from
+// that agent's env, set where it starts (providers.ts stopCheckEnv)
+function stopHook(spec: StopSpec): string {
+  const command = `"$CONCIERGE_NODE" "$CONCIERGE_STOP_CHECK" ${Buffer.from(JSON.stringify(spec)).toString('base64url')}`
+  return JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command, timeout: 30 }] }] } })
 }
