@@ -38,7 +38,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { bandOf, type Band } from '../../design/bands.ts'
+import { atLeast, bandOf, useBand, type Band } from '../../design/bands.ts'
 import { Button, IconButton } from '../../design/Button.tsx'
 import { Chip } from '../../design/Chip.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
@@ -437,6 +437,9 @@ export function WorkLayout({
   )
   const ids = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const onPicture = slide === 'board'
+  // ultra: the Board stands beside the column on Activity too (work.css), live unless a pane that fills the page is over it
+  const band = useBand(frame),
+    beside = !!band && atLeast(band, 'ultra')
   // what arrived while you were on the picture: counted from what was there when you left the activity
   const lines = live.feed.filter((a) => a.kind !== 'section').length
   // (opened on the picture: from when its activity was first read)
@@ -628,7 +631,7 @@ export function WorkLayout({
           role="tabpanel"
           aria-label="Board"
           className="work-canvas"
-          inert={!onPicture || !!open}
+          inert={beside ? !!open?.fill : !onPicture || !!open}
         >
           <Quotable onAsk={onAsk} fill once={`${subject}:picture`}>
             {picture}
@@ -668,6 +671,7 @@ export function WorkLayout({
           aria-label={open?.title ?? open?.label}
           className="work-panel"
           data-on={open ? '' : undefined}
+          data-fill={kept?.fill ? '' : undefined}
           inert={!open}
         >
           {kept && (
