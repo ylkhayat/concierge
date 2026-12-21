@@ -118,3 +118,15 @@ html[data-design='next'] .sk-share {
 html[data-design='next'] .sk-lists > .sk-list {
   overflow: hidden;
 }
+/* wide windows: a Skills page keeps the head's left edge and a measure of its own (two balanced columns at most, never
+   edge to edge on a 2560 screen); a diff and the findings read at a reading width */
+html[data-design='next'] .sk-head > *,
+html[data-design='next'] .sk-page {
+  max-width: 1600px;
+}
+html[data-design='next'] .sk-page {
+  padding-top: var(--s-2);
+}
+html[data-design='next'] .sk-page .sk-diff {
+  max-width: 1200px;
+}
