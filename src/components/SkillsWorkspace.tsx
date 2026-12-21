@@ -28,7 +28,7 @@ import { Tabs } from './Tabs.tsx'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { Btn, Button } from '../design/Button.tsx'
 import { Confirm } from '../design/Confirm.tsx'
-import { Select } from '../design/Menu.tsx'
+import { Menu, Select } from '../design/Menu.tsx'
 import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
 import { ListRow, SectionLabel } from '../next/kit/Row.tsx'
@@ -918,6 +918,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
                 <Fragment key={r.name}>
                   {placed.get(r.name)!.group !== (i ? placed.get(rows[i - 1].name)!.group : undefined) && (
                     <GroupHead
+                      url={hv?.places.find((p) => p.kind === 'source' && p.label === placed.get(r.name)!.group)?.url}
                       name={placed.get(r.name)!.group}
                       n={rows.filter((x) => placed.get(x.name)!.group === placed.get(r.name)!.group).length}
                       fold={tab === 'other' ? !opened.has(placed.get(r.name)!.group) : undefined}
@@ -1739,6 +1740,7 @@ function Detail({
           }
           tools={
             <>
+              {h?.local && <MoveInto name={r.name} skillKey={h.key} toast={toast} />}
               {mine && (
                 <Select<Owner>
                   size="sm"
@@ -1919,7 +1921,58 @@ function CheckUpdates({ hv, toast }: { hv?: HealthView; toast: Toast }) {
 }
 
 /** A group of the list: a source by its name, a plugin by its name; Other's fold, closed at first. */
-function GroupHead({ name, n, fold, onFold }: { name: string; n: number; fold?: boolean; onFold: () => void }) {
+function GroupHead({
+  name,
+  n,
+  fold,
+  onFold,
+  url,
+}: {
+  name: string
+  n: number
+  fold?: boolean
+  onFold: () => void
+  url?: string // a source: its name is yours to give (Personal, Work)
+}) {
+  const [naming, setNaming] = useState(false)
+  const rename = useAct((to: string) =>
+    api('/skills/health/name', { url, name: to }).then((r: { error?: string }) => {
+      if (r?.error) throw new Error(r.error)
+      refresh('/skills/health')
+    }),
+  )
+  const save = (to: string) => {
+    setNaming(false)
+    if (url && to.trim() !== name) void rename.run(to)
+  }
+  if (url && naming)
+    return (
+      <div className="flex h-ctl-sm items-center px-5 pt-2">
+        <input
+          autoFocus
+          defaultValue={name}
+          aria-label="The source's name"
+          placeholder="A name, like Personal or Work"
+          onBlur={(e) => save(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') save(e.currentTarget.value)
+            if (e.key === 'Escape') setNaming(false)
+          }}
+          className="field h-ctl-sm w-full"
+        />
+      </div>
+    )
+  if (url)
+    return (
+      <div className="flex h-ctl-sm items-center justify-between gap-2 px-5 pt-2">
+        <Tip text="Name this source (Personal, Work): the name shows wherever it is named">
+          <Button variant="ghost" size="sm" onClick={() => setNaming(true)} className="!px-0 label text-fg-3">
+            {name}
+          </Button>
+        </Tip>
+        <span className="nums text-meta text-fg-4">{n}</span>
+      </div>
+    )
   const body = (
     <>
       <span className="flex min-w-0 items-center gap-1.5 truncate label text-fg-3">
@@ -1942,5 +1995,55 @@ function GroupHead({ name, n, fold, onFold }: { name: string; n: number; fold?: 
     >
       {body}
     </Button>
+  )
+}
+
+/**
+ * Move a skill of yours that no repository has into a source you own: no source is picked for you (the one this
+ * skill or its prefix went to last is first), or add a source by its git link. A pull request there; your file stays.
+ */
+function MoveInto({ name, skillKey, toast }: { name: string; skillKey: string; toast: Toast }) {
+  const homes = useApi<{ url: string; label: string; last: boolean }[]>(
+    `/skills/health/homes?name=${encodeURIComponent(name)}`,
+  )
+  const act = useAct((url: string, label: string) =>
+    api('/skills/health/move', { key: skillKey, url, how: 'pr' }).then(
+      (r: { error?: string; result?: { pr?: string } }) => {
+        if (r?.error) throw new Error(r.error)
+        refresh('/skills/health')
+        toast(`${name} is on its way into ${label}${r.result?.pr ? `: ${r.result.pr}` : ''}`)
+      },
+    ),
+  )
+  useEffect(() => {
+    if (act.error) toast(act.error, 'error')
+  }, [act.error])
+  const move = (url: string, label: string) => void act.run(url, label)
+  return (
+    <Menu
+      variant="ghost"
+      size="sm"
+      items={[
+        { heading: 'Move into a source of yours' },
+        ...(homes.data ?? []).map((h) => ({
+          id: h.url,
+          label: h.label,
+          hint: h.last ? `where ${name.split('-')[0]}-… went last` : undefined,
+          onSelect: () => move(h.url, h.label),
+        })),
+        { separator: true as const },
+        {
+          id: 'add',
+          label: 'Add a source…',
+          hint: 'by its git link',
+          onSelect: () => {
+            const url = window.prompt('The git link of a skills repository of yours')?.trim()
+            if (url) move(url, url.replace(/^https?:\/\/(www\.)?github\.com\//, ''))
+          },
+        },
+      ]}
+    >
+      Move into…
+    </Menu>
   )
 }

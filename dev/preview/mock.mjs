@@ -8,6 +8,9 @@ import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))
+// a source carries its link (the server's view does): its group's name is yours to give
+for (const p of healthMock.view.places)
+  if (p.kind === 'source') p.url ??= `https://github.com/${p.label.includes('/') ? p.label : p.key.replace('-', '/')}`
 // a skill of a source we don't own, held at install
 healthMock.view.places.push({
   key: 'acme-agent-skills',
@@ -857,6 +860,14 @@ http
           },
           Number(process.env.MOCK_LAND_MS ?? 6000),
         )
+        return json(res, { ok: true, result: null, view: healthMock.view })
+      }
+      if (p === '/skills/health/name') {
+        const pl = healthMock.view.places.find((x) => x.url === b.url)
+        if (pl) {
+          pl.label = b.name?.trim() || pl.url.replace('https://github.com/', '')
+          pl.named = !!b.name?.trim()
+        }
         return json(res, { ok: true, result: null, view: healthMock.view })
       }
       if (p === '/skills/health/update') {
