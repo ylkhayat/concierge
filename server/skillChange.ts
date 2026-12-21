@@ -590,7 +590,7 @@ export function discard(id: string, s: Store = healthStore()) {
  * request (its only way to main), through the publish gate. A file that changed upstream since the draft is refused.
  * Each touched skill's timeline then shows the version it makes (skillHealthRun.ts healthDetail).
  */
-export async function land(id: string, s: Store = healthStore(), clone = editClone) {
+export async function land(id: string, s: Store = healthStore(), clone = editClone, again = false): Promise<Change> {
   const c = need(id, s)
   if (c.status !== 'ready') throw new Error(`This change is ${c.status}`)
   if (c.stale) throw new Error(`${c.stale.skills.join(', ')} changed since: redraft first`)
@@ -642,6 +642,15 @@ export async function land(id: string, s: Store = healthStore(), clone = editClo
       )
       commits[src] = { ...r, repo: ghRepo(place.url) }
     } catch (e) {
+      // main moved since the draft (the writable clone is fetched just now): carry the draft onto it with no model and
+      // try once more; only a real conflict is left for Redraft
+      if (!again && /changed since this was drafted/.test((e as Error).message)) {
+        c.commits = commits
+        c.stale = { at: new Date().toISOString(), skills: mine.map((x) => x.name) }
+        await carryChanges(s, (_p, skill, path) => readFile(join(dir, rel, skill, path), 'utf8').catch(() => undefined))
+        if (!c.stale) return land(id, s, clone, true)
+        throw new Error(`${c.stale.skills.join(', ')} changed on main in a way the draft can't follow: redraft`)
+      }
       c.commits = commits
       c.error = (e as Error).message
       saveHealth()
@@ -693,6 +702,10 @@ export function staleChanges(s: Store = healthStore()) {
     const st = staleSkills(c, (src, name) => s.skills[`${src}/${name}`]?.hash)
     if (st.length && !c.stale) {
       c.stale = { at: new Date().toISOString(), skills: st }
+      any = true
+    } else if (!st.length && c.stale && !c.stale.conflict) {
+      // what made it stale is gone again (a leftover read as the source's, since cleaned): it is current
+      c.stale = undefined
       any = true
     }
   }

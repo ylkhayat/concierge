@@ -47,7 +47,10 @@ export async function editClone(url: string, dir: string): Promise<string> {
  */
 export async function backToMain(dir: string) {
   const base = await defaultBranch(dir).catch(() => '')
-  if (base) await tryRun('git', ['-C', dir, 'checkout', '-q', '-f', '-B', base, `origin/${base}`], { timeout: 30_000 })
+  if (!base) return
+  await tryRun('git', ['-C', dir, 'checkout', '-q', '-f', '-B', base, `origin/${base}`], { timeout: 30_000 })
+  // what a write that stopped halfway left (a new skill's files): gone, so nothing reads them as the source's
+  await tryRun('git', ['-C', dir, 'clean', '-fdq'], { timeout: 30_000 })
 }
 
 /** The default branch the clone's origin has (main, master, …). */
@@ -105,16 +108,16 @@ async function commitOn(p: {
 }): Promise<Committed> {
   const base = await defaultBranch(p.dir)
   await git(p.dir, ['checkout', '-q', '-B', p.branch, `origin/${base}`])
-  for (const f of p.files) {
+  // every file is checked before any is written: a refusal (the skill changed since) leaves the clone as main has it
+  const texts: string[] = []
+  for (const f of p.files) texts.push(f.edit(await readFile(join(p.dir, f.path), 'utf8').catch(() => '')))
+  for (const r of p.remove ?? []) r.check?.(await readFile(join(p.dir, r.path), 'utf8').catch(() => ''))
+  for (const [i, f] of p.files.entries()) {
     const at = join(p.dir, f.path)
-    const text = f.edit(await readFile(at, 'utf8').catch(() => '')) // may refuse: the skill changed since
     await mkdir(dirname(at), { recursive: true })
-    await writeFile(at, text)
+    await writeFile(at, texts[i])
   }
-  for (const r of p.remove ?? []) {
-    r.check?.(await readFile(join(p.dir, r.path), 'utf8').catch(() => ''))
-    await rm(join(p.dir, r.path), { force: true })
-  }
+  for (const r of p.remove ?? []) await rm(join(p.dir, r.path), { force: true })
   const paths = [...p.files.map((f) => f.path), ...(p.remove ?? []).map((r) => r.path)]
   if (paths.length) await git(p.dir, ['add', '-A', '--', ...paths])
   if (!(await git(p.dir, ['status', '--porcelain'])).trim())

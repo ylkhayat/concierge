@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { STATE_DIR } from './paths.ts'
@@ -375,8 +375,34 @@ test('a file changed upstream since the draft is refused at land, nothing pushed
   writeFileSync(join(other, 'skills', 'revise', 'SKILL.md'), 'changed upstream\n')
   sh(other, 'commit', '-qam', 'upstream')
   sh(other, 'push', '-q', 'origin', 'HEAD:main')
-  await assert.rejects(land(c.id, s), /revise\/SKILL.md changed since this was drafted/)
+  await assert.rejects(land(c.id, s), /revise changed on main in a way the draft can't follow: redraft/)
   assert.equal(sh(root, '--git-dir', bare, 'branch', '--list', 'concierge/change-*'), '')
+  // the refused land left nothing behind in the writable clone (a new skill's files would read as the source's)
+  const edits = join(STATE_DIR, 'skill-edits')
+  for (const d of existsSync(edits) ? readdirSync(edits) : [])
+    assert.equal(sh(join(edits, d), 'status', '--porcelain'), '', `${d} is clean`)
+  assert.equal(s.changes[c.id].stale?.conflict, true)
+})
+
+test('main moved on since the draft without touching its lines: Open PR carries it there itself and lands', async () => {
+  const { root, bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  // pushed from elsewhere: Concierge's own clone hasn't seen it, only the land's fresh fetch does
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  const f = join(other, 'skills', 'revise', 'SKILL.md')
+  writeFileSync(f, OTHER_DESC(readFileSync(f, 'utf8')))
+  sh(other, 'commit', '-qam', 'upstream')
+  sh(other, 'push', '-q', 'origin', 'HEAD:main')
+  const done = await land(c.id, s)
+  assert.equal(done.status, 'committed')
+  const text = sh(root, '--git-dir', bare, 'show', `${done.commits!.src.branch}:skills/revise/SKILL.md`)
+  assert.match(text, /Revise your own pull request/)
+  assert.match(text, /See the `crit` skill/)
 })
 
 // --- the checks alone ----------------------------------------------------------------------------------------------

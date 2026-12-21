@@ -118,8 +118,9 @@ export async function places(s: Store = healthStore()): Promise<Place[]> {
   const out: Place[] = []
   for (const url of skillSources()) {
     const owned = await ownedOf(url, s)
-    // ours: read from the writable clone (full, current) when there is one; else Concierge's shallow clone
-    const root = owned && (await exists(join(editDir(url), '.git'))) ? editDir(url) : join(SOURCES_DIR, sourceSlug(url))
+    // read from Concierge's clone of the source, fetched every 10 minutes: what main has. Never from the writable clone
+    // (skill-edits): it is fetched only when something is written, so a draft based on it started from an older main
+    const root = join(SOURCES_DIR, sourceSlug(url))
     if (!(await exists(root))) continue
     out.push({
       key: sourceSlug(url),
