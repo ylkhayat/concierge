@@ -1726,7 +1726,7 @@ export function Board({
               </ul>
               {(revs.folded > 0 || revs.settled > 0) && (
                 <p className="nx-rev-foot">
-                  {revs.folded > 0 && <span>{revs.all.length} open · scroll</span>}
+                  {revs.folded > 0 && <span>{revs.all.length} open</span>}
                   {revs.settled > 0 && (
                     <span>
                       <CircleCheck aria-hidden className="size-3" />

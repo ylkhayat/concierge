@@ -1926,10 +1926,8 @@
     grid-template-columns: auto auto;
     padding: 0.1875rem 0.375rem;
   }
-  .nx[data-reviews] .nx-stop:not([aria-current]) .nx-stop-name {
-    display: none;
-  }
-  .nx[data-reviews] .nx-stop[aria-current] .nx-stop-name {
+  /* (the stop you are at says the one thing to do in place of its name) */
+  .nx[data-reviews] .nx-stop[aria-current]:has(.nx-todo) .nx-stop-name {
     display: none;
   }
   .nx[data-reviews] .nx-stop[aria-current] .nx-todo {
@@ -1940,6 +1938,10 @@
   }
 }
 @container (max-width: 40rem) {
+  /* (no room for six names: the other stops are their icons, each with its tip) */
+  .nx[data-reviews] .nx-stop:not([aria-current]) .nx-stop-name {
+    display: none;
+  }
   .nx[data-reviews] .nx-in {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -2333,7 +2335,11 @@
   display: flex;
   flex-direction: column;
 }
-.xb-dock[data-lane][data-open] .xb-dock-in {
+/* (open: only the first row keeps clear of the slot at the right end; the rows under it take the lane's whole width) */
+.xb-dock[data-lane][data-open] .nx-path {
+  padding-right: calc(var(--lane-end) - var(--s-4));
+}
+.xb-dock[data-lane][data-open] :is(.xb-extras, .xb-box-in) {
   padding-right: var(--lane-end);
 }
 .xb-dock-acts {
@@ -2364,6 +2370,9 @@
 }
 .nx-fold {
   container-type: normal;
+}
+.xb-dock[data-lane] .nx.nx-fold {
+  height: 34px;
 }
 .xb-dock[data-lane] .xb-tourline {
   padding-right: var(--s-2);
