@@ -38,12 +38,27 @@ import '../../next/views/views.css'
 
 const TAG = { cut: 'Cut', merge: 'Merge', edit: 'Edit', keep: 'Kept' } as const
 const CTX = 3
-type Decision = 'accept' | 'reject'
+export type Decision = 'accept' | 'reject'
 type FileText = HealthDetail['files'][number]
 type Finding = Parameters<typeof blockLabels>[2][number]
 
-/** `only`: the ids of the hunks to show (one lever's edits); the rest of the change is left out of this review. */
-export function DiffReview({ d, only }: { d: HealthDetail; only?: string[] }) {
+/** What a review reads: a skill's page detail, or one skill of a change across skills (skillChange.ts). */
+export type Reviewable = Pick<HealthDetail, 'key' | 'files' | 'findings' | 'score'> & {
+  proposal?: Pick<NonNullable<HealthDetail['proposal']>, 'hunks' | 'tokensBefore' | 'tokensAfter' | 'after'>
+}
+/**
+ * `only`: the ids of the hunks to show (one lever's edits); the rest of the change is left out of this review. `post`:
+ * where a decision goes (a change's skill); left out, the skill's own proposal.
+ */
+export function DiffReview({
+  d,
+  only,
+  post,
+}: {
+  d: Reviewable
+  only?: string[]
+  post?: (ids: string[], decision: Decision) => Promise<unknown>
+}) {
   const p = d.proposal!
   const [view, setView] = useState<'edits' | 'file'>('edits')
   const [said, setSaid] = useState<Record<string, Decision>>({}) // shown at once; the server catches up
@@ -51,10 +66,12 @@ export function DiffReview({ d, only }: { d: HealthDetail; only?: string[] }) {
   const [keys, setKeys] = useState(false) // the review has the keyboard: the edit j, k, t and s act on is marked
   const box = useRef<HTMLDivElement>(null)
   const set = useAct((ids: string[], decision: Decision) =>
-    api('/skills/health/hunk', { key: d.key, ids, decision }).then((r: { error?: string }) => {
-      if (r?.error) throw new Error(r.error)
-      refresh('/skills/health')
-    }),
+    post
+      ? post(ids, decision)
+      : api('/skills/health/hunk', { key: d.key, ids, decision }).then((r: { error?: string }) => {
+          if (r?.error) throw new Error(r.error)
+          refresh('/skills/health')
+        }),
   )
   const ours = only ? p.hunks.filter((h) => only.includes(h.id)) : p.hunks
   const live = ours.filter((h) => h.tag !== 'keep')
@@ -191,7 +208,7 @@ const shiftBefore = (hs: Hunk[], h: Hunk, decisionOf: (h: Hunk) => Decision) =>
     .reduce((n, x) => n + x.new.length - x.old.length, 0)
 
 /** The finding an edit fixes, read from its id (rule:file:line) against what the checks found there. */
-const fixesOf = (d: HealthDetail, h: Hunk): BlockLabel | undefined => {
+const fixesOf = (d: Reviewable, h: Hunk): BlockLabel | undefined => {
   const rule = h.id.split(':')[0]
   const f = d.findings.find(
     (x) =>
@@ -224,7 +241,7 @@ function HunkCard({
   onFocus: () => void
   onDecide: (v: Decision) => void
 }) {
-  const lines = useMemo(() => file?.before.split('\n') ?? [], [file])
+  const lines = useMemo(() => (file?.before ? file.before.split('\n') : []), [file]) // a new file has no lines before
   const kindsA = useMemo(() => mdKinds(lines), [lines])
   const kindsNew = useMemo(() => mdKinds(h.new), [h.new])
   const s = h.start - 1

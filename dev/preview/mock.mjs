@@ -7,6 +7,10 @@ import http from 'node:http'
 import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
+import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
+// a change across skills (MOCK_CHANGE=none: none yet; =drafting: drafting since the mock started)
+const changes =
+  process.env.MOCK_CHANGE === 'none' ? [] : [changeMock(process.env.MOCK_CHANGE === 'drafting' ? 'drafting' : 'ready')]
 const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))
 // a source carries its link (the server's view does): its group's name is yours to give
 for (const p of healthMock.view.places)
@@ -803,6 +807,59 @@ http
                 busy: true,
               },
       })
+    }
+    // a change across skills: drafted after MOCK_DRAFT_MS (default 6s) as the "Split out crit" fixture; decisions recheck
+    if (req.method === 'POST' && p.startsWith('/skills/change/')) {
+      const b = await bodyOf(req)
+      const c = changes.find((x) => x.id === b.id)
+      const d = c?.drafts.at(-1)
+      const later = (c, ms = Number(process.env.MOCK_DRAFT_MS ?? 6000)) =>
+        setTimeout(() => {
+          const fresh = changeMock('ready')
+          const n = (c.drafts.at(-1)?.n ?? 0) + 1
+          c.drafts.push({ ...fresh.drafts[0], n, note: c.note, at: new Date().toISOString() })
+          c.status = 'ready'
+          delete c.since
+          delete c.stale
+          stale('/skills/change', '/skills/changes')
+        }, ms)
+      if (p === '/skills/change/draft') {
+        const c = {
+          ...changeMock('drafting'),
+          id: `c${changes.length + 1}`,
+          instruction: b.instruction,
+          title: String(b.instruction).split(/[.;]/)[0].slice(0, 60),
+        }
+        changes.unshift(c)
+        later(c)
+        return json(res, { ok: true, result: c })
+      }
+      if (!c) return json(res, { error: 'No such change' }, 400)
+      if (p === '/skills/change/redraft') {
+        c.status = 'drafting'
+        c.since = new Date().toISOString()
+        c.note = b.note
+        later(c)
+      }
+      const sk = d?.skills.find((x) => `${x.source}/${x.name}` === b.skill || x.name === b.skill)
+      if (p === '/skills/change/hunk' && sk) for (const h of sk.hunks) if (b.ids.includes(h.id)) h.decision = b.decision
+      if (p === '/skills/change/skill' && sk) sk.skip = b.take === false
+      if (p === '/skills/change/dropped' && d)
+        d.dropped = b.dropped === false ? d.dropped.filter((x) => x !== b.passage) : [...d.dropped, b.passage]
+      if (p === '/skills/change/discard') changes.splice(changes.indexOf(c), 1)
+      if (p === '/skills/change/land') {
+        c.status = 'committed'
+        c.commits = {
+          [c.sources[0]]: {
+            sha: 'c0ffee1',
+            branch: `concierge/change-${c.id}-202612211200`,
+            base: 'main',
+            ...(b.how === 'pr' && { pr: 'https://github.com/ylkhayat/skills/pull/57' }),
+          },
+        }
+      }
+      stale('/skills/change', '/skills/changes')
+      return json(res, { ok: true, result: null })
     }
     // the batch writes of the lists (Work's "Run together"): accepted, nothing runs
     if (req.method === 'POST' && p.startsWith('/skills/health/')) {
@@ -2982,6 +3039,20 @@ http
       return json(res, { features: [{ label: 'Plans', skill: 'concierge-plan' }] })
     if (p === '/skills/advice') return json(res, { busy: false })
     // skill health (Settings → Skills): a real check of the owner's skills, as fixtures (mock/skillHealth.json)
+    if (p === '/skills/changes')
+      return json(res, {
+        changes: changes.map((c) => {
+          const { draft, ...rest } = changeDetailOf(c)
+          return rest
+        }),
+        sources: healthMock.view.places
+          .filter((x) => x.kind === 'source')
+          .map((x) => ({ key: x.key, label: x.label, owned: x.owned })),
+      })
+    if (p === '/skills/change') {
+      const c = changes.find((x) => x.id === new URL(req.url, 'http://x').searchParams.get('id'))
+      return c ? json(res, changeDetailOf(c)) : json(res, { error: 'No such change' }, 404)
+    }
     if (p === '/skills/health') return json(res, healthMock.view)
     if (p === '/skills/health/version') {
       const q = new URL(req.url, 'http://x').searchParams
@@ -2992,6 +3063,22 @@ http
     if (p === '/skills/health/skill') {
       const k = new URL(req.url, 'http://x').searchParams.get('key')
       const d = healthMock.details[k]
+      const inChange = changes.find(
+        (c) => c.status !== 'drafting' && c.drafts.at(-1)?.skills.some((s) => `${s.source}/${s.name}` === k),
+      )
+      if (d && inChange) {
+        const s = inChange.drafts.at(-1).skills.find((x) => `${x.source}/${x.name}` === k)
+        return json(res, {
+          ...d,
+          change: {
+            id: inChange.id,
+            title: inChange.title,
+            status: inChange.status,
+            stale: !!inChange.stale,
+            note: s.splitTo ? `split out to \`${s.splitTo.join(', ')}\`` : 'changed',
+          },
+        })
+      }
       if (d) return json(res, d)
       const r = healthMock.view.skills.find((x) => x.key === k)
       return json(res, { key: r?.key, name: r?.name, place: r?.place, owned: false, tokens: r?.tokens, findings: [] })

@@ -50,6 +50,8 @@ import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx
 import { SkillColumns, useSkillHealth } from './skillHealth/SkillSections.tsx'
 import { BiggestSavings } from './skillHealth/Cost.tsx'
 import { useHealthAct } from './skillHealth/SkillHealth.tsx'
+import { ChangePage, ChangeRows } from './skillHealth/Change.tsx'
+import { Chip } from '../design/Chip.tsx'
 type Owner = Role | 'shared'
 
 type Row = SkillRow & { before: number; source: Source; tokens?: number; mode?: string }
@@ -666,8 +668,16 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     nx && !beside ? (
       <Button variant="ghost" size="sm" icon={ArrowLeft} label="All skills" onClick={() => setPane('list')} />
     ) : undefined
+  // a change across skills open in the main pane (skillHealth/Change.tsx): one, or a new one's box (no id)
+  const [change, setChangeState] = useState<{ id?: string; focus?: string; source?: string }>()
   const setSel = (n?: string) => {
     setSelState(n)
+    setChangeState(undefined)
+    setPane('detail')
+  }
+  const openChange = (c: { id?: string; focus?: string; source?: string }) => {
+    setChangeState(c)
+    setSelState(undefined)
     setPane('detail')
   }
   const load = () => refresh('/skills/view')
@@ -892,13 +902,14 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <Button
               variant="ghost"
               onClick={() => setSel(undefined)}
-              aria-current={!sel}
-              className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && beside ? 'sel-row' : ''}`}
+              aria-current={!sel && !change}
+              className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && !change && beside ? 'sel-row' : ''}`}
             >
               <span className="text-small font-medium text-fg-1">Overview</span>
               <span className="text-meta text-fg-3">totals and what to do</span>
             </Button>
           )}
+          {nx && <ChangeRows current={change?.id} onOpen={(id) => openChange({ id })} />}
           {!v ? (
             q.isError ? (
               <p role="alert" className="p-4 text-small text-fail-text">
@@ -1010,8 +1021,19 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
                 <SkeletonBox className="h-28 w-full max-w-4xl" delay={240} />
               </div>
             )
+          ) : nx && change ? (
+            <ChangePage
+              key={change.id ?? 'new'}
+              id={change.id}
+              focus={change.focus}
+              focusSource={change.source}
+              lead={back}
+              onOpen={(id) => openChange({ id })}
+              onPick={setSel}
+            />
           ) : cur ? (
             <Detail
+              onChange={openChange}
               key={cur.name}
               lead={back}
               tools={beside ? period : undefined}
@@ -1039,6 +1061,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               health={nx ? counted.health : health}
               feature={feature}
               onPick={setSel}
+              onChange={() => openChange({})}
               toast={toast}
             />
           )}
@@ -1155,10 +1178,12 @@ function Overview({
   health,
   feature,
   onPick,
+  onChange,
   toast,
 }: {
   lead?: ReactNode
   tools?: ReactNode
+  onChange?: () => void
   v: View
   rows: Row[]
   hv?: HealthView
@@ -1208,6 +1233,17 @@ function Overview({
             lead={lead}
             tools={
               <>
+                {onChange && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={Wand}
+                    onClick={onChange}
+                    tip="One instruction, drafted across every skill it touches"
+                  >
+                    Change across skills
+                  </Button>
+                )}
                 <CheckUpdates hv={hv} toast={toast} />
                 {tools}
               </>
@@ -1467,8 +1503,11 @@ function Detail({
   role,
   feature,
   h,
+  onChange,
 }: {
   r: Row
+  /** opens a change across skills: a new one from this skill, or the one it is part of */
+  onChange?: (c: { id?: string; focus?: string; source?: string }) => void
   /** its health row (the new design), when a check read it */
   h?: HealthRow
   days: number
@@ -1764,6 +1803,24 @@ function Detail({
           }
           tools={
             <>
+              {hd.data?.change && onChange && (
+                <Chip
+                  dot={hd.data.change.stale ? 'wait' : 'accent'}
+                  onClick={() => onChange({ id: hd.data!.change!.id })}
+                  tip={hd.data.change.note}
+                >
+                  Part of change: {hd.data.change.title}
+                </Chip>
+              )}
+              {h && !h.local && onChange && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={Wand}
+                  label="Change across skills, from this one"
+                  onClick={() => onChange({ focus: r.name, source: h.place })}
+                />
+              )}
               {h?.local && <MoveInto name={r.name} skillKey={h.key} toast={toast} />}
               {mine && (
                 <Select<Owner>

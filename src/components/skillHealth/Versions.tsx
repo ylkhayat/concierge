@@ -237,6 +237,7 @@ function ComingNode({ c, prev }: { c: NonNullable<HealthDetail['coming']>; prev?
           {c.fixed.length > 0 && (
             <span className="min-w-0 truncate">fixes {[...new Set(c.fixed.map((f) => f.rule))].join(', ')}</span>
           )}
+          {'note' in c && c.note && <span className="min-w-0 truncate">{c.note}</span>}
         </div>
       </div>
     </li>
