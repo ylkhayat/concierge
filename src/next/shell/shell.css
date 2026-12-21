@@ -30,6 +30,10 @@
 .rail-pop {
   margin-left: 1.0625rem;
 }
+/* one that opens upward (You, from the foot) starts at the trigger's own left edge, 8px off the rail's */
+.rail > .menu-pop[style*='span-right top'] {
+  margin-left: 0;
+}
 /* Settings' list inside the new shell: 40px rows with a pointer, 44px for a finger or a narrow window */
 .set-row {
   min-height: 2.5rem;
@@ -75,7 +79,7 @@
   align-items: center;
   gap: 4px;
   width: var(--rail-w);
-  padding: 8px 0;
+  padding: 6px 0 8px; /* the first tile is centred on y=24, the line of the list's and the page's headings */
   background: var(--bg-rail);
   box-shadow: inset -1px 0 0 var(--line);
 }

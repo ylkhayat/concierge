@@ -966,8 +966,8 @@ export function NextApp() {
                 label={`${myName}: the theme, the level and Settings`}
                 tip={sidebar ? undefined : 'You, the theme and Settings'}
                 tipSide="right"
-                side={sidebar ? 'top' : 'right'}
-                align={sidebar ? 'start' : 'end'}
+                side="top"
+                align="start"
                 items={plain(youItems)}
                 data-on={settingsOpen ? '' : undefined}
                 className="nav-item"
