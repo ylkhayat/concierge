@@ -59,6 +59,29 @@ test('the text carries a change: its new lines there in order, the ones it took 
   assert.equal(fateOf({ carried: false, pr: 'OPEN', branch: false }), 'open') // (an open PR's branch is its own)
 })
 
+test('a conflict resolved by hand: an edit rewritten in the merge counts when what it took out is gone', () => {
+  const two = [
+    hunk(),
+    hunk({ id: 'h2', start: 4, old: ['Never force-push a reviewed branch.'], new: ['Never force-push.'] }),
+  ]
+  // h1 as made; h2's line rewritten in the merge, the old one gone
+  assert.equal(
+    carried(two, files('# Revise\n\nAsk the agent to rewrite it.\nDo not force-push once reviewed.\n')),
+    true,
+  )
+  // a long new line kept inside a line that says more
+  const long = hunk({ new: ['Ask the agent to rewrite it, then stop.'] })
+  assert.equal(
+    carried([long], files('# Revise\n\nFirst: Ask the agent to rewrite it, then stop. For example Codex.\n')),
+    true,
+  )
+  // every edit rewritten, none as made: not enough to say it landed
+  assert.equal(carried(two, files('# Revise\n\nHave it redone.\nDo not force-push once reviewed.\n')), false)
+  // an edit that only adds, missing: not carried
+  const add = hunk({ id: 'h3', start: 5, old: [], new: ['Run the checks first.'] })
+  assert.equal(carried([hunk(), add], files('# Revise\n\nAsk the agent to rewrite it.\n')), false)
+})
+
 test('an exact merge: the text is what the change made, or its commit is on main though main moved on since', async () => {
   const p = proposal()
   const { p: pr, asked } = probe({})

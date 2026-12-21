@@ -18,28 +18,36 @@ export type Probe = {
 // a line compared as words: spacing and case ignored; blank lines are not lines
 const norm = (l: string) => l.trim().replace(/\s+/g, ' ').toLowerCase()
 const linesOf = (t: string) => t.split('\n').map(norm).filter(Boolean)
+// a line matches when it is the same, or (a long one) inside a line that says more: a merge that kept it and added words
+const same = (line: string, want: string) => line === want || (want.length >= 20 && line.includes(want))
 const has = (text: string[], block: string[]) => {
   if (!block.length) return true
-  for (let i = 0; i + block.length <= text.length; i++) if (block.every((l, k) => text[i + k] === l)) return true
+  for (let i = 0; i + block.length <= text.length; i++) if (block.every((l, k) => same(text[i + k], l))) return true
   return false
 }
 
 /**
- * Whether the skill's text now carries a change's taken edits: each one's new lines there, in order, and the lines it
- * took out gone (those it kept as they were don't count). A deleted file: gone. No edit taken: nothing to carry.
+ * Whether the skill's text now carries a change's taken edits. An edit is there when its new lines are (in order) and
+ * the lines it took out are gone (those it kept don't count). A conflict resolved by hand rewrites some of them: such
+ * an edit still counts when what it took out is gone, as long as at least one edit of the change is there as made.
+ * A deleted file: gone. No edit taken: nothing to carry.
  */
 export function carried(hunks: Hunk[], files: { path: string; text: string }[]): boolean {
   const taken = hunks.filter((h) => h.decision !== 'reject' && h.tag !== 'keep')
   if (!taken.length) return false
   const by = new Map(files.map((f) => [f.path, linesOf(f.text)]))
-  return taken.every((h) => {
+  let exact = 0
+  const each = taken.every((h) => {
     const now = by.get(h.file)
     const fresh = h.new.map(norm).filter(Boolean)
-    if (!now) return !fresh.length // the file gone: a cut is carried, an edit is not
+    if (!now) return fresh.length ? false : (exact++, true) // the file gone: a cut is carried, an edit is not
     const kept = new Set(fresh)
     const gone = h.old.map(norm).filter((l) => l && !kept.has(l))
-    return has(now, fresh) && !(gone.length && has(now, gone))
+    const outGone = !(gone.length && has(now, gone))
+    if (outGone && has(now, fresh)) return (exact++, true)
+    return outGone && gone.length > 0 // rewritten in a merge: what it took out is gone
   })
+  return each && exact > 0
 }
 
 /** What the facts say: carried or merged or on main is landed; a closed PR or a gone branch is dropped; else open. */
