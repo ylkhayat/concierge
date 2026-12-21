@@ -27,7 +27,6 @@ import { baseOf, TermBlock, type Task } from '../../components/Running.tsx'
 import { StopBtn } from '../../components/Background.tsx'
 import { Badge } from '../../design/Badge.tsx'
 import { Button } from '../../design/Button.tsx'
-import { Empty } from '../../design/Empty.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import type { Tone } from '../../design/tone.ts'
 import { pathOf } from '../shell/route.ts'
@@ -46,6 +45,7 @@ import {
 } from './agentRows.ts'
 import { slotName, type GNode, type Graph, type KidNode } from './graph.ts'
 import { Ring } from './Graph.tsx'
+import { SectionLabel } from '../kit/Row.tsx'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 export type Ctx = {
@@ -79,9 +79,7 @@ export function Inspector({ sel, ctx, onClose }: { sel?: string; ctx: Ctx; onClo
   const close = onClose && (
     <Button variant="ghost" size="sm" icon={X} label="Close" keys={KEYS.close} onClick={onClose} />
   )
-  const body = !n ? (
-    <Idle ctx={ctx} />
-  ) : n.kind === 'agent' || n.kind === 'side' ? (
+  const body = !n ? undefined : n.kind === 'agent' || n.kind === 'side' ? (
     <AgentPane key={n.id} row={n.row!} ctx={ctx} close={close} />
   ) : n.kind === 'kid' ? (
     <KidPane key={n.id} n={n} ctx={ctx} close={close} />
@@ -112,7 +110,7 @@ const Head = ({
   side?: ReactNode
   close?: ReactNode
 }) => (
-  <header className="shrink-0 px-5 pt-3">
+  <header className="shrink-0 px-pane-pad pt-3">
     <div className="flex h-6 items-center gap-2 text-meta text-fg-3">
       {kind}
       <span className="flex-1" />
@@ -123,9 +121,9 @@ const Head = ({
   </header>
 )
 const Block = ({ name, children, className = '' }: { name: string; children: ReactNode; className?: string }) => (
-  <section aria-label={name} className={`shrink-0 px-5 ${className}`}>
-    <h3 className="label flex h-8 items-center text-fg-4">{name}</h3>
-    {children}
+  <section aria-label={name} className={`shrink-0 ${className}`}>
+    <SectionLabel>{name}</SectionLabel>
+    <div className="px-pane-pad">{children}</div>
   </section>
 )
 const Fact = ({ k, mono, children }: { k: string; mono?: boolean; children: ReactNode }) => (
@@ -183,38 +181,6 @@ function useBackground(run: Run | undefined) {
   }
   useLive(run ? [`${base}/background`] : [], () => read.current(), 3000)
   return v
-}
-
-// ---- nothing picked: one quiet line (the state counts are the page's filter chips, the legend its "?") -------------------
-/** Nothing picked: every agent in the graph's own order, a click picks one (the column is never an empty box). */
-function Idle({ ctx }: { ctx: Ctx }) {
-  const list = ctx.rows.filter((r) => !r.vanishedAt)
-  if (!list.length)
-    return <Empty quiet align="start" {...{ title: 'Nothing is running' }} hint="Its controls open here." />
-  return (
-    <section aria-label="Agents" className="flex min-h-0 flex-1 flex-col px-5">
-      <h3 className="label flex h-8 shrink-0 items-center text-fg-4">Agents {list.length}</h3>
-      <ul className="ag-fade min-h-0 flex-1 space-y-px">
-        {list.map((r) => (
-          <li key={r.key}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => ctx.onPick(`a:${r.key}`)}
-              onPointerEnter={() => ctx.onLight(new Set([`a:${r.key}`]))}
-              onPointerLeave={() => ctx.onLight(undefined)}
-              className="w-full justify-start! gap-2 px-2! font-normal"
-            >
-              <Ring row={r} size="size-2" />
-              <span className="shrink-0 font-mono text-meta text-fg-3">{r.ref}</span>
-              <span className="min-w-0 flex-1 truncate text-left">{r.title}</span>
-              <span className="shrink-0 text-meta tabular-nums text-fg-4">{elapsed(r.run.since, ctx.now)}</span>
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
 }
 
 // ---- an agent ---------------------------------------------------------------------------------------------------------
@@ -317,7 +283,7 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
         head={row.title}
         close={close}
       />
-      <div className="flex shrink-0 items-center gap-2 px-5 pt-3">
+      <div className="flex shrink-0 items-center gap-2 px-pane-pad pt-3">
         {canOpen(row) && (
           <Button variant="primary" size="sm" icon={ArrowUpRight} keys={KEYS.crit} onClick={() => ctx.onOpen(row)}>
             {run.kind === 'pr' ? 'Open the pull request' : 'Open the ticket'}
@@ -467,9 +433,9 @@ function Steps({ run }: { run: Run }) {
 function Terminals({ tasks, base, toast, expected }: { tasks: Task[]; base: string; toast: Toast; expected: number }) {
   if (!tasks.length && !expected) return <div className="min-h-0 flex-1" />
   return (
-    <section aria-label="Terminals" className="mt-1 flex min-h-0 flex-1 flex-col px-5 pb-4">
-      <h3 className="label flex h-8 shrink-0 items-center text-fg-4">Terminals</h3>
-      <div className="ag-fade min-h-0 flex-1 space-y-2" style={{ scrollbarGutter: 'stable' }}>
+    <section aria-label="Terminals" className="mt-1 flex min-h-0 flex-1 flex-col pb-4">
+      <SectionLabel>Terminals</SectionLabel>
+      <div className="ag-fade min-h-0 flex-1 space-y-2 px-pane-pad" style={{ scrollbarGutter: 'stable' }}>
         {!tasks.length &&
           Array.from({ length: expected }, (_, i) => (
             <div key={i} className="overflow-hidden rounded-ctl border border-term-line bg-term-bg">
@@ -638,7 +604,7 @@ function KidPane({ n, ctx, close }: { n: GNode; ctx: Ctx; close?: ReactNode }) {
         )}
       </Block>
       {k.kind === 'watch' && (
-        <p className="shrink-0 px-5 pt-2 text-meta text-fg-4">
+        <p className="shrink-0 px-pane-pad pt-2 text-meta text-fg-4">
           A watch ends on its own: when its check holds, its agent is woken; when its time is up, it stops.
         </p>
       )}
@@ -665,7 +631,7 @@ function KidPane({ n, ctx, close }: { n: GNode; ctx: Ctx; close?: ReactNode }) {
         </Block>
       )}
       {k.task && (
-        <div data-stop className="flex h-11 shrink-0 items-end px-5">
+        <div data-stop className="flex h-11 shrink-0 items-end px-pane-pad">
           {!tasks && (
             <Button variant="quiet" size="sm" icon={Square} disabled>
               {k.kind === 'agent' ? 'Stop the helper' : 'Stop the command'}
@@ -689,7 +655,7 @@ function KidPane({ n, ctx, close }: { n: GNode; ctx: Ctx; close?: ReactNode }) {
         </div>
       )}
       {k.kind !== 'agent' && k.kind !== 'watch' && (
-        <section aria-label="Terminal" className="mt-3 flex min-h-0 flex-1 flex-col px-5 pb-4">
+        <section aria-label="Terminal" className="mt-3 flex min-h-0 flex-1 flex-col px-pane-pad pb-4">
           {t ? (
             <div className="overflow-hidden rounded-ctl border border-term-line bg-term-bg">
               <TermBlock

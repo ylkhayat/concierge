@@ -46,7 +46,7 @@ export const SECTIONS = [
   { id: 'working', label: 'Working' },
   { id: 'queued', label: 'Queued' },
   { id: 'waiting', label: 'Waiting' },
-  { id: 'finished', label: 'Finished' },
+  { id: 'finished', label: 'Recent' },
 ] as const
 export type SectionId = (typeof SECTIONS)[number]['id']
 
@@ -60,6 +60,8 @@ export type AgentRow = {
   parent?: string
   parentRef?: string
   where?: string // "macbookpro, pool 1": the machine and the worktree it holds
+  machine?: string // the machine it runs on, short ("macbookpro", never the tailnet's full name)
+  pool?: string // the worktree it holds there: "pool 1"
   ask?: Asked // the Inbox's word on it: it asked you something, or its run failed
   run: Run
   vanishedAt?: number // it left the data: kept, dimmed, for a minute
@@ -105,6 +107,8 @@ export function elapsed(iso: string | undefined, now: number): string {
 const agoWords = (iso: string | undefined, now: number) =>
   !iso || now - Date.parse(iso) < MIN ? 'just now' : `${short(iso, now)} ago`
 
+/** A machine's name as a row shows it: the host, without the tailnet's domain. */
+export const hostName = (name: string) => name.split('.')[0]
 const poolName = (x: Held) => (x.adhoc ? (x.path.split('/').pop() ?? x.path) : `pool ${x.slot}`)
 const repoName = (x: Held) => x.repo.split('/').pop() ?? x.repo
 /** The worktree a run holds, if one is known: by its lease first, then by the PR it sits on. */
@@ -158,7 +162,22 @@ export function rowsOf(runs: Run[], slots: Held[], asked: Asked[] = []): AgentRo
     const parentRef = run.parent
       ? (refs.get(run.parent) ?? (run.parent.includes('#') ? `#${run.parent.split('#')[1]}` : undefined))
       : undefined
-    return { key: run.key, ref, title, section, mark, depth: 0, parent: run.parent, parentRef, where, ask, run }
+    const machine = run.machine ?? slot?.machine
+    return {
+      key: run.key,
+      ref,
+      title,
+      section,
+      mark,
+      depth: 0,
+      parent: run.parent,
+      parentRef,
+      where,
+      machine: machine ? hostName(machine) : undefined,
+      pool: slot ? poolName(slot) : undefined,
+      ask,
+      run,
+    }
   })
 }
 
@@ -228,6 +247,31 @@ export function lineOf(r: AgentRow, now: number): string {
   if (r.parentRef) parts.push(`for ${r.parentRef}`)
   return parts.join(' · ')
 }
+/** A row's quiet phrase after its title: what it does now, in a few words (where it runs and for how long are the
+ *  row's own columns, so they are not said here). */
+export function hintOf(r: AgentRow): string {
+  if (r.vanishedAt) return 'Finished just now'
+  const run = r.run,
+    failed = run.watches?.find((w) => w.run && w.error),
+    job = run.watches?.find((w) => w.run),
+    watch = run.watches?.find((w) => !w.run)
+  const cmds = Math.max(0, run.tasks - (run.helpers ?? 0))
+  if (r.ask) return r.ask.why
+  if (failed) return `Its job failed: ${failed.run}`
+  if (run.state === 'running')
+    return [run.doing ?? 'Working', run.helpers ? n(run.helpers, 'helper') : ''].filter(Boolean).join(' · ')
+  if (run.state === 'queued') return 'Queued'
+  if (job) return `Running a job: ${job.run}`
+  if (watch) return `Watching ${watch.check}, then ${watch.then}`
+  if (cmds) return `${n(cmds, 'command')} in the background`
+  if (run.helpers) return `${n(run.helpers, 'helper agent')} at work`
+  return run.ended ? `Finished · ${n(run.ended, 'command')} ended` : 'Finished'
+}
+
+/** What the row shows in its place column: "macbookpro · pool 1", or the machine alone. */
+export const placeOf = (r: Pick<AgentRow, 'machine' | 'pool'>): string =>
+  [r.machine, r.pool].filter(Boolean).join(' · ')
+
 /** "60m", "1h 04m": a span left, as a clock reads it. */
 const elapsedLeft = (ms: number) => {
   const m = Math.max(1, Math.round(ms / MIN))
@@ -326,6 +370,10 @@ export function machinesOf(
     })
     .sort((a, b) => Number(b.jobs) - Number(a.jobs) || a.name.localeCompare(b.name))
 }
+
+/** How a machine is marked: up is green; down is a quiet grey, unless jobs are meant to run on it (then it needs you). */
+export const machineTone = (m: Pick<Machine, 'up' | 'jobs'>): 'ok' | 'wait' | 'idle' =>
+  m.up ? 'ok' : m.jobs ? 'wait' : 'idle'
 
 /** "All 4 worktrees are free" / "No worktree is known": the empty state's second line. */
 export const freeLine = (slots: Held[]): string =>
