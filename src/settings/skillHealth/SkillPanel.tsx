@@ -1,6 +1,8 @@
-// One skill, opened in place under its row: what the checks found (rule, lines, why it costs), then the change Concierge
-// prepared, hunk by hunk, each kept or skipped, and what to do with it: a commit or a PR for a skill we own, a local
-// patch, a fork or a word to the author for one we don't.
+// One skill, opened in place under its row: its six scores as a radar (and where the pending change would take them),
+// what the checks found (rule, lines, why it costs), then the change Concierge prepared, reviewed edit by edit, and
+// what to do with it: a commit or a PR for a skill we own, a local patch, a fork or a word to the author for one we
+// don't. Its versions, and any two compared, are one switch away.
+import { useState } from 'react'
 import { ExternalLink, GitBranch, GitPullRequest, Sparkles, Undo2, X } from 'lucide-react'
 import { Button, Why } from '../../design/Button.tsx'
 import { Confirm } from '../../design/Confirm.tsx'
@@ -8,24 +10,94 @@ import { Dot } from '../../design/Dot.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { Tip } from '../../design/Tip.tsx'
-import { useAct } from '../../act.ts'
-import { refresh, useApi } from '../../query.ts'
-import { api } from '../../lib.ts'
+import { useApi } from '../../query.ts'
 import type { HealthDetail } from '../../../server/skillHealthRun.ts'
-import type { Hunk } from '../../../server/skillHealth.ts'
+import { AXES } from '../../../server/skillScore.ts'
 import { kTok, useHealthAct } from './SkillHealth.tsx'
+import { Radar } from './Radar.tsx'
+import { DiffReview } from './DiffReview.tsx'
+import { Versions } from './Versions.tsx'
 
 const SEV = { high: 'fail', medium: 'wait', low: 'idle' } as const
-const TAG = { cut: 'Cut', merge: 'Merge', edit: 'Edit', keep: 'Kept' } as const
 
 export function SkillPanel({ skillKey, owned }: { skillKey: string; owned: boolean }) {
   const path = `/skills/health/skill?key=${encodeURIComponent(skillKey)}`
   const q = useApi<HealthDetail>(path)
+  const [tab, setTab] = useState<'change' | 'versions'>()
   const d = q.data
-  if (!d) return <SkeletonRows rows={3} size="sm" />
-  const p = d.proposal
+  const p = d?.proposal
+  const reviewable = !!p && p.status === 'pending' && !p.stale && p.hunks.some((h) => h.tag !== 'keep')
+  const shown = tab ?? (reviewable ? 'change' : 'versions')
   return (
     <div className="space-y-3 bg-surface-2 px-pane-pad py-3">
+      <Scores d={d} />
+      {!d ? (
+        <SkeletonRows rows={3} size="sm" />
+      ) : (
+        <Body d={d} owned={owned} skillKey={skillKey} reviewable={reviewable} shown={shown} setTab={setTab} />
+      )}
+    </div>
+  )
+}
+
+/** The radar and the six axes beside it (its words), each with where the pending change takes it. */
+function Scores({ d }: { d?: HealthDetail }) {
+  const s = d?.score
+  const after = d?.proposal?.status === 'pending' && !d.proposal.stale ? d.proposal.after : undefined
+  const axes = s?.axes.map((a) => ({ ...a, why: `${AXES.find((x) => x.id === a.id)?.means}. ${a.why}` }))
+  return (
+    <div className="flex items-center gap-4">
+      <Radar label={`${d?.name ?? 'Skill'} scores`} axes={axes} after={after?.axes.map((a) => a.score)} />
+      <ul className="min-w-0 flex-1 space-y-0.5">
+        {AXES.map((x, i) => {
+          const a = s?.axes[i],
+            to = after?.axes[i]?.score
+          return (
+            <li key={x.id} className="flex h-ctl-sm items-center gap-2 text-small">
+              <Tip focusable text={x.means} className="w-12 shrink-0">
+                <span className="text-fg-2">{x.label}</span>
+              </Tip>
+              <span className="nums w-16 shrink-0 text-fg-1">
+                {a ? a.score : ''}
+                {a && to !== undefined && to !== a.score && <span className="text-fg-3"> → {to}</span>}
+              </span>
+              <span className="min-w-0 truncate text-fg-3">{a?.why}</span>
+            </li>
+          )
+        })}
+        <li className="flex h-ctl-sm items-center gap-2 text-small">
+          <span className="w-12 font-medium text-fg-1">Overall</span>
+          <span className="nums w-16 shrink-0 font-medium text-fg-1">
+            {s?.overall ?? ''}
+            {s && after && after.overall !== s.overall && (
+              <span className="font-normal text-fg-3"> → {after.overall}</span>
+            )}
+          </span>
+          <span className="min-w-0 truncate text-fg-3">{s ? 'the mean, pulled toward the weakest' : ''}</span>
+        </li>
+      </ul>
+    </div>
+  )
+}
+
+function Body({
+  d,
+  owned,
+  skillKey,
+  reviewable,
+  shown,
+  setTab,
+}: {
+  d: HealthDetail
+  owned: boolean
+  skillKey: string
+  reviewable: boolean
+  shown: 'change' | 'versions'
+  setTab: (t: 'change' | 'versions') => void
+}) {
+  const p = d.proposal
+  return (
+    <>
       {d.held && (
         <p className="text-small text-fail-text">Held: no run uses it until you allow it. {d.held.why.join('; ')}.</p>
       )}
@@ -48,14 +120,41 @@ export function SkillPanel({ skillKey, owned }: { skillKey: string; owned: boole
       </ul>
       {d.copies && <Copies name={d.name} copies={d.copies} />}
       <Proposal d={d} owned={owned} />
-      {p && p.status === 'pending' && p.hunks.length > 0 && (
-        <div className="space-y-2">
-          {p.hunks.map((h) => (
-            <HunkView key={h.id} h={h} skillKey={skillKey} />
-          ))}
-        </div>
+      {p?.stale && <Stale d={d} />}
+      <Segmented<'change' | 'versions'>
+        size="sm"
+        label="Show"
+        value={shown}
+        onChange={setTab}
+        options={[
+          { id: 'change', label: 'Change' },
+          { id: 'versions', label: `Versions ${d.versions.length}` },
+        ]}
+      />
+      {shown === 'change' ? (
+        reviewable ? (
+          <DiffReview key={skillKey} d={d} />
+        ) : (
+          <p className="text-small text-fg-3">Nothing to review.</p>
+        )
+      ) : (
+        <Versions d={d} />
       )}
-    </div>
+    </>
+  )
+}
+
+/** A proposal made against an older text: it can't apply; the next check makes it again (Analyse for a model's). */
+function Stale({ d }: { d: HealthDetail }) {
+  const p = d.proposal!
+  const made = d.versions.find((v) => v.hash === p.skillHash)
+  const now = d.versions[d.versions.length - 1]
+  return (
+    <p className="flex items-center gap-2 text-small text-fg-2">
+      <Dot tone="wait" />
+      Stale: made against {made ? `v${made.n}` : 'an older text'}; the skill is {now ? `v${now.n}` : 'newer'} now.
+      {p.origin === 'model' ? ' Analyse again for a new one.' : ' The next check makes it again.'}
+    </p>
   )
 }
 
@@ -90,7 +189,7 @@ function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
               Analyse
             </Button>
           )}
-          {p?.status === 'pending' && taken > 0 && owned && (
+          {p?.status === 'pending' && !p.stale && taken > 0 && owned && (
             <>
               <Confirm
                 variant="outline"
@@ -114,7 +213,7 @@ function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
               </Confirm>
             </>
           )}
-          {p?.status === 'pending' && taken > 0 && !owned && !d.shadowed && (
+          {p?.status === 'pending' && !p.stale && taken > 0 && !owned && !d.shadowed && (
             <Button variant="outline" size="sm" act={patch} tip="Applied whenever Concierge loads it; removable">
               Patch locally
             </Button>
@@ -229,57 +328,6 @@ function Copies({ name, copies }: { name: string; copies: NonNullable<HealthDeta
         </Confirm>
       </span>
       <Why>{relink.error ?? tidy.error}</Why>
-    </div>
-  )
-}
-
-function HunkView({ h, skillKey }: { h: Hunk; skillKey: string }) {
-  const set = useAct((decision: 'accept' | 'reject') =>
-    api('/skills/health/hunk', { key: skillKey, id: h.id, decision }).then((r: { error?: string }) => {
-      if (r?.error) throw new Error(r.error)
-      refresh('/skills/health')
-    }),
-  )
-  const kept = h.decision !== 'reject'
-  return (
-    <div className="overflow-hidden rounded-card bg-surface-1">
-      <div className="flex h-row-sm items-center gap-2 px-3 text-meta">
-        <span className="font-medium text-fg-1">{TAG[h.tag]}</span>
-        <span className="nums font-mono text-fg-3">
-          {h.file}:{h.start}
-        </span>
-        <span className="min-w-0 truncate text-fg-2">{h.why}</span>
-        {h.tag !== 'keep' && (
-          <span className="ml-auto">
-            <Segmented<'accept' | 'reject'>
-              size="sm"
-              label="This edit"
-              value={kept ? 'accept' : 'reject'}
-              onChange={(v) => void set.run(v)}
-              options={[
-                { id: 'accept', label: 'Take' },
-                { id: 'reject', label: 'Skip' },
-              ]}
-            />
-          </span>
-        )}
-      </div>
-      <pre
-        className={`px-3 pb-2 font-mono text-meta leading-5 break-words whitespace-pre-wrap ${kept ? '' : 'opacity-50'}`}
-      >
-        {h.old.map((l, i) => (
-          <div key={`o${i}`} className={h.tag === 'keep' ? 'text-fg-3' : 'text-fail-text'}>
-            {h.tag === 'keep' ? '  ' : '- '}
-            {l}
-          </div>
-        ))}
-        {h.tag !== 'keep' &&
-          h.new.map((l, i) => (
-            <div key={`n${i}`} className="text-ok-text">
-              + {l}
-            </div>
-          ))}
-      </pre>
     </div>
   )
 }

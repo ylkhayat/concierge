@@ -1,11 +1,12 @@
 // Settings → Skills: how healthy each skill is, and the changes Concierge prepared for it. One row a skill (its worst
-// finding as a dot, how many, its size, what waits); a row opens its findings and its proposal in place. Nothing is
-// committed, patched or relinked until you press it here.
+// finding as a dot, how many, its size, its score with a glyph of its radar, what waits); sorted by name or worst score
+// first. A row opens its radar, findings, proposal and versions in place. Nothing is committed, patched or relinked
+// until you press it here.
 import { useState, type ComponentProps, type ReactNode } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { ArrowDownUp, RefreshCw } from 'lucide-react'
 import { ListRow, SectionLabel } from '../../next/kit/Row.tsx'
 import { Badge } from '../../design/Badge.tsx'
-import { Button, Why } from '../../design/Button.tsx'
+import { Button, IconButton, Why } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
@@ -14,6 +15,8 @@ import { api } from '../../lib.ts'
 import { refresh, useApi } from '../../query.ts'
 import type { HealthView } from '../../../server/skillHealthRun.ts'
 import { SkillPanel } from './SkillPanel.tsx'
+import { MiniRadar } from './Radar.tsx'
+import { Tip } from '../../design/Tip.tsx'
 
 export type Row = HealthView['skills'][number]
 /** A list row (the kit's), its main words given as `name`. */
@@ -43,19 +46,22 @@ export function useHealthAct<T = unknown>(path: string, body: object, onDone?: (
   )
 }
 
-const waiting = (r: Row) => r.proposal?.status === 'pending' && r.proposal.edits > 0
+const waiting = (r: Row) => r.proposal?.status === 'pending' && !r.proposal.stale && r.proposal.edits > 0
 
 export function SkillHealth() {
   const q = useApi<HealthView>('/skills/health') // the server says when it changed (live.ts stale)
   const [scope, setScope] = useState<Scope>('ours')
   const [open, setOpen] = useState<string>()
+  const [byScore, setByScore] = useState(false)
   const check = useHealthAct('check', { force: true })
   const v = q.data
   const kind = (r: Row) => {
     const p = v?.places.find((x) => x.key === r.place)
     return p?.kind === 'mine' ? 'local' : p?.owned ? 'ours' : 'acquired'
   }
-  const rows = (v?.skills ?? []).filter((r) => kind(r) === scope && !r.removed) // a removed skill shows once, under Removed
+  const rows = (v?.skills ?? [])
+    .filter((r) => kind(r) === scope && !r.removed) // a removed skill shows once, under Removed
+    .sort((a, b) => (byScore ? (a.score?.overall ?? 101) - (b.score?.overall ?? 101) : 0))
   const pending = (v?.skills ?? []).filter((r) => kind(r) === 'ours' && waiting(r))
   const before = pending.reduce((n, r) => n + (r.proposal?.tokensBefore ?? 0), 0),
     after = pending.reduce((n, r) => n + (r.proposal?.tokensAfter ?? 0), 0)
@@ -85,6 +91,13 @@ export function SkillHealth() {
               { id: 'acquired', label: 'Acquired' },
               { id: 'local', label: 'Local' },
             ]}
+          />
+          <IconButton
+            size="sm"
+            icon={ArrowDownUp}
+            label={byScore ? 'Sort by name' : 'Sort by score, worst first'}
+            onClick={() => setByScore(!byScore)}
+            aria-pressed={byScore}
           />
           <Button
             variant="ghost"
@@ -122,6 +135,7 @@ export function SkillHealth() {
                 slots={[
                   { w: 72, node: <Counts r={r} /> },
                   { w: 56, node: <span className="nums text-fg-3">{kTok(r.tokens)}</span> },
+                  { w: 64, node: <Score r={r} /> },
                   { w: 120, node: <State r={r} analysing={v.analysing.includes(r.key)} /> },
                 ]}
               />
@@ -133,6 +147,23 @@ export function SkillHealth() {
       <Why>{check.error ?? v?.error}</Why>
       {v && v.removed.length > 0 && <Removed names={v.removed} />}
     </section>
+  )
+}
+
+/** Its overall score with a glyph of its radar, and where the pending change takes it. */
+function Score({ r }: { r: Row }) {
+  if (!r.score) return null
+  const to = r.proposal?.status === 'pending' && !r.proposal.stale ? r.proposal.overallAfter : undefined
+  return (
+    <Tip
+      focusable
+      text={`Score ${r.score.overall} of 100${to !== undefined && to !== r.score.overall ? `, ${to} with the pending change` : ''}`}
+    >
+      <span className="flex items-center gap-1.5">
+        <MiniRadar scores={r.score.axes} />
+        <span className="nums text-fg-1">{r.score.overall}</span>
+      </span>
+    </Tip>
   )
 }
 
@@ -168,6 +199,12 @@ function State({ r, analysing }: { r: Row; analysing: boolean }) {
     return (
       <Badge tone="ok" form="plain">
         committed
+      </Badge>
+    )
+  if (p.status === 'pending' && p.stale)
+    return (
+      <Badge tone="wait" form="plain">
+        stale
       </Badge>
     )
   if (p.status === 'pending' && p.edits)

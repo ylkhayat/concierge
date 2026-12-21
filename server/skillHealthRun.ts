@@ -682,12 +682,13 @@ const need = (key: string, s: Store) => {
   if (!p) throw new Error(`No proposal for ${key}: check again`)
   return p
 }
-/** Accept or reject one hunk (unset: accepted when the proposal is approved). */
-export function decide(key: string, id: string, decision: 'accept' | 'reject', s: Store = healthStore()) {
+/** Accept or reject one hunk, or several (Take all, Skip all); unset: accepted when the proposal is approved. */
+export function decide(key: string, id: string | string[], decision: 'accept' | 'reject', s: Store = healthStore()) {
   const p = need(key, s)
-  const h = p.hunks.find((x) => x.id === id)
-  if (!h) throw new Error('That edit is no longer in the proposal')
-  h.decision = decision
+  const ids = new Set(Array.isArray(id) ? id : [id])
+  const hs = p.hunks.filter((x) => ids.has(x.id) && x.tag !== 'keep')
+  if (!hs.length) throw new Error('That edit is no longer in the proposal')
+  for (const h of hs) h.decision = decision
   const place = s.places.find((x) => x.key === p.place)
   if (place)
     void readSkill(dirOf(place, s.skills[key] ?? p)).then((files) => {

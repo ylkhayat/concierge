@@ -25,6 +25,7 @@ import { allowHeld, removeOverride, restoreSkill, useDefaultInstead } from '../s
 type Body = {
   key?: string
   id?: string
+  ids?: string[]
   decision?: 'accept' | 'reject'
   how?: 'push' | 'pr' | 'override'
   name?: string
@@ -68,7 +69,13 @@ export function skillHealthRoutes(app: App) {
     // a minute or two: in the background, the page reads `analysing` and the proposal once it is in
     void analyse(String(b.key)).catch(() => {})
   })
-  act('/skills/health/hunk', (b) => decide(String(b.key), String(b.id), b.decision === 'reject' ? 'reject' : 'accept'))
+  act('/skills/health/hunk', (b) =>
+    decide(
+      String(b.key),
+      Array.isArray(b.ids) ? b.ids.map(String) : String(b.id),
+      b.decision === 'reject' ? 'reject' : 'accept',
+    ),
+  )
   act('/skills/health/approve', (b) => {
     const how = b.how === 'pr' ? 'pr' : b.how === 'override' ? 'override' : 'push'
     if (how !== 'override' && b.confirm !== true) throw new Error('Confirm first: this pushes a branch to the remote')
