@@ -227,7 +227,7 @@ test('a plugin whose connectors are all out is off for the run, its hooks with i
     JSON.stringify({ enabledPlugins: { 'vercel@official': true, 'skills-only@official': true } }),
   )
   const list = pluginsIn(home)
-  assert.deepEqual(list, [{ id: 'vercel@official', name: 'vercel', servers: ['plugin:vercel:vercel'] }])
+  assert.deepEqual(list, [{ id: 'vercel@official', name: 'vercel', servers: ['plugin:vercel:vercel'], skills: [] }])
   assert.deepEqual(pluginsOut(list, ['claude.ai Linear'], []), ['vercel@official'])
   assert.deepEqual(pluginsOut(list, ['plugin:vercel:vercel'], []), [])
   assert.deepEqual(pluginsOut(list, [], ['vercel:deploy']), [])

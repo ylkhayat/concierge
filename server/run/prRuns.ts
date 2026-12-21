@@ -3,6 +3,7 @@ import { levelNote } from '../level.ts'
 import { slot } from '../roles.ts'
 import { knownNow, reach } from '../launch.ts'
 import { allowedFor, askWatch, kindOfJob, type RunKind } from '../connectorSets.ts'
+import { skillsOut, skillWatch } from '../skillSets.ts'
 import { UNTRUSTED_NOTE, untrustedEnv } from '../untrusted.ts'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -725,6 +726,9 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   const known = knownNow(),
     allowed = o.kind ? allowedFor(o.kind, o.repo, known) : undefined
   const asked = allowed && o.kind ? askWatch({ kind: o.kind, repo: o.repo, allowed, known }) : undefined
+  // and a skill dropped from its listing (skillSets.ts) that it tries or says it lacks: the CLI answers "unknown skill"
+  const out = o.kind ? skillsOut(o.kind, o.repo) : undefined
+  const askedSkill = out?.length && o.kind ? skillWatch({ kind: o.kind, repo: o.repo, out }) : undefined
   // a start that nobody timed from its queue (a capture, a setup) is timed from here
   if (!times.timing(o.key)) times.placed(o.key, o.label.split(' ')[0].toLowerCase(), Date.now(), o.on)
   times.asked(o.key)
@@ -865,6 +869,7 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
           note(o.key, { at: new Date().toISOString(), kind: 'event', text: `Loaded the company skill ${n}`, skill: n })
         }
       asked?.(m)
+      askedSkill?.(m)
       o.onMessage?.(m, line)
       if (m.type === 'result') {
         o.onResult(m)

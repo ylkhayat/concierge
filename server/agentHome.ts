@@ -17,6 +17,8 @@
 // A tool you don't use costs an empty folder. Without these variables (a native install, where Concierge runs your
 // own tools as you do) nothing here does anything.
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, symlinkSync, unlinkSync } from 'node:fs'
 import {
   chmod,
   copyFile,
@@ -246,6 +248,34 @@ async function shareSkills() {
       await mkdir(here, { recursive: true })
       await link(w.file, join(here, 'SKILL.md'))
     }
+  }
+}
+
+/**
+ * A skills folder of links without `off` (a kind of run's dropped skills, skillSets.ts): beside `dir`, named by what it
+ * leaves out, made once and kept in step with `dir`. Only links: never what they point to. For the tools that read
+ * skills from folders only (Copilot).
+ */
+export function trimmedSkills(dir: string, off: string[]): string {
+  const key = createHash('sha256')
+    .update([...off].sort().join('\n'))
+    .digest('hex')
+    .slice(0, 12)
+  const to = join(dirname(dir), 'agent-skills-sets', key)
+  try {
+    const want = new Set(readdirSync(dir).filter((n) => !n.startsWith('.') && !off.includes(n)))
+    mkdirSync(to, { recursive: true })
+    for (const n of readdirSync(to)) if (!want.has(n)) unlinkSync(join(to, n))
+    for (const n of want)
+      if (!existsSync(join(to, n)))
+        try {
+          symlinkSync(join(dir, n), join(to, n))
+        } catch {
+          /* a run made it first */
+        }
+    return to
+  } catch {
+    return dir // can't build it: the whole folder, as before
   }
 }
 

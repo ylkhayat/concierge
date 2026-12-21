@@ -107,20 +107,54 @@ const NO_TOOL = /No such tool available: (mcp__[A-Za-z0-9_-]+)/g
  */
 export function usesOf(
   lines: Iterable<string>,
-  o: { fileKind?: RunKind; repo?: string; repos: Record<string, string> },
+  o: {
+    fileKind?: RunKind
+    repo?: string
+    repos: Record<string, string>
+    listed?: Map<string, string> // filled: every skill a run's listing had (its init line) → when last
+    descs?: Map<string, number> // filled: each skill's listing entry, in characters (a commands_changed line)
+  },
 ): RunUse[] {
   const out: (RunUse & { by: [string, string][] })[] = []
   let kind: RunKind | undefined = o.fileKind,
-    cur: (RunUse & { by: [string, string][] }) | undefined
+    cur: (RunUse & { by: [string, string][] }) | undefined,
+    picked: string[] = [] // the skills a small model picked for the next run (its plan): it loads them first
   const serverOf = (tool: string) => cur?.by.find(([p]) => tool.startsWith(`${p}__`))?.[1]
+  const load = (sk: string) => {
+    if (cur && sk && !cur.skills.includes(sk)) cur.skills.push(sk)
+  }
   for (const l of lines) {
+    if (l.includes('"plan":{"skills"')) {
+      try {
+        const a = (JSON.parse(l) as { activity?: { plan?: { skills?: { name?: string }[] } } }).activity
+        picked = (a?.plan?.skills ?? []).map((x) => x.name ?? '').filter(Boolean)
+      } catch {
+        /* not one */
+      }
+      continue
+    }
+    if (l.includes('"subtype":"commands_changed"')) {
+      try {
+        for (const c of (JSON.parse(l) as { commands?: { name: string; description?: string }[] }).commands ?? [])
+          o.descs?.set(c.name, c.name.length + 4 + Math.min(1536, c.description?.length ?? 0))
+      } catch {
+        /* cut */
+      }
+      continue
+    }
     if (l.includes('"review-deck"') && l.includes('"section"')) {
       const s = /"section":"([^"]*)"/.exec(l)?.[1]
       if (s && SECTION[s]) kind = SECTION[s]
       continue
     }
     if (l.includes('"subtype":"init"')) {
-      let m: { cwd?: string; timestamp?: string; mcp_servers?: { name: string }[]; tools?: string[] }
+      let m: {
+        cwd?: string
+        timestamp?: string
+        mcp_servers?: { name: string }[]
+        tools?: string[]
+        skills?: string[]
+      }
       try {
         m = JSON.parse(l)
       } catch {
@@ -147,9 +181,16 @@ export function usesOf(
         by,
       }
       out.push(cur)
+      for (const sk of m.skills ?? [])
+        if ((o.listed?.get(sk) ?? '') < (m.timestamp ?? '')) o.listed?.set(sk, m.timestamp ?? '')
+        else if (!o.listed?.has(sk)) o.listed?.set(sk, '')
+      for (const sk of picked) load(sk)
+      picked = []
       continue
     }
     if (!cur) continue
+    if (l.includes('command-name'))
+      for (const [, sk] of l.matchAll(/<command-name>\/?([\w:.-]+)<\/command-name>/g)) load(sk)
     if (l.includes('"tool_use"'))
       for (const [, name, input] of l.matchAll(TOOL_USE)) {
         if (name.startsWith('mcp__')) {
@@ -157,8 +198,7 @@ export function usesOf(
           if (s) cur.used[s] = (cur.used[s] ?? 0) + 1
           else if (!cur.missing.includes(name)) cur.missing.push(name)
         } else if (name === 'Skill' && input) {
-          const sk = /"skill":"([^"]+)"/.exec(input)?.[1]
-          if (sk && !cur.skills.includes(sk)) cur.skills.push(sk)
+          load(/"skill":"([^"]+)"/.exec(input)?.[1] ?? '')
         }
       }
     if (l.includes('No such tool available'))
@@ -180,6 +220,9 @@ export type Inference = {
   sets: Partial<Record<RunKind, Record<string, Inferred>>> // repo ('*': every repository) → its set
   seen: string[] // every connector some run started with: one never seen is newer than the logs, and stays in
   tools: Record<string, number> // per connector: the most tool names it brought to a run
+  listed?: string[] // every skill some run's listing had (skillSets.ts: one never listed is newer than the logs, and stays)
+  listedNow?: string[] // those listed in the last 3 days: what a run carries today, what dropping saves
+  skillChars?: Record<string, number> // each skill's entry in the listing, in characters, as last seen
 }
 /** How much of a kind's runs must have used a connector for it to be in: a small share, and more than once. */
 export const MIN_SHARE = 0.01,
@@ -194,6 +237,8 @@ export function inferSets(
     now?: number
     asked?: { kind: RunKind; repo: string; service: string }[]
     named?: Record<string, string[]> // skill → the services its text names (its runs need them, used yet or not)
+    listed?: Map<string, string>
+    skillChars?: Record<string, number>
   } = { days: 45 },
 ): Inference {
   const now = o.now ?? Date.now(),
@@ -255,6 +300,14 @@ export function inferSets(
     sets,
     seen: [...new Set(recent.flatMap((u) => u.servers))].sort(),
     tools,
+    ...(o.listed && {
+      listed: [...o.listed.keys()].sort(),
+      listedNow: [...o.listed]
+        .filter(([, at]) => at >= new Date(now - 3 * 86400_000).toISOString())
+        .map(([k]) => k)
+        .sort(),
+    }),
+    ...(o.skillChars && { skillChars: o.skillChars }),
   }
 }
 const mostSeen = (list: RunUse[], service: string) => {
@@ -309,7 +362,7 @@ export function allowedFor(kind: RunKind, repo: string | undefined, known: strin
 
 // --- plugins: one whose connectors are all out of a set is off for the run, its start-up hooks with it --------------
 
-type Plugin = { id: string; name: string; servers: string[] }
+type Plugin = { id: string; name: string; servers: string[]; skills: string[] }
 let plugins: { at: number; home: string; list: Plugin[] } | undefined
 /** The plugins enabled in a Claude home that bring connectors, each with its connectors' names. */
 export function pluginsIn(home: string): Plugin[] {
@@ -340,7 +393,21 @@ export function pluginsIn(home: string): Plugin[] {
           /* none */
         }
       }
-      if (servers.size) list.push({ id, name, servers: [...servers] })
+      // its skills and commands, as the listing names them (plugin:skill)
+      const ls = (d: string) => {
+        try {
+          return readdirSync(d).filter((n) => !n.startsWith('.'))
+        } catch {
+          return []
+        }
+      }
+      const skills = [
+        ...ls(join(dir, 'skills')).filter((n) => existsSync(join(dir, 'skills', n, 'SKILL.md'))),
+        ...ls(join(dir, 'commands'))
+          .filter((n) => n.endsWith('.md'))
+          .map((n) => n.slice(0, -3)),
+      ].map((n) => `${name}:${n}`)
+      if (servers.size || skills.length) list.push({ id, name, servers: [...servers], skills })
     }
   } catch {
     /* no plugins */
@@ -348,10 +415,20 @@ export function pluginsIn(home: string): Plugin[] {
   plugins = { at: Date.now(), home, list }
   return list
 }
-/** The plugins to turn off for a run: every connector of theirs out, and none of their skills loaded by the kind's runs. */
-export function pluginsOut(list: Plugin[], allowed: string[], skills: string[]): string[] {
+/**
+ * The plugins to turn off for a run: every connector of theirs out of its set, and none of their skills kept (loaded by
+ * the kind's runs, or always kept: skillSets.ts). The only way Claude Code drops a marketplace plugin's skills from
+ * the listing (skillOverrides doesn't reach them). `allowed` undefined: no connector set, so only a plugin with no
+ * connectors may go; `skills` undefined: no skill set, so only one with connectors (as before).
+ */
+export function pluginsOut(list: Plugin[], allowed: string[] | undefined, skills: string[] | undefined): string[] {
+  const kept = (k: string, p: Plugin) => k.startsWith(`${p.name}:`) || p.skills.includes(`${p.name}:${k}`)
   return list
-    .filter((p) => !p.servers.some((s) => allowed.includes(s)) && !skills.some((k) => k.startsWith(`${p.name}:`)))
+    .filter((p) =>
+      p.servers.length
+        ? !!allowed && !p.servers.some((s) => allowed.includes(s)) && !(skills ?? []).some((k) => kept(k, p))
+        : !!skills && !skills.some((k) => kept(k, p)),
+    )
     .map((p) => p.id)
 }
 export const skillsOf = (kind: RunKind, repo?: string) =>
@@ -369,6 +446,7 @@ export function mcpSettings(o: {
   known?: string[]
   denied?: string[]
   pluginsOff?: string[]
+  skillsOff?: string[] // hidden from the listing (skillSets.ts); still runs when a prompt types it as /name
 }): string | undefined {
   const s: Record<string, unknown> = {}
   const deny = new Set(o.denied ?? [])
@@ -378,6 +456,8 @@ export function mcpSettings(o: {
   }
   if (deny.size) s.deniedMcpServers = [...deny].sort().map((serverName) => ({ serverName }))
   if (o.pluginsOff?.length) s.enabledPlugins = Object.fromEntries(o.pluginsOff.map((p) => [p, false]))
+  if (o.skillsOff?.length)
+    s.skillOverrides = Object.fromEntries([...o.skillsOff].sort().map((k) => [k, 'user-invocable-only']))
   return Object.keys(s).length ? JSON.stringify(s) : undefined
 }
 /** Every connector a run may meet: the account's and the bank's now, and every one the runs' logs show. */
@@ -388,7 +468,7 @@ export const everyKnown = (now: string[]) => [...new Set([...now, ...(inferred?.
  * removed before any CLI sees it (providers.ts). `allow`: only these; `deny`: never these.
  */
 export const SET_FLAG = '--concierge-connectors'
-export type McpRule = { allow?: string[]; deny?: string[] }
+export type McpRule = { allow?: string[]; deny?: string[]; skillsOff?: string[] } // skillsOff: skillSets.ts
 export const setFlag = (r: McpRule) => [SET_FLAG, JSON.stringify(r)]
 /** The rule in a run's flags, and the flags without it. */
 export function takeRule(args: string[]): { args: string[]; rule?: McpRule } {
@@ -441,7 +521,10 @@ export function copilotServers(home: string): string[] {
 // --- reading the logs: in the background, each file again only when it changed -------------------------------------
 
 const DAYS = 45
-const perFile = new Map<string, { sig: string; uses: RunUse[] }>()
+const perFile = new Map<
+  string,
+  { sig: string; uses: RunUse[]; listed: Map<string, string>; descs: Map<string, number> }
+>()
 let scanning: Promise<Inference> | undefined
 /** Read the runs' logs and infer the sets again (at start, then every few hours). `execKind`: a ticket log's kind. */
 export function scanLogs(execKind: (run: string) => RunKind | undefined, dir = LOG_DIR): Promise<Inference> {
@@ -467,16 +550,35 @@ export function scanLogs(execKind: (run: string) => RunKind | undefined, dir = L
       const wanted: string[] = []
       const rl = createInterface({ input: createReadStream(p, 'utf8'), crlfDelay: Infinity })
       for await (const l of rl)
-        if (l.includes('"subtype":"init"') || l.includes('"section"') || l.includes('mcp__') || l.includes('"Skill"'))
+        if (
+          l.includes('"subtype":"init"') ||
+          l.includes('"section"') ||
+          l.includes('mcp__') ||
+          l.includes('"Skill"') ||
+          l.includes('"plan":{"skills"') ||
+          l.includes('command-name') ||
+          l.includes('"subtype":"commands_changed"')
+        )
           wanted.push(l)
-      perFile.set(p, { sig, uses: usesOf(wanted, { fileKind, repo: repoOfLog(f, repos), repos }) })
+      const listed = new Map<string, string>(),
+        descs = new Map<string, number>()
+      perFile.set(p, {
+        sig,
+        uses: usesOf(wanted, { fileKind, repo: repoOfLog(f, repos), repos, listed, descs }),
+        listed,
+        descs,
+      })
     }
     const asked = asksSince(7).map((a) => ({ kind: a.kind, repo: a.repo, service: a.service }))
     const all = [...perFile.values()].flatMap((x) => x.uses)
     const services = [...new Set(all.flatMap((u) => u.servers).map(serviceOf))]
     const named: Record<string, string[]> = {}
     for (const k of new Set(all.flatMap((u) => u.skills))) named[k] = servicesNamed(skillText(k), services)
-    inferred = inferSets(all, { days: DAYS, asked: repeated(asked, 3), named })
+    const listed = new Map<string, string>(),
+      skillChars: Record<string, number> = {}
+    for (const x of perFile.values()) for (const [k, at] of x.listed) if ((listed.get(k) ?? '') <= at) listed.set(k, at)
+    for (const x of perFile.values()) for (const [k, n] of x.descs) skillChars[k] = n
+    inferred = inferSets(all, { days: DAYS, asked: repeated(asked, 3), named, listed, skillChars })
     await writeFile(FILE, JSON.stringify(inferred)).catch(() => {})
     return inferred
   })().finally(() => {
@@ -515,7 +617,7 @@ function skillText(name: string): string {
   return ''
 }
 // asked for at least `n` times (per kind, repo and service): counts as a use
-const repeated = <T extends { kind: string; repo: string; service: string }>(xs: T[], n: number) => {
+export const repeated = <T extends { kind: string; repo: string; service: string }>(xs: T[], n: number) => {
   const c = new Map<string, { x: T; n: number }>()
   for (const x of xs) {
     const k = `${x.kind}|${x.repo}|${x.service}`

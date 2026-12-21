@@ -18,7 +18,16 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
 import { codexBank } from './bank.ts'
-import { agentSkills, CLAUDE_HOME, claudeSkills, CODEX_HOME, CONCIERGE_SKILLS, link, USER_CLAUDE } from './agentHome.ts'
+import {
+  agentSkills,
+  CLAUDE_HOME,
+  claudeSkills,
+  CODEX_HOME,
+  CONCIERGE_SKILLS,
+  link,
+  trimmedSkills,
+  USER_CLAUDE,
+} from './agentHome.ts'
 import { join } from 'node:path'
 import { PassThrough, type Readable, type Writable } from 'node:stream'
 import { config, state } from './store.ts'
@@ -547,6 +556,10 @@ export function codexModel(want: string | undefined, small: boolean, models: { s
   )?.slug
 }
 
+/** The skills the run's set drops (skillSets.ts), as Codex turns one off: [[skills.config]] by name, enabled=false. */
+export const codexSkillsOff = (names?: string[]) =>
+  names?.length ? [`skills.config=[${names.map((n) => `{name=${JSON.stringify(n)},enabled=false}`).join(',')}]`] : []
+
 export function codexArgs(
   p: ProviderId,
   claudeArgs: string[],
@@ -573,6 +586,7 @@ export function codexArgs(
     ...(o.addDirs.length ? [`sandbox_workspace_write.writable_roots=${JSON.stringify(o.addDirs)}`] : []),
     ...(bank?.conf ?? []), // the connection bank, as Codex takes it: overrides for this run, its keys by variable
     ...off,
+    ...codexSkillsOff(o.mcpRule?.skillsOff),
   ].flatMap((c) => ['-c', c])
   let schemaFile: string[] = []
   if (o.schema) {
@@ -1114,6 +1128,15 @@ function acpSpawn(
   picked?: string,
 ): AgentProcess {
   const r = acpRun(p, args, opts.cwd, publish, picked)
+  // Copilot reads skills from folders only: the run's set (skillSets.ts) gets a folder of links without the dropped ones
+  const off = kindOf(p) === 'copilot' ? parse(args).mcpRule?.skillsOff : undefined
+  if (off?.length && env.COPILOT_SKILLS_DIRS)
+    env = {
+      ...env,
+      COPILOT_SKILLS_DIRS: env.COPILOT_SKILLS_DIRS.split(',')
+        .map((d) => (d === skillsDir ? trimmedSkills(d, off) : d))
+        .join(','),
+    }
   // a warm connection (warm.ts) when one was started the way this run needs; it carries no per-run OTel env, so the
   // run's own is kept for a cold start only
   const kind = kindOf(p),

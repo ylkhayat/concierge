@@ -396,6 +396,7 @@ type State = {
   ticketRefs?: Record<string, import('./linear.ts').Ticket & { readAt?: string }> // readAt: only on ones stored before it moved to memory
   turns?: Record<string, import('./turns.ts').Turns> // how each PR changed direction, push by push
   customConnectors?: Record<string, string> // connectors you added by address (name → URL), re-added when the container is rebuilt
+  skillAsks?: import('./skillSets.ts').SkillAsk[] // runs that tried a skill dropped from their listing, the last 30 days (skillSets.ts)
   connectorAsks?: import('./connectorSets.ts').Ask[] // runs that wanted a connector outside their set, the last 30 days (connectorSets.ts)
   mutedConnectors?: string[] // connectors you don't use: folded away in Settings → Connections
   dimmed?: Record<string, string> // tickets dimmed for now → their bucket then: they light up again once it changes

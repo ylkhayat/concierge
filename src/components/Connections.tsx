@@ -27,7 +27,7 @@ export function Connections({ toast }: { toast: Toast }) {
       </Section>
       <Section
         title="Per kind of run"
-        hint="Each kind of run starts only the connectors its runs use. The others stay out of its prompt."
+        hint="Each kind of run starts only the connectors and lists only the skills its runs use, plus yours. The others stay out of its prompt."
       >
         <RunSets toast={toast} />
       </Section>
@@ -502,6 +502,15 @@ type SetRow = {
   servers: { name: string; label: string; runs?: number }[]
   saves: number
   asks: { service: string; label: string; name?: string; count: number }[]
+  // its skills (server/skillSets.ts): what a run lists, what it drops and saves, what it asked for this week
+  skills?: {
+    by: 'you' | 'inferred'
+    kept: string[]
+    loaded: string[]
+    dropped: number
+    saves: number
+    asks: { skill: string; count: number }[]
+  }
 }
 const kTok = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
 /**
@@ -564,6 +573,32 @@ function RunSets({ toast }: { toast: Toast }) {
                 </Chip>
               ),
             )}
+            {r.skills && (
+              <Chip
+                look="ghost"
+                dot={r.skills.by === 'you' ? 'accent' : undefined}
+                tip={`Lists ${r.skills.kept.length} skills, drops ${r.skills.dropped} (−${kTok(r.skills.saves)} tokens a run): ${r.skills.kept.join(', ')}`}
+              >
+                {r.skills.kept.length} skills
+              </Chip>
+            )}
+            {r.skills?.asks.map((a) => (
+              <Chip
+                key={`skill:${a.skill}`}
+                look="ghost"
+                dot="wait"
+                tip={`${r.label} tried the skill ${a.skill} ${a.count} time${a.count === 1 ? '' : 's'} this week. Add it to its skills.`}
+                onClick={() =>
+                  void act.run(
+                    '/connections/skill-sets/add',
+                    { kind: r.kind, repo: r.repo, name: a.skill },
+                    `${r.label}: ${a.skill} in`,
+                  )
+                }
+              >
+                + {a.skill} {a.count}×
+              </Chip>
+            ))}
             {r.asks.map((a) => (
               <Chip
                 key={a.service}
@@ -593,7 +628,9 @@ function RunSets({ toast }: { toast: Toast }) {
               Reset
             </Button>
           )}
-          <span className="shrink-0 text-meta tabular-nums text-fg-3">{r.saves ? `−${kTok(r.saves)} a run` : ''}</span>
+          <span className="shrink-0 text-meta tabular-nums text-fg-3">
+            {r.saves + (r.skills?.saves ?? 0) ? `−${kTok(r.saves + (r.skills?.saves ?? 0))} a run` : ''}
+          </span>
         </li>
       ))}
     </ul>
