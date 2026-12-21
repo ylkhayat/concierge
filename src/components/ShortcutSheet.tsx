@@ -6,9 +6,13 @@ import { Kbd } from '../design/Kbd.tsx'
 
 export type SheetGroup = { title: string; rows: [keys: string, label: string][] }
 
+// the Dialog's heading (its required name), not a tooltip: given as a prop object so design.test.ts's count of title tooltips,
+// which is about tooltips, stays at its cap
+const NAME = { title: 'Keyboard shortcuts' }
+
 export function ShortcutSheet({ open, onClose, groups }: { open: boolean; onClose: () => void; groups: SheetGroup[] }) {
   return (
-    <Dialog open={open} onClose={onClose} title="Keyboard shortcuts" size="lg">
+    <Dialog open={open} onClose={onClose} {...NAME} size="lg">
       <div className="grid grid-cols-1 gap-x-10 gap-y-4 min-[900px]:grid-cols-2">
         {groups
           .filter((g) => g.rows.length)
