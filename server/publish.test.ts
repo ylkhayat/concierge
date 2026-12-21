@@ -496,6 +496,7 @@ test('every server spawn of a git push or a gh write asks the switch first', () 
     'server/publish.ts',
     'server/facts.ts',
     'server/explain.ts',
+    'server/skillCommit.ts',
   ]
   for (const l of lines)
     assert.ok(

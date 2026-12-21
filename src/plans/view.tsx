@@ -155,7 +155,7 @@ function EmptyBoard({ busy }: { busy: boolean }) {
     <div className="pb-ground" aria-label="The plan draws itself here">
       <Empty
         icon={Sparkles}
-        title="The plan draws itself here"
+        {...{ title: 'The plan draws itself here' }}
         hint="Each epic a stream flowing into the goal, its tickets along it."
       />
     </div>
@@ -511,7 +511,7 @@ export function PlanView({
       <Dialog
         open={!!cfg}
         onClose={() => setCfg(undefined)}
-        title="How this plan is made"
+        {...{ title: 'How this plan is made' }}
         description="Its method, its planning skill and where its tickets go"
         size="md"
       >
@@ -1121,7 +1121,7 @@ export function PlanView({
           <Dialog
             open={createOpen && !!tried.length && !doneAll}
             onClose={() => setCreateOpen(false)}
-            title={`Create ${gh ? 'on' : 'in'} ${where}`}
+            {...{ title: `Create ${gh ? 'on' : 'in'} ${where}` }}
             description="The draft is not applied yet: only what is in the plan is created."
             size="sm"
           >

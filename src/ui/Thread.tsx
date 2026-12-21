@@ -395,7 +395,7 @@ export function Quotable({
           onMouseDown={(e) => e.preventDefault()}
           onClick={quote}
           style={{ top: sel.top, left: sel.left }}
-          className="absolute z-30 flex items-center gap-1.5 btn-primary btn-sm shadow-[var(--e3)]"
+          className="absolute z-30 flex items-center gap-1.5 btn-primary btn-sm shadow-e3"
         >
           <MessageSquareQuote aria-hidden className="size-3.5" />
           Ask the agent about this

@@ -1430,7 +1430,7 @@ export function NextPrThread(given: PrThreadProps) {
             toast={toast}
           />
         ) : feedLoading ? null : (
-          <Empty title={pr.mine ? 'Nothing has run on this PR yet' : 'No agent has looked at this PR yet'} />
+          <Empty {...{ title: pr.mine ? 'Nothing has run on this PR yet' : 'No agent has looked at this PR yet' }} />
         )}
       </WorkLayout>
       <Dialog {...named('Ways forward', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>

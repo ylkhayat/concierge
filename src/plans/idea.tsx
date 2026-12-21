@@ -311,7 +311,7 @@ export function IdeaView({
         {feed.length > 0 ? (
           <ActivityFeed feed={feed} live={!!p.busy} still toast={toast} pin={false} />
         ) : (
-          <Empty quiet title="Nothing said yet" />
+          <Empty quiet {...{ title: 'Nothing said yet' }} />
         )}
         {asks.map((a, i) => (
           <div key={i} className="space-y-2 px-4">

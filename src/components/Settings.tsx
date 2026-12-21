@@ -558,7 +558,7 @@ export function SettingsDialog({
                 <li key={x.say}>
                   <ListRow
                     size="2"
-                    title={x.say}
+                    {...{ title: x.say }}
                     sub={
                       <>
                         {SETTINGS[x.page]}

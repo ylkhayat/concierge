@@ -26,7 +26,7 @@ export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: Sav
   return (
     <>
       <Group
-        title="Allowed tools"
+        {...{ title: 'Allowed tools' }}
         hint="What a ticket’s run may use without asking. Anything else is refused, and the ticket shows it."
       >
         {(
@@ -114,7 +114,7 @@ export function DailyBudget({ health, save, alone }: { health?: Health; save: Sa
     <>
       <Row
         icon={Wallet}
-        title="Daily budget"
+        {...{ title: 'Daily budget' }}
         hint={budget != null ? `$${today.toFixed(2)} spent today` : 'Empty means no cap'}
       >
         <label className={`flex w-28 items-center gap-1 ${input}`}>
@@ -193,13 +193,13 @@ export function Usage({
     return (
       <>
         <Group
-          title="Budgets"
+          {...{ title: 'Budgets' }}
           hint="When one is reached, new runs wait. An account can have its own daily budget (Accounts)."
         >
           <DailyBudget health={health} save={save} />
           <Row
             icon={RefreshCw}
-            title="Re-planning, per piece of work"
+            {...{ title: 'Re-planning, per piece of work' }}
             hint="The most a day Concierge spends re-running one piece of work by itself. 0: only when you ask."
             more="When things change under an agent's answer (new comments, a moved branch), Concierge runs it again by itself, up to this much a day for each piece of work."
           >
@@ -228,7 +228,7 @@ export function Usage({
               />
             </label>
           </Row>
-          <Row icon={Sparkles} title="Per explanation" hint="The most a single Explain run may spend.">
+          <Row icon={Sparkles} {...{ title: 'Per explanation' }} hint="The most a single Explain run may spend.">
             <label className={`flex w-28 items-center gap-1 ${input}`}>
               <span className="text-fg-3">$</span>
               <input
@@ -248,7 +248,7 @@ export function Usage({
           {health?.github?.remaining != null && (
             <Row
               icon={GitPullRequestArrow}
-              title="GitHub API"
+              {...{ title: 'GitHub API' }}
               hint={
                 health.github.remaining < 500
                   ? 'Low: syncing every 5 minutes until it resets. Shared with your own gh.'
@@ -270,7 +270,7 @@ export function Usage({
     <>
       <AccountUsage />
       <Aside>
-        <Group title="All accounts" hint={budget != null ? `Daily budget $${budget}` : undefined}>
+        <Group {...{ title: 'All accounts' }} hint={budget != null ? `Daily budget $${budget}` : undefined}>
           <div className="grid grid-cols-3 gap-x-4 py-3">
             {stats.map(([label, usd]) => (
               <div key={label} className="min-w-0">
@@ -280,7 +280,7 @@ export function Usage({
             ))}
           </div>
         </Group>
-        <Group title="By day" hint={budget != null ? 'The dashed line is your daily budget.' : undefined}>
+        <Group {...{ title: 'By day' }} hint={budget != null ? 'The dashed line is your daily budget.' : undefined}>
           {days.every((d) => d.usd === 0) ? (
             <p className="py-3 text-small text-fg-3">Nothing spent in the last 7 days</p>
           ) : (
@@ -361,7 +361,7 @@ export function Runs() {
   }
   const cell = 'px-2 py-1.5 text-right tabular-nums'
   return (
-    <Group title="Runs" hint="Every run in the last 7 days, and how it ended.">
+    <Group {...{ title: 'Runs' }} hint="Every run in the last 7 days, and how it ended.">
       <div className="overflow-x-auto px-2 pb-1 pt-1">
         <table className="w-full text-small">
           <thead className="text-meta font-medium text-fg-3">

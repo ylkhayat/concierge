@@ -38,6 +38,7 @@ import {
   type Store,
 } from './skillHealthStore.ts'
 import { applySkillLayers, patched, removedSkills } from './skillOverride.ts'
+import { withGrant } from './publish.ts'
 import { canPush, commitFiles, editClone, revertCommit, tryRun } from './skillCommit.ts'
 
 const SOURCES_DIR = join(STATE_DIR, 'skill-sources')
@@ -704,19 +705,21 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
   const prefix = relative(dir, join(await skillsIn(dir), p.name))
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
   try {
-    const c = await commitFiles({
-      dir,
-      files: editsOf(p).map((e) => ({ path: join(prefix, e.file), edit: e.edit })),
-      message: commitMessage(p),
-      branch: `concierge/skill-${p.name}-${stamp}`,
-      how,
-      title: commitMessage(p).split('\n')[0],
-      body: `${commitMessage(p).split('\n').slice(2).join('\n')}\n\n${p.hunks
-        .filter((h) => h.decision !== 'reject' && h.tag !== 'keep')
-        .map((h) => `- ${h.file}:${h.start} ${h.tag}: ${h.why}`)
-        .join('\n')}`,
-      ghRepo: ghRepo(place.url),
-    })
+    const c = await withGrant('a skill change you approved', () =>
+      commitFiles({
+        dir,
+        files: editsOf(p).map((e) => ({ path: join(prefix, e.file), edit: e.edit })),
+        message: commitMessage(p),
+        branch: `concierge/skill-${p.name}-${stamp}`,
+        how,
+        title: commitMessage(p).split('\n')[0],
+        body: `${commitMessage(p).split('\n').slice(2).join('\n')}\n\n${p.hunks
+          .filter((h) => h.decision !== 'reject' && h.tag !== 'keep')
+          .map((h) => `- ${h.file}:${h.start} ${h.tag}: ${h.why}`)
+          .join('\n')}`,
+        ghRepo: ghRepo(place.url!),
+      }),
+    )
     p.status = 'committed'
     p.commit = { ...c, repo: ghRepo(place.url) }
     p.error = undefined
@@ -744,7 +747,7 @@ export async function revert(key: string, s: Store = healthStore()) {
   const place = s.places.find((x) => x.key === p.place)
   if (p.status !== 'committed' || !p.commit || !place?.url) throw new Error('Only a committed change can be reverted')
   const dir = await editClone(place.url, editDir(place.url))
-  p.commit.reverted = await revertCommit(dir, p.commit)
+  p.commit.reverted = await withGrant('reverting a skill change you made', () => revertCommit(dir, p.commit!))
   p.status = 'reverted'
   saveHealth()
   onChange()
@@ -765,14 +768,16 @@ export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, 
   const prefix = relative(dir, join(await skillsIn(dir), sk.name))
   if (await exists(join(dir, prefix, 'SKILL.md')))
     throw new Error(`${target.label} already has a skill named ${sk.name}: forking would overwrite it`)
-  const c = await commitFiles({
-    dir,
-    files: files.map((f) => ({ path: join(prefix, f.path), edit: () => changed.get(f.path) ?? f.text })),
-    message: `${sk.name}: fork from ${from.label}${o ? ', with its local patch' : ''}`,
-    branch: `concierge/fork-${sk.name}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
-    how,
-    ghRepo: ghRepo(target.url),
-  })
+  const c = await withGrant('a skill change you approved', () =>
+    commitFiles({
+      dir,
+      files: files.map((f) => ({ path: join(prefix, f.path), edit: () => changed.get(f.path) ?? f.text })),
+      message: `${sk.name}: fork from ${from.label}${o ? ', with its local patch' : ''}`,
+      branch: `concierge/fork-${sk.name}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
+      how,
+      ghRepo: ghRepo(target.url!),
+    }),
+  )
   return { ...c, repo: ghRepo(target.url) }
 }
 

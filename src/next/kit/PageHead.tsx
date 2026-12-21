@@ -48,7 +48,7 @@ function HelpTip({ help }: { help: Help }) {
         popover="auto"
         role="dialog"
         aria-label="About this view"
-        className="pop flex w-72 max-w-full flex-col gap-2 rounded-ctl bg-surface-2 p-3 text-small shadow-e2"
+        className="pop hidden w-72 max-w-full flex-col gap-2 open:flex rounded-ctl bg-surface-2 p-3 text-small shadow-e2"
       >
         <span>{help.what}</span>
         {help.keys && help.keys.length > 0 && (

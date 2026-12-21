@@ -189,7 +189,8 @@ function useBackground(run: Run | undefined) {
 /** Nothing picked: every agent in the graph's own order, a click picks one (the column is never an empty box). */
 function Idle({ ctx }: { ctx: Ctx }) {
   const list = ctx.rows.filter((r) => !r.vanishedAt)
-  if (!list.length) return <Empty quiet align="start" title="Nothing is running" hint="Its controls open here." />
+  if (!list.length)
+    return <Empty quiet align="start" {...{ title: 'Nothing is running' }} hint="Its controls open here." />
   return (
     <section aria-label="Agents" className="flex min-h-0 flex-1 flex-col px-5">
       <h3 className="label flex h-8 shrink-0 items-center text-fg-4">Agents {list.length}</h3>

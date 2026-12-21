@@ -238,7 +238,7 @@ export function say(c: Command): ReactNode {
   )
 }
 const FRAME =
-  'slash-list max-h-[min(264px,45vh)] overflow-y-auto overscroll-contain rounded-card bg-surface-1 p-1 shadow-[var(--e3)] ring-1 ring-line [pointer-events:auto]'
+  'slash-list max-h-[min(264px,45vh)] overflow-y-auto overscroll-contain rounded-card bg-surface-1 p-1 shadow-e3 ring-1 ring-line [pointer-events:auto]'
 
 type ToolAction = {
   id: string

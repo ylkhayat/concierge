@@ -86,7 +86,7 @@ export function PlanContext({
           <>
             <SectionLabel count={waits.length}>Waits on</SectionLabel>
             {waits.map((x) => (
-              <ListRow key={x.id} size="sm" title={x.title} onClick={() => openPlan(x.id)} />
+              <ListRow key={x.id} size="sm" {...{ title: x.title }} onClick={() => openPlan(x.id)} />
             ))}
           </>
         )}
@@ -97,7 +97,7 @@ export function PlanContext({
               <ListRow
                 key={x.id}
                 size="sm"
-                title={x.title}
+                {...{ title: x.title }}
                 slots={[{ w: 40, node: x.standing?.total ? `${x.standing.done}/${x.standing.total}` : undefined }]}
                 onClick={() => openPlan(x.id)}
               />

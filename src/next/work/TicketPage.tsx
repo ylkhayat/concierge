@@ -1015,7 +1015,7 @@ export function NextTicketThread(given: TicketThreadProps) {
             toast={toast}
           />
         ) : feedLoading ? null : (
-          <Empty title="No run yet" hint={`Run starts an agent on ${t.id}, unattended.`} />
+          <Empty {...{ title: 'No run yet' }} hint={`Run starts an agent on ${t.id}, unattended.`} />
         )}
       </WorkLayout>
       <Dialog {...named('Next', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>

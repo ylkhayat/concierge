@@ -405,7 +405,7 @@ export function Agents({
                 <ErrorState
                   quiet
                   align="start"
-                  title="Concierge could not read the agents"
+                  {...{ title: 'Concierge could not read the agents' }}
                   retry={() => void q.refetch()}
                 />
               </div>

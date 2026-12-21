@@ -1,4 +1,5 @@
 // Committing an approved skill change, against a bare repository on disk (never a real remote).
+import { withGrant } from './publish.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { execFileSync } from 'node:child_process'
@@ -34,17 +35,19 @@ test('a change is committed on a branch of its own and pushed; the default branc
   const dir = await editClone(bare, join(root, 'edits', 'x'))
   assert.equal(await defaultBranch(dir), 'main')
   assert.equal(await canPush(dir), true)
-  const c = await commitFiles({
-    dir,
-    files: [{ path: 'skills/x/SKILL.md', edit: (now) => now.replace('Old line.\n', '') }],
-    message: 'x: cut a line',
-    branch: 'concierge/skill-x',
-    how: 'push',
-  })
+  const c = await withGrant('test', () =>
+    commitFiles({
+      dir,
+      files: [{ path: 'skills/x/SKILL.md', edit: (now) => now.replace('Old line.\n', '') }],
+      message: 'x: cut a line',
+      branch: 'concierge/skill-x',
+      how: 'push',
+    }),
+  )
   assert.equal(sh(root, '--git-dir', bare, 'rev-parse', 'concierge/skill-x'), c.sha)
   assert.equal(sh(root, '--git-dir', bare, 'log', '-1', '--format=%s', 'main'), 'seed')
   assert.equal(sh(root, '--git-dir', bare, 'show', `${c.sha}:skills/x/SKILL.md`), '---\nname: x\n---\nKeep.')
-  const back = await revertCommit(dir, c)
+  const back = await withGrant('test', () => revertCommit(dir, c))
   assert.equal(sh(root, '--git-dir', bare, 'rev-parse', 'concierge/skill-x'), back)
   assert.match(readFileSync(join(dir, 'skills/x/SKILL.md'), 'utf8'), /Old line\./)
 })

@@ -402,7 +402,7 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
               key={p.id}
               part={p.id}
               index={i}
-              title={titleOf(p.id, day, today)}
+              {...{ title: titleOf(p.id, day, today) }}
               none={noneOf(p.id)}
               add={p.add}
               active={wide || col === i}
@@ -412,7 +412,7 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
               quiet={past && p.id !== 'did' ? 'Only known for today' : undefined}
               error={
                 failed && !here && i === 0 ? (
-                  <ErrorState quiet align="start" title="Couldn’t read it" retry={() => void read()} />
+                  <ErrorState quiet align="start" {...{ title: 'Couldn’t read it' }} retry={() => void read()} />
                 ) : undefined
               }
               adding={adding === p.id}
@@ -435,7 +435,13 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
           )}
         </div>
       </div>
-      <Dialog open={sheet} edge="right" onClose={() => setSummary(false)} title="Summary" footer={summaryActions}>
+      <Dialog
+        open={sheet}
+        edge="right"
+        onClose={() => setSummary(false)}
+        {...{ title: 'Summary' }}
+        footer={summaryActions}
+      >
         {summaryBody}
       </Dialog>
     </Page>

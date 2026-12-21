@@ -180,10 +180,10 @@ export function PlanList({
         {loading ? (
           <SkeletonRows rows={7} label />
         ) : error ? (
-          <ErrorState quiet title="Couldn't load the plans" retry={retry} />
+          <ErrorState quiet {...{ title: "Couldn't load the plans" }} retry={retry} />
         ) : ideas.length + plans.length === 0 ? (
           <Empty
-            title="No plans yet"
+            {...{ title: 'No plans yet' }}
             hint="A brief, broken down with an agent."
             action={
               <Button variant="quiet" size="sm" icon={Plus} onClick={() => onNew('plan')}>

@@ -49,10 +49,10 @@ export function Workflows({
     <>
       {/* the publishing switch, beside the workflows it governs (the same control as beside Send on the new design) */}
       {part === 'views' && health?.publishGate && (
-        <Group title="Publishing" hint="Whether an agent's work leaves this machine without your click.">
+        <Group {...{ title: 'Publishing' }} hint="Whether an agent's work leaves this machine without your click.">
           <Row
             icon={Upload}
-            title="The agent may publish"
+            {...{ title: 'The agent may publish' }}
             hint={
               health.publish
                 ? 'On: what you start by talking is pushed and posted when its run ends.'
@@ -66,7 +66,7 @@ export function Workflows({
       )}
       {part === 'views' && setup && (
         <Group
-          title="Views"
+          {...{ title: 'Views' }}
           hint={
             designNow() === 'next'
               ? 'Which halves of Concierge you use: pull requests, tickets, or both. Work lists the ones you keep on.'
@@ -79,15 +79,16 @@ export function Workflows({
               <Row
                 key={w}
                 icon={w === 'review' ? GitPullRequestArrow : Rocket}
-                title={
-                  designNow() === 'next'
-                    ? w === 'review'
-                      ? 'Pull requests'
-                      : 'Tickets'
-                    : w === 'review'
-                      ? 'Review'
-                      : 'Ship'
-                }
+                {...{
+                  title:
+                    designNow() === 'next'
+                      ? w === 'review'
+                        ? 'Pull requests'
+                        : 'Tickets'
+                      : w === 'review'
+                        ? 'Review'
+                        : 'Ship',
+                }}
                 hint={
                   w === 'review'
                     ? 'Review PRs you are asked to, and revise your own from their threads.'
@@ -112,10 +113,10 @@ export function Workflows({
         </Group>
       )}
       {part === 'runs' && (
-        <Group title="Runs" hint="When to pause them at a share of a plan's limit is under Accounts.">
+        <Group {...{ title: 'Runs' }} hint="When to pause them at a share of a plan's limit is under Accounts.">
           <Row
             icon={Layers}
-            title="Parallel runs"
+            {...{ title: 'Parallel runs' }}
             hint="Agent runs at once; the rest wait in a queue."
             more="Counts every agent run: reviews, your PRs, tickets and explanations. A run past the limit waits its turn; a stack runs bottom first."
           >
@@ -271,10 +272,10 @@ export function ReviewInRow({ setup, onSaved }: { setup: SetupView; onSaved: (s:
   })
   const now = chosen ?? setup.reviewIn
   return (
-    <Group title="Reviews">
+    <Group {...{ title: 'Reviews' }}>
       <Row
         icon={Eye}
-        title="Where you read and answer reviews"
+        {...{ title: 'Where you read and answer reviews' }}
         hint={
           now === 'crit'
             ? 'The agent opens its findings in crit; you answer there, then post from here.'
@@ -579,7 +580,7 @@ export function RolesSettings() {
   return (
     <>
       <Group
-        title="Your roles"
+        {...{ title: 'Your roles' }}
         hint="Join the roles you work as; the switch at the top of the rail moves between them. Each keeps its own views and skills."
       >
         {(Object.keys(ROLES) as Role[]).map((r) => {
@@ -589,7 +590,7 @@ export function RolesSettings() {
             <Row
               key={r}
               icon={x.icon}
-              title={x.label}
+              {...{ title: x.label }}
               hint={
                 x.pending
                   ? `${x.hint}. Not available yet.`
@@ -672,7 +673,7 @@ export function RoleSlots({
     <WorkflowCard
       key={k}
       work={k}
-      title={label}
+      {...{ title: label }}
       icon={ICONS[k]}
       trigger={hint}
       value={own[k as keyof typeof own] ?? ''}

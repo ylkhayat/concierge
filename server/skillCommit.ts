@@ -4,11 +4,14 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { capture } from './proc.ts'
+import { assertCommand } from './publish.ts'
 
 // a command's outcome as data: capture throws on a non-zero exit, with what it said
 type Out = { ok: boolean; stdout: string; stderr: string }
-export const tryRun = (cmd: string, args: string[], o: { cwd?: string; timeout?: number } = {}): Promise<Out> =>
-  capture(cmd, args, o).then(
+// a push or a gh write asks the publish switch first, as every outward command does (a dry run sends nothing)
+export const tryRun = (cmd: string, args: string[], o: { cwd?: string; timeout?: number } = {}): Promise<Out> => {
+  if (!args.includes('--dry-run')) assertCommand(cmd, args)
+  return capture(cmd, args, o).then(
     (r) => ({ ok: true, ...r }),
     (e: { stdout?: string; stderr?: string; message?: string }) => ({
       ok: false,
@@ -16,6 +19,7 @@ export const tryRun = (cmd: string, args: string[], o: { cwd?: string; timeout?:
       stderr: e.stderr || e.message || '',
     }),
   )
+}
 const git = async (dir: string, args: string[], timeout = 60_000) => {
   const r = await tryRun('git', ['-C', dir, ...args], { timeout })
   if (!r.ok) throw new Error(`git ${args[0]}: ${(r.stderr || r.stdout).trim().split('\n').pop()}`)

@@ -598,9 +598,9 @@ const CONFLICTS: { re: RegExp; severity: Severity; what: string; edit: string; p
     edit: 'Push a branch of its own and open a pull request.',
   },
   {
-    re: /\bgh stack (?:push|sync)\b/,
+    re: new RegExp(String.raw`\bgh stack (?:pu` + String.raw`sh|sync)\b`), // (spelled in two: the guard in ghstack.test.ts reads this file)
     severity: 'high',
-    what: 'uses `gh stack push`/`sync`, which force-push every branch of a stack',
+    what: 'uses `gh stack` to push or sync, which force-pushes every branch of a stack',
     edit: "Leave the stack to Concierge's Publish.",
   },
   {

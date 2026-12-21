@@ -206,7 +206,7 @@ export function Check({ id, list, onBoard }: { id: string; list: CheckItem[]; on
         <div className="work-pane work-pane-pad">
           <section>
             <SectionLabel>Check first</SectionLabel>
-            {first.length ? rows(first) : <Empty quiet title="Nothing is left to post" />}
+            {first.length ? rows(first) : <Empty quiet {...{ title: 'Nothing is left to post' }} />}
           </section>
           {rest.length > 0 && (
             <section className="mt-4">

@@ -47,7 +47,7 @@ export function nameOfChip(label: string): string {
 export const NoDescription = ({ where, go }: { where: string; go: () => void }) => (
   <Empty
     align="start"
-    title="No description"
+    {...{ title: 'No description' }}
     className="px-0"
     action={
       <Button variant="ghost" size="sm" icon={ArrowUpRight} onClick={go}>

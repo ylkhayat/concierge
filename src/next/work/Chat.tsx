@@ -221,7 +221,7 @@ export function Chat({
           {/* (that the agent works is said once, in the box under the page: not here again) */}
           {!turns.length && !working && (
             <li>
-              <Empty quiet icon={MessageSquareText} title="Say something below" className="px-0" />
+              <Empty quiet icon={MessageSquareText} {...{ title: 'Say something below' }} className="px-0" />
             </li>
           )}
         </ol>

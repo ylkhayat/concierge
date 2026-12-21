@@ -655,11 +655,16 @@ export function ProjectPane({
         {q.isLoading || orgsQ.isLoading ? (
           <SkeletonRows rows={6} size="2" />
         ) : q.error ? (
-          <ErrorState quiet title="Couldn't load the projects" error={q.error} retry={() => void q.refetch()} />
+          <ErrorState
+            quiet
+            {...{ title: "Couldn't load the projects" }}
+            error={q.error}
+            retry={() => void q.refetch()}
+          />
         ) : !list.length ? (
           <Empty
             quiet
-            title={find ? 'No project matches' : `No open projects in ${where}${o ? ` for ${o.owner}` : ''}`}
+            {...{ title: find ? 'No project matches' : `No open projects in ${where}${o ? ` for ${o.owner}` : ''}` }}
           />
         ) : (
           list.map((x) => (
