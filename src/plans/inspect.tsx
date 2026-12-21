@@ -220,6 +220,7 @@ export function InspectorPane({ p, id, onOps, onMove, onClose }: Props) {
           waitsOn.map((l, i) => (
             <ListRow
               key={`${l.from}>${l.to}#${i}`}
+              className="plan-row-flush"
               size="sm"
               title={name(l.from)}
               actions={

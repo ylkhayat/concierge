@@ -440,3 +440,8 @@
 .plan-feed {
   margin-inline: calc(var(--pane-pad) - var(--s-4));
 }
+
+/* a row with no lead mark starts at the pane's edge, as the labels above it do */
+.plan-row-flush .row-lead {
+  display: none;
+}

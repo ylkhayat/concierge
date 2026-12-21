@@ -15,12 +15,12 @@ const hue = (i: number) => (200 + i * 53) % 360 // as the map (PlanStream.tsx): 
 const ink = (h: number, a = 1) => `oklch(0.72 0.12 ${h} / ${a})`
 // a row is a kit button laid out as the table's row (its own look centres its content: the grid wins here)
 const ROW = '!grid w-full !justify-stretch rounded-none !px-5 text-left font-normal'
-// name (280px at least: it is what is read) · timeline (only from 720px of table) · points · (who, when anyone has a ticket) · lands
+// name (280px at least: it is what is read) · timeline (only from 900px of table, so the names keep their room) · points · (who, when anyone has a ticket) · lands
 const NAME = 'minmax(17.5rem,1fr)'
 const LINE = 'minmax(8rem,1.4fr)'
 const template = (line: boolean, who: boolean) =>
   [NAME, line && LINE, '2.5rem', who && '6rem', '3.75rem'].filter(Boolean).join(' ')
-const LINE_FROM = 720
+const LINE_FROM = 900
 
 export function TicketTable({
   p,
