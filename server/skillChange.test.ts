@@ -211,6 +211,34 @@ test('a drafted change: grouped by skill (the new one first), the checks before 
   assert.throws(() => fixReference(c.id, moved!, s), /no longer applies/)
 })
 
+test('a shallow source clone fetched the way the sync does: the draft starts from what it read, not a dropped origin/main', async () => {
+  const { root, bare } = origin()
+  // as setup.ts keeps a source: a depth-1 clone, later `fetch --depth 1 origin HEAD` + reset, the first commit pruned
+  const shallow = join(root, 'shallow')
+  sh(root, 'clone', '-q', '--depth', '1', `file://${bare}`, shallow)
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  const f = join(other, 'skills', 'revise', 'SKILL.md')
+  writeFileSync(
+    f,
+    readFileSync(f, 'utf8').replace('description: Revise your own PR.', 'description: Revise your own pull request.'),
+  )
+  sh(other, 'commit', '-qam', 'upstream')
+  sh(other, 'push', '-q', 'origin', 'HEAD:main')
+  sh(shallow, 'fetch', '-q', '--depth', '1', 'origin', 'HEAD')
+  sh(shallow, 'reset', '-q', '--hard', 'FETCH_HEAD')
+  sh(shallow, 'reflog', 'expire', '--expire=now', '--all')
+  sh(shallow, 'gc', '-q', '--prune=now')
+  const s = storeFor(bare, shallow)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  assert.equal(s.changes[c.id].status, 'ready', s.changes[c.id].error ?? '')
+  const revise = s.changes[c.id].drafts[0].skills.find((x) => x.name === 'revise')!
+  assert.match(revise.files.find((x) => x.path === 'SKILL.md')!.before ?? '', /Revise your own pull request/)
+})
+
 test('take and skip a whole skill: its edits leave the change and the checks follow', async () => {
   const { bare, clone } = origin()
   const s = storeFor(bare, clone)

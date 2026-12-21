@@ -183,14 +183,14 @@ export const CONCIERGE_PATHS = ['review-pr/scripts/agent.py']
 
 type Scratch = { place: Place; dir: string; skills: string; rel: string; base: string }
 const rootOf = (p: Place) => (basename(p.dir) === 'skills' ? dirname(p.dir) : p.dir)
-/** A scratch clone of a source, at what its default branch has (else what was read): shares its objects, never its tree. */
+/**
+ * A scratch clone of a source at what was read (the source clone's HEAD: its last fetch of main), sharing its objects,
+ * never its tree. Not origin/HEAD: the source clone is fetched shallow by `fetch origin HEAD` + reset, which never moves
+ * origin/main, so that ref keeps the commit of the first clone, whose objects a later shallow fetch drops.
+ */
 async function scratchOf(p: Place, at: string): Promise<Scratch> {
   const root = rootOf(p)
-  const base = (
-    await git(root, ['rev-parse', '--verify', '-q', 'refs/remotes/origin/HEAD^{commit}']).catch(() =>
-      git(root, ['rev-parse', 'HEAD']),
-    )
-  ).trim()
+  const base = (await git(root, ['rev-parse', 'HEAD'])).trim()
   await rm(at, { recursive: true, force: true })
   await mkdir(dirname(at), { recursive: true })
   const r = await tryRun('git', ['clone', '-q', '--shared', '--no-checkout', root, at], { timeout: 120_000 })
