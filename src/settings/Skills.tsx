@@ -10,6 +10,7 @@ import { ago } from '../time.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import type { Mode, OrgSkill } from '../../server/orgSkills.ts'
 import { Group } from '../ui/settings.tsx'
+import { Tip } from '../design/Tip.tsx'
 import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
@@ -73,7 +74,7 @@ export function FeatureSkills({
         className={
           flat
             ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5'
-            : 'flex min-h-row-2 items-center gap-3 py-2'
+            : 'flex min-h-row-md items-center gap-3 py-1'
         }
       >
         {flat ? (
@@ -114,10 +115,11 @@ export function FeatureSkills({
           <>
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-baseline gap-2">
-                <span className="shrink-0 text-body font-medium text-fg-1">{f.label}</span>
+                <Tip text={f.why ?? f.hint}>
+                  <span className="shrink-0 text-body font-medium text-fg-1">{f.label}</span>
+                </Tip>
                 <span className="truncate text-meta text-fg-3">{f.hint}</span>
               </div>
-              {f.why && <p className="truncate text-small text-fg-2">{f.why}</p>}
             </div>
             <Button
               variant="outline"
@@ -128,7 +130,7 @@ export function FeatureSkills({
                 setOpen(open === f.key ? undefined : f.key)
                 setFilter('')
               }}
-              className={`w-48 shrink-0 justify-between font-mono ${f.found ? '' : 'text-fail-text'}`}
+              className={`w-60 shrink-0 justify-between font-mono ${f.found ? '' : 'text-fail-text'}`}
             >
               {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
               <span className="min-w-0 flex-1 truncate text-left">{f.skill}</span>
@@ -194,7 +196,7 @@ export function FeatureSkills({
           <Group
             key={t || 'all'}
             title={flat || !fs[0]?.trackLabel ? 'What each feature runs' : fs[0].trackLabel}
-            hint={flat || !fs[0]?.trackLabel ? FLAT_HINT : fs[0].trackHint}
+            hint={flat || !fs[0]?.trackLabel ? FLAT_HINT : undefined}
           >
             {q.data ? (
               fs.map(row)

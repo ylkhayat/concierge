@@ -6,7 +6,7 @@ import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../design/Button.tsx'
 import { Tip } from '../design/Tip.tsx'
-import { SectionLabel } from '../next/kit/Row.tsx'
+import { Dot } from '../design/Dot.tsx'
 import { Tabs } from '../components/Tabs.tsx'
 import { Skeleton } from '../components/Connections.tsx'
 import { api } from '../lib.ts'
@@ -76,12 +76,15 @@ export function HowItWorksNext({ saveConfig, go }: { saveConfig: SaveConfig; go:
             icon: ROLES[r].icon,
           }))}
         />
-        <span className="ml-auto flex shrink-0 items-center gap-1">
+        <span className="flex shrink-0 items-center gap-1">
           {joined ? (
             <>
               {working === role ? (
                 <Tip text={`${x.hint}. Sees ${views.join(', ')}.`}>
-                  <span className="px-2 text-meta text-fg-3">You work as this</span>
+                  <span className="inline-flex items-center gap-1.5 px-2 text-meta text-fg-3">
+                    <Dot tone="ok" />
+                    You work as this
+                  </span>
                 </Tip>
               ) : (
                 <Button variant="ghost" size="sm" onClick={() => setRole(role)}>
@@ -123,7 +126,6 @@ export function HowItWorksNext({ saveConfig, go }: { saveConfig: SaveConfig; go:
         <RoleSlots role={role} v={v} onSaved={(y) => remember('/roles', { ...v, ...y })} />
       )}
       {/* the skill each of its features runs, by track */}
-      <SectionLabel className="!px-0">What each feature runs</SectionLabel>
       <FeatureSkills saveConfig={saveConfig} only={TRACKS_OF[role]} />
       {/* on which account: the work and who takes it, one line */}
       {routing.length > 0 && (
