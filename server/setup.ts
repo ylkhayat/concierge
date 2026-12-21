@@ -678,7 +678,10 @@ export function shadowedBy(name: string): string | undefined {
     at(SKILLS_DIR, name, 'SKILL.md') ??
     at(homedir(), '.claude', 'commands', `${basename(name)}.md`) ??
     ls(SKILLS_DIR)
-      .flatMap((d) => [at(SKILLS_DIR, d, name, 'SKILL.md'), ...ls(join(SKILLS_DIR, d)).map((b) => at(SKILLS_DIR, d, b, name, 'SKILL.md'))])
+      .flatMap((d) => [
+        at(SKILLS_DIR, d, name, 'SKILL.md'),
+        ...ls(join(SKILLS_DIR, d)).map((b) => at(SKILLS_DIR, d, b, name, 'SKILL.md')),
+      ])
       .find(Boolean)
   )
 }

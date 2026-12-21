@@ -55,7 +55,7 @@ export function SkillHealth() {
     const p = v?.places.find((x) => x.key === r.place)
     return p?.kind === 'mine' ? 'local' : p?.owned ? 'ours' : 'acquired'
   }
-  const rows = (v?.skills ?? []).filter((r) => kind(r) === scope)
+  const rows = (v?.skills ?? []).filter((r) => kind(r) === scope && !r.removed) // a removed skill shows once, under Removed
   const pending = (v?.skills ?? []).filter((r) => kind(r) === 'ours' && waiting(r))
   const before = pending.reduce((n, r) => n + (r.proposal?.tokensBefore ?? 0), 0),
     after = pending.reduce((n, r) => n + (r.proposal?.tokensAfter ?? 0), 0)

@@ -36,7 +36,11 @@ test('emphasis: three or more shouted rules are flagged, with no mechanical hunk
   assert.equal(f.hunks, undefined)
   assert.deepEqual(rules(doc('You MUST read it. NEVER push.\n')), [])
   assert.ok(!rules(doc('**Never** a.\n**Always** b.\n**Never** c.\n**Always** d.\n')).includes('emphasis'))
-  assert.ok(!rules(doc('| a | Impact: CRITICAL |\nImpact: CRITICAL\n| b | CRITICAL |\n| c | CRITICAL |\n')).includes('emphasis'))
+  assert.ok(
+    !rules(doc('| a | Impact: CRITICAL |\nImpact: CRITICAL\n| b | CRITICAL |\n| c | CRITICAL |\n')).includes(
+      'emphasis',
+    ),
+  )
 })
 
 test('missing-ref: not a skill when it is a path, a URL, a table cell or a hyphenated compound', () => {
@@ -65,8 +69,13 @@ test('concierge-conflict: a skill that blocks or tests a push to main does not o
 })
 
 test('cut-off: a heading that is just a number is not a section that stops', () => {
-  const sec = (h: string, n: number) => `## ${h}\n` + Array.from({ length: n }, (_, i) => `line ${i} here`).join('\n') + '\n'
-  assert.ok(!rules(doc(sec('One thing', 9) + sec('Another thing', 9) + sec('Third thing', 9) + sec('5', 2))).includes('cut-off'))
+  const sec = (h: string, n: number) =>
+    `## ${h}\n` + Array.from({ length: n }, (_, i) => `line ${i} here`).join('\n') + '\n'
+  assert.ok(
+    !rules(doc(sec('One thing', 9) + sec('Another thing', 9) + sec('Third thing', 9) + sec('5', 2))).includes(
+      'cut-off',
+    ),
+  )
 })
 
 test('standing-verify: a "double-check" order is cut; a forbidding sentence is not one', () => {

@@ -22,7 +22,14 @@ test('a same-named skill in ~/.claude/skills is what runs, so a patch on the sou
   writeFileSync(join(home, '.claude', 'skills', 'x', 'SKILL.md'), '---\nname: x\n---\nyours\n')
   assert.equal(await skillFile('x'), join(home, '.claude', 'skills', 'x', 'SKILL.md'))
   assert.equal(shadowedBy('x'), join(home, '.claude', 'skills', 'x', 'SKILL.md'))
-  const place = (kind: 'source' | 'mine' | 'plugin') => ({ key: 'k', kind, label: 'k', dir: '/', commit: '', owned: false })
+  const place = (kind: 'source' | 'mine' | 'plugin') => ({
+    key: 'k',
+    kind,
+    label: 'k',
+    dir: '/',
+    commit: '',
+    owned: false,
+  })
   assert.match(shadowOf('x', place('source'))!, /^~\/\.claude\/skills\/x/)
   assert.equal(shadowOf('x', place('mine')), undefined)
   assert.match(shadowOf('x', place('plugin'))!, /plugin's own copy/)
