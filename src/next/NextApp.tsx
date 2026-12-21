@@ -30,7 +30,10 @@ import {
   Undo2,
   type LucideIcon,
   AlertTriangle,
+  Bell,
+  Moon,
   Server,
+  Sun,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Toaster } from 'sonner'
@@ -1220,25 +1223,47 @@ export function NextApp() {
         keys={keys}
         sheet={sheetGroups}
         commands={[
-          ...paletteViews.map((p) => ({ id: p.key, label: `Go to ${p.label}`, run: p.go })),
-          ...moreItems
-            .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i)
-            .map((i) => ({ id: i.id, label: `Go to ${i.label}`, run: i.onSelect })),
-          ...(basic ? [] : repos).map((r) => ({ id: `map:${r}`, label: `Codebase: ${r}`, run: () => goCodebase(r) })),
-          { id: 'sync', label: SAY.refresh, hint: 'GitHub and Linear', run: sync },
+          // Go to: each place with its own icon and keys (the rail's), its sub-lists too (Pull requests, Tickets)
+          ...paletteViews.flatMap((p) => [p, ...(p.sub ?? [])]).map((p) => ({
+            id: p.key,
+            label: p.label,
+            icon: p.icon,
+            keys: p.keys,
+            group: 'Go to' as const,
+            run: p.go,
+          })),
+          ...more.map((p) => ({
+            id: p.key,
+            label: p.label,
+            icon: p.icon,
+            keys: p.keys,
+            group: 'Go to' as const,
+            run: p.go,
+          })),
+          { id: 'alerts', label: 'Alerts', icon: Bell, keys: 'g a', group: 'Go to' as const, run: chords.a },
+          ...(basic ? [] : repos).map((r) => ({
+            id: `map:${r}`,
+            label: `Codebase: ${r}`,
+            icon: MapIcon,
+            group: 'Go to' as const,
+            run: () => goCodebase(r),
+          })),
+          { id: 'sync', label: SAY.refresh, hint: 'GitHub and Linear', icon: RefreshCw, run: sync },
           ...adv(basic, {
             id: 'load',
             label: 'What is running',
             hint: 'agents, crit servers',
+            icon: Server,
             run: () => go('agents'),
           }),
-          { id: 'settings', label: 'Settings', run: openSettings },
+          { id: 'settings', label: 'Settings', icon: Settings2, keys: 'g ,', run: openSettings },
           {
             id: 'theme',
             label: `Switch to ${dark ? 'light' : 'dark'} theme`,
+            icon: dark ? Sun : Moon,
             run: () => setTheme(dark ? 'light' : 'dark'),
           },
-          { id: 'old-design', label: 'Back to the old design', run: oldDesign },
+          { id: 'old-design', label: 'Back to the old design', icon: Undo2, run: oldDesign },
         ]}
       />
       {beside ? (
