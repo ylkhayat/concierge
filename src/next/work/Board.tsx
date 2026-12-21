@@ -1790,11 +1790,14 @@ export function Board({
         b = box.getBoundingClientRect()
       if (!pane?.width || !b.width) return
       // (where the box reaches past the pane, the lane keeps to the pane: its edge is the pane's)
+      // (rects are the screen's pixels, the styles the page's: a zoomed page (wide windows) divides by its zoom)
+      const op = el.offsetParent as HTMLElement,
+        k = op.offsetWidth ? pane.width / op.offsetWidth : 1
       const l = Math.max(0, b.left - pane.left),
         r = Math.min(pane.width, b.right - pane.left)
-      el.style.left = `${Math.round(l)}px`
+      el.style.left = `${Math.round(l / k)}px`
       el.style.right = 'auto'
-      el.style.width = `${Math.round(Math.max(0, r - l))}px`
+      el.style.width = `${Math.round(Math.max(0, r - l) / k)}px`
       el.style.maxWidth = 'none'
     }
     fit()

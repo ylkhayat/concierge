@@ -512,3 +512,48 @@ html[data-design='next'] .slash-list .slash-none {
     transition: none;
   }
 }
+
+/* --- the Board's lane over the box (Board.tsx places it on the box's edges; its look is the dock's) ------------------
+   A card of its own, 8px above the box: the card corner, hairline all round, one 36px line whose icon, words and action
+   share a centre. Its action is ghost: the page's header keeps the one primary. */
+html[data-design='next'] .xb-dock[data-lane]:not([data-side]) {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-1);
+}
+html[data-design='next'] .xb-dock[data-lane]:not([data-side]) .nx-fold {
+  height: calc(var(--row-h) - 2px);
+  padding-block: 0;
+  line-height: var(--lh-small);
+}
+html[data-design='next'] .xb-dock[data-lane]:not([data-side]) .nx-fold-say {
+  line-height: var(--lh-small);
+}
+html[data-design='next'] .xb-dock[data-lane]:not([data-side]) .xb-dock-acts {
+  top: 4px;
+  right: 4px;
+}
+html[data-design='next'] .nx-fold-go :is(.btn-primary, .btn-outline) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--fg-2);
+}
+@media (any-hover: hover) {
+  html[data-design='next'] .nx-fold-go :is(.btn-primary, .btn-outline):hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--fg-1);
+  }
+}
+
+/* Stop (the page hands it over, danger and outline): in the box it is neutral, a filled square, no outline, no red */
+html[data-design='next'] .work-sendslot button[aria-label^='Stop'] {
+  border: 0;
+  background: var(--fill-strong);
+  color: var(--fg-1);
+  box-shadow: none;
+}
+html[data-design='next'] .work-sendslot button[aria-label^='Stop'] svg {
+  color: var(--fg-1);
+  fill: currentColor;
+}
