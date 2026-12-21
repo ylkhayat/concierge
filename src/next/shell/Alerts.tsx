@@ -64,7 +64,7 @@ export function AlertsButton({ pop, side }: { pop: RefObject<HTMLDivElement | nu
 function Who({ s, fresh }: { s: Line['source']; fresh: boolean }) {
   const Icon = SOURCE_ICON[s.kind]
   return (
-    <span className="flex w-24 min-w-0 shrink-0 items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-1.5">
       {s.avatar ? (
         <img src={s.avatar} alt="" className="size-4 shrink-0 rounded-full bg-fill" />
       ) : (
@@ -96,7 +96,7 @@ function Actions({
   if (a.kind !== 'system' || !l.fresh) return null
   if (l.action === 'machine-asks')
     return (
-      <span className="flex shrink-0 items-center gap-1 pr-1">
+      <span className="arow-act">
         <Button variant="ghost" size="sm" tone="danger" act={decide} onClick={() => void decide.run(false)}>
           Deny
         </Button>
@@ -112,7 +112,7 @@ function Actions({
         ? { label: 'Update', tab: 'machines' as const }
         : undefined
   return go ? (
-    <span className="flex shrink-0 pr-1">
+    <span className="arow-act">
       <Button
         variant="quiet"
         size="sm"
@@ -150,23 +150,23 @@ function LineRow({
   const Icon = iconByName(l.icon),
     a = g.alert
   return (
-    <div className="row-wash flex items-center rounded-ctl">
+    <div className="row-wash arow-wrap rounded-ctl">
       <RowButton
         data-row
         data-alert={a.key}
         onClick={open}
-        className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2 text-left text-small outline-none"
+        className="arow h-8 w-full px-2 text-left text-small outline-none"
       >
         {/* one column grid for every row (tone | who | words | ref | age): a group's line draws its tone a size
             smaller in the same column, so its words stay on the top level's edge */}
-        <span className="flex size-4 shrink-0 items-center justify-center">
+        <span className="flex size-4 items-center justify-center">
           <Icon
             aria-hidden
             className={`${sub ? 'size-3' : 'size-3.5'} ${l.fresh ? TONE[TONE_OF[l.tone] ?? 'idle'].text : 'text-fg-4'}`}
           />
         </span>
         <Who s={l.source} fresh={l.fresh} />
-        <span className="min-w-0 flex-1 truncate">
+        <span className="min-w-0 truncate">
           <span className={l.fresh ? 'text-fg-1' : 'text-fg-3'}>{l.words}</span>
           {l.detail && (
             <span className="text-fg-3">
@@ -177,10 +177,10 @@ function LineRow({
             </span>
           )}
         </span>
-        <span className="w-14 shrink-0 truncate text-right font-mono text-micro text-fg-3">
+        <span className="truncate text-right font-mono text-micro text-fg-3">
           {!sub && a.kind !== 'system' ? a.label : ''}
         </span>
-        <span className="w-8 shrink-0 text-right text-micro tabular-nums text-fg-3">{short(l.at, now)}</span>
+        <span className="text-right text-micro tabular-nums text-fg-3">{short(l.at, now)}</span>
       </RowButton>
       <Actions a={a} l={l} onSettings={onSettings} done={close} seen={seen} />
     </div>
@@ -214,14 +214,15 @@ function GroupRows({
         data-row
         data-alert={a.key}
         onClick={open}
-        className="row-wash flex h-8 w-full min-w-0 items-center gap-2 rounded-ctl px-2 text-left text-small outline-none"
+        className="row-wash arow h-8 w-full rounded-ctl px-2 text-left text-small outline-none"
       >
-        <span className="flex size-4 shrink-0 items-center justify-center">
+        <span className="flex size-4 items-center justify-center">
           <Icon aria-hidden className={`size-3.5 ${TONE[TONE_OF[worst.tone] ?? 'idle'].text}`} />
         </span>
-        <span className="min-w-0 flex-1 truncate font-medium text-fg-1">{a.title}</span>
-        <span className="w-14 shrink-0 truncate text-right font-mono text-micro text-fg-3">{a.label}</span>
-        <span className="w-8 shrink-0 text-right text-micro tabular-nums text-fg-3">{short(g.at, now)}</span>
+        {/* the title starts on the source column's edge and runs through the words' */}
+        <span className="arow-title min-w-0 truncate font-medium text-fg-1">{a.title}</span>
+        <span className="truncate text-right font-mono text-micro text-fg-3">{a.label}</span>
+        <span className="text-right text-micro tabular-nums text-fg-3">{short(g.at, now)}</span>
       </RowButton>
       <div>
         {g.shown.map((l) => (

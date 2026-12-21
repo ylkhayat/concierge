@@ -755,10 +755,43 @@ dialog.cmdk[open] {
   align-items: center;
   gap: 6px;
 }
-/* the alerts lane (Alerts.tsx): 440px (its words column keeps about 180), as tall as what it holds (160 at least, for its empty line), never more than
-   576 or the window's room; it opens bottom-aligned with the bell and grows upward */
+/* the alerts lane (Alerts.tsx): 480px (its words column keeps about 220), as tall as what it holds (160 at least, for its empty line), never more than
+   576 or the window's room; it opens bottom-aligned with the bell and grows upward. Every row is one grid: tone 16 | who 88 |
+   words | ref 56 | age 32, a group's title across who and words. A system row's actions (Approve, Sign in) appear over its
+   ref and age on hover or focus, so the age never moves */
 .alerts-pop {
-  width: min(440px, 100vw - 32px);
+  width: min(480px, 100vw - 32px);
   min-height: 160px;
   max-height: min(576px, 100dvh - 32px);
+}
+.arow {
+  display: grid;
+  grid-template-columns: 16px 88px minmax(0, 1fr) 56px 32px;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+}
+.arow-title {
+  grid-column: 2 / 4;
+}
+.arow-wrap {
+  position: relative;
+}
+.arow-act {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--r-ctl);
+  /* opaque over the text it covers, in the row's own hover wash */
+  background: linear-gradient(var(--overlay-row), var(--overlay-row)), var(--overlay);
+  opacity: 0;
+  transition: opacity 150ms var(--ease-state);
+}
+.arow-wrap:is(:hover, :focus-within) > .arow-act {
+  opacity: 1;
 }
