@@ -3461,6 +3461,21 @@ http
               by: 'inferred',
               saves: 15700,
               asks: [],
+              skills: {
+                by: 'inferred',
+                kept: [
+                  'ai-ethics',
+                  'bliro-exec',
+                  'commit-with-stack',
+                  'linear-comment',
+                  'review-exchange',
+                  'ship-tickets',
+                ],
+                loaded: ['bliro-exec', 'commit-with-stack'],
+                dropped: 122,
+                saves: 3960,
+                asks: [{ skill: 'dataviz', count: 2 }],
+              },
               servers: [
                 { name: 'claude.ai Linear', label: 'Linear', runs: 183 },
                 { name: 'claude.ai Sentry', label: 'Sentry', runs: 4 },

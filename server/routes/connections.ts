@@ -33,8 +33,19 @@ import type { Hono as App } from 'hono'
 import { every } from '../every.ts'
 import { fleet } from '../fleet.ts'
 import { levelOf } from '../level.ts'
-import { knownNow } from '../launch.ts'
-import { inference, rescan, RUN_KINDS, setsView, withAdded, type RunKind } from '../connectorSets.ts'
+import { claudeHome, knownNow } from '../launch.ts'
+import {
+  allowedFor,
+  inference,
+  pluginsIn,
+  pluginsOut,
+  rescan,
+  RUN_KINDS,
+  setsView,
+  withAdded,
+  type RunKind,
+} from '../connectorSets.ts'
+import { keptFor, skillRow, withAddedSkill } from '../skillSets.ts'
 
 // what these routes use that lives in index.ts
 type Deps = { execBoard: { tickets: Ticket[] }; pushConnectors: () => void }
@@ -368,7 +379,53 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
   every('connector sets', scan, 6 * 3600_000)
   app.get('/connections/sets', async (c) => {
     if (!inference()) await scan()
-    return c.json({ ...setsView(knownNow()), level: levelOf() })
+    const known = knownNow(),
+      v = setsView(known),
+      plugins = pluginsIn(claudeHome())
+    // each row's skills (skillSets.ts): what it lists, what it drops and saves, what it asked for this week
+    const rows = v.rows.map((r) => {
+      const repo = r.repo === '*' ? undefined : r.repo,
+        kept = keptFor(r.kind, repo)
+      const off = new Set(pluginsOut(plugins, allowedFor(r.kind, repo, known), kept))
+      return {
+        ...r,
+        skills: skillRow(
+          r.kind,
+          r.repo,
+          plugins.map((p) => ({ name: p.name, off: off.has(p.id) })),
+        ),
+      }
+    })
+    return c.json({ ...v, rows, level: levelOf() })
+  })
+  // a skill its runs asked for, added to the kind's skills: one click, in Basic too (the valve)
+  app.post('/connections/skill-sets/add', async (c) => {
+    const { kind, repo, name } = await c.req.json<{ kind: string; repo: string; name: string }>()
+    if (!kindOk(kind) || !repo || !name) return c.json({ error: 'Which skill, for which kind of run?' }, 400)
+    const cur = userConfig().connections ?? {}
+    saveConfig({
+      connections: {
+        ...cur,
+        skillSets: { ...cur.skillSets, [kind]: { ...cur.skillSets?.[kind], [repo]: withAddedSkill(kind, repo, name) } },
+      },
+    })
+    return c.json({ ok: true })
+  })
+  // yours for a kind in a repository, or back to the inferred skills (skills: null). Advanced only
+  app.post('/connections/skill-sets', async (c) => {
+    const { kind, repo, skills } = await c.req.json<{ kind: string; repo: string; skills: string[] | null }>()
+    if (!kindOk(kind) || !repo) return c.json({ error: 'Which kind of run, in which repository?' }, 400)
+    if (levelOf() !== 'advanced')
+      return c.json({ error: 'Skill sets are edited in Advanced; Basic keeps the inferred one' }, 403)
+    const cur = userConfig().connections ?? {},
+      { [repo]: _, ...rest } = cur.skillSets?.[kind] ?? {}
+    saveConfig({
+      connections: {
+        ...cur,
+        skillSets: { ...cur.skillSets, [kind]: skills ? { ...rest, [repo]: [...new Set(skills)].sort() } : rest },
+      },
+    })
+    return c.json({ ok: true })
   })
   const kindOk = (k: string): k is RunKind => (RUN_KINDS as readonly string[]).includes(k)
   // yours for a kind in a repository ('*': all of them), or back to the inferred one (servers: null). Advanced only

@@ -262,6 +262,19 @@ const KNOBS: Knob[] = [
     reset: (u) => ({ config: { connections: { ...u.connections, sets: undefined } } }),
   },
   {
+    // the same for the skills each kind's runs list (skillSets.ts); one added from what a run asked for is yours
+    id: 'skillSets',
+    label: 'Skills per kind of run',
+    page: 'connections',
+    value: (u) => {
+      const set = Object.entries(u.connections?.skillSets ?? {}).flatMap(([k, byRepo]) =>
+        Object.entries(byRepo ?? {}).map(([r, s]) => `${k}${r === '*' ? '' : ` in ${r}`}: ${s.length}`),
+      )
+      return set.length ? list(set) : undefined
+    },
+    reset: (u) => ({ config: { connections: { ...u.connections, skillSets: undefined } } }),
+  },
+  {
     id: 'connections',
     label: 'What each connection is used for',
     page: 'connections',

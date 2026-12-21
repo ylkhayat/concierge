@@ -35,6 +35,7 @@ import {
   skillsOf,
   type RunKind,
 } from './connectorSets.ts'
+import { keptFor, skillsOut } from './skillSets.ts'
 import { kindOf, type ProviderId } from './providers.ts'
 import { config } from './store.ts'
 import { knownConnections, ownServers } from './connections.ts'
@@ -265,7 +266,7 @@ export type Reach = {
 /** The connectors there are now, by name: the first account's list as last read, and the bank's. */
 export const knownNow = () => [...new Set([...knownConnections(), ...ownServers().map((s) => s.name)])]
 // the Claude home the agents' plugins are enabled in (agentHome.ts: Concierge's own folder, or yours natively): read only
-const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+export const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 /**
  * What keeps out what a run may not use: Claude Code's --settings (connectorSets.ts mcpSettings) and, for the other
  * tools, the set itself (setFlag); none when every connection is in.
@@ -274,16 +275,32 @@ export function agentMcp(kind: RunKind | undefined, repo: string | undefined, of
   const now = knownNow(),
     set = kind ? allowedFor(kind, repo, now) : undefined
   const allowed = set?.filter((n) => !off.includes(n))
+  // its skills (skillSets.ts): what it keeps, and what it drops from the listing; none: the whole listing
+  const kept = kind ? keptFor(kind, repo) : undefined,
+    out = kind ? skillsOut(kind, repo) : undefined
+  const plugins = claude && kind && (allowed || kept) ? pluginsIn(claudeHome()) : []
+  // a marketplace plugin's skills go only with the plugin (skillOverrides doesn't reach them): named by the plugin's off
+  const ofPlugin = (n: string) => plugins.some((p) => n.startsWith(`${p.name}:`))
   const settings = mcpSettings({
     allowed,
     known: everyKnown(now),
     denied: off,
-    pluginsOff: allowed && kind && claude ? pluginsOut(pluginsIn(claudeHome()), allowed, skillsOf(kind, repo)) : [],
+    // no skill set: only a plugin with connectors may go, as before (its skills kept when the kind's runs load one)
+    pluginsOff: plugins.length
+      ? pluginsOut(kept ? plugins : plugins.filter((p) => p.servers.length), allowed, kept ?? skillsOf(kind!, repo))
+      : [],
+    skillsOff: claude ? out?.filter((n) => !ofPlugin(n)) : undefined,
   })
-  if (!settings) return []
+  if (!settings && !out?.length) return []
   return claude
-    ? ['--settings', settings]
-    : setFlag({ ...(allowed && { allow: allowed }), ...(off.length && { deny: off }) })
+    ? settings
+      ? ['--settings', settings]
+      : []
+    : setFlag({
+        ...(allowed && { allow: allowed }),
+        ...(off.length && { deny: off }),
+        ...(out?.length && { skillsOff: [...new Set(out.map((n) => n.slice(n.lastIndexOf(':') + 1)))].sort() }),
+      })
 }
 
 /**
