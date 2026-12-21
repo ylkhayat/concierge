@@ -1,8 +1,20 @@
-import { Clock, CornerDownLeft, GitPullRequest, Keyboard, ListTodo, Search, Zap } from 'lucide-react'
+import { Clock, CornerDownLeft, GitPullRequest, Keyboard, ListTodo, Search, Zap, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { isTyping, type PrView, type TicketView } from '../lib.ts'
+import { CommandPalette } from './CommandPalette.tsx'
+import { score } from './paletteRank.ts'
+import type { SheetGroup } from './ShortcutSheet.tsx'
 
-export type Command = { id: string; label: string; hint?: string; run: () => void }
+/** A row of ⌘K. The new design draws `icon`, `keys` and `group` (Go to or Commands); the old one only the words. */
+export type Command = {
+  id: string
+  label: string
+  hint?: string
+  icon?: LucideIcon
+  keys?: string
+  group?: 'Go to' | 'Commands'
+  run: () => void
+}
 type Entry = {
   key: string
   icon: typeof Search
@@ -29,14 +41,17 @@ const remember = (key: string) => {
   }
 }
 
-/** How well an entry matches: an id or number typed exactly first, then one that starts with it, a title that does, then anywhere. */
-function score(e: Entry, words: string[]): number {
-  const ref = (e.ref ?? '').toLowerCase().replace('#', ''),
-    label = e.label.toLowerCase()
-  const s = `${ref} ${label} ${(e.hint ?? '').toLowerCase()}`
-  if (!words.every((w) => s.includes(w))) return 0
-  const first = (words[0] ?? '').replace('#', '')
-  return ref && ref === first ? 4 : ref && ref.startsWith(first) ? 3 : label.startsWith(words[0] ?? '') ? 2 : 1
+type Props = {
+  keys: [string, string][] // every key the app answers to (shortcuts.ts), for the old design's ? sheet
+  sheet?: SheetGroup[] // the new design's ? sheet, in groups: it has its own palette (CommandPalette.tsx)
+  prs: PrView[]
+  tickets: TicketView[]
+  commands: Command[]
+  onPr: (id: string) => void
+  onTicket: (id: string) => void
+}
+export function Palette(p: Props) {
+  return p.sheet ? <CommandPalette {...p} sheet={p.sheet} /> : <OldPalette {...p} />
 }
 
 /**
@@ -44,21 +59,7 @@ function score(e: Entry, words: string[]): number {
  * last and the commands. Every word typed must appear in the entry (number, id, title, repo), in any order. ? lists
  * every shortcut.
  */
-export function Palette({
-  prs,
-  tickets,
-  commands,
-  keys: allKeys,
-  onPr,
-  onTicket,
-}: {
-  keys: [string, string][] // every key the app answers to (shortcuts.ts), for the ? sheet
-  prs: PrView[]
-  tickets: TicketView[]
-  commands: Command[]
-  onPr: (id: string) => void
-  onTicket: (id: string) => void
-}) {
+function OldPalette({ prs, tickets, commands, keys: allKeys, onPr, onTicket }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)

@@ -484,8 +484,7 @@
     inset-block: 2px;
     left: 0;
     border-radius: calc(var(--radius-ctl) - 2px);
-    background: var(--surface-2);
-    box-shadow: var(--e1);
+    background: var(--fill-strong); /* a fill, no ring */
   }
   @media (prefers-reduced-motion: no-preference) {
     .seg-thumb[data-moves] {

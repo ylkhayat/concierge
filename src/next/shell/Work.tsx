@@ -4,18 +4,19 @@ import { CircleDot, GitPullRequest } from 'lucide-react'
 import { useState } from 'react'
 import { ExecSetupHint } from '../../App.tsx'
 import { type Tab } from '../../components/PrList.tsx'
-import { Tabs } from '../../components/Tabs.tsx'
+import { Segmented } from '../../design/Segmented.tsx'
 import { param, setParam } from '../../lib.ts'
-import { Calm } from '../inbox/Inbox.tsx'
+import { HomePane } from '../inbox/Home.tsx'
 import { useHeldRows } from '../inbox/heldStore.ts'
-import { Reading, type Line } from '../inbox/Rows.tsx'
+import type { Shown } from '../inbox/Rows.tsx'
 import type { Kind } from './route.ts'
 import { WorkList as List } from './WorkList.tsx'
 
 const KINDS = [
-  { id: 'pr' as const, label: 'Pull requests', icon: GitPullRequest },
+  { id: 'pr' as const, label: 'PRs', icon: GitPullRequest },
   { id: 'ticket' as const, label: 'Tickets', icon: CircleDot },
 ]
+const NAME: Record<Kind, string> = { pr: 'Pull requests', ticket: 'Tickets' }
 
 export type WorkList = { query: string; tab: Tab } // what the keys need to walk the list in view
 
@@ -28,6 +29,8 @@ export function Work({
   hrefOf,
   onSelect,
   exec,
+  sidebar,
+  beside,
   openTab,
   onExecSettings,
   onList,
@@ -40,6 +43,8 @@ export function Work({
   hrefOf: (id: string) => string
   onSelect: (id?: string) => void
   exec?: { configured: boolean; at: boolean; hasKey: boolean }
+  sidebar?: boolean // the sidebar lists the two kinds (ultra): no switch here
+  beside?: boolean // the home pane stands beside the list: an empty list says one quiet line, the pane says the rest
   openTab?: Tab // the tab the open PR is in: the list follows it until you pick one yourself
   onExecSettings: () => void
   onList: (l: WorkList) => void
@@ -57,21 +62,20 @@ export function Work({
     query = queries[kind]
   onList({ query, tab })
   return (
-    <section aria-label="Work" className="flex h-full min-h-0 flex-col">
-      {/* the place's name, and under it the two-way switch across the column: the list below has its own filter */}
-      <header className="flex h-page-head shrink-0 items-center px-pane-pad">
-        <h1 className="text-title font-semibold text-fg-1">Work</h1>
-      </header>
-      {kinds.length > 1 && (
-        <div className="shrink-0 px-3 pb-2">
-          <Tabs as="tab" full label="What to list" value={kind} options={KINDS} onChange={onKind} />
+    <section aria-label="Work" className="list-pane">
+      {/* two rows of chrome: the place's name with the kind switch at its right, then the list's own bar (WorkList).
+          With the sidebar (ultra) the two kinds are its rows, so the header names the one listed and has no switch */}
+      <header className="shrink-0">
+        <div className="lcol list-head">
+          <h1 className="type-heading min-w-0 flex-1 truncate">{sidebar ? NAME[kind] : 'Work'}</h1>
+          {kinds.length > 1 && !sidebar && (
+            <Segmented as="tab" label="What to list" value={kind} options={KINDS} onChange={onKind} />
+          )}
         </div>
-      )}
-      <div className="min-h-0 flex-1">
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col">
         {kind === 'ticket' && exec && !exec.configured ? (
           <ExecSetupHint onOpen={onExecSettings} hasKey={exec.hasKey} />
-        ) : kind === 'ticket' && !exec?.at ? (
-          <Reading label="Reading the tickets" />
         ) : (
           <List
             kind={kind}
@@ -84,6 +88,8 @@ export function Work({
             tab={tab}
             onTab={setTab}
             onKind={onKind}
+            beside={beside}
+            reading={kind === 'ticket' && !exec?.at}
           />
         )}
       </div>
@@ -91,32 +97,36 @@ export function Work({
   )
 }
 
-/** What stands beside Work's list with nothing open: the Inbox's own calm card. Its one line reads the list that is on
- *  screen (the held one), so it says what the first heading over the rows says. */
-export function WorkHome({ kind }: { kind: Kind; focus?: string }) {
-  const rows = useHeldRows<Line & { gone?: boolean }>(`work:${kind}`)
-  // an empty list: the pane says what was done about it, in the same card and the same place as "Pick one to open"
-  if (rows && !rows.length)
-    return (
-      <div className="flex h-full items-start justify-center px-8 pt-24">
-        <Calm
-          icon={kind === 'pr' ? GitPullRequest : CircleDot}
-          tone="quiet"
-          heading="Nothing to open"
-          line="The list beside this is empty"
-        />
-      </div>
-    )
-  const first = rows?.[0]?.section,
-    n = rows?.filter((r) => r.section === first && !r.gone).length
+/** What stands beside Work's list with nothing open: the Inbox's own block, from the list that is on screen (the held
+ *  one), with the keys that walk it. An empty list says so itself (it holds the way on), so the pane says nothing. */
+export function WorkHome({
+  kind,
+  kinds,
+  onKind,
+  hrefOf,
+  onOpen,
+}: {
+  kind: Kind
+  kinds?: Kind[]
+  onKind?: (k: Kind) => void
+  hrefOf: (id: string) => string
+  onOpen: (id: string) => void
+}) {
+  const rows = useHeldRows<Shown>(`work:${kind}`)
+  const other = kinds?.find((k) => k !== kind)
   return (
-    <div className="flex h-full items-start justify-center px-8 pt-24">
-      <Calm
-        icon={kind === 'pr' ? GitPullRequest : CircleDot}
-        tone="quiet"
-        heading="Pick one to open"
-        line={n === undefined ? '' : `${n} under “${first}”`}
-      />
-    </div>
+    <HomePane
+      rows={rows}
+      hrefOf={hrefOf}
+      onOpen={(r) => onOpen(r.id)}
+      next="Up next"
+      keys
+      empty={{
+        heading: 'You are caught up',
+        line: kind === 'pr' ? 'No pull request waits here' : 'No ticket waits here',
+        action: other && onKind ? (other === 'pr' ? 'See pull requests' : 'See tickets') : undefined,
+        onAction: other && onKind ? () => onKind(other) : undefined,
+      }}
+    />
   )
 }

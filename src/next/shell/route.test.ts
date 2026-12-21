@@ -61,8 +61,17 @@ test('an id says whether it is a pull request or a ticket before the lists do', 
   ])
 })
 
-test('three arrangements, by the width of the app itself', () => {
-  assert.deepEqual([640, 699, 700, 1099, 1100, 1920].map(arrangementOf), ['one', 'one', 'two', 'two', 'three', 'three'])
+test('four arrangements, by the width of the app itself', () => {
+  assert.deepEqual([640, 699, 700, 1099, 1100, 1699, 1700, 2560].map(arrangementOf), [
+    'narrow',
+    'narrow',
+    'mid',
+    'mid',
+    'wide',
+    'wide',
+    'ultra',
+    'ultra',
+  ])
 })
 
 test('an agent selected on the Agents view is kept in the address', () => {

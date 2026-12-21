@@ -10,6 +10,7 @@ import { useAct } from '../../act.ts'
 import { Btn, Button } from '../../design/Button.tsx'
 import { Empty } from '../../design/Empty.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
+import { Segmented } from '../../design/Segmented.tsx'
 import { hide, showAt } from '../../design/pop.ts'
 import { TONE, type Tone } from '../../design/tone.ts'
 import { focusBlock } from '../../deskTime.ts'
@@ -18,6 +19,7 @@ import { useAlerts } from '../../live.ts'
 import { short } from '../../time.ts'
 import { SOURCE_ICON, iconByName } from './alertIcons.ts'
 import { countsOf, groupsOf, startFilter, type Filter, type Group, type Line } from './alertRows.ts'
+import { NavParts } from './Rail.tsx'
 import { setNotify, useNotifier, usePermission, usePrefs, writePrefs } from './notify.ts'
 import type { SettingsTab } from '../../settings/shared.ts'
 
@@ -28,7 +30,7 @@ const RowButton = (p: Omit<Parameters<typeof Btn>[0], 'variant'>) => <Btn varian
 const TONE_OF = { you: 'wait', warn: 'fail', ok: 'ok', info: 'idle' } as const satisfies Record<string, Tone>
 
 /** The rail's button: a bell; the number is what needs you, a quiet dot says there is more unseen. */
-export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement | null>; labelled: boolean }) {
+export function AlertsButton({ pop, side }: { pop: RefObject<HTMLDivElement | null>; side: boolean }) {
   const { needs, other } = countsOf(useAlerts()),
     held = focusBlock() // in a focus block the alerts wait, faded, until it ends
   const tip = needs
@@ -40,9 +42,9 @@ export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement 
     <Button
       variant="ghost"
       label="Alerts"
-      tip={labelled ? undefined : tip}
+      tip={side ? undefined : tip}
       tipSide="right"
-      keys="g a"
+      keys={side ? undefined : 'g a'}
       data-alerts-button
       aria-haspopup="dialog"
       onClick={(e) => {
@@ -51,20 +53,9 @@ export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement 
         if (p.matches(':popover-open')) hide(p)
         else showAt(p, e.currentTarget, { side: 'right', align: 'end' })
       }}
-      className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${held ? 'opacity-40' : ''}`}
+      className={`nav-item ${held ? 'opacity-40' : ''}`}
     >
-      <span className="relative">
-        <Bell aria-hidden className="size-5" />
-        {needs > 0 && (
-          <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-wait px-1 text-center text-micro font-semibold tabular-nums leading-4 text-on-accent">
-            {needs}
-          </span>
-        )}
-        {needs === 0 && other > 0 && (
-          <span aria-hidden className="absolute -right-1 -top-0.5 size-2 rounded-full bg-fg-3 ring-2 ring-bg-app" />
-        )}
-      </span>
-      {labelled && <span className="text-micro font-medium">Alerts</span>}
+      <NavParts icon={Bell} label="Alerts" badge={needs || undefined} dot={needs === 0 && other > 0} keys="g a" />
     </Button>
   )
 }
@@ -73,7 +64,7 @@ export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement 
 function Who({ s, fresh }: { s: Line['source']; fresh: boolean }) {
   const Icon = SOURCE_ICON[s.kind]
   return (
-    <span className="flex w-20 min-w-0 shrink items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-1.5">
       {s.avatar ? (
         <img src={s.avatar} alt="" className="size-4 shrink-0 rounded-full bg-fill" />
       ) : (
@@ -105,7 +96,7 @@ function Actions({
   if (a.kind !== 'system' || !l.fresh) return null
   if (l.action === 'machine-asks')
     return (
-      <span className="flex shrink-0 items-center gap-1 pr-1">
+      <span className="arow-act">
         <Button variant="ghost" size="sm" tone="danger" act={decide} onClick={() => void decide.run(false)}>
           Deny
         </Button>
@@ -121,7 +112,7 @@ function Actions({
         ? { label: 'Update', tab: 'machines' as const }
         : undefined
   return go ? (
-    <span className="flex shrink-0 pr-1">
+    <span className="arow-act">
       <Button
         variant="quiet"
         size="sm"
@@ -159,19 +150,23 @@ function LineRow({
   const Icon = iconByName(l.icon),
     a = g.alert
   return (
-    <div className="row-wash flex items-center rounded-ctl">
+    <div className="row-wash arow-wrap rounded-ctl">
       <RowButton
         data-row
         data-alert={a.key}
         onClick={open}
-        className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2 text-left text-small outline-none"
+        className="arow h-8 w-full px-2 text-left text-small outline-none"
       >
-        <Icon
-          aria-hidden
-          className={`size-3.5 shrink-0 ${l.fresh ? TONE[TONE_OF[l.tone] ?? 'idle'].text : 'text-fg-4'}`}
-        />
+        {/* one column grid for every row (tone | who | words | ref | age): a group's line draws its tone a size
+            smaller in the same column, so its words stay on the top level's edge */}
+        <span className="flex size-4 items-center justify-center">
+          <Icon
+            aria-hidden
+            className={`${sub ? 'size-3' : 'size-3.5'} ${l.fresh ? TONE[TONE_OF[l.tone] ?? 'idle'].text : 'text-fg-4'}`}
+          />
+        </span>
         <Who s={l.source} fresh={l.fresh} />
-        <span className="min-w-40 flex-1 truncate">
+        <span className="min-w-0 truncate">
           <span className={l.fresh ? 'text-fg-1' : 'text-fg-3'}>{l.words}</span>
           {l.detail && (
             <span className="text-fg-3">
@@ -182,10 +177,10 @@ function LineRow({
             </span>
           )}
         </span>
-        {!sub && a.kind !== 'system' && (
-          <span className="w-12 min-w-0 shrink truncate text-right font-mono text-micro text-fg-3">{a.label}</span>
-        )}
-        <span className="w-8 shrink-0 text-right text-micro tabular-nums text-fg-3">{short(l.at, now)}</span>
+        <span className="truncate text-right font-mono text-micro text-fg-3">
+          {!sub && a.kind !== 'system' ? a.label : ''}
+        </span>
+        <span className="text-right text-micro tabular-nums text-fg-3">{short(l.at, now)}</span>
       </RowButton>
       <Actions a={a} l={l} onSettings={onSettings} done={close} seen={seen} />
     </div>
@@ -219,14 +214,17 @@ function GroupRows({
         data-row
         data-alert={a.key}
         onClick={open}
-        className="row-wash flex h-8 w-full min-w-0 items-center gap-2 rounded-ctl px-2 text-left text-small outline-none"
+        className="row-wash arow h-8 w-full rounded-ctl px-2 text-left text-small outline-none"
       >
-        <Icon aria-hidden className={`size-3.5 shrink-0 ${TONE[TONE_OF[worst.tone] ?? 'idle'].text}`} />
-        <span className="min-w-0 flex-1 truncate font-medium text-fg-1">{a.title}</span>
-        <span className="w-12 min-w-0 shrink truncate text-right font-mono text-micro text-fg-3">{a.label}</span>
-        <span className="w-8 shrink-0 text-right text-micro tabular-nums text-fg-3">{short(g.at, now)}</span>
+        <span className="flex size-4 items-center justify-center">
+          <Icon aria-hidden className={`size-3.5 ${TONE[TONE_OF[worst.tone] ?? 'idle'].text}`} />
+        </span>
+        {/* the title starts on the source column's edge and runs through the words' */}
+        <span className="arow-title min-w-0 truncate font-medium text-fg-1">{a.title}</span>
+        <span className="truncate text-right font-mono text-micro text-fg-3">{a.label}</span>
+        <span className="text-right text-micro tabular-nums text-fg-3">{short(g.at, now)}</span>
       </RowButton>
-      <div className="ml-5">
+      <div>
         {g.shown.map((l) => (
           <LineRow
             key={l.key}
@@ -266,7 +264,7 @@ function GroupRows({
               iconClass={more ? 'rotate-180' : ''}
               aria-expanded={more}
               onClick={() => setMore(!more)}
-              className="w-full justify-start text-fg-3"
+              className="w-full justify-start pl-8 text-fg-3"
             >
               {more ? 'Fewer' : `+${g.earlier} earlier`}
             </Button>
@@ -403,19 +401,6 @@ export function AlertsPopover({
       }, 250)
     }
   }
-  const tab = (id: Filter, label: string, n?: number) => (
-    <Button
-      variant="ghost"
-      size="sm"
-      role="tab"
-      aria-selected={filter === id}
-      onClick={() => setPick(id)}
-      className={filter === id ? 'bg-fill text-fg-1' : 'text-fg-3'}
-    >
-      {label}
-      {n ? <span className="tabular-nums text-fg-3">{n}</span> : null}
-    </Button>
-  )
   return (
     <div
       ref={pop}
@@ -423,24 +408,32 @@ export function AlertsPopover({
       role="dialog"
       aria-label="Alerts"
       onKeyDown={onKey}
-      className="pop rail-pop hidden max-h-[min(36rem,100%)] min-h-64 w-128 max-w-full flex-col overflow-hidden rounded-card bg-surface-2 shadow-e2 open:flex"
+      className="pop rail-pop alerts-pop hidden flex-col overflow-hidden rounded-card bg-surface-2 shadow-e2 open:flex"
     >
-      <header className="flex h-11 shrink-0 items-center gap-1 px-3">
+      {/* one 40px head: the name, the two lists (the bell's number is the count: not said again), notify, settings */}
+      <header className="flex h-page-bar shrink-0 items-center gap-2 px-3">
         <h2 className="text-small font-semibold text-fg-1">Alerts</h2>
+        <Segmented
+          size="sm"
+          as="tab"
+          label="Show"
+          value={filter}
+          onChange={setPick}
+          options={[
+            { id: 'needs', label: 'Unread' },
+            { id: 'all', label: 'All' },
+          ]}
+        />
         <span className="flex-1" />
         <NotifySwitch />
         <Menu variant="ghost" size="sm" icon={Ellipsis} label="Alert settings" side="bottom" align="end" items={menu} />
       </header>
-      <div role="tablist" aria-label="Show" className="flex shrink-0 items-center gap-1 px-2.5 pb-1.5">
-        {tab('needs', 'Needs you', counts.needs)}
-        {tab('all', 'All')}
-      </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
         {groups.length === 0 ? (
           <Empty
             icon={filter === 'needs' ? CheckCheck : Bell}
             title={filter === 'needs' ? 'Nothing needs you' : 'Nothing yet'}
-            className="min-h-40"
+            className="min-h-32"
           />
         ) : (
           groups.map((g) =>

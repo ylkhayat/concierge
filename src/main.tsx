@@ -18,10 +18,14 @@ const fit = () => {
   } catch {
     /* private window */
   }
+  // the new design answers width with its own arrangement (a labelled sidebar and a wider list from 1700px): it is
+  // never zoomed for width, only by the explicit choice
   const z =
     pick !== 'auto' && Number(pick) > 0
       ? Number(pick)
-      : Math.min(1.4, Math.max(1, Math.round((innerWidth / 2400) * 20) / 20))
+      : designNow() === 'next'
+        ? 1
+        : Math.min(1.4, Math.max(1, Math.round((innerWidth / 2400) * 20) / 20))
   document.documentElement.style.zoom = String(z)
   document.documentElement.style.setProperty('--z', String(z))
 }
@@ -31,7 +35,11 @@ addEventListener('resize', fit)
 // a phone gets its own app (MobileApp): tabs, lists that scroll as a page, bottom sheets. ?desktop=1 asks for the
 // full desktop one anyway (kept for the tab)
 // (also a phone on its side: wide enough for the desktop app, but 390px tall, where its rail and list left no room)
-const PHONE = '(max-width: 767px), (max-height: 500px) and (pointer: coarse)'
+// (the new design answers from 700px with its own mid arrangement: its phone app starts under 700px)
+const PHONE =
+  designNow() === 'next'
+    ? '(max-width: 699px), (max-height: 500px) and (pointer: coarse)'
+    : '(max-width: 767px), (max-height: 500px) and (pointer: coarse)'
 try {
   if (new URLSearchParams(location.search).has('desktop')) sessionStorage.setItem('desktop', '1')
 } catch {

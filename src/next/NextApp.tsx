@@ -12,9 +12,10 @@ import { startUsage } from './kit/usage.ts'
 // same `*Live` parts as the old shell (App.tsx), which is untouched and is what shows when the switch is off.
 import {
   Activity as Pulse,
+  ArrowUpCircle,
   Check,
-  SlidersHorizontal,
-  Sparkles,
+  CircleDot,
+  GitPullRequest,
   ClipboardList,
   Component,
   Inbox as InboxIcon,
@@ -22,23 +23,22 @@ import {
   LayoutGrid,
   Library,
   Map as MapIcon,
-  Monitor,
-  Moon,
   Network,
   RefreshCw,
   Settings2,
-  Sun,
   SwatchBook,
   Undo2,
   type LucideIcon,
   AlertTriangle,
+  Bell,
+  Moon,
   Server,
+  Sun,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Toaster } from 'sonner'
 import type { Alert } from '../../server/alerts.ts'
 import {
-  Boot,
   BudgetBanner,
   CodebaseLive,
   DesignLive,
@@ -57,11 +57,13 @@ import { setAway, useAway } from '../away.ts'
 import { knowApps } from '../appColor.ts'
 import { ticketWaits } from '../components/ExecList.tsx'
 import { AwayRepo } from '../components/NotHere.tsx'
-import { Avatar, tabOf } from '../components/PrList.tsx'
+import { tabOf } from '../components/PrList.tsx'
 import type { SettingsTab } from '../components/Settings.tsx'
 import { SAY } from '../copy.ts'
 import { stackAt } from '../desk.ts'
 import { useDeskTime } from '../deskTime.ts'
+import { Avatar } from '../design/Avatar.tsx'
+import { atLeast } from '../design/bands.ts'
 import { Button } from '../design/Button.tsx'
 import { Menu, type MenuItem } from '../design/Menu.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -76,21 +78,23 @@ import { useApi } from '../query.ts'
 import { currentRole, ready, ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
 import { scopeDefault, setScope, useScope } from '../scope.ts'
 import { shortcuts } from '../shortcuts.ts'
+import type { SheetGroup } from '../components/ShortcutSheet.tsx'
 import { toast, TOASTER } from '../toast.ts'
 import { Caught } from '../ui/Caught.tsx'
 import { label, VERSION } from '../version.ts'
 import { VIEWS } from '../views.ts'
 import { useWebMcp } from '../webmcp.ts'
 import { Home } from './inbox/Home.tsx'
-import { Inbox } from './inbox/Inbox.tsx'
+import { Calm, Inbox } from './inbox/Inbox.tsx'
 import { inboxFrom, needsOf } from './inbox/useInbox.ts'
 import type { Item } from './inbox/waiting.ts'
 import { OWN_BACK } from './pages.ts'
 import { Open, type Opened } from './shell/Open.tsx'
-import { BottomBar, Rail, type Place } from './shell/Rail.tsx'
+import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
+import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
 import { AlertsButton, AlertsPopover } from './shell/Alerts.tsx'
-import { fixOf, TroubleButton, useTroubles, useUpdate } from './shell/Status.tsx'
+import { fixOf, StatusSlot, useTroubles, useUpdate } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
 import './shell/shell.css'
@@ -112,13 +116,6 @@ const Waiting = () => (
   </div>
 )
 
-const MORE_ICON: Partial<Record<Dest, LucideIcon>> = {
-  standup: ClipboardList,
-  skills: Library,
-  codebase: MapIcon,
-  plans: Network,
-  design: MapIcon,
-}
 const NAMES: Record<Dest, string> = {
   inbox: 'Inbox',
   work: 'Work',
@@ -503,7 +500,7 @@ export function NextApp() {
         )
         const to = rows[Math.min(Math.max(at + (down ? 1 : -1), 0), rows.length - 1)]
         if (selected) select(to.dataset.inboxRow)
-        if (arr === 'three' || !selected) {
+        if (atLeast(arr, 'wide') || !selected) {
           to.focus()
           to.scrollIntoView({ block: 'nearest' })
         }
@@ -520,7 +517,12 @@ export function NextApp() {
         select(ids[down ? Math.min(i + 1, ids.length - 1) : Math.max(i - 1, 0)])
       }
     } else if (e.key === '/' && filter) filter.focus()
-    else if (openPr && e.key === 'o') {
+    else if (e.key === 'Enter' && listed && !selected && document.activeElement === document.body) {
+      // nothing open and no row walked to yet: Enter opens the first one (the home pane's "Open")
+      const first = document.querySelector<HTMLElement>('[data-inbox-row]')
+      if (!first) return
+      first.click()
+    } else if (openPr && e.key === 'o') {
       const u = critUrl(openPr)
       if (u) window.open(u, '_blank')
     } else if (e.key === 'g') chord.current = Date.now()
@@ -545,9 +547,38 @@ export function NextApp() {
     keys,
     ...more,
   })
+  const toKind = (k: Kind) => {
+    setWorkKind(k)
+    go('work')
+  }
   const main: Place[] = [
     place('inbox', InboxIcon, KEYS.go('i'), { badge: shell.needs }),
-    place('work', Layers, KEYS.go('w')),
+    place('work', Layers, KEYS.go('w'), {
+      // the sidebar lists Work's two lists under it (ultra): there the switch over the list is not drawn
+      sub:
+        kinds.length > 1
+          ? [
+              {
+                key: 'work:pr',
+                label: 'Pull requests',
+                icon: GitPullRequest,
+                href: '/review',
+                on: dest === 'work' && kind === 'pr' && !settingsOpen,
+                go: () => toKind('pr'),
+                keys: KEYS.go('r'),
+              },
+              {
+                key: 'work:ticket',
+                label: 'Tickets',
+                icon: CircleDot,
+                href: '/ship',
+                on: dest === 'work' && kind === 'ticket' && !settingsOpen,
+                go: () => toKind('ticket'),
+                keys: KEYS.go('e'),
+              },
+            ]
+          : undefined,
+    }),
     ...adv(basic, place('agents', Pulse, KEYS.go('u'))), // Basic: the agents are Concierge's business
   ]
   // Plans is in every role's rail: planning a project is not one role's work
@@ -556,65 +587,39 @@ export function NextApp() {
     ...(role === 'design'
       ? [
           place('design', MapIcon, KEYS.go('m'), {
+            on: dest === 'design' && designView === 'map' && !settingsOpen,
             go: () => go('design', dest === 'design' ? selected : undefined, 'map'),
           }),
         ]
       : []),
   ]
-  const designItems: MenuItem[] =
-    role !== 'design' || basic
-      ? []
-      : [
-          { heading: 'Design' },
-          {
-            id: 'design:components',
-            label: 'Components',
-            icon: Component,
-            onSelect: () => go('design', dest === 'design' ? selected : undefined, 'components'),
-          },
-          {
-            id: 'design:tokens',
-            label: 'Tokens',
-            icon: SwatchBook,
-            keys: KEYS.go('t'),
-            onSelect: () => go('design', dest === 'design' ? selected : undefined, 'tokens'),
-          },
-          { separator: true },
-        ]
-  const moreItems: MenuItem[] = [
-    ...designItems,
-    {
-      id: 'standup',
-      label: 'Standup',
-      icon: ClipboardList,
-      keys: KEYS.go(chordOf('standup') ?? ''),
-      onSelect: () => go('standup'),
-    },
-    // Basic: how the skills fare and the codebase's map are Advanced's
-    ...adv<MenuItem>(basic, {
-      id: 'skills',
-      label: 'Skills',
-      icon: Library,
-      keys: KEYS.go(chordOf('skills') ?? ''),
-      onSelect: () => go('skills'),
-    }),
-    ...(repos.length && !basic
-      ? [{ id: 'codebase', label: 'Codebase', icon: MapIcon, keys: KEYS.go('c'), onSelect: () => goCodebase() }]
+  const designPlace = (view: 'components' | 'tokens', name: string, icon: LucideIcon, keys?: string): Place => ({
+    key: `design:${view}`,
+    label: name,
+    icon,
+    href: pathOf('design', undefined, view),
+    on: dest === 'design' && designView === view && !settingsOpen,
+    go: () => go('design', dest === 'design' ? selected : undefined, view),
+    keys,
+  })
+  // the places that are not on the strip: behind "More" from three up, on the rail itself under that, and listed in
+  // place in the sidebar. Basic: how the skills fare and the codebase's map are Advanced's
+  const more: Place[] = [
+    ...(role === 'design' && !basic
+      ? [designPlace('components', 'Components', Component), designPlace('tokens', 'Tokens', SwatchBook, KEYS.go('t'))]
       : []),
+    place('standup', ClipboardList, KEYS.go(chordOf('standup') ?? '')),
+    ...adv(basic, place('skills', Library, KEYS.go(chordOf('skills') ?? ''))),
+    ...(repos.length && !basic ? [place('codebase', MapIcon, KEYS.go('c'), { go: () => goCodebase() })] : []),
   ]
-  const moreOn = !settingsOpen && (dest === 'standup' || dest === 'skills' || dest === 'codebase')
+  const moreItems: MenuItem[] = more.map(asItem)
+  const moreOn = more.find((p) => p.on)
   const chords: Record<string, () => void> = {
     i: () => go('inbox'),
     w: () => go('work'),
     ...(!basic && { u: () => go('agents') }),
-    r: () => {
-      setWorkKind('pr')
-      go('work')
-    },
-    e: () => {
-      setWorkKind('ticket')
-      go('work')
-    }, // the old shell's Review and Ship: Work, on that list
+    r: () => toKind('pr'),
+    e: () => toKind('ticket'), // the old shell's Review and Ship: Work, on that list
     s: () => go('standup'),
     ...(!basic && {
       k: () => go('skills'),
@@ -672,21 +677,41 @@ export function NextApp() {
   const troubles = useTroubles()
   const update = useUpdate()
   const { scope, several } = useScope()
+  // You: who, then the three settings that are chosen in place (segmented rows: the menu stays open), then the ways out
   const youItems: MenuItem[] = [
     { heading: `${me?.name ?? me?.login ?? 'You'} · Concierge ${label(VERSION)}` },
     ...(joined.length > 1
       ? [
-          ...joined.map((r) => ({
-            id: `role:${r}`,
-            label: `Work as ${ROLES[r].label}`,
-            icon: r === role ? Check : ROLES[r].icon,
-            onSelect: () => setRole(r),
-          })),
-          { separator: true as const },
+          {
+            segmented: 'Work as',
+            value: role,
+            options: joined.map((r) => ({ id: r, label: ROLES[r].label })),
+            onChange: (r: string) => setRole(r as Role),
+          },
         ]
       : []),
+    {
+      segmented: 'Theme',
+      value: theme,
+      options: [
+        { id: 'light', label: 'Light' },
+        { id: 'dark', label: 'Dark' },
+        { id: 'system', label: 'System' },
+      ],
+      onChange: (t: string) => setTheme(t as typeof theme),
+    },
+    // Basic or Advanced (level.ts): how much of Concierge you tune
+    {
+      segmented: 'Level',
+      value: basic ? 'basic' : 'advanced',
+      options: [
+        { id: 'basic', label: 'Basic' },
+        { id: 'advanced', label: 'Advanced' },
+      ],
+      onChange: (l: string) => void levelSwitch.ask(l as 'basic' | 'advanced'),
+    },
     // the rail's first control switches the repository; without a rail (a narrow window) it is here
-    ...(focusRepos.length > 1 && arr === 'one'
+    ...(focusRepos.length > 1 && arr === 'narrow'
       ? [
           { heading: 'Repository' },
           {
@@ -702,36 +727,10 @@ export function NextApp() {
             hint: away.has(r) ? 'Not on this machine' : held[r] ? 'No machine can work on it now' : undefined,
             onSelect: () => pickRepo(r),
           })),
-          { separator: true as const },
         ]
       : []),
-    {
-      id: 'theme',
-      label: dark ? 'Light theme' : 'Dark theme',
-      icon: dark ? Sun : Moon,
-      onSelect: () => setTheme(dark ? 'light' : 'dark'),
-    },
-    ...(theme !== 'system'
-      ? [{ id: 'theme:system', label: 'Match the system theme', icon: Monitor, onSelect: () => setTheme('system') }]
-      : []),
-    // several machines: which repositories the lists show (this machine's, or every machine's)
-    // Basic or Advanced (level.ts): how much of Concierge you tune
-    { heading: 'Level' },
-    {
-      id: 'level:basic',
-      label: 'Basic',
-      icon: basic ? Check : Sparkles,
-      hint: 'Concierge decides the rest',
-      onSelect: () => void levelSwitch.ask('basic'),
-    },
-    {
-      id: 'level:advanced',
-      label: 'Advanced',
-      icon: basic ? SlidersHorizontal : Check,
-      hint: 'Every control and setting',
-      onSelect: () => void levelSwitch.ask('advanced'),
-    },
     { separator: true as const },
+    // several machines: which repositories the lists show (this machine's, or every machine's)
     ...(several && !basic
       ? [
           {
@@ -742,15 +741,21 @@ export function NextApp() {
           },
         ]
       : []),
-    { id: 'settings', label: 'Settings', icon: Settings2, onSelect: openSettings },
-    { separator: true },
-    {
-      id: 'old',
-      label: 'Back to the old design',
-      icon: Undo2,
-      hint: 'This preview stays one switch away, in Settings',
-      onSelect: oldDesign,
-    },
+    { id: 'settings', label: 'Settings', icon: Settings2, keys: 'g ,', onSelect: openSettings },
+    // only when there is something to do: a row for "check" would be a control that mostly says nothing
+    ...(update.behind
+      ? [
+          {
+            id: 'update',
+            label: 'Update Concierge',
+            icon: ArrowUpCircle,
+            hint: 'A newer version is out',
+            disabled: update.busy,
+            onSelect: update.run,
+          },
+        ]
+      : []),
+    { id: 'old', label: 'Back to the old design', icon: Undo2, onSelect: oldDesign },
   ]
   // switching to another repository closes what is open from the one you leave, so the new one's list is what shows
   const pickRepo = (r?: string) => {
@@ -776,6 +781,57 @@ export function NextApp() {
     ...shortcuts([], false).filter(([k]) => !['⌘K', '?', 'j / k', '/', 'Esc'].includes(k)),
   ]
 
+  // the ? sheet: only what answers on this page, in groups (src/components/ShortcutSheet.tsx)
+  const sheetGroups: SheetGroup[] = [
+    {
+      title: 'Go to',
+      rows: [
+        ...paletteViews.filter((p) => p.keys).map((p) => [p.keys!, p.label] as [string, string]),
+        ...moreItems
+          .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i && !!i.keys)
+          .map((i) => [i.keys!, i.label] as [string, string]),
+        ['g a', 'Alerts'],
+        ['g ,', 'Settings'],
+        ['mod+k', 'Jump anywhere, run a command'],
+      ],
+    },
+    {
+      title: 'Lists',
+      rows:
+        listed || dest === 'codebase'
+          ? [
+              ['j / k', 'Walk the list'],
+              ['enter', 'Open the row you are on'],
+              ...(dest === 'work' || dest === 'codebase' ? ([['/', 'Filter the list']] as [string, string][]) : []),
+              ['esc', 'Back to the list, clear the filter'],
+            ]
+          : [['esc', 'Close']],
+    },
+    {
+      title: 'Open item',
+      rows:
+        listed && selected
+          ? [
+              ['1 / 2', 'Activity or board'],
+              ['s', 'The stack'],
+              ['c', 'Write in the box'],
+              ['.', 'The more menu'],
+              ['o', 'Open crit'],
+              ['r', 'Resume the session in a terminal'],
+              ['g h', 'Open on GitHub'],
+            ]
+          : [],
+    },
+    {
+      title: 'Chat box',
+      rows: [
+        ['enter', 'Send'],
+        ['shift+enter', 'A new line'],
+        ['/', 'Places to go (in the box)'],
+      ],
+    },
+  ]
+
   useWebMcp({
     get prs() {
       const all = livePrs()
@@ -797,7 +853,7 @@ export function NextApp() {
     coarse ? items.map((i) => ('keys' in i && i.keys ? { ...i, keys: undefined } : i)) : items
 
   // after every hook: an early return above one changes their count between renders
-  if (configured === undefined) return <Boot />
+  if (configured === undefined) return <ShellBoot />
   if (configured === false || setupOpen) {
     return (
       <Suspense fallback={<Waiting />}>
@@ -816,8 +872,9 @@ export function NextApp() {
     )
   }
 
-  const labelled = true // a name under every icon, at every rail width (a tip is not there on touch)
-  const beside = arr === 'three' // the list and the open item side by side
+  const narrow = arr === 'narrow',
+    sidebar = arr === 'ultra' // the labelled sidebar stands in the rail's place
+  const beside = atLeast(arr, 'wide') // the list and the open item side by side
   const listShown = beside || !selected,
     itemShown = beside || !!selected
   const backLabel = dest === 'inbox' ? 'Inbox' : 'Work' // where the way back goes: the list's own name
@@ -826,76 +883,99 @@ export function NextApp() {
   const openItem = (i: Item) => select(i.id)
   const codebaseRepo =
     dest === 'codebase' ? (selected ?? (focus && repos.includes(focus) ? focus : repos[0])) : undefined
-  const column = `min-w-0 flex-col border-line ${beside ? 'flex shrink-0 border-r' : listShown ? 'flex flex-1' : 'hidden'}`
-  const columnStyle = beside ? { width: 'clamp(320px, 28%, 400px)' } : undefined
+  const awayFocus = listed && !!focus && away.has(focus)
+  const myName = me?.name ?? me?.login ?? 'You'
+  // the list of the place: beside the page it is the shell's own column, down to the window's foot; alone it is the page
+  const list = !listed ? null : dest === 'inbox' ? (
+    <Inbox
+      focus={focus}
+      selected={selected}
+      beside={beside}
+      hrefOf={hrefOf}
+      onOpen={openItem}
+      onWork={() => go('work')}
+      onAgents={basic ? undefined : () => go('agents')}
+      onAllRepos={() => setFocus(undefined)}
+    />
+  ) : (
+    <Work
+      kind={kind}
+      kinds={kinds}
+      onKind={setWorkKind}
+      sidebar={sidebar}
+      beside={beside}
+      focus={focus}
+      selected={selected}
+      hrefOf={workHref}
+      onSelect={select}
+      exec={shell.exec}
+      openTab={shell.pr?.tab ?? shell.stack?.tab}
+      onExecSettings={() => setSettingsOpen('exec')}
+      onList={(l) => {
+        workList.current = l
+      }}
+    />
+  )
 
   return (
     <div
       ref={setRoot}
-      className={`grain flex bg-bg-app text-fg-1 antialiased ${arr === 'one' ? 'flex-col' : ''}`}
+      data-arr={arr}
+      className={`shell flex bg-bg-app text-fg-1 antialiased ${narrow ? 'flex-col' : ''}`}
       style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}
     >
-      {arr !== 'one' && (
+      {!narrow && (
         <Rail
+          side={sidebar}
           places={[...main, ...own]}
-          more={plain(moreItems)}
+          more={more}
           hidden={coarse ? [] : [['g ,', 'Settings']]}
-          moreOn={moreOn}
-          moreName={moreOn ? NAMES[dest] : undefined}
-          moreIcon={moreOn ? MORE_ICON[dest] : undefined}
-          labelled={labelled}
           head={
             focusRepos.length > 1 && (
               <Menu
                 variant="ghost"
                 label={focus ? `Repository: ${focus}. Switch` : 'Every repository. Switch'}
-                tip={labelled ? undefined : (focus ?? 'Every repository')}
+                tip={sidebar ? undefined : (focus ?? 'Every repository')}
                 tipSide="right"
-                side="right"
+                side={sidebar ? 'bottom' : 'right'}
                 align="start"
                 items={plain(repoItems)}
-                className={`mb-2 w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'}`}
+                className="nav-item mb-1"
               >
-                {focus ? (
-                  <span
-                    aria-hidden
-                    className={`grid size-6 place-items-center rounded-ctl text-micro font-semibold uppercase ${appColor(focus).tile}`}
-                  >
-                    {repoName(focus).slice(0, 2)}
-                  </span>
-                ) : (
-                  <span aria-hidden className="grid size-6 place-items-center rounded-ctl bg-fill text-fg-2">
-                    <LayoutGrid className="size-3.5" />
-                  </span>
-                )}
-                {labelled && (
-                  <span className="max-w-full truncate px-1 text-micro font-medium">
-                    {focus ? repoName(focus) : 'All'}
-                  </span>
-                )}
+                <NavParts label={focus ? repoName(focus) : 'Every repository'}>
+                  {focus ? (
+                    <span
+                      aria-hidden
+                      className={`grid size-full place-items-center rounded-chip text-micro font-semibold uppercase ${appColor(focus).tile}`}
+                    >
+                      {repoName(focus).slice(0, 1)}
+                    </span>
+                  ) : (
+                    <LayoutGrid aria-hidden />
+                  )}
+                </NavParts>
               </Menu>
             )
           }
           foot={
             <>
-              <AlertsButton pop={alertsPop} labelled={labelled} />
-              <TroubleButton labelled={labelled} onSettings={setSettingsOpen} />
+              <StatusSlot troubles={troubles} up={update} side={sidebar} onSettings={setSettingsOpen} />
+              <AlertsButton pop={alertsPop} side={sidebar} />
               <Menu
                 variant="ghost"
-                label="You"
-                tip={labelled ? undefined : 'You, the theme and Settings'}
+                label={`${myName}: the theme, the level and Settings`}
+                tip={sidebar ? undefined : 'You, the theme and Settings'}
                 tipSide="right"
-                side="right"
-                align="end"
+                side="top"
+                align="start"
                 items={plain(youItems)}
-                className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${settingsOpen ? 'sel text-accent-text' : ''}`}
+                data-on={settingsOpen ? '' : undefined}
+                className="nav-item"
               >
-                {me ? (
-                  <Avatar src={me.avatar} className="size-6" />
-                ) : (
-                  <span aria-hidden className="size-6 rounded-full bg-fill" />
-                )}
-                {labelled && <span className="text-micro font-medium">You</span>}
+                {/* a newer version is out: a dot on you, and the menu's "Update Concierge" */}
+                <NavParts label={myName} dot={update.behind && !update.busy}>
+                  <Avatar name={myName} src={me?.avatar || undefined} />
+                </NavParts>
               </Menu>
             </>
           }
@@ -923,215 +1003,204 @@ export function NextApp() {
           </div>
         )}
         <BudgetBanner onAdjust={() => setSettingsOpen('limits')} />
-        {/* Settings fills the content area with the rail still there; what was open stays mounted behind it, as it was */}
-        {settingsOpen && (
+        <div className="flex min-h-0 min-w-0 flex-1">
+          {beside && listed && !awayFocus && (
+            <aside className={`shell-list ${settingsOpen ? 'hidden' : ''}`}>{list}</aside>
+          )}
           <div
-            className="relative flex min-h-0 min-w-0 flex-1 flex-col"
-            style={{ '--settings-nav': beside ? 'clamp(320px, 28%, 400px)' : '15rem' } as React.CSSProperties}
+            data-listed={listed ? '' : undefined}
+            className="shell-main relative flex min-h-0 min-w-0 flex-1 flex-col"
           >
+            {/* Settings fills the content area with the rail still there; what was open stays mounted behind it, as it was */}
             {settingsOpen && (
-              <Suspense fallback={null}>
-                <SettingsLive
-                  embedded
-                  single={arr !== 'three'}
-                  open={!!settingsOpen}
-                  tab={settingsOpen || 'general'}
-                  onTab={(t) => {
-                    setParam('settings', t)
-                    try {
-                      localStorage.setItem('settings:last', t)
-                    } catch {
-                      /* private window */
-                    }
-                  }}
-                  onClose={() => setSettingsOpen(false)}
-                  theme={theme}
-                  onTheme={setTheme}
-                  toast={toast}
-                  onSetup={() => setSetupOpen(true)}
-                />
-              </Suspense>
-            )}
-          </div>
-        )}
-        <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${settingsOpen ? 'hidden' : ''}`}>
-          <Caught key={dest} what={NAMES[dest]}>
-            <Suspense fallback={<Waiting />}>
-              {listed && focus && away.has(focus) ? (
-                <AwayRepo repo={focus} onAllApps={() => setFocus(undefined)} />
-              ) : listed ? (
-                <div className="flex min-h-0 flex-1">
-                  <aside className={column} style={columnStyle}>
-                    {/* the inbox stays mounted behind an open item: back on it, its rows are where they were */}
-                    {dest === 'inbox' ? (
-                      <Inbox
-                        focus={focus}
-                        selected={selected}
-                        beside={beside}
-                        hrefOf={hrefOf}
-                        onOpen={openItem}
-                        onWork={() => go('work')}
-                        onAgents={basic ? undefined : () => go('agents')}
-                        onAllRepos={() => setFocus(undefined)}
-                      />
-                    ) : (
-                      <Work
-                        kind={kind}
-                        kinds={kinds}
-                        onKind={setWorkKind}
-                        focus={focus}
-                        selected={selected}
-                        hrefOf={workHref}
-                        onSelect={select}
-                        exec={shell.exec}
-                        openTab={shell.pr?.tab ?? shell.stack?.tab}
-                        onExecSettings={() => setSettingsOpen('exec')}
-                        onList={(l) => {
-                          workList.current = l
-                        }}
-                      />
-                    )}
-                  </aside>
-                  <main
-                    data-detail
-                    data-work-back={beside ? 'hide' : 'show'}
-                    style={{ '--back-label': `"${dest === 'inbox' ? 'Inbox' : 'Work'}"` } as React.CSSProperties}
-                    className={`min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}
-                  >
-                    <Open
-                      selected={selected}
-                      open={open}
-                      toast={toast}
-                      refreshing={refresh.pending}
-                      onSync={sync}
-                      home={
-                        beside ? (
-                          dest === 'inbox' ? (
-                            <Home focus={focus} onOpen={openItem} onWork={() => go('work')} />
-                          ) : (
-                            <WorkHome kind={kind} focus={focus} />
-                          )
-                        ) : null
+              <div
+                className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+                style={{ '--settings-nav': beside ? 'var(--list-w)' : 'var(--nav-w)' } as React.CSSProperties}
+              >
+                <Suspense fallback={null}>
+                  <SettingsLive
+                    embedded
+                    single={!beside}
+                    open={!!settingsOpen}
+                    tab={settingsOpen || 'general'}
+                    onTab={(t) => {
+                      setParam('settings', t)
+                      try {
+                        localStorage.setItem('settings:last', t)
+                      } catch {
+                        /* private window */
                       }
-                      back={!beside && (!!open.stack || (OWN_BACK === 'lg' && wideWindow))}
-                      backLabel={backLabel}
-                      onBack={() => select(undefined)}
-                      onPr={goPr}
-                      onTicket={goTicket}
-                    />
-                  </main>
-                </div>
-              ) : dest === 'agents' ? (
-                <Agents
-                  selected={selected}
-                  onSelect={select}
-                  onOpenPr={goPr}
-                  onOpenTicket={goTicket}
-                  onWork={() => go('work')}
-                  toast={toast}
-                />
-              ) : dest === 'standup' ? (
-                <Standup onOpenTicket={goTicket} toast={toast} />
-              ) : dest === 'skills' ? (
-                <SkillsWorkspace toast={toast} />
-              ) : dest === 'plans' ? (
-                <PlansWorkspace toast={toast} />
-              ) : dest === 'design' ? (
-                <DesignLive view={designView} selected={selected} onSelect={select} focus={focus} toast={toast} />
-              ) : codebaseRepo ? (
-                <div className="flex min-h-0 flex-1">
-                  {beside && (
-                    <aside className={column} style={columnStyle}>
-                      <h1 className="flex h-page-head shrink-0 items-center px-pane-pad text-title font-semibold text-fg-1">
-                        Repositories
-                      </h1>
-                      <div className="min-h-0 flex-1">
-                        <RepoListLive
-                          selected={codebaseRepo}
-                          onSelect={(r) => {
-                            setFocus(r)
-                            go('codebase', r)
-                          }}
+                    }}
+                    onClose={() => setSettingsOpen(false)}
+                    theme={theme}
+                    onTheme={setTheme}
+                    toast={toast}
+                    onSetup={() => setSetupOpen(true)}
+                  />
+                </Suspense>
+              </div>
+            )}
+            <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${settingsOpen ? 'hidden' : ''}`}>
+              <Caught key={dest} what={NAMES[dest]}>
+                <Suspense fallback={<Waiting />}>
+                  {awayFocus ? (
+                    <AwayRepo repo={focus!} onAllApps={() => setFocus(undefined)} />
+                  ) : listed ? (
+                    <>
+                      {/* the list alone is the page; it stays mounted behind an open item: back on it, its rows are where they were */}
+                      {!beside && (
+                        <div className={listShown ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>{list}</div>
+                      )}
+                      <main
+                        data-detail
+                        data-work-back={beside ? 'hide' : 'show'}
+                        style={{ '--back-label': `"${backLabel}"` } as React.CSSProperties}
+                        className={`min-h-0 min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}
+                      >
+                        <Open
+                          selected={selected}
+                          open={open}
+                          toast={toast}
+                          refreshing={refresh.pending}
+                          onSync={sync}
+                          home={
+                            beside ? (
+                              dest === 'inbox' ? (
+                                <Home focus={focus} hrefOf={hrefOf} onOpen={openItem} onWork={() => go('work')} />
+                              ) : (
+                                <WorkHome
+                                  kind={kind}
+                                  kinds={kinds}
+                                  onKind={setWorkKind}
+                                  hrefOf={workHref}
+                                  onOpen={select}
+                                />
+                              )
+                            ) : null
+                          }
+                          back={!beside && (!!open.stack || (OWN_BACK === 'lg' && wideWindow))}
+                          backLabel={backLabel}
+                          onBack={() => select(undefined)}
+                          onPr={goPr}
+                          onTicket={goTicket}
                         />
-                      </div>
-                    </aside>
+                      </main>
+                    </>
+                  ) : dest === 'agents' ? (
+                    <Agents
+                      selected={selected}
+                      onSelect={select}
+                      onOpenPr={goPr}
+                      onOpenTicket={goTicket}
+                      onWork={() => go('work')}
+                      toast={toast}
+                    />
+                  ) : dest === 'standup' ? (
+                    <Standup onOpenTicket={goTicket} toast={toast} />
+                  ) : dest === 'skills' ? (
+                    <SkillsWorkspace toast={toast} />
+                  ) : dest === 'plans' ? (
+                    <PlansWorkspace toast={toast} />
+                  ) : dest === 'design' ? (
+                    <DesignLive view={designView} selected={selected} onSelect={select} focus={focus} toast={toast} />
+                  ) : codebaseRepo ? (
+                    <div className="flex min-h-0 flex-1">
+                      {beside && (
+                        <aside className="shell-list">
+                          <h1 className="list-head type-heading">Repositories</h1>
+                          <div className="min-h-0 flex-1">
+                            <RepoListLive
+                              selected={codebaseRepo}
+                              onSelect={(r) => {
+                                setFocus(r)
+                                go('codebase', r)
+                              }}
+                            />
+                          </div>
+                        </aside>
+                      )}
+                      <main className="min-w-0 flex-1 overflow-hidden">
+                        <CodebaseLive
+                          repo={codebaseRepo}
+                          repos={repos}
+                          onRepo={(r) => go('codebase', r)}
+                          toast={toast}
+                        />
+                      </main>
+                    </div>
+                  ) : (
+                    <Calm
+                      icon={MapIcon}
+                      heading="No repository to map yet"
+                      line="Add a repository in Settings and its map shows here."
+                      className="h-full"
+                      action="Open Settings"
+                      onAction={() => setSettingsOpen('repos')}
+                    />
                   )}
-                  <main className="min-w-0 flex-1 overflow-hidden">
-                    <CodebaseLive repo={codebaseRepo} repos={repos} onRepo={(r) => go('codebase', r)} toast={toast} />
-                  </main>
-                </div>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
-                  <p className="text-body font-medium text-fg-1">No repository to map yet</p>
-                  <p className="max-w-sm text-small text-fg-3">Add a repository in Settings and its map shows here.</p>
-                  <div className="mt-3">
-                    <Button variant="quiet" onClick={() => setSettingsOpen('repos')}>
-                      Open Settings
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Suspense>
-          </Caught>
+                </Suspense>
+              </Caught>
+            </div>
+            {/* the one chat box of the app, under the whole stage: the list and the open item alike (src/next/dock) */}
+            <ChatDock
+              shell={{
+                dest,
+                basic,
+                toast,
+                hasList: !!selected && listed,
+                openPr: shell.pr?.id,
+                openTicket: shell.ticket,
+                dests: [
+                  { id: 'inbox', label: NAMES.inbox },
+                  { id: 'work', label: NAMES.work },
+                  ...(basic ? [] : [{ id: 'agents', label: NAMES.agents }]),
+                  { id: 'standup', label: NAMES.standup },
+                  ...(basic ? [] : [{ id: 'skills', label: NAMES.skills }]),
+                  { id: 'plans', label: NAMES.plans },
+                  ...designDests({ role, basic }),
+                  ...(basic || !repos.length ? [] : [{ id: 'codebase', label: NAMES.codebase }]),
+                ],
+                goPr,
+                goTicket,
+                goDest: (d, arg) => {
+                  const v = designViewOfDest(d) // (/design, /components, /tokens: Design, on that view)
+                  if (v) go('design', undefined, v)
+                  else if (d === 'codebase') goCodebase(arg)
+                  else go(d as Dest)
+                },
+                openSettings: (page) => (page ? setSettingsOpen(page as SettingsTab) : openSettings()),
+                toList: () => select(undefined),
+                // the way back to where you are now, made before a move (Esc or "Back" in the note)
+                here: () => {
+                  const r = route,
+                    was = settingsOpen
+                  return () => {
+                    write(r, 'push')
+                    setSettingsOpen(was)
+                  }
+                },
+              }}
+            />
+          </div>
         </div>
-        {/* the one chat box of the app, under the whole stage: the list and the open item alike (src/next/dock) */}
-        <ChatDock
-          shell={{
-            dest,
-            basic,
-            toast,
-            hasList: !!selected && listed,
-            openPr: shell.pr?.id,
-            openTicket: shell.ticket,
-            dests: [
-              { id: 'inbox', label: NAMES.inbox },
-              { id: 'work', label: NAMES.work },
-              ...(basic ? [] : [{ id: 'agents', label: NAMES.agents }]),
-              { id: 'standup', label: NAMES.standup },
-              ...(basic ? [] : [{ id: 'skills', label: NAMES.skills }]),
-              { id: 'plans', label: NAMES.plans },
-              ...designDests({ role, basic }),
-              ...(basic || !repos.length ? [] : [{ id: 'codebase', label: NAMES.codebase }]),
-            ],
-            goPr,
-            goTicket,
-            goDest: (d, arg) => {
-              const v = designViewOfDest(d) // (/design, /components, /tokens: Design, on that view)
-              if (v) go('design', undefined, v)
-              else if (d === 'codebase') goCodebase(arg)
-              else go(d as Dest)
-            },
-            openSettings: (page) => (page ? setSettingsOpen(page as SettingsTab) : openSettings()),
-            toList: () => select(undefined),
-            // the way back to where you are now, made before a move (Esc or "Back" in the note)
-            here: () => {
-              const r = route,
-                was = settingsOpen
-              return () => {
-                write(r, 'push')
-                setSettingsOpen(was)
-              }
-            },
-          }}
-        />
       </div>
-      {arr === 'one' && (
+      {narrow && (
         <BottomBar
           anchor={bar}
           places={main}
-          moreOn={moreOn || dest === 'plans' || dest === 'design'}
-          moreName={moreOn || dest === 'plans' || dest === 'design' ? NAMES[dest] : undefined}
-          moreIcon={moreOn || dest === 'plans' || dest === 'design' ? MORE_ICON[dest] : undefined}
+          on={moreOn ?? [...own].find((p) => p.on)}
           more={plain([
-            ...own.map((p) => ({ id: p.key, label: p.label, icon: p.icon, keys: p.keys, onSelect: p.go })),
+            ...own.map(asItem),
             ...moreItems,
             { separator: true },
-            ...troubles.map((t) => ({
-              id: `trouble:${t.id}`,
-              label: t.says,
-              icon: AlertTriangle,
-              onSelect: fixOf(t, setSettingsOpen, update.run) ?? (() => {}),
-            })),
+            ...troubles
+              .filter((t) => t.id !== 'update')
+              .map((t) => ({
+                id: `trouble:${t.id}`,
+                label: t.says,
+                icon: AlertTriangle,
+                onSelect: fixOf(t, setSettingsOpen, update.run) ?? (() => {}),
+              })),
             ...youItems.slice(1),
           ])}
         />
@@ -1152,32 +1221,57 @@ export function NextApp() {
         onPr={goPr}
         onTicket={goTicket}
         keys={keys}
+        sheet={sheetGroups}
         commands={[
-          ...paletteViews.map((p) => ({ id: p.key, label: `Go to ${p.label}`, run: p.go })),
-          ...moreItems
-            .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i)
-            .map((i) => ({ id: i.id, label: `Go to ${i.label}`, run: i.onSelect })),
-          ...(basic ? [] : repos).map((r) => ({ id: `map:${r}`, label: `Codebase: ${r}`, run: () => goCodebase(r) })),
-          { id: 'sync', label: SAY.refresh, hint: 'GitHub and Linear', run: sync },
+          // Go to: each place with its own icon and keys (the rail's), its sub-lists too (Pull requests, Tickets)
+          ...paletteViews
+            .flatMap((p) => [p, ...(p.sub ?? [])])
+            .map((p) => ({
+              id: p.key,
+              label: p.label,
+              icon: p.icon,
+              keys: p.keys,
+              group: 'Go to' as const,
+              run: p.go,
+            })),
+          ...more.map((p) => ({
+            id: p.key,
+            label: p.label,
+            icon: p.icon,
+            keys: p.keys,
+            group: 'Go to' as const,
+            run: p.go,
+          })),
+          { id: 'alerts', label: 'Alerts', icon: Bell, keys: 'g a', group: 'Go to' as const, run: chords.a },
+          ...(basic ? [] : repos).map((r) => ({
+            id: `map:${r}`,
+            label: `Codebase: ${r}`,
+            icon: MapIcon,
+            group: 'Go to' as const,
+            run: () => goCodebase(r),
+          })),
+          { id: 'sync', label: SAY.refresh, hint: 'GitHub and Linear', icon: RefreshCw, run: sync },
           ...adv(basic, {
             id: 'load',
             label: 'What is running',
             hint: 'agents, crit servers',
+            icon: Server,
             run: () => go('agents'),
           }),
-          { id: 'settings', label: 'Settings', run: openSettings },
+          { id: 'settings', label: 'Settings', icon: Settings2, keys: 'g ,', run: openSettings },
           {
             id: 'theme',
             label: `Switch to ${dark ? 'light' : 'dark'} theme`,
+            icon: dark ? Sun : Moon,
             run: () => setTheme(dark ? 'light' : 'dark'),
           },
-          { id: 'old-design', label: 'Back to the old design', run: oldDesign },
+          { id: 'old-design', label: 'Back to the old design', icon: Undo2, run: oldDesign },
         ]}
       />
       {beside ? (
         <Toaster
           position="bottom-left"
-          offset={{ bottom: 56, left: 80 + 12 }}
+          offset={{ bottom: 48, left: (sidebar ? 232 : 56) + 12 }}
           style={{ '--width': '296px' } as React.CSSProperties}
           theme={theme}
           {...TOASTER}

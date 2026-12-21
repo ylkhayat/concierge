@@ -15,7 +15,7 @@ test('mod is Command on a Mac and Ctrl elsewhere', () => {
 })
 test('names become glyphs', () => {
   assert.deepEqual(labels('Enter'), [['↵']])
-  assert.deepEqual(labels('Esc'), [['⎋']])
+  assert.deepEqual(labels('Esc'), [['Esc']])
   assert.deepEqual(labels('alt+down'), [['⌥', '↓']])
   assert.deepEqual(labels('Space'), [['Space']])
 })

@@ -3055,7 +3055,7 @@ http
           asked: false,
           log: [],
           latest: { sha: 'preview', at: new Date(Date.now() - 36e5).toISOString(), n: 812 },
-          status: { phase: 'building', text: 'Building v812', busy: true },
+          status: { phase: 'idle', text: '', busy: false }, // (MOCK_UPDATE=building shows one under way)
         })
       if (p === '/access')
         return json(res, { logins: ['me@acme.com', 'sam@acme.com'], you: 'me@acme.com', proxied: true, fromEnv: [] })

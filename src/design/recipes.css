@@ -983,6 +983,19 @@ html[data-design='next'] .menu-item[aria-checked='true'] {
   font-size: var(--fs-small);
   color: var(--fg-2);
 }
+/* a menu row's keys sit at its right edge, so the chips of every row line up */
+html[data-design='next'] .menu-item > .kbd-group {
+  margin-left: auto;
+  padding-left: 12px;
+}
+/* every segmented row of a menu is one width, its options equal: their left edges line up */
+html[data-design='next'] .menu-seg .seg {
+  width: 216px;
+}
+html[data-design='next'] .menu-seg .seg > .seg-opt {
+  flex: 1 1 0;
+  padding-inline: 6px;
+}
 html[data-design='next'] .menu-pop .label {
   display: flex;
   align-items: center;

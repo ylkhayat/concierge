@@ -1,12 +1,17 @@
-// The rail: the few places of the new shell, as icons (with their names under them once the app is 1100 wide), then
-// "More", and at the foot the Status control and you. Under 700 the same places are a bar of four along the bottom.
-// A place is a link (it has an address; a modified click opens it in a new tab); what opens a list is the kit's Menu.
+// The shell's places, drawn three ways from ONE list (shell.css: .rail, .nav-item):
+//   Rail (mid, wide)   a 56px strip of icons, 36px targets; a tip names each place and its keys
+//   Sidebar (ultra)    the same places with their names, 232px, 28px rows: counts at the right, the keys on hover,
+//                      Work's two lists as rows under it, and everything "More" would hold listed in place
+//   BottomBar (narrow) four along the bottom, each with its name
+// A place is a link (it has an address; a modified click opens it in a new tab). "More" is the kit's Menu, and exists
+// only from three items up: one or two are places on the rail themselves.
 import { Ellipsis, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { addLegend } from '../../design/hints.ts'
+import { Kbd } from '../../design/Kbd.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Tip } from '../../design/Tip.tsx'
-import { plainClick } from '../inbox/Inbox.tsx'
+import { plainClick } from '../inbox/Rows.tsx'
 
 export type Place = {
   key: string
@@ -17,153 +22,201 @@ export type Place = {
   go: () => void
   keys?: string
   badge?: number
+  /** the sidebar's rows under it (Work: pull requests, tickets) */
+  sub?: Place[]
 }
 
-/** One shape for everything on the rail, a link or a menu's button: the icon, and its name under it when there is room. */
-const item = (labelled: boolean, on?: boolean) =>
-  `relative flex w-full flex-col items-center justify-center gap-0.5 rounded-ctl px-0 ${labelled ? 'h-14' : 'h-11'} ${on ? 'sel text-accent-text' : 'text-fg-3 hov hover:text-fg-1'}`
-const Name = ({ children }: { children: string }) => (
-  <span className="max-w-full truncate px-1 text-micro font-medium">{children}</span>
-)
-
-function Badge({ n }: { n?: number }) {
-  // the place is kept by position, not by flow: a count arriving moves nothing
-  return n ? (
-    <span className="absolute left-3.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-micro font-semibold tabular-nums leading-4 text-on-accent">
-      {n > 99 ? '99+' : n}
-    </span>
-  ) : null
+/** What a nav item holds, in every form: the icon (with its count on it), the name, the count, the keys. The form
+ *  (strip, sidebar, bar) is CSS's: it shows the parts that form has. */
+export function NavParts({
+  icon: Icon,
+  label,
+  badge,
+  dot,
+  keys,
+  children,
+}: {
+  icon?: LucideIcon
+  label: string
+  badge?: number
+  /** a quiet mark on the icon (something unseen) */
+  dot?: boolean
+  keys?: string
+  /** in the icon's place (an avatar, a repository's tile) */
+  children?: ReactNode
+}) {
+  const n = badge ? (badge > 99 ? '99+' : badge) : undefined
+  return (
+    <>
+      <span className="nav-icon">
+        {children ?? (Icon && <Icon aria-hidden />)}
+        {n !== undefined ? (
+          <span aria-hidden className="nav-badge">
+            {n}
+          </span>
+        ) : (
+          dot && <span aria-hidden className="nav-dot" />
+        )}
+      </span>
+      <span className="nav-name">{label}</span>
+      {keys && (
+        <span aria-hidden className="nav-keys">
+          <Kbd keys={keys} />
+        </span>
+      )}
+      {n !== undefined && (
+        <span aria-hidden data-yields={keys ? '' : undefined} className="nav-count">
+          {n}
+        </span>
+      )}
+    </>
+  )
 }
 
-function PlaceLink({ p, labelled, side = 'right' }: { p: Place; labelled: boolean; side?: 'right' | 'top' }) {
+function PlaceLink({ p, form, sub }: { p: Place; form: 'rail' | 'side' | 'bar'; sub?: boolean }) {
   const link = (
     <a
       href={p.href}
       aria-current={p.on ? 'page' : undefined}
       aria-label={p.badge ? `${p.label}, ${p.badge} need you` : p.label}
+      data-sub={sub ? '' : undefined}
       onClick={plainClick(p.go)}
-      className={item(labelled, p.on)}
+      className="nav-item"
     >
-      <span className="relative">
-        <p.icon aria-hidden className="size-5" />
-        <Badge n={p.badge} />
-      </span>
-      {labelled && <Name>{p.label}</Name>}
+      {sub ? (
+        <>
+          <span className="nav-name">{p.label}</span>
+          {p.keys && (
+            <span aria-hidden className="nav-keys">
+              <Kbd keys={p.keys} />
+            </span>
+          )}
+        </>
+      ) : (
+        <NavParts icon={p.icon} label={p.label} badge={p.badge} keys={p.keys} />
+      )}
     </a>
   )
-  // with its name under it, the name is said already: the tip is there for the shortcut (and the badge while ⌘ / Ctrl is held)
-  return (
-    <Tip text={labelled ? undefined : p.label} keys={p.keys} side={side} labels>
+  // the strip has no names: the tip says the place and its keys. Where the name is drawn, nothing is said twice
+  return form === 'rail' ? (
+    <Tip text={p.label} keys={p.keys} side="right" labels>
       {link}
     </Tip>
+  ) : (
+    link
   )
 }
 
-/** The rail, from 700 up. `foot`: the Status control and you. */
+export const asItem = (p: Place): MenuItem => ({
+  id: p.key,
+  label: p.label,
+  icon: p.icon,
+  keys: p.keys,
+  onSelect: p.go,
+})
+
+/** The rail or (with `side`) the sidebar, from 700 up. `head`: the repository switch. `foot`: alerts, the status
+ *  slot and you. */
 export function Rail({
+  side,
   places,
   more,
-  moreOn,
-  moreName,
-  moreIcon: MoreIcon = Ellipsis,
-  labelled,
+  moreHead = [],
   head,
   foot,
   hidden,
 }: {
+  side: boolean
   places: Place[]
-  more: MenuItem[]
-  moreOn: boolean
-  moreName?: string
-  moreIcon?: LucideIcon
-  labelled: boolean
+  /** the places that are not on the strip: listed in place in the sidebar, behind "More" on the strip (from three) */
+  more: Place[]
+  /** rows that lead More's menu (Design's views) */
+  moreHead?: MenuItem[]
   head?: ReactNode
   foot: ReactNode
   /** keys of places that have no control of their own on the rail (Settings): listed with More's */
   hidden?: [string, string][]
 }) {
+  const form = side ? 'side' : 'rail'
+  const menu = !side && more.length + moreHead.filter((i) => 'id' in i).length >= 3
+  const on = more.find((p) => p.on)
   // what More holds has keys too: while ⌘ / Ctrl is held they are listed beside it (design/KeyHints.tsx), as each
   // place on the rail wears its own
   const moreAt = useRef<HTMLSpanElement>(null)
-  const legend = [
-    ...more.flatMap((i): [string, string][] => ('id' in i && i.keys ? [[i.keys, i.label]] : [])),
-    ...(hidden ?? []),
-  ]
+  const legend: [string, string][] = menu
+    ? [...more.flatMap((p): [string, string][] => (p.keys ? [[p.keys, p.label]] : [])), ...(hidden ?? [])]
+    : []
   const legendKey = legend.map((r) => r.join(':')).join('|')
   useEffect(() => {
     return moreAt.current && legend.length ? addLegend(moreAt.current, legend) : undefined
   }, [legendKey]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <nav
-      aria-label="Places"
-      className={`rail flex shrink-0 flex-col gap-1 border-r border-line bg-bg-rail px-2 py-3 ${labelled ? 'w-20' : 'w-16'}`}
-    >
-      {/* which repository everything below is about: first on the rail, one click from anywhere */}
+    <nav aria-label="Places" data-side={side ? '' : undefined} className="rail">
+      {/* which repository everything below is about: first, one click from anywhere */}
       {head}
       {places.map((p) => (
-        <PlaceLink key={p.key} p={p} labelled={labelled} />
+        <span key={p.key} className="contents">
+          <PlaceLink p={side && p.sub ? { ...p, on: false } : p} form={form} />
+          {side && p.sub?.map((s) => <PlaceLink key={s.key} p={s} form={form} sub />)}
+        </span>
       ))}
-      {/* while one of its views is open, it names it (same icon, same width): the rail says where you are */}
-      <span ref={moreAt} className="block w-full">
-        <Menu
-          variant="ghost"
-          label={moreName ? `${moreName}, in More` : 'More'}
-          tip={labelled ? undefined : (moreName ?? 'More')}
-          tipSide="right"
-          side="right"
-          align="start"
-          items={more}
-          className={item(labelled, moreOn)}
-        >
-          <MoreIcon aria-hidden className="size-5" />
-          {labelled && <Name>{moreName ?? 'More'}</Name>}
-        </Menu>
-      </span>
+      {menu ? (
+        // while one of its views is open, it wears that view's icon and name: the rail says where you are
+        <span ref={moreAt} className="contents">
+          <Menu
+            variant="ghost"
+            label={on ? `${on.label}, in More` : 'More'}
+            tip={on?.label ?? 'More'}
+            tipSide="right"
+            side="right"
+            align="start"
+            items={[...moreHead, ...more.map(asItem)]}
+            data-on={on ? '' : undefined}
+            className="nav-item"
+          >
+            <NavParts icon={on?.icon ?? Ellipsis} label={on?.label ?? 'More'} />
+          </Menu>
+        </span>
+      ) : (
+        more.map((p) => <PlaceLink key={p.key} p={p} form={form} />)
+      )}
       <span className="flex-1" />
       {foot}
     </nav>
   )
 }
 
-/** Under 700: four along the bottom, each a full 56px target. */
+/** Under 700: the places along the bottom, each a 48px target with its name, and More for the rest. */
 export function BottomBar({
   places,
   more,
-  moreOn,
-  moreName,
-  moreIcon: MoreIcon = Ellipsis,
+  on,
   anchor,
 }: {
   places: Place[]
   more: MenuItem[]
-  moreOn: boolean
-  moreName?: string
-  moreIcon?: LucideIcon
+  /** the place open from More, if one is: More wears its icon and name */
+  on?: { label: string; icon?: LucideIcon }
   anchor: Ref<HTMLElement>
 }) {
   return (
-    <nav
-      ref={anchor}
-      aria-label="Places"
-      className="flex shrink-0 gap-1 border-t border-line bg-bg-rail px-2 py-1"
-      style={{ paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom))' }}
-    >
+    <nav ref={anchor} aria-label="Places" className="bottom-bar">
       {places.map((p) => (
-        <span key={p.key} className="min-w-0 flex-1">
-          <PlaceLink p={p} labelled side="top" />
+        <span key={p.key}>
+          <PlaceLink p={p} form="bar" />
         </span>
       ))}
-      <span className="min-w-0 flex-1">
+      <span>
         <Menu
           variant="ghost"
-          label={moreName ? `${moreName}, in More` : 'More'}
+          label={on ? `${on.label}, in More` : 'More'}
           side="top"
           align="end"
           items={more}
-          className={item(true, moreOn)}
+          data-on={on ? '' : undefined}
+          className="nav-item"
         >
-          <MoreIcon aria-hidden className="size-5" />
-          <Name>{moreName ?? 'More'}</Name>
+          <NavParts icon={on?.icon ?? Ellipsis} label={on?.label ?? 'More'} />
         </Menu>
       </span>
     </nav>

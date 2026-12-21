@@ -1,5 +1,5 @@
 // Health, said only when something is wrong. The rail keeps one place for it: empty while everything works, and when
-// something doesn't, the one word of the worst problem (Offline, Sign in, Budget…). Pressing it goes to the fix (a
+// something doesn't, the icon of the worst problem (Offline, Sign in, Budget…) in its tone. Pressing it goes to the fix (a
 // Settings page, or a reload); there is no panel to open and read. What used to sit in a status panel lives where it
 // is used: the publish switch beside Send, agents on Agents, machines, spend and versions in Settings.
 import { AlertTriangle, ArrowUpCircle, Check, RefreshCw, WifiOff, type LucideIcon } from 'lucide-react'
@@ -14,6 +14,7 @@ import { useConnected, useHealthOf } from '../../live.ts'
 import { refresh, useApi } from '../../query.ts'
 import type { SettingsTab } from '../../settings/shared.ts'
 import { sha, VERSION } from '../../version.ts'
+import { NavParts } from './Rail.tsx'
 import { troublesOf, type Trouble } from './statusState.ts'
 
 const ICON: Partial<Record<Trouble['id'], LucideIcon>> = { offline: WifiOff, reload: RefreshCw, update: ArrowUpCircle }
@@ -100,57 +101,65 @@ export const fixOf = (t: Trouble, onSettings: (tab: SettingsTab) => void, update
         ? () => onSettings(t.fix!)
         : undefined
 
-/** The rail's place for it: a problem when there is one; otherwise Update, quiet until there is one to take. */
-export function TroubleButton({ labelled, onSettings }: { labelled: boolean; onSettings: (tab: SettingsTab) => void }) {
-  const all = useTroubles(),
-    t = all[0],
-    up = useUpdate()
-  const size = labelled ? 'h-14' : 'h-11'
-  if (!t || t.id === 'update' || up.busy) {
-    const word = up.busy ? 'Updating' : up.current ? 'Latest' : 'Update'
+/** The rail's one place for health: EMPTY (and kept) while everything works. A problem shows its icon in its tone,
+ *  with every problem's sentence in the tip, and pressing it goes to the fix. An update under way shows its spinner
+ *  here; that a newer version is out is not a problem: it is a dot on You and the first row of its menu. */
+export function StatusSlot({
+  troubles,
+  up,
+  side,
+  onSettings,
+}: {
+  troubles: Trouble[]
+  up: ReturnType<typeof useUpdate>
+  /** the labelled sidebar: the word is drawn beside the icon */
+  side: boolean
+  onSettings: (tab: SettingsTab) => void
+}) {
+  const all = troubles.filter((x) => x.id !== 'update'),
+    t = all[0]
+  const tipSide = side ? 'top' : 'right'
+  if (up.busy || up.error || (up.current && !t))
     return (
-      <Button
-        variant="ghost"
-        label={up.busy ? `Updating: ${up.says ?? 'under way'}` : 'Update Concierge'}
-        tip={
-          up.error ??
-          (up.busy
-            ? (up.says ?? 'Updating')
-            : up.current
-              ? 'This is the latest version'
-              : up.behind
-                ? 'A newer version is out: press to update now'
-                : 'Look for a newer version and update to it')
-        }
-        tipSide="right"
-        disabled={up.busy}
-        onClick={up.run}
-        className={`w-full flex-col gap-0.5 px-0 ${size} ${up.error ? 'text-fail-text' : up.busy ? 'text-run-text' : up.behind ? 'text-accent-text' : 'text-fg-3'}`}
-      >
-        {up.busy ? (
-          <Spinner size="lg" />
-        ) : up.current ? (
-          <Check aria-hidden className="size-5 text-ok-text" />
-        ) : (
-          <ArrowUpCircle aria-hidden className="size-5" />
-        )}
-        {labelled && <span className="text-micro font-medium">{word}</span>}
-      </Button>
+      <div className="status-slot">
+        <Button
+          variant="ghost"
+          label={up.busy ? `Updating: ${up.says ?? 'under way'}` : (up.error ?? 'This is the latest version')}
+          tip={up.error ?? (up.busy ? (up.says ?? 'Updating Concierge') : 'This is the latest version')}
+          tipSide={tipSide}
+          onClick={up.error ? up.run : undefined}
+          className="nav-item"
+        >
+          <NavParts label={up.busy ? 'Updating' : up.error ? 'Update failed' : 'Up to date'}>
+            {up.busy ? (
+              <Spinner className="size-4" />
+            ) : up.error ? (
+              <AlertTriangle aria-hidden className="text-fail-text" />
+            ) : (
+              <Check aria-hidden className="text-ok-text" />
+            )}
+          </NavParts>
+        </Button>
+      </div>
     )
-  }
+  if (!t) return <div aria-hidden className="status-slot" />
   const Icon = ICON[t.id] ?? AlertTriangle
   const tone = t.tone === 'accent' ? 'text-accent-text' : TONE[t.tone].text
   return (
-    <Button
-      variant="ghost"
-      label={`${t.word}: ${t.says}`}
-      tip={all.map((x) => x.says).join('\n')}
-      tipSide="right"
-      onClick={fixOf(t, onSettings)}
-      className={`w-full flex-col gap-0.5 px-0 ${size} ${tone}`}
-    >
-      <Icon aria-hidden className="size-5" />
-      {labelled && <span className="text-micro font-medium">{t.word}</span>}
-    </Button>
+    <div className="status-slot">
+      <Button
+        variant="ghost"
+        label={`${t.word}: ${t.says}`}
+        tip={all.map((x) => x.says).join('\n')}
+        tipSide={tipSide}
+        onClick={fixOf(t, onSettings)}
+        className="nav-item"
+      >
+        {/* the icon wears the tone; the word stays ink */}
+        <NavParts label={t.word}>
+          <Icon aria-hidden className={tone} />
+        </NavParts>
+      </Button>
+    </div>
   )
 }
