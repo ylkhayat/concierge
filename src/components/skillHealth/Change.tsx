@@ -14,6 +14,7 @@ import {
   GitPullRequest,
   Link2,
   Link2Off,
+  RefreshCw,
   RotateCcw,
   ScrollText,
   ShieldAlert,
@@ -28,6 +29,7 @@ import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { PageHead } from '../../next/kit/PageHead.tsx'
 import { SectionLabel } from '../../next/kit/Row.tsx'
+import { More } from './Overview.tsx'
 import { useAct } from '../../act.ts'
 import { api, useNow } from '../../lib.ts'
 import { refresh, useApi } from '../../query.ts'
@@ -87,7 +89,14 @@ export function ChangePage({ id, lead, onPick }: { id: string; lead?: ReactNode;
           lead={lead}
           name={<h1 className="truncate text-title font-semibold text-fg-1">{c ? c.title : 'Change across skills'}</h1>}
           sub={c ? <Sub c={c} /> : undefined}
-          tools={c && !drafting ? <Discard id={c.id} status={c.status} /> : undefined}
+          tools={
+            c && (
+              <>
+                {!drafting && <Discard id={c.id} status={c.status} />}
+                <LandAction c={c} />
+              </>
+            )
+          }
         />
       </div>
       <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
@@ -139,11 +148,18 @@ function Body({ c, onPick }: { c: ChangeDetail; onPick: (skill: string) => void 
           </SectionLabel>
           <p className="text-small text-fg-1 whitespace-pre-wrap">{c.instruction}</p>
           {d?.summary && <p className="text-small text-fg-3">{d.summary}</p>}
-          {c.stale && (
+          {c.stale ? (
             <p className="flex h-ctl-sm items-center gap-2 text-small text-fg-2">
               <Dot tone="wait" />
-              Stale: {c.stale.skills.join(', ')} changed upstream; a note in the chat redrafts it
+              {c.stale.skills.join(', ')} changed upstream{c.stale.conflict ? ' and clashes with the draft' : ''}
             </p>
+          ) : (
+            c.carried && (
+              <p className="flex h-ctl-sm items-center gap-2 text-small text-fg-2">
+                <Dot tone="ok" />
+                Carried onto the newer {c.carried.skills.join(', ')}
+              </p>
+            )
           )}
           <Why>{c.error}</Why>
         </section>
@@ -152,7 +168,6 @@ function Body({ c, onPick }: { c: ChangeDetail; onPick: (skill: string) => void 
             <Checks c={c} d={d} onPick={onPick} />
             <Lost c={c} d={d} />
             <Refs c={c} d={d} />
-            <Land c={c} d={d} />
             <Drafts c={c} />
           </>
         ) : (
@@ -199,12 +214,14 @@ function Checks({ c, d, onPick }: { c: ChangeDetail; d: D; onPick: (skill: strin
               <Button
                 variant="bare"
                 onClick={() => (r.kind === 'new' ? undefined : onPick(r.name))}
-                className={`truncate text-left font-mono ${r.skip ? 'line-through' : 'text-fg-1'}`}
-                {...{ title: r.note }}
+                className={`truncate text-left ${r.skip ? 'line-through' : 'text-fg-1'}`}
               >
                 {r.name}
               </Button>
-              <span className="min-w-0 truncate text-meta text-fg-3">{r.note}</span>
+              {/* (title: the note in full, where it is cut short) */}
+              <span className="min-w-0 truncate text-meta text-fg-3" title={r.note}>
+                {r.note}
+              </span>
               <Tip
                 text={
                   r.contracts === 'lost'
@@ -262,18 +279,18 @@ function Lost({ c, d }: { c: ChangeDetail; d: D }) {
   return (
     <section className="card">
       <SectionLabel count={lost.filter((p) => !p.dropped).length}>Not found again</SectionLabel>
-      <ul className="space-y-1">
-        {lost.map((p) => (
+      <More
+        rows={lost.map((p) => (
           <LostRow key={p.id} id={c.id} p={p} />
         ))}
-      </ul>
+      />
     </section>
   )
 }
 function LostRow({ id, p }: { id: string; p: D['checks']['passages'][number] }) {
   const mark = useChangeAct('dropped', { id, passage: p.id, dropped: !p.dropped })
   return (
-    <li className="flex h-row-sm items-center gap-2 text-small">
+    <div className="flex h-row-sm items-center gap-2 text-small">
       <Dot tone={p.dropped ? 'idle' : 'wait'} />
       <span className="nums shrink-0 font-mono text-meta text-fg-3">
         {p.skill}/{p.file}:{p.line}
@@ -286,7 +303,7 @@ function LostRow({ id, p }: { id: string; p: D['checks']['passages'][number] }) 
           Dropped
         </Swap>
       </Button>
-    </li>
+    </div>
   )
 }
 
@@ -302,7 +319,7 @@ function Refs({ c, d }: { c: ChangeDetail; d: D }) {
         {lost.map((x) => (
           <li key={`${x.skill}:${x.id}`} className="flex h-row-sm items-center gap-2 text-small">
             <ShieldAlert className={`${ICON} text-fail-text`} aria-hidden />
-            <span className="font-mono text-meta text-fg-3">{x.skill}</span>
+            <span className="text-meta text-fg-3">{x.skill}</span>
             <span className="min-w-0 truncate text-fg-2">{x.label} lost</span>
           </li>
         ))}
@@ -349,39 +366,45 @@ function FixRef({ id, r }: { id: string; r: D['checks']['refs'][number] }) {
   )
 }
 
-/** Land it: one pull request per source repository (its only way to main); after, where each went. */
-function Land({ c, d }: { c: ChangeDetail; d: D }) {
-  const pr = useChangeAct('land', { id: c.id, confirm: true })
-  const taken = d.rows.filter((r) => r.taken > 0).length
-  const repos = new Set(d.rows.filter((r) => r.taken > 0).map((r) => r.source)).size
-  if (c.status === 'committed')
+// the header's one action keeps one width whatever it says (Open PR, its confirm, Redraft, Drafting)
+const WORDS = ['Open PR', 'Open PR?', 'Redraft', 'Drafting']
+const Word = ({ w }: { w: string }) => (
+  <span className="swap">
+    {WORDS.map((x) => (
+      <span key={x} data-off={x === w ? undefined : ''} aria-hidden={x === w ? undefined : true}>
+        {x}
+      </span>
+    ))}
+  </span>
+)
+/**
+ * The change's one action, in its header: Open PR (one pull request per source repository, its only way to main); Redraft
+ * when its skills moved on upstream and the draft could not be carried onto them (or it failed); after, where each PR went.
+ */
+function LandAction({ c }: { c: ChangeDetail }) {
+  const redo = useChangeAct('redraft', { id: c.id })
+  if (c.status === 'committed') return <Landed c={c} />
+  const d = c.draft
+  const drafting = c.status === 'drafting'
+  if (drafting || c.stale || !d)
     return (
-      <section className="card space-y-1">
-        <SectionLabel>Pull requests</SectionLabel>
-        {Object.entries(c.commits ?? {}).map(([src, k]) => (
-          <p key={src} className="flex h-ctl-sm items-center gap-2 text-small text-fg-2">
-            <Dot tone={c.settled?.[src] === 'landed' ? 'ok' : c.settled?.[src] === 'dropped' ? 'idle' : 'run'} />
-            {c.sourceLabels[src] ?? src}
-            {k.pr ? (
-              <a className="text-accent-text" href={k.pr} target="_blank" rel="noreferrer">
-                {k.pr.replace(/^.*\/pull\//, 'PR #')}
-              </a>
-            ) : (
-              <span className="font-mono text-meta">{k.branch}</span>
-            )}
-            <span className="text-fg-3">
-              ·{' '}
-              {c.settled?.[src] === 'landed'
-                ? 'on main'
-                : c.settled?.[src] === 'dropped'
-                  ? 'dropped'
-                  : 'not on main yet'}
-            </span>
-          </p>
-        ))}
-      </section>
+      <Button
+        variant="primary"
+        size="sm"
+        icon={RefreshCw}
+        act={redo}
+        busy={drafting || redo.pending}
+        tip={
+          c.stale
+            ? `${c.stale.skills.join(', ')} changed upstream${c.stale.conflict ? ' and clashes with the draft' : ''}: draft it again on what is there now`
+            : undefined
+        }
+      >
+        <Word w={drafting ? 'Drafting' : 'Redraft'} />
+      </Button>
     )
-  const blocked = c.status !== 'ready' || !!c.stale || !taken
+  const taken = d.rows.filter((r) => r.taken > 0)
+  const repos = new Set(taken.map((r) => r.source)).size
   const n = `${repos} repo${repos === 1 ? '' : 's'}`
   // the features switched to a removed skill's replacement (its pick's fix, clicked): made once the replacement is there
   const sw = d.checks.refs
@@ -389,27 +412,43 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
     .map((r) => `${r.ref.split(':')[0]} → ${r.fix}`)
   const then = sw.length ? `; then ${sw.join(', ')}` : ''
   return (
-    <section className="card">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="nums text-small text-fg-2">
-          {taken} skill{taken === 1 ? '' : 's'} · {n}
-        </span>
-        <span className="ml-auto flex gap-1">
-          <Confirm
-            variant="primary"
-            size="sm"
-            icon={GitPullRequest}
-            confirm="Open PR?"
-            detail={`One pull request per repository: ${n}${then}`}
-            disabled={blocked}
-            onConfirm={() => void pr.run()}
-          >
-            Open PR
-          </Confirm>
-        </span>
-      </div>
-      <Why>{pr.error}</Why>
-    </section>
+    <Confirm
+      variant="primary"
+      size="sm"
+      icon={GitPullRequest}
+      confirm="Open PR?"
+      detail={`${taken.length} skill${taken.length === 1 ? '' : 's'}, one pull request per repository: ${n}${then}`}
+      disabled={!taken.length}
+      tip={taken.length ? undefined : 'Nothing is taken: take an edit first'}
+      run={() => api('/skills/change/land', { id: c.id, confirm: true }).then(said)}
+    >
+      <Word w="Open PR" />
+    </Confirm>
+  )
+}
+/** After landing: where each pull request went, one word each (on main, open, dropped). */
+function Landed({ c }: { c: ChangeDetail }) {
+  const several = Object.keys(c.commits ?? {}).length > 1
+  return (
+    <span className="flex min-w-0 items-center gap-3 text-small">
+      {Object.entries(c.commits ?? {}).map(([src, k]) => {
+        const st = c.settled?.[src]
+        return (
+          <span key={src} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+            <Dot tone={st === 'landed' ? 'ok' : st === 'dropped' ? 'idle' : 'run'} />
+            {several && <span className="text-fg-3">{c.sourceLabels[src] ?? src}</span>}
+            {k.pr ? (
+              <a className="text-accent-text" href={k.pr} target="_blank" rel="noreferrer">
+                {k.pr.replace(/^.*\/pull\//, 'PR #')}
+              </a>
+            ) : (
+              <span className="font-mono text-meta text-fg-2">{k.branch}</span>
+            )}
+            <span className="text-fg-3">{st === 'landed' ? 'on main' : st === 'dropped' ? 'dropped' : 'open'}</span>
+          </span>
+        )
+      })}
+    </span>
   )
 }
 
@@ -448,7 +487,7 @@ function SkillDiff({ c, sk }: { c: ChangeDetail; sk: D['skills'][number] }) {
     <section className="card space-y-2" aria-label={sk.name}>
       <div className="flex h-ctl-md items-center gap-2">
         <K.icon className={`${ICON} text-fg-3`} aria-hidden />
-        <span className="font-mono text-small font-semibold text-fg-1">{sk.name}</span>
+        <span className="text-small font-medium text-fg-1">{sk.name}</span>
         <span className="min-w-0 truncate text-meta text-fg-3">
           {K.label}
           {sk.splitFrom?.length ? ` · from ${sk.splitFrom.join(', ')}` : ''}
