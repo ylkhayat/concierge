@@ -177,6 +177,18 @@ export function bind(row: HTMLElement) {
     set(row, '--dock-bx', `${bx.x}px`)
     set(row, '--dock-bw', `${bx.w}px`)
     set(row, '--page-pad', `${bx.pad}px`)
+    // the work page's second slide stands at the right as a peek (the Board's aside) down to the stage's floor: its
+    // colour and hairline go on through the row, so the row reads as the main pane's floor and not as a bar
+    const peek = scope?.querySelector<HTMLElement>('.work-slide:not([data-on]) .work-peek-pic')
+    const stage = pane?.closest<HTMLElement>('.work-stage')
+    const peeking = !!peek && !!stage && peek.offsetWidth > 0 && peek.getClientRects().length > 0
+    if (peeking)
+      set(
+        row,
+        '--dock-peek-x',
+        `${Math.round(stage.getBoundingClientRect().right * k - peek.offsetWidth * (k * (peek.getBoundingClientRect().width / peek.offsetWidth)) - rowSpan.left)}px`,
+      )
+    flag('data-peek', peeking)
     flag('data-list', p.list)
     flag('data-side', p.side)
     flag('data-shelf', p.shelf)

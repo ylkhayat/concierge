@@ -566,3 +566,17 @@ html[data-design='next'] .work-sendslot button[aria-label^='Stop'] svg {
   color: var(--fg-1);
   fill: currentColor;
 }
+
+/* the Board's aside beside the reading column runs on through the row: its ground and its hairline, so the aside has
+   no floor line at the box's top (place.ts: --dock-peek-x, in the row's pixels) */
+.dock-row[data-peek]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--dock-peek-x, 100%);
+  background: color-mix(in oklch, var(--surface-2) 45%, var(--bg-app));
+  box-shadow: inset 1px 0 0 var(--line);
+  pointer-events: none;
+}
