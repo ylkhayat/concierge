@@ -8,6 +8,9 @@ import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))
+// a source carries its link (the server's view does): its group's name is yours to give
+for (const p of healthMock.view.places)
+  if (p.kind === 'source') p.url ??= `https://github.com/${p.label.includes('/') ? p.label : p.key.replace('-', '/')}`
 // a skill of a source we don't own, held at install
 healthMock.view.places.push({
   key: 'acme-agent-skills',
@@ -808,6 +811,65 @@ http
       // Analyse runs in the background, as the server's: the view and the skill say it runs (since when), then it ends
       // after MOCK_ANALYSE_MS (default 8s); MOCK_ANALYSE=fail ends it with an error
       // Check for updates: running for MOCK_UPDATE_MS (default 4s), then one skill moved on (or MOCK_UPDATE=none: nothing)
+      // Commit or Open PR: committed on a branch (the version it makes is coming), landed after MOCK_LAND_MS (default 6s)
+      if (p === '/skills/health/approve' && d?.proposal) {
+        const pr = b.how === 'pr' ? 'https://github.com/ylkhayat/skills/pull/42' : undefined
+        const vs = d.versions ?? []
+        const last = vs.at(-1)
+        d.proposal.status = 'committed'
+        d.proposal.commit = { sha: 'abc1234def', branch: `concierge/skill-${d.name}-202612211200`, base: 'main', pr }
+        const fixed = (d.findings ?? [])
+          .filter((f) => f.fixable)
+          .map(({ rule, file, lines, why }) => ({ rule, file, lines, why }))
+        const after = d.proposal.after
+        d.coming = {
+          n: (last?.n ?? 0) + 1,
+          commit: d.proposal.commit,
+          at: new Date().toISOString(),
+          tokens: d.proposal.tokensAfter,
+          ...(after && { overall: after.overall, axes: after.axes.map((x) => x.score) }),
+          fixed,
+        }
+        const row = healthMock.view.skills.find((r) => r.key === b.key)
+        if (row?.proposal) row.proposal.status = 'committed'
+        setTimeout(
+          () => {
+            const c = d.coming
+            if (!c) return
+            d.versions = [
+              ...vs,
+              {
+                ...(last ?? {}),
+                n: c.n,
+                hash: 'landed' + c.n,
+                at: new Date().toISOString(),
+                seen: new Date().toISOString(),
+                from: 'approved',
+                by: c.commit,
+                overall: c.overall ?? last?.overall ?? 0,
+                axes: last?.axes ?? {},
+                tokens: c.tokens,
+                proposals: [],
+              },
+            ]
+            if (after) d.score = after
+            d.findings = (d.findings ?? []).filter((f) => !f.fixable)
+            d.landed = { n: c.n, commit: c.commit, fixed: c.fixed }
+            delete d.coming
+            stale('/skills/health')
+          },
+          Number(process.env.MOCK_LAND_MS ?? 6000),
+        )
+        return json(res, { ok: true, result: null, view: healthMock.view })
+      }
+      if (p === '/skills/health/name') {
+        const pl = healthMock.view.places.find((x) => x.url === b.url)
+        if (pl) {
+          pl.label = b.name?.trim() || pl.url.replace('https://github.com/', '')
+          pl.named = !!b.name?.trim()
+        }
+        return json(res, { ok: true, result: null, view: healthMock.view })
+      }
       if (p === '/skills/health/update') {
         healthMock.view.update = { at: new Date().toISOString(), running: true, changes: [] }
         setTimeout(

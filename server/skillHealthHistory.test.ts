@@ -79,3 +79,34 @@ test('versionChanges: a new version, a new skill and one removed upstream, each 
   )
   assert.deepEqual(versionChanges({ k: { name: 'x', n: 1 } }, { k: { name: 'x', n: 1 } }), [])
 })
+
+test('a committed change: coming (next version, what it fixes) until the skill reads what it made, then landed', async () => {
+  const { changeState, fixedBy } = await import('./skillHealthRun.ts')
+  const h = (id: string, decision?: 'accept' | 'reject') =>
+    ({ id, file: 'SKILL.md', start: 1, old: ['a'], new: [], tag: 'cut', rule: 'r', why: '', decision }) as never
+  const findings = [
+    { rule: 'emphasis', severity: 'low', file: 'SKILL.md', lines: [1, 1], why: 'w', edit: '', hunks: [h('a')] },
+    { rule: 'size', severity: 'low', file: 'SKILL.md', lines: [2, 9], why: 'w', edit: '', hunks: [h('b')] },
+    { rule: 'no-edit', severity: 'low', file: 'SKILL.md', lines: [3, 3], why: 'w', edit: '' },
+  ] as never
+  const fixed = fixedBy(findings, [h('a', 'accept'), h('b', 'reject')])
+  assert.deepEqual(
+    fixed.map((f) => f.rule),
+    ['emphasis'],
+  )
+  const p = {
+    status: 'committed',
+    commit: { sha: 's', branch: 'concierge/skill-x', pr: 'https://github.com/o/r/pull/7' },
+    resultHash: 'new',
+    tokensAfter: 10,
+    at: 't',
+    fixed,
+  } as never
+  const v = (n: number, hash: string) => ({ n, hash }) as never
+  const coming = changeState({ hash: 'old' } as never, p, [v(1, 'old')])
+  assert.equal(coming.coming?.n, 2)
+  assert.equal(coming.coming?.fixed.length, 1)
+  const landed = changeState({ hash: 'new' } as never, p, [v(1, 'old'), v(2, 'new')])
+  assert.equal(landed.landed?.n, 2)
+  assert.deepEqual(changeState({ hash: 'later' } as never, p, [v(1, 'old'), v(2, 'new'), v(3, 'later')]), {})
+})

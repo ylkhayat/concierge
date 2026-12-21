@@ -7,6 +7,7 @@ import {
   ArrowDownRight,
   ArrowLeft,
   ArrowUpRight,
+  ChevronRight,
   Copy,
   Minus,
   RefreshCw,
@@ -15,7 +16,7 @@ import {
   Wand,
   Workflow,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
 import { api, designNow } from '../lib.ts'
 import type { Say } from '../toast.ts'
@@ -27,7 +28,7 @@ import { Tabs } from './Tabs.tsx'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { Btn, Button } from '../design/Button.tsx'
 import { Confirm } from '../design/Confirm.tsx'
-import { Select } from '../design/Menu.tsx'
+import { Menu, Select } from '../design/Menu.tsx'
 import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
 import { ListRow, SectionLabel } from '../next/kit/Row.tsx'
@@ -38,10 +39,12 @@ import {
   BAND_LABEL,
   healthByName,
   healthOf,
+  tabOf,
   tokensNowAndAfter,
   TOKENS_A_LOAD,
   waits,
   type HealthRow,
+  type Tab,
 } from './skillHealth/join.ts'
 import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
 import { HealthSections, ScoresSection, useSkillHealth } from './skillHealth/SkillSections.tsx'
@@ -629,6 +632,9 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     [hv, v],
   )
   const [scope, setScope] = useState<Scope>('all')
+  // the new design: Yours (the sources you added, grouped by source, and yours on this machine only), Organization, Other
+  const [tab, setTab] = useState<Tab>('yours')
+  const [opened, setOpened] = useState<Set<string>>(new Set()) // Other's groups you opened (closed at first)
   const [sort, setSort] = useState<Sort>('used')
   const [sel, setSelState] = useState<string>()
   // the new design: the list is its own pane when the view is too narrow to hold it beside the skill
@@ -668,8 +674,8 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     if (q.error && v) toast((q.error as Error).message, 'error')
   }, [q.error]) // with nothing read yet the list says so itself
 
-  const rows = useMemo(() => {
-    if (!v) return []
+  const listed = useMemo((): { all: Row[]; placed: Map<string, ReturnType<typeof tabOf>>; byTab?: Row[] } => {
+    if (!v) return { all: [], placed: new Map() }
     const used = new Map(v.skills.map((s) => [s.name, s]))
     const all = [...v.skills, ...v.installed.filter((i) => !used.has(i.name)).map(idle)]
     // a skill health checked that neither the runs nor this machine's list name (a source's, not linked here)
@@ -683,13 +689,17 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             tokens: h.tokens,
           }),
         )
+    // the new design: the tab's skills, grouped (its source, its plugin), each group sorted below
+    const placed = new Map(all.map((r) => [r.name, tabOf(r, health.get(r.name), hv?.places ?? [])]))
     // All is every skill you can use, whoever owns it; Mine and Org are your role's; Others another role's
     const scoped = all.filter((r) =>
-      scope === 'all'
+      nx
         ? true
-        : scope === 'others'
-          ? !mineHere(r.name)
-          : mineHere(r.name) && (scope === 'company' ? r.source === 'company' : r.source !== 'company'),
+        : scope === 'all'
+          ? true
+          : scope === 'others'
+            ? !mineHere(r.name)
+            : mineHere(r.name) && (scope === 'company' ? r.source === 'company' : r.source !== 'company'),
     )
     const key: Record<Sort, (r: Row) => number> = {
       used: (r) => r.runs,
@@ -704,11 +714,43 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
       },
       tokens: (r) => (r.tokens ?? 0) * Math.max(1, r.runs),
     }
-    return scoped.sort((a, b) => key[sort](b) - key[sort](a) || a.name.localeCompare(b.name))
-  }, [v, scope, sort, days, role, roles.data, health, hv])
+    const sorted = scoped.sort((a, b) => key[sort](b) - key[sort](a) || a.name.localeCompare(b.name))
+    if (!nx) return { all: sorted, placed }
+    const g = (r: Row) => placed.get(r.name)!
+    return {
+      all: sorted,
+      placed,
+      byTab: [...sorted].sort((a, b) => g(a).order - g(b).order || g(a).group.localeCompare(g(b).group)),
+    }
+  }, [v, scope, sort, days, role, roles.data, health, hv, nx])
+  const placed = listed.placed
+  const counts = { yours: 0, org: 0, other: 0 } as Record<Tab, number>
+  for (const r of listed.all) if (nx) counts[placed.get(r.name)!.tab]++
+  const rows = nx ? (listed.byTab ?? []).filter((r) => placed.get(r.name)!.tab === tab) : listed.all
+  // the Overview's totals and what waits on you: your skills (and your organization's with a change waiting)
+  const counted = useMemo(() => {
+    const names = new Set(
+      listed.all
+        .filter((r) => {
+          const t = placed.get(r.name)?.tab
+          return t === 'yours' || (t === 'org' && waits(health.get(r.name)))
+        })
+        .map((r) => r.name),
+    )
+    const keys = new Set([...health].filter(([n]) => names.has(n)).map(([, h]) => h.key))
+    return {
+      v: v && { ...v, skills: v.skills.filter((x) => names.has(x.name)) },
+      health: new Map([...health].filter(([n]) => names.has(n))),
+      hv: hv && {
+        ...hv,
+        skills: hv.skills.filter((h) => keys.has(h.key)),
+        held: hv.held.filter((x) => names.has(x.name)),
+      },
+    }
+  }, [listed, health, hv, v])
   const cur = rows.find((r) => r.name === sel)
   const watch = nx
-    ? [...health.values()].filter(waits).length + (hv?.held.length ?? 0)
+    ? [...counted.health.values()].filter(waits).length + (counted.hv?.held.length ?? 0)
     : rows.filter((r) => r.runs >= 3 && r.verdict !== 'good').length
 
   return (
@@ -761,24 +803,45 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               </span>
             </div>
           )}
-          <Tabs
-            as="tab"
-            size="sm"
-            full
-            label="Skills to show"
-            value={scope}
-            onChange={setScope}
-            options={(['all', 'mine', 'company', 'others'] as const).map((s) => ({
-              id: s,
-              title:
-                s === 'others'
-                  ? "Other roles' skills: you can use them, not change them"
-                  : s === 'all'
-                    ? `Every skill you can use as ${ROLES[role].label}`
-                    : undefined,
-              label: s === 'all' ? 'All' : s === 'mine' ? 'Mine' : s === 'company' ? 'Org' : 'Others',
-            }))}
-          />
+          {nx ? (
+            <Tabs
+              as="tab"
+              size="sm"
+              full
+              label="Skills to show"
+              value={tab}
+              onChange={setTab}
+              options={(['yours', 'org', 'other'] as const).map((t) => ({
+                id: t,
+                title:
+                  t === 'yours'
+                    ? 'The skills of the sources you added, by source, and yours on this machine only'
+                    : t === 'org'
+                      ? "Your organization's skills"
+                      : 'Plugins and the rest: their health is checked on demand',
+                label: `${t === 'yours' ? 'Yours' : t === 'org' ? 'Organization' : 'Other'} ${counts[t]}`,
+              }))}
+            />
+          ) : (
+            <Tabs
+              as="tab"
+              size="sm"
+              full
+              label="Skills to show"
+              value={scope}
+              onChange={setScope}
+              options={(['all', 'mine', 'company', 'others'] as const).map((s) => ({
+                id: s,
+                title:
+                  s === 'others'
+                    ? "Other roles' skills: you can use them, not change them"
+                    : s === 'all'
+                      ? `Every skill you can use as ${ROLES[role].label}`
+                      : undefined,
+                label: s === 'all' ? 'All' : s === 'mine' ? 'Mine' : s === 'company' ? 'Org' : 'Others',
+              }))}
+            />
+          )}
           {nx ? (
             <Select
               size="sm"
@@ -850,19 +913,40 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               </p>
             )
           ) : (
-            rows.map((r) =>
+            rows.map((r, i) =>
               nx ? (
-                <NextRow
-                  key={r.name}
-                  r={r}
-                  h={health.get(r.name)}
-                  days={days}
-                  feature={feature.get(r.name)}
-                  analysing={!!hv?.analysing.includes(health.get(r.name)?.key ?? '')}
-                  compact={compact}
-                  current={sel === r.name && beside}
-                  onClick={() => setSel(r.name)}
-                />
+                <Fragment key={r.name}>
+                  {placed.get(r.name)!.group !== (i ? placed.get(rows[i - 1].name)!.group : undefined) && (
+                    <GroupHead
+                      url={hv?.places.find((p) => p.kind === 'source' && p.label === placed.get(r.name)!.group)?.url}
+                      name={placed.get(r.name)!.group}
+                      n={rows.filter((x) => placed.get(x.name)!.group === placed.get(r.name)!.group).length}
+                      fold={tab === 'other' ? !opened.has(placed.get(r.name)!.group) : undefined}
+                      onFold={() =>
+                        setOpened((o) => {
+                          const g = placed.get(r.name)!.group
+                          const n = new Set(o)
+                          if (n.has(g)) n.delete(g)
+                          else n.add(g)
+                          return n
+                        })
+                      }
+                    />
+                  )}
+                  {(tab !== 'other' || opened.has(placed.get(r.name)!.group)) && (
+                    <NextRow
+                      key={r.name}
+                      r={r}
+                      h={health.get(r.name)}
+                      days={days}
+                      feature={feature.get(r.name)}
+                      analysing={!!hv?.analysing.includes(health.get(r.name)?.key ?? '')}
+                      compact={compact}
+                      current={sel === r.name && beside}
+                      onClick={() => setSel(r.name)}
+                    />
+                  )}
+                </Fragment>
               ) : (
                 <Button
                   variant="bare"
@@ -946,10 +1030,12 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <Overview
               lead={back}
               tools={beside ? period : undefined}
-              v={v}
-              rows={rows}
-              hv={hv}
-              health={health}
+              v={nx ? counted.v! : v}
+              rows={
+                nx ? listed.all.filter((r) => counted.health.has(r.name) || placed.get(r.name)?.tab === 'yours') : rows
+              }
+              hv={nx ? counted.hv : hv}
+              health={nx ? counted.health : health}
               feature={feature}
               onPick={setSel}
               toast={toast}
@@ -991,7 +1077,11 @@ function NextRow({
           ? `${h!.proposal!.edits - h!.proposal!.rejected} edit${h!.proposal!.edits - h!.proposal!.rejected === 1 ? '' : 's'} wait`
           : r.mode === 'off'
             ? 'off here'
-            : ''
+            : r.source === 'company'
+              ? r.mode === 'always'
+                ? 'always'
+                : 'by fit'
+              : ''
   const tone = h?.held ? 'fail' : band(h?.score?.overall)
   return (
     <ListRow
@@ -1650,6 +1740,7 @@ function Detail({
           }
           tools={
             <>
+              {h?.local && <MoveInto name={r.name} skillKey={h.key} toast={toast} />}
               {mine && (
                 <Select<Owner>
                   size="sm"
@@ -1826,5 +1917,133 @@ function CheckUpdates({ hv, toast }: { hv?: HealthView; toast: Toast }) {
     <Button variant="ghost" size="sm" icon={RefreshCw} act={act} busy={running} tip={said}>
       {running ? 'Checking' : 'Check for updates'}
     </Button>
+  )
+}
+
+/** A group of the list: a source by its name, a plugin by its name; Other's fold, closed at first. */
+function GroupHead({
+  name,
+  n,
+  fold,
+  onFold,
+  url,
+}: {
+  name: string
+  n: number
+  fold?: boolean
+  onFold: () => void
+  url?: string // a source: its name is yours to give (Personal, Work)
+}) {
+  const [naming, setNaming] = useState(false)
+  const rename = useAct((to: string) =>
+    api('/skills/health/name', { url, name: to }).then((r: { error?: string }) => {
+      if (r?.error) throw new Error(r.error)
+      refresh('/skills/health')
+    }),
+  )
+  const save = (to: string) => {
+    setNaming(false)
+    if (url && to.trim() !== name) void rename.run(to)
+  }
+  if (url && naming)
+    return (
+      <div className="flex h-ctl-sm items-center px-5 pt-2">
+        <input
+          autoFocus
+          defaultValue={name}
+          aria-label="The source's name"
+          placeholder="A name, like Personal or Work"
+          onBlur={(e) => save(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') save(e.currentTarget.value)
+            if (e.key === 'Escape') setNaming(false)
+          }}
+          className="field h-ctl-sm w-full"
+        />
+      </div>
+    )
+  if (url)
+    return (
+      <div className="flex h-ctl-sm items-center justify-between gap-2 px-5 pt-2">
+        <Tip text="Name this source (Personal, Work): the name shows wherever it is named">
+          <Button variant="ghost" size="sm" onClick={() => setNaming(true)} className="!px-0 label text-fg-3">
+            {name}
+          </Button>
+        </Tip>
+        <span className="nums text-meta text-fg-4">{n}</span>
+      </div>
+    )
+  const body = (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5 truncate label text-fg-3">
+        {fold !== undefined && (
+          <ChevronRight className={`size-3 shrink-0 transition-transform ${fold ? '' : 'rotate-90'}`} aria-hidden />
+        )}
+        {name}
+      </span>
+      <span className="nums text-meta text-fg-4">{n}</span>
+    </>
+  )
+  return fold === undefined ? (
+    <div className="flex h-ctl-sm items-center justify-between gap-2 px-5 pt-2">{body}</div>
+  ) : (
+    <Button
+      variant="ghost"
+      onClick={onFold}
+      aria-expanded={!fold}
+      className="flex h-ctl-sm w-full !justify-between gap-2 rounded-none !px-5 text-left"
+    >
+      {body}
+    </Button>
+  )
+}
+
+/**
+ * Move a skill of yours that no repository has into a source you own: no source is picked for you (the one this
+ * skill or its prefix went to last is first), or add a source by its git link. A pull request there; your file stays.
+ */
+function MoveInto({ name, skillKey, toast }: { name: string; skillKey: string; toast: Toast }) {
+  const homes = useApi<{ url: string; label: string; last: boolean }[]>(
+    `/skills/health/homes?name=${encodeURIComponent(name)}`,
+  )
+  const act = useAct((url: string, label: string) =>
+    api('/skills/health/move', { key: skillKey, url, how: 'pr' }).then(
+      (r: { error?: string; result?: { pr?: string } }) => {
+        if (r?.error) throw new Error(r.error)
+        refresh('/skills/health')
+        toast(`${name} is on its way into ${label}${r.result?.pr ? `: ${r.result.pr}` : ''}`)
+      },
+    ),
+  )
+  useEffect(() => {
+    if (act.error) toast(act.error, 'error')
+  }, [act.error])
+  const move = (url: string, label: string) => void act.run(url, label)
+  return (
+    <Menu
+      variant="ghost"
+      size="sm"
+      items={[
+        { heading: 'Move into a source of yours' },
+        ...(homes.data ?? []).map((h) => ({
+          id: h.url,
+          label: h.label,
+          hint: h.last ? `where ${name.split('-')[0]}-… went last` : undefined,
+          onSelect: () => move(h.url, h.label),
+        })),
+        { separator: true as const },
+        {
+          id: 'add',
+          label: 'Add a source…',
+          hint: 'by its git link',
+          onSelect: () => {
+            const url = window.prompt('The git link of a skills repository of yours')?.trim()
+            if (url) move(url, url.replace(/^https?:\/\/(www\.)?github\.com\//, ''))
+          },
+        },
+      ]}
+    >
+      Move into…
+    </Menu>
   )
 }

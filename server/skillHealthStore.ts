@@ -29,6 +29,8 @@ export type SkillHealth = {
   hash: string // of its files as read
   rel?: string // its folder inside the place, when not just its name (a plugin's skills/<group>/<name>)
   file?: string // a command: its one file in that folder (commands/<name>.md, rel '../commands')
+  local?: boolean // yours (~/.claude) and in no repository: not a link, not tracked by git; Move into… offers a source
+  home?: string // yours but tracked in a checkout: its repository's link (the source it really comes from)
   tokens: number
   files: string[]
   findings: Finding[]
@@ -57,11 +59,13 @@ export type Proposal = {
   resultHash?: string // the skill's hash once the edits taken are in (set on approve: names the version it makes)
   after?: SkillScore // the score once the edits taken are in (an estimate: skillScore.ts scoreAfter)
   stale?: { at: string; was: string } // the skill changed since it was made (its hash then): it can't apply
+  fixed?: { rule: string; file: string; lines: [number, number]; why: string }[] // the findings its taken edits fix (set on commit)
 }
 export type Override = {
   name: string
   place: string
   dir: string // the skill's folder it applies to
+  file?: string // a command: its one file in that folder
   hunks: Hunk[]
   base: Record<string, string>
   at: string

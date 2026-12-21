@@ -14,7 +14,12 @@ import { AXES } from '../../../server/skillScore.ts'
 import { MiniRadar, Radar } from './Radar.tsx'
 import { WholeFile } from './DiffReview.tsx'
 
-const FROM = { first: 'First read', upstream: 'Upstream', approved: 'Approved here', reverted: 'Reverted' } as const
+const FROM = {
+  first: 'First read',
+  upstream: 'Upstream',
+  approved: 'Landed · approved here',
+  reverted: 'Reverted',
+} as const
 const OUTCOME = {
   pending: 'waiting',
   committed: 'committed',
@@ -31,12 +36,16 @@ const scores = (v: Version) => AXES.map((a) => v.axes[a.id] ?? 0)
 
 export function Versions({ d }: { d: HealthDetail }) {
   const vs = d.versions
-  const [a, setA] = useState(vs.length > 1 ? vs[vs.length - 2].hash : undefined)
-  const [b, setB] = useState(vs[vs.length - 1]?.hash)
+  // the newest two until you pick: a version that lands becomes the current one by itself
+  const [pa, setA] = useState<string>()
+  const [pb, setB] = useState<string>()
+  const a = pa ?? (vs.length > 1 ? vs[vs.length - 2].hash : undefined)
+  const b = pb ?? vs[vs.length - 1]?.hash
   if (!vs.length) return <p className="text-small text-fg-3">No versions yet: the next check keeps the first.</p>
   return (
     <div className="space-y-3">
       <div className="overflow-hidden rounded-card bg-surface-1">
+        {d.coming && <ComingRow c={d.coming} prev={vs[vs.length - 1]} />}
         {[...vs].reverse().map((v, i, all) => (
           <VersionRow key={`${v.n}-${v.hash}`} v={v} prev={all[i + 1]} picked={v.hash === a || v.hash === b} />
         ))}
@@ -76,6 +85,57 @@ function Pick({
       options={[...vs]
         .reverse()
         .map((v) => ({ value: v.hash, label: `v${v.n}`, hint: `${date(v.at)} · ${v.overall}` }))}
+    />
+  )
+}
+
+/** The version a committed change makes, before it is on the source's main: its estimated scores, its branch or PR. */
+function ComingRow({ c, prev }: { c: NonNullable<HealthDetail['coming']>; prev?: Version }) {
+  const url = linkOf(c.commit)
+  const delta = prev && c.overall !== undefined ? c.overall - prev.overall : 0
+  return (
+    <ListRow
+      size="sm"
+      lead={c.axes ? <MiniRadar scores={c.axes} /> : undefined}
+      title={
+        <span className="flex items-baseline gap-2">
+          <span className="nums font-medium text-fg-2">v{c.n}</span>
+          <span className="text-fg-3">
+            On{' '}
+            {c.commit.pr ? `PR #${c.commit.pr.split('/').pop()}` : <span className="font-mono">{c.commit.branch}</span>}{' '}
+            · not on main yet
+          </span>
+        </span>
+      }
+      hint={
+        c.fixed.length ? (
+          <span className="truncate text-fg-3">Fixes {c.fixed.map((f) => f.rule).join(', ')}</span>
+        ) : undefined
+      }
+      slots={[
+        {
+          w: 72,
+          node: url ? (
+            <a className="inline-flex items-center gap-1 text-accent-text" href={url} target="_blank" rel="noreferrer">
+              {c.commit.pr ? 'PR' : c.commit.sha.slice(0, 7)} <ExternalLink className="size-3" />
+            </a>
+          ) : (
+            <span className="font-mono text-fg-3">{c.commit.sha.slice(0, 7)}</span>
+          ),
+        },
+        { w: 48, node: <span className="nums text-fg-3">{date(c.at)}</span> },
+        {
+          w: 56,
+          node: (
+            <Tip focusable text="Estimated: the scores once it lands">
+              <span className="nums text-fg-3">
+                ~{c.overall ?? '–'}
+                {delta !== 0 && ` ${delta > 0 ? '+' : ''}${delta}`}
+              </span>
+            </Tip>
+          ),
+        },
+      ]}
     />
   )
 }

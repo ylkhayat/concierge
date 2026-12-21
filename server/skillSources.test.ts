@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-sources-'))
+process.env.XDG_CONFIG_HOME = mkdtempSync(join(tmpdir(), 'rd-sources-config-')) // never the real config.json
 const { config } = await import('./store.ts')
 const { fetchSourcesNow, sourceSkills, sourceSyncs, withRepo } = await import('./setup.ts')
 const { carryHistory } = await import('./skillHealthRun.ts')
@@ -133,4 +134,54 @@ test("a source's commands and org-skills are checked like its skills, under that
   assert.equal(cmd.file, 'bliro-exec.md')
   assert.equal(cmd.place, byName.get('s')?.place) // the same source as its skills
   assert.ok(byName.get('flag')?.score)
+})
+
+test('a fork lands a command in commands/<name>.md, a skill in skills/<name>/', async () => {
+  const { forkPrefix } = await import('./skillHealthRun.ts')
+  const dir = repoOf({ 'skills/a/SKILL.md': 'a' })
+  assert.equal(
+    join(await forkPrefix(dir, { name: 'run-it', file: 'run-it.md' }), 'run-it.md'),
+    join('commands', 'run-it.md'),
+  )
+  assert.equal(join(await forkPrefix(dir, { name: 'b' }), 'SKILL.md'), join('skills', 'b', 'SKILL.md'))
+})
+
+test('a skill of yours: local when no repository has it, else named by the repository it is in', async () => {
+  const { homeOf } = await import('./skillHealthRun.ts')
+  const repo = repoOf({ 'skills/t/SKILL.md': 't' })
+  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/o/agent-skills'])
+  assert.deepEqual(await homeOf(join(repo, 'skills', 't')), { home: 'https://github.com/o/agent-skills' })
+  const loose = mkdtempSync(join(tmpdir(), 'rd-loose-'))
+  mkdirSync(join(loose, 'mine'))
+  writeFileSync(join(loose, 'mine', 'SKILL.md'), 'x')
+  assert.deepEqual(await homeOf(join(loose, 'mine')), { local: true })
+  writeFileSync(join(repo, 'skills', 'untracked.md'), 'x') // in a checkout but not tracked: still local
+  assert.deepEqual(await homeOf(join(repo, 'skills', 'untracked.md')), { local: true })
+})
+
+test('sources take the names you give them; a local skill is offered the source its prefix went to first, never picked', async () => {
+  const { nameSource, sourceName, homesFor, prefixOf } = await import('./skillHealthRun.ts')
+  const { healthStore } = await import('./skillHealthStore.ts')
+  config.skillSources = ['https://github.com/o/agent-skills', 'https://github.com/o/bliro-skills']
+  assert.equal(sourceName('https://github.com/o/bliro-skills'), 'o/bliro-skills')
+  nameSource('https://github.com/o/bliro-skills', 'Work')
+  assert.equal(sourceName('https://github.com/o/bliro-skills'), 'Work')
+  assert.throws(() => nameSource('https://github.com/x/y', 'Nope'))
+  assert.equal(prefixOf('bliro-exec'), 'bliro-')
+  const s = healthStore()
+  s.places = config.skillSources.map((url, i) => ({
+    key: `k${i}`,
+    kind: 'source',
+    label: sourceName(url),
+    url,
+    dir: '',
+    commit: '',
+    owned: true,
+  }))
+  assert.deepEqual(
+    homesFor('bliro-new').map((h) => h.last),
+    [false, false],
+  ) // nothing remembered: no pick
+  config.skillHomes = { skills: {}, prefixes: { 'bliro-': 'https://github.com/o/bliro-skills' } }
+  assert.deepEqual(homesFor('bliro-new')[0], { url: 'https://github.com/o/bliro-skills', label: 'Work', last: true })
 })

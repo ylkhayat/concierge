@@ -3,7 +3,7 @@
 // what to do with it: a commit or a PR for a skill we own, a local patch, a fork or a word to the author for one we
 // don't. Its versions, and any two compared, are one switch away.
 import { useState } from 'react'
-import { ExternalLink, GitBranch, GitPullRequest, Sparkles, Undo2, X } from 'lucide-react'
+import { Check, ExternalLink, GitBranch, GitPullRequest, Sparkles, Undo2, X } from 'lucide-react'
 import { Button, Why } from '../../design/Button.tsx'
 import { Confirm } from '../../design/Confirm.tsx'
 import { Dot } from '../../design/Dot.tsx'
@@ -147,7 +147,22 @@ export function Findings({ d }: { d: HealthDetail }) {
           </span>
         </li>
       ))}
-      {!d.findings.length && <li className="text-small text-fg-3">Nothing found.</li>}
+      {/* what a committed change fixes: on its way (lands with the version it makes), or fixed in the version it made */}
+      {(d.coming ?? d.landed)?.fixed.map((f, i) => (
+        <li key={`fixed-${i}`} className="flex items-baseline gap-2 text-small text-fg-3">
+          <Check className="size-3.5 shrink-0 self-center text-ok-text" aria-label="Fixed" />
+          <span className="shrink-0 font-medium line-through">{f.rule}</span>
+          <span className="nums shrink-0 font-mono text-meta">
+            {f.file}:{f.lines[0] === f.lines[1] ? f.lines[0] : f.lines.join('-')}
+          </span>
+          <span className="min-w-0 truncate">
+            {d.landed ? `fixed in v${d.landed.n}` : `fixed on its branch, lands with v${d.coming!.n}`}
+          </span>
+        </li>
+      ))}
+      {!d.findings.length && !(d.coming ?? d.landed)?.fixed.length && (
+        <li className="text-small text-fg-3">Nothing found.</li>
+      )}
     </ul>
   )
 }
@@ -279,7 +294,7 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
       )}
       {running && <Analysing name={d.name} since={run.since} />}
       {p?.summary && <p className="max-w-col-w text-small text-fg-2">{p.summary}</p>}
-      {p?.status === 'committed' && p.commit && <Committed skillKey={key} c={p.commit} />}
+      {p?.status === 'committed' && p.commit && <Committed skillKey={key} c={p.commit} d={d} />}
       {d.patched && (
         <div className="flex items-center gap-2 text-small text-fg-2">
           <Dot tone={d.patched.stale ? 'wait' : 'ok'} />
@@ -303,19 +318,41 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
   )
 }
 
+/** A committed change: the version it makes, on its branch or PR and not on main yet, then landed as that version. */
 function Committed({
   skillKey,
   c,
+  d,
 }: {
   skillKey: string
   c: NonNullable<NonNullable<HealthDetail['proposal']>['commit']>
+  d: HealthDetail
 }) {
   const revert = useHealthAct('revert', { key: skillKey })
   const url = c.pr ?? (c.repo ? `https://github.com/${c.repo}/commit/${c.sha}` : undefined)
+  const fixed = (d.coming ?? d.landed)?.fixed.length ?? 0
   return (
     <div className="flex items-center gap-2 text-small text-fg-2">
-      <Dot tone="ok" />
-      <span className="font-mono">{c.sha.slice(0, 7)}</span> on <span className="font-mono">{c.branch}</span>
+      <Dot tone={d.landed ? 'ok' : 'run'} />
+      {d.landed ? (
+        <span>
+          Landed as <span className="nums font-medium text-fg-1">v{d.landed.n}</span>
+        </span>
+      ) : d.coming ? (
+        <span>
+          <span className="nums font-medium text-fg-1">v{d.coming.n}</span> on{' '}
+          <span className="font-mono">{c.branch}</span> · not on main yet
+        </span>
+      ) : (
+        <span>
+          <span className="font-mono">{c.sha.slice(0, 7)}</span> on <span className="font-mono">{c.branch}</span>
+        </span>
+      )}
+      {fixed > 0 && (
+        <span className="text-fg-3">
+          · fixes {fixed} finding{fixed === 1 ? '' : 's'}
+        </span>
+      )}
       {url && (
         <a className="inline-flex items-center gap-1 text-accent-text" href={url} target="_blank" rel="noreferrer">
           {c.pr ? 'Pull request' : 'Commit'} <ExternalLink className="size-3" />
