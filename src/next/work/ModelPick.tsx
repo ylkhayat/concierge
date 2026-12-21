@@ -1,6 +1,7 @@
-// Who answers the message you are about to send, as two dropdowns in the chat box's control row: the provider (Auto, or
-// one of your accounts by its tool) and the model (that account's). Auto (the default) is what Settings routes to; a pick
-// by hand is for this message only. Shown only in Advanced; in Basic it renders nothing and Auto is always used.
+// Who answers the message you are about to send, as ONE chip in the chat box's toolbar: "Auto", or the provider and its
+// model ("Claude Code · Sonnet"). It opens one menu of two sections: who answers (Auto, or one of your accounts by its
+// tool), then on which model (that account's). Auto (the default) is what Settings routes to; a pick by hand is for
+// this message only. Shown only in Advanced; in Basic it renders nothing and Auto is always used.
 //
 // What can be picked is not a fixed list: it depends on the repository of what is open and on the machines that answer
 // now (an account signed in only on a machine that is off, or not on any machine that repository runs on, is off, saying
@@ -9,17 +10,21 @@
 // moved (live.ts stales '/models' on each health beat: a machine joining or leaving, a sign-in, a limit). A pick that
 // stops being possible goes back to Auto at once, so what the box shows is always something that can be sent.
 //
-// Zero layout shift: both buttons have one fixed width from the first paint, whatever they say and whether the list has
-// loaded; the lists are popovers over the page. `useSendable` is the same read for the frame: why nothing can be sent now.
+// Zero layout shift: the chip is there from the first paint saying "Auto", whether or not the list has loaded; it is
+// the last-but-one of the toolbar's left cluster, so a longer name takes its room from the status line, never from a
+// control. The menu is a popover over the page. `useSendable` is the same read for the frame: why nothing can be sent now.
 import { useQuery } from '@tanstack/react-query'
-import { Bot, Brain, Gem, Server, Sparkles, Terminal, type LucideIcon } from 'lucide-react'
+import { Bot, Brain, Check, ChevronDown, Gem, Server, Sparkles, Terminal, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
-import { Select, type SelectOption } from '../../design/Menu.tsx'
+import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { api } from '../../lib.ts'
-import { AUTO, ITS_OWN, modelsOf, providersOf, stillThere, type Kind, type ModelsView } from './modelPick.ts'
+import { chipOf, sectionsOf, type ChipRow } from '../dock/modelChip.ts'
+import { stillThere, type Kind, type ModelsView } from './modelPick.ts'
 import type { ModelPickState } from './useModelChoice.ts'
 
 const ICON: Record<Kind, LucideIcon> = { claude: Brain, openai: Terminal, gemini: Gem, copilot: Bot, llama: Server }
+// a row that is not the chosen one keeps the mark's room, so every label of a section starts at one x
+const NoMark = (() => <svg aria-hidden className="size-3.5 shrink-0" />) as unknown as LucideIcon
 
 type Work = 'review' | 'revise' | 'exec'
 /** What the server lists for this work and repository, kept fresh (the comment on top says by what). */
@@ -54,40 +59,38 @@ export function ModelPick({
     if (!stillThere(model.choice, data)) model.setChoice(undefined)
   }, [data, model])
   if (model.basic) return null
-  const off = !!data?.off
-  const who: SelectOption<string>[] = providersOf(data).map((r) => ({
-    value: r.value,
+  const chip = chipOf(data, model.choice)
+  const Icon = chip.kind ? ICON[chip.kind] : Sparkles
+  const { who, model: models, why } = sectionsOf(data, model.choice)
+  const row = (r: ChipRow, rest: LucideIcon): MenuItem => ({
+    id: r.id,
     label: r.label,
-    ...(r.disabled ? { hint: r.hint } : { aside: r.hint }),
+    icon: r.on ? Check : rest,
+    hint: r.disabled && r.id.startsWith('model:') ? why : r.hint,
     disabled: r.disabled,
-    icon: r.kind && r.value !== AUTO ? ICON[r.kind] : Sparkles,
-  }))
-  const { rows, fixed } = modelsOf(data, model.choice)
-  const account = model.choice?.account
+    onSelect: () => model.setChoice(r.choice),
+  })
   return (
-    <span className={`flex shrink-0 items-center gap-1 ${className}`}>
-      <Select
-        label="Provider"
-        size="sm"
-        value={account && who.some((o) => o.value === account) ? account : AUTO}
-        options={who}
-        onChange={(v) => model.setChoice(v === AUTO ? undefined : { account: v })}
-        className="w-32 shrink-0"
-        side="top"
-        keys={keys}
-        disabled={off}
-      />
-      <Select
-        label="Model"
-        size="sm"
-        value={model.choice?.model ?? ITS_OWN}
-        options={rows.map((r) => ({ value: r.value, label: r.label, aside: r.hint }))}
-        onChange={(v) => account && model.setChoice(v === ITS_OWN ? { account } : { account, model: v })}
-        className="w-32 shrink-0"
-        side="top"
-        disabled={off || fixed}
-        tip={!off && fixed ? (account ? 'This provider runs its own model' : 'Auto picks the model too') : undefined}
-      />
-    </span>
+    <Menu
+      variant="chip"
+      data-size="md"
+      data-look="ghost"
+      side="top"
+      align="start"
+      label={`Model: ${chip.label}`}
+      keys={keys}
+      disabled={!!data?.off}
+      className={`dock-model ${className}`}
+      items={[
+        { heading: 'Who answers' },
+        ...who.map((r) => row(r, r.kind ? ICON[r.kind] : Sparkles)),
+        { heading: 'On which model' },
+        ...models.map((r) => row(r, NoMark)),
+      ]}
+    >
+      <Icon aria-hidden />
+      <span className="chip-text">{chip.label}</span>
+      <ChevronDown aria-hidden className="text-fg-4" />
+    </Menu>
   )
 }

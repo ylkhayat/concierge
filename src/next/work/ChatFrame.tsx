@@ -1,37 +1,27 @@
-// The chat frame: the app's one chat box, under the whole stage of the work page, the same in every mode. One place (the
-// foot of the main column), one width (the page's content column: it starts where the title and the tabs start and ends
-// where the header's controls end), one structure:
-//   [ mode chip · send-to / the question ............ answer link · publish · model · ? ]   <- header row
-//   [ your words (growing upward, over the page)                                 [Send] ]   <- the input and its slot
-// The mode (chatModes.ts) sets `data-mode`: CSS turns that into the tint (200ms), and `data-off` dims the controls the mode
-// does not light, keeping their room. Answering ("Answer") and "Pick for me" are states of this box, not other boxes. The
-// composer inside (components/NextSteps.tsx) is the page's, kept alive with it across tabs and modes (it is never under a
-// pane); pages kept alive behind (Open.tsx) draw the same frame in the same place.
-import { PenLine, Reply } from 'lucide-react'
+// The chat frame: the app's one chat box, the same in every mode. One place (the foot of the pane it serves), one width
+// (the dock column: `.dock-col`, the edges the board lane and any card over it share), one structure:
+//   [ your words, growing upward over the page                                          ]   <- the field
+//   [ where they go ▾ · model ▾ · publish        one line of status            ? · Send ]   <- the toolbar
+// The mode (chatModes.ts) changes the placeholder and which controls are lit (`data-off` hides the ones it does not
+// light, keeping their room); it changes no colour: the box is neutral in every mode. Answering the agent's question and
+// "Pick for me" are states of this box, not other boxes. The composer inside (components/NextSteps.tsx) is the page's,
+// kept alive with it across tabs and modes; its look is in ../dock/dock.css.
 import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { openRepoSettings } from '../../away.ts'
-import {
-  BesideAsk,
-  BesideSend,
-  InsteadOfSend,
-  ModeChip,
-  ModelBody,
-  ModelSlot,
-  OffNow,
-} from '../../components/NextSteps.tsx'
+import { AskNow, BesideSend, InsteadOfSend, ModelBody, ModelSlot, OffNow } from '../../components/NextSteps.tsx'
 import { useLists } from '../../live.ts'
 import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
 import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import { focusDock } from '../dock/dom.ts'
+import type { Asked } from '../dock/parts.tsx'
 import { offOf, type Mode } from './chatModes.ts'
 import { ModelPick, useSendable } from './ModelPick.tsx'
 import { useModelChoice, type ModelPickState } from './useModelChoice.ts'
 
-/** SLOT for the model switcher (branch feat/model-pick: <ModelPick /> with useModelChoice). Mount it here, nowhere else: the
- *  composer draws whatever this holds in the header row, right side, between the publishing switch and the "?" keys, in
- *  Advanced only. Null (Basic, or not built yet): the control is not drawn and the row keeps its shape. */
+/** SLOT for the model switcher (<ModelPick /> with useModelChoice). Mount it here, nowhere else: the composer draws
+ *  whatever this holds in the toolbar's left cluster, after where the words go, in Advanced only. Null (Basic, or not built yet): the control is not drawn and the row keeps its shape. */
 const MODEL_SLOT: ReactNode = <PickHere />
 // what the page's item is, for the dropdown: Auto names the account its work goes to ('owner/repo#12' is a PR, else a ticket)
 const Picked = createContext<{ model: ModelPickState; work: 'revise' | 'exec'; repo?: string } | undefined>(undefined)
@@ -43,7 +33,6 @@ function PickHere() {
 export function ChatFrame({
   subject,
   mode,
-  label,
   basic,
   ask,
   stop,
@@ -52,7 +41,6 @@ export function ChatFrame({
 }: {
   subject: string // the PR or ticket shown: the model picked is kept for it
   mode: Mode
-  label?: string // what the page calls the mode (its tab's name: 'Experience' for the domain of a designer)
   basic: boolean
   ask?: { q: string; on: boolean; set: (on: boolean) => void } // what the agent asked: while `on` the box is its answer box
   stop?: ReactNode // Stop, where Send is while the box is empty (the agent is running)
@@ -79,12 +67,20 @@ export function ChatFrame({
     ? {
         why,
         fix: /^no account/.test(why) ? undefined : (
-          <Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>
-            Where it’s allowed
+          <Button variant="ghost" size="sm" onClick={openRepoSettings}>
+            Repository settings
           </Button>
         ),
       }
     : undefined
+  // the switch between answering and telling, as the Send-to chip reads it: the focus stays in the box
+  const asked: Asked | undefined = ask && {
+    ...ask,
+    set: (on) => {
+      ask.set(on)
+      requestAnimationFrame(() => focusDock('mode'))
+    },
+  }
   return (
     <Picked.Provider value={picked}>
       <ModelBody.Provider value={() => now.current.body}>
@@ -95,48 +91,25 @@ export function ChatFrame({
           data-basic={basic ? '' : undefined}
         >
           <InsteadOfSend.Provider value={stop}>
-            <BesideSend.Provider value={basic ? <></> : <PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
+            <BesideSend.Provider
+              value={basic ? <></> : <PublishSwitch size="md" keys={PUBLISH_KEY} className="work-publish" />}
+            >
               <ModelSlot.Provider value={basic ? null : MODEL_SLOT}>
-                <ModeChip.Provider
-                  value={
-                    <span className="work-mode" data-chip>
-                      <mode.icon aria-hidden className="size-3.5 shrink-0" />
-                      <span>{label ?? mode.label}</span>
-                    </span>
-                  }
-                >
-                  <BesideAsk.Provider
-                    value={
-                      ask ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          icon={ask.on ? PenLine : Reply}
-                          label={ask.on ? 'Tell the agent something else instead' : 'Answer its question instead'}
-                          className="work-ask-switch"
-                          onClick={() => {
-                            ask.set(!ask.on)
-                            requestAnimationFrame(() => focusDock('mode'))
-                          }}
-                        />
-                      ) : null
-                    }
-                  >
-                    <div className="work-foot-in">
-                      <OffNow.Provider value={off}>
-                        <div
-                          className="work-box"
-                          data-off-now={off ? '' : undefined}
-                          data-asking={ask?.on ? '' : undefined}
-                          role={ask?.on ? 'group' : undefined}
-                          aria-label={ask?.on ? `Your answer to the agent’s question: ${ask.q}` : undefined}
-                        >
-                          {box}
-                        </div>
-                      </OffNow.Provider>
-                    </div>
-                  </BesideAsk.Provider>
-                </ModeChip.Provider>
+                <AskNow.Provider value={asked}>
+                  <div className="work-foot-in dock-col">
+                    <OffNow.Provider value={off}>
+                      <div
+                        className="work-box"
+                        data-off-now={off ? '' : undefined}
+                        data-asking={ask?.on ? '' : undefined}
+                        role={ask?.on ? 'group' : undefined}
+                        aria-label={ask?.on ? `Your answer to the agent’s question: ${ask.q}` : undefined}
+                      >
+                        {box}
+                      </div>
+                    </OffNow.Provider>
+                  </div>
+                </AskNow.Provider>
               </ModelSlot.Provider>
             </BesideSend.Provider>
           </InsteadOfSend.Provider>

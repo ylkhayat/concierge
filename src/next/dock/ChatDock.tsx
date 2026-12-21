@@ -1,13 +1,15 @@
-// The chat dock: the app's ONE chat box, mounted once in the shell under the whole stage (the lists, the open item, Agents,
-// Standup…), at one position and one width on every page. It never remounts on a page, tab, mode or target change: the
-// textarea is the same DOM node throughout, so focus and typing survive everything. Pages REGISTER what it is for them
-// (register.ts: the target, the mode, the words and controls, the composer element) and the store (store.ts) keeps what is
-// per target. Where no page has it (a list with nothing open, Agents, Standup, Skills…) it is the shell's own: it takes you
-// places ("/board", "/pr 104", "open the board") and asks the assistant (assistant.ts): plain words there are a question, after the
-// slash commands and the router's tier 0 have had their say. On a PR, ticket or stack page words still go to the agent, and the
-// assistant is reached with `?` or `/ask`. Its answer is the card above the box (AssistantCard.tsx). A plan is an agent target too (its
-// words go to the planner), and so is what is open in Design (its words go to the designer).
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+// The chat dock: the app's ONE chat box, mounted once in the shell in a row under the whole stage (the lists, the open item,
+// Agents, Standup…), so nothing of a page is ever under it. The box itself stands on the pane it serves (place.ts): centred on
+// the page's main pane with that pane's gutter, the same edges as the board lane above it and the page's reading column. It
+// never remounts on a page, tab, mode or target change: the textarea is the same DOM node throughout, so focus and typing
+// survive everything. Pages REGISTER what it is for them (register.ts: the target, the mode, the words and controls, the
+// composer element) and the store (store.ts) keeps what is per target. Where no page has it (a list with nothing open, Agents,
+// Standup, Skills…) it is the shell's own: it takes you places ("/board", "/pr 104", "open the board") and asks the assistant
+// (assistant.ts): plain words there are a question, after the slash commands and the router's tier 0 have had their say. On a
+// PR, ticket or stack page words still go to the agent, and the assistant is reached with `?` or `/ask`. Its answer is the card
+// above the box (AssistantCard.tsx). A plan is an agent target too (its words go to the planner), and so is what is open in
+// Design (its words go to the designer). Its look is dock.css.
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { useLists } from '../../live.ts'
 import { useHeldRows } from '../inbox/heldStore.ts'
 import { useInbox } from '../inbox/useInbox.ts'
@@ -28,7 +30,9 @@ import type { ShellNav } from './context.ts'
 import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
 import { AgentWatch } from './AgentWatch.tsx'
+import { bind } from './place.ts'
 import { hereOf, watchOf } from './watch.ts'
+import './dock.css'
 import { useApi, useLive } from '../../query.ts'
 import type { Run } from '../agents/agentRows.ts'
 import { composer, facts, focusDock } from './dom.ts'
@@ -45,6 +49,9 @@ export type Shell = Omit<ShellNav, 'prs' | 'tickets' | 'settings'> & {
   toast: (m: string, tone?: 'ok' | 'error') => void
 }
 
+// how many runs the agents popover lists (the rest are a count), and the box's height at rest (dock.css --dock-box)
+const WATCH_ROWS = 8
+const BOX_REST = 76
 const SETTING_PAGES = Object.keys(SETTINGS).map((id) => ({ id, label: String(SETTINGS[id as keyof typeof SETTINGS]) }))
 const find = (q: string) => {
   const w = q.toLowerCase()
@@ -98,7 +105,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
   const runsQ = useApi<{ runs: Run[] }>('/running')
   useLive(['/running'], () => runsQ.refetch(), 10_000)
   const hereKey = ctx?.key
-  const watched = watchOf(runsQ.data?.runs, hereKey)
+  const watched = watchOf(runsQ.data?.runs, hereKey, { max: WATCH_ROWS })
   const here = hereOf(runsQ.data?.runs, hereKey)
   const stripH = useSyncExternalStore(stack.subscribe, stack.getHeight, stack.getHeight)
   const model = useModelChoice(ctx?.key ?? `app:${shell.dest}`) // (the same pick the box's switcher shows: Advanced only, else Auto)
@@ -316,18 +323,23 @@ export function ChatDock({ shell }: { shell: Shell }) {
     return () => removeEventListener('keydown', on, true)
   }, [])
   const root = useRef<HTMLDivElement>(null)
+  // the box stands on the pane on screen (place.ts): placed before the first paint, again after every commit of the dock (a page
+  // registering, a card opening) and whenever the row, the pane or the pages under the stage change
+  const placed = useRef<ReturnType<typeof bind>>(undefined)
+  useLayoutEffect(() => {
+    if (!root.current) return
+    const b = (placed.current = bind(root.current))
+    return () => b.stop()
+  }, [])
+  useLayoutEffect(() => placed.current?.place())
   // a tall draft grows the box upward over the page: the layers above it (the card, the Board's ask strip) ride up with it, so the
   // stack stays one (box, strip, card, in that order) and nothing is under anything. --dock-grow, on the root: both read it
   useEffect(() => {
     const row = root.current
     if (!row) return
-    const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize)
     let box: HTMLElement | null = null
     const read = () => {
-      // (the box at rest starts 0.5rem under the row's top; what it rises above that is the growth)
-      const grow = box
-        ? Math.max(0, Math.round(row.getBoundingClientRect().top + 0.5 * rem() - box.getBoundingClientRect().top))
-        : 0
+      const grow = box ? Math.max(0, Math.round(box.offsetHeight - BOX_REST)) : 0
       const s = document.documentElement.style
       if (s.getPropertyValue('--dock-grow') !== `${grow}px`) s.setProperty('--dock-grow', `${grow}px`)
     }
@@ -375,22 +387,10 @@ export function ChatDock({ shell }: { shell: Shell }) {
       data-dock
       data-owner={ctx?.id ?? ''}
       data-note={note ? '' : undefined}
+      data-strip={stripH ? '' : undefined}
       style={{ ['--strip-h' as string]: `${stripH}px` }}
     >
-      {card?.key === now.key ? (
-        <AssistantCard
-          // a new question, or the card turning into its line, is a new element: a card that resizes is a layout shift, one that appears is not
-          key={`${card.q}:${card.went ? 'line' : 'full'}`}
-          card={card}
-          nav={nav}
-          go={perform}
-          advanced={!shell.basic}
-          line={stacked.card === 'line' || !!card.went}
-        />
-      ) : (
-        cond.open && <ConductorCard nav={nav} go={perform} advanced={!shell.basic} target={cond} />
-      )}
-      {/* reserved: the agent watch (DockCtx.watch) lives here, in the free space left of the box; empty for now */}
+      {/* the agents at work elsewhere: the foot of the list pane, or the free room left of the box (dock.css shows it where there is room) */}
       <div className="dock-watch" data-watch={ctx?.watch || watched.lines.length ? '' : undefined}>
         {ctx?.watch ?? (
           <AgentWatch
@@ -406,28 +406,43 @@ export function ChatDock({ shell }: { shell: Shell }) {
           />
         )}
       </div>
-      <DockHooksContext.Provider value={hooks}>
-        <ChatFrame
-          subject={ctx?.key ?? `app:${shell.dest}`}
-          mode={cond.on ? MODES.conductor : (ctx?.mode ?? MODES.app)}
-          label={cond.on ? undefined : ctx?.label}
-          basic={shell.basic}
-          ask={ctx?.ask}
-          stop={ctx?.stop}
-          held={ctx?.held}
-          box={
-            ctx?.box ?? (
-              <NextSteps
-                thread={`app:${shell.dest}`}
-                replyUrl=""
-                toast={shell.toast}
-                stepper
-                placeholder={MODES.app.placeholder}
-              />
-            )
-          }
-        />
-      </DockHooksContext.Provider>
+      {/* the pane the box serves: the card over it, and the box, on one column (.dock-col) */}
+      <div className="dock-pane">
+        {card?.key === now.key ? (
+          <AssistantCard
+            // a new question, or the card turning into its line, is a new element: a card that resizes is a layout shift, one that appears is not
+            key={`${card.q}:${card.went ? 'line' : 'full'}`}
+            card={card}
+            nav={nav}
+            go={perform}
+            advanced={!shell.basic}
+            line={stacked.card === 'line' || !!card.went}
+          />
+        ) : (
+          cond.open && <ConductorCard nav={nav} go={perform} advanced={!shell.basic} target={cond} />
+        )}
+        <DockHooksContext.Provider value={hooks}>
+          <ChatFrame
+            subject={ctx?.key ?? `app:${shell.dest}`}
+            mode={cond.on ? MODES.conductor : (ctx?.mode ?? MODES.app)}
+            basic={shell.basic}
+            ask={ctx?.ask}
+            stop={ctx?.stop}
+            held={ctx?.held}
+            box={
+              ctx?.box ?? (
+                <NextSteps
+                  thread={`app:${shell.dest}`}
+                  replyUrl=""
+                  toast={shell.toast}
+                  stepper
+                  placeholder={MODES.app.placeholder}
+                />
+              )
+            }
+          />
+        </DockHooksContext.Provider>
+      </div>
     </div>
   )
 }
