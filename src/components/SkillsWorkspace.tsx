@@ -52,7 +52,7 @@ import { SkillColumns, useSkillHealth } from './skillHealth/SkillSections.tsx'
 import { BiggestSavings } from './skillHealth/Cost.tsx'
 import { useHealthAct } from './skillHealth/SkillHealth.tsx'
 import { ChangePage, ChangeRows, useChanges, useSendChange } from './skillHealth/Change.tsx'
-import { opening, skillsVerbs } from './skillHealth/chat.ts'
+import { escapeOf, opening, skillsVerbs } from './skillHealth/chat.ts'
 import { useDockVerbs } from '../next/dock/verbs.ts'
 import { dock } from '../next/dock/store.ts'
 import { Chip } from '../design/Chip.tsx'
@@ -665,11 +665,12 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   )
   // a skill source selected (its name in the list, clicked): the chat box talks to it (skillHealth/chat.ts)
   const [source, setSource] = useState<{ key: string; name: string }>()
+  const esc = escapeOf({ beside, pane, skill: sel, source })
   useRowKeys(
     root,
-    !beside && pane === 'detail'
+    esc === 'list'
       ? () => setPane('list')
-      : beside && (sel || source)
+      : esc === 'clear'
         ? () => {
             setSelState(undefined)
             setSource(undefined)

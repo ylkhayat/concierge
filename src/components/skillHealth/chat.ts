@@ -45,6 +45,11 @@ export function wordsAsk(text: string, here?: Here): Ask | { error: string } | u
   return { kind: 'draft', instruction: t, ...(here?.skill && { focus: here.skill }) }
 }
 
+/** Esc on the Skills page (outside the box and fields): narrow, a skill open goes back to the list; wide, a skill or source selected
+ *  is dropped (the chat box then talks to Skills in general); else nothing is Esc's here. */
+export const escapeOf = (s: { beside: boolean; pane: 'list' | 'detail'; skill?: string; source?: unknown }) =>
+  !s.beside && s.pane === 'detail' ? 'list' : s.beside && (s.skill || s.source) ? 'clear' : undefined
+
 /** What the box talks to on Skills, as a click set it: a change open, a skill open, a source selected; none is Skills in general. */
 export const subjectOf = (here?: Here): Subject | undefined =>
   here?.change

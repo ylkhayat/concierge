@@ -6,7 +6,7 @@ import { askOf } from '../../next/dock/assistant.ts'
 import { routeCtxOf, type NavCtx } from '../../next/dock/nav.ts'
 import { decide } from '../../next/dock/route.ts'
 import { dockVerbs, verbsHere } from '../../next/dock/verbs.ts'
-import { commandAsk, opening, placeholderOf, skillsVerbs, submitOf, wordsAsk, type Ask } from './chat.ts'
+import { commandAsk, escapeOf, opening, placeholderOf, skillsVerbs, submitOf, wordsAsk, type Ask } from './chat.ts'
 
 const go = () => () => {}
 const nav: NavCtx = {
@@ -207,6 +207,22 @@ test('a source selected: the words go as a draft with that source; sync runs the
   await new Promise((r) => setTimeout(r, 0))
   assert.deepEqual(sent, [{ kind: 'draft', instruction: 'split crit out', sources: ['src:agent-skills'] }])
   assert.equal(synced, 'src:agent-skills')
+})
+test('Esc drops a source selected (the box then talks to Skills), or a skill; narrow, it is back to the list', () => {
+  assert.equal(escapeOf({ beside: true, pane: 'list', source: src }), 'clear')
+  assert.equal(escapeOf({ beside: true, pane: 'detail', skill: 'revise' }), 'clear')
+  assert.equal(escapeOf({ beside: true, pane: 'list' }), undefined) // nothing selected: Esc is not the page's
+  assert.equal(escapeOf({ beside: false, pane: 'detail', source: src }), 'list')
+  assert.equal(escapeOf({ beside: false, pane: 'list', source: src }), undefined)
+  // what is left once it is dropped: no subject, so the chip is Skills in general
+  assert.equal(
+    skillsVerbs(
+      {},
+      () => {},
+      async () => ({}),
+    ).subject,
+    undefined,
+  )
 })
 test('the existing selections keep their words, and are the subject in their turn: a change, then a skill', () => {
   const both = { skill: 'revise', change: { id: 'c1', status: 'ready', title: 'Split out crit' }, source: src }
