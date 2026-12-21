@@ -32,7 +32,9 @@ export function SkillPanel({ skillKey, owned }: { skillKey: string; owned: boole
         {d.findings.map((f, i) => (
           <li key={i} className="flex items-baseline gap-2 text-small">
             <Dot tone={SEV[f.severity]} />
-            <span className="shrink-0 font-medium text-fg-1">{f.rule}</span>
+            <span className="shrink-0 font-medium text-fg-1" title={f.ruleWhy}>
+              {f.rule}
+            </span>
             <span className="nums shrink-0 font-mono text-meta text-fg-3">
               {f.file}:{f.lines[0] === f.lines[1] ? f.lines[0] : f.lines.join('-')}
             </span>
@@ -60,11 +62,11 @@ function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
   const p = d.proposal
   const key = d.key
   const analyse = useHealthAct('analyse', { key })
-  const push = useHealthAct('approve', { key, how: 'push' })
-  const pr = useHealthAct('approve', { key, how: 'pr' })
+  const push = useHealthAct('approve', { key, how: 'push', confirm: true })
+  const pr = useHealthAct('approve', { key, how: 'pr', confirm: true })
   const patch = useHealthAct('approve', { key, how: 'override' })
   const skip = useHealthAct('reject', { key })
-  const fork = useHealthAct('fork', { key, how: 'pr' })
+  const fork = useHealthAct('fork', { key, how: 'pr', confirm: true })
   const unpatch = useHealthAct('unpatch', { name: d.name })
   const live = p?.hunks.filter((h) => h.tag !== 'keep') ?? []
   const taken = live.filter((h) => h.decision !== 'reject').length
@@ -76,6 +78,9 @@ function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
             {p.origin === 'model' ? 'Analysed' : p.origin === 'copies' ? 'Newest copy' : 'Rules'} · {taken} of{' '}
             {live.length} edits · {kTok(p.tokensBefore)} → {kTok(p.tokensAfter)} tokens
             {p.costUsd ? ` · $${p.costUsd.toFixed(2)}` : ''}
+            {p.origin === 'rules' && p.tokensBefore > 3000 && p.tokensBefore - p.tokensAfter < p.tokensBefore / 10
+              ? ' · rules alone barely slim it: Analyse for the real cuts'
+              : ''}
           </span>
         )}
         <span className="ml-auto flex flex-wrap items-center gap-1">
@@ -86,40 +91,54 @@ function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
           )}
           {p?.status === 'pending' && taken > 0 && owned && (
             <>
-              <Button
+              <Confirm
                 variant="outline"
                 size="sm"
                 icon={GitBranch}
-                act={push}
-                tip="One commit on a branch of its own, pushed"
+                confirm="Push?"
+                detail="One commit on a branch of its own, pushed"
+                onConfirm={() => void push.run()}
               >
                 Commit
-              </Button>
-              <Button
+              </Confirm>
+              <Confirm
                 variant="outline"
                 size="sm"
                 icon={GitPullRequest}
-                act={pr}
-                tip="One commit, opened as a pull request"
+                confirm="Open PR?"
+                detail="One commit, pushed and opened as a pull request"
+                onConfirm={() => void pr.run()}
               >
                 Open PR
-              </Button>
+              </Confirm>
             </>
           )}
-          {p?.status === 'pending' && taken > 0 && !owned && (
+          {p?.status === 'pending' && taken > 0 && !owned && !d.shadowed && (
             <Button variant="outline" size="sm" act={patch} tip="Applied whenever Concierge loads it; removable">
               Patch locally
             </Button>
           )}
           {!owned && (
-            <Button variant="ghost" size="sm" act={fork} tip="Copy it into a source of yours, as a PR">
+            <Confirm
+              variant="ghost"
+              size="sm"
+              confirm="Open PR?"
+              detail="Copied into a source of yours, as a pull request"
+              onConfirm={() => void fork.run()}
+            >
               Fork into ours
-            </Button>
+            </Confirm>
           )}
           {!owned && d.findings.length > 0 && <Tell skillKey={key} />}
           {p?.status === 'pending' && <Button variant="ghost" size="sm" icon={X} act={skip} label="Skip this change" />}
         </span>
       </div>
+      {!owned && d.shadowed && (
+        <p className="max-w-col-w text-small text-fg-3">
+          Shadowed: {d.shadowed} is read first, so a local patch changes nothing that runs. Relink or tidy it, or fork
+          this skill into one of yours.
+        </p>
+      )}
       {p?.summary && <p className="max-w-col-w text-small text-fg-2">{p.summary}</p>}
       {p?.status === 'committed' && p.commit && <Committed skillKey={key} c={p.commit} />}
       {d.patched && (

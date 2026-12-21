@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { CLAUDE_HOME, CONCIERGE_SKILLS, refreshSkills } from './agentHome.ts'
 import { STATE_DIR } from './paths.ts'
-import { skillSources, sourceSlug, localCheckouts } from './setup.ts'
+import { skillSources, sourceSlug, localCheckouts, shadowedBy } from './setup.ts'
 import { CONTRACTS } from './skillContracts.ts'
 import {
   applyHunks,
@@ -678,6 +678,11 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
   const place = s.places.find((x) => x.key === p.place)
   if (!place) throw new Error(`${p.place} is no longer a skill source`)
   if (how === 'override') {
+    const by = shadowOf(p.name, place)
+    if (by)
+      throw new Error(
+        `A patch would change nothing that runs: ${by} is read first. Relink or tidy that copy (Diverged copies), or fork the skill into one of yours.`,
+      )
     s.overrides[p.name] = {
       name: p.name,
       place: p.place,
@@ -758,6 +763,8 @@ export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, 
   const changed = o ? (await patched(o)).files : new Map<string, string>()
   const dir = await editClone(target.url, editDir(target.url))
   const prefix = relative(dir, join(await skillsIn(dir), sk.name))
+  if (await exists(join(dir, prefix, 'SKILL.md')))
+    throw new Error(`${target.label} already has a skill named ${sk.name}: forking would overwrite it`)
   const c = await commitFiles({
     dir,
     files: files.map((f) => ({ path: join(prefix, f.path), edit: () => changed.get(f.path) ?? f.text })),
@@ -793,12 +800,19 @@ export function tellAuthor(key: string, s: Store = healthStore()) {
 export async function settleCopies(name: string, action: 'relink' | 'tidy', s: Store = healthStore()) {
   const c = s.copies.find((x) => x.name === name)
   if (!c) throw new Error(`${name} has no diverged copies`)
-  const owned = s.places.find((p) => p.owned && p.url)
   if (action === 'relink') {
-    if (!owned?.url) throw new Error('No source of yours to point at')
-    const target = join(await skillsIn(join(SOURCES_DIR, sourceSlug(owned.url))), name)
-    if (!(await exists(join(target, 'SKILL.md'))))
-      throw new Error(`Concierge's clone of ${owned.label} has no ${name} yet`)
+    // the owned source that actually holds this skill, not just the first one
+    let target = ''
+    const owneds = s.places.filter((p) => p.owned && p.url)
+    if (!owneds.length) throw new Error('No source of yours to point at')
+    for (const o of owneds) {
+      const t = join(await skillsIn(join(SOURCES_DIR, sourceSlug(o.url!))), name)
+      if (await exists(join(t, 'SKILL.md'))) {
+        target = t
+        break
+      }
+    }
+    if (!target) throw new Error(`Concierge's clone of ${owneds.map((o) => o.label).join(', ')} has no ${name} yet`)
     const at = join(MY_SKILLS, name)
     const st = await lstat(at).catch(() => undefined)
     if (st && !st.isSymbolicLink())
@@ -809,22 +823,39 @@ export async function settleCopies(name: string, action: 'relink' | 'tidy', s: S
     return `~/.claude/skills/${name} now points at ${target.replace(homedir(), '~')}`
   }
   const away = join(HEALTH_DIR, 'stale-copies', new Date().toISOString().slice(0, 10))
-  const moved: string[] = []
+  const moved: string[] = [],
+    kept: string[] = []
   for (const st of c.stale) {
     if (st.path.startsWith(CONCIERGE_SKILLS) || st.path.startsWith(SOURCES_DIR) || st.path.startsWith(EDITS_DIR))
       continue
+    // a working copy with uncommitted work next to it is yours to move, not Concierge's
+    const dirty = await tryRun('git', ['-C', st.path, 'status', '--porcelain', '--', '.'], { timeout: 15_000 })
+    if (dirty.ok && dirty.stdout.trim()) {
+      kept.push(st.where)
+      continue
+    }
     const to = join(away, st.where.replace(/[^\w.-]+/g, '_'), name)
     await mkdir(dirname(to), { recursive: true })
     await rename(st.path, to)
     moved.push(st.where)
   }
+  const note = kept.length ? ` Kept ${kept.join(', ')}: uncommitted changes there.` : ''
   return moved.length
-    ? `Moved ${name} out of ${moved.join(', ')} into ${away.replace(homedir(), '~')}`
-    : 'Nothing to move'
+    ? `Moved ${name} out of ${moved.join(', ')} into ${away.replace(homedir(), '~')}.${note}`
+    : `Nothing to move.${note}`
 }
 
 // --- what the page reads -----------------------------------------------------------------------------------------------
 
+/**
+ * Where a local patch, a hold or a removal of this skill would change nothing: the agents read another copy first
+ * (yours in ~/.claude, or the plugin's own). Undefined when the layer acts.
+ */
+export function shadowOf(name: string, place?: Place): string | undefined {
+  if (!place || place.kind === 'mine') return
+  if (place.kind === 'plugin') return `the plugin's own copy of ${name}`
+  return shadowedBy(name)?.replace(homedir(), '~')
+}
 const counts = (fs: Finding[]) => ({
   high: fs.filter((f) => f.severity === 'high').length,
   medium: fs.filter((f) => f.severity === 'medium').length,
@@ -871,11 +902,21 @@ export function healthView(s: Store = healthStore()) {
           }),
           held: s.held[sk.name]?.place === sk.place,
           patched: s.overrides[sk.name]?.place === sk.place ? { stale: !!s.overrides[sk.name].stale } : undefined,
+          shadowed: shadowOf(
+            sk.name,
+            s.places.find((x) => x.key === sk.place),
+          ),
           removed: removed.has(sk.name) && sk.place !== 'mine',
         }
       })
       .sort((a, b) => a.place.localeCompare(b.place) || a.name.localeCompare(b.name)),
-    held: Object.values(s.held),
+    held: Object.values(s.held).map((h) => ({
+      ...h,
+      shadowed: shadowOf(
+        h.name,
+        s.places.find((x) => x.key === h.place),
+      ),
+    })),
     copies: s.copies,
     removed: [...removed],
     rules: RULES,
@@ -894,10 +935,18 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
     place: sk.place,
     owned: !!s.places.find((x) => x.key === sk.place)?.owned,
     tokens: sk.tokens,
-    findings: sk.findings.map(({ hunks, ...f }) => ({ ...f, fixable: !!hunks?.length })),
+    findings: sk.findings.map(({ hunks, ...f }) => ({
+      ...f,
+      fixable: !!hunks?.length,
+      ruleWhy: RULES.find((r) => r.id === f.rule)?.why ?? '',
+    })),
     proposal: p && { ...p, diff: p.hunks.map(hunkDiff) },
     held: s.held[sk.name]?.place === sk.place ? s.held[sk.name] : undefined,
     patched: s.overrides[sk.name]?.place === sk.place ? s.overrides[sk.name] : undefined,
+    shadowed: shadowOf(
+      sk.name,
+      s.places.find((x) => x.key === sk.place),
+    ),
     copies: s.copies.find((c) => c.name === sk.name),
   }
 }

@@ -169,51 +169,21 @@ const sentenceBefore = (t: string, at: number) =>
 // --- the rules ---------------------------------------------------------------------------------------------------
 
 const CAPS = /\b(MUST NOT|MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT|REQUIRED|DO NOT|SHALL NOT|SHALL)\b/g
-const BOLD_RULE = /\*\*((?:you )?(?:never|always|must|do not|don't|only|no exceptions)[^*]{0,60})\*\*/gi
-function calm(t: string): string {
-  return t
-    .replace(/\b(?:CRITICAL|IMPORTANT|NOTE|WARNING):\s*/g, '')
-    .replace(CAPS, (w, _m, at: number, s: string) => {
-      const lower = w.toLowerCase()
-      return /(^|[-*>]\s*|[.!?:]\s+|^\s*\d+\.\s*|\*\*)$/.test(s.slice(0, at))
-        ? lower[0].toUpperCase() + lower.slice(1)
-        : lower
-    })
-    .replace(BOLD_RULE, '$1')
-}
+// a rating label in a table or a "Impact: CRITICAL" line is data, not an instruction
+const LABEL = /^\s*\||\b(?:impact|severity|priority|level|risk)\s*:/i
+const shouted = (l: Line) => !l.code && !LABEL.test(l.text) ? (prose(l.text).replace(/\*\*[^*]*\*\*/g, '').match(CAPS) ?? []) : []
 function emphasis(f: SkillFile, ls: Line[]): Finding[] {
-  const hits = ls.filter((l) => !l.code && (prose(l.text).match(CAPS) || prose(l.text).match(BOLD_RULE)))
+  const hits = ls.filter((l) => shouted(l).length)
   if (hits.length < 3) return []
-  const count = hits.reduce(
-    (n, l) => n + (prose(l.text).match(CAPS)?.length ?? 0) + (prose(l.text).match(BOLD_RULE)?.length ?? 0),
-    0,
-  )
-  const hunks = hits
-    .map((l): Hunk | undefined => {
-      const fixed = calm(l.text)
-      return fixed === l.text
-        ? undefined
-        : {
-            id: hid(f.path, l.n, 'emphasis'),
-            file: f.path,
-            start: l.n,
-            old: [l.text],
-            new: [fixed],
-            tag: 'edit',
-            rule: 'emphasis',
-            why: 'Say it plainly',
-          }
-    })
-    .filter((h): h is Hunk => !!h)
+  const count = hits.reduce((n, l) => n + shouted(l).length, 0)
   return [
     {
       rule: 'emphasis',
       severity: count >= 12 ? 'medium' : 'low',
       file: f.path,
       lines: [hits[0].n, hits[hits.length - 1].n],
-      why: `${count} shouted rules (MUST, NEVER, bold). ${WHY.emphasis}`,
+      why: `${count} shouted rules (MUST, NEVER, CRITICAL).`,
       edit: 'Write them in plain case and say why; move a rule that can never bend into a hook or a deny rule.',
-      hunks,
     },
   ]
 }
@@ -289,7 +259,7 @@ function standingFanout(f: SkillFile, ls: Line[]): Finding[] {
         severity: SEV['standing-fanout'],
         file: f.path,
         lines: [l.n, l.n],
-        why: `Line ${l.n}: a standing order to fan out. ${WHY['standing-fanout']}`,
+        why: `Line ${l.n}: a standing order to fan out.`,
         edit: 'Write it as a permission: "split the work across helpers when the parts are large and independent".',
       })
       return out
@@ -343,7 +313,7 @@ function recipe(f: SkillFile, ls: Line[]): Finding[] {
         severity: 'low',
         file: f.path,
         lines: [ls[i].n, ls[Math.min(j, ls.length - 1)].n],
-        why: `${cmds.length} generic commands spelled out. ${WHY.recipe}`,
+        why: `${cmds.length} generic commands spelled out.`,
         edit: 'Say the outcome and the one command where a mistake is costly; the model writes the rest.',
       })
     i = j
@@ -357,7 +327,7 @@ function recipe(f: SkillFile, ls: Line[]): Finding[] {
         severity: 'low',
         file: f.path,
         lines: [run[0].n, run[run.length - 1].n],
-        why: `${run.length} numbered steps. ${WHY.recipe}`,
+        why: `${run.length} numbered steps.`,
         edit: 'Keep the goal, the order that matters and the gotchas; drop steps the model takes anyway.',
       })
     run = []
@@ -405,7 +375,7 @@ function dupWithin(f: SkillFile, ls: Line[]): Finding[] {
       severity: SEV['dup-within'],
       file: f.path,
       lines: [ls[i].n, ls[i + len - 1].n],
-      why: `Lines ${ls[i].n}-${ls[i + len - 1].n} repeat lines ${ls[j].n}-${ls[j + len - 1].n}. ${WHY['dup-within']}`,
+      why: `Lines ${ls[i].n}-${ls[i + len - 1].n} repeat lines ${ls[j].n}-${ls[j + len - 1].n}.`,
       edit: 'Delete the second copy.',
       hunks: [
         {
@@ -490,7 +460,7 @@ function dupAcross(doc: SkillDoc, all: SkillDoc[]): Finding[] {
         file: f.path,
         lines: [p.from, p.to],
         other: others.join(', '),
-        why: `Also in ${others.join(', ')}. ${WHY['dup-across']}`,
+        why: `Also in ${others.join(', ')}.`,
         edit: 'Keep it in one place (a shared skill, or the one that owns it) and point to it from here.',
       })
     }
@@ -505,16 +475,20 @@ const BUILTIN = new Set(
 /** Skill names a skill points at: `/name`, {skill:name}, Skill(name), and `name` named as a skill. */
 export function skillRefs(text: string): string[] {
   const out = new Set<string>()
-  // a slash command: named with a hyphen or a plugin's colon, or after a verb that runs it ("run /humanizer"); a bare
-  // `/types` is a path more often than a skill
-  for (const m of text.matchAll(/(?:^|[\s`'"(])\/([a-z][\w-]*(?::[\w-]+)?)(?=[\s`'")]|$)/gm))
+  // a slash command is a skill only where a command goes: first on its line (after a bullet or a quote), or after a verb
+  // that runs it ("run /humanizer"). Never in a URL, an API path, a table cell or after a hyphenated compound.
+  for (const m of text.matchAll(/(?:^|[\s`'"(])\/([a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?)(?=[\s`'")]|$)/gm)) {
+    const at = m.index! + m[0].indexOf('/')
+    const before = text.slice(text.lastIndexOf('\n', at - 1) + 1, at)
+    const line = text.slice(text.lastIndexOf('\n', at - 1) + 1, text.indexOf('\n', at) < 0 ? undefined : text.indexOf('\n', at))
     if (
-      /[-:]/.test(m[1]) ||
-      /\b(?:run|use|invoke|call|apply|load|through|via|with)\s+(?:the\s+)?`?$/i.test(
-        text.slice(0, m.index! + m[0].indexOf('/')),
-      )
+      /^\s*(?:[-*>]\s+|\d+[.)]\s+)?`?$/.test(before) ||
+      // after a verb, unless the line is about an HTTP endpoint ("use `/typesafe` when keeping a client")
+      (/\b(?:run|use|invoke|call|apply|load)\s+(?:the\s+)?`?$/i.test(before) &&
+        !/\b(?:endpoints?|HTTP|API|routes?|URLs?|requests?|paths?)\b/i.test(line))
     )
       out.add(m[1])
+  }
   for (const m of text.matchAll(
     /\{skill:([\w-]+)\}|Skill\(([\w:-]+)\)|`\/?([a-z][\w:-]+)`\s+skill\b|\bthe ([a-z][\w-]+-[\w-]+) skill\b|\b(?:per|see|following) `([a-z][\w]*-[\w-]+)`/g,
   ))
@@ -539,7 +513,7 @@ function missingRef(doc: SkillDoc, f: SkillFile, ls: Line[], installed: Set<stri
         file: f.path,
         lines: [l.n, l.n],
         other: bare,
-        why: `Names the skill "${bare}", which is not installed. ${WHY['missing-ref']}`,
+        why: `Names the skill "${bare}", which is not installed.`,
         edit: `Add "${bare}" to a source, or drop the reference.`,
       })
     }
@@ -555,7 +529,7 @@ function missingRef(doc: SkillDoc, f: SkillFile, ls: Line[], installed: Set<stri
         file: f.path,
         lines: [l.n, l.n],
         other: p,
-        why: `Points at ${p}, which the skill does not ship. ${WHY['missing-ref']}`,
+        why: `Points at ${p}, which the skill does not ship.`,
         edit: `Add ${p} to the skill, or drop the reference.`,
       })
     }
@@ -630,10 +604,24 @@ const CONFLICTS: { re: RegExp; severity: Severity; what: string; edit: string; p
 ]
 const MARKER = /Generated by Claude Code|AI-generated|🤖/i
 const AT_END = /\b(?:ends? with|at the (?:end|bottom)|as the last line|last line|goes last|appended)\b/i
+// a skill whose job is to block or test a command quotes it without ordering it
+const GUARDING = /\b(?:block(?:s|ed|ing)?|den(?:y|ies|ied)|prevent\w*|refus\w+|guardrails?|exit code [1-9]|expect\w*\s+(?:a\s+)?(?:block|exit|fail)|simulate\w*|test(?:s|ing)?\s+(?:the|that|it|your)\b)/i
+function quoted(ls: Line[], i: number): boolean {
+  const t = ls[i].text
+  if (/^\s*(?:echo|printf)\b/.test(t) || /\{\s*"[\w$]+"\s*:/.test(t) || /\bexit code\b/i.test(t)) return true
+  if (GUARDING.test(t)) return true
+  if (!ls[i].code) return false
+  // inside a fence: what introduces it, a few lines up or the heading above
+  for (let k = i - 1; k >= Math.max(0, i - 6); k--) if (GUARDING.test(ls[k].text)) return true
+  for (let k = i - 1; k >= 0; k--)
+    if (/^#{1,6}\s/.test(ls[k].text) && !ls[k].code) return GUARDING.test(ls[k].text)
+  return false
+}
 function conciergeConflict(f: SkillFile, ls: Line[]): Finding[] {
   const out: Finding[] = []
-  for (const l of ls) {
+  for (const [i, l] of ls.entries()) {
     const text = l.code ? l.text : l.text
+    if (quoted(ls, i) && !/\bgh pr comment\b/.test(text)) continue
     for (const c of CONFLICTS) {
       if (c.prose && l.code) continue
       const m = c.re.exec(text)
@@ -646,7 +634,7 @@ function conciergeConflict(f: SkillFile, ls: Line[]): Finding[] {
         severity: c.severity,
         file: f.path,
         lines: [l.n, l.n],
-        why: `It ${c.what}. ${WHY['concierge-conflict']}`,
+        why: `It ${c.what}.`,
         edit: c.edit,
         ...(c.re.source.includes('worktree add') && worktreeHunk(f, l) && { hunks: [worktreeHunk(f, l)!] }),
         ...(/merge \(\?:it/.test(c.re.source) && {
@@ -727,7 +715,7 @@ function cutOff(f: SkillFile, ls: Line[]): Finding[] {
       severity: 'medium',
       file: f.path,
       lines: [ls[ls.length - 1].n, ls[ls.length - 1].n],
-      why: `A code block is never closed. ${WHY['cut-off']}`,
+      why: `A code block is never closed.`,
       edit: 'Close the block, or finish what it was showing.',
     })
   const heads = ls.filter((l) => !l.code && /^#{1,6}\s/.test(l.text))
@@ -744,7 +732,7 @@ function cutOff(f: SkillFile, ls: Line[]): Finding[] {
         severity: 'medium',
         file: f.path,
         lines: [b.h.n, b.h.n],
-        why: `"${b.h.text.replace(/^#+\s*/, '')}" has nothing under it. ${WHY['cut-off']}`,
+        why: `"${b.h.text.replace(/^#+\s*/, '')}" has nothing under it.`,
         edit: 'Write the section, or drop its heading.',
       })
   const last = [...ls].reverse().find((l) => l.text.trim())
@@ -754,7 +742,7 @@ function cutOff(f: SkillFile, ls: Line[]): Finding[] {
       severity: 'medium',
       file: f.path,
       lines: [last.n, last.n],
-      why: `The file ends mid-sentence. ${WHY['cut-off']}`,
+      why: `The file ends mid-sentence.`,
       edit: 'Finish the sentence or the section.',
     })
   else if (bodies.length >= 3) {
@@ -764,8 +752,11 @@ function cutOff(f: SkillFile, ls: Line[]): Finding[] {
       .sort((a, b) => a - b)
     const median = sizes[Math.floor(sizes.length / 2)]
     const lastB = bodies[bodies.length - 1]
+    const title = lastB.h.text.replace(/^#+\s*/, '').trim()
     if (
       lastB.body.length &&
+      !/^\d+[.)]?(\s|$)/.test(title) && // a numbered step or one word is a label, not a section that stops
+      /\s/.test(title) &&
       lastB.body.length <= 4 &&
       median >= 8 &&
       !lastB.body.some((l) => /^\s*[-*\d]/.test(l.text))
@@ -798,7 +789,7 @@ function size(doc: SkillDoc): Finding[] {
       severity: n >= 500 || t >= 6000 ? 'medium' : 'low',
       file: main.path,
       lines: [1, n],
-      why: `About ${t} tokens in ${n} lines${refs ? `, plus ${refs} in its references` : ''}. ${WHY.size}`,
+      why: `About ${t} tokens in ${n} lines${refs ? `, plus ${refs} in its references` : ''}.`,
       edit: 'Keep the gotchas and the why; move detail into references read on demand; keep SKILL.md under 500 lines.',
     },
   ]
@@ -816,7 +807,7 @@ function frontmatter(doc: SkillDoc): Finding[] {
       severity: 'medium',
       file: main.path,
       lines: [1, 1],
-      why: `No ${!fm ? 'frontmatter' : !desc ? 'description' : 'name'}. ${WHY.frontmatter}`,
+      why: `No ${!fm ? 'frontmatter' : !desc ? 'description' : 'name'}.`,
       edit: 'Start with --- name: and description: (what it does and when to use it) ---.',
     })
   else if (desc.length > 1024)
@@ -847,7 +838,7 @@ function contractRestated(f: SkillFile, ls: Line[], contracts: Contract[]): Find
         file: f.path,
         lines: [l.n, l.n],
         other: c.id,
-        why: `${c.label}: Concierge states it itself (${c.stated}). ${WHY['contract-restated']}`,
+        why: `${c.label}: Concierge states it itself (${c.stated}).`,
         edit: 'Cut the format here; keep the judgement (when to use which line).',
       })
     }
@@ -899,7 +890,7 @@ function contradiction(doc: SkillDoc, all: SkillDoc[]): Finding[] {
       file: mine.f.path,
       lines: [mine.l.n, mine.l.n],
       other: other.name,
-      why: `On ${t.label}, ${other.name} (${where.f.path}:${where.l.n}) says the opposite. ${WHY.contradiction}`,
+      why: `On ${t.label}, ${other.name} (${where.f.path}:${where.l.n}) says the opposite.`,
       edit: `Say it the way ${other.name} does, or point to it.`,
     })
   }
@@ -949,7 +940,7 @@ export function contractCheck(before: string[], after: SkillDoc, contracts = CON
         file: after.files[0]?.path ?? 'SKILL.md',
         lines: [1, 1] as [number, number],
         other: id,
-        why: `${c.label} (read by ${c.readBy}) is gone from this version. ${WHY['contract-removed']}`,
+        why: `${c.label} (read by ${c.readBy}) is gone from this version.`,
         edit: 'Put it back; Concierge reads it.',
       }
     })
@@ -1033,7 +1024,7 @@ export function divergedCopies(copies: Copy[]): { name: string; newest: Copy; st
         file: 'SKILL.md',
         lines: [1, 1],
         other: stale.map((s) => s.where).join(', '),
-        why: `${cs.length} copies in ${kinds.size} versions; the newest is in ${newest.where}. ${WHY['diverged-copy']}`,
+        why: `${cs.length} copies in ${kinds.size} versions; the newest is in ${newest.where}.`,
         edit: `Bring the newest into the owned source and point the others at it.`,
       },
     })
@@ -1082,10 +1073,17 @@ export function diffHunks(file: string, from: string, to: string, rule: string, 
 }
 
 /** Each skill's proposal: the mechanical hunks its findings carry, guarded, and what it would weigh once applied. */
+const MIN_SAVING = 15 // a slimming edit that saves fewer tokens than this is noise to take or skip
+const MUST_KEEP = new Set(['concierge-conflict', 'contract-removed', 'model'])
 export function proposalOf(doc: SkillDoc, findings: Finding[], contracts = CONTRACTS) {
   const hunks = guardHunks(
     findings.flatMap((f) => f.hunks ?? []),
     contracts,
+  ).filter(
+    (h) =>
+      MUST_KEEP.has(h.rule) ||
+      h.tag === 'keep' ||
+      tokensOf(h.old.join('\n')) - tokensOf(h.new.join('\n')) >= MIN_SAVING,
   )
   const before = doc.files.filter(isMd).reduce((s, f) => s + tokensOf(f.text), 0)
   const after = doc.files.filter(isMd).reduce(

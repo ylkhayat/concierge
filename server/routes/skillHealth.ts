@@ -61,20 +61,28 @@ export function skillHealthRoutes(app: App) {
     void analyse(String(b.key)).catch(() => {})
   })
   act('/skills/health/hunk', (b) => decide(String(b.key), String(b.id), b.decision === 'reject' ? 'reject' : 'accept'))
-  act('/skills/health/approve', (b) =>
-    approve(String(b.key), b.how === 'pr' ? 'pr' : b.how === 'override' ? 'override' : 'push'),
-  )
+  act('/skills/health/approve', (b) => {
+    const how = b.how === 'pr' ? 'pr' : b.how === 'override' ? 'override' : 'push'
+    if (how !== 'override' && b.confirm !== true) throw new Error('Confirm first: this pushes a branch to the remote')
+    return approve(String(b.key), how)
+  })
   act('/skills/health/reject', (b) => reject(String(b.key)))
   act('/skills/health/revert', (b) => revert(String(b.key)))
   act('/skills/health/unpatch', (b) => removeOverride(String(b.name)))
-  act('/skills/health/fork', (b) => fork(String(b.key), b.how === 'push' ? 'push' : 'pr', b.to))
+  act('/skills/health/fork', (b) => {
+    if (b.confirm !== true) throw new Error('Confirm first: this pushes a branch to a source of yours')
+    return fork(String(b.key), b.how === 'push' ? 'push' : 'pr', b.to)
+  })
   act('/skills/health/tell', (b) => {
     if (b.confirm !== true) throw new Error('Confirm first: this opens an issue on the author’s repository')
     return tellAuthor(String(b.key))
   })
-  act('/skills/health/hold', async (b) =>
-    b.action === 'allow' ? allowHeld(String(b.name)) : useDefaultInstead(String(b.name)),
-  )
+  act('/skills/health/hold', async (b) => {
+    if (b.action === 'allow') return allowHeld(String(b.name))
+    const h = healthView().held.find((x) => x.name === b.name)
+    if (h?.shadowed) throw new Error(`Removing it would change nothing that runs: ${h.shadowed} is read first`)
+    return useDefaultInstead(String(b.name))
+  })
   act('/skills/health/restore', (b) =>
     restoreSkill(String(b.name), () => installSourceSkills().catch(() => checkAll())),
   )

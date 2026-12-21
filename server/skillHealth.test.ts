@@ -29,16 +29,44 @@ test('every rule has an id, a label, a severity and why it costs', () => {
   for (const r of RULES) assert.ok(r.id && r.label && r.severity && r.why.length > 20, r.id)
 })
 
-test('emphasis: three or more shouted rules, each made plain by a hunk', () => {
-  const d = doc('You MUST read it.\n- NEVER push.\n**Always** ask first.\nIMPORTANT: keep it.\n')
+test('emphasis: three or more shouted rules are flagged, with no mechanical hunk; bold and rating labels are not shouting', () => {
+  const d = doc('You MUST read it.\n- NEVER push.\n**Never** write there.\nIMPORTANT: keep it.\n')
   const f = run(d).find((x) => x.rule === 'emphasis')!
   assert.ok(f, 'found')
-  const out = applyHunks(d.files[0].text, f.hunks!).text
-  assert.match(out, /You must read it\./)
-  assert.match(out, /- Never push\./)
-  assert.match(out, /^Always ask first\./m)
-  assert.match(out, /^keep it\./m)
+  assert.equal(f.hunks, undefined)
   assert.deepEqual(rules(doc('You MUST read it. NEVER push.\n')), [])
+  assert.ok(!rules(doc('**Never** a.\n**Always** b.\n**Never** c.\n**Always** d.\n')).includes('emphasis'))
+  assert.ok(!rules(doc('| a | Impact: CRITICAL |\nImpact: CRITICAL\n| b | CRITICAL |\n| c | CRITICAL |\n')).includes('emphasis'))
+})
+
+test('missing-ref: not a skill when it is a path, a URL, a table cell or a hyphenated compound', () => {
+  const body = [
+    'Read the `package.json`/build-tool `lint` scripts.',
+    '| `/prefix-:path-suffix` | wildcard | `/prefix-anything-suffix` |',
+    'Use the GitLab `/blocked_by` quick action, and `/typesafe` under the API.',
+    'See https://x.dev/docs/ai-gateway-things for more.',
+  ].join('\n')
+  assert.deepEqual(rules(doc(body + '\n')), [])
+  // first on its line, or after a verb that runs it, still counts
+  const f = run(doc('/humanizer-two it\nThen run /other-skill now.\n')).filter((x) => x.rule === 'missing-ref')
+  assert.deepEqual(f.map((x) => x.other).sort(), ['humanizer-two', 'other-skill'])
+})
+
+test('concierge-conflict: a skill that blocks or tests a push to main does not order it', () => {
+  const guard = [
+    '## Test the hook',
+    '```bash',
+    `echo '{"tool_input":{"command":"git push origin main"}}' | ./block.sh`,
+    '```',
+    'It blocks `git push origin main` and exits with code 2.',
+  ].join('\n')
+  assert.ok(!rules(doc(guard + '\n')).includes('concierge-conflict'))
+  assert.ok(rules(doc('Then `git push origin main`.\n')).includes('concierge-conflict'))
+})
+
+test('cut-off: a heading that is just a number is not a section that stops', () => {
+  const sec = (h: string, n: number) => `## ${h}\n` + Array.from({ length: n }, (_, i) => `line ${i} here`).join('\n') + '\n'
+  assert.ok(!rules(doc(sec('One thing', 9) + sec('Another thing', 9) + sec('Third thing', 9) + sec('5', 2))).includes('cut-off'))
 })
 
 test('standing-verify: a "double-check" order is cut; a forbidding sentence is not one', () => {
@@ -231,4 +259,8 @@ test('proposalOf: the mechanical hunks of all findings, and the tokens once appl
   const p = proposalOf(d, run(d))
   assert.equal(p.hunks.length, 1)
   assert.ok(p.tokensAfter < p.tokensBefore)
+  // a cut that saves a handful of tokens is not worth a Take or Skip
+  const small = 'The same short note is here, twice over, no more than that.\n'
+  const e = doc(`${small}${small}`)
+  assert.equal(proposalOf(e, run(e)).hunks.length, 0)
 })

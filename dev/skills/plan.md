@@ -25,6 +25,13 @@ The owner: Concierge should detect what to simplify and moderate committing it, 
 - One shared voice file instead of the style block copied 3 to 6 times.
 - Targets: review-pr + revise + review-exchange from about 21k to about 9k tokens; then ship-tickets, plan-project, explain-change and the design skills. Small one-shot skills stay as they are.
 
+**Status after review (2026-12-21): the 9k target is NOT met.** The mechanical rules cannot slim the big three:
+review-pr has no proposal (18k), revise goes 7728 to 7727, review-exchange has none that matters. Real slimming needs
+the Analyse pass on each (on demand, model, budget cap $1.5), which was run only on four small skills; the attempt on
+the big three hit the 5-hour usage limit. Run `node dev/skills/dogfood.ts --analyse revise,review-exchange,review-pr`
+after it resets, then judge each proposal for contracts and gotchas lost before calling this step covered. The page
+now says "rules alone barely slim it: Analyse for the real cuts" on such a skill.
+
 ## 5. Fewer, broader skills
 - Merge by track into stacks, discuss, explain, linear (+ voice): about 26 skills and 68k tokens down to about 13 and 30k.
 - method() loads only the section a feature needs.

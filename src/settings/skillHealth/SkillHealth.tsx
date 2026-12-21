@@ -99,7 +99,7 @@ export function SkillHealth() {
       {v?.held.length ? (
         <div className="card divide-y divide-line">
           {v.held.map((h) => (
-            <Held key={h.name} name={h.name} why={h.why} />
+            <Held key={h.name} name={h.name} why={h.why} shadowed={h.shadowed} />
           ))}
         </div>
       ) : null}
@@ -179,22 +179,29 @@ function State({ r, analysing }: { r: Row; analysing: boolean }) {
   return <Badge form="plain">{p.status}</Badge>
 }
 
-function Held({ name, why }: { name: string; why: string[] }) {
+function Held({ name, why, shadowed }: { name: string; why: string[]; shadowed?: string }) {
   const allow = useHealthAct('hold', { name, action: 'allow' })
   const back = useHealthAct('hold', { name, action: 'default' })
   return (
     <Line
       lead={<Dot tone="fail" />}
       name={<span className="font-mono">{name}</span>}
-      hint={<span className="truncate text-fg-3">Held: {why[0]}</span>}
+      hint={
+        <span className="truncate text-fg-3">
+          Held: {why[0]}
+          {shadowed ? ` (shadowed: ${shadowed} runs instead)` : ''}
+        </span>
+      }
       slots={[
         {
           w: 260,
           node: (
             <span className="flex gap-1">
-              <Button variant="outline" size="sm" act={back}>
-                Use default instead
-              </Button>
+              {!shadowed && (
+                <Button variant="outline" size="sm" act={back}>
+                  Use default instead
+                </Button>
+              )}
               <Button variant="ghost" size="sm" act={allow}>
                 Allow
               </Button>

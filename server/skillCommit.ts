@@ -104,7 +104,11 @@ export async function commitFiles(p: {
       ],
       { cwd: p.dir, timeout: 60_000 },
     )
-    if (!r.ok) throw new Error(`gh pr create: ${r.stderr.trim().split('\n').pop()}`)
+    if (!r.ok) {
+      // no PR came of it: the branch is taken down again, so a retry is not a second branch
+      await tryRun('git', ['-C', p.dir, 'push', '-q', 'origin', '--delete', p.branch], { timeout: 60_000 })
+      throw new Error(`gh pr create: ${r.stderr.trim().split('\n').pop()}; the pushed branch was removed again`)
+    }
     pr = r.stdout.trim().split('\n').pop()
   }
   return { sha, branch: p.branch, base, pr, files: p.files.map((f) => f.path) }
