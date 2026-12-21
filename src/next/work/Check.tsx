@@ -4,6 +4,7 @@
 //   under 1100px  one column: a row opens in place to its full words
 //   from 1100px   the rows at the left, the chosen finding's words in a detail pane at the right; ↑ ↓ on a row walk
 //                 the rows (the detail follows the focus; j / k stay the list's, the next PR), x drops or keeps the chosen one
+import { Swap } from '../../design/Swap.tsx'
 import { LocateFixed } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKey } from 'react'
 import { useAct } from '../../act.ts'
@@ -102,7 +103,9 @@ function Item({
             className="w-14"
             keys={split && chosen ? 'x' : undefined}
           >
-            {f.dropped ? 'Keep' : 'Drop'}
+            <Swap on={f.dropped} alt="Keep">
+              Drop
+            </Swap>
           </Btn>
         </span>
       </div>
@@ -146,7 +149,9 @@ function Detail({ f, id, onBoard }: { f: CheckItem; id: string; onBoard: (path: 
           </Button>
         )}
         <Btn variant="ghost" size="sm" act={drop} why="beside" keys="x">
-          {f.dropped ? 'Keep it' : 'Drop it'}
+          <Swap on={f.dropped} alt="Keep it">
+            Drop it
+          </Swap>
         </Btn>
       </div>
       {(f.rest || f.body) && (

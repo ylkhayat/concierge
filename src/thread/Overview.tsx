@@ -1,6 +1,7 @@
 // The panel's first view: the PR at a glance, as a rail of cards beside the conversation (a supporting pane: about a
 // third of the width, meaningful only next to the chat). Everything here is a summary with its depth one click away
 // (the tour, the description, the stack's own PRs): never a second reading surface competing with the conversation.
+import { Swap } from '../design/Swap.tsx'
 import { ArrowRight, Sparkles } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAct } from '../act.ts'
@@ -313,7 +314,9 @@ function Findings({ pr, toast }: { pr: PrView; toast: (m: string, tone?: 'ok' | 
                   onClick={() => void set(f, !f.dropped)}
                   className="shrink-0 rounded-full px-2 text-meta font-medium text-fg-3 ring-1 ring-line transition-colors hover:text-fg-1"
                 >
-                  {f.dropped ? 'Keep' : 'Drop'}
+                  <Swap on={f.dropped} alt="Keep">
+                    Drop
+                  </Swap>
                 </button>
               </div>
               <div className={`mt-1 text-small leading-relaxed text-fg-2 ${f.dropped ? 'line-through' : ''}`}>

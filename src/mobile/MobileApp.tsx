@@ -1,4 +1,5 @@
 import { startRun } from '../planHold.ts'
+import { Swap } from '../design/Swap.tsx'
 import { useSettled } from '../settle.ts'
 import {
   ArrowUpRight,
@@ -845,8 +846,9 @@ function TicketSheet({
             icon={Square}
             iconClass="size-4 fill-current"
             className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2"
+            busyText="Stopping…"
           >
-            {stopping.pending ? 'Stopping…' : 'Stop the agent'}
+            Stop the agent
           </Btn>
         ) : !asksOnLinear && t.repo ? (
           <Btn
@@ -1287,8 +1289,9 @@ function PrSheet({
             icon={Square}
             iconClass="size-4 fill-current"
             className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2"
+            busyText="Stopping…"
           >
-            {stopping.pending ? 'Stopping…' : 'Stop the agent'}
+            Stop the agent
           </Btn>
         ) : undefined
       }
@@ -1686,7 +1689,9 @@ function Said({ text, at, now }: { text: string; at?: string; now: number }) {
         <Md text={text} className="!text-reading [&_p]:!my-1" />
       </div>
       <Button variant="bare" onClick={() => setOpen(!open)} className="mt-1 text-body font-semibold text-accent-text">
-        {open ? 'Show less' : 'Show all'}
+        <Swap on={open} alt="Show less">
+          Show all
+        </Swap>
       </Button>
     </div>
   )

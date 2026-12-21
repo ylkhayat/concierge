@@ -243,3 +243,12 @@ test('a list section or a dock slot that returns null: no more than there are', 
     `${n} × "return null" in the lists and the dock (at most ${MOST}). Keep the place: a quiet line, or <Skeleton> (src/design/Skeleton.tsx).`,
   )
 })
+
+test('a button keeps its width while it works: its words change through busyText or Swap, never a bare ternary', () => {
+  // `{busy ? 'Saving…' : 'Save'}` as a button's words makes it wider or narrower when clicked, and everything beside it moves
+  const rx = /\{\s*[\w.!]+\s*\?\s*'[A-Z][^'\n]*'\s*:\s*'[A-Z][^'\n]*'\s*\}\s*<\/(?:Btn|Button|button)>/g
+  const hits = files.flatMap((f) =>
+    (readFileSync(join(src, f), 'utf8').match(rx) ?? []).map((m) => `${f}: ${m.replace(/\s+/g, ' ')}`),
+  )
+  assert.deepEqual(hits, [])
+})

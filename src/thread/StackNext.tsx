@@ -2,6 +2,7 @@
 // the stack first, answered with one Send. Each PR's agent gets exactly what it would get from its own page (its
 // checklist and your note, through its reply), so handovers, queued runs and the hashed "already handed over" work the
 // same. Shown on a stacked PR's page when two or more of the stack's PRs wait on you.
+import { Swap } from '../design/Swap.tsx'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Check, CircleCheck, CopyMinus, Layers, RefreshCw, Send, Sparkles, TriangleAlert, Upload } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -436,7 +437,9 @@ export function useStackNext({
             className="inline-flex shrink-0 items-center gap-1 btn-ghost btn-sm"
           >
             <RefreshCw className={`size-3.5 ${plan.isFetching ? 'animate-spin' : ''}`} />
-            {plan.isFetching ? 'Reading…' : 'Reanalyze'}
+            <Swap on={plan.isFetching} alt="Reading…">
+              Reanalyze
+            </Swap>
           </button>
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">

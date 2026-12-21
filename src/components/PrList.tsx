@@ -1,4 +1,5 @@
 import { Tabs } from './Tabs.tsx'
+import { Swap } from '../design/Swap.tsx'
 import { useAway } from '../away.ts'
 import { useHeld } from '../held.ts'
 import { appColor } from '../appColor.ts'
@@ -965,7 +966,9 @@ function ReviewBar({
               onClick={() => setTogether(!together)}
               className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-3 ring-1 ring-line-strong transition-colors hover:text-accent-text hover:ring-accent/30"
             >
-              {together ? 'Bottom first instead' : 'All at once instead'}
+              <Swap on={together} alt="Bottom first instead">
+                All at once instead
+              </Swap>
             </button>
           )}
         </div>

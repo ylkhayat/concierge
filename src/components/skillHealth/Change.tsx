@@ -3,6 +3,7 @@
 // run, before → after), the passages and references to look at, and each skill's diff (new skills first) in the same review
 // as a skill's own change, take or skip per edit and per skill. A change is started, and redrafted with a note, from the chat
 // box (chat.ts): this page has no field for either. Commit or Open PR lands it, one per source repository.
+import { Swap } from '../../design/Swap.tsx'
 import type { ReactNode } from 'react'
 import {
   ArrowRight,
@@ -278,7 +279,9 @@ function LostRow({ id, p }: { id: string; p: D['checks']['passages'][number] }) 
         <span className={`block truncate ${p.dropped ? 'text-fg-4 line-through' : 'text-fg-2'}`}>{p.text}</span>
       </Tip>
       <Button variant="ghost" size="sm" act={mark} icon={p.dropped ? RotateCcw : Trash2}>
-        {p.dropped ? 'Keep' : 'Dropped'}
+        <Swap on={p.dropped} alt="Keep">
+          Dropped
+        </Swap>
       </Button>
     </li>
   )

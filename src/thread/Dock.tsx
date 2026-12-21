@@ -91,8 +91,9 @@ export function NowLine({
           iconClass="size-3 fill-current"
           className="shrink-0 hover:text-fail-text"
           act={stopping}
+          busyText="Stopping…"
         >
-          {stopping.pending ? 'Stopping…' : 'Stop'}
+          Stop
         </Btn>
       )}
       {/* one column: the page's own step as a small button on this line, so it is in sight while the Next card is folded */}

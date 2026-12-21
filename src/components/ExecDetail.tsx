@@ -1,4 +1,5 @@
 import { startRun } from '../planHold.ts'
+import { Swap } from '../design/Swap.tsx'
 import { optionsOf, pendingOf } from '../../server/reply.ts'
 import {
   LoaderCircle,
@@ -590,7 +591,9 @@ export function useTicketThread({
                           : 'No repository mapped for this team'
                     }
                   >
-                    {run ? 'Run again' : 'Run'}
+                    <Swap on={run} alt="Run again">
+                      Run
+                    </Swap>
                   </Btn>
                   <Missing names={missing} />
                   {/* what the click sets off, before it is clicked: it is the one outward act of this page */}
@@ -633,7 +636,9 @@ export function useTicketThread({
                   )}
                   {next !== 'run' && t.repo && !missing.length && (
                     <Btn variant="bare" act={running} className="hover:text-accent-text">
-                      {run ? 'Run again' : 'Run'}
+                      <Swap on={run} alt="Run again">
+                        Run
+                      </Swap>
                     </Btn>
                   )}
                 </p>
@@ -820,7 +825,9 @@ function ActionCard({
                   onClick={() => setOpen(!open)}
                   className="mt-1 text-small font-medium text-wait-text hover:underline"
                 >
-                  {open ? 'Show less' : 'Show all'}
+                  <Swap on={open} alt="Show less">
+                    Show all
+                  </Swap>
                 </button>
               )}
             </div>

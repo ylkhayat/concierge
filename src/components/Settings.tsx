@@ -1,4 +1,5 @@
 import { useBasic, type Custom, type Level } from '../level.ts'
+import { Swap } from '../design/Swap.tsx'
 import { useApi } from '../query.ts'
 import { Tabs } from './Tabs.tsx'
 import { useLevelSwitch } from '../next/kit/LevelSwitch.tsx'
@@ -787,7 +788,9 @@ export function SettingsDialog({
                       className="btn-ghost -mx-2.5 -my-2 inline-flex min-h-10 items-center gap-1.5"
                     >
                       <ArrowLeft className="size-4" />
-                      {single ? 'Settings' : 'All settings'}
+                      <Swap on={single} alt="Settings">
+                        All settings
+                      </Swap>
                     </button>
                   )}
                   {/* embedded in one pane: the way back to the sections is in the heading, as the other views have it */}

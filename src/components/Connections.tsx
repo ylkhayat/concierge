@@ -1,4 +1,5 @@
 import { ChevronRight, CircleCheck, Copy, Eye, EyeOff, ExternalLink, PlugZap } from 'lucide-react'
+import { Swap } from '../design/Swap.tsx'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Connection } from '../../server/connections.ts'
 import { api } from '../lib.ts'
@@ -484,7 +485,9 @@ function Bank({ toast }: { toast: Toast }) {
               disabled={!form.name.trim() || (form.kind === 'address' ? !form.url.trim() : !form.command.trim())}
               onClick={() => void save.run(form)}
             >
-              {form.was ? 'Save' : 'Add'}
+              <Swap on={form.was} alt="Save">
+                Add
+              </Swap>
             </Btn>
           </div>
         </div>
@@ -910,7 +913,9 @@ function AccountList({ a, toast }: { a: AccountRow; toast: Toast }) {
           disabled={busy}
           className="ml-auto shrink-0 font-medium text-fg-3 hover:text-fg-1 disabled:opacity-40"
         >
-          {busy ? 'Checking…' : 'Refresh'}
+          <Swap on={busy} alt="Checking…">
+            Refresh
+          </Swap>
         </Button>
       </p>
     </div>
@@ -1474,7 +1479,9 @@ function Azure({ toast }: { toast: Toast }) {
         )}
       </span>
       <Btn variant="bare" act={start} why="none" icon={PlugZap} className={st.signedIn ? chip : btn}>
-        {st.signedIn ? 'Sign in again' : 'Sign in to Azure'}
+        <Swap on={st.signedIn} alt="Sign in again">
+          Sign in to Azure
+        </Swap>
       </Btn>
       <Why className="max-w-48">{start.error}</Why>
     </div>

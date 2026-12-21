@@ -1,4 +1,5 @@
 import { Tip } from '../design/Tip.tsx'
+import { Swap } from '../design/Swap.tsx'
 import {
   Background,
   BackgroundVariant,
@@ -964,7 +965,9 @@ function Map_({
                     iconClass="size-4"
                     onClick={() => startMap()}
                   >
-                    {failed ? 'Try again' : 'Map the codebase'}
+                    <Swap on={failed} alt="Try again">
+                      Map the codebase
+                    </Swap>
                   </Btn>
                 )}
               </div>

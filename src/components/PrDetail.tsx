@@ -1,4 +1,5 @@
 import { basicNow } from '../level.ts'
+import { Swap } from '../design/Swap.tsx'
 import {
   ArrowUpRight,
   Bot,
@@ -762,7 +763,9 @@ export function usePrThread({
     ),
     run: (
       <Btn key="run" variant="bare" className={linkCls} act={A.run}>
-        {pr.mine ? 'Revise' : 'Review'}
+        <Swap on={pr.mine} alt="Revise">
+          Review
+        </Swap>
       </Btn>
     ),
     finalize: (
@@ -1273,7 +1276,9 @@ export function SubmitDialog({
             ) : (
               <Send className="size-4" />
             )}
-            {approve ? 'Approve on GitHub' : 'Post to GitHub'}
+            <Swap on={approve} alt="Approve on GitHub">
+              Post to GitHub
+            </Swap>
           </button>
         </footer>
       </form>

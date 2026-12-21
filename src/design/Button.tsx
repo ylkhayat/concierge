@@ -17,6 +17,7 @@ import { Check, type LucideIcon } from 'lucide-react'
 import { ArmBar, ArmLabel, armedCls } from '../arm.tsx'
 import { useAct, type Act } from '../act.ts'
 import { Spinner } from './Spinner.tsx'
+import { Swap } from './Swap.tsx'
 import { Tip } from './Tip.tsx'
 import type { Side } from './pop.ts'
 
@@ -44,6 +45,8 @@ type Common = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   tip?: ReactNode
   /** the shortcut that presses it, shown in its tooltip */
   keys?: string
+  /** its words while it works ("Analysing" for "Analyse"): shown in place, the button as wide as the longer of the two */
+  busyText?: ReactNode
 }
 /** With words: the words name it. */
 type Worded = Common & { children: ReactNode; icon?: LucideIcon; label?: string }
@@ -94,14 +97,23 @@ function Any({
   tip,
   tipSide,
   keys,
+  busyText,
   className = '',
-  children,
+  children: words,
   onClick,
   type = 'button',
   ...rest
 }: Loose) {
-  const b = busy ?? act?.pending ?? false,
-    d = !b && (done ?? act?.done ?? false),
+  const b = busy ?? act?.pending ?? false
+  const children =
+    busyText !== undefined && words !== undefined ? (
+      <Swap on={b} alt={busyText}>
+        {words}
+      </Swap>
+    ) : (
+      words
+    )
+  const d = !b && (done ?? act?.done ?? false),
     err = error ?? act?.error
   // the icon's size is the spinner's and the check's too: the caller's (a size-* in iconClass) or the button size's own
   const isz = iconClass.match(/(?:^|\s)(size-\S+)/)?.[1] ?? (size === 'lg' ? 'size-4' : 'size-3.5')

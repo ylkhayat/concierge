@@ -1,6 +1,7 @@
 // Standup, in the new design: a board of three columns that fills the pane and never scrolls the page: what you did
 // since the last standup, what blocks you, what is today. The facts and what you do with them (read, your own lines,
 // the written summary, copy) are the old view's own (src/components/Standup.tsx useStandup); this is how they are laid out and walked.
+import { Swap } from '../../design/Swap.tsx'
 import { KEYS } from '../../shortcuts.ts'
 import {
   Check,
@@ -274,7 +275,9 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
       )}
       {!past && (
         <Button variant="primary" size="sm" busy={writing} disabled={writing || !here || empty} onClick={write}>
-          {written ? 'Write again' : 'Write it now'}
+          <Swap on={written} alt="Write again">
+            Write it now
+          </Swap>
         </Button>
       )}
     </>

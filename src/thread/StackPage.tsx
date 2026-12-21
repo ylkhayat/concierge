@@ -1,4 +1,5 @@
 import { LaneFoldCtx, NextPanel } from '../next/work/Next.tsx'
+import { Swap } from '../design/Swap.tsx'
 import { pathOf } from '../next/work/path.ts'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
@@ -1302,7 +1303,9 @@ function Check({
           className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${c && !c.stale ? 'btn-ghost' : 'btn-outline'}`}
         >
           {checking ? <Spinner size="sm" /> : <RefreshCw className="size-3.5" />}
-          {checking ? 'Reading…' : c ? 'Refresh' : 'Check'}
+          <Swap on={checking} alt="Reading…">
+            {c ? 'Refresh' : 'Check'}
+          </Swap>
         </button>
       </div>
 

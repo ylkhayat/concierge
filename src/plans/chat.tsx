@@ -1,4 +1,5 @@
 import { ArrowUp, Send, Sparkles } from 'lucide-react'
+import { Swap } from '../design/Swap.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { Gap } from '../../server/planOps.ts'
 import type { Plan } from '../../server/plans.ts'
@@ -32,7 +33,9 @@ function Brief({ text }: { text?: string }) {
     .filter(Boolean)
   const more = (paras.length > 1 || (paras[0]?.length ?? 0) > 260) && (
     <Button variant="ghost" size="sm" onClick={() => setAll(!all)} className="!text-accent-text">
-      {all ? 'Show less' : 'Show all'}
+      <Swap on={all} alt="Show less">
+        Show all
+      </Swap>
     </Button>
   )
   // the new design: the first part of the panel, its Show all at the label's end
@@ -73,7 +76,9 @@ function Brief({ text }: { text?: string }) {
               onClick={() => setAll(!all)}
               className="mt-1.5 text-meta font-medium text-accent-text hover:underline"
             >
-              {all ? 'Show less' : 'Show all'}
+              <Swap on={all} alt="Show less">
+                Show all
+              </Swap>
             </Button>
           )}
         </>

@@ -123,11 +123,17 @@ function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) 
   )
 }
 
-/** No change to review: while an analysis runs, the room its change will take (still rows), else a word, or nothing. */
+/** No change to review: one line, the same line while an analysis runs (so pressing Analyse moves nothing), or nothing. */
 function NoChange({ d, none }: { d: HealthDetail; none: boolean }) {
   const run = useAnalysis(d)
-  if (run.running) return <SkeletonRows rows={4} size="sm" />
-  return none ? <p className="text-small text-fg-3">No change proposed. Analyse asks a model for one.</p> : null
+  if (!none && !run.running) return null
+  return (
+    <p className="text-small text-fg-3">
+      {run.running
+        ? 'Its change shows here when the analysis is done.'
+        : 'No change proposed. Analyse asks a model for one.'}
+    </p>
+  )
 }
 
 function Restore({ name }: { name: string }) {

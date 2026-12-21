@@ -1,4 +1,5 @@
 import { ArrowUpRight, Check, ChevronDown, Scale } from 'lucide-react'
+import { Swap } from '../design/Swap.tsx'
 import { useEffect, useState } from 'react'
 import type { Norm } from '../../server/crit.ts'
 import type { Exception } from '../../server/norms.ts'
@@ -176,7 +177,9 @@ function Drift({
             className="min-w-0 flex-1 rounded-ctl bg-bg-app px-2.5 py-1.5 text-small text-fg-1 outline-none ring-1 ring-line placeholder:text-fg-4 focus:ring-accent/50"
           />
           <button onClick={keep} disabled={busy} className={`${secondary} py-1.5 text-small`}>
-            {busy ? 'Keeping…' : 'Keep it'}
+            <Swap on={busy} alt="Keeping…">
+              Keep it
+            </Swap>
           </button>
         </div>
       )}

@@ -1,4 +1,5 @@
 // A box on the map, changed by hand: its words, its size, where it sits, what it waits on; and a ticket's moves, tried in the draft first.
+import { Swap } from '../design/Swap.tsx'
 import { ExternalLink, GitBranch, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Kind, Op, Plan, PlanNode } from '../../server/plans.ts'
@@ -504,7 +505,9 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
         </Row>
         <Row label={cut ? 'Cut to Later' : 'In the plan'}>
           <Button variant="ghost" size="sm" onClick={() => onMove({ op: 'move', id: n.id, cut: !cut })}>
-            {cut ? 'Restore it' : 'Cut it to Later'}
+            <Swap on={cut} alt="Restore it">
+              Cut it to Later
+            </Swap>
           </Button>
         </Row>
       </div>
@@ -614,7 +617,9 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
         onClick={() => onMove({ op: 'move', id: n.id, cut: !cut })}
         className={`w-full rounded-ctl px-2.5 py-1.5 text-small font-medium transition-colors ${cut ? 'bg-surface-1 text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft' : 'bg-surface-1 text-fg-2 ring-1 ring-line hover:text-fail-text'}`}
       >
-        {cut ? 'Restore it to the plan' : 'Cut it to Later'}
+        <Swap on={cut} alt="Restore it to the plan">
+          Cut it to Later
+        </Swap>
       </Button>
     </div>
   )

@@ -25,6 +25,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
+import { Swap } from '../design/Swap.tsx'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react'
 import type { Overlay, Shape, Tour as TourData } from '../../server/explain.ts'
 import type { StackTour } from '../../server/stackTour.ts'
@@ -244,7 +245,9 @@ function PrTour({
           className="inline-flex items-center gap-1.5 btn-primary btn-lg shadow-sm transition-all disabled:opacity-50"
         >
           {busy ? <Spinner size="md" /> : <Sparkles className="size-4" />}
-          {busy ? 'Explaining…' : 'Explain again, with the tour'}
+          <Swap on={busy} alt="Explaining…">
+            Explain again, with the tour
+          </Swap>
         </button>
       </div>
     )
@@ -426,7 +429,9 @@ function PrTour({
               disabled={busy}
               className="font-semibold underline-offset-2 hover:underline disabled:opacity-50"
             >
-              {busy ? 'Explaining…' : 'Refresh it'}
+              <Swap on={busy} alt="Explaining…">
+                Refresh it
+              </Swap>
             </Button>
           </div>
         )}
@@ -1147,7 +1152,9 @@ function StackTourView({
                 className="inline-flex items-center gap-1.5 btn-primary btn-lg shadow-sm transition-all disabled:opacity-50"
               >
                 {writing ? <Spinner size="md" /> : <Sparkles className="size-4" />}
-                {writing ? 'Writing…' : 'Write the stack tour'}
+                <Swap on={writing} alt="Writing…">
+                  Write the stack tour
+                </Swap>
               </button>
             </div>
           ) : (
@@ -1164,7 +1171,9 @@ function StackTourView({
                     disabled={writing}
                     className="font-semibold underline-offset-2 hover:underline"
                   >
-                    {writing ? 'Writing…' : 'Refresh it'}
+                    <Swap on={writing} alt="Writing…">
+                      Refresh it
+                    </Swap>
                   </Button>
                 </p>
               )}

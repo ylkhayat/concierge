@@ -1,6 +1,7 @@
 // The Skills workspace: your skills and the company's, how much each is used and how well it works, what is trending,
 // and what to change, always weighing the goal against the cost (its runs, and the tokens it takes to load). Read from
 // /skills/view (server/skills.ts); changes are proposed by a model on demand, and nothing changes until you act.
+import { Swap } from '../design/Swap.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { Empty } from '../design/Empty.tsx'
 import {
@@ -1311,7 +1312,9 @@ function Overview({
                 busy={asking || suggest.pending}
                 tip="A small model reads your messages to the agents and drafts skills or changes. A few cents."
               >
-                {asking ? 'Drafting' : 'Draft'}
+                <Swap on={asking} alt="Drafting">
+                  Draft
+                </Swap>
               </Button>
             }
           />
@@ -1995,8 +1998,8 @@ function CheckUpdates({ hv, toast }: { hv?: HealthView; toast: Toast }) {
   const gone = hv?.gone?.length ? [`Removed upstream (history kept): ${hv.gone.map((g) => g.name).join(', ')}.`] : []
   const said = [last, ...synced, ...gone].join(' ')
   return (
-    <Button variant="ghost" size="sm" icon={RefreshCw} act={act} busy={running} tip={said}>
-      {running ? 'Checking' : 'Check for updates'}
+    <Button variant="ghost" size="sm" icon={RefreshCw} act={act} busy={running} busyText="Checking" tip={said}>
+      Check for updates
     </Button>
   )
 }
