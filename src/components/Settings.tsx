@@ -604,7 +604,9 @@ export function SettingsDialog({
             </section>
           ))}
         </div>
-        <div className={`flex w-full shrink-0 flex-col gap-2 border-t border-line px-4 py-2 ${list ? 'max-w-sm border-t-0' : ''}`}>
+        <div
+          className={`flex w-full shrink-0 flex-col gap-2 border-t border-line px-4 py-2 ${list ? 'max-w-sm border-t-0' : ''}`}
+        >
           <Segmented
             full
             size="sm"
@@ -636,7 +638,9 @@ export function SettingsDialog({
                   icon={CircleHelp}
                   label="About this page"
                   tipSide="bottom"
-                  tip={<span className="flex w-72 max-w-full whitespace-normal text-left">{HELP_NEXT[current.id]}</span>}
+                  tip={
+                    <span className="flex w-72 max-w-full whitespace-normal text-left">{HELP_NEXT[current.id]}</span>
+                  }
                 />
               )}
             </span>
