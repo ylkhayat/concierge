@@ -28,9 +28,9 @@
   left: var(--dock-x, 0px);
   width: var(--dock-pane, 100%);
 }
-/* a list beside the pane keeps its hairline down to the window's foot, and so does a pane after it */
-.dock-row[data-list]::before,
-.dock-row[data-side]::after {
+/* a list beside the pane keeps its hairline down to the window's foot (a context pane or a peek after it ends above the
+   row: the row is the main pane's floor, so it draws no line there) */
+.dock-row[data-list]::before {
   content: '';
   position: absolute;
   top: 0;
@@ -39,9 +39,6 @@
   width: 1px;
   background: var(--line);
   pointer-events: none;
-}
-.dock-row[data-side]::after {
-  left: calc(var(--dock-x, 0px) + var(--dock-pane, 100%));
 }
 .dock {
   box-sizing: border-box;
