@@ -437,7 +437,7 @@ export function Agents({
             <aside
               data-inspector
               aria-label="Inspector"
-              className="absolute inset-y-0 right-0 z-20 w-side-pane-w max-w-full border-l border-line bg-overlay shadow-e3"
+              className="absolute inset-y-0 right-0 z-40 w-side-pane-w max-w-full border-l border-line bg-overlay shadow-e3"
             >
               <Inspector sel={sel} ctx={ctx!} onClose={() => choose(undefined)} />
             </aside>

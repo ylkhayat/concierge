@@ -1191,13 +1191,7 @@ function Detail({
     </button>
   ) : undefined
   const removeNx = canRemove ? (
-    <Confirm
-      variant="ghost"
-      tone="danger"
-      icon={Trash2}
-      confirm="Confirm"
-      onConfirm={remove}
-    >
+    <Confirm variant="ghost" tone="danger" icon={Trash2} confirm="Confirm" onConfirm={remove}>
       {r.source === 'company' ? 'Turn off here' : 'Remove'}
     </Confirm>
   ) : undefined

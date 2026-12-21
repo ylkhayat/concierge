@@ -18,6 +18,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Kind, Mark, Shot, VisualSet } from '../../server/visuals.ts'
 import { api, designNow, enc } from '../lib.ts'
+import '../next/views/views.css'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import type { MenuItem } from '../design/Menu.tsx'
 import { refresh, remember, useApi } from '../query.ts'
@@ -672,9 +673,7 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
         className="animate-[lens-in_280ms_var(--ease-snappy)_both]"
       >
         {lens === 'changed' && (
-          <div
-            className={`grid items-start gap-3 ${designNow() === 'next' ? 'grid-cols-[repeat(auto-fill,minmax(min(440px,100%),1fr))]' : 'xl:grid-cols-2'}`}
-          >
+          <div className={`grid items-start gap-3 ${designNow() === 'next' ? 'dm-grid' : 'xl:grid-cols-2'}`}>
             {!changed.length && (
               <p className="card px-4 py-3 text-small text-fg-3">
                 The capture named no changed component. Ask in the conversation to capture them in focus.

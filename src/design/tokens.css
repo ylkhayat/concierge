@@ -468,6 +468,7 @@
   --color-bg-app: var(--bg-app);
   --color-surface-1: var(--surface-1);
   --color-surface-2: var(--surface-2);
+  --color-overlay: var(--overlay);
   --color-hover: var(--surface-hover);
   --color-active: var(--surface-active);
   --color-line: var(--line);

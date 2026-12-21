@@ -46,6 +46,7 @@ import { ago } from '../time.ts'
 import { Spinner } from '../design/Spinner.tsx'
 import { Btn } from '../design/Btn.tsx'
 import { Button } from '../design/Button.tsx'
+import '../next/views/views.css'
 import { Segmented } from '../design/Segmented.tsx'
 import { SearchField } from '../design/SearchField.tsx'
 import { RepoList } from './RepoList.tsx'
@@ -577,14 +578,15 @@ function Map_({
         {results.length > 0 && (
           <div className="absolute right-0 top-full z-30 mt-1.5 w-96 overflow-hidden rounded-card bg-overlay shadow-e3 ring-1 ring-line">
             {results.map(([p, f]) => (
-              <button
+              <Button
                 key={p}
+                variant="ghost"
                 onClick={() => reveal(p)}
-                className="block w-full px-3 py-2 text-left transition-colors hover:bg-hover"
+                className="h-auto! w-full flex-col items-start! gap-0 rounded-none px-3 py-2 text-left"
               >
-                <div className="truncate font-mono text-small">{p}</div>
-                {f.summary && <div className="truncate text-meta text-fg-3">{f.summary}</div>}
-              </button>
+                <span className="block w-full truncate font-mono text-small">{p}</span>
+                {f.summary && <span className="block w-full truncate text-meta text-fg-3">{f.summary}</span>}
+              </Button>
             ))}
           </div>
         )}
@@ -1083,7 +1085,7 @@ function Map_({
 
           {card && card.kind !== 'more' && (
             <aside
-              className={`flex shrink-0 flex-col overflow-hidden border-l border-line ${nx ? 'w-[min(360px,85vw)] bg-overlay' : 'w-[min(320px,85vw)] animate-[toast-in_200ms_var(--ease-snappy)] bg-white/90 backdrop-blur dark:bg-zinc-900/80'}`}
+              className={`flex shrink-0 flex-col overflow-hidden border-l border-line ${nx ? 'cb-side bg-overlay' : 'w-[min(320px,85vw)] animate-[toast-in_200ms_var(--ease-snappy)] bg-white/90 backdrop-blur dark:bg-zinc-900/80'}`}
             >
               <header className="flex items-start gap-2 border-b border-line p-4 ">
                 <card.icon className="mt-0.5 size-4 shrink-0 text-accent" />

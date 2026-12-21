@@ -1,0 +1,25 @@
+/* Parts of the views (Codebase, Design) that wear the new design only: html[data-design='next'] */
+html[data-design='next'] .cb-inside {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 1px 0 var(--line);
+  --tw-ring-shadow: 0 0 #0000;
+}
+html[data-design='next'] .cb-inside-row {
+  background: transparent;
+  --tw-ring-shadow: 0 0 #0000;
+}
+html[data-design='next'] .dm-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
+}
+html[data-design='next'] .dm-talk {
+  width: clamp(300px, 24%, 400px);
+}
+html[data-design='next'] .dm-canvas {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+html[data-design='next'] .cb-side {
+  width: min(360px, 85vw);
+}
