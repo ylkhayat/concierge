@@ -133,7 +133,7 @@ export function FeatureSkills({
                 setOpen(open === f.key ? undefined : f.key)
                 setFilter('')
               }}
-              className={`w-60 shrink-0 justify-between font-mono ${f.found ? '' : 'text-fail-text'}`}
+              className={`w-60 shrink-0 justify-between ${f.found ? '' : 'text-fail-text'}`}
             >
               {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
               <span className="min-w-0 flex-1 truncate text-left">{f.skill}</span>
@@ -175,7 +175,7 @@ export function FeatureSkills({
                   onClick={() => void set(f.key, x.name, f.label)}
                   className={`row-inset flex items-start gap-3 py-1.5 text-left transition-colors ${x.name === f.skill ? 'sel' : 'hover:bg-hover'}`}
                 >
-                  <span className="shrink-0 font-mono text-small text-fg-1">{x.name}</span>
+                  <span className={`shrink-0 text-small text-fg-1 ${flat ? 'font-mono' : ''}`}>{x.name}</span>
                   <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.description}</span>
                   <span className="shrink-0 text-micro text-fg-4">{x.source}</span>
                 </Button>
