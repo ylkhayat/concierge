@@ -68,7 +68,7 @@ export function SkillColumns({
       {health && (
         <div className="sk-col" data-col="rail">
           <section className="card">
-            <SectionLabel count={d?.versions.length}>Versions</SectionLabel>
+            <SectionLabel count={d?.versions?.length}>Versions</SectionLabel>
             {d ? (
               <Timeline d={d} pick={v.pick} onPick={v.on} />
             ) : (
@@ -77,7 +77,7 @@ export function SkillColumns({
             )}
           </section>
           <section className="card">
-            <SectionLabel count={d?.findings.length}>Findings</SectionLabel>
+            <SectionLabel count={d?.findings?.length}>Findings</SectionLabel>
             {d ? <FindingRows d={d} /> : <SkeletonRows rows={3} size="sm" />}
           </section>
         </div>
