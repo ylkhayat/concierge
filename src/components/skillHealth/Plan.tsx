@@ -71,8 +71,12 @@ function Step({ d, s, open, onOpen }: { d: HealthDetail; s: PlanStep; open: bool
         }
         {...{
           title: (
-            <Tip focusable text={[s.title, s.where, s.why, s.risk && `Risk: ${s.risk}`].filter(Boolean).join('\n')}>
-              <span className={s.id === 'rest' ? 'text-fg-2' : 'text-fg-1'}>{s.title}</span>
+            <Tip
+              focusable
+              className="min-w-0"
+              text={[s.title, s.where, s.why, s.risk && `Risk: ${s.risk}`].filter(Boolean).join('\n')}
+            >
+              <span className={`min-w-0 truncate ${s.id === 'rest' ? 'text-fg-2' : 'text-fg-1'}`}>{s.title}</span>
             </Tip>
           ),
         }}
