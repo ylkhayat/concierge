@@ -483,10 +483,8 @@ export function NextPrThread(given: PrThreadProps) {
   const ownStep = !busy && !!next && next !== 'answer' && next !== 'cancel' && next !== 'publish' && !covered
   // what the primary button names is not said again: where it asks for the verdict the sentence is what the review found,
   // where the feedback waits it is how many threads (crit's header chip then keeps its word and its tone, without the count)
-  // (the overview says the findings' count too: where it is shown with the header, the header leaves it to the overview)
-  const overviewShown = ultra || slide === 'board' // (where it stands is in sight: the Board, or its peek)
   const foundWhy =
-    !asked && now.who === 'you' && !busy && next === 'post' && found && !overviewShown
+    !asked && now.who === 'you' && !busy && next === 'post' && found
       ? `${found} finding${found === 1 ? '' : 's'}${blocking ? `, ${blocking} blocking` : ', none blocking'}`
       : !asked && now.who === 'you' && pr.mine && next === 'run' && waiting
         ? `${waiting} review thread${waiting === 1 ? '' : 's'} to answer`
@@ -912,13 +910,7 @@ export function NextPrThread(given: PrThreadProps) {
       const open = pr.crit?.unresolved ?? 0
       const tone = blocking ? 'rose' : open || found ? 'amber' : (c.props as { tone?: string }).tone
       // the value, not the name again: "Crit: not started", "Crit: 2 blocking"
-      const said = /stopped|not started/.test(label)
-        ? label.replace(/^crit\s*/i, '')
-        : blocking
-          ? `${blocking} blocking`
-          : open || found
-            ? 'findings open'
-            : 'clear'
+      const said = /stopped|not started/.test(label) ? label.replace(/^crit\s*/i, '') : 'Reviewed'
       return {
         name,
         node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, tone, label: said }),
@@ -1485,8 +1477,6 @@ function prFacts(pr: PrThreadProps['pr']): Fact[] {
   const approved = (pr.verdicts ?? []).filter((v) => v.state === 'APPROVED').length,
     asked = (pr.verdicts ?? []).length
   const changes = (pr.verdicts ?? []).filter((v) => v.state === 'CHANGES_REQUESTED').map((v) => v.who)
-  const findings = pr.crit?.aiComments ?? 0,
-    blocking = pr.crit?.blocking ?? 0
   const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`
   return [
     ...(pr.mine
@@ -1506,17 +1496,7 @@ function prFacts(pr: PrThreadProps['pr']): Fact[] {
             ? []
             : [{ k: 'Threads', tone: 'idle', text: n(pr.unresolved, 'open thread') } as Fact]),
         ]
-      : [
-          {
-            k: 'Findings',
-            tone: blocking ? 'fail' : findings ? 'wait' : 'idle',
-            text: findings
-              ? `${n(findings, 'finding')}${blocking ? `, ${blocking} blocking` : ', none blocking'}`
-              : pr.job
-                ? 'Nothing flagged'
-                : 'Not reviewed yet',
-          } as Fact,
-        ]),
+      : []),
     // (CI and the branch it goes into are Details: names and values)
     ...(pr.behindBase ? [{ k: 'Base', tone: 'wait', text: behindText(pr.predictedConflict) } as Fact] : []),
   ]

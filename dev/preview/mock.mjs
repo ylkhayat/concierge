@@ -104,6 +104,13 @@ const LIVE = process.env.MOCK_LIVE
     l.title =
       'feat(billing): make the proration path read the paused seat date before it changes the invoice and the reminder emails sent to every member of every team on a leave'
 }
+// MOCK_LONGTITLE=1: #107 and the first ticket carry a title far longer than any header (the one-line, ellipsis rule)
+if (process.env.MOCK_LONGTITLE) {
+  const long =
+    'fix(billing): keep a paused seat out of the proration path until the member resumes, then charge only the days left in the cycle and tell every admin of the team in one email'
+  for (const p of listPrs) if (p.number === 107) p.title = long
+  if (listTickets[0]) listTickets[0] = { ...listTickets[0], title: long.replace(/^fix\(billing\): /, '') }
+}
 if (LIVE)
   for (const p of listPrs)
     if (p.status === 'preparing')
