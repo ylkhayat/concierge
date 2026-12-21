@@ -54,6 +54,9 @@ test('a change is a commit on a branch of its own, opened as a pull request; the
   )
   assert.equal(sh(root, '--git-dir', bare, 'rev-parse', 'concierge/skill-x'), c.sha)
   assert.equal(sh(root, '--git-dir', bare, 'log', '-1', '--format=%s', 'main'), 'seed')
+  // the clone is back on main: the page reads the source's text, not the PR's
+  assert.equal(sh(dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main')
+  assert.match(readFileSync(join(dir, 'skills/x/SKILL.md'), 'utf8'), /Old line\./)
   assert.equal(c.pr, 'https://github.com/o/r/pull/7') // always a PR: a branch alone never reached main
   const asked = opened.at(-1)!
   assert.deepEqual(asked.slice(0, 2), ['pr', 'create'])
@@ -69,7 +72,9 @@ test('a change is a commit on a branch of its own, opened as a pull request; the
   assert.equal(opened.at(-1)![opened.at(-1)!.indexOf('--head') + 1], 'concierge/skill-x-revert')
   assert.equal(sh(root, '--git-dir', bare, 'log', '-1', '--format=%s', 'main'), 'x: cut a line') // main untouched by it
   assert.match(sh(root, '--git-dir', bare, 'log', '-1', '--format=%s', 'concierge/skill-x-revert'), /^Revert/)
-  assert.match(readFileSync(join(dir, 'skills/x/SKILL.md'), 'utf8'), /Old line\./)
+  // back on main again, which has the change until the revert's PR merges
+  assert.equal(sh(dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main')
+  assert.doesNotMatch(readFileSync(join(dir, 'skills/x/SKILL.md'), 'utf8'), /Old line\./)
 })
 
 test('a file that changed since the proposal is refused before anything is committed', async () => {

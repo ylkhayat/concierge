@@ -34,8 +34,20 @@ export async function editClone(url: string, dir: string): Promise<string> {
     await mkdir(dirname(dir), { recursive: true })
     const r = await tryRun('git', ['clone', '-q', url, dir], { timeout: 180_000 })
     if (!r.ok) throw new Error(`clone ${url}: ${r.stderr.trim().split('\n').pop()}`)
-  } else await git(dir, ['fetch', '-q', '--prune', 'origin'], 120_000)
+  } else {
+    await git(dir, ['fetch', '-q', '--prune', 'origin'], 120_000)
+    await backToMain(dir)
+  }
   return dir
+}
+
+/**
+ * The writable clone goes back to its main after each write: a PR's branch left checked out made the skill's page read
+ * the PR's text as the source's (a diverged copy with Concierge's other clone). Concierge's own clone: forced.
+ */
+export async function backToMain(dir: string) {
+  const base = await defaultBranch(dir).catch(() => '')
+  if (base) await tryRun('git', ['-C', dir, 'checkout', '-q', '-f', '-B', base, `origin/${base}`], { timeout: 30_000 })
 }
 
 /** The default branch the clone's origin has (main, master, …). */
@@ -74,7 +86,14 @@ export const usePrOpener = (f?: PrOpener) => {
  * branch alone was never merged). Each file's `edit` sees it as the default branch has it and may refuse (the skill
  * changed since the proposal was made). Nothing is ever pushed to the default branch itself.
  */
-export async function commitFiles(p: {
+export async function commitFiles(p: Parameters<typeof commitOn>[0]): Promise<Committed> {
+  try {
+    return await commitOn(p)
+  } finally {
+    await backToMain(p.dir)
+  }
+}
+async function commitOn(p: {
   dir: string
   files: { path: string; edit: (now: string) => string }[] // each file's new text, from its text on the default branch
   message: string
@@ -132,6 +151,13 @@ export async function commitFiles(p: {
  * (the change is on main, so only a PR takes it off). Its PR's link, else the revert's sha.
  */
 export async function revertCommit(dir: string, c: { sha: string; branch: string; repo?: string }): Promise<string> {
+  try {
+    return await revertOn(dir, c)
+  } finally {
+    await backToMain(dir)
+  }
+}
+async function revertOn(dir: string, c: { sha: string; branch: string; repo?: string }): Promise<string> {
   const base = await defaultBranch(dir)
   const branch = `${c.branch}-revert`
   await git(dir, ['fetch', '-q', '--prune', 'origin'], 120_000)
