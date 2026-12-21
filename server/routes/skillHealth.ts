@@ -16,7 +16,9 @@ import {
   revert,
   settleCopies,
   tellAuthor,
+  whenHealthChanges,
 } from '../skillHealthRun.ts'
+import { stale } from '../live.ts'
 import { allowHeld, removeOverride, restoreSkill, useDefaultInstead } from '../skillOverride.ts'
 
 type Body = {
@@ -32,6 +34,7 @@ type Body = {
 }
 
 export function skillHealthRoutes(app: App) {
+  whenHealthChanges(() => stale('/skills/health')) // the page reads it again (live.ts)
   // checked once shortly after the start (then after every fetch, setup.ts), so the page opens with findings
   setTimeout(() => void checkAll(), 30_000).unref()
   app.get('/skills/health', (c) => c.json(healthView()))
