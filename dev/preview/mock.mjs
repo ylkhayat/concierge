@@ -807,6 +807,21 @@ http
       const d = healthMock.details[b.key]
       // Analyse runs in the background, as the server's: the view and the skill say it runs (since when), then it ends
       // after MOCK_ANALYSE_MS (default 8s); MOCK_ANALYSE=fail ends it with an error
+      // Check for updates: running for MOCK_UPDATE_MS (default 4s), then one skill moved on (or MOCK_UPDATE=none: nothing)
+      if (p === '/skills/health/update') {
+        healthMock.view.update = { at: new Date().toISOString(), running: true, changes: [] }
+        setTimeout(
+          () => {
+            healthMock.view.update = {
+              at: new Date().toISOString(),
+              changes: process.env.MOCK_UPDATE === 'none' ? [] : ['review-pr: v3 → v4'],
+            }
+            stale('/skills/health')
+          },
+          Number(process.env.MOCK_UPDATE_MS ?? 4000),
+        )
+        return json(res, { ok: true, result: null, view: healthMock.view })
+      }
       if (p === '/skills/health/analyse') {
         const since = new Date().toISOString()
         healthMock.view.analysing = [...new Set([...(healthMock.view.analysing ?? []), b.key])]

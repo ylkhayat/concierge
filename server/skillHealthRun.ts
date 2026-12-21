@@ -194,6 +194,41 @@ let running: Promise<void> | undefined
 const analysing = new Map<string, string | undefined>() // key → its error once failed
 const analysedSince = new Map<string, string>() // key → when its analysis started (the page shows the time it takes)
 let lastError: string | undefined
+/** The last Check for updates: when it ran, whether it runs now, and what it changed (one line per skill). */
+export type UpdateRun = { at: string; running?: boolean; changes: string[]; error?: string }
+let updateRun: UpdateRun | undefined
+/** What changed between two readings of the versions: "review-pr: v3 → v4", "new-skill: new", "old-skill: removed". */
+export function versionChanges(
+  before: Record<string, { name: string; n?: number }>,
+  after: Record<string, { name: string; n?: number }>,
+): string[] {
+  const out: string[] = []
+  for (const [k, a] of Object.entries(after)) {
+    const b = before[k]
+    if (!b) out.push(`${a.name}: new`)
+    else if (a.n !== b.n) out.push(`${a.name}: v${b.n ?? '?'} → v${a.n ?? '?'}`)
+  }
+  for (const [k, b] of Object.entries(before)) if (!after[k]) out.push(`${b.name}: removed upstream`)
+  return out.sort()
+}
+const versionsNow = (s: Store) =>
+  Object.fromEntries(Object.values(s.skills).map((k) => [k.key, { name: k.name, n: s.versions[k.key]?.at(-1)?.n }]))
+/** Check for updates: the sources fetched now (setup.ts, the ten-minute path), checked, and what changed kept. */
+export async function checkForUpdates(fetchNow: () => Promise<void>, s: Store = healthStore()) {
+  if (updateRun?.running) return updateRun
+  const before = versionsNow(s)
+  updateRun = { at: new Date().toISOString(), running: true, changes: [] }
+  onChange()
+  try {
+    await fetchNow()
+    await checkAll(true)
+    updateRun = { at: new Date().toISOString(), changes: versionChanges(before, versionsNow(s)) }
+  } catch (e) {
+    updateRun = { at: new Date().toISOString(), changes: [], error: (e as Error).message }
+  }
+  onChange()
+  return updateRun
+}
 let onChange: () => void = () => {}
 /** Told when the findings or proposals change (the server sends the page its view again). */
 export const whenHealthChanges = (f: () => void) => {
@@ -940,6 +975,7 @@ export function healthView(s: Store = healthStore()) {
     error: lastError,
     analysing: [...analysing].filter(([, e]) => e === undefined).map(([k]) => k),
     analysingSince: Object.fromEntries(analysedSince),
+    update: updateRun,
     failed: Object.fromEntries([...analysing].filter(([, e]) => e !== undefined)),
     places: s.places.map((p) => ({
       key: p.key,

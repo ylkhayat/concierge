@@ -466,6 +466,18 @@ async function dropSource(url: string, why: string) {
     true,
   )
 }
+/**
+ * Check for updates (the Skills page): every source fetched now, by the same path as the ten-minute fetch, and the
+ * health check run on what came in. One at a time: a second ask while one runs waits for that one.
+ */
+let fetching: Promise<void> | undefined
+export function fetchSourcesNow(): Promise<void> {
+  fetching ??= (async () => {
+    fetched = undefined
+    await sourceClone()
+  })().finally(() => (fetching = undefined))
+  return fetching
+}
 /** Every source cloned and current (fetched again after 10 minutes, or when the list changed), and the agents' links redone. */
 async function sourceClone() {
   const urls = skillSources(),

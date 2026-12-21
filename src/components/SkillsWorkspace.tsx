@@ -3,7 +3,18 @@
 // /skills/view (server/skills.ts); changes are proposed by a model on demand, and nothing changes until you act.
 import { Tip } from '../design/Tip.tsx'
 import { Empty } from '../design/Empty.tsx'
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Copy, Minus, Sparkles, Trash2, Wand, Workflow } from 'lucide-react'
+import {
+  ArrowDownRight,
+  ArrowLeft,
+  ArrowUpRight,
+  Copy,
+  Minus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Wand,
+  Workflow,
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
 import { api, designNow } from '../lib.ts'
@@ -34,6 +45,7 @@ import {
 } from './skillHealth/join.ts'
 import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
 import { HealthSections, ScoresSection, useSkillHealth } from './skillHealth/SkillSections.tsx'
+import { useHealthAct } from './skillHealth/SkillHealth.tsx'
 type Owner = Role | 'shared'
 
 type Row = SkillRow & { before: number; source: Source; tokens?: number; mode?: string }
@@ -1086,7 +1098,21 @@ function Overview({
     )
     const tokens = tokensNowAndAfter(v.skills, health)
     return (
-      <Page head={<PageHead lead={lead} tools={tools} name="Overview" />} cols="sk-over h-full">
+      <Page
+        head={
+          <PageHead
+            lead={lead}
+            tools={
+              <>
+                <CheckUpdates hv={hv} toast={toast} />
+                {tools}
+              </>
+            }
+            name="Overview"
+          />
+        }
+        cols="sk-over h-full"
+      >
         <div className="card col-span-full grid grid-cols-3 divide-x divide-line">
           <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.skills.length} of ${rows.length} skills ran`} />
           <Kpi label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : '\u00a0'}>
@@ -1754,5 +1780,39 @@ function Detail({
         </>
       )}
     </Page>
+  )
+}
+
+/**
+ * Check for updates: every skill source fetched now (the ten-minute fetch, at once) and checked again. The button turns
+ * busy while it runs, even across a reload (the view's `update`); what it changed comes as a toast and stays in its tip.
+ */
+function CheckUpdates({ hv, toast }: { hv?: HealthView; toast: Toast }) {
+  const run = hv?.update
+  const act = useHealthAct('update', {})
+  const running = !!run?.running || act.pending
+  const was = useRef(running)
+  useEffect(() => {
+    if (was.current && !running && run && !run.running)
+      toast(
+        run.error
+          ? `Check for updates failed: ${run.error}`
+          : run.changes.length
+            ? run.changes.slice(0, 4).join(' · ') + (run.changes.length > 4 ? ` · ${run.changes.length - 4} more` : '')
+            : 'Skills: no changes',
+        run.error ? 'error' : undefined,
+      )
+    was.current = running
+  }, [running, run])
+  const said =
+    run && !run.running
+      ? run.error
+        ? `Last check failed ${ago(run.at)}: ${run.error}`
+        : `Last checked ${ago(run.at)}: ${run.changes.length ? run.changes.join(', ') : 'no changes'}`
+      : 'Fetch every skill source now and check what changed'
+  return (
+    <Button variant="ghost" size="sm" icon={RefreshCw} act={act} busy={running} tip={said}>
+      {running ? 'Checking' : 'Check for updates'}
+    </Button>
   )
 }
