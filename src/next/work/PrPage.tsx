@@ -1221,6 +1221,7 @@ export function NextPrThread(given: PrThreadProps) {
             keys: 'k',
             button: true,
             tip: 'The review’s findings, the gravest first',
+            fill: true,
             ...(toPost
               ? {
                   mark: {

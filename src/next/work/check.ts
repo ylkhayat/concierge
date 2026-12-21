@@ -39,3 +39,7 @@ export function toCheck(findings: Found[]): CheckItem[] {
     .sort((a, b) => Number(a.dropped) - Number(b.dropped) || RANK[a.sev] - RANK[b.sev] || a.i - b.i)
     .map(({ i: _i, ...f }) => f)
 }
+
+/** The finding the detail pane shows: the one chosen while it is still listed, else the first kept one, else the first. */
+export const pickFinding = (list: CheckItem[], chosen?: string): CheckItem | undefined =>
+  list.find((f) => f.id === chosen) ?? list.find((f) => !f.dropped) ?? list[0]

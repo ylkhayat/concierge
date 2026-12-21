@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFinding, toCheck } from './check.ts'
+import { pickFinding, readFinding, toCheck } from './check.ts'
 
 test('a finding is read as its severity, its headline and the rest', () => {
   const f = readFinding('**MEDIUM — The lists sort on a field with no index**\n\n### 1. System\nmore')
@@ -23,4 +23,16 @@ test('the gravest comes first, dropped ones last, and the place is the file and 
   )
   assert.equal(list[2].where, 'x.ts:4')
   assert.equal(list[3].where, 'The whole PR')
+})
+
+test('the detail shows the chosen finding while it is listed, else the first kept one', () => {
+  const list = toCheck([
+    { id: 'a', body: '**LOW — a**', dropped: true },
+    { id: 'b', body: '**HIGH — b**', dropped: false },
+  ])
+  assert.equal(pickFinding(list, 'a')?.id, 'a')
+  assert.equal(pickFinding(list, 'gone')?.id, 'b')
+  assert.equal(pickFinding(list)?.id, 'b')
+  assert.equal(pickFinding(toCheck([{ id: 'c', body: 'x', dropped: true }]))?.id, 'c')
+  assert.equal(pickFinding([]), undefined)
 })
