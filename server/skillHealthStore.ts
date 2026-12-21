@@ -28,6 +28,7 @@ export type SkillHealth = {
   place: string
   hash: string // of its files as read
   rel?: string // its folder inside the place, when not just its name (a plugin's skills/<group>/<name>)
+  file?: string // a command: its one file in that folder (commands/<name>.md, rel '../commands')
   tokens: number
   files: string[]
   findings: Finding[]

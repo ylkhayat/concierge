@@ -183,10 +183,39 @@ async function docsOf(p: Place): Promise<SkillDoc[]> {
       ).flat()
     }),
   )
-  return docs.flat()
+  // a skill source's commands (commands/<name>.md, one file each) and its organization's skills (org-skills/<name>): checked
+  // and proposed like its skills, under the same source; a name its skills/ has already is that skill
+  const extra: SkillDoc[] = []
+  // (yours too: ~/.claude/commands beside ~/.claude/skills)
+  if (p.kind !== 'plugin') {
+    const root = basename(p.dir) === 'skills' ? dirname(p.dir) : p.dir
+    const have = new Set(docs.flat().map((d) => d.name))
+    const org = join(root, 'org-skills')
+    for (const n of (await readdir(org).catch(() => [] as string[])).filter((n) => !n.startsWith('.')).sort())
+      if (!have.has(n) && (await exists(join(org, n, 'SKILL.md')))) {
+        have.add(n)
+        extra.push({ name: n, source: p.key, rel: relative(p.dir, join(org, n)), files: await readSkill(join(org, n)) })
+      }
+    const cmds = join(root, 'commands')
+    for (const f of (await readdir(cmds).catch(() => [] as string[]))
+      .filter((f) => f.endsWith('.md') && !f.startsWith('.'))
+      .sort()) {
+      const name = f.slice(0, -3)
+      if (have.has(name)) continue
+      have.add(name)
+      const text = await readFile(join(cmds, f), 'utf8').catch(() => '')
+      extra.push({ name, source: p.key, rel: relative(p.dir, cmds), file: f, files: [{ path: f, text }] })
+    }
+  }
+  return [...docs.flat(), ...extra]
 }
-/** A checked skill's folder. */
+/** A checked skill's folder (a command's: its commands folder). */
 const dirOf = (p: Place, sk: { name: string; rel?: string }) => join(p.dir, sk.rel ?? sk.name)
+/** A checked skill's files, as they are now (a command: its one file). */
+const readOf = async (p: Place, sk: { name: string; rel?: string; file?: string }) => {
+  const files = await readSkill(dirOf(p, sk))
+  return sk.file ? files.filter((f) => f.path === sk.file) : files
+}
 
 // --- the check -----------------------------------------------------------------------------------------------------
 
@@ -302,6 +331,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
           tokens: loadTokens(d.files),
           files: d.files.map((f) => f.path),
           ...(d.rel && { rel: d.rel }),
+          ...(d.file && { file: d.file }),
           findings,
           contracts: contractsOf(d),
         },
@@ -649,8 +679,8 @@ export async function analyse(key: string, s: Store = healthStore()) {
     const sk = s.skills[key]
     const p = s.places.find((x) => x.key === sk?.place)
     if (!sk || !p) throw new Error(`No skill ${key}: check again`)
-    const dir = dirOf(p, sk)
-    const files = (await readSkill(dir)).filter((f) => /\.md$/i.test(f.path))
+    const read = await readOf(p, sk)
+    const files = read.filter((f) => /\.md$/i.test(f.path))
     const numbered = files
       .map(
         (f) =>
@@ -724,7 +754,7 @@ export async function analyse(key: string, s: Store = healthStore()) {
       skillHash: sk.hash,
       at: new Date().toISOString(),
     }
-    s.proposals[key].after = afterOf({ name: sk.name, source: p.key, files: await readSkill(dir) }, s.proposals[key], s)
+    s.proposals[key].after = afterOf({ name: sk.name, source: p.key, files: read }, s.proposals[key], s)
     note(s.proposals[key], s)
     saveHealth()
     analysing.delete(key)
@@ -753,7 +783,7 @@ export function decide(key: string, id: string | string[], decision: 'accept' | 
   for (const h of hs) h.decision = decision
   const place = s.places.find((x) => x.key === p.place)
   if (place)
-    void readSkill(dirOf(place, s.skills[key] ?? p)).then((files) => {
+    void readOf(place, s.skills[key] ?? p).then((files) => {
       p.after = afterOf({ name: p.name, source: p.place, files }, p, s)
       p.tokensAfter = loadTokens(files, p.hunks)
       note(p, s)
@@ -803,7 +833,7 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
   const place = s.places.find((x) => x.key === p.place)
   if (!place) throw new Error(`${p.place} is no longer a skill source`)
   // the text the skill will read once this lands: names the version it makes when a check sees it
-  const now = await readSkill(dirOf(place, s.skills[key] ?? p))
+  const now = await readOf(place, s.skills[key] ?? p)
   const edits = new Map(editsOf(p).map((e) => [e.file, e.edit]))
   const made = [
     ...now.map((f) => (edits.has(f.path) ? { ...f, text: edits.get(f.path)!(f.text) } : f)),
@@ -835,7 +865,7 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
   if (!place.owned || !place.url)
     throw new Error(`Concierge can't push to ${place.label}: patch it locally, or fork it`)
   const dir = await editClone(place.url, editDir(place.url))
-  const prefix = relative(dir, join(await skillsIn(dir), p.name))
+  const prefix = relative(dir, join(await skillsIn(dir), s.skills[key]?.rel ?? p.name))
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
   try {
     const c = await withGrant('a skill change you approved', () =>
@@ -898,7 +928,7 @@ export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, 
   const target = s.places.find((x) => x.owned && x.url && (!to || x.key === to))
   if (!sk || !from) throw new Error(`No skill ${key}: check again`)
   if (!target?.url) throw new Error('No skill source Concierge can push to: add one of yours first')
-  const files = await readSkill(dirOf(from, sk))
+  const files = await readOf(from, sk)
   const o = s.overrides[sk.name]
   const changed = o ? (await patched(o)).files : new Map<string, string>()
   const dir = await editClone(target.url, editDir(target.url))
@@ -1031,6 +1061,7 @@ export function healthView(s: Store = healthStore()) {
           key: sk.key,
           name: sk.name,
           place: sk.place,
+          ...(sk.file && { command: true }),
           tokens: sk.tokens,
           counts: counts(sk.findings),
           top: sk.findings[0] && { rule: sk.findings[0].rule, severity: sk.findings[0].severity },
@@ -1082,7 +1113,7 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
   const place = s.places.find((x) => x.key === sk.place)
   // the files the pending change touches, before and after the edits taken: the diff's context and its whole-file view
   const touched = new Set(p?.status === 'pending' && !p.stale ? p.hunks.map((h) => h.file) : [])
-  const files = touched.size && place ? (await readSkill(dirOf(place, sk))).filter((f) => touched.has(f.path)) : []
+  const files = touched.size && place ? (await readOf(place, sk)).filter((f) => touched.has(f.path)) : []
   return {
     key,
     name: sk.name,

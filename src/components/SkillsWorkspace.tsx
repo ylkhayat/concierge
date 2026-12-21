@@ -1563,6 +1563,9 @@ function Detail({
   // the new design: one page for the skill. Health (radar and reasons) beside its use, then the change waiting, the
   // findings and the versions; a skill no check reads (an organization's) keeps the model's suggestions instead
   const hd = useSkillHealth(h?.key)
+  // where it really comes from: the source the health check read it in (its repository, as renamed), else its kind
+  const hvq = useApi<HealthView>(h ? '/skills/health' : undefined)
+  const where = hvq.data?.places.find((p) => p.key === h?.place)?.label
   const nextBody = (
     <>
       {!mine && (
@@ -1637,7 +1640,7 @@ function Detail({
           name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h1>}
           sub={
             <>
-              {SOURCE[r.source]}
+              {where ? `${where}${h?.command ? ' · command' : ''}` : SOURCE[r.source]}
               {r.mode === 'off' ? ' · turned off here' : ''}
               {feature ? ` · Concierge runs it for ${feature}` : ''}
               {r.lastAt

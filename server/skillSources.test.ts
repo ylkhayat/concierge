@@ -117,3 +117,20 @@ test('a moved skill keeps its history and pending change, once; one in two sourc
   )
   assert.deepEqual(Object.keys(s.versions).sort(), ['a/y', 'new/x'])
 })
+
+test("a source's commands and org-skills are checked like its skills, under that source", async () => {
+  const repo = repoOf({
+    'skills/s/SKILL.md': '---\ndescription: s\n---\nA skill.',
+    'commands/bliro-exec.md': '---\ndescription: run it\n---\nALWAYS do it. NEVER skip it. You MUST do it.',
+    'org-skills/flag/SKILL.md': '---\ndescription: a flag\n---\nOrg.',
+  })
+  config.skillSources = [repo]
+  await fetchSourcesNow()
+  const { healthStore } = await import('./skillHealthStore.ts')
+  const byName = new Map(Object.values(healthStore().skills).map((k) => [k.name, k]))
+  const cmd = byName.get('bliro-exec')
+  assert.ok(cmd?.score, 'the command has scores')
+  assert.equal(cmd.file, 'bliro-exec.md')
+  assert.equal(cmd.place, byName.get('s')?.place) // the same source as its skills
+  assert.ok(byName.get('flag')?.score)
+})

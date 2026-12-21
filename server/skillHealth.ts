@@ -6,7 +6,8 @@ import { posix } from 'node:path'
 import { CONTRACTS, contractsIn, type Contract } from './skillContracts.ts'
 
 export type SkillFile = { path: string; text: string } // path inside the skill's folder; SKILL.md first
-export type SkillDoc = { name: string; source: string; files: SkillFile[]; rel?: string } // rel: its folder in the place, when not its name
+// rel: its folder in the place, when not its name; file: a command (one file, commands/<name>.md), its file in that folder
+export type SkillDoc = { name: string; source: string; files: SkillFile[]; rel?: string; file?: string }
 export type Severity = 'high' | 'medium' | 'low'
 export type Tag = 'cut' | 'merge' | 'edit' | 'keep'
 /** One edit: lines `start`.. of `file` (1-based, as the base has them) that read `old` become `new`. */
