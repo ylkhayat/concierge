@@ -63,7 +63,7 @@ export function MachinesPane({
             <ListRow
               size="sm"
               lead={<Dot tone={machineTone(m)} />}
-              title={<span className={m.up ? '' : 'text-fg-3'}>{hostName(m.name)}</span>}
+              {...{ title: <span className={m.up ? '' : 'text-fg-3'}>{hostName(m.name)}</span> }}
               label={m.name}
               hint={m.jobs ? <Briefcase aria-label="Jobs run here" className="size-3.5 text-fg-3" /> : ''}
               slots={[{ w: 56, node: m.up ? `${m.inUse}/${m.total}` : 'down' }]}
@@ -77,7 +77,7 @@ export function MachinesPane({
                   size="sm"
                   className="ag-side"
                   lead={<Dot tone={x.busy ? 'run' : 'idle'} />}
-                  title={<span className="font-normal text-fg-2">{x.name}</span>}
+                  {...{ title: <span className="font-normal text-fg-2">{x.name}</span> }}
                   label={x.name}
                   hint=""
                   slots={[{ w: 72, node: x.holder?.ref ?? (x.busy ? 'in use' : 'free') }]}

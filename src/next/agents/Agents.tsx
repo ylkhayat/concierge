@@ -399,7 +399,12 @@ export function Agents({
     >
       {!d && q.isError ? (
         <div role="alert" className="absolute inset-x-0 top-0 px-page-pad pt-4">
-          <ErrorState quiet align="start" title="Concierge could not read the agents" retry={() => void q.refetch()} />
+          <ErrorState
+            quiet
+            align="start"
+            {...{ title: 'Concierge could not read the agents' }}
+            retry={() => void q.refetch()}
+          />
         </div>
       ) : !g ? (
         <div aria-busy="true" aria-label="Reading the agents" className="absolute inset-0 pt-2">
@@ -432,7 +437,7 @@ export function Agents({
             >
               <Empty
                 quiet
-                title="Nothing is running"
+                {...{ title: 'Nothing is running' }}
                 action={
                   <Button
                     variant="ghost"
@@ -458,7 +463,12 @@ export function Agents({
       )}
       <PaneScroll dock className="ag-list">
         {!d && q.isError ? (
-          <ErrorState quiet align="start" title="Concierge could not read the agents" retry={() => void q.refetch()} />
+          <ErrorState
+            quiet
+            align="start"
+            {...{ title: 'Concierge could not read the agents' }}
+            retry={() => void q.refetch()}
+          />
         ) : !rows ? (
           <SkeletonRows rows={8} label />
         ) : (
@@ -550,7 +560,10 @@ export function Agents({
                     }}
                   >
                     {x.id === 'waiting' && (
-                      <span aria-hidden className="inline-block size-1.5 shrink-0 rounded-full border border-run" />
+                      <span
+                        aria-hidden
+                        className="mr-1.5 inline-block size-1.5 shrink-0 rounded-full border border-run"
+                      />
                     )}
                     {x.label} <span className="nums text-fg-3">{k}</span>
                   </Chip>
@@ -627,7 +640,7 @@ function AgentList({
       {idle && !pinned && !words && (
         <Empty
           align="start"
-          title="Nothing is running"
+          {...{ title: 'Nothing is running' }}
           className="ag-empty"
           action={
             <Button variant="outline" size="sm" onClick={onWork}>
@@ -639,7 +652,7 @@ function AgentList({
       {!sections.length && (pinned || words) && (
         <Empty
           quiet
-          title="Nothing matches"
+          {...{ title: 'Nothing matches' }}
           action={
             <Button variant="ghost" size="sm" onClick={onClear}>
               Clear the filter
@@ -656,12 +669,14 @@ function AgentList({
               data-agent={r.key}
               className={`${r.depth ? 'ag-side' : ''} ${r.vanishedAt ? 'g-gone' : ''}`}
               lead={<Ring row={r} size="size-2" />}
-              title={
-                <>
-                  <span className="mr-2 font-mono text-meta font-normal text-fg-3">{r.ref}</span>
-                  {r.title}
-                </>
-              }
+              {...{
+                title: (
+                  <>
+                    <span className="mr-2 font-mono text-meta font-normal text-fg-3">{r.ref}</span>
+                    {r.title}
+                  </>
+                ),
+              }}
               label={`${r.ref} ${r.title}`}
               hint={hintOf(r)}
               slots={[
