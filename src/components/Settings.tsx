@@ -535,7 +535,7 @@ export function SettingsDialog({
         <div className="flex h-page-head shrink-0 items-center px-pane-pad">
           <h1 className="type-title">Settings</h1>
         </div>
-        <div className="relative shrink-0 px-4 pb-2">
+        <div className={`relative w-full shrink-0 px-4 pb-2 ${list ? 'max-w-sm' : ''}`}>
           <SearchField
             ref={searchRef}
             value={q}
@@ -604,7 +604,7 @@ export function SettingsDialog({
             </section>
           ))}
         </div>
-        <div className="flex shrink-0 flex-col gap-2 border-t border-line px-4 py-2">
+        <div className={`flex w-full shrink-0 flex-col gap-2 border-t border-line px-4 py-2 ${list ? 'max-w-sm border-t-0' : ''}`}>
           <Segmented
             full
             size="sm"
