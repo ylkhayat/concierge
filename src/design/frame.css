@@ -583,6 +583,12 @@
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }
+  .tab-count[data-reserved] {
+    min-width: 24px;
+  }
+  .tab-count[data-empty] {
+    background: transparent;
+  }
   /* a search or filter field: 28px, its icon inside at the left, a way to clear at the right */
   .search {
     position: relative;

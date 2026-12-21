@@ -465,7 +465,13 @@ export function WorkLayout({
   ]
   const here = pane ?? slide
   // a mark on a tab: its count after the word, its state a dot on the icon (the tab keeps its width when a dot arrives)
-  const marked = (m?: Mark) => ({ count: m?.count, tone: m?.dot && m.dot !== 'idle' ? m.dot : undefined })
+  // (a count's room is kept on every tab that can have one: the read that brings it moves nothing; Activity has none, its
+  // news is its dot and its tip)
+  const marked = (m?: Mark, counts = true) => ({
+    count: counts ? m?.count : undefined,
+    reserve: counts,
+    tone: m?.dot && m.dot !== 'idle' ? m.dot : undefined,
+  })
   const tabs: TabItem<string>[] = [
     {
       id: 'activity',
@@ -473,7 +479,7 @@ export function WorkLayout({
       icon: ActivityIcon,
       keys: '1',
       tip: fresh ? `${fresh} new since you left it` : 'What happened and is happening',
-      ...marked(activityMark),
+      ...marked(activityMark, false),
     },
     {
       id: 'board',

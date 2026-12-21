@@ -238,7 +238,7 @@ export function BgNow({
   const now = Date.now()
   const name = (t: Task) => (t.kind === 'agent' ? t.cmd : brief(t.cmd))
   return (
-    <div className="rounded-ctl bg-run/[0.05] ring-1 ring-run/20">
+    <div className="bg-now rounded-ctl bg-run/[0.05] ring-1 ring-run/20">
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}

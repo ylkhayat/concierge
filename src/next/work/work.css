@@ -335,6 +335,26 @@
   gap: var(--s-4);
   padding-block: var(--s-4) var(--s-6);
 }
+/* the feed's own side padding is not the conversation's: its words start on the column's edge, like every pane's */
+.work-thread > .px-4 {
+  padding-inline: 0;
+}
+/* a turn of Intent or Understanding sits on the same edge and in the same flow as every other line: its lane is its name's
+   colour, never a coloured rule, and yours is not set in from the edge */
+.work-thread .lane {
+  margin-left: 0;
+  max-width: 100%;
+  padding: 0;
+  box-shadow: none;
+}
+/* what runs in the background: a plain fill row (a dot says it runs), not a box with a coloured outline */
+.work .bg-now {
+  background: var(--fill);
+  box-shadow: none;
+}
+.work .bg-now ul {
+  border-color: var(--line);
+}
 /* where there is more above, the top edge fades (opacity only: the scroll position drives it, nothing listens, nothing moves) */
 .work-read {
   timeline-scope: --work-scroll;
@@ -346,10 +366,10 @@
   top: 0;
   left: 0;
   right: 0;
-  height: var(--s-6);
+  height: var(--s-8);
   pointer-events: none;
   opacity: 0;
-  background: linear-gradient(to bottom, var(--bg-app), transparent);
+  background: linear-gradient(to bottom, var(--bg-app) 25%, transparent);
   animation: work-fade-in linear both;
   animation-timeline: --work-scroll;
   animation-range: 0 24px;
@@ -365,7 +385,8 @@
 /* a conversation on its way: still bars at the heights its lines will have (a run's line, then two of text) */
 .work-thread-skel {
   position: absolute;
-  inset: auto 0 0 0;
+  inset: 0;
+  overflow: hidden;
   padding-block: var(--s-4) var(--s-6);
   pointer-events: none;
 }
@@ -667,8 +688,9 @@
 }
 
 /* the "more" menu: as tall as the window allows; where more is below, a fade and a small chevron at its foot say so, and go at the end */
-.work-row1 .menu-pop {
+html[data-design='next'] .work-row1 .menu-pop {
   max-height: calc(100dvh - 72px);
+  max-width: min(34rem, 92vw);
 }
 .work-row1 .menu-pop::after,
 .tour-more::after {

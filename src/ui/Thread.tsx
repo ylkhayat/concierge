@@ -515,9 +515,9 @@ export function Transcript({
   )
 }
 
-/** A conversation on its way, in its own column and at its foot: five turns, each a run's line and two lines of text,
+/** A conversation on its way, in its own column from the top: turns of a run's line and two lines of text,
  *  as still bars (work.css). It is over the page, so the conversation that arrives moves nothing. */
-const SKEL = ['88%', '72%', '94%', '61%', '80%']
+const SKEL = ['88%', '72%', '94%', '61%', '80%', '90%', '68%', '84%', '76%']
 const TranscriptSkeleton = () => (
   <div aria-hidden className="work-thread-skel">
     <div className="dock-col">
