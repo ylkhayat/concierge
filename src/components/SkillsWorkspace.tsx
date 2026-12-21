@@ -886,9 +886,9 @@ function Page({ head, children }: { head: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {head}
-      <div className="stage min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+      <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         {/* one column; two from wide (a stat row or a long card takes both) */}
-        <div className="grid grid-cols-1 gap-4 px-page-pad pb-6 *:min-w-0 @wide:grid-cols-2">{children}</div>
+        <div className="grid grid-cols-1 gap-4 px-page-pad *:min-w-0 @wide:grid-cols-2">{children}</div>
       </div>
     </div>
   )
@@ -1195,7 +1195,7 @@ function Detail({
       variant="ghost"
       tone="danger"
       icon={Trash2}
-      confirm={r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}
+      confirm="Confirm"
       onConfirm={remove}
     >
       {r.source === 'company' ? 'Turn off here' : 'Remove'}
