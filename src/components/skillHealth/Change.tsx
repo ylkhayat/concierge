@@ -35,7 +35,7 @@ import { refresh, useApi } from '../../query.ts'
 import type { ChangeDetail, ChangesView } from '../../../server/skillChange.ts'
 import { DiffReview, type Decision } from './DiffReview.tsx'
 import { kTok } from './SkillHealth.tsx'
-import type { Ask, Send } from './chat.ts'
+import type { Send } from './chat.ts'
 
 export type ChangesRead = { changes: ChangesView; sources: { key: string; label: string; owned: boolean }[] }
 export const useChanges = () => useApi<ChangesRead>('/skills/changes')
@@ -55,7 +55,7 @@ function useChangeAct(path: string, body: object, onDone?: (v: unknown) => void)
  *  id); a failure is said through `say` and answers nothing. */
 export function useSendChange(say: (m: string, tone?: 'move' | 'hint') => void): Send {
   const act = useAct(
-    (a: Ask) =>
+    (a: Parameters<Send>[0]) =>
       api(a.kind === 'draft' ? '/skills/change/draft' : '/skills/change/redraft', bodyOf(a)).then((r) => {
         refresh('/skills/changes')
         return said(r) as { id?: string } | null
@@ -64,8 +64,10 @@ export function useSendChange(say: (m: string, tone?: 'move' | 'hint') => void):
   )
   return async (a) => (await act.run(a)) ?? {}
 }
-const bodyOf = (a: Ask) =>
-  a.kind === 'draft' ? { instruction: a.instruction, ...(a.focus && { focus: a.focus }) } : { id: a.id, note: a.note }
+const bodyOf = (a: Parameters<Send>[0]) =>
+  a.kind === 'draft'
+    ? { instruction: a.instruction, ...(a.focus && { focus: a.focus }), ...(a.sources && { sources: a.sources }) }
+    : { id: a.id, note: a.note }
 
 const KIND = {
   new: { icon: FilePlus2, label: 'New' },

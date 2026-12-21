@@ -147,3 +147,89 @@ test('a draft is said, written, then opened on Skills (after the move, when type
   const no = submitOf({ error: 'Say it' }, { say: (m) => said.push(m), send: async () => ({}) })
   assert.equal(no.kind === 'consume' && no.clear, false)
 })
+
+// ── a source selected (its name in the Yours list, clicked): what the box talks to ────────────────────────────────────────
+const src = { key: 'src:agent-skills', name: 'ylkhayat/agent-skills' }
+test('a source selected: words draft a change in that source only', () => {
+  assert.deepEqual(wordsAsk('move crit-review here', { source: src }), {
+    kind: 'draft',
+    instruction: 'move crit-review here',
+    sources: ['src:agent-skills'],
+  })
+  // “sync it now” is the source's sync, not a change
+  for (const t of ['sync it now', 'Sync', 'check for updates', 'sync now.'])
+    assert.deepEqual(wordsAsk(t, { source: src }), { kind: 'sync', source: 'src:agent-skills' }, t)
+  assert.equal((wordsAsk('sync the skills that mention crit', { source: src }) as Ask).kind, 'draft')
+  // without a source, “sync it now” is words like any other (no subject is ever read from words)
+  assert.equal((wordsAsk('sync it now', {}) as Ask).kind, 'draft')
+})
+test('a source selected: the box names it, its suggestions are its own, the chip has it, General clears it', () => {
+  let cleared = 0
+  const v = skillsVerbs(
+    { source: src },
+    () => {},
+    async () => ({}),
+    { clear: () => cleared++ },
+  )
+  assert.match(v.placeholder!, /^Change ylkhayat\/agent-skills: /)
+  assert.deepEqual(
+    v.suggest!.map((s) => s.id),
+    ['source-sync', 'source-upstream', 'source-move'],
+  )
+  assert.equal(v.suggest![1].fill.startsWith('?'), true) // what changed upstream: the assistant's
+  assert.deepEqual(v.subject, { kind: 'source', id: 'src:agent-skills', label: 'ylkhayat/agent-skills' })
+  v.clear!()
+  assert.equal(cleared, 1)
+  // nothing selected: the page in general, nothing to clear
+  const g = skillsVerbs(
+    {},
+    () => {},
+    async () => ({}),
+    { clear: () => cleared++ },
+  )
+  assert.equal(g.subject, undefined)
+  assert.equal(g.clear, undefined)
+})
+test('a source selected: the words go as a draft with that source; sync runs the sync', async () => {
+  const sent: unknown[] = []
+  let synced = ''
+  const v = skillsVerbs(
+    { source: src },
+    () => {},
+    async (a) => (sent.push(a), {}),
+    { sync: async (k) => void (synced = k) },
+  )
+  const s = v.words!('split crit out')
+  assert.equal(s?.kind, 'consume')
+  if (s?.kind === 'consume') s.run()
+  const y = v.words!('sync it now')
+  if (y?.kind === 'consume') y.run()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.deepEqual(sent, [{ kind: 'draft', instruction: 'split crit out', sources: ['src:agent-skills'] }])
+  assert.equal(synced, 'src:agent-skills')
+})
+test('the existing selections keep their words, and are the subject in their turn: a change, then a skill', () => {
+  const both = { skill: 'revise', change: { id: 'c1', status: 'ready', title: 'Split out crit' }, source: src }
+  assert.equal(
+    skillsVerbs(
+      both,
+      () => {},
+      async () => ({}),
+    ).subject?.label,
+    'Change: Split out crit',
+  )
+  assert.equal((wordsAsk('keep it', both) as Ask).kind, 'redraft')
+  assert.equal(
+    skillsVerbs(
+      { skill: 'revise' },
+      () => {},
+      async () => ({}),
+    ).subject?.label,
+    'revise',
+  )
+  assert.deepEqual(wordsAsk('shorten it', { skill: 'revise' }), {
+    kind: 'draft',
+    instruction: 'shorten it',
+    focus: 'revise',
+  })
+})

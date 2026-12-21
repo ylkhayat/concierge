@@ -2,6 +2,8 @@ import { LaneFoldCtx, NextPanel } from '../next/work/Next.tsx'
 import { Swap } from '../design/Swap.tsx'
 import { pathOf } from '../next/work/path.ts'
 import { NextSteps } from '../components/NextSteps.tsx'
+import { useDockVerbs } from '../next/dock/verbs.ts'
+import { stackVerbs } from '../next/work/stackChat.ts'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
 // A stack as one thing: its pull requests in a compact table (bottom first), what waits on you across all of them as
 // one answer, the actions that make sense for the whole stack, and the tickets it carries. Nothing is stored for a
@@ -420,6 +422,9 @@ export function StackPage({
   )
   const cell = 'whitespace-nowrap px-2 py-1.5 text-right tabular-nums'
   const nx = designNow() === 'next'
+  // the new design: the stack is what the box talks to (its chip, its verbs in the slash list); its words go to its agent
+  const said = stackVerbs(stack.key, members, tickets)
+  useDockVerbs(nx && members.length > 0 ? said : undefined)
   // (the new design's foot is the box's frame already)
   const Box = nx ? Fragment : Composer
 
@@ -969,7 +974,7 @@ export function StackPage({
             sendsTo="The stack’s agent"
             stepper
             toast={toast}
-            placeholder="Tell the stack: one agent works it through, bottom first…"
+            placeholder={said.placeholder}
           />
         ) : (
           <Box>

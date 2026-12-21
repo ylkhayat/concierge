@@ -122,6 +122,7 @@ export function NewIdea({ onMade, toast }: { onMade: (id: string) => void; toast
     key: planKey(NEW_PLAN),
     mode: MODES.plan,
     label: 'New idea',
+    subject: 'New idea',
     basic,
     box: (
       <NextSteps
@@ -249,6 +250,7 @@ export function IdeaView({
     key,
     mode: MODES.plan,
     label: 'Idea',
+    subject: 'Idea',
     basic,
     box: (
       <NextSteps

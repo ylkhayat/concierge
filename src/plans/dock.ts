@@ -8,6 +8,9 @@ export const planKey = (id: string) => `plan:${id}`
 export const NEW_PLAN = 'new'
 export const isPlanKey = (key: string) => key.startsWith('plan:')
 
+/** Words about a box of the plan (pressed on the board, so the chat box talks to it): the planner is told which. */
+export const aboutItem = (n: { id: string; title: string }, words: string) => `About “${n.title}” (${n.id}): ${words}`
+
 /** The questions the planner waits on, each with the answer picked (the planner's own pick stands until you change it). */
 export type Ask = { q: string; options: string[]; pick?: number }
 export const picksOf = (asks: Ask[] = []): Record<number, number> =>

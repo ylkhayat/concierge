@@ -663,9 +663,18 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
       options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))}
     />
   )
+  // a skill source selected (its name in the list, clicked): the chat box talks to it (skillHealth/chat.ts)
+  const [source, setSource] = useState<{ key: string; name: string }>()
   useRowKeys(
     root,
-    !beside && pane === 'detail' ? () => setPane('list') : beside && sel ? () => setSelState(undefined) : undefined,
+    !beside && pane === 'detail'
+      ? () => setPane('list')
+      : beside && (sel || source)
+        ? () => {
+            setSelState(undefined)
+            setSource(undefined)
+          }
+        : undefined,
     nx,
   )
   const back =
@@ -676,11 +685,13 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const [change, setChangeState] = useState<{ id: string }>()
   const setSel = (n?: string) => {
     setSelState(n)
+    setSource(undefined)
     setChangeState(undefined)
     setPane('detail')
   }
   const openChange = (c: { id: string }) => {
     setChangeState(c)
+    setSource(undefined)
     setSelState(undefined)
     setPane('detail')
   }
@@ -777,18 +788,30 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const changes = useChanges()
   const say = (m: string, tone?: 'move' | 'hint') => dock.say(m, undefined, tone)
   const sendChange = useSendChange(say)
+  const sync = useHealthAct('update', {})
+  // a source: picked by a click on its name, dropped by Esc, a click on the list's empty room or the chip's General
+  const pickSource = (s: { key: string; name: string }) => {
+    setSelState(undefined)
+    setChangeState(undefined)
+    setSource(s)
+  }
+  const clearAll = () => {
+    setSelState(undefined)
+    setChangeState(undefined)
+    setSource(undefined)
+  }
+  const open = change && changes.data?.changes.find((c) => c.id === change.id)
   useDockVerbs(
     nx
       ? skillsVerbs(
           {
             skill: !change && (beside || pane === 'detail') ? cur?.name : undefined,
-            change: change && {
-              id: change.id,
-              status: changes.data?.changes.find((c) => c.id === change.id)?.status ?? 'ready',
-            },
+            change: change && { id: change.id, status: open?.status ?? 'ready', title: open?.title },
+            source,
           },
           say,
           sendChange,
+          { sync: () => sync.run(), clear: clearAll },
         )
       : undefined,
   )
@@ -929,13 +952,17 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <span className="text-right">Score</span>
           </div>
         )}
-        <div className={`min-h-0 flex-1 overflow-y-auto pb-3 ${nx ? 'border-t border-line' : ''}`}>
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto pb-3 ${nx ? 'border-t border-line' : ''}`}
+          // (the list's empty room: a click there is the page in general again)
+          onClick={nx ? (e) => e.target === e.currentTarget && (sel || source || change) && clearAll() : undefined}
+        >
           {nx && (
             <Button
               variant="ghost"
               onClick={() => setSel(undefined)}
-              aria-current={!sel && !change}
-              className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && !change && beside ? 'sel-row' : ''}`}
+              aria-current={!sel && !change && !source}
+              className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && !change && !source && beside ? 'sel-row' : ''}`}
             >
               <span className="text-small font-medium text-fg-1">Overview</span>
               <span className="text-meta text-fg-3">totals and what to do</span>
@@ -962,7 +989,9 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
                 <Fragment key={r.name}>
                   {placed.get(r.name)!.group !== (i ? placed.get(rows[i - 1].name)!.group : undefined) && (
                     <GroupHead
-                      url={hv?.places.find((p) => p.kind === 'source' && p.label === placed.get(r.name)!.group)?.url}
+                      place={hv?.places.find((p) => p.kind === 'source' && p.label === placed.get(r.name)!.group)}
+                      selected={source}
+                      onSelect={pickSource}
                       name={placed.get(r.name)!.group}
                       n={rows.filter((x) => placed.get(x.name)!.group === placed.get(r.name)!.group).length}
                       fold={tab === 'other' ? !opened.has(placed.get(r.name)!.group) : undefined}
@@ -2010,14 +2039,20 @@ function GroupHead({
   n,
   fold,
   onFold,
-  url,
+  place,
+  selected,
+  onSelect,
 }: {
   name: string
   n: number
   fold?: boolean
   onFold: () => void
-  url?: string // a source: its name is yours to give (Personal, Work)
+  place?: { key: string; url?: string } // a source: its name is yours to give (Personal, Work)
+  selected?: { key: string }
+  onSelect: (s: { key: string; name: string }) => void // a source: the chat box talks to it
 }) {
+  const url = place?.url
+  const on = !!place && selected?.key === place.key
   const [naming, setNaming] = useState(false)
   const rename = useAct((to: string) =>
     api('/skills/health/name', { url, name: to }).then((r: { error?: string }) => {
@@ -2046,11 +2081,23 @@ function GroupHead({
         />
       </div>
     )
-  if (url)
+  if (url && place)
     return (
-      <div className="flex h-ctl-sm items-center justify-between gap-2 px-5 pt-2">
-        <Tip text="Name this source (Personal, Work): the name shows wherever it is named">
-          <Button variant="ghost" size="sm" onClick={() => setNaming(true)} className="!px-0 label text-fg-3">
+      <div className={`flex h-ctl-sm items-center justify-between gap-2 px-5 pt-2 ${on ? 'sel-row' : ''}`}>
+        <Tip
+          text={
+            on
+              ? 'The chat box talks to this source. Click again to name it (Personal, Work)'
+              : 'Talk to this source in the chat box: a change across its skills, a sync'
+          }
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-current={on || undefined}
+            onClick={() => (on ? setNaming(true) : onSelect({ key: place.key, name }))}
+            className="!px-0 label text-fg-3"
+          >
             {name}
           </Button>
         </Tip>

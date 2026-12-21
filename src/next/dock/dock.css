@@ -159,6 +159,17 @@
 .work-controls .dock-model {
   max-width: 220px;
 }
+/* what the box talks to (parts.tsx SendTo): one width whatever it names, so a new subject moves nothing beside it; a long
+   name ends in an ellipsis (its menu and its label have it whole) */
+.work-controls .dock-to[data-subject] {
+  width: 168px;
+  flex: none;
+  justify-content: flex-start;
+}
+.work-controls .dock-to[data-subject] > .chip-text {
+  flex: 1;
+  text-align: left;
+}
 /* a control the mode does not light: gone from sight and from the keyboard, its room kept */
 .chat-frame[data-off~='ask'] [data-control='ask'],
 .chat-frame[data-off~='publish'] [data-control='publish'],
@@ -323,6 +334,9 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+  .work-controls .dock-to[data-subject] {
+    width: auto;
   }
 }
 @container foot (max-width: 360px) {

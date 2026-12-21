@@ -541,6 +541,7 @@ export function NextSteps({
                   conductor={toConductor}
                   to={sendsTo}
                   ask={asked}
+                  subject={hooks?.subject}
                 />
               ) : null}
             </span>

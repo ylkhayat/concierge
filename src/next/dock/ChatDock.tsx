@@ -43,6 +43,7 @@ import { DockHooksContext, type DockHooks, type Submit } from './hooks.ts'
 import { movedTo, parseNav, routeCtxOf, toAction, type NavAction, type NavCtx } from './nav.ts'
 import { decide, newRouteId, once } from './route.ts'
 import { dock, useDockSnapshot } from './store.ts'
+import { subjectOf } from './subject.ts'
 import { dockVerbs, verbsHere, type Suggest } from './verbs.ts'
 import { commandAsk, submitOf } from '../../components/skillHealth/chat.ts'
 import { useSendChange } from '../../components/skillHealth/Change.tsx'
@@ -73,7 +74,7 @@ const find = (q: string) => {
   }))
 }
 // the dev check of a hand-over: how often the box showed the shell's own face, and how many pages held it at once
-const watch = (shown: string, owner?: string) => {
+const watch = (shown: string, owner?: string, subject?: string) => {
   const w = ((window as unknown as { __dock?: Record<string, unknown> }).__dock ??= {
     renders: 0,
     fallback: 0,
@@ -85,6 +86,7 @@ const watch = (shown: string, owner?: string) => {
   w.max = dock.stats.maxRegistrants
   w.registrants = dock.registrants()
   w.shown = shown
+  w.subject = subject
 }
 
 export function ChatDock({ shell }: { shell: Shell }) {
@@ -131,7 +133,12 @@ export function ChatDock({ shell }: { shell: Shell }) {
   const verbs = verbsHere(useSyncExternalStore(dockVerbs.subscribe, dockVerbs.get, dockVerbs.get), {
     dest: shell.dest,
     agent: !!ctx,
+    key: ctx?.key,
   })
+  // what the box talks to (subject.ts): what a click selected here, else the item open, else the page in general; General is
+  // the page's selection dropped, or the open item closed back to its list
+  const subject = subjectOf({ key: ctx?.key, named: ctx?.subject, verbs })
+  const general = verbs?.clear ?? ctx?.clear ?? (ctx && shell.hasList ? shell.toList : undefined)
   const sendChange = useSendChange((m, tone) => dock.say(m, undefined, tone)) // (`/change`, from any page)
   const live = useRef({ nav, ctx, shell, model, cond, startItem, verbs, sendChange })
   live.current = { nav, ctx, shell, model, cond, startItem, verbs, sendChange }
@@ -279,6 +286,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
     local: ctx ? undefined : 'Nothing is open to talk to: open a pull request or a ticket, or say where to go.',
     conductor: { on: cond.on, set: cond.set, placeholder: PLACEHOLDER, draft: DRAFT_KEY },
     suggest: [...(verbs?.suggest ?? []), ...(shell.basic ? [] : [CHANGE])],
+    subject: { said: subject, general },
   }
 
   // ── focus ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -293,7 +301,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
     if (why) focusDock(why)
   })
   useEffect(() => {
-    watch(now.key, ctx?.id)
+    watch(now.key, ctx?.id, subject.label)
   })
   // an answer belongs to the page it was asked on: it stays across its tabs and modes, and goes when the page does
   useEffect(() => assistant.forget(now.key))

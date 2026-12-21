@@ -35,6 +35,7 @@ export function DesignDock({
     key,
     mode: MODES.design,
     label: LABEL[kind],
+    subject: `Design: ${LABEL[kind]}`,
     basic,
     stop: stop && (
       <Btn

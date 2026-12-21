@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { answersSaid } from '../answersSaid.ts'
 import { draftOf, setDraft } from '../draft.ts'
 import { MODES } from '../next/work/chatModes.ts'
-import { answered, isPlanKey, lastOf, NEW_PLAN, nowOf, picksOf, planKey, saidWith } from './dock.ts'
+import { aboutItem, answered, isPlanKey, lastOf, NEW_PLAN, nowOf, picksOf, planKey, saidWith } from './dock.ts'
 
 test('a plan, and a plan to be made, each have their own key; no other target has one that looks like it', () => {
   assert.equal(planKey('p1'), 'plan:p1')
@@ -99,4 +99,8 @@ test('Plans is a plan mode of the one dock: the planner is the target, the model
     ),
   )
   assert.doesNotMatch(nx, /<textarea|\{composer\}/)
+})
+
+test('a box of the plan pressed on the board: the planner is told which one the words are about', () => {
+  assert.equal(aboutItem({ id: 'n3', title: 'Seat pausing' }, 'split it'), 'About “Seat pausing” (n3): split it')
 })

@@ -15,6 +15,8 @@ export type PageNav = {
 export type DockCtx = Reg & {
   mode: Mode
   label?: string // the page's name for the mode (its tab's)
+  subject?: string // what the box talks to, as the chip names it ("Plan: Q1 onboarding"); none: from the key (subject.ts)
+  clear?: () => void // a selection inside the page (a box of a plan): the chip's General drops it
   basic: boolean
   ask?: { q: string; on: boolean; set: (on: boolean) => void }
   stop?: ReactNode

@@ -10,6 +10,14 @@ import {
   CircleHelp,
   Compass,
   Ellipsis,
+  FilePen,
+  FolderGit2,
+  GitPullRequest,
+  Layers,
+  Palette,
+  SquareKanban,
+  Sparkles,
+  Waypoints,
   PenLine,
   Reply,
   Split,
@@ -29,6 +37,7 @@ import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { useNow } from '../../lib.ts'
 import type { DockHooks } from './hooks.ts'
+import type { Kind } from './subject.ts'
 import { clockOf } from './watch.ts'
 
 /** Where words can go on a PR or a ticket: the pick's name, its icon and one short line (a menu row is one line). */
@@ -59,6 +68,7 @@ export function SendTo({
   conductor,
   to,
   ask,
+  subject,
 }: {
   pin: Pin
   onPin: (l: Pin) => void
@@ -68,6 +78,8 @@ export function SendTo({
   /** where plain words go on a page that says it (Plans: "The planner"), in place of "Ask or go" */
   to?: string
   ask?: Asked
+  /** the dock's: what the box talks to (subject.ts), named on the chip, and the way back to the page in general */
+  subject?: DockHooks['subject']
 }) {
   const chip = { variant: 'chip' as const, 'data-size': 'md', 'data-look': 'ghost', side: 'top' as const }
   if (ask?.on)
@@ -76,6 +88,7 @@ export function SendTo({
         {...chip}
         align="start"
         className="dock-to"
+        data-subject={subject ? 'answering' : undefined}
         tip={ask.q}
         tipSide="top"
         items={[
@@ -145,6 +158,86 @@ export function SendTo({
         ]
       : []),
   ]
+  // the dock: the chip names what the box talks to (what a click selected, else General); its menu has the subject, the page
+  // in general, then how the words go (the lanes) and Conductor. Its width is kept whatever it names (dock.css)
+  if (subject) {
+    const s = subject.said
+    const how = lanes && pin !== 'auto' ? ` · ${TO[pin].label}` : ''
+    // (on the chip the kind is its icon: "Change: Split out crit" is "Split out crit" there, whole in its menu and its label)
+    const label = conductor?.on ? 'Conductor' : `${s.label.replace(/^(Change|Plan|Design): /, '')}${how}`
+    const Icon = conductor?.on ? Workflow : lanes && pin !== 'auto' ? TO[pin].icon : KIND_ICON[s.kind]
+    const where = to
+      ? `Your words go to ${to.toLowerCase()}`
+      : lanes
+        ? 'Your words go to its agent'
+        : s.kind === 'general'
+          ? 'The assistant answers or takes you there'
+          : `Your words are about ${s.label}`
+    const rows: MenuItem[] = [
+      { heading: 'Talk to' },
+      { id: 'subject', label: s.label, icon: KIND_ICON[s.kind], hint: where, onSelect: pick(() => undefined) },
+      ...(s.kind !== 'general' && subject.general
+        ? [
+            {
+              id: 'general',
+              label: 'General',
+              icon: Compass,
+              hint: 'The page in general: ask, or go somewhere',
+              onSelect: pick(subject.general),
+            },
+          ]
+        : []),
+      ...(lanes
+        ? [
+            { heading: 'How' },
+            ...(['auto', ...LANES] as Pin[]).map((l) => ({
+              id: l,
+              label: TO[l].label,
+              icon: TO[l].icon,
+              hint: TO[l].hint,
+              onSelect: pick(() => onPin(l)),
+            })),
+          ]
+        : []),
+      ...(ask
+        ? [
+            {
+              id: 'answer',
+              label: 'Answer its question',
+              icon: Reply,
+              hint: 'The agent waits on you',
+              onSelect: () => ask.set(true),
+            },
+          ]
+        : []),
+      ...(conductor
+        ? [
+            { separator: true as const },
+            {
+              id: 'conductor',
+              label: 'Conductor',
+              icon: Workflow,
+              hint: 'A goal, drafted as a plan you approve',
+              onSelect: () => conductor.set(true),
+            },
+          ]
+        : []),
+    ]
+    return (
+      <Menu
+        {...chip}
+        align="start"
+        label={`Talk to: ${conductor?.on ? 'Conductor' : s.label}${how}`}
+        className="dock-to"
+        data-subject={conductor?.on ? 'conductor' : s.kind}
+        items={rows}
+      >
+        <Icon aria-hidden />
+        <span className="chip-text">{label}</span>
+        <Chevron />
+      </Menu>
+    )
+  }
   // (one row is no choice: the words alone)
   if (items.length < 2)
     return (
@@ -159,6 +252,17 @@ export function SendTo({
       <Chevron />
     </Menu>
   )
+}
+const KIND_ICON: Record<Kind, LucideIcon> = {
+  general: Compass,
+  pr: GitPullRequest,
+  ticket: SquareKanban,
+  stack: Layers,
+  source: FolderGit2,
+  skill: Sparkles,
+  change: FilePen,
+  plan: Waypoints,
+  design: Palette,
 }
 const Chevron = () => <ChevronDown aria-hidden className="text-fg-4" />
 

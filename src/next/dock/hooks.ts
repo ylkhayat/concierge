@@ -1,6 +1,7 @@
 // What the dock hands the composer inside it (components/NextSteps.tsx): the navigation it can do, and the decision on a submit.
 import { createContext } from 'react'
 import type { NavAction, NavCtx } from './nav.ts'
+import type { Said } from './subject.ts'
 import type { Suggest } from './verbs.ts'
 
 /** What a submit does before the words would go to the agent: nothing (send them), take them as a move (consume), or move and
@@ -22,5 +23,7 @@ export type DockHooks = {
   suggest?: Suggest[]
   /** the agent of this page is at work: what it is doing in plain words and since when (the status slot says it, quietly) */
   working?: { words: string; since?: string }
+  /** what the box talks to (subject.ts: only a click sets it), and the way back to the page in general (none: it is) */
+  subject?: { said: Said; general?: () => void }
 }
 export const DockHooksContext = createContext<DockHooks | undefined>(undefined)

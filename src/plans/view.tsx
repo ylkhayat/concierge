@@ -8,7 +8,7 @@ import { boardBeside, type Tracks } from './tracks.ts'
 import { useRegisterDock } from '../next/dock/register.ts'
 import { MODES } from '../next/work/chatModes.ts'
 import { PaneStrip } from './strip.tsx'
-import { answered, lastOf, nowOf, planKey, saidWith } from './dock.ts'
+import { aboutItem, answered, lastOf, nowOf, planKey, saidWith } from './dock.ts'
 import { pendingText } from '../../server/planSync.ts'
 import { Check, ExternalLink, Flag, Redo2, RefreshCw, Sparkles, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -352,12 +352,15 @@ export function PlanView({
         done: () => setPicks({}),
       }
     : undefined
+  // a box of the plan pressed on the board is what the box talks to (the chip names it): the planner hears which one
+  const item = selected ? p?.nodes.find((n) => n.id === selected) : undefined
   const dockBox = (
     <NextSteps
       thread={dockKey}
       replyUrl={`${path}/say`}
-      shipTo={(text) => {
+      shipTo={(said) => {
         setPtab('chat') // (what was said, and the planner's answer, are in the conversation)
+        const text = item ? aboutItem(item, said) : said
         return (api(`${path}/say`, { text }) as Promise<Plan>).then((r) => (remember(path, r), r))
       }}
       sendsTo="The planner"
@@ -367,9 +370,11 @@ export function PlanView({
       placeholder={
         asksNow.length
           ? 'Add to your answers, or tell it something else…'
-          : p?.nodes.length
-            ? 'Ask for changes: split an epic, add a milestone, move something first…'
-            : 'Tell it about the project: the problem, who has it, the deadline…'
+          : item
+            ? `Change “${item.title}”: split it, move it first, add a ticket…`
+            : p?.nodes.length
+              ? 'Ask for changes: split an epic, add a milestone, move something first…'
+              : 'Tell it about the project: the problem, who has it, the deadline…'
       }
     />
   )
@@ -383,6 +388,8 @@ export function PlanView({
     id: `plans:${id}`,
     key: dockKey,
     mode: MODES.plan,
+    subject: item ? item.title : p?.title ? `Plan: ${p.title}` : undefined,
+    clear: item ? () => setSelected(undefined) : undefined,
     basic,
     box: dockBox,
     place: dockKey,
