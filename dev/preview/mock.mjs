@@ -7,6 +7,34 @@ import http from 'node:http'
 import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
+const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))
+// a skill of a source we don't own, held at install
+healthMock.view.places.push({
+  key: 'acme-agent-skills',
+  kind: 'source',
+  label: 'acme/agent-skills',
+  owned: false,
+  commit: '9c1e2f0',
+})
+healthMock.view.skills.push({
+  key: 'acme-agent-skills/ship-it',
+  name: 'ship-it',
+  place: 'acme-agent-skills',
+  tokens: 2140,
+  counts: { high: 2, medium: 1, low: 0 },
+  top: { rule: 'concierge-conflict', severity: 'high' },
+  held: true,
+  removed: false,
+})
+healthMock.view.held.push({
+  name: 'ship-it',
+  place: 'acme-agent-skills',
+  at: '2026-12-21T09:00:00.000Z',
+  hash: 'x',
+  why: ['It merges a pull request; Concierge never merges for an agent'],
+})
+healthMock.view.removed.push('stack-tour')
+for (const r of healthMock.view.skills) if (r.name === 'stack-tour') r.removed = true
 const mockIdea = {
   id: 'i1',
   title: 'Let teams pause a plan',
@@ -752,6 +780,12 @@ http
       })
     }
     // the batch writes of the lists (Work's "Run together"): accepted, nothing runs
+    if (req.method === 'POST' && p.startsWith('/skills/health/')) {
+      const b = await bodyOf(req)
+      if (p === '/skills/health/hunk')
+        for (const h of healthMock.details[b.key]?.proposal?.hunks ?? []) if (h.id === b.id) h.decision = b.decision
+      return json(res, { ok: true, result: null, view: healthMock.view })
+    }
     if (req.method === 'POST' && p === '/review/run') return json(res, { ok: true })
     if (req.method === 'POST' && /^\/(prs\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/steer)$/.test(p)) {
       const body = await bodyOf(req),
@@ -2776,6 +2810,15 @@ http
     if (p === '/method' && process.env.MOCK_SETTINGS === 'empty')
       return json(res, { features: [{ label: 'Plans', skill: 'concierge-plan' }] })
     if (p === '/skills/advice') return json(res, { busy: false })
+    // skill health (Settings → Skills): a real check of the owner's skills, as fixtures (mock/skillHealth.json)
+    if (p === '/skills/health') return json(res, healthMock.view)
+    if (p === '/skills/health/skill') {
+      const k = new URL(req.url, 'http://x').searchParams.get('key')
+      const d = healthMock.details[k]
+      if (d) return json(res, d)
+      const r = healthMock.view.skills.find((x) => x.key === k)
+      return json(res, { key: r?.key, name: r?.name, place: r?.place, owned: false, tokens: r?.tokens, findings: [] })
+    }
     if (p === '/skills/view' && process.env.MOCK_SKILLS !== 'fail') {
       const day = (i) => new Date(Date.now() - i * 86400_000).toISOString().slice(0, 10),
         per = (k) =>

@@ -185,12 +185,8 @@ function Held({ name, why }: { name: string; why: string[] }) {
   return (
     <Line
       lead={<Dot tone="fail" />}
-      name={
-        <>
-          <span className="font-mono">{name}</span> held before any run uses it
-        </>
-      }
-      hint={<span className="text-fg-3">{why[0]}</span>}
+      name={<span className="font-mono">{name}</span>}
+      hint={<span className="truncate text-fg-3">Held: {why[0]}</span>}
       slots={[
         {
           w: 260,

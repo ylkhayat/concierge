@@ -154,13 +154,7 @@ function Committed({
           {c.pr ? 'Pull request' : 'Commit'} <ExternalLink className="size-3" />
         </a>
       )}
-      <Confirm
-        variant="ghost"
-        size="sm"
-        icon={Undo2}
-        confirm="Revert: a new commit, pushed"
-        onConfirm={() => void revert.run()}
-      >
+      <Confirm variant="ghost" size="sm" icon={Undo2} confirm="Revert?" onConfirm={() => void revert.run()}>
         Revert
       </Confirm>
       <Why>{revert.error}</Why>
@@ -176,7 +170,7 @@ function Tell({ skillKey }: { skillKey: string }) {
     <Confirm
       variant="ghost"
       size="sm"
-      confirm="Open an issue on their repository"
+      confirm="Open issue?"
       detail="A prefilled issue opens on GitHub; you post it"
       onConfirm={() => void tell.run()}
     >
@@ -198,7 +192,8 @@ function Copies({ name, copies }: { name: string; copies: NonNullable<HealthDeta
         <Confirm
           variant="ghost"
           size="sm"
-          confirm={`Point ~/.claude/skills/${name} at the source`}
+          confirm="Relink?"
+          detail={`~/.claude/skills/${name} then points at the source`}
           onConfirm={() => void relink.run()}
         >
           Relink
@@ -206,7 +201,7 @@ function Copies({ name, copies }: { name: string; copies: NonNullable<HealthDeta
         <Confirm
           variant="ghost"
           size="sm"
-          confirm="Move the older copies away"
+          confirm="Move away?"
           detail="Moved into Concierge's state, not deleted"
           onConfirm={() => void tidy.run()}
         >
@@ -249,7 +244,9 @@ function HunkView({ h, skillKey }: { h: Hunk; skillKey: string }) {
           </span>
         )}
       </div>
-      <pre className={`overflow-x-auto px-3 pb-2 font-mono text-meta leading-5 ${kept ? '' : 'opacity-50'}`}>
+      <pre
+        className={`px-3 pb-2 font-mono text-meta leading-5 break-words whitespace-pre-wrap ${kept ? '' : 'opacity-50'}`}
+      >
         {h.old.map((l, i) => (
           <div key={`o${i}`} className={h.tag === 'keep' ? 'text-fg-3' : 'text-fail-text'}>
             {h.tag === 'keep' ? '  ' : '- '}
