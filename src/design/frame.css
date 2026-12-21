@@ -1,10 +1,10 @@
-/* The new design's frame (overhaul v3): the few shapes every page is built from, each once. A page is a header of one
+/* Frame (overhaul v3): the few shapes every page is built from, each once. A page is a header of one
    height over a body of panes; a pane is a heading, an optional bar and rows; everything that must line up with the
    chat box takes its column. The arrangement is asked of the box the page is in (a container named `stage`), never of
    the window: narrow under 700, mid, wide from 1100, ultra from 1700 (the same numbers as @mid: @wide: @ultra: and
    design/bands.ts). The components that wear these classes are in src/next/kit (Page.tsx, Panes.tsx, Row.tsx); the
    contract is dev/overhaul/v3/foundation.md. All in the components layer: a utility on the element still wins.
-   The sizes are tokens that only the new design sets (tokens.css, "next:light"): nothing here is used with the flag off. */
+   The sizes are tokens (tokens.css, :root). */
 @layer components {
   /* --- type: a size with its line box, weight and spacing (a one-line label never takes a paragraph's line height) */
   .type-micro {

@@ -1,21 +1,21 @@
-/* Settings in the new design: groups and setting rows sit on the page ground under a quiet label, a hairline between
-   rows, no card around them (src/ui/settings.tsx draws them; the old design keeps its card). */
-:root[data-design='next'] [data-set-group] {
+/* Settings: groups and setting rows sit on the page ground under a quiet label, a hairline between
+   rows, no card around them (src/ui/settings.tsx draws them). */
+[data-set-group] {
   --set-row-h: 44px;
 }
-:root[data-design='next'] [data-set-group] > header {
+[data-set-group] > header {
   padding: 0 0 var(--s-1);
 }
-:root[data-design='next'] [data-set-group] > header h3 {
+[data-set-group] > header h3 {
   font-size: var(--fs-meta);
   font-weight: 510;
   line-height: 16px;
   color: var(--fg-3);
 }
-:root[data-design='next'] [data-set-group] > header p {
+[data-set-group] > header p {
   color: var(--fg-4);
 }
-:root[data-design='next'] [data-set-group] > .card {
+[data-set-group] > .card {
   background: none;
   border-radius: 0;
   box-shadow: none;
@@ -23,39 +23,39 @@
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
-:root[data-design='next'] [data-set-group] [data-setting-row] {
+[data-set-group] [data-setting-row] {
   min-height: var(--set-row-h);
 }
 /* a setting row has no fill: its words start on the column's edge, where the headings start, in a group or not */
-:root[data-design='next'] [data-settings-page] [data-setting-row] {
+[data-settings-page] [data-setting-row] {
   padding-inline: 0;
 }
-:root[data-design='next'] :is([data-set-group], [data-settings-page]) [data-setting-row] > span:first-child {
+:is([data-set-group], [data-settings-page]) [data-setting-row] > span:first-child {
   width: 16px;
   height: 16px;
   background: none;
 }
-:root[data-design='next'] :is([data-set-group], [data-settings-page]) [data-setting-row] > span:first-child > svg {
+:is([data-set-group], [data-settings-page]) [data-setting-row] > span:first-child > svg {
   width: 16px;
   height: 16px;
   color: var(--fg-4);
 }
 
 /* a box that held rows or numbers is a section on the ground: a hairline over it, nothing around it */
-:root[data-design='next'] .card.set-flat {
+.card.set-flat {
   background: none;
   border-radius: 0;
   box-shadow: none;
   border: 0;
   border-top: 1px solid var(--line);
 }
-:root[data-design='next'] .card.set-flat > :is(header, div) {
+.card.set-flat > :is(header, div) {
   padding-inline: 0;
 }
 
 /* any card left on a settings page is a section on the ground too: a hairline over it, nothing around it
    (a card inside a card keeps its own look: it is the inner part of that section) */
-:root[data-design='next'] [data-settings-page] .card:not(.card .card) {
+[data-settings-page] .card:not(.card .card) {
   background: none;
   border-radius: 0;
   box-shadow: none;
@@ -63,15 +63,15 @@
   border-top: 1px solid var(--line);
   padding-inline: 0;
 }
-:root[data-design='next'] [data-settings-page] .card:not(.card .card) > :is(header, div, p, a, button) {
+[data-settings-page] .card:not(.card .card) > :is(header, div, p, a, button) {
   padding-inline: 0;
 }
-:root[data-design='next'] [data-settings-page] .card:not(.card .card) :is(th, td):first-child {
+[data-settings-page] .card:not(.card .card) :is(th, td):first-child {
   padding-left: 0;
 }
 /* a card that is pressed (an account) is a row on that ground: its words on the column's edge and its fill 8px past
    them on each side (frame.css .row-inset), while its hairline stays on the column's edges */
-:root[data-design='next'] [data-settings-page] :is(button, a).card:not(.card .card) {
+[data-settings-page] :is(button, a).card:not(.card .card) {
   width: calc(100% + 16px);
   margin-inline: -8px;
   padding-inline: 8px;
@@ -79,24 +79,24 @@
   border-radius: var(--radius-ctl);
   background: linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 1px no-repeat;
 }
-:root[data-design='next'] [data-settings-page] :is(button, a).card:not(.card .card):hover {
+[data-settings-page] :is(button, a).card:not(.card .card):hover {
   background:
     linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 1px no-repeat,
     var(--surface-hover);
 }
 /* a flattened section no longer clips: a row's fill hangs 8px outside it */
-:root[data-design='next'] [data-settings-page] .card.set-flat {
+[data-settings-page] .card.set-flat {
   overflow: visible;
 }
 
 /* a field drawn as a label around its input ("$ 12") is a 28px control like the others */
-:root[data-design='next'] [data-settings-page] label.field {
+[data-settings-page] label.field {
   min-height: var(--ctl-md);
   align-items: center;
 }
 
 /* a chosen pill is a fill (the accent wash) and a check, never a coloured outline */
-:root[data-design='next'] [data-settings-page] :is([aria-pressed='true'], [role='radio'][aria-checked='true']) {
+[data-settings-page] :is([aria-pressed='true'], [role='radio'][aria-checked='true']) {
   box-shadow: none;
 }
 
@@ -104,56 +104,56 @@
    --dock-w), so what you type lines up with what you set. From ultra it widens for tables (the machines, who does what)
    and the context pane stands beside it, held in view while the column scrolls; the whole never wider than a Skills
    page (1600), never edge to edge on a 2560 screen. Below 700 the column is the pane. */
-:root[data-design='next'] .set-stage {
+.set-stage {
   max-width: 1600px;
 }
-:root[data-design='next'] .set-col {
+.set-col {
   max-width: var(--dock-w);
 }
 @container stage (min-width: 1700px) {
-  :root[data-design='next'] .set-col {
+  .set-col {
     max-width: 960px;
   }
 }
 
 /* a boxed list (a ring around rows: the keys, their addresses, the repositories to add) is a section on the ground too:
    a hairline over and under it, its rows' words on the column's edge, as a group's rows are */
-:root[data-design='next'] [data-settings-page] :is(ul, div, p).rounded-ctl.ring-1.ring-line {
+[data-settings-page] :is(ul, div, p).rounded-ctl.ring-1.ring-line {
   border-radius: 0;
   box-shadow: none;
   border: 0;
   border-top: 1px solid var(--line);
   padding-inline: 0;
 }
-:root[data-design='next'] [data-settings-page] ul.rounded-ctl.ring-1.ring-line > li {
+[data-settings-page] ul.rounded-ctl.ring-1.ring-line > li {
   padding-inline: 0;
 }
 /* an icon in a tile (a workflow, a skill, a repository) is the bare icon every setting row has */
-:root[data-design='next'] [data-settings-page] [data-set-tile] {
+[data-settings-page] [data-set-tile] {
   width: 16px;
   height: 16px;
   background: none;
   color: var(--fg-4);
 }
-:root[data-design='next'] [data-settings-page] [data-set-tile] > svg {
+[data-settings-page] [data-set-tile] > svg {
   width: 16px;
   height: 16px;
 }
 /* what sits under a tile's title (a workflow's command) starts under the title, past the bare icon and its gap */
-:root[data-design='next'] [data-settings-page] [data-set-under] {
+[data-settings-page] [data-set-under] {
   margin-left: 28px;
 }
 /* a titled block (a workflow) is named at a setting row's size */
-:root[data-design='next'] [data-settings-page] [data-set-title] {
+[data-settings-page] [data-set-title] {
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   font-weight: 510;
 }
 /* words are not code: a workspace's or a repository's name, and a number (tabular figures in the page's own face) */
-:root[data-design='next'] [data-settings-page] :is([data-set-name], .font-mono.tabular-nums) {
+[data-settings-page] :is([data-set-name], .font-mono.tabular-nums) {
   font-family: var(--font-sans);
 }
 /* a quiet empty line starts on the column's edge, where the rows' words do */
-:root[data-design='next'] [data-settings-page] .state-line {
+[data-settings-page] .state-line {
   padding-inline: 0;
 }

@@ -1,4 +1,4 @@
-/* The chat box (the dock) under the new design. One row under the whole stage (ChatDock.tsx); in it, the pane the box
+/* The chat box (the dock). One row under the whole stage (ChatDock.tsx); in it, the pane the box
    serves (place.ts sets --dock-x, --dock-pane and --page-pad from the page's main pane), and on that pane ONE column
    (.dock-col: the edges the board lane, the reading column and any card over the box share):
 
@@ -482,7 +482,7 @@
 }
 
 /* --- the command and mention lists (ui/Slash.tsx) over the box: the menu's material, as wide as the box --------------- */
-html[data-design='next'] .slash-list {
+.slash-list {
   max-height: min(320px, 45vh);
   padding: 4px;
   /* a list that scrolls fades at its foot (its last row is lit again at the end of the scroll: the fade is 8px) */
@@ -493,7 +493,7 @@ html[data-design='next'] .slash-list {
     0 0 0 1px var(--line),
     var(--e2);
 }
-html[data-design='next'] .slash-list .slash-head {
+.slash-list .slash-head {
   padding: 8px 8px 4px;
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
@@ -502,7 +502,7 @@ html[data-design='next'] .slash-list .slash-head {
   text-transform: none;
   color: var(--fg-3);
 }
-html[data-design='next'] .slash-list .slash-row {
+.slash-list .slash-row {
   height: var(--row-h-sm);
   min-height: 0;
   align-items: center;
@@ -512,20 +512,20 @@ html[data-design='next'] .slash-list .slash-row {
   font-size: var(--fs-small);
   line-height: var(--lh-small);
 }
-html[data-design='next'] .slash-list .slash-row[data-on] {
+.slash-list .slash-row[data-on] {
   background: var(--overlay-row);
 }
-html[data-design='next'] .slash-list .slash-cmd {
+.slash-list .slash-cmd {
   font-family: inherit;
   font-size: var(--fs-small);
   font-weight: var(--font-weight-medium);
   color: var(--fg-1);
 }
-html[data-design='next'] .slash-list .slash-say {
+.slash-list .slash-say {
   font-size: var(--fs-small);
   color: var(--fg-3);
 }
-html[data-design='next'] .slash-list .slash-none {
+.slash-list .slash-none {
   padding: 8px;
   font-size: var(--fs-small);
   color: var(--fg-3);
@@ -542,45 +542,45 @@ html[data-design='next'] .slash-list .slash-none {
 /* --- the Board's lane over the box (Board.tsx places it on the box's edges; its look is the dock's) ------------------
    A card of its own, 8px above the box: the card corner, hairline all round, one 36px line whose icon, words and action
    share a centre. Its action is ghost: the page's header keeps the one primary. */
-html[data-design='next'] .xb-dock[data-lane]:not([data-side]) {
+.xb-dock[data-lane]:not([data-side]) {
   border: 0; /* (the hairline is a shadow: a lane with no room is no width at all) */
   border-radius: var(--radius-card);
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-html[data-design='next'] .xb-dock[data-lane]:not([data-side]) .nx-fold {
+.xb-dock[data-lane]:not([data-side]) .nx-fold {
   height: var(--row-h);
   padding-block: 0;
   line-height: var(--lh-small);
 }
-html[data-design='next'] .xb-dock[data-lane]:not([data-side]) .nx-fold-say {
+.xb-dock[data-lane]:not([data-side]) .nx-fold-say {
   line-height: var(--lh-small);
 }
-html[data-design='next'] .xb-dock[data-lane]:not([data-side]) .xb-dock-acts {
+.xb-dock[data-lane]:not([data-side]) .xb-dock-acts {
   top: 4px;
   right: 4px;
 }
-html[data-design='next'] .nx-fold-go :is(.btn-primary, .btn-outline) {
+.nx-fold-go :is(.btn-primary, .btn-outline) {
   border: 0;
   background: transparent;
   box-shadow: none;
   color: var(--fg-2);
 }
 @media (any-hover: hover) {
-  html[data-design='next'] .nx-fold-go :is(.btn-primary, .btn-outline):hover:not(:disabled) {
+  .nx-fold-go :is(.btn-primary, .btn-outline):hover:not(:disabled) {
     background: var(--surface-hover);
     color: var(--fg-1);
   }
 }
 
 /* Stop (the page hands it over, danger and outline): in the box it is neutral, a filled square, no outline, no red */
-html[data-design='next'] .work-sendslot button[aria-label^='Stop'] {
+.work-sendslot button[aria-label^='Stop'] {
   border: 0;
   background: var(--fill-strong);
   color: var(--fg-1);
   box-shadow: none;
 }
-html[data-design='next'] .work-sendslot button[aria-label^='Stop'] svg {
+.work-sendslot button[aria-label^='Stop'] svg {
   color: var(--fg-1);
   fill: currentColor;
 }
@@ -600,7 +600,7 @@ html[data-design='next'] .work-sendslot button[aria-label^='Stop'] svg {
 }
 
 /* a held box (nothing can be sent): the Board's lane does not offer what the box could not do */
-html[data-design='next']:has(.work-box[data-off-now]) .nx-fold-go button {
+html:has(.work-box[data-off-now]) .nx-fold-go button {
   opacity: 0.4;
   pointer-events: none;
 }
@@ -615,7 +615,7 @@ html[data-design='next']:has(.work-box[data-off-now]) .nx-fold-go button {
 }
 
 /* Send with nothing to send: the same square, its arrow legible (a disabled control is still a control) */
-html[data-design='next'] .work-sendslot button:disabled {
+.work-sendslot button:disabled {
   opacity: 1;
   background: var(--fill);
   color: var(--fg-3);
@@ -626,7 +626,7 @@ html[data-design='next'] .work-sendslot button:disabled {
   height: 16px;
   stroke-width: 2;
 }
-html[data-design='next'] .work-sendslot button[aria-label^='Stop'] > svg {
+.work-sendslot button[aria-label^='Stop'] > svg {
   width: 12px;
   height: 12px;
 }

@@ -643,7 +643,7 @@
 }
 
 /* the "more" menu: as tall as the window allows; where more is below, a fade and a small chevron at its foot say so, and go at the end */
-html[data-design='next'] .work-row1 .menu-pop {
+.work-row1 .menu-pop {
   max-height: calc(100dvh - 72px);
   max-width: min(34rem, 92vw);
 }
@@ -902,15 +902,15 @@ html[data-design='next'] .work-row1 .menu-pop {
   background: var(--fill-strong);
 }
 
-/* the stack's Agreement pane (thread/StackPage.tsx Check), shared with the old design: no coloured and no nested borders
+/* the stack's Agreement pane (thread/StackPage.tsx Check): no coloured and no nested borders
    here. The direction is a tinted block, the disagreements rows parted by a hairline */
-html[data-design='next'] [data-stack-check] [data-callout] {
+[data-stack-check] [data-callout] {
   box-shadow: none;
 }
-html[data-design='next'] [data-stack-check] [data-issue] {
+[data-stack-check] [data-issue] {
   box-shadow: none;
   border-radius: 0;
 }
-html[data-design='next'] [data-stack-check] [data-issue] + [data-issue] {
+[data-stack-check] [data-issue] + [data-issue] {
   border-top: 1px solid var(--line);
 }

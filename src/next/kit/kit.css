@@ -1,6 +1,6 @@
-/* The new design's parts shared by every view (src/next/kit): one level of surface. A view that says `flat` has no cards
-   inside it: what was a card is a section between two hairlines, like the inbox's rows. Only under the new design. */
-:root[data-design='next'] .flat .card {
+/* Parts shared by every view (src/next/kit): one level of surface. A view that says `flat` has no cards
+   inside it: what was a card is a section between two hairlines, like the inbox's rows. Only. */
+.flat .card {
   background: transparent;
   box-shadow: none;
   border-radius: 0;

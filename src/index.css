@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import './design/tokens.css'; /* every colour, size, corner and curve: the one file to change */
 @import './design/recipes.css'; /* buttons, cards, labels: each shape once */
-@import './design/frame.css'; /* the new design's frame: pages, panes, bars, rows (dev/overhaul/v3/foundation.md) */
+@import './design/frame.css'; /* the frame: pages, panes, bars, rows (dev/overhaul/v3/foundation.md) */
 
 /* theme is a class on <html>, set before paint by index.html and toggled in Settings */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -386,26 +386,8 @@ body {
     background: none;
   }
 }
-/* every popover (chips, alerts, spend, skill previews) grows in from its anchor and fades out */
-[popover] {
-  transition:
-    opacity 160ms var(--ease-out),
-    scale 160ms var(--ease-out),
-    display 160ms allow-discrete,
-    overlay 160ms allow-discrete;
-}
-[popover]:not(:popover-open) {
-  opacity: 0;
-  scale: 0.97;
-  transition-duration: 120ms;
-  transition-timing-function: var(--ease-in);
-}
-@starting-style {
-  [popover]:popover-open {
-    opacity: 0;
-    scale: 0.97;
-  }
-}
+/* popovers' entrances are in recipes.css (menus and popovers rise, tips and the key legend have their own); with
+   reduced motion none of them grows */
 @media (prefers-reduced-motion: reduce) {
   [popover] {
     scale: none !important;
@@ -457,55 +439,20 @@ dialog.palette::backdrop {
     opacity: 0;
   }
 }
-/* dark mode's material: a faint grain on the app background (not on cards, so text stays clean), no banding */
+/* the stage behind a page: flat (the dotted ground is the Board's own) */
 .grain {
   background-color: var(--bg-app);
-  background-attachment: fixed;
-  background-image:
-    radial-gradient(55% 45% at 12% -5%, oklch(0.62 0.2 var(--accent-h) / var(--aurora)), transparent 70%),
-    radial-gradient(
-      45% 40% at 95% 0%,
-      oklch(0.65 0.16 calc(var(--accent-h) + 50) / calc(var(--aurora) * 0.7)),
-      transparent 70%
-    ),
-    radial-gradient(
-      60% 50% at 70% 110%,
-      oklch(0.6 0.14 calc(var(--accent-h) - 40) / calc(var(--aurora) * 0.5)),
-      transparent 70%
-    );
-}
-:root.dark .grain {
-  background-image:
-    radial-gradient(55% 45% at 12% -5%, oklch(0.62 0.2 var(--accent-h) / var(--aurora)), transparent 70%),
-    radial-gradient(
-      45% 40% at 95% 0%,
-      oklch(0.65 0.16 calc(var(--accent-h) + 50) / calc(var(--aurora) * 0.7)),
-      transparent 70%
-    ),
-    radial-gradient(
-      60% 50% at 70% 110%,
-      oklch(0.6 0.14 calc(var(--accent-h) - 40) / calc(var(--aurora) * 0.5)),
-      transparent 70%
-    ),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* the one selected look: the chosen row lifts off the page as a card (the landing page's look), its text full strength */
+/* one selected look per kind, both fills and nothing else (no ring, no lift, no shadow): a chosen thing (.sel) and the
+   open item of a list (.sel-row: PRs, tickets, repos) */
 .sel {
-  background: var(--surface-1);
-  box-shadow: var(--e1);
+  background: var(--sel-fill);
   color: var(--fg-1);
 }
-/* the open item of a list (PRs, tickets, repos): it has to read at a glance, from across the room, not only as a slight
-   lift: an accent wash, an accent bar on its leading edge and an accent hairline, over the card's lift */
-/* (mixed in oklab: in oklch the hue is mixed too, and going from the surface's faint blue to Ship's orange it passed
-   through pink, so the open ticket looked like a failed one) */
 .sel-row {
-  background: color-mix(in oklab, var(--sel-tint, var(--accent)) 13%, var(--surface-1));
+  background: var(--sel-wash);
   color: var(--fg-1);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in oklch, var(--sel-tint, var(--accent)) 40%, transparent),
-    var(--e1);
 }
 /* a stack in a list (next/inbox/Rows.tsx): one group, a line that opens it and then its PRs. Its page open, the whole
    group is the selection (one wash, no outline); a PR of it opened is its own selected row inside. The padding makes
@@ -547,35 +494,15 @@ dialog.palette::backdrop {
 :root.dark .bg-white.ring-1.ring-line {
   background: var(--surface-1);
 }
+.hov {
+  transition: background-color 150ms var(--ease-state);
+}
 .hov:hover {
   background: var(--surface-hover);
 }
 :where(button, a, [tabindex]:not(input, textarea), select):focus-visible {
   outline: 2px solid color-mix(in oklch, var(--accent) 65%, transparent);
   outline-offset: 2px;
-}
-/* the old design's floating things are frosted glass; the new one's are opaque (recipes.css --overlay): nothing reads through */
-html:not([data-design='next']) [popover],
-html:not([data-design='next']) dialog {
-  backdrop-filter: blur(24px) saturate(1.5);
-  -webkit-backdrop-filter: blur(24px) saturate(1.5);
-}
-/* --- the new design (overhaul v3): one selected look per kind, both fills and nothing else (no ring, no lift, no
-   shadow); the stage behind every page is flat (the dotted ground is the Board's own) ------------------------------ */
-:root[data-design='next'] .sel {
-  background: var(--sel-fill);
-  box-shadow: none;
-}
-:root[data-design='next'] .sel-row {
-  background: var(--sel-wash);
-  box-shadow: none;
-}
-:root[data-design='next'] .grain,
-:root.dark[data-design='next'] .grain {
-  background-image: none;
-}
-:root[data-design='next'] .hov {
-  transition: background-color 150ms var(--ease-state);
 }
 /* the feed's runs off screen are neither laid out nor painted until they scroll near (the browser's own
    virtualization); each remembers its last height, so the scrollbar doesn't jump. Not the lists' rows: until a row was

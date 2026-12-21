@@ -1,185 +1,185 @@
-/* Parts of the views (Codebase, Design) that wear the new design only: html[data-design='next'] */
-html[data-design='next'] .cb-inside {
+/* Parts of the views (Codebase, Design): */
+.cb-inside {
   border-radius: 0;
   background: transparent;
   box-shadow: inset 0 1px 0 var(--line);
   --tw-ring-shadow: 0 0 #0000;
 }
-html[data-design='next'] .cb-inside {
+.cb-inside {
   padding: 8px 0 0;
 }
-html[data-design='next'] .cb-inside > div:first-child,
-html[data-design='next'] .cb-inside-row {
+.cb-inside > div:first-child,
+.cb-inside-row {
   padding-inline: 0;
 }
-html[data-design='next'] .cb-inside-row {
+.cb-inside-row {
   background: transparent;
   --tw-ring-shadow: 0 0 #0000;
 }
 /* an opened box is a fill with no line, so its cards are the only boxes with an edge; the side pane's Close box closes it */
-html[data-design='next'] [data-box] {
+[data-box] {
   border-width: 0;
   background: color-mix(in oklab, var(--fg-3) 6%, transparent);
 }
-html[data-design='next'] .xg-close {
+.xg-close {
   display: none;
 }
-html[data-design='next'] .dm-grid {
+.dm-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
 }
-html[data-design='next'] .dm-grid > :only-child {
+.dm-grid > :only-child {
   max-width: 960px;
 }
 /* the summary line starts where the heading's words start */
-html[data-design='next'] .dm-summary {
+.dm-summary {
   padding-inline: 0;
 }
 /* the conversation's own heading is a page head tall, so its words sit on the page title's line */
-html[data-design='next'] .dm-talk > div:first-child {
+.dm-talk > div:first-child {
   height: var(--head-h);
   border-bottom: 0;
   padding-block: 0;
 }
-html[data-design='next'] .dm-talk > div:first-child > p {
+.dm-talk > div:first-child > p {
   padding-block: 0;
 }
-html[data-design='next'] .dm-talk {
+.dm-talk {
   width: clamp(300px, 24%, 400px);
 }
-html[data-design='next'] .dm-canvas {
+.dm-canvas {
   border-radius: 0;
   background: transparent;
   box-shadow: inset 0 1px 0 var(--line) !important;
 }
-html[data-design='next'] .cb-side {
+.cb-side {
   width: min(360px, 85vw);
 }
-html[data-design='next'] .cb-flow .react-flow__handle {
+.cb-flow .react-flow__handle {
   opacity: 0;
 }
 /* the chat box in Design and Conductor modes: the tint is the mode chip's fill; the box keeps its own line when focused */
-html[data-design='next'] .chat-frame[data-mode='design'] .work-box:focus-within,
-html[data-design='next'] .chat-frame[data-mode='conductor'] .work-box:focus-within {
+.chat-frame[data-mode='design'] .work-box:focus-within,
+.chat-frame[data-mode='conductor'] .work-box:focus-within {
   border-color: var(--line-strong);
   box-shadow: var(--e1);
 }
 /* a PR's title takes the room the heading has (it truncates only when it must), and its reference follows it */
-html[data-design='next'] .dm-head > div:first-of-type {
+.dm-head > div:first-of-type {
   flex: 0 1 auto;
   max-width: none;
 }
 /* the map's size control is a quiet row, not a floating box; the board under it is the page's ground */
-html[data-design='next'] .dm-zoom {
+.dm-zoom {
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
   --tw-ring-shadow: 0 0 #0000;
 }
-html[data-design='next'] .dm-board {
+.dm-board {
   background: transparent;
 }
 /* Skills: every section starts and ends on the page's own edges (the title's), so a card's padding is not a second edge */
-html[data-design='next'] .sk-page .card {
+.sk-page .card {
   padding-inline: 0;
 }
-html[data-design='next'] .sk-page .card.grid > :first-child {
+.sk-page .card.grid > :first-child {
   padding-left: 0;
 }
 /* its rows and their labels start on that edge too: a row's fill reaches 8px past it, as in a list pane */
-html[data-design='next'] .sk-page .card .row {
+.sk-page .card .row {
   margin-inline: -8px;
 }
-html[data-design='next'] .sk-page .card .section-label {
+.sk-page .card .section-label {
   padding-inline: 0;
 }
 /* the Overview's lists (Waits on you, Weakest, Where the tokens go, Biggest savings): one section shape, their labels on one baseline; in
    the room the window leaves (data-fit) each fills its cell and shows the rows that fit (skillHealth/Overview.tsx More) */
-html[data-design='next'] .sk-list {
+.sk-list {
   display: flex;
   min-height: 0;
   flex-direction: column;
 }
-html[data-design='next'] .sk-over {
+.sk-over {
   grid-template-rows: auto minmax(12rem, 1fr) auto;
 }
 /* the rows share the room the page's grid gives the lists (at least 12rem): never taller, so nothing runs under the chart */
-html[data-design='next'] .sk-lists {
+.sk-lists {
   grid-auto-rows: minmax(0, 1fr);
 }
 /* two columns: the four lists two by two; four columns from ultra (SkillsWorkspace.tsx) */
-html[data-design='next'] .sk-lists > .sk-list {
+.sk-lists > .sk-list {
   overflow: hidden;
 }
 /* wide windows: a Skills page keeps the head's left edge and a measure of its own (two balanced columns at most, never
    edge to edge on a 2560 screen); a diff and the findings read at a reading width */
-html[data-design='next'] .sk-head > *,
-html[data-design='next'] .sk-page {
+.sk-head > *,
+.sk-page {
   max-width: 1600px;
 }
-html[data-design='next'] .sk-page {
+.sk-page {
   padding-top: var(--s-2);
 }
 /* a skill's page: a measure of its own on a wide screen (three columns, never edge to edge past 2000px) */
-html[data-design='next'] [data-skill-page] .sk-head > *,
-html[data-design='next'] [data-skill-page] .sk-page {
+[data-skill-page] .sk-head > *,
+[data-skill-page] .sk-page {
   max-width: 2000px;
 }
 /* its columns (SkillSections.tsx SkillColumns): in reading order under 900px of the stage, each column a stack from
    there. Two columns: what it is and its history at the left (narrower under 1300px), what to do at the right; three
    from 1700px */
-html[data-design='next'] .sk-cols {
+.sk-cols {
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
 }
-html[data-design='next'] .sk-col {
+.sk-col {
   display: contents;
 }
 /* in one column the versions come before the compare they drive: what it is, the change, the versions, the compare,
    the findings (within a column of the wider layouts the same order holds) */
-html[data-design='next'] .sk-col[data-col='main'] > * {
+.sk-col[data-col='main'] > * {
   order: 2;
 }
-html[data-design='next'] .sk-col[data-col='rail'] > :first-child {
+.sk-col[data-col='rail'] > :first-child {
   order: 3;
 }
-html[data-design='next'] .sk-col[data-col='main'] > .sk-compare {
+.sk-col[data-col='main'] > .sk-compare {
   order: 4;
 }
-html[data-design='next'] .sk-col[data-col='rail'] > :last-child {
+.sk-col[data-col='rail'] > :last-child {
   order: 5;
 }
 @container stage (min-width: 900px) {
-  html[data-design='next'] .sk-cols {
+  .sk-cols {
     display: grid;
     grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas: 'info main' 'rail main';
     align-items: start;
   }
-  html[data-design='next'] .sk-col {
+  .sk-col {
     display: flex;
     min-width: 0;
     flex-direction: column;
     gap: var(--s-4);
   }
-  html[data-design='next'] .sk-col[data-col='info'] {
+  .sk-col[data-col='info'] {
     grid-area: info;
   }
-  html[data-design='next'] .sk-col[data-col='main'] {
+  .sk-col[data-col='main'] {
     grid-area: main;
   }
-  html[data-design='next'] .sk-col[data-col='rail'] {
+  .sk-col[data-col='rail'] {
     grid-area: rail;
   }
 }
 @container stage (min-width: 1300px) {
-  html[data-design='next'] .sk-cols {
+  .sk-cols {
     grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
   }
 }
 @container stage (min-width: 1700px) {
-  html[data-design='next'] .sk-cols {
+  .sk-cols {
     grid-template-columns: minmax(0, 25rem) minmax(0, 1fr) minmax(0, 24rem);
     grid-template-rows: auto;
     grid-template-areas: 'info main rail';
@@ -187,35 +187,35 @@ html[data-design='next'] .sk-col[data-col='rail'] > :last-child {
 }
 /* a change across skills (skillHealth/Change.tsx): its checks and actions in a rail, each skill's diff beside it from
    900px of the stage, in one column under */
-html[data-design='next'] .sk-change {
+.sk-change {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-4);
 }
-html[data-design='next'] .sk-change-rail,
-html[data-design='next'] .sk-change-main {
+.sk-change-rail,
+.sk-change-main {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: var(--s-4);
 }
 @container stage (min-width: 900px) {
-  html[data-design='next'] .sk-change {
+  .sk-change {
     grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
     align-items: start;
   }
 }
 @container stage (min-width: 1700px) {
-  html[data-design='next'] .sk-change {
+  .sk-change {
     grid-template-columns: minmax(0, 32rem) minmax(0, 1fr);
   }
 }
 /* a skill's line in the checks: kind, name, what happens to it, then the checks at fixed widths */
-html[data-design='next'] .sk-check {
+.sk-check {
   grid-template-columns: 0.875rem minmax(5rem, 9rem) minmax(0, 1fr) 0.875rem 1.75rem 1.75rem 4.75rem 3.5rem;
 }
 /* a usage part: its name, its bar, its share */
-html[data-design='next'] .sk-part {
+.sk-part {
   grid-template-columns: 10rem 1fr 3rem;
 }
 

@@ -64,8 +64,8 @@ test('a mode lights controls and leaves the rest dim with their room kept: nothi
 })
 
 test('the dock is one box of one width, centred in the main column: the token, never a page’s own measure', () => {
-  assert.match(tokens, /--dock-w:\s*[\d.]+rem/) // one token (the box's measure), one for the row's height
-  assert.match(tokens, /--dock-h:\s*[\d.]+rem/)
+  assert.match(tokens, /--dock-w:\s*[\d.]+(?:px|rem)/) // one token (the box's measure), one for the row's height
+  assert.match(tokens, /--dock-h:\s*[\d.]+(?:px|rem)/)
   const rule = (sel: string) => new RegExp(`${sel}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
   assert.match(frame, /className="work-foot-in dock-col"/) // the kit's column: the edges the lane and the cards share
   assert.match(rule('\\.dock-row'), /height:\s*var\(--dock-h\)/)
