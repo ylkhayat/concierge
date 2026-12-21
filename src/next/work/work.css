@@ -321,7 +321,7 @@
 
 /* --- the conversation (ui/Thread.tsx `Transcript col`): one scroll region, its lines on the chat box's column */
 .work-scroll {
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: stable;
   scroll-padding-top: var(--s-4);
   /* the chat box stands under the page today, in the flow: a shell that floats it over the page sets
      --work-dock-clear to its height (--dock-h) and the last line still ends clear of it */
