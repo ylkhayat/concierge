@@ -8,6 +8,7 @@ import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
+import { analyseReviewPr, REVIEW_KEY } from './mock/reviewPr.mjs'
 import { addBliroExec, analyseBliroExec, BLIRO_KEY } from './mock/bliroExec.mjs'
 import { fixRef } from '../../server/skillChangeCheck.ts'
 // a change across skills (MOCK_CHANGE=none: none yet; =drafting: drafting since the mock started)
@@ -18,6 +19,8 @@ const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', im
 addBliroExec(healthMock)
 // MOCK_PLAN=ready: Analyse already ran on its own, its plan waits (the Inbox's line for it)
 if (process.env.MOCK_PLAN === 'ready') analyseBliroExec(healthMock)
+// and review-pr's: the projection, the plateau, the split read from its runs (mock/reviewPr.mjs)
+if (process.env.MOCK_PLAN === 'ready') analyseReviewPr(healthMock)
 // a source carries its link (the server's view does): its group's name is yours to give
 for (const p of healthMock.view.places)
   if (p.kind === 'source') p.url ??= `https://github.com/${p.label.includes('/') ? p.label : p.key.replace('-', '/')}`
@@ -968,6 +971,7 @@ http
             delete healthMock.view.analysingSince[b.key]
             if (d) delete d.analysing
             if (b.key === BLIRO_KEY && process.env.MOCK_ANALYSE !== 'fail') analyseBliroExec(healthMock)
+            if (b.key === REVIEW_KEY && process.env.MOCK_ANALYSE !== 'fail') analyseReviewPr(healthMock)
             if (process.env.MOCK_ANALYSE === 'fail') {
               healthMock.view.failed = { ...healthMock.view.failed, [b.key]: 'The model gave no edits: try again' }
               if (d) d.analyseError = 'The model gave no edits: try again'

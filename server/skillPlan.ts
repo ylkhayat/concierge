@@ -131,7 +131,9 @@ function aimOf(before: SkillScore | undefined, after: SkillScore, weakest: AxisI
   const up = deltas.filter((x) => x.d > 0)
   // the weakest axis it raises first (what Balance asks for), else the one it raises most
   const weak = up.filter((x) => weakest.includes(x.id)).sort((a, b) => weakest.indexOf(a.id) - weakest.indexOf(b.id))
-  const best = weak[0] ?? up.sort((a, b) => b.d - a.d)[0]
+  // (a weak axis it barely moves does not hide the one it lifts: the one it lifts most then)
+  const most = [...up].sort((a, b) => b.d - a.d)[0]
+  const best = weak[0] && weak[0].d * 2 >= (most?.d ?? 0) ? weak[0] : most
   return best
     ? { axis: best.id, gain: best.d, ...(weak.length && { raises: weak.map((x) => ({ axis: x.id, gain: x.d })) }) }
     : {}
@@ -249,7 +251,10 @@ export function planOf(o: {
   // the projection: every edit of the plan re-scored; every step taken also clears the findings no edit closes
   const allLive = [...live.values()]
   const byEdits = after(allLive)
-  const noEdit = new Set(found.filter((s) => !s.hunks.length).flatMap((s) => s._f ?? []))
+  // (a finding no edit can fix, as the model said, stays: it is part of what caps the skill)
+  const noEdit = new Set(
+    found.filter((s) => !s.hunks.length && !o.fixes?.[o.findings.indexOf(s._f![0])]?.none).flatMap((s) => s._f ?? []),
+  )
   const allScore = scoreAfter(
     o.doc,
     o.findings.filter((f) => !noEdit.has(f)),
@@ -387,7 +392,7 @@ function movesOf(
         used: s.used,
         of: s.of,
         to: whenOf(s.title)?.to ?? 'reference',
-        when: whenOf(s.title)?.when ?? `when a run needs ${s.title.toLowerCase()}`,
+        when: whenOf(s.title)?.when ?? `only when a run turns to "${s.title}"`,
       }))
   // no runs to read it from: when its size caps it, the biggest sections past the first, until ~40% of it is out
   if (!parts.length && x.plateau.axis === 'lean' && lean.score < 60) {
@@ -405,7 +410,7 @@ function movesOf(
         title: s.title,
         tokens: s.tokens ?? 0,
         to: whenOf(s.title)?.to ?? 'reference',
-        when: whenOf(s.title)?.when ?? `when a run needs ${s.title.toLowerCase()}`,
+        when: whenOf(s.title)?.when ?? `only when a run turns to "${s.title}"`,
       })
     }
   }
