@@ -18,7 +18,7 @@ import { CRIT_URL } from './run/orchestrator.ts'
 // the prompt text each contract is stated in
 const STATED: Record<string, string> = {
   'exec-outcome': contractNote('exec') + MULTI_NOTE,
-  handover: handoverNote(['AB-1']) + stackContract(),
+  handover: handoverNote() + stackContract(),
   'stack-end': stackContract(),
   'stack-pr-state': stackContract(),
   'fix-ref': stackContract(),
