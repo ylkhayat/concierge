@@ -1195,6 +1195,8 @@ export function tellAuthor(key: string, s: Store = healthStore()) {
  */
 export async function settleCopies(name: string, action: 'settle' | 'tidy', s: Store = healthStore()) {
   if (action === 'settle') {
+    const was = settledCopy(name, s)
+    if (was?.fate === 'blocked') was.when = new Date(0).toISOString() // tried now, not within the hour
     await checkAll(true)
     const c = settledCopy(name, s)
     if (!c) throw new Error(`${name} is in no source of yours: nothing to link it to`)

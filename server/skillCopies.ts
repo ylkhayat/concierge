@@ -276,6 +276,11 @@ export async function settleOwnCopies(ps: Place[], s: Store, ctx: SettleCtx): Pr
           continue
         }
       }
+      // a PR that failed is tried again within the hour at most (not on every check)
+      if (was?.fate === 'blocked' && was.hash === hash && Date.now() - Date.parse(was.when) < 3600_000) {
+        kept.add(key)
+        continue
+      }
       if (!mayAuto(`copies:${key}`, `a pull request with your copy of ${it.name}'s edits`)) {
         put({ fate: 'blocked', why: 'publishing is off' })
         continue
@@ -287,7 +292,7 @@ export async function settleOwnCopies(ps: Place[], s: Store, ctx: SettleCtx): Pr
           files: fresh.map((f) => ({ path: join(rel, isDir ? f.path : ''), edit: () => f.text })),
           message: `${it.name}: your local copy's edits`,
           body: `The edits ${tilde(it.entry)} has on one machine and ${p.label} never had. Concierge links ${tilde(it.entry)} to ${p.label} once this is merged or closed; the copy itself is kept in Concierge's state.`,
-          branch: `concierge/copy-${it.name}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
+          branch: `concierge/copy-${it.name}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${hash.slice(0, 6)}`,
           ghRepo: ghRepo(url),
         })
         put({ fate: 'pr', pr: c.pr, hash })
@@ -296,11 +301,11 @@ export async function settleOwnCopies(ps: Place[], s: Store, ctx: SettleCtx): Pr
           `${it.name}: your copy's edits opened as PR ${prNumber(c.pr) ? `#${prNumber(c.pr)}` : (c.pr ?? '')}`,
         )
       } catch (e) {
-        put({ fate: 'blocked', why: (e as Error).message.split('\n')[0] })
+        put({ fate: 'blocked', why: (e as Error).message.split('\n')[0], hash })
       }
     }
   }
-  // an entry gone, or its skill gone from the sources: its state goes too (a PR still open stays said)
-  for (const k of Object.keys(s.copySettle)) if (!kept.has(k) && s.copySettle[k].fate !== 'pr') delete s.copySettle[k]
+  // an entry gone, or its skill gone from the sources: its state goes too
+  for (const k of Object.keys(s.copySettle)) if (!kept.has(k)) delete s.copySettle[k]
   return changed
 }
