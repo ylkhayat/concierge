@@ -29,6 +29,7 @@ import { Tip } from '../design/Tip.tsx'
 import { api, designNow } from '../lib.ts'
 import { useBasic } from '../level.ts'
 import { PageHead } from '../next/kit/PageHead.tsx'
+import { StatusLine } from '../next/kit/StatusLine.tsx'
 import { Bar, Page } from '../next/kit/Page.tsx'
 import { LATER } from '../../server/planOps.ts'
 import { PlanBoard } from './PlanBoard.tsx'
@@ -464,6 +465,7 @@ export function PlanView({
             ? 'streams'
             : undefined
   const setLevel = (l: Level) => {
+    if (narrow) setPtab('plan') // (the head's switch and the lane's tabs are one state: the board is a tab here)
     setBoardOn(l === 'board')
     setTable(l === 'tickets')
     try {
@@ -1000,15 +1002,17 @@ export function PlanView({
             <PageHead
               fit
               name={<TitleField value={p.title} label="Plan name" onSave={(title) => set({ title })} />}
-              status={
-                whatIf.nodes.length
-                  ? {
-                      tone: v.short.tone,
-                      label: v.short.label,
-                      sentence: band === 'wide' || band === 'ultra' ? v.short.rest : undefined,
-                      live: false,
-                    }
-                  : undefined
+              sub={
+                whatIf.nodes.length ? (
+                  <StatusLine
+                    className="plan-status"
+                    tone={v.short.tone}
+                    label={v.short.label}
+                    sentence={band === 'wide' || band === 'ultra' ? v.short.rest : undefined}
+                  />
+                ) : (
+                  <span className="plan-status" />
+                )
               }
               tools={
                 <PlanBar
