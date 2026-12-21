@@ -1370,19 +1370,17 @@ export function AccountUsage() {
     </div>
   )
   return (
-    <Group title="Accounts" hint="Plan windows and the last 7 days of use, per account.">
+    <Group
+      title="Accounts"
+      hint={a.using ? `${a.label}: agents run on it now.` : `${a.label}: agents do not run on it now.`}
+    >
       <div className="pt-3">
         <Tabs
           as="tab"
           label="Account"
           value={a.id}
           onChange={setTab}
-          options={all.map((x) => ({
-            id: x.id,
-            label: x.label,
-            dot: x.using ? ('ok' as const) : undefined,
-            title: x.using ? 'Agents run on it now' : undefined,
-          }))}
+          options={all.map((x) => ({ id: x.id, label: x.label }))}
         />
       </div>
       <div className="space-y-3 py-3">
@@ -1401,7 +1399,7 @@ export function AccountUsage() {
             {bar('Week (7 days)', a.windows?.seven)}
           </div>
         )}
-        <div className="flex flex-wrap gap-x-8 gap-y-2">
+        <div className="grid grid-cols-4 gap-x-4">
           {stat('Today', `${tokensShort(today.input + today.output)} tokens`)}
           {stat('Runs today', String(today.runs))}
           {stat('7 days', `${tokensShort(sum('input') + sum('output'))} tokens`)}

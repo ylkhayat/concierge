@@ -9,6 +9,7 @@ import { Group, input, Row } from '../ui/settings.tsx'
 import { Button } from '../design/Button.tsx'
 import { type BaseInfo, type Save, type SaveConfig } from './shared.ts'
 import { AccountUsage } from './Accounts.tsx'
+import { Aside } from './Aside.tsx'
 
 export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: SaveConfig }) {
   const x = setup?.config.exec
@@ -175,8 +176,8 @@ export function Usage({
   const pct = budget ? Math.min(100, (today / budget) * 100) : 0
   const tone = pct >= 100 ? 'bg-fail' : pct >= 75 ? 'bg-wait' : 'bg-accent'
   const stats: [string, number, string][] = [
-    ['Today', today, budget != null ? `of a $${budget} budget` : 'no daily budget'],
-    ['Last 7 days, all accounts', week, `$${(week / 7).toFixed(2)} a day on average`],
+    ['Today', today, ''],
+    ['7 days', week, ''],
     ...(mapped.length
       ? [
           [
@@ -267,52 +268,52 @@ export function Usage({
   return (
     <>
       <AccountUsage />
-      <div className="flex flex-wrap gap-x-8 gap-y-3 border-t border-line py-3">
-        {stats.map(([label, usd, hint]) => (
-          <div key={label}>
-            <div className="text-small font-medium text-fg-3">{label}</div>
-            <div className="font-mono text-heading font-semibold tabular-nums">${usd.toFixed(2)}</div>
-            <div className="text-meta text-fg-3">{hint}</div>
+      <Aside>
+        <Group title="All accounts" hint={budget != null ? `Daily budget $${budget}` : undefined}>
+          <div className="grid grid-cols-3 gap-x-4 py-3">
+            {stats.map(([label, usd]) => (
+              <div key={label} className="min-w-0">
+                <div className="truncate text-meta text-fg-3">{label}</div>
+                <div className="font-mono text-body font-semibold tabular-nums">${usd.toFixed(2)}</div>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-
-      <Group title="By day" hint={budget != null ? 'The dashed line is your daily budget.' : undefined}>
-        {days.every((d) => d.usd === 0) ? (
-          <p className="flex h-40 items-center justify-center px-4 text-small text-fg-3">
-            Nothing spent in the last 7 days
-          </p>
-        ) : (
-          <div className="px-4 pb-3 pt-6">
-            <div className="relative flex h-28 items-end gap-2 border-b border-line-strong">
-              {budget != null && (
-                <span
-                  className="absolute inset-x-0 border-t border-dashed border-fail/70"
-                  style={{ bottom: `${(budget / peak) * 100}%` }}
-                />
-              )}
-              {days.map((d, i) => (
-                <div key={d.day} className="group relative flex h-full flex-1 flex-col justify-end">
-                  <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 font-mono text-micro text-fg-3 opacity-0 transition-opacity group-hover:opacity-100">
-                    ${d.usd.toFixed(2)}
-                  </span>
+        </Group>
+        <Group title="By day" hint={budget != null ? 'The dashed line is your daily budget.' : undefined}>
+          {days.every((d) => d.usd === 0) ? (
+            <p className="py-3 text-small text-fg-3">Nothing spent in the last 7 days</p>
+          ) : (
+            <div className="pb-3 pt-6">
+              <div className="relative flex h-28 items-end gap-2 border-b border-line-strong">
+                {budget != null && (
                   <span
-                    className={`w-full transition-all duration-500 ${d.usd === 0 ? 'bg-line-strong' : i === days.length - 1 ? `rounded-chip ${tone}` : 'rounded-chip bg-fill-strong'}`}
-                    style={{ height: d.usd === 0 ? '1px' : `${Math.max(3, (d.usd / peak) * 100)}%` }}
+                    className="absolute inset-x-0 border-t border-dashed border-fail/70"
+                    style={{ bottom: `${(budget / peak) * 100}%` }}
                   />
-                </div>
-              ))}
+                )}
+                {days.map((d, i) => (
+                  <div key={d.day} className="group relative flex h-full flex-1 flex-col justify-end">
+                    <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 font-mono text-micro text-fg-3 opacity-0 transition-opacity group-hover:opacity-100">
+                      ${d.usd.toFixed(2)}
+                    </span>
+                    <span
+                      className={`w-full transition-all duration-500 ${d.usd === 0 ? 'bg-line-strong' : i === days.length - 1 ? `rounded-chip ${tone}` : 'rounded-chip bg-fill-strong'}`}
+                      style={{ height: d.usd === 0 ? '1px' : `${Math.max(3, (d.usd / peak) * 100)}%` }}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 flex gap-2">
+                {days.map((d, i) => (
+                  <span key={d.day} className="flex-1 text-center text-micro text-fg-3">
+                    {i === days.length - 1 ? 'Today' : weekday(d.day + 'T12:00')}
+                  </span>
+                ))}
+              </div>
             </div>
-            <div className="mt-2 flex gap-2">
-              {days.map((d, i) => (
-                <span key={d.day} className="flex-1 text-center text-micro text-fg-3">
-                  {i === days.length - 1 ? 'Today' : weekday(d.day + 'T12:00')}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-      </Group>
+          )}
+        </Group>
+      </Aside>
 
       <Runs />
     </>

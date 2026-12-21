@@ -208,7 +208,9 @@ export function WorkflowCards({
               <Toggle
                 label="Auto-review"
                 on={!!health?.autoStart}
-                onChange={(on) => save('/auto-start', { on }, on ? 'Auto-review on' : 'Auto-review off').catch(() => {})}
+                onChange={(on) =>
+                  save('/auto-start', { on }, on ? 'Auto-review on' : 'Auto-review off').catch(() => {})
+                }
               />
             ),
             onSave: (v: string) => saveConfig({ review: v }, 'Review command saved'),
