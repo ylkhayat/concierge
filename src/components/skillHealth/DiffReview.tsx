@@ -66,7 +66,7 @@ export function DiffReview({ d }: { d: HealthDetail }) {
       onKeyDown={onKey}
       onFocus={() => setKeys(true)}
       onBlur={(e) => !box.current?.contains(e.relatedTarget as Node) && setKeys(false)}
-      className="rounded-card outline-none"
+      className="sk-diff rounded-card outline-none"
       aria-label="Review the change"
     >
       <div className="sticky top-0 z-10 flex h-ctl-lg items-center gap-2 bg-surface-2">

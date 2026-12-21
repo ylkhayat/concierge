@@ -11,7 +11,8 @@ import { Segmented } from '../../design/Segmented.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { useApi } from '../../query.ts'
-import type { HealthDetail } from '../../../server/skillHealthRun.ts'
+import type { HealthDetail, HealthView } from '../../../server/skillHealthRun.ts'
+import { useNow } from '../../lib.ts'
 import { AXES } from '../../../server/skillScore.ts'
 import { kTok, useHealthAct } from './SkillHealth.tsx'
 import { Radar } from './Radar.tsx'
@@ -165,10 +166,33 @@ export function Stale({ d }: { d: HealthDetail }) {
   )
 }
 
+/** An analysis of this skill, running or failed, as the server knows it (a reload shows it as it is). */
+export function useAnalysis(d: HealthDetail) {
+  const hv = useApi<HealthView>('/skills/health')
+  const since = d.analysing?.since ?? hv.data?.analysingSince?.[d.key]
+  const running = !!since || !!hv.data?.analysing.includes(d.key)
+  return { running, since, error: running ? undefined : (d.analyseError ?? hv.data?.failed?.[d.key]) }
+}
+
+/** The line an analysis shows while it runs: what, how long it usually takes, and the time so far. */
+export function Analysing({ name, since }: { name: string; since?: string }) {
+  const now = useNow(1000)
+  const s = since ? Math.max(0, Math.round((now - Date.parse(since)) / 1000)) : 0
+  return (
+    <p className="flex items-center gap-2 text-small text-fg-2" role="status">
+      <Dot tone="run" live />
+      Analysing <span className="font-mono">{name}</span>… usually ~30s
+      <span className="nums text-fg-3">· {s}s</span>
+    </p>
+  )
+}
+
 export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
   const p = d.proposal
   const key = d.key
   const analyse = useHealthAct('analyse', { key })
+  const run = useAnalysis(d)
+  const running = run.running || analyse.pending
   const push = useHealthAct('approve', { key, how: 'push', confirm: true })
   const pr = useHealthAct('approve', { key, how: 'pr', confirm: true })
   const patch = useHealthAct('approve', { key, how: 'override' })
@@ -192,8 +216,15 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
         )}
         <span className="ml-auto flex flex-wrap items-center gap-1">
           {(!p || p.status === 'pending') && (
-            <Button variant="ghost" size="sm" icon={Sparkles} act={analyse} tip="A model reads it and proposes cuts">
-              Analyse
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={Sparkles}
+              act={analyse}
+              busy={running}
+              tip="A model reads it and proposes cuts"
+            >
+              {running ? 'Analysing' : 'Analyse'}
             </Button>
           )}
           {p?.status === 'pending' && !p.stale && taken > 0 && owned && (
@@ -246,6 +277,7 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
           this skill into one of yours.
         </p>
       )}
+      {running && <Analysing name={d.name} since={run.since} />}
       {p?.summary && <p className="max-w-col-w text-small text-fg-2">{p.summary}</p>}
       {p?.status === 'committed' && p.commit && <Committed skillKey={key} c={p.commit} />}
       {d.patched && (
@@ -257,7 +289,16 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
           </Button>
         </div>
       )}
-      <Why>{p?.error ?? analyse.error ?? push.error ?? pr.error ?? patch.error ?? fork.error ?? unpatch.error}</Why>
+      <Why>
+        {p?.error ??
+          analyse.error ??
+          (run.error && `Analyse failed: ${run.error}`) ??
+          push.error ??
+          pr.error ??
+          patch.error ??
+          fork.error ??
+          unpatch.error}
+      </Why>
     </div>
   )
 }

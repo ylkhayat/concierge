@@ -3,11 +3,12 @@
 // touch your files (relink, tidy, tell the author) also need `confirm`.
 import type { Hono as App } from 'hono'
 import { mustChange } from '../roles.ts'
-import { installSourceSkills } from '../setup.ts'
+import { fetchSourcesNow, installSourceSkills } from '../setup.ts'
 import {
   analyse,
   approve,
   checkAll,
+  checkForUpdates,
   decide,
   fork,
   healthDetail,
@@ -65,6 +66,10 @@ export function skillHealthRoutes(app: App) {
       }
     })
   act('/skills/health/check', (b) => checkAll(!!b.force))
+  // Check for updates: the sources fetched now and checked; in the background, the page reads `update` as it goes
+  act('/skills/health/update', () => {
+    void checkForUpdates(fetchSourcesNow).catch(() => {})
+  })
   act('/skills/health/analyse', (b) => {
     // a minute or two: in the background, the page reads `analysing` and the proposal once it is in
     void analyse(String(b.key)).catch(() => {})

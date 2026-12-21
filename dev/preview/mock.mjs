@@ -805,6 +805,47 @@ http
     if (req.method === 'POST' && p.startsWith('/skills/health/')) {
       const b = await bodyOf(req)
       const d = healthMock.details[b.key]
+      // Analyse runs in the background, as the server's: the view and the skill say it runs (since when), then it ends
+      // after MOCK_ANALYSE_MS (default 8s); MOCK_ANALYSE=fail ends it with an error
+      // Check for updates: running for MOCK_UPDATE_MS (default 4s), then one skill moved on (or MOCK_UPDATE=none: nothing)
+      if (p === '/skills/health/update') {
+        healthMock.view.update = { at: new Date().toISOString(), running: true, changes: [] }
+        setTimeout(
+          () => {
+            healthMock.view.update = {
+              at: new Date().toISOString(),
+              changes: process.env.MOCK_UPDATE === 'none' ? [] : ['review-pr: v3 → v4'],
+            }
+            stale('/skills/health')
+          },
+          Number(process.env.MOCK_UPDATE_MS ?? 4000),
+        )
+        return json(res, { ok: true, result: null, view: healthMock.view })
+      }
+      if (p === '/skills/health/analyse') {
+        const since = new Date().toISOString()
+        healthMock.view.analysing = [...new Set([...(healthMock.view.analysing ?? []), b.key])]
+        healthMock.view.analysingSince = { ...healthMock.view.analysingSince, [b.key]: since }
+        delete healthMock.view.failed?.[b.key]
+        if (d) {
+          d.analysing = { since }
+          delete d.analyseError
+        }
+        setTimeout(
+          () => {
+            healthMock.view.analysing = healthMock.view.analysing.filter((k) => k !== b.key)
+            delete healthMock.view.analysingSince[b.key]
+            if (d) delete d.analysing
+            if (process.env.MOCK_ANALYSE === 'fail') {
+              healthMock.view.failed = { ...healthMock.view.failed, [b.key]: 'The model gave no edits: try again' }
+              if (d) d.analyseError = 'The model gave no edits: try again'
+            }
+            stale('/skills/health')
+          },
+          Number(process.env.MOCK_ANALYSE_MS ?? 8000),
+        )
+        return json(res, { ok: true, result: null, view: healthMock.view })
+      }
       if (p === '/skills/health/hunk' && d?.proposal) {
         const ids = new Set(b.ids ?? [b.id])
         for (const h of d.proposal.hunks) if (ids.has(h.id)) h.decision = b.decision

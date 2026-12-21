@@ -1061,6 +1061,7 @@ export function NextApp() {
                       )}
                       <main
                         data-detail
+                        data-dock-stage=""
                         data-work-back={beside ? 'hide' : 'show'}
                         style={{ '--back-label': `"${backLabel}"` } as React.CSSProperties}
                         className={`min-h-0 min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}
@@ -1127,7 +1128,7 @@ export function NextApp() {
                           </div>
                         </aside>
                       )}
-                      <main className="min-w-0 flex-1 overflow-hidden">
+                      <main className="min-w-0 flex-1 overflow-hidden" data-dock-stage="">
                         <CodebaseLive
                           repo={codebaseRepo}
                           repos={repos}

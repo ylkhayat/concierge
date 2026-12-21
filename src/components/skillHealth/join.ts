@@ -71,3 +71,19 @@ export function tokensNowAndAfter(
   }
   return { now, after: Math.round(after) }
 }
+
+/** Rows a list shows before "more" where its height is not given (a narrow window, a page that scrolls). */
+export const ROWS = 5
+/**
+ * How many rows a list shows: all of them when they fit in `room` px, else as many as fit with one row kept for
+ * "N more". `room` undefined (the list's height is not given): ROWS.
+ */
+export function fitRows(total: number, room: number | undefined, rowH: number): number {
+  if (room === undefined || !(rowH > 0)) return Math.min(total, ROWS)
+  const n = Math.max(1, Math.floor((room + 0.5) / rowH))
+  return total <= n ? total : Math.max(1, n - 1)
+}
+
+/** What "tokens a load" means, said wherever the number is (server/skillHealth.ts loadTokens computes it). */
+export const TOKENS_A_LOAD =
+  'Tokens a load: the size of the SKILL.md a run loads (a command: its one file), about 4 characters a token. Its references are read only when needed and are not counted.'

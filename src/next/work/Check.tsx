@@ -203,7 +203,7 @@ export function Check({ id, list, onBoard }: { id: string; list: CheckItem[]; on
       onKeyDown={walk}
     >
       <div className="work-check-list">
-        <div className="work-pane work-pane-pad">
+        <div className="work-pane work-pane-pad" data-dock-stage="col">
           <section>
             <SectionLabel>Check first</SectionLabel>
             {first.length ? rows(first) : <Empty quiet {...{ title: 'Nothing is left to post' }} />}

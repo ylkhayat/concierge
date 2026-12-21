@@ -67,3 +67,15 @@ test('versions, scores, and a proposal that goes stale when the skill changes', 
   await checkAll(true)
   assert.equal(s.versions[KEY][2].same, 1)
 })
+
+test('versionChanges: a new version, a new skill and one removed upstream, each said once', async () => {
+  const { versionChanges } = await import('./skillHealthRun.ts')
+  assert.deepEqual(
+    versionChanges(
+      { 'a/review-pr': { name: 'review-pr', n: 3 }, 'a/old': { name: 'old', n: 1 }, 'a/same': { name: 'same', n: 2 } },
+      { 'a/review-pr': { name: 'review-pr', n: 4 }, 'a/new': { name: 'new', n: 1 }, 'a/same': { name: 'same', n: 2 } },
+    ),
+    ['new: new', 'old: removed upstream', 'review-pr: v3 → v4'],
+  )
+  assert.deepEqual(versionChanges({ k: { name: 'x', n: 1 } }, { k: { name: 'x', n: 1 } }), [])
+})

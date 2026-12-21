@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { CLAUDE_HOME, CONCIERGE_SKILLS, refreshSkills } from './agentHome.ts'
 import { STATE_DIR } from './paths.ts'
-import { skillSources, sourceSlug, localCheckouts, shadowedBy } from './setup.ts'
+import { skillSources, sourceSlug, sourceSyncs, localCheckouts, shadowedBy } from './setup.ts'
 import { CONTRACTS } from './skillContracts.ts'
 import {
   applyHunks,
@@ -21,7 +21,7 @@ import {
   hunkDiff,
   proposalOf,
   RULES,
-  tokensOf,
+  loadTokens,
   type Copy,
   type Finding,
   type Hunk,
@@ -183,16 +183,81 @@ async function docsOf(p: Place): Promise<SkillDoc[]> {
       ).flat()
     }),
   )
-  return docs.flat()
+  // a skill source's commands (commands/<name>.md, one file each) and its organization's skills (org-skills/<name>): checked
+  // and proposed like its skills, under the same source; a name its skills/ has already is that skill
+  const extra: SkillDoc[] = []
+  // (yours too: ~/.claude/commands beside ~/.claude/skills)
+  if (p.kind !== 'plugin') {
+    const root = basename(p.dir) === 'skills' ? dirname(p.dir) : p.dir
+    const have = new Set(docs.flat().map((d) => d.name))
+    const org = join(root, 'org-skills')
+    for (const n of (await readdir(org).catch(() => [] as string[])).filter((n) => !n.startsWith('.')).sort())
+      if (!have.has(n) && (await exists(join(org, n, 'SKILL.md')))) {
+        have.add(n)
+        extra.push({ name: n, source: p.key, rel: relative(p.dir, join(org, n)), files: await readSkill(join(org, n)) })
+      }
+    const cmds = join(root, 'commands')
+    for (const f of (await readdir(cmds).catch(() => [] as string[]))
+      .filter((f) => f.endsWith('.md') && !f.startsWith('.'))
+      .sort()) {
+      const name = f.slice(0, -3)
+      if (have.has(name)) continue
+      have.add(name)
+      const text = await readFile(join(cmds, f), 'utf8').catch(() => '')
+      extra.push({ name, source: p.key, rel: relative(p.dir, cmds), file: f, files: [{ path: f, text }] })
+    }
+  }
+  return [...docs.flat(), ...extra]
 }
-/** A checked skill's folder. */
+/** A checked skill's folder (a command's: its commands folder). */
 const dirOf = (p: Place, sk: { name: string; rel?: string }) => join(p.dir, sk.rel ?? sk.name)
+/** A checked skill's files, as they are now (a command: its one file). */
+const readOf = async (p: Place, sk: { name: string; rel?: string; file?: string }) => {
+  const files = await readSkill(dirOf(p, sk))
+  return sk.file ? files.filter((f) => f.path === sk.file) : files
+}
 
 // --- the check -----------------------------------------------------------------------------------------------------
 
 let running: Promise<void> | undefined
 const analysing = new Map<string, string | undefined>() // key → its error once failed
+const analysedSince = new Map<string, string>() // key → when its analysis started (the page shows the time it takes)
 let lastError: string | undefined
+/** The last Check for updates: when it ran, whether it runs now, and what it changed (one line per skill). */
+export type UpdateRun = { at: string; running?: boolean; changes: string[]; error?: string }
+let updateRun: UpdateRun | undefined
+/** What changed between two readings of the versions: "review-pr: v3 → v4", "new-skill: new", "old-skill: removed". */
+export function versionChanges(
+  before: Record<string, { name: string; n?: number }>,
+  after: Record<string, { name: string; n?: number }>,
+): string[] {
+  const out: string[] = []
+  for (const [k, a] of Object.entries(after)) {
+    const b = before[k]
+    if (!b) out.push(`${a.name}: new`)
+    else if (a.n !== b.n) out.push(`${a.name}: v${b.n ?? '?'} → v${a.n ?? '?'}`)
+  }
+  for (const [k, b] of Object.entries(before)) if (!after[k]) out.push(`${b.name}: removed upstream`)
+  return out.sort()
+}
+const versionsNow = (s: Store) =>
+  Object.fromEntries(Object.values(s.skills).map((k) => [k.key, { name: k.name, n: s.versions[k.key]?.at(-1)?.n }]))
+/** Check for updates: the sources fetched now (setup.ts, the ten-minute path), checked, and what changed kept. */
+export async function checkForUpdates(fetchNow: () => Promise<void>, s: Store = healthStore()) {
+  if (updateRun?.running) return updateRun
+  const before = versionsNow(s)
+  updateRun = { at: new Date().toISOString(), running: true, changes: [] }
+  onChange()
+  try {
+    await fetchNow()
+    await checkAll(true)
+    updateRun = { at: new Date().toISOString(), changes: versionChanges(before, versionsNow(s)) }
+  } catch (e) {
+    updateRun = { at: new Date().toISOString(), changes: [], error: (e as Error).message }
+  }
+  onChange()
+  return updateRun
+}
 let onChange: () => void = () => {}
 /** Told when the findings or proposals change (the server sends the page its view again). */
 export const whenHealthChanges = (f: () => void) => {
@@ -263,9 +328,10 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
           name: d.name,
           place: p.key,
           hash,
-          tokens: d.files.filter((f) => /\.md$/i.test(f.path)).reduce((n, f) => n + tokensOf(f.text), 0),
+          tokens: loadTokens(d.files),
           files: d.files.map((f) => f.path),
           ...(d.rel && { rel: d.rel }),
+          ...(d.file && { file: d.file }),
           findings,
           contracts: contractsOf(d),
         },
@@ -276,6 +342,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
     Object.assign(skills, out)
   }
   s.places = ps
+  carryHistory(s.skills, skills, s)
   s.skills = skills
   await copiesOf(ps, docs, s)
   versionAll(ps, docs, s)
@@ -283,6 +350,34 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
   holdNew(ps, s)
   s.at = new Date().toISOString()
   saveHealth()
+}
+
+/**
+ * A skill that moved (to another source, or its source renamed: its key's place changed) is the same skill: its history
+ * and its proposal follow it to the new key, once, when the old key is gone and exactly one new key has its name. Two
+ * sources that both have it keep two histories; nothing moves back and forth.
+ */
+export function carryHistory(
+  before: Record<string, { name: string }>,
+  after: Record<string, { name: string }>,
+  s: Pick<Store, 'versions' | 'proposals' | 'gone'>,
+) {
+  const lost = Object.keys(before).filter((k) => !after[k])
+  const fresh = Object.keys(after).filter((k) => !before[k] && !s.versions[k])
+  for (const old of lost) {
+    const name = before[old].name
+    const to = fresh.filter((k) => after[k].name === name)
+    if (to.length !== 1 || lost.filter((k) => before[k].name === name).length !== 1) continue
+    const k = to[0]
+    if (s.versions[old]) s.versions[k] = s.versions[old]
+    delete s.versions[old]
+    delete s.gone[old]
+    const p = s.proposals[old]
+    if (p) {
+      delete s.proposals[old]
+      if (p.status === 'pending') s.proposals[k] = { ...p, key: k, place: k.split('/')[0] }
+    }
+  }
 }
 
 /** A skill's hash, as a check takes it: every file it ships, path and text. */
@@ -312,7 +407,15 @@ function versionAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
       s.versions[key] = r.list
       if (r.changed) saveBlob(sk.hash, blobOf(d.files))
     }
-  for (const k of Object.keys(s.versions)) if (!s.skills[k]) delete s.versions[k]
+  // a skill gone from every source keeps its history, said as removed upstream, for 90 days
+  const now = Date.now()
+  for (const k of Object.keys(s.versions))
+    if (!s.skills[k] && !s.gone[k]) s.gone[k] = { name: k.slice(k.indexOf('/') + 1), place: k.split('/')[0], at }
+  for (const [k, g] of Object.entries(s.gone))
+    if (s.skills[k] || now - Date.parse(g.at) > 90 * 864e5) {
+      delete s.gone[k]
+      if (!s.skills[k]) delete s.versions[k]
+    }
   pruneBlobs(blobsIn(s.versions))
 }
 /** A proposal's event in its skill's history, as it stands now. */
@@ -466,10 +569,7 @@ async function copiesOf(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
       if (now !== f.text) hunks.push(...diffHunks(f.path, now, f.text, 'diverged-copy', `As in ${d.newest.where}`))
     }
     if (!hunks.length) continue
-    const after =
-      to.files.reduce((n, f) => n + tokensOf(f.text), 0) +
-      from.reduce((n, f) => n + tokensOf(f.text), 0) -
-      to.files.reduce((n, f) => n + tokensOf(f.text), 0)
+    const after = loadTokens(from)
     s.proposals[key] = {
       key,
       name: d.name,
@@ -573,13 +673,14 @@ Return edits as line ranges of the files given (1-based, inclusive, as numbered)
 export async function analyse(key: string, s: Store = healthStore()) {
   if (analysing.has(key) && analysing.get(key) === undefined) return
   analysing.set(key, undefined)
+  analysedSince.set(key, new Date().toISOString())
   onChange()
   try {
     const sk = s.skills[key]
     const p = s.places.find((x) => x.key === sk?.place)
     if (!sk || !p) throw new Error(`No skill ${key}: check again`)
-    const dir = dirOf(p, sk)
-    const files = (await readSkill(dir)).filter((f) => /\.md$/i.test(f.path))
+    const read = await readOf(p, sk)
+    const files = read.filter((f) => /\.md$/i.test(f.path))
     const numbered = files
       .map(
         (f) =>
@@ -635,18 +736,8 @@ export async function analyse(key: string, s: Store = healthStore()) {
           ),
       ),
     ])
-    const before = files.reduce((n, f) => n + tokensOf(f.text), 0)
-    const after = files.reduce(
-      (n, f) =>
-        n +
-        tokensOf(
-          applyHunks(
-            f.text,
-            all.filter((h) => h.file === f.path),
-          ).text,
-        ),
-      0,
-    )
+    const before = loadTokens(files)
+    const after = loadTokens(files, all)
     s.proposals[key] = {
       key,
       name: sk.name,
@@ -663,7 +754,7 @@ export async function analyse(key: string, s: Store = healthStore()) {
       skillHash: sk.hash,
       at: new Date().toISOString(),
     }
-    s.proposals[key].after = afterOf({ name: sk.name, source: p.key, files: await readSkill(dir) }, s.proposals[key], s)
+    s.proposals[key].after = afterOf({ name: sk.name, source: p.key, files: read }, s.proposals[key], s)
     note(s.proposals[key], s)
     saveHealth()
     analysing.delete(key)
@@ -671,6 +762,7 @@ export async function analyse(key: string, s: Store = healthStore()) {
     analysing.set(key, (e as Error).message)
     throw e
   } finally {
+    analysedSince.delete(key)
     onChange()
   }
 }
@@ -691,21 +783,9 @@ export function decide(key: string, id: string | string[], decision: 'accept' | 
   for (const h of hs) h.decision = decision
   const place = s.places.find((x) => x.key === p.place)
   if (place)
-    void readSkill(dirOf(place, s.skills[key] ?? p)).then((files) => {
+    void readOf(place, s.skills[key] ?? p).then((files) => {
       p.after = afterOf({ name: p.name, source: p.place, files }, p, s)
-      p.tokensAfter = files
-        .filter((f) => /\.md$/i.test(f.path))
-        .reduce(
-          (n, f) =>
-            n +
-            tokensOf(
-              applyHunks(
-                f.text,
-                p.hunks.filter((x) => x.file === f.path),
-              ).text,
-            ),
-          0,
-        )
+      p.tokensAfter = loadTokens(files, p.hunks)
       note(p, s)
       saveHealth()
       onChange()
@@ -753,7 +833,7 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
   const place = s.places.find((x) => x.key === p.place)
   if (!place) throw new Error(`${p.place} is no longer a skill source`)
   // the text the skill will read once this lands: names the version it makes when a check sees it
-  const now = await readSkill(dirOf(place, s.skills[key] ?? p))
+  const now = await readOf(place, s.skills[key] ?? p)
   const edits = new Map(editsOf(p).map((e) => [e.file, e.edit]))
   const made = [
     ...now.map((f) => (edits.has(f.path) ? { ...f, text: edits.get(f.path)!(f.text) } : f)),
@@ -785,7 +865,7 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
   if (!place.owned || !place.url)
     throw new Error(`Concierge can't push to ${place.label}: patch it locally, or fork it`)
   const dir = await editClone(place.url, editDir(place.url))
-  const prefix = relative(dir, join(await skillsIn(dir), p.name))
+  const prefix = relative(dir, join(await skillsIn(dir), s.skills[key]?.rel ?? p.name))
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
   try {
     const c = await withGrant('a skill change you approved', () =>
@@ -848,7 +928,7 @@ export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, 
   const target = s.places.find((x) => x.owned && x.url && (!to || x.key === to))
   if (!sk || !from) throw new Error(`No skill ${key}: check again`)
   if (!target?.url) throw new Error('No skill source Concierge can push to: add one of yours first')
-  const files = await readSkill(dirOf(from, sk))
+  const files = await readOf(from, sk)
   const o = s.overrides[sk.name]
   const changed = o ? (await patched(o)).files : new Map<string, string>()
   const dir = await editClone(target.url, editDir(target.url))
@@ -961,6 +1041,8 @@ export function healthView(s: Store = healthStore()) {
     busy: !!running,
     error: lastError,
     analysing: [...analysing].filter(([, e]) => e === undefined).map(([k]) => k),
+    analysingSince: Object.fromEntries(analysedSince),
+    update: updateRun,
     failed: Object.fromEntries([...analysing].filter(([, e]) => e !== undefined)),
     places: s.places.map((p) => ({
       key: p.key,
@@ -968,7 +1050,9 @@ export function healthView(s: Store = healthStore()) {
       label: p.label,
       owned: p.owned,
       commit: p.commit.slice(0, 7),
+      ...(p.url && sourceSyncs()[p.url] && { sync: sourceSyncs()[p.url] }),
     })),
+    gone: Object.entries(s.gone).map(([key, g]) => ({ key, ...g })),
     skills: Object.values(s.skills)
       .map((sk) => {
         const p = s.proposals[sk.key]
@@ -977,6 +1061,7 @@ export function healthView(s: Store = healthStore()) {
           key: sk.key,
           name: sk.name,
           place: sk.place,
+          ...(sk.file && { command: true }),
           tokens: sk.tokens,
           counts: counts(sk.findings),
           top: sk.findings[0] && { rule: sk.findings[0].rule, severity: sk.findings[0].severity },
@@ -1028,7 +1113,7 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
   const place = s.places.find((x) => x.key === sk.place)
   // the files the pending change touches, before and after the edits taken: the diff's context and its whole-file view
   const touched = new Set(p?.status === 'pending' && !p.stale ? p.hunks.map((h) => h.file) : [])
-  const files = touched.size && place ? (await readSkill(dirOf(place, sk))).filter((f) => touched.has(f.path)) : []
+  const files = touched.size && place ? (await readOf(place, sk)).filter((f) => touched.has(f.path)) : []
   return {
     key,
     name: sk.name,
@@ -1052,6 +1137,12 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
       ruleWhy: RULES.find((r) => r.id === f.rule)?.why ?? '',
     })),
     proposal: p && { ...p, diff: p.hunks.map(hunkDiff) },
+    // an analysis running for it now (since when), or the error of the last one: a reload shows either as it is
+    analysing:
+      analysing.has(key) && analysing.get(key) === undefined
+        ? { since: analysedSince.get(key) ?? new Date().toISOString() }
+        : undefined,
+    analyseError: analysing.get(key),
     held: s.held[sk.name]?.place === sk.place ? s.held[sk.name] : undefined,
     patched: s.overrides[sk.name]?.place === sk.place ? s.overrides[sk.name] : undefined,
     shadowed: shadowOf(

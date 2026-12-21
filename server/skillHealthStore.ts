@@ -28,6 +28,7 @@ export type SkillHealth = {
   place: string
   hash: string // of its files as read
   rel?: string // its folder inside the place, when not just its name (a plugin's skills/<group>/<name>)
+  file?: string // a command: its one file in that folder (commands/<name>.md, rel '../commands')
   tokens: number
   files: string[]
   findings: Finding[]
@@ -78,6 +79,7 @@ export type Store = {
   copies: { name: string; newest: { where: string; path: string }; stale: { where: string; path: string }[] }[]
   owned: Record<string, { owned: boolean; at: number }> // by source url
   versions: Record<string, Version[]> // by skill key, oldest first (skillVersions.ts)
+  gone: Record<string, { name: string; place: string; at: string }> // skills no source has now: their history, kept 90 days
   baselined?: string // when the first check ran: what it found then is flagged, not held
   at?: string
 }
@@ -101,8 +103,19 @@ export function healthStore(): Store {
     copies: [],
     owned: {},
     versions: {},
+    gone: {},
   }
-  for (const k of ['skills', 'cache', 'proposals', 'overrides', 'held', 'allowed', 'owned', 'versions'] as const)
+  for (const k of [
+    'skills',
+    'cache',
+    'proposals',
+    'overrides',
+    'held',
+    'allowed',
+    'owned',
+    'versions',
+    'gone',
+  ] as const)
     store[k] ??= {}
   store.places ??= []
   store.copies ??= []

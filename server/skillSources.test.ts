@@ -2,14 +2,15 @@
 // command as a skill of its name; a skill and a command of one name: the skill.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-sources-'))
 const { config } = await import('./store.ts')
-const { sourceSkills } = await import('./setup.ts')
+const { fetchSourcesNow, sourceSkills, sourceSyncs, withRepo } = await import('./setup.ts')
+const { carryHistory } = await import('./skillHealthRun.ts')
 const { CONCIERGE_SKILLS } = await import('./agentHome.ts')
 
 test('a source gives its skills and its commands, each command as a skill of its name', async () => {
@@ -36,4 +37,100 @@ test('a source gives its skills and its commands, each command as a skill of its
   assert.ok(got.every((s) => s.source && got[0].source === s.source)) // both from that one source
   assert.match(readFileSync(join(CONCIERGE_SKILLS, 'bliro-exec', 'SKILL.md'), 'utf8'), /a command/)
   assert.match(readFileSync(join(CONCIERGE_SKILLS, 'review-stack', 'SKILL.md'), 'utf8'), /a skill/) // the skill, not the command
+})
+
+// sync converges with no step of yours: the repositories online are the truth, the clones and the links follow
+const repoOf = (files: Record<string, string>) => {
+  const repo = mkdtempSync(join(tmpdir(), 'rd-sync-repo-'))
+  execFileSync('git', ['-C', repo, 'init', '-q'])
+  commit(repo, files)
+  return repo
+}
+const commit = (repo: string, files: Record<string, string | null>) => {
+  for (const [f, t] of Object.entries(files)) {
+    if (t === null) execFileSync('git', ['-C', repo, 'rm', '-rq', f])
+    else {
+      mkdirSync(join(repo, f, '..'), { recursive: true })
+      writeFileSync(join(repo, f), t)
+    }
+  }
+  execFileSync('git', ['-C', repo, 'add', '-A'])
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x', '--allow-empty'])
+}
+const linked = () => readdirSync(CONCIERGE_SKILLS).sort()
+
+test('a skill added upstream is linked on the next fetch, one deleted is unlinked; the sync says what changed', async () => {
+  const repo = repoOf({ 'skills/a/SKILL.md': 'a', 'skills/b/SKILL.md': 'b' })
+  config.skillSources = [repo]
+  await fetchSourcesNow()
+  assert.deepEqual(linked(), ['a', 'b'])
+  assert.deepEqual(sourceSyncs()[repo].changes, ['cloned: 2 skills'])
+  commit(repo, { 'skills/c/SKILL.md': 'c', 'skills/b': null })
+  await fetchSourcesNow()
+  assert.deepEqual(linked(), ['a', 'c']) // no dangling link to b
+  assert.deepEqual(sourceSyncs()[repo].changes, ['+ c', '− b'])
+  await fetchSourcesNow()
+  assert.deepEqual(sourceSyncs()[repo].changes, []) // nothing new: nothing said
+})
+
+test('a skill moved to another source stays linked once, from its new source', async () => {
+  const work = repoOf({ 'skills/stack/SKILL.md': 'work copy', 'skills/w/SKILL.md': 'w' })
+  const mine = repoOf({ 'skills/m/SKILL.md': 'm' })
+  config.skillSources = [mine, work]
+  await fetchSourcesNow()
+  assert.deepEqual(linked(), ['m', 'stack', 'w'])
+  commit(mine, { 'skills/stack/SKILL.md': 'moved here' })
+  commit(work, { 'skills/stack': null })
+  await fetchSourcesNow()
+  assert.deepEqual(linked(), ['m', 'stack', 'w'])
+  assert.match(readFileSync(join(CONCIERGE_SKILLS, 'stack', 'SKILL.md'), 'utf8'), /moved here/)
+})
+
+test('a source renamed on GitHub keeps its link form', () => {
+  assert.equal(
+    withRepo('https://github.com/ylkhayat/skills', 'ylkhayat/agent-skills'),
+    'https://github.com/ylkhayat/agent-skills',
+  )
+  assert.equal(
+    withRepo('git@github.com:ylkhayat/claude-private.git', 'ylkhayat/bliro-skills'),
+    'git@github.com:ylkhayat/bliro-skills.git',
+  )
+})
+
+test('a moved skill keeps its history and pending change, once; one in two sources keeps two', () => {
+  const v = (n: number) => [{ n }] as never
+  const s = { versions: { 'old/x': v(3), 'a/y': v(1) }, proposals: {} as never, gone: {} }
+  ;(s.proposals as Record<string, unknown>)['old/x'] = { key: 'old/x', place: 'old', status: 'pending' }
+  carryHistory(
+    { 'old/x': { name: 'x' }, 'a/y': { name: 'y' } },
+    { 'new/x': { name: 'x' }, 'a/y': { name: 'y' }, 'b/y': { name: 'y' } },
+    s,
+  )
+  assert.deepEqual(Object.keys(s.versions).sort(), ['a/y', 'new/x'])
+  assert.equal((s.versions as Record<string, { n: number }[]>)['new/x'][0].n, 3)
+  assert.equal((s.proposals as Record<string, { place: string }>)['new/x'].place, 'new')
+  // run again with the same sets: nothing moves (no flapping)
+  carryHistory(
+    { 'new/x': { name: 'x' }, 'a/y': { name: 'y' }, 'b/y': { name: 'y' } },
+    { 'new/x': { name: 'x' }, 'a/y': { name: 'y' }, 'b/y': { name: 'y' } },
+    s,
+  )
+  assert.deepEqual(Object.keys(s.versions).sort(), ['a/y', 'new/x'])
+})
+
+test("a source's commands and org-skills are checked like its skills, under that source", async () => {
+  const repo = repoOf({
+    'skills/s/SKILL.md': '---\ndescription: s\n---\nA skill.',
+    'commands/bliro-exec.md': '---\ndescription: run it\n---\nALWAYS do it. NEVER skip it. You MUST do it.',
+    'org-skills/flag/SKILL.md': '---\ndescription: a flag\n---\nOrg.',
+  })
+  config.skillSources = [repo]
+  await fetchSourcesNow()
+  const { healthStore } = await import('./skillHealthStore.ts')
+  const byName = new Map(Object.values(healthStore().skills).map((k) => [k.name, k]))
+  const cmd = byName.get('bliro-exec')
+  assert.ok(cmd?.score, 'the command has scores')
+  assert.equal(cmd.file, 'bliro-exec.md')
+  assert.equal(cmd.place, byName.get('s')?.place) // the same source as its skills
+  assert.ok(byName.get('flag')?.score)
 })

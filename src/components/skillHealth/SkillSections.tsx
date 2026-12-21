@@ -9,7 +9,7 @@ import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { useApi } from '../../query.ts'
 import type { HealthDetail } from '../../../server/skillHealthRun.ts'
 import { useHealthAct } from './SkillHealth.tsx'
-import { Copies, Findings, Proposal, Scores, Stale } from './SkillPanel.tsx'
+import { Copies, Findings, Proposal, Scores, Stale, useAnalysis } from './SkillPanel.tsx'
 import { DiffReview } from './DiffReview.tsx'
 import { Versions } from './Versions.tsx'
 
@@ -51,11 +51,7 @@ export function HealthSections({ d, removed }: { d?: HealthDetail; removed?: boo
         {d.copies && <Copies name={d.name} copies={d.copies} />}
         <Proposal d={d} owned={d.owned} />
         {p?.stale && <Stale d={d} />}
-        {reviewable ? (
-          <DiffReview key={d.key} d={d} />
-        ) : (
-          !p && <p className="text-small text-fg-3">No change proposed. Analyse asks a model for one.</p>
-        )}
+        {reviewable ? <DiffReview key={d.key} d={d} /> : <NoChange d={d} none={!p} />}
       </section>
       <section className="card col-span-full">
         <SectionLabel count={d.findings.length}>Findings</SectionLabel>
@@ -67,6 +63,13 @@ export function HealthSections({ d, removed }: { d?: HealthDetail; removed?: boo
       </section>
     </>
   )
+}
+
+/** No change to review: while an analysis runs, the room its change will take (still rows), else a word, or nothing. */
+function NoChange({ d, none }: { d: HealthDetail; none: boolean }) {
+  const run = useAnalysis(d)
+  if (run.running) return <SkeletonRows rows={4} size="sm" />
+  return none ? <p className="text-small text-fg-3">No change proposed. Analyse asks a model for one.</p> : null
 }
 
 function Restore({ name }: { name: string }) {

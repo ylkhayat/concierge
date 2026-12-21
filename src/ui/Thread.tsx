@@ -414,6 +414,7 @@ export function Transcript({
   outer,
   loading,
   col,
+  stage,
 }: {
   children: ReactNode
   follow?: unknown
@@ -423,6 +424,8 @@ export function Transcript({
   /** the new design's work page: its lines stand on the chat box's column (.dock-col), and while it is read still
    *  bars stand in at the heights its lines will have */
   col?: boolean
+  /** the chat box's stage (place.ts): the box stands on this scroll region's column while it is the page's */
+  stage?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   // what scrolls: the conversation itself, or (outer, a phone) the whole thread it reads in
@@ -488,6 +491,7 @@ export function Transcript({
     <div
       ref={ref}
       className={outer ? '' : `flex min-h-0 flex-1 flex-col overflow-y-auto ${col ? 'work-scroll' : ''}`}
+      data-dock-stage={col && stage && !outer ? '' : undefined}
       aria-busy={!shown || undefined}
     >
       {/* read for a while: said, in place (it takes no room, so nothing moves when the conversation is shown) */}

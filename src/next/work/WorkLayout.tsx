@@ -625,7 +625,7 @@ export function WorkLayout({
           className="work-read"
           inert={slide !== 'activity' || !!open}
         >
-          <Transcript col follow={follow} subject={subject} loading={loading}>
+          <Transcript col stage={slide === 'activity' && !open} follow={follow} subject={subject} loading={loading}>
             {children}
           </Transcript>
         </section>
@@ -634,6 +634,7 @@ export function WorkLayout({
           role="tabpanel"
           aria-label="Board"
           className="work-canvas"
+          data-dock-stage={slide === 'board' && !open ? '' : undefined}
           inert={beside ? !!open?.fill : !onPicture || !!open}
         >
           <Quotable onAsk={onAsk} fill once={`${subject}:picture`}>
@@ -674,6 +675,7 @@ export function WorkLayout({
           aria-label={open?.title ?? open?.label}
           className="work-panel"
           data-on={open ? '' : undefined}
+          data-dock-stage={open ? '' : undefined}
           data-fill={kept?.fill ? '' : undefined}
           inert={!open}
         >

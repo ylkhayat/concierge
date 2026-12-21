@@ -2,7 +2,19 @@
 // and what to change, always weighing the goal against the cost (its runs, and the tokens it takes to load). Read from
 // /skills/view (server/skills.ts); changes are proposed by a model on demand, and nothing changes until you act.
 import { Tip } from '../design/Tip.tsx'
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Copy, Minus, Sparkles, Trash2, Wand, Workflow } from 'lucide-react'
+import { Empty } from '../design/Empty.tsx'
+import {
+  ArrowDownRight,
+  ArrowLeft,
+  ArrowUpRight,
+  Copy,
+  Minus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Wand,
+  Workflow,
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
 import { api, designNow } from '../lib.ts'
@@ -27,11 +39,13 @@ import {
   healthByName,
   healthOf,
   tokensNowAndAfter,
+  TOKENS_A_LOAD,
   waits,
   type HealthRow,
 } from './skillHealth/join.ts'
-import { ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
+import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
 import { HealthSections, ScoresSection, useSkillHealth } from './skillHealth/SkillSections.tsx'
+import { useHealthAct } from './skillHealth/SkillHealth.tsx'
 type Owner = Role | 'shared'
 
 type Row = SkillRow & { before: number; source: Source; tokens?: number; mode?: string }
@@ -460,6 +474,41 @@ function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n)
   const all = by.reduce((t, x) => t + x.n, 0)
+  if (designNow() === 'next')
+    // the Overview's third list: the same section as "Waits on you" and "Weakest" (its label on their baseline), its rows
+    // one row high, as many as the room holds
+    return (
+      <section className="card sk-list">
+        <SectionLabel>
+          <Tip text="Tokens a load × runs: what loading each skill's files cost over the period, as a share of all of it">
+            <span>Where the tokens go</span>
+          </Tip>
+        </SectionLabel>
+        {!all ? (
+          <Empty quiet title="No skill loaded in this period" />
+        ) : (
+          <More
+            rows={by.map(({ r, n }) => (
+              <Button
+                key={r.name}
+                variant="bare"
+                onClick={() => onPick(r.name)}
+                className="sk-share group grid w-full items-center gap-3 text-left"
+              >
+                <span className="truncate font-mono text-small text-fg-2 group-hover:text-fg-1">{r.name}</span>
+                <span className="h-2 rounded-full bg-fill">
+                  <span
+                    className="block h-2 rounded-full bg-accent"
+                    style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }}
+                  />
+                </span>
+                <span className="text-right text-meta tabular-nums text-fg-3">{pct(n / all)}</span>
+              </Button>
+            ))}
+          />
+        )}
+      </section>
+    )
   if (!all) return null
   return (
     <section className="card p-4">
@@ -538,7 +587,7 @@ const Kpi = ({
   sub,
   children,
 }: {
-  label: string
+  label: React.ReactNode
   value: React.ReactNode
   sub?: React.ReactNode
   children?: React.ReactNode
@@ -858,6 +907,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
         </div>
       </aside>
       <main
+        data-dock-stage={nx ? '' : undefined}
         className={`min-w-0 flex-1 ${nx ? 'overflow-hidden' : 'overflow-y-auto'} ${nx && !beside && pane === 'list' ? 'hidden' : ''}`}
       >
         <div className={nx ? 'h-full' : 'mx-auto max-w-[980px] space-y-4 p-4 sm:p-6'}>
@@ -980,10 +1030,12 @@ function Page({ head, children, cols = '@wide:grid-cols-2' }: { head: ReactNode;
   if (designNow() !== 'next') return <>{children}</>
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {head}
+      <div className="sk-head flex-none">{head}</div>
       <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         {/* one column; two from wide (a stat row or a long card takes both) */}
-        <div className={`sk-page grid grid-cols-1 gap-4 px-pane-pad *:min-w-0 ${cols}`}>{children}</div>
+        <div data-dock-stage="" className={`sk-page grid grid-cols-1 gap-4 px-pane-pad *:min-w-0 ${cols}`}>
+          {children}
+        </div>
       </div>
     </div>
   )
@@ -1046,10 +1098,24 @@ function Overview({
     )
     const tokens = tokensNowAndAfter(v.skills, health)
     return (
-      <Page head={<PageHead lead={lead} tools={tools} name="Overview" />} cols="@mid:grid-cols-2 @ultra:grid-cols-3">
+      <Page
+        head={
+          <PageHead
+            lead={lead}
+            tools={
+              <>
+                <CheckUpdates hv={hv} toast={toast} />
+                {tools}
+              </>
+            }
+            name="Overview"
+          />
+        }
+        cols="sk-over h-full"
+      >
         <div className="card col-span-full grid grid-cols-3 divide-x divide-line">
           <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.skills.length} of ${rows.length} skills ran`} />
-          <Kpi label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : ' '}>
+          <Kpi label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : '\u00a0'}>
             <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">
               {bands.map(
                 ([k, n]) =>
@@ -1065,35 +1131,45 @@ function Overview({
             </span>
           </Kpi>
           <Kpi
-            label="Tokens loading skills"
+            label={
+              <Tip text={`Tokens a load × runs, over the period. ${TOKENS_A_LOAD}`}>
+                <span>Tokens loading skills</span>
+              </Tip>
+            }
             value={tok(tokens.now)}
             sub={
               tokens.after < tokens.now ? `${tok(tokens.after)} with the waiting changes` : 'their files, on every run'
             }
           />
         </div>
-        <WaitsOnYou
-          hv={hv}
-          health={health}
-          advice={v.advice}
-          drafted={ai?.suggestions}
-          onPick={onPick}
-          draft={
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={Sparkles}
-              act={suggest}
-              busy={asking || suggest.pending}
-              tip="A small model reads your messages to the agents and drafts skills or changes. A few cents."
-            >
-              {asking ? 'Drafting' : 'Draft'}
-            </Button>
-          }
-        />
-        <Weakest hv={hv} health={health} onPick={onPick} />
-        <TokenShare rows={v.skills} onPick={onPick} top={5} />
-        <div className="@ultra:col-span-3">
+        {/* the three lists take the room the window leaves (data-fit): each shows the rows that fit, "N more" the rest */}
+        <div
+          data-fit
+          className="sk-lists col-span-full grid min-h-0 grid-cols-1 gap-4 *:min-w-0 @mid:grid-cols-2 @ultra:grid-cols-3"
+        >
+          <WaitsOnYou
+            hv={hv}
+            health={health}
+            advice={v.advice}
+            drafted={ai?.suggestions}
+            onPick={onPick}
+            draft={
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={Sparkles}
+                act={suggest}
+                busy={asking || suggest.pending}
+                tip="A small model reads your messages to the agents and drafts skills or changes. A few cents."
+              >
+                {asking ? 'Drafting' : 'Draft'}
+              </Button>
+            }
+          />
+          <Weakest hv={hv} health={health} onPick={onPick} />
+          <TokenShare rows={v.skills} onPick={onPick} top={5} />
+        </div>
+        <div className="col-span-full">
           <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" height={96} />
         </div>
       </Page>
@@ -1487,6 +1563,9 @@ function Detail({
   // the new design: one page for the skill. Health (radar and reasons) beside its use, then the change waiting, the
   // findings and the versions; a skill no check reads (an organization's) keeps the model's suggestions instead
   const hd = useSkillHealth(h?.key)
+  // where it really comes from: the source the health check read it in (its repository, as renamed), else its kind
+  const hvq = useApi<HealthView>(h ? '/skills/health' : undefined)
+  const where = hvq.data?.places.find((p) => p.key === h?.place)?.label
   const nextBody = (
     <>
       {!mine && (
@@ -1513,8 +1592,12 @@ function Detail({
             sub={r.runs ? `$${(r.costUsd / r.runs).toFixed(2)} a run` : 'no runs'}
           />
           <Kpi
-            label="Tokens a load"
-            value={tok(r.tokens ?? h?.tokens)}
+            label={
+              <Tip text={TOKENS_A_LOAD}>
+                <span>Tokens a load</span>
+              </Tip>
+            }
+            value={tok(h?.tokens ?? r.tokens)}
             sub={
               waits(h)
                 ? `${tok(h!.proposal!.tokensAfter)} with the change`
@@ -1557,7 +1640,7 @@ function Detail({
           name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h1>}
           sub={
             <>
-              {SOURCE[r.source]}
+              {where ? `${where}${h?.command ? ' · command' : ''}` : SOURCE[r.source]}
               {r.mode === 'off' ? ' · turned off here' : ''}
               {feature ? ` · Concierge runs it for ${feature}` : ''}
               {r.lastAt
@@ -1700,5 +1783,48 @@ function Detail({
         </>
       )}
     </Page>
+  )
+}
+
+/**
+ * Check for updates: every skill source fetched now (the ten-minute fetch, at once) and checked again. The button turns
+ * busy while it runs, even across a reload (the view's `update`); what it changed comes as a toast and stays in its tip.
+ */
+function CheckUpdates({ hv, toast }: { hv?: HealthView; toast: Toast }) {
+  const run = hv?.update
+  const act = useHealthAct('update', {})
+  const running = !!run?.running || act.pending
+  const was = useRef(running)
+  useEffect(() => {
+    if (was.current && !running && run && !run.running)
+      toast(
+        run.error
+          ? `Check for updates failed: ${run.error}`
+          : run.changes.length
+            ? run.changes.slice(0, 4).join(' · ') + (run.changes.length > 4 ? ` · ${run.changes.length - 4} more` : '')
+            : 'Skills: no changes',
+        run.error ? 'error' : undefined,
+      )
+    was.current = running
+  }, [running, run])
+  const last =
+    run && !run.running
+      ? run.error
+        ? `Last check failed ${ago(run.at)}: ${run.error}.`
+        : `Last checked ${ago(run.at)}: ${run.changes.length ? run.changes.join(', ') : 'no changes'}.`
+      : 'Fetch every skill source now and check what changed.'
+  // each source's last sync (the ten-minute fetch or this button): when, and what came and went
+  const synced = (hv?.places ?? [])
+    .filter((p) => p.sync)
+    .map(
+      (p) =>
+        `${p.label}: ${p.sync!.error ? `failed ${ago(p.sync!.at)} (${p.sync!.error})` : `synced ${ago(p.sync!.at)}${p.sync!.changes.length ? `, ${p.sync!.changes.join(', ')}` : ''}`}.`,
+    )
+  const gone = hv?.gone?.length ? [`Removed upstream (history kept): ${hv.gone.map((g) => g.name).join(', ')}.`] : []
+  const said = [last, ...synced, ...gone].join(' ')
+  return (
+    <Button variant="ghost" size="sm" icon={RefreshCw} act={act} busy={running} tip={said}>
+      {running ? 'Checking' : 'Check for updates'}
+    </Button>
   )
 }
