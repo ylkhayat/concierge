@@ -112,18 +112,19 @@ function Sub({ c }: { c: ChangeDetail }) {
   )
 }
 
-/** The draft running: since when, the time so far (from the server: a reload shows it as it is). */
+/** The draft running: the time so far (from the server: a reload shows it as it is). On the Instruction's label row, so a
+ *  (re)draft starting or ending moves nothing under it. */
 function Drafting({ since }: { since?: string }) {
   const now = useNow(1000)
   const s = since ? Math.max(0, Math.round((now - Date.parse(since)) / 1000)) : 0
   return (
-    <p className="flex h-ctl-sm items-center gap-2 text-small text-fg-2" role="status">
+    <span className="flex items-center gap-1.5 font-normal text-fg-2" role="status" title="Usually a few minutes">
       <Dot tone="run" live />
-      Drafting… usually a few minutes
+      Drafting
       <span className="nums text-fg-3">
-        · {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}
+        {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}
       </span>
-    </p>
+    </span>
   )
 }
 
@@ -134,10 +135,11 @@ function Body({ c, onPick }: { c: ChangeDetail; onPick: (skill: string) => void 
     <div className="sk-change">
       <div className="sk-change-rail">
         <section className="card space-y-1.5">
-          <SectionLabel>Instruction</SectionLabel>
+          <SectionLabel end={c.status === 'drafting' ? <Drafting since={c.since} /> : undefined}>
+            Instruction
+          </SectionLabel>
           <p className="text-small text-fg-1 whitespace-pre-wrap">{c.instruction}</p>
           {d?.summary && <p className="text-small text-fg-3">{d.summary}</p>}
-          {c.status === 'drafting' && <Drafting since={c.since} />}
           {c.stale && (
             <p className="flex h-ctl-sm items-center gap-2 text-small text-fg-2">
               <Dot tone="wait" />
@@ -389,16 +391,16 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
   )
 }
 
-/** The drafts made so far, newest first (the newest is shown). */
+/** The drafts made so far, oldest first: a new one lands below and moves none of them (the newest, marked, is shown). */
 function Drafts({ c }: { c: ChangeDetail }) {
   if (c.drafts.length < 2) return null
   return (
     <section className="card">
       <SectionLabel count={c.drafts.length}>Drafts</SectionLabel>
       <ul>
-        {[...c.drafts].reverse().map((x, i) => (
+        {c.drafts.map((x, i) => (
           <li key={x.n} className="flex h-row-sm items-center gap-2 text-small">
-            <Dot tone={i === 0 ? 'accent' : 'idle'} />
+            <Dot tone={i === c.drafts.length - 1 ? 'accent' : 'idle'} />
             <span className="nums w-6 shrink-0 text-fg-2">{x.n}</span>
             <span className="min-w-0 flex-1 truncate text-fg-3">{x.note ?? 'from the instruction'}</span>
             <span className="nums shrink-0 text-meta text-fg-3">
@@ -505,7 +507,9 @@ export function ChangeRows({ current, onOpen }: { current?: string; onOpen: (id:
             <span className="truncate text-small font-medium text-fg-1">{c.title}</span>
           </span>
           <span className="nums shrink-0 text-meta text-fg-3">
-            {c.status === 'drafting' ? 'drafting' : `${c.skills.length} skills`}
+            <Swap on={c.status === 'drafting'} alt="drafting">
+              {c.skills.length} skills
+            </Swap>
           </span>
         </Button>
       ))}
