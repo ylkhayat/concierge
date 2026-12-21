@@ -104,7 +104,7 @@ function Body({
         <p className="text-small text-fail-text">Held: no run uses it until you allow it. {d.held.why.join('; ')}.</p>
       )}
       <Findings d={d} />
-      {d.copies && <Copies name={d.name} copies={d.copies} />}
+      {copiesShown(d) && <Copies name={d.name} copies={d.copies} settle={d.settle} />}
       <Proposal d={d} owned={owned} />
       {p?.stale && <Stale d={d} />}
       <Segmented<'change' | 'versions'>
@@ -281,8 +281,8 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
       </div>
       {!owned && d.shadowed && (
         <p className="max-w-col-w text-small text-fg-3">
-          Shadowed: {d.shadowed} is read first, so a local patch changes nothing that runs. Relink or tidy it, or fork
-          this skill into one of yours.
+          Shadowed: {d.shadowed} is read first, so a local patch changes nothing that runs. Tidy it, or fork this skill
+          into one of yours.
         </p>
       )}
       {p?.summary && !p.levers?.length && <Summary text={p.summary} />}
@@ -394,36 +394,75 @@ function Tell({ skillKey }: { skillKey: string }) {
   )
 }
 
-export function Copies({ name, copies }: { name: string; copies: NonNullable<HealthDetail['copies']> }) {
-  const relink = useHealthAct('copies', { name, action: 'relink', confirm: true })
+/**
+ * Your ~/.claude copy of the skill, as a status: it settles on its own (skillCopies.ts: linked, put aside and linked,
+ * its edits out as a PR first), else why it can't, with Retry. A copy of a skill no source of yours has: where the
+ * newest is, and Tidy copies.
+ */
+export function Copies({
+  name,
+  copies,
+  settle,
+}: {
+  name: string
+  copies?: HealthDetail['copies']
+  settle?: HealthDetail['settle']
+}) {
+  const retry = useHealthAct('copies', { name, action: 'settle', confirm: true })
   const tidy = useHealthAct('copies', { name, action: 'tidy', confirm: true })
+  const pr = settle?.pr?.match(/\/pull\/(\d+)/)?.[1]
   return (
     <div className="flex flex-wrap items-center gap-2 text-small text-fg-2">
-      <Dot tone="wait" />
+      <Dot
+        tone={!settle ? 'wait' : settle.fate === 'blocked' ? 'fail' : settle.fate === 'pr' ? 'wait' : 'ok'}
+        hollow={settle?.fate === 'pr'}
+      />
       <span>
-        Newest in {copies.newest.where}; older in {copies.stale.map((s) => s.where).join(', ')}
+        {!settle ? (
+          <>
+            Newest in {copies?.newest.where}; older in {copies?.stale.map((s) => s.where).join(', ')}
+          </>
+        ) : settle.fate === 'blocked' ? (
+          <>Can't settle: {settle.why}</>
+        ) : settle.fate === 'pr' ? (
+          <>
+            Your copy's edits:{' '}
+            <a className="text-accent-text" href={settle.pr} target="_blank" rel="noreferrer">
+              {pr ? `PR #${pr}` : 'PR'}
+            </a>
+            , links when it merges
+          </>
+        ) : settle.fate === 'aside' ? (
+          <>Old copy put aside, linked to {settle.label}</>
+        ) : (
+          <>Linked to {settle.label}</>
+        )}
       </span>
-      <span className="ml-auto flex gap-1">
-        <Confirm
-          variant="ghost"
-          size="sm"
-          confirm="Relink?"
-          detail={`~/.claude/skills/${name} then points at the source`}
-          onConfirm={() => void relink.run()}
-        >
-          Relink
-        </Confirm>
-        <Confirm
-          variant="ghost"
-          size="sm"
-          confirm="Move away?"
-          detail="Moved into Concierge's state, not deleted"
-          onConfirm={() => void tidy.run()}
-        >
-          Tidy copies
-        </Confirm>
-      </span>
-      <Why>{relink.error ?? tidy.error}</Why>
+      {settle?.fate === 'blocked' ? (
+        <span className="ml-auto">
+          <Button variant="ghost" size="sm" act={retry}>
+            Retry
+          </Button>
+        </span>
+      ) : (
+        !settle && (
+          <span className="ml-auto">
+            <Confirm
+              variant="ghost"
+              size="sm"
+              confirm="Move away?"
+              detail="Moved into Concierge's state, not deleted"
+              onConfirm={() => void tidy.run()}
+            >
+              Tidy copies
+            </Confirm>
+          </span>
+        )
+      )}
+      <Why>{tidy.error}</Why>
     </div>
   )
 }
+
+/** Whether the skill's page says how your copy stands: diverged copies, or a copy that settled other than plainly linked. */
+export const copiesShown = (d: HealthDetail) => !!d.copies || (!!d.settle && d.settle.fate !== 'linked')

@@ -14,7 +14,7 @@ import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { useApi } from '../../query.ts'
 import type { HealthDetail } from '../../../server/skillHealthRun.ts'
 import { useHealthAct } from './SkillHealth.tsx'
-import { Copies, Findings as FindingRows, Proposal, Scores, Stale, useAnalysis } from './SkillPanel.tsx'
+import { Copies, copiesShown, Findings as FindingRows, Proposal, Scores, Stale, useAnalysis } from './SkillPanel.tsx'
 import { DiffReview } from './DiffReview.tsx'
 import { Levers, MoneySection } from './Cost.tsx'
 import { CompareSection, Timeline, useVersionPick } from './Versions.tsx'
@@ -107,7 +107,7 @@ function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) 
           Held: no run uses it until you allow it. {d.held.why.join('; ')}.
         </p>
       )}
-      {d.copies && <Copies name={d.name} copies={d.copies} />}
+      {copiesShown(d) && <Copies name={d.name} copies={d.copies} settle={d.settle} />}
       <Proposal d={d} owned={d.owned} />
       {p?.stale && <Stale d={d} />}
       {reviewable ? (
