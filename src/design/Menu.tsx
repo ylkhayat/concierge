@@ -303,6 +303,10 @@ export function Select<T extends string>({
     run: () => onChange(o.value),
     node: (
       <>
+        {/* the new design: the check has a gutter of its own at the left, so every row's words start on one line */}
+        {next && (
+          <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
+        )}
         {o.icon && <o.icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />}
         {next ? (
           <>
@@ -316,7 +320,9 @@ export function Select<T extends string>({
           </span>
         )}
         {o.aside && <span className="shrink-0 text-meta font-normal text-fg-4">{o.aside}</span>}
-        <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
+        {!next && (
+          <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
+        )}
       </>
     ),
   }))

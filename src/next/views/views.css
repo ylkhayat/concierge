@@ -78,3 +78,10 @@ html[data-design='next'] .dm-zoom {
 html[data-design='next'] .dm-board {
   background: transparent;
 }
+/* Skills: every section starts and ends on the page's own edges (the title's), so a card's padding is not a second edge */
+html[data-design='next'] .sk-page .card {
+  padding-inline: 0;
+}
+html[data-design='next'] .sk-page .card.grid > :first-child {
+  padding-left: 0;
+}

@@ -445,7 +445,7 @@ function TokenShare({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void
             <Button
               variant="bare"
               onClick={() => onPick(r.name)}
-              className="group grid w-full grid-cols-[minmax(0,8rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left"
+              className="group grid w-full grid-cols-[minmax(0,14rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left"
             >
               <span className="truncate font-mono text-small text-fg-2 group-hover:text-fg-1">{r.name}</span>
               <span className="h-2 rounded-full bg-fill">
@@ -493,7 +493,7 @@ function Fold({ id, name, note, children }: { id: string; name: string; note: st
           variant="ghost"
           onClick={flip}
           aria-expanded={open}
-          className="flex w-full items-baseline justify-start gap-2 !px-4 !py-3 text-left"
+          className={`flex w-full items-baseline justify-start gap-2 !py-3 text-left ${designNow() === 'next' ? '!px-0' : '!px-4'}`}
         >
           <span className="text-small font-medium text-fg-1">{name}</span>
           <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{note}</span>
@@ -889,7 +889,7 @@ function Page({ head, children }: { head: ReactNode; children: ReactNode }) {
       {head}
       <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         {/* one column; two from wide (a stat row or a long card takes both) */}
-        <div className="grid grid-cols-1 gap-4 px-page-pad *:min-w-0 @wide:grid-cols-2">{children}</div>
+        <div className="sk-page grid grid-cols-1 gap-4 px-pane-pad *:min-w-0 @wide:grid-cols-2">{children}</div>
       </div>
     </div>
   )
@@ -1018,7 +1018,7 @@ function Overview({
           </section>
         </Fold>
       )}
-      <section className="col-span-full space-y-2">
+      <section className="col-span-full space-y-2 @wide:col-span-1">
         <h3 className="text-body font-semibold text-fg-1">What to do</h3>
         {advice.map((a, i) => (
           <div key={i} className="card flex items-start gap-3 p-4">
@@ -1072,6 +1072,8 @@ function Overview({
             )}
           </div>
         )}
+      </section>
+      <section className="col-span-full self-start @wide:col-span-1">
         <div className="card p-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-60 flex-1">
@@ -1192,7 +1194,7 @@ function Detail({
     </button>
   ) : undefined
   const removeNx = canRemove ? (
-    <Confirm variant="ghost" tone="danger" icon={Trash2} confirm="Confirm" onConfirm={remove}>
+    <Confirm variant="ghost" icon={Trash2} confirm="Confirm" onConfirm={remove} className="data-armed:text-fail-text">
       {r.source === 'company' ? 'Turn off here' : 'Remove'}
     </Confirm>
   ) : undefined
@@ -1213,7 +1215,24 @@ function Detail({
                 : ' · no run loaded it in this period'}
             </>
           }
-          tools={tools}
+          tools={
+            <>
+              {mine && (
+                <Select<Owner>
+                  size="sm"
+                  label="Belongs to"
+                  value={owner}
+                  onChange={(o) => o !== owner && own(o)}
+                  options={([role, 'shared'] as Owner[]).map((o) => ({
+                    value: o,
+                    label: o === 'shared' ? 'Every role' : `${ROLES[role].label} only`,
+                    short: `Belongs to: ${o === 'shared' ? 'every role' : `${ROLES[role].label} only`}`,
+                  }))}
+                />
+              )}
+              {tools}
+            </>
+          }
           primary={removeNx}
         />
       }
@@ -1234,7 +1253,7 @@ function Detail({
           {removeBtn}
         </div>
       )}
-      {mine ? (
+      {mine && designNow() !== 'next' ? (
         <div className="col-span-full flex flex-wrap items-center gap-2 text-small text-fg-3">
           <span>Belongs to</span>
           <Tabs<Owner>
@@ -1248,7 +1267,7 @@ function Detail({
             }))}
           />
         </div>
-      ) : (
+      ) : mine ? null : (
         <p className="col-span-full rounded-ctl bg-hover/60 px-3 py-2 text-small text-fg-2">
           {OWNER_LABEL(owner)}'s skill: you can use it as {ROLES[role].label}, but change it only as{' '}
           {OWNER_LABEL(owner)}, or share it with every role from there.
