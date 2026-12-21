@@ -134,3 +134,13 @@ test("a source's commands and org-skills are checked like its skills, under that
   assert.equal(cmd.place, byName.get('s')?.place) // the same source as its skills
   assert.ok(byName.get('flag')?.score)
 })
+
+test('a fork lands a command in commands/<name>.md, a skill in skills/<name>/', async () => {
+  const { forkPrefix } = await import('./skillHealthRun.ts')
+  const dir = repoOf({ 'skills/a/SKILL.md': 'a' })
+  assert.equal(
+    join(await forkPrefix(dir, { name: 'run-it', file: 'run-it.md' }), 'run-it.md'),
+    join('commands', 'run-it.md'),
+  )
+  assert.equal(join(await forkPrefix(dir, { name: 'b' }), 'SKILL.md'), join('skills', 'b', 'SKILL.md'))
+})

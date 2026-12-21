@@ -57,11 +57,13 @@ export type Proposal = {
   resultHash?: string // the skill's hash once the edits taken are in (set on approve: names the version it makes)
   after?: SkillScore // the score once the edits taken are in (an estimate: skillScore.ts scoreAfter)
   stale?: { at: string; was: string } // the skill changed since it was made (its hash then): it can't apply
+  fixed?: { rule: string; file: string; lines: [number, number]; why: string }[] // the findings its taken edits fix (set on commit)
 }
 export type Override = {
   name: string
   place: string
   dir: string // the skill's folder it applies to
+  file?: string // a command: its one file in that folder
   hunks: Hunk[]
   base: Record<string, string>
   at: string

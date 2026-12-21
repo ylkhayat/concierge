@@ -58,6 +58,11 @@ async function materialize(dir: string, o: Override): Promise<boolean> {
   const at = join(dir, o.name)
   await rm(at, { recursive: true, force: true })
   await mkdir(at, { recursive: true })
+  // a command (one file in its commands folder): linked as <name>/SKILL.md (setup.ts), so its patch is that file
+  if (o.file) {
+    await writeFile(join(at, 'SKILL.md'), files.get(o.file) ?? (await readFile(join(o.dir, o.file), 'utf8')))
+    return stale
+  }
   const top = new Set([...files.keys()].map((p) => p.split('/')[0]))
   for (const e of await readdir(o.dir).catch(() => [] as string[])) {
     if (e.startsWith('.') && e !== '.claude') continue

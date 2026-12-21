@@ -29,7 +29,7 @@ import {
   type SkillFile,
 } from './skillHealth.ts'
 import { scoreAfter, scoreSkill } from './skillScore.ts'
-import { blobsIn, isStale, noteProposal, recordVersion } from './skillVersions.ts'
+import { blobsIn, isStale, noteProposal, recordVersion, type Version } from './skillVersions.ts'
 import {
   HEALTH_DIR,
   healthStore,
@@ -850,6 +850,7 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
       name: p.name,
       place: p.place,
       dir: dirOf(place, s.skills[key] ?? p),
+      ...(s.skills[key]?.file && { file: s.skills[key].file }),
       hunks: p.hunks.filter((h) => h.decision !== 'reject' && h.tag !== 'keep'),
       base: p.base,
       at: new Date().toISOString(),
@@ -886,6 +887,7 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
     p.status = 'committed'
     p.commit = { ...c, repo: ghRepo(place.url) }
     p.error = undefined
+    p.fixed = fixedBy(s.skills[key]?.findings ?? [], p.hunks)
     note(p, s)
   } catch (e) {
     p.error = (e as Error).message
@@ -896,6 +898,38 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
   saveHealth()
   onChange()
   return p
+}
+
+/** The findings a change fixes: each with edits, every one of them taken (accepted, not a keep). */
+export function fixedBy(findings: Finding[], hunks: Hunk[]): NonNullable<Proposal['fixed']> {
+  const taken = new Set(hunks.filter((h) => h.decision !== 'reject' && h.tag !== 'keep').map((h) => h.id))
+  return findings
+    .filter((f) => f.hunks?.length && f.hunks.every((h) => taken.has(h.id)))
+    .map((f) => ({ rule: f.rule, file: f.file, lines: f.lines, why: f.why }))
+}
+
+/**
+ * A committed change and where it stands: on its branch or PR and not on the source's main yet (`coming`: the version
+ * it will make, its estimated scores and what it fixes), or landed (`landed`: the version it made, what it fixed).
+ */
+export function changeState(sk: SkillHealth, p: Proposal | undefined, versions: Version[]) {
+  if (!p || p.status !== 'committed' || !p.commit) return {}
+  const fixed = p.fixed ?? []
+  const made = p.resultHash ? versions.findLast((v) => v.hash === p.resultHash) : undefined
+  // landed: the skill reads now what the change made (said while it is the current version); moved on since: nothing
+  if (p.resultHash && sk.hash === p.resultHash)
+    return { landed: { n: made?.n ?? versions.at(-1)?.n ?? 1, commit: p.commit, fixed } }
+  if (made) return {}
+  return {
+    coming: {
+      n: (versions.at(-1)?.n ?? 0) + 1,
+      commit: p.commit,
+      at: p.at,
+      tokens: p.tokensAfter,
+      ...(p.after && { overall: p.after.overall, axes: p.after.axes.map((a) => a.score) }),
+      fixed,
+    },
+  }
 }
 
 /** Not wanted: the proposal is dropped until the skill changes. */
@@ -921,6 +955,10 @@ export async function revert(key: string, s: Store = healthStore()) {
   return p
 }
 
+/** Where a fork lands in a source's clone `dir`: a command in commands/ (its file, <name>.md), a skill in its skills folder. */
+export async function forkPrefix(dir: string, sk: { name: string; file?: string }) {
+  return sk.file ? 'commands' : relative(dir, join(await skillsIn(dir), sk.name))
+}
 /** Copy a skill we don't own (with its local patch, if any) into a source we own: a commit on a branch, or a PR. */
 export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, s: Store = healthStore()) {
   const sk = s.skills[key]
@@ -932,9 +970,12 @@ export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, 
   const o = s.overrides[sk.name]
   const changed = o ? (await patched(o)).files : new Map<string, string>()
   const dir = await editClone(target.url, editDir(target.url))
-  const prefix = relative(dir, join(await skillsIn(dir), sk.name))
-  if (await exists(join(dir, prefix, 'SKILL.md')))
-    throw new Error(`${target.label} already has a skill named ${sk.name}: forking would overwrite it`)
+  // a command goes to the target's commands/<name>.md, a skill to its skills folder
+  const prefix = await forkPrefix(dir, sk)
+  if (await exists(join(dir, prefix, sk.file ?? 'SKILL.md')))
+    throw new Error(
+      `${target.label} already has a ${sk.file ? 'command' : 'skill'} named ${sk.name}: forking would overwrite it`,
+    )
   const c = await withGrant('a skill change you approved', () =>
     commitFiles({
       dir,
@@ -1143,6 +1184,7 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
         ? { since: analysedSince.get(key) ?? new Date().toISOString() }
         : undefined,
     analyseError: analysing.get(key),
+    ...changeState(sk, p, s.versions[key] ?? []),
     held: s.held[sk.name]?.place === sk.place ? s.held[sk.name] : undefined,
     patched: s.overrides[sk.name]?.place === sk.place ? s.overrides[sk.name] : undefined,
     shadowed: shadowOf(

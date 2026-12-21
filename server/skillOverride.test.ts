@@ -91,3 +91,40 @@ test('a local patch: its changed file written out, everything else a link to the
   await applySkillLayers(links)
   assert.equal(s.overrides.y.stale, true)
 })
+
+test('a local patch on a command: its one file, patched, is the SKILL.md of its folder; the other commands untouched', async () => {
+  resetHealth()
+  const root = mkdtempSync(join(tmpdir(), 'skill-override-cmd-'))
+  const cmds = join(root, 'commands'),
+    links = join(root, 'links')
+  mkdirSync(cmds)
+  mkdirSync(links)
+  writeFileSync(join(cmds, 'run-it.md'), 'Run.\nALWAYS run it.\nDone.\n')
+  writeFileSync(join(cmds, 'other.md'), 'Other.\n')
+  const s = healthStore()
+  s.overrides['run-it'] = {
+    name: 'run-it',
+    place: 'p',
+    dir: cmds,
+    file: 'run-it.md',
+    hunks: [
+      {
+        id: 'h',
+        file: 'run-it.md',
+        start: 2,
+        old: ['ALWAYS run it.'],
+        new: ['Run it.'],
+        tag: 'edit',
+        rule: 'emphasis',
+        why: '',
+      },
+    ],
+    base: { 'run-it.md': hashOf(readFileSync(join(cmds, 'run-it.md'), 'utf8')) },
+    at: '',
+  }
+  await applySkillLayers(links)
+  assert.equal(readFileSync(join(links, 'run-it', 'SKILL.md'), 'utf8'), 'Run.\nRun it.\nDone.\n')
+  assert.ok(!existsSync(join(links, 'run-it', 'other.md')))
+  assert.equal(readFileSync(join(cmds, 'run-it.md'), 'utf8'), 'Run.\nALWAYS run it.\nDone.\n') // the source is never written
+  assert.equal(s.overrides['run-it'].stale, false)
+})
