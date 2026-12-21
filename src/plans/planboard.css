@@ -378,7 +378,7 @@
 .plan-root .plan-status {
   flex-wrap: wrap;
   align-content: flex-start;
-  height: var(--ctl-md);
+  height: var(--ctl-sm);
   overflow: hidden;
 }
 .plan-root .plan-status > :last-child:not(:first-child) {
@@ -430,4 +430,9 @@
   margin-left: var(--ml);
   margin-right: 0;
   width: min(var(--w), calc(100% - var(--ml) - var(--page-pad)));
+}
+
+/* the lane's conversation reads the pane's edge, as its tabs do (the feed has its own 16px inset to take back) */
+.plan-feed {
+  margin-inline: calc(var(--pane-pad) - var(--s-4));
 }

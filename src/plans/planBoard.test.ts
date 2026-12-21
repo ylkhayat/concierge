@@ -84,7 +84,7 @@ test('the layout keeps every box inside the room and apart, whatever the room', 
   assert.ok(chips.before.every((b) => b.h === 30 && b.y > chips.goal.y + chips.goal.h))
   assert.ok(
     layoutBoard(m, { w: 1400, h: 800 }).before.every(
-      (b) => b.h === 56 && b.x + b.w < layoutBoard(m, { w: 1400, h: 800 }).goal.x,
+      (b) => b.h === 64 && b.x + b.w < layoutBoard(m, { w: 1400, h: 800 }).goal.x,
     ),
   )
 })

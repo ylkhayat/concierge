@@ -417,7 +417,7 @@ export function Chat({
         </Bar>
         {view === 'plan' && planPane}
         <div ref={scroll} hidden={view === 'plan'} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-          <div ref={inner}>
+          <div ref={inner} className="plan-feed">
             {view === 'chat' && (
               <>
                 {feed.length > 0 ? (
@@ -451,7 +451,7 @@ export function Chat({
               </>
             )}
             {view === 'asks' && (
-              <div className="px-4 pb-3">
+              <div className="px-pane-pad pb-3">
                 {asks.length > 0 ? (
                   nx ? (
                     questionsNx

@@ -61,7 +61,7 @@ export const PAD = 24,
   HEAD = 52,
   LINE = 18,
   ROW = 26,
-  TIED_H = 56,
+  TIED_H = 64,
   TIED_GAP = 6,
   TIED_MOST = 3,
   CHIP_H = 30,
@@ -186,7 +186,7 @@ export function layoutBoard(m: BoardModel, area: { w: number; h: number }): Laid
     const limit = Math.min(ROWS_MAX, Math.max(ROWS_MIN, Math.floor((cell - head - 8) / ROW)))
     const rows = Math.min(s.tickets.length, limit)
     const more = s.tickets.length - rows
-    const lines = s.tickets.slice(0, rows).map((t) => linesOf(t.title, w - 46))
+    const lines = s.tickets.slice(0, rows).map((t) => linesOf(t.title, w - 46, 6.3))
     const body = lines.reduce((a, l) => a + l * LINE + 8, 0)
     return { ...s, rows, more, nameLines, lines, h: head + 8 + body + (more ? ROW : 0) }
   })
@@ -202,6 +202,8 @@ export function layoutBoard(m: BoardModel, area: { w: number; h: number }): Laid
   })
   const bottom = rowY.length ? rowY[rowY.length - 1] + rowH[rowH.length - 1] + PAD : top + PAD
   const gy = goal.y + Math.round(goal.h / 2)
+  // the wires leave the goal's foot, or the foot of the chips under it (a wire behind a chip read as the chip's own)
+  const fromY = chipsH ? top - 2 * GAP : goal.y + goal.h
   return {
     height: Math.max(area.h, bottom),
     content: bottom,
@@ -214,7 +216,7 @@ export function layoutBoard(m: BoardModel, area: { w: number; h: number }): Laid
         .filter((s) => s.y === top)
         .map((s) => ({
           id: `s:${s.id}`,
-          d: elbowV(goal.x + Math.round(goal.w / 2), goal.y + goal.h, s.x + Math.round(s.w / 2), s.y),
+          d: elbowV(goal.x + Math.round(goal.w / 2), fromY, s.x + Math.round(s.w / 2), s.y),
         })),
       ...(sides
         ? [

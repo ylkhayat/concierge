@@ -317,6 +317,7 @@ export function IdeaView({
           <div key={i} className="space-y-2 px-4">
             <p className="type-small font-medium">{a.q}</p>
             <Pick
+              ink
               label={a.q}
               value={a.pick ?? -1}
               onChange={(j) => void say.run(`${a.q} ${a.options[j]}`)}
