@@ -44,6 +44,8 @@ import { PageHead } from '../next/kit/PageHead.tsx'
 import { ListRow, SectionLabel } from '../next/kit/Row.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Shell } from '../settings/Shell.tsx'
+import { AsideNode } from '../settings/Aside.tsx'
+import { atLeast, useBand } from '../design/bands.ts'
 import { type SettingsTab, type Toast, type Save, type SaveConfig } from '../settings/shared.ts'
 import { Agents } from '../settings/Accounts.tsx'
 import { Repositories } from '../settings/Repos.tsx'
@@ -160,6 +162,8 @@ const NAV: { group: string; pages: Page[] }[] = [
   },
 ]
 
+// the pages that have a context pane at ultra width (settings/Aside.tsx)
+const ASIDE_TABS = new Set<SettingsTab>(['spend', 'about', 'machines'])
 const PAGES = NAV.flatMap((g) => g.pages)
 // Basic (level.ts): the pages it keeps; the rest are Advanced's, named under the pages
 const BASIC_PAGES = new Set<SettingsTab>(['repos', 'accounts', 'connections', 'spend', 'appearance', 'about'])
@@ -227,6 +231,9 @@ export function SettingsDialog({
   const [setup, setSetup] = useState<SetupView>()
   const [q, setQ] = useState('')
   const main = useRef<HTMLElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const band = useBand(stageRef)
+  const [asideNode, setAsideNode] = useState<HTMLElement | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -516,8 +523,9 @@ export function SettingsDialog({
       (t) => t.id !== 'workflows' || uses('review') || uses('exec'),
     ),
   })).filter((g) => g.pages.length)
+  const ultra = !!band && atLeast(band, 'ultra') && ASIDE_TABS.has(tab) && !phone
   const nextBody = (
-    <div className="stage flex min-h-0 flex-1">
+    <div ref={stageRef} className="stage flex min-h-0 flex-1">
       {levelSwitch.dialog}
       <nav
         aria-label="Settings sections"
@@ -627,8 +635,17 @@ export function SettingsDialog({
           <RowFail.Provider value={fail ?? {}}>
             <LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
               <Caught key={tab} what={`Settings: ${current.label}`}>
-                <div data-settings-page className="w-full max-w-col-w animate-[fade-in_120ms] px-page-pad pb-6 pt-2">
-                  {pageBody}
+                <div className="flex items-start gap-8 px-page-pad pb-6 pt-2">
+                  <div data-settings-page className="w-full min-w-0 max-w-col-w animate-[fade-in_120ms]">
+                    <AsideNode.Provider value={ultra ? asideNode : null}>{pageBody}</AsideNode.Provider>
+                  </div>
+                  {ultra && (
+                    <aside
+                      ref={setAsideNode}
+                      aria-label="About this page"
+                      className="w-context-w shrink-0 border-l border-line pl-6"
+                    />
+                  )}
                 </div>
               </Caught>
             </LoadFail.Provider>
