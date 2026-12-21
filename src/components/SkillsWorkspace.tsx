@@ -47,8 +47,8 @@ import {
   type Tab,
 } from './skillHealth/join.ts'
 import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
-import { HealthSections, ScoresSection, useSkillHealth } from './skillHealth/SkillSections.tsx'
-import { BiggestSavings, MoneySection } from './skillHealth/Cost.tsx'
+import { SkillColumns, useSkillHealth } from './skillHealth/SkillSections.tsx'
+import { BiggestSavings } from './skillHealth/Cost.tsx'
 import { useHealthAct } from './skillHealth/SkillHealth.tsx'
 type Owner = Role | 'shared'
 
@@ -1116,11 +1116,24 @@ function NextRow({
   )
 }
 
-/** The new design: a skill's page and the overview have the same head (PageHead) and one scroll region under it. */
-function Page({ head, children, cols = '@wide:grid-cols-2' }: { head: ReactNode; children: ReactNode; cols?: string }) {
+/**
+ * The new design: a skill's page and the overview have the same head (PageHead) and one scroll region under it.
+ * `skill`: a skill's page, whose measure grows on a wide screen (its own columns, SkillColumns).
+ */
+function Page({
+  head,
+  children,
+  cols = '@wide:grid-cols-2',
+  skill,
+}: {
+  head: ReactNode
+  children: ReactNode
+  cols?: string
+  skill?: boolean
+}) {
   if (designNow() !== 'next') return <>{children}</>
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col" data-skill-page={skill ? '' : undefined}>
       <div className="sk-head flex-none">{head}</div>
       <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         {/* one column; two from wide (a stat row or a long card takes both) */}
@@ -1658,6 +1671,61 @@ function Detail({
   // where it really comes from: the source the health check read it in (its repository, as renamed), else its kind
   const hvq = useApi<HealthView>(h ? '/skills/health' : undefined)
   const where = hvq.data?.places.find((p) => p.key === h?.place)?.label
+  const usage = (
+    <section className="card">
+      <SectionLabel>Usage</SectionLabel>
+      <div className="grid grid-cols-3 divide-x divide-line">
+        <Kpi
+          label="Runs"
+          value={r.runs}
+          sub={
+            <span className="inline-flex items-center gap-1.5">
+              {early} → {late} <Trend now={late} before={early} />
+            </span>
+          }
+        />
+        <Kpi
+          label="Cost"
+          value={`$${r.costUsd.toFixed(2)}`}
+          sub={r.runs ? `$${(r.costUsd / r.runs).toFixed(2)} a run` : 'no runs'}
+        />
+        <Kpi
+          label={
+            <Tip text={TOKENS_A_LOAD}>
+              <span>Tokens a load</span>
+            </Tip>
+          }
+          value={tok(h?.tokens ?? r.tokens)}
+          sub={
+            waits(h)
+              ? `${tok(h!.proposal!.tokensAfter)} with the change`
+              : r.tokens && r.runs
+                ? `${tok(r.tokens * r.runs)} over its runs`
+                : ' '
+          }
+        />
+      </div>
+      {r.runs > 0 && (
+        <ul className="space-y-1 pt-2">
+          {parts(r).map((p) => (
+            <li key={p.label} className="sk-part grid h-ctl-sm items-center gap-3 text-small">
+              <span className="truncate text-fg-2">{p.label}</span>
+              <span className="relative h-1.5 rounded-full bg-fill">
+                <span
+                  className={`absolute inset-y-0 left-0 rounded-full ${p.v >= 0.85 ? 'bg-ok' : p.v >= 0.7 ? 'bg-wait' : 'bg-fail'}`}
+                  style={{ width: `${Math.max(2, p.v * 100)}%` }}
+                />
+              </span>
+              <Tip text={p.note} className="justify-self-end">
+                <span className="nums text-right text-fg-1">{pct(p.v)}</span>
+              </Tip>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r.runs > 0 && <DayChart bare perDay={r.perDay} days={days} label="Runs per day" height={64} />}
+    </section>
+  )
   const nextBody = (
     <>
       {!mine && (
@@ -1665,67 +1733,20 @@ function Detail({
           {OWNER_LABEL(owner)}'s skill: change it as {OWNER_LABEL(owner)}.
         </p>
       )}
-      {h && <ScoresSection d={hd.data} />}
-      <section className={`card ${h ? '' : 'col-span-full'}`}>
-        <SectionLabel>Usage</SectionLabel>
-        <div className="grid grid-cols-3 divide-x divide-line">
-          <Kpi
-            label="Runs"
-            value={r.runs}
-            sub={
-              <span className="inline-flex items-center gap-1.5">
-                {early} → {late} <Trend now={late} before={early} />
-              </span>
-            }
-          />
-          <Kpi
-            label="Cost"
-            value={`$${r.costUsd.toFixed(2)}`}
-            sub={r.runs ? `$${(r.costUsd / r.runs).toFixed(2)} a run` : 'no runs'}
-          />
-          <Kpi
-            label={
-              <Tip text={TOKENS_A_LOAD}>
-                <span>Tokens a load</span>
-              </Tip>
-            }
-            value={tok(h?.tokens ?? r.tokens)}
-            sub={
-              waits(h)
-                ? `${tok(h!.proposal!.tokensAfter)} with the change`
-                : r.tokens && r.runs
-                  ? `${tok(r.tokens * r.runs)} over its runs`
-                  : ' '
-            }
-          />
-        </div>
-        {r.runs > 0 && (
-          <ul className="space-y-1 pt-2">
-            {parts(r).map((p) => (
-              <li key={p.label} className="grid h-ctl-sm grid-cols-[10rem_1fr_3rem] items-center gap-3 text-small">
-                <span className="truncate text-fg-2">{p.label}</span>
-                <span className="relative h-1.5 rounded-full bg-fill">
-                  <span
-                    className={`absolute inset-y-0 left-0 rounded-full ${p.v >= 0.85 ? 'bg-ok' : p.v >= 0.7 ? 'bg-wait' : 'bg-fail'}`}
-                    style={{ width: `${Math.max(2, p.v * 100)}%` }}
-                  />
-                </span>
-                <Tip text={p.note} className="justify-self-end">
-                  <span className="nums text-right text-fg-1">{pct(p.v)}</span>
-                </Tip>
-              </li>
-            ))}
-          </ul>
-        )}
-        {r.runs > 0 && <DayChart bare perDay={r.perDay} days={days} label="Runs per day" height={64} />}
-      </section>
-      {h && <MoneySection d={hd.data} />}
-      {h && <HealthSections d={hd.data} removed={h.removed} />}
-      {!h && improveCard}
+      <SkillColumns
+        d={hd.data}
+        health={!!h}
+        removed={h?.removed}
+        versions={h?.versions}
+        usage={usage}
+        improve={!h && improveCard}
+      />
     </>
   )
   return (
     <Page
+      skill
+      cols=""
       head={
         <PageHead
           fit

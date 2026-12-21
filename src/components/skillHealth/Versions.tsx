@@ -1,24 +1,28 @@
-// A skill's versions, newest first: when each was first read, where it came from (upstream, a change approved here, a
-// revert), its source commit, its score and how it moved, and what was proposed against it with what became of that.
-// Two versions picked side by side: one radar with both shapes, and their text as a diff.
-import { useState, type ReactNode } from 'react'
+// A skill's versions and any two compared. The timeline, newest first: each version a node with its score (a ring, and
+// how it moved), its tokens a load (and how they moved), where it came from (upstream, approved here, on a PR and not
+// on main yet), its date and hash, and what it did to a run's cost when that is measured (Revert on a worse one made
+// here); a sparkline of score and tokens over the versions heads it. A click compares a version with the one before it,
+// shift-click any two. Compare: the two radars over each other with each axis's move beside them, tokens and cost a
+// run before and after, and the text as a diff (DiffReview WholeFile), each change saying the findings it touches.
+import { useState, type MouseEvent, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { ListRow } from '../../next/kit/Row.tsx'
-import { Select } from '../../design/Menu.tsx'
+import { SectionLabel } from '../../next/kit/Row.tsx'
+import { Button } from '../../design/Button.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
-import { Tip } from '../../design/Tip.tsx'
 import { useApi } from '../../query.ts'
 import type { HealthDetail, VersionText } from '../../../server/skillHealthRun.ts'
 import type { Version, ProposalEvent } from '../../../server/skillVersions.ts'
 import { AXES } from '../../../server/skillScore.ts'
-import { MiniRadar, Radar } from './Radar.tsx'
+import { Radar } from './Radar.tsx'
 import { WholeFile } from './DiffReview.tsx'
-import { EffectLine } from './Cost.tsx'
+import { EffectLine, usd } from './Cost.tsx'
+import { kTok } from './SkillHealth.tsx'
+import { costOf, firstPick, pickOn, type Pick } from './timeline.ts'
 
 const FROM = {
   first: 'First read',
   upstream: 'Upstream',
-  approved: 'Landed · approved here',
+  approved: 'Approved here',
   reverted: 'Reverted',
 } as const
 const OUTCOME = {
@@ -33,182 +37,258 @@ const OUTCOME = {
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 const linkOf = (c?: { sha: string; pr?: string; repo?: string }) =>
   c && (c.pr ?? (c.repo ? `https://github.com/${c.repo}/commit/${c.sha}` : undefined))
+const prOf = (c?: { pr?: string }) => c?.pr && `PR #${c.pr.split('/').pop()}`
 const scores = (v: Version) => AXES.map((a) => v.axes[a.id] ?? 0)
+const effectsOf = (d: HealthDetail) => (d.measured.length ? d.measured : (d.proposal?.measured ?? []))
 
+/** The two versions compared: the newest two until a click picks others (a version that lands is shown by itself). */
+export function useVersionPick(d?: HealthDetail) {
+  const [pick, setPick] = useState<Pick>()
+  const vs = d?.versions ?? []
+  const shown =
+    pick && vs.some((v) => v.hash === pick.from) && vs.some((v) => v.hash === pick.to) ? pick : firstPick(vs)
+  return { pick: shown, on: (hash: string, add: boolean) => setPick(pickOn(vs, shown, hash, add)) }
+}
+
+/** The old design's one block: the timeline, then the compare under it. */
 export function Versions({ d }: { d: HealthDetail }) {
-  const vs = d.versions
-  // what each version did to a run's cost, read from the runs now (the analysis's copy when there is none)
-  const effects = d.measured.length ? d.measured : (d.proposal?.measured ?? [])
-  // the newest two until you pick: a version that lands becomes the current one by itself
-  const [pa, setA] = useState<string>()
-  const [pb, setB] = useState<string>()
-  const a = pa ?? (vs.length > 1 ? vs[vs.length - 2].hash : undefined)
-  const b = pb ?? vs[vs.length - 1]?.hash
-  if (!vs.length) return <p className="text-small text-fg-3">No versions yet: the next check keeps the first.</p>
+  const v = useVersionPick(d)
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-card bg-surface-1">
-        {d.coming && <ComingRow c={d.coming} prev={vs[vs.length - 1]} />}
-        {[...vs].reverse().map((v, i, all) => (
-          <VersionRow
-            key={`${v.n}-${v.hash}`}
-            v={v}
-            prev={all[i + 1]}
-            picked={v.hash === a || v.hash === b}
-            effect={
-              effects.find((e) => e.version === v.n) && <EffectLine e={effects.find((e) => e.version === v.n)!} d={d} />
-            }
-          />
-        ))}
-      </div>
-      {vs.length > 1 && (
-        <>
-          <div className="flex items-center gap-2 text-small text-fg-2">
-            <span>Compare</span>
-            <Pick label="From version" value={a} vs={vs} onChange={setA} />
-            <span className="text-fg-3">→</span>
-            <Pick label="To version" value={b} vs={vs} onChange={setB} />
-          </div>
-          {a && b && <Compare skillKey={d.key} a={vs.find((v) => v.hash === a)!} b={vs.find((v) => v.hash === b)!} />}
-        </>
-      )}
+      <Timeline d={d} pick={v.pick} onPick={v.on} />
+      {v.pick && <Compare d={d} pick={v.pick} />}
     </div>
   )
 }
 
-function Pick({
-  label,
-  value,
-  vs,
-  onChange,
-}: {
-  label: string
-  value?: string
-  vs: Version[]
-  onChange: (h: string) => void
-}) {
+/** A signed change, coloured by whether it is better (`up`: higher is better). */
+function Delta({ n, up = true, fmt = String }: { n: number; up?: boolean; fmt?: (n: number) => string }) {
+  if (!n) return null
+  const good = up ? n > 0 : n < 0
   return (
-    <Select<string>
-      size="sm"
-      label={label}
-      value={value}
-      onChange={onChange}
-      options={[...vs]
-        .reverse()
-        .map((v) => ({ value: v.hash, label: `v${v.n}`, hint: `${date(v.at)} · ${v.overall}` }))}
-    />
+    <span className={`nums ${good ? 'text-ok-text' : 'text-fail-text'}`}>
+      {n > 0 ? '+' : '−'}
+      {fmt(Math.abs(n))}
+    </span>
   )
 }
 
-/** The version a committed change makes, before it is on the source's main: its estimated scores, its branch or PR. */
-function ComingRow({ c, prev }: { c: NonNullable<HealthDetail['coming']>; prev?: Version }) {
-  const url = linkOf(c.commit)
-  const delta = prev && c.overall !== undefined ? c.overall - prev.overall : 0
+/** A version's score as a ring: filled for the newer of the two compared, dashed for the older, quiet otherwise. */
+function Ring({ score, role }: { score?: number; role?: 'from' | 'to' }) {
+  const r = 11,
+    len = 2 * Math.PI * r
+  const v = Math.max(0, Math.min(100, score ?? 0))
   return (
-    <ListRow
-      size="sm"
-      lead={c.axes ? <MiniRadar scores={c.axes} /> : undefined}
-      title={
-        <span className="flex items-baseline gap-2">
+    <span className="sk-ring" data-role={role}>
+      <svg width={28} height={28} viewBox="0 0 28 28" aria-hidden>
+        <circle cx={14} cy={14} r={r} fill="var(--surface-1)" stroke="var(--line)" strokeWidth={2} />
+        <circle
+          cx={14}
+          cy={14}
+          r={r}
+          fill="none"
+          stroke={role ? 'var(--accent)' : 'var(--fg-4)'}
+          strokeWidth={2}
+          strokeDasharray={role === 'from' ? '3 2' : `${(v / 100) * len} ${len}`}
+          transform="rotate(-90 14 14)"
+          strokeLinecap={role === 'from' ? 'butt' : 'round'}
+        />
+      </svg>
+      <span className="nums">{score ?? '–'}</span>
+    </span>
+  )
+}
+
+/** Score (accent) and tokens (grey) over the versions, oldest at the left; the two compared marked. */
+function Spark({ vs, pick }: { vs: Version[]; pick?: Pick }) {
+  const W = 300,
+    H = 36,
+    pad = 4
+  const x = (k: number) => (vs.length < 2 ? W / 2 : pad + (k * (W - 2 * pad)) / (vs.length - 1))
+  const line = (ys: number[]) => {
+    const lo = Math.min(...ys),
+      hi = Math.max(...ys)
+    return ys.map((y) => H - pad - ((y - lo) / (hi - lo || 1)) * (H - 2 * pad))
+  }
+  const s = line(vs.map((v) => v.overall)),
+    t = line(vs.map((v) => v.tokens))
+  const first = vs[0],
+    last = vs[vs.length - 1]
+  return (
+    <div className="space-y-1">
+      <div className="flex h-5 items-center gap-3 text-meta text-fg-3">
+        <span className="nums inline-flex items-center gap-1.5">
+          <span className="sk-key" data-k="score" />
+          Score <span className="text-fg-1">{first.overall}</span> → <span className="text-fg-1">{last.overall}</span>
+          <Delta n={last.overall - first.overall} />
+        </span>
+        <span className="nums inline-flex items-center gap-1.5">
+          <span className="sk-key" data-k="tokens" />
+          Tokens <span className="text-fg-1">{kTok(first.tokens)}</span> →{' '}
+          <span className="text-fg-1">{kTok(last.tokens)}</span>
+          <Delta n={last.tokens - first.tokens} up={false} fmt={kTok} />
+        </span>
+      </div>
+      <svg
+        className="sk-spark"
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Score and tokens over the versions"
+      >
+        <polyline
+          points={t.map((y, k) => `${x(k)},${y}`).join(' ')}
+          fill="none"
+          stroke="var(--fg-4)"
+          strokeWidth={1.5}
+          strokeDasharray="3 2"
+          vectorEffect="non-scaling-stroke"
+        />
+        <polyline
+          points={s.map((y, k) => `${x(k)},${y}`).join(' ')}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth={1.5}
+          vectorEffect="non-scaling-stroke"
+        />
+        {vs.map((v, k) =>
+          v.hash === pick?.from || v.hash === pick?.to ? (
+            <line
+              key={v.hash}
+              x1={x(k)}
+              x2={x(k)}
+              y1={0}
+              y2={H}
+              stroke="var(--accent)"
+              strokeOpacity={v.hash === pick?.to ? 0.6 : 0.3}
+              strokeDasharray={v.hash === pick?.to ? undefined : '2 2'}
+              vectorEffect="non-scaling-stroke"
+            />
+          ) : null,
+        )}
+      </svg>
+    </div>
+  )
+}
+
+/** The versions, newest first, each a node to compare (see the file's head). */
+export function Timeline({
+  d,
+  pick,
+  onPick,
+}: {
+  d: HealthDetail
+  pick?: Pick
+  onPick: (hash: string, add: boolean) => void
+}) {
+  const vs = d.versions
+  const effects = effectsOf(d)
+  if (!vs.length) return <p className="text-small text-fg-3">No versions yet: the next check keeps the first.</p>
+  const all = [...vs].reverse()
+  return (
+    <div className="space-y-2">
+      {vs.length > 1 && <Spark vs={vs} pick={pick} />}
+      <ol className="sk-tl">
+        {d.coming && <ComingNode c={d.coming} prev={vs[vs.length - 1]} />}
+        {all.map((v, k) => {
+          const e = effects.find((x) => x.version === v.n)
+          return (
+            <VersionNode
+              key={`${v.n}-${v.hash}`}
+              v={v}
+              prev={all[k + 1]}
+              role={v.hash === pick?.to ? 'to' : v.hash === pick?.from ? 'from' : undefined}
+              onPick={vs.length > 1 ? (ev) => onPick(v.hash, ev.shiftKey || ev.metaKey) : undefined}
+              effect={e && <EffectLine e={e} d={d} />}
+            />
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+/** The version a committed change makes, before it is on the source's main: its estimated score, its PR or branch. */
+function ComingNode({ c, prev }: { c: NonNullable<HealthDetail['coming']>; prev?: Version }) {
+  const url = linkOf(c.commit)
+  return (
+    <li className="sk-node" data-coming="">
+      <Ring score={c.overall} />
+      <div className="sk-node-body">
+        <div className="sk-node-line text-small">
           <span className="nums font-medium text-fg-2">v{c.n}</span>
-          <span className="text-fg-3">
+          {prev && c.overall !== undefined && <Delta n={c.overall - prev.overall} />}
+          <span className="min-w-0 truncate text-fg-3">
             On{' '}
-            {c.commit.pr ? `PR #${c.commit.pr.split('/').pop()}` : <span className="font-mono">{c.commit.branch}</span>}{' '}
+            {url ? (
+              <a className="text-accent-text" href={url} target="_blank" rel="noreferrer">
+                {prOf(c.commit) ?? c.commit.sha.slice(0, 7)} <ExternalLink className="inline size-3" />
+              </a>
+            ) : (
+              <span className="font-mono">{c.commit.branch}</span>
+            )}{' '}
             · not on main yet
           </span>
-        </span>
-      }
-      hint={
-        c.fixed.length ? (
-          <span className="truncate text-fg-3">Fixes {c.fixed.map((f) => f.rule).join(', ')}</span>
-        ) : undefined
-      }
-      slots={[
-        {
-          w: 72,
-          node: url ? (
-            <a className="inline-flex items-center gap-1 text-accent-text" href={url} target="_blank" rel="noreferrer">
-              {c.commit.pr ? 'PR' : c.commit.sha.slice(0, 7)} <ExternalLink className="size-3" />
-            </a>
-          ) : (
-            <span className="font-mono text-fg-3">{c.commit.sha.slice(0, 7)}</span>
-          ),
-        },
-        { w: 48, node: <span className="nums text-fg-3">{date(c.at)}</span> },
-        {
-          w: 56,
-          node: (
-            <Tip focusable text="Estimated: the scores once it lands">
-              <span className="nums text-fg-3">
-                ~{c.overall ?? '–'}
-                {delta !== 0 && ` ${delta > 0 ? '+' : ''}${delta}`}
-              </span>
-            </Tip>
-          ),
-        },
-      ]}
-    />
+          <span className="nums ml-auto shrink-0 text-meta text-fg-3">{date(c.at)}</span>
+        </div>
+        <div className="sk-node-line text-meta text-fg-3">
+          <span className="nums">~{kTok(c.tokens)} tok</span>
+          {prev && <Delta n={c.tokens - prev.tokens} up={false} fmt={kTok} />}
+          {c.fixed.length > 0 && (
+            <span className="min-w-0 truncate">fixes {[...new Set(c.fixed.map((f) => f.rule))].join(', ')}</span>
+          )}
+        </div>
+      </div>
+    </li>
   )
 }
 
-function VersionRow({
+function VersionNode({
   v,
   prev,
-  picked,
+  role,
+  onPick,
   effect,
 }: {
   v: Version
   prev?: Version
-  picked: boolean
+  role?: 'from' | 'to'
+  onPick?: (e: MouseEvent) => void
   /** what it did to a run's cost against the version before: said in place of what was proposed against it */
   effect?: ReactNode
 }) {
-  const delta = prev ? v.overall - prev.overall : 0
   const url = linkOf(v.by)
   return (
-    <ListRow
-      size="sm"
-      current={picked}
-      lead={<MiniRadar scores={scores(v)} />}
-      title={
-        <span className="flex items-baseline gap-2">
+    <li className="sk-node" data-on={role}>
+      <Ring score={v.overall} role={role} />
+      <div className="sk-node-body">
+        <div className="sk-node-line text-small">
           <span className="nums font-medium text-fg-1">v{v.n}</span>
-          <span className="text-fg-2">{FROM[v.from]}</span>
-          {v.same && <span className="text-fg-3">same as v{v.same}</span>}
-        </span>
-      }
-      hint={effect ?? <Events events={v.proposals} />}
-      slots={[
-        {
-          w: 72,
-          node: url ? (
-            <a className="inline-flex items-center gap-1 text-accent-text" href={url} target="_blank" rel="noreferrer">
-              {v.by?.pr ? `PR #${v.by.pr.split('/').pop()}` : v.by?.sha.slice(0, 7)} <ExternalLink className="size-3" />
+          {prev && <Delta n={v.overall - prev.overall} />}
+          <span className="min-w-0 truncate text-fg-2">
+            {FROM[v.from]}
+            {v.same ? <span className="text-fg-3"> · same as v{v.same}</span> : null}
+          </span>
+          {url && (
+            <a className="shrink-0 text-meta text-accent-text" href={url} target="_blank" rel="noreferrer">
+              {prOf(v.by) ?? v.by?.sha.slice(0, 7)} <ExternalLink className="inline size-3" />
             </a>
-          ) : (
-            <Tip focusable text="The commit of its source when it was read">
-              <span className="font-mono text-fg-3">{v.commit.slice(0, 7)}</span>
-            </Tip>
-          ),
-        },
-        { w: 48, node: <span className="nums text-fg-3">{date(v.at)}</span> },
-        {
-          w: 56,
-          node: (
-            <span className="nums">
-              <span className="text-fg-1">{v.overall}</span>
-              {delta !== 0 && (
-                <span className="text-fg-3">
-                  {' '}
-                  {delta > 0 ? '+' : ''}
-                  {delta}
-                </span>
-              )}
-            </span>
-          ),
-        },
-      ]}
-    />
+          )}
+          <span className="nums ml-auto shrink-0 text-meta text-fg-3">{date(v.at)}</span>
+        </div>
+        <div className="sk-node-line text-meta text-fg-3">
+          <span className="nums shrink-0">{kTok(v.tokens)} tok</span>
+          {prev && <Delta n={v.tokens - prev.tokens} up={false} fmt={kTok} />}
+          <span className="shrink-0 font-mono text-fg-4">{v.commit.slice(0, 7)}</span>
+          <span className="flex min-w-0 flex-1 items-center">{effect ?? <Events events={v.proposals} />}</span>
+        </div>
+      </div>
+      {onPick && (
+        <Button variant="hit" className="sk-node-hit" aria-pressed={!!role} onClick={onPick}>
+          <span className="sr-only">Compare v{v.n}</span>
+        </Button>
+      )}
+    </li>
   )
 }
 
@@ -216,7 +296,7 @@ function VersionRow({
 function Events({ events }: { events: ProposalEvent[] }) {
   if (!events.length) return null
   return (
-    <span className="truncate text-fg-3">
+    <span className="truncate">
       {events
         .map(
           (e) =>
@@ -227,48 +307,128 @@ function Events({ events }: { events: ProposalEvent[] }) {
   )
 }
 
-function Compare({ skillKey, a, b }: { skillKey: string; a: Version; b: Version }) {
-  const q = (h: string) => `/skills/health/version?key=${encodeURIComponent(skillKey)}&hash=${h}`
+/** The two picked versions side by side: radars over each other, each axis's move, tokens and cost, the text. */
+export function Compare({ d, pick }: { d: HealthDetail; pick: Pick }) {
+  const a = d.versions.find((v) => v.hash === pick.from)!,
+    b = d.versions.find((v) => v.hash === pick.to)!
+  const q = (h: string) => `/skills/health/version?key=${encodeURIComponent(d.key)}&hash=${h}`
   const qa = useApi<VersionText>(q(a.hash)),
     qb = useApi<VersionText>(q(b.hash))
   const ta = qa.data?.files,
     tb = qb.data?.files
   const paths = [...new Set([...(ta ?? []), ...(tb ?? [])].map((f) => f.path))]
+  const effects = effectsOf(d)
+  const ca = costOf(effects, a.n),
+    cb = costOf(effects, b.n)
+  // the findings each change touches: what the newer fixed (when it is the version a change landed as), what it still has
+  // (when it is the skill as it is now)
+  const findings = {
+    fixed: d.landed?.n === b.n ? d.landed.fixed : [],
+    open: b.hash === d.hash ? d.findings : [],
+  }
+  const rows: { label: string; from: string; to: string; delta: number; up?: boolean; fmt?: (n: number) => string }[] =
+    [
+      ...AXES.map((x) => ({
+        label: x.label,
+        from: String(a.axes[x.id] ?? 0),
+        to: String(b.axes[x.id] ?? 0),
+        delta: (b.axes[x.id] ?? 0) - (a.axes[x.id] ?? 0),
+      })),
+      { label: 'Overall', from: String(a.overall), to: String(b.overall), delta: b.overall - a.overall },
+      {
+        label: 'Tokens a load',
+        from: kTok(a.tokens),
+        to: kTok(b.tokens),
+        delta: b.tokens - a.tokens,
+        up: false,
+        fmt: kTok,
+      },
+      {
+        label: 'Cost a run',
+        from: ca !== undefined ? usd(ca) : '–',
+        to: cb !== undefined ? usd(cb) : '–',
+        delta: ca !== undefined && cb !== undefined ? Math.round((cb - ca) * 100) / 100 : 0,
+        up: false,
+        fmt: usd,
+      },
+    ]
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="sk-cmp">
         <Radar
           label={`v${b.n} against v${a.n}`}
           axes={AXES.map((x) => ({ id: x.id, label: x.label, score: b.axes[x.id] ?? 0, why: x.means }))}
           after={scores(a)}
           afterLabel={`in v${a.n}`}
-          size={176}
+          size={232}
         />
-        <p className="text-meta text-fg-3">
-          v{b.n} filled · v{a.n} dashed
-          <br />
-          {b.overall} against {a.overall} · {b.tokens} against {a.tokens} tokens
-        </p>
+        <div className="min-w-0 flex-1">
+          <div className="flex h-ctl-sm items-center gap-4 text-meta text-fg-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="sk-key" data-k="from" />v{a.n}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="sk-key" data-k="to" />v{b.n}
+            </span>
+          </div>
+          <table className="sk-deltas nums text-small">
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.label} data-sum={r.label === 'Overall' ? '' : undefined}>
+                  <th scope="row">{r.label}</th>
+                  <td className="text-fg-3">{r.from}</td>
+                  <td className="text-fg-4">→</td>
+                  <td className="text-fg-1">{r.to}</td>
+                  <td>
+                    <Delta n={r.delta} up={r.up} fmt={r.fmt} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       {!ta || !tb ? (
         qa.error || qb.error ? (
           <p className="text-small text-fg-3">The text of one of these versions was not kept.</p>
         ) : (
-          <SkeletonRows rows={4} size="sm" />
+          <SkeletonRows rows={6} size="sm" />
         )
       ) : (
         paths.map((p) => (
           <WholeFile
-            key={p}
+            key={`${p}:${a.hash}:${b.hash}`}
             f={{
               path: p,
               before: ta.find((f) => f.path === p)?.text ?? '',
               after: tb.find((f) => f.path === p)?.text ?? '',
             }}
-            labels={[`v${a.n}`, `v${b.n}`]}
+            names={[`v${a.n}`, `v${b.n}`]}
+            findings={findings}
           />
         ))
       )}
     </div>
+  )
+}
+
+/** Compare as a section of the skill's page: its name and which two, or nothing to compare with one version. */
+export function CompareSection({ d, pick }: { d: HealthDetail; pick?: Pick }) {
+  if (!pick) return null
+  const a = d.versions.find((v) => v.hash === pick.from),
+    b = d.versions.find((v) => v.hash === pick.to)
+  return (
+    <section className="sk-compare card">
+      <SectionLabel
+        end={
+          <span className="nums text-meta text-fg-3">
+            v{a?.n} → v{b?.n} · click a version, ⇧ click for any two
+          </span>
+        }
+      >
+        Compare
+      </SectionLabel>
+      <Compare d={d} pick={pick} />
+    </section>
   )
 }

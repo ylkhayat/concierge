@@ -18,6 +18,7 @@ import { kTok, useHealthAct } from './SkillHealth.tsx'
 import { Radar } from './Radar.tsx'
 import { DiffReview } from './DiffReview.tsx'
 import { Versions } from './Versions.tsx'
+import { Summary } from './Cost.tsx'
 
 const SEV = { high: 'fail', medium: 'wait', low: 'idle' } as const
 
@@ -47,9 +48,9 @@ export function Scores({ d }: { d?: HealthDetail }) {
   const after = d?.proposal?.status === 'pending' && !d.proposal.stale ? d.proposal.after : undefined
   const axes = s?.axes.map((a) => ({ ...a, why: `${AXES.find((x) => x.id === a.id)?.means}. ${a.why}` }))
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Radar label={`${d?.name ?? 'Skill'} scores`} axes={axes} after={after?.axes.map((a) => a.score)} />
-      <ul className="min-w-0 flex-1 space-y-0.5">
+      <ul className="min-w-64 flex-1 space-y-0.5">
         {AXES.map((x, i) => {
           const a = s?.axes[i],
             to = after?.axes[i]?.score
@@ -134,7 +135,7 @@ export function Findings({ d }: { d: HealthDetail }) {
   return (
     <ul className="space-y-1">
       {d.findings.map((f, i) => (
-        <li key={i} className="flex items-baseline gap-2 text-small">
+        <li key={i} className="flex h-ctl-sm items-center gap-2 text-small">
           <Dot tone={SEV[f.severity]} />
           <Tip text={f.ruleWhy}>
             <span className="shrink-0 font-medium text-fg-1">{f.rule}</span>
@@ -142,14 +143,14 @@ export function Findings({ d }: { d: HealthDetail }) {
           <span className="nums shrink-0 font-mono text-meta text-fg-3">
             {f.file}:{f.lines[0] === f.lines[1] ? f.lines[0] : f.lines.join('-')}
           </span>
-          <span className="min-w-0 text-fg-2">
-            {f.why} <span className="text-fg-3">{f.edit}</span>
-          </span>
+          <Tip focusable text={`${f.why}\n${f.edit}`} className="min-w-0 flex-1">
+            <span className="min-w-0 truncate text-fg-2">{f.why}</span>
+          </Tip>
         </li>
       ))}
       {/* what a committed change fixes: on its way (lands with the version it makes), or fixed in the version it made */}
       {(d.coming ?? d.landed)?.fixed.map((f, i) => (
-        <li key={`fixed-${i}`} className="flex items-baseline gap-2 text-small text-fg-3">
+        <li key={`fixed-${i}`} className="flex h-ctl-sm items-center gap-2 text-small text-fg-3">
           <Check className="size-3.5 shrink-0 self-center text-ok-text" aria-label="Fixed" />
           <span className="shrink-0 font-medium line-through">{f.rule}</span>
           <span className="nums shrink-0 font-mono text-meta">
@@ -293,7 +294,7 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
         </p>
       )}
       {running && <Analysing name={d.name} since={run.since} />}
-      {p?.summary && <p className="max-w-col-w text-small text-fg-2">{p.summary}</p>}
+      {p?.summary && !p.levers?.length && <Summary text={p.summary} />}
       {p?.status === 'committed' && p.commit && <Committed skillKey={key} c={p.commit} d={d} />}
       {d.patched && (
         <div className="flex items-center gap-2 text-small text-fg-2">
