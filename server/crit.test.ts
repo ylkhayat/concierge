@@ -155,5 +155,6 @@ test('a NORM finding is read back from the lines render.py writes', async () => 
   assert.equal(normOf({ ...c, resolved: true, replies: [{ body: 'Deliberate: ADR-0031' }] })?.state, 'deliberate')
   assert.equal(normOf({ ...c, resolved: true })?.state, 'resolved')
   assert.equal(normOf({ ...c, author: 'Someone' }), undefined, 'only the AI files findings')
+  assert.equal(normOf({ ...c, author: 'Codex' })?.state, 'drift', 'any agent files them')
   assert.equal(normOf({ ...c, body: body.replace(/Source:.*/, '') }), undefined, 'no source, no norm')
 })
