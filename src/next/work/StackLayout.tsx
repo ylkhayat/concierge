@@ -54,7 +54,7 @@ export function StackLayout<Id extends string>({
   name: string
   chip: { tone: StatusTone; label: string }
   say: { lead: string; rest?: string } // who has the move, then the counts
-  meta?: ReactNode
+  meta?: ReactNode // its size, for the details
   more: MenuItem[]
   rows: ReactNode // its tickets, shown while it has no pull request yet (its pull requests are the list's rows)
   children?: ReactNode // what you told the stack, and its agent's run
@@ -203,11 +203,13 @@ export function StackLayout<Id extends string>({
       chip={chip}
       say={{ lead: say.lead, rest: say.rest ?? '', time: '' }}
       sayTip={[say.lead, say.rest].filter(Boolean).join(' · ')}
-      meta={meta}
+      details={[
+        { name: 'Pull requests', node: <span className="nums">{members.length}</span> },
+        ...(meta ? [{ name: 'Size', node: meta }] : []),
+      ]}
       slide={slide}
       onSlide={setSlide}
       picture={picture}
-      picturePeek={<p className="text-meta text-fg-3">The stack’s map</p>}
       live={{ feed, working, since: drive?.live ? drive.since : undefined, tone: chip.tone, label: chip.label }}
       panes={tabs.map((t) => ({
         id: t.id,

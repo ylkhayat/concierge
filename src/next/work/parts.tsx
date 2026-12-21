@@ -5,12 +5,13 @@ import { ArrowUpRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CardView } from '../../../server/discussions.ts'
 import { useAct } from '../../act.ts'
-import { Button } from '../../design/Button.tsx'
+import { IconButton } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
 import { api, isTyping } from '../../lib.ts'
 import { tileOf } from '../../thread/cards.ts'
+import { ListRow, SectionLabel } from '../kit/Row.tsx'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
@@ -40,8 +41,9 @@ export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: n
   return { tip: tile.text }
 }
 
-/** The stack, bottom to top, each with how it stands: a row opens it here (or on GitHub where it isn't tracked here). */
-export function StackList({
+/** The stack, bottom to top, each with how it stands: a flat list of the kit's rows (no card, nothing boxed). A row
+ *  opens it here; the arrow at its end opens it on GitHub. The one you are on is a fill. */
+export function StackRows({
   items,
   current,
   onOpen,
@@ -51,34 +53,49 @@ export function StackList({
   onOpen: (x: NavItem) => void
 }) {
   return (
-    <section aria-label="The stack, bottom to top" className="card p-2">
-      <p className="label px-2 pb-1 pt-1 text-fg-4">Bottom</p>
-      <ol className="work-stack">
+    <section aria-label="The stack, bottom to top">
+      <SectionLabel count={items.length}>Pull requests, bottom to top</SectionLabel>
+      <ol>
         {items.map((x, i) => (
-          <li key={x.id} className="work-stack-row" aria-current={x.id === current}>
-            <span className="w-4 shrink-0 text-right text-micro tabular-nums text-fg-4">{i + 1}</span>
-            <Button variant="ghost" size="sm" className="work-stack-open" onClick={() => onOpen(x)}>
-              <span aria-hidden className={`size-2 shrink-0 rounded-full ${x.dot}`} />
-              <span className="shrink-0 font-mono font-semibold">{x.ref}</span>
-              <span className="work-stack-name">{plain(x.title)}</span>
-            </Button>
-            <span className="shrink-0 text-meta text-fg-3">
-              {x.state}
-              {x.threads ? ` · ${x.threads} open` : ''}
-            </span>
-            {x.url && (
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={ArrowUpRight}
-                label={`${x.ref} on GitHub`}
-                onClick={() => open(x.url, '_blank', 'noreferrer')}
-              />
-            )}
+          <li key={x.id}>
+            <ListRow
+              lead={<span className="work-stack-pos">{i + 1}</span>}
+              title={
+                <>
+                  <span className="work-stack-ref">{x.ref}</span> {plain(x.title)}
+                </>
+              }
+              label={`${x.ref} ${plain(x.title)}`}
+              hint={i === 0 ? 'bottom' : i === items.length - 1 ? 'top' : undefined}
+              slots={[
+                {
+                  w: 144,
+                  node: (
+                    <span className="inline-flex max-w-full items-center gap-2">
+                      <span aria-hidden className={`dot ${x.dot}`} />
+                      <span className="truncate">{x.state}</span>
+                    </span>
+                  ),
+                  align: 'start',
+                },
+                { w: 56, node: x.threads ? `${x.threads} open` : undefined },
+              ]}
+              current={x.id === current}
+              onClick={() => onOpen(x)}
+              actions={
+                x.url ? (
+                  <IconButton
+                    size="sm"
+                    icon={ArrowUpRight}
+                    label={`${x.ref} on GitHub`}
+                    onClick={() => open(x.url, '_blank', 'noreferrer')}
+                  />
+                ) : undefined
+              }
+            />
           </li>
         ))}
       </ol>
-      <p className="label px-2 pb-1 pt-1 text-fg-4">Top</p>
     </section>
   )
 }
@@ -121,7 +138,7 @@ export function usePin(key: string, given: boolean | undefined, toast: Toast) {
   return { on, toggle }
 }
 
-/** The header's quiet details, all of them, where the row has no room for them (narrow): opened from the menu. */
+/** The page's quiet details, where no context pane stands beside it (under ultra): opened from the menu. */
 export function Details({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   return (
     <Dialog {...named('Details')} open={open} onClose={onClose} size="sm">

@@ -1,18 +1,21 @@
-// The work page's layout in the next design, for a PR and a ticket alike. It says its state once and offers one action:
-//   row 1  back · id · the name on one line · the one action (a slot of one width) · "more"
-//   row 2  one status chip · one sentence (who has the move and why) · the run's steps while an agent works · quiet details
-//   row 3  one strip of tabs, the page's modes: Activity · Board, then its panes (Check, Stack, Domain), each
-//          with its count or dot on its own mark. A pane that opens from a menu or a link (the description) joins the strip
-//          while it is open
-//   stage  the body of the mode you are on, filling the same area: two slides on one track (the one you are on takes the
-//          width, the other stays at its edge as a peek, in a minimal live form) and a pane, one layer over the track
-//   floor  the chat frame (ChatFrame.tsx): ONE box, the same in every mode, under the whole stage; a mode changes only its
-//          tint, label, placeholder and which controls are lit (chatModes.ts)
-// Every row has its height whatever it holds; going from one mode to another moves the track or the layer and nothing else.
-// It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
+// The work page's layout in the next design, for a PR, a ticket and a stack alike: the kit's page (design/frame.css).
+//   head   48px  back · id · the name on one line · the one action (a slot of one width) · "more"
+//   bar    40px  the tabs (the page's modes: Activity · Board, then its panes, each with its count or dot on its mark; a
+//                pane that opens from a menu or a link joins the strip while it is open), and at its right the page's ONE
+//                statement of how the work stands: a chip and a sentence. Under 1100px that statement has its own row
+//   body   panes side by side, by the page's own width (a container: narrow, mid, wide from 1100, ultra from 1700):
+//          Activity  the conversation on the chat box's column (.dock-col), centred in the main region
+//          Board     the board; from wide the conversation is a lane at its left, under it a sheet over the board
+//          a pane    one layer over the main region (Check, Stack, the description…), on the same column
+//          ultra     the context pane at the right on every tab: the quiet details, and where the Board stands
+//   The chat box is the shell's (the dock): the page registers what it is for it. The main region is what the context
+//   pane leaves; the page says its width as --aside-w on the document, so the box can stand under the conversation.
+// Every bar has its height whatever it holds; a tab changes which pane shows (visibility and opacity) and nothing moves.
+// It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx, StackLayout.tsx).
 import {
   Activity as ActivityIcon,
   ArrowLeft,
+  ArrowUpRight,
   ChevronDown,
   LayoutDashboard,
   ListChecks,
@@ -35,11 +38,15 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { Button } from '../../design/Button.tsx'
+import { bandOf, type Band } from '../../design/bands.ts'
+import { Button, IconButton } from '../../design/Button.tsx'
+import { Chip } from '../../design/Chip.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { anchorTo, hide, placeNow } from '../../design/pop.ts'
-import { StateBadge, type StatusTone } from '../../design/StateBadge.tsx'
+import type { StatusTone } from '../../design/StateBadge.tsx'
+import { TabBar, type TabItem } from '../../design/TabBar.tsx'
 import { Tip } from '../../design/Tip.tsx'
+import { SectionLabel } from '../kit/Row.tsx'
 import { isTyping, type Activity } from '../../lib.ts'
 import { Quotable, StopAbove, Transcript } from '../../ui/Thread.tsx'
 import { Chat } from './Chat.tsx'
@@ -49,31 +56,43 @@ import { MODES, modeOf, type ModeId } from './chatModes.ts'
 import { newSince, nextSlide, type Slide } from './slides.ts'
 import { useBasic } from '../../level.ts'
 import { PUBLISH_KEY } from '../../components/PublishSwitch.tsx'
+import { DetailList, type MetaItem } from './Meta.tsx'
+import '../kit/kit.css'
 import './work.css'
 
-export type Size = 'narrow' | 'mid' | 'wide'
-const NARROW = 700,
-  WIDE = 1500
-const sizeOf = (w: number): Size => (w < NARROW ? 'narrow' : w >= WIDE ? 'wide' : 'mid')
+export type Size = Band
 
-/** The page's own width as one of its three arrangements, known before the first paint (so nothing is drawn in one and
+/** The context pane's width for a page `w` wide: none under ultra (1700), then three tenths of the page between 352 and
+ *  640px, so a very wide page gives it room and the conversation's region stays the wider one. */
+export const asideOf = (w: number): number =>
+  bandOf(w) === 'ultra' ? Math.min(640, Math.max(352, Math.round(w * 0.3))) : 0
+
+/** The page's own width as one of its four arrangements, known before the first paint (so nothing is drawn in one and
  *  redrawn in another). The stylesheet reads the same thresholds as container queries; this is for what a stylesheet
- *  can't decide: what the menu lists. */
+ *  can't decide: what the menu lists. It also says the context pane's width: to the page (--work-aside) and, while the
+ *  page is shown, to the document (--aside-w), where the chat box reads what the main region is. */
 export function useFrame(): [RefObject<HTMLDivElement | null>, Size] {
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<Size>('mid')
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const read = () =>
-      setSize((was) => {
-        const now = sizeOf(el.clientWidth)
-        return was === now ? was : now
-      })
+    const root = document.documentElement
+    const read = () => {
+      const w = el.clientWidth
+      if (!w) return root.style.removeProperty('--aside-w') // (not shown: the list stands in its place)
+      const aside = `${asideOf(w)}px`
+      el.style.setProperty('--work-aside', aside)
+      root.style.setProperty('--aside-w', aside)
+      setSize(bandOf(w))
+    }
     read()
     const o = new ResizeObserver(read)
     o.observe(el)
-    return () => o.disconnect()
+    return () => {
+      o.disconnect()
+      root.style.removeProperty('--aside-w')
+    }
   }, [])
   return [ref, size]
 }
@@ -225,26 +244,6 @@ function withKey(n: ReactNode): ReactNode {
 
 /** What a slide's name shows beside it: a dot in its tone, and how many (open questions, new lines). */
 export type Mark = { dot?: StatusTone; count?: number; word?: string; tip?: string }
-const DOT: Record<StatusTone, string> = {
-  idle: 'var(--fg-4)',
-  run: 'var(--st-run)',
-  wait: 'var(--st-wait)',
-  ok: 'var(--st-ok)',
-  fail: 'var(--st-fail)',
-}
-const Dot = ({ m, live }: { m?: Mark; live?: boolean }) => (
-  // every name keeps the dot's room (a dot, or a dot and a count), so nothing moves when a mark arrives
-  <span
-    className="work-dot"
-    data-live={live ? '' : undefined}
-    style={{ '--dot': DOT[m?.dot ?? 'wait'] } as React.CSSProperties}
-  >
-    {(m?.dot || !!m?.count) && <i aria-hidden />}
-    {!!m?.count && <span aria-hidden>{m.count > 9 ? '9+' : m.count}</span>}
-    {(m?.dot || !!m?.count) && <span className="sr-only"> {m?.word ?? m?.tip ?? 'open'}</span>}
-  </span>
-)
-
 /** A pane of the page, a mode beside the slides: what its tab says, its key, and what it holds. `button`: it has a tab in the
  *  strip (others open from the menu or from a link, the description, the ticket, and join the strip while they are open). */
 export type PaneDef = {
@@ -334,7 +333,7 @@ export type Live = {
 /** The Activity at one chapter: the slide moves there, the chapter opens and comes into view (ActivityFeed listens). */
 export function goToChapter(frame: RefObject<HTMLDivElement | null>, chapter?: string) {
   setTimeout(() => {
-    const box = frame.current?.querySelector<HTMLElement>('.work-slide-act .work-full')
+    const box = frame.current?.querySelector<HTMLElement>('.work-read')
     if (!box) return
     if (!chapter) {
       box.querySelector<HTMLElement>('[data-follow], .overflow-y-auto')?.scrollTo({ top: 1e9 })
@@ -369,7 +368,7 @@ export function WorkLayout({
   ledger,
   canStop,
   stop,
-  meta,
+  details,
   slide,
   onSlide,
   pictureMark,
@@ -395,19 +394,19 @@ export function WorkLayout({
   primary?: ReactNode // the one action, chosen by state; none when nothing waits
   primaryWait?: boolean // who has the move isn't read yet: the slot holds its place
   more: MenuItem[]
-  chip: { tone: StatusTone; label: string; hint?: string }
+  chip: { tone: StatusTone; label: string }
   say: { lead: string; rest: string; time: string }
   sayTip: string // the sentence, and the same in full for the pointer and the keyboard
   ledger?: { label: string; body: ReactNode } // while an agent works: its plan and steps, one click away
   canStop?: boolean // Stop is already on the page: the ledger doesn't offer a second
   stop?: ReactNode // Stop, where Send is while the box is empty (the agent is running)
-  meta?: ReactNode // quiet details, on one line
+  details?: MetaItem[] // the quiet details, a name and a value each: the context pane's first block (ultra); the menu's "Details" under it
   slide: Slide
   onSlide: (s: Slide) => void
-  pictureMark?: Mark // the Board's open questions, on its name and its peek
-  picture: ReactNode // the Board, the whole slide
-  picturePeek: ReactNode // where it stands, in a few words, for its peek
-  live: Live // the activity, for its peek
+  pictureMark?: Mark // the Board's open questions, on its tab
+  picture: ReactNode // the Board, the whole pane
+  picturePeek?: ReactNode // where it stands, in a few words, for the context pane
+  live: Live // the activity, for the Board's conversation lane
   panes: PaneDef[]
   pane?: string // the pane open over the slide you are on, or none
   onPane: (id?: string) => void
@@ -436,7 +435,6 @@ export function WorkLayout({
   )
   const ids = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const onPicture = slide === 'board'
-  const at = (s: Slide) => (slide === s ? '' : undefined)
   // what arrived while you were on the picture: counted from what was there when you left the activity
   const lines = live.feed.filter((a) => a.kind !== 'section').length
   // (opened on the picture: from when its activity was first read)
@@ -453,7 +451,7 @@ export function WorkLayout({
   // a finger: a sideways swipe on the stage goes to the other slide
   const touch = useRef<{ x: number; y: number }>(undefined)
   const basic = useBasic()
-  const [chatOpen, setChatOpen] = useState(false) // a narrow page: the conversation as a sheet over the map
+  const [chatOpen, setChatOpen] = useState(false) // under 1100px: the conversation as a sheet over the board
   const open = panes.find((s) => s.id === pane)
   const mode = modeOf(slide, pane)
   // the strip: the slides, then the panes that have a tab; a pane opened from a menu or a link is the last, while it is open
@@ -466,6 +464,34 @@ export function WorkLayout({
     ...(temp ? [{ id: temp.id, go: () => onPane(temp.id) }] : []),
   ]
   const here = pane ?? slide
+  // a mark on a tab: its count after the word, its state a dot on the icon (the tab keeps its width when a dot arrives)
+  const marked = (m?: Mark) => ({ count: m?.count, tone: m?.dot && m.dot !== 'idle' ? m.dot : undefined })
+  const tabs: TabItem<string>[] = [
+    {
+      id: 'activity',
+      label: 'Activity',
+      icon: ActivityIcon,
+      keys: '1',
+      tip: fresh ? `${fresh} new since you left it` : 'What happened and is happening',
+      ...marked(activityMark),
+    },
+    {
+      id: 'board',
+      label: 'Board',
+      icon: LayoutDashboard,
+      keys: '2',
+      tip: pictureMark?.tip ?? 'Talk with the agent on a board',
+      ...marked(pictureMark),
+    },
+    ...[...tabbed, ...(temp ? [temp] : [])].map((p) => ({
+      id: p.id,
+      label: p.label,
+      icon: p.icon,
+      keys: p.keys,
+      tip: p.mark?.tip ?? p.tip,
+      ...marked(p.mark),
+    })),
+  ]
   // the one chat box (the dock, mounted in the shell) is bound to this page while it is shown: what it is for this target,
   // and the tabs "/board" or "open the check tab" can go to
   const labelOf = (id: string) => panes.find((p) => p.id === id)?.label ?? MODES[id as ModeId]?.label ?? id
@@ -491,17 +517,23 @@ export function WorkLayout({
   if (open && (kept?.id !== open.id || kept.body !== open.body)) setKept(open)
   useEffect(() => {
     if (open) return
-    const t = setTimeout(() => setKept(undefined), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220)
+    const t = setTimeout(() => setKept(undefined), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160)
     return () => clearTimeout(t)
   }, [open])
   return (
-    <div ref={frame} className="work" data-work={subject} data-slide={slide}>
-      <header className="work-head">
-        <div className="work-row1">
+    <div
+      ref={frame}
+      className="work page"
+      data-work={subject}
+      data-slide={slide}
+      data-pane={open ? open.id : undefined}
+      data-chat={chatOpen ? '' : undefined}
+    >
+      <div className="work-chrome">
+        <header className="page-head work-row1">
           {back && (
             <Button
               variant="ghost"
-              size="sm"
               icon={ArrowLeft}
               label={back.label}
               tipSide="bottom"
@@ -514,15 +546,12 @@ export function WorkLayout({
               {crumb.text}
             </a>
           </Tip>
-          <span className="work-name inline-flex min-w-0 max-w-full">
-            <h1>{name}</h1>
-          </span>
+          <h1 className="work-name">{name}</h1>
           <div className="work-primary">
             {primaryWait ? <span aria-hidden className="work-skel" /> : withKey(primary)}
           </div>
           <Menu
             variant="ghost"
-            size="sm"
             icon={MoreHorizontal}
             label="More actions"
             keys="."
@@ -530,15 +559,8 @@ export function WorkLayout({
             align="end"
             items={more}
           />
-        </div>
-        <div className="work-row2">
-          <StateBadge tone={chip.tone} label={chip.label} hint={chip.hint} className="work-chip" />
-          <span className="work-say inline-flex min-w-0 max-w-full">
-            <p role="status">
-              <b>{say.lead}</b>
-              {say.rest && ` · ${say.rest}`}
-            </p>
-          </span>
+        </header>
+        <div className="work-status">
           {ledger && !basic && (
             <StopAbove.Provider value={!!canStop}>
               <Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">
@@ -546,91 +568,29 @@ export function WorkLayout({
               </Pop>
             </StopAbove.Provider>
           )}
-          <div className="work-meta">{meta}</div>
+          <Chip dot={chip.tone} live={live.working}>
+            {chip.label}
+          </Chip>
+          <Tip text={sayTip} side="bottom">
+            <p role="status" className="work-say">
+              <b>{say.lead}</b>
+              {say.rest && ` · ${say.rest}`}
+            </p>
+          </Tip>
         </div>
-      </header>
-
-      <div className="work-switch">
-        <div
-          role="tablist"
-          aria-label="Modes"
-          className="work-slides"
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-              e.preventDefault()
-              const i = Math.max(
-                  0,
-                  order.findIndex((o) => o.id === here),
-                ),
-                to = order[Math.max(0, Math.min(order.length - 1, i + (e.key === 'ArrowLeft' ? -1 : 1)))]
-              to.go()
-              requestAnimationFrame(() =>
-                frame.current?.querySelector<HTMLElement>('.work-slides [aria-selected="true"]')?.focus(),
-              )
-            }
-          }}
-        >
-          <Button
-            variant="ghost"
-            role="tab"
-            icon={ActivityIcon}
-            id={`${ids}-ta`}
-            aria-selected={here === 'activity'}
-            aria-controls={`${ids}-a`}
-            tabIndex={here === 'activity' ? 0 : -1}
-            tip={fresh ? `${fresh} new since you left it` : 'What happened and is happening'}
-            keys="1"
-            tipSide="bottom"
-            className="work-tab"
-            onClick={() => goSlide('activity')}
-          >
-            <span className="work-tab-label">Activity</span>
-            <Dot m={activityMark} live={live.working && !fresh} />
-          </Button>
-          <Button
-            variant="ghost"
-            role="tab"
-            icon={LayoutDashboard}
-            id={`${ids}-tp`}
-            aria-selected={here === 'board'}
-            aria-controls={`${ids}-p`}
-            tabIndex={here === 'board' ? 0 : -1}
-            tip={pictureMark?.tip ?? 'Talk with the agent on a board'}
-            keys="2"
-            tipSide="bottom"
-            className="work-tab"
-            onClick={() => goSlide('board')}
-          >
-            <span className="work-tab-label">Board</span>
-            <Dot m={pictureMark} />
-          </Button>
-          {[...tabbed, ...(temp ? [temp] : [])].map((p) => (
-            <Button
-              key={p.id}
-              variant="ghost"
-              role="tab"
-              icon={p.icon}
-              id={`${ids}-t-${p.id}`}
-              aria-selected={here === p.id}
-              aria-controls={`${ids}-pane`}
-              tabIndex={here === p.id ? 0 : -1}
-              tip={p.tip}
-              keys={p.keys}
-              tipSide="bottom"
-              data-pane={p.id}
-              data-temp={p.button ? undefined : ''}
-              className="work-tab"
-              onClick={() => onPane(p.id)}
-            >
-              <span className="work-tab-label">{p.label}</span>
-              <Dot m={p.mark} />
-            </Button>
-          ))}
+        <div className="bar work-bar">
+          <TabBar
+            label="Modes"
+            value={here}
+            tabs={tabs}
+            onChange={(id) => order.find((o) => o.id === id)?.go()}
+            className="work-tabs"
+          />
         </div>
       </div>
 
       <div
-        className="work-stage"
+        className="work-body"
         onTouchStart={(e) => {
           touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
         }}
@@ -643,97 +603,57 @@ export function WorkLayout({
           if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) onSlide(nextSlide(slide, dx < 0 ? 1 : -1))
         }}
       >
-        <div className="work-track" data-at={slide} inert={!!open}>
-          {/* the activity stays drawn while the picture is read, so it is where you left it when you come back */}
-          <section
-            id={`${ids}-a`}
-            role="tabpanel"
-            aria-labelledby={`${ids}-ta`}
-            className="work-slide work-slide-act"
-            data-on={at('activity')}
-          >
-            <div className="work-full" inert={slide !== 'activity'}>
-              <Transcript follow={follow} subject={subject} loading={loading}>
-                {children}
-              </Transcript>
-            </div>
-            <div className="work-peek work-peek-act" inert={slide !== 'board'}>
-              <Chat
-                subject={subject}
-                feed={live.feed}
-                working={live.working}
-                since={live.since}
-                label={live.label}
-                fresh={fresh}
-              />
-              <span className="work-rail" aria-hidden>
-                <ActivityIcon className="size-4" />
-                <Dot m={activityMark} live={live.working && !fresh} />
-              </span>
-              <Button
-                variant="ghost"
-                tip={fresh ? `Back to the activity: ${fresh} new` : 'Back to the activity'}
-                keys="1"
-                tipSide="right"
-                className="work-peek-hit"
-                onClick={() => onSlide('activity')}
-              >
-                <span className="sr-only">Activity</span>
-              </Button>
-            </div>
-          </section>
-          <section
-            id={`${ids}-p`}
-            role="tabpanel"
-            aria-labelledby={`${ids}-tp`}
-            className="work-slide work-slide-pic"
-            data-on={at('board')}
-          >
-            <div className="work-full" inert={!onPicture}>
-              <Quotable onAsk={onAsk} fill once={`${subject}:picture`}>
-                {picture}
-              </Quotable>
-              {/* a narrow page has no room for the lane beside the map: the same conversation, a sheet over it */}
-              <div className="work-chat-sheet" data-open={chatOpen ? '' : undefined} inert={!chatOpen}>
-                <Chat
-                  subject={subject}
-                  feed={live.feed}
-                  working={live.working}
-                  since={live.since}
-                  label={live.label}
-                  fresh={fresh}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={chatOpen ? X : MessageSquareText}
-                label={chatOpen ? 'Close the conversation' : 'The conversation'}
-                tipSide="right"
-                className="work-chat-toggle"
-                onClick={() => setChatOpen(!chatOpen)}
-              />
-            </div>
-            <div className="work-peek work-peek-pic" inert={slide !== 'activity'}>
-              <div className="work-peek-in">{picturePeek}</div>
-              <span className="work-rail" aria-hidden>
-                <LayoutDashboard className="size-4" />
-                <Dot m={pictureMark} />
-              </span>
-              <Button
-                variant="ghost"
-                tip="The Board: talk with the agent on it"
-                keys="2"
-                tipSide="left"
-                className="work-peek-hit"
-                onClick={() => onSlide('board')}
-              >
-                <span className="sr-only">Board</span>
-              </Button>
-            </div>
-          </section>
-        </div>
-        {/* a pane: the body of its mode, one layer over the track, kept while it fades out; the track under it is inert */}
+        {/* the activity stays drawn while the board is read, so it is where you left it when you come back */}
+        <section
+          id={`${ids}-a`}
+          role="tabpanel"
+          aria-label="Activity"
+          className="work-read"
+          inert={slide !== 'activity' || !!open}
+        >
+          <Transcript col follow={follow} subject={subject} loading={loading}>
+            {children}
+          </Transcript>
+        </section>
+        <section
+          id={`${ids}-p`}
+          role="tabpanel"
+          aria-label="Board"
+          className="work-canvas"
+          inert={!onPicture || !!open}
+        >
+          <Quotable onAsk={onAsk} fill once={`${subject}:picture`}>
+            {picture}
+          </Quotable>
+        </section>
+        {/* the Board's conversation: a lane at its left from 1100px; under it there is no room beside the map, and the
+            same conversation is a sheet over it, opened from the board's corner */}
+        <section
+          aria-label="Conversation"
+          className="work-lane"
+          inert={!onPicture || !!open}
+          data-open={chatOpen ? '' : undefined}
+        >
+          <Chat
+            subject={subject}
+            feed={live.feed}
+            working={live.working}
+            since={live.since}
+            label={live.label}
+            fresh={fresh}
+          />
+        </section>
+        {onPicture && !open && (
+          <IconButton
+            variant="quiet"
+            icon={chatOpen ? X : MessageSquareText}
+            label={chatOpen ? 'Close the conversation' : 'The conversation'}
+            tipSide="right"
+            className="work-chat-toggle"
+            onClick={() => setChatOpen(!chatOpen)}
+          />
+        )}
+        {/* a pane: the body of its mode, one layer over the main region, kept while it fades out; what is under it is inert */}
         <section
           id={`${ids}-pane`}
           role="tabpanel"
@@ -742,14 +662,40 @@ export function WorkLayout({
           data-on={open ? '' : undefined}
           inert={!open}
         >
-          <div className="work-panel-body">
-            {kept && (
-              <Quotable key={kept.id} onAsk={onAsk} fill={kept.fill} once={`${subject}:${kept.id}`}>
-                {kept.body}
-              </Quotable>
-            )}
-          </div>
+          {kept && (
+            <Quotable key={kept.id} onAsk={onAsk} fill={kept.fill} once={`${subject}:${kept.id}`}>
+              {kept.body}
+            </Quotable>
+          )}
         </section>
+        {/* the context pane (ultra): the quiet details, then where the Board stands */}
+        <aside aria-label="Details" className="work-aside">
+          {!!details?.length && (
+            <>
+              <SectionLabel>Details</SectionLabel>
+              <DetailList items={details} />
+            </>
+          )}
+          {picturePeek && (
+            <>
+              <SectionLabel
+                end={
+                  <IconButton
+                    size="sm"
+                    icon={ArrowUpRight}
+                    label="Open the Board"
+                    keys="2"
+                    tipSide="left"
+                    onClick={() => goSlide('board')}
+                  />
+                }
+              >
+                Board
+              </SectionLabel>
+              {picturePeek}
+            </>
+          )}
+        </aside>
       </div>
     </div>
   )
