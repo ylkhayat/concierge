@@ -49,3 +49,23 @@
 :root[data-design='next'] .card.set-flat > :is(header, div) {
   padding-inline: 0;
 }
+
+/* any card left on a settings page is a section on the ground too: a hairline over it, nothing around it
+   (a card inside a card keeps its own look: it is the inner part of that section) */
+:root[data-design='next'] [data-settings-page] .card:not(.card .card) {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding-inline: 0;
+}
+:root[data-design='next'] [data-settings-page] .card:not(.card .card) > :is(header, div, p, a, button) {
+  padding-inline: 0;
+}
+:root[data-design='next'] [data-settings-page] .card:not(.card .card) :is(th, td):first-child {
+  padding-left: 0;
+}
+:root[data-design='next'] [data-settings-page] :is(button, a).card:not(.card .card):hover {
+  background: var(--surface-hover);
+}

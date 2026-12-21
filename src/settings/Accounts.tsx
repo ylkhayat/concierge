@@ -4,6 +4,7 @@ import {
   Check,
   GripVertical,
   ExternalLink,
+  Info,
   Plus,
   RotateCcw,
   Gauge,
@@ -28,6 +29,7 @@ import { ActBtn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { type Toast, when } from './shared.ts'
 import { Tip } from '../design/Tip.tsx'
+import { Dot } from '../design/Dot.tsx'
 
 export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
 
@@ -494,21 +496,26 @@ export function Agents({
             ]
             return (
               out.length > 0 && (
-                <p className="rounded-ctl bg-wait/7 px-3.5 py-2.5 text-small text-wait-text">
+                <div className="space-y-1">
                   {out.map((r) => (
-                    <span key={r.chosen} className="block">
-                      <b>{r.chosenLabel}</b> can't run: {blocked(byId.get(r.chosen)!)}.{' '}
-                      {r.stuck ? (
-                        'Its work waits: nothing set to stand in can take it.'
-                      ) : (
-                        <>
-                          Fresh work goes to <b>{r.label}</b> meanwhile; a run already on {r.chosenLabel} moves only if
-                          it's out for more than half an hour.
-                        </>
-                      )}
-                    </span>
+                    <div key={r.chosen} className="flex min-h-row-sm items-center gap-2 text-small text-fg-3">
+                      <Dot tone="wait" />
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="text-fg-1">{r.chosenLabel}</span> can't run: {blocked(byId.get(r.chosen)!)}.{' '}
+                        {r.stuck ? 'Its work waits.' : `Fresh work goes to ${r.label} meanwhile.`}
+                      </span>
+                      <Tip
+                        text={
+                          r.stuck
+                            ? 'Nothing set to stand in can take its work, so it waits.'
+                            : `A run already on ${r.chosenLabel} moves only if it is out for more than half an hour.`
+                        }
+                      >
+                        <Info aria-label="Details" className="size-3.5 shrink-0 text-fg-4" />
+                      </Tip>
+                    </div>
                   ))}
-                </p>
+                </div>
               )
             )
           })()}
@@ -536,10 +543,6 @@ export function Agents({
                             <span className="max-w-full truncate text-meta" title={a.label}>
                               {a.label}
                             </span>
-                            <span
-                              className={`size-1.5 rounded-full ${blocked(a) ? 'bg-wait' : 'bg-ok'}`}
-                              title={blocked(a) || 'Can take work'}
-                            />
                           </span>
                         </th>
                       ))}
@@ -555,7 +558,7 @@ export function Agents({
                             <div className="font-medium text-fg-1">{title}</div>
                             <div className="text-meta text-fg-3">
                               {r && r.using !== r.chosen ? (
-                                <span className="text-wait-text">Runs on {r.label} for now</span>
+                                <span className="text-fg-3">Runs on {r.label} for now</span>
                               ) : (
                                 hint
                               )}

@@ -619,7 +619,7 @@ export function SettingsDialog({
           <RowFail.Provider value={fail ?? {}}>
             <LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
               <Caught key={tab} what={`Settings: ${current.label}`}>
-                <div className="w-full max-w-col-w animate-[fade-in_120ms] px-page-pad pb-6 pt-2">{pageBody}</div>
+                <div data-settings-page className="w-full max-w-col-w animate-[fade-in_120ms] px-page-pad pb-6 pt-2">{pageBody}</div>
               </Caught>
             </LoadFail.Provider>
           </RowFail.Provider>
