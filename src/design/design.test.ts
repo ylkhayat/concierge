@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-const LEFT = 82
+const LEFT = 74
 const src = new URL('..', import.meta.url).pathname
 const files = (readdirSync(src, { recursive: true }) as string[]).filter(
   (f) => /\.tsx$/.test(f) && !f.startsWith('dev/'),
@@ -66,22 +66,22 @@ for (const [what, rx, most, use] of [
   [
     'text sizes off the scale',
     /(?<![\w-])text-(?:\[\d[\d.]*px\]|xs|sm|base|lg|xl|[2-9]xl)(?![\w-])/g,
-    1,
+    0,
     'text-micro, -meta, -small, -body, -reading, -title or -display',
   ],
   [
     'corners off the scale',
     /(?<![\w-])rounded(?:-(?:[trbl]|tl|tr|bl|br))?-(?:sm|md|lg|xl|2xl|3xl|\[[^\]]+\])(?![\w-])/g,
-    7,
+    5,
     'rounded-chip, -ctl, -card or -panel',
   ],
-  ['shadows off the scale', /(?<![\w-])shadow-(?:sm|md|lg|xl|2xl|\[[^\]]+\])(?![\w-])/g, 57, 'shadow-e1, -e2 or -e3'],
+  ['shadows off the scale', /(?<![\w-])shadow-(?:sm|md|lg|xl|2xl|\[[^\]]+\])(?![\w-])/g, 45, 'shadow-e1, -e2 or -e3'],
   // a value written into a class (w-[380px], animate-[rise-in_360ms…], ring-[color-mix(…)]): each is a size, a curve or
   // a colour the scale doesn't know about. A layout's own measure is sometimes right; a colour or a duration never is
   [
     'values written into a class (-[…])',
     /-\[[^\]\s]+\]/g,
-    381,
+    295,
     'a token (a size of the scale, dur-fast / dur / dur-slow, ease-out, a colour of tokens.css); a new shape goes in recipes.css',
   ],
   // a title= is a tooltip only a mouse at rest ever sees: not a keyboard, not a finger, not a screen reader (reliably).
@@ -89,14 +89,14 @@ for (const [what, rx, most, use] of [
   [
     'title= tooltips',
     /\btitle=/g,
-    459,
+    411,
     '<Tip> or <Button label> (src/design/Tip.tsx, Button.tsx): shown on focus too. title= only repeats a truncated line in full',
   ],
   // a kit button that brings its own look (variant="bare") slips past the button count below: counted here
   [
     'kit buttons with a look of their own (variant="bare")',
     /\bvariant="bare"/g,
-    268,
+    226,
     'variant primary, outline, quiet or ghost (src/design/Button.tsx)',
   ],
   ['confirm() dialogs', /(?<![\w.])confirm\(/g, 5, '<Confirm> (src/design/Confirm.tsx): asks on the control itself'],
@@ -108,7 +108,7 @@ for (const [what, rx, most, use] of [
 }
 
 test('buttons with a look of their own: no more than there are', () => {
-  const MOST = 152 // a button's opening tag, its arrow functions included (=> is not the tag's end)
+  const MOST = 117 // a button's opening tag, its arrow functions included (=> is not the tag's end)
   const own = files.reduce(
     (n, f) =>
       n +
@@ -193,7 +193,7 @@ test('the scanner tells a write from a read', () => {
   )
 })
 test('writes outside useAct: no more than there are', () => {
-  const MOST = 109
+  const MOST = 106
   const found = code
     .filter((f) => f !== 'act.ts' && f !== 'lib.ts')
     .flatMap((f) =>
@@ -216,7 +216,7 @@ for (const [what, rx, most, use] of [
     14, // (+1: the conductor's list, read every 2.5s only while one is live: the stream does not name /conductors yet; src/next/conductor/data.ts)
     'the live stream marks reads stale (query.ts staleNow, useLive)',
   ],
-  ['setInterval(', /\bsetInterval\(/g, 25, 'an event, or useLive (query.ts) for a read that must follow changes'],
+  ['setInterval(', /\bsetInterval\(/g, 24, 'an event, or useLive (query.ts) for a read that must follow changes'],
 ] as const) {
   test(`${what}: no more than there are`, () => {
     const n = code.reduce((k, f) => k + (readFileSync(join(src, f), 'utf8').match(rx) ?? []).length, 0)
@@ -228,7 +228,7 @@ for (const [what, rx, most, use] of [
 // skeleton): one that returns null makes everything under it jump when it comes back. Counted in the files that
 // draw them; the count only goes down.
 test('a list section or a dock slot that returns null: no more than there are', () => {
-  const MOST = 5
+  const MOST = 4
   const SLOTS = [
     'components/PrList.tsx',
     'components/ExecList.tsx',
