@@ -74,3 +74,13 @@ test('waits, healthOf and tokensNowAndAfter: only a live pending change counts',
     { now: 15000, after: 9000 },
   )
 })
+
+test('a list shows the rows that fit, and keeps one row for "more" only when some do not', async () => {
+  const { fitRows } = await import('./join.ts')
+  assert.equal(fitRows(5, 180, 36), 5) // five fit exactly: no "more"
+  assert.equal(fitRows(6, 180, 36), 4) // six: four and "2 more"
+  assert.equal(fitRows(30, 373, 36), 9) // ten fit: nine and "21 more"
+  assert.equal(fitRows(3, 1000, 36), 3)
+  assert.equal(fitRows(30, undefined, 36), 5) // height not given: five
+  assert.equal(fitRows(30, 10, 36), 1) // never less than one row
+})

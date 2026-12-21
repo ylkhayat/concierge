@@ -2,6 +2,7 @@
 // and what to change, always weighing the goal against the cost (its runs, and the tokens it takes to load). Read from
 // /skills/view (server/skills.ts); changes are proposed by a model on demand, and nothing changes until you act.
 import { Tip } from '../design/Tip.tsx'
+import { Empty } from '../design/Empty.tsx'
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Copy, Minus, Sparkles, Trash2, Wand, Workflow } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
@@ -30,7 +31,7 @@ import {
   waits,
   type HealthRow,
 } from './skillHealth/join.ts'
-import { ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
+import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
 import { HealthSections, ScoresSection, useSkillHealth } from './skillHealth/SkillSections.tsx'
 type Owner = Role | 'shared'
 
@@ -460,6 +461,41 @@ function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n)
   const all = by.reduce((t, x) => t + x.n, 0)
+  if (designNow() === 'next')
+    // the Overview's third list: the same section as "Waits on you" and "Weakest" (its label on their baseline), its rows
+    // one row high, as many as the room holds
+    return (
+      <section className="card sk-list">
+        <SectionLabel>
+          <Tip text="Tokens a load × runs: what loading each skill's files cost over the period, as a share of all of it">
+            <span>Where the tokens go</span>
+          </Tip>
+        </SectionLabel>
+        {!all ? (
+          <Empty quiet title="No skill loaded in this period" />
+        ) : (
+          <More
+            rows={by.map(({ r, n }) => (
+              <Button
+                key={r.name}
+                variant="bare"
+                onClick={() => onPick(r.name)}
+                className="group grid h-[var(--row-h)] w-full grid-cols-[minmax(0,14rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left"
+              >
+                <span className="truncate font-mono text-small text-fg-2 group-hover:text-fg-1">{r.name}</span>
+                <span className="h-2 rounded-full bg-fill">
+                  <span
+                    className="block h-2 rounded-full bg-accent"
+                    style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }}
+                  />
+                </span>
+                <span className="text-right text-meta tabular-nums text-fg-3">{pct(n / all)}</span>
+              </Button>
+            ))}
+          />
+        )}
+      </section>
+    )
   if (!all) return null
   return (
     <section className="card p-4">
@@ -1047,10 +1083,13 @@ function Overview({
     )
     const tokens = tokensNowAndAfter(v.skills, health)
     return (
-      <Page head={<PageHead lead={lead} tools={tools} name="Overview" />} cols="@mid:grid-cols-2 @ultra:grid-cols-3">
+      <Page
+        head={<PageHead lead={lead} tools={tools} name="Overview" />}
+        cols="sk-over h-full grid-rows-[auto_minmax(12rem,1fr)_auto]"
+      >
         <div className="card col-span-full grid grid-cols-3 divide-x divide-line">
           <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.skills.length} of ${rows.length} skills ran`} />
-          <Kpi label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : ' '}>
+          <Kpi label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : '\u00a0'}>
             <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">
               {bands.map(
                 ([k, n]) =>
@@ -1073,28 +1112,34 @@ function Overview({
             }
           />
         </div>
-        <WaitsOnYou
-          hv={hv}
-          health={health}
-          advice={v.advice}
-          drafted={ai?.suggestions}
-          onPick={onPick}
-          draft={
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={Sparkles}
-              act={suggest}
-              busy={asking || suggest.pending}
-              tip="A small model reads your messages to the agents and drafts skills or changes. A few cents."
-            >
-              {asking ? 'Drafting' : 'Draft'}
-            </Button>
-          }
-        />
-        <Weakest hv={hv} health={health} onPick={onPick} />
-        <TokenShare rows={v.skills} onPick={onPick} top={5} />
-        <div className="@ultra:col-span-3">
+        {/* the three lists take the room the window leaves (data-fit): each shows the rows that fit, "N more" the rest */}
+        <div
+          data-fit
+          className="sk-lists col-span-full grid min-h-0 grid-cols-1 gap-4 *:min-w-0 @mid:grid-cols-2 @mid:[&>:nth-child(2)]:row-span-2 @ultra:grid-cols-3 @ultra:[&>:nth-child(2)]:row-span-1"
+        >
+          <WaitsOnYou
+            hv={hv}
+            health={health}
+            advice={v.advice}
+            drafted={ai?.suggestions}
+            onPick={onPick}
+            draft={
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={Sparkles}
+                act={suggest}
+                busy={asking || suggest.pending}
+                tip="A small model reads your messages to the agents and drafts skills or changes. A few cents."
+              >
+                {asking ? 'Drafting' : 'Draft'}
+              </Button>
+            }
+          />
+          <Weakest hv={hv} health={health} onPick={onPick} />
+          <TokenShare rows={v.skills} onPick={onPick} top={5} />
+        </div>
+        <div className="col-span-full">
           <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" height={96} />
         </div>
       </Page>

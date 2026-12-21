@@ -92,3 +92,16 @@ html[data-design='next'] .sk-page .card .row {
 html[data-design='next'] .sk-page .card .section-label {
   padding-inline: 0;
 }
+/* the Overview's lists (Waits on you, Weakest, Where the tokens go): one section shape, their labels on one baseline; in
+   the room the window leaves (data-fit) each fills its cell and shows the rows that fit (skillHealth/Overview.tsx More) */
+html[data-design='next'] .sk-list {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+html[data-design='next'] .sk-lists {
+  grid-auto-rows: minmax(12rem, 1fr);
+}
+html[data-design='next'] .sk-lists > .sk-list {
+  overflow: hidden;
+}

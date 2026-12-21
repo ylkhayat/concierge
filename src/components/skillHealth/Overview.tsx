@@ -1,6 +1,6 @@
 // The Skills view's overview, its health half: what waits on you (changes to review, held skills, what the runs and
 // your messages suggest) and the weakest skills. Each row opens its skill's page; nothing is approved from here.
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { RefreshCw, Sparkles } from 'lucide-react'
 import { ListRow, SectionLabel } from '../../next/kit/Row.tsx'
 import { Button, IconButton, Why } from '../../design/Button.tsx'
@@ -12,9 +12,8 @@ import type { HealthView } from '../../../server/skillHealthRun.ts'
 import type { Advice } from '../../../server/skills.ts'
 import { Held, kTok, useHealthAct } from './SkillHealth.tsx'
 import { MiniRadar } from './Radar.tsx'
-import { band, waits, type HealthRow } from './join.ts'
+import { band, fitRows, waits, type HealthRow } from './join.ts'
 
-const ROWS = 5 // rows a list shows before "more": the overview fits the window
 const KIND = { new: 'New skill', modify: 'Change', remove: 'Remove' } as const
 type Drafted = Advice & { change?: string }
 
@@ -35,20 +34,46 @@ export function ScoreCell({ h }: { h?: HealthRow }) {
   )
 }
 
-/** A list that shows its first rows and opens the rest in place. */
-function More({ rows }: { rows: ReactNode[] }) {
+/**
+ * A list that fills the height its section is given: as many rows as fit, and "N more" only for what truly doesn't;
+ * "more" opens the rest in place, scrolling inside the section. The room is measured (one observer); the section's
+ * height comes from the page's grid, not from the rows, so rows arriving move nothing. A section whose height is not
+ * given (the page scrolls) shows ROWS.
+ */
+export function More({ rows }: { rows: ReactNode[] }) {
   const [all, setAll] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState<{ h: number; row: number }>()
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const read = () => {
+      // (given: the section stands in a grid row that fills the window: data-fit on an ancestor)
+      if (!el.closest('[data-fit]')) return setRoom(undefined)
+      const row =
+        parseFloat(getComputedStyle(el).getPropertyValue('--row-h')) ||
+        (el.firstElementChild as HTMLElement | null)?.offsetHeight ||
+        36
+      setRoom((r) => (r && r.h === el.clientHeight && r.row === row ? r : { h: el.clientHeight, row }))
+    }
+    read()
+    const o = new ResizeObserver(read)
+    o.observe(el)
+    return () => o.disconnect()
+  }, [])
+  const fit = fitRows(rows.length, room?.h, room?.row ?? 36)
+  const n = all ? rows.length : fit
   return (
-    <>
-      {all ? rows : rows.slice(0, ROWS)}
-      {rows.length > ROWS && (
+    <div ref={box} className={`sk-fit min-h-0 flex-1 ${all ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+      {rows.slice(0, n)}
+      {rows.length > fit && (
         <ListRow
           size="sm"
-          title={<span className="text-fg-3">{all ? 'Fewer' : `${rows.length - ROWS} more`}</span>}
+          title={<span className="text-fg-3">{all ? 'Fewer' : `${rows.length - n} more`}</span>}
           onClick={() => setAll(!all)}
         />
       )}
-    </>
+    </div>
   )
 }
 
@@ -138,7 +163,7 @@ export function WaitsOnYou({
     )),
   ]
   return (
-    <section className="card">
+    <section className="card sk-list">
       <SectionLabel count={hv ? rows.length : undefined} end={draft}>
         Waits on you
       </SectionLabel>
@@ -168,7 +193,7 @@ export function Weakest({
     .filter(([, h]) => h.score && !h.removed)
     .sort(([, a], [, b]) => a.score!.overall - b.score!.overall)
   return (
-    <section className="card">
+    <section className="card sk-list">
       <SectionLabel
         end={
           <IconButton

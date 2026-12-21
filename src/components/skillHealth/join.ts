@@ -71,3 +71,15 @@ export function tokensNowAndAfter(
   }
   return { now, after: Math.round(after) }
 }
+
+/** Rows a list shows before "more" where its height is not given (a narrow window, a page that scrolls). */
+export const ROWS = 5
+/**
+ * How many rows a list shows: all of them when they fit in `room` px, else as many as fit with one row kept for
+ * "N more". `room` undefined (the list's height is not given): ROWS.
+ */
+export function fitRows(total: number, room: number | undefined, rowH: number): number {
+  if (room === undefined || !(rowH > 0)) return Math.min(total, ROWS)
+  const n = Math.max(1, Math.floor((room + 0.5) / rowH))
+  return total <= n ? total : Math.max(1, n - 1)
+}
