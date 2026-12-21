@@ -81,3 +81,11 @@ test("a ticket: started, plan, built, PR; then its PR's stops", () => {
   assert.equal(nowOf(w)?.key, 'ci')
   assert.ok(pathOf({ ticket: {} }).every((x) => x.state === 'later'))
 })
+
+test('"Merge it" is where you are only when every stop before it is known to be done', () => {
+  const s = pathOf({ pr: { merged: false } }) // (a PR an agent is still reading: nothing else known)
+  assert.equal(states(s).merged, 'later')
+  assert.equal(nowOf(s), undefined)
+  const t = pathOf({ pr: { questions: 0, threads: { open: 0, total: 1 }, ci: 'success', merged: false } })
+  assert.equal(nowOf(t), undefined) // (its base, its fixes and its approval are not known yet)
+})

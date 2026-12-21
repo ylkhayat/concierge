@@ -231,13 +231,13 @@ export function NextPanel({
     // one line: the stop you are at (an icon, its name and the one thing to do) and how many threads wait. No button: the
     // page's one action is in its header, a way's Go is in the open lane
     const here = nowOf(stops),
-      I = here ? STOP_ICON[here.key] : Check,
+      I = here ? STOP_ICON[here.key] : live || idle ? Workflow : Check, // (the tick only when nothing waits at all)
       d = ways[0]
     const text = here
       ? here.todo
         ? `${here.todo}${here.count ? ` · ${here.count}` : ''}`
         : `${here.label}${here.count ? ` · ${here.count}` : ''}`
-      : 'Nothing is waiting on you'
+      : (idle ?? 'Nothing is waiting on you') // (no stop to name: the page's own sentence, the header's words)
     return (
       <div className="nx nx-fold" data-live={live ? '' : undefined}>
         <I aria-hidden className="size-3.5 shrink-0 text-fg-3" />

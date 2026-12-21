@@ -22,6 +22,13 @@
   flex: 1 1 0;
   overflow: hidden;
 }
+/* a board that is not the map (a ticket's): its block is capped and centred in a wide pane, as the map's is; the ground
+   is the pane's, so nothing shows where the block ends */
+.xb:not([data-map]) > .xb-stage {
+  width: 100%;
+  max-width: 1248px;
+  align-self: center;
+}
 .xb-edges path {
   fill: none;
   stroke: var(--line-strong, var(--line));
@@ -1077,6 +1084,12 @@
 }
 .xb-maphead-name {
   color: var(--fg-3);
+}
+/* (a narrow page puts the conversation's button on this head's first 40px: the head starts after it) */
+@container work (max-width: 819.98px) {
+  .xb-maphead {
+    padding-left: calc(var(--s-2) + var(--ctl-sm) + var(--s-3));
+  }
 }
 /* the board's pages (the map, each picture): the head's first thing, a switch; many pictures scroll inside it */
 .xb-pages {

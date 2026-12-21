@@ -449,6 +449,8 @@ export const VIS_W = 600,
 export const visualH = (most: number) =>
   most === Infinity ? VIS_H : most >= 10 ? 220 : most >= 5 ? 150 : most >= 2 ? 96 : ROW + 6
 
+/** The most air above a board that does not fill its pane: it hangs from the top (a tall pane is not a void above it). */
+export const REST_TOP = 48
 /** Every visible box of the board at its place, in `area`: with nothing focused, every component as a region (open:
  *  its boxes as rows, nested; closed: its one line); with a box focused, that box takes the board (its boxes as cards,
  *  theirs as rows inside them) and the other components are their one line along the top. What does not fit is a
@@ -598,7 +600,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       if (Math.max(...ys) - GAP <= H) break
     }
     const usedH = Math.max(0, ...plan.map((p) => p.y + p.h))
-    const top = PAD + Math.max(0, (H - usedH) / 2) // the composition in the middle of the board
+    const top = PAD + Math.min(REST_TOP, Math.max(0, (H - usedH) / 2)) // the composition under the board's top, with air above it
     for (const p of plan) {
       const x = PAD + p.col * (cw + GAP),
         y = top + p.y
@@ -809,9 +811,10 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
         ys[col] += b.h + GAP
       }
     }
-    // the whole of it in the middle of the board, top to bottom
+    // a box in view: the whole of it in the middle of the board. At rest: under the board's top with air above it, as the map is
     const bottom = Math.max(...items.map((i) => i.y + i.h)),
-      off = Math.max(0, (PAD + H - bottom) / 2)
+      mid = Math.max(0, (PAD + H - bottom) / 2),
+      off = rest ? Math.min(REST_TOP, mid) : mid
     if (off > 0.5) for (const i of items) i.y += off
   }
   // where a key is drawn: its own place, else its nearest ancestor that is drawn
@@ -1073,6 +1076,7 @@ export function tagPlace(
   if (on)
     c.push(
       ...[
+        { x: 10, y: on.y + on.h + 4 - tip.y }, // (under its box from the tip on: beside whatever line leaves the box's middle)
         { x: -w / 2, y: on.y + on.h + 4 - tip.y },
         { x: -w / 2, y: on.y - h - 4 - tip.y },
       ].filter((o) => Math.abs(o.y) <= NEAR + h),

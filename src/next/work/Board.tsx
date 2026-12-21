@@ -1788,30 +1788,30 @@ export function Board({
         el.style.left = el.style.right = el.style.width = el.style.maxWidth = ''
         return
       }
-      const pane = el.offsetParent?.getBoundingClientRect(),
+      const host = el.offsetParent as HTMLElement | null,
+        pane = host?.getBoundingClientRect(),
         b = box.getBoundingClientRect()
-      if (!pane?.width || !b.width) return
-      // (where the box reaches past the pane, the lane keeps to the pane)
-      // (it never touches the pane's hairline: 8px inside it at least)
-      const l = Math.max(8, b.left - pane.left),
-        r = Math.min(pane.width - 8, b.right - pane.left)
+      if (!host || !pane?.width || !b.width) return
+      // (a wide window draws the page larger: what is measured is in the screen's px, what is set is in the page's)
+      const k = host.offsetWidth / pane.width
+      // (where the box reaches past the pane, the lane keeps to the pane, 8px inside its hairline at least)
+      const l = Math.max(8, (b.left - pane.left) * k),
+        r = Math.min(host.offsetWidth - 8, (b.right - pane.left) * k)
       el.style.left = `${Math.round(l)}px`
       el.style.right = 'auto'
       el.style.width = `${Math.round(Math.max(0, r - l))}px`
       el.style.maxWidth = 'none'
     }
     fit()
+    // (an observer on the box, the pane and the window: the columns beside the map settle through them, no timer)
     const o = new ResizeObserver(fit)
     o.observe(box)
     if (el.parentElement) o.observe(el.parentElement)
     o.observe(document.documentElement)
-    // (columns beside it settle after the first paint: look again as they do)
     // (and when a slide of the page ends: the pane moves by a transform, which no observer sees)
-    const t = [120, 400, 1200].map((ms) => setTimeout(fit, ms))
     document.addEventListener('transitionend', fit, true)
     return () => {
       o.disconnect()
-      t.forEach(clearTimeout)
       document.removeEventListener('transitionend', fit, true)
     }
   }, [laneMode])
@@ -2605,7 +2605,13 @@ export function Board({
   const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined,
     zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
   return (
-    <div ref={outer} className="xb xb-talk" data-docked={docked ? '' : undefined} data-touring={tour ? '' : undefined}>
+    <div
+      ref={outer}
+      className="xb xb-talk"
+      data-docked={docked ? '' : undefined}
+      data-touring={tour ? '' : undefined}
+      data-map={map ? '' : undefined}
+    >
       <div
         ref={root}
         className="xb-stage"

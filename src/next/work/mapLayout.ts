@@ -30,7 +30,7 @@ const BOX = 34,
   AG = 26,
   AGV = 14,
   IND = 24,
-  FAN = 36,
+  FAN = 40,
   MINC = 110,
   MING = 124,
   MORE = 24,
@@ -70,8 +70,22 @@ const TILE_MIN = 260,
 
 /** The widest the map's block is drawn: a wider board centres it (boxes stay boxes, never stretched lines). A part in view
  *  is a list of rows or cards: narrower still, so a row's name and its marks stay within one look. */
-export const MAP_MAX = 1200,
+export const MAP_MAX = 1440,
   MAP_MAX_ZOOM = 960
+/** The widest a closed box is drawn: its name and its marks stay within one look (a wider column leaves ground). */
+export const BOX_MAX = 360
+/** Columns' widths in `w`: each its least, then the room handed out toward what each needs (all in the same share, so no
+ *  column is starved while another has spare), then what is left by weight. Pure (mindmap.test.ts). */
+export function shareWidths(least: number[], need: number[], weight: number[], w: number, gap: number): number[] {
+  const room = Math.max(0, w - least.reduce((a, b) => a + b, 0) - (least.length - 1) * gap)
+  const want = least.map((m, i) => Math.max(0, need[i] - m)),
+    wanted = want.reduce((a, b) => a + b, 0)
+  const f = wanted > 0 ? Math.min(1, room / wanted) : 0
+  const base = least.map((m, i) => m + want[i] * f)
+  const extra = room - wanted * f,
+    sum = weight.reduce((a, b) => a + b, 0) || 1
+  return base.map((b, i) => b + (extra * weight[i]) / sum)
+}
 /** A wire moved sideways by dx: its M, L and H carry an x (V does not). Pure (mindmap.test.ts). */
 export const shiftPath = (d: string, dx: number): string =>
   dx === 0
@@ -321,7 +335,6 @@ function layMap(
               32,
           ) // (a closed box: its whole title and the marks it carries at its right)
     const min1 = min0.map((m, i) => Math.max(m, need(ps[i])))
-    const min = min1.reduce((a, b) => a + b, 0) + (ps.length - 1) * AG <= w ? min1 : min0
     const wt = ps.map((c) =>
       c === opened
         ? 8
@@ -335,9 +348,8 @@ function layMap(
                 ? 2
                 : 1,
     )
-    const extra = Math.max(0, w - min.reduce((a, b) => a + b, 0) - (ps.length - 1) * AG),
-      sum = wt.reduce((a, b) => a + b, 0)
-    return min.map((m, i) => m + (extra * wt[i]) / sum)
+    // (a closed box in a row is a box, never a stretched line: the row ends where its columns do)
+    return shareWidths(min0, min1, wt, w, AG).map((x, i) => (isOpen(ps[i], kd) ? x : Math.min(x, BOX_MAX)))
   }
   /** The lines a card's body wants at width `cw`, at most four (its chips count for two). */
   const tileLines = (c: string, cw: number) => {
@@ -366,7 +378,7 @@ function layMap(
           type: 'line',
           x,
           y,
-          w: isVis(k) ? Math.min(w, VIS_W) : w,
+          w: isVis(k) ? Math.min(w, VIS_W) : Math.min(w, BOX_MAX),
           h,
           depth: depthOf(k),
           count: parts(k).length,
@@ -600,7 +612,7 @@ function layMap(
     })
     const yR = y0 + BOX + FAN,
       HR = H - BOX - FAN
-    const side = Math.max(MING, Math.min(240, W * 0.2))
+    const side = Math.max(MING, Math.min(280, W * 0.2))
     const mid = W - 2 * side - 2 * AG
     // the stack the work is part of: a band across the whole width under the three, never a fourth column
     const band = ps.includes('stack') ? 'stack' : undefined,
@@ -617,10 +629,10 @@ function layMap(
       three.forEach((c, i) => {
         const cfg = fit(c, ws[i], HR - bandH, 2)
         low = Math.max(low, yR + lay(c, cx, yR, ws[i], cfg.d, cfg, true))
+        const bw = isOpen(c, cfg.d) ? ws[i] : Math.min(ws[i], BOX_MAX) // (a closed one is a box: the lines meet the box, not its column)
         // right-angled: out of the root's bottom centre, along the gutter between the root and its children (low in it, so the pointer's tag fits above the line), down into the child's top centre
-        wires.push({ id: `fan:${c}`, d: `M ${rx + rw / 2} ${y0 + BOX} V ${yR - 9} H ${cx + ws[i] / 2} V ${yR - 1}` })
-        if (i < three.length - 1)
-          arrow(`seq:${c}`, `M ${cx + ws[i] + 3} ${yR + 13} L ${cx + ws[i] + AG - 3} ${yR + 13}`)
+        wires.push({ id: `fan:${c}`, d: `M ${rx + rw / 2} ${y0 + BOX} V ${yR - 9} H ${cx + bw / 2} V ${yR - 1}` })
+        if (i < three.length - 1) arrow(`seq:${c}`, `M ${cx + bw + 3} ${yR + 13} L ${cx + ws[i] + AG - 3} ${yR + 13}`)
         cx += ws[i] + AG
       })
       if (band) {
