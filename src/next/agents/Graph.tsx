@@ -9,18 +9,18 @@ import {
   Clock,
   CornerDownRight,
   Eye,
-  FolderGit2,
   GitPullRequest,
   Inbox,
   Layers,
-  Monitor,
   Play,
   TerminalSquare,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Badge } from '../../design/Badge.tsx'
+import { Dot } from '../../design/Dot.tsx'
 import { ago } from '../../time.ts'
-import { elapsed, lineOf, stateWord, type AgentRow } from './agentRows.ts'
+import { elapsed, hostName, lineOf, machineTone, stateWord, type AgentRow } from './agentRows.ts'
 import { slotName, type GEdge, type GNode, type Graph, type KidNode } from './graph.ts'
 import './agents.css'
 
@@ -105,10 +105,10 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
         <Node
           key={n.id}
           n={n}
+          D={D}
           on={n.id === sel}
           focusable={n.id === (cursor ?? sel)}
           dim={off(n)}
-          lit={!!lit?.has(n.id) && n.id !== sel}
           onEnter={() => enter(n.id)}
           onLeave={leave}
           onPick={() => onPick(n.id)}
@@ -118,26 +118,21 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
             g.strip ? (
               <StripHead n={n} />
             ) : (
-              <MachineHead n={n} D={D} />
+              <MachineHead n={n} h={g.headH} />
             )
           ) : n.kind === 'slot' ? (
             g.strip ? (
               <span
                 aria-hidden
-                style={{ opacity: n.heat }}
-                className={`block size-full rounded-chip ${n.slot!.busy ? 'bg-run' : n.slot!.adhoc ? 'border border-dashed border-fg-3' : 'border border-fg-3'}`}
+                className={`block size-full rounded-chip ${n.slot!.busy ? 'bg-run' : 'bg-fill-strong'}`}
               />
             ) : (
-              <SlotChip n={n} D={D} />
+              <SlotRow n={n} D={D} />
             )
           ) : n.kind === 'free' ? (
-            <span className="flex h-full items-center gap-1.5 px-2 text-micro text-fg-4">
-              <span className="flex gap-0.5">
-                {Array.from({ length: Math.min(3, n.count!) }, (_, i) => (
-                  <span key={i} className="size-2 rounded-chip border border-fg-4/60" />
-                ))}
-              </span>
-              {n.count} free
+            <span className="g-line text-meta text-fg-3">
+              <Dot />
+              <span className="nums">{g.idle ? `+${n.count} more` : `${n.count} free`}</span>
             </span>
           ) : n.kind === 'agent' || n.kind === 'side' ? (
             <AgentCard row={n.row!} side={n.kind === 'side'} D={D} now={now} w={n.w} />
@@ -146,9 +141,9 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
           ) : n.kind === 'queue' || n.kind === 'nowt' ? (
             <Stub n={n} D={D} />
           ) : (
-            <span className="flex h-full items-center gap-1.5 px-2.5 text-meta text-fg-3">
-              <Check aria-hidden className="size-3.5 text-ok-text" />
-              {n.w < 120 ? `+${n.count}` : `+${n.count} finished`}
+            <span className="g-line text-meta text-fg-3">
+              <Check aria-hidden className="size-3.5 shrink-0 text-ok-text" />
+              <span className="nums">{n.w < 120 ? `+${n.count}` : `+${n.count} finished`}</span>
             </span>
           )}
         </Node>
@@ -158,13 +153,14 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
   )
 }
 
-/** One node: a box at its place that a click or Enter picks. Selected: the accent ring; lit: a quiet one. */
+/** One node: a box at its place that a click or Enter picks. Its look is agents.css's, by its kind: a soft box (a
+ *  machine, an agent), a row (a worktree), a chip (what an agent started). Picked: the accent wash; never an outline. */
 function Node({
   n,
+  D,
   on,
   focusable,
   dim,
-  lit,
   onEnter,
   onLeave,
   onPick,
@@ -172,10 +168,10 @@ function Node({
   children,
 }: {
   n: GNode
+  D: Graph['density']
   on: boolean
   focusable: boolean
   dim: boolean
-  lit: boolean
   onEnter: () => void
   onLeave: () => void
   onPick: () => void
@@ -183,29 +179,16 @@ function Node({
   children: ReactNode
 }) {
   const machine = n.kind === 'machine'
-  const look = machine
-    ? 'rounded-card border border-line bg-surface-1/50'
-    : n.kind === 'agent' || n.kind === 'side'
-      ? cardLook(n.row!)
-      : n.kind === 'kid'
-        ? kidLook(n.kid!)
-        : n.kind === 'slot'
-          ? 'rounded-ctl hover:bg-fill'
-          : n.kind === 'free'
-            ? 'rounded-ctl hover:bg-fill'
-            : n.kind === 'finished'
-              ? 'rounded-ctl border border-line bg-surface-1 hover:border-line-strong'
-              : 'rounded-ctl border border-dashed border-line-strong hover:bg-fill'
-  const ring = on
-    ? 'outline-2 outline-offset-2 outline-accent'
-    : lit
-      ? 'outline-1 outline-offset-1 outline-fg-4/60'
-      : ''
   return (
     <div
       role="button"
       tabIndex={focusable ? 0 : -1}
       data-node={n.id}
+      data-kind={n.kind}
+      data-density={D}
+      data-down={machine && !n.machine!.up ? '' : undefined}
+      data-ended={n.kid?.ended ? '' : undefined}
+      data-queued={n.row?.mark === 'queued' ? '' : undefined}
       aria-label={labelOf(n)}
       aria-pressed={on}
       onPointerEnter={onEnter}
@@ -222,7 +205,7 @@ function Node({
         }
       }}
       style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: n.w, height: n.h }}
-      className={`g-node cursor-pointer overflow-hidden outline-none focus-visible:outline-2 focus-visible:outline-accent/70 ${look} ${ring} ${dim ? 'g-dim' : ''} ${n.row?.vanishedAt || n.kid?.ended ? 'g-gone' : ''} ${n.kind === 'finished' || n.row?.mark === 'finished' ? 'opacity-70' : ''}`}
+      className={`g-node cursor-pointer overflow-hidden outline-none ${dim ? 'g-dim' : ''} ${n.row?.vanishedAt || n.kid?.ended ? 'g-gone' : ''} ${n.kind === 'finished' || n.row?.mark === 'finished' ? 'opacity-70' : ''}`}
     >
       {children}
     </div>
@@ -230,15 +213,15 @@ function Node({
 }
 const labelOf = (n: GNode) =>
   n.kind === 'machine'
-    ? `Machine ${n.machine!.name}`
+    ? `Machine ${n.machine!.name}${n.machine!.up ? '' : ', down'}`
     : n.kind === 'slot'
-      ? `Worktree ${slotName(n.slot!)}`
+      ? `Worktree ${slotName(n.slot!)}${n.slot!.busy ? ', in use' : ', free'}`
       : n.kind === 'agent' || n.kind === 'side'
         ? `${n.row!.ref} ${n.row!.title}: ${stateWord(n.row!)}`
         : n.kind === 'kid'
           ? `${n.kid!.kind}: ${n.kid!.label}`
           : n.kind === 'free'
-            ? `${n.count} free worktrees`
+            ? `${n.count} more worktrees`
             : n.kind === 'finished'
               ? `${n.count} finished`
               : n.kind === 'queue'
@@ -246,26 +229,23 @@ const labelOf = (n: GNode) =>
                 : 'No worktree'
 
 // ---- agents -----------------------------------------------------------------------------------------------------------
-const cardLook = (r: AgentRow) => {
-  // one border for every run: its state is the dot and the badge, never the outline
-  return `rounded-ctl border bg-surface-1 shadow-e1 hover:border-line-strong ${r.mark === 'queued' ? 'border-dashed border-line-strong' : 'border-line'}`
-}
-/** The state ring: filled and breathing while it works, hollow while it waits, the wait or fail tone when it needs you. */
-export function Ring({ row, size = 'size-2.5' }: { row: AgentRow; size?: string }) {
+/** The state as the design's dot: working breathes, waiting (on a check, in the queue) is hollow, the rest filled in the
+ *  tone of what it means. */
+export function Ring({ row }: { row: AgentRow; size?: string }) {
   const m = row.vanishedAt ? 'finished' : row.mark
-  const cls =
-    m === 'working'
-      ? 'bg-run g-ring-live'
-      : m === 'queued'
-        ? 'border border-dashed border-fg-3'
-        : m === 'asks'
-          ? 'bg-wait'
-          : m === 'failed'
-            ? 'bg-fail'
-            : m === 'finished'
-              ? 'bg-ok/70'
-              : 'border-2 border-run/70'
-  return <span aria-hidden className={`${size} shrink-0 rounded-full ${cls}`} />
+  return m === 'working' ? (
+    <Dot tone="run" live />
+  ) : m === 'queued' ? (
+    <Dot tone="idle" hollow />
+  ) : m === 'asks' ? (
+    <Dot tone="wait" />
+  ) : m === 'failed' ? (
+    <Dot tone="fail" />
+  ) : m === 'finished' ? (
+    <Dot tone="ok" />
+  ) : (
+    <Dot tone="run" hollow />
+  )
 }
 const askWord = (r: AgentRow) =>
   r.vanishedAt ? undefined : r.mark === 'asks' ? 'asks you' : r.mark === 'failed' ? 'failed' : undefined
@@ -285,7 +265,7 @@ export const workKind = (
           : { Icon: Play, word: 'Run' }
 function KindIcon({ row }: { row: AgentRow }) {
   const { Icon, word } = workKind(row)
-  return <Icon aria-label={word} className="size-3 shrink-0 text-fg-3" />
+  return <Icon aria-label={word} className="size-3.5 shrink-0 text-fg-3" />
 }
 
 function AgentCard({
@@ -303,150 +283,107 @@ function AgentCard({
 }) {
   const ask = askWord(row),
     clock = row.vanishedAt ? 'ended' : elapsed(row.run.since, now)
-  const askEl = ask && (
-    <span
-      className={`shrink-0 rounded-chip px-1 text-micro font-medium ${row.mark === 'failed' ? 'bg-fail/15 text-fail-text' : 'bg-wait/15 text-wait-text'}`}
-    >
+  const badge = ask && (
+    <Badge tone={row.mark === 'failed' ? 'fail' : 'wait'} size="micro">
       {ask}
-    </span>
+    </Badge>
   )
+  const ref = (cls: string) => (
+    <span className={`shrink-0 truncate font-mono text-meta text-fg-3 ${cls}`}>{row.ref}</span>
+  )
+  const time = <span className="nums shrink-0 text-meta text-fg-3">{clock}</span>
   if (D === 'dots')
     return (
-      <span className="flex h-full items-center gap-1.5 px-1.5">
-        <Ring row={row} size="size-2" />
-        <span className={`min-w-0 truncate font-mono text-micro text-fg-2 ${w >= 150 ? 'shrink-0 max-w-20' : ''}`}>
-          {row.ref}
-        </span>
-        {w >= 150 && <span className="min-w-0 flex-1 truncate text-micro text-fg-1">{row.title}</span>}
-        {w >= 200 && <span className="shrink-0 text-micro tabular-nums text-fg-4">{clock}</span>}
+      <span className="g-line">
+        <Ring row={row} />
+        {ref(w >= 150 ? 'max-w-20' : 'min-w-0')}
+        {w >= 150 && <span className="min-w-0 flex-1 truncate text-meta text-fg-1">{row.title}</span>}
+        {w >= 200 && time}
       </span>
     )
   if (D === 'compact')
     return (
-      <span className="flex h-full items-center gap-2 px-2">
-        <Ring row={row} size="size-2" />
+      <span className="g-line">
+        <Ring row={row} />
         <KindIcon row={row} />
-        <span className="max-w-24 shrink-0 truncate font-mono text-micro text-fg-3">{row.ref}</span>
+        {ref('max-w-24')}
         {w - (ask ? 70 : 0) >= 200 ? (
-          <span className={`min-w-0 flex-1 truncate ${side ? 'text-meta' : 'text-small'} text-fg-1`}>{row.title}</span>
+          <span className="min-w-0 flex-1 truncate text-small font-medium text-fg-1">{row.title}</span>
         ) : (
           <span className="flex-1" />
         )}
-        {askEl}
-        <span className="shrink-0 text-micro tabular-nums text-fg-4">{clock}</span>
+        {badge}
+        {time}
       </span>
     )
   return (
-    <span className="flex h-full flex-col justify-center gap-0.5 px-2.5">
+    <span className="flex h-full flex-col justify-center gap-0.5 px-3">
       <span className="flex h-4 items-center gap-2">
         <Ring row={row} />
         <KindIcon row={row} />
-        <span className="max-w-32 shrink-0 truncate font-mono text-micro leading-4 text-fg-3">{row.ref}</span>
-        {askEl}
+        {ref('max-w-32')}
+        {badge}
         <span className="flex-1" />
         {row.run.costUsd != null && !side && (
-          <span className="shrink-0 text-micro tabular-nums text-fg-4">${row.run.costUsd.toFixed(2)}</span>
+          <span className="nums shrink-0 text-meta text-fg-4">${row.run.costUsd.toFixed(2)}</span>
         )}
-        <span className="shrink-0 text-micro tabular-nums text-fg-3">{clock}</span>
+        {time}
       </span>
-      <span className={`block truncate ${side ? 'text-meta' : 'text-small'} font-medium leading-5 text-fg-1`}>
-        {row.title}
-      </span>
+      <span className="block truncate text-small font-medium text-fg-1">{row.title}</span>
     </span>
   )
 }
 
 // ---- what an agent started --------------------------------------------------------------------------------------------
-const kidLook = (k: KidNode) =>
-  `rounded-chip border ${k.live || k.failed ? 'border-line bg-surface-1' : 'border-line bg-transparent'} hover:border-line-strong`
 function KidChip({ k, D, w }: { k: KidNode; D: Graph['density']; w: number }) {
   const words = D !== 'dots' || w >= 70
   const Icon = KID_ICON[k.kind]
-  const tone = k.failed ? 'text-fail-text' : k.live ? 'text-run-text' : 'text-fg-4'
+  const tone = k.failed ? 'text-fail-text' : k.live ? 'text-fg-2' : 'text-fg-4'
   if (k.kind === 'more')
-    return (
-      <span className="flex h-full items-center justify-center px-1.5 text-micro font-medium text-fg-3">{k.label}</span>
-    )
+    return <span className="g-line nums justify-center text-meta font-medium text-fg-3">{k.label}</span>
   return (
-    <span className={`flex h-full items-center gap-1.5 ${words ? 'px-2' : 'justify-center'}`}>
-      {Icon && (
-        <span className="relative grid shrink-0 place-items-center">
-          <Icon aria-hidden className={`size-3.5 ${tone}`} />
-          {k.live && D !== 'dots' && k.kind !== 'watch' && (
-            <span
-              aria-hidden
-              className="absolute -right-0.5 -top-0.5 size-1.5 animate-pulse rounded-full bg-run motion-reduce:animate-none"
-            />
-          )}
-        </span>
+    <span className={`g-line ${words ? '' : 'justify-center'}`}>
+      {k.live && !k.failed && k.kind !== 'watch' ? (
+        <Dot tone="run" live />
+      ) : k.failed ? (
+        <Dot tone="fail" />
+      ) : (
+        Icon && <Icon aria-hidden className={`size-3.5 shrink-0 ${tone}`} />
       )}
       {words && (
         <span
-          className={`min-w-0 flex-1 truncate ${k.kind === 'agent' || k.kind === 'watch' ? (D === 'dots' ? 'text-micro' : 'text-meta') : 'font-mono text-micro'} ${k.failed ? 'text-fail-text' : k.live ? 'text-fg-2' : 'text-fg-4'}`}
+          className={`min-w-0 flex-1 truncate ${k.kind === 'agent' || k.kind === 'watch' ? 'text-meta' : 'font-mono text-micro'} ${k.failed ? 'text-fail-text' : k.live ? 'text-fg-2' : 'text-fg-4'}`}
         >
           {k.label}
         </span>
+      )}
+      {words && Icon && k.live && !k.failed && k.kind !== 'watch' && (
+        <Icon aria-hidden className="size-3.5 shrink-0 text-fg-4" />
       )}
     </span>
   )
 }
 
 // ---- machines and worktrees -------------------------------------------------------------------------------------------
-function MachineHead({ n, D }: { n: GNode; D: Graph['density'] }) {
+/** A machine's heading, one line: its dot, its name, then how many of its worktrees are in use, or Down. */
+function MachineHead({ n, h }: { n: GNode; h: number }) {
   const m = n.machine!
-  const dot = (
-    <Monitor aria-hidden className={`size-3.5 shrink-0 ${m.up ? 'text-ok' : m.jobs ? 'text-wait' : 'text-fg-4'}`} />
-  )
-  const use = (
-    <span className="shrink-0 text-micro tabular-nums text-fg-3">
-      {m.inUse} / {m.total}
-    </span>
-  )
-  const jobs = m.jobs && <Briefcase aria-hidden className="size-3 shrink-0 text-fg-3" />
-  if (D === 'dots')
-    return (
-      <span className="flex h-4 items-center gap-1.5 px-2 pt-1.5">
-        {dot}
-        <span className="min-w-0 flex-1 truncate text-meta font-semibold text-fg-1">{m.name}</span>
-        {jobs}
-        {use}
-      </span>
-    )
-  if (D === 'compact')
-    return (
-      <span className="flex flex-col gap-1 px-2 pt-2">
-        <span className="flex h-4 items-center gap-1.5">
-          {dot}
-          <span className="min-w-0 flex-1 truncate text-meta font-semibold text-fg-1">{m.name}</span>
-          {jobs}
-        </span>
-        <span className="truncate pl-3.5 text-micro tabular-nums text-fg-3">
-          {m.inUse} of {m.total} in use
-          {!m.up && <span className={m.jobs ? 'text-wait-text' : 'text-fg-4'}> · down</span>}
-          {m.jobs && ' · jobs'}
-        </span>
-      </span>
-    )
   return (
-    <span className="flex flex-col gap-0.5 px-2.5 pt-2">
-      <span className="flex min-h-4 items-start gap-2">
-        <span className="flex h-4 shrink-0 items-center">{dot}</span>
-        <span className="line-clamp-2 min-w-0 flex-1 break-all text-small font-semibold leading-4 text-fg-1">
-          {m.name}
-        </span>
+    <span className="g-head" style={{ height: h }}>
+      <Dot tone={machineTone(m)} />
+      <span className={`min-w-0 flex-1 truncate text-small font-semibold ${m.up ? 'text-fg-1' : 'text-fg-3'}`}>
+        {hostName(m.name)}
       </span>
-      <span className="flex h-4 items-center gap-1.5 pl-4 text-micro text-fg-3">
-        <span className="tabular-nums">
-          {m.inUse} / {m.total} in use
+      {m.jobs && <Briefcase aria-label="Jobs run here" className="size-3.5 shrink-0 text-fg-3" />}
+      {m.up ? (
+        <span className="nums shrink-0 text-meta text-fg-3">
+          {m.inUse}/{m.total}
         </span>
-        {!m.up && <span className={m.jobs ? 'text-wait-text' : 'text-fg-4'}>· down</span>}
-        {m.jobs && (
-          <span className="flex items-center gap-1 text-fg-3">
-            · <Briefcase aria-hidden className="size-3" />
-            jobs
-          </span>
-        )}
-      </span>
+      ) : (
+        <Badge tone={m.jobs ? 'wait' : 'idle'} size="micro">
+          Down
+        </Badge>
+      )}
     </span>
   )
 }
@@ -454,42 +391,49 @@ function MachineHead({ n, D }: { n: GNode; D: Graph['density'] }) {
 function StripHead({ n }: { n: GNode }) {
   const m = n.machine!
   return (
-    <span className="flex h-full items-center gap-2 px-2">
-      <Monitor aria-hidden className={`size-3.5 shrink-0 ${m.up ? 'text-ok' : m.jobs ? 'text-wait' : 'text-fg-4'}`} />
-      <span className="min-w-0 max-w-1/2 truncate text-meta font-semibold text-fg-1">{m.name}</span>
-      <span className="shrink-0 text-micro tabular-nums text-fg-3">
-        {m.inUse} / {m.total}
+    <span className="g-line">
+      <Dot tone={machineTone(m)} />
+      <span className={`min-w-0 max-w-1/2 truncate text-small font-semibold ${m.up ? 'text-fg-1' : 'text-fg-3'}`}>
+        {hostName(m.name)}
       </span>
-      {m.jobs && <Briefcase aria-hidden className="size-3 shrink-0 text-fg-3" />}
+      {m.up ? (
+        <span className="nums shrink-0 text-meta text-fg-3">
+          {m.inUse}/{m.total}
+        </span>
+      ) : (
+        <Badge tone={m.jobs ? 'wait' : 'idle'} size="micro">
+          Down
+        </Badge>
+      )}
+      {m.jobs && <Briefcase aria-label="Jobs run here" className="size-3.5 shrink-0 text-fg-3" />}
     </span>
   )
 }
-function SlotChip({ n, D }: { n: GNode; D: Graph['density'] }) {
+/** A worktree, a row in its machine: held (the run tone) or free, its name and its repository. */
+function SlotRow({ n, D }: { n: GNode; D: Graph['density'] }) {
   const x = n.slot!,
     held = x.busy
-  const name = x.adhoc ? (x.path.split('/').pop() ?? x.path) : D === 'dots' ? `${x.slot}` : `pool ${x.slot}`
+  const name = x.adhoc ? (x.path.split('/').pop() ?? x.path) : `Pool ${x.slot}`
   return (
-    <span className="flex h-full items-center gap-2 px-1.5">
-      <FolderGit2
-        aria-hidden
-        style={{ opacity: n.heat }}
-        className={`size-3 shrink-0 ${held ? 'text-run' : 'text-fg-4'}`}
-      />
-      <span className={`min-w-0 flex-1 truncate font-mono text-micro ${held ? 'text-fg-2' : 'text-fg-4'}`}>
+    <span className="g-line">
+      <Dot tone={held ? 'run' : 'idle'} hollow={!held} />
+      <span
+        className={`min-w-0 truncate ${D === 'dots' ? 'text-meta' : 'text-small'} ${held ? 'text-fg-1' : 'text-fg-2'}`}
+      >
         {name}
-        <span className="text-fg-4"> · {x.repo.split('/').pop()}</span>
       </span>
-      {x.adhoc && D === 'comfortable' && <span className="shrink-0 text-micro text-fg-4">own</span>}
+      <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.repo.split('/').pop()}</span>
+      {x.adhoc && D === 'comfortable' && <span className="shrink-0 text-meta text-fg-4">own</span>}
     </span>
   )
 }
 function Stub({ n, D }: { n: GNode; D: Graph['density'] }) {
   const Icon = n.kind === 'queue' ? Clock : Inbox
   return (
-    <span className="flex h-full items-center gap-1.5 px-2 text-meta text-fg-3">
+    <span className="g-line text-meta text-fg-3">
       <Icon aria-hidden className="size-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{n.kind === 'queue' ? 'Queue' : 'No worktree'}</span>
-      {D !== 'dots' && <span className="shrink-0 text-micro tabular-nums text-fg-4">{n.count || ''}</span>}
+      <span className="min-w-0 flex-1 truncate font-medium">{n.kind === 'queue' ? 'Queue' : 'No worktree'}</span>
+      {D !== 'dots' && <span className="nums shrink-0 text-fg-4">{n.count || ''}</span>}
     </span>
   )
 }

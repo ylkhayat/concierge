@@ -11,7 +11,11 @@ import type { Submit } from './hooks.ts'
 
 export type Suggest = { id: string; label: string; hint?: string; fill: string; group?: string } // (group: "Here" unless said)
 /** What the box talks to, as a click on the page set it: a stack, a skill source, a skill, a change, a plan… */
-export type Subject = { kind: 'stack' | 'source' | 'skill' | 'change' | 'plan'; id: string; label: string }
+export type Subject = {
+  kind: 'pr' | 'ticket' | 'stack' | 'source' | 'skill' | 'change' | 'plan'
+  id: string
+  label: string
+}
 export type Verbs = {
   /** the shell place they are for (ShellNav.dest): never heard on another */
   dest?: string

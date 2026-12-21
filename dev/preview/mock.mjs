@@ -2672,8 +2672,8 @@ http
         ],
       }
       // MOCK_AGENTS=0: nothing at work, as the owner's own fleet looks at rest: two machines down, the jobs machine up
-      // with four free worktrees, and two runs that finished a while ago
-      if (process.env.MOCK_AGENTS === '0')
+      // with four free worktrees, and two runs that finished a while ago (also a page opened with ?mock=idle)
+      if (process.env.MOCK_AGENTS === '0' || /[?&]mock=idle\b/.test(req.headers.referer ?? ''))
         return json(res, {
           runs: [
             run('acme/web#5990', 'pr', 'acme/web#5990', '#5990 Flaky checkout test', 'done', 50, {

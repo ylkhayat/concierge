@@ -419,6 +419,11 @@
     height: 6px;
     border-radius: 9999px;
   }
+  /* hollow: it waits (a run that waits on a check, one in the queue): the tone's ring, nothing inside */
+  .dot[data-hollow] {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
   .dot[data-live]::after {
     content: '';
     position: absolute;

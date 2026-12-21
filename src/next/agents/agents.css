@@ -43,6 +43,67 @@
   }
 }
 
+/* the graph's boxes, on the Board's dotted ground (frame.css .ground): a machine and an agent are soft boxes (.soft-box),
+   a worktree a row inside its machine, what an agent started a chip. No outline anywhere: hover is a wash, the pick the
+   accent wash (--sel-wash) over the box's own surface, and the state is the dot and the badge */
+.g-node {
+  --g-wash: none;
+  background-image: var(--g-wash);
+  border-radius: var(--radius-ctl);
+}
+.g-node:hover {
+  --g-wash: linear-gradient(var(--surface-hover), var(--surface-hover));
+}
+.g-node[aria-pressed='true'] {
+  --g-wash: linear-gradient(var(--sel-wash), var(--sel-wash));
+}
+.g-node[data-kind='machine'],
+.g-node[data-kind='agent'],
+.g-node[data-kind='side'] {
+  border-radius: var(--radius-card);
+  background-color: var(--surface-1);
+  box-shadow: var(--e1);
+}
+/* a machine's own wash only on its heading: its worktrees answer hover themselves */
+.g-node[data-kind='machine']:not([aria-pressed='true']):hover {
+  --g-wash: none;
+}
+/* a machine that does not answer lies flat: no surface, no lift, its words quiet */
+.g-node[data-kind='machine'][data-down] {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.g-node[data-kind='kid'],
+.g-node[data-kind='finished'] {
+  background-color: var(--fill);
+}
+.g-node[data-kind='kid'][data-ended] {
+  background-color: transparent;
+}
+.g-node[data-kind='agent'][data-queued],
+.g-node[data-kind='side'][data-queued] {
+  background-color: transparent;
+}
+/* a machine's heading: its dot, its name, how many of its worktrees are in use (or Down), one line */
+.g-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px;
+}
+.g-node[data-density='dots'] .g-head {
+  padding-inline: 8px;
+}
+/* a worktree's row, a command's chip, a stub: one line, its dot or icon first */
+.g-line {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 8px;
+  min-width: 0;
+}
+
 /* a node glides to its new place when the topology changes, and fades in where it first appears */
 .g-node {
   position: absolute;
@@ -52,7 +113,8 @@
     transform 200ms var(--ease-out, ease-out),
     width 200ms var(--ease-out, ease-out),
     height 200ms var(--ease-out, ease-out),
-    opacity 300ms ease;
+    opacity 300ms ease,
+    background-color 150ms var(--ease-state, ease);
   animation: g-in 260ms ease-out;
 }
 @keyframes g-in {

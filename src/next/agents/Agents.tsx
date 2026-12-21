@@ -4,7 +4,7 @@
 // or (ultra) a pane of their own (Machines.tsx). The graph (graph.ts lays it out, Graph.tsx draws it) is the other view
 // of the same runs, a toggle in the header. The page never scrolls: the list does, inside itself. The words and the
 // order of the runs are agentRows.ts's.
-import { ArrowUpRight, Check, List, Network } from 'lucide-react'
+import { ArrowUpRight, Bot, Check, List, Network } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, useNow } from '../../lib.ts'
 import { useAct } from '../../act.ts'
@@ -14,6 +14,7 @@ import { baseOf, type Task } from '../../components/Running.tsx'
 import { atLeast, useBand } from '../../design/bands.ts'
 import { Button, IconButton } from '../../design/Button.tsx'
 import { Chip } from '../../design/Chip.tsx'
+import { Dot } from '../../design/Dot.tsx'
 import { Empty, ErrorState } from '../../design/Empty.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { SearchField } from '../../design/SearchField.tsx'
@@ -25,6 +26,7 @@ import { PageHead, useRowKeys } from '../kit/PageHead.tsx'
 import { Panes, PaneScroll } from '../kit/Panes.tsx'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
 import { useInbox } from '../inbox/useInbox.ts'
+import { useDockVerbs, type Subject } from '../dock/verbs.ts'
 import {
   arrange,
   elapsed,
@@ -54,6 +56,7 @@ type View = 'list' | 'graph'
 const DOCK_ROOM = 116 // the chat box's height and the gap above it: the graph is laid out above it, and scrolls to clear it
 const READ_MS = 4000 // how long the Inbox's word is waited for before the agents are drawn without it
 const VIEW_KEY = 'agents.view'
+const DENSE = { comfortable: 0, compact: 1, dots: 2 } as const // how much a density folds: less is roomier
 const KEYS: Record<string, Dir> = {
   ArrowLeft: 'left',
   ArrowRight: 'right',
@@ -163,33 +166,41 @@ export function Agents({
     () => (d ? machinesOf(slots, hosts, d.jobs?.on, d.runs, now) : undefined),
     [d, slots, hosts, now],
   )
-  // ultra-wide: the graph is laid out in a smaller pane and drawn larger, so its boxes and words fill the room (at most 1.4x)
-  const scale = size.w >= 1700 ? Math.min(1.4, size.w / 1500) : 1
-  // the strip's boxes start where the heading's words do (the page's 24px edge, 16px when narrow): its own 12px pad plus an inset
-  const strip = size.w / scale < STRIP_UNDER,
-    inset = strip ? (size.w < 700 ? 4 : 12) : 0
-  // the graph: in its view, laid out to fill the canvas; in the list's, laid out once at a roomy size, only for what the
-  // inspector reads from it (what each run started, the worktrees, the machines): nothing folded, nothing drawn
-  const g = useMemo(
-    () =>
-      !rows
-        ? undefined
-        : graph
-          ? size.w > 0 && size.h > 0
-            ? layout({
-                rows,
-                slots,
-                hosts,
-                jobsOn: d?.jobs?.on,
-                now,
-                w: size.w / scale - inset * 2,
-                h: (size.h - DOCK_ROOM) / scale,
-                strip,
-              })
-            : undefined
-          : layout({ rows, slots, hosts, jobsOn: d?.jobs?.on, now, w: 1600, h: 100_000, strip: false }),
-    [graph, rows, slots, hosts, d?.jobs?.on, size, now, scale, strip, inset],
-  )
+  // ultra-wide: the graph is laid out in a smaller pane and drawn larger, so its boxes and words fill the room (at most
+  // 1.4x), but only while that keeps its roomiest boxes: a larger drawing in dots is worse than a plain one in full cards
+  const { g, scale, inset } = useMemo(() => {
+    if (!rows) return { g: undefined, scale: 1, inset: 0 }
+    // in the list's view, laid out once at a roomy size, only for what the inspector reads from it (what each run
+    // started, the worktrees, the machines): nothing folded, nothing drawn
+    if (!graph)
+      return {
+        g: layout({ rows, slots, hosts, jobsOn: d?.jobs?.on, now, w: 1600, h: 100_000, strip: false }),
+        scale: 1,
+        inset: 0,
+      }
+    if (!(size.w > 0 && size.h > 0)) return { g: undefined, scale: 1, inset: 0 }
+    const at = (sc: number) => {
+      // the strip's boxes start where the heading's words do (the page's 24px edge, 16px when narrow): its own 12px pad plus an inset
+      const strip = size.w / sc < STRIP_UNDER,
+        inset = strip ? (size.w < 700 ? 4 : 12) : 0
+      const g = layout({
+        rows,
+        slots,
+        hosts,
+        jobsOn: d?.jobs?.on,
+        now,
+        w: size.w / sc - inset * 2,
+        h: (size.h - DOCK_ROOM) / sc,
+        strip,
+      })
+      return { g, scale: sc, inset }
+    }
+    const big = size.w >= 1700 ? Math.min(1.4, size.w / 1500) : 1
+    const first = at(big)
+    if (big === 1 || first.g.density === 'comfortable') return first
+    const plain = at(1)
+    return DENSE[plain.g.density] < DENSE[first.g.density] ? plain : first
+  }, [graph, rows, slots, hosts, d?.jobs?.on, size, now])
 
   // what is picked: an agent is the route's (a link to it works); anything else is the view's own
   const [pick, setPick] = useState<string>()
@@ -240,6 +251,17 @@ export function Agents({
   const open = (r: AgentRow) =>
     r.run.kind === 'pr' ? onOpenPr(r.run.id) : r.ref !== 'stack' && r.ref !== 'run' ? onOpenTicket(r.run.id) : undefined
   const selRow = sel?.startsWith('a:') ? rows?.find((r) => r.key === sel.slice(2)) : undefined
+  // the box talks to the agent picked here, by what it works on (a pull request, a ticket, a stack); Esc or General lets go
+  const subject: Subject | undefined = !selRow
+    ? undefined
+    : selRow.run.kind === 'pr'
+      ? { kind: 'pr', id: selRow.run.id, label: `PR ${selRow.ref}` }
+      : selRow.ref === 'stack'
+        ? { kind: 'stack', id: selRow.run.id, label: 'Stack' }
+        : selRow.ref !== 'run'
+          ? { kind: 'ticket', id: selRow.run.id, label: selRow.ref }
+          : undefined
+  useDockVerbs({ dest: 'agents', subject, clear: () => choose(undefined) })
   const focusNode = (id: string) => {
     setCursor(id)
     document.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`)?.focus()
@@ -394,7 +416,7 @@ export function Agents({
       data-canvas
       data-density={g?.density}
       data-scrolls={g && g.used > g.h ? '' : undefined}
-      className="relative h-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+      className="ground relative h-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
       onClick={() => choose(undefined)}
     >
       {!d && q.isError ? (
@@ -427,20 +449,21 @@ export function Agents({
             onCursor={setCursor}
             procOf={procOf}
           />
-          {!live.length && (
+          {g.idle && g.empty && (
             <div
               style={{
-                transform: `translate(${g.agentsX + g.ox}px, ${g.strip ? g.bottom + 16 : 20}px)`,
-                width: Math.max(220, g.agentsW),
+                transform: `translate(${g.empty.x + g.ox}px, ${g.empty.y}px)`,
+                width: g.empty.w,
+                height: g.empty.h,
               }}
               className="absolute left-0 top-0"
             >
               <Empty
-                quiet
+                icon={Bot}
                 {...{ title: 'Nothing is running' }}
                 action={
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     onClick={(e) => {
                       e.stopPropagation()
@@ -559,12 +582,7 @@ export function Agents({
                       setLight(next && graph ? { ids: idsOf(next), pin: true } : undefined)
                     }}
                   >
-                    {x.id === 'waiting' && (
-                      <span
-                        aria-hidden
-                        className="mr-1.5 inline-block size-1.5 shrink-0 rounded-full border border-run"
-                      />
-                    )}
+                    {x.id === 'waiting' && <Dot tone="run" hollow className="mr-1.5 inline-block" />}
                     {x.label} <span className="nums text-fg-3">{k}</span>
                   </Chip>
                 )

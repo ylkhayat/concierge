@@ -73,6 +73,11 @@ export type Graph = {
   ox: number
   agentsW: number
   bottom: number
+  /** the height of a machine's heading (its name and how many of its worktrees are in use) */
+  headH: number
+  /** nothing at work: the machines are cards side by side and the empty state stands above them, here */
+  idle?: boolean
+  empty?: { x: number; y: number; w: number; h: number }
 }
 
 type Spec = {
@@ -100,8 +105,8 @@ export const SPEC: Record<Density, Spec> = {
     agentH: 46,
     sideH: 42,
     kidH: 24,
-    slotH: 24,
-    headH: 56,
+    slotH: 28,
+    headH: 40,
     gap: 8,
     kidGap: 4,
     mW: [168, 260],
@@ -121,7 +126,7 @@ export const SPEC: Record<Density, Spec> = {
     sideH: 26,
     kidH: 24,
     slotH: 24,
-    headH: 44,
+    headH: 36,
     gap: 6,
     kidGap: 4,
     mW: [136, 240],
@@ -141,7 +146,7 @@ export const SPEC: Record<Density, Spec> = {
     sideH: 20,
     kidH: 20,
     slotH: 20,
-    headH: 30,
+    headH: 28,
     gap: 4,
     kidGap: 3,
     mW: [124, 200],
@@ -159,6 +164,17 @@ export const SPEC: Record<Density, Spec> = {
 }
 /** Under this width (the view's own box, by default the canvas's) the machines are a strip along the top and the graph is agents → what they started. */
 export const STRIP_UNDER = 760
+/** Nothing at work: each machine a card, side by side, under the empty state (its height: Empty with an icon and one action). */
+export const IDLE = {
+  cardW: [208, 264] as [number, number],
+  headH: 40,
+  slotH: 28,
+  inner: 8,
+  gap: 16,
+  pad: 16,
+  empty: 148,
+  slots: 6,
+}
 export const KID_FADE_MS = 60_000 // an ended command stays, dimmed, this long
 
 const repoName = (x: Held) => x.repo.split('/').pop() ?? x.repo
@@ -431,6 +447,9 @@ function place(input: Input, plan: Plan, strip: boolean, maxKids: number): Graph
   const loose = tops.filter((r) => !slotOf.has(r.key) && !queued.includes(r) && !finished(r))
   const done = tops.filter((r) => !slotOf.has(r.key) && finished(r))
 
+  const machines = machineList(slots, input.hosts, input.jobsOn)
+  if (rows.every(finished)) return placeIdle(input, machines)
+
   const trees = new Map<string, KidTree[]>()
   for (const r of rows) trees.set(r.key, capped(kidsOf(r.run, now), maxKids, r.key))
   const depth = Math.min(
@@ -538,7 +557,6 @@ function place(input: Input, plan: Plan, strip: boolean, maxKids: number): Graph
     return a
   }
 
-  const machines = machineList(slots, input.hosts, input.jobsOn)
   const slotNodes = new Map<string, GNode>()
   let y = S.pad
   if (strip) {
@@ -784,6 +802,125 @@ function place(input: Input, plan: Plan, strip: boolean, maxKids: number): Graph
     agentsX: xA,
     agentsW: aW,
     bottom: used - S.pad,
+    headH: S.headH,
+  }
+}
+
+/** Nothing at work: the machines as cards in rows (as many to a row as the width holds, the last row centred), the empty
+ *  state above them, the whole block a little above the middle of the pane. A machine shows its first worktrees and "+N". */
+function placeIdle(input: Input, machines: MachineInfo[]): Graph {
+  const { w, h, now, slots } = input,
+    I = IDLE,
+    P = I.pad
+  const avail = Math.max(0, w - P * 2)
+  const cols = Math.max(1, Math.min(machines.length || 1, Math.floor((avail + I.gap) / (I.cardW[0] + I.gap))))
+  const cardW = Math.max(120, Math.min(I.cardW[1], Math.floor((avail - (cols - 1) * I.gap) / cols)))
+  const gridW = cols * cardW + (cols - 1) * I.gap
+  const mineOf = (m: MachineInfo) => slots.filter((x) => x.machine === m.name).sort(slotOrder)
+  const shownOf = (n: number) => (n > I.slots ? I.slots : n) // over the cap: the first ones and "+N" in the last row
+  const cardH = (m: MachineInfo) => {
+    const n = shownOf(mineOf(m).length)
+    return I.headH + n * I.slotH + (n ? I.inner : 0)
+  }
+  const lines: MachineInfo[][] = []
+  for (let i = 0; i < machines.length; i += cols) lines.push(machines.slice(i, i + cols))
+  const lineH = lines.map((l) => Math.max(...l.map(cardH)))
+  const gridH = lineH.reduce((a, b) => a + b, 0) + Math.max(0, lines.length - 1) * I.gap
+  const block = I.empty + (machines.length ? I.gap + gridH : 0)
+  const top = Math.max(P, Math.floor((h - block) * 0.4))
+  const nodes: GNode[] = [],
+    edges: GEdge[] = []
+  let y = top + I.empty + I.gap
+  lines.forEach((line, li) => {
+    const shift = ((cols - line.length) * (cardW + I.gap)) / 2
+    line.forEach((m, ci) => {
+      const x = P + shift + ci * (cardW + I.gap)
+      const mn: GNode = {
+        id: `m:${m.name}`,
+        kind: 'machine',
+        x,
+        y,
+        w: cardW,
+        h: cardH(m),
+        col: 0,
+        machine: m,
+        text: m.name.toLowerCase(),
+      }
+      nodes.push(mn)
+      const mine = mineOf(m),
+        cut = mine.length > I.slots
+      mine.slice(0, cut ? I.slots - 1 : I.slots).forEach((x2, k) => {
+        const n: GNode = {
+          id: `s:${x2.path}`,
+          kind: 'slot',
+          x: x + I.inner,
+          y: y + I.headH + k * I.slotH,
+          w: cardW - I.inner * 2,
+          h: I.slotH,
+          col: 0,
+          slot: x2,
+          heat: heatOf(x2, now),
+          text: `${slotName(x2)} ${m.name}`.toLowerCase(),
+        }
+        nodes.push(n)
+        edges.push({
+          id: `${mn.id}>${n.id}`,
+          from: mn.id,
+          to: n.id,
+          kind: 'contain',
+          d: '',
+          live: false,
+          fail: false,
+          quiet: false,
+        })
+      })
+      if (cut) {
+        const n: GNode = {
+          id: `free:${m.name}`,
+          kind: 'free',
+          x: x + I.inner,
+          y: y + I.headH + (I.slots - 1) * I.slotH,
+          w: cardW - I.inner * 2,
+          h: I.slotH,
+          col: 0,
+          count: mine.length - (I.slots - 1),
+          machine: m,
+          text: `${mine.length - (I.slots - 1)} more`,
+        }
+        nodes.push(n)
+        edges.push({
+          id: `${mn.id}>${n.id}`,
+          from: mn.id,
+          to: n.id,
+          kind: 'contain',
+          d: '',
+          live: false,
+          fail: false,
+          quiet: false,
+        })
+      }
+    })
+    y += lineH[li] + I.gap
+  })
+  const used = top + block + P
+  const right = P + gridW + P
+  const ox = Math.max(0, Math.floor((w - right) / 2))
+  return {
+    ox,
+    nodes,
+    edges,
+    density: 'comfortable',
+    strip: false,
+    w,
+    h,
+    used,
+    byId: new Map(nodes.map((n) => [n.id, n])),
+    agentsX: P,
+    agentsW: gridW,
+    bottom: used - P,
+    headH: I.headH,
+    idle: true,
+    empty: { x: P, y: top, w: gridW, h: I.empty },
   }
 }
 const holderOfAny = (x: Held, rows: AgentRow[], slotOf: Map<string, Held>) =>
