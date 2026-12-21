@@ -374,6 +374,135 @@ export function SettingsDialog({
     </div>
   )
 
+  const pageBody = (
+          {/* the page's parts read their own data: shown together once they are in, not one after another */}
+          <Settled className="space-y-6">
+            {basic && (
+              <Kept
+                onOpen={(c) => {
+                  if (c.sub) {
+                    const u = new URL(location.href)
+                    u.searchParams.set('sub', c.sub)
+                    history.replaceState(history.state, '', u)
+                  }
+                  go(c.page as SettingsTab, c.sub)
+                }}
+              />
+            )}
+            {tab === 'overview' &&
+              (embedded ? (
+                <HowItWorksNext saveConfig={saveConfig} go={go} />
+              ) : (
+                <HowItWorks setup={setup} health={health} go={go} />
+              ))}
+            {tab === 'workflows' && (
+              <>
+                <WorkflowCards setup={setup} health={health} save={save} saveConfig={saveConfig} go={go} />
+                <Workflows part="views" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+                {uses('review') && setup && <ReviewIn setup={setup} onSaved={setSetup} />}
+              </>
+            )}
+            {tab === 'skills' && (
+              <Skills
+                setup={setup}
+                toast={toast}
+                saveConfig={saveConfig}
+                reload={() => api('/setup?fresh=1').then(setSetup)}
+              />
+            )}
+            {/* every ceiling in one place: how many at once, how much money, which tools */}
+            {tab === 'limits' && (
+              <>
+                <Workflows part="runs" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+                <Usage part="limits" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+                {uses('exec') && <Exec setup={setup} saveConfig={saveConfig} />}
+              </>
+            )}
+            {tab === 'roles' && <RolesSettings />}
+            {tab === 'accounts' && <Agents toast={toast} onConnections={() => go('connections')} />}
+            {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} toast={toast} />}
+            {/* Basic: the one limit it keeps, beside what the runs cost */}
+            {tab === 'spend' && basic && <DailyBudget health={health} save={save} alone />}
+            {tab === 'spend' && (
+              <Usage part="numbers" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+            )}
+            {tab === 'repos' &&
+              (setup ? (
+                <Repositories
+                  setup={setup}
+                  health={health}
+                  toast={toast}
+                  saveConfig={saveConfig}
+                  reload={() => api('/setup?fresh=1').then(setSetup)}
+                />
+              ) : (
+                // never the workspaces drawn empty while their repositories haven't come
+                <p className="flex items-center gap-2 py-6 text-small text-fg-3">
+                  {setupFailed ? (
+                    <>
+                      Couldn't read the repositories ({setupFailed}).{' '}
+                      <Button
+                        variant="bare"
+                        onClick={() => loadSetup()}
+                        className="font-medium text-accent-text hover:underline"
+                      >
+                        Try again
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Spinner size="md" />
+                      Loading the repositories…
+                    </>
+                  )}
+                </p>
+              ))}
+            {tab === 'connections' &&
+              (designNow() === 'next' ? (
+                <Integrations setup={setup} saveConfig={saveConfig} go={go} toast={toast} />
+              ) : (
+                <>
+                  <SharedKeys />
+                  <LinearAgent />
+                  <Connections toast={toast} />
+                </>
+              ))}
+            {tab === 'machines' && embedded && <MachinesPage toast={toast} />}
+            {tab === 'machines' && !embedded && (
+              <>
+                <Access toast={toast} />
+                <MachinesSettings />
+                <Update />
+                <LiveUpdates toast={toast} />
+                <details className="group/adv rounded-ctl ring-1 ring-line [&[open]]:pb-3">
+                  <summary className="cursor-pointer px-3.5 py-2.5 text-small font-medium text-fg-3 hover:text-fg-1">
+                    Advanced: control plane, sync, tailnet, machine key
+                  </summary>
+                  <div className="space-y-5 px-3.5 pt-1">
+                    <JoinRequests />
+                    <Machines />
+                    <MachineKey />
+                    <BackupKey />
+                    <Tailnet />
+                  </div>
+                </details>
+              </>
+            )}
+            {tab === 'appearance' && (
+              <Appearance setup={setup} theme={theme} onTheme={onTheme} saveConfig={saveConfig} />
+            )}
+            {tab === 'about' && (
+              <About
+                setup={setup}
+                onSetup={() => {
+                  onClose()
+                  onSetup()
+                }}
+              />
+            )}
+          </Settled>
+  )
+
   const body = (
     <>
       {!embedded && (
@@ -502,132 +631,7 @@ export function SettingsDialog({
                       <p className="mt-1 text-body text-fg-3">{(embedded && HINT_NEXT[current.id]) || current.hint}</p>
                     </div>
                   </header>
-                  {/* the page's parts read their own data: shown together once they are in, not one after another */}
-                  <Settled className="space-y-6">
-                    {basic && (
-                      <Kept
-                        onOpen={(c) => {
-                          if (c.sub) {
-                            const u = new URL(location.href)
-                            u.searchParams.set('sub', c.sub)
-                            history.replaceState(history.state, '', u)
-                          }
-                          go(c.page as SettingsTab, c.sub)
-                        }}
-                      />
-                    )}
-                    {tab === 'overview' &&
-                      (embedded ? (
-                        <HowItWorksNext saveConfig={saveConfig} go={go} />
-                      ) : (
-                        <HowItWorks setup={setup} health={health} go={go} />
-                      ))}
-                    {tab === 'workflows' && (
-                      <>
-                        <WorkflowCards setup={setup} health={health} save={save} saveConfig={saveConfig} go={go} />
-                        <Workflows part="views" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-                        {uses('review') && setup && <ReviewIn setup={setup} onSaved={setSetup} />}
-                      </>
-                    )}
-                    {tab === 'skills' && (
-                      <Skills
-                        setup={setup}
-                        toast={toast}
-                        saveConfig={saveConfig}
-                        reload={() => api('/setup?fresh=1').then(setSetup)}
-                      />
-                    )}
-                    {/* every ceiling in one place: how many at once, how much money, which tools */}
-                    {tab === 'limits' && (
-                      <>
-                        <Workflows part="runs" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-                        <Usage part="limits" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-                        {uses('exec') && <Exec setup={setup} saveConfig={saveConfig} />}
-                      </>
-                    )}
-                    {tab === 'roles' && <RolesSettings />}
-                    {tab === 'accounts' && <Agents toast={toast} onConnections={() => go('connections')} />}
-                    {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} toast={toast} />}
-                    {/* Basic: the one limit it keeps, beside what the runs cost */}
-                    {tab === 'spend' && basic && <DailyBudget health={health} save={save} alone />}
-                    {tab === 'spend' && (
-                      <Usage part="numbers" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-                    )}
-                    {tab === 'repos' &&
-                      (setup ? (
-                        <Repositories
-                          setup={setup}
-                          health={health}
-                          toast={toast}
-                          saveConfig={saveConfig}
-                          reload={() => api('/setup?fresh=1').then(setSetup)}
-                        />
-                      ) : (
-                        // never the workspaces drawn empty while their repositories haven't come
-                        <p className="flex items-center gap-2 py-6 text-small text-fg-3">
-                          {setupFailed ? (
-                            <>
-                              Couldn't read the repositories ({setupFailed}).{' '}
-                              <Button
-                                variant="bare"
-                                onClick={() => loadSetup()}
-                                className="font-medium text-accent-text hover:underline"
-                              >
-                                Try again
-                              </Button>
-                            </>
-                          ) : (
-                            <>
-                              <Spinner size="md" />
-                              Loading the repositories…
-                            </>
-                          )}
-                        </p>
-                      ))}
-                    {tab === 'connections' &&
-                      (designNow() === 'next' ? (
-                        <Integrations setup={setup} saveConfig={saveConfig} go={go} toast={toast} />
-                      ) : (
-                        <>
-                          <SharedKeys />
-                          <LinearAgent />
-                          <Connections toast={toast} />
-                        </>
-                      ))}
-                    {tab === 'machines' && embedded && <MachinesPage toast={toast} />}
-                    {tab === 'machines' && !embedded && (
-                      <>
-                        <Access toast={toast} />
-                        <MachinesSettings />
-                        <Update />
-                        <LiveUpdates toast={toast} />
-                        <details className="group/adv rounded-ctl ring-1 ring-line [&[open]]:pb-3">
-                          <summary className="cursor-pointer px-3.5 py-2.5 text-small font-medium text-fg-3 hover:text-fg-1">
-                            Advanced: control plane, sync, tailnet, machine key
-                          </summary>
-                          <div className="space-y-5 px-3.5 pt-1">
-                            <JoinRequests />
-                            <Machines />
-                            <MachineKey />
-                            <BackupKey />
-                            <Tailnet />
-                          </div>
-                        </details>
-                      </>
-                    )}
-                    {tab === 'appearance' && (
-                      <Appearance setup={setup} theme={theme} onTheme={onTheme} saveConfig={saveConfig} />
-                    )}
-                    {tab === 'about' && (
-                      <About
-                        setup={setup}
-                        onSetup={() => {
-                          onClose()
-                          onSetup()
-                        }}
-                      />
-                    )}
-                  </Settled>
+                  {pageBody}
                 </div>
               </Caught>
             </LoadFail.Provider>
