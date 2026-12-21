@@ -20,7 +20,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 FROM node:26.12.1-bookworm-slim
 
 ARG PNPM_VERSION=12.5.1
-ARG CLAUDE_CODE_VERSION=2.1.306
+# its aliases decide the models (server/providers.ts): opus and sonnet are 5.6 from 2.1.354 on
+ARG CLAUDE_CODE_VERSION=2.1.354
 # OpenAI agents (Settings → Agents)
 ARG CODEX_VERSION=0.165.0
 ARG COPILOT_VERSION=1.0.112

@@ -89,33 +89,29 @@ export const modelOf = (p: ProviderId, size: 'large' | 'small') =>
 /**
  * Which model does each kind of work, per account (Settings → Accounts, an account's Models). Every call names its kind
  * by a word, and a Claude account turns the word into the model picked for it there; unpicked, it inherits:
- *   agents    reviews, revisions, Ship runs, explanations: no word, so Sonnet (with Opus as its advisor, below)
+ *   agents    reviews, revisions, Ship runs, explanations: no word, so Sonnet
  *   planner   breaking a brief into a project (Plans): inherits Opus
  *   reading   deeper structured reads (the stack's check and answer, the business lens, discussions, skill reviews): Sonnet
  *   quick     small structured calls (next steps, turns, briefs, the standup, the stack tour): Haiku
- *   advisor   Claude Code's advisor: the agents' model asks it before an approach, on a repeated error, before "done":
- *             Opus (off: 'off'). Only where it ranks above the main model, so never on Haiku or an Opus main
  *   subagents what the agents' own subagents run on (CLAUDE_CODE_SUBAGENT_MODEL): Haiku. A skill's agent that names a
  *             model keeps it
  * The other tools take only agents and quick calls (modelOf large and small); their deeper reads and plans use the agents' model.
  */
-export type Tier = 'agents' | 'planner' | 'reading' | 'quick' | 'advisor' | 'subagents'
+export type Tier = 'agents' | 'planner' | 'reading' | 'quick' | 'subagents'
 const WORD: Partial<Record<string, Tier>> = { planner: 'planner', sonnet: 'reading', haiku: 'quick' }
-// Sonnet doing the work with Opus advising and Haiku for its subagents: most of Opus's judgement for far less usage
+// Sonnet doing the work and Haiku for its subagents. (Claude Code's advisor, Opus beside Sonnet, ends on 5 January 2027)
 const INHERIT: Record<Tier, string | undefined> = {
   agents: 'sonnet',
   planner: 'opus',
   reading: 'sonnet',
   quick: 'haiku',
-  advisor: 'opus',
   subagents: 'haiku',
 }
-const SLOT: Record<Tier, 'large' | 'small' | 'reading' | 'planner' | 'advisor' | 'subagents'> = {
+const SLOT: Record<Tier, 'large' | 'small' | 'reading' | 'planner' | 'subagents'> = {
   agents: 'large',
   quick: 'small',
   reading: 'reading',
   planner: 'planner',
-  advisor: 'advisor',
   subagents: 'subagents',
 }
 export const tierModel = (p: ProviderId, t: Tier) => config.providers?.models?.[p]?.[SLOT[t]]?.trim() || INHERIT[t]
@@ -134,12 +130,6 @@ export function claudeModels(args: string[], p: ProviderId = 'claude', picked?: 
     const t = WORD[out[at + 1]]
     if (t) out[at + 1] = tierModel(p, t)!
   }
-  // the advisor, for the agents and deeper reads: only above the main model (Claude Code refuses Haiku as an advisor,
-  // and Opus advising Opus buys nothing)
-  const main = out[out.indexOf('--model') + 1] ?? '',
-    adv = tierModel(p, 'advisor')
-  if (adv && adv !== 'off' && !out.includes('--advisor') && !/haiku|opus|fable/i.test(main) && main !== adv)
-    out.push('--advisor', adv)
   return out
 }
 /**
@@ -1271,7 +1261,7 @@ export async function prepareHome(home: string, kind: 'claude' | 'openai' | 'gem
   // yours: what you wrote. Concierge's own Claude folder: the settings as adapted for it, and the plugins installed for
   // this machine. A copy another machine sent in a link's place (links don't travel) is replaced by the link
   await link(await claudeSkills(), join(home, 'skills')) // yours and Concierge's (agentHome.ts): never written into yours
-  for (const name of ['commands', 'agents', 'CLAUDE.md'])
+  for (const name of ['commands', 'agents', 'rules', 'CLAUDE.md'])
     await link(join(USER_CLAUDE, name), join(home, name), name === 'CLAUDE.md')
   for (const name of ['plugins', 'settings.json'])
     await link(join(CLAUDE_HOME, name), join(home, name), name === 'settings.json')

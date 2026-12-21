@@ -204,25 +204,24 @@ test('accounts: one you add runs in its own sign-in folder, and takes work like 
   delete config.providers
 })
 
-test('each kind of work runs on the model picked for it on that account; unpicked: Sonnet agents with an Opus advisor', async () => {
+test('each kind of work runs on the model picked for it on that account; unpicked: Sonnet agents, Opus plans', async () => {
   const { claudeModels } = await import('./providers.ts')
   const { config } = await import('./store.ts')
   delete config.providers
-  const A = ['--advisor', 'opus']
-  assert.deepEqual(claudeModels(['-p', 'x']), ['-p', 'x', '--model', 'sonnet', ...A]) // an agent run: Sonnet, Opus advising
-  assert.deepEqual(claudeModels(['--model', 'planner']), ['--model', 'opus']) // Opus advising Opus buys nothing
-  assert.deepEqual(claudeModels(['--model', 'sonnet']), ['--model', 'sonnet', ...A])
-  assert.deepEqual(claudeModels(['--model', 'haiku']), ['--model', 'haiku']) // Haiku can't take an advisor
+  assert.deepEqual(claudeModels(['-p', 'x']), ['-p', 'x', '--model', 'sonnet']) // an agent run: no advisor beside it, Claude Code ends it
+  assert.deepEqual(claudeModels(['--model', 'planner']), ['--model', 'opus'])
+  assert.deepEqual(claudeModels(['--model', 'sonnet']), ['--model', 'sonnet'])
+  assert.deepEqual(claudeModels(['--model', 'haiku']), ['--model', 'haiku'])
   config.providers = {
     models: {
-      claude: { large: 'sonnet', planner: 'claude-fable-5-2', small: 'sonnet', advisor: 'off' },
+      claude: { large: 'sonnet', planner: 'claude-fable-5-2', small: 'sonnet' },
       other: { large: 'opus' },
     },
   }
-  assert.deepEqual(claudeModels(['-p', 'x'], 'claude'), ['-p', 'x', '--model', 'sonnet']) // advisor off
+  assert.deepEqual(claudeModels(['-p', 'x'], 'claude'), ['-p', 'x', '--model', 'sonnet'])
   assert.deepEqual(claudeModels(['--model', 'planner'], 'claude'), ['--model', 'claude-fable-5-2'])
   assert.deepEqual(claudeModels(['--model', 'haiku'], 'claude'), ['--model', 'sonnet'])
-  assert.deepEqual(claudeModels(['--model', 'sonnet'], 'other'), ['--model', 'sonnet', ...A]) // another account: its own picks, the rest inherited
+  assert.deepEqual(claudeModels(['--model', 'sonnet'], 'other'), ['--model', 'sonnet']) // another account: its own picks, the rest inherited
   assert.deepEqual(claudeModels(['-p', 'x'], 'other'), ['-p', 'x', '--model', 'opus'])
   assert.deepEqual(claudeModels(['--model', 'claude-opus-5-5']), ['--model', 'claude-opus-5-5']) // a model named outright stays
   delete config.providers
@@ -285,7 +284,6 @@ test('a model picked by hand for one run reaches each tool as it was picked (mod
   assert.equal(m(claudeModels(['-p', 'x'], 'claude', 'opus')), 'opus')
   assert.equal(m(claudeModels(['-p', 'x', '--model', 'planner'], 'claude', 'haiku')), 'haiku')
   assert.equal(m(claudeModels(['-p', 'x'])), 'sonnet') // not picked: the account's own
-  assert.ok(!claudeModels(['-p', 'x'], 'claude', 'opus').includes('--advisor')) // Opus advising Opus buys nothing
   // Codex -m, Ollama --model, Gemini -m, Copilot --model
   const c = codexArgs('openai', ['-p', 'x'], 'gpt-5-codex').args
   assert.equal(c[c.indexOf('-m') + 1], 'gpt-5-codex')

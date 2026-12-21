@@ -1422,26 +1422,17 @@ const tokensShort = (n: number) =>
 
 // each kind of work an account can run, what it inherits when nothing is picked, and whether the kind takes it
 export const MODEL_KINDS: {
-  slot: 'large' | 'planner' | 'reading' | 'small' | 'advisor' | 'subagents'
+  slot: 'large' | 'planner' | 'reading' | 'small' | 'subagents'
   label: string
   hint: string
   inherit: string
   claudeOnly?: boolean
-  off?: boolean
 }[] = [
   {
     slot: 'large',
     label: 'Agents',
     hint: 'Reviews, revisions, Ship runs, explanations: most of the tokens. On Claude, Sonnet unless you pick another',
     inherit: 'Sonnet on Claude, else its default',
-  },
-  {
-    slot: 'advisor',
-    label: 'Advisor',
-    hint: 'The agents ask it before picking an approach, on a repeated error and before saying done. Used only above the agents’ model: never with Haiku or Opus agents',
-    inherit: 'Opus',
-    claudeOnly: true,
-    off: true,
   },
   {
     slot: 'subagents',
@@ -1500,7 +1491,7 @@ export function AccountModels({
     <>
       {kinds.map((k) => {
         const cur = picked[k.slot] ?? ''
-        const offered = k.off ? [...q.data!.models, { id: 'off', label: 'Off' }] : q.data!.models
+        const offered = q.data!.models
         const list = offered.some((m) => m.id === cur) || !cur ? offered : [...offered, { id: cur, label: cur }]
         const opts = [{ id: '', label: 'Default' }, ...list]
         return (

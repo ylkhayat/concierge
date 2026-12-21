@@ -7,8 +7,8 @@
 //
 //   read from yours   your skills, wherever you keep them (the first of ~/.claude/skills and ~/.codex/skills: every
 //                     tool gets the same ones), and the tool's settings: Claude's settings.json without the hooks and
-//                     the status line (programs of your machine, which a container doesn't have), commands, agents and
-//                     CLAUDE.md; Codex's config.toml
+//                     the status line (programs of your machine, which a container doesn't have), commands, agents,
+//                     rules and CLAUDE.md; Codex's config.toml
 //   its own           its sign-in, its connectors, its sessions, and for Claude the plugins you enabled (installed
 //                     here, with this machine's paths). They survive a rebuild
 //   first start only  your sign-in file and the agents' earlier sessions are copied over, so nothing has to be signed
@@ -330,7 +330,7 @@ export async function ensureAgentHomes() {
   await mkdir(OWN, { recursive: true })
   await linkSkills().catch((e: Error) => console.warn('agent home: claude skills:', e.message))
   await link(CLAUDE_SKILLS!, join(OWN, 'skills')) // was a link to yours: redone to the folder that has yours and Concierge's
-  for (const name of ['commands', 'agents', 'CLAUDE.md']) await link(join(USER_CLAUDE, name), join(OWN, name))
+  for (const name of ['commands', 'agents', 'rules', 'CLAUDE.md']) await link(join(USER_CLAUDE, name), join(OWN, name))
   await settings().catch((e: Error) => console.warn('agent home: claude settings:', e.message))
   const login = join(OWN, '.credentials.json')
   if (!(await there(login)) && (await there(join(USER_CLAUDE, '.credentials.json')))) {
