@@ -137,10 +137,7 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'connections',
         label: SETTINGS.connections,
-        hint:
-          designNow() === 'next'
-            ? 'GitHub, Linear, agent tools'
-            : 'Databases and services the agents can reach',
+        hint: designNow() === 'next' ? 'GitHub, Linear, agent tools' : 'Databases and services the agents can reach',
         icon: PlugZap,
       },
       {
@@ -619,7 +616,9 @@ export function SettingsDialog({
           <RowFail.Provider value={fail ?? {}}>
             <LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
               <Caught key={tab} what={`Settings: ${current.label}`}>
-                <div data-settings-page className="w-full max-w-col-w animate-[fade-in_120ms] px-page-pad pb-6 pt-2">{pageBody}</div>
+                <div data-settings-page className="w-full max-w-col-w animate-[fade-in_120ms] px-page-pad pb-6 pt-2">
+                  {pageBody}
+                </div>
               </Caught>
             </LoadFail.Provider>
           </RowFail.Provider>

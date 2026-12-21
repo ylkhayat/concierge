@@ -1,13 +1,4 @@
-import {
-  Search,
-  ChevronDown,
-  CircleAlert,
-  CircleCheck,
-  Plus,
-  Sparkles,
-  Wand,
-  X,
-} from 'lucide-react'
+import { Search, ChevronDown, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { SearchField } from '../design/SearchField.tsx'
@@ -80,7 +71,9 @@ export function FeatureSkills({
     <div key={f.key} data-row className="border-t border-line first:border-t-0">
       <div
         className={
-          flat ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5' : 'flex min-h-row-2 items-center gap-3 py-2'
+          flat
+            ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5'
+            : 'flex min-h-row-2 items-center gap-3 py-2'
         }
       >
         {flat ? (
@@ -346,7 +339,7 @@ export function Skills({
       refresh('/method')
     })
   const missing = (setup.skills ?? []).filter((s) => !s.installed)
-  
+
   return (
     <>
       {!nx && <OrgSkills toast={toast} quiet />}
