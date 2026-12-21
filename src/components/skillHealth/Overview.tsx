@@ -111,7 +111,7 @@ export function WaitsOnYou({
         <ListRow
           key={`change:${name}`}
           lead={<Dot tone="wait" />}
-          title={<span className="font-mono">{name}</span>}
+          title={name}
           hint={
             <span className="nums text-fg-3">
               {p.edits - p.rejected} edit{p.edits - p.rejected === 1 ? '' : 's'} · {kTok(p.tokensBefore)} →{' '}
@@ -215,7 +215,7 @@ export function Weakest({
             <ListRow
               key={name}
               lead={<Dot tone={band(h.score!.overall)} />}
-              title={<span className="font-mono">{name}</span>}
+              title={name}
               hint={h.top && <span className="text-fg-3">{h.top.rule}</span>}
               slots={[{ w: 56, node: <ScoreCell h={h} /> }]}
               onClick={() => onPick(name)}

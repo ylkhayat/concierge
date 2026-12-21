@@ -107,10 +107,6 @@ html[data-design='next'] .sk-lists {
   grid-auto-rows: minmax(0, 1fr);
 }
 /* two columns: the four lists two by two; four columns from ultra (SkillsWorkspace.tsx) */
-html[data-design='next'] .sk-share {
-  height: var(--row-h);
-  grid-template-columns: minmax(0, 14rem) minmax(3rem, 1fr) 2.75rem;
-}
 html[data-design='next'] .sk-lists > .sk-list {
   overflow: hidden;
 }

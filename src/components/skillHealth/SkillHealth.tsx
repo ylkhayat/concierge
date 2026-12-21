@@ -128,7 +128,7 @@ export function SkillHealth() {
             <div key={r.key}>
               <Line
                 lead={<Dot tone={toneOf(r)} label={`${r.counts.high} high, ${r.counts.medium} medium`} />}
-                name={<span className="font-mono">{r.name}</span>}
+                name={r.name}
                 hint={scope === 'ours' ? undefined : <span className="text-fg-4">{label(r)}</span>}
                 current={open === r.key}
                 onClick={() => setOpen(open === r.key ? undefined : r.key)}
@@ -222,7 +222,7 @@ export function Held({ name, why, shadowed }: { name: string; why: string[]; sha
   return (
     <Line
       lead={<Dot tone="fail" />}
-      name={<span className="font-mono">{name}</span>}
+      name={name}
       hint={
         <span className="truncate text-fg-3">
           Held: {why[0]}
@@ -265,7 +265,7 @@ export function RemovedRow({ name }: { name: string }) {
   return (
     <Line
       lead={<Dot tone="idle" />}
-      name={<span className="font-mono">{name}</span>}
+      name={name}
       slots={[
         {
           w: 96,

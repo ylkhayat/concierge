@@ -330,7 +330,7 @@ export function BiggestSavings({
               <ListRow
                 key={name}
                 lead={<PiggyBank className="size-3.5 text-fg-3" aria-hidden />}
-                {...{ title: <span className="font-mono">{name}</span> }}
+                {...{ title: name }}
                 hint={s.top && <span className="truncate text-fg-3">{s.top}</span>}
                 slots={[{ w: 72, node: <span className="nums text-fg-1">~{usd(s.monthlyUsd)}/mo</span> }]}
                 onClick={() => onPick(name)}

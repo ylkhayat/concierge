@@ -26,7 +26,7 @@ import { refresh, useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { SkeletonBox } from '../design/Skeleton.tsx'
 import { Tabs } from './Tabs.tsx'
-import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
+import { ArmLabel, useArm } from '../arm.tsx'
 import { Btn, Button } from '../design/Button.tsx'
 import { Confirm } from '../design/Confirm.tsx'
 import { Menu, Select } from '../design/Menu.tsx'
@@ -499,21 +499,25 @@ function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string
         ) : (
           <More
             rows={by.map(({ r, n }) => (
-              <Button
+              <ListRow
                 key={r.name}
-                variant="bare"
+                title={r.name}
+                slots={[
+                  {
+                    w: 128,
+                    node: (
+                      <span className="block h-1.5 w-full rounded-full bg-fill">
+                        <span
+                          className="block h-1.5 rounded-full bg-accent"
+                          style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }}
+                        />
+                      </span>
+                    ),
+                  },
+                  { w: 40, node: <span className="nums text-meta text-fg-3">{pct(n / all)}</span> },
+                ]}
                 onClick={() => onPick(r.name)}
-                className="sk-share group grid w-full items-center gap-3 text-left"
-              >
-                <span className="truncate font-mono text-small text-fg-2 group-hover:text-fg-1">{r.name}</span>
-                <span className="h-2 rounded-full bg-fill">
-                  <span
-                    className="block h-2 rounded-full bg-accent"
-                    style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }}
-                  />
-                </span>
-                <span className="text-right text-meta tabular-nums text-fg-3">{pct(n / all)}</span>
-              </Button>
+              />
             ))}
           />
         )}
@@ -980,9 +984,9 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             q.isError ? (
               <p role="alert" className="p-4 text-small text-fail-text">
                 Couldn’t read the runs.
-                <button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">
+                <Button variant="quiet" onClick={() => void q.refetch()} className="ml-2">
                   Try again
-                </button>
+                </Button>
               </p>
             ) : (
               <p className="flex items-center gap-2 p-4 text-small text-fg-3">
@@ -1175,7 +1179,7 @@ function NextRow({
       lead={<Dot tone={tone} label={h?.held ? 'Held' : BAND_LABEL[tone]} />}
       title={
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className={`truncate font-mono ${r.runs || feature ? 'text-fg-1' : 'text-fg-3'}`}>{r.name}</span>
+          <span className={`truncate ${r.runs || feature ? 'text-fg-1' : 'text-fg-3'}`}>{r.name}</span>
           {feature && (
             <Tip text={`Concierge runs it: ${feature}`}>
               <Workflow className="size-3 shrink-0 text-fg-4" aria-label={`Concierge runs it: ${feature}`} />
@@ -1604,25 +1608,25 @@ function Detail({
     )
   }
   const canRemove = mine && r.source !== 'plugin' && r.mode !== 'off'
+  const nx = designNow() === 'next'
   const [early, late] = halves(r.perDay, days)
   const judged = r.runs >= 3
   const removeBtn = canRemove ? (
-    <button
+    <Button
+      variant="outline"
+      icon={Trash2}
+      armed={armed === 'remove'}
       onClick={() => arm('remove', remove)}
-      className="btn-outline relative isolate inline-flex items-center gap-1.5 overflow-hidden hover:text-fail-text"
+      className="hover:text-fail-text"
     >
-      <Trash2 className="size-3.5" />
       {armed === 'remove' ? (
-        <>
-          <ArmLabel>{r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}</ArmLabel>
-          <ArmBar on="plain" />
-        </>
+        <ArmLabel>{r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}</ArmLabel>
       ) : r.source === 'company' ? (
         'Turn off here'
       ) : (
         'Remove'
       )}
-    </button>
+    </Button>
   ) : undefined
   const removeNx = canRemove ? (
     <Confirm variant="ghost" icon={Trash2} confirm="Confirm" onConfirm={remove} className="data-armed:text-fail-text">
@@ -1665,9 +1669,10 @@ function Detail({
               <div className="mt-1 flex items-start gap-2 rounded-ctl bg-hover px-3 py-2">
                 <p className="min-w-0 flex-1 whitespace-pre-wrap text-small text-fg-1">{c.edit}</p>
                 <Button
-                  variant="bare"
+                  variant={nx ? 'ghost' : 'bare'}
+                  size="sm"
                   onClick={() => navigator.clipboard.writeText(c.edit).then(() => toast('Copied'))}
-                  className="shrink-0 text-meta text-fg-3 hover:text-fg-1"
+                  className={nx ? 'shrink-0' : 'shrink-0 text-meta text-fg-3 hover:text-fg-1'}
                 >
                   Copy
                 </Button>
@@ -1688,17 +1693,18 @@ function Detail({
                     · {tok(imp.tokensNew)} tokens{imp.file ? ` · paste it over ${imp.file}` : ''}
                   </span>
                 </span>
-                <button
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={Copy}
                   onClick={() =>
                     navigator.clipboard
                       .writeText(imp.rewrite)
                       .then(() => toast(`Copied${imp.file ? `: paste it over ${imp.file}` : ''}`))
                   }
-                  className="inline-flex items-center gap-1.5 btn-primary btn-sm"
                 >
-                  <Copy className="size-3.5" />
                   Copy the new skill
-                </button>
+                </Button>
               </div>
               <details className="group/rw border-t border-line">
                 <summary className="cursor-pointer list-none px-3 py-2 text-small text-fg-3 hover:text-fg-1">
@@ -1716,24 +1722,25 @@ function Detail({
               <div className="flex flex-wrap items-center gap-2 px-3 py-2">
                 <span className="min-w-0 flex-1 text-small">
                   <b className="font-semibold text-fg-1">
-                    New skill <span className="font-mono">{n.name}</span>
+                    New skill <span className={nx ? '' : 'font-mono'}>{n.name}</span>
                   </b>{' '}
                   <span className="text-fg-3">
                     · {tok(Math.round(n.content.length / 4))} tokens · save it as ~/.claude/skills/{n.name}/SKILL.md
                   </span>
                   <span className="block text-fg-3">{n.why}</span>
                 </span>
-                <button
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  icon={Copy}
                   onClick={() =>
                     navigator.clipboard
                       .writeText(n.content)
                       .then(() => toast(`Copied: save it as ~/.claude/skills/${n.name}/SKILL.md`))
                   }
-                  className="inline-flex items-center gap-1.5 btn-quiet btn-sm"
                 >
-                  <Copy className="size-3.5" />
                   Copy {n.name}
-                </button>
+                </Button>
               </div>
               <details className="border-t border-line">
                 <summary className="cursor-pointer list-none px-3 py-2 text-small text-fg-3 hover:text-fg-1">
@@ -1838,7 +1845,7 @@ function Detail({
         <PageHead
           fit
           lead={lead}
-          name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h1>}
+          name={<h1 className="type-title truncate">{r.name}</h1>}
           sub={
             <>
               {where ? `${where}${h?.command ? ' · command' : ''}` : SOURCE[r.source]}

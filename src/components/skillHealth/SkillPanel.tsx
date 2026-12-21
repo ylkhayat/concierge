@@ -197,7 +197,7 @@ export function Analysing({ name, since }: { name: string; since?: string }) {
   return (
     <p className="flex items-center gap-2 text-small text-fg-2" role="status">
       <Dot tone="run" live />
-      Analysing <span className="font-mono">{name}</span>… usually ~30s
+      Analysing {name}… usually ~30s
       <span className="nums text-fg-3">· {s}s</span>
     </p>
   )
