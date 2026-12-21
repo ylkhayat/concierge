@@ -31,13 +31,32 @@ export function placeOf(row: Span, pane: Span | undefined, pad = 24, dockW = DOC
 }
 
 /** The pane a page serves the box on, most explicit first: one it names (`data-dock-pane`), the kit's main pane, the
- *  shell's detail pane. Only one that is on screen counts (pages kept alive behind are hidden). */
-const PANES = ['[data-dock-pane]', '.pane-main', 'main[data-detail]']
+ *  work page's slide on screen (its reading column, without the next slide peeking at its right), the shell's detail
+ *  pane. Only one that is on screen counts (pages kept alive behind are hidden). */
+const PANES = ['[data-dock-pane]', '.pane-main', '.work-slide[data-on] > .work-full', 'main[data-detail]']
 export function paneOf(scope: ParentNode): HTMLElement | undefined {
   for (const sel of PANES)
     for (const el of scope.querySelectorAll<HTMLElement>(sel))
       if (el.getClientRects().length && el.offsetWidth) return el
   return undefined
+}
+
+/**
+ * Where a pane comes to rest, in screen pixels. A pane on the work page's sliding track is read at its rest, not where
+ * the slide is mid-way (the track moves by translate, which no observer hears): the slide on screen is flush with its
+ * stage, the first at the stage's left, the others at its right. Any other pane is where it is.
+ */
+export function restOf(pane: HTMLElement): { left: number; width: number } {
+  const slide = pane.closest<HTMLElement>('.work-slide')
+  const stage = slide?.parentElement?.parentElement
+  if (!slide || !stage || !stage.offsetWidth) {
+    const r = pane.getBoundingClientRect()
+    return { left: r.left, width: r.width }
+  }
+  const s = stage.getBoundingClientRect()
+  const k = s.width / stage.offsetWidth // (a zoomed page: the rects are the screen's pixels)
+  const width = pane.offsetWidth * k
+  return { left: slide.offsetLeft === 0 ? s.left : s.right - width, width }
 }
 
 /**
@@ -71,7 +90,7 @@ export function bind(row: HTMLElement) {
     const r = row.getBoundingClientRect()
     // (the page may be zoomed on a wide window: the rects are the screen's pixels, the styles the page's)
     const k = r.width ? row.offsetWidth / r.width : 1
-    const pr = pane?.getBoundingClientRect()
+    const pr = pane && restOf(pane)
     const pad = parseFloat((pane && getComputedStyle(pane).getPropertyValue('--page-pad')) || '') || 24
     const p = placeOf(
       { left: r.left * k, width: row.offsetWidth },
@@ -99,7 +118,12 @@ export function bind(row: HTMLElement) {
   // a page arriving, or one kept alive behind coming forward, changes which pane is on screen
   const pages = new MutationObserver(soon)
   if (scope)
-    pages.observe(scope, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] })
+    pages.observe(scope, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'hidden', 'data-on'],
+    })
   place()
   return {
     place,
