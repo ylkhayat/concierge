@@ -444,14 +444,16 @@ dialog.palette::backdrop {
   background-color: var(--bg-app);
 }
 
-/* one selected look per kind, both fills and nothing else (no ring, no lift, no shadow): a chosen thing (.sel) and the
+/* one selected look per kind, both fills and nothing else (no ring, no lift, no shadow: not even a shadow-e1 beside it): a chosen thing (.sel) and the
    open item of a list (.sel-row: PRs, tickets, repos) */
 .sel {
   background: var(--sel-fill);
+  box-shadow: none;
   color: var(--fg-1);
 }
 .sel-row {
   background: var(--sel-wash);
+  box-shadow: none;
   color: var(--fg-1);
 }
 /* a stack in a list (next/inbox/Rows.tsx): one group, a line that opens it and then its PRs. Its page open, the whole
@@ -500,8 +502,9 @@ dialog.palette::backdrop {
 .hov:hover {
   background: var(--surface-hover);
 }
+/* the keyboard's place: a neutral ring, never the accent */
 :where(button, a, [tabindex]:not(input, textarea), select):focus-visible {
-  outline: 2px solid color-mix(in oklch, var(--accent) 65%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 /* the feed's runs off screen are neither laid out nor painted until they scroll near (the browser's own

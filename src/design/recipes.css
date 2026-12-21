@@ -504,24 +504,14 @@ html .key-hints[popover] {
   background: var(--surface-2);
 }
 /* while held, a key is one small tag, not a row of caps: the letters to press, close together, on the accent */
+/* (the chips inside keep the .kbd look below, and its gaps) */
 .key-hints .kbd-group {
-  gap: 0.25rem;
   padding: 0.0625rem 0.3125rem;
   border-radius: var(--radius-chip);
   background: var(--accent);
   box-shadow: var(--e1);
 }
-.key-hints .kbd-seq {
-  gap: 0.1875rem;
-}
 .key-hints .kbd {
-  height: 0.875rem;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--on-accent);
-  font-weight: 600;
   text-transform: lowercase;
 }
 .key-hints .kbd-or {
@@ -856,10 +846,6 @@ dialog.palette::backdrop {
   background: var(--overlay-row);
   box-shadow: none;
 }
-/* the keyboard's place: a neutral ring, never the accent */
-:where(button, a, [tabindex]:not(input, textarea), select):focus-visible {
-  outline-color: var(--focus-ring);
-}
 /* a dialog's footer sits on the same glass: no rule above it, the body's last line and its buttons kept apart by air */
 dialog.modal footer.border-t {
   border-top-color: transparent;
@@ -1013,6 +999,7 @@ dialog.modal footer.border-t {
   padding: 0 8px;
   color: var(--fg-4);
 }
-dialog.modal {
+dialog.modal,
+dialog.modal[data-edge] {
   border-radius: var(--radius-panel);
 }

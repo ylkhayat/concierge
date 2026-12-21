@@ -548,7 +548,8 @@
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.xb-dock[data-lane]:not([data-side]) .nx-fold {
+/* (.nx.nx-fold: over the Board's own lane height in board.css) */
+.xb-dock[data-lane]:not([data-side]) .nx.nx-fold {
   height: var(--row-h);
   padding-block: 0;
   line-height: var(--lh-small);
