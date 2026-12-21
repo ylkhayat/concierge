@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { boardBeside, boardWidth, listBeside, tracksOf } from './tracks.ts'
+
+test('the bands start at 700, 1100 and 1700', () => {
+  assert.equal(tracksOf(699).band, 'narrow')
+  assert.equal(tracksOf(700).band, 'mid')
+  assert.equal(tracksOf(1099).band, 'mid')
+  assert.equal(tracksOf(1100).band, 'wide')
+  assert.equal(tracksOf(1699).band, 'wide')
+  assert.equal(tracksOf(1700).band, 'ultra')
+})
+
+test('under wide the list is a pane of its own and the board a segment', () => {
+  for (const w of [400, 699, 700, 1099]) {
+    const t = tracksOf(w)
+    assert.equal(listBeside(t), false)
+    assert.equal(boardBeside(t), false)
+    assert.equal(boardWidth(w), undefined)
+  }
+})
+
+test('the laptop widths keep a board of at least 500 beside the lane', () => {
+  // a 1280 window is a 1200 box, a 1440 window 1360
+  assert.equal(boardWidth(1200), 1200 - 240 - 360)
+  assert.equal(boardWidth(1360), 760)
+  for (let w = 1100; w < 1700; w += 20) assert.ok(boardWidth(w)! >= 500, `at ${w}`)
+})
+
+test('ultra adds the context pane and the board takes the rest', () => {
+  assert.equal(tracksOf(2480).context, 340)
+  assert.equal(boardWidth(2480), 2480 - 280 - 440 - 340)
+  for (let w = 1700; w <= 2576; w += 40) assert.ok(boardWidth(w)! >= 500, `at ${w}`)
+})

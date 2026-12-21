@@ -13,6 +13,7 @@ import { Pop } from '../next/kit/Pop.tsx'
 import { Part, Stat } from './panel.tsx'
 import { DAY, fmt, forecast, type Level, type SetPlan } from './shared.tsx'
 import { mustOnly, workLeft } from './must.ts'
+import { shortVerdict, span, type Short } from './verdict.ts'
 
 // --- where the plan stands: brief, shape, slice, fit, Linear -----------------------------------------------------------
 export type Stage = { id: string; label: string; done: boolean; ask?: string; hint: string }
@@ -94,7 +95,8 @@ export function PlanChip({
       wide
       label={
         <span>
-          Plan<span className="text-fg-3">{current < 0 ? ' · done' : ` · ${stages[current].label}`}</span>
+          Plan
+          <span className="plan-chip-word text-fg-3">{current < 0 ? ' · done' : ` · ${stages[current].label}`}</span>
         </span>
       }
       place={{ side: 'bottom', align: 'end' }}
@@ -269,8 +271,8 @@ function TunePanel({ children }: { children: ReactNode }) {
   )
 }
 
-/** Where the plan stands in one phrase and its tone (the page's head says it; the Tune panel says the rest). */
-export function verdictOf(p: Plan): { verdict: string; tone: 'ok' | 'bad' | 'none' } {
+/** Where the plan stands in one phrase and its tone (the page's head says it short, `short`; the Tune panel says the rest). */
+export function verdictOf(p: Plan): { verdict: string; tone: 'ok' | 'bad' | 'none'; short: Short } {
   const pr = p.project
   const people = p.people ?? Math.max(1, pr?.members ?? 1),
     pace = p.pace ?? 5
@@ -283,8 +285,14 @@ export function verdictOf(p: Plan): { verdict: string; tone: 'ok' | 'bad' | 'non
   const appetiteEnd = p.appetite ? Date.parse(p.appetite.from) + p.appetite.weeks * 7 * DAY : undefined
   const late = target ? Math.ceil((due - target) / DAY) : undefined
   const over = appetiteEnd ? Math.ceil((due - appetiteEnd) / DAY) : undefined
-  const span = (d: number) =>
-    d >= 10 ? ((w) => `${w} week${w === 1 ? '' : 's'}`)(Math.round(d / 7)) : `${d} day${d === 1 ? '' : 's'}`
+  const short = shortVerdict({
+    over,
+    late,
+    appetiteWeeks: p.appetite?.weeks,
+    nice,
+    weeks: f.weeks,
+    mustWeeks: fm.weeks,
+  })
   if (over !== undefined)
     return {
       verdict:
@@ -292,15 +300,18 @@ export function verdictOf(p: Plan): { verdict: string; tone: 'ok' | 'bad' | 'non
           ? `${nice ? 'Must-haves ' : ''}${span(over)} over the ${p.appetite!.weeks}-week appetite`
           : `${nice ? 'Must-haves fit' : 'Fits'} the ${p.appetite!.weeks}-week appetite`,
       tone: over > 0 ? 'bad' : 'ok',
+      short,
     }
   if (late !== undefined)
     return {
       verdict: `${nice ? 'Must-haves ' : ''}${late > 0 ? `${span(late)} late` : nice ? 'on track' : 'On track'}`,
       tone: late > 0 ? 'bad' : 'ok',
+      short,
     }
   return {
     verdict: workLeft(f.weeks, nice ? fm.weeks : undefined),
     tone: 'none',
+    short,
   }
 }
 
@@ -321,7 +332,10 @@ export function PlanBar({
   lead,
   after,
   chip,
+  noSwitch,
 }: {
+  /** the views' switch is elsewhere (the lane's tab row, where the board is a tab of it) */
+  noSwitch?: boolean
   lead?: ReactNode
   /** the new design: the "Plan" chip's own parts (the steps, the work cut) */ chip?: {
     stages: Stage[]
@@ -358,8 +372,6 @@ export function PlanBar({
   // how far over, in days (exact: a day over is over), said in weeks once it is more than one
   const late = target ? Math.ceil((due - target) / DAY) : undefined
   const over = appetiteEnd ? Math.ceil((due - appetiteEnd) / DAY) : undefined
-  const span = (d: number) =>
-    d >= 10 ? ((w) => `${w} week${w === 1 ? '' : 's'}`)(Math.round(d / 7)) : `${d} day${d === 1 ? '' : 's'}`
   const bad = (over ?? late ?? 0) > 0,
     known = over !== undefined || late !== undefined
   const verdict =
@@ -454,25 +466,29 @@ export function PlanBar({
   // the new design: the stage bar, the three views and Tune, in one row of a fixed height; the verdict is in the head
   if (nx)
     return (
-      <div className="relative z-20 flex h-11 shrink-0 items-center gap-3 border-b border-line px-5 text-small">
-        <Tabs
-          size="sm"
-          as="tab"
-          label="How much to show"
-          value={basic && level !== 'board' ? 'tickets' : (level ?? 'streams')}
-          onChange={onLevel}
-          options={[
-            { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
-            ...(basic
-              ? []
-              : [
-                  { id: 'overview' as const, label: 'Overview', title: 'Every stream as one line of progress' },
-                  { id: 'streams' as const, label: 'Streams', title: 'Each stream with its tickets along it' },
-                ]),
-            { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },
-          ]}
-        />
-        <span className="min-w-0 flex-1" />
+      <>
+        {!noSwitch && (
+          <Tabs
+            size="md"
+            as="tab"
+            label="How much to show"
+            value={prdOn && !basic ? 'prd' : basic && level !== 'board' ? 'tickets' : (level ?? 'streams')}
+            onChange={(v) => (v === 'prd' ? !prdOn && onPrd() : onLevel(v))}
+            options={[
+              { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
+              ...(basic
+                ? []
+                : [
+                    { id: 'overview' as const, label: 'Overview', title: 'Every stream as one line of progress' },
+                    { id: 'streams' as const, label: 'Streams', title: 'Each stream with its tickets along it' },
+                  ]),
+              { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },
+              ...(basic
+                ? []
+                : [{ id: 'prd' as const, label: 'Agreement', title: 'What product and engineering agreed' }]),
+            ]}
+          />
+        )}
         {chip ? (
           <PlanChip
             stages={chip.stages}
@@ -517,7 +533,7 @@ export function PlanBar({
           </>
         )}
         {after}
-      </div>
+      </>
     )
   return (
     <div className="relative z-20 space-y-1.5 border-b border-line px-4 py-2 text-small">

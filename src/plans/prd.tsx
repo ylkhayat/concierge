@@ -19,7 +19,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
   // the page's own shape (its title line, the two cards), so what arrives lands on it
   if (q.isLoading)
     return (
-      <div aria-busy="true" aria-label="Loading the PRD" className="mx-auto max-w-3xl space-y-3 p-4">
+      <div aria-busy="true" aria-label="Loading the PRD" className="h-full space-y-3 overflow-y-auto px-pane-pad py-4">
         <div className="flex h-7 items-center">
           <SkeletonBox className="h-5 w-16" />
         </div>
@@ -32,15 +32,11 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
       </div>
     )
   return (
-    <div className="mx-auto max-w-3xl space-y-3 p-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="text-title font-semibold text-fg-1">PRD</h2>
-        <span className="text-meta text-fg-3">
-          {d?.url
-            ? 'On the Linear project'
-            : d?.linear
-              ? 'Made on the Linear project when something is first written'
-              : 'Kept here until the plan has a Linear project'}
+    <div className="h-full space-y-3 overflow-y-auto px-pane-pad py-4">
+      <div className="flex h-7 items-center gap-3">
+        <h2 className="type-heading">Agreement</h2>
+        <span className="min-w-0 truncate text-meta text-fg-3">
+          {d?.url ? 'On the Linear project' : d?.linear ? 'Goes to Linear when first written' : 'Kept here for now'}
         </span>
         {d?.url && (
           <a
@@ -56,8 +52,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
       </div>
       <section className="card px-3.5 py-3">
         <p className="mb-1.5 label text-fg-4">
-          Product: what we agreed{' '}
-          <span className="ml-1 normal-case tracking-normal text-fg-4">· wins over everything else</span>
+          Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins</span>
         </p>
         {drafted?.op === 'prd' && (
           <p className="mb-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">
@@ -80,19 +75,8 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
         )}
       </section>
       <section className="card px-3.5 py-3">
-        <p className="mb-1.5 label text-fg-4">
-          Engineering decisions{' '}
-          <span className="ml-1 normal-case tracking-normal text-fg-4">
-            · added as they are settled, by the planner and the agents
-          </span>
-        </p>
-        {d?.eng ? (
-          <Md text={d.eng} />
-        ) : (
-          <p className="text-small text-fg-3">
-            None yet. A decision settled in this plan, a ticket's run or a review lands here with where it came from.
-          </p>
-        )}
+        <p className="mb-1.5 label text-fg-4">Engineering decisions</p>
+        {d?.eng ? <Md text={d.eng} /> : <p className="text-small text-fg-3">None yet.</p>}
       </section>
     </div>
   )

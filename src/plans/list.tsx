@@ -1,10 +1,22 @@
 import { ArrowRight, Sparkles } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import type { Plan } from '../../server/plans.ts'
 import { useAct } from '../act.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { Btn, Button, Why } from '../design/Button.tsx'
-import { SkeletonBox } from '../design/Skeleton.tsx'
+import { atLeast } from '../design/bands.ts'
+import { Badge } from '../design/Badge.tsx'
+import { Dot } from '../design/Dot.tsx'
+import { Empty, ErrorState } from '../design/Empty.tsx'
+import { Select } from '../design/Menu.tsx'
+import { SearchField } from '../design/SearchField.tsx'
+import { SkeletonBox, SkeletonRows } from '../design/Skeleton.tsx'
+import { TabBar } from '../design/TabBar.tsx'
+import { Bar, Col, Page } from '../next/kit/Page.tsx'
+import { PageHead } from '../next/kit/PageHead.tsx'
+import { PaneHead, PaneScroll } from '../next/kit/Panes.tsx'
+import { ListRow } from '../next/kit/Row.tsx'
+import type { Tracks } from './tracks.ts'
 import { api, designNow } from '../lib.ts'
 import { useBasic } from '../level.ts'
 import { refresh, remember, useApi } from '../query.ts'
@@ -26,7 +38,18 @@ const focusRepo = () => {
  * Starting a plan: pitch a new project on the left (its name, the brief, the method), or pick one of your Linear
  * projects in the list on the right to plan into it (yours to lead: it may also reshape the vision; else tickets only).
  */
-export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast: Toast }) {
+export function NewPlan({
+  onMade,
+  toast,
+  tracks,
+  initial = 'project',
+}: {
+  onMade: (id: string) => void
+  toast: Toast
+  /** the new design: the page's layout (tracks.ts) */
+  tracks?: Tracks
+  initial?: 'project' | 'initiative'
+}) {
   const [title, setTitle] = useState(''),
     [brief, setBrief] = useState(''),
     [method, setMethod] = useState<Plan['method']>('agile')
@@ -38,7 +61,7 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
   // there starts the plan like the button does
   const [said, setSaid] = useDraft(planKey(NEW_PLAN))
   const [appetite, setAppetite] = useState(nx ? 3 : 0) // weeks the work is worth; 0: none set
-  const [kind, setKind] = useState<'project' | 'initiative'>('project')
+  const [kind, setKind] = useState<'project' | 'initiative'>(initial)
   const initiative = nx && kind === 'initiative'
   const [which, setWhich] = useState<string>() // 'new', or the project being planned into
   // Three writes in a row: the plan, its project, the planner's first words. If one fails the plan that was made is still
@@ -139,6 +162,133 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
       initiative ? 'Shape this into projects that each ship on their own in 2 to 4 weeks.' : 'Break this down.',
     )
   const words = nx ? said : brief
+  const [tab, setTab] = useState<'new' | 'linear'>('new')
+  const onPlan = (x: LinearProject, ask: string, source: 'linear' | 'github', org?: string) =>
+    source === 'github'
+      ? // a GitHub Project: the plan reads it as context (planning into it, tickets and all, is Linear's for now)
+        start(
+          x.id,
+          { title: x.name, brief: [x.description, ask].filter(Boolean).join('\n\n'), method, appetite, org },
+          undefined,
+          `This plan is for the GitHub Project "${x.name}" (${x.url}).${ask.trim() ? `\n${ask}` : ' Break it down.'}`,
+        )
+      : start(
+          x.id,
+          { title: x.name, brief: ask, method, appetite, org },
+          x.id,
+          ask.trim()
+            ? `Plan this into the project:\n${ask}`
+            : 'Read the project against its vision: what is missing to reach it? Propose the tickets.',
+        )
+  if (nx) {
+    const side = !!tracks && atLeast(tracks.band, 'wide')
+    return (
+      <Page
+        label="New plan"
+        head={
+          <PageHead
+            name="New plan"
+            tools={
+              <Tabs
+                label="What it is"
+                value={kind}
+                onChange={setKind}
+                options={[
+                  { id: 'project', label: 'Project' },
+                  { id: 'initiative', label: 'Initiative' },
+                ]}
+              />
+            }
+            help={{
+              what: 'Write the brief in the box below. An agent breaks it down into a map while you watch; you shape it together, and it goes to Linear when you say so.',
+              keys: [['↵', 'start the plan']],
+            }}
+          />
+        }
+        bar={
+          side ? undefined : (
+            <Bar>
+              <TabBar
+                label="How to start"
+                value={tab}
+                onChange={setTab}
+                tabs={[
+                  { id: 'new', label: 'New' },
+                  { id: 'linear', label: 'From Linear' },
+                ]}
+              />
+            </Bar>
+          )
+        }
+      >
+        {(side || tab === 'new') && (
+          <section
+            aria-label="The brief"
+            style={{ '--right-w': side ? '340px' : '0px' } as CSSProperties}
+            className="flex min-w-0 flex-1 flex-col"
+          >
+            <PaneScroll dock>
+              <Col dock className="plan-dockcol space-y-6 pt-6">
+                <label className="block space-y-2">
+                  <span className="type-small text-fg-2">{initiative ? 'Initiative' : 'Project'}</span>
+                  <input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder={initiative ? 'Name the initiative' : 'Name the project'}
+                    className="field w-full"
+                  />
+                </label>
+                {!initiative && (
+                  <div className="space-y-2">
+                    <p className="type-small text-fg-2">Appetite</p>
+                    <Tabs
+                      label="Appetite"
+                      value={String(appetite)}
+                      onChange={(v) => setAppetite(Number(v))}
+                      options={[
+                        { id: '2', label: '2 weeks' },
+                        { id: '3', label: '3 weeks' },
+                        { id: '4', label: '4 weeks' },
+                        { id: '0', label: 'Longer' },
+                      ]}
+                    />
+                  </div>
+                )}
+                {!basic && (
+                  <div className="space-y-2">
+                    <p className="type-small text-fg-2">Method</p>
+                    <Tabs
+                      label="Method"
+                      value={method}
+                      onChange={setMethod}
+                      options={[
+                        { id: 'agile', label: 'Agile' },
+                        { id: 'waterfall', label: 'Waterfall' },
+                      ]}
+                    />
+                  </div>
+                )}
+                <Why>{made.error}</Why>
+              </Col>
+            </PaneScroll>
+          </section>
+        )}
+        {(side || tab === 'linear') && (
+          <aside
+            aria-label="Your projects"
+            className={side ? 'plan-context' : 'flex min-w-0 flex-1 flex-col'}
+            style={side ? ({ '--context-w': '340px' } as CSSProperties) : undefined}
+          >
+            <ProjectPane
+              busy={busy}
+              error={made.error && which && which !== 'new' ? { key: which, message: made.error } : undefined}
+              onPlan={onPlan}
+            />
+          </aside>
+        )}
+      </Page>
+    )
+  }
   const field =
     'w-full rounded-ctl bg-surface-1 px-3 py-2 text-body text-fg-1 outline-none ring-1 ring-line transition-shadow placeholder:text-fg-4 focus:ring-2 focus:ring-accent/40'
   return (
@@ -257,43 +407,14 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
       <ProjectList
         busy={busy}
         error={made.error && which && which !== 'new' ? { key: which, message: made.error } : undefined}
-        onPlan={(x, ask, source, org) =>
-          source === 'github'
-            ? // a GitHub Project: the plan reads it as context (planning into it, tickets and all, is Linear's for now)
-              start(
-                x.id,
-                { title: x.name, brief: [x.description, ask].filter(Boolean).join('\n\n'), method, appetite, org },
-                undefined,
-                `This plan is for the GitHub Project "${x.name}" (${x.url}).${ask.trim() ? `\n${ask}` : ' Break it down.'}`,
-              )
-            : start(
-                x.id,
-                { title: x.name, brief: ask, method, appetite, org },
-                x.id,
-                ask.trim()
-                  ? `Plan this into the project:\n${ask}`
-                  : 'Read the project against its vision: what is missing to reach it? Propose the tickets.',
-              )
-        }
+        onPlan={onPlan}
       />
     </div>
   )
 }
 
-/**
- * An organization's projects, from where it manages its work: Linear (the ones you lead first) or its GitHub Projects.
- * Pick the organization first (yours, or one whose repositories you watch): your personal work never lists a company's
- * Linear projects. Pick a project to plan into it.
- */
-export function ProjectList({
-  busy,
-  error,
-  onPlan,
-}: {
-  busy?: string
-  error?: { key: string; message: string }
-  onPlan: (x: LinearProject, ask: string, source: 'linear' | 'github', org?: string) => void
-}) {
+/** What both project pickers read: the organizations, the open one's projects, where it manages its work, the filter. */
+function useProjects() {
   const orgsQ = useApi<Org[]>('/orgs', { staleTime: 10 * 60_000 })
   const [org, setOrg] = useState<string>()
   const o = orgsQ.data?.find((x) => x.owner === org) ?? orgsQ.data?.[0]
@@ -315,6 +436,24 @@ export function ProjectList({
   const list = (q.data?.projects ?? [])
     .filter((x) => x.name.toLowerCase().includes(find.trim().toLowerCase()))
     .sort((a, b) => Number(b.mine) - Number(a.mine))
+  return { orgsQ, setOrg, o, q, tracker, where, find, setFind, open, setOpen, ask, setAsk, list }
+}
+
+/**
+ * An organization's projects, from where it manages its work: Linear (the ones you lead first) or its GitHub Projects.
+ * Pick the organization first (yours, or one whose repositories you watch): your personal work never lists a company's
+ * Linear projects. Pick a project to plan into it.
+ */
+export function ProjectList({
+  busy,
+  error,
+  onPlan,
+}: {
+  busy?: string
+  error?: { key: string; message: string }
+  onPlan: (x: LinearProject, ask: string, source: 'linear' | 'github', org?: string) => void
+}) {
+  const { orgsQ, setOrg, o, q, tracker, where, find, setFind, open, setOpen, ask, setAsk, list } = useProjects()
   // nothing to pick from, and no other organization or tracker to try: the column would say only that, so it is not drawn
   // (the new design keeps the column: it came while the form was drawn and went when its reads ended, and the form moved with it)
   if (
@@ -457,5 +596,133 @@ export function ProjectList({
         )}
       </div>
     </aside>
+  )
+}
+
+/**
+ * The same pick for the new design, as a pane: its head, the organization and where it manages its work, a filter, and the
+ * projects as one-line rows. A pressed project opens in place (what to add, and the one button), the way a row of the inbox does.
+ */
+export function ProjectPane({
+  busy,
+  error,
+  onPlan,
+}: {
+  busy?: string
+  error?: { key: string; message: string }
+  onPlan: (x: LinearProject, ask: string, source: 'linear' | 'github', org?: string) => void
+}) {
+  const { orgsQ, setOrg, o, q, tracker, where, find, setFind, open, setOpen, ask, setAsk, list } = useProjects()
+  const github = q.data?.source === 'github'
+  return (
+    <>
+      <PaneHead>Or plan into a project</PaneHead>
+      <div className="space-y-2 px-pane-pad pb-2">
+        {(orgsQ.data?.length ?? 0) > 1 && o && (
+          <Select
+            size="md"
+            look="ghost"
+            label="Organization"
+            value={o.owner}
+            onChange={(v) => {
+              setOrg(v)
+              setFind('')
+              setOpen(undefined)
+            }}
+            options={orgsQ.data!.map((x) => ({
+              value: x.owner,
+              label: x.owner,
+              hint: x.personal ? 'You' : x.tracker === 'linear' ? 'Linear' : 'GitHub Projects',
+            }))}
+          />
+        )}
+        {o && (
+          <Tabs
+            size="md"
+            label={`Where ${o.owner} manages its work`}
+            value={o.tracker}
+            onChange={(t) => void tracker.run(t)}
+            options={[
+              { id: 'linear', label: 'Linear' },
+              { id: 'github', label: 'GitHub Projects' },
+            ]}
+          />
+        )}
+        <Why>{tracker.error}</Why>
+        <SearchField value={find} onChange={setFind} label={`Find a project in ${where}`} />
+      </div>
+      <PaneScroll>
+        {q.isLoading || orgsQ.isLoading ? (
+          <SkeletonRows rows={6} size="2" />
+        ) : q.error ? (
+          <ErrorState quiet title="Couldn't load the projects" error={q.error} retry={() => void q.refetch()} />
+        ) : !list.length ? (
+          <Empty
+            quiet
+            title={find ? 'No project matches' : `No open projects in ${where}${o ? ` for ${o.owner}` : ''}`}
+          />
+        ) : (
+          list.map((x) => (
+            <div key={x.id}>
+              <ListRow
+                size="2"
+                lead={<Dot tone={x.mine ? 'accent' : 'idle'} />}
+                title={x.name}
+                sub={
+                  github
+                    ? (x.description ?? 'GitHub Project')
+                    : `${x.mine ? 'You lead it' : `Led by ${x.lead ?? 'no one'}`}${x.targetDate ? ` · due ${fmt(x.targetDate)}` : ''}`
+                }
+                slots={[
+                  {
+                    w: 40,
+                    node: x.mine ? (
+                      <Badge tone="accent" size="micro">
+                        Yours
+                      </Badge>
+                    ) : undefined,
+                  },
+                ]}
+                current={open === x.id}
+                onClick={() => {
+                  setOpen(open === x.id ? undefined : x.id)
+                  setAsk('')
+                }}
+              />
+              {open === x.id && (
+                <div className="space-y-2 px-pane-pad pb-3 pt-1">
+                  <textarea
+                    value={ask}
+                    onChange={(e) => setAsk(e.target.value)}
+                    rows={3}
+                    aria-label="What to add"
+                    placeholder="What to add (optional): leave empty and it finds what is missing to reach the vision"
+                    className="plan-inspect-text"
+                  />
+                  <p className="text-meta text-fg-3">
+                    {github
+                      ? 'Its description comes in as the plan’s context.'
+                      : x.mine
+                        ? 'You lead it: the plan may reshape its vision, applied when you accept it.'
+                        : 'Someone else leads it: the plan only adds tickets.'}
+                  </p>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    icon={ArrowRight}
+                    busy={busy === x.id}
+                    onClick={() => onPlan(x, ask, q.data?.source ?? 'linear', o?.owner)}
+                    disabled={!!busy}
+                  >
+                    {github ? 'Plan for it' : `Plan into ${x.mine ? 'your project' : 'it: tickets only'}`}
+                  </Button>
+                  {error?.key === x.id && <Why>{error.message}</Why>}
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </PaneScroll>
+    </>
   )
 }

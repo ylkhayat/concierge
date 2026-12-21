@@ -25,3 +25,34 @@ test('the must-haves are what is not marked nice to have; the forecast says them
   assert.equal(workLeft(all), 'About 4 weeks of work left')
   assert.equal(workLeft(all, must), 'About 2 weeks for the must-haves, 4 weeks with the rest')
 })
+
+import { shortVerdict, span } from './verdict.ts'
+
+test('the head says how the plan stands in a few words, the rest after them', () => {
+  const base = { nice: false, weeks: 4, mustWeeks: 2 }
+  assert.deepEqual(shortVerdict({ ...base, over: 6, appetiteWeeks: 3 }), {
+    label: '6 days over',
+    rest: 'the 3-week appetite',
+    tone: 'fail',
+  })
+  assert.deepEqual(shortVerdict({ ...base, nice: true, over: -2, appetiteWeeks: 3 }), {
+    label: 'Fits',
+    rest: 'the 3-week appetite, must-haves only',
+    tone: 'ok',
+  })
+  assert.equal(shortVerdict({ ...base, late: 14 }).label, '2 weeks late')
+  assert.equal(shortVerdict({ ...base, late: 0 }).label, 'On track')
+  assert.deepEqual(shortVerdict(base), { label: '4 weeks left', rest: undefined, tone: 'idle' })
+  assert.deepEqual(shortVerdict({ ...base, nice: true }), {
+    label: '2 weeks left',
+    rest: '4 weeks with the rest',
+    tone: 'idle',
+  })
+})
+
+test('days up to nine, weeks after', () => {
+  assert.equal(span(1), '1 day')
+  assert.equal(span(9), '9 days')
+  assert.equal(span(10), '1 week')
+  assert.equal(span(21), '3 weeks')
+})

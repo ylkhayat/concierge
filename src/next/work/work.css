@@ -844,7 +844,6 @@ html[data-design='next'] .work-row1 .menu-pop {
   color: var(--fg-3);
 }
 
-
 /* a status line in the conversation: one quiet line (a push, the checks, comments), not a message */
 .chat-event-row {
   display: flex;

@@ -13,9 +13,23 @@ import { orderOf, ranksOf } from '../planStream.ts'
 import { refineOf } from '../planLook.tsx'
 import type { Move } from '../components/PlanStream.tsx'
 import { Chips, InlineList, KIND, PRIORITY } from './shared.tsx'
+import { InspectorPane } from './inspect.tsx'
 
 // --- a box, changed by hand -------------------------------------------------------------------------------------------
-export function Inspector({
+/** The inspector: in the new design a pane or a sheet (inspect.tsx), in the old one the card over the board. */
+export function Inspector(props: {
+  p: Plan
+  id: string
+  onOps: (ops: Op[]) => void
+  onMove: (m: Move) => void
+  onClose: () => void
+  /** the new design: the pane it stands in, or the sheet over the board */
+  placement?: 'pane' | 'sheet'
+}) {
+  return designNow() === 'next' ? <InspectorPane {...props} /> : <InspectorCard {...props} />
+}
+
+function InspectorCard({
   p,
   id,
   onOps,
@@ -308,7 +322,11 @@ export function Inspector({
           )}
           {waitsOn.length ? (
             waitsOn.map((l) => (
-              <Dep key={l.from} label={name(l.from)} onRemove={() => onOps([{ op: 'unlink', from: l.from, to: id }])} />
+              <Dep
+                key={`${l.from}>${l.to}`}
+                label={name(l.from)}
+                onRemove={() => onOps([{ op: 'unlink', from: l.from, to: id }])}
+              />
             ))
           ) : (
             <p className="text-meta text-fg-4">Nothing</p>
@@ -385,7 +403,7 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
   const people = [
     ...new Set([
       ...(p.members ?? []).map((m) => m.name),
-      ...p.nodes.map((x) => x.assignee).filter((x): x is string => !!x),
+      ...p.nodes.map((x) => x.assignee).filter((x): x is string => !!x && x !== TBD),
     ]),
   ]
   const cut = n.parent === LATER

@@ -8,7 +8,8 @@
 //   help, primary (at most ONE primary button), more (everything else that was a button: one menu)
 import { ChevronRight, CircleHelp, Ellipsis } from 'lucide-react'
 import './kit.css'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { hide, showAt } from '../../design/pop.ts'
 import { Button } from '../../design/Button.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -19,15 +20,36 @@ export const PAGE = 'w-full max-w-300'
 
 /** What a view is for and its keys: two or three quiet lines behind the "?" in its heading. */
 export type Help = { what: ReactNode; keys?: [string, string][] }
-const HelpTip = ({ help }: { help: Help }) => (
-  <Button
-    variant="ghost"
-    size="sm"
-    icon={CircleHelp}
-    label="About this view"
-    tipSide="bottom"
-    tip={
-      <span className="flex w-72 max-w-full flex-col gap-2 whitespace-normal text-left">
+/** The "?": a click opens a small panel with what the view is for and its keys (the same panel on hover would vanish on a click). */
+function HelpTip({ help }: { help: Help }) {
+  const id = 'help' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const btn = useRef<HTMLButtonElement>(null),
+    pop = useRef<HTMLDivElement>(null)
+  return (
+    <>
+      <Button
+        ref={btn}
+        variant="ghost"
+        size="sm"
+        icon={CircleHelp}
+        label="About this view"
+        tipSide="bottom"
+        popoverTarget={id}
+        aria-haspopup="dialog"
+        onClick={(e) => {
+          e.preventDefault()
+          if (pop.current?.matches(':popover-open')) hide(pop.current)
+          else if (pop.current && btn.current) showAt(pop.current, btn.current, { side: 'bottom', align: 'end' })
+        }}
+      />
+      <div
+        ref={pop}
+        id={id}
+        popover="auto"
+        role="dialog"
+        aria-label="About this view"
+        className="pop flex w-72 max-w-full flex-col gap-2 rounded-ctl bg-surface-2 p-3 text-small shadow-e2"
+      >
         <span>{help.what}</span>
         {help.keys && help.keys.length > 0 && (
           <span className="flex flex-col gap-1 border-t border-line pt-2">
@@ -39,10 +61,10 @@ const HelpTip = ({ help }: { help: Help }) => (
             ))}
           </span>
         )}
-      </span>
-    }
-  />
-)
+      </div>
+    </>
+  )
+}
 
 /** Keys for a view's rows: j / k walk the elements that say `data-nav` inside the box, Esc (when `back` is given) goes back to the list. Never while typing, under a dialog or a popover. */
 export function useRowKeys(box: { current: HTMLElement | null }, back?: () => void, on = true) {

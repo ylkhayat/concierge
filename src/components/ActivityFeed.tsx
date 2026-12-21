@@ -110,7 +110,10 @@ export function ActivityFeed({
   pin = true,
   here,
   places,
+  still,
 }: {
+  /** the page says elsewhere that an agent works (a strip, a list's spinner): one run needs no divider, and no "running" or "Working" here */
+  still?: boolean
   here?: string
   places?: { key: string; label: string }[] // the page's own part ("pr:<id>"), and the work's parts: where a hand-over came from and went
   feed: Activity[]
@@ -516,6 +519,8 @@ export function ActivityFeed({
             ch={ch}
             open={open(ch, ci)}
             live={ci === liveAt}
+            flat={still && chapters.length === 1}
+            still={still}
             details={details}
             onToggle={() => toggle(ch.key)}
             tail={whole ? undefined : TAIL}
@@ -529,7 +534,7 @@ export function ActivityFeed({
             entry={(a, k) => entry(a, `${ci}:${k}`)}
           />
         ))}
-        {live && liveAt < 0 && (
+        {live && liveAt < 0 && !still && (
           <li className="list-none">
             <LiveLine label="Starting" from={since} />
           </li>
@@ -1089,6 +1094,8 @@ const Turn = memo(
     a.ch.items.length === b.ch.items.length &&
     a.open === b.open &&
     a.live === b.live &&
+    a.flat === b.flat &&
+    a.still === b.still &&
     a.details === b.details &&
     a.until === b.until &&
     a.before === b.before &&
@@ -1100,6 +1107,8 @@ function TurnImpl({
   ch,
   open,
   live,
+  flat,
+  still,
   details,
   onToggle,
   until,
@@ -1110,6 +1119,8 @@ function TurnImpl({
   ch: Chapter
   open: boolean
   live: boolean
+  flat?: boolean
+  still?: boolean
   details: boolean
   onToggle: () => void
   until?: string
@@ -1149,49 +1160,55 @@ function TurnImpl({
   // parts appearing above the newest a moment later, pushing them down (a flicker on every switch); a long one fills the
   // pane, so what comes in later lands above it, out of sight
   const from = tail && body.length > tail * 4 ? body.length - tail : 0
-  const label = h.text === 'Your reply' ? (trigger ? 'You asked' : 'Your reply') : h.text
+  // a run that is going on is not "earlier"
+  const label =
+    h.text === 'Your reply' ? (trigger ? 'You asked' : 'Your reply') : live && h.text === 'Earlier' ? 'Now' : h.text
   return (
     <li className={`list-none ${live ? '' : 'cv'}`} data-chapter={ch.key}>
-      <button
-        onClick={onToggle}
-        aria-expanded={open}
-        className="group/turn mb-2 flex w-full items-center gap-2 text-left text-micro text-fg-4 transition-colors hover:text-fg-2"
-      >
-        <span className="h-px w-3 shrink-0 bg-line" />
-        <span className="min-w-0 truncate font-semibold uppercase tracking-wide text-fg-3 group-hover/turn:text-fg-1">
-          {label}
-        </span>
-        {live ? (
-          <span className="flex shrink-0 items-center gap-1 font-medium text-run-text">
-            <span className="size-1.5 animate-pulse rounded-full bg-run" />
-            running
+      {!flat && (
+        <button
+          onClick={onToggle}
+          aria-expanded={open}
+          className="group/turn mb-2 flex w-full items-center gap-2 text-left text-micro text-fg-4 transition-colors hover:text-fg-2"
+        >
+          <span className="h-px w-3 shrink-0 bg-line" />
+          <span className="min-w-0 truncate font-semibold uppercase tracking-wide text-fg-3 group-hover/turn:text-fg-1">
+            {label}
           </span>
-        ) : ok ? (
-          <CircleCheck className="size-3 shrink-0 text-ok-text" aria-label="finished" />
-        ) : bad ? (
-          <TriangleAlert className="size-3 shrink-0 text-fail-text" aria-label="ended with an error" />
-        ) : null}
-        <span className="h-px min-w-3 flex-1 bg-line" />
-        <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
-          <Tip text={stamp(h.at)}>
-            <time dateTime={h.at}>{when(h.at)}</time>
-          </Tip>
-          {stop && !live && (
-            <>
-              <span aria-hidden>·</span>
-              <span>{secs(Date.parse(stop) - Date.parse(h.at))}</span>
-            </>
-          )}
-          {cost > 0 && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="text-fg-3">${cost.toFixed(2)}</span>
-            </>
-          )}
-          {account && <span className="hidden max-w-[12rem] truncate md:inline">· {account}</span>}
-        </span>
-        <ChevronRight className={`size-3 shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
-      </button>
+          {live ? (
+            still ? null : (
+              <span className="flex shrink-0 items-center gap-1 font-medium text-run-text">
+                <span className="size-1.5 animate-pulse rounded-full bg-run" />
+                running
+              </span>
+            )
+          ) : ok ? (
+            <CircleCheck className="size-3 shrink-0 text-ok-text" aria-label="finished" />
+          ) : bad ? (
+            <TriangleAlert className="size-3 shrink-0 text-fail-text" aria-label="ended with an error" />
+          ) : null}
+          <span className="h-px min-w-3 flex-1 bg-line" />
+          <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
+            <Tip text={stamp(h.at)}>
+              <time dateTime={h.at}>{when(h.at)}</time>
+            </Tip>
+            {stop && !live && (
+              <>
+                <span aria-hidden>·</span>
+                <span>{secs(Date.parse(stop) - Date.parse(h.at))}</span>
+              </>
+            )}
+            {cost > 0 && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="text-fg-3">${cost.toFixed(2)}</span>
+              </>
+            )}
+            {account && <span className="hidden max-w-[12rem] truncate md:inline">· {account}</span>}
+          </span>
+          <ChevronRight className={`size-3 shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
+        </button>
+      )}
       <ol className="space-y-1.5">
         {trigger && <YouSaid a={trigger} clamp={!open} />}
         {open
@@ -1211,7 +1228,7 @@ function TurnImpl({
                 ),
               )
               .concat(
-                live && !Array.isArray(body.at(-1)) && body.at(-1) !== ch.outcome
+                live && !still && !Array.isArray(body.at(-1)) && body.at(-1) !== ch.outcome
                   ? [
                       <li key="live" className="list-none">
                         <LiveLine label="Working" from={ch.end ?? h.at} />

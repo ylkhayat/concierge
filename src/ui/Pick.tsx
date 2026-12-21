@@ -11,7 +11,7 @@ const pill = (on: boolean, mono?: boolean, wrap?: boolean, ink?: boolean) =>
   `inline-flex ${wrap ? 'min-h-7 py-1 text-left' : 'h-7'} max-w-full items-center gap-1.5 rounded-full px-2.5 text-small transition-colors duration-150 disabled:cursor-default disabled:opacity-40 ${mono ? 'font-mono text-meta' : ''} ${
     on
       ? ink
-        ? 'bg-fill-strong font-medium text-fg-1 ring-1 ring-line-strong'
+        ? 'bg-fill-strong font-medium text-fg-1'
         : 'bg-accent-soft font-medium text-accent-text ring-1 ring-accent/40'
       : 'bg-fill text-fg-2 hover:bg-fill-strong hover:text-fg-1'
   }`

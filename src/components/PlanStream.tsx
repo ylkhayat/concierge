@@ -149,7 +149,7 @@ export function PlanStream({
   // listing any stream's tickets: a column on the left for the names (epics and tickets), the timeline after it
   const listing = !compact && s.streams.some((st) => open?.has(st.id))
   const GUTTER = listing && w ? Math.round(Math.min(320, Math.max(190, w * 0.24))) : 0
-  const LEFT = 24 + GUTTER,
+  const LEFT = 40 + GUTTER,
     RIGHT = 150,
     TOP = 46
   const t0 = Math.min(-0.5, ...s.streams.map((x) => x.start)),
@@ -470,7 +470,7 @@ export function PlanStream({
                     <path
                       d={`M ${x0} ${cy} L ${x1} ${cy}`}
                       fill="none"
-                      stroke={col(h, 0.2)}
+                      stroke={col(h, 0.11)}
                       strokeWidth={t}
                       strokeLinecap="round"
                     />
@@ -478,7 +478,7 @@ export function PlanStream({
                   <path
                     d={d}
                     fill="none"
-                    stroke={col(h, anyOpen ? 0.14 : 0.2)}
+                    stroke={col(h, anyOpen ? 0.08 : 0.12)}
                     strokeWidth={anyOpen ? Math.min(t, 5) : t}
                     strokeLinecap="round"
                     pathLength={1}
@@ -649,8 +649,8 @@ export function PlanStream({
                                   ? 'var(--fg-4)'
                                   : col(pebbleHue(sl, h)!)
                             }
-                            fillOpacity={sl.done ? 0.95 : later ? 0.2 : 0.7}
-                            stroke={sl.started ? col(h) : later || sl.refine ? col(h, 0.8) : 'none'}
+                            fillOpacity={sl.done ? 0.85 : later ? 0.14 : 0.5}
+                            stroke={sl.started ? col(h) : later || sl.refine ? 'var(--fg-4)' : 'none'}
                             strokeWidth={sl.started ? 2 : 1}
                             strokeDasharray={later || sl.refine ? '3 3' : undefined}
                             className={sl.started ? 'animate-pulse' : undefined}
@@ -743,10 +743,10 @@ export function PlanStream({
                               : col(pebbleHue(sl, h)!)
                         }
                         fillOpacity={
-                          sl.refine && !later ? (lit ? 1 : 0.85) : sl.done ? 0.95 : later ? 0.18 : lit ? 0.9 : 0.6
+                          sl.refine && !later ? (lit ? 0.9 : 0.7) : sl.done ? 0.85 : later ? 0.14 : lit ? 0.8 : 0.5
                         }
                         stroke={
-                          sizing ? 'var(--accent)' : sl.started ? col(h) : later || sl.refine ? col(h, 0.8) : 'none'
+                          sizing ? 'var(--accent)' : sl.started ? col(h) : later || sl.refine ? 'var(--fg-4)' : 'none'
                         }
                         strokeWidth={sl.started || sizing ? 2.5 : 1.2}
                         strokeDasharray={later || sl.refine ? '3 3' : undefined}

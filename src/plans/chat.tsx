@@ -9,7 +9,8 @@ import { GithubSignIn } from '../components/MachinesSettings.tsx'
 import { Btn, Button, Why } from '../design/Button.tsx'
 import { designNow, sendKey } from '../lib.ts'
 import { useBasic } from '../level.ts'
-import { Tabs } from '../components/Tabs.tsx'
+import { TabBar } from '../design/TabBar.tsx'
+import { Bar } from '../next/kit/Page.tsx'
 import { areaOf } from '../planLook.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { TurnChanges } from './history.tsx'
@@ -97,6 +98,9 @@ export function Chat({
   onExplore,
   calm,
   narrow,
+  views,
+  viewValue,
+  onView,
   tab: shownTab,
   onTab,
   shown = true,
@@ -116,6 +120,10 @@ export function Chat({
   /** the new design, where the plan is no room beside the conversation: the plan as a tab of it (this is its body) */
   planPane?: ReactNode
   /** false while it is kept hidden (the sheet shut): its tabs measure again when it shows */ shown?: boolean
+  /** the new design, where the board is a tab of this row: its views (Board, Tickets…) take the place of the one Board tab; `viewValue` marks the open one */
+  views?: { id: string; label: string }[]
+  viewValue?: string
+  onView?: (id: string) => void
   /** the new design: the open tab is kept by the page */ tab?: Tab
   onTab?: (t: Tab) => void
   calm?: boolean
@@ -348,7 +356,7 @@ export function Chat({
       })}
     </div>
   )
-  const view: Tab = tab === 'plan' && !planPane ? 'chat' : (tab ?? (asks.length ? 'asks' : 'chat'))
+  const view: Tab = tab === 'plan' && !planPane ? 'chat' : (tab ?? (asks.length ? 'asks' : planPane ? 'plan' : 'chat'))
   const composer = (
     <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
       <textarea
@@ -386,33 +394,36 @@ export function Chat({
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         {settings}
-        <div className="flex h-11 shrink-0 items-center gap-3 px-4">
-          <Tabs
+        <Bar end={aside}>
+          <TabBar
             key={String(shown)}
-            size="sm"
-            as="tab"
             label="What the panel shows"
-            value={view}
-            onChange={setTab}
-            options={[
+            value={view === 'plan' && views ? (viewValue ?? 'board') : view}
+            onChange={(id) => (views?.some((v) => v.id === id) ? onView?.(id) : setTab(id as Tab))}
+            tabs={[
+              ...(planPane ? (views ?? [{ id: 'plan' as const, label: 'Board' }]) : []),
               { id: 'chat', label: 'Chat' },
               // (counted from what the plan holds, not what shows: the tabs do not change their widths while the planner works)
-              { id: 'asks', label: p.asks?.length ? `Questions ${p.asks.length}` : 'Questions' },
+              {
+                id: 'asks',
+                label: 'Questions',
+                count: p.asks?.length,
+                tone: p.asks?.length ? ('wait' as const) : undefined,
+              },
               { id: 'brief', label: 'Brief' },
-              ...(planPane ? [{ id: 'plan' as const, label: 'Plan' }] : []),
             ]}
           />
-          {aside}
-        </div>
+        </Bar>
         {view === 'plan' && planPane}
         <div ref={scroll} hidden={view === 'plan'} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-          <div ref={inner}>
+          <div ref={inner} className="plan-feed">
             {view === 'chat' && (
               <>
                 {feed.length > 0 ? (
                   <ActivityFeed
                     feed={feed}
                     live={!!p.busy}
+                    still
                     toast={toast}
                     pin={false}
                     after={(a) =>
@@ -424,10 +435,7 @@ export function Chat({
                     }
                   />
                 ) : (
-                  <p className="px-5 pt-3 text-small text-fg-3">
-                    Nothing said yet: tell it below what the {p.kind === 'initiative' ? 'initiative' : 'project'} is
-                    for.
-                  </p>
+                  <p className="state-line">Nothing said yet</p>
                 )}
                 {p.error && (
                   <div className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-ctl bg-fail/10 px-3 py-2 text-small text-fail-text">
@@ -442,7 +450,7 @@ export function Chat({
               </>
             )}
             {view === 'asks' && (
-              <div className="px-4 pb-3">
+              <div className="px-pane-pad pb-3">
                 {asks.length > 0 ? (
                   nx ? (
                     questionsNx
