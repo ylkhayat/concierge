@@ -95,11 +95,13 @@ test('dup-across: a passage copied from another skill names it', () => {
 })
 
 test('missing-ref: a skill or a file that is not there', () => {
-  const d = doc('Then run `/humanizer` on it. Read `references/gone.md` and `references/here.md`.\n', 'x', [
-    { path: 'references/here.md', text: 'ok' },
-  ])
+  const d = doc(
+    'Then run `/humanizer` on it, per `commit-with-stack`. Read `references/gone.md` and `references/here.md`.\n',
+    'x',
+    [{ path: 'references/here.md', text: 'ok' }],
+  )
   const f = run(d).filter((x) => x.rule === 'missing-ref')
-  assert.deepEqual(f.map((x) => x.other).sort(), ['humanizer', 'references/gone.md'])
+  assert.deepEqual(f.map((x) => x.other).sort(), ['commit-with-stack', 'humanizer', 'references/gone.md'])
   // a command inside inline code, a repo's own CLAUDE.md, and an installed skill are not misses
   assert.deepEqual(rules(doc('Check with `gh api -X POST /markdown`. Read CLAUDE.md and `CLAUDE.md`.\n')), [])
 })

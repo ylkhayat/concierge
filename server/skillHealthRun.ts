@@ -155,12 +155,32 @@ async function docsOf(p: Place): Promise<SkillDoc[]> {
   const docs = await Promise.all(
     names.map(async (name) => {
       const dir = join(p.dir, name)
-      if (!(await exists(join(dir, 'SKILL.md')))) return undefined
-      return { name, source: p.key, files: await readSkill(dir) } satisfies SkillDoc
+      if (await exists(join(dir, 'SKILL.md')))
+        return [{ name, source: p.key, files: await readSkill(dir) } satisfies SkillDoc]
+      // a folder of skills (a plugin's skills/<group>/<name>): one level down
+      const inner = (await readdir(dir).catch(() => [] as string[])).filter((n) => !n.startsWith('.')).sort()
+      return (
+        await Promise.all(
+          inner.map(async (n) =>
+            (await exists(join(dir, n, 'SKILL.md')))
+              ? [
+                  {
+                    name: n,
+                    source: p.key,
+                    rel: `${name}/${n}`,
+                    files: await readSkill(join(dir, n)),
+                  } satisfies SkillDoc,
+                ]
+              : [],
+          ),
+        )
+      ).flat()
     }),
   )
-  return docs.filter((d): d is SkillDoc => !!d)
+  return docs.flat()
 }
+/** A checked skill's folder. */
+const dirOf = (p: Place, sk: { name: string; rel?: string }) => join(p.dir, sk.rel ?? sk.name)
 
 // --- the check -----------------------------------------------------------------------------------------------------
 
@@ -197,7 +217,19 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
   const docs = new Map(await Promise.all(ps.map(async (p) => [p.key, await docsOf(p)] as const)))
   const ctxKey = hashOf(ps.map((p) => `${p.key}@${p.commit}`).join())
   const agents = ps.filter((p) => p.kind !== 'plugin').flatMap((p) => docs.get(p.key) ?? [])
-  const installed = new Set([...docs.values()].flat().map((d) => d.name))
+  // what a skill may name: every skill read, and the commands of your ~/.claude and of the plugins
+  const commands = await Promise.all(
+    [
+      join(homedir(), '.claude', 'commands'),
+      ...ps.filter((p) => p.kind === 'plugin').map((p) => join(dirname(p.dir), 'commands')),
+    ].map((d) =>
+      readdir(d).then(
+        (fs) => fs.filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)),
+        () => [] as string[],
+      ),
+    ),
+  )
+  const installed = new Set([...[...docs.values()].flat().map((d) => d.name), ...commands.flat()])
   const skills: Record<string, SkillHealth> = {}
   for (const p of ps) {
     const ck = `${p.key}@${p.commit}`
@@ -223,6 +255,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
           hash,
           tokens: d.files.filter((f) => /\.md$/i.test(f.path)).reduce((n, f) => n + tokensOf(f.text), 0),
           files: d.files.map((f) => f.path),
+          ...(d.rel && { rel: d.rel }),
           findings,
           contracts: contractsOf(d),
         },
@@ -477,7 +510,7 @@ export async function analyse(key: string, s: Store = healthStore()) {
     const sk = s.skills[key]
     const p = s.places.find((x) => x.key === sk?.place)
     if (!sk || !p) throw new Error(`No skill ${key}: check again`)
-    const dir = join(p.dir, sk.name)
+    const dir = dirOf(p, sk)
     const files = (await readSkill(dir)).filter((f) => /\.md$/i.test(f.path))
     const numbered = files
       .map(
@@ -586,7 +619,7 @@ export function decide(key: string, id: string, decision: 'accept' | 'reject', s
   h.decision = decision
   const place = s.places.find((x) => x.key === p.place)
   if (place)
-    void readSkill(join(place.dir, p.name)).then((files) => {
+    void readSkill(dirOf(place, s.skills[key] ?? p)).then((files) => {
       p.tokensAfter = files
         .filter((f) => /\.md$/i.test(f.path))
         .reduce(
@@ -648,7 +681,7 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
     s.overrides[p.name] = {
       name: p.name,
       place: p.place,
-      dir: join(place.dir, p.name),
+      dir: dirOf(place, s.skills[key] ?? p),
       hunks: p.hunks.filter((h) => h.decision !== 'reject' && h.tag !== 'keep'),
       base: p.base,
       at: new Date().toISOString(),
@@ -720,7 +753,7 @@ export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, 
   const target = s.places.find((x) => x.owned && x.url && (!to || x.key === to))
   if (!sk || !from) throw new Error(`No skill ${key}: check again`)
   if (!target?.url) throw new Error('No skill source Concierge can push to: add one of yours first')
-  const files = await readSkill(join(from.dir, sk.name))
+  const files = await readSkill(dirOf(from, sk))
   const o = s.overrides[sk.name]
   const changed = o ? (await patched(o)).files : new Map<string, string>()
   const dir = await editClone(target.url, editDir(target.url))

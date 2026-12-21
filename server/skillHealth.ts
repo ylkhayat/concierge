@@ -2,10 +2,11 @@
 // Each finding names its rule, the lines, why it costs, and the edit; where the edit is mechanical it comes as hunks a
 // proposal can apply. Pure: the files come in, findings and hunks go out (skillHealthRun.ts reads and stores).
 import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
 import { CONTRACTS, contractsIn, type Contract } from './skillContracts.ts'
 
 export type SkillFile = { path: string; text: string } // path inside the skill's folder; SKILL.md first
-export type SkillDoc = { name: string; source: string; files: SkillFile[] }
+export type SkillDoc = { name: string; source: string; files: SkillFile[]; rel?: string } // rel: its folder in the place, when not its name
 export type Severity = 'high' | 'medium' | 'low'
 export type Tag = 'cut' | 'merge' | 'edit' | 'keep'
 /** One edit: lines `start`.. of `file` (1-based, as the base has them) that read `old` become `new`. */
@@ -154,7 +155,9 @@ export function linesOf(text: string): Line[] {
   return out
 }
 const prose = (t: string) => t.replace(/`[^`]*`/g, '``') // inline code is not prose
-const isMd = (f: SkillFile) => /\.md$/i.test(f.path)
+// the markdown the agent reads: a changelog, a readme or a licence ships with a skill but is never loaded
+const isMd = (f: SkillFile) =>
+  /\.md$/i.test(f.path) && !/(^|\/)(CHANGELOG|README|LICENSE|CONTRIBUTING)[^/]*$/i.test(f.path)
 const negated = (before: string) =>
   /\b(never|don't|do not|not|no|without|nor|instead of|rather than|refuse[sd]?|forbid\w*|avoid)\b[^.;:]*$/i.test(before)
 const sentenceBefore = (t: string, at: number) =>
@@ -379,7 +382,7 @@ function dupWithin(f: SkillFile, ls: Line[]): Finding[] {
   const first = new Map<string, number>() // its first index
   const covered = new Set<number>()
   for (let i = 0; i < ls.length; i++) {
-    const k = norm(ls[i].text)
+    const k = ls[i].code ? '' : norm(ls[i].text) // code examples repeat on purpose (bad, then good)
     if (k.length < 30 || covered.has(i)) {
       if (!first.has(k) && k.length >= 30) first.set(k, i)
       continue
@@ -391,7 +394,8 @@ function dupWithin(f: SkillFile, ls: Line[]): Finding[] {
     }
     // grow the copy as long as the lines go on matching (blank lines and short ones inside count)
     let len = 1
-    while (i + len < ls.length && j + len < i && norm(ls[i + len].text) === norm(ls[j + len].text)) len++
+    while (i + len < ls.length && j + len < i && !ls[i + len].code && norm(ls[i + len].text) === norm(ls[j + len].text))
+      len++
     const chars = ls.slice(i, i + len).reduce((n, l) => n + norm(l.text).length, 0)
     if (chars < 60) continue
     for (let x = i; x < i + len; x++) covered.add(x)
@@ -501,16 +505,25 @@ const BUILTIN = new Set(
 /** Skill names a skill points at: `/name`, {skill:name}, Skill(name), and `name` named as a skill. */
 export function skillRefs(text: string): string[] {
   const out = new Set<string>()
-  for (const m of text.matchAll(/(?:^|[\s`'"(])\/([a-z][\w-]*(?::[\w-]+)?)(?=[\s`'")]|$)/gm)) out.add(m[1])
+  // a slash command: named with a hyphen or a plugin's colon, or after a verb that runs it ("run /humanizer"); a bare
+  // `/types` is a path more often than a skill
+  for (const m of text.matchAll(/(?:^|[\s`'"(])\/([a-z][\w-]*(?::[\w-]+)?)(?=[\s`'")]|$)/gm))
+    if (
+      /[-:]/.test(m[1]) ||
+      /\b(?:run|use|invoke|call|apply|load|through|via|with)\s+(?:the\s+)?`?$/i.test(
+        text.slice(0, m.index! + m[0].indexOf('/')),
+      )
+    )
+      out.add(m[1])
   for (const m of text.matchAll(
-    /\{skill:([\w-]+)\}|Skill\(([\w:-]+)\)|`\/?([a-z][\w:-]+)`\s+skill\b|\bthe ([a-z][\w-]+-[\w-]+) skill\b/g,
+    /\{skill:([\w-]+)\}|Skill\(([\w:-]+)\)|`\/?([a-z][\w:-]+)`\s+skill\b|\bthe ([a-z][\w-]+-[\w-]+) skill\b|\b(?:per|see|following) `([a-z][\w]*-[\w-]+)`/g,
   ))
-    out.add(m[1] ?? m[2] ?? m[3] ?? m[4])
+    out.add(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5])
   return [...out]
 }
 const REPO_FILES = /^(?:CLAUDE|AGENTS|README|CONTRIBUTING|CHANGELOG|BUGBOT|LICENSE|SECURITY|CODEOWNERS|GEMINI)\.md$/
 const FILE_REF =
-  /(?:`|\]\()((?:(?:references|scripts|assets|templates|examples|reference)\/[\w./-]+)|[A-Z][A-Z0-9_-]+\.md)(?:`|\))/g
+  /`((?:references|scripts|assets|templates|examples|reference)\/[\w./-]+)`|\]\(((?!https?:|#|\/|mailto:)[\w./-]+\.md)\)/g
 function missingRef(doc: SkillDoc, f: SkillFile, ls: Line[], installed: Set<string>): Finding[] {
   const out: Finding[] = []
   const have = new Set(doc.files.map((x) => x.path))
@@ -531,15 +544,11 @@ function missingRef(doc: SkillDoc, f: SkillFile, ls: Line[], installed: Set<stri
       })
     }
     for (const m of l.text.matchAll(FILE_REF)) {
-      const p = m[1].replace(/[.,:;]+$/, '')
-      if (
-        /[<{*$]/.test(p) ||
-        REPO_FILES.test(p) ||
-        have.has(p) ||
-        have.has(here + p) ||
-        have.has(p.replace(/^\.\//, ''))
-      )
-        continue
+      const p = (m[1] ?? m[2]).replace(/[.,:;]+$/, '').replace(/^\.\//, '')
+      // from the file's own folder, or from the skill's root (references/ named inside references/x.md)
+      const at = [posix.normalize(here + p), posix.normalize(p)]
+      if (at.every((x) => x.startsWith('..') || /(^|\/)src\//.test(x))) continue // outside the skill: the project's files
+      if (/[<{*$]/.test(p) || REPO_FILES.test(p) || at.some((x) => have.has(x))) continue
       out.push({
         rule: 'missing-ref',
         severity: SEV['missing-ref'],
@@ -551,7 +560,14 @@ function missingRef(doc: SkillDoc, f: SkillFile, ls: Line[], installed: Set<stri
       })
     }
   }
-  return out
+  // one finding per missing name in a file, over every line that names it
+  const one = new Map<string, Finding>()
+  for (const f of out) {
+    const was = one.get(f.other!)
+    if (was) was.lines[1] = f.lines[1]
+    else one.set(f.other!, f)
+  }
+  return [...one.values()]
 }
 
 // what Concierge owns or refuses (CLAUDE.md: the worktree pool, rebase never merge, only Concierge posts and pushes a stack)
@@ -1003,7 +1019,9 @@ export function divergedCopies(copies: Copy[]): { name: string; newest: Copy; st
   for (const [name, cs] of by) {
     const kinds = new Set(cs.map((c) => hashOf(c.text)))
     if (cs.length < 2 || kinds.size < 2) continue
-    const newest = [...cs].sort((a, b) => b.at - a.at)[0]
+    const latest = [...cs].sort((a, b) => b.at - a.at)[0]
+    // of the copies with the newest text, the owned one stands for it
+    const newest = cs.find((c) => c.owned && hashOf(c.text) === hashOf(latest.text)) ?? latest
     const stale = cs.filter((c) => hashOf(c.text) !== hashOf(newest.text))
     out.push({
       name,
