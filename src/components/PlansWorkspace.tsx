@@ -15,7 +15,7 @@ import { Settled } from '../ui/Settled.tsx'
 import { NewPlan } from '../plans/list.tsx'
 import { IdeaView, NewIdea } from '../plans/idea.tsx'
 import type { Summary, Toast } from '../plans/shared.tsx'
-import { PlanView } from '../plans/view.tsx'
+import { PlanSkeleton, PlanView } from '../plans/view.tsx'
 import { OPEN_PLAN } from '../plans/ties.tsx'
 import { PlanList } from '../plans/PlanList.tsx'
 import { listBeside, tracksOf } from '../plans/tracks.ts'
@@ -149,6 +149,9 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
               <Settled fill key={current}>
                 <PlanView id={current} toast={toast} tracks={tracks} />
               </Settled>
+            ) : list.isLoading ? (
+              // the list is still on its way: the plan's frame stands at its real size meanwhile, and lands in place
+              <PlanSkeleton tracks={tracks} />
             ) : null}
           </BackLead.Provider>
         </div>

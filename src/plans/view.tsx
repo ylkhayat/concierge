@@ -90,7 +90,7 @@ function pressCreate() {
 }
 
 /** A plan being read: its header, the lane's bar and rows and the board's ground, still, at the sizes they will have. */
-function PlanSkeleton({ tracks }: { tracks?: Tracks }) {
+export function PlanSkeleton({ tracks }: { tracks?: Tracks }) {
   if (designNow() === 'next') {
     const beside = !!tracks && boardBeside(tracks)
     return (
