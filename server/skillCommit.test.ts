@@ -39,7 +39,7 @@ function origin() {
   return { root, bare }
 }
 
-test('a change is a commit on a branch of its own, opened as a pull request; the default branch is untouched; Revert undoes it', async () => {
+test('a change is a commit on a branch of its own, opened as a pull request; the default branch is untouched; Revert is a PR of its own', async () => {
   const { root, bare } = origin()
   const dir = await editClone(bare, join(root, 'edits', 'x'))
   assert.equal(await defaultBranch(dir), 'main')
@@ -60,8 +60,15 @@ test('a change is a commit on a branch of its own, opened as a pull request; the
   assert.equal(asked[asked.indexOf('--head') + 1], 'concierge/skill-x')
   assert.equal(asked[asked.indexOf('--base') + 1], 'main')
   assert.equal(sh(root, '--git-dir', bare, 'show', `${c.sha}:skills/x/SKILL.md`), '---\nname: x\n---\nKeep.')
+  // the PR merged (main fast-forwards to it) and its branch deleted, as GitHub does
+  sh(root, '--git-dir', bare, 'update-ref', 'refs/heads/main', c.sha)
+  sh(root, '--git-dir', bare, 'update-ref', '-d', 'refs/heads/concierge/skill-x')
   const back = await withGrant('test', () => revertCommit(dir, c))
-  assert.equal(sh(root, '--git-dir', bare, 'rev-parse', 'concierge/skill-x'), back)
+  // the revert is a PR of its own, off main
+  assert.equal(back, 'https://github.com/o/r/pull/7')
+  assert.equal(opened.at(-1)![opened.at(-1)!.indexOf('--head') + 1], 'concierge/skill-x-revert')
+  assert.equal(sh(root, '--git-dir', bare, 'log', '-1', '--format=%s', 'main'), 'x: cut a line') // main untouched by it
+  assert.match(sh(root, '--git-dir', bare, 'log', '-1', '--format=%s', 'concierge/skill-x-revert'), /^Revert/)
   assert.match(readFileSync(join(dir, 'skills/x/SKILL.md'), 'utf8'), /Old line\./)
 })
 

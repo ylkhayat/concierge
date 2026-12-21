@@ -40,7 +40,7 @@ export type SkillHealth = {
   contracts: string[] // the contract ids its files carry (for the next version to be checked against)
   score?: SkillScore // its six axes (skillScore.ts)
 }
-export type ProposalStatus = 'pending' | 'committed' | 'overridden' | 'rejected' | 'reverted' | 'failed'
+export type ProposalStatus = 'pending' | 'committed' | 'overridden' | 'rejected' | 'reverted' | 'failed' | 'dropped' // dropped: its PR closed, or its branch gone, and main never carried it (skillLanding.ts)
 export type Proposal = {
   key: string // `<place>/<name>`
   name: string
@@ -60,6 +60,7 @@ export type Proposal = {
   from?: string // the newest copy's place (origin copies)
   skillHash?: string // the skill's hash (SkillHealth.hash) it was made against
   resultHash?: string // the skill's hash once the edits taken are in (set on approve: names the version it makes)
+  landed?: string // when it was found on the source's main (skillLanding.ts): its PR merged, its commit there, or its edits in the text
   after?: SkillScore // the score once the edits taken are in (an estimate: skillScore.ts scoreAfter)
   stale?: { at: string; was: string } // the skill changed since it was made (its hash then): it can't apply
   fixed?: { rule: string; file: string; lines: [number, number]; why: string }[] // the findings its taken edits fix (set on commit)

@@ -33,6 +33,7 @@ const OUTCOME = {
   reverted: 'reverted',
   stale: 'stale',
   failed: 'failed',
+  dropped: 'dropped: never reached main',
 } as const
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 const linkOf = (c?: { sha: string; pr?: string; repo?: string }) =>

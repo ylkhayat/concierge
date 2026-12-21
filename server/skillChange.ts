@@ -14,6 +14,7 @@ import { STATE_DIR } from './paths.ts'
 import { withGrant } from './publish.ts'
 import { CONTRACTS } from './skillContracts.ts'
 import { checkSkill, hashOf, loadTokens, type SkillFile } from './skillHealth.ts'
+import { carried, claim, fateNow, type Probe } from './skillLanding.ts'
 import { editDir } from './skillHealthRun.ts'
 import { healthStore, saveHealth, type Place, type Store } from './skillHealthStore.ts'
 import { scoreSkill } from './skillScore.ts'
@@ -669,6 +670,7 @@ export function applySwitches(s: Store = healthStore(), save = saveConfig) {
   const have = new Set(Object.values(s.skills).map((k) => k.name))
   for (const c of Object.values(s.changes)) {
     if (c.status !== 'committed' || !c.switches) continue
+    if (Object.values(c.settled ?? {}).includes('dropped')) continue // (its PR closed: nothing to switch to)
     for (const [f, to] of Object.entries(c.switches)) {
       if (!have.has(to)) continue
       save({ skills: { ...config.skills, [f]: to } })
@@ -708,7 +710,8 @@ export function changeFor(key: string, s: Store = healthStore()) {
     if (c.status === 'discarded' || c.status === 'failed') continue
     const sk = c.drafts.at(-1)?.skills.find((x) => x.source === src && x.name === name && takesAny(x))
     if (!sk) continue
-    if (c.status === 'committed' && s.skills[key]?.hash === resultHashOf(sk)) continue // landed
+    // landed (its text, or its PR merged however), or dropped: nothing open
+    if (c.status === 'committed' && (s.skills[key]?.hash === resultHashOf(sk) || c.settled?.[src])) continue
     return { c, sk }
   }
 }
@@ -720,10 +723,51 @@ export function changeProposals(key: string, s: Store = healthStore()) {
     const sk = c.drafts.at(-1)?.skills.find((x) => x.source === src && x.name === name)
     const commit = c.commits?.[src]
     return sk && commit && c.status === 'committed'
-      ? [{ resultHash: resultHashOf(sk), commit, status: 'committed' as const, skillHash: sk.skillHash }]
+      ? [
+          {
+            resultHash: c.made?.[key] ?? resultHashOf(sk),
+            commit,
+            status: 'committed' as const,
+            skillHash: sk.skillHash,
+          },
+        ]
       : []
   })
 }
+
+/**
+ * Each landed change across skills, per source, settled by what became of its PR (skillLanding.ts): on main when every
+ * skill it touched there carries its edits (a removed one: gone), or its PR merged, or its commit is on main; dropped
+ * when its PR closed or its branch went while main doesn't carry it. A skill whose text carries it names that version.
+ */
+export async function settleChanges(
+  now: (key: string) => { hash: string; files: { path: string; text: string }[] } | undefined,
+  urlOf: (src: string) => string | undefined,
+  probeOf: (sha: string) => Probe,
+  s: Store = healthStore(),
+) {
+  for (const c of Object.values(s.changes)) {
+    const d = c.drafts.at(-1)
+    if (c.status !== 'committed' || !d) continue
+    for (const [src, commit] of Object.entries(c.commits ?? {})) {
+      if (c.settled?.[src]) continue
+      const mine = d.skills.filter((x) => x.source === src && takesAny(x))
+      const texts = mine.map((x) => ({ x, key: `${src}/${x.name}`, at: now(`${src}/${x.name}`) }))
+      const all = texts.every((t) => (t.x.kind === 'removed' ? !t.at : !!t.at && carriedBy(t.x, t.at.files)))
+      const r = await fateNow(commit, mine.length > 0 && all, probeOf(commit.sha), urlOf(src))
+      if (r.fate === 'open') continue
+      c.settled = { ...c.settled, [src]: r.fate }
+      if (r.carried)
+        for (const t of texts)
+          if (t.at) {
+            c.made = { ...c.made, [t.key]: t.at.hash }
+            s.versions[t.key] = claim(s.versions[t.key] ?? [], t.at.hash, commit)
+          }
+    }
+  }
+}
+/** A skill's taken edits in its text now: the hunks the change keeps of it. */
+const carriedBy = (sk: ChangeSkill, files: { path: string; text: string }[]) => carried(sk.skip ? [] : sk.hunks, files)
 
 // --- what the page reads ---------------------------------------------------------------------------------------------
 
@@ -741,6 +785,7 @@ const summaryOf = (c: Change) => {
     skills: d?.skills.map((x) => ({ name: x.name, kind: x.kind })) ?? [],
     costUsd: c.drafts.reduce((a, x) => a + x.costUsd, 0),
     ...(c.commits && { commits: c.commits }),
+    ...(c.settled && { settled: c.settled }),
   }
 }
 export function changesView(s: Store = healthStore()) {

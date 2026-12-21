@@ -46,7 +46,8 @@ import {
 import { applySkillLayers, patched, removedSkills } from './skillOverride.ts'
 import { withGrant } from './publish.ts'
 import { canPush, commitFiles, editClone, revertCommit, tryRun } from './skillCommit.ts'
-import { applySwitches, changeFor, changeProposals, staleChanges } from './skillChange.ts'
+import { applySwitches, changeFor, changeProposals, settleChanges, staleChanges } from './skillChange.ts'
+import { settleProposal, type Probe } from './skillLanding.ts'
 import { noteOf } from './skillChangeCheck.ts'
 
 const SOURCES_DIR = join(STATE_DIR, 'skill-sources')
@@ -375,6 +376,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
   carryHistory(s.skills, skills, s)
   s.skills = skills
   await copiesOf(ps, docs, s)
+  await settleAll(ps, docs, s) // committed changes: on main by now (however they got there), dropped, or still coming
   versionAll(ps, docs, s)
   proposeAll(ps, docs, s)
   staleChanges(s) // a change across skills whose skills moved on upstream: stale, redraft it (skillChange.ts)
@@ -905,6 +907,75 @@ export function fixedBy(findings: Finding[], hunks: Hunk[]): NonNullable<Proposa
     .map((f) => ({ rule: f.rule, file: f.file, lines: f.lines, why: f.why }))
 }
 
+// git and gh, asked what became of a committed change (skillLanding.ts): read-only, each commit at most every 15 minutes
+const askedAt = new Map<string, number>()
+const realProbe: Probe = {
+  pr: async (url) => {
+    const r = await tryRun('gh', ['pr', 'view', url, '--json', 'state', '-q', '.state'], { timeout: 20_000 })
+    const t = r.stdout.trim()
+    return r.ok && (t === 'OPEN' || t === 'MERGED' || t === 'CLOSED') ? t : undefined
+  },
+  branch: async (url, branch) => {
+    const r = await tryRun('git', ['ls-remote', '--heads', url, branch], { timeout: 30_000 })
+    return r.ok ? r.stdout.trim().length > 0 : undefined
+  },
+  // in the writable clone (full history) where there is one: main fetched, then asked
+  ancestor: async (url, c) => {
+    const dir = editDir(url)
+    if (!(await exists(join(dir, '.git')))) return undefined
+    await tryRun('git', ['-C', dir, 'fetch', '-q', 'origin', c.base], { timeout: 60_000 })
+    const r = await tryRun('git', ['-C', dir, 'merge-base', '--is-ancestor', c.sha, `origin/${c.base}`], {
+      timeout: 10_000,
+    })
+    return r.ok ? true : r.stderr.trim() ? undefined : false // (exit 1 and nothing said: not an ancestor)
+  },
+}
+let probe: Probe = realProbe
+/** Tests: what git and gh say of committed changes. */
+export const useLandingProbe = (p?: Probe) => {
+  probe = p ?? realProbe
+}
+/** The probe, quiet for a commit asked within 15 minutes (its text is still read every check). */
+const throttled = (sha: string): Probe => {
+  const fresh = Date.now() - (askedAt.get(sha) ?? 0) < 15 * 60_000
+  if (!fresh) askedAt.set(sha, Date.now())
+  const none = async () => undefined
+  return fresh ? { pr: none, branch: none, ancestor: none } : probe
+}
+
+/** Every committed change, proposal or change across skills, settled by what happened to it (skillLanding.ts). */
+async function settleAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
+  const filesOf = (key: string) => {
+    const [place, ...rest] = key.split('/')
+    return docs.get(place)?.find((d) => d.name === rest.join('/'))?.files
+  }
+  for (const p of Object.values(s.proposals)) {
+    const sk = s.skills[p.key]
+    const files = filesOf(p.key)
+    if (p.status !== 'committed' || !p.commit || !sk || !files) continue
+    const was = p.status
+    const url = ps.find((x) => x.key === p.place)?.url
+    s.versions[p.key] = await settleProposal(
+      p,
+      { hash: sk.hash, files },
+      s.versions[p.key] ?? [],
+      throttled(p.commit.sha),
+      url,
+    )
+    if (p.status !== was) note(p, s) // dropped: said once on the version it was made against
+  }
+  await settleChanges(
+    (key) => {
+      const sk = s.skills[key]
+      const files = filesOf(key)
+      return sk && files ? { hash: sk.hash, files } : undefined
+    },
+    (src) => ps.find((x) => x.key === src)?.url,
+    (sha) => throttled(sha),
+    s,
+  )
+}
+
 /**
  * A committed change and where it stands: on its branch or PR and not on the source's main yet (`coming`: the version
  * it will make, its estimated scores and what it fixes), or landed (`landed`: the version it made, what it fixed).
@@ -916,7 +987,8 @@ export function changeState(sk: SkillHealth, p: Proposal | undefined, versions: 
   // landed: the skill reads now what the change made (said while it is the current version); moved on since: nothing
   if (p.resultHash && sk.hash === p.resultHash)
     return { landed: { n: made?.n ?? versions.at(-1)?.n ?? 1, commit: p.commit, fixed } }
-  if (made) return {}
+  // on main another way (a merge whose text is not the change's alone, then moved on): nothing is coming
+  if (made || p.landed) return {}
   return {
     coming: {
       n: (versions.at(-1)?.n ?? 0) + 1,
@@ -1030,11 +1102,12 @@ export function reject(key: string, s: Store = healthStore()) {
   onChange()
 }
 
-/** Undo a committed proposal: a revert commit on its branch, pushed. */
+/** Undo a landed proposal: a revert commit off the source's main, opened as a pull request. */
 export async function revert(key: string, s: Store = healthStore()) {
   const p = need(key, s)
   const place = s.places.find((x) => x.key === p.place)
   if (p.status !== 'committed' || !p.commit || !place?.url) throw new Error('Only a committed change can be reverted')
+  if (!p.landed) throw new Error('It is not on main yet: close its pull request instead')
   const dir = await editClone(place.url, editDir(place.url))
   p.commit.reverted = await withGrant('reverting a skill change you made', () => revertCommit(dir, p.commit!))
   p.status = 'reverted'

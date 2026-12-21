@@ -127,11 +127,38 @@ export async function commitFiles(p: {
   return { sha, branch: p.branch, base, pr: r.stdout.trim().split('\n').pop(), files: paths }
 }
 
-/** Undo a commit made here: a revert commit on the same branch, pushed. */
-export async function revertCommit(dir: string, c: { sha: string; branch: string }): Promise<string> {
-  await git(dir, ['checkout', '-q', '-B', c.branch, `origin/${c.branch}`])
+/**
+ * Undo a change that landed: a revert commit on a branch of its own off the default branch, opened as a pull request
+ * (the change is on main, so only a PR takes it off). Its PR's link, else the revert's sha.
+ */
+export async function revertCommit(dir: string, c: { sha: string; branch: string; repo?: string }): Promise<string> {
+  const base = await defaultBranch(dir)
+  const branch = `${c.branch}-revert`
+  await git(dir, ['fetch', '-q', '--prune', 'origin'], 120_000)
+  await git(dir, ['cat-file', '-e', c.sha]).catch(() => git(dir, ['fetch', '-q', 'origin', c.sha])) // (its branch may be gone)
+  await git(dir, ['checkout', '-q', '-B', branch, `origin/${base}`])
   await git(dir, ['revert', '--no-edit', c.sha])
-  const sha = await git(dir, ['rev-parse', 'HEAD'])
-  await git(dir, ['push', '-q', 'origin', `${c.branch}:${c.branch}`], 120_000)
-  return sha
+  await git(dir, ['push', '-q', '-u', 'origin', `${branch}:${branch}`], 120_000)
+  const msg = (await git(dir, ['log', '-1', '--format=%s'])).trim()
+  const r = await openPr(
+    [
+      'pr',
+      'create',
+      ...(c.repo ? ['-R', c.repo] : []),
+      '--base',
+      base,
+      '--head',
+      branch,
+      '--title',
+      msg,
+      '--body',
+      `Reverts ${c.sha.slice(0, 7)}.`,
+    ],
+    dir,
+  )
+  if (!r.ok) {
+    await tryRun('git', ['-C', dir, 'push', '-q', 'origin', '--delete', branch], { timeout: 60_000 })
+    throw new Error(`gh pr create: ${r.stderr.trim().split('\n').pop()}; the pushed branch was removed again`)
+  }
+  return r.stdout.trim().split('\n').pop() || (await git(dir, ['rev-parse', 'HEAD']))
 }

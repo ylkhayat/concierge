@@ -95,6 +95,10 @@ export type Change = {
   // features to switch to a removed skill's replacement once it lands (by feature key: the skill), the owner's click on the
   // pick's fix; applied when the replacement is there (skillChange.ts applySwitches)
   switches?: Record<string, string>
+  // what became of each source's PR (skillLanding.ts): on main (however it got there), or dropped; and, by skill key, the
+  // version that carries it when its text does
+  settled?: Record<string, 'landed' | 'dropped'>
+  made?: Record<string, string>
   at: string
 }
 

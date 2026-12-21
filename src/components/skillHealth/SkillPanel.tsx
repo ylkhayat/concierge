@@ -309,7 +309,8 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
   )
 }
 
-/** A committed change: the version it makes, on its branch or PR and not on main yet, then landed as that version. */
+/** A committed change: the version it makes, in its PR and not on main yet, then landed (as that version, or on main
+ *  another way: a merge whose text is not the change's alone). Revert, a PR of its own, only once it is on main. */
 function Committed({
   skillKey,
   c,
@@ -322,18 +323,28 @@ function Committed({
   const revert = useHealthAct('revert', { key: skillKey })
   const url = c.pr ?? (c.repo ? `https://github.com/${c.repo}/commit/${c.sha}` : undefined)
   const fixed = (d.coming ?? d.landed)?.fixed.length ?? 0
+  const onMain = !!d.landed || !!d.proposal?.landed
   return (
     <div className="flex items-center gap-2 text-small text-fg-2">
-      <Dot tone={d.landed ? 'ok' : 'run'} />
+      <Dot tone={onMain ? 'ok' : 'run'} />
       {d.landed ? (
         <span>
           Landed as <span className="nums font-medium text-fg-1">v{d.landed.n}</span>
         </span>
       ) : d.coming ? (
         <span>
-          <span className="nums font-medium text-fg-1">v{d.coming.n}</span> on{' '}
-          <span className="font-mono">{c.branch}</span> · not on main yet
+          <span className="nums font-medium text-fg-1">v{d.coming.n}</span>{' '}
+          {c.pr ? (
+            'in its pull request'
+          ) : (
+            <>
+              on <span className="font-mono">{c.branch}</span>
+            </>
+          )}{' '}
+          · not on main yet
         </span>
+      ) : onMain ? (
+        <span>On main</span>
       ) : (
         <span>
           <span className="font-mono">{c.sha.slice(0, 7)}</span> on <span className="font-mono">{c.branch}</span>
@@ -349,9 +360,18 @@ function Committed({
           {c.pr ? 'Pull request' : 'Commit'} <ExternalLink className="size-3" />
         </a>
       )}
-      <Confirm variant="ghost" size="sm" icon={Undo2} confirm="Revert?" onConfirm={() => void revert.run()}>
-        Revert
-      </Confirm>
+      {onMain && (
+        <Confirm
+          variant="ghost"
+          size="sm"
+          icon={Undo2}
+          confirm="Revert?"
+          detail="A pull request that undoes it"
+          onConfirm={() => void revert.run()}
+        >
+          Revert
+        </Confirm>
+      )}
       <Why>{revert.error}</Why>
     </div>
   )

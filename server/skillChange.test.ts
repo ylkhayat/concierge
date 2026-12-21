@@ -11,6 +11,7 @@ import { resetHealth, type Store } from './skillHealthStore.ts'
 import { usePrOpener } from './skillCommit.ts'
 import {
   applySwitches,
+  changeFor,
   decideEdits,
   decideSkill,
   fixReference,
@@ -18,6 +19,7 @@ import {
   markDropped,
   pickSources,
   redraft,
+  settleChanges,
   startChange,
   staleChanges,
   useDraftAgent,
@@ -471,6 +473,86 @@ test('a removed skill a feature uses: its pick switches to the replacement once 
   applySwitches(s, (p) => void saved.push(p))
   assert.deepEqual(saved, [{ skills: { turns: 'crit' } }])
   assert.deepEqual(s.changes.x.switches, {})
+})
+
+test('a landed change across skills settles by what happened: carried by the text (squashed, resolved), or its PR closed', async () => {
+  const s = storeFor('/nowhere.git', '/nowhere')
+  const rp = sk('review-pr', [{ path: 'SKILL.md', before: 'Ask Claude.\nKeep.\n', after: 'Ask the agent.\nKeep.\n' }])
+  const mk = (id: string) => {
+    s.changes[id] = {
+      id,
+      title: 't',
+      instruction: 'i',
+      sources: ['src'],
+      drafts: [
+        {
+          n: 1,
+          at: '',
+          costUsd: 0,
+          budgetUsd: 2,
+          base: {},
+          skills: [rp],
+          ctx: ctx(),
+          checks: checksOf([rp], ctx()),
+          dropped: [],
+        },
+      ],
+      status: 'committed',
+      commits: {
+        src: { sha: 'abc', branch: 'concierge/change-x', base: 'main', pr: 'https://github.com/o/r/pull/3', files: [] },
+      },
+      at: id,
+    }
+  }
+  mk('a')
+  s.versions['src/review-pr'] = [
+    {
+      n: 4,
+      hash: 'squashed',
+      commit: 'c',
+      at: '',
+      seen: '',
+      from: 'upstream',
+      tokens: 1,
+      overall: 1,
+      axes: {},
+      proposals: [],
+    },
+  ]
+  const none: Parameters<typeof settleChanges>[2] = () => ({
+    pr: async () => undefined,
+    branch: async () => undefined,
+    ancestor: async () => undefined,
+  })
+  // merged after main moved: other lines around it, its own in
+  const text = { hash: 'squashed', files: [{ path: 'SKILL.md', text: '# New head\nAsk the agent.\nKeep.\n' }] }
+  await settleChanges(
+    () => text,
+    () => '/x.git',
+    none,
+    s,
+  )
+  assert.deepEqual(s.changes.a.settled, { src: 'landed' })
+  assert.equal(s.changes.a.made?.['src/review-pr'], 'squashed')
+  assert.equal(s.versions['src/review-pr'][0].from, 'approved')
+  s.skills['src/review-pr'].hash = 'squashed'
+  assert.equal(changeFor('src/review-pr', s), undefined) // nothing coming
+  // closed unmerged, the text as it was: dropped
+  delete s.changes.a
+  mk('b')
+  const closed: Parameters<typeof settleChanges>[2] = () => ({
+    pr: async () => 'CLOSED',
+    branch: async () => true,
+    ancestor: async () => false,
+  })
+  await settleChanges(
+    () => ({ hash: 'h', files: [{ path: 'SKILL.md', text: 'Ask Claude.\nKeep.\n' }] }),
+    () => '/x.git',
+    closed,
+    s,
+  )
+  assert.deepEqual(s.changes.b.settled, { src: 'dropped' })
+  assert.equal(changeFor('src/review-pr', s), undefined)
 })
 
 test("a change asked in words: its sources are the ones the words name, the focus skill's, else agent-skills (owned only)", () => {

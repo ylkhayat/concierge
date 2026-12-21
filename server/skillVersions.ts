@@ -9,7 +9,7 @@ export const MAX_VERSIONS = 20 // per skill; the oldest go first (the first one'
 const MAX_EVENTS = 8 // proposals remembered per version
 
 export type CommitRef = { sha: string; branch: string; pr?: string; repo?: string }
-export type Outcome = 'pending' | 'committed' | 'overridden' | 'rejected' | 'reverted' | 'stale' | 'failed'
+export type Outcome = 'pending' | 'committed' | 'overridden' | 'rejected' | 'reverted' | 'stale' | 'failed' | 'dropped'
 export type ProposalEvent = {
   id: string // the proposal's `at`
   at: string

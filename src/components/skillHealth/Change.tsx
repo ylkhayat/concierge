@@ -356,10 +356,10 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
   if (c.status === 'committed')
     return (
       <section className="card space-y-1">
-        <SectionLabel>Landed</SectionLabel>
+        <SectionLabel>Pull requests</SectionLabel>
         {Object.entries(c.commits ?? {}).map(([src, k]) => (
           <p key={src} className="flex h-ctl-sm items-center gap-2 text-small text-fg-2">
-            <Check className={`${ICON} text-ok-text`} aria-hidden />
+            <Dot tone={c.settled?.[src] === 'landed' ? 'ok' : c.settled?.[src] === 'dropped' ? 'idle' : 'run'} />
             {c.sourceLabels[src] ?? src}
             {k.pr ? (
               <a className="text-accent-text" href={k.pr} target="_blank" rel="noreferrer">
@@ -368,7 +368,14 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
             ) : (
               <span className="font-mono text-meta">{k.branch}</span>
             )}
-            <span className="text-fg-3">· not on main yet</span>
+            <span className="text-fg-3">
+              ·{' '}
+              {c.settled?.[src] === 'landed'
+                ? 'on main'
+                : c.settled?.[src] === 'dropped'
+                  ? 'dropped'
+                  : 'not on main yet'}
+            </span>
           </p>
         ))}
       </section>
