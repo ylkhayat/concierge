@@ -1,6 +1,4 @@
 import {
-  Building2,
-  GitBranch,
   Search,
   ChevronDown,
   CircleAlert,
@@ -12,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
 import { Tabs } from '../components/Tabs.tsx'
+import { SearchField } from '../design/SearchField.tsx'
 import { useEffect, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, designNow } from '../lib.ts'
@@ -19,11 +18,10 @@ import { refresh, useApi } from '../query.ts'
 import { ago } from '../time.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import type { Mode, OrgSkill } from '../../server/orgSkills.ts'
-import { Group, input } from '../ui/settings.tsx'
+import { Group } from '../ui/settings.tsx'
 import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
-import { SETTINGS_SUB } from '../settingsIndex.ts'
 
 const FLAT_HINT =
   'How Concierge explains, briefs, plans and writes is a skill of yours. It brings the facts and the format its pages read; the skill brings the method.'
@@ -258,6 +256,7 @@ export function SkillSources({
       .replace(/[^\w.-]/g, '_')
   return (
     <div className="card set-flat overflow-hidden">
+      {list.length === 0 && <p className="border-b border-line px-3.5 py-2.5 text-small text-fg-3">No sources yet</p>}
       {list.map((url) => {
         const from = skills.filter((x) => x.source === slug(url))
         return (
@@ -290,11 +289,13 @@ export function SkillSources({
       })}
       <div className="space-y-1.5 px-3.5 py-3">
         <div className="flex gap-2">
-          <input
+          <SearchField
+            className="min-w-0 flex-1"
+            icon={Plus}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={setText}
             spellCheck={false}
-            aria-label="Skill repository links"
+            label="Skill repository links"
             placeholder={
               list.length ? 'Another git repository of skills: its link' : 'A repository of skills: its git link'
             }
@@ -304,11 +305,10 @@ export function SkillSources({
               !bad.length &&
               save([...list, ...links.filter((l) => !list.includes(l))])
             }
-            className={`${input} min-w-0 flex-1 font-mono`}
           />
           <Btn
-            variant="primary"
-            icon={Plus}
+            variant="outline"
+            size="md"
             act={put}
             why="none"
             onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])}
@@ -326,12 +326,6 @@ export function SkillSources({
 }
 
 // what each feature runs lives in How it works (HowItWorksNext.tsx), per role; Skills is where they come from
-type SkillsTab = 'sources' | 'org'
-const tabNow = (): SkillsTab => {
-  const t = new URLSearchParams(location.search).get('sub')
-  return t === 'org' ? t : 'sources'
-}
-
 export function Skills({
   setup,
   toast,
@@ -343,19 +337,6 @@ export function Skills({
   saveConfig: SaveConfig
   reload: () => void
 }) {
-  // one context at a time (a tab each), kept in the address so a reload or a search result lands on it
-  const [tab, setTab] = useState<SkillsTab>(tabNow)
-  useEffect(() => {
-    const on = () => setTab(tabNow())
-    addEventListener(SETTINGS_SUB, on)
-    return () => removeEventListener(SETTINGS_SUB, on)
-  }, [])
-  const pick = (t: SkillsTab) => {
-    const u = new URL(location.href)
-    u.searchParams.set('sub', t)
-    history.replaceState(history.state, '', u)
-    setTab(t)
-  }
   const nx = designNow() === 'next'
   if (!setup) return <Skeleton rows={4} />
   const install = () =>
@@ -365,25 +346,11 @@ export function Skills({
       refresh('/method')
     })
   const missing = (setup.skills ?? []).filter((s) => !s.installed)
-  const lacking = setup.needed.filter((s) => s.from === 'settings' || setup.needed.some((t) => t.name === s.from))
-  const short = missing.length + lacking.filter((s) => !s.found).length
-
+  
   return (
     <>
-      {nx && (
-        <Tabs
-          label="Skills"
-          value={tab}
-          onChange={pick}
-          options={[
-            { id: 'sources', label: 'Sources', icon: GitBranch, ...(short ? { dot: 'warn' as const } : {}) },
-            { id: 'org', label: 'Organization', icon: Building2 },
-          ]}
-        />
-      )}
       {!nx && <OrgSkills toast={toast} quiet />}
-      {nx && tab === 'org' && <OrgSkills toast={toast} />}
-      {(!nx || tab === 'sources') && (
+      {(!nx || nx) && (
         <>
           <Group
             title="Skill sources"
@@ -464,6 +431,7 @@ export function Skills({
                 })}
             </Group>
           )}
+          {nx && <OrgSkills toast={toast} />}
         </>
       )}
     </>
