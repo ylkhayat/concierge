@@ -254,6 +254,7 @@ export type PaneDef = {
   keys?: string
   tip?: string
   mark?: Mark
+  counts?: boolean // its mark may carry a count that arrives late: the tab keeps the room for it
   button?: boolean
   fill?: boolean
   body: ReactNode
@@ -372,6 +373,7 @@ export function WorkLayout({
   slide,
   onSlide,
   pictureMark,
+  boardCounts = true,
   picture,
   picturePeek,
   peekLabel = 'Board',
@@ -405,6 +407,7 @@ export function WorkLayout({
   slide: Slide
   onSlide: (s: Slide) => void
   pictureMark?: Mark // the Board's open questions, on its tab
+  boardCounts?: boolean // the Board's tab may carry a count that arrives late (a page with no such mark says false)
   picture: ReactNode // the Board, the whole pane
   picturePeek?: ReactNode // where it stands, in a few words, for the context pane (none when it has nothing to add)
   peekLabel?: string // its heading: "Board" unless the page says what it is
@@ -472,9 +475,9 @@ export function WorkLayout({
   // a mark on a tab: its count after the word, its state a dot on the icon (the tab keeps its width when a dot arrives)
   // (a count's room is kept on every tab that can have one: the read that brings it moves nothing; Activity has none, its
   // news is its dot and its tip)
-  const marked = (m?: Mark, counts = true) => ({
-    count: counts ? m?.count : undefined,
-    reserve: counts,
+  const marked = (m?: Mark, room = true) => ({
+    count: room ? m?.count : undefined,
+    reserve: room,
     tone: m?.dot && m.dot !== 'idle' ? m.dot : undefined,
   })
   const tabs: TabItem<string>[] = [
@@ -492,7 +495,7 @@ export function WorkLayout({
       icon: LayoutDashboard,
       keys: '2',
       tip: pictureMark?.tip ?? 'Talk with the agent on a board',
-      ...marked(pictureMark),
+      ...marked(pictureMark, boardCounts),
     },
     ...[...tabbed, ...(temp ? [temp] : [])].map((p) => ({
       id: p.id,
@@ -500,7 +503,7 @@ export function WorkLayout({
       icon: p.icon,
       keys: p.keys,
       tip: p.mark?.tip ?? p.tip,
-      ...marked(p.mark),
+      ...marked(p.mark, !!p.counts || p.mark?.count !== undefined),
     })),
   ]
   // the one chat box (the dock, mounted in the shell) is bound to this page while it is shown: what it is for this target,

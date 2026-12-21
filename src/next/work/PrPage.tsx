@@ -1232,6 +1232,7 @@ export function NextPrThread(given: PrThreadProps) {
             title: `What to check, ${checks.length} ${checks.length === 1 ? 'finding' : 'findings'}`,
             icon: ListChecks,
             keys: 'k',
+            counts: true,
             button: true,
             tip: 'The review’s findings, the gravest first',
             fill: true,
@@ -1268,6 +1269,7 @@ export function NextPrThread(given: PrThreadProps) {
             title: `The stack, ${items.length} PRs`,
             icon: Layers,
             keys: 's',
+            counts: true,
             button: true,
             tip: 'Its PRs, bottom to top',
             ...(stackNext
