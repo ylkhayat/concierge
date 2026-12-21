@@ -35,7 +35,7 @@ const BOX = 34,
   IND = 24,
   FAN = 40,
   MINC = 110,
-  MING = 240,
+  MING = 200,
   MORE = 24,
   GAP = 12
 

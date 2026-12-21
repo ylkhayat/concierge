@@ -150,6 +150,12 @@
 .xb-line > .xb-hit .xb-top {
   color: var(--accent-text);
 }
+.xb-sub-lead {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--text-meta);
+  color: var(--fg-3);
+}
 .xb-sub-inline {
   min-width: 0;
   flex: 1 1 0;
@@ -1006,7 +1012,8 @@
   color: var(--fg-2);
   text-transform: none;
 }
-.xb-region[data-map] > .xb-hit .xb-sub-inline {
+.xb-region[data-map] > .xb-hit .xb-sub-inline,
+.xb-region[data-map] > .xb-hit .xb-sub-lead {
   display: none;
 }
 .xb-line[data-map] > .xb-hit .xb-name {
@@ -1091,6 +1098,11 @@
 }
 .xb-maphead-name {
   color: var(--fg-3);
+  /* the pane head's one style: the same micro caps as the conversation's */
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 /* (a narrow page puts the conversation's button on this head's first 40px: the head starts after it) */
 @container work (max-width: 819.98px) {
@@ -2159,6 +2171,9 @@
 .xb-say[data-side='tl'] {
   border-radius: var(--say-r) var(--say-r) var(--say-tip) var(--say-r);
 }
+.xb-say[data-far] {
+  border-radius: var(--say-r);
+}
 .xb-say[data-travel] {
   padding: 0 var(--s-2);
   border-radius: 9999px;
@@ -2209,8 +2224,8 @@
   margin-left: -5px; /* (a dot's hit area is wider than the dot: the first dot, not its area, starts at the text's edge) */
 }
 .xb-say-step {
-  width: 14px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   min-height: 0;
   padding: 0;
 }
@@ -2220,10 +2235,12 @@
   height: 4px;
   margin: auto;
   border-radius: 9999px;
-  background: color-mix(in oklch, var(--fg-1) 28%, transparent);
+  background: var(--fg-4);
 }
 .xb-say-step[aria-current] > i {
-  background: var(--accent-text);
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
 }
 /* --- a card of the level you are looking at (r32): its head, then what it says by its kind; a few lines, never cut mid-card --- */
 .xb-line[data-tile] > .xb-hit {

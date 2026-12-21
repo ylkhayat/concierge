@@ -37,6 +37,7 @@ import {
   Boxes,
   CircleAlert,
   CircleDot,
+  Activity as ActivityIcon,
   Clock,
   Flag,
   Footprints,
@@ -2146,6 +2147,8 @@ export function Board({
     anchor.bubble = { x: onRect.x + 18, y, side: 'br' }
   }
   const ptip = anchor?.tip ?? tip
+  // (a bubble in a free band, away from the tip: no tail pointing at nothing)
+  const far = !!anchor && !onPic && Math.hypot(anchor.bubble.x - anchor.tip.x, anchor.bubble.y - anchor.tip.y) > 48
   const cardAt = anchor
     ? { x: anchor.bubble.x - ptip.x, y: anchor.bubble.y - ptip.y, side: anchor.bubble.side }
     : bubbleAt(tip, cardSize, titleRect, tourRoom, [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers])
@@ -2650,9 +2653,21 @@ export function Board({
                     ))}
                   </span>
                 )}
-                {(p.type === 'row' || (p.type === 'region' && laid.zoom !== n.key)) && n.sub && n.kind !== 'drawn' && (
-                  <span className="xb-sub-inline">{n.sub}</span>
-                )}
+                {(p.type === 'row' || (p.type === 'region' && laid.zoom !== n.key)) &&
+                  n.sub &&
+                  n.kind !== 'drawn' &&
+                  // (a status chip in front of the subtitle ("Todo · the agent read…") keeps its words; only the subtitle gives way)
+                  (() => {
+                    const cut = n.sub.indexOf(' · ')
+                    return cut > 0 && cut <= 16 ? (
+                      <>
+                        <span className="xb-sub-lead">{n.sub.slice(0, cut)}</span>
+                        <span className="xb-sub-inline">{n.sub.slice(cut + 3)}</span>
+                      </>
+                    ) : (
+                      <span className="xb-sub-inline">{n.sub}</span>
+                    )
+                  })()}
                 {!grouped && n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' && (
                   <i className="xb-tone" aria-hidden />
                 )}
@@ -2719,7 +2734,7 @@ export function Board({
             </span>
           )}
           {pinPill(n.key)}
-          {!!kidsN && (
+          {!!kidsN && kidsN !== redN && (
             <span className="xb-count" aria-hidden>
               {kidsN}
             </span>
@@ -3062,6 +3077,7 @@ export function Board({
             ref={cardRef}
             className="xb-say"
             data-side={cardAt.side}
+            data-far={far ? '' : undefined}
             data-travel={travel ? '' : undefined}
             aria-label={`The agent, step ${tour.i + 1} of ${tour.steps.length}`}
             aria-live="polite"
@@ -3184,6 +3200,7 @@ export function Board({
                     variant="ghost"
                     size="sm"
                     className="xb-tourline-go"
+                    icon={ActivityIcon}
                     tip="Read it in the Activity"
                     onClick={() => onGo(tour.chapter)}
                   >
