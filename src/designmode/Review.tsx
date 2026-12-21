@@ -186,7 +186,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
                     Stop
                   </Btn>
                 ) : (
-                  <Btn variant="primary" size="sm" icon={Camera} act={capture}>
+                  <Btn variant="primary" size="sm" icon={Camera} act={capture} className="shrink-0 whitespace-nowrap">
                     Capture now
                   </Btn>
                 )}
