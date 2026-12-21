@@ -1,6 +1,7 @@
 import {
   Check,
   ChevronRight,
+  Eye,
   Search,
   Workflow,
   GitPullRequestArrow,
@@ -20,7 +21,10 @@ import { refresh, remember, useApi } from '../query.ts'
 import { ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import { Group, input, Row, Toggle } from '../ui/settings.tsx'
-import { ActBtn, Button } from '../design/Button.tsx'
+import { useAct } from '../act.ts'
+import { ActBtn, Button, Why } from '../design/Button.tsx'
+import { Dot } from '../design/Dot.tsx'
+import { Segmented as Seg } from '../design/Segmented.tsx'
 import { type SettingsTab, type Save, type SaveConfig } from './shared.ts'
 import { type ProvidersView } from './Accounts.tsx'
 import { type FoundSkill, skillsFor } from './Skills.tsx'
@@ -40,7 +44,7 @@ export function Workflows({
 }) {
   const maxJobs = health?.settings?.maxJobs ?? 2
   const step =
-    'flex size-7 items-center justify-center rounded-ctl text-fg-3 transition-all hover:bg-surface-1 hover:text-fg-1 hover:shadow-sm disabled:pointer-events-none disabled:opacity-30'
+    'flex size-6 items-center justify-center rounded-ctl text-fg-3 transition-all hover:bg-surface-1 hover:text-fg-1 hover:shadow-sm disabled:pointer-events-none disabled:opacity-30'
   return (
     <>
       {/* the publishing switch, beside the workflows it governs (the same control as beside Send on the new design) */}
@@ -115,7 +119,7 @@ export function Workflows({
             hint="Agent runs at once; the rest wait in a queue."
             more="Counts every agent run: reviews, your PRs, tickets and explanations. A run past the limit waits its turn; a stack runs bottom first."
           >
-            <div className="inline-flex items-center gap-1 rounded-ctl bg-fill p-1">
+            <div className="inline-flex h-ctl-md items-center gap-1 rounded-ctl bg-fill p-0.5">
               <ActBtn
                 variant="bare"
                 className={step}
@@ -182,6 +186,7 @@ export function WorkflowCards({
     icon: LucideIcon
     value: string
     trigger: ReactNode
+    end?: ReactNode
     account?: string
     onSave: (v: string) => void
     optional?: boolean
@@ -194,22 +199,19 @@ export function WorkflowCards({
             icon: GitPullRequestArrow,
             value: setup.config.review,
             account: who('review'),
-            trigger: (
-              <span className="inline-flex items-center gap-2">
-                {health?.autoStart
-                  ? 'As soon as your review is requested'
-                  : designNow() === 'next'
-                    ? 'When you start it on the pull request'
-                    : 'When you press Run review'}
-                <Toggle
-                  label="Auto-review"
-                  on={!!health?.autoStart}
-                  onChange={(on) =>
-                    save('/auto-start', { on }, on ? 'Auto-review on' : 'Auto-review off').catch(() => {})
-                  }
-                />
-                <span className="text-fg-4">auto</span>
-              </span>
+            trigger: health?.autoStart
+              ? 'As soon as your review is requested'
+              : designNow() === 'next'
+                ? 'When you start it on the pull request'
+                : 'When you press Run review',
+            end: (
+              <Toggle
+                label="Auto-review"
+                on={!!health?.autoStart}
+                onChange={(on) =>
+                  save('/auto-start', { on }, on ? 'Auto-review on' : 'Auto-review off').catch(() => {})
+                }
+              />
             ),
             onSave: (v: string) => saveConfig({ review: v }, 'Review command saved'),
           },
@@ -257,11 +259,54 @@ export function WorkflowCards({
   )
 }
 
+/** Where review findings are read and answered: one setting row, the choice right-aligned (Onboarding keeps ReviewIn). */
+export function ReviewInRow({ setup, onSaved }: { setup: SetupView; onSaved: (s: SetupView) => void }) {
+  const [chosen, setChosen] = useState<'crit' | 'concierge'>()
+  const save = useAct((reviewIn: 'crit' | 'concierge') => api('/config', { reviewIn }), {
+    onDone: (s) => {
+      setChosen(undefined)
+      onSaved(s as SetupView)
+    },
+    onError: () => setChosen(undefined),
+  })
+  const now = chosen ?? setup.reviewIn
+  return (
+    <Group title="Reviews">
+      <Row
+        icon={Eye}
+        title="Where you read and answer reviews"
+        hint={
+          now === 'crit'
+            ? 'The agent opens its findings in crit; you answer there, then post from here.'
+            : 'The agent leaves its findings on the PR page. crit is optional.'
+        }
+        more={setup.critInstalled ? undefined : 'crit is not installed: brew install crit'}
+      >
+        <Seg
+          size="sm"
+          label="Where you read and answer reviews"
+          value={now}
+          onChange={(v) => {
+            if (v === 'crit' && !setup.critInstalled) return // (the tip says to install it first)
+            setChosen(v)
+            void save.run(v)
+          }}
+          options={[
+            { id: 'concierge', label: 'Concierge' },
+            { id: 'crit', label: 'crit' },
+          ]}
+        />
+        <Why>{save.error}</Why>
+      </Row>
+    </Group>
+  )
+}
+
 /** Said once above the cards: a command that is no skill on this setup runs as typed (its card keeps the yellow dot). */
 export const notFound = (n: number) =>
   n > 0 && (
     <p className="px-0.5 text-meta text-fg-3">
-      <span className="mr-1.5 inline-block size-1.5 rounded-full bg-wait align-middle" />
+      <Dot tone="wait" className="mr-1.5 inline-block align-middle" />
       {n === 1 ? 'One command is' : `${n} commands are`} not a skill on this setup: {n === 1 ? 'it runs' : 'they run'}{' '}
       as typed.
     </p>
@@ -278,6 +323,7 @@ export function WorkflowCard({
   icon: Icon,
   value,
   trigger,
+  end,
   account,
   onSave,
   optional,
@@ -291,6 +337,7 @@ export function WorkflowCard({
   icon: LucideIcon
   value: string
   trigger: ReactNode
+  end?: ReactNode // a control at the right, before Change (the auto switch)
   account?: string
   onSave: (v: string) => void
   optional?: boolean
@@ -344,26 +391,19 @@ export function WorkflowCard({
           </div>
           <div className="text-meta text-fg-3">{trigger}</div>
         </div>
+        {end}
         {!editing && (
-          <Button variant="outline" onClick={() => setEditing(true)} className="shrink-0">
+          <Button variant="outline" size="md" onClick={() => setEditing(true)} className="shrink-0">
             Change
           </Button>
         )}
       </div>
       {/* what it runs, in one line, and on which account */}
       {!editing && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line bg-fill/40 px-4 py-2.5 text-meta">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pb-3 ml-11 text-meta">
           {value ? (
             <>
-              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-ctl bg-surface-1 px-2 py-1 font-mono text-small text-fg-1 shadow-e1">
-                <span
-                  className={`size-1.5 shrink-0 rounded-full ${!all ? 'bg-fg-4' : skill ? 'bg-ok' : 'bg-wait'}`}
-                  title={
-                    !all ? 'Checking' : skill ? `Found: ${skill.source}` : 'Not found on this setup: it runs as typed'
-                  }
-                />
-                <span className="truncate">{value}</span>
-              </span>
+              <span className="min-w-0 truncate font-mono text-small text-fg-1">{value}</span>
               <span className="min-w-0 flex-1 truncate text-fg-3" title={skill?.description}>
                 {skill?.description ?? ''}
               </span>
@@ -378,7 +418,7 @@ export function WorkflowCard({
               <Button
                 variant="bare"
                 onClick={() => onSave(suggested)}
-                className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-text hover:bg-accent/20"
+                className="shrink-0 rounded-ctl px-1.5 font-medium text-accent-text hover:underline"
               >
                 Use it
               </Button>
@@ -388,9 +428,10 @@ export function WorkflowCard({
           )}
           {account && go && (
             <Button
-              variant="bare"
+              variant="ghost"
+              size="sm"
               onClick={() => go('accounts')}
-              className="shrink-0 rounded-full bg-surface-1 px-2 py-0.5 text-fg-2 shadow-e1 hover:text-accent-text"
+              className="shrink-0 !px-1 text-fg-3 hover:text-fg-1"
               tip="Which account runs it: Accounts"
             >
               on {account}

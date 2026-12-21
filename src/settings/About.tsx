@@ -23,6 +23,9 @@ import { shortcuts } from '../shortcuts.ts'
 import { VIEWS, viewsFor } from '../views.ts'
 import { Group, Row } from '../ui/settings.tsx'
 import { Button } from '../design/Button.tsx'
+import { Kbd } from '../design/Kbd.tsx'
+import { SectionLabel } from '../next/kit/Row.tsx'
+import { Aside } from './Aside.tsx'
 import { type SettingsTab, home } from './shared.ts'
 import { type ProvidersView } from './Accounts.tsx'
 
@@ -82,24 +85,54 @@ export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => vo
           />
         )}
       </Group>
-      <Group title="Keyboard">
-        <div className="grid gap-x-6 gap-y-2.5 px-4 py-4 sm:grid-cols-2">
-          {keys.map(([k, label]) => (
-            <div key={k} className="flex items-center gap-3 text-small">
-              <kbd className="min-w-12 rounded-chip border border-b-2 border-line-strong bg-surface-1 px-1.5 py-0.5 text-center font-mono text-meta text-fg-2 ">
-                {k}
-              </kbd>
-              <span className="text-fg-2 ">{label}</span>
-            </div>
-          ))}
-        </div>
-      </Group>
+      <Aside>
+        <Keyboard keys={keys} />
+      </Aside>
       <p className="flex items-center gap-1.5 text-small text-fg-3">
         <ShieldCheck className="size-3.5" />
         Concierge runs on your own machines. It talks only to the services you connect: GitHub, your agent accounts, and
         what is under Connections.
       </p>
     </>
+  )
+}
+
+const KEY_GROUPS = ['Go to', 'Lists', 'Work page', 'Board'] as const
+const groupOf = (k: string, d: string): (typeof KEY_GROUPS)[number] =>
+  /^g [a-z0-9]$/.test(k) && k !== 'g h'
+    ? 'Go to'
+    : /Board|picture|Home \/ End/.test(d)
+      ? 'Board'
+      : /PR|ticket|crit|session|GitHub|agent|Publishing/.test(d) && !/Walk the rows|list/.test(d)
+        ? 'Work page'
+        : 'Lists'
+
+/** Every key, in groups, one column: a fixed key column that never wraps, then what it does. */
+function Keyboard({ keys }: { keys: string[][] }) {
+  return (
+    <section aria-label="Keyboard">
+      {KEY_GROUPS.map((g) => {
+        const rows = keys.filter(([k, d]) => groupOf(k, d) === g)
+        if (!rows.length) return null
+        return (
+          <div key={g}>
+            <SectionLabel className="!px-0">{g}</SectionLabel>
+            <ul>
+              {rows.map(([k, d]) => (
+                <li key={`${k}-${d}`} className="flex items-start gap-3 py-1.5 text-small">
+                  <span className="flex w-28 shrink-0 flex-nowrap items-center gap-1 whitespace-nowrap">
+                    {k.split(', ').map((part) => (
+                      <Kbd key={part} keys={part} />
+                    ))}
+                  </span>
+                  <span className="min-w-0 flex-1 text-fg-2">{d}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      })}
+    </section>
   )
 }
 

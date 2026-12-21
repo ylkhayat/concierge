@@ -4,6 +4,7 @@ import {
   Check,
   GripVertical,
   ExternalLink,
+  Info,
   Plus,
   RotateCcw,
   Gauge,
@@ -27,6 +28,8 @@ import { Group, input, More, Row } from '../ui/settings.tsx'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { type Toast, when } from './shared.ts'
+import { Tip } from '../design/Tip.tsx'
+import { Dot } from '../design/Dot.tsx'
 
 export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
 
@@ -101,11 +104,11 @@ export const tokens = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n)
 
 export const KIND_TONE: Record<Kind, string> = {
-  claude: 'bg-wait/10 text-wait-text ring-wait/20',
-  openai: 'bg-ok/10 text-ok-text ring-ok/20',
-  llama: 'bg-run/10 text-run-text ring-run/20',
-  copilot: 'bg-fg-3/10 text-fg-2 ring-zinc-500/25',
-  gemini: 'bg-accent/10 text-accent-text ring-accent/20',
+  claude: 'bg-wait/10 text-wait-text',
+  openai: 'bg-ok/10 text-ok-text',
+  llama: 'bg-run/10 text-run-text',
+  copilot: 'bg-fg-3/10 text-fg-2',
+  gemini: 'bg-accent/10 text-accent-text',
 }
 
 /** Why an account can't take work now, in a few words; nothing when it can. */
@@ -338,7 +341,7 @@ export function Agents({
         </Button>
         <header className="card flex items-start gap-3 px-4 py-3.5">
           <span
-            className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
+            className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[a.kind]}`}
             aria-hidden
           >
             {KINDS.find(([k]) => k === a.kind)![1][0]}
@@ -403,7 +406,7 @@ export function Agents({
         </header>
         {tested[a.id] && !tested[a.id].busy && (
           <p
-            className={`rounded-ctl px-2.5 py-1.5 text-meta ring-1 [overflow-wrap:anywhere] ${tested[a.id].ok ? 'bg-ok/10 text-ok-text ring-ok/20' : 'bg-fail/10 text-fail-text ring-fail/20'}`}
+            className={`rounded-ctl px-2.5 py-1.5 text-meta [overflow-wrap:anywhere] ${tested[a.id].ok ? 'bg-ok/10 text-ok-text' : 'bg-fail/10 text-fail-text'}`}
           >
             {tested[a.id].ok
               ? `It answers (${((tested[a.id].ms ?? 0) / 1000).toFixed(1)}s): “${tested[a.id].text}”`
@@ -417,7 +420,7 @@ export function Agents({
         {at === 'overview' && (
           <div className="card space-y-2.5 px-4 py-3.5 text-meta text-fg-3">
             {a.who?.samePlanAs && (
-              <p className="rounded-ctl bg-wait/7 px-2.5 py-1.5 text-wait-text ring-1 ring-wait/20">
+              <p className="rounded-ctl bg-wait/7 px-2.5 py-1.5 text-wait-text">
                 Same claude.ai login as {a.who.samePlanAs}: runs on either spend one plan.
               </p>
             )}
@@ -493,21 +496,26 @@ export function Agents({
             ]
             return (
               out.length > 0 && (
-                <p className="rounded-ctl bg-wait/7 px-3.5 py-2.5 text-small text-wait-text ring-1 ring-wait/20">
+                <div className="space-y-1">
                   {out.map((r) => (
-                    <span key={r.chosen} className="block">
-                      <b>{r.chosenLabel}</b> can't run: {blocked(byId.get(r.chosen)!)}.{' '}
-                      {r.stuck ? (
-                        'Its work waits: nothing set to stand in can take it.'
-                      ) : (
-                        <>
-                          Fresh work goes to <b>{r.label}</b> meanwhile; a run already on {r.chosenLabel} moves only if
-                          it's out for more than half an hour.
-                        </>
-                      )}
-                    </span>
+                    <div key={r.chosen} className="flex min-h-row-sm items-center gap-2 text-small text-fg-3">
+                      <Dot tone="wait" />
+                      <span className="min-w-0 truncate">
+                        <span className="text-fg-1">{r.chosenLabel}</span> can't run: {blocked(byId.get(r.chosen)!)}.{' '}
+                        {r.stuck ? 'Its work waits.' : `Fresh work goes to ${r.label} meanwhile.`}
+                      </span>
+                      <Tip
+                        text={
+                          r.stuck
+                            ? 'Nothing set to stand in can take its work, so it waits.'
+                            : `A run already on ${r.chosenLabel} moves only if it is out for more than half an hour.`
+                        }
+                      >
+                        <Info aria-label="Details" className="size-3.5 shrink-0 text-fg-4" />
+                      </Tip>
+                    </div>
                   ))}
-                </p>
+                </div>
               )
             )
           })()}
@@ -528,17 +536,13 @@ export function Agents({
                         <th key={a.id} className="min-w-0 px-1 py-2.5 text-center font-medium text-fg-2">
                           <span className="inline-flex max-w-full flex-col items-center gap-1">
                             <span
-                              className={`flex size-6 items-center justify-center rounded-chip text-micro font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
+                              className={`flex size-6 items-center justify-center rounded-chip text-micro font-semibold ${KIND_TONE[a.kind]}`}
                             >
                               {KINDS.find(([k]) => k === a.kind)![1][0]}
                             </span>
                             <span className="max-w-full truncate text-meta" title={a.label}>
                               {a.label}
                             </span>
-                            <span
-                              className={`size-1.5 rounded-full ${blocked(a) ? 'bg-wait' : 'bg-ok'}`}
-                              title={blocked(a) || 'Can take work'}
-                            />
                           </span>
                         </th>
                       ))}
@@ -554,7 +558,7 @@ export function Agents({
                             <div className="font-medium text-fg-1">{title}</div>
                             <div className="text-meta text-fg-3">
                               {r && r.using !== r.chosen ? (
-                                <span className="text-wait-text">Runs on {r.label} for now</span>
+                                <span className="text-fg-3">Runs on {r.label} for now</span>
                               ) : (
                                 hint
                               )}
@@ -622,7 +626,7 @@ export function Agents({
               <div key={a.id} className={`card flex flex-col ${compact ? 'px-3.5 py-3' : 'px-4 py-3.5'}`}>
                 <div className={`flex gap-3 ${compact ? 'items-center' : 'items-start'}`}>
                   <span
-                    className={`${compact ? '' : 'mt-0.5'} flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
+                    className={`${compact ? '' : 'mt-0.5'} flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[a.kind]}`}
                     aria-hidden
                   >
                     {KINDS.find(([k]) => k === a.kind)![1][0]}
@@ -711,7 +715,7 @@ export function Agents({
                 </div>
                 {tested[a.id] && !tested[a.id].busy && (
                   <p
-                    className={`mt-2 rounded-ctl px-2.5 py-1.5 text-meta ring-1 [overflow-wrap:anywhere] ${tested[a.id].ok ? 'bg-ok/10 text-ok-text ring-ok/20' : 'bg-fail/10 text-fail-text ring-fail/20'}`}
+                    className={`mt-2 rounded-ctl px-2.5 py-1.5 text-meta [overflow-wrap:anywhere] ${tested[a.id].ok ? 'bg-ok/10 text-ok-text' : 'bg-fail/10 text-fail-text'}`}
                   >
                     {tested[a.id].ok
                       ? `It answers (${((tested[a.id].ms ?? 0) / 1000).toFixed(1)}s): “${tested[a.id].text}”`
@@ -719,7 +723,7 @@ export function Agents({
                   </p>
                 )}
                 {a.who?.samePlanAs && (
-                  <p className="mt-2 rounded-ctl bg-wait/7 px-2.5 py-1.5 text-meta text-wait-text ring-1 ring-wait/20">
+                  <p className="mt-2 rounded-ctl bg-wait/7 px-2.5 py-1.5 text-meta text-wait-text">
                     Same claude.ai login as {a.who.samePlanAs}: runs on either spend one plan.
                   </p>
                 )}
@@ -832,11 +836,9 @@ export function Agents({
             <Button
               variant="bare"
               onClick={() => setAdding({ kind: 'claude', label: '', host: '' })}
-              className="flex min-h-24 w-full items-center justify-center gap-3 rounded-card border border-dashed border-line-strong px-4 py-3 text-small font-medium text-fg-3 transition-colors hover:border-accent/50 hover:bg-hover hover:text-fg-1"
+              className="flex h-11 w-full items-center gap-2 border-t border-line px-1 text-small font-medium text-accent-text transition-colors hover:bg-hover"
             >
-              <span className="flex size-8 items-center justify-center rounded-ctl border border-dashed border-line">
-                <Plus className="size-3.5" />
-              </span>
+              <Plus className="size-4" />
               Add an account
             </Button>
           )}
@@ -920,9 +922,7 @@ export function Agents({
                 >
                   <GripVertical className="size-4 shrink-0 text-fg-4" aria-hidden />
                   <span className="w-5 text-right font-semibold tabular-nums text-fg-3">{i + 1}.</span>
-                  <span
-                    className={`shrink-0 rounded-chip px-1.5 py-px text-micro font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
-                  >
+                  <span className={`shrink-0 rounded-chip px-1.5 py-px text-micro font-semibold ${KIND_TONE[a.kind]}`}>
                     {KINDS.find(([k]) => k === a.kind)![1]}
                   </span>
                   <span className="font-medium">{a.label}</span>
@@ -1054,9 +1054,11 @@ export const Spent = ({ s }: { s?: Spend }) =>
   !s?.runs ? (
     <span className="text-fg-4">No runs today</span>
   ) : (
-    <span className="tabular-nums" title={`${tokens(s.input)} in · ${tokens(s.output)} out`}>
-      {s.runs} run{s.runs === 1 ? '' : 's'} today{s.usd ? ` · $${s.usd.toFixed(2)}` : ''}
-    </span>
+    <Tip text={`${tokens(s.input)} in · ${tokens(s.output)} out`}>
+      <span className="tabular-nums">
+        {s.runs} run{s.runs === 1 ? '' : 's'} today{s.usd ? ` · $${s.usd.toFixed(2)}` : ''}
+      </span>
+    </Tip>
   )
 
 /** Whether an account takes work now, in one or two words; the full reason on hover. */
@@ -1103,7 +1105,7 @@ export function AccountRow({
       className="card flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover"
     >
       <span
-        className={`flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
+        className={`flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[a.kind]}`}
         aria-hidden
       >
         {KINDS.find(([k]) => k === a.kind)![1][0]}
@@ -1141,13 +1143,14 @@ export function StatusPill({ a, notReadyOn }: { a: AccountView; notReadyOn?: str
                   ? 'Not ready'
                   : why.replace(/^(plan window spent|at its limit) until /, 'Paused until ')
   return (
-    <span
-      title={why || 'Can take work'}
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-px text-micro font-medium ring-1 ring-inset ${why ? 'bg-wait/10 text-wait-text ring-wait/20' : 'bg-ok/10 text-ok-text ring-ok/20'}`}
-    >
-      <span className={`size-1.5 rounded-full ${why ? 'bg-wait' : 'bg-ok'}`} />
-      {label}
-    </span>
+    <Tip text={why || 'Can take work'}>
+      <span
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-px text-micro font-medium ${why ? 'bg-wait/10 text-wait-text' : 'bg-ok/10 text-ok-text'}`}
+      >
+        <span className={`size-1.5 rounded-full ${why ? 'bg-wait' : 'bg-ok'}`} />
+        {label}
+      </span>
+    </Tip>
   )
 }
 
@@ -1220,7 +1223,7 @@ export function LlamaModels({ a, set }: { a: AccountView; set: (b: object, m: st
   const tried = other.trim() ? checks[other.trim()] : undefined
   const triedOk = !!tried && tried !== 'checking' && !tried.error
   return (
-    <div className="basis-full space-y-1.5 rounded-ctl bg-fill/60 px-3 py-2.5 text-small ring-1 ring-line ">
+    <div className="basis-full space-y-1.5 rounded-ctl bg-fill/60 px-3 py-2.5 text-small ">
       {(
         [
           ['large', 'Agents'],
@@ -1340,10 +1343,9 @@ export function AccountUsage() {
   const a = all.find((x) => x.id === tab) ?? all[0]
   const sum = (k: 'usd' | 'input' | 'output' | 'runs') => a.days.reduce((n, d) => n + d[k], 0)
   const today = a.days.at(-1)!
-  const peak = Math.max(...a.days.map((d) => d.input + d.output), 1)
   const live = (w?: Window) => (w && w.resetsAt * 1000 > Date.now() ? w : undefined)
   const bar = (title: string, w?: Window) => (
-    <div className="min-w-0 flex-1 basis-40 rounded-ctl px-3 py-2.5 ring-1 ring-line ">
+    <div className="min-w-0 flex-1 basis-40 rounded-ctl py-2.5 pr-3">
       <div className="flex items-baseline justify-between text-small">
         <span className="font-medium text-fg-2 ">{title}</span>
         <span className="font-mono font-semibold tabular-nums">{live(w) ? `${Math.round(w!.used * 100)}%` : '–'}</span>
@@ -1366,22 +1368,20 @@ export function AccountUsage() {
     </div>
   )
   return (
-    <Group title="Accounts" hint="Plan windows and the last 7 days of use, per account.">
-      <div className="px-3 pt-3">
+    <Group
+      title="Accounts"
+      hint={a.using ? `${a.label}: agents run on it now.` : `${a.label}: agents do not run on it now.`}
+    >
+      <div className="pt-3">
         <Tabs
           as="tab"
           label="Account"
           value={a.id}
           onChange={setTab}
-          options={all.map((x) => ({
-            id: x.id,
-            label: x.label,
-            dot: x.using ? ('ok' as const) : undefined,
-            title: x.using ? 'Agents run on it now' : undefined,
-          }))}
+          options={all.map((x) => ({ id: x.id, label: x.label }))}
         />
       </div>
-      <div className="space-y-3 px-3.5 py-3">
+      <div className="space-y-3 py-3">
         {a.kind === 'llama' ? (
           <p className="text-small text-fg-3">
             {a.ollama?.up
@@ -1397,7 +1397,7 @@ export function AccountUsage() {
             {bar('Week (7 days)', a.windows?.seven)}
           </div>
         )}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-4 gap-x-4">
           {stat('Today', `${tokensShort(today.input + today.output)} tokens`)}
           {stat('Runs today', String(today.runs))}
           {stat('7 days', `${tokensShort(sum('input') + sum('output'))} tokens`)}
@@ -1407,25 +1407,6 @@ export function AccountUsage() {
               ? String(sum('runs'))
               : `$${sum('usd').toFixed(2)}`,
           )}
-        </div>
-        <div className="flex h-16 items-end gap-1.5" aria-label="Tokens per day, last 7 days">
-          {a.days.map((d) => (
-            <div
-              key={d.day}
-              className="flex flex-1 flex-col items-center gap-1"
-              title={`${d.day}: ${tokensShort(d.input)} in, ${tokensShort(d.output)} out, ${d.runs} run${d.runs === 1 ? '' : 's'}${d.usd ? `, $${d.usd.toFixed(2)}` : ''}`}
-            >
-              <div
-                className={`w-full ${d.input + d.output === 0 ? 'bg-line-strong' : `rounded-sm ${d.day === today.day ? 'bg-accent' : 'bg-fill-strong'}`}`}
-                style={{
-                  height: d.input + d.output === 0 ? '1px' : `${Math.max(4, ((d.input + d.output) / peak) * 48)}px`,
-                }}
-              />
-              <span className="text-micro text-fg-3">
-                {new Date(d.day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'narrow' })}
-              </span>
-            </div>
-          ))}
         </div>
       </div>
     </Group>
@@ -1556,7 +1537,7 @@ export function AccountModels({
         <ChevronRight className="size-3.5 transition-transform group-open/am:rotate-90" />
         Models<span className="font-normal text-fg-4">{shown ? `· ${shown} picked` : '· all default'}</span>
       </summary>
-      {open && <div className="mt-2 divide-y divide-line rounded-ctl ring-1 ring-line">{rows}</div>}
+      {open && <div className="mt-2 divide-y divide-line rounded-ctl ">{rows}</div>}
     </details>
   )
 }

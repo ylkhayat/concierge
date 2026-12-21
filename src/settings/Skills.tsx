@@ -1,17 +1,7 @@
-import {
-  Building2,
-  GitBranch,
-  Search,
-  ChevronDown,
-  CircleAlert,
-  CircleCheck,
-  Plus,
-  Sparkles,
-  Wand,
-  X,
-} from 'lucide-react'
+import { Search, ChevronDown, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
 import { Tabs } from '../components/Tabs.tsx'
+import { AddRow } from './AddRow.tsx'
 import { useEffect, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, designNow } from '../lib.ts'
@@ -19,11 +9,11 @@ import { refresh, useApi } from '../query.ts'
 import { ago } from '../time.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import type { Mode, OrgSkill } from '../../server/orgSkills.ts'
-import { Group, input } from '../ui/settings.tsx'
-import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
+import { Group } from '../ui/settings.tsx'
+import { Tip } from '../design/Tip.tsx'
+import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
-import { SETTINGS_SUB } from '../settingsIndex.ts'
 
 const FLAT_HINT =
   'How Concierge explains, briefs, plans and writes is a skill of yours. It brings the facts and the format its pages read; the skill brings the method.'
@@ -82,7 +72,9 @@ export function FeatureSkills({
     <div key={f.key} data-row className="border-t border-line first:border-t-0">
       <div
         className={
-          flat ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5' : 'flex items-center gap-3 px-3.5 py-2.5'
+          flat
+            ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5'
+            : 'flex min-h-row-md items-center gap-3 py-1'
         }
       >
         {flat ? (
@@ -93,7 +85,7 @@ export function FeatureSkills({
             </div>
             <span
               title={f.found ? 'Installed' : 'Not installed: this feature fails until it is, or you pick another'}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${f.found ? 'bg-fill text-fg-1' : 'bg-fail/10 text-fail-text ring-1 ring-fail/30'}`}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${f.found ? 'bg-fill text-fg-1' : 'bg-fail/10 text-fail-text'}`}
             >
               {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
               {f.skill}
@@ -123,10 +115,11 @@ export function FeatureSkills({
           <>
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-baseline gap-2">
-                <span className="shrink-0 text-body font-medium text-fg-1">{f.label}</span>
+                <Tip text={f.why ?? f.hint}>
+                  <span className="shrink-0 text-body font-medium text-fg-1">{f.label}</span>
+                </Tip>
                 <span className="truncate text-meta text-fg-3">{f.hint}</span>
               </div>
-              {f.why && <p className="text-small text-fg-2">{f.why}</p>}
             </div>
             <Button
               variant="outline"
@@ -137,17 +130,17 @@ export function FeatureSkills({
                 setOpen(open === f.key ? undefined : f.key)
                 setFilter('')
               }}
-              className={`shrink-0 font-mono ${f.found ? '' : 'text-fail-text'}`}
+              className={`w-60 shrink-0 justify-between font-mono ${f.found ? '' : 'text-fail-text'}`}
             >
               {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
-              {f.skill}
+              <span className="min-w-0 flex-1 truncate text-left">{f.skill}</span>
               <ChevronDown className={`size-3 text-fg-4 transition-transform ${open === f.key ? 'rotate-180' : ''}`} />
             </Button>
           </>
         )}
       </div>
       {open === f.key && (
-        <div className="border-t border-line bg-fill/30 px-3.5 py-2.5">
+        <div className="border-t border-line py-2.5">
           <div className="mb-1.5 flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1">
               <Search className="size-3.5 text-fg-4" />
@@ -203,7 +196,7 @@ export function FeatureSkills({
           <Group
             key={t || 'all'}
             title={flat || !fs[0]?.trackLabel ? 'What each feature runs' : fs[0].trackLabel}
-            hint={flat || !fs[0]?.trackLabel ? FLAT_HINT : fs[0].trackHint}
+            hint={flat || !fs[0]?.trackLabel ? FLAT_HINT : undefined}
           >
             {q.data ? (
               fs.map(row)
@@ -257,7 +250,8 @@ export function SkillSources({
       .join('-')
       .replace(/[^\w.-]/g, '_')
   return (
-    <div className="card overflow-hidden">
+    <div className="card set-flat overflow-hidden">
+      {list.length === 0 && <p className="border-b border-line px-3.5 py-2.5 text-small text-fg-3">No sources yet</p>}
       {list.map((url) => {
         const from = skills.filter((x) => x.source === slug(url))
         return (
@@ -288,50 +282,35 @@ export function SkillSources({
           </div>
         )
       })}
-      <div className="space-y-1.5 px-3.5 py-3">
-        <div className="flex gap-2">
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            spellCheck={false}
-            aria-label="Skill repository links"
-            placeholder={
-              list.length ? 'Another git repository of skills: its link' : 'A repository of skills: its git link'
-            }
-            onKeyDown={(e) =>
-              e.key === 'Enter' &&
-              links.length &&
-              !bad.length &&
-              save([...list, ...links.filter((l) => !list.includes(l))])
-            }
-            className={`${input} min-w-0 flex-1 font-mono`}
-          />
+      <AddRow
+        icon={Plus}
+        value={text}
+        onChange={setText}
+        label="Skill repository links"
+        placeholder={
+          list.length ? 'Another git repository of skills: its link' : 'A repository of skills: its git link'
+        }
+        onEnter={() => links.length && !bad.length && save([...list, ...links.filter((l) => !list.includes(l))])}
+        error={put.error}
+        button={
           <Btn
-            variant="primary"
-            icon={Plus}
+            variant="outline"
+            size="md"
             act={put}
             why="none"
             onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])}
             disabled={!links.length || !!bad.length}
-            className="shrink-0"
           >
             Add
           </Btn>
-        </div>
-        <Why>{put.error}</Why>
-        {bad.length > 0 && <p className="text-meta text-fail-text">{`Not a git repository link: ${bad.join(', ')}`}</p>}
-      </div>
+        }
+      />
+      {bad.length > 0 && <p className="text-meta text-fail-text">{`Not a git repository link: ${bad.join(', ')}`}</p>}
     </div>
   )
 }
 
 // what each feature runs lives in How it works (HowItWorksNext.tsx), per role; Skills is where they come from
-type SkillsTab = 'sources' | 'org'
-const tabNow = (): SkillsTab => {
-  const t = new URLSearchParams(location.search).get('sub')
-  return t === 'org' ? t : 'sources'
-}
-
 export function Skills({
   setup,
   toast,
@@ -343,19 +322,6 @@ export function Skills({
   saveConfig: SaveConfig
   reload: () => void
 }) {
-  // one context at a time (a tab each), kept in the address so a reload or a search result lands on it
-  const [tab, setTab] = useState<SkillsTab>(tabNow)
-  useEffect(() => {
-    const on = () => setTab(tabNow())
-    addEventListener(SETTINGS_SUB, on)
-    return () => removeEventListener(SETTINGS_SUB, on)
-  }, [])
-  const pick = (t: SkillsTab) => {
-    const u = new URL(location.href)
-    u.searchParams.set('sub', t)
-    history.replaceState(history.state, '', u)
-    setTab(t)
-  }
   const nx = designNow() === 'next'
   if (!setup) return <Skeleton rows={4} />
   const install = () =>
@@ -365,30 +331,13 @@ export function Skills({
       refresh('/method')
     })
   const missing = (setup.skills ?? []).filter((s) => !s.installed)
-  const lacking = setup.needed.filter((s) => s.from === 'settings' || setup.needed.some((t) => t.name === s.from))
-  const short = missing.length + lacking.filter((s) => !s.found).length
 
   return (
     <>
-      {nx && (
-        <Tabs
-          label="Skills"
-          value={tab}
-          onChange={pick}
-          options={[
-            { id: 'sources', label: 'Sources', icon: GitBranch, ...(short ? { dot: 'warn' as const } : {}) },
-            { id: 'org', label: 'Organization', icon: Building2 },
-          ]}
-        />
-      )}
       {!nx && <OrgSkills toast={toast} quiet />}
-      {nx && tab === 'org' && <OrgSkills toast={toast} />}
-      {(!nx || tab === 'sources') && (
+      {(!nx || nx) && (
         <>
-          <Group
-            title="Skill sources"
-            hint="Git repositories of skills, kept in Concierge's own folder: on the same name yours wins. Nothing is written into ~/.claude."
-          >
+          <Group title="Skill sources" hint="Git repositories of skills; on the same name yours wins.">
             <div className="p-3">
               <SkillSources
                 list={setup.skillSources}
@@ -421,7 +370,7 @@ export function Skills({
                         ? "Concierge's copy, in its own folder"
                         : 'Not available to the agents here'
                   }
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${s.installed ? 'bg-fill text-fg-2' : 'bg-wait/10 text-wait-text ring-1 ring-wait/30'}`}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${s.installed ? 'bg-fill text-fg-2' : 'bg-wait/10 text-wait-text'}`}
                 >
                   {s.installed ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
                   {s.name}
@@ -448,7 +397,7 @@ export function Skills({
                     <span
                       key={s.name}
                       title={s.found ? 'On this machine' : 'Missing on this machine'}
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${main ? 'font-semibold text-fg-1' : 'text-fg-2'} ${s.found ? 'bg-fill' : 'bg-fail/10 text-fail-text ring-1 ring-fail/30'}`}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${main ? 'font-semibold text-fg-1' : 'text-fg-2'} ${s.found ? 'bg-fill' : 'bg-fail/10 text-fail-text'}`}
                     >
                       {s.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}/
                       {s.name}
@@ -464,6 +413,7 @@ export function Skills({
                 })}
             </Group>
           )}
+          {nx && <OrgSkills toast={toast} />}
         </>
       )}
     </>
@@ -499,7 +449,6 @@ export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
   const ours = skills.filter((s) => s.company),
     theirs = skills.filter((s) => !s.company)
   const on = skills.filter((s) => s.mode !== 'off').length
-  const runs = skills.reduce((n, s) => n + (s.used?.count ?? 0), 0)
   const card = (s: OrgSkill) => (
     <div key={s.name} className="flex flex-wrap items-start gap-x-3 gap-y-2 px-3.5 py-3">
       <span
@@ -534,7 +483,6 @@ export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
               }
               className="inline-flex items-center gap-1"
             >
-              <span className={`size-1.5 rounded-full ${how === 'current' ? 'bg-ok' : 'bg-run'}`} />
               {called(m)}
               {how === 'mirror' && ' (via deck)'}
             </span>
@@ -554,7 +502,7 @@ export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
   return (
     <Group
       title="Organization skills"
-      hint={`From your organization on claude.ai, kept in sync on every machine that runs Concierge.${skills.length ? ` ${on} of ${skills.length} reach the agents${runs ? `; runs loaded them ${runs} time${runs === 1 ? '' : 's'}` : ''}.` : ''}`}
+      hint={`From claude.ai, synced to every machine.${skills.length ? ` ${on} of ${skills.length} reach the agents.` : ''}`}
     >
       {!skills.length && (
         <p className="px-3.5 py-3 text-small text-fg-3">Your organization on claude.ai has no skills here yet.</p>

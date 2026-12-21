@@ -5,7 +5,8 @@
 import { Alignment, NearbyMachines } from './NearbyMachines.tsx'
 import { HardDrive, Laptop, Cpu, MemoryStick, Bot, Server, ShieldCheck, Pencil } from 'lucide-react'
 import { setMachineNames, useMachineName } from '../machineNames.ts'
-import { Tabs } from './Tabs.tsx'
+import { Select } from '../design/Menu.tsx'
+import { Aside, useInAside } from '../settings/Aside.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../lib.ts'
 import { useArm } from '../arm.tsx'
@@ -14,6 +15,7 @@ import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { toast } from '../toast.ts'
 import { Meter as Bar } from '../design/Meter.tsx'
+import { Tabs } from './Tabs.tsx'
 
 type M = {
   name: string
@@ -123,6 +125,7 @@ function Meter({
   total,
   unit,
   of,
+  count,
 }: {
   icon: typeof Cpu
   label: string
@@ -131,28 +134,31 @@ function Meter({
   total: number
   unit: (n: number) => string
   of: string
+  /** a number of things, not a share of a machine (the agents): the count at the right, not a percent */
+  count?: boolean
 }) {
   const u = Math.min(100, pct(used, total)),
     a = Math.min(u, pct(agents ?? 0, total))
   return (
-    <div className="card p-3">
-      <div className="flex items-center gap-1.5 text-meta text-fg-3">
+    <div className="min-w-0">
+      <div className="flex h-5 items-center gap-1.5 text-meta text-fg-3">
         <Icon className="size-3.5" />
         {label}
-        <span className={`ml-auto tabular-nums ${u >= 85 ? 'text-fail-text' : 'text-fg-2'}`}>{u}%</span>
-      </div>
-      <Bar label={label} value={u} part={a} valueText={`${u}% used, ${a}% by agents`} className="mt-2" />
-      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-micro tabular-nums text-fg-4">
-        <span>
-          {agents !== undefined && (
-            <>
-              <span className="text-accent-text">{unit(agents)} agents</span> ·{' '}
-            </>
-          )}
-          {unit(used)} used
+        <span className={`ml-auto tabular-nums ${u >= 85 ? 'text-fail-text' : 'text-fg-2'}`}>
+          {count ? `${used} / ${total}` : `${u}%`}
         </span>
-        <span className="ml-auto">of {of}</span>
       </div>
+      <Bar label={label} value={u} part={a} valueText={`${u}% used, ${a}% by agents`} className="mt-1" />
+      {/* two lines on every meter, so the four read on one grid */}
+      <div className="mt-1.5 text-micro tabular-nums text-fg-4">
+        {agents !== undefined && (
+          <>
+            <span className="text-accent-text">{unit(agents)} agents</span> ·{' '}
+          </>
+        )}
+        {count ? 'running now' : `${unit(used)} used`}
+      </div>
+      <div className="text-micro tabular-nums text-fg-4">of {of}</div>
     </div>
   )
 }
@@ -165,8 +171,11 @@ function Tiles({
     'cores' | 'cpu' | 'agentsCpu' | 'mb' | 'usedMb' | 'agentsMb' | 'diskGb' | 'diskUsedGb' | 'running' | 'room'
   >
 }) {
+  const stack = useInAside()
   return (
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <div
+      className={`grid gap-x-4 gap-y-3 border-y border-line py-3 ${stack ? 'grid-cols-1' : 'grid-cols-2 lg:grid-cols-4'}`}
+    >
       <Meter
         icon={Cpu}
         label="CPU"
@@ -197,17 +206,15 @@ function Tiles({
       ) : (
         <div />
       )}
-      <div className="card p-3">
-        <div className="flex items-center gap-1.5 text-meta text-fg-3">
-          <Bot className="size-3.5" />
-          Agents
-        </div>
-        <div className="mt-1.5 text-title font-semibold tabular-nums text-fg-1">
-          {m.running}
-          <span className="text-body font-normal text-fg-4"> / {m.room}</span>
-        </div>
-        <div className="text-micro text-fg-4">running / may run</div>
-      </div>
+      <Meter
+        icon={Bot}
+        label="Agents"
+        used={m.running}
+        total={m.room}
+        unit={(n) => String(n)}
+        of={`${m.room} may run`}
+        count
+      />
     </div>
   )
 }
@@ -284,58 +291,55 @@ export function MachinesSettings() {
       <NearbyMachines />
       {v.several && <Alignment />}
       {v.several && (
-        <Tabs
-          as="tab"
+        <Select
           label="Machine"
           value={tab}
           onChange={setTab}
           options={[
-            { id: 'all', label: 'All machines' },
-            ...ms.map((x) => ({
-              id: x.name,
-              label: called(x.name),
-              icon: x.work ? Laptop : Server,
-              dot: x.behind?.length ? ('warn' as const) : undefined,
-              title: x.behind?.length ? 'Not on the latest version' : undefined,
-            })),
+            { value: 'all', label: 'All machines' },
+            ...ms.map((x) => ({ value: x.name, label: called(x.name) })),
           ]}
         />
       )}
 
       {!m ? (
         <>
-          <Tiles m={all} />
+          <Aside>
+            <Tiles m={all} />
+          </Aside>
           {v.several && (
-            <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
+            <ul className="divide-y divide-line border-y border-line">
               {ms.map((x) => (
                 <li key={x.name}>
                   <Button
                     variant="bare"
                     onClick={() => setTab(x.name)}
-                    className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5 text-left transition-colors hover:bg-hover"
+                    className="grid h-11 w-full items-center gap-x-3 text-left transition-colors hover:bg-hover"
+                    style={{ gridTemplateColumns: 'minmax(0, 1fr) repeat(4, 4.75rem)' }}
                   >
-                    {x.work ? <Laptop className="size-4 text-fg-3" /> : <Server className="size-4 text-fg-3" />}
-                    <span className="text-body font-medium text-fg-1">{called(x.name)}</span>
-                    {x.control && (
+                    <span className="flex min-w-0 items-center gap-2">
+                      {x.work ? (
+                        <Laptop className="size-4 shrink-0 text-fg-3" />
+                      ) : (
+                        <Server className="size-4 shrink-0 text-fg-3" />
+                      )}
+                      <span className="truncate text-body font-medium text-fg-1">{called(x.name)}</span>
+                      {x.control && (
+                        <span className="shrink-0 whitespace-nowrap">
+                          <Badge tone="accent">control plane</Badge>
+                        </span>
+                      )}
                       <span className="shrink-0 whitespace-nowrap">
-                        <Badge tone="accent">control plane</Badge>
+                        <Version m={x} latest={v.latest} />
                       </span>
-                    )}
-                    {x.work && (
-                      <span className="shrink-0 whitespace-nowrap">
-                        <Badge>work machine</Badge>
-                      </span>
-                    )}
-                    <span className="shrink-0 whitespace-nowrap">
-                      <Version m={x} latest={v.latest} />
                     </span>
-                    <span className="ml-auto flex flex-wrap items-center gap-x-4 text-meta tabular-nums text-fg-3">
-                      <span title="CPU, whole machine">{x.cpu}% cpu</span>
-                      <span title="Memory, whole machine">{pct(x.usedMb, x.mb)}% mem</span>
-                      {x.diskGb ? <span title="Disk">{pct(x.diskUsedGb ?? 0, x.diskGb)}% disk</span> : null}
-                      <span>
-                        {x.running}/{x.room} agents
-                      </span>
+                    <span className="text-right text-meta tabular-nums text-fg-3">{x.cpu}% cpu</span>
+                    <span className="text-right text-meta tabular-nums text-fg-3">{pct(x.usedMb, x.mb)}% mem</span>
+                    <span className="text-right text-meta tabular-nums text-fg-3">
+                      {x.diskGb ? `${pct(x.diskUsedGb ?? 0, x.diskGb)}% disk` : ''}
+                    </span>
+                    <span className="text-right text-meta tabular-nums text-fg-3">
+                      {x.running}/{x.room} agents
                     </span>
                   </Button>
                 </li>
@@ -373,7 +377,9 @@ export function MachinesSettings() {
               </ActBtn>
             </span>
           </div>
-          <Tiles m={m} />
+          <Aside>
+            <Tiles m={m} />
+          </Aside>
           <div className="flex flex-wrap items-center gap-3 rounded-ctl px-3.5 py-2.5 ring-1 ring-line">
             <Laptop className="size-4 text-fg-3" />
             <div className="min-w-0 flex-1">

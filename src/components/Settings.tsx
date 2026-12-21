@@ -6,6 +6,7 @@ import { Kept } from '../settings/Kept.tsx'
 import {
   ArrowLeft,
   BookOpen,
+  CircleHelp,
   Bot,
   Network,
   Palette,
@@ -22,7 +23,6 @@ import {
   Wand,
   type LucideIcon,
 } from 'lucide-react'
-import { ReviewIn } from './ReviewIn.tsx'
 import { usePhone } from './NextPanel.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
@@ -36,14 +36,22 @@ import { SETTINGS } from '../copy.ts'
 import { SETTINGS_INDEX, SETTINGS_SUB, type Found } from '../settingsIndex.ts'
 import { Caught } from '../ui/Caught.tsx'
 import { Settled } from '../ui/Settled.tsx'
-import { Button } from '../design/Button.tsx'
+import { Button, IconButton } from '../design/Button.tsx'
+import { SearchField } from '../design/SearchField.tsx'
+import { Segmented } from '../design/Segmented.tsx'
+import { Kbd } from '../design/Kbd.tsx'
+import { PaneScroll } from '../next/kit/Panes.tsx'
+import { PageHead } from '../next/kit/PageHead.tsx'
+import { ListRow, SectionLabel } from '../next/kit/Row.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Shell } from '../settings/Shell.tsx'
+import { AsideNode } from '../settings/Aside.tsx'
+import { atLeast, useBand } from '../design/bands.ts'
 import { type SettingsTab, type Toast, type Save, type SaveConfig } from '../settings/shared.ts'
 import { Agents } from '../settings/Accounts.tsx'
 import { Repositories } from '../settings/Repos.tsx'
 import { Skills } from '../settings/Skills.tsx'
-import { Workflows, WorkflowCards, RolesSettings } from '../settings/Workflows.tsx'
+import { Workflows, WorkflowCards, ReviewInRow, RolesSettings } from '../settings/Workflows.tsx'
 import { ComplianceSettings } from '../settings/Compliance.tsx'
 import { DailyBudget, Exec, Usage } from '../settings/Limits.tsx'
 import { Access, Update, JoinRequests, MachineKey, BackupKey, Machines, Tailnet } from '../settings/Machines.tsx'
@@ -51,6 +59,7 @@ import { Appearance } from '../settings/Appearance.tsx'
 import { About, HowItWorks } from '../settings/About.tsx'
 import { HowItWorksNext } from '../settings/HowItWorksNext.tsx'
 import { MachinesPage } from '../settings/MachinesPage.tsx'
+import '../settings/settings.css'
 export type { SettingsTab, SaveConfig } from '../settings/shared.ts'
 export { Agents, blocked, type AccountView, type ProvidersView } from '../settings/Accounts.tsx'
 export { Exec } from '../settings/Limits.tsx'
@@ -75,7 +84,7 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'overview',
         label: SETTINGS.overview,
-        hint: 'What runs when, with which skill, on which account',
+        hint: 'What runs when, and on what',
         icon: Workflow,
       },
     ],
@@ -83,36 +92,36 @@ const NAV: { group: string; pages: Page[] }[] = [
   {
     group: 'Work',
     pages: [
-      { id: 'roles', label: SETTINGS.roles, hint: 'The roles you work as, and what each one runs', icon: UsersRound },
+      { id: 'roles', label: SETTINGS.roles, hint: 'Your roles and what each runs', icon: UsersRound },
       {
         id: 'workflows',
         label: SETTINGS.workflows,
-        hint: 'What starts a review, a revision or a ticket, and the command each runs',
+        hint: 'What starts each flow, and its command',
         icon: Wand,
       },
       {
         id: 'skills',
         label: SETTINGS.skills,
-        hint: 'Where the skills come from, which one each feature runs, and your organization’s',
+        hint: 'Where skills come from',
         icon: Sparkles,
       },
       {
         id: 'limits',
         label: SETTINGS.limits,
-        hint: 'How much runs at once, what it may spend, and what a run may use without asking',
+        hint: 'Parallel runs, budgets, allowed tools',
         icon: Gauge,
       },
       {
         id: 'accounts',
         label: SETTINGS.accounts,
-        hint: 'Claude, OpenAI, Copilot, Gemini or Llama, and which one takes what',
+        hint: 'Agent accounts and what each takes',
         icon: Bot,
       },
-      { id: 'spend', label: SETTINGS.spend, hint: 'What the runs cost, by account and by day', icon: Coins },
+      { id: 'spend', label: SETTINGS.spend, hint: 'What runs cost, by day', icon: Coins },
       {
         id: 'compliance',
         label: SETTINGS.compliance,
-        hint: 'What plans are checked against (regions, certifications, data, reviews) and the people who build them',
+        hint: 'What plans are checked against',
         icon: ShieldCheck,
       },
     ],
@@ -123,22 +132,19 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'repos',
         label: SETTINGS.repos,
-        hint: 'The organizations Concierge works with and the repositories it watches in each, where they live, their codebase maps',
+        hint: 'Organizations and the repos watched',
         icon: FolderGit2,
       },
       {
         id: 'connections',
         label: SETTINGS.connections,
-        hint:
-          designNow() === 'next'
-            ? 'GitHub, Linear and the tools the agents can reach'
-            : 'Databases and services the agents can reach',
+        hint: designNow() === 'next' ? 'GitHub, Linear, agent tools' : 'Databases and services the agents can reach',
         icon: PlugZap,
       },
       {
         id: 'machines',
         label: SETTINGS.machines,
-        hint: 'Where Concierge runs, your tailnet, sync and updates',
+        hint: 'Machines, network, sync, updates',
         icon: Network,
       },
     ],
@@ -149,14 +155,16 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'appearance',
         label: SETTINGS.appearance,
-        hint: 'How it looks in this browser, and how links and the terminal open',
+        hint: 'Look, size, how links open',
         icon: Palette,
       },
-      { id: 'about', label: SETTINGS.about, hint: 'Setup, the settings file and shortcuts', icon: BookOpen },
+      { id: 'about', label: SETTINGS.about, hint: 'Setup, settings file, shortcuts', icon: BookOpen },
     ],
   },
 ]
 
+// the pages that have a context pane at ultra width (settings/Aside.tsx)
+const ASIDE_TABS = new Set<SettingsTab>(['spend', 'about', 'machines'])
 const PAGES = NAV.flatMap((g) => g.pages)
 // Basic (level.ts): the pages it keeps; the rest are Advanced's, named under the pages
 const BASIC_PAGES = new Set<SettingsTab>(['repos', 'accounts', 'connections', 'spend', 'appearance', 'about'])
@@ -169,8 +177,13 @@ const GROUPS_NEXT: typeof NAV = [
 ]
 // the new design's own words for the pages whose content moved (How it works took Roles and Skills' Features)
 const HINT_NEXT: Partial<Record<SettingsTab, string>> = {
-  overview: 'Per role: what it sees, what it runs, with which skill, on which account',
-  skills: "Where the skills come from: your repositories, and your organization's",
+  overview: 'Per role: what runs, with what',
+  skills: 'Repositories and organization skills',
+}
+// what a page's title says in a Tip, so the page does not open with a paragraph
+const HELP_NEXT: Partial<Record<SettingsTab, string>> = {
+  repos:
+    'Reviews, your PRs, plans, compliance and Ship act only on these workspaces, not on every organization your GitHub account belongs to. Each machine keeps them in its CODE_DIR and clones only the ones you allow.',
 }
 // in the new design, what moved into How it works: Roles, and Skills' Features tab (an old link or search lands there)
 const merged = (t: SettingsTab, sub?: string): SettingsTab =>
@@ -219,6 +232,24 @@ export function SettingsDialog({
   const [setup, setSetup] = useState<SetupView>()
   const [q, setQ] = useState('')
   const main = useRef<HTMLElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const band = useBand(stageRef)
+  const [asideNode, setAsideNode] = useState<HTMLElement | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || !searchRef.current) return
+      // the chat box holds the focus on every page: while it is empty, "/" here belongs to the field the chip names
+      const box = t?.closest<HTMLTextAreaElement>('textarea[data-composer]')
+      if (t?.closest('input, textarea, select, [contenteditable]') && !(box && !box.value)) return
+      e.preventDefault()
+      e.stopPropagation()
+      searchRef.current.focus()
+    }
+    addEventListener('keydown', on, true)
+    return () => removeEventListener('keydown', on, true)
+  }, [])
   const [setupFailed, setSetupFailed] = useState<string>()
   // a write that failed is said on the row whose control made it (the last one clicked or focused), not in a corner;
   // one made outside a row still gets its toast
@@ -374,6 +405,274 @@ export function SettingsDialog({
     </div>
   )
 
+  const pageBody = (
+    <Settled className="space-y-6">
+      {tab === 'overview' &&
+        (embedded ? (
+          <HowItWorksNext saveConfig={saveConfig} go={go} />
+        ) : (
+          <HowItWorks setup={setup} health={health} go={go} />
+        ))}
+      {tab === 'workflows' && (
+        <>
+          <WorkflowCards setup={setup} health={health} save={save} saveConfig={saveConfig} go={go} />
+          <Workflows part="views" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+          {uses('review') && setup && <ReviewInRow setup={setup} onSaved={setSetup} />}
+        </>
+      )}
+      {tab === 'skills' && (
+        <Skills
+          setup={setup}
+          toast={toast}
+          saveConfig={saveConfig}
+          reload={() => api('/setup?fresh=1').then(setSetup)}
+        />
+      )}
+      {/* every ceiling in one place: how many at once, how much money, which tools */}
+      {tab === 'limits' && (
+        <>
+          <Workflows part="runs" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+          <Usage part="limits" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+          {uses('exec') && <Exec setup={setup} saveConfig={saveConfig} />}
+        </>
+      )}
+      {tab === 'roles' && <RolesSettings />}
+      {tab === 'accounts' && <Agents toast={toast} onConnections={() => go('connections')} />}
+      {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} toast={toast} />}
+      {/* Basic: the one limit it keeps, beside what the runs cost */}
+      {tab === 'spend' && basic && <DailyBudget health={health} save={save} alone />}
+      {tab === 'spend' && <Usage part="numbers" health={health} setup={setup} save={save} saveConfig={saveConfig} />}
+      {tab === 'repos' &&
+        (setup ? (
+          <Repositories
+            setup={setup}
+            health={health}
+            toast={toast}
+            saveConfig={saveConfig}
+            reload={() => api('/setup?fresh=1').then(setSetup)}
+          />
+        ) : (
+          // never the workspaces drawn empty while their repositories haven't come
+          <p className="flex items-center gap-2 py-6 text-small text-fg-3">
+            {setupFailed ? (
+              <>
+                Couldn't read the repositories ({setupFailed}).{' '}
+                <Button
+                  variant="bare"
+                  onClick={() => loadSetup()}
+                  className="font-medium text-accent-text hover:underline"
+                >
+                  Try again
+                </Button>
+              </>
+            ) : (
+              <>
+                <Spinner size="md" />
+                Loading the repositories…
+              </>
+            )}
+          </p>
+        ))}
+      {tab === 'connections' &&
+        (designNow() === 'next' ? (
+          <Integrations setup={setup} saveConfig={saveConfig} go={go} toast={toast} />
+        ) : (
+          <>
+            <SharedKeys />
+            <LinearAgent />
+            <Connections toast={toast} />
+          </>
+        ))}
+      {tab === 'machines' && embedded && <MachinesPage toast={toast} />}
+      {tab === 'machines' && !embedded && (
+        <>
+          <Access toast={toast} />
+          <MachinesSettings />
+          <Update />
+          <LiveUpdates toast={toast} />
+          <details className="group/adv rounded-ctl ring-1 ring-line [&[open]]:pb-3">
+            <summary className="cursor-pointer px-3.5 py-2.5 text-small font-medium text-fg-3 hover:text-fg-1">
+              Advanced: control plane, sync, tailnet, machine key
+            </summary>
+            <div className="space-y-5 px-3.5 pt-1">
+              <JoinRequests />
+              <Machines />
+              <MachineKey />
+              <BackupKey />
+              <Tailnet />
+            </div>
+          </details>
+        </>
+      )}
+      {tab === 'appearance' && <Appearance setup={setup} theme={theme} onTheme={onTheme} saveConfig={saveConfig} />}
+      {tab === 'about' && (
+        <About
+          setup={setup}
+          onSetup={() => {
+            onClose()
+            onSetup()
+          }}
+        />
+      )}
+    </Settled>
+  )
+
+  // the new shell: a nav of its own (240px), then a page: its header (name, one line of what it holds), then the form column
+  const navPages = GROUPS_NEXT.map((g) => ({
+    ...g,
+    pages: (basic ? g.pages.filter((t) => BASIC_PAGES.has(t.id)) : g.pages).filter(
+      (t) => t.id !== 'workflows' || uses('review') || uses('exec'),
+    ),
+  })).filter((g) => g.pages.length)
+  const ultra = !!band && atLeast(band, 'ultra') && ASIDE_TABS.has(tab) && !phone
+  const nextBody = (
+    <div ref={stageRef} className="stage flex min-h-0 flex-1">
+      {levelSwitch.dialog}
+      <nav
+        aria-label="Settings sections"
+        className={`flex min-h-0 shrink-0 flex-col border-r border-line ${phone ? (list ? 'flex-1 border-r-0' : 'hidden') : 'w-nav-w'}`}
+      >
+        <div className="flex h-page-head shrink-0 items-center px-pane-pad">
+          <h1 className="type-title">Settings</h1>
+        </div>
+        <div className={`relative w-full shrink-0 px-4 pb-2 ${list ? 'max-w-sm' : ''}`}>
+          <SearchField
+            ref={searchRef}
+            value={q}
+            onChange={setQ}
+            label="Find a setting"
+            placeholder="Find a setting…"
+            data-filter=""
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && hits[0]) find(hits[0])
+            }}
+          />
+          {!q && <Kbd keys="/" className="pointer-events-none absolute right-6 top-1" />}
+          {words.length > 0 && (
+            // the result list is an overlay: opaque (--overlay), over the Kept row and the nav, never under them
+            <ul
+              aria-label="Matching settings"
+              className="absolute inset-x-4 top-full z-40 mt-1 max-h-80 overflow-y-auto rounded-card border border-line bg-overlay p-1 shadow-e3"
+            >
+              {hits.map((x) => (
+                <li key={x.say}>
+                  <ListRow
+                    size="2"
+                    title={x.say}
+                    sub={
+                      <>
+                        {SETTINGS[x.page]}
+                        {basic && !BASIC_PAGES.has(x.page) ? ' · Advanced' : ''}
+                      </>
+                    }
+                    onClick={() => find(x)}
+                  />
+                </li>
+              ))}
+              {!hits.length && <li className="px-2 py-2 text-small text-fg-3">No setting matches “{q.trim()}”.</li>}
+            </ul>
+          )}
+        </div>
+        {basic && (
+          <div className="shrink-0 px-2 pb-1">
+            <Kept
+              onOpen={(c) => {
+                if (c.sub) {
+                  const u = new URL(location.href)
+                  u.searchParams.set('sub', c.sub)
+                  history.replaceState(history.state, '', u)
+                }
+                go(c.page as SettingsTab, c.sub)
+              }}
+            />
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          {navPages.map((g) => (
+            <section key={g.group} aria-label={g.group}>
+              <SectionLabel>{g.group}</SectionLabel>
+              {g.pages.map((t) => (
+                <ListRow
+                  key={t.id}
+                  size="sm"
+                  lead={<t.icon className="size-4 text-fg-4" />}
+                  title={t.label}
+                  current={tab === t.id && !list}
+                  onClick={() => go(t.id)}
+                />
+              ))}
+            </section>
+          ))}
+        </div>
+        <div
+          className={`flex w-full shrink-0 flex-col gap-2 border-t border-line px-4 py-2 ${list ? 'max-w-sm border-t-0' : ''}`}
+        >
+          <Segmented
+            full
+            size="sm"
+            label="Basic or Advanced"
+            value={basic ? 'basic' : 'advanced'}
+            onChange={(l: Level) => void levelSwitch.ask(l)}
+            options={[
+              { id: 'basic', label: 'Basic' },
+              { id: 'advanced', label: 'Advanced' },
+            ]}
+          />
+        </div>
+      </nav>
+      <main
+        ref={main}
+        onClickCapture={touched}
+        onFocusCapture={touched}
+        className={`pane-main flex min-h-0 min-w-0 flex-1 flex-col ${list ? 'hidden' : ''}`}
+      >
+        <PageHead
+          name={current.label}
+          sub={
+            <span className="inline-flex max-w-full items-center gap-1">
+              <span className="truncate">{HINT_NEXT[current.id] ?? current.hint}</span>
+              {HELP_NEXT[current.id] && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={CircleHelp}
+                  label="About this page"
+                  tipSide="bottom"
+                  tip={
+                    <span className="flex w-72 max-w-full whitespace-normal text-left">{HELP_NEXT[current.id]}</span>
+                  }
+                />
+              )}
+            </span>
+          }
+          lead={
+            phone ? <IconButton icon={ArrowLeft} label="All settings" onClick={() => setSections(true)} /> : undefined
+          }
+        />
+        <PaneScroll dock>
+          <RowFail.Provider value={fail ?? {}}>
+            <LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
+              <Caught key={tab} what={`Settings: ${current.label}`}>
+                <div className="flex items-start gap-8 px-page-pad pb-6 pt-2">
+                  <div data-settings-page className="w-full min-w-0 max-w-col-w animate-[fade-in_120ms]">
+                    <AsideNode.Provider value={ultra ? asideNode : null}>{pageBody}</AsideNode.Provider>
+                  </div>
+                  {ultra && (
+                    <aside
+                      ref={setAsideNode}
+                      aria-label="About this page"
+                      className="w-context-w shrink-0 border-l border-line pl-6"
+                    />
+                  )}
+                </div>
+              </Caught>
+            </LoadFail.Provider>
+          </RowFail.Provider>
+        </PaneScroll>
+      </main>
+    </div>
+  )
+
   const body = (
     <>
       {!embedded && (
@@ -502,132 +801,7 @@ export function SettingsDialog({
                       <p className="mt-1 text-body text-fg-3">{(embedded && HINT_NEXT[current.id]) || current.hint}</p>
                     </div>
                   </header>
-                  {/* the page's parts read their own data: shown together once they are in, not one after another */}
-                  <Settled className="space-y-6">
-                    {basic && (
-                      <Kept
-                        onOpen={(c) => {
-                          if (c.sub) {
-                            const u = new URL(location.href)
-                            u.searchParams.set('sub', c.sub)
-                            history.replaceState(history.state, '', u)
-                          }
-                          go(c.page as SettingsTab, c.sub)
-                        }}
-                      />
-                    )}
-                    {tab === 'overview' &&
-                      (embedded ? (
-                        <HowItWorksNext saveConfig={saveConfig} go={go} />
-                      ) : (
-                        <HowItWorks setup={setup} health={health} go={go} />
-                      ))}
-                    {tab === 'workflows' && (
-                      <>
-                        <WorkflowCards setup={setup} health={health} save={save} saveConfig={saveConfig} go={go} />
-                        <Workflows part="views" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-                        {uses('review') && setup && <ReviewIn setup={setup} onSaved={setSetup} />}
-                      </>
-                    )}
-                    {tab === 'skills' && (
-                      <Skills
-                        setup={setup}
-                        toast={toast}
-                        saveConfig={saveConfig}
-                        reload={() => api('/setup?fresh=1').then(setSetup)}
-                      />
-                    )}
-                    {/* every ceiling in one place: how many at once, how much money, which tools */}
-                    {tab === 'limits' && (
-                      <>
-                        <Workflows part="runs" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-                        <Usage part="limits" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-                        {uses('exec') && <Exec setup={setup} saveConfig={saveConfig} />}
-                      </>
-                    )}
-                    {tab === 'roles' && <RolesSettings />}
-                    {tab === 'accounts' && <Agents toast={toast} onConnections={() => go('connections')} />}
-                    {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} toast={toast} />}
-                    {/* Basic: the one limit it keeps, beside what the runs cost */}
-                    {tab === 'spend' && basic && <DailyBudget health={health} save={save} alone />}
-                    {tab === 'spend' && (
-                      <Usage part="numbers" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-                    )}
-                    {tab === 'repos' &&
-                      (setup ? (
-                        <Repositories
-                          setup={setup}
-                          health={health}
-                          toast={toast}
-                          saveConfig={saveConfig}
-                          reload={() => api('/setup?fresh=1').then(setSetup)}
-                        />
-                      ) : (
-                        // never the workspaces drawn empty while their repositories haven't come
-                        <p className="flex items-center gap-2 py-6 text-small text-fg-3">
-                          {setupFailed ? (
-                            <>
-                              Couldn't read the repositories ({setupFailed}).{' '}
-                              <Button
-                                variant="bare"
-                                onClick={() => loadSetup()}
-                                className="font-medium text-accent-text hover:underline"
-                              >
-                                Try again
-                              </Button>
-                            </>
-                          ) : (
-                            <>
-                              <Spinner size="md" />
-                              Loading the repositories…
-                            </>
-                          )}
-                        </p>
-                      ))}
-                    {tab === 'connections' &&
-                      (designNow() === 'next' ? (
-                        <Integrations setup={setup} saveConfig={saveConfig} go={go} toast={toast} />
-                      ) : (
-                        <>
-                          <SharedKeys />
-                          <LinearAgent />
-                          <Connections toast={toast} />
-                        </>
-                      ))}
-                    {tab === 'machines' && embedded && <MachinesPage toast={toast} />}
-                    {tab === 'machines' && !embedded && (
-                      <>
-                        <Access toast={toast} />
-                        <MachinesSettings />
-                        <Update />
-                        <LiveUpdates toast={toast} />
-                        <details className="group/adv rounded-ctl ring-1 ring-line [&[open]]:pb-3">
-                          <summary className="cursor-pointer px-3.5 py-2.5 text-small font-medium text-fg-3 hover:text-fg-1">
-                            Advanced: control plane, sync, tailnet, machine key
-                          </summary>
-                          <div className="space-y-5 px-3.5 pt-1">
-                            <JoinRequests />
-                            <Machines />
-                            <MachineKey />
-                            <BackupKey />
-                            <Tailnet />
-                          </div>
-                        </details>
-                      </>
-                    )}
-                    {tab === 'appearance' && (
-                      <Appearance setup={setup} theme={theme} onTheme={onTheme} saveConfig={saveConfig} />
-                    )}
-                    {tab === 'about' && (
-                      <About
-                        setup={setup}
-                        onSetup={() => {
-                          onClose()
-                          onSetup()
-                        }}
-                      />
-                    )}
-                  </Settled>
+                  {pageBody}
                 </div>
               </Caught>
             </LoadFail.Provider>
@@ -639,7 +813,7 @@ export function SettingsDialog({
   // embedded: in the new shell's content area (its rail stays); otherwise a layer over the whole window
   return embedded ? (
     <section aria-label="Settings" className="flex h-full min-h-0 flex-col text-fg-1">
-      {body}
+      {nextBody}
     </section>
   ) : (
     <Shell

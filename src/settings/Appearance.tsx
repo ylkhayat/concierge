@@ -40,7 +40,7 @@ export const SCALES = [
 export function Palettes({ dark }: { dark: boolean }) {
   const [now, setNow] = useState(paletteNow)
   return (
-    <div role="radiogroup" aria-label="Palette" className="grid grid-cols-3 gap-2 px-3 pb-3">
+    <div role="radiogroup" aria-label="Palette" className="grid grid-cols-3 gap-2 pb-3">
       {PALETTES.map((p) => {
         const { h, c, d, l } = p.swatch,
           on = now === p.id
@@ -58,7 +58,7 @@ export function Palettes({ dark }: { dark: boolean }) {
               setNow(p.id)
             }}
             tip={p.hint}
-            className={`overflow-hidden rounded-card text-left ring-1 transition-shadow ${on ? 'ring-2 ring-accent' : 'ring-line hover:ring-line-strong'}`}
+            className={`overflow-hidden rounded-card text-left ring-1 transition-shadow ${on ? 'ring-line-strong' : 'ring-line hover:ring-line-strong'}`}
           >
             <span className="block p-2" style={{ background: page }}>
               <span className="block rounded-chip p-1.5" style={{ background: card }}>
@@ -66,9 +66,9 @@ export function Palettes({ dark }: { dark: boolean }) {
                 <span className="mt-1 block h-1.5 w-1/2 rounded-full" style={{ background: ink, opacity: 0.35 }} />
               </span>
             </span>
-            <span className={`block px-2 py-1.5 ${on ? 'bg-accent-soft' : 'bg-surface-1'}`}>
+            <span className={`block px-2 py-1.5 ${on ? 'bg-fill' : 'bg-surface-1'}`}>
               <span className="flex items-center gap-1 text-small font-medium text-fg-1">
-                {on && <Check className="size-3 text-accent-text" />}
+                {on && <Check className="size-3 text-fg-1" />}
                 {p.label}
               </span>
               <span className="line-clamp-2 text-micro text-fg-3">{p.hint}</span>
@@ -83,7 +83,7 @@ export function Palettes({ dark }: { dark: boolean }) {
 export function Textures() {
   const [now, setNow] = useState(textureNow)
   return (
-    <div role="radiogroup" aria-label="Texture" className="grid grid-cols-3 gap-2 px-3 pb-3">
+    <div role="radiogroup" aria-label="Texture" className="grid grid-cols-3 gap-2 pb-3">
       {TEXTURES.map((t) => {
         const on = now === t.id
         return (
@@ -97,12 +97,12 @@ export function Textures() {
               setNow(t.id)
             }}
             tip={t.hint}
-            className={`overflow-hidden rounded-card text-left ring-1 transition-shadow ${on ? 'ring-2 ring-accent' : 'ring-line hover:ring-line-strong'}`}
+            className={`overflow-hidden rounded-card text-left ring-1 transition-shadow ${on ? 'ring-line-strong' : 'ring-line hover:ring-line-strong'}`}
           >
             <span data-t={t.id} className="tex-tile block h-12 bg-bg-app" />
-            <span className={`block px-2 py-1.5 ${on ? 'bg-accent-soft' : 'bg-surface-1'}`}>
+            <span className={`block px-2 py-1.5 ${on ? 'bg-fill' : 'bg-surface-1'}`}>
               <span className="flex items-center gap-1 text-small font-medium text-fg-1">
-                {on && <Check className="size-3 text-accent-text" />}
+                {on && <Check className="size-3 text-fg-1" />}
                 {t.label}
               </span>
               <span className="line-clamp-1 text-micro text-fg-3">{t.hint}</span>

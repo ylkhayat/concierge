@@ -7,17 +7,15 @@ import type { HooksView } from '../../server/routes/hooks.ts'
 import type { SetupView } from '../../server/index.ts'
 import { Connections } from '../components/Connections.tsx'
 import { LinearAgent, SharedKeys } from '../components/MachinesSettings.tsx'
-import { Tabs } from '../components/Tabs.tsx'
+import { SectionLabel } from '../next/kit/Row.tsx'
 import { Button } from '../design/Button.tsx'
 import { api } from '../lib.ts'
-import { adv, useBasic } from '../level.ts'
+import { useBasic } from '../level.ts'
 import { ago } from '../time.ts'
 import { Toggle } from '../ui/settings.tsx'
 import type { SaveConfig, SettingsTab } from './shared.ts'
 
-type Page = 'github' | 'linear' | 'tools'
-const KEY = 'settings:integration'
-const LIST = 'divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line'
+const LIST = 'divide-y divide-line border-y border-line'
 
 /** One setting of an integration: its icon, its name, what it does in a line, and its one control. */
 const Line = ({
@@ -31,13 +29,11 @@ const Line = ({
   hint: string
   children: ReactNode
 }) => (
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
-    <span className="flex size-7 shrink-0 items-center justify-center rounded-ctl bg-fill text-fg-3">
-      <Icon className="size-3.5" aria-hidden />
-    </span>
+  <div className="flex min-h-row-md flex-wrap items-center gap-x-3 gap-y-2 py-2">
+    <Icon className="size-4 shrink-0 text-fg-4" aria-hidden />
     <div className="min-w-0 flex-1 basis-48">
       <div className="text-small font-medium">{name}</div>
-      <div className="text-meta leading-snug text-fg-3">{hint}</div>
+      <div className="truncate text-meta text-fg-3">{hint}</div>
     </div>
     {children}
   </div>
@@ -45,10 +41,9 @@ const Line = ({
 
 /** What an integration is for and what it may write, in two lines on top of its page. */
 const Lead = ({ does, writes }: { does: string; writes: string }) => (
-  <div className="space-y-0.5 px-0.5 text-small">
-    <p className="text-fg-1">{does}</p>
-    <p className="text-fg-3">{writes}</p>
-  </div>
+  <p className="text-small text-fg-3">
+    {does} <span className="text-fg-4">{writes}</span>
+  </p>
 )
 
 function GitHub({ go }: { go: (t: SettingsTab) => void }) {
@@ -140,33 +135,22 @@ export function Integrations({
   toast: (msg: string, kind?: 'ok' | 'error') => void
 }) {
   const basic = useBasic()
-  const [picked, setAt] = useState<Page>(() => (sessionStorage.getItem(KEY) as Page | null) ?? 'github')
-  const at = basic && picked === 'tools' ? 'github' : picked
-  const pick = (p: Page) => {
-    setAt(p)
-    try {
-      sessionStorage.setItem(KEY, p)
-    } catch {}
-  }
-  const pages: Record<Page, ReactNode> = {
-    github: <GitHub go={go} />,
-    linear: <Linear setup={setup} saveConfig={saveConfig} />,
-    tools: <Connections toast={toast} />,
-  }
   return (
-    <div className="space-y-5">
-      <Tabs
-        as="tab"
-        label="Integration"
-        value={at}
-        onChange={pick}
-        options={[
-          { id: 'github', label: 'GitHub' },
-          { id: 'linear', label: 'Linear' },
-          ...adv<{ id: Page; label: string }>(basic, { id: 'tools', label: 'Agent tools' }),
-        ]}
-      />
-      {pages[at]}
+    <div className="space-y-4">
+      <section aria-label="GitHub" className="space-y-2">
+        <SectionLabel className="!px-0">GitHub</SectionLabel>
+        <GitHub go={go} />
+      </section>
+      <section aria-label="Linear" className="space-y-2">
+        <SectionLabel className="!px-0">Linear</SectionLabel>
+        <Linear setup={setup} saveConfig={saveConfig} />
+      </section>
+      {!basic && (
+        <section aria-label="Agent tools" className="space-y-2">
+          <SectionLabel className="!px-0">Agent tools</SectionLabel>
+          <Connections toast={toast} />
+        </section>
+      )}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { Check, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { Tabs } from '../components/Tabs.tsx'
+import { SearchField } from '../design/SearchField.tsx'
 import { PickPill } from '../ui/Pick.tsx'
 import { useState, type ReactNode } from 'react'
 import type { SetupView } from '../../server/index.ts'
@@ -15,7 +16,7 @@ import {
 import type { ComplianceSuggestion } from '../../server/complianceScan.ts'
 import { useApi } from '../query.ts'
 import { Skeleton } from '../components/Connections.tsx'
-import { Group, input, Toggle } from '../ui/settings.tsx'
+import { Group, Toggle } from '../ui/settings.tsx'
 import { PlanningRules } from '../components/PlanningRules.tsx'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -79,20 +80,18 @@ export function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: S
     updates.length
   if (!on)
     return (
-      <Button
-        variant="bare"
-        onClick={() => setOn(true)}
-        className="flex w-full items-center gap-3 rounded-card border border-dashed border-accent/40 bg-accent-soft/40 px-4 py-3 text-left transition-colors hover:bg-accent-soft"
-      >
-        <Sparkles className="size-5 shrink-0 text-accent-text" />
+      <div className="flex min-h-row-2 items-center gap-3 border-y border-line py-2">
+        <Sparkles aria-hidden className="size-4 shrink-0 text-fg-4" />
         <span className="min-w-0 flex-1">
-          <span className="block text-small font-semibold text-fg-1">Fill it from Linear and your code</span>
-          <span className="block text-meta text-fg-3">
-            Your teams and everyone on them, each one’s pace, and what your repositories show of regions, certifications
-            and data. You pick what to keep.
+          <span className="block text-small font-medium text-fg-1">Fill it from Linear and your code</span>
+          <span className="block truncate text-meta text-fg-3">
+            Your teams, each one’s pace, and what your repositories show of regions, certifications and data.
           </span>
         </span>
-      </Button>
+        <Button variant="outline" size="md" onClick={() => setOn(true)} className="shrink-0">
+          Fill it
+        </Button>
+      </div>
     )
   return (
     <section className="card space-y-3 p-4">
@@ -470,16 +469,20 @@ export function ComplianceSettings({
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
-          <input
+          <SearchField
+            className="w-44"
+            icon={Plus}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={setName}
             onKeyDown={(e) => {
               if (e.key === 'Enter') add()
             }}
             placeholder="Name"
-            aria-label="Name"
-            className={`${input} w-44`}
+            label="Name"
           />
+          <Button variant="outline" size="md" onClick={add} disabled={!name.trim()} className="shrink-0">
+            Add
+          </Button>
           <div className="flex flex-wrap gap-1.5">
             {TEAM_ROLES.map(([id, label]) => (
               <Chip key={id} on={role === id} onClick={() => setRole(id)}>
@@ -487,10 +490,6 @@ export function ComplianceSettings({
               </Chip>
             ))}
           </div>
-          <Button variant="primary" onClick={add} disabled={!name.trim()} className="shrink-0">
-            <Plus className="size-3.5" />
-            Add
-          </Button>
         </div>
       </Group>
     </>
