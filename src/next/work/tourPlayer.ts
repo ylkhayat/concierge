@@ -37,7 +37,7 @@ export const headOf = (r: Rect): Rect => ({ ...r, h: Math.min(r.h, r.h <= 320 ? 
  *  name clear), inside the board. */
 export function tipOf(r: Rect, titleLen: number, board: { w: number; h: number }): { x: number; y: number } {
   const x = r.x + Math.min(r.w - 24, 30 + titleLen * 6.5),
-    y = r.y + (r.h > 34 ? 29 : 15) // (a one-row head, an open section's too: on its title row, the cursor never on the sentences under it)
+    y = r.y + (r.h > 56 ? 9 : 15) // (the title row, whatever the node's height; an opened node's a little higher, so the cursor, which hangs below its tip, stays off the sentences under it)
   return { x: Math.max(4, Math.min(board.w - 24, x)), y: Math.max(4, Math.min(board.h - 30, y)) }
 }
 
@@ -141,6 +141,10 @@ export function anchorOf(i: {
   others?: (Rect & { weight?: number })[]
   whole?: boolean // the node is a picture: the bubble keeps clear of all of it, not only of its head
   obstacles?: readonly Rect[]
+  /** every other box of the map (closed boxes whole, an open section's title row): the bubble never lies on one when the board
+   *  has a free band for it; it then goes to the nearest such band (beside the pointer's row when there is one, else above or
+   *  below the boxes), the tip staying on the node's title row. */
+  blocks?: readonly Rect[]
 }): Anchor {
   const room = freeRoom(i.board, i.obstacles ?? [])
   const t1 = tipOf(i.node, i.titleLen, { w: room.x + room.w, h: room.y + room.h })
@@ -176,7 +180,35 @@ export function anchorOf(i: {
       if (c.c < best.c - 1) best = c
     }
   const { tip, b } = best
-  return { tip, bubble: { x: tip.x + b.x, y: tip.y + b.y, side: b.side } }
+  const bubble = { x: tip.x + b.x, y: tip.y + b.y, side: b.side }
+  const blocks = i.blocks ?? []
+  const hits = (r: Rect) => blocks.reduce((n, a) => n + cut(r, { x: a.x - 4, y: a.y - 4, w: a.w + 8, h: a.h + 8 }), 0)
+  if (!i.whole && blocks.length && hits({ ...bubble, ...i.size }) > 0) {
+    // the best place beside the tip lies on another box: the nearest free place on the board, never on a box, never on the
+    // step's head, the least soft cover, nearest the tip
+    const xs = [
+      tip.x + GAP,
+      tip.x - GAP - i.size.w,
+      i.node.x,
+      i.node.x + i.node.w - i.size.w,
+      room.x,
+      room.x + room.w - i.size.w,
+    ]
+    let pick: { x: number; y: number; c: number } | undefined
+    for (let y = room.y; y + i.size.h <= room.y + room.h; y += 4)
+      for (const x0 of xs) {
+        const x = Math.max(room.x, Math.min(room.x + room.w - i.size.w, x0))
+        const r = { x, y, ...i.size }
+        if (hits(r) > 0 || cut(r, head) > 0) continue
+        const c =
+          soft.reduce((n, a) => n + cut(r, a) * a.weight, 0) * 4 +
+          Math.abs(y + i.size.h / 2 - tip.y) * 2 +
+          Math.abs(x - tip.x) * 0.5
+        if (!pick || c < pick.c) pick = { x, y, c }
+      }
+    if (pick) return { tip: t0, bubble: { x: pick.x, y: pick.y, side: pick.y + i.size.h / 2 < tip.y ? 'tr' : 'br' } }
+  }
+  return { tip, bubble }
 }
 
 // --- travel ----------------------------------------------------------------------------------------------------------------

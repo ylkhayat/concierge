@@ -1179,6 +1179,12 @@
   background: var(--fill);
   border-radius: var(--radius-chip);
   padding: 0 0.25rem;
+  /* a long path ends in an ellipsis at the box's edge, never cut mid-letter */
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .xb-line[data-map] > .xb-hit {
   flex-direction: column;
@@ -2140,12 +2146,9 @@
   gap: var(--s-2);
   padding: 10px var(--s-3);
   border-radius: var(--say-tip) var(--say-r) var(--say-r) var(--say-r);
-  background: color-mix(in oklch, var(--accent) 14%, var(--overlay));
+  background: var(--overlay);
   box-shadow: var(--e2);
   color: var(--fg-1);
-}
-.dark .xb-say {
-  background: color-mix(in oklch, var(--accent) 22%, var(--overlay));
 }
 .xb-say[data-side='bl'] {
   border-radius: var(--say-r) var(--say-tip) var(--say-r) var(--say-r);

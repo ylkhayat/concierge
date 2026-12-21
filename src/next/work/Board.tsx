@@ -2059,6 +2059,12 @@ export function Board({
           .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 20 })),
       ]
     : []
+  // (every box but the step's own: what the bubble keeps off whole when the board has a free band for it)
+  const boxesElsewhere: Rect[] = tour
+    ? laid.items
+        .filter((i) => i.node !== on && !(on && i.id.startsWith(`${on}:`)))
+        .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 34 : i.h }))
+    : []
   // (where the bubble may be: on the ground, PAD inside the pane, under the map's head; never across the pane's hairline)
   const headH = map ? MAP_HEAD : 0
   const tourRoom = {
@@ -2128,6 +2134,7 @@ export function Board({
           next: nextRect,
           others: covers,
           obstacles: obst,
+          blocks: boxesElsewhere,
         })
       : undefined
   // (a picture's page: what the guide says is a caption in the room kept above the picture, at its left edge; the

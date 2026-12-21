@@ -22,6 +22,9 @@ import {
 } from './whiteboard.ts'
 
 export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the lens
+// (the sentences under a box's title start where its words do, not at its icon: one left edge below the row)
+const SENT_IN = 34,
+  STACK_W = 1200 // the board's width under which the root's columns stack
 const BOX = 34,
   TALL = 50,
   HEAD = 26,
@@ -32,7 +35,7 @@ const BOX = 34,
   IND = 24,
   FAN = 40,
   MINC = 110,
-  MING = 124,
+  MING = 240,
   MORE = 24,
   GAP = 12
 
@@ -442,14 +445,17 @@ function layMap(
       ] as const) {
         if (!s) continue
         // (the line wraps, up to three lines, where the board is narrow: its words are not cut while there is room)
-        const n = Math.min(3, Math.max(1, Math.ceil(((label.length + 1 + s.length) * 6.4) / Math.max(80, w - 8))))
+        const n = Math.min(
+          3,
+          Math.max(1, Math.ceil(((label.length + 1 + s.length) * 6.4) / Math.max(80, w - SENT_IN - 8))),
+        )
         if (draw)
           items.push({
             id: `${k}:${label.toLowerCase()}`,
             type: 'text',
-            x: x + 4,
+            x: x + SENT_IN,
             y: top,
-            w: w - 8,
+            w: w - SENT_IN - 4,
             h: EDGE * n,
             depth: depthOf(k),
             text: `${label} ${s}`,
@@ -641,7 +647,8 @@ function layMap(
       three = ps.filter((c) => c !== band)
     const bandCfg = band ? fit(band, W, Math.max(BOX, HR * 0.3), 2) : undefined,
       bandH = band ? lay(band, 0, 0, W, bandCfg!.d, bandCfg!, false) + AG : 0
-    if (three.length === 3 && mid >= 3 * MINC + 2 * AG && HR - bandH >= 3 * BOX) {
+    // (a board narrower than STACK_W stacks the three: side by side their boxes shrink to stubs while the ground beside them is idle)
+    if (three.length === 3 && W0 >= STACK_W && mid >= 3 * MINC + 2 * AG && HR - bandH >= 3 * BOX) {
       // side by side: Problem → Solution → Outcome, the root fanning to each
       const ws = three.includes(opened ?? '')
         ? three.map((c) => (c === opened ? W - 2 * (MINC + 20) - 2 * AG : MINC + 20))
