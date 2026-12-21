@@ -187,7 +187,7 @@ function Way({
           </Button>
         ) : (
           <Btn
-            variant={d.recommended ? 'primary' : 'outline'}
+            variant="outline" // (the page's one primary is in its header: a way's Go is a quiet control in the lane)
             size="sm"
             icon={publishes ? Upload : Rocket}
             busy={pending}
