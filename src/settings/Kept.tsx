@@ -20,7 +20,7 @@ export function KeptList({ customs, row }: { customs: Custom[]; row?: (c: Custom
       {pages.map((pg) => (
         <section key={pg} aria-label={pg}>
           <h3 className="label px-1 pb-1 text-fg-4">{pg}</h3>
-          <ul className="rounded-ctl bg-fill/50 px-3 py-1">
+          <ul className="px-1 py-1">
             {customs
               .filter((c) => pageOf(c) === pg)
               .map((c) => (
@@ -56,7 +56,7 @@ export function Kept({ onOpen }: { onOpen: (c: Custom) => void }) {
   const cs = q.data?.customs ?? []
   if (!cs.length) return null
   return (
-    <section aria-label="Kept from Advanced" className="rounded-ctl bg-fill/60">
+    <section aria-label="Kept from Advanced" className="mb-4 border-b border-line">
       <Button
         variant="ghost"
         aria-expanded={open}
