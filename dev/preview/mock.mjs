@@ -804,8 +804,21 @@ http
     // the batch writes of the lists (Work's "Run together"): accepted, nothing runs
     if (req.method === 'POST' && p.startsWith('/skills/health/')) {
       const b = await bodyOf(req)
-      if (p === '/skills/health/hunk')
-        for (const h of healthMock.details[b.key]?.proposal?.hunks ?? []) if (h.id === b.id) h.decision = b.decision
+      const d = healthMock.details[b.key]
+      if (p === '/skills/health/hunk' && d?.proposal) {
+        const ids = new Set(b.ids ?? [b.id])
+        for (const h of d.proposal.hunks) if (ids.has(h.id)) h.decision = b.decision
+        // the whole-file view and the count follow the decisions, as the server's would
+        const { applyHunks } = await import('../../server/skillHealth.ts')
+        for (const f of d.files ?? [])
+          f.after = applyHunks(
+            f.before,
+            d.proposal.hunks.filter((h) => h.file === f.path),
+          ).text
+        const row = healthMock.view.skills.find((r) => r.key === b.key)
+        if (row?.proposal)
+          row.proposal.rejected = d.proposal.hunks.filter((h) => h.tag !== 'keep' && h.decision === 'reject').length
+      }
       return json(res, { ok: true, result: null, view: healthMock.view })
     }
     if (req.method === 'POST' && p === '/review/run') return json(res, { ok: true })
@@ -2834,6 +2847,12 @@ http
     if (p === '/skills/advice') return json(res, { busy: false })
     // skill health (Settings → Skills): a real check of the owner's skills, as fixtures (mock/skillHealth.json)
     if (p === '/skills/health') return json(res, healthMock.view)
+    if (p === '/skills/health/version') {
+      const q = new URL(req.url, 'http://x').searchParams
+      const v = healthMock.details[q.get('key')]?.versions?.find((x) => x.hash === q.get('hash'))
+      const files = healthMock.versions?.[q.get('hash')]
+      return v && files ? json(res, { ...v, files }) : json(res, { error: 'No such version of this skill' }, 404)
+    }
     if (p === '/skills/health/skill') {
       const k = new URL(req.url, 'http://x').searchParams.get('key')
       const d = healthMock.details[k]

@@ -28,9 +28,14 @@ import {
   type SkillDoc,
   type SkillFile,
 } from './skillHealth.ts'
+import { scoreAfter, scoreSkill } from './skillScore.ts'
+import { blobsIn, isStale, noteProposal, recordVersion } from './skillVersions.ts'
 import {
   HEALTH_DIR,
   healthStore,
+  pruneBlobs,
+  readBlob,
+  saveBlob,
   saveHealth,
   type Place,
   type Proposal,
@@ -235,7 +240,11 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
   for (const p of ps) {
     const ck = `${p.key}@${p.commit}`
     const hit = s.cache[ck]
-    if (!force && hit && Object.values(hit).every((x) => (x as SkillHealth & { ctx?: string }).ctx === ctxKey)) {
+    if (
+      !force &&
+      hit &&
+      Object.values(hit).every((x) => (x as SkillHealth & { ctx?: string }).ctx === ctxKey && x.score)
+    ) {
       Object.assign(skills, hit)
       continue
     }
@@ -269,11 +278,50 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
   s.places = ps
   s.skills = skills
   await copiesOf(ps, docs, s)
+  versionAll(ps, docs, s)
   proposeAll(ps, docs, s)
   holdNew(ps, s)
   s.at = new Date().toISOString()
   saveHealth()
 }
+
+/** A skill's hash, as a check takes it: every file it ships, path and text. */
+export const skillHashOf = (files: SkillFile[]) => hashOf(files.map((f) => `${f.path}\n${f.text}`).join('\n'))
+const applyText = (t: string, hs: Hunk[]) => applyHunks(t, hs).text
+/** What a version keeps of its text: what an agent reads (markdown and scripts), for a later diff. */
+const blobOf = (files: SkillFile[]) => files.filter((f) => /\.(md|py|sh|ts|js|mjs)$/i.test(f.path))
+
+/**
+ * Every skill scored (its findings are complete now, diverged copies included), and its history moved on: the same
+ * text refreshes its version, new text is a new one, kept with its text. Histories of skills that are gone go too.
+ */
+function versionAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
+  const at = new Date().toISOString()
+  for (const p of ps)
+    for (const d of docs.get(p.key) ?? []) {
+      const key = `${p.key}/${d.name}`
+      const sk = s.skills[key]
+      if (!sk) continue
+      sk.score = scoreSkill(d, sk.findings)
+      const mine = Object.values(s.proposals).filter((x) => x.key === key)
+      const r = recordVersion(
+        s.versions[key],
+        { hash: sk.hash, commit: p.commit, tokens: sk.tokens, score: sk.score, at },
+        mine,
+      )
+      s.versions[key] = r.list
+      if (r.changed) saveBlob(sk.hash, blobOf(d.files))
+    }
+  for (const k of Object.keys(s.versions)) if (!s.skills[k]) delete s.versions[k]
+  pruneBlobs(blobsIn(s.versions))
+}
+/** A proposal's event in its skill's history, as it stands now. */
+const note = (p: Proposal, s: Store) => {
+  if (s.versions[p.key]) s.versions[p.key] = noteProposal(s.versions[p.key], p)
+}
+/** The score once a proposal's taken edits are in. */
+const afterOf = (d: SkillDoc, p: Pick<Proposal, 'hunks'>, s: Store) =>
+  scoreAfter(d, s.skills[`${d.source}/${d.name}`]?.findings ?? [], p.hunks, applyText)
 
 /** For every skill with mechanical hunks: its pending proposal (kept as it is while the skill is the same). */
 function proposeAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
@@ -284,7 +332,12 @@ function proposeAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
       const sk = s.skills[key]
       const was = s.proposals[key]
       const base = Object.fromEntries(d.files.map((f) => [f.path, hashOf(f.text)]))
-      const same = was && Object.entries(was.base).every(([f, h]) => base[f] === h)
+      // made against text the skill no longer has: stale, said on the version it was made for, and made again below
+      if (was && !was.stale && isStale(was, sk.hash, base)) {
+        was.stale = { at: new Date().toISOString(), was: was.skillHash ?? '' }
+        note(was, s)
+      }
+      const same = was && !was.stale && Object.entries(was.base).every(([f, h]) => base[f] === h)
       if (same && was.origin !== 'rules') continue // a model's or a copy's proposal stays until the skill changes
       if (was && ['committed', 'reverted'].includes(was.status) && same) continue
       if (was?.status === 'overridden') continue // the override is re-applied on the skill as it is (skillOverride.ts)
@@ -299,6 +352,8 @@ function proposeAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
         const said = new Map(was.hunks.map((h) => [h.id, h.decision]))
         was.hunks = prop.hunks.map((h) => ({ ...h, ...(said.get(h.id) && { decision: said.get(h.id) }) }))
         was.tokensAfter = prop.tokensAfter
+        was.skillHash ??= sk.hash
+        was.after = afterOf(d, was, s)
         continue
       }
       s.proposals[key] = {
@@ -312,9 +367,21 @@ function proposeAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
         status: 'pending',
         tokensBefore: prop.tokensBefore,
         tokensAfter: prop.tokensAfter,
+        skillHash: sk.hash,
         at: new Date().toISOString(),
       }
+      s.proposals[key].after = afterOf(d, s.proposals[key], s)
     }
+  }
+  // every proposal on its version: a copy's (made before the scores) gets its hash and its score after here
+  for (const pr of Object.values(s.proposals)) {
+    const sk = s.skills[pr.key]
+    const d = (docs.get(pr.place) ?? []).find((x) => x.name === pr.name)
+    if (sk && d && pr.status === 'pending' && !pr.stale) {
+      pr.skillHash ??= sk.hash
+      pr.after ??= afterOf(d, pr, s)
+    }
+    note(pr, s)
   }
   // a proposal for a skill that is gone goes too, unless it was committed (its record stays)
   for (const [k, pr] of Object.entries(s.proposals)) if (!s.skills[k] && pr.status === 'pending') delete s.proposals[k]
@@ -593,8 +660,11 @@ export async function analyse(key: string, s: Store = healthStore()) {
       tokensAfter: after,
       summary: out.summary,
       costUsd,
+      skillHash: sk.hash,
       at: new Date().toISOString(),
     }
+    s.proposals[key].after = afterOf({ name: sk.name, source: p.key, files: await readSkill(dir) }, s.proposals[key], s)
+    note(s.proposals[key], s)
     saveHealth()
     analysing.delete(key)
   } catch (e) {
@@ -612,15 +682,17 @@ const need = (key: string, s: Store) => {
   if (!p) throw new Error(`No proposal for ${key}: check again`)
   return p
 }
-/** Accept or reject one hunk (unset: accepted when the proposal is approved). */
-export function decide(key: string, id: string, decision: 'accept' | 'reject', s: Store = healthStore()) {
+/** Accept or reject one hunk, or several (Take all, Skip all); unset: accepted when the proposal is approved. */
+export function decide(key: string, id: string | string[], decision: 'accept' | 'reject', s: Store = healthStore()) {
   const p = need(key, s)
-  const h = p.hunks.find((x) => x.id === id)
-  if (!h) throw new Error('That edit is no longer in the proposal')
-  h.decision = decision
+  const ids = new Set(Array.isArray(id) ? id : [id])
+  const hs = p.hunks.filter((x) => ids.has(x.id) && x.tag !== 'keep')
+  if (!hs.length) throw new Error('That edit is no longer in the proposal')
+  for (const h of hs) h.decision = decision
   const place = s.places.find((x) => x.key === p.place)
   if (place)
     void readSkill(dirOf(place, s.skills[key] ?? p)).then((files) => {
+      p.after = afterOf({ name: p.name, source: p.place, files }, p, s)
       p.tokensAfter = files
         .filter((f) => /\.md$/i.test(f.path))
         .reduce(
@@ -634,6 +706,7 @@ export function decide(key: string, id: string, decision: 'accept' | 'reject', s
             ),
           0,
         )
+      note(p, s)
       saveHealth()
       onChange()
     })
@@ -676,8 +749,17 @@ const editsOf = (p: Proposal) =>
 export async function approve(key: string, how: 'push' | 'pr' | 'override', s: Store = healthStore()) {
   const p = need(key, s)
   if (p.status !== 'pending') throw new Error(`This proposal is ${p.status}`)
+  if (p.stale) throw new Error(`${p.name} changed since this was proposed: check again`)
   const place = s.places.find((x) => x.key === p.place)
   if (!place) throw new Error(`${p.place} is no longer a skill source`)
+  // the text the skill will read once this lands: names the version it makes when a check sees it
+  const now = await readSkill(dirOf(place, s.skills[key] ?? p))
+  const edits = new Map(editsOf(p).map((e) => [e.file, e.edit]))
+  const made = [
+    ...now.map((f) => (edits.has(f.path) ? { ...f, text: edits.get(f.path)!(f.text) } : f)),
+    ...[...edits].filter(([f]) => !now.some((x) => x.path === f)).map(([path, edit]) => ({ path, text: edit('') })),
+  ].sort((a, b) => (a.path === 'SKILL.md' ? -1 : b.path === 'SKILL.md' ? 1 : a.path.localeCompare(b.path)))
+  p.resultHash = skillHashOf(made)
   if (how === 'override') {
     const by = shadowOf(p.name, place)
     if (by)
@@ -693,6 +775,7 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
       at: new Date().toISOString(),
     }
     p.status = 'overridden'
+    note(p, s)
     saveHealth()
     await applySkillLayers()
     await refreshSkills().catch(() => {})
@@ -723,6 +806,7 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
     p.status = 'committed'
     p.commit = { ...c, repo: ghRepo(place.url) }
     p.error = undefined
+    note(p, s)
   } catch (e) {
     p.error = (e as Error).message
     saveHealth()
@@ -736,7 +820,9 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
 
 /** Not wanted: the proposal is dropped until the skill changes. */
 export function reject(key: string, s: Store = healthStore()) {
-  need(key, s).status = 'rejected'
+  const p = need(key, s)
+  p.status = 'rejected'
+  note(p, s)
   saveHealth()
   onChange()
 }
@@ -749,6 +835,7 @@ export async function revert(key: string, s: Store = healthStore()) {
   const dir = await editClone(place.url, editDir(place.url))
   p.commit.reverted = await withGrant('reverting a skill change you made', () => revertCommit(dir, p.commit!))
   p.status = 'reverted'
+  note(p, s)
   saveHealth()
   onChange()
   return p
@@ -893,6 +980,8 @@ export function healthView(s: Store = healthStore()) {
           tokens: sk.tokens,
           counts: counts(sk.findings),
           top: sk.findings[0] && { rule: sk.findings[0].rule, severity: sk.findings[0].severity },
+          ...(sk.score && { score: { overall: sk.score.overall, axes: sk.score.axes.map((a) => a.score) } }),
+          versions: s.versions[sk.key]?.length ?? 0,
           ...(p && {
             proposal: {
               status: p.status,
@@ -901,6 +990,8 @@ export function healthView(s: Store = healthStore()) {
               rejected: live.filter((h) => h.decision === 'reject').length,
               tokensBefore: p.tokensBefore,
               tokensAfter: p.tokensAfter,
+              ...(p.after && { overallAfter: p.after.overall }),
+              ...(p.stale && { stale: true }),
               ...(p.commit && { commit: p.commit }),
               ...(p.error && { error: p.error }),
             },
@@ -934,12 +1025,27 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
   const sk = s.skills[key]
   if (!sk) throw new Error(`No skill ${key}`)
   const p = s.proposals[key]
+  const place = s.places.find((x) => x.key === sk.place)
+  // the files the pending change touches, before and after the edits taken: the diff's context and its whole-file view
+  const touched = new Set(p?.status === 'pending' && !p.stale ? p.hunks.map((h) => h.file) : [])
+  const files = touched.size && place ? (await readSkill(dirOf(place, sk))).filter((f) => touched.has(f.path)) : []
   return {
     key,
     name: sk.name,
     place: sk.place,
-    owned: !!s.places.find((x) => x.key === sk.place)?.owned,
+    owned: !!place?.owned,
     tokens: sk.tokens,
+    hash: sk.hash,
+    score: sk.score,
+    versions: s.versions[key] ?? [],
+    files: files.map((f) => ({
+      path: f.path,
+      before: f.text,
+      after: applyText(
+        f.text,
+        p!.hunks.filter((h) => h.file === f.path),
+      ),
+    })),
     findings: sk.findings.map(({ hunks, ...f }) => ({
       ...f,
       fixable: !!hunks?.length,
@@ -956,3 +1062,13 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
   }
 }
 export type HealthDetail = Awaited<ReturnType<typeof healthDetail>>
+
+/** The text of one version of a skill, as a check kept it, with its scores: for a diff between any two versions. */
+export function versionOf(key: string, hash: string, s: Store = healthStore()) {
+  const v = s.versions[key]?.find((x) => x.hash === hash)
+  if (!v) throw new Error('No such version of this skill')
+  const files = readBlob(hash)
+  if (!files) throw new Error('The text of this version was not kept')
+  return { ...v, files }
+}
+export type VersionText = ReturnType<typeof versionOf>
