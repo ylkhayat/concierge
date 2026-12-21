@@ -38,3 +38,6 @@ html[data-design='next'] .dm-canvas {
 html[data-design='next'] .cb-side {
   width: min(360px, 85vw);
 }
+html[data-design='next'] .cb-flow .react-flow__handle {
+  opacity: 0;
+}

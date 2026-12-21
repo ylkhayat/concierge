@@ -68,6 +68,8 @@ type Plan = {
 
 const MAX_KIDS = 12 // folders shown per open box, busiest first; the rest fold into "+N more"
 const MAX_EDGES = 12
+/** The most the map may be enlarged to fill its pane: a little more on an ultra-wide one. */
+const fitMax = (el: HTMLElement | null) => ((el?.clientWidth ?? 0) >= 1700 ? 1.5 : 1.4)
 const cache = new Map<string, Data>()
 const openCache = new Map<string, Set<string>>()
 
@@ -336,7 +338,7 @@ function Map_({
       )
       requestAnimationFrame(() => {
         if (!canvas.current || !nodes.length) return
-        rf.setViewport(viewportFor(nodes, canvas.current, { focus: focus.current, max: nx ? 1.4 : 1 }), {
+        rf.setViewport(viewportFor(nodes, canvas.current, { focus: focus.current, max: nx ? fitMax(canvas.current) : 1 }), {
           duration: first.current || calm() ? 0 : 420,
         })
         focus.current = undefined
@@ -364,7 +366,7 @@ function Map_({
       clearTimeout(t)
       t = setTimeout(() => {
         if (moved.current || !nodesNow.current.length) return
-        void rf.setViewport(viewportFor(nodesNow.current, el, { max: 1.4 }), { duration: 0 })
+        void rf.setViewport(viewportFor(nodesNow.current, el, { max: fitMax(el) }), { duration: 0 })
       }, 120)
     })
     ro.observe(el)
@@ -545,7 +547,7 @@ function Map_({
   const headTools = (
     <>
       <Segmented
-        size="sm"
+        size="md"
         label="Lens"
         value={business ? 'business' : 'technical'}
         options={[
@@ -560,7 +562,7 @@ function Map_({
       {!business && open.size > 0 && (
         <Button
           variant="ghost"
-          size="sm"
+          size="md"
           icon={Minimize2}
           label="Close every box"
           onClick={() => setOpen(() => new Set())}
@@ -605,7 +607,7 @@ function Map_({
   const planButton = plan ? (
     <Btn
       variant="outline"
-      size="sm"
+      size="md"
       icon={RefreshCw}
       act={mapAct}
       why="none"
@@ -659,11 +661,11 @@ function Map_({
             <>
               <span className="font-mono text-fg-2">{repo}</span>
               {d ? (
-                <>
+                <span className="hidden @wide:inline">
                   {' '}
                   · {d.meta.branch} @ {d.meta.sha.slice(0, 7)} · {d.meta.folders} folders
                   {banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}
-                </>
+                </span>
               ) : null}
             </>
           }
@@ -994,7 +996,7 @@ function Map_({
                 minZoom={0.6}
                 maxZoom={1.5}
                 proOptions={{ hideAttribution: true }}
-                className="!bg-transparent"
+                className="cb-flow !bg-transparent"
               >
                 <Background variant={BackgroundVariant.Dots} gap={18} size={1} className="!bg-transparent opacity-60" />
                 <Controls showInteractive={false} className={flowControls} />
