@@ -388,7 +388,8 @@ function Map_({
               }
         } else {
           next.add(id)
-          focus.current = id
+          // the new design keeps the whole map in view: an opened box makes room among its neighbours
+          if (designNow() !== 'next') focus.current = id
         }
         return next
       })

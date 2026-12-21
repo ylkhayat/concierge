@@ -574,7 +574,11 @@ const GroupNode = memo(function GroupNode({ data, selected }: NodeProps<Node<Car
       className={`h-full w-full animate-[pop-in_260ms_var(--ease-snappy)] rounded-panel border-2 transition-colors duration-300
       ${data.mark ? 'border-accent/40 bg-accent/4' : data.impacted ? 'border-dashed border-wait/60 bg-wait/3' : 'border-line bg-fg-3/2 '}
       ${selected ? '!border-accent' : ''}`}
+      data-box
     >
+      {/* the wires start and end at an opened box too (React Flow drops an edge whose node has no handle) */}
+      <Handle type="target" position={Position.Left} className="!pointer-events-none !size-1 !border-0 !opacity-0" />
+      <Handle type="source" position={Position.Right} className="!pointer-events-none !size-1 !border-0 !opacity-0" />
       <div className="flex h-[46px] items-center gap-2 px-4">
         <span
           className={`flex size-7 shrink-0 items-center justify-center rounded-ctl ${data.mark ? 'bg-accent/15 text-accent-text' : 'bg-fill text-fg-3'}`}
@@ -586,7 +590,7 @@ const GroupNode = memo(function GroupNode({ data, selected }: NodeProps<Node<Car
           {data.summary && <div className="truncate text-meta text-fg-3">{data.summary}</div>}
         </div>
         {!data.fixed && (
-          <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-micro font-medium text-fg-3 ring-1 ring-line-strong dark:bg-zinc-900/80">
+          <span className="xg-close ml-auto flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-micro font-medium text-fg-3 ring-1 ring-line-strong dark:bg-zinc-900/80">
             <Minimize2 className="size-3" />
             double-click to close
           </span>

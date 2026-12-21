@@ -5,9 +5,24 @@ html[data-design='next'] .cb-inside {
   box-shadow: inset 0 1px 0 var(--line);
   --tw-ring-shadow: 0 0 #0000;
 }
+html[data-design='next'] .cb-inside {
+  padding: 8px 0 0;
+}
+html[data-design='next'] .cb-inside > div:first-child,
+html[data-design='next'] .cb-inside-row {
+  padding-inline: 0;
+}
 html[data-design='next'] .cb-inside-row {
   background: transparent;
   --tw-ring-shadow: 0 0 #0000;
+}
+/* an opened box is a fill with no line, so its cards are the only boxes with an edge; the side pane's Close box closes it */
+html[data-design='next'] [data-box] {
+  border-width: 0;
+  background: color-mix(in oklab, var(--fg-3) 6%, transparent);
+}
+html[data-design='next'] .xg-close {
+  display: none;
 }
 html[data-design='next'] .dm-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
