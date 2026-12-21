@@ -53,6 +53,7 @@ const LISTED = [
   'org-always', // the organization's, Always
   'org-fit', // the organization's, By fit: never loaded
   'used-x', // loaded by review runs
+  'adr-review', // the repository's own (.claude/skills), never loaded
   'dataviz', // bundled, never loaded
   'vercel:deploy', // a plugin's, never loaded
   'anthropic-skills:pdf', // claude.ai's, never loaded
@@ -99,7 +100,7 @@ const setup = () => {
   config.connections = {}
   config.skills = {}
   state.skillAsks = []
-  setOwners(['mine-a'])
+  setOwners(['mine-a'], { 'acme/app': ['adr-review'], 'acme/web': ['ui-compose'] })
   const at = new Date().toISOString()
   setInference(
     inferSets(reviewRuns(), { days: 45, listed: new Map(LISTED.map((n) => [n, at])), skillChars: { dataviz: 400 } }),
@@ -117,6 +118,10 @@ test('the set: what the kind loaded, even once, plus the owner’s, the features
     assert.deepEqual(skillSetOf('review', 'acme/app'), { skills: ['used-x'], by: 'inferred', runs: 30 })
     const always = alwaysKept()
     for (const n of ['mine-a', 'org-always', ...PROMPT_NAMED]) assert.ok(always.has(n), n)
+    // the repository's own skills are kept in its runs; another repository's are not its guidance
+    assert.ok(alwaysKept('acme/app').has('adr-review'))
+    assert.ok(!alwaysKept('acme/app').has('ui-compose'))
+    assert.ok(keptFor('review', 'acme/app')!.includes('adr-review'))
     assert.ok(!always.has('org-fit'))
     assert.deepEqual(skillsOut('review', 'acme/app'), ['anthropic-skills:pdf', 'dataviz', 'org-fit', 'vercel:deploy'])
     // a kind with too few runs, or none: no set, the whole listing
@@ -253,8 +258,8 @@ test('the valve: a dropped skill a run tried or said it lacked is noted once; 3+
   setInference({ ...inference()!, skillChars: Object.fromEntries(LISTED.map((n) => [n, 8000])) })
   // (each entry 2000 tokens: before and after both fill the 7.5k budget, so nothing is saved)
   assert.equal(skillRow('review', 'acme/app', [{ name: 'vercel', off: true }])!.saves, 0)
-  setInference({ ...inference()!, skillChars: Object.fromEntries(LISTED.map((n) => [n, 6000])) })
-  assert.equal(skillRow('review', 'acme/app', [{ name: 'vercel', off: true }])!.saves, 7500 - 4 * 1500)
+  setInference({ ...inference()!, skillChars: Object.fromEntries(LISTED.map((n) => [n, 4000])) })
+  assert.equal(skillRow('review', 'acme/app', [{ name: 'vercel', off: true }])!.saves, 7500 - 5 * 1000)
   state.skillAsks = []
 })
 

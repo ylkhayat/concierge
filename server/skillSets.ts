@@ -4,7 +4,8 @@
 // loaded by that kind of run. It mirrors the connector sets (connectorSets.ts) and reads the same scan of the logs.
 //
 //   always kept   the owner's: every skill and command of the skill sources added (Settings → Skills: the Yours tab)
-//                 and of their own skills folder and commands; what Concierge names (each feature's skill, the ticket
+//                 and of their own skills folder and commands; the repository's own (its .claude/skills and
+//                 .claude/commands: that repo's guidance for the work run there); what Concierge names (each feature's skill, the ticket
 //                 rules' skills, the review and revise commands, the skills its prompts tell a run to load); the
 //                 organization's skills set to Always
 //   inferred      every skill the kind's runs loaded in the window (a Skill call, a /command, the plan's pick), and
@@ -26,6 +27,7 @@ import { inference, KIND_LABEL, MIN_KIND_RUNS, RUN_KINDS, type RunKind } from '.
 import { every } from './every.ts'
 import { FEATURES } from './features.ts'
 import { orgSkills } from './orgSkills.ts'
+import { repoPath } from './config.ts'
 import { config, save, state } from './store.ts'
 
 /** The skills Concierge's own prompts tell a run to load by name (exec.ts, replies.ts, crit.ts, the ground rules). */
@@ -33,6 +35,7 @@ export const PROMPT_NAMED = ['ai-ethics', 'review-exchange', 'commit-with-stack'
 
 // --- the owner's skills: read in the background (their folder may sit behind slow file sharing) --------------------
 let owners = new Set<string>(),
+  projects = new Map<string, Set<string>>(), // repository → its own skills and commands
   pinned = false // set by a test: the folders aren't read over it
 const names = (d: string) =>
   readdir(d).then(
@@ -46,23 +49,43 @@ export async function readOwners() {
     .filter((f) => f.endsWith('.md'))
     .map((f) => f.slice(0, -3))
   const read = new Set([...(await names(CONCIERGE_SKILLS)), ...mine, ...commands])
-  if (!pinned) owners = read
+  const byRepo = new Map<string, Set<string>>()
+  for (const [repo, path] of Object.entries(config.repos ?? {})) {
+    const root = join(repoPath(path), '.claude')
+    byRepo.set(
+      repo,
+      new Set([
+        ...(await names(join(root, 'skills'))),
+        ...(await names(join(root, 'commands'))).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)),
+      ]),
+    )
+  }
+  if (!pinned) {
+    owners = read
+    projects = byRepo
+  }
   return read
 }
 /** For tests: the owner's skills. */
-export const setOwners = (s: string[]) => {
+export const setOwners = (s: string[], byRepo: Record<string, string[]> = {}) => {
   owners = new Set(s)
+  projects = new Map(Object.entries(byRepo).map(([r, l]) => [r, new Set(l)]))
   pinned = true
 }
+/** A repository's own skills and commands (its .claude folder), as last read. */
+export const projectSkills = (repo?: string) => [...((repo && projects.get(repo)) ?? [])]
 void readOwners()
 every('skill owners', () => readOwners().then(() => {}), 10 * 60_000)
 
 const slash = (t?: string) => [...(t ?? '').matchAll(/(?:^|\s)\/([a-z][\w:.-]*)/gi)].map((m) => m[1])
-/** What every run keeps, whatever its kind: the owner's, what Concierge names, the organization's Always. */
-export function alwaysKept(): Set<string> {
+/** What every run keeps, whatever its kind: the owner's, the repository's own, what Concierge names, the organization's Always. */
+export function alwaysKept(repo?: string): Set<string> {
   const a = config.agent
+  // no repository named (a set for all of them): every repository's own, so none loses its guidance
+  const own = repo ? projectSkills(repo) : [...projects.values()].flatMap((x) => [...x])
   return new Set([
     ...owners,
+    ...own,
     ...PROMPT_NAMED,
     ...Object.entries(FEATURES).map(([f, x]) => config.skills?.[f as keyof typeof FEATURES]?.trim() || x.skill),
     ...(config.exec?.rules ?? []).map((r) => r.skill),
@@ -88,7 +111,7 @@ export function skillSetOf(kind: RunKind, repo?: string): SkillSet | undefined {
 /** Every skill a run of this kind keeps; undefined: no set, its whole listing. */
 export function keptFor(kind: RunKind, repo?: string): string[] | undefined {
   const s = skillSetOf(kind, repo)
-  return s && [...new Set([...s.skills, ...alwaysKept()])].sort()
+  return s && [...new Set([...s.skills, ...alwaysKept(repo)])].sort()
 }
 // a name as a run calls it may lack the listing's prefix (pdf for anthropic-skills:pdf), and the other way round
 const bare = (n: string) => n.slice(n.lastIndexOf(':') + 1)
