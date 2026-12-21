@@ -506,7 +506,9 @@ export function NextSteps({
             disabled={!!off}
             placeholder={
               off
-                ? 'Can’t send right now'
+                ? answers
+                  ? asking.split('\n')[0] // (the question stays in sight: the status line says why it can't be answered now)
+                  : 'Can’t send right now'
                 : toConductor?.on
                   ? toConductor.placeholder
                   : answers

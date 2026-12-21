@@ -111,7 +111,9 @@ export function chipsOf(intents: Intent[], nav: NavCtx): AnswerChip[] {
   const num = (id: string) => id.split('#').pop() ?? id
   const named = (head: string, title?: string) => {
     const t = (title ?? '').replace(/\s+/g, ' ').trim()
-    return t ? `${head} · ${t.length > 26 ? `${t.slice(0, 25).trimEnd()}…` : t}` : head
+    // (a few words, cut at a word: a chip is a name to press, the title is one click away)
+    const at = t.lastIndexOf(' ', 18)
+    return t ? `${head} · ${t.length > 20 ? `${t.slice(0, at > 6 ? at : 18).trimEnd()}…` : t}` : head
   }
   for (const i of intents) {
     switch (i.kind) {

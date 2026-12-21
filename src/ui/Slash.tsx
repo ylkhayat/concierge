@@ -204,10 +204,7 @@ function SlashMenu({
           <span className="slash-cmd w-44 shrink-0 truncate font-mono text-meta text-fg-1">
             {c.cmd ?? `/${slug(c.label)}`}
           </span>
-          <span className="slash-say min-w-0 flex-1 truncate text-meta text-fg-3">
-            <span className="text-fg-2">{c.label}</span>
-            {c.hint && ` · ${c.hint}`}
-          </span>
+          <span className="slash-say min-w-0 flex-1 truncate text-meta text-fg-3">{say(c)}</span>
           {armed === c.id ? (
             <span className="shrink-0 self-center rounded-chip bg-wait/15 px-1.5 text-micro font-semibold text-wait-text">
               Enter again to confirm
@@ -223,6 +220,21 @@ function SlashMenu({
     <ul ref={list} role="listbox" aria-label="Commands" className={FRAME}>
       {rows}
     </ul>
+  )
+}
+/** What a row says after its command: the hint, cut at a word, when the command already names itself; else the label
+ *  too (a scope or a number tells two of the same command apart). */
+const norm2 = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
+const cut = (t: string, n = 40) =>
+  t.length <= n ? t : `${t.slice(0, t.lastIndexOf(' ', n - 1) > 12 ? t.lastIndexOf(' ', n - 1) : n - 1)}…`
+export function say(c: Command): ReactNode {
+  const own = norm2(c.cmd ?? `/${slug(c.label)}`) === norm2(c.label)
+  if (own) return cut(c.hint ?? '')
+  return (
+    <>
+      <span className="text-fg-2">{c.label}</span>
+      {c.hint && ` · ${cut(c.hint)}`}
+    </>
   )
 }
 const FRAME =
@@ -284,12 +296,13 @@ export function useMention(text: string, setText: (t: string) => void, repo?: st
   useEffect(() => {
     setAt(0)
   }, [q])
-  const open = !!m && items.length > 0 && closed !== text
+  const open = !!m && closed !== text
   const token = (c: Candidate) =>
     c.kind === 'ticket' ? c.label : c.repo && c.repo !== repo ? `${c.repo}${c.label}` : c.label
   const pick = (c: Candidate) => setText(`${text.slice(0, text.length - m![2].length - 1)}@${token(c)} `)
   const onKeyDown = (e: KeyboardEvent): boolean => {
-    if (!open) return false
+    if (!open || !items.length)
+      return !!open && e.key === 'Escape' ? (e.preventDefault(), setClosed(text), true) : false
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       setAt((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length)
@@ -314,6 +327,11 @@ export function useMention(text: string, setText: (t: string) => void, repo?: st
         <li role="presentation" className="slash-head px-3 pb-1 pt-2.5 label text-fg-4">
           Link to this work
         </li>
+        {!items.length && (
+          <li role="presentation" className="slash-none px-3 py-1.5 text-meta text-fg-3">
+            {q ? 'Nothing to link matches' : 'Nothing to link yet'}
+          </li>
+        )}
         {items.map((c, i) => (
           <li key={c.key} role="option" aria-selected={i === at}>
             <button

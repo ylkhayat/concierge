@@ -14,7 +14,7 @@
 // the last-but-one of the toolbar's left cluster, so a longer name takes its room from the status line, never from a
 // control. The menu is a popover over the page. `useSendable` is the same read for the frame: why nothing can be sent now.
 import { useQuery } from '@tanstack/react-query'
-import { Bot, Brain, Check, ChevronDown, Gem, Server, Sparkles, Terminal, type LucideIcon } from 'lucide-react'
+import { Bot, Brain, Check, ChevronDown, Gem, Cpu, Server, Terminal, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { api } from '../../lib.ts'
@@ -60,7 +60,7 @@ export function ModelPick({
   }, [data, model])
   if (model.basic) return null
   const chip = chipOf(data, model.choice)
-  const Icon = chip.kind ? ICON[chip.kind] : Sparkles
+  const Icon = chip.kind ? ICON[chip.kind] : Cpu
   const { who, model: models, why } = sectionsOf(data, model.choice)
   const row = (r: ChipRow, rest: LucideIcon): MenuItem => ({
     id: r.id,
@@ -83,7 +83,7 @@ export function ModelPick({
       className={`dock-model ${className}`}
       items={[
         { heading: 'Who answers' },
-        ...who.map((r) => row(r, r.kind ? ICON[r.kind] : Sparkles)),
+        ...who.map((r) => row(r, r.kind ? ICON[r.kind] : Cpu)),
         { heading: 'On which model' },
         ...models.map((r) => row(r, NoMark)),
       ]}
