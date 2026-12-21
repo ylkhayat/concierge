@@ -147,7 +147,7 @@ export const CONTRACTS: Contract[] = [
     readBy: 'src (Explain slides fit a laptop screen)',
     stated: "contractNote('explainChange')",
     format: '`title` at most 7 words',
-    markers: [/at most \d+ words/],
+    markers: [/`(?:title|what|why|focus|push|solution|caption|check|overview|label)`[^.]*\bat most \d+(?: words)?\b/],
   },
 ]
 
