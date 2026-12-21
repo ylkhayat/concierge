@@ -46,6 +46,8 @@ import { ago } from '../time.ts'
 import { Spinner } from '../design/Spinner.tsx'
 import { Btn } from '../design/Btn.tsx'
 import { Button } from '../design/Button.tsx'
+import { Segmented } from '../design/Segmented.tsx'
+import { SearchField } from '../design/SearchField.tsx'
 import { RepoList } from './RepoList.tsx'
 import { useAct } from '../act.ts'
 import { codebaseGuide, type TourStep } from '../next/dock/assistant.ts'
@@ -332,10 +334,11 @@ function Map_({
       )
       requestAnimationFrame(() => {
         if (!canvas.current || !nodes.length) return
-        rf.setViewport(viewportFor(nodes, canvas.current, { focus: focus.current }), {
+        rf.setViewport(viewportFor(nodes, canvas.current, { focus: focus.current, max: nx ? 1.4 : 1 }), {
           duration: first.current || calm() ? 0 : 420,
         })
         focus.current = undefined
+        moved.current = false
         if (first.current) {
           first.current = false
           requestAnimationFrame(() => setReady(true))
@@ -346,6 +349,28 @@ function Map_({
       live = false
     }
   }, [tree, rf])
+
+  // the map keeps fitting its pane while the window is resized, until the viewer has moved it themselves
+  const nodesNow = useRef(nodes)
+  nodesNow.current = nodes
+  const moved = useRef(false)
+  useEffect(() => {
+    const el = canvas.current
+    if (!el || designNow() !== 'next') return
+    let t: ReturnType<typeof setTimeout>
+    const ro = new ResizeObserver(() => {
+      clearTimeout(t)
+      t = setTimeout(() => {
+        if (moved.current || !nodesNow.current.length) return
+        void rf.setViewport(viewportFor(nodesNow.current, el, { max: 1.4 }), { duration: 0 })
+      }, 120)
+    })
+    ro.observe(el)
+    return () => {
+      clearTimeout(t)
+      ro.disconnect()
+    }
+  }, [rf, d])
 
   const toggle = useCallback(
     (id: string) => {
@@ -486,6 +511,9 @@ function Map_({
   const banner = !!d && (mapping || failed || !!(plan && (plan.toMap > 0 || plan.systems))) // the one line of state under the toolbar
 
   const nx = designNow() === 'next'
+  // new design: the plan's one line moves into the heading (a dot and a button, the sentence in its tip); only a run in progress or a failure keeps a band
+  const idlePlan = nx && !!d && !mapping && !failed && !!plan && (plan.toMap > 0 || plan.systems)
+  const bandOn = banner && (!nx || mapping || failed)
   // the shell shows the repositories in a column beside the map when there is room; where it doesn't (and there is more than one) this view lists them itself
   const root = useRef<HTMLDivElement>(null),
     shell = useRef<HTMLElement | null>(null)
@@ -510,6 +538,81 @@ function Map_({
   const own = nx && !shellList && repos.length > 1
   useRowKeys(shell, own && pane === 'map' ? () => setPane('list') : undefined, nx)
   const [now] = useState(Date.now)
+  // the heading's tools (new design): the lens switch, closing the open boxes, the folder search
+  const headTools = (
+    <>
+      <Segmented
+        size="sm"
+        label="Lens"
+        value={business ? 'business' : 'technical'}
+        options={[
+          { id: 'business', label: 'Business', icon: Briefcase },
+          { id: 'technical', label: 'Technical', icon: Cpu },
+        ]}
+        onChange={(v) => {
+          setBusiness(v === 'business')
+          setSelected(undefined)
+        }}
+      />
+      {!business && open.size > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={Minimize2}
+          label="Close every box"
+          onClick={() => setOpen(() => new Set())}
+        />
+      )}
+      <div className="relative w-56 min-w-0 shrink">
+        <SearchField
+          data-filter
+          value={query}
+          onChange={setQuery}
+          label="Find a folder or what it does"
+          placeholder="Find a folder"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && results[0]) reveal(results[0][0])
+          }}
+        />
+        {results.length > 0 && (
+          <div className="absolute right-0 top-full z-30 mt-1.5 w-96 overflow-hidden rounded-card bg-overlay shadow-e3 ring-1 ring-line">
+            {results.map(([p, f]) => (
+              <button
+                key={p}
+                onClick={() => reveal(p)}
+                className="block w-full px-3 py-2 text-left transition-colors hover:bg-hover"
+              >
+                <div className="truncate font-mono text-small">{p}</div>
+                {f.summary && <div className="truncate text-meta text-fg-3">{f.summary}</div>}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  )
+  const planWords = plan
+    ? !plan.toMap
+      ? "The system map needs redrawing: it groups this repo's apps and libraries too coarsely."
+      : plan.complete
+        ? `${plan.toMap} folder${plan.toMap === 1 ? '' : 's'} changed on ${d?.meta.branch} since this map.`
+        : `Partly mapped: ${plan.known} of ${plan.folders} folders, ${plan.toMap} to go.`
+    : ''
+  const planButton = plan ? (
+    <Btn
+      variant="outline"
+      size="sm"
+      icon={RefreshCw}
+      act={mapAct}
+      why="none"
+      onClick={() => startMap()}
+      tip={planWords}
+      className="shrink-0 whitespace-nowrap"
+    >
+      <span aria-hidden className="mr-1.5 inline-block size-1.5 rounded-full bg-wait" />
+      {!plan.toMap ? 'Redraw' : plan.complete ? 'Update' : 'Finish mapping'} · ~${plan.estimateUsd.toFixed(2)}
+    </Btn>
+  ) : null
   if (own && pane === 'list')
     return (
       <div ref={root} className="flex h-full min-h-0 flex-col">
@@ -546,6 +649,8 @@ function Map_({
             ) : undefined
           }
           help={CODEBASE_HELP}
+          tools={d ? headTools : undefined}
+          primary={idlePlan && plan ? planButton : undefined}
           sub={
             <>
               <span className="font-mono text-fg-2">{repo}</span>
@@ -607,80 +712,82 @@ function Map_({
             : 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-card bg-surface-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-line '
         }
       >
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-line px-3 py-2 ">
-          {d && (
-            <div className="relative grid grid-cols-2 rounded-ctl bg-fill p-1">
-              <span
-                className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-ctl bg-surface-1 shadow-sm transition-transform duration-300 ease-[var(--ease-snappy)]"
-                style={{ transform: business ? undefined : 'translateX(100%)' }}
-              />
-              {(
-                [
-                  [true, Briefcase, 'Business'],
-                  [false, Cpu, 'Technical'],
-                ] as const
-              ).map(([b, Icon, label]) => (
-                <button
-                  key={label}
-                  onClick={() => {
-                    setBusiness(b)
-                    setSelected(undefined)
-                  }}
-                  className={`relative z-10 flex items-center justify-center gap-1.5 rounded-ctl px-3 py-1 text-small font-semibold transition-colors ${business === b ? 'text-fg-1 ' : 'text-fg-3 hover:text-fg-1'}`}
-                >
-                  <Icon className={`size-3.5 ${business === b ? 'text-accent' : ''}`} />
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {d && !business && open.size > 0 && (
-            <Btn
-              variant="bare"
-              icon={Minimize2}
-              iconClass="size-4"
-              label="Close every box"
-              onClick={() => setOpen(() => new Set())}
-              className="rounded-ctl p-1.5 text-fg-3 transition-colors hov hover:text-fg-1"
-            />
-          )}
-          <span className="flex-1" />
-          {d && (
-            <div className="relative">
-              <label
-                className={`flex w-72 max-w-full items-center gap-2 rounded-ctl px-3 py-1.5 text-body transition-all focus-within:ring-2 focus-within:ring-accent/60 ${nx ? 'bg-fill' : 'bg-fill/60 ring-1 ring-line hover:ring-line-strong'}`}
-              >
-                <Search className="size-3.5 text-fg-3" />
-                <input
-                  data-filter
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Find a folder or what it does"
-                  className="w-full bg-transparent outline-none placeholder:text-fg-3"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && results[0]) reveal(results[0][0])
-                    if (e.key === 'Escape') setQuery('')
-                  }}
+        {!nx && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-line px-3 py-2 ">
+            {d && (
+              <div className="relative grid grid-cols-2 rounded-ctl bg-fill p-1">
+                <span
+                  className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-ctl bg-surface-1 shadow-sm transition-transform duration-300 ease-[var(--ease-snappy)]"
+                  style={{ transform: business ? undefined : 'translateX(100%)' }}
                 />
-              </label>
-              {results.length > 0 && (
-                <div className="absolute right-0 top-full z-30 mt-1.5 w-96 overflow-hidden rounded-ctl bg-surface-1 shadow-xl ring-1 ring-line ">
-                  {results.map(([p, f]) => (
-                    <button
-                      key={p}
-                      onClick={() => reveal(p)}
-                      className="block w-full px-3 py-2 text-left transition-colors hover:bg-hover"
-                    >
-                      <div className="truncate font-mono text-small">{p}</div>
-                      {f.summary && <div className="truncate text-meta text-fg-3">{f.summary}</div>}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-        {banner && (
+                {(
+                  [
+                    [true, Briefcase, 'Business'],
+                    [false, Cpu, 'Technical'],
+                  ] as const
+                ).map(([b, Icon, label]) => (
+                  <button
+                    key={label}
+                    onClick={() => {
+                      setBusiness(b)
+                      setSelected(undefined)
+                    }}
+                    className={`relative z-10 flex items-center justify-center gap-1.5 rounded-ctl px-3 py-1 text-small font-semibold transition-colors ${business === b ? 'text-fg-1 ' : 'text-fg-3 hover:text-fg-1'}`}
+                  >
+                    <Icon className={`size-3.5 ${business === b ? 'text-accent' : ''}`} />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {d && !business && open.size > 0 && (
+              <Btn
+                variant="bare"
+                icon={Minimize2}
+                iconClass="size-4"
+                label="Close every box"
+                onClick={() => setOpen(() => new Set())}
+                className="rounded-ctl p-1.5 text-fg-3 transition-colors hov hover:text-fg-1"
+              />
+            )}
+            <span className="flex-1" />
+            {d && (
+              <div className="relative">
+                <label
+                  className={`flex w-72 max-w-full items-center gap-2 rounded-ctl px-3 py-1.5 text-body transition-all focus-within:ring-2 focus-within:ring-accent/60 ${nx ? 'bg-fill' : 'bg-fill/60 ring-1 ring-line hover:ring-line-strong'}`}
+                >
+                  <Search className="size-3.5 text-fg-3" />
+                  <input
+                    data-filter
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Find a folder or what it does"
+                    className="w-full bg-transparent outline-none placeholder:text-fg-3"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && results[0]) reveal(results[0][0])
+                      if (e.key === 'Escape') setQuery('')
+                    }}
+                  />
+                </label>
+                {results.length > 0 && (
+                  <div className="absolute right-0 top-full z-30 mt-1.5 w-96 overflow-hidden rounded-ctl bg-surface-1 shadow-xl ring-1 ring-line ">
+                    {results.map(([p, f]) => (
+                      <button
+                        key={p}
+                        onClick={() => reveal(p)}
+                        className="block w-full px-3 py-2 text-left transition-colors hover:bg-hover"
+                      >
+                        <div className="truncate font-mono text-small">{p}</div>
+                        {f.summary && <div className="truncate text-meta text-fg-3">{f.summary}</div>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {bandOn && (
           <div
             className={`flex shrink-0 items-center gap-x-3 gap-y-1.5 border-b border-line bg-accent/4 px-4 text-small text-fg-2 ${nx ? 'h-11 flex-nowrap overflow-hidden' : 'flex-wrap py-2'}`}
           >
@@ -859,6 +966,9 @@ function Map_({
                 edges={edges}
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
+                onMoveStart={(e) => {
+                  if (e) moved.current = true
+                }}
                 onNodeClick={(_, n) => {
                   clearTimeout(clickTimer.current)
                   clickTimer.current = setTimeout(() => setSelected(n.id), 220)
@@ -962,14 +1072,8 @@ function Map_({
                 </p>
               </>
             )}
-            {d && (
-              <div
-                className={
-                  nx
-                    ? 'pointer-events-none absolute bottom-3 left-16 right-4 truncate whitespace-nowrap text-right text-micro text-fg-4'
-                    : 'pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-8rem)] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-white/90 px-3 py-1 text-micro text-fg-3 shadow-sm ring-1 ring-line backdrop-blur dark:bg-zinc-900/90 '
-                }
-              >
+            {d && !nx && (
+              <div className="pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-8rem)] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-white/90 px-3 py-1 text-micro text-fg-3 shadow-sm ring-1 ring-line backdrop-blur dark:bg-zinc-900/90 ">
                 {business
                   ? 'who uses what · click a box for its role'
                   : 'double-click a box to open it in place · search to jump to any folder'}
@@ -978,7 +1082,9 @@ function Map_({
           </div>
 
           {card && card.kind !== 'more' && (
-            <aside className="flex w-[min(320px,85vw)] shrink-0 animate-[toast-in_200ms_var(--ease-snappy)] flex-col overflow-hidden border-l border-line bg-white/90 backdrop-blur dark:bg-zinc-900/80">
+            <aside
+              className={`flex shrink-0 flex-col overflow-hidden border-l border-line ${nx ? 'w-[min(360px,85vw)] bg-overlay' : 'w-[min(320px,85vw)] animate-[toast-in_200ms_var(--ease-snappy)] bg-white/90 backdrop-blur dark:bg-zinc-900/80'}`}
+            >
               <header className="flex items-start gap-2 border-b border-line p-4 ">
                 <card.icon className="mt-0.5 size-4 shrink-0 text-accent" />
                 <div className="min-w-0 flex-1">

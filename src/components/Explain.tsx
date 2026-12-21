@@ -539,7 +539,7 @@ const CardNode = memo(function CardNode({ data, selected }: NodeProps<Node<Card>
         {data.summary || <span className="italic text-fg-3">not mapped yet</span>}
       </p>
       {!!data.inner?.length && (
-        <div className="mt-2 space-y-[3px] rounded-ctl bg-fill/60 p-1.5 ring-1 ring-line ">
+        <div className="mt-2 space-y-[3px] rounded-ctl bg-fill/60 p-1.5 ring-1 ring-line [[data-design=next]_&]:rounded-none [[data-design=next]_&]:bg-transparent [[data-design=next]_&]:ring-0 [[data-design=next]_&]:shadow-[inset_0_1px_0_var(--line)]">
           <div className="flex items-center justify-between px-1 label text-fg-3">
             <span>Inside</span>
             {!!data.innerMore && <span>+{data.innerMore} more</span>}
@@ -547,7 +547,7 @@ const CardNode = memo(function CardNode({ data, selected }: NodeProps<Node<Card>
           {data.inner.map((m) => (
             <div
               key={m.name}
-              className="flex items-center gap-1.5 rounded-chip bg-surface-1 px-1.5 py-[2px] text-micro ring-1 ring-zinc-200/60 dark:ring-zinc-800"
+              className="flex items-center gap-1.5 rounded-chip bg-surface-1 px-1.5 py-[2px] text-micro ring-1 ring-zinc-200/60 dark:ring-zinc-800 [[data-design=next]_&]:bg-transparent [[data-design=next]_&]:ring-0"
             >
               <span
                 className={`size-1.5 shrink-0 rounded-full ${m.mark === 'added' ? 'bg-ok' : m.mark === 'removed' ? 'bg-fail' : 'bg-accent'}`}
@@ -702,7 +702,7 @@ export const READABLE = 0.6 // never shrink the map below this; pan instead
 export function viewportFor(
   all: Node<Card>[],
   el: HTMLElement,
-  o: { focus?: string; preferOpen?: boolean; left?: number },
+  o: { focus?: string; preferOpen?: boolean; left?: number; max?: number },
 ) {
   const byId = new Map(all.map((n) => [n.id, n]))
   const abs = (n: Node<Card>): { x: number; y: number } => {
@@ -729,7 +729,7 @@ export function viewportFor(
     vh = el.clientHeight - pad - 56
   const w = r.x2 - r.x,
     h = r.y2 - r.y
-  const fitZ = Math.min(1, vw / w, vh / h)
+  const fitZ = Math.min(o.max ?? 1, vw / w, vh / h)
   const zoom = fitZ >= 0.5 ? fitZ : READABLE
   return {
     zoom,
