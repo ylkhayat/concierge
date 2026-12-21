@@ -18,7 +18,7 @@ import { Confirm } from '../design/Confirm.tsx'
 import { Select } from '../design/Menu.tsx'
 import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
-import { ListRow } from '../next/kit/Row.tsx'
+import { ListRow, SectionLabel } from '../next/kit/Row.tsx'
 import { Dot } from '../design/Dot.tsx'
 import type { HealthView } from '../../server/skillHealthRun.ts'
 import {
@@ -213,11 +213,14 @@ function DayChart({
   days,
   label,
   height = 120,
+  bare,
 }: {
   perDay: Record<string, number>
   days: number
   label: string
   height?: number
+  /** inside a section of its own: no card around it */
+  bare?: boolean
 }) {
   const ds = dayList(days),
     max = Math.max(1, ...ds.map((d) => perDay[d] ?? 0))
@@ -228,7 +231,7 @@ function DayChart({
     bw = Math.max(1, W / ds.length - gap)
   const shown = at != null ? ds[at] : undefined
   return (
-    <figure className="card p-4">
+    <figure className={bare ? 'pt-3' : 'card p-4'}>
       <figcaption className="mb-3 flex items-baseline gap-2">
         <span className="text-small font-medium text-fg-1">{label}</span>
         <span className="ml-auto text-meta tabular-nums text-fg-3">
@@ -1493,6 +1496,7 @@ function Detail({
       )}
       {h && <ScoresSection d={hd.data} />}
       <section className={`card ${h ? '' : 'col-span-full'}`}>
+        <SectionLabel>Usage</SectionLabel>
         <div className="grid grid-cols-3 divide-x divide-line">
           <Kpi
             label="Runs"
@@ -1538,13 +1542,9 @@ function Detail({
             ))}
           </ul>
         )}
+        {r.runs > 0 && <DayChart bare perDay={r.perDay} days={days} label="Runs per day" height={64} />}
       </section>
       {h && <HealthSections d={hd.data} removed={h.removed} />}
-      {r.runs > 0 && (
-        <div className="col-span-full">
-          <DayChart perDay={r.perDay} days={days} label="Runs per day" />
-        </div>
-      )}
       {!h && improveCard}
     </>
   )
