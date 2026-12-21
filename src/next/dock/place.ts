@@ -195,7 +195,7 @@ export function bind(row: HTMLElement) {
     // the Board's lane stands on the served pane (it alone tells its height, kept alive behind other panes too): only
     // while it is on screen does a card over the box stand above it
     const lane = pane?.querySelector<HTMLElement>('.xb-dock[data-lane]')
-    flag('data-strip', !!lane && lane.getClientRects().length > 0 && lane.offsetWidth > 0)
+    flag('data-strip', !!lane && lane.getClientRects().length > 0 && lane.offsetWidth > 8)
     flag('data-free', bx.x + (bx.w - Math.min(bx.w - 2 * bx.pad, DOCK_W)) / 2 >= AGENTS_ROOM)
     // a card open over the box: the page's scroll ends clear of it (.dock-clear reads --dock-over)
     const card = row.querySelector<HTMLElement>('.dock-card-in')
