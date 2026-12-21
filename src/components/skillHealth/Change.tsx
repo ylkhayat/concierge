@@ -152,7 +152,7 @@ function Body({ c, onPick }: { c: ChangeDetail; onPick: (skill: string) => void 
           <>
             <Checks c={c} d={d} onPick={onPick} />
             <Lost c={c} d={d} />
-            <Refs d={d} />
+            <Refs c={c} d={d} />
             <Land c={c} d={d} />
             <Drafts c={c} />
           </>
@@ -291,8 +291,8 @@ function LostRow({ id, p }: { id: string; p: D['checks']['passages'][number] }) 
   )
 }
 
-/** References to look at: broken ones with their fix, Concierge's picks first. */
-function Refs({ d }: { d: D }) {
+/** References to look at: broken ones with their fix, Concierge's picks first. A fix that applies in place is a click. */
+function Refs({ c, d }: { c: ChangeDetail; d: D }) {
   const bad = d.checks.refs.filter((r) => !r.ok).sort((a, b) => Number(b.kind === 'pick') - Number(a.kind === 'pick'))
   const lost = d.checks.contracts.filter((x) => x.state === 'lost')
   if (!bad.length && !lost.length) return null
@@ -314,16 +314,36 @@ function Refs({ d }: { d: D }) {
               {r.file ? `${r.skill}/${r.file}:${r.line}` : r.kind === 'pick' ? 'picked' : 'Concierge'}
             </span>
             <span className="min-w-0 truncate font-mono text-meta text-fg-2">{r.ref}</span>
-            {r.fix && (
-              <span className="ml-auto inline-flex min-w-0 shrink items-center gap-1 text-meta text-fg-3">
-                <ArrowRight className="size-3 shrink-0" aria-hidden />
-                <span className="truncate font-mono">{r.fix}</span>
-              </span>
-            )}
+            {r.fix &&
+              ('canFix' in r && r.canFix && c.status === 'ready' ? (
+                <FixRef id={c.id} r={r} />
+              ) : (
+                <span className="ml-auto inline-flex min-w-0 shrink items-center gap-1 text-meta text-fg-3">
+                  <ArrowRight className="size-3 shrink-0" aria-hidden />
+                  <span className="truncate font-mono">{r.fix}</span>
+                </span>
+              ))}
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+/** A broken reference's fix, applied to the draft in its place (the line rewritten, the checks again). */
+function FixRef({ id, r }: { id: string; r: D['checks']['refs'][number] }) {
+  const fix = useChangeAct('fix', { id, skill: r.skill, file: r.file, line: r.line, ref: r.ref })
+  return (
+    <Button
+      variant="bare"
+      act={fix}
+      icon={ArrowRight}
+      iconClass="size-3"
+      tip="Apply it"
+      className="ml-auto inline-flex min-w-0 shrink items-center gap-1 text-meta text-fg-3 hover:text-fg-1"
+    >
+      <span className="truncate font-mono">{r.fix}</span>
+    </Button>
   )
 }
 

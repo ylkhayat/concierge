@@ -11,6 +11,7 @@ import { resetHealth, type Store } from './skillHealthStore.ts'
 import {
   decideEdits,
   decideSkill,
+  fixReference,
   land,
   markDropped,
   pickSources,
@@ -23,6 +24,7 @@ import {
 import {
   checksOf,
   contractRows,
+  fixRef,
   groupBySkill,
   passagesOf,
   refRows,
@@ -186,6 +188,19 @@ test('a drafted change: grouped by skill (the new one first), the checks before 
   const view = changeDetail(c.id, s)
   assert.equal(view.draft?.skills[0].files.find((f) => f.path === 'SKILL.md')?.before, '')
   assert.ok(view.draft?.rows.find((r) => r.name === 'review-pr')?.contracts === 'moved')
+  // the old path's fix, applied in place: review-exchange joins the change with the new path, and nothing is broken
+  const shown = view.draft?.checks.refs.find((r) => r.kind === 'moved' && r.skill === 'review-exchange')
+  assert.equal(shown && 'canFix' in shown && shown.canFix, true)
+  fixReference(c.id, moved!, s)
+  const d2 = s.changes[c.id].drafts[0]
+  const ex = d2.skills.find((x) => x.name === 'review-exchange')
+  assert.equal(ex?.kind, 'changed')
+  assert.equal(ex?.skillHash, 'h3') // (it goes stale like the others when it moves on upstream)
+  assert.match(ex!.files[0].after!, /`crit\/scripts\/crit\.py`/)
+  assert.ok(ex!.files[0].after!.includes('The renderer lives at'))
+  assert.equal(d2.checks.refs.filter((r) => !r.ok && r.kind === 'moved').length, 0)
+  assert.equal(d2.checks.passages.filter((p) => p.skill === 'review-exchange').length, 0) // an edit, not a loss
+  assert.throws(() => fixReference(c.id, moved!, s), /no longer applies/)
 })
 
 test('take and skip a whole skill: its edits leave the change and the checks follow', async () => {
@@ -364,6 +379,40 @@ test('references: a moved script named by its old path, a pointer to a skill not
     checks.refs.filter((r) => r.kind === 'pick').map((r) => [r.ref, r.fix]),
     [['Revise command: revise', 'crit']],
   )
+})
+
+test('a fix in place: a moved script, written whole when it went to another skill; a removed skill by its name', () => {
+  const crit = sk('crit', [
+    { path: 'SKILL.md', after: '---\nname: crit\n---\nRun `scripts/crit.py`.\n' },
+    { path: 'scripts/crit.py', after: 'x\n' },
+  ])
+  const rp = sk('review-pr', [
+    {
+      path: 'SKILL.md',
+      before: 'Run `scripts/crit.py`.\nKeep it short.\n',
+      after: 'Run `scripts/crit.py`.\nKeep it brief.\n',
+    },
+    { path: 'scripts/crit.py', before: 'x\n' },
+  ])
+  const all = [crit, rp]
+  const c = ctx()
+  const row = refRows(all, c).find((r) => r.kind === 'moved')!
+  rp.hunks.find((h) => h.file === 'SKILL.md')!.decision = 'reject' // (its own edit skipped: the fix keeps it skipped)
+  fixRef(all, c, row)
+  assert.equal(rp.files[0].after, 'Run `crit/scripts/crit.py`.\nKeep it short.\n')
+  assert.ok(rp.hunks.every((h) => h.decision === undefined || h.file !== 'SKILL.md'))
+  assert.equal(refRows(all, c).filter((r) => !r.ok).length, 0)
+  // a pointer to a skill the change removes, folded into one: renamed by word, not inside another name
+  const gone = sk('revise', [{ path: 'SKILL.md', before: '# R\n' }])
+  gone.splitTo = ['crit']
+  const ptr = sk('review-exchange', [
+    { path: 'SKILL.md', before: '# X\n', after: '# X\nSee the `revise` skill, not revise-old.\n' },
+  ])
+  const two = [gone, ptr]
+  const r2 = refRows(two, c).find((r) => r.kind === 'skill' && r.ref === 'revise')!
+  assert.equal(r2.fix, 'crit')
+  fixRef(two, c, r2)
+  assert.equal(ptr.files[0].after, '# X\nSee the `crit` skill, not revise-old.\n')
 })
 
 test("a change asked in words: its sources are the ones the words name, the focus skill's, else agent-skills (owned only)", () => {

@@ -1,7 +1,7 @@
 // A change across skills for the preview: "Split out crit", drafted from texts that stand for the owner's review skills
 // (a new crit skill, edits in review-pr, revise and review-exchange, one passage dropped without a word, one script
 // moved). Built with the server's own pure checks (server/skillChangeCheck.ts), so the page shows what the server would.
-import { checksOf, groupBySkill, rowsOf, takenText } from '../../../server/skillChangeCheck.ts'
+import { canFix, checksOf, groupBySkill, rowsOf, takenText } from '../../../server/skillChangeCheck.ts'
 
 const SRC = 'ylkhayat-skills'
 const CRIT =
@@ -134,7 +134,10 @@ export function changeDetailOf(c) {
       costUsd: d.costUsd,
       budgetUsd: d.budgetUsd,
       rows: rowsOf(d),
-      checks: d.checks,
+      checks: {
+        ...d.checks,
+        refs: d.checks.refs.map((r) => (!r.ok && r.fix && canFix(d.skills, d.ctx, r) ? { ...r, canFix: true } : r)),
+      },
       skills: d.skills.map((sk) => ({
         key: `${sk.source}/${sk.name}`,
         name: sk.name,

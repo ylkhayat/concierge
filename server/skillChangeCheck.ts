@@ -56,7 +56,9 @@ export type Checks = { contracts: ContractRow[]; passages: Passage[]; refs: RefR
 /** What the checks need beyond the change itself, read once when the draft is made. */
 export type CheckCtx = {
   trees: Record<string, string[]> // each source's files before (paths inside its skills folder)
-  outside: { passages: Record<string, string>; refs: RefRow[] } // passages found in files the change doesn't touch; refs there
+  // passages found in files the change doesn't touch; refs there; and those files' text (`<source>|<skill>/<path>`), so a
+  // reference fix can bring one into the change
+  outside: { passages: Record<string, string>; refs: RefRow[]; texts?: Record<string, string> }
   known: string[] // skill and command names reachable outside these sources
   picks: { where: string; skill: string }[] // what Concierge picks: feature skills, slash commands
   paths: string[] // skill files Concierge names itself (`<skill>/scripts/…`)
@@ -195,6 +197,7 @@ const words = (t: string) =>
   new Set(
     norm(t)
       .split(' ')
+      .map((w) => w.replace(/^[("']+|[)"'.,;:!?]+$/g, '')) // (a word that ends a sentence is the same word)
       .filter((w) => w.length > 2),
   )
 /** How much of `a`'s words `b` has (0..1). */
@@ -523,8 +526,13 @@ export function refRows(skills: ChangeSkill[], ctx: CheckCtx): RefRow[] {
       ...(movedTo.has(path) && { fix: movedTo.get(path) }),
     })
   }
-  // and the old paths in files the change doesn't touch, found when it was drafted
-  return [...out, ...ctx.outside.refs.filter((r) => r.kind !== 'moved' || moves.some((m) => m.from === r.ref))]
+  // and the old paths in files the change doesn't touch, found when it was drafted (one the change took in since, by a
+  // fix: read above as it is now)
+  const held = (r: RefRow) => live.some((sk) => sk.name === r.skill && sk.files.some((f) => f.path === r.file))
+  return [
+    ...out,
+    ...ctx.outside.refs.filter((r) => (r.kind !== 'moved' || moves.some((m) => m.from === r.ref)) && !held(r)),
+  ]
 }
 
 /** Every check of a draft, from its skills as decided now. */
@@ -544,6 +552,7 @@ export function outsideOf(
 ): CheckCtx['outside'] {
   const passages: Record<string, string> = {}
   const refs: RefRow[] = []
+  const held: Record<string, string> = {}
   const removedNow = passagesOf(skills)
   const moves = movesOf(skills)
   for (const [src, files] of Object.entries(texts)) {
@@ -555,19 +564,85 @@ export function outsideOf(
     for (const m of moves.filter((x) => x.source === src))
       for (const c of corpus)
         c.text.split('\n').forEach((line, i) => {
-          if (line.includes(m.from))
-            refs.push({
-              skill: c.name,
-              file: c.path.slice(c.name.length + 1),
-              line: i + 1,
-              ref: m.from,
-              kind: 'moved',
-              ok: false,
-              fix: m.to,
-            })
+          if (!line.includes(m.from)) return
+          held[`${src}|${c.path}`] = c.text
+          refs.push({
+            skill: c.name,
+            file: c.path.slice(c.name.length + 1),
+            line: i + 1,
+            ref: m.from,
+            kind: 'moved',
+            ok: false,
+            fix: m.to,
+          })
         })
   }
-  return { passages, refs }
+  return { passages, refs, texts: held }
+}
+
+// --- a reference fixed in place ------------------------------------------------------------------------------------
+
+export type RefAt = Pick<RefRow, 'skill' | 'file' | 'line' | 'ref'>
+const wordRe = (name: string) => new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g')
+/**
+ * A broken reference the click on its fix can mend: one the checks show now with a single fix (a moved file's new place,
+ * a removed skill's one replacement), in a file the change holds or one it read when drafted. Its file's text as the
+ * change leaves it, the line rewritten, and where it lives.
+ */
+function fixPlan(skills: ChangeSkill[], ctx: CheckCtx, at: RefAt) {
+  const row = refRows(skills, ctx).find(
+    (r) => !r.ok && r.skill === at.skill && r.file === at.file && r.line === at.line && r.ref === at.ref,
+  )
+  if (!row?.fix || !row.file || row.fix.includes(',') || !['moved', 'path', 'skill'].includes(row.kind)) return
+  const sk = skills.find((x) => takesAny(x) && x.name === row.skill && x.files.some((f) => f.path === row.file))
+  const f = sk?.files.find((x) => x.path === row.file)
+  const key = sk ? undefined : Object.keys(ctx.outside.texts ?? {}).find((k) => k.endsWith(`|${row.skill}/${row.file}`))
+  const text = sk && f ? takenText(sk, f) : key ? ctx.outside.texts![key] : undefined
+  if (text === undefined) return
+  const lines = text.split('\n')
+  const line = lines[row.line - 1] ?? ''
+  // a skill by its name; a whole path as written; a path inside its own skill, relative to the file, else whole
+  const fixed =
+    row.kind === 'skill'
+      ? line.replace(wordRe(row.ref), row.fix)
+      : line.replaceAll(
+          row.ref,
+          movesOf(skills).some((m) => m.from === row.ref) || !row.fix.startsWith(`${row.skill}/`)
+            ? row.fix
+            : posix.relative(posix.join(row.skill, posix.dirname(row.file)), row.fix),
+        )
+  if (fixed === line) return
+  lines[row.line - 1] = fixed
+  return { row, sk, f, source: key?.split('|')[0], before: text, after: lines.join('\n') }
+}
+/** Whether a reference's fix applies in place (fixRef). */
+export const canFix = (skills: ChangeSkill[], ctx: CheckCtx, at: RefAt) => !!fixPlan(skills, ctx, at)
+/**
+ * Apply a reference's fix in place: the file, as the change leaves it now, with that line rewritten, becomes the change's
+ * text for it (its edits made again from it, all taken; the rest as decided). A file the change doesn't touch joins it,
+ * under its skill (in the change already, or a new changed one). The skill it joined, when it is new to the change.
+ */
+export function fixRef(skills: ChangeSkill[], ctx: CheckCtx, at: RefAt): ChangeSkill | undefined {
+  const p = fixPlan(skills, ctx, at)
+  if (!p) throw new Error('That fix no longer applies: redraft with a note')
+  if (p.sk && p.f) {
+    const f = p.f
+    f.after = p.after
+    const sk = p.sk
+    sk.hunks = sk.files.flatMap((x) => (x === f ? hunksFor(x) : sk.hunks.filter((h) => h.file === x.path)))
+    return
+  }
+  const there = skills.find((x) => x.name === p.row.skill && x.source === p.source)
+  if (there) {
+    if (there.skip) throw new Error(`Take ${there.name} first`)
+    const f: ChangeFile = { path: p.row.file, before: p.before, after: p.after }
+    there.files.push(f)
+    there.hunks.push(...hunksFor(f))
+    return
+  }
+  const added = groupBySkill(p.source!, [{ path: `${p.row.skill}/${p.row.file}`, before: p.before, after: p.after }])[0]
+  skills.push(added)
+  return added
 }
 
 // --- what a change is now --------------------------------------------------------------------------------------------

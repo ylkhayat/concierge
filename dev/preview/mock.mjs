@@ -8,6 +8,7 @@ import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
+import { fixRef } from '../../server/skillChangeCheck.ts'
 // a change across skills (MOCK_CHANGE=none: none yet; =drafting: drafting since the mock started)
 const changes =
   process.env.MOCK_CHANGE === 'none' ? [] : [changeMock(process.env.MOCK_CHANGE === 'drafting' ? 'drafting' : 'ready')]
@@ -846,6 +847,12 @@ http
       if (p === '/skills/change/skill' && sk) sk.skip = b.take === false
       if (p === '/skills/change/dropped' && d)
         d.dropped = b.dropped === false ? d.dropped.filter((x) => x !== b.passage) : [...d.dropped, b.passage]
+      if (p === '/skills/change/fix' && d)
+        try {
+          fixRef(d.skills, d.ctx, b)
+        } catch (e) {
+          return json(res, { error: e.message }, 400)
+        }
       if (p === '/skills/change/discard') changes.splice(changes.indexOf(c), 1)
       if (p === '/skills/change/land') {
         c.status = 'committed'

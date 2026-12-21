@@ -10,6 +10,7 @@ import {
   decideEdits,
   decideSkill,
   discard,
+  fixReference,
   land,
   markDropped,
   redraft,
@@ -28,6 +29,9 @@ type Body = {
   decision?: 'accept' | 'reject'
   take?: boolean
   passage?: string
+  file?: string
+  line?: number
+  ref?: string
   dropped?: boolean
   how?: 'push' | 'pr'
   confirm?: boolean
@@ -69,6 +73,15 @@ export function skillChangeRoutes(app: App) {
   )
   act('/skills/change/skill', (b) => decideSkill(String(b.id), String(b.skill), b.take !== false))
   act('/skills/change/dropped', (b) => markDropped(String(b.id), String(b.passage), b.dropped !== false))
+  // a broken reference's fix, applied to the draft in place
+  act('/skills/change/fix', (b) =>
+    fixReference(String(b.id), {
+      skill: String(b.skill),
+      file: String(b.file ?? ''),
+      line: Number(b.line),
+      ref: String(b.ref),
+    }),
+  )
   act('/skills/change/discard', (b) => discard(String(b.id)))
   act('/skills/change/land', (b) => {
     if (b.confirm !== true) throw new Error('Confirm first: this pushes a branch to each source')

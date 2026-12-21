@@ -19,8 +19,10 @@ import { healthStore, saveHealth, type Place, type Store } from './skillHealthSt
 import { scoreSkill } from './skillScore.ts'
 import { commitFiles, editClone, tryRun } from './skillCommit.ts'
 import {
+  canFix,
   checksOf,
   droppedBy,
+  fixRef,
   groupBySkill,
   isText,
   messageOf,
@@ -36,6 +38,7 @@ import {
   type ChangeSkill,
   type CheckCtx,
   type Draft,
+  type RefAt,
 } from './skillChangeCheck.ts'
 
 const CHANGES_DIR = join(STATE_DIR, 'skill-changes')
@@ -546,6 +549,17 @@ export function markDropped(id: string, passage: string, dropped: boolean, s: St
   saveHealth()
   onChange()
 }
+/** A broken reference's fix applied in place (skillChangeCheck.ts fixRef): the draft's text for that file, then the checks. */
+export function fixReference(id: string, at: RefAt, s: Store = healthStore()) {
+  const c = need(id, s)
+  editable(c)
+  const d = latest(c)
+  const added = fixRef(d.skills, d.ctx, at)
+  if (added) added.skillHash = s.skills[`${added.source}/${added.name}`]?.hash
+  recheck(d)
+  saveHealth()
+  onChange()
+}
 export function discard(id: string, s: Store = healthStore()) {
   const c = need(id, s)
   if (c.status === 'committed') throw new Error('It landed already: revert its PR on GitHub')
@@ -728,7 +742,11 @@ export function changeDetail(id: string, s: Store = healthStore()) {
       costUsd: d.costUsd,
       budgetUsd: d.budgetUsd,
       rows: rowsOf(d),
-      checks: d.checks,
+      // (each broken reference says whether its fix applies in place: a click on it, fixReference)
+      checks: {
+        ...d.checks,
+        refs: d.checks.refs.map((r) => (!r.ok && r.fix && canFix(d.skills, d.ctx, r) ? { ...r, canFix: true } : r)),
+      },
       skills: d.skills.map((sk) => ({
         key: `${sk.source}/${sk.name}`,
         name: sk.name,
