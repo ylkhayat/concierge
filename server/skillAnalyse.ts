@@ -12,7 +12,9 @@ import {
   runCost,
   savingOf,
   stepsOf,
+  totalsOf,
   type RunCost,
+  type Totals,
 } from './skillCost.ts'
 import { tokensOf as tokensOfText, type Hunk, type SkillFile } from './skillHealth.ts'
 
@@ -77,15 +79,38 @@ export async function profileFor(
     byLog.set(k, [...(byLog.get(k) ?? []), r])
   }
   const costs: RunCost[] = []
+  const logs = new Map<string, { l: string; t: string }[]>()
+  for (const k of byLog.keys())
+    logs.set(
+      k,
+      (await readLines(sharedLog(k)).catch(() => '')).split('\n').map((l) => ({ l, t: TIME.exec(l)?.[1] ?? '' })),
+    )
+  // every session's results, from every log read: a ticket's runs continue one session, each run in a log of its own
+  const results = new Map<string, { t: string; totals: Totals }[]>()
+  for (const lines of logs.values())
+    for (const x of lines) {
+      if (!x.l.includes('"type":"result"')) continue
+      try {
+        const m = JSON.parse(x.l)
+        if (m.type === 'result' && m.session_id && !m.provider)
+          results.set(m.session_id, [...(results.get(m.session_id) ?? []), { t: x.t, totals: totalsOf(m) }])
+      } catch {
+        /* a cut line */
+      }
+    }
   for (const [k, rs] of byLog) {
-    const lines = (await readLines(sharedLog(k)).catch(() => '')).split('\n')
-    const timed = lines.map((l) => ({ l, t: TIME.exec(l)?.[1] ?? '' }))
+    const timed = logs.get(k)!
     for (const r of rs) {
       const mine = timed.filter((x) => x.t >= r.startedAt! && x.t <= r.at).map((x) => x.l)
+      const before = (sid: string) =>
+        (results.get(sid) ?? [])
+          .filter((x) => x.t < r.startedAt!)
+          .sort((a, b) => a.t.localeCompare(b.t))
+          .at(-1)?.totals
       costs.push(
         runCost(
           mine,
-          { id: `${k}|${r.run}`, at: r.at, to: r.to, costUsd: r.costUsd },
+          { id: `${k}|${r.run}`, at: r.at, to: r.to, costUsd: r.costUsd, before },
           { name, tokens: skillTokens, steps },
         ),
       )
