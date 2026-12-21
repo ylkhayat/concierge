@@ -87,6 +87,25 @@ test('a skill moved to another source stays linked once, from its new source', a
   assert.match(readFileSync(join(CONCIERGE_SKILLS, 'stack', 'SKILL.md'), 'utf8'), /moved here/)
 })
 
+test('a source selected is synced alone: the other is not fetched, both stay linked', async () => {
+  const { sourceSlug } = await import('./setup.ts')
+  const one = repoOf({ 'skills/one/SKILL.md': 'one' })
+  const two = repoOf({ 'skills/two/SKILL.md': 'two' })
+  config.skillSources = [one, two]
+  await fetchSourcesNow()
+  const twoAt = sourceSyncs()[two].at
+  commit(one, { 'skills/one-more/SKILL.md': 'more' })
+  commit(two, { 'skills/two-more/SKILL.md': 'more' })
+  await new Promise((r) => setTimeout(r, 5)) // (a later sync time than the first)
+  await fetchSourcesNow(sourceSlug(one))
+  assert.deepEqual(sourceSyncs()[one].changes, ['+ one-more'])
+  assert.equal(sourceSyncs()[two].at, twoAt, 'the other source was not fetched')
+  assert.deepEqual(linked(), ['one', 'one-more', 'two']) // two's new skill waits for its own sync
+  await assert.rejects(fetchSourcesNow('not-a-source'), /not in your list/)
+  await fetchSourcesNow(sourceSlug(two))
+  assert.deepEqual(linked(), ['one', 'one-more', 'two', 'two-more'])
+})
+
 test('a source renamed on GitHub keeps its link form', () => {
   assert.equal(
     withRepo('https://github.com/ylkhayat/skills', 'ylkhayat/agent-skills'),

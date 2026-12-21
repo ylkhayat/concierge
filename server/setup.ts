@@ -468,13 +468,16 @@ async function dropSource(url: string, why: string) {
 }
 /**
  * Check for updates (the Skills page): every source fetched now, by the same path as the ten-minute fetch, and the
- * health check run on what came in. One at a time: a second ask while one runs waits for that one.
+ * health check run on what came in; with `only` (a source's key, its slug: a source selected in the list), that source
+ * alone is fetched, and the links are redone for all. One at a time: a second ask while one runs waits for that one.
  */
 let fetching: Promise<void> | undefined
-export function fetchSourcesNow(): Promise<void> {
+export function fetchSourcesNow(only?: string): Promise<void> {
+  if (only && !skillSources().some((u) => sourceSlug(u) === only))
+    return Promise.reject(new Error('That source is not in your list'))
   fetching ??= (async () => {
-    fetched = undefined
-    await sourceClone()
+    if (!only) fetched = undefined
+    await sourceClone(only)
   })().finally(() => (fetching = undefined))
   return fetching
 }
@@ -506,8 +509,9 @@ async function namesIn(root: string): Promise<Set<string>> {
     if (f.endsWith('.md') && !f.startsWith('.')) out.add(f.slice(0, -3))
   return out
 }
-/** Every source cloned and current (fetched again after 10 minutes, or when the list changed), and the agents' links redone. */
-async function sourceClone() {
+/** Every source cloned and current (fetched again after 10 minutes, or when the list changed), and the agents' links redone.
+ *  `only`: that source (its slug) fetched now, the others as they are. */
+async function sourceClone(only?: string) {
   // a source renamed upstream: its new link, quietly (its skills keep their history by name: skillHealthRun.ts carryHistory)
   const renames: Record<string, string> = {}
   for (const url of skillSources()) {
@@ -532,10 +536,11 @@ async function sourceClone() {
   }
   const urls = skillSources(),
     key = urls.join(' ')
-  if (fetched?.key === key && Date.now() - fetched.at < 600_000) return
+  if (!only && fetched?.key === key && Date.now() - fetched.at < 600_000) return
   await mkdir(SOURCES_DIR, { recursive: true })
   for (const url of urls) {
     const dir = join(SOURCES_DIR, sourceSlug(url))
+    if (only && sourceSlug(url) !== only) continue
     const had = (
       await run('git', ['-C', dir, 'remote', 'get-url', 'origin'], { timeout: 5000 }).catch(() => ({ stdout: '' }))
     ).stdout.trim()
@@ -607,7 +612,7 @@ async function sourceClone() {
     (m) => m.afterFetch(),
     (e: Error) => console.warn('skill health:', e.message),
   )
-  fetched = { key, at: Date.now() }
+  if (!only) fetched = { key, at: Date.now() } // (one source fetched: the others are no fresher)
   forgetSkillScan()
   await refreshSkills().catch((e: Error) => console.warn('skills: relinking:', e.message)) // the agents see what was fetched
 }

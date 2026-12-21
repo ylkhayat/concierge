@@ -3,7 +3,7 @@
 // touch your files (relink, tidy, tell the author) also need `confirm`.
 import type { Hono as App } from 'hono'
 import { mustChange } from '../roles.ts'
-import { fetchSourcesNow, installSourceSkills } from '../setup.ts'
+import { fetchSourcesNow, installSourceSkills, skillSources, sourceSlug } from '../setup.ts'
 import {
   analyse,
   approve,
@@ -73,9 +73,12 @@ export function skillHealthRoutes(app: App) {
   act('/skills/health/name', (b) => nameSource(String(b.url), String(b.name ?? '')))
   app.get('/skills/health/homes', (c) => c.json(homesFor(String(c.req.query('name')))))
   act('/skills/health/move', (b) => moveInto(String(b.key), String(b.url ?? ''), b.how === 'push' ? 'push' : 'pr'))
-  // Check for updates: the sources fetched now and checked; in the background, the page reads `update` as it goes
-  act('/skills/health/update', () => {
-    void checkForUpdates(fetchSourcesNow).catch(() => {})
+  // Check for updates: the sources fetched now and checked (with `key`, that source alone: the chat box's "sync it now" on a
+  // source selected); in the background, the page reads `update` as it goes
+  act('/skills/health/update', (b) => {
+    const only = b.key ? String(b.key) : undefined
+    if (only && !skillSources().some((u) => sourceSlug(u) === only)) throw new Error('That source is not in your list')
+    void checkForUpdates(() => fetchSourcesNow(only)).catch(() => {})
   })
   act('/skills/health/analyse', (b) => {
     // a minute or two: in the background, the page reads `analysing` and the proposal once it is in

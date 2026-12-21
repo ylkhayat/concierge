@@ -788,7 +788,13 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const changes = useChanges()
   const say = (m: string, tone?: 'move' | 'hint') => dock.say(m, undefined, tone)
   const sendChange = useSendChange(say)
-  const sync = useHealthAct('update', {})
+  // "sync it now" on a source selected: that source alone fetched and checked (Check for updates fetches every one)
+  const sync = useAct((key: string) =>
+    api('/skills/health/update', { key }).then((r: { error?: string }) => {
+      if (r?.error) throw new Error(r.error)
+      refresh('/skills/health')
+    }),
+  )
   // a source: picked by a click on its name, dropped by Esc, a click on the list's empty room or the chip's General
   const pickSource = (s: { key: string; name: string }) => {
     setSelState(undefined)
@@ -811,7 +817,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
           },
           say,
           sendChange,
-          { sync: () => sync.run(), clear: clearAll },
+          { sync: (key) => sync.run(key), clear: clearAll },
         )
       : undefined,
   )
