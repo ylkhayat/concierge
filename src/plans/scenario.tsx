@@ -1,4 +1,5 @@
 import { Part, Row } from './panel.tsx'
+import { Swap } from '../design/Swap.tsx'
 import { Check, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import type { Op, Plan } from '../../server/plans.ts'
@@ -201,7 +202,9 @@ export function ScenarioBar({
           aria-expanded={open}
           className="shrink-0 text-meta font-medium text-fg-2 hover:text-fg-1 hover:underline"
         >
-          {open ? 'Hide details' : 'Details'}
+          <Swap on={open} alt="Hide details">
+            Details
+          </Swap>
         </Button>
         {!line && (
           <span className="ml-auto inline-flex items-center gap-1.5">

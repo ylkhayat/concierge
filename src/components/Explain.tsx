@@ -1,4 +1,5 @@
 import { Tour } from './Tour.tsx'
+import { Swap } from '../design/Swap.tsx'
 import { Norms } from './Norms.tsx'
 import {
   Background,
@@ -1295,7 +1296,9 @@ function Canvas({
                 className={`inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${following ? 'text-accent-text hover:bg-accent/10' : 'text-fg-3 hov hover:text-fg-1'}`}
               >
                 <Radio className={`size-3.5 ${following && busy ? 'animate-pulse' : ''}`} />
-                {following ? 'Following commits' : 'Paused'}
+                <Swap on={following} alt="Following commits">
+                  Paused
+                </Swap>
               </Button>
               <Button
                 variant="bare"
@@ -1626,7 +1629,9 @@ function MapFirst({
             className="group inline-flex items-center gap-1.5 btn-primary btn-lg shadow-sm transition-all"
           >
             <MapIcon className="size-4" />
-            {running ? 'Explain when it’s done' : 'Map, then explain'}
+            <Swap on={running} alt="Explain when it’s done">
+              Map, then explain
+            </Swap>
           </button>
         )}
         <Button

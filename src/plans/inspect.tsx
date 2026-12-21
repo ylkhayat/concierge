@@ -1,6 +1,7 @@
 // A box on the plan, changed by hand, in the new design: a pane (the context pane at ultra, the conversation's track at wide) or
 // a sheet over the board (mid, narrow); never a card floating over the box it edits. Title first, then 32px name/value rows, the
 // words, what it waits on. One scroll. A ticket's moves are tried in the draft first (the second group of rows says so).
+import { Swap } from '../design/Swap.tsx'
 import { ExternalLink, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Kind, Op, Plan, PlanNode } from '../../server/plans.ts'
@@ -366,7 +367,9 @@ function Moves({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move) => vo
         </Property>
         <Property name={cut ? 'Cut to Later' : 'In the plan'}>
           <Button variant="ghost" size="sm" onClick={() => onMove({ op: 'move', id: n.id, cut: !cut })}>
-            {cut ? 'Restore it' : 'Cut it to Later'}
+            <Swap on={cut} alt="Restore it">
+              Cut it to Later
+            </Swap>
           </Button>
         </Property>
       </Properties>

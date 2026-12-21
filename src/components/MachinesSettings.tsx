@@ -2,6 +2,7 @@
 // its CPU, memory and disk (the whole machine, and the share Concierge's agents take), its agents, and what you can do
 // from here (work machine, log, restart). Then the keys every machine shares, which fill themselves from the machines'
 // own .env files.
+import { Swap } from '../design/Swap.tsx'
 import { Alignment, NearbyMachines } from './NearbyMachines.tsx'
 import { HardDrive, Laptop, Cpu, MemoryStick, Bot, Server, ShieldCheck, Pencil } from 'lucide-react'
 import { setMachineNames, useMachineName } from '../machineNames.ts'
@@ -548,7 +549,9 @@ export function SharedKeys({
                   }}
                   className="shrink-0"
                 >
-                  {k.shared ? 'Replace' : 'Paste'}
+                  <Swap on={k.shared} alt="Replace">
+                    Paste
+                  </Swap>
                 </Button>
               </span>
             )}
@@ -626,7 +629,9 @@ export function LinearAgent({ children }: { children?: ReactNode }) {
             }}
             className="shrink-0"
           >
-            {v.installed ? 'Install again' : 'Install in Linear'}
+            <Swap on={v.installed} alt="Install again">
+              Install in Linear
+            </Swap>
           </Button>
         </li>
       </ul>

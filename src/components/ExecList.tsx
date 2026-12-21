@@ -1,4 +1,5 @@
 import { useAway } from '../away.ts'
+import { Swap } from '../design/Swap.tsx'
 import { hrefOf, linkTo } from '../links.ts'
 import { useHeld } from '../held.ts'
 import type { Prep } from '../../server/plan.ts'
@@ -1152,7 +1153,9 @@ export function StackEditor({
             onClick={() => onPrep(!prepOn)}
             className={`shrink-0 rounded-full px-2 py-px font-medium transition-colors ${prepOn ? 'bg-accent text-white' : 'bg-hover text-fg-3 hover:text-fg-1'}`}
           >
-            {prepOn ? 'Prep on' : 'Prep off'}
+            <Swap on={prepOn} alt="Prep on">
+              Prep off
+            </Swap>
           </button>
           <span className={prepOn ? 'text-fg-2' : 'text-fg-4 line-through decoration-fg-4/50'}>
             <span className="font-medium">A short shared prep first</span> for {prep.ids.join(', ')}: {prep.task}

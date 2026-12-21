@@ -1,6 +1,7 @@
 // Settings → Machines: live updates through GitHub webhooks. Two steps you take yourself (nothing here runs by
 // itself): open the webhook door (Tailscale Funnel, for the hook path only), then connect repositories. Once
 // deliveries come in, polling drops to every 10 minutes as a safety net. Self-contained: its own small layout bits.
+import { Swap } from '../design/Swap.tsx'
 import {
   Check,
   CircleAlert,
@@ -258,7 +259,9 @@ export function LiveUpdates({ toast }: { toast: Toast }) {
                     className={`${quiet} btn-sm`}
                   >
                     {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                    {copied ? 'Copied' : 'Copy'}
+                    <Swap on={copied} alt="Copied">
+                      Copy
+                    </Swap>
                   </button>
                   <a href={signIn.url} target="_blank" rel="noreferrer" className={`${quiet} btn-sm`}>
                     <ExternalLink className="size-3.5" />

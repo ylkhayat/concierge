@@ -1,4 +1,5 @@
 import { Check, ChevronLeft, ChevronRight, Copy, NotebookText, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Swap } from '../design/Swap.tsx'
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import {
   asHtml,
@@ -888,7 +889,9 @@ export function WrittenPanel({
           className={`${btn} ml-auto text-fg-2 hover:text-fg-1 ${designNow() === 'next' ? 'hover:bg-hover' : 'ring-1 ring-line-strong'}`}
         >
           {writing ? <Spinner size="sm" /> : w ? <RefreshCw className="size-3.5" /> : <Sparkles className="size-3.5" />}
-          {w ? 'Rewrite' : 'Write it'}
+          <Swap on={w} alt="Rewrite">
+            Write it
+          </Swap>
         </Button>
       </div>
       {w?.stale && (

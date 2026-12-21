@@ -76,6 +76,17 @@
     pointer-events: none;
   }
 }
+/* Two labels in one place (a button's idle and working words): both laid in the same cell, the one not shown kept
+   invisible, so the place is as wide as the longer of the two and nothing moves when it changes. */
+@utility swap {
+  display: inline-grid;
+  & > * {
+    grid-area: 1 / 1;
+  }
+  & > [data-off] {
+    visibility: hidden;
+  }
+}
 @utility btn-ghost {
   border-radius: var(--radius-ctl);
   padding: var(--btn-pad, 0.375rem 0.625rem);

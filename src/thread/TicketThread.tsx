@@ -1,5 +1,6 @@
 // The ticket page in the new design: the same features as the classic one (useTicketThread), laid out as a
 // conversation with its next step, and beside it what to check before trusting what was built.
+import { Swap } from '../design/Swap.tsx'
 import { TicketOverview } from './Overview.tsx'
 import { queuedText } from '../time.ts'
 import { Button } from '../design/Button.tsx'
@@ -284,7 +285,9 @@ export function TicketThread(given: TicketThreadProps) {
             why="none"
             tip="Starts an agent on its own copy of the repository. It opens a pull request and comments on the ticket"
           >
-            {run ? 'Run again' : 'Run'}
+            <Swap on={run} alt="Run again">
+              Run
+            </Swap>
           </Btn>
         ) : undefined
       }

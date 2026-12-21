@@ -220,15 +220,19 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        {p && (
-          <span className="nums text-small text-fg-2">
-            {p.origin === 'model' ? 'Analysed' : p.origin === 'copies' ? 'Newest copy' : 'Rules'} · {taken} of{' '}
-            {live.length} edits · {kTok(p.tokensBefore)} → {kTok(p.tokensAfter)} tokens
-            {p.costUsd ? ` · $${p.costUsd.toFixed(2)}` : ''}
-            {p.origin === 'rules' && p.tokensBefore > 3000 && p.tokensBefore - p.tokensAfter < p.tokensBefore / 10
-              ? ' · rules alone barely slim it: Analyse for the real cuts'
-              : ''}
-          </span>
+        {running ? (
+          <Analysing name={d.name} since={run.since} />
+        ) : (
+          p && (
+            <span className="nums text-small text-fg-2">
+              {p.origin === 'model' ? 'Analysed' : p.origin === 'copies' ? 'Newest copy' : 'Rules'} · {taken} of{' '}
+              {live.length} edits · {kTok(p.tokensBefore)} → {kTok(p.tokensAfter)} tokens
+              {p.costUsd ? ` · $${p.costUsd.toFixed(2)}` : ''}
+              {p.origin === 'rules' && p.tokensBefore > 3000 && p.tokensBefore - p.tokensAfter < p.tokensBefore / 10
+                ? ' · rules alone barely slim it: Analyse for the real cuts'
+                : ''}
+            </span>
+          )
         )}
         <span className="ml-auto flex flex-wrap items-center gap-1">
           {(!p || p.status === 'pending') && (
@@ -238,9 +242,10 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
               icon={Sparkles}
               act={analyse}
               busy={running}
+              busyText="Analysing"
               tip="A model reads it and proposes cuts"
             >
-              {running ? 'Analysing' : 'Analyse'}
+              Analyse
             </Button>
           )}
           {p?.status === 'pending' && !p.stale && taken > 0 && owned && (
@@ -293,7 +298,6 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
           this skill into one of yours.
         </p>
       )}
-      {running && <Analysing name={d.name} since={run.since} />}
       {p?.summary && !p.levers?.length && <Summary text={p.summary} />}
       {p?.status === 'committed' && p.commit && <Committed skillKey={key} c={p.commit} d={d} />}
       {d.patched && (

@@ -1,6 +1,7 @@
 // The ticket page in the next design: everything the current one knows and can do (useTicketThread), said once. One
 // status chip and one sentence in the header, one action chosen by where the ticket stands, the rest behind "more";
 // the conversation in the page's one scroll, the box on the floor.
+import { Swap } from '../../design/Swap.tsx'
 import {
   ArrowUpRight,
   Bookmark,
@@ -425,7 +426,9 @@ export function NextTicketThread(given: TicketThreadProps) {
             : 'No repository mapped for this team'
       }
     >
-      {run ? 'Run again' : 'Run'}
+      <Swap on={run} alt="Run again">
+        Run
+      </Swap>
     </Btn>
   ) : local && run ? (
     <Button

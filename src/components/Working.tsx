@@ -114,8 +114,9 @@ export function Working({
             iconClass="fill-current"
             className="hover:text-fail-text"
             act={stopping}
+            busyText="Stopping…"
           >
-            {stopping.pending ? 'Stopping…' : 'Stop'}
+            Stop
           </Btn>
         )}
       </div>

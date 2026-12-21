@@ -6,6 +6,7 @@
 // Basic: a goal, "Ship it", Stop everything, the checklist. Advanced adds the plan's edit (move or take out a step that has not
 // started), the caps (spent of allowed) and their edit. A follower (another machine holds the lease) shows it read-only.
 // Nothing here calls a model; the server's plan and `line` are what is drawn (model.ts says how).
+import { Swap } from '../../design/Swap.tsx'
 import {
   ArrowDown,
   ArrowUp,
@@ -255,7 +256,9 @@ function ApproveBtn({
       why="none"
       tip={advanced ? 'Start the plan as it is' : 'Approve the plan: it starts, and stops at what needs your press'}
     >
-      {advanced ? 'Approve plan' : 'Ship it'}
+      <Swap on={advanced} alt="Approve plan">
+        Ship it
+      </Swap>
     </Button>
   )
 }
