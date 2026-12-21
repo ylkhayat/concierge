@@ -1,7 +1,7 @@
 // The list of plans, as the new design's list pane: one head, two kinds of group (ideas, plans; one group per repository
 // when the plans are for more than one), one-line rows with a mark of their standing at the end. Beside the plan from
 // wide; below it the list is a pane of its own and these same rows are all it holds.
-import { CircleCheck, Lightbulb, PencilLine, Plus, Target, Waypoints } from 'lucide-react'
+import { CircleCheck, FilePlus, Lightbulb, PencilLine, Plus, Target, Waypoints } from 'lucide-react'
 import { useMemo } from 'react'
 import { Button } from '../design/Button.tsx'
 import { Empty, ErrorState } from '../design/Empty.tsx'
@@ -10,7 +10,7 @@ import { SkeletonRows } from '../design/Skeleton.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { PageHead, type Help } from '../next/kit/PageHead.tsx'
-import { ListRow, SectionLabel } from '../next/kit/Row.tsx'
+import { ListRow, SectionLabel, type RowSlot } from '../next/kit/Row.tsx'
 import { byRepo, standOf, type Row } from './listRows.ts'
 import type { Summary } from './shared.tsx'
 
@@ -110,6 +110,14 @@ export function PlanList({
       ])
     return byRepo(ordered)
   }, [plans])
+  const slotsOf = (x: Summary, projects: number, doing: boolean): RowSlot[] => {
+    // a slot is there only where this kind of row can hold a value, so a title gets the room an empty slot would take
+    if (x.kind === 'initiative') return projects ? [{ w: 24, node: projects }] : []
+    return [
+      ...(x.weeks ? [{ w: 40, node: `${x.weeks} wk` }] : []),
+      { w: 16, node: doing ? undefined : <StatusRing x={x} /> },
+    ]
+  }
   const row = ({ x, under }: Row) => {
     const doing = x.busy || x.creating
     const projects = x.kind === 'initiative' ? plans.filter((y) => y.within === x.id).length : 0
@@ -125,10 +133,7 @@ export function PlanList({
           ) : undefined
         }
         title={x.title}
-        slots={[
-          { w: 40, node: x.kind === 'initiative' ? projects || undefined : x.weeks ? `${x.weeks} wk` : undefined },
-          { w: 16, node: x.kind === 'initiative' || doing ? undefined : <StatusRing x={x} /> },
-        ]}
+        slots={slotsOf(x, projects, doing)}
         current={current === x.id}
         onClick={() => onOpen(x.id)}
         label={
@@ -151,8 +156,8 @@ export function PlanList({
             side="bottom"
             align="end"
             items={[
-              { id: 'plan', label: 'New plan', onSelect: () => onNew('plan') },
-              { id: 'idea', label: 'New idea', icon: Lightbulb, onSelect: () => onNew('idea') },
+              { id: 'plan', label: 'New plan', icon: FilePlus, keys: 'n', onSelect: () => onNew('plan') },
+              { id: 'idea', label: 'New idea', icon: Lightbulb, keys: 'i', onSelect: () => onNew('idea') },
               { id: 'initiative', label: 'New initiative', icon: Target, onSelect: () => onNew('initiative') },
             ]}
           />
@@ -202,7 +207,7 @@ export function PlanList({
                       )
                     }
                     title={x.title}
-                    slots={[{ w: 56, node: x.idea?.size }]}
+                    slots={x.idea?.size ? [{ w: 56, node: x.idea.size }] : []}
                     current={current === x.id}
                     onClick={() => onOpen(x.id)}
                   />

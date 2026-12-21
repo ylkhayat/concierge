@@ -57,6 +57,29 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   }, [])
   // the way back to the list, at the start of every head under it, where the list is a pane of its own
   const back = beside ? undefined : <IconButton icon={ArrowLeft} label="All plans" onClick={() => setPane('list')} />
+  // N and I start a plan or an idea (the list's New menu shows them); typing in a field or holding a modifier is left alone
+  useEffect(() => {
+    if (!nx) return
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.defaultPrevented ||
+        t?.closest('input, textarea, select, [contenteditable], [role=dialog]')
+      )
+        return
+      if (e.key === 'n') {
+        setNewKind('project')
+        choose('new')
+      } else if (e.key === 'i') choose('idea')
+      else return
+      e.preventDefault()
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [nx])
   useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : undefined, nx)
   if (nx)
     return (
