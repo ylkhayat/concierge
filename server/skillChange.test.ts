@@ -532,6 +532,41 @@ test('Redraft after a clash with main: the same draft onto main, only the clashi
   )
 })
 
+test('a source whose .gitignore lists the skills it ships: a new skill is drafted whole, lands, and is named in the list', async () => {
+  const { root, bare, clone } = origin()
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  writeFileSync(
+    join(other, '.gitignore'),
+    '/*\n!/.gitignore\n!/skills/\n/skills/*\n!/skills/review-pr/\n!/skills/revise/\n!/skills/review-exchange/\n\n__pycache__/\n',
+  )
+  sh(other, 'add', '.gitignore')
+  sh(other, 'commit', '-qm', 'allowlist')
+  sh(other, 'push', '-q', 'origin', 'HEAD:main')
+  sh(clone, 'pull', '-q')
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(async (p) => {
+    const r = await splitCrit()(p)
+    mkdirSync(join(p.cwd, 'src', 'skills', 'crit', '__pycache__'), { recursive: true })
+    writeFileSync(join(p.cwd, 'src', 'skills', 'crit', '__pycache__', 'x.pyc'), 'junk')
+    return r
+  })
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  assert.equal(s.changes[c.id].status, 'ready', s.changes[c.id].error ?? '')
+  const crit = s.changes[c.id].drafts[0].skills.find((x) => x.name === 'crit')!
+  assert.equal(crit.kind, 'new')
+  assert.deepEqual(crit.files.map((f) => f.path).sort(), ['SKILL.md', 'scripts/crit.py'])
+  const done = await land(c.id, s)
+  const g = (...a: string[]) => sh(root, '--git-dir', bare, ...a)
+  const branch = done.commits!.src.branch
+  assert.match(g('show', `${branch}:skills/crit/SKILL.md`), /name: crit/)
+  assert.match(g('show', `${branch}:skills/crit/scripts/crit.py`), /crit/)
+  assert.match(g('show', `${branch}:.gitignore`), /!\/skills\/review-exchange\/\n!\/skills\/crit\/\n/)
+  assert.throws(() => g('show', `${branch}:skills/crit/__pycache__/x.pyc`))
+})
+
 // --- the checks alone ----------------------------------------------------------------------------------------------
 
 const sk = (name: string, files: { path: string; before?: string; after?: string }[]) =>

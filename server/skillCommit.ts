@@ -53,6 +53,47 @@ export async function backToMain(dir: string) {
   await tryRun('git', ['-C', dir, 'clean', '-fdq'], { timeout: 30_000 })
 }
 
+/**
+ * A source whose .gitignore names the skills it ships (ignore everything, then `!/skills/<name>/` each): a new skill's
+ * files are ignored there, so git would silently leave them out. Each ignored path in a skill folder its commit has
+ * nothing of gets its folder named in that list, next to the others. What stays ignored inside (build noise) stays out. Returns
+ * whether .gitignore changed.
+ */
+export async function allowNewSkills(dir: string, paths: string[]): Promise<boolean> {
+  if (!paths.length) return false
+  const hit = await tryRun('git', ['-C', dir, 'check-ignore', '--', ...paths], { timeout: 20_000 })
+  const ignored = hit.stdout.split('\n').filter(Boolean)
+  if (!ignored.length) return false
+  const folders = new Set<string>()
+  for (const p of ignored) {
+    const parts = p.split('/')
+    const folder =
+      parts[0] === 'skills' && parts.length > 2 ? parts.slice(0, 2).join('/') : parts.length > 1 ? parts[0] : ''
+    if (!folder) continue
+    // (new: not in the commit it starts from; a file the draft moved there with git mv is staged, not committed)
+    const tracked = await tryRun('git', ['-C', dir, 'ls-tree', '-r', '--name-only', 'HEAD', '--', folder], {
+      timeout: 20_000,
+    })
+    if (!tracked.stdout.trim()) folders.add(folder)
+  }
+  if (!folders.size) return false
+  const at = join(dir, '.gitignore')
+  const text = await readFile(at, 'utf8').catch(() => undefined)
+  if (text === undefined) return false
+  const lines = text.split('\n')
+  const add = [...folders].map((f) => `!/${f}/`).filter((l) => !lines.includes(l))
+  if (!add.length) return false
+  // next to the last folder the list names (`!/skills/<name>/`), else at the end
+  let last = -1
+  lines.forEach((l, i) => {
+    if (/^!\/.+\/$/.test(l.trim())) last = i
+  })
+  if (last < 0) lines.push(...add)
+  else lines.splice(last + 1, 0, ...add)
+  await writeFile(at, lines.join('\n'))
+  return true
+}
+
 /** The default branch the clone's origin has (main, master, …). */
 export async function defaultBranch(dir: string): Promise<string> {
   const head = await git(dir, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')
@@ -119,6 +160,14 @@ async function commitOn(p: {
   }
   for (const r of p.remove ?? []) await rm(join(p.dir, r.path), { force: true })
   const paths = [...p.files.map((f) => f.path), ...(p.remove ?? []).map((r) => r.path)]
+  // a new skill in a source that lists the skills it ships: named in its .gitignore, in the same commit
+  if (
+    await allowNewSkills(
+      p.dir,
+      p.files.map((f) => f.path),
+    )
+  )
+    paths.push('.gitignore')
   if (paths.length) await git(p.dir, ['add', '-A', '--', ...paths])
   if (!(await git(p.dir, ['status', '--porcelain'])).trim())
     throw new Error('Nothing to commit: the source already has it')

@@ -19,7 +19,7 @@ import { carried, claim, fateNow, type Probe } from './skillLanding.ts'
 import { editDir } from './skillHealthRun.ts'
 import { healthStore, saveHealth, type Place, type Store } from './skillHealthStore.ts'
 import { scoreSkill } from './skillScore.ts'
-import { commitFiles, defaultBranch, editClone, tryRun } from './skillCommit.ts'
+import { allowNewSkills, commitFiles, defaultBranch, editClone, tryRun } from './skillCommit.ts'
 import {
   canFix,
   checksOf,
@@ -221,6 +221,19 @@ const show = (dir: string, base: string, path: string) =>
   tryRun('git', ['-C', dir, 'show', `${base}:${path}`], { timeout: 20_000 }).then((r) => (r.ok ? r.stdout : undefined))
 /** What the draft did to one scratch clone: every changed file (inside its skills folder), both sides. */
 async function diffOf(sc: Scratch): Promise<ChangeFile[]> {
+  // a new skill in a source whose .gitignore lists the skills it ships: named there first, or git leaves it out
+  const hidden = (
+    await tryRun(
+      'git',
+      ['-C', sc.dir, 'ls-files', '--others', '--ignored', '--exclude-standard', '--', sc.rel || '.'],
+      {
+        timeout: 20_000,
+      },
+    )
+  ).stdout
+    .split('\n')
+    .filter(Boolean)
+  await allowNewSkills(sc.dir, hidden)
   await git(sc.dir, ['add', '-A'])
   const spec = sc.rel ? ['--', sc.rel] : []
   const list = (await git(sc.dir, ['diff', '--cached', '--name-status', '--no-renames', sc.base, ...spec]))
