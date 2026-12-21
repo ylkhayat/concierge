@@ -901,3 +901,16 @@ html[data-design='next'] .work-row1 .menu-pop {
 :root:not(.dark) .work-status .chip {
   background: var(--fill-strong);
 }
+
+/* the stack's Agreement pane (thread/StackPage.tsx Check), shared with the old design: no coloured and no nested borders
+   here. The direction is a tinted block, the disagreements rows parted by a hairline */
+html[data-design='next'] [data-stack-check] [data-callout] {
+  box-shadow: none;
+}
+html[data-design='next'] [data-stack-check] [data-issue] {
+  box-shadow: none;
+  border-radius: 0;
+}
+html[data-design='next'] [data-stack-check] [data-issue] + [data-issue] {
+  border-top: 1px solid var(--line);
+}

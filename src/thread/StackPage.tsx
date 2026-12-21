@@ -33,7 +33,7 @@ import { askLine, optionsOf } from '../../server/reply.ts'
 import { useNext } from '../components/Moves.tsx'
 import { sayNow, settle, useMineList } from '../mine.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
-import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
+import { ArmLabel, useArm } from '../arm.tsx'
 import { useAct } from '../act.ts'
 import { ActBtn, Btn, Why } from '../design/Btn.tsx'
 import type { Say } from '../toast.ts'
@@ -51,7 +51,9 @@ import { StateBadge } from '../design/StateBadge.tsx'
 import { Helpers } from './Helpers.tsx'
 import { Circuit } from './Circuit.tsx'
 import { Composer, Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
-import { Button } from '../design/Button.tsx'
+import { Button, IconButton } from '../design/Button.tsx'
+import { Badge } from '../design/Badge.tsx'
+import { Tip } from '../design/Tip.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 
 // what its agent asks you, once it has finished
@@ -337,7 +339,7 @@ export function StackPage({
           act={publishing}
           armed={armed === 'publish'}
           onClick={() => arm('publish', () => void publishing.run())}
-          title={`Land the fixes and restack the ${readyN} PR${readyN === 1 ? '' : 's'}, then post their replies`}
+          tip={`Land the fixes and restack the ${readyN} PR${readyN === 1 ? '' : 's'}, then post their replies`}
         >
           {armed === 'publish' ? (
             <ArmLabel>{`Confirm: smart publish ${readyN}`}</ArmLabel>
@@ -356,7 +358,7 @@ export function StackPage({
       data-act="switch"
       aria-checked={on}
       onClick={() => void set(!on)}
-      title={title}
+      tip={title}
       className={`inline-flex items-center gap-1 transition-colors ${on ? 'text-ok-text' : 'text-fg-3 hover:text-fg-1'}`}
     >
       <span
@@ -479,7 +481,7 @@ export function StackPage({
               act={accepting}
               armed={armed === 'accept'}
               onClick={() => arm('accept', () => void accepting.run())}
-              title="Each PR's suggested verdict goes to GitHub: an approve (non-blocking findings as comments), or the findings as comments where one blocks"
+              tip="Each PR's suggested verdict goes to GitHub: an approve (non-blocking findings as comments), or the findings as comments where one blocks"
             >
               {armed === 'accept' ? (
                 <ArmLabel>{`Confirm: accept ${decide.length}`}</ArmLabel>
@@ -490,11 +492,12 @@ export function StackPage({
           </div>
         )}
         {answers.map((p) => (
-          <button
+          <Button
             key={p.id}
+            variant="ghost"
             onClick={() => onSelect(p.id)}
-            title={askOf(p) ?? p.flow.why}
-            className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal"
+            tip={askOf(p) ?? p.flow.why}
+            className="!flex w-full !justify-start !gap-2 p-0 text-left text-small font-normal"
           >
             <span className="size-1.5 shrink-0 rounded-full bg-wait" />
             <span className="min-w-0 flex-1 truncate text-fg-2">
@@ -504,7 +507,7 @@ export function StackPage({
               Answer
               <ArrowRight className="size-3.5" />
             </span>
-          </button>
+          </Button>
         ))}
         {fresh.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
@@ -598,11 +601,13 @@ export function StackPage({
               offered
                 .filter((a) => a.id !== 'smart-rebase')
                 .map((a) => (
-                  <button
+                  <Button
                     key={a.id}
+                    variant="ghost"
+                    size="sm"
+                    armed={armed === a.id}
                     onClick={() => act(a)}
-                    title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint}
-                    className={`relative btn-ghost btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}
+                    tip={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint}
                   >
                     {armed === a.id ? (
                       <ArmLabel>{`Confirm: ${a.label.toLowerCase()}`}</ArmLabel>
@@ -612,8 +617,7 @@ export function StackPage({
                         <span className="ml-1 tabular-nums text-fg-3">{a.counts.stack}</span>
                       </>
                     )}
-                    {armed === a.id && <ArmBar on="plain" />}
-                  </button>
+                  </Button>
                 ))}
           </div>
         )}
@@ -623,7 +627,7 @@ export function StackPage({
             variant="bare"
             key={why}
             onClick={() => onSelect(ps[0].id)}
-            title={ps.map((p) => `#${p.number}`).join(', ')}
+            tip={ps.map((p) => `#${p.number}`).join(', ')}
             className="flex w-full items-center gap-2 text-left hover:text-fg-1"
           >
             <TriangleAlert className="size-3.5 shrink-0 text-fail-text" />
@@ -754,16 +758,17 @@ export function StackPage({
           }
           actions={
             onGitHub?.url && (
-              <a
-                href={onGitHub.url}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-ghost btn-sm inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
-                title="This stack on GitHub"
-              >
-                GitHub
-                <ArrowUpRight className="size-3.5" />
-              </a>
+              <Tip text="This stack on GitHub">
+                <a
+                  href={onGitHub.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-ghost btn-sm inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
+                >
+                  GitHub
+                  <ArrowUpRight className="size-3.5" />
+                </a>
+              </Tip>
             )
           }
         />
@@ -892,7 +897,7 @@ export function StackPage({
                               arm: (go) => arm(`accept:${p.id}`, go),
                               label: verdictOf(p) === 'APPROVE' ? 'Confirm: approve' : 'Confirm: comment',
                             }}
-                            title={
+                            tip={
                               verdictOf(p) === 'APPROVE'
                                 ? 'Approve on GitHub; non-blocking findings go up as comments'
                                 : 'Post the findings as comments: one blocks'
@@ -900,13 +905,14 @@ export function StackPage({
                           >
                             {verdictOf(p) === 'APPROVE' ? 'Approve' : 'Comment'}
                           </ActBtn>
-                          <button
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() => onSelect(p.id)}
-                            title="Open it: change the verdict, drop findings or add a note before it posts"
-                            className="btn-ghost btn-sm"
+                            tip="Open it: change the verdict, drop findings or add a note before it posts"
                           >
                             Edit
-                          </button>
+                          </Button>
                         </span>
                       ) : !p.mine && fresh.includes(p) ? (
                         <ActBtn variant="ghost" size="sm" run={() => api(`/prs/${enc(p.id)}/run`, {})}>
@@ -920,19 +926,15 @@ export function StackPage({
                               variant="ghost"
                               size="sm"
                               run={() => api(`/prs/${enc(p.id)}/read`, {})}
-                              title="None of it needs an answer: it stops waiting on you, without a run"
+                              tip="None of it needs an answer: it stops waiting on you, without a run"
                             >
                               Nothing to answer
                             </ActBtn>
                           )}
                           {p.flow.next === 'answer' ? (
-                            <button
-                              onClick={() => onSelect(p.id)}
-                              title={ask ?? p.flow.why}
-                              className="btn-outline btn-sm"
-                            >
+                            <Button variant="outline" size="sm" onClick={() => onSelect(p.id)} tip={ask ?? p.flow.why}>
                               Answer
-                            </button>
+                            </Button>
                           ) : (
                             !driving && (
                               <ActBtn
@@ -943,7 +945,7 @@ export function StackPage({
                                     `Work #${p.number} (${p.head}) to ready: ${ask ?? p.flow.why} Read its open comments and threads, fix what needs fixing, and draft a reply for each.`,
                                   )
                                 }
-                                title="The stack's agent reads its threads, fixes what needs fixing and drafts the replies"
+                                tip="The stack's agent reads its threads, fixes what needs fixing and drafts the replies"
                               >
                                 Fix it
                               </ActBtn>
@@ -1002,7 +1004,7 @@ export function StackPage({
                 why="none"
                 disabled={!words.trim() || !to.length}
                 onClick={say}
-                title="Send (Enter)"
+                tip="Send (Enter)"
               >
                 Send
               </Btn>
@@ -1278,6 +1280,7 @@ function Check({
       (e: Error) => toast(e.message, 'error'),
     )
   const [openIssue, setOpenIssue] = useState<number>()
+  const nx = designNow() === 'next'
   const state = !c
     ? { label: 'Not checked yet', cls: 'bg-fill text-fg-3' }
     : c.issues.length
@@ -1286,64 +1289,76 @@ function Check({
           cls: 'bg-wait/15 text-wait-text',
         }
       : { label: 'They agree', cls: 'bg-ok/12 text-ok-text' }
+  const tone = !c ? 'idle' : c.issues.length ? 'wait' : 'ok'
   return (
-    <section className="space-y-3 p-3.5 text-small">
+    <section data-stack-check="" className="space-y-3 p-3.5 text-small">
       {/* where the stack stands: one line, the check's state and how fresh it is, and the way to read it again */}
       <div className="flex items-center gap-2">
         <GitCompareArrows className="size-4 shrink-0 text-accent-text" />
-        <span className={`rounded-full px-2 py-0.5 text-meta font-medium ${state.cls}`}>{state.label}</span>
+        {nx ? (
+          <Badge tone={tone}>{state.label}</Badge>
+        ) : (
+          <span className={`rounded-full px-2 py-0.5 text-meta font-medium ${state.cls}`}>{state.label}</span>
+        )}
         {c && (
-          <span
-            className="min-w-0 truncate text-meta text-fg-4"
-            title={c.stale ? 'Read before the last push or run: check again to read what changed' : undefined}
-          >
-            {c.stale ? 'out of date' : `${c.read.length} of ${members.length} PRs read`}
-          </span>
+          <Tip text={c.stale ? 'Read before the last push or run: check again to read what changed' : undefined}>
+            <span className="min-w-0 truncate text-meta text-fg-4">
+              {c.stale ? 'out of date' : `${c.read.length} of ${members.length} PRs read`}
+            </span>
+          </Tip>
         )}
         <span className="flex-1" />
-        <button
+        <Button
+          variant={c && !c.stale ? 'ghost' : 'outline'}
+          size="sm"
+          icon={RefreshCw}
+          busy={checking}
+          busyText="Reading…"
+          disabled={members.length < 2}
           onClick={run}
-          disabled={checking || members.length < 2}
-          title={members.length < 2 ? 'Needs two PRs' : 'Read across what each PR’s agent found and decided'}
-          className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${c && !c.stale ? 'btn-ghost' : 'btn-outline'}`}
+          tip={members.length < 2 ? 'Needs two PRs' : 'Read across what each PR’s agent found and decided'}
+          className="shrink-0"
         >
-          {checking ? <Spinner size="sm" /> : <RefreshCw className="size-3.5" />}
-          <Swap on={checking} alt="Reading…">
-            {c ? 'Refresh' : 'Check'}
+          <Swap on={!c} alt="Check">
+            Refresh
           </Swap>
-        </button>
+        </Button>
       </div>
 
       {/* the direction: a callout of its own, since every agent on these PRs holds to it */}
-      <div className="rounded-ctl bg-accent-soft/40 px-3 py-2.5 ring-1 ring-accent/20">
+      <div data-callout="" className="rounded-ctl bg-accent-soft/40 px-3 py-2.5 ring-1 ring-accent/20">
         <div className="flex items-center gap-2">
           <Compass className="size-3.5 shrink-0 text-accent-text" />
-          <h3
-            className="label text-accent-text"
-            title="Every agent on these PRs is told to hold to it, and the stack’s answer is read against it"
-          >
-            Direction
-          </h3>
+          <Tip text="Every agent on these PRs is told to hold to it, and the stack’s answer is read against it">
+            <h3 className="label text-accent-text">Direction</h3>
+          </Tip>
           {dir && <span className="text-micro text-fg-4">{dir.by === 'you' ? 'yours' : 'from the check'}</span>}
           <span className="flex-1" />
           {draft === undefined ? (
-            <Button
-              variant="bare"
-              onClick={() => setDraft(dir?.text ?? '')}
-              title={dir ? 'Edit the direction' : 'Write the direction'}
-              aria-label={dir ? 'Edit the direction' : 'Write the direction'}
-              className="rounded-chip p-1 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1"
-            >
-              <Pencil className="size-3.5" />
-            </Button>
+            nx ? (
+              <IconButton
+                size="sm"
+                icon={Pencil}
+                label={dir ? 'Edit the direction' : 'Write the direction'}
+                onClick={() => setDraft(dir?.text ?? '')}
+              />
+            ) : (
+              <Button
+                variant="bare"
+                icon={Pencil}
+                label={dir ? 'Edit the direction' : 'Write the direction'}
+                onClick={() => setDraft(dir?.text ?? '')}
+                className="rounded-chip p-1 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1"
+              />
+            )
           ) : (
             <span className="flex gap-1">
-              <button onClick={() => setDraft(undefined)} className="btn-ghost btn-sm">
+              <Button variant="ghost" size="sm" onClick={() => setDraft(undefined)}>
                 Cancel
-              </button>
-              <button onClick={() => void saveDir()} className="btn-primary btn-sm">
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => void saveDir()}>
                 Save
-              </button>
+              </Button>
             </span>
           )}
         </div>
@@ -1381,13 +1396,14 @@ function Check({
           <div className="flex items-center gap-2 px-0.5">
             <h3 className="label flex-1 text-fg-3">Where they disagree</h3>
             {c.issues.length > 1 && (
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => fix(c.issues)}
                 disabled={c.issues.every((x) => fixing.includes(x.title))}
-                className="btn-outline btn-sm"
               >
                 Have the agents fix all {c.issues.length}
-              </button>
+              </Button>
             )}
           </div>
           {/* one row each, folded to its claim; open for why and the fix */}
@@ -1395,7 +1411,7 @@ function Check({
             const isOpen = openIssue === i,
               sent = fixing.includes(x.title)
             return (
-              <div key={i} className="overflow-hidden rounded-ctl ring-1 ring-line">
+              <div key={i} data-issue="" className="overflow-hidden rounded-ctl ring-1 ring-line">
                 <Button
                   variant="bare"
                   onClick={() => setOpenIssue(isOpen ? undefined : i)}
@@ -1426,13 +1442,15 @@ function Check({
                       {x.fix}
                     </p>
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <button onClick={() => fix([x])} disabled={sent} className="btn-primary btn-sm">
-                        {sent ? 'Sent to the agents' : `Have the agent${x.prs.length === 1 ? '' : 's'} fix it`}
-                      </button>
+                      <Button variant="primary" size="sm" onClick={() => fix([x])} disabled={sent}>
+                        <Swap on={sent} alt="Sent to the agents">
+                          Have the agent{x.prs.length === 1 ? '' : 's'} fix it
+                        </Swap>
+                      </Button>
                       {x.prs.map((n) => (
-                        <button key={n} onClick={() => open(n)} className="btn-ghost btn-sm">
+                        <Button key={n} variant="ghost" size="sm" onClick={() => open(n)}>
                           Open #{n}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
@@ -1471,9 +1489,11 @@ function Landing({ prs }: { prs: PrView[] }) {
           #{prs[0].number}
           {prs.length > 1 && ` → #${prs.at(-1)!.number}`}
         </span>
-        <span className="ml-auto font-mono text-meta tabular-nums text-fg-3" title="Running for">
-          {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
-        </span>
+        <Tip text="Running for">
+          <span className="ml-auto font-mono text-meta tabular-nums text-fg-3">
+            {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+          </span>
+        </Tip>
       </div>
       {/* three rows always: an older step fades, the newest is brightest */}
       <ol className="flex h-17 flex-col justify-end gap-1 pl-5.5">
