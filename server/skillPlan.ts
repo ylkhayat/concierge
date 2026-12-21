@@ -23,6 +23,9 @@ export type PlanStep = {
   why?: string
   risk?: string
   go?: { page: 'connections' | 'spend'; label: string } // pointer: the setting that moves it
+  none?: string // finding: why no edit fixes it (the model's one line)
+  // pointer: what Concierge took out of the kind's start prompt by itself (runTrim.ts), exactly, so Undo puts it back
+  applied?: { kind: string; servers: string[]; skills: string[]; words: string; at: string; undone?: string }
 }
 export type Plan = {
   monthlyUsd: number // what the steps with edits are expected to save a month (estimates marked on each step)
@@ -94,6 +97,7 @@ export function planOf(o: {
   levers: Lever[]
   profile?: CostProfile
   apply: (text: string, hs: Hunk[]) => string
+  fixes?: Record<number, { hunks: string[]; none?: string }> // by the finding's index: the model's edit for one the rules had none for
 }): Plan {
   const weakest = weakestOf(o.score)
   const main = (o.doc.files.find((f) => /(^|\/)SKILL\.md$/i.test(f.path)) ?? o.doc.files[0])?.path
@@ -125,7 +129,9 @@ export function planOf(o: {
   const found: PlanStep[] = o.findings
     .filter((f) => !closed.has(f))
     .map((f, i) => {
-      const hs = taken((f.hunks ?? []).map((h) => h.id))
+      const fix = o.fixes?.[o.findings.indexOf(f)]
+      const own = taken((f.hunks ?? []).map((h) => h.id))
+      const hs = own.length ? own : taken(fix?.hunks ?? [])
       const est = hs.length
         ? after(hs)
         : scoreSkill(
@@ -143,6 +149,7 @@ export function planOf(o: {
         confidence: SURE[f.severity] ?? 0.5,
         hunks: hs.map((h) => h.id),
         why: `${label}: ${f.why}`,
+        ...(!hs.length && { none: fix?.none?.trim() || 'The analysis wrote no edit for it' }),
       }
     })
   // saving a month × confidence; ties (nothing measurable): the one that raises a weak axis most first

@@ -82,6 +82,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       secretsRecipient?: string
       terminal?: string
       explainBudgetUsd?: number
+      skillAutoBudgetUsd?: number
       exec?: Partial<typeof config.exec>
       compliance?: Compliance
       orgCompliance?: { owner: string; compliance: Compliance | null }
@@ -136,6 +137,11 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       !(typeof b.explainBudgetUsd === 'number' && b.explainBudgetUsd >= 0.1 && b.explainBudgetUsd <= 20)
     )
       errors.push('Explain budget must be between $0.10 and $20')
+    if (
+      b.skillAutoBudgetUsd !== undefined &&
+      !(typeof b.skillAutoBudgetUsd === 'number' && b.skillAutoBudgetUsd >= 0 && b.skillAutoBudgetUsd <= 200)
+    )
+      errors.push('The analysis budget must be between $0 and $200 a month')
     if (b.exec) {
       const x = b.exec
       if (
@@ -270,6 +276,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       ...((b.level === 'basic' || b.level === 'advanced') && { level: b.level }),
       ...(b.secretsRecipient !== undefined && { secretsRecipient: b.secretsRecipient || undefined }),
       ...(b.explainBudgetUsd !== undefined && { explainBudgetUsd: b.explainBudgetUsd }),
+      ...(b.skillAutoBudgetUsd !== undefined && { skillAutoBudgetUsd: b.skillAutoBudgetUsd }),
       ...(b.exec && { exec: b.exec }),
       // the profile moves off its old key (company) on the first save
       ...(b.compliance && { compliance: { ...withoutName(config.compliance), ...b.compliance }, company: undefined }),

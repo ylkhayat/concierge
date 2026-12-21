@@ -308,6 +308,7 @@ export function checkAll(force = false): Promise<void> {
     .then(
       () => {
         lastError = undefined
+        for (const f of afterCheck) f()
       },
       (e: Error) => {
         lastError = e.message
@@ -740,6 +741,14 @@ function supersede(key: string, s: Store) {
   if (was && ['committed', 'reverted'].includes(was.status) && was.commit) s.superseded[key] = was
 }
 
+/** Whether an analysis runs now (the page's or Concierge's own): never two at once. */
+export const analysingNow = () => [...analysing.values()].some((e) => e === undefined)
+/** Told after every check (skillAuto.ts: Analyse on its own). */
+const afterCheck: (() => void)[] = []
+export const whenChecked = (f: () => void) => {
+  afterCheck.push(f)
+}
+
 /** A model pass over one skill: edits as hunks, guarded so no contract the skill must produce is cut. */
 export async function analyse(key: string, s: Store = healthStore()) {
   if (analysing.has(key) && analysing.get(key) === undefined) return
@@ -758,9 +767,9 @@ export async function analyse(key: string, s: Store = healthStore()) {
       (c) =>
         `- ${c.label}: ${c.format}${c.skillOwned ? ' (the skill must keep it: its own script writes it)' : ` (Concierge states it in ${c.stated}: a copy here may go)`}`,
     ).join('\n')
-    const findings = sk.findings.map((f) => `- ${f.rule} ${f.file}:${f.lines.join('-')}: ${f.why}`).join('\n')
     const { haiku } = await import('./ask.ts')
     const A = await import('./skillAnalyse.ts')
+    const findings = A.findingsText(sk.findings)
     const r = await A.analyseSkill(
       { name: sk.name, label: p.label, tokens: sk.tokens },
       files,
@@ -778,19 +787,31 @@ export async function analyse(key: string, s: Store = healthStore()) {
         : proposalOf({ name: sk.name, source: p.key, files }, sk.findings).hunks
     ).filter((h) => h.tag !== 'keep')
     const { addsShout, planOf } = await import('./skillPlan.ts')
-    const all = guardHunks([
-      // an edit that adds MUST, NEVER and the like is not offered: the models are capable, rules are removed, not added
-      ...hunks.filter((h) => !addsShout(h)),
-      ...rules.filter(
-        (r) =>
-          !hunks.some(
-            (m) =>
-              m.file === r.file &&
-              r.start < m.start + Math.max(1, m.old.length) &&
-              m.start < r.start + Math.max(1, r.old.length),
-          ),
-      ),
-    ])
+    const meets = (a: Hunk, b: Hunk) =>
+      a.file === b.file &&
+      b.start < a.start + Math.max(1, a.old.length) &&
+      a.start < b.start + Math.max(1, b.old.length)
+    // an edit that adds MUST, NEVER and the like is not offered: the models are capable, rules are removed, not added
+    const model = hunks.filter((h) => !addsShout(h))
+    const kept = rules.filter((r) => !hunks.some((m) => meets(m, r)))
+    // a finding the rules had no edit for: the model's own, written in the same pass (one that meets another edit goes)
+    const fixed = (out.fixes ?? []).flatMap((fx) => {
+      const f = sk.findings[fx.finding - 1]
+      if (!f || f.hunks?.length) return []
+      return A.hunksOf(fx.edits ?? [], files, f.why, `fix:${fx.finding}`).filter(
+        (h) => !addsShout(h) && ![...model, ...kept].some((m) => meets(m, h)),
+      )
+    })
+    const all = guardHunks([...model, ...kept, ...fixed])
+    const fixes = Object.fromEntries(
+      (out.fixes ?? []).map((fx) => [
+        fx.finding - 1,
+        {
+          hunks: all.filter((h) => h.id.startsWith(`fix:${fx.finding}:`)).map((h) => h.id),
+          ...(fx.none && { none: fx.none.slice(0, 160) }),
+        },
+      ]),
+    )
     const before = loadTokens(files)
     const after = loadTokens(files, all)
     supersede(key, s)
@@ -825,11 +846,13 @@ export async function analyse(key: string, s: Store = healthStore()) {
         levers,
         profile: r.profile,
         apply: applyText,
+        fixes,
       }),
       ...(r.profile && { profile: r.profile }),
       measured: await A.measuredEffects(sk.name, s.versions[key] ?? []).catch(() => []),
     })
     s.proposals[key].after = afterOf(doc, s.proposals[key], s)
+    await trimStart(s.proposals[key]).catch((e: Error) => console.warn('skill trim:', e.message))
     note(s.proposals[key], s)
     saveHealth()
     analysing.delete(key)
@@ -840,6 +863,31 @@ export async function analyse(key: string, s: Store = healthStore()) {
     analysedSince.delete(key)
     onChange()
   }
+}
+
+/**
+ * The start-prompt step applies itself: what the skill's kind of run carries and never used comes out of it
+ * (runTrim.ts), recorded on the step so Undo puts back exactly that. Nothing to take out: the step stays as it was.
+ */
+export async function trimStart(p: Proposal) {
+  const step = p.plan?.steps.find((x) => x.id === 'own:base')
+  if (!step) return
+  const T = await import('./runTrim.ts')
+  const kind = await T.kindOfSkill(p.name)
+  const t = kind && T.trimOf(kind)
+  if (!t || (!t.servers.length && !t.skills.length)) return
+  T.applyTrim(t)
+  step.applied = { ...t, words: T.trimWords(t), at: new Date().toISOString() }
+}
+/** Undo a step that applied itself: what it took out goes back. */
+export async function undoStep(key: string, id: string, s: Store = healthStore()) {
+  const step = need(key, s).plan?.steps.find((x) => x.id === id)
+  if (!step?.applied || step.applied.undone) throw new Error('Nothing to undo there')
+  const { undoTrim } = await import('./runTrim.ts')
+  undoTrim(step.applied as import('./runTrim.ts').Trim)
+  step.applied.undone = new Date().toISOString()
+  saveHealth()
+  onChange()
 }
 
 // --- acting on a proposal ------------------------------------------------------------------------------------------

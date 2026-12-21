@@ -114,8 +114,8 @@ export function keptFor(kind: RunKind, repo?: string): string[] | undefined {
   return s && [...new Set([...s.skills, ...alwaysKept(repo)])].sort()
 }
 // a name as a run calls it may lack the listing's prefix (pdf for anthropic-skills:pdf), and the other way round
-const bare = (n: string) => n.slice(n.lastIndexOf(':') + 1)
-const isKept = (n: string, keep: Set<string>) => keep.has(n) || keep.has(bare(n))
+export const bare = (n: string) => n.slice(n.lastIndexOf(':') + 1)
+export const isKept = (n: string, keep: Set<string>) => keep.has(n) || keep.has(bare(n))
 /** The listed skills a run of this kind drops; undefined: no set. Pure over what it is given. */
 export function droppedFrom(listed: string[], kept: string[] | undefined): string[] | undefined {
   if (!kept) return undefined
@@ -123,7 +123,21 @@ export function droppedFrom(listed: string[], kept: string[] | undefined): strin
   return listed.filter((n) => !isKept(n, keep))
 }
 /** What a run of this kind drops from the listing, as the logs listed it; undefined: no set. */
-export const skillsOut = (kind: RunKind, repo?: string) => droppedFrom(inference()?.listed ?? [], keptFor(kind, repo))
+export function skillsOut(kind: RunKind, repo?: string): string[] | undefined {
+  const out = droppedFrom(inference()?.listed ?? [], keptFor(kind, repo))
+  const cut = trimmedSkills(kind, repo)
+  return cut.length ? [...new Set([...(out ?? []), ...cut])] : out
+}
+/**
+ * The skills Analyse took out of a kind's listing (config connections.trims, runTrim.ts): never one always kept, and
+ * one the kind asked for 3+ times this week comes back without a click.
+ */
+export function trimmedSkills(kind: RunKind, repo?: string): string[] {
+  const cut = config.connections?.trims?.[kind]?.skills ?? []
+  if (!cut.length) return []
+  const keep = new Set([...alwaysKept(repo), ...askedOften(kind, repo)])
+  return cut.filter((n) => !isKept(n, new Set([...keep, ...[...keep].map(bare)])))
+}
 
 // --- what a dropped skill saves -------------------------------------------------------------------------------------
 /** An entry of the listing whose text no log showed: the measured average (9k tokens over 167 entries). */

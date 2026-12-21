@@ -21,8 +21,11 @@ import {
   versionOf,
   settleCopies,
   tellAuthor,
+  undoStep,
+  whenChecked,
   whenHealthChanges,
 } from '../skillHealthRun.ts'
+import { autoAnalyse, autoBudget, autoState, readyPlans } from '../skillAuto.ts'
 import { stale } from '../live.ts'
 import { allowHeld, removeOverride, restoreSkill, useDefaultInstead } from '../skillOverride.ts'
 
@@ -41,7 +44,16 @@ type Body = {
 }
 
 export function skillHealthRoutes(app: App) {
-  whenHealthChanges(() => stale('/skills/health')) // the page reads it again (live.ts)
+  whenHealthChanges(() => {
+    stale('/skills/health') // the page reads it again (live.ts)
+    stale('/skills/ready')
+  })
+  // after every check: the costliest skills of yours analysed on their own, within the month's budget (skillAuto.ts)
+  whenChecked(() => void autoAnalyse().catch((e: Error) => console.warn('skill auto-analyse:', e.message)))
+  // the Inbox's line per skill whose plan is ready, and what Analyse spent on its own this month
+  app.get('/skills/ready', (c) =>
+    c.json({ plans: readyPlans(), budget: { usd: autoBudget(), spentUsd: autoState().spentUsd } }),
+  )
   // checked once shortly after the start (then after every fetch, setup.ts), so the page opens with findings
   setTimeout(() => void checkAll(), 30_000).unref()
   app.get('/skills/health', (c) => c.json(healthView()))
@@ -98,6 +110,8 @@ export function skillHealthRoutes(app: App) {
     return approve(String(b.key), how)
   })
   act('/skills/health/reject', (b) => reject(String(b.key)))
+  // a plan's step that applied itself (the start prompt's trim): what it took out goes back
+  act('/skills/health/undo', (b) => undoStep(String(b.key), String(b.id)))
   act('/skills/health/revert', (b) => revert(String(b.key)))
   act('/skills/health/unpatch', (b) => removeOverride(String(b.name)))
   act('/skills/health/fork', (b) => {

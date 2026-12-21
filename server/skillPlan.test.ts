@@ -186,3 +186,26 @@ test('no step adds MUST or NEVER', () => {
     assert.doesNotMatch(s.title, /\b(MUST|NEVER)\b/)
   }
 })
+
+test("a finding with only words takes the model's edit from the same pass; without one it says why in one line", () => {
+  const fix = hunk('fix:4:SKILL.md:9', 9, ['Use helpers for large parts.'])
+  const p = planOf({
+    doc,
+    findings,
+    score,
+    hunks: [...proposal, fix],
+    levers: [],
+    apply,
+    // finding 4 (provider-specific, line 9) has no edit of the rules': the model wrote one; finding 2 has none
+    fixes: { 3: { hunks: [fix.id] }, 1: { hunks: [], none: 'Ending with a PR is a contract Concierge reads' } },
+  })
+  const nine = p.steps.find((s) => s.where === 'SKILL.md:9')!
+  assert.deepEqual(nine.hunks, [fix.id])
+  assert.equal(nine.none, undefined)
+  const ten = p.steps.find((s) => s.where === 'SKILL.md:10')!
+  assert.deepEqual(ten.hunks, [])
+  assert.equal(ten.none, 'Ending with a PR is a contract Concierge reads')
+  // a finding the model said nothing about still says why it has no edit
+  const eight = p.steps.find((s) => s.where === 'SKILL.md:8')!
+  assert.ok(eight.none)
+})

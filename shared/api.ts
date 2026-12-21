@@ -162,6 +162,7 @@ export const ConfigBody = v.looseObject({
   secretsRecipient: v.optional(v.pipe(v.string(), v.regex(/^(age1[a-z0-9]+)?$/), v.maxLength(2000))),
   terminal: text,
   explainBudgetUsd: v.optional(v.number()),
+  skillAutoBudgetUsd: v.optional(v.number()),
   exec: some,
   compliance: some,
   orgCompliance: v.optional(v.looseObject({ owner: v.string(), compliance: v.nullable(v.looseObject({})) })),

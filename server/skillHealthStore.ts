@@ -118,6 +118,8 @@ export type Store = {
   gone: Record<string, { name: string; place: string; at: string }> // skills no source has now: their history, kept 90 days
   changes: Record<string, Change> // changes across skills (skillChange.ts), by id: kept apart from the per-skill proposals
   copySettle: Record<string, CopySettle> // by `<source>/<name>` (skillCopies.ts)
+  // Analyse on its own (skillAuto.ts): this month's spend, and the version of each skill it last read (once a version)
+  auto?: { month: string; spentUsd: number; done: Record<string, string> }
   baselined?: string // when the first check ran: what it found then is flagged, not held
   at?: string
 }

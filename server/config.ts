@@ -59,6 +59,7 @@ export type Config = {
     use?: Record<string, Partial<Record<'agents' | 'discussions' | 'planner', boolean>>>
     sets?: Partial<Record<import('./connectorSets.ts').RunKind, Record<string, string[]>>> // per kind of run, per repository ('*': all): the connectors its runs start (connectorSets.ts); unset: inferred from the runs
     skillSets?: Partial<Record<import('./connectorSets.ts').RunKind, Record<string, string[]>>> // the same for the skills its runs list, beside the always kept (skillSets.ts); unset: inferred
+    trims?: Partial<Record<import('./connectorSets.ts').RunKind, { servers?: string[]; skills?: string[] }>> // what Analyse took out of a kind's runs: connectors and skills its measured runs never used (runTrim.ts); one asked for 3+ times a week comes back
   } // use: what each connection is in for (launch.ts); talk: the switch before it, read as discussions and planner // scope: a connection's name → the workspaces (GitHub owners) whose runs may use it; none listed, every one (launch.ts reach). bankOnly: every run gets exactly the connection bank, nothing of the account's own (bank.ts)
   providers?: {
     use?: Partial<Record<import('./providers.ts').Work, string>>
@@ -72,6 +73,7 @@ export type Config = {
   }
   // accounts beyond the built-in Claude, OpenAI and Llama (or settings for those): each with its own sign-in (providers.ts)
   accounts?: import('./providers.ts').Account[]
+  skillAutoBudgetUsd?: number // what Analyse may spend a month on its own, on the costliest skills of yours (skillAuto.ts); unset: $10
   skillsRepo?: string | string[] // git checkouts of your skills (e.g. ~/.claude, ~/.claude/private): pulled every hour, so a second machine keeps up
   // Basic (unset) or Advanced: how much of Concierge to tune (level.ts); the same on every machine and browser
   level?: 'basic' | 'advanced'

@@ -275,6 +275,28 @@ const KNOBS: Knob[] = [
     reset: (u) => ({ config: { connections: { ...u.connections, skillSets: undefined } } }),
   },
   {
+    // what Analyse may spend a month on its own (skillAuto.ts): $10 unless set
+    id: 'skillAutoBudget',
+    label: 'Analysis budget a month',
+    page: 'skills',
+    value: (u) =>
+      u.skillAutoBudgetUsd !== undefined && u.skillAutoBudgetUsd !== 10 ? usd(u.skillAutoBudgetUsd) : undefined,
+    reset: () => ({ config: { skillAutoBudgetUsd: undefined } }),
+  },
+  {
+    // what Analyse took out of a kind's runs, never used by them (runTrim.ts); each step's Undo puts its own back
+    id: 'runTrims',
+    label: 'Taken out of runs by Analyse',
+    page: 'connections',
+    value: (u) => {
+      const t = Object.entries(u.connections?.trims ?? {}).map(
+        ([k, x]) => `${k}: ${(x?.servers?.length ?? 0) + (x?.skills?.length ?? 0)}`,
+      )
+      return t.length ? list(t) : undefined
+    },
+    reset: (u) => ({ config: { connections: { ...u.connections, trims: undefined } } }),
+  },
+  {
     id: 'connections',
     label: 'What each connection is used for',
     page: 'connections',

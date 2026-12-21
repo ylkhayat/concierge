@@ -138,6 +138,17 @@ export async function profileFor(
 
 // --- the model's part ----------------------------------------------------------------------------------------------
 
+const EDIT = {
+  type: 'object',
+  properties: {
+    file: { type: 'string' },
+    start: { type: 'number' },
+    end: { type: 'number' },
+    tag: { type: 'string', enum: ['cut', 'merge', 'edit', 'keep'] },
+    replacement: { type: 'string' },
+  },
+  required: ['file', 'start', 'end', 'tag', 'replacement'],
+}
 export const ANALYSE_SCHEMA = {
   type: 'object',
   properties: {
@@ -154,22 +165,22 @@ export const ANALYSE_SCHEMA = {
           why: { type: 'string' },
           risk: { type: 'string' },
           script: { type: 'string' },
-          edits: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                file: { type: 'string' },
-                start: { type: 'number' },
-                end: { type: 'number' },
-                tag: { type: 'string', enum: ['cut', 'merge', 'edit', 'keep'] },
-                replacement: { type: 'string' },
-              },
-              required: ['file', 'start', 'end', 'tag', 'replacement'],
-            },
-          },
+          edits: { type: 'array', items: EDIT },
         },
         required: ['title', 'part', 'share', 'confidence', 'why', 'risk', 'edits'],
+      },
+    },
+    // a finding the rules have no edit for: the model's edit for it, or the one line why none fixes it
+    fixes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          finding: { type: 'number' },
+          edits: { type: 'array', items: EDIT },
+          none: { type: 'string' },
+        },
+        required: ['finding'],
       },
     },
   },
@@ -188,7 +199,10 @@ export type ModelOut = {
     script?: string
     edits: Edit[]
   }[]
+  fixes?: Fix[]
 }
+/** A finding's edit, by its number in the prompt (#1…), or why none fixes it. */
+export type Fix = { finding: number; edits?: Edit[]; none?: string }
 
 export const ANALYSE_SYSTEM = `You cut what an agent skill costs without hurting what its runs achieve. The models that run skills are capable: a skill is a short guide, not a rule book.
 You get the skill (numbered lines), where its runs' money goes (measured from their logs), and the formats Concierge reads.
@@ -196,7 +210,8 @@ Look at the biggest parts of the cost first, not at the skill's size: an instruc
 The best change usually deletes text: rules a capable model follows anyway, step-by-step recipes, MUST/NEVER emphasis, double-checks, micromanaged tool use. Delete it; never swap it for a more elaborate instruction. Never add rules, checklists, guards or steps; the only exceptions are a contract Concierge reads and a gotcha the runs show agents hit.
 Write so any agent can run it: name the capability, not one provider's tool. Where the skill's scores are weak, aim there: each open finding is worth an edit when one fixes it.
 Commands the runs repeat the same way every time may become a script the skill calls (say in script what it runs and the one line it hands back). Text needed only sometimes may move to a reference read on demand.
-For each proposal: part (the id of the cost part it acts on), share (the fraction of that part it removes, 0 to 1, honest), confidence (0 to 1 that outcomes hold), risk (what could get worse), and its edits as line ranges of the files given (1-based, inclusive), each tagged cut (delete), merge (a copy replaced by a pointer), edit (rewrite shorter) or keep. replacement is the range's new text ("" for cut). Keep every contract marked "the skill must keep it". A few proposals that matter beat many small ones. Never invent facts. Return only the structured output.`
+For each proposal: part (the id of the cost part it acts on), share (the fraction of that part it removes, 0 to 1, honest), confidence (0 to 1 that outcomes hold), risk (what could get worse), and its edits as line ranges of the files given (1-based, inclusive), each tagged cut (delete), merge (a copy replaced by a pointer), edit (rewrite shorter) or keep. replacement is the range's new text ("" for cut). Keep every contract marked "the skill must keep it". A few proposals that matter beat many small ones.
+Each finding marked "needs an edit" gets one in fixes (finding: its number), made the same way: the smallest edit that fixes it, usually a deletion, never one that adds MUST/NEVER emphasis or a new rule, provider-neutral. When no edit fixes it, leave edits out and say in none, in one short line, why. Never invent facts. Return only the structured output.`
 
 export function analysePrompt(
   sk: { name: string; label: string; tokens: number },
@@ -237,8 +252,17 @@ export function balanceOf(score: SkillScore | undefined, findings: Finding[]) {
   return `Its weakest scores, to raise first:\n${lines.join('\n')}`
 }
 
-/** The model's edits as hunks of the files given; an edit outside a file is dropped. */
-export function hunksOf(edits: Edit[], files: SkillFile[], why: string): Hunk[] {
+/** The findings for the prompt, numbered (#1…), each without an edit of the rules' marked as needing one. */
+export const findingsText = (findings: Finding[]) =>
+  findings
+    .map(
+      (f, i) =>
+        `#${i + 1} ${f.rule} ${f.file}:${f.lines.join('-')}: ${f.why}${f.hunks?.length ? '' : ' (needs an edit)'}`,
+    )
+    .join('\n')
+
+/** The model's edits as hunks of the files given; an edit outside a file is dropped. `prefix`: their ids' (fixes: fix:<n>). */
+export function hunksOf(edits: Edit[], files: SkillFile[], why: string, prefix = 'model'): Hunk[] {
   const out: Hunk[] = []
   for (const e of edits ?? []) {
     const f = files.find((x) => x.path === e.file)
@@ -246,7 +270,7 @@ export function hunksOf(edits: Edit[], files: SkillFile[], why: string): Hunk[] 
     if (!f || !lines || e.start < 1 || e.end < e.start || e.end > lines.length) continue
     const old = lines.slice(e.start - 1, e.end)
     out.push({
-      id: `model:${e.file}:${e.start}`,
+      id: `${prefix}:${e.file}:${e.start}`,
       file: e.file,
       start: e.start,
       old,

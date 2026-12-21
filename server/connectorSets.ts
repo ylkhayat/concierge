@@ -212,6 +212,8 @@ export type Inferred = {
   runs: number
   servers: SetServer[] // in the set: one per service
   skills: string[] // the skills its runs loaded (a plugin with one of them stays on)
+  used?: string[] // every service its runs called at least once (the set keeps only those used often enough)
+  had?: string[] // every connector its runs started with
 }
 export type Inference = {
   at: string
@@ -289,6 +291,11 @@ export function inferSets(
       runs: list.length,
       servers: [...best.values()].filter((s) => s.runs >= need || s.named || s.asked).sort((a, b) => b.runs - a.runs),
       skills,
+      used: [...runsOf]
+        .filter(([, n]) => n > 0)
+        .map(([svc]) => svc)
+        .sort(),
+      had: [...new Set(list.flatMap((u) => u.servers))].sort(),
     }
   }
   const tools: Record<string, number> = {}
@@ -350,14 +357,30 @@ export function setOf(kind: RunKind, repo?: string): RunSet | undefined {
  */
 export function allowedFor(kind: RunKind, repo: string | undefined, known: string[]): string[] | undefined {
   const s = setOf(kind, repo)
-  if (!s) return undefined
+  const cut = trimmedOut(kind, repo)
+  if (!s) return cut.length ? known.filter((k) => !cut.includes(k)).sort() : undefined
   const out = new Set(s.servers)
   for (const svc of new Set(s.servers.map(serviceOf)))
     if (!s.servers.some((n) => serviceOf(n) === svc && known.includes(n)))
       for (const k of known) if (serviceOf(k) === svc) out.add(k)
   const seen = new Set(inferred?.seen ?? [])
   if (seen.size) for (const k of known) if (!seen.has(k)) out.add(k)
-  return [...out].sort()
+  return [...out].filter((k) => !cut.includes(k)).sort()
+}
+/**
+ * The connectors Analyse took out of a kind's runs (config connections.trims, runTrim.ts), less any whose service the
+ * kind asked for 3+ times this week: the valve brings one back without a click.
+ */
+export function trimmedOut(kind: RunKind, repo?: string): string[] {
+  const cut = config.connections?.trims?.[kind]?.servers ?? []
+  if (!cut.length) return []
+  const back = new Set(
+    repeated(
+      asksSince(7).filter((a) => a.kind === kind && (!repo || a.repo === repo)),
+      3,
+    ).map((a) => a.service),
+  )
+  return cut.filter((n) => !back.has(serviceOf(n)))
 }
 
 // --- plugins: one whose connectors are all out of a set is off for the run, its start-up hooks with it --------------
