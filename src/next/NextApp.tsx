@@ -1224,14 +1224,16 @@ export function NextApp() {
         sheet={sheetGroups}
         commands={[
           // Go to: each place with its own icon and keys (the rail's), its sub-lists too (Pull requests, Tickets)
-          ...paletteViews.flatMap((p) => [p, ...(p.sub ?? [])]).map((p) => ({
-            id: p.key,
-            label: p.label,
-            icon: p.icon,
-            keys: p.keys,
-            group: 'Go to' as const,
-            run: p.go,
-          })),
+          ...paletteViews
+            .flatMap((p) => [p, ...(p.sub ?? [])])
+            .map((p) => ({
+              id: p.key,
+              label: p.label,
+              icon: p.icon,
+              keys: p.keys,
+              group: 'Go to' as const,
+              run: p.go,
+            })),
           ...more.map((p) => ({
             id: p.key,
             label: p.label,

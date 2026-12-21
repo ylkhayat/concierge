@@ -21,7 +21,9 @@ test('nothing typed: recent first, then Go to, then Commands; no PRs or tickets'
 
 test('a recent key that no longer exists, or twice, is skipped', () => {
   assert.deepEqual(
-    rankEntries(all, '', ['gone', 't1', 't1']).filter((x) => x.group === 'Recent').map((x) => x.key),
+    rankEntries(all, '', ['gone', 't1', 't1'])
+      .filter((x) => x.group === 'Recent')
+      .map((x) => x.key),
     ['t1'],
   )
 })

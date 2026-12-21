@@ -32,9 +32,7 @@ export function rankEntries<E extends PaletteEntry>(all: E[], q: string, recentK
   const scored = all.map((e) => [e, score(e, words)] as const).filter(([, s]) => s > 0)
   const best = new Map<string, number>()
   for (const [e, s] of scored) best.set(e.group, Math.max(best.get(e.group) ?? 0, s))
-  const groups = [...best.keys()].sort(
-    (a, b) => best.get(b)! - best.get(a)! || ORDER.indexOf(a) - ORDER.indexOf(b),
-  )
+  const groups = [...best.keys()].sort((a, b) => best.get(b)! - best.get(a)! || ORDER.indexOf(a) - ORDER.indexOf(b))
   return groups
     .flatMap((g) =>
       scored
