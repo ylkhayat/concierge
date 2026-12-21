@@ -2,6 +2,9 @@
 
 Based on the research in `dev/skills/research.md` (both video transcripts, checked against Anthropic's own guidance). Starts after the overhaul is merged.
 
+## Decided 2026-12-21: Concierge does it, not a hand-made branch
+The owner: Concierge should detect what to simplify and moderate committing it, for every skill. So steps 1, 2 and 4 are not done by hand on a branch: they are what the skill health feature (step 6) finds and proposes, per skill, and the owner approves each change in the app, which then commits it. The hand-made `simplify` branch was dropped (its partial sync is kept as a git stash in ~/personal/skills-work/skills).
+
 ## 1. One source of truth (first, small)
 - Today three copies of the skills disagree: GitHub main, Concierge's clone (12 commits behind) and `~/personal/projects/skills` (which review and revise actually run from).
 - Make GitHub `ylkhayat/skills` the only source; point `~/.claude/skills` links and Concierge at it; delete the stale copy after a diff check.
@@ -28,6 +31,8 @@ Based on the research in `dev/skills/research.md` (both video transcripts, check
 - review-pr and revise stay separate (different permissions). Fan-out only for large independent work (drive-stack, several PRs); drop the per-PR checker and the thread classifiers.
 
 ## 6. Skill health, built into the app for every skill
+- Proposals queue: for each skill with findings, Concierge prepares the change (as hunks) and keeps it pending; nothing is committed until the owner approves it on the page. Approved changes are committed one skill per commit (owned) or applied as a local override (acquired).
+- Diverged copies: the same skill name reachable from several places (sources, ~/.claude/skills links, stale clones) is a finding, with a proposal to bring the newest content into the owned source and point the rest at it.
 - Runs on every skill source added to Concierge, not only ours: on add, on each fetch, and on demand.
 - Checks are generic rules, kept in Concierge (not tuned to our repo): over-specific recipes, rules a model follows anyway, emphasis and standing "always" orders, duplicates within and across skills, missing references, contradictions with other skills, conflicts with Concierge (own worktrees, merging, pushing without the gate), cut-off sections, stale facts, size.
 - Each finding: the rule, the lines, why it costs, the suggested edit. Cheap checks run without a model; "Analyse" adds a model pass that proposes edits as hunks.
