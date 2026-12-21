@@ -8,7 +8,16 @@ import type { BoardOp } from '../../../shared/board.ts'
 import { pathsIn, type Rect } from './board.ts'
 
 export type Tone = 'ok' | 'wait' | 'fail' | 'run' | 'idle'
-export type Kind = 'component' | 'folder' | 'file' | 'check' | 'thread' | 'question' | 'item' | 'drawn'
+export type Kind = 'component' | 'folder' | 'file' | 'check' | 'thread' | 'question' | 'item' | 'drawn' | 'visual'
+/** What the agent may draw: the shared ops, and a visual (a spot under `in` for a small themed HTML explainer, made by the
+ *  agent or by Concierge's maker and served at /api/visuals/:ref). */
+// shared/board.ts has this op once the server branch is merged
+export type VisualOp = { op: 'visual'; id: string; in: string; title: string; brief?: string; keep?: boolean }
+export type Op = BoardOp | VisualOp
+/** A visual's ref, by its id: fixed when the message was parsed (the feed line's `visuals`). */
+export type VisualRef = { id: string; ref: string }
+/** What the agent drew itself (a box or a visual): kept on the board as the talk goes, never folded into "+N more". */
+export const isDrawn = (n?: { kind: Kind }) => n?.kind === 'drawn' || n?.kind === 'visual'
 /** A box of the board. `parent`: the component or box it is inside (none: a component). `paths`: what it stands for in
  *  the code; `body`, `points`: what it says when clicked. */
 export type WNode = {
@@ -45,6 +54,7 @@ export type WNode = {
   bar?: import('./feedback.ts').ConcernState[]
   people?: { login: string; avatar?: string; state: string }[] // the Review's head: one segment per concern, who reviews
   prs?: import('./stackRoles.ts').Pinned[] // a whole stack's page: the PRs that serve this part, coloured by what they do
+  visual?: { brief?: string; ref?: string } // a visual: what it must show, and where it is served (none: a server too old to make it)
 }
 
 // --- the components' boxes -------------------------------------------------------------------------------------------
@@ -280,7 +290,7 @@ export type Step = { key: string; at?: string; focus?: string; open: string[]; c
 export type Folded = { drawn: WNode[]; notes: Note[]; links: Link[]; steps: Step[]; pins: Map<string, string[]> }
 /** Yours, kept per item in the page (localStorage): temporary things you keep, things you took off. */
 export type Local = { kept: string[]; removed: string[] }
-export type Event = { key: string; ops: BoardOp[] }
+export type Event = { key: string; ops: Op[]; visuals?: VisualRef[] }
 
 /** The board after every exchange, in order: each exchange's operations applied, those naming what the board does not
  *  have dropped (never guessed). A temporary box, note or link goes once two later exchanges did not touch it (unless
@@ -332,6 +342,24 @@ export function foldBoard(base: Tree, events: Event[], local: Local = { kept: []
           kind: 'drawn',
           title: o.title,
           text: o.text ?? was?.text,
+          keep: !!o.keep || !!was?.keep,
+          touched: i,
+        })
+        touch(o.in, i)
+        step.at ??= o.id
+      } else if (o.op === 'visual') {
+        // (a box like the others, its spot for a picture: the ref comes with the feed line, by the visual's id)
+        if (!has(o.in) || base.nodes.has(o.id) || o.id === o.in) continue
+        const was = drawn.get(o.id)
+        drawn.set(o.id, {
+          key: o.id,
+          parent: was?.parent ?? o.in,
+          kind: 'visual',
+          title: o.title,
+          visual: {
+            brief: o.brief ?? was?.visual?.brief,
+            ref: ev.visuals?.find((v) => v.id === o.id)?.ref ?? was?.visual?.ref,
+          },
           keep: !!o.keep || !!was?.keep,
           touched: i,
         })
@@ -413,6 +441,13 @@ const GAP = 12,
   IN = 8,
   BIG = 92,
   BIG_W = 380
+/** A visual's tile at zoom 1 (its picture fills it under a head row), and focused (it takes the board, up to VIS_FOCUS). */
+export const VIS_W = 600,
+  VIS_H = 360,
+  VIS_FOCUS = { w: 1280, h: 800 }
+/** A visual's height down the board's ladder: whole while every row fits, smaller as boxes give up rows, its head alone last. */
+export const visualH = (most: number) =>
+  most === Infinity ? VIS_H : most >= 10 ? 220 : most >= 5 ? 150 : most >= 2 ? 96 : ROW + 6
 
 /** Every visible box of the board at its place, in `area`: with nothing focused, every component as a region (open:
  *  its boxes as rows, nested; closed: its one line); with a box focused, that box takes the board (its boxes as cards,
@@ -441,6 +476,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     node?: string
     count?: number
     top?: number
+    vis?: boolean
   }
   const outline = (k: string, depth: number, most: number): R[] => {
     const all: R[] = []
@@ -450,15 +486,17 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     const walk = (p: string, d: number) => {
       for (const c of kidsOf(p)) {
         const n = t.nodes.get(c)!,
-          drawn = n.kind === 'drawn'
+          drawn = isDrawn(n),
+          vis = n.kind === 'visual'
         all.push({
           key: c,
           type: 'row',
           depth: d,
-          h: drawn ? (n.text ? DROW : ROW + 6) : ROW,
+          h: vis ? visualH(most) : drawn ? (n.text ? DROW : ROW + 6) : ROW,
           node: c,
           count: count(c),
           top: drawn || after ? DGAP : 0,
+          ...(vis && { vis }),
         })
         after = drawn
         for (const x of notesOf.get(c) ?? []) {
@@ -473,7 +511,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     // too many: the first ones, and what the exchange is about wherever it is, then "+N more"
     // what the agent drew (and the way down to it, and its notes) is never folded away: older rows fold first
     const drawnPath = new Set(
-      all.filter((r) => r.node && t.nodes.get(r.node)?.kind === 'drawn').flatMap((r) => pathTo(t, r.node!)),
+      all.filter((r) => r.node && isDrawn(t.nodes.get(r.node))).flatMap((r) => pathTo(t, r.node!)),
     )
     const must = (r: R) => !!r.node && drawnPath.has(r.node)
     const keepIt = (r: R) => (r.node ? path.has(r.node) : false) || (r.type === 'note' && !!r.node && path.has(r.node))
@@ -499,7 +537,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
         type: r.type,
         x: x + dx,
         y,
-        w: w - dx,
+        w: r.vis ? Math.min(VIS_W, w - dx) : w - dx,
         h: r.h - 2,
         depth: r.depth,
         count: r.count,
@@ -511,6 +549,12 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     return y
   }
 
+  // a visual focused takes the board alone, at its larger size (Esc or its step-out steps back out)
+  if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') {
+    const r = focusedVisual(view.focus, W, H, 0)
+    items.push(r)
+    return { items, rectOf: (k) => (pathTo(t, k).includes(r.node!) ? r : undefined), zoom: view.focus, wires: [] }
+  }
   // a box with nothing inside is never focused (an empty bar in the middle of a void): the whole board instead
   const focus = view.focus && t.nodes.has(view.focus) && kidsOf(view.focus).length ? view.focus : undefined
   // at rest with little to show (a ticket: itself, its PR, the agent, the questions): not a thin band in a void, but the
@@ -621,9 +665,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       .slice(0, 3)
     const notesH = heightOf(zNotes) + (zNotes.length ? 4 : 0)
     const cards = kidsOf(z)
-    const drawnIn = new Set(
-      [...t.nodes.values()].filter((n) => n.kind === 'drawn').flatMap((n) => pathTo(t, n.key).slice(0, -1)),
-    )
+    const drawnIn = new Set([...t.nodes.values()].filter(isDrawn).flatMap((n) => pathTo(t, n.key).slice(0, -1)))
     const innerW = W - 2 * IN - WG,
       cardsH = avail - HEAD - notesH - IN - GAP
     const ccols = Math.max(1, Math.min(4, cards.length || 1, Math.floor((innerW + GAP) / (190 + GAP))))
@@ -643,24 +685,27 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
           const n = t.nodes.get(k)!
           const holds = drawnIn.has(k) // what the agent drew is in it: it stays open, whatever else folds
           const rows =
-            (most > 0 || holds) && (isOpen(k) || n.kind === 'drawn' || path.has(k) || count(k) <= 3 || holds)
+            (most > 0 || holds) && (isOpen(k) || isDrawn(n) || path.has(k) || count(k) <= 3 || holds)
               ? outline(k, 0, Math.max(most, 1))
               : []
           // (a big card's room for its first lines only when it has lines to say: one under its rows, none without)
           const says = !!(n.body || n.points?.length || n.kind === 'file' || n.kind === 'folder')
-          const head = n.quiet
-            ? CARD + 14
-            : b
-              ? rows.length
-                ? says
-                  ? CARD + 18
-                  : CARD + 4
-                : BIG
-              : most < 0 && !holds
-                ? CARDC
-                : n.kind === 'drawn' && n.text
-                  ? CARD + 16
-                  : CARD
+          const head =
+            n.kind === 'visual'
+              ? CARD + visualH(b ? Infinity : most)
+              : n.quiet
+                ? CARD + 14
+                : b
+                  ? rows.length
+                    ? says
+                      ? CARD + 18
+                      : CARD + 4
+                    : BIG
+                  : most < 0 && !holds
+                    ? CARDC
+                    : n.kind === 'drawn' && n.text
+                      ? CARD + 16
+                      : CARD
           return { key: k, rows, head, h: head + (rows.length ? heightOf(rows) + IN : 0) }
         })
         big = b
@@ -903,6 +948,35 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     }
   }
   return { items, rectOf, zoom: focus, wires }
+}
+
+/** A visual focused: the one card on the board, as large as VIS_FOCUS allows, in the middle of the room under `top`. */
+export function focusedVisual(key: string, W: number, H: number, top: number): Placed {
+  const w = Math.min(W, VIS_FOCUS.w),
+    h = Math.min(H, VIS_FOCUS.h)
+  return {
+    id: key,
+    node: key,
+    type: 'card',
+    x: PAD + (W - w) / 2,
+    y: PAD + top + Math.max(0, (H - h) / 2),
+    w,
+    h,
+    depth: 1,
+    big: true,
+  }
+}
+
+/** Where the maker's cursor rests: on the first visual on the board (in drawing order) that is being made, in the middle of
+ *  its picture (under its head row), else of the box when it is only its head; none when none is being made. */
+export function makerAt(
+  items: readonly Placed[],
+  making: (key: string) => boolean,
+): { x: number; y: number } | undefined {
+  const p = items.find((i) => i.node && i.type !== 'note' && making(i.node))
+  if (!p) return undefined
+  const head = p.h > 2 * HEAD ? HEAD : 0
+  return { x: Math.round(p.x + p.w / 2), y: Math.round(p.y + head + (p.h - head) / 2) }
 }
 
 /** A path through the given corners, at right angles, each corner rounded. */

@@ -1081,7 +1081,6 @@ export function PlanStream({
                   <Btn
                     variant="bare"
                     onClick={() => onMove({ op: 'move', id: n.id, cut: false })}
-                    tip="Bring it back"
                     className="rounded-full px-1.5 py-0.5 text-micro font-medium text-accent-text hover:bg-accent-soft"
                   >
                     Restore

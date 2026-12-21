@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as v from 'valibot'
-import { boardHint, boardOps, boardTour, depthOf, dropBoardHint, withoutBoard } from '../shared/board.ts'
+import {
+  boardHint,
+  boardOps,
+  boardTour,
+  boardVisuals,
+  depthOf,
+  dropBoardHint,
+  VISUAL_MAX,
+  withoutBoard,
+} from '../shared/board.ts'
 import { TicketWords, Words } from '../shared/api.ts'
 import { fromAgent, proseOf } from './next.ts'
 import { parseLine } from './runner.ts'
@@ -189,11 +198,21 @@ test('a tour step names a node by its address: unknown ids dropped, never invent
   )
   assert.equal(ids.length, 3)
   assert.ok(t.every((s) => !('coordinates' in s) && !('x' in s)))
-  // no keys sent: an address cannot be checked, so it is not kept
-  assert.equal(boardTour(reply({ tour: [{ node: 'outcome', text: 'a' }] })), undefined)
+  // no keys sent (a run's message, read as it streams): the address is kept as written, and the page judges it
+  assert.deepEqual(boardTour(reply({ tour: [{ node: 'outcome', text: 'a' }] })), [
+    { at: 'outcome', node: 'outcome', say: 'a' },
+  ])
+  // a step may stand on a box or a visual made in the same answer
+  const own = [{ node: 'v1', text: 'See it.', ops: [{ op: 'visual', id: 'v1', in: 'work', title: 'Flow' }] }]
+  assert.equal(boardTour(reply({ tour: own }), keys)![0].at, 'v1')
   // up to 12 steps by address
   const many = Array.from({ length: 15 }, (_, i) => ({ node: 'outcome', text: `s${i}` }))
   assert.equal(boardTour(reply({ tour: many }), keys)!.length, 12)
+})
+
+test('a long box title is cut, never a reason to drop the whole note', () => {
+  const h = boardHint({ keys, tour: true, nodes: [{ k: 'work', t: 'x'.repeat(90) }] }, 'Why?')
+  assert.match(h, /\(x{60}\)/)
 })
 
 test('the tour note lists the node ids the agent may name, with their titles, and asks for node and text', () => {
@@ -201,4 +220,140 @@ test('the tour note lists the node ids the agent may name, with their titles, an
   assert.match(h, /\{"node":ID,"text":TEXT/)
   assert.match(h, /solution\.process\.step-3 \(Vendored sources\)/)
   assert.match(h, /thread\.8700/)
+})
+
+test('a visual op allocates a spot; its ```visual block fills it, and neither block reaches the text', () => {
+  const op = { op: 'visual', id: 'v1', in: 'change', title: 'Before and after', brief: 'The old and the new order' }
+  const html = '<div style="color:var(--fg-1)">A → B</div>'
+  const text = `${reply([op])}\n\n\`\`\`visual v1\n${html}\n\`\`\`\n\n\`\`\`visual stray\n<p>no op</p>\n\`\`\``
+  assert.deepEqual(boardOps(text), [op])
+  assert.deepEqual(boardVisuals(text), [{ id: 'v1', title: 'Before and after', brief: op.brief, html }])
+  assert.equal(withoutBoard(text).trim(), 'The rule now lives in `server/billing/invoice.ts`.')
+  assert.equal(proseOf(text), 'The rule now lives in `server/billing/invoice.ts`.')
+  // no block: the maker draws it; one over the cap is dropped, not cut
+  assert.deepEqual(boardVisuals(reply([op])), [{ id: 'v1', title: 'Before and after', brief: op.brief }])
+  const big = `${reply([op])}\n\`\`\`visual v1\n${'x'.repeat(VISUAL_MAX + 1)}\n\`\`\``
+  assert.equal(boardVisuals(big)[0].html, undefined)
+  // in a tour step's ops too; at most three, the same id once; no title: no visual
+  const many = Array.from({ length: 5 }, (_, i) => ({ ...op, id: `v${i}` }))
+  const toured = reply({
+    tour: [{ node: 'outcome', text: 'a', ops: [...many, many[0], { ...op, id: 'x', title: '' }] }],
+  })
+  assert.deepEqual(
+    boardVisuals(toured).map((x) => x.id),
+    ['v0', 'v1', 'v2'],
+  )
+  assert.deepEqual(boardVisuals('No block.'), [])
+})
+
+test('both board notes tell the agent it may allocate a visual, and to write in Simplified Technical English', () => {
+  for (const hint of [boardHint({ keys }), boardHint({ keys, tour: true }, 'Why?')]) {
+    assert.match(hint, /"op":"visual"/)
+    assert.match(hint, /```visual NEW/)
+    assert.match(hint, /prefers-reduced-motion/)
+    assert.match(hint, /Simplified Technical English/)
+    assert.equal(dropBoardHint('Why?' + hint), 'Why?')
+  }
+})
+
+test('a feed line names each visual by a ref fixed by the message, the same for its text and result lines', async () => {
+  const { drawer, entryOf } = await import('./boardVisuals.ts')
+  let calls = 0
+  drawer.draw = async () => {
+    calls++
+    return '<p>drawn</p>'
+  }
+  const op = { op: 'visual', id: 'v1', in: 'change', title: 'Flow' }
+  const own = { op: 'visual', id: 'v2', in: 'change', title: 'Own' }
+  const text = `${reply([op, own])}\n\`\`\`visual v2\n<p>own</p>\n\`\`\``
+  const said = parseLine(
+    JSON.stringify({
+      timestamp: '2026-12-14T10:00:00.000Z',
+      type: 'assistant',
+      message: { content: [{ type: 'text', text }] },
+    }),
+  )
+  const end = parseLine(JSON.stringify({ timestamp: '2026-12-14T10:00:05.000Z', type: 'result', result: text }))
+  const again = parseLine(
+    JSON.stringify({
+      timestamp: '2026-12-14T10:00:00.000Z',
+      type: 'assistant',
+      message: { content: [{ type: 'text', text }] },
+    }),
+  )
+  const refs = said[0].visuals!
+  assert.deepEqual(
+    refs.map((x) => x.id),
+    ['v1', 'v2'],
+  )
+  for (const x of refs) assert.match(x.ref, /^[a-z0-9]{8,40}$/)
+  assert.deepEqual(end[0].visuals, refs)
+  assert.deepEqual(again[0].visuals, refs)
+  assert.ok(!said[0].text.includes('<p>own</p>'))
+  await new Promise((r) => setTimeout(r, 100))
+  assert.equal(calls, 1) // only v1 is drawn, and once
+  assert.equal((await entryOf(refs[0].ref))?.html, '<p>drawn</p>')
+  assert.equal((await entryOf(refs[1].ref))?.html, '<p>own</p>')
+})
+
+test('a visual made in a tour gets its own step, looked into', () => {
+  const t = boardTour(
+    '```board\n' +
+      JSON.stringify({
+        tour: [
+          {
+            node: 'work',
+            text: 'The flow.',
+            ops: [{ op: 'visual', id: 'flow', in: 'work', title: 'Flow', brief: 'Before and after.' }],
+          },
+          { node: 'work', text: 'Then this.' },
+        ],
+      }) +
+      '\n```',
+  )!
+  assert.deepEqual(
+    t.map((s) => [s.at, s.look]),
+    [
+      ['work', undefined],
+      ['flow', 'in'],
+      ['work', undefined],
+    ],
+  )
+  assert.equal(t[1].say, 'Before and after.')
+})
+
+test('a visual with a spec is drawn by Concierge itself; a spec that does not hold leaves the visual to the maker', async () => {
+  const { diagramOf } = await import('../shared/diagram.ts')
+  const spec = {
+    kind: 'sequence',
+    actors: ['Caller', 'Brain'],
+    panels: [{ title: 'After', steps: [{ from: 1, to: 0, label: 'Asks <the> offer', state: 'new' }] }],
+  }
+  const block = (s: unknown) =>
+    '```board\n' + JSON.stringify([{ op: 'visual', id: 'f', in: 'work', title: 'Flow', spec: s }]) + '\n```'
+  const [v] = boardVisuals(block(spec))
+  assert.match(v.html!, /<svg viewBox/)
+  assert.match(v.html!, /Asks &lt;the&gt; offer/) // (its words are text, never markup)
+  const [bad] = boardVisuals(block({ ...spec, kind: 'nope' }))
+  assert.equal(bad.id, 'f')
+  assert.equal(bad.html, undefined)
+  assert.ok(diagramOf('```json\n' + JSON.stringify(spec) + '\n```'))
+})
+
+test('a visual with a flow spec is played by Concierge; a flow whose moves name no box is refused', () => {
+  const note = (spec: unknown) =>
+    '```board\n' + JSON.stringify([{ op: 'visual', id: 'f', in: 'work', title: 'Flow', spec }]) + '\n```'
+  const flow = {
+    kind: 'flow',
+    nodes: [
+      { id: 'a', label: 'Caller', col: 0, row: 0 },
+      { id: 'b', label: 'Brain', col: 1, row: 0 },
+    ],
+    scenes: [{ say: 'The caller asks.', moves: [{ path: ['a', 'b'] }] }],
+  }
+  const ok = boardVisuals(note(flow))
+  assert.equal(ok.length, 1)
+  assert.match(ok[0].html ?? '', /class="fl"/)
+  const bad = boardVisuals(note({ ...flow, scenes: [{ say: 'x', moves: [{ path: ['a', 'nope'] }] }] }))
+  assert.equal(bad[0]?.html, undefined)
 })

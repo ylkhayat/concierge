@@ -295,13 +295,7 @@ export function Standup({
                 icon={copied ? Check : Copy}
                 onClick={copy}
                 disabled={!s || empty}
-                tip={
-                  empty
-                    ? 'Nothing to copy yet: no ticket moved and you added no notes'
-                    : picked.length
-                      ? `Copy the three parts for ${picked.join(', ')} as a message`
-                      : 'Copy the three parts (did, blockers, next) as a message'
-                }
+                tip={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : undefined}
               >
                 Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
               </Button>
@@ -423,13 +417,7 @@ export function Standup({
                   icon={copied ? Check : Copy}
                   onClick={copy}
                   disabled={!s || empty}
-                  tip={
-                    empty
-                      ? 'Nothing to copy yet: no ticket moved and you added no notes'
-                      : picked.length
-                        ? `Copy the three parts for ${picked.join(', ')} as a message`
-                        : 'Copy the three parts (did, blockers, next) as a message'
-                  }
+                  tip={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : undefined}
                 >
                   Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
                 </Button>

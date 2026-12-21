@@ -40,11 +40,22 @@ export type Term = {
   parts: Term[] // the same shape again: how `does` breaks down
   links: { to: string; label?: string }[] // to sibling or cousin keys (default between parts: in order)
   proof?: { file: string; lines?: string; excerpt?: string }[] // where the recursion ends
+  proved?: Proved // the check that backs its claim, and whether it passed
   tone?: Tone
   act?: { label: string; go: () => void } // a missing part's way to make it (the same action its own sheet has)
   flow?: 'row' | 'chain' // its parts in sequence: side by side with arrows (row), or one under the other with arrows (chain); else a list
 }
 
+/** A claim's check: what was run, whether it passed, what it showed. */
+export type Proved = { run: string; result: 'pass' | 'fail'; evidence?: string }
+/** An Understanding point's `proof`, read for what it is (server/card.ts adds the field): a run and a pass or fail, else none. */
+export function provedOf(p: unknown): Proved | undefined {
+  const x = (p as { proof?: { run?: unknown; result?: unknown; evidence?: unknown } } | undefined)?.proof
+  const run = typeof x?.run === 'string' ? line(x.run) : undefined
+  if (!run || (x!.result !== 'pass' && x!.result !== 'fail')) return undefined
+  const evidence = typeof x!.evidence === 'string' ? line(x!.evidence) : undefined
+  return { run, result: x!.result, ...(evidence && { evidence }) }
+}
 const T = (key: string, term: string, kind: TermKind, o: Partial<Term> = {}): Term => ({
   key,
   term,
@@ -108,6 +119,7 @@ export type MapInput = {
   forward?: { title: string; recommended?: boolean; steps: string[] }[] // the ways forward the agent offers (its next moves)
   forwardPanel?: boolean // the ways show in the Next panel (Next.tsx): here one closed box that points there, not each way again
   stack?: { number: number; title: string; here: boolean; role?: Role }[] // the PRs it is stacked with, bottom to top (with roles: a whole stack's page, grouped by what each does for the work)
+  writing?: boolean // the cards are being written now
   write?: { business?: { label: string; go: () => void }; technical?: { label: string; go: () => void } } // what makes a missing lens
 }
 
@@ -284,16 +296,20 @@ function technical(u: Understanding | undefined, x: MapInput): Term[] {
   const check = T('solution/gives/check', 'Checks', 'check', { tone: x.ci, does: line(u?.check), parts: checks })
   if (!u?.points?.length)
     return [
-      T('solution/missing', 'Steps not written', 'missing', {
-        does: 'The Understanding says how it works, step by step',
-        act: x.write?.technical,
-      }),
+      // being written (the Board asks for it itself when opened): said on the box, with nothing to press
+      x.writing
+        ? T('solution/missing', 'Writing the steps', 'missing', { tone: 'run' })
+        : T('solution/missing', 'Steps not written', 'missing', {
+            does: 'The Understanding says how it works, step by step',
+            act: x.write?.technical,
+          }),
       ...(checks.length || u?.check ? [T('solution/gives', 'Output', 'outcome', { parts: [check] })] : []),
     ]
   const steps = u.points.slice(0, 12).map((p, k) =>
     T(`solution/process/${k}`, termOf(p.label ?? p.text) || `Step ${k + 1}`, 'step', {
       does: line(p.text),
       gives: line(p.example),
+      ...(provedOf(p) && { proved: provedOf(p) }),
       ...(p.file && { proof: [{ file: p.file, ...(p.lines && { lines: p.lines }) }] }),
       // where the recursion ends: the file it is proved in, a part of its own (a concern on that file pins to it)
       parts: p.file

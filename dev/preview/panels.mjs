@@ -3,7 +3,7 @@
 // Needs the mock (MOCK_ALERTS=1 MOCK_STATUS=good, ports MOCK_PORT) and the preview (PREVIEW_PORT, CDP_PORT as in shot.mjs).
 // PANELS_WIDTHS=1440,820  PANELS_THEMES=dark,light. Writes <state>-<width>-<theme>.png; prints the page errors and, for each
 // panel, its box, whether it scrolls and (Notification stubbed) what would be shown.
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,7 +15,7 @@ const base = `http://localhost:${process.env.PREVIEW_PORT ?? 5292}`,
   mock = `http://localhost:${process.env.MOCK_PORT ?? 4892}/api`,
   cdp = process.env.CDP_PORT ?? 9392,
   H = 900
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

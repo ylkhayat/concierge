@@ -71,7 +71,7 @@ function Frame<Id extends string>({
 }: ComponentProps<typeof ThreadLayout<Id>> & {
   nx?: Pick<
     ComponentProps<typeof StackLayout>,
-    'crumb' | 'name' | 'chip' | 'say' | 'meta' | 'more' | 'members' | 'drive' | 'onSteer' | 'toast'
+    'crumb' | 'name' | 'chip' | 'say' | 'meta' | 'more' | 'members' | 'drive' | 'toast'
   > & {
     labels: Partial<Record<string, string>>
     icons: Partial<Record<string, LucideIcon>>
@@ -668,7 +668,6 @@ export function StackPage({
               },
               members,
               drive: driveRun ? { id: driveRun.id, live: driving, since: driveRun.at } : undefined,
-              onSteer: driveTo,
               toast,
               icons: { answer: Inbox, flow: Workflow, check: Scale, tickets: Ticket },
               name: plain(all[0]?.title ?? members[0]?.title ?? stack.title ?? ''),

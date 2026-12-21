@@ -131,7 +131,6 @@ export function AssistantCard({
                 variant={c.primary ? 'primary' : 'ghost'}
                 size="sm"
                 icon={ICON[c.icon] as never}
-                tip="Go there"
                 onClick={() => go(c.action)}
               >
                 {c.label}

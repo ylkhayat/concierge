@@ -95,7 +95,7 @@ export function Pick<T extends string | number>(
             key={String(o.value)}
             variant="bare"
             disabled={o.disabled}
-            tip={o.hint}
+            tip={o.disabled ? o.hint : undefined}
             onClick={() => click(o.value)}
             tabIndex={props.multi || on || (at < 0 && o === options.find((x) => !x.disabled)) ? 0 : -1}
             {...(props.multi ? { 'aria-pressed': on } : { role: 'radio', 'aria-checked': on })}

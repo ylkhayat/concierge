@@ -333,7 +333,6 @@ export function Chat({
             key={g.id}
             onClick={() => onExplore?.(g)}
             disabled={p.busy}
-            tip={`${ar.label}: ${g.why}`}
             className="group/gap flex w-full items-start gap-2 rounded-ctl px-2 py-1.5 text-left text-small text-fg-2 transition-colors hover:bg-hover hover:text-fg-1 disabled:opacity-50"
           >
             <I className="mt-0.5 size-3.5 shrink-0" style={{ color: `oklch(0.7 0.13 ${ar.hue})` }} />
@@ -490,7 +489,6 @@ export function Chat({
                             key={g.id}
                             onClick={() => onExplore?.(g)}
                             disabled={p.busy}
-                            tip={`Take it on: ${g.why}`}
                             className="flex h-auto w-full !items-stretch !justify-start !px-2 !py-1 text-left font-normal"
                           >
                             <span className="min-w-0 flex-1">

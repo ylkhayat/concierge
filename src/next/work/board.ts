@@ -238,6 +238,7 @@ type Item = {
   costUsd?: number
   board?: BoardOp[]
   tour?: TourStep[]
+  visuals?: { id: string; ref: string }[] // shared/board.ts has this on Activity once the server branch is merged
 }
 export const plain = (s: string) =>
   s
@@ -433,6 +434,7 @@ export type Exchange = {
   failed?: boolean
   ops?: BoardOp[]
   tour?: TourStep[]
+  visuals?: { id: string; ref: string }[] // each visual its ops draw: where it is served (/api/visuals/:ref)
 }
 export function exchangesOf(feed: Item[]): Exchange[] {
   const out: Exchange[] = []
@@ -473,6 +475,8 @@ export function exchangesOf(feed: Item[]): Exchange[] {
     else if (a.kind === 'text' || !cur.reply) cur.reply = a.text
     if (a.tour?.length) cur.tour = a.tour // (the agent's own tour: Board.tsx shows it as it is)
     if (a.board?.length) cur.ops = a.board // (the result repeats the last message's block: the last one stands)
+    if (a.visuals?.length)
+      cur.visuals = [...(cur.visuals ?? []).filter((v) => !a.visuals!.some((w) => w.id === v.id)), ...a.visuals]
   })
   return out
 }

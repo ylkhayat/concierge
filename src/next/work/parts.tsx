@@ -1,22 +1,16 @@
-// The parts both work pages share: what the agent asked (pinned over the box), the Intent and Understanding tabs, the
-// stack as a list, a view opened from the overview with its way back, and the small writes of the "more" menu.
+// The parts both work pages share: what the agent asked (pinned over the box), a card's mark, the stack as a list, and
+// the small writes of the "more" menu.
 import { askOnBookmark } from '../shell/notify.ts'
-import { ArrowLeft, ArrowUpRight, RotateCcw } from 'lucide-react'
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { ArrowUpRight } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CardView } from '../../../server/discussions.ts'
 import { useAct } from '../../act.ts'
-import { Btn, Button } from '../../design/Button.tsx'
-import { Confirm } from '../../design/Confirm.tsx'
+import { Button } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
-import { Skeleton, SkeletonBox } from '../../design/Skeleton.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
-import { Tabs } from '../../components/Tabs.tsx'
-import { basicNow, useBasic } from '../../level.ts'
 import { api, isTyping } from '../../lib.ts'
-import { COST, pairAction, tileOf } from '../../thread/cards.ts'
-import type { Discussions, Topic } from '../../thread/Discussion.tsx'
-import { TopicCard } from '../../thread/Vitals.tsx'
+import { tileOf } from '../../thread/cards.ts'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
@@ -46,150 +40,6 @@ export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: n
   return { tip: tile.text }
 }
 
-/** The Board's Questions component: what Intent and Understanding still ask, each card a box and each question a box
- *  in it (none open: none). */
-export function questionNodes(d?: { intent?: CardView; understanding?: CardView }): import('./whiteboard.ts').WNode[] {
-  const per = (['intent', 'understanding'] as const)
-    .map((t) => {
-      const v = d?.[t]?.brief?.view,
-        open = v && 'open' in v ? ((v.open as string[] | undefined) ?? []) : []
-      return { t, open }
-    })
-    .filter((x) => x.open.length)
-  const all = per.reduce((n, x) => n + x.open.length, 0)
-  if (!all) return [{ key: 'questions', kind: 'component', title: 'Questions', sub: 'None open', tone: 'ok' }]
-  return [
-    { key: 'questions', kind: 'component', title: 'Questions', sub: `${all} open`, tone: 'wait' },
-    ...per.flatMap(({ t, open }) => [
-      {
-        key: `q:${t}`,
-        parent: 'questions',
-        kind: 'question' as const,
-        title: NAME[t],
-        sub: `${open.length} open`,
-        tone: 'wait' as const,
-        points: open,
-      },
-      ...open.map((q, i) => ({
-        key: `q:${t}:${i}`,
-        parent: `q:${t}`,
-        kind: 'question' as const,
-        title: q.replace(/[*_`]+/g, ''),
-        body: q,
-      })),
-    ]),
-  ]
-}
-
-const SUB: Record<Topic, string> = {
-  intent: 'What this change is meant to do, as the agent understood it',
-  understanding: 'What you should know before you approve',
-}
-const NAME: Record<Topic, string> = { intent: 'Intent', understanding: 'Understanding' }
-type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' | 'fill'>
-/** Intent's or Understanding's tab: the card as one page, in the tab's own scroll. A PR in a stack says first whether
- *  the cards are about this PR or the whole stack. */
-export function CardTab({
-  topic,
-  d,
-  scope,
-  ...card
-}: CardProps & {
-  topic: Topic
-  d?: Discussions
-  scope?: { size: number; stack: boolean; set: (stack: boolean) => void }
-}) {
-  // one cause is said once: the two cards fail together (a budget reached, a machine gone), so one line says why and one
-  // button writes both again; the card is told to be quiet about it (TopicCard's `quiet`: no alert, no retry, no bars)
-  const basic = useBasic()
-  const failed = [d?.intent, d?.understanding].filter((c) => tileOf(c).state === 'failed')
-  const why = [
-    ...new Set(failed.map((c) => tileOf(c).why?.replace(/^The card couldn.t be written:\s*/i, '')).filter(Boolean)),
-  ].join(' · ')
-  // "Start over" forgets both cards and what was asked: it is asked twice, on the button (the quiet card has none of its own)
-  const over = pairAction(d?.intent, d?.understanding) === 'over' && !!d?.[topic]?.brief
-  return (
-    <div className="work-pane work-pane-pad space-y-3">
-      {/* said on the tab of the card that failed (and on both when both did, naming the other) */}
-      {failed.includes(d?.[topic] as CardView) && (
-        <div role="alert" className="work-failed">
-          <p>
-            {failed.length > 1
-              ? `${NAME[topic]} couldn’t be written, nor could ${NAME[topic === 'intent' ? 'understanding' : 'intent']}`
-              : `${NAME[topic]} couldn’t be written`}
-            {why && `: ${why}`}
-          </p>
-          {card.write && (
-            <Btn variant="outline" size="sm" icon={RotateCcw} act={card.write} onClick={() => void card.write.run()}>
-              Try again{!basicNow() && ` · ${COST}`}
-            </Btn>
-          )}
-        </div>
-      )}
-      {scope && !basic && (
-        <div className="flex h-7 items-center gap-2 text-small">
-          <span className="text-fg-3">Intent and Understanding of</span>
-          <Tabs
-            size="sm"
-            label="Scope"
-            value={scope.stack ? 'stack' : 'pr'}
-            onChange={(v) => scope.set(v === 'stack')}
-            options={[
-              { id: 'pr', label: 'This PR' },
-              { id: 'stack', label: `The stack (${scope.size})` },
-            ]}
-          />
-        </div>
-      )}
-      {d ? (
-        <>
-          <TopicCard
-            {...card}
-            quiet
-            sub={SUB[topic]}
-            topic={topic}
-            d={d[topic]}
-            other={d[topic === 'intent' ? 'understanding' : 'intent']}
-          />
-          {over && (
-            <div className="flex h-8 items-center justify-end">
-              <Confirm
-                variant="ghost"
-                size="sm"
-                icon={RotateCcw}
-                className="work-startover"
-                confirm={basicNow() ? 'Confirm: start both over' : `Confirm: start both over (${COST})`}
-                run={() => card.write.run(true)}
-                detail="Forgets both cards and what was asked, and writes both from scratch. Your remarks stay."
-              >
-                Start over
-              </Confirm>
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="card p-4">
-          <Skeleton lines={7} size="body" />
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** A view opened from the overview (the description, the ticket, how it changed direction): its way back on a row of its own. */
-export function SubView({ back, onBack, children }: { back: string; onBack: () => void; children: ReactNode }) {
-  return (
-    <div>
-      <div className="work-sub">
-        <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={onBack}>
-          {back}
-        </Button>
-      </div>
-      {children}
-    </div>
-  )
-}
-
 /** The stack, bottom to top, each with how it stands: a row opens it here (or on GitHub where it isn't tracked here). */
 export function StackList({
   items,
@@ -207,13 +57,7 @@ export function StackList({
         {items.map((x, i) => (
           <li key={x.id} className="work-stack-row" aria-current={x.id === current}>
             <span className="w-4 shrink-0 text-right text-micro tabular-nums text-fg-4">{i + 1}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="work-stack-open"
-              tip={x.id === current ? 'You are here' : x.state}
-              onClick={() => onOpen(x)}
-            >
+            <Button variant="ghost" size="sm" className="work-stack-open" onClick={() => onOpen(x)}>
               <span aria-hidden className={`size-2 shrink-0 rounded-full ${x.dot}`} />
               <span className="shrink-0 font-mono font-semibold">{x.ref}</span>
               <span className="work-stack-name">{plain(x.title)}</span>
@@ -313,34 +157,4 @@ export function useSend() {
       return r
     })
   }
-}
-
-/** The Explain tab before it is read: the tour's own layout (the perspective switch, the steps beside the step) at the
- *  sizes it will have, so what loads lands on it. */
-export function ExplainSkeleton() {
-  return (
-    <div aria-busy="true" aria-label="Loading the explanation" className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-line px-3 py-2">
-        <SkeletonBox className="h-11 w-full max-w-sm rounded-ctl" />
-      </div>
-      <div className="flex min-h-0 flex-1 md:flex-row">
-        <div className="hidden min-h-0 flex-col gap-0.5 overflow-hidden border-r border-line bg-fill/60 p-2 md:flex md:w-66 md:shrink-0">
-          <SkeletonBox className="mb-3 h-9 rounded-ctl" />
-          {Array.from({ length: 8 }, (_, i) => (
-            <SkeletonBox key={i} delay={i * 60} className="h-11 shrink-0 rounded-chip" />
-          ))}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 space-y-4 px-8 py-6">
-            <SkeletonBox className="h-4 w-20" />
-            <SkeletonBox className="h-8 w-28 rounded-full" />
-            <Skeleton lines={3} size="body" />
-          </div>
-          <div className="flex h-14 shrink-0 items-center justify-end px-6">
-            <SkeletonBox className="h-9 w-36 rounded-ctl" />
-          </div>
-        </div>
-      </div>
-    </div>
-  )
 }

@@ -8,7 +8,7 @@
 //  - Basic: "Ship it", Stop everything, no caps and no plan edit; Advanced: "Approve plan", caps (and their edit), move / take out a step
 //  - the one button of a step that needs you calls the press route; a follower is read-only; a stop says what it could not undo
 //  - Esc closes the card first (the target stays), then leaves the box; `/conductor goal` and `/ship AC-200` work from any page
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,7 +27,7 @@ const api = (path, body) =>
   }).then((r) => r.json())
 await api('/config', { level: LEVEL }).catch(() => {})
 await api('/conductors/_reset')
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

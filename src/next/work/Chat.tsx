@@ -19,8 +19,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
-import { Tip } from '../../design/Tip.tsx'
-import { Spinner } from '../../design/Spinner.tsx'
 import { Md } from '../../components/Md.tsx'
 import { type Activity } from '../../lib.ts'
 import { clock as hhmm } from '../../time.ts'
@@ -58,7 +56,7 @@ function ChipButton({ c }: { c: Chip }) {
       size="sm"
       className="chat-chip"
       data-real={c.real ? '' : undefined}
-      tip={c.real ? `${c.label}: it drew this with its answer` : `${c.label}: its words name these (not drawn by it)`}
+      tip={c.real ? 'It drew this with its answer' : 'Its words name these (not drawn by it)'}
       tipSide="top"
       onMouseEnter={() => boardTouch(c.keys)}
       onMouseLeave={() => boardTouch()}
@@ -196,13 +194,11 @@ export function Chat({
           {rows.map((r) =>
             r.kind === 'event' ? (
               <li key={r.key} className="chat-event" data-icon={r.icon}>
-                <Tip text={r.label} side="right" align="center" className="chat-event-tip">
-                  <span className="chat-event-row">
-                    <ActivityIcon aria-hidden className="size-3 shrink-0" />
-                    <span className="chat-event-text">{r.label}</span>
-                    <time>{hhmm(r.at)}</time>
-                  </span>
-                </Tip>
+                <span className="chat-event-row">
+                  <ActivityIcon aria-hidden className="size-3 shrink-0" />
+                  <span className="chat-event-text">{r.label}</span>
+                  <time>{hhmm(r.at)}</time>
+                </span>
               </li>
             ) : (
               <li key={r.turn.key} className="chat-turn">
@@ -221,15 +217,7 @@ export function Chat({
               </li>
             ),
           )}
-          {working && (
-            <li className="chat-msg chat-working" data-who="agent">
-              <p className="chat-meta">
-                <Spinner size="sm" />
-                <span>{label || 'Working'}</span>
-                {since && <time>{hhmm(since)}</time>}
-              </p>
-            </li>
-          )}
+          {/* (that the agent works is said once, in the box under the page: not here again) */}
           {!turns.length && !working && (
             <li className="chat-none">
               <MessageSquareText aria-hidden className="size-4" />

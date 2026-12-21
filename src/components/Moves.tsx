@@ -318,7 +318,7 @@ export function Moves({
         return (
           <section
             key={d.title}
-            className={`rounded-ctl transition-colors duration-200 ${bare || lone ? '' : isOpen ? 'bg-fill' : 'hover:bg-hover'}`}
+            className={`rounded-ctl transition-colors duration-120 ${bare || lone ? '' : isOpen ? 'bg-fill' : 'hover:bg-hover'}`}
           >
             {!bare && (
               <button
@@ -400,7 +400,7 @@ export function Moves({
                             }
                           : undefined
                       }
-                      className={`group flex items-start gap-2 rounded-ctl px-1 py-1 transition-[background-color,opacity] duration-300 ${ended || waits ? 'opacity-60' : kept || st ? '' : 'opacity-50'} ${toggles ? 'cursor-pointer hover:bg-hover' : ''}`}
+                      className={`group flex items-start gap-2 rounded-ctl px-1 py-1 transition-[background-color,opacity] duration-120 ${ended || waits ? 'opacity-60' : kept || st ? '' : 'opacity-50'} ${toggles ? 'cursor-pointer hover:bg-hover' : ''}`}
                     >
                       {/* one icon: what kind of step it is, and once it goes, how it is doing */}
                       <span

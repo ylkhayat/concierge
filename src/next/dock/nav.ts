@@ -1,4 +1,4 @@
-// Slash navigation in the dock: `/board /explain /check /stack /domain /activity /pr <n> /ticket <id> /work /inbox /agents
+// Slash navigation in the dock: `/board /check /stack /domain /activity /pr <n> /ticket <id> /work /inbox /agents
 // /plans /standup /skills /codebase <repo> /settings <search>`. Pure: the text parsed against what the page and the shell offer,
 // and the list of suggestions the menu shows as you type `/`. The dock does the going (the shell's own handlers); the pane
 // names are the page's own (only the panes it offers are listed), PRs and tickets are the ones that exist.

@@ -1,36 +1,31 @@
 // A whole stack's page in the new design: a PR's page (WorkLayout), only of several pull requests. The same Activity and
-// Board, the same agent pointer on the board and the same Intent and Understanding beside it, read for the stack as a
-// whole: one feed across its PRs and its agent, one map of every PR's open threads and red checks, the stack's cards.
+// Board and the same agent pointer on the board, read for the stack as a whole: one feed across its PRs and its agent,
+// one map of the stack's cards with every PR's open threads and red checks.
 // What only a stack has (what waits on you, the circuit, the agreement, the tickets) hangs over the page as a PR's
 // panes do. The stack's own logic stays where it is (thread/StackPage.tsx); this is where its parts sit.
 import type { LucideIcon } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { cardOf, type Intent, type Understanding } from '../../../server/card.ts'
-import type { CardView } from '../../../server/discussions.ts'
+import type { Intent, Understanding } from '../../../server/card.ts'
 import type { Domain } from '../../../server/domain.ts'
 import { useAct } from '../../act.ts'
-import { useArm } from '../../arm.tsx'
 import { ActivityFeed } from '../../components/ActivityFeed.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { useBasic } from '../../level.ts'
 import { api, enc, param, setParam, type Activity, type PrView } from '../../lib.ts'
 import { useFeed } from '../../live.ts'
-import { explainPath, refresh, useApi } from '../../query.ts'
+import { refresh, useApi } from '../../query.ts'
 import { COST } from '../../thread/cards.ts'
 import { useDiscussions, useWork, useWorkFeed, withTurns, type Discussions } from '../../thread/Discussion.tsx'
 import { Board } from './Board.tsx'
 import { concernsOf } from './feedback.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
 import { rolesOf } from './stackRoles.ts'
-import { useSend } from './parts.tsx'
-import { Vitals } from './Picture.tsx'
+import { tileOf } from '../../thread/cards.ts'
+import { againOf, useWriteAhead, viewOf } from './Picture.tsx'
 import type { Slide } from './slides.ts'
 import { useFrame, WorkLayout } from './WorkLayout.tsx'
 import './work.css'
-
-const viewOf = <T extends Intent | Understanding>(c?: CardView): T | undefined =>
-  c?.brief ? ((c.brief.view ?? cardOf(c.topic, c.brief)) as T) : undefined
 
 export function StackLayout<Id extends string>({
   subject,
@@ -51,7 +46,6 @@ export function StackLayout<Id extends string>({
   box,
   members,
   drive,
-  onSteer,
   toast,
 }: {
   subject: string
@@ -72,7 +66,6 @@ export function StackLayout<Id extends string>({
   box?: ReactNode // the message to the whole stack
   members: PrView[] // its pull requests, bottom first
   drive?: { id: string; live: boolean; since?: string } // the stack agent's run: the pointer follows it while it works
-  onSteer: (text: string) => Promise<unknown> // words for the whole stack (its agent)
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
   const [frame] = useFrame()
@@ -113,9 +106,8 @@ export function StackLayout<Id extends string>({
       /* kept for this visit */
     }
   }
-  const write = useAct((fresh?: boolean) =>
-    (api('/discussions/refresh', { target, member, fresh: !!fresh }) as Promise<Discussions>).then(talks.set),
-  )
+  const write = useAct(() => (api('/discussions/refresh', { target, member }) as Promise<Discussions>).then(talks.set))
+  useWriteAhead(`stack:${target}`, slide === 'board', talks.d, write)
   // the product lens of the whole stack, one for all its PRs (written on request)
   const domainPath = bottom && `/stacks/domain?pr=${enc(bottom.id)}`
   const dom = useApi<{ domain: Domain | null; writing?: boolean }>(lens === 'business' ? domainPath : undefined)
@@ -156,6 +148,7 @@ export function StackLayout<Id extends string>({
       forwardPanel: true,
       forward: [],
       stack: members.map((p, i) => ({ number: p.number, title: p.title, here: false, role: roles.all[i].role })),
+      writing: write.pending || tileOf(talks.d?.understanding).state === 'writing',
       write: {
         business: dom.data?.writing
           ? undefined
@@ -169,7 +162,9 @@ export function StackLayout<Id extends string>({
     )
     // each part carries the PRs that serve it: a step, the PRs that change its file; the stack's groups, their PRs;
     // the Checks, the PRs that check
+    const again = againOf(talks.d, write, basic)
     return mapNodes(root, concerns, lens).nodes.map((n) => {
+      if (n.key === 'work' && again) return { ...n, open: again }
       const role = /^stack\/(prep|core|check|side)$/.exec(n.key)?.[1]
       const prs = role
         ? roles.all.filter((x) => x.role === role)
@@ -180,27 +175,9 @@ export function StackLayout<Id extends string>({
             : []
       return prs.length ? { ...n, prs } : n
     })
-  }, [basic, lens, name, intent, understanding, members, dom.data, roles]) // eslint-disable-line react-hooks/exhaustive-deps
-  const send = useSend()
-  const pair = useArm()
-  const card = {
-    target: target ?? '',
-    onChange: talks.set,
-    onSteer,
-    onSteerPr: (n: number, text: string) => {
-      const p = members.find((x) => x.number === n)
-      if (!p) return Promise.reject(new Error(`#${n} isn't in this stack`))
-      return send(`/prs/${enc(p.id)}/reply`, { text })
-    },
-    toast,
-    here: bottom?.number ?? 0,
-    prId: bottom?.id ?? '',
-    explainPath: bottom ? explainPath(bottom) : '',
-    write,
-    pair,
-  }
+  }, [basic, lens, name, intent, understanding, members, dom.data, roles, talks.d, write.pending]) // eslint-disable-line react-hooks/exhaustive-deps
   const picture = (
-    <div className="work-boardcols">
+    <div className="work-board">
       <Board
         nodes={nodes}
         map={{ lens, setLens }}
@@ -212,7 +189,6 @@ export function StackLayout<Id extends string>({
         restKey="outcome/next"
         onGo={() => setSlide('activity')}
       />
-      <Vitals d={talks.d} card={card} />
     </div>
   )
   const count = feed.filter((a) => a.kind !== 'section').length
@@ -228,10 +204,10 @@ export function StackLayout<Id extends string>({
       say={{ lead: say.lead, rest: say.rest ?? '', time: '' }}
       sayTip={[say.lead, say.rest].filter(Boolean).join(' · ')}
       meta={meta}
-      slide={slide === 'explain' ? 'activity' : slide}
+      slide={slide}
       onSlide={setSlide}
       picture={picture}
-      picturePeek={<p className="text-meta text-fg-3">The stack’s map, its intent and its understanding</p>}
+      picturePeek={<p className="text-meta text-fg-3">The stack’s map</p>}
       live={{ feed, working, since: drive?.live ? drive.since : undefined, tone: chip.tone, label: chip.label }}
       panes={tabs.map((t) => ({
         id: t.id,

@@ -56,7 +56,6 @@ import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../..
 import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
 import { useRole } from '../../role.ts'
-import { useArm } from '../../arm.tsx'
 import {
   sayTo,
   useDiscussions,
@@ -74,8 +73,11 @@ import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
-import { cardMark, Details, named, questionNodes, usePin, useSend, useVia } from './parts.tsx'
-import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
+import { cardMark, Details, named, usePin, useSend, useVia } from './parts.tsx'
+import { tileOf } from '../../thread/cards.ts'
+import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
+import { mapNodes, mapOf } from './mindmap.ts'
+import type { Intent, Understanding } from '../../../server/card.ts'
 import { Board, boardKeys, boardNodes } from './Board.tsx'
 import { changeNodes, type WNode } from './whiteboard.ts'
 import { gist } from './board.ts'
@@ -212,14 +214,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     },
     ...tools,
   ]
-  // a ticket that ships as several PRs: a steer for one goes to that PR's own agent
   const send = useSend()
-  const steerPr = (n: number, text: string) => {
-    const p = t.prs.find((y) => y.number === n)
-    return p
-      ? send(`/prs/${encodeURIComponent(`${p.repo}#${p.number}`)}/reply`, { text })
-      : Promise.reject(new Error(`#${n} isn't one of ${t.id}'s PRs`))
-  }
   const steerMain = (text: string) =>
     send(
       t.busy || !run || !(run.state === 'done' || run.state === 'failed')
@@ -328,7 +323,6 @@ export function NextTicketThread(given: TicketThreadProps) {
   // --- the one action, by where the ticket stands -------------------------------------------------------------------
   const [dlg, setDlg] = useState<'ways' | 'step' | 'details'>()
   const directions = nextQ.data?.steps?.directions ?? []
-  const questions = asksOf(nextQ.data)
   const canStop = t.busy && !!now.stop && now.who !== 'concierge'
   const stopping = useVia(() => act('cancel', 'Run stopped'))
   const tending =
@@ -731,36 +725,18 @@ export function NextTicketThread(given: TicketThreadProps) {
       : []),
   ]
 
-  // --- the tabs ---------------------------------------------------------------------------------------------------
-  const pair = useArm()
-  const write = useAct((fresh?: boolean) =>
-    (api('/discussions/refresh', { target, member: `ticket:${t.id}`, fresh: !!fresh }) as Promise<Discussions>).then(
-      talks.set,
-    ),
+  // the cards (Intent and Understanding) are on the Board's map: written, and written again, from its boxes
+  const write = useAct(() =>
+    (api('/discussions/refresh', { target, member: `ticket:${t.id}` }) as Promise<Discussions>).then(talks.set),
   )
-  const card = {
-    target,
-    onChange: talks.set,
-    onSteer: steerMain,
-    onSteerPr: t.prs.length > 1 ? steerPr : undefined,
-    toast,
-    facts: { asks: questions },
-    prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined,
-    write,
-    pair,
-  }
-  // --- the picture: where it stands, the ticket in a line, and Intent and Understanding side by side ------------------
+  useWriteAhead(`ticket:${t.id}`, place.slide === 'board', talks.d, write)
+  // --- where it stands, and the ticket in a line --------------------------------------------------------------------
   const facts = ticketFacts(asked ? { ...t, agentWaiting: false, lastComment: undefined } : t, basic)
   const first = t.description
     .replace(/[#*_`>]+/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-  const minute: Minute = {
-    label: 'The ticket',
-    text: first ? (first.match(/^.{1,240}?[.!?](\s|$)/)?.[0] ?? first).trim() : undefined,
-    empty: 'No description',
-    go: { label: 'Read it', run: () => setOpen('ticket') },
-  }
+  const line = first ? (first.match(/^.{1,240}?[.!?](\s|$)/)?.[0] ?? first).trim() : undefined
   const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
   const open = marks.reduce((n, m) => n + (m.count ?? 0), 0)
   const pictureMark: Mark | undefined = open
@@ -768,10 +744,10 @@ export function NextTicketThread(given: TicketThreadProps) {
         dot: 'wait',
         count: open,
         word: `${open} question${open === 1 ? '' : 's'} still open`,
-        tip: `${open} question${open === 1 ? '' : 's'} still open in Intent and Understanding`,
+        tip: `${open} question${open === 1 ? '' : 's'} still open`,
       }
     : marks.some((m) => m.dot === 'run')
-      ? { dot: 'run', word: 'being written', tip: 'Intent and Understanding are being written' }
+      ? { dot: 'run', word: 'being written', tip: 'Being written' }
       : marks.some((m) => m.dot)
         ? {
             dot: marks.find((m) => m.dot)!.dot,
@@ -789,14 +765,26 @@ export function NextTicketThread(given: TicketThreadProps) {
   const prChanges = prEx.data?.overlay?.facts.changes
   // what the agent did last, in words, and when
   const lastDone = feed.findLast((a) => a.kind === 'result' && !a.lane && a.text?.trim())
+  const cardNodes = useMemo((): WNode[] => {
+    const again = againOf(talks.d, write, basic)
+    const root = mapOf({
+      lens: 'technical',
+      title: t.title,
+      intent: viewOf<Intent>(talks.d?.intent),
+      understanding: viewOf<Understanding>(talks.d?.understanding),
+      writing: write.pending || tileOf(talks.d?.understanding).state === 'writing',
+      write: { technical: { label: 'Write it', go: () => void write.run() } },
+    })
+    return mapNodes(root, [], 'technical').nodes.map((n) => (n.key === 'work' && again ? { ...n, open: again } : n))
+  }, [talks.d, t.title, basic, write.pending]) // eslint-disable-line react-hooks/exhaustive-deps
   const nodes = useMemo(
     (): WNode[] => [
       {
         key: 'ticket',
         kind: 'component',
         title: `${t.id} ${t.title}`,
-        sub: [t.state, ...(t.labels ?? []).slice(0, 2), minute.text ?? facts[0]?.text].filter(Boolean).join(' · '),
-        body: minute.text,
+        sub: [t.state, ...(t.labels ?? []).slice(0, 2), line ?? facts[0]?.text].filter(Boolean).join(' · '),
+        body: line,
         points: facts.map((f) => `**${f.k}**: ${f.text}`),
       },
       ...t.prs.map((p): WNode => ({
@@ -858,18 +846,19 @@ export function NextTicketThread(given: TicketThreadProps) {
         tone: x.state === 'completed' ? 'ok' : x.state === 'in_progress' ? 'run' : 'idle',
         sub: x.state === 'completed' ? 'done' : x.state === 'in_progress' ? 'now' : undefined,
       })),
-      ...questionNodes(talks.d),
+      // the ticket's cards, as a PR's map has them: the problem, the way chosen and what is still open, the steps
+      ...cardNodes,
     ],
     [
       t.id,
       t.title,
       t.state,
       t.prs,
-      minute.text,
+      line,
       facts.map((f) => f.text).join('|'),
       run?.state,
       run?.phase,
-      talks.d,
+      cardNodes,
       todos,
       prChanges,
       lastDone?.at,
@@ -954,7 +943,7 @@ export function NextTicketThread(given: TicketThreadProps) {
         onSlide={setSlide}
         pictureMark={pictureMark}
         picture={
-          <div className="work-boardcols">
+          <div className="work-board">
             <Board
               nodes={nodes}
               feed={all}
@@ -967,10 +956,9 @@ export function NextTicketThread(given: TicketThreadProps) {
                 goToChapter(frame, ch)
               }}
             />
-            <Vitals d={talks.d} card={card} />
           </div>
         }
-        picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
+        picturePeek={<PicturePeek facts={facts} />}
         live={{
           feed: all,
           working,

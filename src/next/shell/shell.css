@@ -19,10 +19,10 @@
     min-height: 2.75rem;
   }
 }
-/* a finger: the rows of every menu are at least 40px */
+/* a finger: the rows of every menu are at least 32px (28 with a pointer) */
 @media (pointer: coarse) {
   .menu-item {
-    min-height: 2.5rem;
+    min-height: 2rem;
   }
 }
 /* what opens from the rail (More, You) sits 8px off the rail's edge: the rail pads its buttons by 8px, the popover's own gap is 6px */
@@ -39,12 +39,9 @@
     min-height: 2.75rem;
   }
 }
-/* a list's body, replaced by another (pull requests, tickets): it fades in, opacity only */
-.list-body {
-  animation: fade-in 160ms ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .list-body {
-    animation: none;
-  }
+/* a row of the alerts panel: the pointer and the keyboard's place light it the same way, with the popover's row wash */
+.row-wash:hover,
+.row-wash:focus-visible,
+.row-wash:has(:focus-visible) {
+  background: var(--overlay-row);
 }

@@ -107,7 +107,6 @@ export function Segmented<T extends string>({
             key={o.id}
             variant={next ? 'seg' : 'bare'}
             data-tab
-            tip={o.title}
             tabIndex={on || at < 0 ? 0 : -1}
             onClick={() => onChange(o.id)}
             role={as === 'tab' ? 'tab' : 'radio'}

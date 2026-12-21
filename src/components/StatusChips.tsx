@@ -212,7 +212,7 @@ export function ThemeButton({ theme, onTheme }: { theme: Theme; onTheme: (t: The
       onClick={() => onTheme(isDark ? 'light' : 'dark')}
       title={isDark ? 'Switch to light' : 'Switch to dark'}
       aria-label="Toggle theme"
-      className="group relative rounded-ctl p-1.5 text-fg-3 transition-all duration-200 hover:bg-hover hover:text-fg-1"
+      className="group relative rounded-ctl p-1.5 text-fg-3 transition-all duration-120 hover:bg-hover hover:text-fg-1"
     >
       <Sun
         className={`size-4 transition-all duration-500 ${isDark ? 'rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100 group-hover:rotate-45'}`}

@@ -443,7 +443,6 @@ export function SettingsDialog({
                       key={t.id}
                       onClick={() => go(t.id)}
                       aria-current={tab === t.id}
-                      tip={embedded ? undefined : t.hint}
                       className={`flex shrink-0 items-center gap-2.5 rounded-chip px-2.5 py-1.5 text-left text-body transition-colors ${list ? (embedded ? 'set-row' : 'min-h-11') : ''} ${tab === t.id && !list ? 'sel font-medium' : 'text-fg-2 hov hover:text-fg-1'}`}
                     >
                       <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />

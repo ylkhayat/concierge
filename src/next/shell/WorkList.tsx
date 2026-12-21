@@ -4,8 +4,7 @@
 // lists would add or move waits behind a pill, out of the flow. The old lists stay as they are, for the old design.
 //
 // The rule for switching lists (pull requests / tickets, To review / Mine): the switch, the filter row and the first
-// heading keep their place, to the pixel; the body under them is another list, so it is replaced and fades in (opacity
-// only) from the top. The filter row has a fixed shape for both: a filter, a slot of one width (the To review / Mine
+// heading keep their place, to the pixel; the body under them is another list, so it is replaced in place. The filter row has a fixed shape for both: a filter, a slot of one width (the To review / Mine
 // choice, or what this list holds), and the Select button.
 import { startRun } from '../../planHold.ts'
 import { ListChecks, RotateCw, Search, SearchX, X } from 'lucide-react'
@@ -289,7 +288,6 @@ export function WorkList({
             variant={selecting ? 'quiet' : 'ghost'}
             size="sm"
             icon={ListChecks}
-            tip={selecting ? 'Stop selecting' : 'Select several to run together'}
             aria-pressed={selecting}
             onClick={() => (selecting ? leave() : setSelecting(true))}
           >
@@ -322,12 +320,12 @@ export function WorkList({
             {pill || 'Up to date'}
           </Button>
         </div>
-        {/* another list is another body: replaced, fading in from its top, never moved */}
+        {/* another list is another body: replaced in place, never moved */}
         <nav
           ref={body}
           key={`${kind}|${tab}`}
           aria-label={kind === 'pr' ? 'Pull requests' : 'Tickets'}
-          className={`list-body h-full overflow-y-auto ${selecting ? 'pb-20' : 'pb-4'}`}
+          className={`h-full overflow-y-auto ${selecting ? 'pb-20' : 'pb-4'}`}
           style={{ scrollbarGutter: 'stable' }}
         >
           {!live ? (

@@ -278,7 +278,7 @@
 }
 .xb-ghost {
   pointer-events: none;
-  animation: xb-out 260ms var(--ease-out) both;
+  animation: xb-out 200ms var(--ease-out) both;
 }
 @keyframes xb-out {
   to {
@@ -356,8 +356,7 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--accent-text);
-  animation: xb-pop 260ms var(--ease-out) both;
-}
+} /* (a new pin's pill fades in once, from Board.tsx: a CSS entrance replayed whenever the box was drawn anew) */
 .xb-side .xb-pill[aria-current='true'] {
   background: var(--accent);
   color: var(--on-accent);
@@ -378,12 +377,6 @@
 [data-drawn]:focus-within .xb-more,
 .xb-more[aria-expanded='true'] {
   opacity: 1;
-}
-@keyframes xb-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
 }
 /* the links the agent draws: the board's own connector line, with an arrow; for now, dashed */
 .xb-edges {
@@ -1108,6 +1101,20 @@
   justify-content: space-between;
   gap: 0.5rem;
   pointer-events: none;
+}
+/* the board's pages (the map, each picture): one floating strip at the foot of the board, in its middle, over the ground */
+.xb-pages {
+  position: absolute;
+  left: 50%;
+  bottom: 0.75rem;
+  z-index: 5;
+  max-width: calc(100% - 2rem);
+  overflow-x: auto;
+  scrollbar-width: none;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: var(--e2);
 }
 .xb-maphead > * {
   pointer-events: auto;
@@ -2457,6 +2464,36 @@
     transition: none;
   }
 }
+/* a wide board: the lane is a panel on the board's right, its whole height, always open. It takes nothing from the map's
+   height and never slides over it; what it holds goes in one column */
+.xb-dock[data-lane][data-side] {
+  top: 0;
+  right: 0;
+  left: auto;
+  width: 20rem; /* SIDE_W (Board.tsx) */
+  max-width: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg-app);
+  transform: none;
+  transition: none;
+}
+.xb-dock[data-lane][data-side] .xb-dock-in {
+  padding: 2rem 0.75rem 1rem; /* (room for the fold control at the top right) */
+}
+.xb-dock[data-lane][data-side] .xb-dock-acts {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+}
+.xb-dock[data-lane][data-side] .nx-in {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
 /* (the lane is as tall as its content, not a share of a height: the panel's grid has no height to split) */
 .xb-dock[data-lane] .nx,
 .xb-dock[data-lane] .nx-in {
@@ -2578,4 +2615,137 @@
   height: 2rem;
   align-items: center;
   pointer-events: auto;
+}
+
+/* A visual (Visual.tsx): the node's head row, its picture under it filling the rest; no border of its own, the card's one.
+   The whole card is the node's button (a click picks it, a double click focuses it); the picture lies over it and takes
+   no pointer until the node is yours (data-live): until then the board's clicks and keys pass through it. */
+:is(.xb-line, .xb-card, .xb-row)[data-kind='visual'] > .xb-hit {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  justify-content: flex-start;
+  padding-top: 0.5rem;
+}
+.xb-visual {
+  position: absolute;
+  top: 2.125rem;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-ctl);
+  pointer-events: none;
+}
+[data-live] > .xb-visual {
+  pointer-events: auto;
+}
+.xb-visual-skel {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.xb-visual-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--ease-out);
+}
+.xb-visual[data-state='ready'] .xb-visual-frame {
+  opacity: 1;
+}
+[data-live] > .xb-visual .xb-visual-frame {
+  pointer-events: auto;
+}
+.xb-visual-words {
+  margin: 0;
+  padding: 0.25rem 0.25rem 0;
+  overflow: hidden;
+  font-size: var(--text-small);
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+/* the maker's cursor: the guide's shape in its own tint, resting on the visual it makes, moving gently in place */
+.xb-maker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px oklch(0 0 0 / 0.3));
+  transition: transform 200ms var(--ease-out);
+  animation: xb-maker-in 150ms var(--ease-out);
+}
+.xb-maker .xb-cursor {
+  animation: xb-maker-idle 1.6s var(--ease-inout) infinite alternate;
+}
+.xb-maker .xb-cursor path {
+  fill: var(--tint-design);
+}
+@keyframes xb-maker-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes xb-maker-idle {
+  to {
+    transform: translate(4px, 3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xb-maker,
+  .xb-maker .xb-cursor {
+    animation: none;
+    transition: none;
+  }
+}
+:is(.xb-line, .xb-card, .xb-row)[data-kind='visual'] > .xb-side {
+  top: 0;
+  right: 0.5rem;
+  height: 2.125rem;
+  align-items: center;
+  translate: none;
+}
+[data-kind='visual'] > .xb-side > * {
+  pointer-events: auto;
+}
+/* a claim's check (mindmap.ts Term.proved): its icon in the head coloured by the result; its run and what it showed, mono */
+.xb-proved[data-r='pass'] {
+  color: var(--st-ok-text);
+}
+.xb-proved[data-r='fail'] {
+  color: var(--st-fail-text);
+}
+.xb-proved-lines {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0.375rem 0 0;
+}
+.xb-proved-lines code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  color: var(--fg-2);
+}
+/* the boxes slide to a new place (Board.tsx FLIP_MS, 200ms, easeOut): the pointer, its words and the box beside it move with
+   them, never ahead of them; a glide of the pointer's own (longer) keeps its own length */
+.xb-stage[data-moving]:not([data-glide]) :is(.xb-pointer, .xb-box, .xb-maker),
+.xb[data-moving] > .xb-tourfollow {
+  transition: transform 200ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .xb-stage[data-moving] :is(.xb-pointer, .xb-box, .xb-maker),
+  .xb[data-moving] > .xb-tourfollow {
+    transition: none;
+  }
 }

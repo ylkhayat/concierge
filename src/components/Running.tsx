@@ -427,7 +427,7 @@ function statusOf(r: Run): { icon: typeof Zap; tone: string; spin?: boolean; lab
 const Stat = ({ icon: I, n, of, label }: { icon: typeof Zap; n: number; of?: number; label: string }) => (
   <span className="flex min-w-36 items-center gap-2.5 rounded-ctl bg-surface-1 px-3 py-2 shadow-e1">
     <span
-      className={`flex size-7 items-center justify-center rounded-ctl transition-colors duration-300 ${n ? 'bg-run/15 text-run-text' : 'bg-fill text-fg-3'}`}
+      className={`flex size-7 items-center justify-center rounded-ctl transition-colors duration-120 ${n ? 'bg-run/15 text-run-text' : 'bg-fill text-fg-3'}`}
     >
       <I className="size-3.5" />
     </span>
@@ -681,7 +681,7 @@ export function Running({
                           title={
                             h.up ? (on ? `Jobs run on ${h.name}` : `Run jobs on ${h.name}`) : `${h.name} doesn't answer`
                           }
-                          className={`btn-ghost btn-sm inline-flex items-center gap-1.5 transition-colors duration-200 ${on ? 'bg-run/15 font-semibold text-run-text' : ''}`}
+                          className={`btn-ghost btn-sm inline-flex items-center gap-1.5 transition-colors duration-120 ${on ? 'bg-run/15 font-semibold text-run-text' : ''}`}
                         >
                           <span className={`size-1.5 rounded-full ${h.up ? 'bg-ok' : 'bg-fg-4'}`} />
                           {h.name}
@@ -787,7 +787,7 @@ export function Running({
                         {/* what the worktree is: its name, whose repo, what it is on, and whether it is in use */}
                         <span className="flex w-full items-center gap-1.5 px-1.5">
                           <span
-                            className={`block size-2.5 shrink-0 rounded-xs transition-colors duration-200 ${heat(x, false)}`}
+                            className={`block size-2.5 shrink-0 rounded-xs transition-colors duration-120 ${heat(x, false)}`}
                           />
                           <span className="min-w-0 truncate font-mono text-micro font-medium text-fg-1">
                             {x.adhoc ? colName(x) : `pool ${x.slot}`}
@@ -848,7 +848,7 @@ export function Running({
                         {/* what the worktree is: its name, whose repo, what it is on, and whether it is in use */}
                         <span className="flex w-full items-center gap-1.5 px-1.5">
                           <span
-                            className={`block size-2.5 shrink-0 rounded-xs transition-colors duration-200 ${heat(x, false)}`}
+                            className={`block size-2.5 shrink-0 rounded-xs transition-colors duration-120 ${heat(x, false)}`}
                           />
                           <span className="min-w-0 truncate font-mono text-micro font-medium text-fg-1">
                             {x.adhoc ? colName(x) : `pool ${x.slot}`}

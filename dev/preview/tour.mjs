@@ -9,7 +9,7 @@
 //  - the bubble is on the board; the node (data-node, data-path) is the one the step names
 //  - the layout-shift total stays 0.0000
 // and exits 1 when one fails.
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,7 +21,7 @@ const W = +(process.env.T_W ?? 1440),
   LEVEL = process.env.T_LEVEL ?? 'basic',
   SHOTS = process.env.T_SHOTS,
   PR = process.env.T_PR ?? 'acme/app#107'
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

@@ -8,7 +8,8 @@ import { mine, readLines } from '../perMachine.ts'
 import { scrub } from '../scrub.ts'
 import { withoutWatch } from '../watch.ts'
 import { didNote } from '../ledger.ts'
-import { boardOps, boardTour, dropBoardHint, type BoardOp, type TourStep } from '../../shared/board.ts'
+import { boardOps, boardTour, boardVisuals, dropBoardHint, type BoardOp, type TourStep } from '../../shared/board.ts'
+import { allocate, refOf } from '../boardVisuals.ts'
 import { fromAgent, hashOf, proseOf, type NextSteps } from '../next.ts'
 import { fromChecklist } from '../moves.ts'
 import { noGrant } from '../publish.ts'
@@ -59,6 +60,7 @@ export type Activity = {
   partKey?: string // in a work's feed, the page: which part this line is of ("pr:<id>", "ticket:<id>"); never stored
   tour?: TourStep[] // the answer as a tour over the Board (its ```board block's {"tour"}, cut from the text: shared/board.ts)
   board?: BoardOp[] // what the agent drew on the Board with these words (its ```board block, cut from the text: shared/board.ts)
+  visuals?: { id: string; ref: string }[] // its `visual` ops, each with the ref its page is served at (GET /api/visuals/:ref)
 }
 
 // log writes never hold the thread: queued per file (so lines keep their order) and written off it
@@ -151,6 +153,23 @@ export const usable = (server: string) => {
   ].some((t) => t === p || t.startsWith(`${p}__`))
 }
 
+/**
+ * The visuals a message allocates, each with its ref, and each made sure of (stored when the agent wrote it, else drawn:
+ * boardVisuals.ts). The ref is seeded with the message's words and the op's id, not with a time: a message is parsed
+ * again on every replay, and its last words come twice (the text line, then the result line), and each time it must
+ * name the same visual, which is made once.
+ */
+function visualsOf(text: string): Activity['visuals'] {
+  const vs = boardVisuals(text)
+  if (!vs.length) return undefined
+  const context = proseOf(text).trim()
+  return vs.map((x) => {
+    const ref = refOf(`${text}\n\u0000${x.id}`)
+    void allocate(ref, x, context)
+    return { id: x.id, ref }
+  })
+}
+
 export function parseLine(line: string): Activity[] {
   let m: any
   try {
@@ -165,7 +184,8 @@ export function parseLine(line: string): Activity[] {
       // what it says keeps its lines: it is markdown, which the feed renders
       if (c.type === 'text' && proseOf(c.text).trim()) {
         const board = boardOps(c.text),
-          tour = boardTour(c.text)
+          tour = boardTour(c.text),
+          visuals = visualsOf(c.text)
         return [
           {
             at,
@@ -176,6 +196,7 @@ export function parseLine(line: string): Activity[] {
               .slice(0, 6000),
             ...(board && { board }),
             ...(tour && { tour }),
+            ...(visuals && { visuals }),
           },
         ]
       }
@@ -230,7 +251,8 @@ export function parseLine(line: string): Activity[] {
     const n = m.is_error ? undefined : fromAgent(withoutWatch(String(m.result ?? ''))).steps,
       moves = n && (n.directions?.length ? n.directions : fromChecklist(n.steps))
     const board = m.is_error ? undefined : boardOps(String(m.result ?? '')),
-      tour = m.is_error ? undefined : boardTour(String(m.result ?? ''))
+      tour = m.is_error ? undefined : boardTour(String(m.result ?? '')),
+      visuals = m.is_error ? undefined : visualsOf(String(m.result ?? ''))
     return [
       {
         at,
@@ -239,6 +261,7 @@ export function parseLine(line: string): Activity[] {
         ...(moves?.length && { moves }),
         ...(board && { board }),
         ...(tour && { tour }),
+        ...(visuals && { visuals }),
         ...(typeof m.total_cost_usd === 'number' && { costUsd: m.total_cost_usd }),
         ...(typeof m.duration_ms === 'number' && { ms: m.duration_ms }),
       },

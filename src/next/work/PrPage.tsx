@@ -3,7 +3,6 @@
 // conversation in the page's one scroll, the box on the floor.
 import {
   ArrowUpRight,
-  BookOpen,
   Bookmark,
   Check,
   ChevronLeft,
@@ -33,8 +32,6 @@ import {
   Children,
   cloneElement,
   isValidElement,
-  lazy,
-  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -48,7 +45,6 @@ import type { FlowAction } from '../../../server/flow.ts'
 import type { Act } from '../../act.ts'
 import { useAct } from '../../act.ts'
 import { Check as CheckPane, useCheck } from './Check.tsx'
-import { useArm } from '../../arm.tsx'
 import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
 import { LinkedPills } from '../../components/Linked.tsx'
 import { Md } from '../../components/Md.tsx'
@@ -72,8 +68,7 @@ import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../..
 import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
 import { explainPath, keepSame, refresh, useApi } from '../../query.ts'
-import { cardOf, type Intent, type Understanding } from '../../../server/card.ts'
-import type { CardView } from '../../../server/discussions.ts'
+import type { Intent, Understanding } from '../../../server/card.ts'
 import type { Domain } from '../../../server/domain.ts'
 import { COST } from '../../thread/cards.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
@@ -86,7 +81,6 @@ import {
   withTurns,
   WorkStrip,
   type Discussions,
-  type View,
 } from '../../thread/Discussion.tsx'
 import { nowOf } from '../../thread/Dock.tsx'
 import { DomainView } from '../../thread/DomainView.tsx'
@@ -96,9 +90,9 @@ import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
-import { Tabs } from '../../components/Tabs.tsx'
-import { cardMark, Details, named, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
-import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
+import { cardMark, Details, named, StackList, usePin, useSend, useVia } from './parts.tsx'
+import { tileOf } from '../../thread/cards.ts'
+import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
 import { behindText } from './conflictText.ts'
 import { Board, boardFocus, boardKeys, boardNodes, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
@@ -106,37 +100,28 @@ import { type WNode } from './whiteboard.ts'
 import { concernsOf, progressOf, settled } from './feedback.ts'
 import { modeOf } from './chatModes.ts'
 import { placeOf, type Slide } from './slides.ts'
-import { ExplainMap } from './ExplainMap.tsx'
-import { hasAsked, shouldStart } from './explainMap.ts'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type PaneDef } from './WorkLayout.tsx'
 
-const ExplainSlide = lazy(() => import('./ExplainSlide.tsx')) // (the map, the tour and what draws them: read when the slide is first opened)
-
-// the panes that hang over the page: Explain, the stack, the domain (not a developer's), and what opens from the menu or
-// the picture with a way back (the description, the ticket it ships; from Explain: how it changed direction)
+// the panes that hang over the page: the check, the stack, the domain (not a developer's), and what opens from the menu
+// (the description, the ticket it ships, how it changed direction)
 type Pane = 'stack' | 'check' | 'domain' | 'description' | 'ticket' | 'turns'
 const PANES: Pane[] = ['stack', 'check', 'domain', 'description', 'ticket', 'turns']
 type Place = { slide: Slide; pane?: Pane }
 // the slide carries over to the next PR, per role (each role keeps its place), and sits in the URL (`pane`; an old `tab` link too)
 const last: Partial<Record<Role, Place>> = {}
-const paramOf = (p: Place) => p.pane ?? (p.slide === 'board' ? 'board' : p.slide === 'explain' ? 'explain' : null)
-let lastWhole = false
+const paramOf = (p: Place) => p.pane ?? (p.slide === 'board' ? 'board' : null)
 const out = (url: string) => {
   window.open(url, '_blank', 'noreferrer')
 }
 type Row = Extract<MenuItem, { id: string }>
 type AnyButton = ReactElement<{ act?: Act; armed?: boolean; children?: ReactNode }>
 
-/** A card's structured view: as its agent wrote it, else made from its fields (Pair.tsx reads them the same way). */
-const viewOf = <T extends Intent | Understanding>(c?: CardView): T | undefined =>
-  c?.brief ? ((c.brief.view ?? cardOf(c.topic, c.brief)) as T) : undefined
-
 export function NextPrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
-  const openTab = useRef<(t: 'explain') => void>(undefined) // the hook's chips open the Explain slide
+  const openTab = useRef<(t: 'explain') => void>(undefined) // the hook's chips that asked for Explain open the Board
   // what is happening and what comes next, read once for the page: kept under the PR alone, never under its last run's end
   const nextUrl = `/prs/${enc(given.pr.id)}/next`
   const nextQ = useNext(nextUrl)
@@ -184,7 +169,7 @@ export function NextPrThread(given: PrThreadProps) {
 
   const [place, setPlaceState] = useState<Place>(() => {
     const v = param('pane') ?? param('tab')
-    return v ? placeOf(v, PANES, true) : (last[role] ?? { slide: 'activity' })
+    return v ? placeOf(v, PANES) : (last[role] ?? { slide: 'activity' })
   })
   const setPlace = (p: Place) => {
     last[role] = p
@@ -206,7 +191,7 @@ export function NextPrThread(given: PrThreadProps) {
       setParam('pane', paramOf(p))
     }
   }, [role])
-  openTab.current = () => setSlide('explain')
+  openTab.current = () => setSlide('board')
   // a pane this PR or this role doesn't have: none
   const has = (p?: Pane) =>
     p === 'domain'
@@ -221,29 +206,12 @@ export function NextPrThread(given: PrThreadProps) {
   const slide = place.slide,
     pane = has(place.pane) ? place.pane : undefined
 
-  // a PR in a stack can talk about itself or the whole stack: one decision, mapped to each PR
-  const [wholeState, setWhole] = useState(() => lastWhole)
-  const whole = !!stack && wholeState && !basic
   const work = useWork(`pr:${pr.id}`)
   const prTalks = useDiscussions(`pr:${pr.id}`),
     stackTalks = useDiscussions(stackTarget)
-  const target = whole ? stackTarget! : `pr:${pr.id}`
-  const talks = whole ? stackTalks : prTalks
+  const target = `pr:${pr.id}`
+  const talks = prTalks
   const send = useSend()
-  // a steer for one PR of the stack goes to that PR's own agent
-  const steerPr = (n: number, text: string) => {
-    const p = prs.find((y) => y.repo === pr.repo && y.number === n)
-    if (!p) return Promise.reject(new Error(`#${n} isn't tracked here: open it on GitHub to ask its author`))
-    const working = p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
-    return send(`/prs/${enc(p.id)}/${working ? 'steer' : 'reply'}`, { text })
-  }
-  // a view the discussion points to: Explain opens on it (Explain reads its view as it opens)
-  const [explainKey, setExplainKey] = useState(0)
-  const openView = (v: View) => {
-    setParam('view', v === 'tour' ? null : v)
-    setExplainKey((k) => k + 1)
-    setSlide('explain')
-  }
   // one way in, whatever it is doing: a running agent reads your words between steps, a queued one when it starts
   const steerMain = (text: string) => send(`/prs/${enc(pr.id)}/reply`, { text })
   const lane = useLaneActions({
@@ -251,7 +219,6 @@ export function NextPrThread(given: PrThreadProps) {
     target,
     onChange: talks.set,
     onSteer: steerMain,
-    onView: openView,
     toast,
     mine: pr.mine,
   })
@@ -348,13 +315,6 @@ export function NextPrThread(given: PrThreadProps) {
               ]
             : []),
         ]),
-    {
-      id: 'explain',
-      group: 'Read',
-      label: 'Explain',
-      hint: 'What changes for users, and which parts of the code',
-      run: () => setSlide('explain'),
-    },
     { id: 'description', group: 'Read', label: 'Description', run: () => setOpen('description') },
     ...adv(basic, { id: 'turns', group: 'Read', label: 'How it changed direction', run: () => setOpen('turns') }),
     ...(url ? [{ id: 'crit', group: 'Open', label: 'Open crit', run: () => out(url) }] : []),
@@ -1042,52 +1002,19 @@ export function NextPrThread(given: PrThreadProps) {
       : []),
   ]
 
-  // --- the tabs ---------------------------------------------------------------------------------------------------
-  const pair = useArm()
-  const write = useAct((fresh?: boolean) =>
-    (api('/discussions/refresh', { target, member: `pr:${pr.id}`, fresh: !!fresh }) as Promise<Discussions>).then(
-      talks.set,
-    ),
+  // the cards (Intent and Understanding) are the Board's map: written, and written again, from its boxes
+  const write = useAct(() =>
+    (api('/discussions/refresh', { target, member: `pr:${pr.id}` }) as Promise<Discussions>).then(talks.set),
   )
-  const card = {
-    target,
-    onChange: talks.set,
-    onSteer: steerMain,
-    onSteerPr: steerPr,
-    toast,
-    here: pr.number,
-    prId: pr.id,
-    explainPath: explainPath(pr),
-    write,
-    pair,
-    facts: whole ? undefined : { awaiting: pr.mine ? pr.awaiting : undefined, url: pr.url, asks: questions },
-  }
-  const scope = stack
-    ? {
-        size: stack.length,
-        stack: whole,
-        set: (v: boolean) => {
-          lastWhole = v
-          setWhole(v)
-        },
-      }
-    : undefined
-  // --- the picture: where it stands, what it is in a minute, and Intent and Understanding side by side -------------------
+  useWriteAhead(pr.id, slide === 'board', talks.d, write)
+  // --- what the Board knows of the change: its explanation (the boxes' answers, the minute), where it stands ----------
   const ex = useApi<{ overlay?: Overlay; nodes?: Known['nodes']; stale: boolean }>(explainPath(pr), {
     placeholderData: keepSame(`/prs/${enc(pr.id)}/explain`),
   })
   const biz = ex.data?.overlay?.business
-  const explaining = pr.explain?.state === 'running' || pr.explain?.state === 'queued'
   const facts = prFacts(pr, ciText(pr.ci, pr.status))
-  const minute: Minute = {
-    label: 'In one minute',
-    text: biz?.headline || biz?.what || undefined,
-    more: biz?.headline ? biz.what : undefined,
-    risk: biz?.risk,
-    loading: !ex.data && !ex.isError,
-    empty: biz ? 'Explained: the tour has it' : explaining ? 'Being explained now' : 'Not explained yet',
-    go: biz ? { label: 'Take the tour', run: () => setSlide('explain') } : undefined,
-  } // (not explained: the row's Explain is the way)
+  // what it is in one minute: said by the map's root, first (none until it is explained)
+  const minute = biz && [biz.headline, biz.what].filter(Boolean).join('. ') + (biz.risk ? ` · ${biz.risk} risk` : '')
   const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
   const open = marks.reduce((n, m) => n + (m.count ?? 0), 0)
   const pictureMark: Mark | undefined = open
@@ -1095,10 +1022,10 @@ export function NextPrThread(given: PrThreadProps) {
         dot: 'wait',
         count: open,
         word: `${open} question${open === 1 ? '' : 's'} still open`,
-        tip: `${open} question${open === 1 ? '' : 's'} still open in Intent and Understanding`,
+        tip: `${open} question${open === 1 ? '' : 's'} still open`,
       }
     : marks.some((m) => m.dot === 'run')
-      ? { dot: 'run', word: 'being written', tip: 'Intent and Understanding are being written' }
+      ? { dot: 'run', word: 'being written', tip: 'Being written' }
       : marks.some((m) => m.dot)
         ? {
             dot: marks.find((m) => m.dot)!.dot,
@@ -1106,18 +1033,6 @@ export function NextPrThread(given: PrThreadProps) {
             tip: marks.find((m) => m.dot)!.tip,
           }
         : undefined
-  const scopeSwitch = scope && !basic && (
-    <Tabs
-      size="sm"
-      label="Intent and Understanding of"
-      value={scope.stack ? 'stack' : 'pr'}
-      onChange={(v) => scope.set(v === 'stack')}
-      options={[
-        { id: 'pr', label: 'This PR' },
-        { id: 'stack', label: `The stack (${scope.size})` },
-      ]}
-    />
-  )
   const working =
     (now.who === 'agent' || now.who === 'concierge') && (now.state === 'working' || now.state === 'running')
   // --- the Board: the PR at the centre, the areas of its change above, where it stands and what is open below ------------
@@ -1177,6 +1092,7 @@ export function NextPrThread(given: PrThreadProps) {
         recommended: d.recommended,
         steps: (d.steps ?? []).map((s) => s.text),
       })),
+      writing: write.pending || tileOf(talks.d?.understanding).state === 'writing',
       write: {
         business: dom.data?.writing
           ? undefined
@@ -1185,6 +1101,7 @@ export function NextPrThread(given: PrThreadProps) {
       },
     })
     const { nodes: ns } = mapNodes(root, concerns, lens)
+    const again = againOf(talks.d, write, basic)
     // who reviews, on the Solution: approved with a green mark, asked for changes with a red one; and how much is settled
     return ns.map((n) =>
       n.key === 'solution'
@@ -1193,9 +1110,17 @@ export function NextPrThread(given: PrThreadProps) {
             people: (pr.verdicts ?? []).map((v) => ({ login: v.who, avatar: pr.avatars?.[v.who], state: v.state })),
             ...(prog.all && { bar: prog.segs }),
           }
-        : n,
+        : n.key === 'work'
+          ? {
+              ...n,
+              ...(minute && { body: [`**In one minute** ${minute}`, n.body].filter(Boolean).join('\n\n') }),
+              ...(again && { open: again }),
+            }
+          : n,
     )
   }, [
+    write.pending,
+    talks.d,
     basic,
     lens,
     pr.title,
@@ -1211,6 +1136,8 @@ export function NextPrThread(given: PrThreadProps) {
     prog,
     pr.verdicts,
     pr.avatars,
+    talks.d,
+    minute,
   ]) // eslint-disable-line react-hooks/exhaustive-deps
   // words put in the composer, focused, not sent: a thread's Accept / Push back, a way's decision
   const compose = (t: string) => {
@@ -1271,7 +1198,7 @@ export function NextPrThread(given: PrThreadProps) {
     />
   )
   const picture = (
-    <div className="work-boardcols">
+    <div className="work-board">
       <Board
         nodes={nodes}
         map={{ lens, setLens }}
@@ -1298,7 +1225,6 @@ export function NextPrThread(given: PrThreadProps) {
           goToChapter(frame, ch)
         }}
       />
-      <Vitals key={whole ? 'stack' : 'own'} d={talks.d} card={card} scope={scopeSwitch} />
     </div>
   )
 
@@ -1417,44 +1343,12 @@ export function NextPrThread(given: PrThreadProps) {
       label: 'How it changed direction',
       icon: History,
       body: (
-        <SubView back="Explain" onBack={() => setSlide('explain')}>
+        <div className="work-pane work-pane-pad">
           <Turns pr={pr} />
-        </SubView>
+        </div>
       ),
     }),
   ]
-
-  // --- Explain, the third slide: opening it starts the explanation when there is none (ExplainSlide.tsx) ------------------
-  const startsOnOpen = shouldStart({
-    active: true,
-    loaded: !!ex.data,
-    overlay: !!ex.data?.overlay,
-    state: pr.explain?.state,
-    repo: !!pr.repoPath,
-    asked: hasAsked(pr),
-  })
-  const explain = {
-    label: 'Explain',
-    icon: BookOpen,
-    tip: startsOnOpen ? 'Starts the explanation' : 'What changes for users, and which parts of the code',
-    ...(explaining
-      ? { mark: { dot: 'run' as const, word: 'being written', tip: 'The explanation is being written' } }
-      : {}),
-    body: (
-      <Suspense fallback={<ExplainMap building />}>
-        <ExplainSlide
-          pr={pr}
-          toast={toast}
-          prs={prs}
-          onSelect={props.onSelect}
-          active={slide === 'explain'}
-          developer={role === 'developer'}
-          viewKey={explainKey}
-          onTurns={basic ? undefined : () => setOpen('turns')}
-        />
-      </Suspense>
-    ),
-  }
 
   return (
     <>
@@ -1493,8 +1387,7 @@ export function NextPrThread(given: PrThreadProps) {
         onSlide={setSlide}
         pictureMark={pictureMark}
         picture={picture}
-        picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
-        explain={explain}
+        picturePeek={<PicturePeek facts={facts} />}
         live={{
           feed: all,
           working,

@@ -2,7 +2,7 @@
 //   node dev/preview/notify.mjs <out file>
 // Away (the window is not in front: headless without focus) and in front (focus emulated) on another item, and in front
 // on that very item; with a category off; with a bookmarked update. Prints title / body / tag, or the toast's words, or nothing.
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ const out = process.argv[2]
 const base = `http://localhost:${process.env.PREVIEW_PORT ?? 5292}`,
   mock = `http://localhost:${process.env.MOCK_PORT ?? 4892}/api`,
   cdp = process.env.CDP_PORT ?? 9392
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

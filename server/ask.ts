@@ -35,6 +35,7 @@ export type Question = {
   onPartial?: (json: string) => void // the answer as it is written, and where the time goes; never cached or shared
   now?: boolean // someone is waiting for it on screen: it doesn't queue behind the cap
   fresh?: boolean // a new answer is wanted (asked again on purpose): not from the cache, and not kept
+  cwd?: string // where it reads (a repository, with its reading tools): its own process, never one started ahead
 }
 
 /** A quick call's CLI without its background traffic (update checks, telemetry): ~1s less a call, most of it at exit. */
@@ -120,7 +121,7 @@ export function ask<T>(question: Question): Promise<Asked<T>> {
   const q = full(question)
   stats.asked++
   const share = !q.onPartial && !q.fresh,
-    key = share ? sha([q.provider, q.model, q.bare, q.purpose, q.system, q.schema, q.prompt]) : ''
+    key = share ? sha([q.provider, q.model, q.bare, q.purpose, q.system, q.schema, q.prompt, q.cwd]) : ''
   if (share) {
     const hit = kept.get(key)
     if (hit && Date.now() - hit.at < TTL_MS) {
@@ -291,14 +292,14 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
   used.set(sig, Date.now())
   if (used.size > 200) used.delete(used.keys().next().value!)
   return new Promise<Asked<T>>((resolve, reject) => {
-    let p = cold ? undefined : takeAhead(sig)
+    let p = cold || q.cwd ? undefined : takeAhead(sig)
     const ahead = !!p
     if (p) p.child.stdin!.write(userLine(q.prompt))
     else {
       try {
         p = reading(
           spawnAgent(q.provider, ['-p', q.prompt, ...flagsOf(q)], {
-            cwd: tmpdir(),
+            cwd: q.cwd ?? tmpdir(),
             env: env(),
             purpose: q.purpose ?? 'small',
           }),
@@ -310,7 +311,7 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
     stats.started++
     if (ahead) stats.ahead++
     // asked for a second time in five minutes: the next one's process starts now, beside this call
-    if (hot && !cold) startAhead(q, sig)
+    if (hot && !cold && !q.cwd) startAhead(q, sig)
     const proc = p
     let done: Asked<T> | undefined,
       err = '',

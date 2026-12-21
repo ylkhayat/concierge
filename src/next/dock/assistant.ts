@@ -32,6 +32,7 @@ export type Answer = {
   go?: Intent // the one place to take the person: done at once, for an ask typed in this dock
   goWhy?: string
   looked?: string // what the answer was drawn from ("runs")
+  tour?: TourStep[] // on the Codebase map: the places to walk through
   cost: Cost
   capped?: 'day' | 'question'
   dropped: number
@@ -236,6 +237,17 @@ export type Card = {
   turns: Turn[] // before this one, oldest first (history for the next question)
 }
 export const HISTORY = 3
+
+/** The Codebase map and the dock, joined: the map says which repository it shows (the question is about that one), and
+ *  a guide's steps reach the map, which walks through them. One map at a time. */
+export type TourStep = { at: string; say: string; open?: true }
+export const codebaseGuide = {
+  repo: undefined as string | undefined,
+  onTour: undefined as ((steps: TourStep[], ask: string) => void) | undefined,
+  play(steps: TourStep[], ask = '') {
+    this.onTour?.(steps, ask)
+  },
+}
 export const historyOf = (c: Card | undefined, key: string): Turn[] =>
   c && c.key === key
     ? [...c.turns, ...(c.state === 'done' && c.text ? [{ q: c.q, a: c.text }] : [])].slice(-HISTORY)
@@ -312,6 +324,7 @@ export function createAssistant(send: Sender = askServer) {
         if (r.ok) {
           // the person asked to be taken: done once, for this ask only (`live` is false for any older or replaced answer)
           const went = !!r.go && !!onGo && onGo(r.go)
+          if (r.tour?.length) codebaseGuide.play(r.tour, req.text)
           patch({
             state: 'done',
             text: r.answer,

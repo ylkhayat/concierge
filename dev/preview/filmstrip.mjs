@@ -4,14 +4,14 @@
 // the move and one after it. Then presses ← back to the first step and prints each settled place again, to compare.
 // Also checks the keys: →, →, ←, Home, End, Esc, and that typing in the composer moves nothing. Closes its Chrome on exit.
 // Env: CDP_PORT (default 9395), THEME (dark), QUESTION ("Where's the problem?"), REPLY_MS (4500).
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const [url, out, w = '1440', h = '900'] = process.argv.slice(2)
 const port = process.env.CDP_PORT ?? '9395'
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

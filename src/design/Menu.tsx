@@ -164,7 +164,7 @@ export function Menu({
     run: i.onSelect,
     node: (
       <>
-        {i.icon && <i.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
+        {i.icon && <i.icon aria-hidden className={`size-3.5 shrink-0 ${i.danger ? '' : 'text-fg-3'}`} />}
         {next ? (
           <>
             <span className="shrink-0 truncate">{i.label}</span>
@@ -303,7 +303,7 @@ export function Select<T extends string>({
     run: () => onChange(o.value),
     node: (
       <>
-        {o.icon && <o.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
+        {o.icon && <o.icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />}
         {next ? (
           <>
             <span className="shrink-0 truncate">{o.label}</span>

@@ -16,7 +16,7 @@ import { Bot, Brain, Gem, Server, Sparkles, Terminal, type LucideIcon } from 'lu
 import { useEffect } from 'react'
 import { Select, type SelectOption } from '../../design/Menu.tsx'
 import { api } from '../../lib.ts'
-import { AUTO, ITS_OWN, modelsOf, providersOf, stillThere, viaOf, type Kind, type ModelsView } from './modelPick.ts'
+import { AUTO, ITS_OWN, modelsOf, providersOf, stillThere, type Kind, type ModelsView } from './modelPick.ts'
 import type { ModelPickState } from './useModelChoice.ts'
 
 const ICON: Record<Kind, LucideIcon> = { claude: Brain, openai: Terminal, gemini: Gem, copilot: Bot, llama: Server }
@@ -76,15 +76,6 @@ export function ModelPick({
         side="top"
         keys={keys}
         disabled={off}
-        tip={
-          off
-            ? undefined
-            : account
-              ? 'This message runs on the provider you picked. Auto goes back to Settings’ choice.'
-              : data
-                ? `Auto: ${viaOf(data.auto.label)}, as Settings routes it. Pick who answers this message.`
-                : 'Auto: as Settings routes it. Pick who answers this message.'
-        }
       />
       <Select
         label="Model"
@@ -95,15 +86,7 @@ export function ModelPick({
         className="w-32 shrink-0"
         side="top"
         disabled={off || fixed}
-        tip={
-          off
-            ? undefined
-            : fixed
-              ? account
-                ? 'This provider runs its own model'
-                : 'Auto picks the model too'
-              : 'The model this message runs on'
-        }
+        tip={!off && fixed ? (account ? 'This provider runs its own model' : 'Auto picks the model too') : undefined}
       />
     </span>
   )

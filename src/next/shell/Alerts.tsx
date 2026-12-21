@@ -40,7 +40,7 @@ export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement 
     <Button
       variant="ghost"
       label="Alerts"
-      tip={tip}
+      tip={labelled ? undefined : tip}
       tipSide="right"
       keys="g a"
       data-alerts-button
@@ -70,16 +70,16 @@ export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement 
 }
 
 /** Who did it: their avatar, or their kind's icon, and the name. */
-function Who({ s }: { s: Line['source'] }) {
+function Who({ s, fresh }: { s: Line['source']; fresh: boolean }) {
   const Icon = SOURCE_ICON[s.kind]
   return (
-    <span className="flex w-24 shrink-0 items-center gap-1.5">
+    <span className="flex w-20 min-w-0 shrink items-center gap-1.5">
       {s.avatar ? (
         <img src={s.avatar} alt="" className="size-4 shrink-0 rounded-full bg-fill" />
       ) : (
         <Icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />
       )}
-      <span className="truncate font-medium text-fg-1">{s.name}</span>
+      <span className={`truncate font-medium ${fresh ? 'text-fg-1' : 'text-fg-3'}`}>{s.name}</span>
     </span>
   )
 }
@@ -159,18 +159,20 @@ function LineRow({
   const Icon = iconByName(l.icon),
     a = g.alert
   return (
-    <div className={`flex items-center rounded-ctl hov focus-within:bg-fill ${l.fresh ? '' : 'opacity-60'}`}>
+    <div className="row-wash flex items-center rounded-ctl">
       <RowButton
         data-row
         data-alert={a.key}
-        tip={sub ? undefined : a.title}
         onClick={open}
-        className={`flex min-w-0 flex-1 items-center gap-2 px-2 text-left text-small outline-none ${sub ? 'h-7' : 'h-8'}`}
+        className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2 text-left text-small outline-none"
       >
-        <Icon aria-hidden className={`size-3.5 shrink-0 ${TONE[TONE_OF[l.tone] ?? 'idle'].text}`} />
-        <Who s={l.source} />
-        <span className="min-w-0 flex-1 truncate">
-          <span className="text-fg-2">{l.words}</span>
+        <Icon
+          aria-hidden
+          className={`size-3.5 shrink-0 ${l.fresh ? TONE[TONE_OF[l.tone] ?? 'idle'].text : 'text-fg-4'}`}
+        />
+        <Who s={l.source} fresh={l.fresh} />
+        <span className="min-w-40 flex-1 truncate">
+          <span className={l.fresh ? 'text-fg-1' : 'text-fg-3'}>{l.words}</span>
           {l.detail && (
             <span className="text-fg-3">
               <span aria-hidden className="px-1 text-fg-4">
@@ -181,7 +183,7 @@ function LineRow({
           )}
         </span>
         {!sub && a.kind !== 'system' && (
-          <span className="w-14 shrink-0 truncate text-right font-mono text-micro text-fg-3">{a.label}</span>
+          <span className="w-12 min-w-0 shrink truncate text-right font-mono text-micro text-fg-3">{a.label}</span>
         )}
         <span className="w-8 shrink-0 text-right text-micro tabular-nums text-fg-3">{short(l.at, now)}</span>
       </RowButton>
@@ -217,11 +219,11 @@ function GroupRows({
         data-row
         data-alert={a.key}
         onClick={open}
-        className="flex h-8 w-full min-w-0 items-center gap-2 rounded-ctl px-2 text-left text-small outline-none hov focus-visible:bg-fill"
+        className="row-wash flex h-8 w-full min-w-0 items-center gap-2 rounded-ctl px-2 text-left text-small outline-none"
       >
         <Icon aria-hidden className={`size-3.5 shrink-0 ${TONE[TONE_OF[worst.tone] ?? 'idle'].text}`} />
         <span className="min-w-0 flex-1 truncate font-medium text-fg-1">{a.title}</span>
-        <span className="w-14 shrink-0 truncate text-right font-mono text-micro text-fg-3">{a.label}</span>
+        <span className="w-12 min-w-0 shrink truncate text-right font-mono text-micro text-fg-3">{a.label}</span>
         <span className="w-8 shrink-0 text-right text-micro tabular-nums text-fg-3">{short(g.at, now)}</span>
       </RowButton>
       <div className="ml-5">
@@ -279,12 +281,10 @@ const STATES = {
   on: {
     icon: BellRing,
     cls: 'text-accent-text',
-    tip: 'Notifications are on: what ends or needs you shows on your desktop while this page is in the background',
   },
   off: {
     icon: BellOff,
     cls: '',
-    tip: 'Switch on to get a desktop notification when something ends or needs you while this page is in the background. In front, it shows here and as a toast',
   },
   blocked: {
     icon: BellOff,
@@ -296,7 +296,7 @@ const STATES = {
     cls: 'text-fg-4',
     tip: "This browser can't show desktop notifications; the panel and toasts still work",
   },
-} as const satisfies Record<string, { icon: LucideIcon; cls: string; tip: string }>
+} as const satisfies Record<string, { icon: LucideIcon; cls: string; tip?: string }>
 
 /** "Notify me": the one place the browser is asked for permission, and what the state is. */
 function NotifySwitch() {
@@ -318,8 +318,7 @@ function NotifySwitch() {
       size="sm"
       icon={S.icon}
       iconClass={S.cls}
-      tip={S.tip}
-      tipSide="bottom"
+      tip={'tip' in S ? S.tip : undefined} // only what stops it: the browser blocks it, or can't
       aria-pressed={state === 'on'}
       onClick={() => void flip.run()}
       act={flip}
@@ -424,22 +423,13 @@ export function AlertsPopover({
       role="dialog"
       aria-label="Alerts"
       onKeyDown={onKey}
-      className="pop rail-pop hidden h-144 max-h-full w-128 max-w-full flex-col overflow-hidden rounded-card bg-surface-2 shadow-e2 open:flex"
+      className="pop rail-pop hidden max-h-[min(36rem,100%)] min-h-64 w-128 max-w-full flex-col overflow-hidden rounded-card bg-surface-2 shadow-e2 open:flex"
     >
       <header className="flex h-11 shrink-0 items-center gap-1 px-3">
         <h2 className="text-small font-semibold text-fg-1">Alerts</h2>
         <span className="flex-1" />
         <NotifySwitch />
-        <Menu
-          variant="ghost"
-          size="sm"
-          icon={Ellipsis}
-          label="Alert settings"
-          tipSide="bottom"
-          side="bottom"
-          align="end"
-          items={menu}
-        />
+        <Menu variant="ghost" size="sm" icon={Ellipsis} label="Alert settings" side="bottom" align="end" items={menu} />
       </header>
       <div role="tablist" aria-label="Show" className="flex shrink-0 items-center gap-1 px-2.5 pb-1.5">
         {tab('needs', 'Needs you', counts.needs)}
@@ -450,7 +440,7 @@ export function AlertsPopover({
           <Empty
             icon={filter === 'needs' ? CheckCheck : Bell}
             title={filter === 'needs' ? 'Nothing needs you' : 'Nothing yet'}
-            className="h-full"
+            className="min-h-40"
           />
         ) : (
           groups.map((g) =>

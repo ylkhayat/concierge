@@ -554,9 +554,9 @@ dialog.palette::backdrop {
   outline: 2px solid color-mix(in oklch, var(--accent) 65%, transparent);
   outline-offset: 2px;
 }
-/* floating things are frosted glass: what is behind them blurs and keeps its colour */
-[popover],
-dialog {
+/* the old design's floating things are frosted glass; the new one's are opaque (recipes.css --overlay): nothing reads through */
+html:not([data-design='next']) [popover],
+html:not([data-design='next']) dialog {
   backdrop-filter: blur(24px) saturate(1.5);
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
 }

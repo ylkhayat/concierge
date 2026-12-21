@@ -383,7 +383,6 @@ function Item({
     <Button
       variant="bare"
       onClick={() => go(target)}
-      tip="Open it"
       className="-mx-1.5 flex w-[calc(100%+12px)] items-center gap-2 rounded-chip px-1.5 py-0.5 transition-colors hov hover:text-accent-text focus-visible:bg-fill"
     >
       {body}

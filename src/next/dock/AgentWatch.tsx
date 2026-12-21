@@ -24,15 +24,7 @@ export function AgentWatch({
   const one = lines.length === 1 ? lines[0] : undefined
   const clock = (l: Line) => (l.since ? clockOf(now - Date.parse(l.since)) : '')
   const row = (l: Line, children: React.ReactNode) => (
-    <Button
-      key={l.key}
-      variant="ghost"
-      size="sm"
-      className="dock-watch-row"
-      tip={`Open ${l.label}`}
-      tipSide="right"
-      onClick={() => open(l)}
-    >
+    <Button key={l.key} variant="ghost" size="sm" className="dock-watch-row" onClick={() => open(l)}>
       {children}
     </Button>
   )

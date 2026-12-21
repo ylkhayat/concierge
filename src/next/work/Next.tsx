@@ -161,13 +161,11 @@ function Way({
           return (
             <li key={i} className="nx-step" data-state={st}>
               {m.act === 'decide' && onDecide && !mine ? (
-                <Button variant="ghost" size="sm" className="nx-decide" tip={m.text} onClick={() => onDecide(m.text)}>
+                <Button variant="ghost" size="sm" className="nx-decide" onClick={() => onDecide(m.text)}>
                   {step}
                 </Button>
               ) : (
-                <Tip text={m.text} focusable>
-                  <span className="nx-step-in">{step}</span>
-                </Tip>
+                <span className="nx-step-in">{step}</span>
               )}
             </li>
           )
@@ -244,17 +242,13 @@ export function NextPanel({
       : 'Nothing is waiting on you'
     return (
       <div className="nx nx-fold" data-live={live ? '' : undefined}>
-        <Tip text={text} focusable>
-          <I aria-hidden className="size-3.5 shrink-0 text-fg-3" />
-        </Tip>
+        <I aria-hidden className="size-3.5 shrink-0 text-fg-3" />
         <span className="nx-fold-say">{text}</span>
         {!!lane?.count && (
-          <Tip text={`${lane.count} review thread${lane.count === 1 ? '' : 's'} to answer`} focusable>
-            <span className="nx-fold-n">
-              <MessagesSquare aria-hidden className="size-3" />
-              {lane.count}
-            </span>
-          </Tip>
+          <span className="nx-fold-n">
+            <MessagesSquare aria-hidden className="size-3" />
+            {lane.count}
+          </span>
         )}
         {going.error && (
           <Tip text={going.error} focusable>

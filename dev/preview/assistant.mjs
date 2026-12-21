@@ -7,7 +7,7 @@
 //  - states: thinking, streaming, done with chips and offers, unavailable (a quiet line), stopped; cost only in Advanced
 //  - a chip moves through the dock ("Moved to"), Esc closes the card first and then undoes the move; a card goes with its page
 //  - on a PR, plain words reach the agent (a /reply request, no card) and `? words` the assistant
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +23,7 @@ await fetch(`http://127.0.0.1:${mockPort}/api/config`, {
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ level: LEVEL }),
 }).catch(() => {})
-const chrome = spawn(
+const chrome = launch(
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',

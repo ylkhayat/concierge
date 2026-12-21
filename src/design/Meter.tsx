@@ -45,11 +45,11 @@ export function Meter({
       className={`flex overflow-hidden rounded-full bg-fill ${SIZE[size]} ${className}`}
     >
       {p === undefined ? (
-        <span className={`rounded-full transition-all duration-500 ${fill}`} style={{ width: `${v}%` }} />
+        <span className={`rounded-full transition-all duration-300 ${fill}`} style={{ width: `${v}%` }} />
       ) : (
         <>
-          <span className={`transition-all duration-500 ${fill}`} style={{ width: `${p}%` }} />
-          <span className="bg-fill-strong transition-all duration-500" style={{ width: `${v - p}%` }} />
+          <span className={`transition-all duration-300 ${fill}`} style={{ width: `${p}%` }} />
+          <span className="bg-fill-strong transition-all duration-300" style={{ width: `${v - p}%` }} />
         </>
       )}
     </div>
@@ -79,7 +79,7 @@ export function StepMeter({
       {Array.from({ length: steps }, (_, i) => (
         <span
           key={i}
-          className={`h-1 flex-1 rounded-full transition-colors duration-500 ${i < value ? fillOf(tone) : 'bg-fill-strong'} ${busy && i === value - 1 ? 'animate-pulse' : ''}`}
+          className={`h-1 flex-1 rounded-full transition-colors duration-150 ${i < value ? fillOf(tone) : 'bg-fill-strong'} ${busy && i === value - 1 ? 'animate-pulse' : ''}`}
         />
       ))}
     </div>

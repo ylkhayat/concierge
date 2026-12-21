@@ -137,9 +137,7 @@ export function ConductorCard({
       <div className="cond-in">
         <div className="cond-head">
           <Workflow aria-hidden className="size-3.5 shrink-0 text-accent-text" />
-          <Tip focusable text={c?.goal} side="top" align="start" className="cond-goal">
-            <span>{c ? c.goal : 'Conductor'}</span>
-          </Tip>
+          <span className="cond-goal">{c ? c.goal : 'Conductor'}</span>
           {c && (
             <span className="cond-status" data-status={c.status}>
               {statusWord(c)}
@@ -335,11 +333,7 @@ function StepRow({
             <PressBtn press={press} run={safe(() => conductor.press(c.id, s.id, pressBody(s, c.caps)))} />
           )
         ) : (
-          side && (
-            <Tip focusable text={side} side="top" align="end" className="cond-text">
-              <span>{side}</span>
-            </Tip>
-          )
+          side && <span className="cond-text">{side}</span>
         )}
         {movable && (
           <span className="cond-edit">
@@ -540,7 +534,7 @@ function CapsEditor({
         act={act}
         why="none"
         disabled={!body || 'error' in body}
-        tip={body && 'error' in body ? body.error : 'Keep these caps'}
+        tip={body && 'error' in body ? body.error : undefined}
       >
         Save
       </Button>

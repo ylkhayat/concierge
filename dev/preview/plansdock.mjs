@@ -7,7 +7,7 @@
 //  - nothing moves when the planner works (the mock's run: busy, its draft growing a change at a time, its reply landing):
 //    the lane, the pane, the strip and the box keep their rects and the browser records no layout shift (0.0000)
 //  - switching plan A -> B -> new -> A: the box keeps its rect and its node
-import { spawn } from 'node:child_process'
+import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,7 +35,7 @@ const bandFor = (w) => {
 }
 for (const w of WIDTHS)
   for (const level of LEVELS) {
-    const chrome = spawn(
+    const chrome = launch(
       process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
       [
         '--headless=new',

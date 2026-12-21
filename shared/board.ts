@@ -4,6 +4,7 @@
 // the operations below. The server cuts the block out of the text everyone reads (withoutBoard: an old page never sees
 // it) and serves the operations beside the text, on the feed line (Activity.board). Which keys exist is the page's to
 // judge: an operation naming one it does not know is dropped there (src/next/work/whiteboard.ts).
+import { DIAGRAM_HINT, diagramHtml, diagramOf } from './diagram.ts'
 import * as v from 'valibot'
 import { addressesOf, keyOfId } from './boardAddress.ts'
 
@@ -24,6 +25,19 @@ export const BoardOp = v.variant('op', [
   v.object({ op: v.literal('note'), at: key, text: v.pipe(words(200), v.minLength(1)), keep }),
   v.object({ op: v.literal('link'), from: key, to: key, label: v.optional(words(60)), keep }),
   v.object({ op: v.literal('remove'), id: key }),
+  // a spot for a visual (a small themed HTML explainer) under `in`: the agent fills it with a ```visual <id> block in the
+  // same message, or Concierge's maker draws it from `title`, `brief` and the answer (server/visuals.ts)
+  v.object({
+    op: v.literal('visual'),
+    id: key,
+    in: key,
+    title: v.pipe(words(80), v.minLength(1)),
+    brief: v.optional(words(400)),
+    // the data of a diagram Concierge draws itself (shared/diagram.ts); one that does not hold is left out, never a
+    // reason to refuse the visual (the maker draws it then)
+    spec: v.optional(v.unknown()), // (read with diagramOf: one that does not hold is left out)
+    keep,
+  }),
 ])
 export type BoardOp = v.InferOutput<typeof BoardOp>
 export const MAX_OPS = 8
@@ -81,16 +95,74 @@ export function depthOf(question: string): number {
 const Ask = v.object({
   keys: v.pipe(v.array(v.pipe(v.string(), v.maxLength(200))), v.maxLength(400)),
   tour: v.optional(v.boolean()),
+  // a box's title is cut to fit, never a reason to refuse: one long title (a pull request's own, on the root) took the
+  // whole note away, and the agent then never drew or toured at all
   nodes: v.optional(
-    v.pipe(v.array(v.object({ k: v.pipe(v.string(), v.maxLength(200)), t: v.optional(words(60)) })), v.maxLength(400)),
+    v.pipe(
+      v.array(
+        v.object({
+          k: v.pipe(v.string(), v.maxLength(200)),
+          t: v.optional(
+            v.pipe(
+              v.string(),
+              v.transform((t) => t.trim().slice(0, 60)),
+            ),
+          ),
+        }),
+      ),
+      v.maxLength(400),
+    ),
   ),
 })
 
 // the block: a fence named board, anywhere in the message (before or after the deck-next block)
 const BLOCK = /\n?```board[ \t]*\n([\s\S]*?)\n```[ \t]*(?=\n|$)/g
+// a visual's own block: ```visual <id>, an HTML fragment, ```
+const VISUAL = /\n?```visual[ \t]+([^\s`]+)[ \t]*\n([\s\S]*?)\n```[ \t]*(?=\n|$)/g
+/** The most visuals one message may allocate, and the longest fragment the agent may write for one. */
+export const MAX_VISUALS = 3,
+  VISUAL_MAX = 40_000
 
-/** The message without its board block(s): what every reader shows. */
-export const withoutBoard = (text: string) => (text.includes('```board') ? text.replace(BLOCK, '') : text)
+/** The message without its board and visual blocks: what every reader shows. */
+export const withoutBoard = (text: string) =>
+  text.includes('```board') || text.includes('```visual') ? text.replace(BLOCK, '').replace(VISUAL, '') : text
+
+/** The visuals a message allocates (its board block's `visual` ops, in the array or in a tour's steps), at most
+ *  MAX_VISUALS, each with the fragment the agent wrote for it in a ```visual <id> block (none: the maker draws it; one
+ *  over VISUAL_MAX is dropped, a cut fragment would not parse). A visual block no op allocates is ignored. */
+export function boardVisuals(text: string): { id: string; html?: string; title: string; brief?: string }[] {
+  if (!text.includes('```board')) return []
+  const ops: Extract<BoardOp, { op: 'visual' }>[] = []
+  for (const m of text.matchAll(BLOCK)) {
+    let raw: unknown
+    try {
+      raw = JSON.parse(m[1])
+    } catch {
+      continue
+    }
+    const xs = Array.isArray(raw)
+      ? raw
+      : Array.isArray((raw as { tour?: unknown })?.tour)
+        ? (raw as { tour: { ops?: unknown }[] }).tour.flatMap((t) => (Array.isArray(t?.ops) ? t.ops : []))
+        : []
+    for (const x of xs) {
+      const r = v.safeParse(BoardOp, x)
+      const o = r.success ? r.output : undefined
+      if (o?.op === 'visual' && !ops.some((x) => x.id === o.id)) ops.push(o)
+    }
+  }
+  const html = new Map<string, string>()
+  for (const m of text.matchAll(VISUAL)) {
+    const h = m[2].trim()
+    if (h && h.length <= VISUAL_MAX && !html.has(m[1])) html.set(m[1], h)
+  }
+  return ops.slice(0, MAX_VISUALS).map((o) => ({
+    id: o.id,
+    title: o.title,
+    ...(o.brief && { brief: o.brief }),
+    ...(diagramOf(o.spec) ? { html: diagramHtml(diagramOf(o.spec)!) } : html.has(o.id) && { html: html.get(o.id) }),
+  }))
+}
 
 /** The operations a message's board block holds, each checked: what is malformed is dropped, the rest kept in order (at
  *  most MAX_OPS). None when there is no block or it does not parse. */
@@ -147,7 +219,16 @@ export function boardTour(text: string, keys?: readonly string[]): TourStep[] | 
       // a step names its place by address (`node`, never invented: one the page sent, else the step is dropped) or, as an
       // older agent wrote it, by key (`at`: the longest key of its path)
       const node = r.success && r.output.node ? r.output.node : undefined
-      const nodeKey = node ? byId?.get(node) : undefined
+      // (no keys given, as when a run's message is read: the place is kept as written and the page judges it. A box or a
+      // visual made in this same answer is a place too, by its id)
+      const made = new Set(
+        (Array.isArray(steps) ? steps : []).flatMap((t: { ops?: unknown }) =>
+          (Array.isArray(t?.ops) ? t.ops : []).flatMap((o: { op?: unknown; id?: unknown }) =>
+            (o?.op === 'box' || o?.op === 'visual') && typeof o.id === 'string' ? [o.id] : [],
+          ),
+        ),
+      )
+      const nodeKey = node ? (made.has(node) ? node : byId ? byId.get(node) : node) : undefined
       const at = !r.success || !say ? undefined : node ? nodeKey : r.output.at ? place(r.output.at) : undefined
       if (!r.success || !say || !at || out.length >= (node ? TOUR_CAP : MAX_TOUR)) continue
       const ops = (r.output.ops ?? [])
@@ -166,8 +247,39 @@ export function boardTour(text: string, keys?: readonly string[]): TourStep[] | 
       })
     }
   }
-  return out.length ? out : undefined
+  return out.length ? withVisualSteps(out) : undefined
 }
+
+/** A picture gets its own step: right after the step that makes it, the tour goes to the visual itself and looks in (it
+ *  takes the board at its large size), so a picture is never left as a small tile beside what the guide points at. A step
+ *  the agent already put on the visual looks in too. */
+function withVisualSteps(steps: TourStep[]): TourStep[] {
+  const made = new Set(steps.flatMap((s) => (s.ops ?? []).flatMap((o) => (o.op === 'visual' ? [o.id] : []))))
+  const visited = new Set(steps.map((s) => s.at))
+  return steps
+    .flatMap((s): TourStep[] => [
+      made.has(s.at) ? { ...s, look: 'in' } : s,
+      ...(s.ops ?? []).flatMap((o): TourStep[] =>
+        o.op === 'visual' && !visited.has(o.id)
+          ? [{ at: o.id, node: o.id, say: (o.brief || o.title).slice(0, SAY_MAX), title: o.title, look: 'in' }]
+          : [],
+      ),
+    ])
+    .slice(0, TOUR_CAP)
+}
+
+// how the agent may allocate a visual and fill it (the rules the maker follows too: server/visuals.ts), and how it writes
+// the board's words: the board has little room, so short plain sentences are part of the contract
+export const VISUAL_RULES = `an HTML fragment: inline CSS and JS only, no network, no external files. Be inventive: an interactive explanation (click, drag, a slider that changes what happens), an animated walk through the code path, a chart, a small simulation or a game that teaches the point; choose what makes this one idea obvious and a little delightful. It must look designed: colours and fonts only from var(--bg) var(--fg-1) var(--fg-2) var(--fg-3) var(--line) var(--accent) var(--ok) var(--warn) var(--bad) var(--font) var(--mono); transparent background; no gradients, no shadows, 2px lines, corners of 6 to 8px, one accent, generous space. It must be responsive: it fills a wide frame (16:10, from 480 to 1200px wide) with width 100%, flex or grid, an svg with a viewBox, and nothing scrolls inside. It replaces words, it never adds them: at most 20 words in the whole picture besides the names of things, said on the marks themselves; no legend list, no numbered captions, no paragraph, no title (the board shows the title). Everything is readable at rest; controls are plain <button> and <input type="range"> (they are already styled); text is at least 12px and never a mark's colour; honours prefers-reduced-motion`
+const VISUAL_HINT =
+  `When a picture explains better than words, add {"op":"visual","id":NEW,"in":K,"title":…} and give it life one of three ways (at most ${MAX_VISUALS} visuals; a picture replaces words: do not also list in text what it shows). ` +
+  `(1) Add "spec":SPEC to the op: Concierge draws and plays it in its own design. SPEC is ${DIAGRAM_HINT}. ` +
+  `(2) Write it yourself, after the board block, in a fenced block \`\`\`visual NEW holding ${VISUAL_RULES} (at most ${VISUAL_MAX} characters). ` +
+  `(3) Or add "brief" (what it must show) and Concierge's maker makes it while you go on. ` +
+  `One picture for one thing: to redraw or improve a picture, give the SAME id as the old one and the new one takes its place. When a new picture makes an older one needless, also give {"op":"remove","id":OLD}. Never leave two pictures of the same thing on the board. ` +
+  `The board has pages: the map, and one page for each picture. A step whose node is that NEW id turns to the picture's page: the board shows it alone and large while you say what to see or try in it, in one short sentence; a step on a map node turns back. `
+const STE_HINT =
+  'Write the board text in ASD-STE100 Simplified Technical English: one fact per sentence, at most 20 words, active voice, present tense, the same word for the same thing. '
 
 // the note's first and last words, so a reader of your words (the feed) can take it off again (dropBoardHint)
 const HEAD = "(Asked from Concierge's Board.",
@@ -191,7 +303,9 @@ export function boardHint(board: unknown, words = ''): string {
         ? 'in 1 step (the question is short: one place, one short text). '
         : `in ${n === 2 ? '1 or 2' : `2 to ${n}`} steps (at most ${n}: fewer when the answer has fewer points; never pad). `) +
       `Each step is {"node":ID,"text":TEXT,"title":TITLE,"look":"in"|"out"|"stay"}: ID the node it is about, TEXT what to say there (at most ${SAY_MAX} characters, plain words, \`code\` and **bold** only), TITLE at most 6 words, look "in" to zoom to the place, "out" to show the whole map. ` +
-      `The steps go in the order you visit the nodes, any order. A step may add "ops", the drawing operations: {"op":"note","at":K,"text":…} {"op":"box","id":NEW,"in":K,"title":…} {"op":"link","from":K,"to":K,"label":…}, K a key below. ` +
+      `The steps go in the order you visit the nodes, any order. A step may add "ops", the drawing operations: {"op":"note","at":K,"text":…} {"op":"box","id":NEW,"in":K,"title":…} {"op":"link","from":K,"to":K,"label":…} {"op":"visual","id":NEW,"in":K,"title":…,"brief":…}, K a key below. ` +
+      VISUAL_HINT +
+      STE_HINT +
       'ID is one of these node ids (never another): ' +
       (list || '(none)') +
       '. K is one of these keys: ' +
@@ -203,7 +317,9 @@ export function boardHint(board: unknown, words = ''): string {
   }
   return (
     `\n\n${HEAD} Answer as you would anyway. After your answer you may add one fenced block \`\`\`board holding a JSON array of at most ${MAX_OPS} operations that show on the board what your answer is about: ` +
-    '{"op":"focus","at":K} {"op":"expand","at":K} {"op":"collapse","at":K} {"op":"box","id":NEW,"in":K,"title":…,"text":…,"keep":bool} {"op":"note","at":K,"text":…,"keep":bool} {"op":"link","from":K,"to":K,"label":…,"keep":bool} {"op":"remove","id":ID}. ' +
+    '{"op":"focus","at":K} {"op":"expand","at":K} {"op":"collapse","at":K} {"op":"box","id":NEW,"in":K,"title":…,"text":…,"keep":bool} {"op":"note","at":K,"text":…,"keep":bool} {"op":"link","from":K,"to":K,"label":…,"keep":bool} {"op":"visual","id":NEW,"in":K,"title":…,"brief":…,"keep":bool} {"op":"remove","id":ID}. ' +
+    VISUAL_HINT +
+    STE_HINT +
     'K is one of these keys (or an id you made earlier): ' +
     (keys.length ? keys.join(', ') : '(none)') +
     '. ' +

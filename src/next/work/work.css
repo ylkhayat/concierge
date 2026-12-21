@@ -482,15 +482,6 @@
   width: calc(100cqw - var(--pa));
   container: pic / inline-size;
 }
-/* Explain, after the Board: it stands where the Board's right edge was, and the track moves once more. Its left strip (the Activity's
-   checkpoints, as beside the Board) lives in the slide, shown only when the slide is the one you are on. */
-.work-track[data-at='explain'] {
-  translate: calc(var(--pp) + 2 * var(--pa) - 200cqw) 0;
-}
-.work-slide-exp {
-  left: calc(200cqw - var(--pp) - var(--pa));
-  width: calc(100cqw - var(--pa));
-}
 .work-full {
   position: relative;
   display: flex;
@@ -530,19 +521,7 @@
   width: var(--pp);
   box-shadow: inset 1px 0 0 var(--line);
 }
-.work-peek-exp {
-  left: calc(-1 * var(--pa));
-  width: var(--pa);
-  box-shadow: inset -1px 0 0 var(--line);
-}
-.work-slide-exp:not([data-on]) .work-peek-exp {
-  opacity: 0;
-  pointer-events: none;
-}
-.work-slide-exp[data-on] .work-peek-exp {
-  opacity: 1;
-  pointer-events: auto;
-}
+
 /* the whole peek is one button (its words are under it, drawn for the eye; the button names it) */
 .work-peek .work-peek-hit {
   position: absolute;
@@ -634,14 +613,7 @@
 .work-peek-state > i[data-live] {
   animation: work-breathe 1.6s ease-in-out infinite;
 }
-.work-clock {
-  margin-left: auto;
-  flex: none;
-  font-size: var(--text-meta);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-3);
-}
+
 .work-peek-win {
   flex: none;
   height: 8rem;
@@ -706,66 +678,7 @@
     transform: translateY(-2rem);
   }
 }
-/* the picture's peek: each card's state and open questions, where it stands, the minute */
-.work-peek-card,
-.work-peek-minute {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.work-peek-name {
-  display: flex;
-  height: 1.25rem;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--fg-1);
-}
-.work-peek-card .work-peek-name::before {
-  content: '';
-  width: 0.1875rem;
-  height: 0.875rem;
-  border-radius: 2px;
-  background: var(--vital-intent);
-}
-.work-peek-card[data-topic='understanding'] .work-peek-name::before {
-  background: var(--vital-understanding);
-}
-.work-peek-open {
-  margin-left: auto;
-  display: inline-flex;
-  height: 1.125rem;
-  align-items: center;
-  border-radius: 9999px;
-  padding: 0 0.4375rem;
-  font-size: var(--text-micro);
-  font-weight: 600;
-  color: var(--st-wait-text);
-  background: color-mix(in oklch, var(--st-wait) 16%, transparent);
-}
-.work-peek-open[data-run] {
-  color: var(--st-run-text);
-  background: color-mix(in oklch, var(--st-run) 14%, transparent);
-}
-.work-peek-text {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  min-height: 2.5rem;
-  font-size: var(--text-meta);
-  line-height: 1.25rem;
-  color: var(--fg-2);
-}
-.work-peek-minute .work-peek-text {
-  -webkit-line-clamp: 4;
-  min-height: 5rem;
-}
-.work-peek-minute .work-risk {
-  margin-left: auto;
-}
+/* the Board's peek: where it stands */
 .work-peek-facts {
   display: flex;
   flex: none;
@@ -786,159 +699,24 @@
   font-size: var(--text-meta);
   color: var(--fg-2);
 }
-.work-peek-facts > li > i,
-.work-fact > i {
+.work-peek-facts > li > i {
   width: 0.375rem;
   height: 0.375rem;
   flex: none;
   border-radius: 9999px;
   background: var(--fg-4);
 }
-:is(.work-peek-facts > li, .work-fact)[data-tone='ok'] > i {
+.work-peek-facts > li[data-tone='ok'] > i {
   background: var(--st-ok);
 }
-:is(.work-peek-facts > li, .work-fact)[data-tone='wait'] > i {
+.work-peek-facts > li[data-tone='wait'] > i {
   background: var(--st-wait);
 }
-:is(.work-peek-facts > li, .work-fact)[data-tone='fail'] > i {
+.work-peek-facts > li[data-tone='fail'] > i {
   background: var(--st-fail);
 }
-:is(.work-peek-facts > li, .work-fact)[data-tone='run'] > i {
+.work-peek-facts > li[data-tone='run'] > i {
   background: var(--st-run);
-}
-
-/* --- the picture: one slim strip (where it stands; the minute), then Intent and Understanding side by side ---------- */
-.work-pic {
-  display: flex;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.625rem 1rem 1rem;
-}
-.work-pic-strip {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  padding: 0 0.25rem 0.5rem;
-  border-bottom: 1px solid var(--line);
-}
-.work-pic-row {
-  display: flex;
-  height: 2rem;
-  min-width: 0;
-  align-items: center;
-  gap: 0.75rem;
-}
-.work-pic-label {
-  flex: none;
-  width: 7.25rem;
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--fg-4);
-}
-.work-pic-facts {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 0;
-  align-items: center;
-  gap: 1.125rem;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.work-fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4375rem;
-  font-size: var(--text-small);
-  color: var(--fg-2);
-}
-.work-pic-minute {
-  display: block;
-  min-width: 0;
-  flex: 1 1 0;
-}
-.work-pic-minute > p,
-p.work-pic-minute {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-small);
-}
-.work-pic-minute > p {
-  font-weight: 500;
-  color: var(--fg-1);
-}
-.work-risk {
-  display: inline-flex;
-  flex: none;
-  height: 1.125rem;
-  align-items: center;
-  border-radius: 9999px;
-  padding: 0 0.4375rem;
-  font-size: var(--text-micro);
-  font-weight: 600;
-  color: var(--st-ok-text);
-  background: color-mix(in oklch, var(--st-ok) 14%, transparent);
-}
-.work-risk[data-risk='medium'] {
-  color: var(--st-wait-text);
-  background: color-mix(in oklch, var(--st-wait) 16%, transparent);
-}
-.work-risk[data-risk='high'] {
-  color: var(--st-fail-text);
-  background: color-mix(in oklch, var(--st-fail) 14%, transparent);
-}
-.work-pic-go {
-  flex: none;
-  margin-right: -0.5rem;
-  color: var(--accent-text);
-}
-.work-pic-failed {
-  flex: none;
-}
-.work-pic-row > .work-startover,
-.work-pic-row > :has(> .work-startover) {
-  margin-left: auto;
-}
-.work-pic-cols {
-  display: grid;
-  min-height: 0;
-  flex: 1 1 0;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.75rem;
-}
-.work-pic-col {
-  display: flex;
-  min-height: 0;
-  min-width: 0;
-  flex-direction: column;
-}
-.work-pic-col > .card {
-  min-height: 0;
-  flex: 1 1 0;
-}
-/* a narrow picture: the labels go (the facts say what they are), and the two cards read one under the other, in one scroll */
-@container pic (max-width: 899.98px) {
-  .work-pic-label {
-    display: none;
-  }
-}
-@container pic (max-width: 619.98px) {
-  .work-pic-cols {
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto;
-  }
-  .work-pic-col {
-    flex: none;
-  }
-  .work-pic-col > .card {
-    height: auto;
-    flex: none;
-  }
 }
 
 /* the scrolling parts keep the scrollbar's room, so nothing moves when one appears */
@@ -954,12 +732,7 @@ p.work-pic-minute {
 .work-pane-pad {
   padding: 1rem var(--work-pad, 1.5rem) 1.5rem;
 }
-.work-sub {
-  display: flex;
-  height: 2.5rem;
-  align-items: center;
-  padding: 0 0.5rem;
-}
+
 .work-q {
   display: block;
   min-width: 0;
@@ -1135,26 +908,6 @@ p.work-pic-minute {
   }
 }
 
-/* the cards fail together: their one reason and one retry are said above them (the cards are told to be quiet: TopicCard's quiet) */
-.work-failed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border-radius: var(--radius-ctl);
-  background: color-mix(in oklch, var(--st-wait) 10%, transparent);
-  padding: 0.5rem 0.75rem;
-  box-shadow: inset 2px 0 0 var(--st-wait);
-}
-.work-failed > p {
-  min-width: 0;
-  font-size: var(--text-small);
-  color: var(--fg-1);
-}
-.work-failed > :not(p) {
-  flex: none;
-}
-
 /* the "more" menu: as tall as the window allows; where more is below, a fade and a small chevron at its foot say so, and go at the end */
 .work-row1 .menu-pop {
   max-height: calc(100dvh - 4.5rem);
@@ -1218,9 +971,6 @@ p.work-pic-minute {
 }
 
 /* "Start over": the kit lays both its words (the plain one and the armed one) in one cell as wide as the longer; the plain one is set to the icon's side, so the two read as one */
-.work-startover .grid > span {
-  text-align: left;
-}
 
 /* --- the switch: Activity · Board · Explain, one control of three places  -------- */
 .work-slides {
@@ -1255,366 +1005,19 @@ p.work-pic-minute {
   }
 }
 
-/* --- the activity beside the Board: its checkpoints, the newest at the foot, the list filling from the bottom ------- */
-.work-checks-in {
-  gap: 0.5rem;
-}
-.work-checks-scroll {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  min-height: 0;
-  flex: 1 1 0;
-  flex-direction: column;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  margin: 0 -0.5rem;
-  padding: 0 0.5rem;
-}
-.work-checks-total {
-  flex: none;
-  height: 1.5rem;
-  padding: 0 0.5rem;
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-4);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.work-checks {
-  display: flex;
-  margin-top: auto;
-  flex-direction: column;
-}
-.work-check-day {
-  display: flex;
-  height: 1.5rem;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0 0.5rem;
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--fg-4);
-}
-.work-check-day::after {
-  content: '';
-  height: 1px;
-  flex: 1 1 0;
-  background: var(--line);
-}
-.work-check-row {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  align-items: center;
-}
-.work-check-tip {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 0;
-}
-.work-check-at {
-  margin-left: auto;
-  flex: none;
-  padding-left: 0.375rem;
-  font-size: var(--text-micro);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-4);
-}
-.work-check-times {
-  flex: none;
-  font-size: var(--text-micro);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-3);
-}
-.work-check-go {
-  position: absolute;
-  right: 0;
-  width: 1.75rem;
-  height: 1.75rem;
-  min-height: 0;
-  opacity: 0;
-  background: var(--surface-1);
-  transition: opacity 150ms;
-}
-.work-check-row:hover .work-check-go,
-.work-check-go:focus-visible {
-  opacity: 1;
-}
 .work-held-go {
   flex: none;
   margin: -0.25rem -0.25rem -0.25rem 0;
   color: var(--st-wait-text);
 }
-.work-checks > li {
-  flex: none;
-}
-.work-check {
-  display: flex;
-  width: 100%;
-  height: 2rem;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.5rem;
-  padding: 0 0.5rem;
-  border-radius: var(--radius-ctl);
-  font-size: var(--text-small);
-  color: var(--fg-2);
-  white-space: nowrap;
-  outline: none;
-}
-.work-check:hover {
-  background: var(--hover, color-mix(in oklch, var(--fg-1) 5%, transparent));
-  color: var(--fg-1);
-}
-.work-check:focus-visible {
-  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent);
-}
-.work-check > svg {
-  color: var(--fg-3);
-}
-.work-check > span:not(.work-clock) {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.work-check .spinner,
-.work-check > :first-child {
-  flex: none;
-}
-.work-checks > li[data-icon='failed'] svg,
-.work-checks > li[data-icon='ci-red'] svg {
-  color: var(--st-fail-text);
-}
-.work-checks > li[data-icon='done'] svg,
-.work-checks > li[data-icon='ci-green'] svg,
-.work-checks > li[data-icon='approved'] svg,
-.work-checks > li[data-icon='merged'] svg {
-  color: var(--st-ok-text);
-}
-.work-checks > li[data-icon='asked'] svg {
-  color: var(--st-wait-text);
-}
-.work-checks > li[data-icon='you'] svg,
-.work-checks > li[data-icon='replied'] svg {
-  color: var(--accent-text);
-}
-.work-checks > li[data-icon='nothing'] .work-check {
-  color: var(--fg-3);
-}
-.work-checks > li[data-icon='rebase'] svg,
-.work-checks > li[data-icon='publish'] svg,
-.work-checks > li[data-icon='push'] svg {
-  color: var(--st-ok-text);
-}
-.work-checks > li[data-icon='working'] .work-check {
-  color: var(--fg-1);
-  font-weight: 600;
-}
-.work-checks > li[data-icon='working'] svg {
-  color: var(--st-run-text);
-  animation: work-breathe 1.6s ease-in-out infinite;
-}
-.work-checks > li[data-new] {
-  animation: work-check-in 320ms var(--ease-out) both;
-}
-.work-check-none {
-  padding: 0 0.5rem;
-  font-size: var(--text-small);
-  color: var(--fg-4);
-}
-@keyframes work-check-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.375rem);
-  }
-}
 
-/* --- the Board slide: the board in the middle, Intent above Understanding at the right --------------------------- */
-.work-stage {
-  --pv: 2.75rem;
-}
-@container work (min-width: 900px) {
-  .work-stage {
-    --pv: 16rem;
-  }
-}
-@container work (min-width: 1100px) {
-  .work-stage {
-    --pv: 19rem;
-  }
-}
-@container work (min-width: 1300px) {
-  .work-stage {
-    --pv: 22rem;
-  }
-}
-.work-boardcols {
+/* --- the Board slide: the board takes the whole of it ------------------------------------------------------------ */
+.work-board {
   position: relative;
   display: grid;
   height: 100%;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) var(--pv);
-}
-.work-vitals {
-  position: relative;
-  display: flex;
-  min-height: 0;
-  min-width: 0;
-  flex-direction: column;
-  box-shadow: inset 1px 0 0 var(--line);
-}
-.work-vitals-in {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 0;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.625rem 0.75rem 0.75rem;
-}
-.work-vitals-card {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 0;
-  flex-direction: column;
-}
-.work-vitals-card > * {
-  min-height: 0;
-  flex: 1 1 0;
-}
-.work-vitals-scope {
-  flex: none;
-}
-.work-vitals-rail {
-  display: none;
-}
-.work-vitals-count {
-  font-size: var(--text-micro);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--st-wait-text);
-}
-@container work (max-width: 899.98px) {
-  .work-vitals-rail {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.25rem;
-    padding-top: 0.625rem;
-  }
-  .work-vitals-pick {
-    width: 2.25rem;
-    height: auto;
-    min-height: 2.25rem;
-    flex-direction: column;
-    gap: 0.125rem;
-    padding: 0.375rem 0;
-  }
-  .work-vitals-in {
-    position: absolute;
-    top: 0;
-    right: 100%;
-    bottom: 0;
-    z-index: 8;
-    width: min(24rem, calc(100cqw - 6rem));
-    background: var(--surface-1);
-    box-shadow: var(--e3);
-    opacity: 0;
-    translate: 1rem 0;
-    pointer-events: none;
-    visibility: hidden;
-    transition:
-      opacity 200ms var(--ease-out),
-      translate 200ms var(--ease-out),
-      visibility 0s 200ms;
-  }
-  .work-vitals[data-open] .work-vitals-in {
-    opacity: 1;
-    translate: 0 0;
-    pointer-events: auto;
-    visibility: visible;
-    transition:
-      opacity 200ms var(--ease-out),
-      translate 200ms var(--ease-out);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .work-checks > li[data-new],
-  .work-checks > li[data-icon='working'] svg {
-    animation: none;
-  }
-  .work-vitals-in {
-    transition: none !important;
-  }
-}
-
-/* a remark on a line, in this narrow column (Remarks.tsx keeps its own look elsewhere): the line lights exactly, its mark
-   sits inside the card at the line's right, and the remark opens in flow under the line at the card's width */
-.work-vitals [data-remark='line'] {
-  padding-right: 1.75rem;
-  border-radius: var(--radius-ctl);
-}
-.work-vitals [data-remark='line']:hover {
-  background: color-mix(in oklch, var(--fg-1) 4%, transparent);
-}
-.work-vitals [data-remark='mark'] {
-  right: 0.125rem;
-}
-.work-vitals [data-remark='box'] {
-  position: relative;
-  inset: auto;
-  width: auto;
-  max-width: none;
-  margin: 0.375rem -1.75rem 0.25rem 0;
-}
-@keyframes work-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-.work-vitals .pr-8 {
-  padding-right: 0;
-}
-.work-vitals .flex.h-5 {
-  height: auto;
-  min-height: 1.25rem;
-} /* a card's one-line slot (CardPage) takes its words' height here: a long offer wraps instead of running over the line under it */
-/* beside the Board: one quiet surface, the state said by a small dot, not a tinted box with a coloured edge */
-.work-vitals .work-failed {
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
-  border-radius: var(--radius-card);
-}
-.work-vitals .work-failed > p::before {
-  content: '';
-  display: inline-block;
-  width: 0.4375rem;
-  height: 0.4375rem;
-  margin: 0 0.4375rem 0.0625rem 0;
-  border-radius: 9999px;
-  background: var(--st-wait);
-  vertical-align: middle;
-}
-
-/* the picture in the peek beside the Activity (Pair.tsx, drawn only): the room between its head and the facts */
-.work-peek-pair {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 0;
-}
-.work-check > svg.work-check-by {
-  color: var(--fg-4);
-  margin-left: -0.125rem;
-}
-
-/* a narrow strip: the time goes to the line's tip, the words keep the room */
-.work-checks-in[data-narrow] .work-check-at {
-  display: none;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* where the message went, in the keys' line: one line, never wrapping (the box keeps its height after a send) */
@@ -2322,10 +1725,6 @@ p.work-pic-minute {
 }
 
 /* a status line in the conversation: one quiet line (a push, the checks, comments), not a message */
-.chat-event-tip {
-  display: block;
-  width: 100%;
-}
 .chat-event-row {
   display: flex;
   width: 100%;

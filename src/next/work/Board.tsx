@@ -40,7 +40,9 @@ import {
   Clock,
   Flag,
   Footprints,
+  ImageIcon,
   Map as MapIcon,
+  Minimize2,
   Scale,
   Split,
   UserRound,
@@ -96,7 +98,9 @@ import {
   drawingMs,
   tagPlace,
   foldBoard,
+  isDrawn,
   layoutBoard,
+  makerAt,
   nearest,
   PAD,
   pathTo,
@@ -116,7 +120,7 @@ import { dock } from '../dock/store.ts'
 import { stack, useStackShown } from '../dock/stack.ts'
 import { endOf, follows, FOLLOW_MS, frameAt, movesOf, nextAt, planOf, type Frame, type Plan } from './choreo.ts'
 import { chipsOfExchange, touchedBy, type Chip } from './chat.ts'
-import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Term, type TermKind } from './mindmap.ts'
+import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Proved, type Term, type TermKind } from './mindmap.ts'
 import {
   beatsOf,
   bubbleAt,
@@ -131,21 +135,38 @@ import {
   type TourStep,
 } from './tour.ts'
 import { TOUR_CAP } from '../../../shared/board.ts'
-import { anchorOf, nextLive, stepKey, wantFor } from './tourPlayer.ts'
+import { anchorOf, nextLive, stepKey, stepTarget, wantFor } from './tourPlayer.ts'
 import { addressesOf, attrsOf, type Address } from '../../../shared/boardAddress.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
+import { Maker, Visual, type VisualState } from './Visual.tsx'
 import './board.css'
 
+const SIDE_W = 320, // the lane as a panel on the board's right
+  SIDE_MIN_W = 1280 // the least board on which it is one
 const FOLD_H = 36 /* the lane folded: 2.25rem */,
   BOX_MAX = 420,
   DOCK = 640,
   THINK_MS = 90_000,
   LONG = 380,
-  FLIP_MS = 260
+  FLIP_MS = 200 // a box moving to its new place, a zoom, a focus: transform only, one length, one easing (easeOut)
+/** The motion tokens' easing (tokens.css --ease-out), read once: the animations played from script use the same curve as CSS. */
+let ease: string | undefined
+const easeOut = () =>
+  (ease ??= getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim() || 'ease-out')
+/** Where an element is drawn now: mid-slide, where its running slide has it (so a new move starts from there, never from
+ *  where the last one was going); else undefined. */
+const drawnAt = (el: HTMLElement) => {
+  const sliding = el
+    .getAnimations()
+    .some((a) => a.effect instanceof KeyframeEffect && a.effect.getKeyframes().some((k) => k.transform))
+  if (!sliding) return undefined
+  const m = new DOMMatrixReadOnly(getComputedStyle(el).transform)
+  return { x: m.m41, y: m.m42 }
+}
 const LENS = 'lens:switch' // where the tour's pointer goes to change the lens (not a box)
 type MapStep = TourStep // (a step's key may be one only the other lens draws: the pointer then switches the lens first, whichever way the tour goes)
 /** A drawn line as thin rectangles, one per stretch between its corners (what the pointer's tag keeps off). */
@@ -168,20 +189,14 @@ const QUESTIONS: [Question, string][] = [
 ]
 
 // --- the strip beside the board talks to it: a row hovered lights its pin, a row clicked opens its exchange here --------
+const MAP_PAGE = ':map'
 const bus = new EventTarget()
 export const boardHover = (exchange?: string) => bus.dispatchEvent(new CustomEvent('hover', { detail: exchange }))
 export const boardOpen = (exchange: string) => bus.dispatchEvent(new CustomEvent('open', { detail: exchange }))
 /** A component (or box) of the board, focused: the page's menu and links bring you to it (the review's feedback). */
 export const boardFocus = (key: string) => bus.dispatchEvent(new CustomEvent('focus', { detail: key }))
-// ...and the picture of Intent and Understanding beside it (Pair.tsx): a step pointed at marks its file's box (a fill),
-// a step's "Show on the board" opens that box, and the file box you are on marks its step there
-export const boardMark = (path?: string) => bus.dispatchEvent(new CustomEvent('mark', { detail: path }))
+/** A file's box, opened from elsewhere on the page. */
 export const boardShow = (path: string) => bus.dispatchEvent(new CustomEvent('show', { detail: path }))
-export function onBoardFile(f: (path?: string) => void) {
-  const on = (e: Event) => f((e as CustomEvent<string | undefined>).detail)
-  bus.addEventListener('file', on)
-  return () => bus.removeEventListener('file', on)
-}
 // ...and the conversation beside it (Chat.tsx) talks to the map about what an agent message changed: a chip hovered or
 // focused lights those boxes (a fill, nothing moves); the chips themselves are published here, where the boxes' titles are
 /** Changes arrived while you are not on the Board: nothing moves; the dock offers the way there (its quiet chip), on this page only. */
@@ -302,6 +317,7 @@ function iconOf(n: WNode, open: boolean): LucideIcon {
   if (n.upd) return UPD_ICON[n.upd]
   if (n.kind === 'question') return n.key.includes('understanding') ? Compass : MessageCircleQuestion
   if (n.kind === 'drawn') return n.keep ? Square : SquareDashed
+  if (n.kind === 'visual') return ImageIcon
   return n.parent === 'ticket' ? GitPullRequest : Square
 }
 
@@ -386,6 +402,7 @@ export function Board({
       to = (k: string) => (map ? (resolveKey(k, keys) ?? k) : k)
     return talks.map((x) => ({
       key: x.key,
+      ...(x.visuals && { visuals: x.visuals }),
       ops: [...(x.ops ?? []), ...autoOps(x, base)].map(
         (o) =>
           ({
@@ -666,7 +683,7 @@ export function Board({
       ? x.tour
           .flatMap((s) => {
             // (a step names a node by its address, or as an older tour did by its key; one that names none is not shown)
-            const k = s.node ? (addrs.find((x) => x.id === s.node)?.key ?? s.at) : s.at,
+            const k = stepTarget(s, addrs, tree),
               a = typeof k === 'string' && typeof s.say === 'string' ? there(k) : undefined
             return a ? [{ ...s, ...a }] : []
           })
@@ -905,23 +922,25 @@ export function Board({
   const laid = useMemo(
     () =>
       map
-        ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest })
+        ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest, caption: tour ? 116 : 0 })
         : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }),
     [tree, folded.notes, view, fieldW, boardH, !!map, !!rest],
   )
   laidNow.current = laid
   // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
   const [over, setOver] = useState<string>()
+  // (only a concern hovered changes the links: hovering any other box re-routes nothing)
+  const overThread = over && tree.nodes.get(over)?.kind === 'thread' ? over : undefined
   const concernLinks = useMemo(
     () =>
-      [...new Set([view.at, over])].flatMap((k) => {
+      [...new Set([view.at, overThread])].flatMap((k) => {
         const n = k ? tree.nodes.get(k) : undefined
         if (n?.kind !== 'thread' || !n.pointsAt) return []
         let to: string | undefined = n.pointsAt
         while (to && !laid.rectOf(to)) to = tree.nodes.get(to)?.parent
         return to ? [{ id: `about:${n.key}`, from: n.key, to, label: n.lines, keep: true, touched: 0 }] : []
       }),
-    [view.at, over, tree, laid],
+    [view.at, overThread, tree, laid],
   )
   const routed = useMemo(() => {
     const boxes = laid.items.filter((p) => p.type !== 'region').map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h }))
@@ -1277,7 +1296,7 @@ export function Board({
 
   const detailOf = (n: WNode): string | undefined => {
     const lines = (t?: string) => t && plain(t.replace(/```[\s\S]*?```/g, ' ')).slice(0, 220)
-    if (n.kind === 'drawn') return undefined // its text is its sub line already
+    if (isDrawn(n)) return undefined // its text is its sub line already
     if ((n.kind === 'file' || n.kind === 'folder') && known && !n.key.startsWith('review:')) {
       const t = lines(nodeAnswer(n, 'what', known).body)
       return t && !/no summary/i.test(t) ? t : undefined
@@ -1467,7 +1486,7 @@ export function Board({
   ) : picked ? (
     <>
       {head(
-        picked.kind === 'drawn'
+        isDrawn(picked)
           ? picked.keep
             ? 'Drawn by the agent'
             : 'Drawn for now'
@@ -1477,8 +1496,8 @@ export function Board({
               .join(' › ') || 'This work',
         nodeAnswer(picked, asked, known).title,
       )}
-      {picked.kind === 'drawn'
-        ? picked.text && <p className="xb-p">{picked.text}</p>
+      {isDrawn(picked)
+        ? (picked.text ?? picked.visual?.brief) && <p className="xb-p">{picked.text ?? picked.visual?.brief}</p>
         : (() => {
             // never only a title: what the box says, and when it says nothing, what it is and what it holds ("4 rules, 2 changed")
             const a = nodeAnswer(picked, asked, known),
@@ -1489,6 +1508,7 @@ export function Board({
                 {picked.term && (!says || picked.term.parts.length > 0) && (
                   <p className={`xb-p${says ? ' xb-quiet' : ''}`}>{holdsOf(picked.term)}</p>
                 )}
+                {picked.term?.proved && <ProvedLines p={picked.term.proved} />}
               </>
             )
           })()}
@@ -1761,6 +1781,11 @@ export function Board({
       box = document.querySelector<HTMLElement>('.dock-row .work-box')
     if (!laneMode || !el || !box) return
     const fit = () => {
+      // (as the panel on the board's right it is placed by its own rule, not over the box)
+      if (el.hasAttribute('data-side')) {
+        el.style.left = el.style.right = el.style.width = el.style.maxWidth = ''
+        return
+      }
       const pane = el.offsetParent?.getBoundingClientRect(),
         b = box.getBoundingClientRect()
       if (!pane?.width || !b.width) return
@@ -1803,14 +1828,31 @@ export function Board({
     )
     const proof = picked.term?.proof ?? [],
       links = picked.term?.links ?? [],
-      log = picked.log ?? []
-    return { threads, proof, links, log, any: threads.length + proof.length + links.length + log.length > 0 }
+      log = picked.log ?? [],
+      proved = picked.term?.proved
+    return {
+      threads,
+      proof,
+      links,
+      log,
+      proved,
+      any: threads.length + proof.length + links.length + log.length > 0 || !!proved,
+    }
   }, [picked, mapSays, tree]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [dim, setDim] = useState({ total: 0, content: FOLD_H, w: 0 })
   const canOpen = laneMode && !tour && (!extras || extras.any)
-  const wantOpen = canOpen && laneOpen
+  // a wide board: the lane is a panel on the board's right, always open, the board's whole height. It takes no height
+  // from the map and never grows over it; under SIDE_MIN_W it is the strip at the foot, folded to a line
+  const wide = laneMode && dim.w >= SIDE_MIN_W
+  const side = wide && laneOpen && !tour && tree.nodes.get(view.focus ?? '')?.kind !== 'visual'
+  const wantOpen = canOpen && laneOpen && !wide // (wide: it opens as the panel, never upward over the map)
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (side && el) el.style.left = el.style.right = el.style.width = el.style.maxWidth = ''
+  }, [side])
   // the one stack above the dock (dock/stack.ts): the strip and the assistant's card never overlap; the older folds to its line
   const stacked = useStackShown()
-  const open = wantOpen && stacked.strip !== 'line'
+  const open = side ? canOpen : wantOpen && stacked.strip !== 'line'
   const openSince = useRef(0)
   useEffect(() => {
     if (wantOpen) {
@@ -1824,16 +1866,15 @@ export function Board({
   }, [wantOpen])
   const outer = useRef<HTMLDivElement>(null),
     inner = useRef<HTMLDivElement>(null)
-  const [dim, setDim] = useState({ total: 0, content: FOLD_H })
   useLayoutEffect(() => {
     const a = outer.current,
       b = inner.current
     if (!a || !b || !laneMode) return
     const read = () =>
       setDim((d) =>
-        d.total === a.clientHeight && d.content === b.offsetHeight
+        d.total === a.clientHeight && d.content === b.offsetHeight && d.w === a.clientWidth
           ? d
-          : { total: a.clientHeight, content: b.offsetHeight },
+          : { total: a.clientHeight, content: b.offsetHeight, w: a.clientWidth },
       )
     read()
     const o = new ResizeObserver(read)
@@ -1844,9 +1885,11 @@ export function Board({
   // the lane's height is decided at once (the map takes the rest in one move); only the lane's own edge slides
   const dockH = !laneMode
     ? undefined
-    : !open
-      ? FOLD_H
-      : Math.max(FOLD_H, Math.min(dim.content + 1, Math.floor(dim.total * 0.32)))
+    : side
+      ? 0
+      : !open
+        ? FOLD_H
+        : Math.max(FOLD_H, Math.min(dim.content + 1, Math.floor(dim.total * 0.32)))
   useEffect(() => {
     stack.setHeight(laneMode && dockH ? dockH : 0)
     return () => stack.setHeight(0)
@@ -1937,6 +1980,10 @@ export function Board({
         ...laid.items
           .filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on)
           .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 })),
+        // (a picture is what the step is showing: the bubble goes beside it, never over it)
+        ...laid.items
+          .filter((i) => i.node && tree.nodes.get(i.node)?.kind === 'visual')
+          .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 200 })),
         // (the step's own sentences and parts: covered last of all)
         ...laid.items
           .filter((i) => i.node === on && i.type !== 'region' && i.type !== 'line')
@@ -1949,12 +1996,21 @@ export function Board({
       ? anchorOf({
           node: onRect,
           titleLen: restT.length,
+          whole: tree.nodes.get(on ?? '')?.kind === 'visual',
           board: { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) },
           size: cardSize,
           next: nextRect,
           others: covers,
         })
       : undefined
+  // (a picture's page: what the guide says is a caption in the room kept above the picture, at its left edge; the
+  // pointer rests before it. Never over the picture, never under the board's foot)
+  const onPic = tree.nodes.get(on ?? '')?.kind === 'visual'
+  if (anchor && onPic && onRect) {
+    const y = Math.max(MAP_HEAD + 6, onRect.y - cardSize.h - 10)
+    anchor.tip = { x: onRect.x + 2, y: y + 4 }
+    anchor.bubble = { x: onRect.x + 18, y, side: 'br' }
+  }
   const ptip = anchor?.tip ?? tip
   const cardAt = anchor
     ? { x: anchor.bubble.x - ptip.x, y: anchor.bubble.y - ptip.y, side: anchor.bubble.side }
@@ -2010,7 +2066,16 @@ export function Board({
   const prev = useRef(new Map<string, Placed>())
   const first = useRef(true)
   const [ghosts, setGhosts] = useState<Placed[]>([])
-  const movingT = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const movingT = useRef<ReturnType<typeof setTimeout>>(undefined),
+    ghostT = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const prevPins = useRef(new Map<string, number>())
+  useEffect(
+    () => () => {
+      clearTimeout(movingT.current)
+      clearTimeout(ghostT.current)
+    },
+    [],
+  )
   useLayoutEffect(() => {
     const stage = root.current
     if (!stage || !area.w) return
@@ -2024,14 +2089,17 @@ export function Board({
           from = prev.current.get(id)
         if (!to) continue
         if (from && (from.x !== to.x || from.y !== to.y || from.w !== to.w || from.h !== to.h)) {
-          // one motion: it slides from where it was (no scale: text never stretches); a new size cross-fades in
-          const resized = from.w !== to.w || from.h !== to.h
+          // one motion: it slides from where it was (no scale: text never stretches); a new size cross-fades in. Moved
+          // again mid-slide (the agent's changes come faster than a slide): from where it is now, never a jump back
+          const resized = from.w !== to.w || from.h !== to.h,
+            here = drawnAt(el) ?? from
+          for (const a of el.getAnimations()) a.cancel()
           el.animate(
             [
-              { transform: `translate(${from.x}px, ${from.y}px)`, ...(resized && { opacity: 0.55 }) },
+              { transform: `translate(${here.x}px, ${here.y}px)`, ...(resized && { opacity: 0.55 }) },
               { transform: `translate(${to.x}px, ${to.y}px)`, ...(resized && { opacity: 1 }) },
             ],
-            { duration: FLIP_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+            { duration: FLIP_MS, easing: easeOut() },
           )
           moved = true
         } else if (!from) {
@@ -2043,28 +2111,44 @@ export function Board({
             easing: 'ease-out',
           })
         }
+        // a pin new on a box that was there: its pill fades in once (never again when the box is drawn anew)
+        const node = to.node,
+          n = node ? (pins.get(node)?.length ?? 0) : 0
+        if (from && node && n && prevPins.current.get(node) !== n)
+          el.querySelector(':scope > .xb-side .xb-pill')?.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 150,
+            easing: easeOut(),
+          })
       }
       const gone = [...prev.current.values()].filter(
         (p) => !now.has(p.id) && (p.type === 'note' || !tree.nodes.has(p.node ?? '')),
       )
       if (gone.length) {
         setGhosts(gone)
-        setTimeout(() => setGhosts([]), FLIP_MS)
+        clearTimeout(ghostT.current)
+        ghostT.current = setTimeout(() => setGhosts([]), FLIP_MS)
       }
-      // the lines are drawn for where the boxes end: hidden while they travel, back once they are there
+      // the lines are drawn for where the boxes end: hidden while they travel, back once they are there; the pointer, its
+      // words and the box beside it travel with the boxes (the same length and curve) instead of jumping ahead of them
       if (moved) {
         stage.dataset.moving = ''
+        if (outer.current) outer.current.dataset.moving = ''
         clearTimeout(movingT.current)
         movingT.current = setTimeout(() => {
           delete stage.dataset.moving
+          if (outer.current) delete outer.current.dataset.moving
         }, FLIP_MS)
       }
     }
     first.current = false
     prev.current = now
-  }, [laid]) // eslint-disable-line react-hooks/exhaustive-deps
+    prevPins.current = new Map([...pins].map(([k, xs]) => [k, xs.length]))
+  }, [laid, pins]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const basic = useBasic()
+  // each visual's state as its frame says it (Visual.tsx): the maker's cursor rests on one being made
+  const [visual, setVisual] = useState<Record<string, VisualState>>({})
+  const isVis = (p: Placed) => !!p.node && p.type !== 'note' && tree.nodes.get(p.node)?.kind === 'visual'
   const at = (p: Placed) => ({ transform: `translate(${p.x}px, ${p.y}px)`, width: p.w, height: p.h })
   const keepMenu = (n: WNode) => (
     <Menu
@@ -2183,6 +2267,7 @@ export function Board({
         </div>
       )
     const n = tree.nodes.get(p.node!)!
+    const vis = n.kind === 'visual'
     const I = iconOf(n, !!p.open),
       kids = p.count ?? 0
     const lit = view.at === n.key
@@ -2295,8 +2380,9 @@ export function Board({
         data-hot={hotNode === n.key ? '' : undefined}
         data-mark={markNode === n.key ? '' : undefined}
         data-touch={touchNodes.has(n.key) ? (touch?.length ? 'hover' : 'pulse') : undefined}
-        data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined}
-        data-drawn={n.kind === 'drawn' ? '' : undefined}
+        data-temp={isDrawn(n) && !n.keep ? '' : undefined}
+        data-drawn={isDrawn(n) ? '' : undefined}
+        data-live={vis && (laid.zoom === n.key || (pick?.at === 'node' && pick.key === n.key)) ? '' : undefined}
         data-quiet={n.quiet ? '' : undefined}
         data-state={n.state}
         data-size={
@@ -2354,6 +2440,7 @@ export function Board({
                 {p.tile?.n === undefined && <I aria-hidden className="size-3.5 shrink-0" />}
                 {n.who && p.type !== 'row' && !(map && p.type === 'card') && <Face who={n.who} />}
                 <span className="xb-name">{n.title}</span>
+                {n.term?.proved && <ProvedMark r={n.term.proved.result} />}
                 {n.term?.change && n.term.change !== 'same' && p.type !== 'region' && (
                   <span className="xb-change" data-c={n.term.change}>
                     {n.term.change}
@@ -2461,6 +2548,15 @@ export function Board({
             </>
           )}
         </Btn>
+        {vis && p.h >= 72 && (
+          <Visual
+            name={n.title}
+            brief={n.visual?.brief}
+            at={n.visual?.ref}
+            live={laid.zoom === n.key || (pick?.at === 'node' && pick.key === n.key)}
+            onState={(st) => setVisual((v) => (v[n.key] === st ? v : { ...v, [n.key]: st }))}
+          />
+        )}
         <span className="xb-side">
           {!!redN && (
             <span className="xb-red" aria-label={`${redN} open concern${redN === 1 ? '' : 's'}`}>
@@ -2474,7 +2570,10 @@ export function Board({
             </span>
           )}
           {toneOn && <i className="xb-tone" aria-hidden />}
-          {n.kind === 'drawn' && !basic && keepMenu(n)}
+          {isDrawn(n) && !basic && keepMenu(n)}
+          {vis && laid.zoom === n.key && (
+            <Button variant="ghost" size="sm" icon={Minimize2} label="Step out" keys="Esc" onClick={back} />
+          )}
           {n.open && p.type !== 'row' && (
             <Button
               variant="ghost"
@@ -2490,6 +2589,9 @@ export function Board({
     )
   }
   const cardIds = new Set(laid.items.filter((i) => i.type === 'card').map((i) => `wire:${i.node}`))
+  const maker = makerAt(laid.items, (k) => visual[k] === 'making')
+  // the board's pages: the map, and one page for each picture (a picture is shown alone, large, never as a box of the map)
+  const pages = map ? [...tree.nodes.values()].filter((n) => n.kind === 'visual') : []
   const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined,
     zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
   return (
@@ -2502,6 +2604,7 @@ export function Board({
         style={{
           ...(glide ? ({ '--glide-ms': `${glide}ms` } as CSSProperties) : {}),
           ...(laneMode && dim.total > 0 && dockH !== undefined ? { flex: 'none', height: dim.total - dockH } : {}),
+          ...(side ? { marginRight: SIDE_W } : {}),
         }}
         data-board-keys
         onKeyDown={onKey}
@@ -2515,7 +2618,9 @@ export function Board({
                   <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />
                 ))}
             </svg>
-            {laid.items.filter((p) => p.type === 'region' || p.type === 'line' || p.type === 'text').map(item)}
+            {laid.items
+              .filter((p) => !isVis(p) && (p.type === 'region' || p.type === 'line' || p.type === 'text'))
+              .map(item)}
             <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
               {laid.wires
                 .filter((w) => cardIds.has(w.id))
@@ -2541,8 +2646,14 @@ export function Board({
                   />
                 ))}
             </svg>
-            {laid.items.filter((p) => p.type === 'card').map(item)}
-            {laid.items.filter((p) => p.type === 'row' || p.type === 'note' || p.type === 'more').map(item)}
+            {laid.items.filter((p) => !isVis(p) && p.type === 'card').map(item)}
+            {/* (the visuals in a group of their own: a frame that changes from a line to a card is never mounted again, so it
+                never reloads) */}
+            {laid.items.filter(isVis).map(item)}
+            {laid.items
+              .filter((p) => !isVis(p) && (p.type === 'row' || p.type === 'note' || p.type === 'more'))
+              .map(item)}
+            {maker && <Maker x={maker.x} y={maker.y} />}
             {ghosts.map((g) => (
               <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />
             ))}
@@ -2622,58 +2733,78 @@ export function Board({
                   setCur(c)
                 }
                 return (
-                  <div className="xb-maphead" style={{ width: Math.max(0, fieldW - 2 * PAD), height: MAP_HEAD - 8 }}>
-                    <nav className="xb-crumbs" aria-label="Where you are on the map">
-                      {crumbs.length > 1 &&
-                        (() => {
-                          // the middle of a long way back folds into one "…" menu before any word is cut
-                          const narrow = fieldW < 720,
-                            mid = crumbs.length > (narrow ? 2 : 3) ? crumbs.slice(narrow ? 0 : 1, -2) : [],
-                            shown = mid.length ? [...(narrow ? [] : [crumbs[0]]), '…', ...crumbs.slice(-2)] : crumbs
-                          return shown.map((c, i) => (
-                            <span key={c} className="xb-crumb">
-                              {i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}
-                              {c === '…' ? (
-                                <Menu
-                                  variant="ghost"
-                                  size="sm"
-                                  label={`${mid.length} more levels`}
-                                  items={mid.map((m) => ({
-                                    id: m,
-                                    label: tree.nodes.get(m)?.title ?? m,
-                                    onSelect: () => show(m),
-                                  }))}
-                                >
-                                  …
-                                </Menu>
-                              ) : (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-current={i === shown.length - 1 ? 'location' : undefined}
-                                  onClick={() => show(c)}
-                                >
-                                  <span className="truncate">{tree.nodes.get(c)?.title}</span>
-                                </Button>
-                              )}
-                            </span>
-                          ))
-                        })()}
-                    </nav>
-                    <Tabs
-                      size="sm"
-                      label="Lens"
-                      value={map.lens}
-                      onChange={(v) => map.setLens(v as Lens)}
-                      options={[
-                        { id: 'business', label: 'Business' },
-                        { id: 'technical', label: 'Technical' },
-                      ]}
-                    />
-                  </div>
+                  <>
+                    <div className="xb-maphead" style={{ width: Math.max(0, fieldW - 2 * PAD), height: MAP_HEAD - 8 }}>
+                      <nav className="xb-crumbs" aria-label="Where you are on the map">
+                        {crumbs.length > 1 &&
+                          (() => {
+                            // the middle of a long way back folds into one "…" menu before any word is cut
+                            const narrow = fieldW < 720,
+                              mid = crumbs.length > (narrow ? 2 : 3) ? crumbs.slice(narrow ? 0 : 1, -2) : [],
+                              shown = mid.length ? [...(narrow ? [] : [crumbs[0]]), '…', ...crumbs.slice(-2)] : crumbs
+                            return shown.map((c, i) => (
+                              <span key={c} className="xb-crumb">
+                                {i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}
+                                {c === '…' ? (
+                                  <Menu
+                                    variant="ghost"
+                                    size="sm"
+                                    label={`${mid.length} more levels`}
+                                    items={mid.map((m) => ({
+                                      id: m,
+                                      label: tree.nodes.get(m)?.title ?? m,
+                                      onSelect: () => show(m),
+                                    }))}
+                                  >
+                                    …
+                                  </Menu>
+                                ) : (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-current={i === shown.length - 1 ? 'location' : undefined}
+                                    onClick={() => show(c)}
+                                  >
+                                    <span className="truncate">{tree.nodes.get(c)?.title}</span>
+                                  </Button>
+                                )}
+                              </span>
+                            ))
+                          })()}
+                      </nav>
+                      <Tabs
+                        size="sm"
+                        label="Lens"
+                        value={map.lens}
+                        onChange={(v) => map.setLens(v as Lens)}
+                        options={[
+                          { id: 'business', label: 'Business' },
+                          { id: 'technical', label: 'Technical' },
+                        ]}
+                      />
+                    </div>
+                    {pages.length > 0 && (
+                      <div className="xb-pages">
+                        <Tabs
+                          size="sm"
+                          label="Pages of the board"
+                          value={zoomed?.kind === 'visual' ? zoomed.key : MAP_PAGE}
+                          onChange={(v) => (v === MAP_PAGE ? fitAll() : focusOn(v))}
+                          options={[
+                            { id: MAP_PAGE, label: 'Map', icon: MapIcon },
+                            ...pages.map((n) => ({
+                              id: n.key,
+                              label: <span className="max-w-40 truncate">{n.title}</span>,
+                              icon: ImageIcon,
+                            })),
+                          ]}
+                        />
+                      </div>
+                    )}
+                  </>
                 )
               })()}
-            {zoomed && zr && !map && (
+            {zoomed && zr && !map && zoomed.kind !== 'visual' && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -2854,7 +2985,8 @@ export function Board({
           data-reviews={laneRevs ? '' : undefined}
           aria-label="The agent"
           aria-live="polite"
-          style={{ height: dockH }}
+          data-side={side ? '' : undefined}
+          style={side ? undefined : { height: dockH }}
         >
           <div ref={inner} className="xb-dock-in">
             {tour ? (
@@ -2950,6 +3082,15 @@ export function Board({
                         </li>
                       ))}
                     </ul>
+                  </section>
+                )}
+                {extras.proved && (
+                  <section>
+                    <h4>
+                      <ProvedMark r={extras.proved.result} />
+                      Check
+                    </h4>
+                    <ProvedLines p={extras.proved} />
                   </section>
                 )}
                 {extras.proof.length > 0 && (
@@ -3113,6 +3254,26 @@ function tileBody(t: Term, nl: number): ReactNode {
     </>
   )
 }
+
+/** A claim's check on its node's head: one icon, its colour the result (the words are in the node's opened body). */
+const ProvedMark = ({ r }: { r: 'pass' | 'fail' }) => {
+  const P = r === 'pass' ? CircleCheck : CircleX
+  return (
+    <P
+      role="img"
+      aria-label={r === 'pass' ? 'Its check passed' : 'Its check failed'}
+      className="xb-proved size-3.5 shrink-0"
+      data-r={r}
+    />
+  )
+}
+/** What was run and what it showed, in mono, one line each. */
+const ProvedLines = ({ p }: { p: Proved }) => (
+  <p className="xb-proved-lines" data-r={p.result}>
+    <code>{p.run}</code>
+    {p.evidence && <code>{p.evidence}</code>}
+  </p>
+)
 
 const REVIEW_ROWS = 6 // the rows the lane holds at 900px high (the least urgent fold into +N)
 const plain = (s: string) =>

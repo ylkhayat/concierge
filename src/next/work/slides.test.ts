@@ -3,36 +3,26 @@ import { test } from 'node:test'
 import type { Activity } from '../../lib.ts'
 import { clock, lastLines, lineOf, newSince, nextSlide, placeOf, SLIDES } from './slides.ts'
 
-const PANES = ['explain', 'stack', 'description'] as const
+const PANES = ['check', 'stack', 'description'] as const
 
-test('a URL opens a slide, and a pane over it; the old tabs and the picture open the Board', () => {
+test('a URL opens a slide, and a pane over it; the old tabs, the picture and Explain open the Board', () => {
   assert.deepEqual(placeOf(undefined, PANES), { slide: 'activity' })
   assert.deepEqual(placeOf('activity', PANES), { slide: 'activity' })
-  for (const old of ['overview', 'intent', 'understanding', 'picture', 'board'])
+  for (const old of ['overview', 'intent', 'understanding', 'picture', 'explain', 'board'])
     assert.deepEqual(placeOf(old, PANES), { slide: 'board' })
-  assert.deepEqual(placeOf('explain', PANES), { slide: 'activity', pane: 'explain' })
+  assert.deepEqual(placeOf('explain', ['stack'] as const), { slide: 'board' }) // (a ticket's old link too)
   assert.deepEqual(placeOf('stack', PANES), { slide: 'activity', pane: 'stack' })
   // a pane this page doesn't have, or a word it doesn't know: the activity
   assert.deepEqual(placeOf('stack', ['ticket'] as const), { slide: 'activity' })
   assert.deepEqual(placeOf('nonsense', PANES), { slide: 'activity' })
 })
 
-test('Explain is the right-most slide: a PR opens it by URL, a page without it (a ticket) never does', () => {
-  assert.deepEqual(SLIDES, ['activity', 'board', 'explain'])
-  assert.deepEqual(placeOf('explain', ['stack', 'description'] as const, true), { slide: 'explain' })
-  assert.deepEqual(placeOf('explain', ['stack'] as const), { slide: 'activity' }) // (no such slide here)
-  assert.deepEqual(placeOf('board', ['stack'] as const, true), { slide: 'board' })
-})
-test('← and → move to the slide beside, stopping at the ends; a page without Explain ends at the Board', () => {
-  const yes = { explain: true },
-    no = { explain: false }
-  assert.equal(nextSlide('activity', 1, yes), 'board')
-  assert.equal(nextSlide('board', 1, yes), 'explain')
-  assert.equal(nextSlide('explain', 1, yes), 'explain')
-  assert.equal(nextSlide('explain', -1, yes), 'board')
-  assert.equal(nextSlide('activity', -1, yes), 'activity')
-  assert.equal(nextSlide('board', 1, no), 'board')
-  assert.equal(nextSlide('explain', -1, no), 'activity')
+test('two slides, the Activity and the Board; ← and → move to the one beside, stopping at the ends', () => {
+  assert.deepEqual(SLIDES, ['activity', 'board'])
+  assert.equal(nextSlide('activity', 1), 'board')
+  assert.equal(nextSlide('board', 1), 'board')
+  assert.equal(nextSlide('board', -1), 'activity')
+  assert.equal(nextSlide('activity', -1), 'activity')
 })
 
 const a = (x: Partial<Activity>): Activity => ({ at: '2026-12-14T10:00:00Z', kind: 'text', text: '', ...x })

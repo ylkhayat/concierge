@@ -106,7 +106,6 @@ export function PlanChip({
               <Button
                 variant="ghost"
                 size="sm"
-                tip={s.hint}
                 onClick={(e) => {
                   const pop = e.currentTarget.closest<HTMLElement>('[popover]')
                   if (pop) hide(pop)
@@ -171,7 +170,6 @@ export function PlanChip({
                   variant="ghost"
                   size="sm"
                   onClick={() => onRestore?.(n.id)}
-                  tip="Bring it back"
                   className="shrink-0 !text-accent-text"
                 >
                   Restore

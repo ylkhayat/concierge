@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cardsIn, cardsOf, expandResult, fromAgent, proseOf } from './next.ts'
+import { cardsIn, cardsOf, DECIDE_NOTE, expandResult, fromAgent, proseOf } from './next.ts'
 
 const block = (json: string) => `Reviewed #12: two findings in crit.\n\n\`\`\`deck-next\n${json}\n\`\`\`\n`
 
@@ -249,4 +249,36 @@ test('a handover to "new" in the block becomes a direction on the card, not a li
   assert.doesNotMatch(out, /HANDOVER NEW/)
   assert.match(out, /"act":"handover","need":"must","to":"new","text":"Build the toggle"/)
   assert.match(out, /STACK done/)
+})
+
+test('a point may carry the proof of a check that ran: kept whole and cut to size, else none', () => {
+  const point = (proof: unknown) => ({ text: 'The retry stops at 3.', proof })
+  const c = cardsOf({
+    cards: {
+      understanding: {
+        points: [
+          point({ run: 'node --test server/retry.test.ts', result: 'pass', evidence: 'ok 4 - stops after 3 tries' }),
+          point({ run: `npm test ${'x'.repeat(300)}`, result: 'fail', evidence: 'e'.repeat(400) }),
+          point({ run: 'npm test', result: 'maybe' }),
+          point({ result: 'pass' }),
+          point('it passed'),
+          point({ run: 'npm test', result: 'pass' }),
+        ],
+      },
+    },
+  })
+  const ps = c.understanding!.points
+  assert.deepEqual(ps[0].proof, {
+    run: 'node --test server/retry.test.ts',
+    result: 'pass',
+    evidence: 'ok 4 - stops after 3 tries',
+  })
+  assert.equal(ps[1].proof?.result, 'fail')
+  assert.equal(ps[1].proof?.run.length, 200)
+  assert.equal(ps[1].proof?.evidence?.length, 240)
+  for (const p of ps.slice(2, 5)) assert.equal('proof' in p, false) // no result, no run, not an object: no proof
+  assert.deepEqual(ps[5].proof, { run: 'npm test', result: 'pass' })
+  // the prompt asks for it, and for no invented one
+  assert.match(DECIDE_NOTE, /"proof":\{"run":/)
+  assert.match(DECIDE_NOTE, /never invent one/)
 })

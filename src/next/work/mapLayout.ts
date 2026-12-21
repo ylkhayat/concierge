@@ -9,7 +9,17 @@
 // depth that fits, then shorter boxes, then fewer cards, then "+N" for the rest. Pure and tested (mindmap.test.ts).
 import type { Rect } from './board.ts'
 import { tileOf } from './mindmap.ts'
-import { PAD, type Laid, type Placed, type Tree, type View, type Wire } from './whiteboard.ts'
+import {
+  focusedVisual,
+  PAD,
+  VIS_H,
+  VIS_W,
+  type Laid,
+  type Placed,
+  type Tree,
+  type View,
+  type Wire,
+} from './whiteboard.ts'
 
 export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the lens
 const BOX = 34,
@@ -33,6 +43,7 @@ const ALL = 99,
   CARD_MID = 52,
   CARD_CHIP = 32,
   SIDE_MIN = 440,
+  PAGES_FOOT = 44,
   CG = 8,
   BUS = 30
 export const SETTLED = 'settled' // the one box the settled threads fold into
@@ -58,13 +69,25 @@ const TILE_MIN = 260,
   TILE_MAX = 420,
   TILE_GAP = 12
 
-export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o: { lane?: boolean } = {}): Laid {
+export function layoutMap(
+  t: Tree,
+  view: View,
+  area: { w: number; h: number },
+  o: { lane?: boolean; caption?: number } = {},
+): Laid {
   const items: Placed[] = [],
     wires: Wire[] = []
   const W0 = Math.max(0, area.w - 2 * PAD),
     H0 = Math.max(0, area.h - 2 * PAD - MAP_HEAD)
   const root = t.roots[0]
   if (!root) return { items, wires, rectOf: () => undefined }
+  // a visual focused takes the board alone, at its larger size (the way back above it steps out)
+  if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') {
+    const cap = o.caption ?? 0 // (a tour is on it: room above the picture for what the guide says, never over it)
+    const r = focusedVisual(view.focus, W0, H0 - PAGES_FOOT - cap, MAP_HEAD + cap) // (clear of the pages' strip at the foot)
+    items.push(r)
+    return { items, wires, rectOf: (k) => (k === r.node ? r : undefined), zoom: view.focus }
+  }
   // --- the review threads: every unsettled one its own card, always on the board, in the ground beside the map (a column
   // on the right, else a band at the bottom), in the map's own order; where a card is depends only on the threads
   const order: string[] = []
@@ -82,6 +105,9 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
     : [...threads, ...(settledN ? [SETTLED] : []), ...(showSettled ? t.kids.get(SETTLED)! : [])]
   const side = W0 >= SIDE_MIN && cardKeys.length > 0
   const cw = side ? Math.max(168, Math.min(330, W0 * 0.36)) : 0
+  // --- the pictures: each is a page of the board (Board.tsx: the pages beside the way back), never a box of the map. The
+  // map keeps its whole width; a picture is shown alone, large (focusedVisual above), when its page is picked or a tour
+  // step names it. On the map a picture's key answers with its parent's box (rectOf).
   const W = side ? W0 - cw - BUS : W0
   const cards: Placed[] = []
   let H = H0
@@ -163,7 +189,8 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
     )
   }
   const kids = (k: string) => t.kids.get(k) ?? []
-  const parts = (k: string) => kids(k).filter((c) => t.nodes.get(c)!.kind !== 'thread' && c !== SETTLED)
+  const parts = (k: string) =>
+    kids(k).filter((c) => t.nodes.get(c)!.kind !== 'thread' && c !== SETTLED && t.nodes.get(c)!.kind !== 'visual')
   const term = (k: string) => t.nodes.get(k)?.term
   const depthOf = (k: string) => k.split('/').length
   const F = view.focus && t.nodes.has(view.focus) && parts(view.focus).length ? view.focus : root
@@ -178,8 +205,15 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
   )
   const edgesFor = opened ?? (F === root ? undefined : F)
 
+  // a visual: its picture under its head, smaller as the board gives up lines (cfg.L), its head alone at the last
+  const isVis = (k: string) => t.nodes.get(k)?.kind === 'visual'
+  const visH = (cfg: Cfg) => [BOX, 96, 150, 220, VIS_H][cfg.L]
   const boxH = (k: string, cfg: Cfg) =>
-    cfg.tall && term(k)?.proof?.length && (term(k)!.kind !== 'file' || term(k)!.proof![0].lines) ? TALL : BOX
+    isVis(k)
+      ? visH(cfg)
+      : cfg.tall && term(k)?.proof?.length && (term(k)!.kind !== 'file' || term(k)!.proof![0].lines)
+        ? TALL
+        : BOX
   const eff = (k: string, d: number) =>
     k === opened || k === edgesFor ? Math.max(1, force.get(k) ?? d) : (force.get(k) ?? d) // (what you opened is open, whatever the room)
   const isOpen = (k: string, d: number) => eff(k, d) > 0 && (parts(k).length > 0 || k === edgesFor)
@@ -285,7 +319,18 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
     if (!isOpen(k, d)) {
       const h = boxH(k, cfg)
       if (draw)
-        items.push({ id: k, node: k, type: 'line', x, y, w, h, depth: depthOf(k), count: parts(k).length, open: false })
+        items.push({
+          id: k,
+          node: k,
+          type: 'line',
+          x,
+          y,
+          w: isVis(k) ? Math.min(w, VIS_W) : w,
+          h,
+          depth: depthOf(k),
+          count: parts(k).length,
+          open: false,
+        })
       return h
     }
     // (a group goes under its parts: drawn first, measured first)
@@ -355,8 +400,10 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
       for (let r = 0; r * cols < show.length; r++) {
         const row = show.slice(r * cols, r * cols + cols),
           hrow = Math.max(
-            ...row.map(
-              (c) => TILE_HEAD + Math.min(cfg.L, Math.max(few ? 3 : 2, tileLines(c, cw))) * TILE_LH + TILE_PAD,
+            ...row.map((c) =>
+              isVis(c)
+                ? visH(cfg)
+                : TILE_HEAD + Math.min(cfg.L, Math.max(few ? 3 : 2, tileLines(c, cw))) * TILE_LH + TILE_PAD,
             ),
           )
         if (draw)
@@ -367,7 +414,8 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
               type: 'line',
               x: x + i * (cw + TILE_GAP),
               y: cy,
-              w: cw,
+              // (a picture alone in its row takes the room a picture needs, not a card's)
+              w: isVis(c) && row.length === 1 ? Math.min(w, VIS_W) : cw,
               h: hrow,
               depth: depthOf(c),
               count: parts(c).length,

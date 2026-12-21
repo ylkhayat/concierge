@@ -18,6 +18,7 @@ import { config, save, state } from '../store.ts'
 import { githubLoginState, startGithubLogin } from '../githubLogin.ts'
 import { tsStatus } from '../tailscale.ts'
 import { bodyOf } from '../routes/validate.ts'
+import { visualHeaders } from '../boardVisuals.ts'
 import { PinBody } from '../../shared/api.ts'
 import { machinesRoutes } from '../routes/machines.ts'
 import { prTarget, ticketTarget } from './alertsFeed.ts'
@@ -54,8 +55,9 @@ export const HERE_ONLY =
 // what only the main server knows whole (every machine, how full each is, the joins, where they differ): a follower
 // shows the main server's, so Settings → Machines lists the whole fleet on any machine's localhost
 // (an account's machines and its sync check ask every machine, which only the main one knows)
+// (a Board visual too: its maker may still be at work on the machine that read the message, and the main one has it first)
 export const FLEET_VIEW =
-  /^\/api\/(hooks|models|machines|machines\/joins|machines\/[^/]+\/logs|fleet\/alignment|repos\/held|accounts\/[^/]+\/(machines|security))$/
+  /^\/api\/(hooks|models|machines|machines\/joins|machines\/[^/]+\/logs|fleet\/alignment|repos\/held|accounts\/[^/]+\/(machines|security)|visuals\/[a-z0-9]{8,40})$/
 // one click sent twice (a double click, a slow network, two tabs): the same words to the same agent within a few seconds
 // go once; the second is answered as if sent. On the machine that acts (a follower hands it on above)
 export const SENDS =
@@ -221,7 +223,14 @@ export function startScopeView() {
           },
           120_000,
         )
-        return new Response(r.text, { status: r.status, headers: { 'content-type': r.type ?? 'application/json' } })
+        // a Board visual keeps its sandbox on the way: the hand-off carries only the body and its type
+        return new Response(r.text, {
+          status: r.status,
+          headers: {
+            'content-type': r.type ?? 'application/json',
+            ...(c.req.path.startsWith('/api/visuals/') && r.status === 200 && visualHeaders('making')),
+          },
+        })
       } catch (e) {
         console.warn(`api: couldn't hand ${c.req.method} ${c.req.path} to ${main.name}: ${(e as Error).message}`)
       }
