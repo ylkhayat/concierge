@@ -1,10 +1,12 @@
 // What skill health keeps between runs, in one file of Concierge's state (STATE_DIR/skill-health/store.json): the
 // findings per source commit, the proposals waiting on you, the local overrides, the skills held at install, and what you
 // already allowed. Read once, written on every change.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { STATE_DIR } from './paths.ts'
 import type { Finding, Hunk } from './skillHealth.ts'
+import type { SkillScore } from './skillScore.ts'
+import type { Version } from './skillVersions.ts'
 
 export const HEALTH_DIR = join(STATE_DIR, 'skill-health')
 const FILE = join(HEALTH_DIR, 'store.json')
@@ -30,6 +32,7 @@ export type SkillHealth = {
   files: string[]
   findings: Finding[]
   contracts: string[] // the contract ids its files carry (for the next version to be checked against)
+  score?: SkillScore // its six axes (skillScore.ts)
 }
 export type ProposalStatus = 'pending' | 'committed' | 'overridden' | 'rejected' | 'reverted' | 'failed'
 export type Proposal = {
@@ -49,6 +52,10 @@ export type Proposal = {
   error?: string
   commit?: { sha: string; branch: string; base: string; pr?: string; repo?: string; reverted?: string }
   from?: string // the newest copy's place (origin copies)
+  skillHash?: string // the skill's hash (SkillHealth.hash) it was made against
+  resultHash?: string // the skill's hash once the edits taken are in (set on approve: names the version it makes)
+  after?: SkillScore // the score once the edits taken are in (an estimate: skillScore.ts scoreAfter)
+  stale?: { at: string; was: string } // the skill changed since it was made (its hash then): it can't apply
 }
 export type Override = {
   name: string
@@ -70,6 +77,7 @@ export type Store = {
   allowed: Record<string, string> // `<name>@<hash>` → when you allowed it
   copies: { name: string; newest: { where: string; path: string }; stale: { where: string; path: string }[] }[]
   owned: Record<string, { owned: boolean; at: number }> // by source url
+  versions: Record<string, Version[]> // by skill key, oldest first (skillVersions.ts)
   baselined?: string // when the first check ran: what it found then is flagged, not held
   at?: string
 }
@@ -92,8 +100,10 @@ export function healthStore(): Store {
     allowed: {},
     copies: [],
     owned: {},
+    versions: {},
   }
-  for (const k of ['skills', 'cache', 'proposals', 'overrides', 'held', 'allowed', 'owned'] as const) store[k] ??= {}
+  for (const k of ['skills', 'cache', 'proposals', 'overrides', 'held', 'allowed', 'owned', 'versions'] as const)
+    store[k] ??= {}
   store.places ??= []
   store.copies ??= []
   return store
@@ -111,6 +121,31 @@ export function saveHealth() {
   writeFileSync(`${FILE}.tmp`, JSON.stringify(s))
   renameSync(`${FILE}.tmp`, FILE)
 }
+// The text of each version a history names, once per content hash (written when first seen, never changed): what a
+// version diff and its radar read. Only the files an agent reads (markdown and scripts), so a version stays small.
+const BLOBS = join(HEALTH_DIR, 'versions')
+const blobFile = (hash: string) => join(BLOBS, `${hash.replace(/[^\w]/g, '')}.json`)
+export type Blob = { path: string; text: string }[]
+export function saveBlob(hash: string, files: Blob) {
+  const f = blobFile(hash)
+  if (existsSync(f)) return
+  mkdirSync(BLOBS, { recursive: true })
+  writeFileSync(`${f}.tmp`, JSON.stringify(files))
+  renameSync(`${f}.tmp`, f)
+}
+export function readBlob(hash: string): Blob | undefined {
+  try {
+    return JSON.parse(readFileSync(blobFile(hash), 'utf8')) as Blob
+  } catch {
+    return undefined
+  }
+}
+/** Drop the blobs no history names any more (a history keeps MAX_VERSIONS a skill). */
+export function pruneBlobs(keep: Set<string>) {
+  for (const f of existsSync(BLOBS) ? readdirSync(BLOBS) : [])
+    if (f.endsWith('.json') && !keep.has(f.slice(0, -5))) rmSync(join(BLOBS, f), { force: true })
+}
+
 /** Forget what was read (tests). */
 export const resetHealth = (s?: Store) => {
   store = s

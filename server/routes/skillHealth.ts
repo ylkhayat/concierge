@@ -14,6 +14,7 @@ import {
   healthView,
   reject,
   revert,
+  versionOf,
   settleCopies,
   tellAuthor,
   whenHealthChanges,
@@ -41,6 +42,13 @@ export function skillHealthRoutes(app: App) {
   app.get('/skills/health/skill', async (c) => {
     try {
       return c.json(await healthDetail(String(c.req.query('key'))))
+    } catch (e) {
+      return c.json({ error: (e as Error).message }, 404)
+    }
+  })
+  app.get('/skills/health/version', (c) => {
+    try {
+      return c.json(versionOf(String(c.req.query('key')), String(c.req.query('hash'))))
     } catch (e) {
       return c.json({ error: (e as Error).message }, 404)
     }
