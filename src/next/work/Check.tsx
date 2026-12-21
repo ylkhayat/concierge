@@ -81,8 +81,9 @@ function Item({
             {f.where}
           </span>
         </Button>
-        {/* (a dropped one keeps "Keep" in sight: it says the row is left out) */}
-        <span className={`flex shrink-0 items-center gap-0.5 ${f.dropped || (split && chosen) ? '' : 'reveal'}`}>
+        {/* (every row the same: its controls show when it is pointed at, holds the focus or is the chosen one; a dropped
+            row says it is left out by its dimmed words, and "Keep" is there when you reach for it) */}
+        <span className={`flex shrink-0 items-center gap-0.5 ${split && chosen ? '' : 'reveal'}`}>
           <span className="grid size-6 place-items-center">
             {f.path && (
               <IconButton

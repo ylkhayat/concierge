@@ -374,6 +374,7 @@ export function WorkLayout({
   pictureMark,
   picture,
   picturePeek,
+  peekLabel = 'Board',
   live,
   panes,
   pane,
@@ -405,7 +406,8 @@ export function WorkLayout({
   onSlide: (s: Slide) => void
   pictureMark?: Mark // the Board's open questions, on its tab
   picture: ReactNode // the Board, the whole pane
-  picturePeek?: ReactNode // where it stands, in a few words, for the context pane
+  picturePeek?: ReactNode // where it stands, in a few words, for the context pane (none when it has nothing to add)
+  peekLabel?: string // its heading: "Board" unless the page says what it is
   live: Live // the activity, for the Board's conversation lane
   panes: PaneDef[]
   pane?: string // the pane open over the slide you are on, or none
@@ -682,7 +684,7 @@ export function WorkLayout({
               <DetailList items={details} />
             </>
           )}
-          {picturePeek && (
+          {picturePeek && !onPicture && (
             <>
               <SectionLabel
                 end={
@@ -696,7 +698,7 @@ export function WorkLayout({
                   />
                 }
               >
-                Board
+                {peekLabel}
               </SectionLabel>
               {picturePeek}
             </>

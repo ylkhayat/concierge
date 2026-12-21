@@ -9,6 +9,10 @@ export type FactTone = 'ok' | 'wait' | 'fail' | 'run' | 'idle'
 /** One thing about where it stands, in a few words: its tone is its dot. */
 export type Fact = { k: string; tone: FactTone; text: string }
 
+/** The facts worth a line: an empty one ("No run yet", "No PR yet") says nothing, so it is not a row. */
+export const peekFacts = (facts: Fact[]): Fact[] =>
+  facts.filter((f) => !(f.tone === 'idle' && /^No /.test(f.text))).slice(0, 4)
+
 /** The Board in a few words, at the activity's right: where it stands. */
 export function PicturePeek({ facts }: { facts: Fact[] }) {
   return (
@@ -17,7 +21,7 @@ export function PicturePeek({ facts }: { facts: Fact[] }) {
         <span>Board</span>
       </div>
       <ul className="work-peek-facts">
-        {facts.slice(0, 4).map((f) => (
+        {facts.map((f) => (
           <li key={f.k} data-tone={f.tone}>
             <i aria-hidden />
             {f.text}

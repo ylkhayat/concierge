@@ -22,7 +22,7 @@ import { concernsOf } from './feedback.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
 import { rolesOf } from './stackRoles.ts'
 import { tileOf } from '../../thread/cards.ts'
-import { againOf, PicturePeek, useWriteAhead, viewOf, type Fact, type FactTone } from './Picture.tsx'
+import { againOf, PicturePeek, peekFacts, useWriteAhead, viewOf, type Fact, type FactTone } from './Picture.tsx'
 import { cardMark } from './parts.tsx'
 import type { Slide } from './slides.ts'
 import { useFrame, WorkLayout } from './WorkLayout.tsx'
@@ -224,7 +224,7 @@ export function StackLayout<Id extends string>({
       slide={slide}
       onSlide={setSlide}
       picture={picture}
-      picturePeek={<PicturePeek facts={facts} />}
+      picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}
       live={{ feed, working, since: drive?.live ? drive.since : undefined, tone: chip.tone, label: chip.label }}
       panes={tabs.map((t) => ({
         id: t.id,

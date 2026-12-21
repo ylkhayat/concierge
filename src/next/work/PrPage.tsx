@@ -90,7 +90,7 @@ import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { cardMark, Details, named, StackRows, usePin, useSend, useVia } from './parts.tsx'
 import { tileOf } from '../../thread/cards.ts'
-import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
+import { againOf, useWriteAhead, PicturePeek, peekFacts, viewOf, type Fact } from './Picture.tsx'
 import { behindText } from './conflictText.ts'
 import { Board, boardFocus, boardKeys, boardNodes, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
@@ -438,8 +438,13 @@ export function NextPrThread(given: PrThreadProps) {
   const waiting = pr.awaiting ?? pr.unresolved ?? 0
   const stacked = (pr.stack?.length ?? 0) > 1,
     pubLabel = stacked ? 'Smart publish' : 'Push & reply'
-  const found = pr.crit?.aiComments ?? 0,
-    blocking = pr.crit?.blocking ?? 0
+  // the findings said once, from the list the Check tab shows (what will be posted), not from the review's own count
+  const checks = useCheck(pr.mine ? undefined : pr.id),
+    toPost = checks.filter((f) => !f.dropped).length
+  const found = checks.length ? toPost : (pr.crit?.aiComments ?? 0),
+    blocking = checks.length
+      ? checks.filter((f) => !f.dropped && (f.sev === 'blocker' || f.sev === 'high')).length
+      : (pr.crit?.blocking ?? 0)
   const focusBox = () => {
     setTell(false)
     answerBox(frame)
@@ -906,8 +911,14 @@ export function NextPrThread(given: PrThreadProps) {
     if (name === 'Crit' && isValidElement(c)) {
       const open = pr.crit?.unresolved ?? 0
       const tone = blocking ? 'rose' : open || found ? 'amber' : (c.props as { tone?: string }).tone
-      const word = !/stopped|not started/.test(label) ? 'crit' : label
-      const said = blocking && !foundWhy && !overviewShown ? `${word} · ${blocking} blocking` : word
+      // the value, not the name again: "Crit: not started", "Crit: 2 blocking"
+      const said = /stopped|not started/.test(label)
+        ? label.replace(/^crit\s*/i, '')
+        : blocking
+          ? `${blocking} blocking`
+          : open || found
+            ? 'findings open'
+            : 'clear'
       return {
         name,
         node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, tone, label: said }),
@@ -952,6 +963,10 @@ export function NextPrThread(given: PrThreadProps) {
     { name: 'Who reviews', node: <People key="people" pr={pr} /> },
     ...pick('Size'),
     ...pick('Crit'),
+    { name: 'Target', node: <span key="target">{pr.base}</span> },
+    ...(red
+      ? []
+      : [{ name: 'CI', node: <span key="ci">{ciText(pr.ci, pr.status).text.replace('Not known', 'Unknown')}</span> }]),
     ...chipItems.filter((m) => m.name !== 'Size' && m.name !== 'Crit'),
     ...(work && work.members.length > 1
       ? [
@@ -991,7 +1006,7 @@ export function NextPrThread(given: PrThreadProps) {
     placeholderData: keepSame(`/prs/${enc(pr.id)}/explain`),
   })
   const biz = ex.data?.overlay?.business
-  const facts = prFacts(pr, ciText(pr.ci, pr.status))
+  const facts = prFacts(pr)
   // what it is in one minute: said by the map's root, first (none until it is explained)
   const minute = biz && [biz.headline, biz.what].filter(Boolean).join('. ') + (biz.risk ? ` · ${biz.risk} risk` : '')
   const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
@@ -1208,8 +1223,6 @@ export function NextPrThread(given: PrThreadProps) {
   )
 
   // --- the panes ---------------------------------------------------------------------------------------------------
-  const checks = useCheck(pr.mine ? undefined : pr.id),
-    toPost = checks.filter((f) => !f.dropped).length
   const panes: PaneDef[] = [
     ...(checks.length
       ? [
@@ -1374,7 +1387,7 @@ export function NextPrThread(given: PrThreadProps) {
         onSlide={setSlide}
         pictureMark={pictureMark}
         picture={picture}
-        picturePeek={<PicturePeek facts={facts} />}
+        picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}
         live={{
           feed: all,
           working,
@@ -1466,7 +1479,7 @@ export function NextPrThread(given: PrThreadProps) {
 }
 
 /** Where a PR stands, in a few words each (what the overview said): its review or its findings, its checks, its base. */
-function prFacts(pr: PrThreadProps['pr'], ci: { tone: Fact['tone']; text: string }): Fact[] {
+function prFacts(pr: PrThreadProps['pr']): Fact[] {
   const approved = (pr.verdicts ?? []).filter((v) => v.state === 'APPROVED').length,
     asked = (pr.verdicts ?? []).length
   const changes = (pr.verdicts ?? []).filter((v) => v.state === 'CHANGES_REQUESTED').map((v) => v.who)
@@ -1486,13 +1499,10 @@ function prFacts(pr: PrThreadProps['pr'], ci: { tone: Fact['tone']; text: string
                   text: asked ? `${approved} of ${asked} approved` : 'No reviewer yet',
                 } as Fact,
               ]),
-          {
-            k: 'Threads',
-            tone: pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok',
-            text: pr.unresolved
-              ? `${n(pr.unresolved, 'open thread')}${pr.awaiting ? `, ${pr.awaiting} on you` : ''}`
-              : 'No open threads',
-          } as Fact,
+          // (the threads you owe an answer are the header's sentence; the open ones are the Board's)
+          ...(pr.awaiting || !pr.unresolved
+            ? []
+            : [{ k: 'Threads', tone: 'idle', text: n(pr.unresolved, 'open thread') } as Fact]),
         ]
       : [
           {
@@ -1505,11 +1515,7 @@ function prFacts(pr: PrThreadProps['pr'], ci: { tone: Fact['tone']; text: string
                 : 'Not reviewed yet',
           } as Fact,
         ]),
-    // a red or waiting CI is the chip's word and the sentence; here only the quiet cases
-    ...(ci.tone === 'fail' || ci.tone === 'wait'
-      ? []
-      : [{ k: 'CI', tone: ci.tone, text: `CI ${ci.text.toLowerCase()}` } as Fact]),
+    // (CI and the branch it goes into are Details: names and values)
     ...(pr.behindBase ? [{ k: 'Base', tone: 'wait', text: behindText(pr.predictedConflict) } as Fact] : []),
-    { k: 'Into', tone: 'idle', text: `into ${pr.base}` },
   ]
 }
