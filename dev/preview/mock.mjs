@@ -3069,7 +3069,8 @@ http
     }
     if (p === '/skills/health/skill') {
       const k = new URL(req.url, 'http://x').searchParams.get('key')
-      const d = healthMock.details[k]
+      // (the server always says what it measured: an empty list when nothing yet)
+      const d = healthMock.details[k] && { measured: [], ...healthMock.details[k] }
       const inChange = changes.find(
         (c) => c.status !== 'drafting' && c.drafts.at(-1)?.skills.some((s) => `${s.source}/${s.name}` === k),
       )
