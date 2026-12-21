@@ -98,7 +98,7 @@ import { type WNode } from './whiteboard.ts'
 import { concernsOf, progressOf, settled } from './feedback.ts'
 import { modeOf } from './chatModes.ts'
 import { placeOf, type Slide } from './slides.ts'
-import { DetailList, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
+import { DetailList, nameOfChip, NoDescription, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type PaneDef } from './WorkLayout.tsx'
@@ -1298,21 +1298,7 @@ export function NextPrThread(given: PrThreadProps) {
           {pr.hasBody ? (
             <Description pr={pr} flush />
           ) : (
-            <Empty
-              align="start"
-              title="No description"
-              className="px-0"
-              action={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={ArrowUpRight}
-                  onClick={() => window.open(pr.url, '_blank', 'noreferrer')}
-                >
-                  Open on GitHub
-                </Button>
-              }
-            />
+            <NoDescription where="Open on GitHub" go={() => window.open(pr.url, '_blank', 'noreferrer')} />
           )}
         </div>
       ),
@@ -1329,7 +1315,10 @@ export function NextPrThread(given: PrThreadProps) {
                 {props.ticket.description.trim() ? (
                   <Md text={props.ticket.description} />
                 ) : (
-                  <Empty align="start" title="No description" className="px-0" />
+                  <NoDescription
+                    where={props.ticket.url?.includes('github.com') ? 'Open on GitHub' : 'Open in Linear'}
+                    go={() => window.open(props.ticket!.url, '_blank', 'noreferrer')}
+                  />
                 )}
               </div>
             ),

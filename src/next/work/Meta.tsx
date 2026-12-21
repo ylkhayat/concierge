@@ -1,7 +1,10 @@
 // The page's quiet details (who reviews it, its size, its run, the ticket it ships): a name and a value each. The
 // layout shows them as the context pane's first block (ultra) and, under it, as the "Details" dialog the menu opens
 // (WorkLayout.tsx, `DetailList` below): never in the header.
+import { ArrowUpRight } from 'lucide-react'
 import { isValidElement, type ReactNode } from 'react'
+import { Button } from '../../design/Button.tsx'
+import { Empty } from '../../design/Empty.tsx'
 import { Properties, Property } from '../kit/Row.tsx'
 
 /** One detail: its name, and its value as the page draws it (a chip, people, figures). */
@@ -38,3 +41,18 @@ export function nameOfChip(label: string): string {
   if (/\d+\s?(s|m|h)\b|\$\d/.test(label)) return 'Run time'
   return label.split(' · ')[0] || 'Details'
 }
+
+/** A description pane with nothing in it (the PR's, the ticket's): one line on the column's edge, and the one way to
+ *  read or write it where it lives. */
+export const NoDescription = ({ where, go }: { where: string; go: () => void }) => (
+  <Empty
+    align="start"
+    title="No description"
+    className="px-0"
+    action={
+      <Button variant="ghost" size="sm" icon={ArrowUpRight} onClick={go}>
+        {where}
+      </Button>
+    }
+  />
+)

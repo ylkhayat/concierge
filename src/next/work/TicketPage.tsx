@@ -73,7 +73,7 @@ import { YOURS } from '../../thread/TicketThread.tsx'
 import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
-import { DetailList, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
+import { DetailList, nameOfChip, NoDescription, textOf, type MetaItem } from './Meta.tsx'
 import { cardMark, Details, named, usePin, useSend, useVia } from './parts.tsx'
 import { tileOf } from '../../thread/cards.ts'
 import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
@@ -870,15 +870,9 @@ export function NextTicketThread(given: TicketThreadProps) {
           {t.description.trim() ? (
             <Md text={t.description} />
           ) : (
-            <Empty
-              align="start"
-              title="No description"
-              className="px-0"
-              action={
-                <Button variant="ghost" size="sm" icon={ArrowUpRight} onClick={() => open_(t.url)}>
-                  {t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'}
-                </Button>
-              }
+            <NoDescription
+              where={t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'}
+              go={() => open_(t.url)}
             />
           )}
         </div>
