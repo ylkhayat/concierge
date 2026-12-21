@@ -2,7 +2,8 @@
 .pb-ground {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background-image: radial-gradient(circle, color-mix(in oklch, var(--fg-4) 28%, transparent) 1px, transparent 1px);
   background-size: 20px 20px;
 }
@@ -344,4 +345,15 @@
 .plan-root[data-band='mid'] .page-head,
 .plan-root[data-band='narrow'] .page-head {
   gap: 6px;
+}
+
+/* the quick-answer icon shows when the card is pointed at or has focus (five identical icons were noise) */
+.pb-stream .pb-ask {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-state);
+}
+.pb-stream:hover .pb-ask,
+.pb-stream:focus-within .pb-ask,
+.pb-stream .pb-ask[data-busy] {
+  opacity: 1;
 }

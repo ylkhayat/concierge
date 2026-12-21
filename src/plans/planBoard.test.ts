@@ -67,7 +67,7 @@ test('the layout keeps every box inside the room and apart, whatever the room', 
     const boxes = [l.goal, ...l.streams, ...l.before, ...l.after]
     for (const b of boxes) {
       assert.ok(b.x >= PAD - 1 && b.x + b.w <= area.w - PAD + 1, `inside across at ${area.w}: ${JSON.stringify(b)}`)
-      assert.ok(b.y >= PAD - 1 && b.y + b.h <= area.h - PAD + 1, `inside down at ${area.h}`)
+      assert.ok(b.y >= PAD - 1 && b.y + b.h <= l.height - PAD + 1, `inside down at ${area.h}`)
     }
     for (const a of boxes)
       for (const b of boxes)
@@ -92,4 +92,27 @@ test('a stream shows the tickets that fit and counts the rest', () => {
   const s = layoutBoard(boardOf({ title: 'G', nodes: many }), { w: 900, h: 500 }).streams[0]
   assert.ok(s.rows > 0 && s.rows < 30)
   assert.equal(s.more, 30 - s.rows)
+})
+
+test("cards are capped at 360 and centred, a last row starts at the group's left edge, a row has one height, a short room scrolls", () => {
+  const many: PlanNode[] = [
+    { id: 'g', kind: 'goal', title: 'G' },
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `e${i}`, kind: 'epic' as const, title: `E${i}`, parent: 'g' })),
+    ...Array.from({ length: 10 }, (_, i) => t(`t${i}`, 'e0')),
+    t('x', 'e1'),
+  ]
+  const wide = layoutBoard(boardOf({ title: 'G', nodes: many }), { w: 2400, h: 900 })
+  assert.ok(wide.streams.every((s) => s.w === 360))
+  const xs = wide.streams.map((s) => s.x)
+  assert.equal(xs[0] - PAD, 2400 - PAD - (xs[4] + 360)) // the group of five columns is centred
+  const narrow = layoutBoard(boardOf({ title: 'G', nodes: many }), { w: 760, h: 600 })
+  const [a, b, c, d] = narrow.streams // three columns, then one alone under the first
+  assert.equal(d.x, a.x)
+  assert.ok(d.y > a.y && a.h === b.h && b.h === c.h)
+  // a short room keeps 3 to 6 tickets in a card and grows past the room instead
+  const short = layoutBoard(boardOf({ title: 'G', nodes: many }), { w: 900, h: 300 })
+  assert.equal(short.streams[0].rows, 3)
+  assert.ok(short.height > 300)
+  const tall = layoutBoard(boardOf({ title: 'G', nodes: many }), { w: 900, h: 1600 })
+  assert.equal(tall.streams[0].rows, 6)
 })

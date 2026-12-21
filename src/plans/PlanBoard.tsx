@@ -1,5 +1,5 @@
 // The plan on the dotted board, as a pull request's change is: the goal on top, each stream a box with its tickets
-// under it, the plans it waits for on the left and the plans that wait for it on the right. Nothing scrolls and hover
+// under it, the plans it waits for on the left and the plans that wait for it on the right. The ground scrolls when the room is short and hover
 // moves nothing. A press on a ticket or a stream opens it (the inspector); a stream's Ask puts one question about it
 // to the planner; a tied plan opens that plan.
 import { CheckCircle2, Circle, CircleDot, HelpCircle, MessageCircleQuestion, Target } from 'lucide-react'
@@ -64,7 +64,8 @@ export function PlanBoard({
     <div ref={ground} className="pb-ground" aria-label="The plan as a board">
       {laid && (
         <>
-          <svg aria-hidden className="pb-wires" width={area.w} height={area.h}>
+          <div aria-hidden style={{ height: laid.height }} />
+          <svg aria-hidden className="pb-wires" width={area.w} height={laid.height}>
             {laid.wires.map((w) => (
               <path key={w.id} d={w.d} />
             ))}
@@ -110,6 +111,7 @@ export function PlanBoard({
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="pb-ask"
                     icon={MessageCircleQuestion}
                     label={`A quick answer about ${s.name}`}
                     busy={asking === s.id}

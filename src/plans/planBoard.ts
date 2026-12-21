@@ -1,6 +1,7 @@
 // The plan as a board: the goal, each stream as a box with its tickets, and the plans around it (the ones it waits for
 // on the left, the ones that wait for it on the right). Pure: the model from a plan, and where each box goes in the
-// room there is. Nothing scrolls: the room decides how many tickets a stream shows, and the rest is a count.
+// room there is. A stream shows 3 to 6 tickets and counts the rest; a short room does not shrink the cards below that,
+// the ground scrolls instead (`height`).
 import type { PlanNode } from '../../server/planOps.ts'
 import type { Tied } from '../../server/planTies.ts'
 
@@ -60,8 +61,15 @@ export const PAD = 24,
   ROW = 26,
   TIED_H = 30,
   TIED_GAP = 6,
-  TIED_MOST = 3
+  TIED_MOST = 3,
+  /** a stream card is 220 to 360 wide, and shows 3 to 6 tickets before "+n more" */
+  CARD_MIN = 220,
+  CARD_MAX = 360,
+  ROWS_MIN = 3,
+  ROWS_MAX = 6
 export type Laid = {
+  /** how tall the drawing is: more than the room when the ground scrolls */
+  height: number
   goal: Rect
   streams: (BoardStream & Rect & { rows: number; more: number })[]
   before: (Tied & Rect)[]
@@ -117,31 +125,33 @@ export function layoutBoard(m: BoardModel, area: { w: number; h: number }): Laid
   const n = m.streams.length
   const top = PAD + band + 2 * GAP,
     room = Math.max(HEAD, area.h - top - PAD)
-  const most = Math.max(1, Math.floor((full + GAP) / (220 + GAP)))
+  const most = Math.max(1, Math.floor((full + GAP) / (CARD_MIN + GAP)))
   const cols = Math.max(1, Math.min(n, most))
   const rowsN = Math.max(1, Math.ceil(n / cols))
-  const w = Math.floor((full - (cols - 1) * GAP) / cols),
+  const w = Math.min(CARD_MAX, Math.floor((full - (cols - 1) * GAP) / cols)),
     cell = Math.floor((room - (rowsN - 1) * GAP) / rowsN)
   const sized = m.streams.map((s) => {
-    const fit = Math.max(0, Math.floor((cell - HEAD - 8) / ROW))
-    // a line is kept for "+n more" when not every ticket fits
-    const rows = s.tickets.length <= fit ? s.tickets.length : Math.max(0, fit - 1)
+    // what the room allows, kept between 3 and 6: a short room scrolls instead of leaving every card a title and a count
+    const limit = Math.min(ROWS_MAX, Math.max(ROWS_MIN, Math.floor((cell - HEAD - 8) / ROW)))
+    const rows = Math.min(s.tickets.length, limit)
     const more = s.tickets.length - rows
-    return { ...s, rows, more, h: Math.min(cell, HEAD + 8 + (rows + (more ? 1 : 0)) * ROW) }
+    return { ...s, rows, more, h: HEAD + 8 + (rows + (more ? 1 : 0)) * ROW }
   })
-  // each row as tall as its tallest box, so a short row leaves no hole above the next
+  // each row as tall as its tallest box, and every box in it that tall, so a row has one bottom edge
   const rowH = Array.from({ length: rowsN }, (_, r) =>
     Math.max(...sized.slice(r * cols, r * cols + cols).map((s) => s.h)),
   )
   const rowY = rowH.map((_, r) => top + rowH.slice(0, r).reduce((a, h) => a + h + GAP, 0))
+  // the group of columns is centred; a last row with fewer boxes starts at the group's left edge
+  const x0 = PAD + Math.round((full - (cols * w + (cols - 1) * GAP)) / 2)
   const streams = sized.map((s, i) => {
     const r = Math.floor(i / cols)
-    const inRow = Math.min(cols, n - r * cols),
-      off = Math.round(((cols - inRow) * (w + GAP)) / 2) // a last row with fewer boxes is centred
-    return { ...s, x: PAD + off + (i % cols) * (w + GAP), y: rowY[r], w }
+    return { ...s, x: x0 + (i % cols) * (w + GAP), y: rowY[r], w, h: rowH[r] }
   })
+  const bottom = rowY.length ? rowY[rowY.length - 1] + rowH[rowH.length - 1] + PAD : top + PAD
   const gy = goal.y + Math.round(goal.h / 2)
   return {
+    height: Math.max(area.h, bottom),
     goal,
     streams,
     before,
