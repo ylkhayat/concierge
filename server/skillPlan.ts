@@ -15,6 +15,7 @@ export type PlanStep = {
   where?: string // file:line, a finding's
   axis?: AxisId // the axis it raises most (estimated by the score's own functions)
   gain?: number // points it adds to that axis
+  raises?: { axis: AxisId; gain: number }[] // the weak axes it raises, weakest first
   saving?: Saving // edit and finding: what it saves a month
   spent?: { monthlyUsd: number; perRunUsd: number; share: number } // pointer: what that part costs now (measured)
   confidence: number
@@ -55,11 +56,11 @@ const MOVE: Record<AxisId, string> = {
 }
 const OWN: Record<string, { title: string; go: PlanStep['go'] }> = {
   base: {
-    title: 'Start prompt: list only the connectors and skills this kind of run uses',
+    title: 'Start prompt: list only what this kind of run uses',
     go: { page: 'connections', label: 'Per kind of run' },
   },
   side: {
-    title: "Side checks (end of turn, permissions): Concierge's own, not the skill's",
+    title: "Side checks: Concierge's own, not the skill's",
     go: { page: 'spend', label: 'Spend' },
   },
 }
@@ -77,8 +78,12 @@ function aimOf(before: SkillScore | undefined, after: SkillScore, weakest: AxisI
     d: a.score - (before.axes.find((b) => b.id === a.id)?.score ?? 0),
   }))
   const up = deltas.filter((x) => x.d > 0)
-  const best = up.filter((x) => weakest.includes(x.id)).sort((a, b) => b.d - a.d)[0] ?? up.sort((a, b) => b.d - a.d)[0]
-  return best ? { axis: best.id, gain: best.d } : {}
+  // the weakest axis it raises first (what Balance asks for), else the one it raises most
+  const weak = up.filter((x) => weakest.includes(x.id)).sort((a, b) => weakest.indexOf(a.id) - weakest.indexOf(b.id))
+  const best = weak[0] ?? up.sort((a, b) => b.d - a.d)[0]
+  return best
+    ? { axis: best.id, gain: best.d, ...(weak.length && { raises: weak.map((x) => ({ axis: x.id, gain: x.d })) }) }
+    : {}
 }
 
 export function planOf(o: {
@@ -146,7 +151,7 @@ export function planOf(o: {
   const steps = [...edits, ...found].sort((a, b) => value(b) - value(a) || weak(b) - weak(a))
   // a weak axis nothing above raises: the move that would
   for (const a of weakest)
-    if (!steps.some((s) => s.axis === a && (s.gain ?? 0) > 0))
+    if (!steps.some((s) => s.raises?.some((r) => r.axis === a)))
       steps.push({ id: `axis:${a}`, kind: 'axis', title: MOVE[a], axis: a, confidence: 0.5, hunks: [] })
 
   // what a run pays that the skill does not decide: a pointer to the setting that moves it, with what it costs now

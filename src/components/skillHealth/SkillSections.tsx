@@ -14,7 +14,17 @@ import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { useApi } from '../../query.ts'
 import type { HealthDetail } from '../../../server/skillHealthRun.ts'
 import { useHealthAct } from './SkillHealth.tsx'
-import { Copies, copiesShown, Findings as FindingRows, Proposal, Scores, Stale, useAnalysis } from './SkillPanel.tsx'
+import {
+  AnalyseButton,
+  Copies,
+  copiesShown,
+  Findings as FindingRows,
+  Proposal,
+  Scores,
+  Stale,
+  useAnalysis,
+} from './SkillPanel.tsx'
+import { Plan } from './Plan.tsx'
 import { DiffReview } from './DiffReview.tsx'
 import { Levers, MoneySection } from './Cost.tsx'
 import { CompareSection, Timeline, useVersionPick } from './Versions.tsx'
@@ -86,12 +96,15 @@ export function SkillColumns({
   )
 }
 
-/** What to decide: the change waiting (its actions, then its levers or its edits), or why there is none. */
+/**
+ * What to decide: Analyse in the header (always there, on the skill as it reads now), then the change waiting (its
+ * actions, then its plan, its levers or its edits), or why there is none.
+ */
 function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) {
   if (!d)
     return (
       <section className="card">
-        <SectionLabel>Change</SectionLabel>
+        <SectionLabel end={<AnalyseButton />}>Change</SectionLabel>
         <SkeletonRows rows={3} size="sm" />
       </section>
     )
@@ -99,7 +112,7 @@ function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) 
   const reviewable = !!p && p.status === 'pending' && !p.stale && p.hunks.some((h) => h.tag !== 'keep')
   return (
     <section className="card space-y-2">
-      <SectionLabel>Change</SectionLabel>
+      <SectionLabel end={<AnalyseButton d={d} />}>Change</SectionLabel>
       {removed && <Restore name={d.name} />}
       {d.held && (
         <p className="flex items-center gap-2 text-small text-fg-2">
@@ -108,10 +121,12 @@ function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) 
         </p>
       )}
       {copiesShown(d) && <Copies name={d.name} copies={d.copies} settle={d.settle} />}
-      <Proposal d={d} owned={d.owned} />
+      <Proposal d={d} owned={d.owned} head />
       {p?.stale && <Stale d={d} />}
       {reviewable ? (
-        p.levers?.length ? (
+        p.plan ? (
+          <Plan key={d.key} d={d} />
+        ) : p.levers?.length ? (
           <Levers key={d.key} d={d} />
         ) : (
           <DiffReview key={d.key} d={d} />
@@ -123,10 +138,11 @@ function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) 
   )
 }
 
-/** No change to review: one line, the same line while an analysis runs (so pressing Analyse moves nothing), or nothing. */
+/** No change at all: one line, the same line while an analysis runs (so pressing Analyse moves nothing), or nothing. A
+ *  change already there stays as it is while it runs (the Analysing line takes its summary's place). */
 function NoChange({ d, none }: { d: HealthDetail; none: boolean }) {
   const run = useAnalysis(d)
-  if (!none && !run.running) return null
+  if (!none) return null
   return (
     <p className="text-small text-fg-3">
       {run.running

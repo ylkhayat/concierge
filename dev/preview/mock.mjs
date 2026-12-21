@@ -8,11 +8,14 @@ import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
+import { addBliroExec, analyseBliroExec, BLIRO_KEY } from './mock/bliroExec.mjs'
 import { fixRef } from '../../server/skillChangeCheck.ts'
 // a change across skills (MOCK_CHANGE=none: none yet; =drafting: drafting since the mock started)
 const changes =
   process.env.MOCK_CHANGE === 'none' ? [] : [changeMock(process.env.MOCK_CHANGE === 'drafting' ? 'drafting' : 'ready')]
 const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))
+// a landed skill like the owner's bliro-exec: Analyse on it makes a plan with the server's own functions
+addBliroExec(healthMock)
 // a source carries its link (the server's view does): its group's name is yours to give
 for (const p of healthMock.view.places)
   if (p.kind === 'source') p.url ??= `https://github.com/${p.label.includes('/') ? p.label : p.key.replace('-', '/')}`
@@ -962,6 +965,7 @@ http
             healthMock.view.analysing = healthMock.view.analysing.filter((k) => k !== b.key)
             delete healthMock.view.analysingSince[b.key]
             if (d) delete d.analysing
+            if (b.key === BLIRO_KEY && process.env.MOCK_ANALYSE !== 'fail') analyseBliroExec(healthMock)
             if (process.env.MOCK_ANALYSE === 'fail') {
               healthMock.view.failed = { ...healthMock.view.failed, [b.key]: 'The model gave no edits: try again' }
               if (d) d.analyseError = 'The model gave no edits: try again'

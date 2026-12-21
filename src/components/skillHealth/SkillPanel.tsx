@@ -183,8 +183,10 @@ export function Stale({ d }: { d: HealthDetail }) {
 }
 
 /** An analysis of this skill, running or failed, as the server knows it (a reload shows it as it is). */
-export function useAnalysis(d: HealthDetail) {
+export const useAnalysis = (d: HealthDetail) => useAnalysisOf(d)
+function useAnalysisOf(d?: HealthDetail) {
   const hv = useApi<HealthView>('/skills/health')
+  if (!d) return { running: false, since: undefined as string | undefined, error: undefined as string | undefined }
   const since = d.analysing?.since ?? hv.data?.analysingSince?.[d.key]
   const running = !!since || !!hv.data?.analysing.includes(d.key)
   return { running, since, error: running ? undefined : (d.analyseError ?? hv.data?.failed?.[d.key]) }
@@ -203,7 +205,33 @@ export function Analysing({ name, since }: { name: string; since?: string }) {
   )
 }
 
-export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
+/**
+ * Analyse: offered on the skill as it reads now, whatever became of its last change (held only while that change's pull
+ * request is open: said on hover). One width whether it says Analyse or Analysing; before the skill loads, there but off.
+ */
+export function AnalyseButton({ d }: { d?: HealthDetail }) {
+  const analyse = useHealthAct('analyse', { key: d?.key })
+  const run = useAnalysisOf(d)
+  const may = d?.analyse ?? { ok: !!d }
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon={Sparkles}
+      act={analyse}
+      busy={run.running || analyse.pending}
+      busyText="Analysing"
+      disabled={!d || !may.ok}
+      tip={may.why ?? 'A model reads it as it is now and says what to change'}
+      why="none"
+    >
+      Analyse
+    </Button>
+  )
+}
+
+/** `head`: Analyse is in the section's header (AnalyseButton), not on this line. */
+export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; head?: boolean }) {
   const p = d.proposal
   const key = d.key
   const analyse = useHealthAct('analyse', { key })
@@ -234,7 +262,7 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
           )
         )}
         <span className="ml-auto flex flex-wrap items-center gap-1">
-          {(!p || p.status === 'pending') && (
+          {!head && (d.analyse?.ok ?? (!p || p.status === 'pending')) && (
             <Button
               variant="ghost"
               size="sm"

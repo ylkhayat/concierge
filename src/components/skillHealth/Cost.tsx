@@ -274,8 +274,9 @@ export function Summary({ text, lead }: { text: string; lead?: ReactNode }) {
 /** What a version did to a run's cost against the one before it, on its row; a worse one made here offers the revert. */
 export function EffectLine({ e, d }: { e: Effect; d: HealthDetail }) {
   const revert = useHealthAct('revert', { key: d.key })
-  // the revert route undoes the committed change: offered only while the version it made is the one measured
-  const canRevert = !!e.revert && d.proposal?.status === 'committed' && d.landed?.n === e.version
+  // the revert route undoes the committed change (its proposal, or the one a newer Analyse took the place of): offered
+  // only while the version it made is the one measured
+  const canRevert = !!e.revert && !!d.landed && d.landed.n === e.version
   const Icon = e.costPct < 0 ? TrendingDown : TrendingUp
   const tone = e.verdict === 'better' ? 'text-ok-text' : e.verdict === 'worse' ? 'text-fail-text' : 'text-fg-3'
   const words = e.text.replace(/ since v\d+/, '').replace(/\.$/, '')
