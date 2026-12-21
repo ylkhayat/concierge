@@ -1183,6 +1183,16 @@ export function healthView(s: Store = healthStore()) {
               ...(p.stale && { stale: true }),
               ...(p.commit && { commit: p.commit }),
               ...(p.error && { error: p.error }),
+              // what the Analyse pass expects it to save (the Overview's Biggest savings), and its best lever
+              ...(p.analysis && {
+                saving: {
+                  monthlyUsd: p.analysis.savingMonthlyUsd,
+                  costUsd: p.analysis.costUsd,
+                  levers: p.levers?.length ?? 0,
+                  ...(p.levers?.[0] && { top: p.levers[0].title }),
+                  ...(p.profile && { perMonthUsd: p.profile.perMonth.usd }),
+                },
+              }),
             },
           }),
           held: s.held[sk.name]?.place === sk.place,
@@ -1255,6 +1265,10 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
       s.places.find((x) => x.key === sk.place),
     ),
     copies: s.copies.find((c) => c.name === sk.name),
+    // each version against the one before, from the runs as they are now (the proposal's copy when they can't be read)
+    measured: await import('./skillAnalyse.ts')
+      .then((A) => A.measuredEffects(sk.name, s.versions[key] ?? []))
+      .catch(() => p?.measured ?? []),
   }
 }
 export type HealthDetail = Awaited<ReturnType<typeof healthDetail>>

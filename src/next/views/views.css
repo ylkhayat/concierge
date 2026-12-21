@@ -92,7 +92,7 @@ html[data-design='next'] .sk-page .card .row {
 html[data-design='next'] .sk-page .card .section-label {
   padding-inline: 0;
 }
-/* the Overview's lists (Waits on you, Weakest, Where the tokens go): one section shape, their labels on one baseline; in
+/* the Overview's lists (Waits on you, Weakest, Where the tokens go, Biggest savings): one section shape, their labels on one baseline; in
    the room the window leaves (data-fit) each fills its cell and shows the rows that fit (skillHealth/Overview.tsx More) */
 html[data-design='next'] .sk-list {
   display: flex;
@@ -102,15 +102,11 @@ html[data-design='next'] .sk-list {
 html[data-design='next'] .sk-over {
   grid-template-rows: auto minmax(12rem, 1fr) auto;
 }
+/* the rows share the room the page's grid gives the lists (at least 12rem): never taller, so nothing runs under the chart */
 html[data-design='next'] .sk-lists {
-  grid-auto-rows: minmax(12rem, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
 }
-/* two columns: Weakest, the longest list, takes the column's whole height beside the other two */
-@container (min-width: 700px) and (max-width: 1699.98px) {
-  html[data-design='next'] .sk-lists > :nth-child(2) {
-    grid-row: span 2;
-  }
-}
+/* two columns: the four lists two by two; four columns from ultra (SkillsWorkspace.tsx) */
 html[data-design='next'] .sk-share {
   height: var(--row-h);
   grid-template-columns: minmax(0, 14rem) minmax(3rem, 1fr) 2.75rem;
