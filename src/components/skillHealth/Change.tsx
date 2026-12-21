@@ -117,7 +117,7 @@ function Drafting({ since }: { since?: string }) {
   const now = useNow(1000)
   const s = since ? Math.max(0, Math.round((now - Date.parse(since)) / 1000)) : 0
   return (
-    <span className="flex items-center gap-1.5 font-normal text-fg-2" role="status" title="Usually a few minutes">
+    <span className="flex items-center gap-1.5 font-normal text-fg-2" role="status">
       <Dot tone="run" live />
       Drafting
       <span className="nums text-fg-3">
@@ -336,12 +336,13 @@ function FixRef({ id, r }: { id: string; r: D['checks']['refs'][number] }) {
   const on = 'switching' in r && r.switching
   return (
     <Button
-      variant="bare"
+      variant="ghost"
+      size="sm"
       act={fix}
       icon={on ? Check : ArrowRight}
       iconClass="size-3"
       tip={r.kind !== 'pick' ? 'Apply it' : on ? 'Switches when it lands' : 'Switch to it when it lands'}
-      className={`ml-auto inline-flex min-w-0 shrink items-center gap-1 text-meta hover:text-fg-1 ${on ? 'text-ok-text' : 'text-fg-3'}`}
+      className={`ml-auto min-w-0 shrink text-meta ${on ? 'text-ok-text' : 'text-fg-3'}`}
     >
       <span className="truncate font-mono">{r.fix}</span>
     </Button>
