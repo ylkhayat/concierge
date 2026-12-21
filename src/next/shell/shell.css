@@ -45,3 +45,576 @@
 .row-wash:has(:focus-visible) {
   background: var(--overlay-row);
 }
+
+/* ── The shell's frame ────────────────────────────────────────────────────────────────────────────────────────────
+   rail or sidebar | list column | main column (the page, and the one chat box under it). The list column runs to the
+   foot of the window; the chat box belongs to the pane it speaks about. Widths are the frame's tokens. */
+.shell-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: var(--list-w);
+  box-shadow: inset -1px 0 0 var(--line);
+  --pane-pad: 16px;
+}
+.shell[data-arr='ultra'] .shell-list {
+  width: var(--list-w-ultra);
+}
+/* a list page says the agents at work once, in the list's foot: the dock's mono lines leave it */
+.shell-main[data-listed] .dock-watch {
+  display: none;
+}
+
+/* ── The rail (mid, wide): icons on a 56px strip, 36px targets; the tip names the place and its keys ─────────────── */
+.rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: var(--rail-w);
+  padding: 8px 0;
+  background: var(--bg-rail);
+  box-shadow: inset -1px 0 0 var(--line);
+}
+.nav-item {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--radius-ctl);
+  color: var(--fg-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--font-weight-medium);
+  cursor: default;
+  outline-offset: -2px;
+  transition:
+    background-color 150ms var(--ease-state),
+    color 150ms var(--ease-state);
+}
+.nav-item > svg,
+.nav-item .nav-icon > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+@media (any-hover: hover) {
+  .nav-item:hover {
+    background: var(--surface-hover);
+    color: var(--fg-1);
+  }
+}
+.nav-item:is([aria-current='page'], [data-on]) {
+  background: var(--sel-fill);
+  color: var(--fg-1);
+}
+.nav-item[aria-expanded='true'] {
+  background: var(--surface-active);
+  color: var(--fg-1);
+}
+.nav-icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+/* a count on an icon: placed, not in the flow, so its arrival moves nothing */
+.nav-badge {
+  position: absolute;
+  top: -6px;
+  left: 10px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-micro);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--bg-rail);
+}
+.nav-dot {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-rail);
+}
+.nav-name,
+.nav-count,
+.nav-keys {
+  display: none;
+}
+/* a finger has no tip: the name sits under the icon, on a taller target */
+@media (pointer: coarse) {
+  .rail {
+    width: 64px;
+  }
+  .rail .nav-item {
+    flex-direction: column;
+    gap: 2px;
+    width: 56px;
+    height: 48px;
+  }
+  .rail .nav-name {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+}
+/* the status slot: one 36px place, kept while nothing is wrong */
+.status-slot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 100%;
+  height: 36px;
+}
+
+/* ── The sidebar (ultra): the same places with their names, 232px, rows of 28px ──────────────────────────────────── */
+.rail[data-side] {
+  align-items: stretch;
+  gap: 1px;
+  width: var(--side-w);
+  padding: 8px;
+}
+.rail[data-side] .nav-item {
+  justify-content: flex-start;
+  width: 100%;
+  height: var(--ctl-md);
+  padding: 0 8px;
+}
+.rail[data-side] .nav-item > svg,
+.rail[data-side] .nav-icon,
+.rail[data-side] .nav-icon > svg {
+  width: 16px;
+  height: 16px;
+}
+.rail[data-side] .nav-item[data-sub] {
+  padding-left: 32px;
+  font-weight: 400;
+}
+.rail[data-side] .nav-name {
+  display: block;
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.rail[data-side] .nav-count {
+  display: block;
+  flex: none;
+  min-width: 16px;
+  color: var(--fg-3);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.rail[data-side] .nav-keys {
+  display: flex;
+  flex: none;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-state);
+}
+.rail[data-side] .nav-item:is(:hover, :focus-visible) .nav-keys {
+  opacity: 1;
+}
+.rail[data-side] .nav-item:is(:hover, :focus-visible) .nav-count[data-yields] {
+  display: none;
+}
+.rail[data-side] .nav-badge,
+.rail[data-side] .nav-dot {
+  display: none;
+}
+.rail[data-side] .status-slot {
+  place-items: stretch;
+  height: var(--ctl-md);
+}
+.side-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  margin-bottom: 4px;
+}
+
+/* ── The bar along the bottom (narrow) ───────────────────────────────────────────────────────────────────────────── */
+.bottom-bar {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 4px 8px max(4px, env(safe-area-inset-bottom));
+  background: var(--bg-rail);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.bottom-bar > * {
+  min-width: 0;
+  flex: 1 1 0;
+}
+.bottom-bar .nav-item {
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  height: 48px;
+}
+.bottom-bar .nav-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+.bottom-bar .nav-badge {
+  box-shadow: 0 0 0 2px var(--bg-rail);
+}
+
+/* ── A list pane (the Inbox, Work): a 48px header, an optional 40px bar, the rows, a 36px foot. The pane is its own
+   container: from 640px of its own width (the list alone, mid) a row is one 36px line in columns on a centred column;
+   under it (beside the open item, or narrow) a row is 52px, a title over its meta line. Every row one height. */
+.list-pane {
+  container: list / inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.lcol {
+  width: min(100%, 880px);
+  margin-inline: auto;
+}
+.list-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: var(--head-h);
+  min-width: 0;
+  padding-inline: var(--pane-pad);
+}
+.list-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: var(--bar-h);
+  min-width: 0;
+  padding-inline: calc(var(--pane-pad) - 4px) var(--pane-pad);
+}
+.list-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: var(--pane-head-h);
+  min-width: 0;
+  padding-inline: var(--pane-pad);
+  color: var(--fg-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  box-shadow: inset 0 1px 0 var(--line);
+  outline-offset: -2px;
+  transition:
+    background-color 150ms var(--ease-state),
+    color 150ms var(--ease-state);
+}
+@media (any-hover: hover) {
+  a.list-foot:hover {
+    background: var(--surface-hover);
+    color: var(--fg-1);
+  }
+}
+.list-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-bottom: 12px;
+}
+.lsection {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-app);
+}
+.lrow {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-rows: 20px 16px;
+  grid-template-areas: 'lead title age' '. meta meta';
+  column-gap: 8px;
+  align-content: center;
+  align-items: center;
+  height: var(--row-h-2);
+  min-width: 0;
+  margin-inline: calc(var(--pane-pad) - 8px);
+  padding-inline: 8px;
+  border-radius: var(--radius-ctl);
+  color: var(--fg-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  cursor: default;
+  outline-offset: -2px;
+  transition: background-color 150ms var(--ease-state);
+}
+@media (any-hover: hover) {
+  a.lrow[href]:hover:not(.sel-row) {
+    background: var(--surface-hover);
+  }
+}
+.lrow[data-picked] {
+  background: var(--sel-wash);
+}
+.lrow[data-dim] {
+  opacity: 0.5;
+}
+.lrow-lead {
+  grid-area: lead;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.lrow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+}
+.lrow-title {
+  grid-area: title;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-1);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: -0.006em;
+}
+.lrow[data-quiet] .lrow-title {
+  color: var(--fg-2);
+  font-weight: 400;
+}
+.lrow-age {
+  grid-area: age;
+  padding-left: 8px;
+  color: var(--fg-4);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.lrow-meta {
+  grid-area: meta;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.lrow-kind {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--fg-4);
+}
+.lrow-ref {
+  flex: none;
+  color: var(--fg-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+}
+.lrow-stack {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--fg-4);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+.lrow-stack > svg {
+  width: 12px;
+  height: 12px;
+}
+.lrow-why {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* a stack: one 32px line that opens the whole stack, then its rows under a hairline rail */
+.lstack-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--row-h-sm);
+  min-width: 0;
+  margin-inline: calc(var(--pane-pad) - 8px);
+  padding-inline: 8px;
+  border-radius: var(--radius-ctl);
+  color: var(--fg-3);
+  font-size: var(--fs-meta);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--lh-meta);
+  cursor: default;
+  outline-offset: -2px;
+  transition:
+    background-color 150ms var(--ease-state),
+    color 150ms var(--ease-state);
+}
+.lstack-head > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+}
+@media (any-hover: hover) {
+  .lstack-head:hover:not(.sel-row) {
+    background: var(--surface-hover);
+    color: var(--fg-1);
+  }
+}
+.lstack-head.sel-row {
+  color: var(--fg-1);
+}
+.lstack-rows {
+  margin-left: calc(var(--pane-pad) + 7px);
+  box-shadow: inset 1px 0 0 var(--line);
+  --pane-pad: 12px;
+}
+/* rows on their way: the row's own height and marks, still */
+.lskel {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 24px;
+  grid-template-rows: 20px 16px;
+  column-gap: 8px;
+  align-content: center;
+  align-items: center;
+  height: var(--row-h-2);
+  padding-inline: var(--pane-pad);
+}
+.lskel > :nth-child(1) {
+  width: 8px;
+  height: 8px;
+  margin: 0 auto;
+  border-radius: 9999px;
+}
+.lskel > :nth-child(4) {
+  grid-column: 2;
+}
+@container list (min-width: 640px) {
+  .list-pane {
+    --pane-pad: var(--page-pad, 24px);
+  }
+  .lrow {
+    grid-template-columns: 16px 16px 72px minmax(0, 1fr) fit-content(280px) 40px;
+    grid-template-rows: 100%;
+    grid-template-areas: 'lead kind ref title why age';
+    height: var(--row-h);
+  }
+  .lrow-meta {
+    display: contents;
+  }
+  .lrow-kind {
+    grid-area: kind;
+    width: 14px;
+    height: 14px;
+    justify-self: center;
+  }
+  .lrow-ref {
+    grid-area: ref;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lrow-why {
+    grid-area: why;
+    text-align: right;
+  }
+  .lrow-stack {
+    display: none;
+  }
+  .lrow-age {
+    padding-left: 0;
+  }
+  .lskel {
+    grid-template-rows: 100%;
+    height: var(--row-h);
+  }
+  .lskel > :nth-child(4) {
+    display: none;
+  }
+}
+
+/* ── The home pane: what stands beside the list with nothing open. One centred block, no card ──────────────────── */
+.home {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 24px var(--page-pad, 24px);
+}
+.home-block {
+  width: min(100%, 560px);
+}
+/* three rows' room, the rows' marks on the block's own left edge */
+.home-rows {
+  height: calc(3 * var(--row-h));
+  --pane-pad: 0px;
+}
+.home-keys {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--row-h-sm);
+  color: var(--fg-4);
+  font-size: var(--fs-meta);
+}
+.home-keys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* the note about Basic: over the list's foot, out of its flow, so answering it moves no row */
+.level-note {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 12px;
+  z-index: 2;
+  width: min(100% - 24px, 420px);
+  margin-inline: auto;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  background: var(--overlay);
+  box-shadow: var(--e2);
+  color: var(--fg-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}

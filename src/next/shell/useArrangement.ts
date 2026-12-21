@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import { arrangementOf, type Arrangement } from './route.ts'
 
 /**
- * Which of the three arrangements fits, from the width of the app's own root (a container's question, not the
+ * Which of the four arrangements fits, from the width of the app's own root (a container's question, not the
  * screen's: the app in a narrow window or a split view arranges itself for the room it has). Read before the first
  * paint and again whenever the root's width changes; a resize is answered in the frame it happens in.
  */

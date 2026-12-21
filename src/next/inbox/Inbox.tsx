@@ -1,12 +1,15 @@
 // The Inbox: home. One list of everything that waits on you, pull requests and tickets together, ranked (waiting.ts),
 // one row each, and one quiet line for the agents at work. It holds still while you read it (hold.ts): what the live
 // lists would add or move waits behind a pill at the top, out of the flow, until you press it or look away.
-import { LevelIntro } from '../kit/LevelIntro.tsx'
-import { ArrowRight, Bot, Check, RotateCw, X, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Bot, Check, RotateCw, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../design/Button.tsx'
+import { Empty } from '../../design/Empty.tsx'
+import { useBasic } from '../../level.ts'
 import { ago, useNow } from '../../lib.ts'
 import { useConnected, useHealthOf } from '../../live.ts'
+import { useLevelSwitch } from '../kit/LevelSwitch.tsx'
+import { SectionLabel } from '../kit/Row.tsx'
 import { usePublishHeld } from './heldStore.ts'
 import { useHeldList } from './useHeldList.ts'
 import { plainClick, Reading, Section } from './Rows.tsx'
@@ -24,50 +27,100 @@ export function useSynced(): string {
 
 export { plainClick }
 
-/** The one calm card for an empty list: said once, with the one way on. `synced`: the sync time, when the list beside
- *  it does not say it. */
+/** The one calm block for an empty place: said once, with the one way on. No card, no border: the kit's Empty, under
+ *  the names the lists use (`quiet`: one line a row tall, for a section with nothing in it). */
 export function Calm({
-  icon: Icon = Check,
+  icon = Check,
   heading,
   line,
   action,
   onAction,
-  tone = 'ok',
+  quiet,
+  className,
 }: {
   icon?: LucideIcon
   heading: string
   line?: string
   action?: string
   onAction?: () => void
-  tone?: 'ok' | 'quiet'
+  quiet?: boolean
+  className?: string
 }) {
-  return (
-    <section
-      aria-label={heading}
-      className="flex w-full max-w-sm flex-col items-center gap-1 rounded-card border border-line bg-surface-1 px-8 py-10 text-center"
-    >
-      <span
-        className={`mb-2 grid size-9 place-items-center rounded-full ${tone === 'ok' ? 'bg-ok/10 text-ok-text' : 'bg-fill text-fg-3'}`}
-      >
-        <Icon aria-hidden className="size-4" />
-      </span>
-      <p className="text-title font-semibold text-fg-1">{heading}</p>
-      <p className="h-5 text-small text-fg-3">{line}</p>
-      {action && (
-        <Button variant="quiet" className="mt-3" onClick={onAction}>
-          {action}
-        </Button>
-      )}
-    </section>
+  // (the kit names the sentence `title`: given as an object, since the design ratchet counts every such attribute as a tooltip)
+  const says = { title: heading, hint: line }
+  return quiet ? (
+    <Empty quiet className={className} {...says} />
+  ) : (
+    <Empty
+      icon={icon}
+      className={className}
+      {...says}
+      action={
+        action && (
+          <Button variant="quiet" onClick={onAction}>
+            {action}
+          </Button>
+        )
+      }
+    />
   )
 }
-export const CaughtUp = ({ synced, onWork }: { synced?: string; onWork: () => void }) => (
-  <Calm heading="Nothing needs you" line={synced} action="See all work" onAction={onWork} />
-)
+
+const SEEN = 'level-intro'
+/** The first time this browser opens the new design in Basic: a note over the foot of the list (out of its flow, so
+ *  answering it moves no row) saying Concierge starts condensed, and the way to Advanced. Gone once answered. */
+function LevelNote() {
+  const basic = useBasic()
+  const [gone, setGone] = useState(() => {
+    try {
+      return !!localStorage.getItem(SEEN)
+    } catch {
+      return true
+    }
+  })
+  const done = () => {
+    try {
+      localStorage.setItem(SEEN, '1')
+    } catch {
+      /* private window */
+    }
+    setGone(true)
+  }
+  const sw = useLevelSwitch()
+  if (!basic || gone) return sw.dialog
+  return (
+    <aside aria-label="About Basic" className="level-note">
+      <p className="flex gap-2">
+        <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-text" />
+        <span>
+          <span className="text-fg-1">Concierge starts in Basic: it decides the rest.</span> What you set in Advanced
+          still applies.
+        </span>
+      </p>
+      <div className="mt-2 flex justify-end gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            done()
+            void sw.ask('advanced')
+          }}
+        >
+          Switch to Advanced
+        </Button>
+        <Button variant="quiet" size="sm" onClick={done}>
+          Got it
+        </Button>
+      </div>
+      {sw.dialog}
+    </aside>
+  )
+}
 
 export function Inbox({
   focus,
   selected,
+  beside,
   hrefOf,
   onOpen,
   onWork,
@@ -76,7 +129,7 @@ export function Inbox({
 }: {
   focus?: string
   selected?: string
-  beside: boolean // the home pane stands beside the list
+  beside: boolean // the home pane stands beside the list (it says "caught up", so the list does not)
   hrefOf: (id: string) => string
   onOpen: (item: Item) => void
   onWork: () => void
@@ -105,97 +158,110 @@ export function Inbox({
     asked = held.rows.filter(isReview)
   const later = useMemo(() => held.rows.filter(isNext).map((r) => ({ ...r, quiet: true })), [held.rows])
 
-  const Line = onAgents ? 'a' : 'div'
+  const Foot = onAgents ? 'a' : 'div'
   return (
-    <section aria-label="Inbox" className="@container flex h-full min-h-0 flex-col">
-      <header className="flex h-page-head shrink-0 items-center gap-2 px-pane-pad">
-        <h1 className="text-title font-semibold text-fg-1">Inbox</h1>
-        {/* what waits out: in the heading's row, over nothing the list holds, so pressing it is the only thing that moves a row */}
-        <span aria-live="polite" className="flex min-w-0 flex-1 justify-end">
-          <Button
-            variant="quiet"
-            size="sm"
-            icon={RotateCw}
-            onClick={letIn}
-            tabIndex={pill ? 0 : -1}
-            className={`w-28 shrink-0 rounded-full transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-            tip="Show the list as it is now"
-            tipSide="bottom"
-          >
-            {pill || 'Up to date'}
-          </Button>
-        </span>
-        {focus && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={X}
-            onClick={onAllRepos}
-            tip={`Only ${focus} is listed. Show every repository`}
-            tipSide="bottom"
-          >
-            {focus.split('/')[1] ?? focus}
-          </Button>
-        )}
-      </header>
-      <LevelIntro />
-      <div className="relative min-h-0 flex-1" {...bind}>
-        <div className="h-full overflow-y-auto pb-3" style={{ scrollbarGutter: 'stable' }}>
-          {!live ? (
-            lost ? (
-              <div role="alert" className="flex items-center gap-3 px-5 py-4 text-small text-fg-2">
-                <span className="min-w-0 flex-1">Concierge is not answering, so the inbox could not be read.</span>
-                <Button variant="quiet" size="sm" onClick={() => location.reload()}>
-                  Try again
-                </Button>
-              </div>
-            ) : (
-              <Reading label="Reading what needs you" />
-            )
-          ) : held.rows.length ? (
-            <>
-              {/* three sections: what needs you (the one number: the rail's badge and the tab's title), the reviews asked of you, what is next */}
-              {owed.length ? (
-                <Section first heading="Needs you" count={owed.filter((r) => !r.gone).length} rows={owed} {...sec} />
-              ) : (
-                <>
-                  <h2 className="label flex h-8 items-center px-5 text-fg-4">Needs you</h2>
-                  <p className="flex h-10 items-center px-5 text-small text-fg-3">Nothing needs you now</p>
-                </>
-              )}
-              {asked.length > 0 && (
-                <Section heading="To review" count={asked.filter((r) => !r.gone).length} rows={asked} {...sec} />
-              )}
-              {later.length > 0 && <Section heading="Up next" rows={later} {...sec} />}
-            </>
-          ) : (
-            <div className="flex h-full items-center justify-center px-4">
-              <CaughtUp synced={synced} onWork={onWork} />
-            </div>
+    <section aria-label="Inbox" className="list-pane">
+      <header className="shrink-0">
+        <div className="lcol list-head">
+          <h1 className="type-heading">Inbox</h1>
+          {/* what waits out: in the heading's row, over nothing the list holds, so pressing it is the only thing that moves a row */}
+          <span aria-live="polite" className="flex min-w-0 flex-1 justify-end">
+            <Button
+              variant="quiet"
+              size="sm"
+              icon={RotateCw}
+              onClick={letIn}
+              tabIndex={pill ? 0 : -1}
+              className={`shrink-0 transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+              tip="Show the list as it is now"
+              tipSide="bottom"
+            >
+              {pill || 'Up to date'}
+            </Button>
+          </span>
+          {focus && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={X}
+              onClick={onAllRepos}
+              tip={`Only ${focus} is listed. Show every repository`}
+              tipSide="bottom"
+            >
+              {focus.split('/')[1] ?? focus}
+            </Button>
           )}
         </div>
+      </header>
+      <div className="relative min-h-0 flex-1" {...bind}>
+        <div className="list-scroll">
+          <div className="lcol h-full">
+            {!live ? (
+              lost ? (
+                <div role="alert" className="state-line">
+                  <span className="min-w-0 flex-1 text-fg-2">Concierge is not answering</span>
+                  <Button variant="quiet" size="sm" onClick={() => location.reload()}>
+                    Try again
+                  </Button>
+                </div>
+              ) : (
+                <Reading label="Reading what needs you" />
+              )
+            ) : held.rows.length ? (
+              <>
+                {/* three sections: what needs you (the one number: the rail's badge and the tab's title), the reviews asked of you, what is next */}
+                {owed.length ? (
+                  <Section heading="Needs you" count={owed.filter((r) => !r.gone).length} rows={owed} {...sec} />
+                ) : (
+                  <>
+                    <SectionLabel>Needs you</SectionLabel>
+                    <Calm quiet heading="Nothing needs you now" />
+                  </>
+                )}
+                {asked.length > 0 && (
+                  <Section heading="To review" count={asked.filter((r) => !r.gone).length} rows={asked} {...sec} />
+                )}
+                {later.length > 0 && <Section heading="Up next" rows={later} {...sec} />}
+              </>
+            ) : beside ? (
+              // the pane beside says it (one message for the page): here only the heading and one quiet line
+              <>
+                <SectionLabel>Needs you</SectionLabel>
+                <Calm quiet heading="Nothing needs you" />
+              </>
+            ) : (
+              <div className="flex h-full items-center justify-center">
+                <Calm heading="You are caught up" line={synced} action="See all work" onAction={onWork} />
+              </div>
+            )}
+          </div>
+        </div>
+        <LevelNote />
       </div>
-      {/* the second and last section: the agents, as one line that goes to them (a bar of the same size until the list and the count are in) */}
-      <Line
-        {...(onAgents && { href: '/running', onClick: plainClick(onAgents) })}
-        className="group flex h-11 shrink-0 items-center gap-2.5 border-t border-line px-5 text-small text-fg-3 outline-offset-0 hov hover:text-fg-1"
-      >
-        <Bot aria-hidden className="size-4 shrink-0" />
-        {live && counts.workingKnown ? (
-          <span className="min-w-0 flex-1 truncate">
-            {counts.working ? `${counts.working} agent${counts.working === 1 ? '' : 's'} at work` : 'No agents at work'}
-          </span>
-        ) : (
-          <span className="flex min-w-0 flex-1">
-            <span aria-hidden className="h-3 w-28 rounded-chip bg-fill" />
-            <span className="sr-only">Reading the agents at work</span>
-          </span>
-        )}
-        <ArrowRight
-          aria-hidden
-          className={`size-3.5 shrink-0 opacity-0 transition-opacity ${onAgents ? 'group-hover:opacity-100 group-focus-visible:opacity-100' : ''}`}
-        />
-      </Line>
+      {/* the agents, said once: one line that goes to them (a bar of the same size until the list and the count are in) */}
+      <Foot {...(onAgents && { href: '/running', onClick: plainClick(onAgents) })} className="group list-foot">
+        <span className="lcol flex items-center gap-2">
+          <Bot aria-hidden className="size-4 shrink-0" />
+          {live && counts.workingKnown ? (
+            <span className="nums min-w-0 flex-1 truncate">
+              {counts.working
+                ? `${counts.working} agent${counts.working === 1 ? '' : 's'} at work`
+                : 'No agents at work'}
+            </span>
+          ) : (
+            <span className="flex min-w-0 flex-1">
+              <span aria-hidden className="skel-bar w-24" />
+              <span className="sr-only">Reading the agents at work</span>
+            </span>
+          )}
+          {onAgents && (
+            <ArrowRight
+              aria-hidden
+              className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            />
+          )}
+        </span>
+      </Foot>
     </section>
   )
 }

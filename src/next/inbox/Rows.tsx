@@ -1,8 +1,11 @@
 // The list's one row, its heading and its skeleton: the Inbox and Work both draw their lists from these, so the two
-// places look like one product. A row is a link: a type icon, the title (one line or two, as it is), then its why in
-// words, its id and its age. It is as tall as what it says (the padding is fixed), and its dot is its one colour.
+// places look like one product. A row is a link of ONE height: beside the open item (or in a narrow window) 52px, the
+// title on one line over its meta line (kind, id, why); with the list alone on a wider pane, 36px in columns. Which
+// one is the list pane's own container query (shell.css: .lrow), so nothing is measured and nothing is drawn twice.
+// The gutter holds one glyph: the status dot (its one colour), the check that replaces it, or the box in select mode.
 import { Check, ChevronRight, CircleDot, GitPullRequest, Layers } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
+import { SectionLabel } from '../kit/Row.tsx'
 import { short } from '../../time.ts'
 import type { Tone } from './waiting.ts'
 
@@ -23,7 +26,6 @@ export type Line = {
 export type Shown = Line & { gone?: boolean }
 
 const DOT: Record<Tone, string> = { wait: 'bg-wait', fail: 'bg-fail', run: 'bg-run', idle: 'bg-fg-4', ok: 'bg-ok' }
-export const REAL = 'h-16' // a skeleton row's height: between a one-line title's row (60px) and a two-line one's (80px)
 
 /** A plain left click goes through `go`; a modified one (new tab, new window) is the browser's. */
 export const plainClick = (go: () => void) => (e: MouseEvent) => {
@@ -65,50 +67,40 @@ export function Row({
         role={pick ? 'checkbox' : undefined}
         aria-checked={pick ? pick.on : undefined}
         aria-disabled={dead || (pick && !pick.ok) ? true : undefined}
-        className={`flex items-start gap-3 rounded-ctl px-3 py-2.5 outline-offset-0 ${dead ? 'cursor-default' : on && !pick ? 'sel-row' : pick?.on ? 'bg-accent/10' : 'hov'} ${item.gone || (pick && !pick.ok) ? 'opacity-50' : ''}`}
+        data-quiet={item.quiet ? '' : undefined}
+        data-picked={pick?.on ? '' : undefined}
+        data-dim={item.gone || (pick && !pick.ok) ? '' : undefined}
+        className={`lrow ${on && !pick ? 'sel-row' : ''}`}
       >
-        <span className="flex w-4 shrink-0 flex-col items-center gap-2.5 pt-0.5">
-          {/* the type icon, or in select mode the box that replaces it: one 14px place */}
+        {/* one 16px place: the status dot, the check that replaces it, or in select mode the box */}
+        <span aria-hidden className="lrow-lead">
           {pick ? (
             <span
-              aria-hidden
-              className={`grid size-3.5 place-items-center rounded-chip ring-1 ${pick.on ? 'bg-accent text-on-accent ring-accent' : 'ring-line-strong'}`}
+              className={`grid size-3.5 place-items-center rounded-chip ${pick.on ? 'bg-accent text-on-accent' : 'bg-fill-strong'}`}
             >
               {pick.on && <Check className="size-2.5" />}
             </span>
+          ) : item.gone ? (
+            <Check className="size-3 text-ok-text" />
           ) : (
-            <Kind aria-hidden className={`size-3.5 ${item.kind === 'pr' ? 'text-accent-text' : 'text-fg-3'}`} />
+            <span className={`lrow-dot ${DOT[item.tone]}`} />
           )}
-          {/* one box for the dot and for the check that replaces it: the swap moves nothing */}
-          <span aria-hidden className="grid size-3 place-items-center">
-            {item.gone ? (
-              <Check className="size-3 text-ok-text" />
-            ) : (
-              <span className={`size-2 rounded-full ${DOT[item.tone]}`} />
-            )}
-          </span>
         </span>
-        <span className="min-w-0 flex-1">
-          <span className={`line-clamp-2 text-body leading-5 ${item.quiet ? 'text-fg-2' : 'font-medium text-fg-1'}`}>
-            {item.title}
-          </span>
-          <span className="flex items-baseline gap-1.5 text-small leading-5 text-fg-3">
-            {/* its place first, then its words: when the words change the place stays where it is. A row that stopped waiting keeps its words (dimmed, with a check) */}
-            <span className="shrink-0 font-mono text-meta text-fg-4">{item.ref}</span>
-            {item.stack && (
-              <span
-                className="inline-flex shrink-0 items-center gap-1 self-center rounded-chip bg-surface-2 px-1.5 text-meta tabular-nums text-fg-3"
-                aria-label={`Part ${item.stack.n} of a stack of ${item.stack.of}`}
-              >
-                <Layers aria-hidden className="size-3" />
-                {item.stack.n}/{item.stack.of}
-              </span>
-            )}
-            <span className="truncate">
-              {dead ? left : pick && !pick.ok && pick.why ? pick.why : item.why}
-              {item.gone && !dead && <span className="sr-only"> (no longer waits on you)</span>}
+        <span className="lrow-title">{item.title}</span>
+        <span className="lrow-age">{short(item.at, now)}</span>
+        {/* its kind and its place first, then its words: when the words change the place stays where it is */}
+        <span className="lrow-meta">
+          <Kind aria-hidden className="lrow-kind" />
+          <span className="lrow-ref">{item.ref}</span>
+          {item.stack && (
+            <span className="lrow-stack" aria-label={`Part ${item.stack.n} of a stack of ${item.stack.of}`}>
+              <Layers aria-hidden />
+              {item.stack.n}/{item.stack.of}
             </span>
-            <span className="ml-auto shrink-0 pl-2 text-meta tabular-nums text-fg-4">{short(item.at, now)}</span>
+          )}
+          <span className="lrow-why">
+            {dead ? left : pick && !pick.ok && pick.why ? pick.why : item.why}
+            {item.gone && !dead && <span className="sr-only"> (no longer waits on you)</span>}
           </span>
         </span>
       </a>
@@ -116,12 +108,12 @@ export function Row({
   )
 }
 
-/** One section of a list: its heading (with its count) and its rows. */
+/** One section of a list: its heading (with its count), which stays at the top of the list while its rows pass under
+ *  it, and its rows. */
 export function Section({
   heading,
   count,
   rows,
-  first,
   selected,
   hrefOf,
   now,
@@ -132,7 +124,6 @@ export function Section({
   heading: string
   count?: number
   rows: Shown[]
-  first?: boolean
   selected?: string
   hrefOf: (id: string) => string
   now: number
@@ -140,7 +131,8 @@ export function Section({
   pickOf?: (item: Shown) => Pick
   left?: string // Work: what a row that left the list says in place of its words (it can't be opened any more)
 }) {
-  // Work: a stack of two or more is one group: a line that opens the whole stack's page, then its pull requests. With its page open the group is the selection (one wash over all of it); a PR of it opened is its own row
+  // Work: a stack of two or more is one group: a line that opens the whole stack's page, then its pull requests under
+  // a hairline rail. With its page open the line is the selection; a PR of it opened is its own row
   const out: ReactNode[] = []
   for (let at = 0; at < rows.length; at++) {
     const i = rows[at]
@@ -165,46 +157,46 @@ export function Section({
     const stackId = i.kind === 'pr' ? `stack:${i.id}` : `stack:ticket:${i.id}`
     const open = group.some((x) => selected === `stack:${x.id}` || selected === `stack:ticket:${x.id}`)
     out.push(
-      <li key={`stack:${i.key}`} className="stack-group" data-open={open ? '' : undefined}>
+      <li key={`stack:${i.key}`}>
         <a
           href={hrefOf(stackId)}
           aria-current={open ? 'true' : undefined}
+          aria-label={`Stack of ${i.stack!.of}: open the whole stack`}
           onClick={plainClick(() => onOpen({ ...i, id: stackId }))}
-          className="stack-head flex h-8 items-center gap-2 rounded-ctl px-3 text-meta"
+          className={`lstack-head ${open ? 'sel-row' : ''}`}
         >
-          <Layers aria-hidden className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">
-            <span className="font-medium">Stack of {i.stack!.of}</span>
-            <span className="stack-head-sub"> · open the whole stack</span>
-          </span>
-          <ChevronRight aria-hidden className="size-3.5 shrink-0" />
+          <Layers aria-hidden />
+          <span className="min-w-0 flex-1 truncate">Stack of {i.stack!.of}</span>
+          <ChevronRight aria-hidden className="text-fg-4" />
         </a>
-        <ul className="space-y-px">{group.map(row)}</ul>
+        <ul className="lstack-rows">{group.map(row)}</ul>
       </li>,
     )
   }
   return (
-    <>
-      <h2 className={`label flex h-8 items-center gap-2 px-5 text-fg-4 ${first ? '' : 'mt-2'}`}>
+    <section>
+      <SectionLabel count={count} className="lsection">
         {heading}
-        {count !== undefined && <span className="tabular-nums text-fg-3">{count}</span>}
-      </h2>
-      <ul className="space-y-px px-2">{out}</ul>
-    </>
+      </SectionLabel>
+      <ul>{out}</ul>
+    </section>
   )
 }
 
-/** The list being read: rows where the rows will be (under the heading's place), and still: no shimmer. */
-export const Reading = ({ label = 'Reading the list' }: { label?: string }) => (
-  <ul aria-busy="true" aria-label={label} className="px-2 pt-8">
-    {[72, 58, 80, 64, 50, 68].map((w, i) => (
-      <li key={i} className={`flex ${REAL} items-center gap-3 px-3`}>
-        <span className="size-4 shrink-0 rounded-chip bg-fill" />
-        <span className="min-w-0 flex-1 space-y-2">
-          <span className="block h-3 rounded-chip bg-fill" style={{ width: `${w}%` }} />
-          <span className="block h-2.5 rounded-chip bg-fill" style={{ width: `${w - 28}%` }} />
-        </span>
-      </li>
+const BAR = ['w-3/5', 'w-2/5', 'w-1/2', 'w-2/3', 'w-1/3', 'w-3/5', 'w-1/2', 'w-2/5']
+/** The list being read: a heading's bar and rows where the rows will be, at the rows' own height, and still. */
+export const Reading = ({ label = 'Reading the list', rows = 8 }: { label?: string; rows?: number }) => (
+  <div aria-busy="true" aria-label={label}>
+    <div className="section-label">
+      <span className="skel-bar w-20" />
+    </div>
+    {Array.from({ length: rows }, (_, i) => (
+      <div key={i} className="lskel">
+        <span className="skel-bar" />
+        <span className={`skel-bar ${BAR[i % BAR.length]}`} />
+        <span className="skel-bar" />
+        <span className="skel-bar w-1/4" />
+      </div>
     ))}
-  </ul>
+  </div>
 )

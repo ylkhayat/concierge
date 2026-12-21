@@ -18,6 +18,7 @@ import { useAlerts } from '../../live.ts'
 import { short } from '../../time.ts'
 import { SOURCE_ICON, iconByName } from './alertIcons.ts'
 import { countsOf, groupsOf, startFilter, type Filter, type Group, type Line } from './alertRows.ts'
+import { NavParts } from './Rail.tsx'
 import { setNotify, useNotifier, usePermission, usePrefs, writePrefs } from './notify.ts'
 import type { SettingsTab } from '../../settings/shared.ts'
 
@@ -28,7 +29,7 @@ const RowButton = (p: Omit<Parameters<typeof Btn>[0], 'variant'>) => <Btn varian
 const TONE_OF = { you: 'wait', warn: 'fail', ok: 'ok', info: 'idle' } as const satisfies Record<string, Tone>
 
 /** The rail's button: a bell; the number is what needs you, a quiet dot says there is more unseen. */
-export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement | null>; labelled: boolean }) {
+export function AlertsButton({ pop, side }: { pop: RefObject<HTMLDivElement | null>; side: boolean }) {
   const { needs, other } = countsOf(useAlerts()),
     held = focusBlock() // in a focus block the alerts wait, faded, until it ends
   const tip = needs
@@ -40,9 +41,9 @@ export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement 
     <Button
       variant="ghost"
       label="Alerts"
-      tip={labelled ? undefined : tip}
+      tip={side ? undefined : tip}
       tipSide="right"
-      keys="g a"
+      keys={side ? undefined : 'g a'}
       data-alerts-button
       aria-haspopup="dialog"
       onClick={(e) => {
@@ -51,20 +52,9 @@ export function AlertsButton({ pop, labelled }: { pop: RefObject<HTMLDivElement 
         if (p.matches(':popover-open')) hide(p)
         else showAt(p, e.currentTarget, { side: 'right', align: 'end' })
       }}
-      className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${held ? 'opacity-40' : ''}`}
+      className={`nav-item ${held ? 'opacity-40' : ''}`}
     >
-      <span className="relative">
-        <Bell aria-hidden className="size-5" />
-        {needs > 0 && (
-          <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-wait px-1 text-center text-micro font-semibold tabular-nums leading-4 text-on-accent">
-            {needs}
-          </span>
-        )}
-        {needs === 0 && other > 0 && (
-          <span aria-hidden className="absolute -right-1 -top-0.5 size-2 rounded-full bg-fg-3 ring-2 ring-bg-app" />
-        )}
-      </span>
-      {labelled && <span className="text-micro font-medium">Alerts</span>}
+      <NavParts icon={Bell} label="Alerts" badge={needs || undefined} dot={needs === 0 && other > 0} keys="g a" />
     </Button>
   )
 }

@@ -18,10 +18,14 @@ const fit = () => {
   } catch {
     /* private window */
   }
+  // the new design answers width with its own arrangement (a labelled sidebar and a wider list from 1700px): it is
+  // never zoomed for width, only by the explicit choice
   const z =
     pick !== 'auto' && Number(pick) > 0
       ? Number(pick)
-      : Math.min(1.4, Math.max(1, Math.round((innerWidth / 2400) * 20) / 20))
+      : designNow() === 'next'
+        ? 1
+        : Math.min(1.4, Math.max(1, Math.round((innerWidth / 2400) * 20) / 20))
   document.documentElement.style.zoom = String(z)
   document.documentElement.style.setProperty('--z', String(z))
 }

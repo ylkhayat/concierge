@@ -7,20 +7,21 @@
 // heading keep their place, to the pixel; the body under them is another list, so it is replaced in place. The filter row has a fixed shape for both: a filter, a slot of one width (the To review / Mine
 // choice, or what this list holds), and the Select button.
 import { startRun } from '../../planHold.ts'
-import { ListChecks, RotateCw, Search, SearchX, X } from 'lucide-react'
+import { ListChecks, RotateCw, SearchX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useView } from '../../App.tsx'
 import { useAct } from '../../act.ts'
 import { groupedTickets } from '../../components/ExecList.tsx'
 import { grouped, type Tab } from '../../components/PrList.tsx'
-import { Tabs } from '../../components/Tabs.tsx'
-import { Button } from '../../design/Button.tsx'
+import { Button, IconButton } from '../../design/Button.tsx'
+import { Kbd } from '../../design/Kbd.tsx'
+import { SearchField } from '../../design/SearchField.tsx'
+import { Segmented } from '../../design/Segmented.tsx'
 import { useHeld } from '../../held.ts'
 import { useBasic } from '../../level.ts'
 import { api, useNow } from '../../lib.ts'
 import { reviewPlan } from '../../plan.ts'
 import { toast } from '../../toast.ts'
-import { useBoxWidth } from '../kit/PageHead.tsx'
 import { Calm } from '../inbox/Inbox.tsx'
 import { usePublishHeld } from '../inbox/heldStore.ts'
 import { Reading, Section, type Line, type Pick } from '../inbox/Rows.tsx'
@@ -28,43 +29,6 @@ import { RULES } from '../inbox/useInbox.ts'
 import { useHeldList } from '../inbox/useHeldList.ts'
 import type { Kind } from './route.ts'
 import { prRows, rowCount, sectionsOf, ticketRows } from './workRows.ts'
-
-/** The filter, as the old lists have it (the `/` key finds it by data-filter). */
-function Filter({ value, onChange, label }: { value: string; onChange: (q: string) => void; label: string }) {
-  return (
-    <label className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-ctl bg-surface-1 py-1.5 pl-2.5 pr-1.5 text-body shadow-sm ring-1 ring-line transition-shadow hover:ring-line-strong focus-within:ring-2 focus-within:ring-accent/60">
-      <Search aria-hidden className="size-4 shrink-0 text-fg-3 group-focus-within:text-accent" />
-      <input
-        data-filter
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="Filter"
-        className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-3"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            if (value) {
-              e.stopPropagation()
-              onChange('')
-            } else e.currentTarget.blur()
-          }
-        }}
-      />
-      {value ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={X}
-          label="Clear filter"
-          onClick={() => onChange('')}
-          className="-my-1"
-        />
-      ) : (
-        <span aria-hidden className="size-5" />
-      )}
-    </label>
-  )
-}
 
 const busyPr = (s: string) => s === 'preparing' || s === 'queued' || s === 'posting'
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -80,6 +44,7 @@ export function WorkList({
   tab,
   onTab,
   onKind,
+  reading,
 }: {
   kind: Kind
   focus?: string
@@ -91,6 +56,7 @@ export function WorkList({
   tab: Tab
   onTab: (t: Tab) => void
   onKind?: (k: Kind) => void
+  reading?: boolean // the list is not read yet (the tickets): the bar stands, the rows are on their way
 }) {
   const { focused, scoped } = useView(selected, focus)
   const now = useNow(),
@@ -123,10 +89,6 @@ export function WorkList({
     }
     body.current?.querySelector(`[data-inbox-row="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [selected, here, kind, tab])
-
-  // the list column's own width (not the window's): wide enough, the Select button says its word
-  const box = useRef<HTMLDivElement>(null),
-    wide = useBoxWidth(box) >= 560
 
   // select mode: rows become boxes, and one bar at the foot runs the ticked ones together
   const basic = useBasic()
@@ -223,7 +185,6 @@ export function WorkList({
   const empty = query ? (
     <Calm
       icon={SearchX}
-      tone="quiet"
       heading="Nothing matches"
       line={`Nothing here has “${query}” in it`}
       action="Clear the filter"
@@ -232,7 +193,6 @@ export function WorkList({
   ) : kind === 'pr' ? (
     tab === 'mine' ? (
       <Calm
-        tone="quiet"
         heading="No open pull requests of yours"
         line="Nothing of yours is open"
         action="See pull requests to review"
@@ -248,7 +208,6 @@ export function WorkList({
     )
   ) : (
     <Calm
-      tone="quiet"
       heading="No tickets here"
       line="Nothing is listed in this scope"
       action={onKind ? 'See pull requests' : undefined}
@@ -258,51 +217,52 @@ export function WorkList({
   const total = sections && rowCount(sections) // the one number: the rows under the headings
 
   return (
-    <div ref={box} className="flex h-full min-h-0 flex-col" {...bind}>
-      <div className="flex h-12 shrink-0 items-center gap-2 px-3">
-        <Filter value={query} onChange={onQuery} label={`Filter ${what}`} />
-        {/* one width for both lists: the choice for pull requests (the headings carry the counts), what the list holds for tickets */}
-        <div className="flex h-8 w-32 shrink-0 items-center">
-          {kind === 'pr' ? (
-            <Tabs
-              as="tab"
-              size="sm"
-              full
-              label="Which pull requests"
-              value={tab}
-              onChange={onTab}
-              options={[
-                { id: 'review' as const, label: 'To review' },
-                { id: 'mine' as const, label: 'Mine' },
-              ]}
+    <div className="flex min-h-0 flex-1 flex-col" {...bind}>
+      {/* the list's own bar, one shape for both lists: the filter, a slot of one width (the To review / Mine choice,
+          or what the list holds), and in Advanced the way to select several */}
+      <div className="shrink-0">
+        <div className="lcol list-bar">
+          <span className="relative flex min-w-0 flex-1 items-center">
+            <SearchField
+              data-filter
+              look="ghost"
+              className="w-full"
+              value={query}
+              onChange={onQuery}
+              label={`Filter ${what}`}
+              placeholder="Filter"
             />
-          ) : (
-            <p className="w-full truncate pr-1 text-right text-small tabular-nums text-fg-3">
-              {total === undefined ? '' : plural(total, 'ticket')}
-            </p>
+            {!query && <Kbd keys="/" className="pointer-events-none absolute right-1.5" />}
+          </span>
+          <div className="flex w-36 shrink-0 items-center justify-end">
+            {kind === 'pr' ? (
+              <Segmented
+                as="tab"
+                full
+                label="Which pull requests"
+                value={tab}
+                onChange={onTab}
+                options={[
+                  { id: 'review' as const, label: 'To review' },
+                  { id: 'mine' as const, label: 'Mine' },
+                ]}
+              />
+            ) : (
+              <p className="nums w-full truncate text-right text-meta text-fg-3">
+                {total === undefined || reading ? '' : plural(total, 'ticket')}
+              </p>
+            )}
+          </div>
+          {!basic && (
+            <IconButton
+              variant={selecting ? 'quiet' : 'ghost'}
+              icon={ListChecks}
+              label={selecting ? 'Stop selecting' : 'Select several to run together'}
+              aria-pressed={selecting}
+              onClick={() => (selecting ? leave() : setSelecting(true))}
+            />
           )}
         </div>
-        {/* narrow: the icon, with its words in a Tip (hover and keyboard focus); with room (the list is the whole width) the word beside it */}
-        {basic ? null : wide ? (
-          <Button
-            variant={selecting ? 'quiet' : 'ghost'}
-            size="sm"
-            icon={ListChecks}
-            aria-pressed={selecting}
-            onClick={() => (selecting ? leave() : setSelecting(true))}
-          >
-            Select
-          </Button>
-        ) : (
-          <Button
-            variant={selecting ? 'quiet' : 'ghost'}
-            size="sm"
-            icon={ListChecks}
-            label={selecting ? 'Stop selecting' : 'Select several to run together'}
-            aria-pressed={selecting}
-            onClick={() => (selecting ? leave() : setSelecting(true))}
-          />
-        )}
       </div>
       <div className="relative min-h-0 flex-1">
         {/* what waits out: over the list, out of its flow, so pressing it is the only thing that moves a row */}
@@ -313,7 +273,7 @@ export function WorkList({
             icon={RotateCw}
             onClick={letIn}
             tabIndex={pill ? 0 : -1}
-            className={`rounded-full bg-surface-1 shadow-sm transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'pointer-events-auto opacity-100' : 'opacity-0'}`}
+            className={`bg-overlay shadow-e2 transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'pointer-events-auto opacity-100' : 'opacity-0'}`}
             tip="Show the list as it is now"
             tipSide="bottom"
           >
@@ -325,44 +285,44 @@ export function WorkList({
           ref={body}
           key={`${kind}|${tab}`}
           aria-label={kind === 'pr' ? 'Pull requests' : 'Tickets'}
-          className={`h-full overflow-y-auto ${selecting ? 'pb-20' : 'pb-4'}`}
-          style={{ scrollbarGutter: 'stable' }}
+          className={`list-scroll ${selecting ? 'pb-16' : ''}`}
         >
-          {!live ? (
-            <Reading label="Reading the list" />
-          ) : !held.rows.length ? (
-            <div className="flex h-full items-center justify-center px-4">{empty}</div>
-          ) : (
-            shown.map((s, i) => (
-              <Section
-                key={s.title}
-                first={i === 0}
-                heading={s.title}
-                count={s.rows.filter((r) => !r.gone).length}
-                rows={s.rows as (Line & { gone?: boolean })[]}
-                selected={selected}
-                hrefOf={hrefOf}
-                now={now}
-                onOpen={(r) => {
-                  if (selecting) toggle(r.id)
-                  else {
-                    clicked.current = r.id
-                    onSelect(r.id)
-                  }
-                }}
-                pickOf={pickOf}
-                left={kind === 'pr' ? 'Merged or closed: leaving the list' : 'Done or handed over: leaving the list'}
-              />
-            ))
-          )}
+          <div className="lcol h-full">
+            {!live || reading ? (
+              <Reading label="Reading the list" />
+            ) : !held.rows.length ? (
+              <div className="flex h-full items-center justify-center">{empty}</div>
+            ) : (
+              shown.map((s) => (
+                <Section
+                  key={s.title}
+                  heading={s.title}
+                  count={s.rows.filter((r) => !r.gone).length}
+                  rows={s.rows as (Line & { gone?: boolean })[]}
+                  selected={selected}
+                  hrefOf={hrefOf}
+                  now={now}
+                  onOpen={(r) => {
+                    if (selecting) toggle(r.id)
+                    else {
+                      clicked.current = r.id
+                      onSelect(r.id)
+                    }
+                  }}
+                  pickOf={pickOf}
+                  left={kind === 'pr' ? 'Merged or closed: leaving the list' : 'Done or handed over: leaving the list'}
+                />
+              ))
+            )}
+          </div>
         </nav>
         {selecting && (
           <div
             role="toolbar"
             aria-label="Run the selected together"
-            className="absolute inset-x-0 bottom-0 z-10 flex h-14 items-center gap-2 border-t border-line bg-surface-1 px-4"
+            className="absolute inset-x-0 bottom-0 z-10 flex h-12 items-center gap-2 border-t border-line bg-surface-1 px-pane-pad"
           >
-            <span aria-live="polite" className="min-w-0 flex-1 text-small leading-4 line-clamp-2 text-fg-2">
+            <span aria-live="polite" className="nums min-w-0 flex-1 truncate text-small text-fg-2">
               {picked.length ? `${picked.length} selected` : (noneWhy ?? 'Pick what to run')}
             </span>
             <Button variant="primary" act={run} why="none" disabled={!picked.length}>

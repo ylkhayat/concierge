@@ -1,6 +1,7 @@
 // Where the new shell is, read from the address. Today's addresses keep working (/review#owner/repo#12, /ship#AC-1,
 // /standup, /design/tokens, …) and the new ones are added (/inbox, /work, /codebase). Pure, so it is tested on its own
 // (route.test.ts); NextApp.tsx keeps the state and writes the history.
+import { bandOf, type Band } from '../../design/bands.ts'
 import { designViewOf, type DesignView } from '../../modes.ts'
 
 /** The places of the new shell: the rail's destinations and what "More" holds. */
@@ -81,7 +82,8 @@ export function routeOf(pathname: string, hash: string): Route {
 export const kindOfId = (id: string): Kind =>
   id.startsWith('stack:ticket:') || id.startsWith('ticket:') ? 'ticket' : /.+\/.+#\d+$/.test(id) ? 'pr' : 'ticket'
 
-/** The arrangement that fits a width (the app root's own, not the screen's): one pane; the rail and one pane; the rail,
- *  the list and the open item. */
-export type Arrangement = 'one' | 'two' | 'three'
-export const arrangementOf = (width: number): Arrangement => (width < 700 ? 'one' : width < 1100 ? 'two' : 'three')
+/** The arrangement that fits a width (the app root's own, not the screen's), as the design's four bands
+ *  (design/bands.ts): narrow, one pane over a bar along the bottom; mid, the rail and one pane; wide, the rail, the
+ *  list and the open item; ultra, a labelled sidebar in the rail's place and a wider list. */
+export type Arrangement = Band
+export const arrangementOf = (width: number): Arrangement => bandOf(width)
