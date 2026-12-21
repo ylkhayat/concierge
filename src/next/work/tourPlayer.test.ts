@@ -358,3 +358,26 @@ test('dwells: only a playing step that has arrived and is written waits to move 
   assert.equal(dwells({ i: 0, n: 2, mode: 'paused' }, true), false)
   assert.equal(dwells({ i: 1, n: 2, mode: 'done' }, true), false)
 })
+
+test('anchorOf: an open section whose rows stand at its left: the tip slides along its head row and the bubble hangs over free ground, covering none of the rows', () => {
+  const pane: Rect = { x: 16, y: 56, w: 1100, h: 760 }
+  const node: Rect = { x: 40, y: 300, w: 1000, h: 400 } // (an open section: its head is its title row)
+  const rows: (Rect & { weight: number })[] = [
+    { x: 60, y: 340, w: 360, h: 30, weight: 1 },
+    { x: 60, y: 380, w: 360, h: 30, weight: 1 },
+    { x: 40, y: 100, w: 1000, h: 190, weight: 1 }, // (the section above it: no room over the head)
+  ]
+  const a = anchorOf({ node, titleLen: 7, board: pane, size, others: rows })
+  const b = { x: a.bubble.x, y: a.bubble.y, ...size }
+  for (const r of rows) assert.equal(cut(b, r), 0, 'over none of the rows')
+  assert.ok(
+    a.tip.x >= node.x && a.tip.x <= node.x + node.w && a.tip.y >= node.y && a.tip.y <= node.y + 34,
+    'the tip on the head row',
+  )
+  const gap = Math.hypot(
+    Math.max(b.x - a.tip.x, a.tip.x - (b.x + b.w), 0),
+    Math.max(b.y - a.tip.y, a.tip.y - (b.y + b.h), 0),
+  )
+  assert.ok(gap <= 40, `the bubble beside the tip (${gap}px)`)
+  assert.ok(a.tip.x > 420, 'slid past the rows')
+})

@@ -149,11 +149,33 @@ export function anchorOf(i: {
     x: Math.max(room.x, Math.min(room.x + room.w - 4, t1.x)),
     y: Math.max(room.y, Math.min(room.y + room.h - 4, t1.y)),
   }
-  const b = bubbleBeside(t0, i.size, i.whole ? i.node : headOf(i.node), room, [
+  const head = i.whole ? i.node : headOf(i.node)
+  const soft = [
     ...(i.next ? [{ ...i.next, weight: 100 }] : []),
     ...(i.others ?? []).map((o) => ({ ...o, weight: o.weight ?? 1 })),
-  ])
-  const tip = b.tip ?? t0 // (a bubble level with the head moves the tip to that end of it: the two stay together)
+  ]
+  // (what a placing costs: off the room or over the head, never; then what it covers, by weight; then how far the tip has
+  // slid from the end of the title, 2 a px)
+  const costOf = (t: { x: number; y: number }, b: { x: number; y: number }) => {
+    const r = { x: t.x + b.x, y: t.y + b.y, ...i.size }
+    const hard = i.size.w * i.size.h - cut(r, room) + cut(r, head)
+    return hard * 1e7 + soft.reduce((n, a) => n + cut(r, a) * a.weight, 0) + Math.abs(t.x - t0.x) * 2
+  }
+  const at = (t: { x: number; y: number }) => {
+    const b = bubbleBeside(t, i.size, head, room, soft),
+      tip = b.tip ?? t // (a bubble level with the head moves the tip to that end of it: the two stay together)
+    return { tip, b, c: costOf(tip, b) }
+  }
+  let best = at(t0)
+  // the bubble lies on something beside the title's end: the tip slides along the head row (a section's head spans the
+  // board) to where the bubble hangs over free ground, if there is such a place; the first cheapest from the left wins
+  if (best.c > 0 && !i.whole)
+    for (let x = i.node.x + 24; x <= i.node.x + i.node.w - 24; x += 24) {
+      if (x < room.x || x > room.x + room.w - 4) continue
+      const c = at({ x, y: t0.y })
+      if (c.c < best.c - 1) best = c
+    }
+  const { tip, b } = best
   return { tip, bubble: { x: tip.x + b.x, y: tip.y + b.y, side: b.side } }
 }
 
