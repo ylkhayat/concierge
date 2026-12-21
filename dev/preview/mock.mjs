@@ -3446,6 +3446,78 @@ http
           ],
         })
       if (p === '/azure') return json(res, { signedIn: false })
+      // each kind of run's connectors (server/connectorSets.ts setsView)
+      if (p === '/connections/sets')
+        return json(res, {
+          runs: 5228,
+          days: 45,
+          level: 'advanced',
+          rows: [
+            {
+              kind: 'exec',
+              label: 'Ticket runs',
+              repo: 'acme/app',
+              runs: 779,
+              by: 'inferred',
+              saves: 15700,
+              asks: [],
+              servers: [
+                { name: 'claude.ai Linear', label: 'Linear', runs: 183 },
+                { name: 'claude.ai Sentry', label: 'Sentry', runs: 4 },
+              ],
+            },
+            {
+              kind: 'stack',
+              label: 'Stack passes',
+              repo: 'acme/app',
+              runs: 453,
+              by: 'inferred',
+              saves: 18100,
+              asks: [],
+              servers: [{ name: 'claude.ai Linear', label: 'Linear', runs: 7 }],
+            },
+            {
+              kind: 'review',
+              label: 'Reviews',
+              repo: 'acme/app',
+              runs: 512,
+              by: 'inferred',
+              saves: 18100,
+              asks: [{ service: 'sentry', label: 'Sentry', name: 'claude.ai Sentry', count: 3 }],
+              servers: [{ name: 'claude.ai Linear', label: 'Linear', runs: 73 }],
+            },
+            {
+              kind: 'revise',
+              label: 'Revisions',
+              repo: 'acme/app',
+              runs: 397,
+              by: 'you',
+              saves: 21000,
+              asks: [],
+              servers: [],
+            },
+            {
+              kind: 'reply',
+              label: 'Replies',
+              repo: 'acme/app',
+              runs: 1776,
+              by: 'inferred',
+              saves: 18100,
+              asks: [],
+              servers: [{ name: 'claude.ai Linear', label: 'Linear', runs: 39 }],
+            },
+            {
+              kind: 'publish',
+              label: 'Publishing',
+              repo: 'acme/app',
+              runs: 217,
+              by: 'inferred',
+              saves: 21000,
+              asks: [],
+              servers: [],
+            },
+          ],
+        })
       if (p === '/context')
         return json(res, { agent: { typical: 42000, launches: 30 }, explain: { typical: 18000, launches: 12 } })
       if (p === '/accounts/claude/connections')
