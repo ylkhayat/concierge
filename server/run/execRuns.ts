@@ -67,7 +67,8 @@ import {
 } from '../store.ts'
 import { planNote } from '../router.ts'
 import { skillsNote } from '../orgSkills.ts'
-import { accountOf, PICK_FLAG, providerFor, tokensOf } from '../providers.ts'
+import { accountOf, kindOf, PICK_FLAG, providerFor, tokensOf } from '../providers.ts'
+import { agentNameOfKind } from '../agentName.ts'
 import { takenPick } from '../modelChoice.ts'
 import { stateEpoch, transition } from '../lifecycle.ts'
 import { fleet } from '../fleet.ts'
@@ -486,7 +487,17 @@ export function startExec(run: ExecRun, on?: string) {
     // from its final message only: a block in a message on the way, or in a file it read, is not what it drafted
     if (run.role === 'stack' && final) {
       const d = repliesIn(text)
-      if (d.length && recordReplies((state.replies ??= {}), run.repo, d, run.id, (pr) => state.prs[pr]?.feedbackAt)) {
+      if (
+        d.length &&
+        recordReplies(
+          (state.replies ??= {}),
+          run.repo,
+          d,
+          run.id,
+          (pr) => state.prs[pr]?.feedbackAt,
+          agentNameOfKind(kindOf(run.provider ?? 'claude')),
+        )
+      ) {
         save()
         bus.emit('change')
       }

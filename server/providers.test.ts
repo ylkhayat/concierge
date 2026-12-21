@@ -191,7 +191,12 @@ test('accounts: one you add runs in its own sign-in folder, and takes work like 
   const env = envOf('personal', { CLAUDE_CODE_OAUTH_TOKEN: 't', PATH: '/bin' })
   assert.equal(env.CLAUDE_CONFIG_DIR, '/h/personal')
   assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, undefined) // its own login, not the shared token
-  assert.deepEqual(envOf('claude', { PATH: '/bin' }), { PATH: '/bin' }) // the first account: as before
+  assert.deepEqual(envOf('claude', { PATH: '/bin' }), { PATH: '/bin', AGENT_NAME: 'Claude Code' }) // the first account: as before, and named
+  // every run names its agent tool (AGENT_NAME), whatever the environment had
+  assert.equal(envOf('openai', { AGENT_NAME: 'Claude Code' }).AGENT_NAME, 'Codex')
+  assert.equal(envOf('copilot', {}).AGENT_NAME, 'GitHub Copilot')
+  assert.equal(envOf('llama', {}).AGENT_NAME, 'Claude Code') // Llama runs through Claude Code
+  assert.equal(env.AGENT_NAME, 'Claude Code')
   config.providers = { use: { review: 'openai' }, fallback: ['personal'] }
   assert.equal(providerFor('review'), 'personal') // OpenAI isn't signed in: your other Claude account takes it
   assert.equal(codexArgs('openai', ['-p', 'x']).args[0], 'exec')

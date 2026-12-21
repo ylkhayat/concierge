@@ -6,9 +6,11 @@ import { config, type Pr } from './store.ts'
 import { flowInOf, flowOf, statusOfFlow, type FlowIn } from './flow.ts'
 import { every } from './every.ts'
 import { reviewIn } from './setup.ts'
+import { isAgentAuthor } from './agentName.ts'
 
 export const CRIT_DIR = process.env.CRIT_DIR ?? join(homedir(), '.crit')
-const AI_AUTHOR = 'Claude Code'
+// crit's author on what an agent wrote: its tool's name (AGENT_NAME, agentName.ts), whichever agent it was
+const byAgent = (author: string | undefined) => isAgentAuthor(author)
 
 export type Crit = {
   port?: number
@@ -72,7 +74,7 @@ const DELIBERATE = 'Deliberate:'
 /** A crit comment read back as a NORM finding, from the lines render.py writes; anything else is not one. */
 export function normOf(c: C, path?: string): Norm | undefined {
   const b = c.body ?? ''
-  if (c.author !== AI_AUTHOR || !c.id || !/!\[norm\]/.test(b)) return
+  if (!byAgent(c.author) || !c.id || !/!\[norm\]/.test(b)) return
   const norm = b.match(/^Norm: (.+)$/m)?.[1],
     source = b.match(/^Source: <(https:\/\/[^>\s]+)>/m)?.[1]
   if (!norm || !source) return
@@ -164,12 +166,12 @@ async function read() {
           unresolved: 0,
         }
         for (const x of comments) {
-          if (x.author === AI_AUTHOR) {
+          if (byAgent(x.author)) {
             c.aiComments++
             if (!x.resolved && /!\[blocking\]/.test(x.body ?? '')) c.blocking++
           } else c.myComments++
           if (!x.resolved) c.unresolved++
-          c.myComments += (x.replies ?? []).filter((r) => r.author !== AI_AUTHOR).length
+          c.myComments += (x.replies ?? []).filter((r) => !byAgent(r.author)).length
         }
         counts.set(key, c)
         const lines = (await readFile(join(CRIT_DIR, 'finish', `${key}.log`), 'utf8').catch(() => ''))
@@ -269,10 +271,10 @@ export const normsOf = (sessionKey?: string): Norm[] => (sessionKey && snap.norm
 // works the same, with no daemon and nothing to install.
 export const ownReviewKey = (p: Pick<Pr, 'repo' | 'number'>) => `cc-${p.repo.replace(/[^\w.-]/g, '-')}-${p.number}`
 export const ownReviewFile = (key: string) => join(CRIT_DIR, 'reviews', key, 'review.json')
-export const noCrit = (p: Pick<Pr, 'repo' | 'number'>, key: string) => `
+export const noCrit = (p: Pick<Pr, 'repo' | 'number'>, key: string, agent = 'Claude Code') => `
 
 There is no crit here: the person reads and answers this review in Concierge. Do not launch crit, wait for Finish Review, or run crit.sh. If your skill has a way to work without crit (review-pr: its "No crit (Concierge)" section), follow it with this file. Either way your findings go where Concierge reads them, the file ${ownReviewFile(key)} (create its folder), as JSON in crit's review shape:
-{"files": {"<path in the repo>": {"comments": [{"id": "c_<6 hex>", "start_line": "<n>", "end_line": "<n>", "body": "<the finding, badges and all, exactly as you would author it in crit>", "author": "${AI_AUTHOR}", "scope": "line", "resolved": false, "replies": []}]}}, "review_comments": [<the same shape, scope "review", for findings about the whole PR>]}
+{"files": {"<path in the repo>": {"comments": [{"id": "c_<6 hex>", "start_line": "<n>", "end_line": "<n>", "body": "<the finding, badges and all, exactly as you would author it in crit>", "author": "${agent}", "scope": "line", "resolved": false, "replies": []}]}}, "review_comments": [<the same shape, scope "review", for findings about the whole PR>]}
 Write the whole file in one go; on a later round read it first and keep what the person added (replies, "resolved": true). Then end your turn with a short summary of what you found. When you are asked to post, post the findings in that file that are not resolved, as your skill would post crit's, and leave out the resolved ones.`
 export const NO_CRIT_REVISE = `
 

@@ -22,6 +22,7 @@ import { PassThrough, type Readable, type Writable } from 'node:stream'
 import { config, state } from './store.ts'
 import { orgSkills } from './orgSkills.ts'
 import { onFallbackToken } from './claudeLogin.ts'
+import { agentNameOfKind } from './agentName.ts'
 import { accountToken } from './sharedEnv.ts'
 
 export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
@@ -315,7 +316,12 @@ function claudeFor(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN,
   }
 }
+/** A run's environment on account p: its sign-in, and AGENT_NAME, the agent tool it runs in (agentName.ts), so a
+ *  skill names its agent (the AI marker, crit's author) without assuming one. */
 export function envOf(p: ProviderId, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...signInEnv(p, base), AGENT_NAME: agentNameOfKind(kindOf(p)) }
+}
+function signInEnv(p: ProviderId, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const a = accountOf(p)
   if (a.kind === 'claude' && a.home) {
     const env: NodeJS.ProcessEnv = { ...base, CLAUDE_CONFIG_DIR: a.home }

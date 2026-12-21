@@ -56,6 +56,7 @@ import {
   type ProviderId,
   type Work,
 } from '../providers.ts'
+import { agentNameOfKind } from '../agentName.ts'
 import type { Pick } from '../modelChoice.ts'
 import { eventsSync, eventsWritten, transition } from '../lifecycle.ts'
 import { fleet } from '../fleet.ts'
@@ -1139,7 +1140,7 @@ export function start(pr: Pr, on?: string) {
   if (!pr.mine) asked += REVIEW_NOTE
   if (reviewIn() === 'concierge' && !pr.mine) {
     job.critKey ??= ownReviewKey(pr)
-    asked += noCrit(pr, job.critKey)
+    asked += noCrit(pr, job.critKey, agentNameOfKind(kindOf(job.provider ?? 'claude')))
   }
   // every turn on your own PR, not only the first: a reply or a go resumed the session with no word of it, and the
   // agent planned "prepare Crit" and waited on a worktree for it with crit turned off
@@ -1274,7 +1275,14 @@ export function start(pr: Pr, on?: string) {
           if (pr.mine) {
             const d = repliesIn(String(r.result)).filter((x) => x.pr === pr.number)
             if (d.length)
-              recordReplies((state.replies ??= {}), pr.repo, d, undefined, (id) => state.prs[id]?.feedbackAt)
+              recordReplies(
+                (state.replies ??= {}),
+                pr.repo,
+                d,
+                undefined,
+                (id) => state.prs[id]?.feedbackAt,
+                agentNameOfKind(kindOf(job.provider ?? 'claude')),
+              )
           }
           // kept on the PR too: the job's slot is taken by the next run (a reply, a re-run), whatever that one ends as
           if (job.summary) pr.lastSaid = { summary: job.summary, at: new Date().toISOString(), kind: job.kind }
