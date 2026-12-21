@@ -670,32 +670,7 @@ export async function afterFetch() {
 
 // --- the model pass --------------------------------------------------------------------------------------------------
 
-const ANALYSE = {
-  type: 'object',
-  properties: {
-    summary: { type: 'string' },
-    edits: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          file: { type: 'string' },
-          start: { type: 'number' },
-          end: { type: 'number' },
-          tag: { type: 'string', enum: ['cut', 'merge', 'edit', 'keep'] },
-          why: { type: 'string' },
-          replacement: { type: 'string' },
-        },
-        required: ['file', 'start', 'end', 'tag', 'why', 'replacement'],
-      },
-    },
-  },
-  required: ['summary', 'edits'],
-}
-const ANALYSE_SYSTEM = `You slim agent skills. Current models are capable: a skill is a short guide, not a rule book.
-Cut: rules a capable model follows anyway, step-by-step recipes it can write itself, MUST/NEVER emphasis, standing orders to double-check or to spawn agents, passages repeated inside the skill or copied from another skill, formats Concierge already states in its own prompt.
-Keep: gotchas, the why behind a choice, conventions a model could not guess, exact text where a mistake is costly, and every contract marked "the skill must keep it".
-Return edits as line ranges of the files given (1-based, inclusive, as numbered), each tagged cut (delete), merge (replace a copy by a pointer to where it lives), edit (rewrite shorter) or keep (a contract or gotcha you checked and left). replacement is the new text of the range ("" for cut, the same text for keep). Never invent facts. Return only the structured output.`
+// what to propose, the prompt and its pricing live in skillAnalyse.ts: here only its seam into the proposals
 
 /** A model pass over one skill: edits as hunks, guarded so no contract the skill must produce is cut. */
 export async function analyse(key: string, s: Store = healthStore()) {
@@ -709,44 +684,22 @@ export async function analyse(key: string, s: Store = healthStore()) {
     if (!sk || !p) throw new Error(`No skill ${key}: check again`)
     const read = await readOf(p, sk)
     const files = read.filter((f) => /\.md$/i.test(f.path))
-    const numbered = files
-      .map(
-        (f) =>
-          `=== ${f.path}\n${f.text
-            .split('\n')
-            .map((l, i) => `${i + 1}| ${l}`)
-            .join('\n')}`,
-      )
-      .join('\n\n')
-      .slice(0, 150_000)
     const contracts = CONTRACTS.map(
       (c) =>
         `- ${c.label}: ${c.format}${c.skillOwned ? ' (the skill must keep it: its own script writes it)' : ` (Concierge states it in ${c.stated}: a copy here may go)`}`,
     ).join('\n')
     const findings = sk.findings.map((f) => `- ${f.rule} ${f.file}:${f.lines.join('-')}: ${f.why}`).join('\n')
-    const prompt = `The skill "${sk.name}" (${p.label}, about ${sk.tokens} tokens in its markdown):\n\n${numbered}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\nPropose the edits.`
     const { haiku } = await import('./ask.ts')
-    const { out, costUsd } = await haiku<{
-      summary: string
-      edits: { file: string; start: number; end: number; tag: Hunk['tag']; why: string; replacement: string }[]
-    }>(prompt, ANALYSE, ANALYSE_SYSTEM, Number(process.env.CONCIERGE_SKILL_ANALYSE_BUDGET) || 1.5, 'sonnet')
-    const hunks: Hunk[] = []
-    for (const e of out.edits ?? []) {
-      const f = files.find((x) => x.path === e.file)
-      const lines = f?.text.split('\n')
-      if (!f || !lines || e.start < 1 || e.end < e.start || e.end > lines.length) continue
-      const old = lines.slice(e.start - 1, e.end)
-      hunks.push({
-        id: `model:${e.file}:${e.start}`,
-        file: e.file,
-        start: e.start,
-        old,
-        new: e.tag === 'cut' ? [] : e.tag === 'keep' ? old : e.replacement.replace(/\n$/, '').split('\n'),
-        tag: e.tag,
-        rule: 'model',
-        why: e.why,
-      })
-    }
+    const A = await import('./skillAnalyse.ts')
+    const r = await A.analyseSkill(
+      { name: sk.name, label: p.label, tokens: sk.tokens },
+      files,
+      contracts,
+      findings,
+      (q, sc, sy, b, m) => haiku<import('./skillAnalyse.ts').ModelOut>(q, sc, sy, b, m),
+    )
+    const { out, costUsd } = r
+    const hunks: Hunk[] = r.hunks
     const rules = (
       s.proposals[key]?.origin === 'rules'
         ? s.proposals[key].hunks
@@ -782,6 +735,15 @@ export async function analyse(key: string, s: Store = healthStore()) {
       skillHash: sk.hash,
       at: new Date().toISOString(),
     }
+    const levers = A.leversOf(out, all, files, r.profile)
+    const analysis = A.analysisOf(levers, r)
+    Object.assign(s.proposals[key], {
+      summary: A.summaryOf(out, levers, analysis),
+      levers,
+      analysis,
+      ...(r.profile && { profile: r.profile }),
+      measured: await A.measuredEffects(sk.name, s.versions[key] ?? []).catch(() => []),
+    })
     s.proposals[key].after = afterOf({ name: sk.name, source: p.key, files: read }, s.proposals[key], s)
     note(s.proposals[key], s)
     saveHealth()

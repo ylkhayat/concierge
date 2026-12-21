@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path'
 import { STATE_DIR } from './paths.ts'
 import type { Finding, Hunk } from './skillHealth.ts'
+import type { Analysis, Lever } from './skillAnalyse.ts'
+import type { CostProfile, Effect } from './skillCost.ts'
 import type { SkillScore } from './skillScore.ts'
 import type { Version } from './skillVersions.ts'
 
@@ -60,6 +62,12 @@ export type Proposal = {
   after?: SkillScore // the score once the edits taken are in (an estimate: skillScore.ts scoreAfter)
   stale?: { at: string; was: string } // the skill changed since it was made (its hash then): it can't apply
   fixed?: { rule: string; file: string; lines: [number, number]; why: string }[] // the findings its taken edits fix (set on commit)
+  // the Analyse pass (skillAnalyse.ts): where the runs' cost goes, the changes ranked by saving, what the analysis cost,
+  // and how the versions before it did against the ones before them
+  profile?: CostProfile
+  levers?: Lever[]
+  analysis?: Analysis
+  measured?: Effect[]
 }
 export type Override = {
   name: string

@@ -179,7 +179,7 @@ export function advise(
 const backfilled = new Map<string, { skills: string[]; steers: number }>()
 const keyOf = (r: Run) => (r.entity === 'exec' ? `exec:${r.run}` : r.id)
 
-async function withSkills(list: Run[]): Promise<Run[]> {
+export async function withSkills(list: Run[]): Promise<Run[]> {
   const out: Run[] = []
   const old = (r: Run) => !(r.skills || !ENDED.has(r.to) || (r.entity !== 'job' && r.entity !== 'exec') || !r.startedAt)
   // an item's log holds all its runs: read once for the span of those not read yet, not once per run
@@ -360,6 +360,7 @@ export type Improvement = {
   rewrite: string
   newSkills: { name: string; why: string; content: string }[]
   costUsd: number
+  profile?: import('./skillCost.ts').CostProfile // where its runs' cost goes (skillAnalyse.ts profileFor)
   tokensNow?: number
   tokensNew?: number
   file?: string
@@ -391,24 +392,36 @@ export async function improveSkill(name: string, days: number) {
     .filter((r) => r.error)
     .map((r) => r.error!.slice(0, 160))
     .slice(0, 8)
+  const { profileFor, DEEP } = await import('./skillAnalyse.ts')
+  const { profileText, budgetFor } = await import('./skillCost.ts')
+  const profile = await profileFor(name, [{ path: 'SKILL.md', text }], days).catch(() => undefined)
   const prompt =
     `The skill "${name}" (${meta?.source ?? 'unknown'} skill, about ${meta?.tokens ?? '?'} tokens, loaded on each run that uses it):\n\n${text.slice(0, 160_000) || '(its file could not be read)'}\n\n` +
     (row
       ? `Over ${days} days: ${row.runs} runs, ${row.done} finished, ${row.followed} run again within two hours, ${(row.steers / row.runs).toFixed(1)} messages from the developer a run, ${row.refusedRuns} with a tool refused, $${row.costUsd.toFixed(2)} in all. Score ${row.score}/100${row.reasons.length ? `: ${row.reasons.join('; ')}` : ''}.`
       : `No run used it in ${days} days.`) +
     `\n\nWhat the developer told the agents while they used it:\n${said.join('\n') || '(nothing)'}\n\nErrors its runs ended with:\n${errors.join('\n') || '(none)'}` +
+    `\n\nWhere its runs' cost goes (measured from their logs):\n${profile ? profileText(profile) : '(not measured)'}` +
     `\n\nSkills installed here: ${v.installed.map((i) => i.name).join(', ')}` +
+    "\n\nThe models running it are capable: the best change usually deletes text (rules they follow anyway, recipes, emphasis, double-checks, micromanaged tool use) and never adds rules or steps. Start from the biggest parts of the cost, not the skill's size, and say in each change's why what it saves a run and a month, from the profile." +
     '\n\nJudge this one skill: verdict, why, changes, tokens, and rewrite: the whole file, every part of it written out (never "keep this part unchanged"), an empty string when the verdict is remove.' +
     " newSkills: when an edit moves a part into a skill of its own, that skill's whole file (frontmatter with name and description, then every moved line, verbatim), its name, and why; the rewrite loads it by that name. The rewrite never names a skill that is neither installed here nor in newSkills. Empty when nothing moves out."
-  // the rewrite is the whole file: the budget allows for writing it out
-  // the rewrite is the whole file, and any skill split out of it: the budget allows for writing them out
+  // the deep tier, its budget by what the skill costs a month; the rewrite is the whole file, and any skill split out of
+  // it: at least $3, to write them out
   const { out, costUsd } = await haiku<
     Omit<Improvement, 'costUsd' | 'tokensNow' | 'tokensNew' | 'file' | 'from' | 'at' | 'days'>
-  >(prompt, IMPROVE, await method('skills', 'Return only the structured output.'), 3, 'sonnet')
+  >(
+    prompt,
+    IMPROVE,
+    await method('skills', 'Return only the structured output.'),
+    Math.max(3, budgetFor(profile?.perMonth.usd ?? 0)),
+    DEEP,
+  )
   return {
     ...out,
     newSkills: out.newSkills ?? [],
     costUsd,
+    ...(profile && { profile }),
     tokensNow: meta?.tokens,
     tokensNew: out.rewrite ? Math.round(out.rewrite.length / 4) : undefined,
     file: file?.replace(homedir(), '~'),
