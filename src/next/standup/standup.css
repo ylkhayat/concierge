@@ -21,3 +21,43 @@
 .sd-scroll[data-above][data-below] {
   mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
+
+/* The board: the day's columns side by side on the page's own ground, parted by hairlines (no cards). */
+.sd-board {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.sd-col {
+  padding-inline: calc(var(--pane-pad) - 8px);
+}
+.sd-col:first-child {
+  padding-left: calc(var(--page-pad) - 8px);
+}
+.sd-col .pane-head {
+  padding-left: 8px;
+}
+.sd-col:first-child .pane-head {
+  padding-left: 8px;
+}
+.sd-col + .sd-col {
+  border-left: 1px solid var(--line);
+}
+.sd-board[data-band='wide'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sd-board[data-band='ultra'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) var(--context-w);
+}
+.sd-summary {
+  display: flex;
+  background: var(--bg-app);
+}
+.sd-summary .pane-head {
+  padding-left: var(--pane-pad);
+}
+.sd-board:not([data-band='ultra']) > .sd-summary {
+  border-left: 0;
+}

@@ -31,7 +31,9 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appColor } from '../../appColor.ts'
 import { dayOf } from '../../components/Standup.tsx'
-import { Button } from '../../design/Button.tsx'
+import { Button, IconButton } from '../../design/Button.tsx'
+import { Dot } from '../../design/Dot.tsx'
+import { PaneHead } from '../kit/Panes.tsx'
 import { hide } from '../../design/pop.ts'
 import { hrefOf, linkTo } from '../../links.ts'
 import { ago } from '../../time.ts'
@@ -61,7 +63,7 @@ const ICON: Record<Mark, LucideIcon> = {
   start: Play,
   review: Eye,
 }
-const TONE: Record<Part, string> = { did: 'text-ok-text', blockers: 'text-fail-text', next: 'text-accent-text' }
+const TONE: Record<Part, string> = { did: 'text-fg-3', blockers: 'text-fail-text', next: 'text-fg-3' }
 
 /** One ticket on one line (36px): its title and its reference; the pin takes the reference's place on hover or focus. Why it is
  *  here is the label over it (no tooltip: one covered the rows next to it). A link; Space picks it. */
@@ -78,10 +80,6 @@ function Row({
 }) {
   return (
     <li className="group/row relative">
-      <span
-        aria-hidden
-        className={`absolute inset-y-1.5 left-0 rounded-full ${picked ? 'w-1 bg-accent' : line.project ? `w-0.5 ${appColor(line.project).bar}` : 'w-0'}`}
-      />
       <a
         {...linkTo(hrefOf('ticket', line.id), onOpen)}
         data-nav
@@ -93,24 +91,25 @@ function Row({
             onPick()
           }
         }}
-        className={`flex h-9 min-w-0 items-center gap-2.5 rounded-ctl pl-4 pr-2 outline-offset-0 ${picked ? 'bg-accent-soft' : 'hov'}`}
+        className={`flex h-row-md min-w-0 items-center gap-2 rounded-ctl px-2 outline-offset-0 ${picked ? 'sel-row' : 'hov'}`}
       >
         <span className="min-w-0 flex-1 truncate text-small text-fg-1">{line.title || line.id}</span>
         <span
-          className={`w-16 shrink-0 truncate text-right font-mono text-meta text-fg-4 group-hover/row:opacity-0 group-focus-within/row:opacity-0 ${picked ? 'opacity-0' : ''}`}
+          className={`flex shrink-0 items-center justify-end gap-2 group-hover/row:opacity-0 group-focus-within/row:opacity-0 ${picked ? 'opacity-0' : ''}`}
         >
-          {line.id}
+          {line.project && (
+            <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${appColor(line.project).bar}`} />
+          )}
+          <span className="w-14 truncate text-right font-mono text-meta text-fg-4">{line.id}</span>
         </span>
       </a>
-      <Button
-        variant="ghost"
+      <IconButton
         size="sm"
         icon={picked ? PinOff : Pin}
         label={picked ? 'Not talking about it' : 'Talk about this'}
         aria-pressed={picked}
-        tipSide="left"
         onClick={onPick}
-        className={`absolute right-1 top-1/2 -translate-y-1/2 transition-opacity focus-visible:opacity-100 pointer-coarse:opacity-100 ${picked ? 'text-accent-text' : 'opacity-0 group-hover/row:opacity-100'}`}
+        className={`absolute right-1 top-1/2 -translate-y-1/2 focus-visible:opacity-100 pointer-coarse:opacity-100 ${picked ? 'text-accent-text' : 'opacity-0 group-hover/row:opacity-100'}`}
       />
     </li>
   )
@@ -118,11 +117,10 @@ function Row({
 
 /** Your own line: the same one line, a person for its icon. */
 const Own = ({ text, onRemove }: { text: string; onRemove: () => void }) => (
-  <li className="group/own flex h-9 items-center gap-2.5 pl-3 pr-1">
+  <li className="group/own flex h-row-md items-center gap-2 pl-2 pr-1">
     <User aria-hidden className="size-3.5 shrink-0 text-fg-4" />
     <span className="min-w-0 flex-1 truncate text-small text-fg-1">{text}</span>
-    <Button
-      variant="ghost"
+    <IconButton
       size="sm"
       icon={X}
       label={`Remove: ${text}`}
@@ -151,7 +149,7 @@ function AddField({
     }
   }
   return (
-    <div className="flex h-9 shrink-0 items-center px-2">
+    <div className="flex h-row-md shrink-0 items-center px-2">
       <input
         data-autofocus
         autoFocus
@@ -170,7 +168,7 @@ function AddField({
         onBlur={() => {
           if (!draft.trim()) onClose()
         }}
-        className="h-7 min-w-0 flex-1 rounded-ctl bg-fill px-2 text-small text-fg-1 outline-none placeholder:text-fg-4 focus-visible:ring-2 focus-visible:ring-accent/50"
+        className="h-ctl-md min-w-0 flex-1 rounded-ctl bg-fill px-2 text-small text-fg-1 outline-none placeholder:text-fg-4"
       />
     </div>
   )
@@ -210,7 +208,7 @@ function Scroller({ children, fresh }: { children: ReactNode; fresh: string }) {
 const Reading = ({ rows }: { rows: number }) => (
   <ul aria-busy="true" aria-label="Reading">
     {Array.from({ length: rows }, (_, i) => (
-      <li key={i} className="flex h-9 items-center gap-2.5 px-3">
+      <li key={i} className="flex h-row-md items-center gap-2 px-2">
         <span className="size-3.5 shrink-0 rounded-chip bg-fill" />
         <span className="h-3 rounded-chip bg-fill" style={{ width: `${[62, 48, 70][(i + rows) % 3]}%` }} />
       </li>
@@ -270,42 +268,47 @@ export function Panel({
     <section
       aria-label={title}
       data-col={index}
-      className={`card ${active ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col @4xl:flex`}
+      className={`sd-col ${active ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col`}
     >
-      <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
-        <h2 className={`truncate text-body font-semibold ${fail ? 'text-fail-text' : 'text-fg-1'}`}>{title}</h2>
-        <span className={`text-title font-semibold tabular-nums ${fail ? 'text-fail-text' : 'text-fg-3'}`}>
-          {lines ? count : ''}
+      <PaneHead
+        end={
+          <IconButton
+            size="sm"
+            icon={Plus}
+            label="Add a line"
+            onClick={() => onAdding(!adding)}
+            aria-expanded={adding}
+          />
+        }
+      >
+        <span className="flex items-center gap-2">
+          {fail && <Dot tone="fail" />}
+          <span className="type-small font-medium text-fg-1">{title}</span>
+          <span className="nums text-fg-3">{lines ? count : ''}</span>
+          {talk > 0 && <span className="truncate text-accent-text">· {talk} picked</span>}
         </span>
-        {talk > 0 && <span className="truncate text-meta text-accent-text">· {talk} picked</span>}
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={Plus}
-          label="Add a line"
-          onClick={() => onAdding(!adding)}
-          aria-expanded={adding}
-        />
-      </div>
+      </PaneHead>
       {adding && <AddField placeholder={add} onAdd={onAdd} onClose={() => onAdding(false)} />}
       <Scroller fresh={`${lines ? count : 'r'}${quiet ?? ''}${adding}`}>
         {error ? (
-          <div className="px-4 py-3 text-small text-fg-2">{error}</div>
+          <div className="px-2 py-3">{error}</div>
         ) : !lines ? (
           <Reading rows={part === 'did' ? 6 : part === 'blockers' ? 2 : 4} />
         ) : quiet ? (
-          <p className="px-4 py-3 text-small text-fg-4">{quiet}</p>
+          <p className="px-2 py-3 text-small text-fg-4">{quiet}</p>
         ) : (
-          <div className="standup-in pb-2">
+          <div className="standup-in px-2 pb-2">
             {reasons.map((r) => {
               const Icon = ICON[r.mark]
               return (
                 <section key={r.mark} aria-label={MARK_WORDS[r.mark]}>
-                  <h3 className="flex h-8 items-center gap-2 pl-4 pr-3 text-meta font-medium text-fg-3">
-                    <Icon aria-hidden className={`size-3.5 shrink-0 ${TONE[part]}`} />
+                  <h3 className="flex h-row-sm items-center gap-2 px-2 text-meta font-medium text-fg-3">
+                    <Icon
+                      aria-hidden
+                      className={`size-3.5 shrink-0 ${part === 'blockers' ? TONE[part] : 'text-fg-3'}`}
+                    />
                     <span className="truncate">{MARK_WORDS[r.mark]}</span>
-                    <span className="tabular-nums text-fg-4">{r.lines.length}</span>
+                    <span className="nums text-fg-4">{r.lines.length}</span>
                   </h3>
                   <ul>
                     {r.lines.map((l) => (
@@ -330,12 +333,12 @@ export function Panel({
             )}
             {!count &&
               (part === 'blockers' ? (
-                <p className="flex flex-col items-center gap-2 px-4 py-8 text-small text-fg-3">
-                  <Check aria-hidden className="size-5 text-ok-text" />
+                <p className="flex items-center gap-2 px-2 py-3 text-small text-fg-3">
+                  <Check aria-hidden className="size-4 text-ok-text" />
                   {none}
                 </p>
               ) : (
-                <p className="px-4 py-3 text-small text-fg-4">{none}</p>
+                <p className="px-2 py-3 text-small text-fg-4">{none}</p>
               ))}
           </div>
         )}

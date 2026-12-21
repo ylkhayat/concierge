@@ -5,15 +5,19 @@ import { KEYS } from '../../shortcuts.ts'
 import { Check, ChevronLeft, ChevronRight, Copy, FileText, FileType, PinOff, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useView } from '../../App.tsx'
-import { Tabs } from '../../components/Tabs.tsx'
 import { dayOf, nextStandup, planOf, progressOf, useStandup } from '../../components/Standup.tsx'
 import { useFocus } from '../../components/StandupFlow.tsx'
-import { Button } from '../../design/Button.tsx'
-import { Dialog } from '../../design/Dialog.tsx'
+import { Button, IconButton } from '../../design/Button.tsx'
+import { atLeast, useBand } from '../../design/bands.ts'
+import { Sheet as Dialog } from '../../design/Dialog.tsx'
+import { ErrorState } from '../../design/Empty.tsx'
+import { TabBar } from '../../design/TabBar.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { isTyping, param, setParam } from '../../lib.ts'
 import type { Say } from '../../toast.ts'
+import { Bar, Page } from '../kit/Page.tsx'
 import { PageHead } from '../kit/PageHead.tsx'
+import { PaneHead, PaneScroll } from '../kit/Panes.tsx'
 import { Pop } from '../kit/Pop.tsx'
 import { DayPicker, Panel, SummaryBody } from './Parts.tsx'
 import {
@@ -115,7 +119,8 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
     lines.did.length + lines.blockers.length + lines.next.length + IDS.reduce((n, p) => n + mineOf(p).length, 0)
   const countOf = (p: Part) => (here ? lines[p].length + mineOf(p).length : undefined)
 
-  const [col, setCol] = useState(0) // narrow: the one column shown
+  const [col, setColState] = useState(0) // under wide: the one column shown (3 is the summary)
+  const setCol = (i: number) => setColState(i)
   const [adding, setAdding] = useState<Part | null>(null)
   const [summary, setSummary] = useState(false)
   useEffect(() => setAdding(null), [day])
@@ -138,6 +143,7 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
   // t is today, c copies, s is the summary. Space and Enter are the row's own. (Mine, not the kit's: a tooltip left
   // open by a resting pointer must not stop them.)
   const board = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
   const latest = useRef({ day, today, setDay, copy, can: false, col })
   latest.current = { day, today, setDay, copy, can: here && total > 0, col }
   useEffect(() => {
@@ -232,95 +238,132 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
         : `Nothing ${sinceWords(day)}`
       : PARTS.find((x) => x.id === p)!.none
 
+  const band = useBand(stage)
+  const wide = !!band && atLeast(band, 'wide')
+  const ultra = band === 'ultra'
+  const sheet = summary && wide && !ultra
+  const summaryBody = (
+    <SummaryBody
+      w={written}
+      reading={!here && !failed}
+      writing={writing}
+      past={past}
+      onOpen={(id) => {
+        setSummary(false)
+        onOpenTicket(id)
+      }}
+    />
+  )
+  const summaryActions = (
+    <>
+      {written && !writing && (
+        <Button variant="quiet" size="sm" icon={Copy} onClick={copyWritten}>
+          Copy
+        </Button>
+      )}
+      {!past && (
+        <Button variant="primary" size="sm" busy={writing} disabled={writing || !here || empty} onClick={write}>
+          {written ? 'Write again' : 'Write it now'}
+        </Button>
+      )}
+    </>
+  )
+
   return (
-    <main className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <PageHead
-        name="Standup"
-        moreLabel="More"
-        more={more}
-        sub={
-          <span className="flex items-center gap-1 px-0.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ChevronLeft}
-              label="Previous working day"
-              keys={KEYS.prev}
-              onClick={() => setDay(stepDay(day, -1, today))}
-            />
-            <Pop
-              label={<span className="inline-block w-24 text-center">{dayShort(day)}</span>}
-              name="Pick a day"
-              place={{ side: 'bottom', align: 'start' }}
-            >
-              <DayPicker day={day} today={today} busy={busy} onPick={setDay} />
-            </Pop>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ChevronRight}
-              label="Next working day"
-              keys={KEYS.next}
-              disabled={!past}
-              onClick={() => setDay(stepDay(day, 1, today))}
-            />
-            {past && (
-              <Button variant="ghost" size="sm" keys={KEYS.today} onClick={() => setDay(today)}>
-                Today
+    <Page
+      label="Standup"
+      head={
+        <PageHead
+          name="Standup"
+          moreLabel="More"
+          more={more}
+          tools={
+            <span className="flex items-center gap-1">
+              <IconButton
+                icon={ChevronLeft}
+                label="Previous working day"
+                keys={KEYS.prev}
+                onClick={() => setDay(stepDay(day, -1, today))}
+              />
+              <Pop
+                label={<span className="inline-block w-24 text-center nums">{dayShort(day)}</span>}
+                name="Pick a day"
+                place={{ side: 'bottom', align: 'start' }}
+              >
+                <DayPicker day={day} today={today} busy={busy} onPick={setDay} />
+              </Pop>
+              <IconButton
+                icon={ChevronRight}
+                label="Next working day"
+                keys={KEYS.next}
+                disabled={!past}
+                onClick={() => setDay(stepDay(day, 1, today))}
+              />
+              {past && (
+                <Button variant="ghost" size="sm" keys={KEYS.today} onClick={() => setDay(today)}>
+                  Today
+                </Button>
+              )}
+            </span>
+          }
+          help={{
+            what: 'Pin what you will talk about.',
+            keys: [
+              ['j / k', 'walk the rows'],
+              ['h / l / 1 / 2 / 3', 'columns'],
+              ['Space', 'pin a row'],
+              ['Enter', 'open its ticket'],
+              ['[ / ]', 'step a day'],
+              ['t', 'today'],
+              ['c', 'copy'],
+              ['s', 'summary'],
+            ],
+          }}
+          primary={
+            <>
+              {!ultra && wide && (
+                <Button variant="ghost" icon={FileText} keys={KEYS.summary} onClick={() => setSummary(true)}>
+                  Summary
+                  {written && <span aria-hidden className="ml-1 size-1.5 rounded-full bg-accent" />}
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                size="lg"
+                icon={copied ? Check : Copy}
+                onClick={copy}
+                disabled={!here || total === 0}
+                keys={KEYS.copy}
+              >
+                Copy
               </Button>
-            )}
-          </span>
-        }
-        help={{
-          what: 'Pin what you will talk about.',
-          keys: [
-            ['j / k', 'walk the rows'],
-            ['h / l / 1 / 2 / 3', 'columns'],
-            ['Space', 'pin a row'],
-            ['Enter', 'open its ticket'],
-            ['[ / ]', 'step a day'],
-            ['t', 'today'],
-            ['c', 'copy'],
-            ['s', 'summary'],
-          ],
-        }}
-        primary={
-          <>
-            <Button variant="quiet" className="relative" keys={KEYS.summary} onClick={() => setSummary(true)}>
-              Summary
-              {written && <span aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-accent" />}
-            </Button>
-            <Button
-              variant="primary"
-              icon={copied ? Check : Copy}
-              onClick={copy}
-              disabled={!here || total === 0}
-              keys={KEYS.copy}
-            >
-              Copy
-            </Button>
-          </>
-        }
-      />
-      <div className="shrink-0 px-5 pb-3 @4xl:hidden">
-        <Tabs
-          as="tab"
-          full
-          label="Column"
-          value={IDS[col]}
-          onChange={(v) => setCol(IDS.indexOf(v))}
-          options={IDS.map((p) => ({
-            id: p,
-            label: (
-              <>
-                {titleOf(p, day, today)} <span className="tabular-nums text-fg-4">{countOf(p) ?? ''}</span>
-              </>
-            ),
-          }))}
+            </>
+          }
         />
-      </div>
-      <div className="min-h-0 flex-1 px-5 pb-4">
-        <div ref={board} className="grid h-full min-h-0 max-w-350 grid-cols-1 grid-rows-1 gap-4 @4xl:grid-cols-3">
+      }
+      bar={
+        wide ? undefined : (
+          <Bar>
+            <TabBar
+              label="Column"
+              value={col === 3 ? 'summary' : IDS[col]}
+              onChange={(v) => setCol(v === 'summary' ? 3 : IDS.indexOf(v))}
+              tabs={[
+                ...IDS.map((p) => ({
+                  id: p,
+                  label: titleOf(p, day, today),
+                  count: countOf(p),
+                  tone: p === 'blockers' && (countOf(p) ?? 0) > 0 ? ('fail' as const) : undefined,
+                })),
+                { id: 'summary' as const, label: 'Summary' },
+              ]}
+            />
+          </Bar>
+        )
+      }
+    >
+      <div ref={stage} className="min-h-0 flex-1">
+        <div ref={board} className="sd-board" data-band={band}>
           {PARTS.map((p, i) => (
             <Panel
               key={p.id}
@@ -329,19 +372,14 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
               title={titleOf(p.id, day, today)}
               none={noneOf(p.id)}
               add={p.add}
-              active={col === i}
+              active={wide || col === i}
               lines={here ? lines[p.id] : undefined}
               mine={here ? mineOf(p.id) : []}
               picks={focus.on}
               quiet={past && p.id !== 'did' ? 'Only known for today' : undefined}
               error={
                 failed && !here && i === 0 ? (
-                  <>
-                    Couldn’t read it.{' '}
-                    <Button variant="quiet" size="sm" onClick={() => void read()}>
-                      Try again
-                    </Button>
-                  </>
+                  <ErrorState quiet align="start" title="Couldn’t read it" retry={() => void read()} />
                 ) : undefined
               }
               adding={adding === p.id}
@@ -352,39 +390,19 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
               onRemove={(j) => removeLine(p.id, j)}
             />
           ))}
+          {(ultra || (!wide && col === 3)) && (
+            <section aria-label="Summary" className="sd-col sd-summary">
+              <PaneHead end={summaryActions}>Summary</PaneHead>
+              <PaneScroll>
+                <div className="px-pane-pad pb-4">{summaryBody}</div>
+              </PaneScroll>
+            </section>
+          )}
         </div>
       </div>
-      <Dialog
-        open={summary}
-        onClose={() => setSummary(false)}
-        size="sm"
-        title="Summary"
-        footer={
-          <>
-            {written && !writing && (
-              <Button variant="quiet" icon={Copy} onClick={copyWritten}>
-                Copy
-              </Button>
-            )}
-            {!past && (
-              <Button variant="primary" busy={writing} disabled={writing || !here || empty} onClick={write}>
-                {written ? 'Write again' : 'Write it now'}
-              </Button>
-            )}
-          </>
-        }
-      >
-        <SummaryBody
-          w={written}
-          reading={!here && !failed}
-          writing={writing}
-          past={past}
-          onOpen={(id) => {
-            setSummary(false)
-            onOpenTicket(id)
-          }}
-        />
+      <Dialog open={sheet} edge="right" onClose={() => setSummary(false)} title="Summary" footer={summaryActions}>
+        {summaryBody}
       </Dialog>
-    </main>
+    </Page>
   )
 }
