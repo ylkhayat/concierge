@@ -283,8 +283,8 @@ export function Panel({
       >
         <span className="flex items-center gap-2">
           {fail && <Dot tone="fail" />}
-          <span className="type-small font-medium text-fg-1">{title}</span>
-          <span className="nums text-fg-3">{lines ? count : ''}</span>
+          <span className="sd-title type-small font-medium text-fg-1">{title}</span>
+          <span className="sd-title nums text-fg-3">{lines ? count : ''}</span>
           {talk > 0 && <span className="truncate text-accent-text">· {talk} picked</span>}
         </span>
       </PaneHead>

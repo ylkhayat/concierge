@@ -69,7 +69,7 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
   const tagged = tag ? g.byId.get(tag) : undefined
 
   return (
-    <div className="relative h-full w-full" onPointerLeave={leave}>
+    <div className="relative h-full w-full" style={{ transform: `translateX(${g.ox}px)` }} onPointerLeave={leave}>
       <svg aria-hidden className="pointer-events-none absolute inset-0" width={g.w} height={g.h}>
         {g.edges
           .filter((e) => e.kind !== 'contain')
@@ -238,15 +238,8 @@ const labelOf = (n: GNode) =>
 
 // ---- agents -----------------------------------------------------------------------------------------------------------
 const cardLook = (r: AgentRow) => {
-  const edge =
-    r.mark === 'failed'
-      ? 'border-fail/45'
-      : r.mark === 'asks'
-        ? 'border-wait/45'
-        : r.mark === 'working'
-          ? 'border-run/30'
-          : 'border-line'
-  return `rounded-ctl border bg-surface-1 shadow-e1 hover:border-line-strong ${r.mark === 'queued' ? 'border-dashed border-line-strong' : edge}`
+  // one border for every run: its state is the dot and the badge, never the outline
+  return `rounded-ctl border bg-surface-1 shadow-e1 hover:border-line-strong ${r.mark === 'queued' ? 'border-dashed border-line-strong' : 'border-line'}`
 }
 /** The state ring: filled and breathing while it works, hollow while it waits, the wait or fail tone when it needs you. */
 export function Ring({ row, size = 'size-2.5' }: { row: AgentRow; size?: string }) {
@@ -356,7 +349,7 @@ function AgentCard({
 
 // ---- what an agent started --------------------------------------------------------------------------------------------
 const kidLook = (k: KidNode) =>
-  `rounded-chip border ${k.failed ? 'border-fail/50 bg-fail/10' : k.live ? 'border-line bg-surface-1' : 'border-line bg-transparent'} hover:border-line-strong`
+  `rounded-chip border ${k.live || k.failed ? 'border-line bg-surface-1' : 'border-line bg-transparent'} hover:border-line-strong`
 function KidChip({ k, D, w }: { k: KidNode; D: Graph['density']; w: number }) {
   const words = D !== 'dots' || w >= 70
   const Icon = KID_ICON[k.kind]

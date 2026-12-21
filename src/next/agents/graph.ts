@@ -69,6 +69,8 @@ export type Graph = {
   used: number
   byId: Map<string, GNode>
   agentsX: number
+  /** the graph's own left offset: it is centred in a pane wider than it needs */
+  ox: number
   agentsW: number
   bottom: number
 }
@@ -102,9 +104,9 @@ export const SPEC: Record<Density, Spec> = {
     headH: 56,
     gap: 8,
     kidGap: 4,
-    mW: [168, 236],
-    aW: [216, 340],
-    kW: [140, 240],
+    mW: [168, 260],
+    aW: [240, 520],
+    kW: [160, 320],
     g1: 52,
     g2: 40,
     g3: 28,
@@ -122,9 +124,9 @@ export const SPEC: Record<Density, Spec> = {
     headH: 44,
     gap: 6,
     kidGap: 4,
-    mW: [136, 220],
-    aW: [160, 320],
-    kW: [104, 220],
+    mW: [136, 240],
+    aW: [180, 420],
+    kW: [120, 260],
     g1: 36,
     g2: 28,
     g3: 20,
@@ -766,7 +768,11 @@ function place(input: Input, plan: Plan, strip: boolean, maxKids: number): Graph
     }
   }
   const used = Math.max(y, ...nodes.map((n) => n.y + n.h)) + S.pad
+  // what is narrower than its pane is centred in it (the graph never hugs the left edge of a wide screen)
+  const right = Math.max(0, ...nodes.map((n) => n.x + n.w)) + S.pad
+  const ox = Math.max(0, Math.floor((input.w - right) / 2))
   return {
+    ox,
     nodes,
     edges,
     density: plan.density,

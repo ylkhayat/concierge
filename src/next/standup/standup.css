@@ -34,13 +34,13 @@
   padding-inline: calc(var(--pane-pad) - 8px);
 }
 .sd-col:first-child {
-  padding-left: calc(var(--page-pad) - 8px);
+  padding-left: calc(var(--page-pad) - 16px);
 }
 .sd-col .pane-head {
-  padding-left: 8px;
+  padding-inline: 16px 4px;
 }
-.sd-col:first-child .pane-head {
-  padding-left: 8px;
+.sd-board:not([data-band='wide'], [data-band='ultra']) .sd-title {
+  display: none;
 }
 .sd-col + .sd-col {
   border-left: 1px solid var(--line);
@@ -53,10 +53,11 @@
 }
 .sd-summary {
   display: flex;
+  flex-direction: column;
   background: var(--bg-app);
 }
 .sd-summary .pane-head {
-  padding-left: var(--pane-pad);
+  padding-inline: var(--pane-pad);
 }
 .sd-board:not([data-band='ultra']) > .sd-summary {
   border-left: 0;
