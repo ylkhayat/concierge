@@ -19,7 +19,7 @@ import { carried, claim, fateNow, type Probe } from './skillLanding.ts'
 import { editDir } from './skillHealthRun.ts'
 import { healthStore, saveHealth, type Place, type Store } from './skillHealthStore.ts'
 import { scoreSkill } from './skillScore.ts'
-import { commitFiles, editClone, tryRun } from './skillCommit.ts'
+import { commitFiles, defaultBranch, editClone, tryRun } from './skillCommit.ts'
 import {
   canFix,
   checksOf,
@@ -184,19 +184,36 @@ export const CONCIERGE_PATHS = ['review-pr/scripts/agent.py']
 type Scratch = { place: Place; dir: string; skills: string; rel: string; base: string }
 const rootOf = (p: Place) => (basename(p.dir) === 'skills' ? dirname(p.dir) : p.dir)
 /**
- * A scratch clone of a source at what was read (the source clone's HEAD: its last fetch of main), sharing its objects,
- * never its tree. Not origin/HEAD: the source clone is fetched shallow by `fetch origin HEAD` + reset, which never moves
- * origin/main, so that ref keeps the commit of the first clone, whose objects a later shallow fetch drops.
+ * Where a draft starts: the source's main as GitHub has it now, from the writable clone that Open PR also fetches and
+ * compares against, so the draft's "before" is the text Open PR finds. (From Concierge's read clone, synced every 10
+ * minutes, a draft could start from an older main than Open PR sees: every Open PR then refused, and Redraft, starting
+ * from that same older text, refused again.) Offline, or a source with no URL: the read clone's HEAD.
  */
+async function startOf(p: Place): Promise<{ root: string; base: string }> {
+  const read = rootOf(p)
+  if (p.url)
+    try {
+      const dir = editDir(p.url)
+      const had = await tryRun('git', ['-C', dir, 'remote', 'get-url', 'origin'], { timeout: 5000 })
+      // only a fetch when the clone is there: it moves no files, so a write running on that clone is not disturbed
+      if (had.ok && had.stdout.trim() === p.url) await git(dir, ['fetch', '-q', 'origin'], 120_000)
+      else await editClone(p.url, dir)
+      const branch = await defaultBranch(dir)
+      return { root: dir, base: (await git(dir, ['rev-parse', `origin/${branch}^{commit}`])).trim() }
+    } catch (e) {
+      console.log(`skills: ${p.label}: drafting from the last sync (${(e as Error).message.split('\n')[0]})`)
+    }
+  return { root: read, base: (await git(read, ['rev-parse', 'HEAD'])).trim() }
+}
+/** A scratch clone of a source at where a draft starts (startOf), sharing its objects, never its tree. */
 async function scratchOf(p: Place, at: string): Promise<Scratch> {
-  const root = rootOf(p)
-  const base = (await git(root, ['rev-parse', 'HEAD'])).trim()
+  const { root, base } = await startOf(p)
   await rm(at, { recursive: true, force: true })
   await mkdir(dirname(at), { recursive: true })
   const r = await tryRun('git', ['clone', '-q', '--shared', '--no-checkout', root, at], { timeout: 120_000 })
   if (!r.ok) throw new Error(`scratch clone of ${p.label}: ${r.stderr.trim().split('\n').pop()}`)
   await git(at, ['checkout', '-q', '--detach', base])
-  const rel = relative(root, p.dir)
+  const rel = relative(rootOf(p), p.dir)
   return { place: p, dir: at, skills: join(at, rel), rel, base }
 }
 const show = (dir: string, base: string, path: string) =>
@@ -771,6 +788,7 @@ export async function carryChanges(s: Store = healthStore(), read = readNow) {
     if (!d) continue
     const moved = new Set(c.stale.skills)
     const skills: ChangeSkill[] = []
+    const clash: string[] = []
     let clean = true
     for (const sk of d.skills) {
       if (!moved.has(sk.name)) {
@@ -781,7 +799,8 @@ export async function carryChanges(s: Store = healthStore(), read = readNow) {
       const got = p && (await carrySkill(sk, (path) => read(p, sk.name, path)))
       if (!got) {
         clean = false
-        break
+        clash.push(sk.name)
+        continue
       }
       skills.push({ ...got, skillHash: s.skills[`${sk.source}/${sk.name}`]?.hash })
     }
@@ -789,7 +808,8 @@ export async function carryChanges(s: Store = healthStore(), read = readNow) {
     if (c.status !== 'ready' || c.drafts.at(-1) !== d || !c.stale) continue
     any = true
     if (!clean) {
-      c.stale = { ...c.stale, conflict: true }
+      // (only the skills that clash are named: the others carried cleanly)
+      c.stale = { ...c.stale, conflict: true, skills: clash }
       continue
     }
     d.skills = skills

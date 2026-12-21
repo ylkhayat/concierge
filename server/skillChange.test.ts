@@ -434,6 +434,43 @@ test('main moved on since the draft without touching its lines: Open PR carries 
   assert.match(text, /See the `crit` skill/)
 })
 
+test('the synced copy is behind main, and main changed the lines the draft edits: the draft starts from main, Open PR lands', async () => {
+  const { root, bare, clone } = origin()
+  // pushed from elsewhere before the draft: Concierge's read clone (synced every 10 minutes) hasn't seen it yet
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  const f = join(other, 'skills', 'revise', 'SKILL.md')
+  writeFileSync(f, 'upstream rewrite of revise\n')
+  sh(other, 'commit', '-qam', 'upstream')
+  sh(other, 'push', '-q', 'origin', 'HEAD:main')
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  assert.equal(s.changes[c.id].status, 'ready', s.changes[c.id].error ?? '')
+  const revise = s.changes[c.id].drafts[0].skills.find((x) => x.name === 'revise')!
+  assert.equal(revise.files.find((x) => x.path === 'SKILL.md')!.before, 'upstream rewrite of revise\n')
+  const done = await land(c.id, s)
+  assert.equal(done.status, 'committed')
+})
+
+test('a clash names only the skills that clash, not the others of the change', async () => {
+  const { root, bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  writeFileSync(join(other, 'skills', 'revise', 'SKILL.md'), 'changed upstream\n')
+  sh(other, 'commit', '-qam', 'upstream')
+  sh(other, 'push', '-q', 'origin', 'HEAD:main')
+  await assert.rejects(land(c.id, s), /^Error: revise changed on main/)
+  assert.deepEqual(s.changes[c.id].stale?.skills, ['revise'])
+})
+
 // --- the checks alone ----------------------------------------------------------------------------------------------
 
 const sk = (name: string, files: { path: string; before?: string; after?: string }[]) =>
