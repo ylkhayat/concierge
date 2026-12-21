@@ -983,6 +983,14 @@ html[data-design='next'] .menu-item[aria-checked='true'] {
   font-size: var(--fs-small);
   color: var(--fg-2);
 }
+/* every segmented row of a menu is one width, its options equal: their left edges line up */
+html[data-design='next'] .menu-seg .seg {
+  width: 216px;
+}
+html[data-design='next'] .menu-seg .seg > .seg-opt {
+  flex: 1 1 0;
+  padding-inline: 6px;
+}
 html[data-design='next'] .menu-pop .label {
   display: flex;
   align-items: center;

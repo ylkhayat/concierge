@@ -739,14 +739,19 @@ export function NextApp() {
         ]
       : []),
     { id: 'settings', label: 'Settings', icon: Settings2, keys: 'g ,', onSelect: openSettings },
-    {
-      id: 'update',
-      label: update.behind ? 'Update Concierge' : 'Check for updates',
-      icon: update.behind ? ArrowUpCircle : RefreshCw,
-      hint: update.behind ? 'A newer version is out' : undefined,
-      disabled: update.busy,
-      onSelect: update.run,
-    },
+    // only when there is something to do: a row for "check" would be a control that mostly says nothing
+    ...(update.behind
+      ? [
+          {
+            id: 'update',
+            label: 'Update Concierge',
+            icon: ArrowUpCircle,
+            hint: 'A newer version is out',
+            disabled: update.busy,
+            onSelect: update.run,
+          },
+        ]
+      : []),
     { id: 'old', label: 'Back to the old design', icon: Undo2, onSelect: oldDesign },
   ]
   // switching to another repository closes what is open from the one you leave, so the new one's list is what shows

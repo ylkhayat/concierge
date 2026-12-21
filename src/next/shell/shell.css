@@ -131,8 +131,8 @@
 /* a count on an icon: placed, not in the flow, so its arrival moves nothing */
 .nav-badge {
   position: absolute;
-  top: -6px;
-  left: 10px;
+  top: -9px;
+  left: 12px; /* beside the glyph, not on it */
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -160,6 +160,11 @@
 .nav-count,
 .nav-keys {
   display: none;
+}
+/* you: the disc as large as the icons are drawn */
+.rail:not([data-side]) .nav-item .avatar {
+  width: 24px;
+  height: 24px;
 }
 /* a finger has no tip: the name sits under the icon, on a taller target */
 @media (pointer: coarse) {
@@ -245,8 +250,7 @@
 .rail[data-side] .nav-item:is(:hover, :focus-visible) .nav-count[data-yields] {
   display: none;
 }
-.rail[data-side] .nav-badge,
-.rail[data-side] .nav-dot {
+.rail[data-side] .nav-badge {
   display: none;
 }
 .rail[data-side] .status-slot {
