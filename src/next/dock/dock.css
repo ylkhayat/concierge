@@ -424,7 +424,7 @@
 }
 
 /* --- the agents at work elsewhere (AgentWatch.tsx): one quiet row at the foot of the list pane, on the box's own
-   line; with no list beside the pane, in the room left of the box when there is room, and nowhere when there is not.
+   line (a list, not a 44px rail: data-shelf); else in the room left of the box when there is room, and nowhere when not.
    Absolutely placed: runs arriving or ending move nothing ------------------------------------------------------------ */
 .dock-watch {
   position: absolute;
@@ -437,11 +437,11 @@
   align-items: center;
   padding-inline: 12px;
 }
-.dock-row[data-list] > .dock-watch[data-watch] {
+.dock-row[data-shelf] > .dock-watch[data-watch] {
   display: flex;
   width: var(--dock-x, 0px);
 }
-.dock-row[data-free]:not([data-list]) > .dock-watch[data-watch] {
+.dock-row[data-free]:not([data-shelf]) > .dock-watch[data-watch] {
   display: flex;
   left: calc(var(--dock-x, 0px) + 8px);
 }

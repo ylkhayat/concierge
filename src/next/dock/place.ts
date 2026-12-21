@@ -13,6 +13,8 @@ export type Place = {
   list: boolean
   /** something stands right of the pane (a side or context pane) */
   side: boolean
+  /** what stands left of the pane is a list wide enough to hold the agents row at its foot (not a 44px icon rail) */
+  shelf: boolean
   /** the room left of the box inside the row: what may sit there (the agents chip) needs AGENTS_ROOM */
   free: number
 }
@@ -27,7 +29,14 @@ export function placeOf(row: Span, pane: Span | undefined, pad = 24, dockW = DOC
   const x = clamp(Math.round(p.left - row.left), 0, Math.max(0, row.width))
   const w = clamp(Math.round(p.width), 0, Math.max(0, row.width - x))
   const col = Math.max(0, Math.min(w - 2 * pad, dockW))
-  return { x, w, list: x >= 1, side: x + w <= row.width - 1, free: Math.round(x + (w - col) / 2) }
+  return {
+    x,
+    w,
+    list: x >= 1,
+    side: x + w <= row.width - 1,
+    shelf: x >= AGENTS_ROOM,
+    free: Math.round(x + (w - col) / 2),
+  }
 }
 
 /** The pane a page serves the box on, most explicit first: one it names (`data-dock-pane`), the kit's main pane, the
@@ -68,7 +77,7 @@ export function restOf(pane: HTMLElement): { left: number; width: number } {
 }
 
 /**
- * Keeps the row's `--dock-x`, `--dock-pane` and `--page-pad` (and `data-list`, `data-side`, `data-free`) true to the
+ * Keeps the row's `--dock-x`, `--dock-pane` and `--page-pad` (and `data-list`, `data-side`, `data-shelf`, `data-free`) true to the
  * pane on screen, and the pane's `--dock-over` to the card open over the box. Written straight to the elements: a
  * placement is never a render. Returns `place` (call it after a commit that may have changed the page) and `stop`.
  */
@@ -110,6 +119,7 @@ export function bind(row: HTMLElement) {
     set(row, '--page-pad', `${pad}px`)
     flag('data-list', p.list)
     flag('data-side', p.side)
+    flag('data-shelf', p.shelf)
     flag('data-free', p.free >= AGENTS_ROOM)
     // a card open over the box: the page's scroll ends clear of it (.dock-clear reads --dock-over)
     const card = row.querySelector<HTMLElement>('.dock-card-in')
