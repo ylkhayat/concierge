@@ -9,7 +9,13 @@ import { useAct } from '../../act.ts'
 import { useApi, useLive } from '../../query.ts'
 import { baseOf, type Task } from '../../components/Running.tsx'
 import { Button } from '../../design/Button.tsx'
+import { Chip } from '../../design/Chip.tsx'
+import { ErrorState } from '../../design/Empty.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
+import { SearchField } from '../../design/SearchField.tsx'
+import { SkeletonRows } from '../../design/Skeleton.tsx'
+import type { Tone } from '../../design/tone.ts'
+import { Bar, Page } from '../kit/Page.tsx'
 import { BESIDE, PageHead, useBoxWidth } from '../kit/PageHead.tsx'
 import { useInbox } from '../inbox/useInbox.ts'
 import {
@@ -17,11 +23,12 @@ import {
   heldBy,
   keepVanished,
   rowsOf,
-  summaryOf,
+  SECTIONS,
   type AgentRow,
   type Held,
   type Host,
   type Run,
+  type SectionId,
 } from './agentRows.ts'
 import { holdKids, layout, lineage, step, STRIP_UNDER, type Dir, type GNode, type Kid } from './graph.ts'
 import { GraphView, type Proc } from './Graph.tsx'
@@ -29,6 +36,7 @@ import { Inspector, type Ctx } from './Inspector.tsx'
 
 type Data = { runs: Run[]; slots: Held[]; jobs?: { on: string; hosts: Host[] } }
 type Toast = (m: string, tone?: 'ok' | 'error') => void
+const DOCK_ROOM = 116 // the chat box's height and the gap above it: the graph is laid out above it, and scrolls to clear it
 const READ_MS = 4000 // how long the Inbox's word is waited for before the agents are drawn without it
 const KEYS: Record<string, Dir> = {
   ArrowLeft: 'left',
@@ -117,12 +125,26 @@ export function Agents({
   }, [d, inbox, ready, now])
   const slots = useMemo(() => d?.slots ?? [], [d]),
     hosts = useMemo(() => d?.jobs?.hosts ?? [], [d])
+  // ultra-wide: the graph is laid out in a smaller pane and drawn larger, so its boxes and words fill the room (at most 1.4x)
+  const scale = size.w >= 1700 ? Math.min(1.4, size.w / 1500) : 1
+  // the strip's boxes start where the heading's words do (the page's 24px edge, 16px when narrow): its own 12px pad plus an inset
+  const strip = size.w / scale < STRIP_UNDER,
+    inset = strip ? (size.w < 700 ? 4 : 12) : 0
   const g = useMemo(
     () =>
       rows && size.w > 0 && size.h > 0
-        ? layout({ rows, slots, hosts, jobsOn: d?.jobs?.on, now, w: size.w, h: size.h, strip: width < STRIP_UNDER })
+        ? layout({
+            rows,
+            slots,
+            hosts,
+            jobsOn: d?.jobs?.on,
+            now,
+            w: size.w / scale - inset * 2,
+            h: (size.h - DOCK_ROOM) / scale,
+            strip,
+          })
         : undefined,
-    [rows, slots, hosts, d?.jobs?.on, size, now, width],
+    [rows, slots, hosts, d?.jobs?.on, size, now, scale, strip, inset],
   )
 
   // what is picked: an agent is the route's (a link to it works); anything else is the view's own
@@ -140,6 +162,12 @@ export function Agents({
   const [hover, setHover] = useState<string>()
   const [light, setLight] = useState<{ ids?: Set<string>; pin?: boolean }>()
   const [cursor, setCursor] = useState<string>()
+  // a state chip lights what is in that state (pointed at: for a moment; picked: until it is picked again)
+  const [pinned, setPinned] = useState<SectionId>()
+  const idsOf = (sec: SectionId) =>
+    new Set(
+      g?.nodes.filter((n) => n.row?.section === sec || (sec === 'finished' && n.kind === 'finished')).map((n) => n.id),
+    )
   const lit = useMemo(() => {
     if (!g) return undefined
     if (hover && g.byId.has(hover)) return lineage(g, hover)
@@ -279,122 +307,184 @@ export function Agents({
       : undefined
   const empty = !!rows && !rows.length
   const sheet = !docked && !!sel && !!ctx
+  const live = rows?.filter((r) => !r.vanishedAt) ?? []
+  const nFail = live.filter((r) => r.mark === 'failed').length,
+    nAsks = live.filter((r) => r.mark === 'asks').length
+  // said only when something is wrong: the rail's quiet slot and the chips below say the rest
+  const status =
+    nFail || nAsks
+      ? {
+          tone: (nFail ? 'fail' : 'wait') as Tone,
+          label: nFail ? `${nFail} failed` : `${nAsks} asks you`,
+        }
+      : undefined
+  // Waiting is a hollow ring, as in the graph: it does not share Working's dot
+  const DOT: Record<SectionId, Tone | undefined> = {
+    needs: 'wait',
+    working: 'run',
+    queued: 'idle',
+    waiting: undefined,
+    finished: 'ok',
+  }
 
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col overflow-hidden" aria-label="Agents" role="region">
-      <PageHead
-        name="Agents"
-        sub={d ? summaryOf(d.runs, d.slots) : ' '}
-        more={more}
-        moreLabel="Where jobs run"
-        help={{
-          what: 'Every agent at work, where it runs and everything it started, wired together. Point at one to follow it; pick one to control it.',
-          keys,
-        }}
-        primary={
-          <input
-            ref={filterBox}
-            value={find}
-            onChange={(e) => setFind(e.target.value)}
-            placeholder="Filter  /"
-            aria-label="Filter the graph"
-            data-filter
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.stopPropagation()
-                if (find) setFind('')
-                else filterBox.current?.blur()
-              }
-            }}
-            className="h-8 w-44 shrink-0 rounded-ctl bg-fill px-2.5 text-small text-fg-1 outline-none placeholder:text-fg-4 focus:ring-1 focus:ring-accent/60"
+      <Page
+        label="Agents"
+        head={
+          <PageHead
+            name="Agents"
+            status={status}
+            more={more}
+            moreLabel="Where jobs run"
+            help={{ what: <Legend />, keys }}
           />
         }
-      />
-      <div className="relative flex min-h-0 flex-1">
-        <div
-          ref={canvas}
-          data-canvas
-          data-density={g?.density}
-          className="relative min-w-0 flex-1 overflow-hidden"
-          onClick={() => choose(undefined)}
-        >
-          {!d && q.isError ? (
-            <div
-              role="alert"
-              className="absolute left-5 top-2 flex w-96 max-w-full items-center gap-3 rounded-card border border-line bg-surface-1 px-4 py-3 text-small text-fg-2"
-            >
-              <span className="min-w-0 flex-1">Concierge could not read the agents.</span>
-              <Button variant="quiet" size="sm" onClick={() => void q.refetch()}>
-                Try again
-              </Button>
-            </div>
-          ) : !g ? (
-            <Reading />
-          ) : (
-            <>
-              <GraphView
-                g={g}
-                now={now}
-                lit={lit}
-                match={match}
-                sel={sel}
-                cursor={cursor}
-                onHover={setHover}
-                onPick={(id) => {
-                  setCursor(id)
-                  choose(id === sel ? undefined : id)
+        bar={
+          <Bar
+            end={
+              <SearchField
+                ref={filterBox}
+                value={find}
+                onChange={setFind}
+                label="Filter the graph"
+                placeholder="Filter  /"
+                data-filter
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && !find) filterBox.current?.blur()
                 }}
-                onCursor={setCursor}
-                procOf={procOf}
               />
-              {empty && (
-                <div
-                  style={{
-                    transform: `translate(${g.agentsX}px, ${g.strip ? g.bottom + 16 : 20}px)`,
-                    width: Math.max(220, g.agentsW),
-                  }}
-                  className="absolute left-0 top-0 flex flex-col items-start gap-2"
-                >
-                  <p className="text-body text-fg-2">Nothing is running</p>
-                  <Button
-                    variant="quiet"
-                    size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onWork()
+            }
+          >
+            <span
+              role="group"
+              aria-label="Filter by state"
+              className="-ml-2 flex min-w-0 flex-1 items-center gap-1 overflow-hidden"
+            >
+              {SECTIONS.map((x) => {
+                const k = live.filter((r) => r.section === x.id).length
+                if (!k) return null
+                return (
+                  <Chip
+                    key={x.id}
+                    size="md"
+                    look={pinned === x.id ? 'soft' : 'ghost'}
+                    dot={DOT[x.id]}
+                    disabled={!k}
+                    aria-pressed={pinned === x.id}
+                    onPointerEnter={() => k && setLight({ ids: idsOf(x.id) })}
+                    onPointerLeave={() => setLight(pinned ? { ids: idsOf(pinned), pin: true } : undefined)}
+                    onClick={() => {
+                      const next = pinned === x.id ? undefined : x.id
+                      setPinned(next)
+                      setLight(next ? { ids: idsOf(next), pin: true } : undefined)
                     }}
                   >
-                    See all work
-                  </Button>
-                </div>
-              )}
-            </>
+                    {x.id === 'waiting' && (
+                      <span aria-hidden className="inline-block size-1.5 shrink-0 rounded-full border border-run" />
+                    )}
+                    {x.label} <span className="nums text-fg-3">{k}</span>
+                  </Chip>
+                )
+              })}
+            </span>
+          </Bar>
+        }
+      >
+        <div className="relative flex min-h-0 flex-1">
+          <div
+            ref={canvas}
+            data-canvas
+            data-density={g?.density}
+            data-scrolls={g && g.used > g.h ? '' : undefined}
+            className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+            onClick={() => choose(undefined)}
+          >
+            {!d && q.isError ? (
+              <div role="alert" className="absolute inset-x-0 top-0 px-page-pad pt-4">
+                <ErrorState
+                  quiet
+                  align="start"
+                  title="Concierge could not read the agents"
+                  retry={() => void q.refetch()}
+                />
+              </div>
+            ) : !g ? (
+              <div aria-busy="true" aria-label="Reading the agents" className="absolute inset-0 px-page-pad pt-4">
+                <SkeletonRows rows={8} />
+              </div>
+            ) : (
+              <div
+                className="h-full"
+                style={{ zoom: scale > 1 ? scale : undefined, paddingInline: inset || undefined }}
+              >
+                <GraphView
+                  g={g}
+                  now={now}
+                  lit={lit}
+                  match={match}
+                  sel={sel}
+                  cursor={cursor}
+                  onHover={setHover}
+                  onPick={(id) => {
+                    setCursor(id)
+                    choose(id === sel ? undefined : id)
+                  }}
+                  onCursor={setCursor}
+                  procOf={procOf}
+                />
+                {empty && (
+                  <div
+                    style={{
+                      transform: `translate(${g.agentsX + g.ox}px, ${g.strip ? g.bottom + 16 : 20}px)`,
+                      width: Math.max(220, g.agentsW),
+                    }}
+                    className="absolute left-0 top-0 flex flex-col items-start gap-2"
+                  >
+                    <p className="text-body text-fg-2">Nothing is running</p>
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onWork()
+                      }}
+                    >
+                      See all work
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          {docked && (
+            <aside
+              data-inspector
+              aria-label="Inspector"
+              className="w-side-pane-w shrink-0 border-l border-line @ultra/stage:w-context-w"
+            >
+              {ctx ? <Inspector sel={sel} ctx={ctx} /> : null}
+            </aside>
+          )}
+          {sheet && (
+            <aside
+              data-inspector
+              aria-label="Inspector"
+              className="absolute inset-y-0 right-0 z-40 w-side-pane-w max-w-full border-l border-line bg-overlay shadow-e3"
+            >
+              <Inspector sel={sel} ctx={ctx!} onClose={() => choose(undefined)} />
+            </aside>
           )}
         </div>
-        {docked && (
-          <aside data-inspector aria-label="Inspector" className="w-95 shrink-0 border-l border-line">
-            {ctx ? <Inspector sel={sel} ctx={ctx} /> : null}
-          </aside>
-        )}
-        {sheet && (
-          <aside
-            data-inspector
-            aria-label="Inspector"
-            className="absolute inset-y-0 right-0 z-20 w-95 max-w-full border-l border-line bg-surface-1 shadow-e3"
-          >
-            <Inspector sel={sel} ctx={ctx!} onClose={() => choose(undefined)} />
-          </aside>
-        )}
-      </div>
+      </Page>
     </div>
   )
 }
 
-/** The first read only: the machines' column, still and faint. After it, the data stays on screen. */
-const Reading = () => (
-  <div aria-busy="true" aria-label="Reading the agents" className="absolute inset-0 p-5">
-    {[148, 112, 84].map((h, i) => (
-      <div key={i} className="mb-3.5 w-56 rounded-card border border-line bg-fill/40" style={{ height: h }} />
-    ))}
-  </div>
+/** What the marks in the graph mean: behind the heading's "?", not a legend in the pane. */
+const Legend = () => (
+  <span>
+    Every agent at work, where it runs and everything it started, wired together. Point at one to follow it; pick one to
+    control it. Dots: amber asks you, blue works, green finished, hollow waits.
+  </span>
 )

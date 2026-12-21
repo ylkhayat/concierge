@@ -539,7 +539,7 @@ const CardNode = memo(function CardNode({ data, selected }: NodeProps<Node<Card>
         {data.summary || <span className="italic text-fg-3">not mapped yet</span>}
       </p>
       {!!data.inner?.length && (
-        <div className="mt-2 space-y-[3px] rounded-ctl bg-fill/60 p-1.5 ring-1 ring-line ">
+        <div className="mt-2 space-y-[3px] rounded-ctl bg-fill/60 p-1.5 ring-1 ring-line cb-inside">
           <div className="flex items-center justify-between px-1 label text-fg-3">
             <span>Inside</span>
             {!!data.innerMore && <span>+{data.innerMore} more</span>}
@@ -547,7 +547,7 @@ const CardNode = memo(function CardNode({ data, selected }: NodeProps<Node<Card>
           {data.inner.map((m) => (
             <div
               key={m.name}
-              className="flex items-center gap-1.5 rounded-chip bg-surface-1 px-1.5 py-[2px] text-micro ring-1 ring-zinc-200/60 dark:ring-zinc-800"
+              className="flex items-center gap-1.5 rounded-chip bg-surface-1 px-1.5 py-[2px] text-micro ring-1 ring-zinc-200/60 dark:ring-zinc-800 cb-inside-row"
             >
               <span
                 className={`size-1.5 shrink-0 rounded-full ${m.mark === 'added' ? 'bg-ok' : m.mark === 'removed' ? 'bg-fail' : 'bg-accent'}`}
@@ -574,7 +574,11 @@ const GroupNode = memo(function GroupNode({ data, selected }: NodeProps<Node<Car
       className={`h-full w-full animate-[pop-in_260ms_var(--ease-snappy)] rounded-panel border-2 transition-colors duration-300
       ${data.mark ? 'border-accent/40 bg-accent/4' : data.impacted ? 'border-dashed border-wait/60 bg-wait/3' : 'border-line bg-fg-3/2 '}
       ${selected ? '!border-accent' : ''}`}
+      data-box
     >
+      {/* the wires start and end at an opened box too (React Flow drops an edge whose node has no handle) */}
+      <Handle type="target" position={Position.Left} className="!pointer-events-none !size-1 !border-0 !opacity-0" />
+      <Handle type="source" position={Position.Right} className="!pointer-events-none !size-1 !border-0 !opacity-0" />
       <div className="flex h-[46px] items-center gap-2 px-4">
         <span
           className={`flex size-7 shrink-0 items-center justify-center rounded-ctl ${data.mark ? 'bg-accent/15 text-accent-text' : 'bg-fill text-fg-3'}`}
@@ -586,7 +590,7 @@ const GroupNode = memo(function GroupNode({ data, selected }: NodeProps<Node<Car
           {data.summary && <div className="truncate text-meta text-fg-3">{data.summary}</div>}
         </div>
         {!data.fixed && (
-          <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-micro font-medium text-fg-3 ring-1 ring-line-strong dark:bg-zinc-900/80">
+          <span className="xg-close ml-auto flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-micro font-medium text-fg-3 ring-1 ring-line-strong dark:bg-zinc-900/80">
             <Minimize2 className="size-3" />
             double-click to close
           </span>
@@ -702,7 +706,7 @@ export const READABLE = 0.6 // never shrink the map below this; pan instead
 export function viewportFor(
   all: Node<Card>[],
   el: HTMLElement,
-  o: { focus?: string; preferOpen?: boolean; left?: number },
+  o: { focus?: string; preferOpen?: boolean; left?: number; max?: number },
 ) {
   const byId = new Map(all.map((n) => [n.id, n]))
   const abs = (n: Node<Card>): { x: number; y: number } => {
@@ -729,7 +733,7 @@ export function viewportFor(
     vh = el.clientHeight - pad - 56
   const w = r.x2 - r.x,
     h = r.y2 - r.y
-  const fitZ = Math.min(1, vw / w, vh / h)
+  const fitZ = Math.min(o.max ?? 1, vw / w, vh / h)
   const zoom = fitZ >= 0.5 ? fitZ : READABLE
   return {
     zoom,

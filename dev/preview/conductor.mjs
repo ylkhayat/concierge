@@ -138,7 +138,7 @@ const state = () =>
     return { box: r('.work-box'), row: r('.dock-row'), ta: r('textarea[data-composer]'), card: r('.cond-in'), page: document.scrollingElement.scrollHeight + ':' + document.scrollingElement.scrollTop,
       main: [...document.querySelectorAll('main, [data-stage]')].map((e) => e.getBoundingClientRect().height | 0).join('/'),
       tas: document.querySelectorAll('textarea').length, mode: document.querySelector('.chat-frame')?.dataset.mode ?? null,
-      status: document.querySelector('.cond-card')?.dataset.state ?? null, head: document.querySelector('.cond-status')?.textContent ?? '', goal: document.querySelector('.cond-goal > span')?.textContent ?? '',
+      status: document.querySelector('.cond-card')?.dataset.state ?? null, head: document.querySelector('.cond-status')?.textContent ?? '', goal: document.querySelector('.cond-goal')?.textContent ?? '',
       rows: rows.map((e) => e.dataset.tone + ':' + (e.querySelector('.cond-label button, .cond-label > span')?.textContent ?? '')), rowH: [...new Set(rows.map((e) => Math.round(e.getBoundingClientRect().height)))].join(','),
       keys: [...document.querySelectorAll('.cond-keys button, .cond-side button, .cond-foot button')].map((b) => (b.getAttribute('aria-label') ?? b.textContent).trim().replace(/^(Stop everything).*$/, '$1')),
       foot: document.querySelector('.cond-foot .cond-line')?.firstChild?.textContent ?? document.querySelector('.cond-foot .cond-line')?.textContent ?? '', caps: document.querySelector('.cond-caps')?.textContent ?? null, edit: document.querySelectorAll('.cond-edit').length,

@@ -116,6 +116,22 @@ export function ConductorCard({
       }
     }
 
+  // the card lies over the foot of the page: while it is open the pages' scroll regions (.dock-clear) end above it
+  const card_ = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = card_.current,
+      root = document.documentElement
+    if (!el) return
+    const set = () =>
+      root.style.setProperty('--dock-over', `${el.firstElementChild?.getBoundingClientRect().height ?? 0}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      root.style.removeProperty('--dock-over')
+    }
+  }, [])
   const list_ = useRef<HTMLDivElement>(null)
   const now = c?.steps.findIndex((s) => ['running', 'waiting', 'needs'].includes(toneOf(s)))
   useEffect(() => {
@@ -128,6 +144,7 @@ export function ConductorCard({
   const editing = !!c && advanced && c.canEdit && c.holder
   return (
     <section
+      ref={card_}
       className="dock-card cond-card"
       data-conductor-card
       data-state={c?.status ?? (ready ? 'none' : 'loading')}

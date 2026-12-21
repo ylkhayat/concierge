@@ -41,7 +41,11 @@
 }
 .cond-status {
   flex: none;
-  min-width: 6rem;
+  /* the head's status stands in the notes' column (the rows' .cond-side starts at 55%): it ends where the keys begin */
+  width: calc(45% - 13.5rem);
+  contain: layout paint;
+  overflow: hidden;
+  white-space: nowrap;
   height: 1rem; /* (a whole-pixel line: centred in the row, it never lands on a fraction that changes with the words) */
   line-height: 1rem;
   text-align: left;

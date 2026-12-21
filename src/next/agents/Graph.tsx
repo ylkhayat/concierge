@@ -47,6 +47,9 @@ const KID_ICON = {
   more: undefined,
 } as const
 
+/** What a scrolling graph leaves under its last row: the chat box and the gap above it, so the end is never behind it. */
+const DOCK_CLEAR = 116
+
 export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, onCursor, procOf }: Props) {
   const [tag, setTag] = useState<string>()
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -66,11 +69,17 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
     setTag(undefined)
   }
   const D = g.density
+  // more than the pane holds: the canvas scrolls, and its end clears the chat box
+  const tall = g.used > g.h ? g.used + DOCK_CLEAR : '100%'
   const tagged = tag ? g.byId.get(tag) : undefined
 
   return (
-    <div className="relative h-full w-full" onPointerLeave={leave}>
-      <svg aria-hidden className="pointer-events-none absolute inset-0" width={g.w} height={g.h}>
+    <div
+      className="relative w-full"
+      style={{ transform: `translateX(${g.ox}px)`, height: tall }}
+      onPointerLeave={leave}
+    >
+      <svg aria-hidden className="pointer-events-none absolute inset-0" width={g.w} height="100%">
         {g.edges
           .filter((e) => e.kind !== 'contain')
           .map((e) => {
@@ -183,7 +192,7 @@ function Node({
         : n.kind === 'slot'
           ? 'rounded-ctl hover:bg-fill'
           : n.kind === 'free'
-            ? 'rounded-ctl border border-dashed border-line hover:bg-fill'
+            ? 'rounded-ctl hover:bg-fill'
             : n.kind === 'finished'
               ? 'rounded-ctl border border-line bg-surface-1 hover:border-line-strong'
               : 'rounded-ctl border border-dashed border-line-strong hover:bg-fill'
@@ -238,15 +247,8 @@ const labelOf = (n: GNode) =>
 
 // ---- agents -----------------------------------------------------------------------------------------------------------
 const cardLook = (r: AgentRow) => {
-  const edge =
-    r.mark === 'failed'
-      ? 'border-fail/45'
-      : r.mark === 'asks'
-        ? 'border-wait/45'
-        : r.mark === 'working'
-          ? 'border-run/30'
-          : 'border-line'
-  return `rounded-ctl border bg-surface-1 shadow-e1 hover:border-line-strong ${r.mark === 'queued' ? 'border-dashed border-line-strong' : edge}`
+  // one border for every run: its state is the dot and the badge, never the outline
+  return `rounded-ctl border bg-surface-1 shadow-e1 hover:border-line-strong ${r.mark === 'queued' ? 'border-dashed border-line-strong' : 'border-line'}`
 }
 /** The state ring: filled and breathing while it works, hollow while it waits, the wait or fail tone when it needs you. */
 export function Ring({ row, size = 'size-2.5' }: { row: AgentRow; size?: string }) {
@@ -356,7 +358,7 @@ function AgentCard({
 
 // ---- what an agent started --------------------------------------------------------------------------------------------
 const kidLook = (k: KidNode) =>
-  `rounded-chip border ${k.failed ? 'border-fail/50 bg-fail/10' : k.live ? 'border-line bg-surface-1' : 'border-line bg-transparent'} hover:border-line-strong`
+  `rounded-chip border ${k.live || k.failed ? 'border-line bg-surface-1' : 'border-line bg-transparent'} hover:border-line-strong`
 function KidChip({ k, D, w }: { k: KidNode; D: Graph['density']; w: number }) {
   const words = D !== 'dots' || w >= 70
   const Icon = KID_ICON[k.kind]

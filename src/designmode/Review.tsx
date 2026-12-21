@@ -18,6 +18,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Kind, Mark, Shot, VisualSet } from '../../server/visuals.ts'
 import { api, designNow, enc } from '../lib.ts'
+import '../next/views/views.css'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import type { MenuItem } from '../design/Menu.tsx'
 import { refresh, remember, useApi } from '../query.ts'
@@ -43,6 +44,7 @@ import {
 } from './common.tsx'
 import { Blueprint } from './Board.tsx'
 import { Conversation, TalkButton } from './Conversation.tsx'
+import { ago } from '../time.ts'
 import { DesignDock, useShip } from '../next/design/DesignDock.tsx'
 
 /** One PR's visuals: its screens before and after (one capture at a time, newest first), its switch, and the conversation. */
@@ -170,6 +172,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <PageHead
             wrap
+            className="dm-head"
             name={
               <Tip text={p.title} side="bottom" align="start">
                 <h1 className="truncate text-title font-semibold text-fg-1">{p.title}</h1>
@@ -183,7 +186,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
                     Stop
                   </Btn>
                 ) : (
-                  <Btn variant="primary" size="sm" icon={Camera} act={capture}>
+                  <Btn variant="primary" size="sm" icon={Camera} act={capture} className="shrink-0 whitespace-nowrap">
                     Capture now
                   </Btn>
                 )}
@@ -194,7 +197,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
             moreLabel={unread ? 'More about this PR (new remarks in the conversation)' : 'More about this PR'}
           />
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="max-w-5xl space-y-3 px-5 pb-6">
+            <div className="space-y-3 px-pane-pad pb-6">
               {setting.error && <Why>{setting.error}</Why>}
               <p className="truncate text-meta text-fg-3">
                 <span className={TONE[s.tone]}>{s.text}</span>
@@ -327,14 +330,17 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
           </div>
         </div>
       )}
-      <Conversation
-        id={id}
-        feed={feed}
-        live={busy(p.task)}
-        say={nx ? undefined : say}
-        toast={toast}
-        talk={{ open: sheet, onClose: () => setSheet(false) }}
-      />
+      {/* the new design, wide: a column of its own only once there is something said in it (the sheet is always one tap away) */}
+      {(!nx || narrow || feed.length > 0 || busy(p.task)) && (
+        <Conversation
+          id={id}
+          feed={feed}
+          live={busy(p.task)}
+          say={nx ? undefined : say}
+          toast={toast}
+          talk={{ open: sheet, onClose: () => setSheet(false) }}
+        />
+      )}
     </div>
   )
 }
@@ -450,11 +456,17 @@ export function ShotPair({
   focus?: string
   onPart?: (part: string) => void
 }) {
+  const nx = designNow() === 'next'
   return (
-    <div className={`grid min-w-0 gap-3 ${shot.before && shot.after ? 'sm:grid-cols-2' : ''}`}>
+    <div
+      className={`grid min-w-0 ${nx ? 'overflow-hidden rounded-ctl ring-1 ring-line' : 'gap-3'} ${shot.before && shot.after ? (nx ? 'sm:grid-cols-2 sm:divide-x sm:divide-line' : 'sm:grid-cols-2') : ''}`}
+    >
       {(['before', 'after'] as const).map((side) =>
         shot[side] ? (
-          <figure key={side} className="min-w-0 rounded-ctl bg-fill/45 ring-1 ring-line/60">
+          <figure
+            key={side}
+            className={`min-w-0 ${nx ? 'bg-transparent' : 'rounded-ctl bg-fill/45 ring-1 ring-line/60'}`}
+          >
             <figcaption className="flex items-center gap-2 px-3 pt-2.5 label text-fg-4">
               {/* a baseline's captures are all "new": the word says nothing there */}
               {side === 'before' ? 'Before' : shot.before ? 'After' : pr.startsWith('repo:') ? null : 'New'}
@@ -618,7 +630,7 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
   return (
     <div className="space-y-3">
       {set.summary && (
-        <div className="card px-4 py-3 text-small text-fg-2">
+        <div className="card dm-summary px-4 py-3 text-small text-fg-2">
           <Md text={set.summary} />
         </div>
       )}
@@ -654,8 +666,7 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
         )}
         {!noBoard && (
           <span className="ml-auto text-meta text-fg-4">
-            from {set.source === 'storybook' ? 'its Storybook stories' : 'the running app'} ·{' '}
-            {new Date(set.at).toLocaleString()}
+            from {set.source === 'storybook' ? 'its Storybook stories' : 'the running app'} · {ago(set.at)}
           </span>
         )}
       </div>
@@ -666,7 +677,7 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
         className="animate-[lens-in_280ms_var(--ease-snappy)_both]"
       >
         {lens === 'changed' && (
-          <div className="grid items-start gap-3 xl:grid-cols-2">
+          <div className={`grid items-start gap-3 ${designNow() === 'next' ? 'dm-grid' : 'xl:grid-cols-2'}`}>
             {!changed.length && (
               <p className="card px-4 py-3 text-small text-fg-3">
                 The capture named no changed component. Ask in the conversation to capture them in focus.

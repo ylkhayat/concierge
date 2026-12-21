@@ -13,10 +13,11 @@ import {
   type ReactNode,
 } from 'react'
 import type { Mark, Part, Shot, VisualSet } from '../../server/visuals.ts'
-import { api, useIsDark } from '../lib.ts'
+import { api, designNow, useIsDark } from '../lib.ts'
 import { useApi } from '../query.ts'
 import { bare, byApp, focusOn, layout, type Screen } from '../board.ts'
 import { Btn, Button } from '../design/Button.tsx'
+import { SearchField } from '../design/SearchField.tsx'
 import { SkeletonBox } from '../design/Skeleton.tsx'
 import { shotUrl, KindChip } from './common.tsx'
 
@@ -1245,7 +1246,7 @@ export function Blueprint({
 
   return (
     <div
-      className="relative flex overflow-hidden rounded-card bg-surface-1 ring-1 ring-line"
+      className="relative flex overflow-hidden rounded-card bg-surface-1 ring-1 ring-line dm-canvas"
       style={{
         height: fill
           ? 'max(24rem, calc(100dvh / var(--z, 1) - 11rem))'
@@ -1258,16 +1259,27 @@ export function Blueprint({
         inert={!!open}
         className="flex w-56 shrink-0 flex-col border-r border-line max-lg:hidden"
       >
-        <label className="m-2.5 flex items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1.5">
-          <Search className="size-3.5 shrink-0 text-fg-4" />
-          <input
+        {designNow() === 'next' ? (
+          <SearchField
+            look="ghost"
             value={find}
-            onChange={(e) => setFind(e.target.value)}
+            onChange={setFind}
+            label="Find a component"
             placeholder={`${names.length} components`}
-            aria-label="Find a component"
-            className="w-full bg-transparent text-small outline-none placeholder:text-fg-4"
+            className="m-2"
           />
-        </label>
+        ) : (
+          <label className="m-2.5 flex items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1.5">
+            <Search className="size-3.5 shrink-0 text-fg-4" />
+            <input
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              placeholder={`${names.length} components`}
+              aria-label="Find a component"
+              className="w-full bg-transparent text-small outline-none placeholder:text-fg-4"
+            />
+          </label>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" onMouseLeave={() => onHover(undefined, 0)}>
           {lists.map((g) => {
             const key = g.app ?? '',
@@ -1308,11 +1320,13 @@ export function Blueprint({
                         aria-pressed={pinned === n}
                         className={`flex w-full items-center gap-2 rounded-ctl px-2 py-1 text-left text-small transition-colors duration-200 ${on ? 'bg-accent/10 text-accent-text' : hot ? 'text-fg-4 hover:text-fg-2' : 'text-fg-2 hover:bg-hover'}`}
                       >
-                        <span
-                          className={`w-5 shrink-0 text-right tabular-nums text-micro ${on ? 'text-accent-text' : 'text-fg-4'}`}
-                        >
-                          {numbers.get(n) ?? ''}
-                        </span>
+                        {designNow() !== 'next' && (
+                          <span
+                            className={`w-5 shrink-0 text-right tabular-nums text-micro ${on ? 'text-accent-text' : 'text-fg-4'}`}
+                          >
+                            {numbers.get(n) ?? ''}
+                          </span>
+                        )}
                         <span className="min-w-0 flex-1 truncate">{bare(n)}</span>
                         {pinned === n ? (
                           <Pin className="size-3 shrink-0" />
@@ -1334,7 +1348,7 @@ export function Blueprint({
       <div className="relative min-w-0 flex-1">
         <div
           inert={!!open}
-          className="absolute right-3 top-3 z-20 flex items-center gap-1 rounded-ctl bg-surface-2/90 px-1.5 py-1 shadow-e2 ring-1 ring-line backdrop-blur"
+          className="dm-zoom absolute right-3 top-3 z-20 flex items-center gap-1 rounded-ctl bg-surface-2/90 px-1.5 py-1 shadow-e2 ring-1 ring-line backdrop-blur"
         >
           <Btn variant="ghost" size="sm" icon={ZoomOut} label="Smaller" onClick={() => zoomTo(zoom - 40)} />
           <input
@@ -1350,7 +1364,7 @@ export function Blueprint({
           <Btn variant="ghost" size="sm" icon={ZoomIn} label="Larger" onClick={() => zoomTo(zoom + 40)} />
         </div>
         {/* the board: a row per domain, a column per screen, a screen's states behind it */}
-        <div inert={!!open} className="size-full overflow-auto bg-fill/25 px-6 pb-10 pt-5">
+        <div inert={!!open} className="dm-board size-full overflow-auto bg-fill/25 px-6 pb-10 pt-5">
           <div className="w-max space-y-10">
             {groups.map((g) => (
               <section key={g.app ?? ''}>

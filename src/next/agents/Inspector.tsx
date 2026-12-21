@@ -1,4 +1,4 @@
-// The inspector beside the graph: with nothing picked, the overview (how many in each state, each machine's worktrees);
+// The inspector beside the graph: with nothing picked, one quiet line;
 // with a node picked, what it is and every control it has, as real buttons. What stops work asks twice (the arm).
 // It never scrolls as a whole: only the terminals at its foot scroll, inside themselves.
 import { KEYS } from '../../shortcuts.ts'
@@ -7,15 +7,9 @@ import {
   Bot,
   Briefcase,
   Check,
-  CircleDot,
   Copy,
-  CornerDownRight,
   Ellipsis,
   Eye,
-  FolderGit2,
-  GitPullRequest,
-  Layers,
-  Monitor,
   Play,
   Square,
   SquareTerminal,
@@ -33,6 +27,7 @@ import { baseOf, TermBlock, type Task } from '../../components/Running.tsx'
 import { StopBtn } from '../../components/Background.tsx'
 import { Badge } from '../../design/Badge.tsx'
 import { Button } from '../../design/Button.tsx'
+import { Empty } from '../../design/Empty.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import type { Tone } from '../../design/tone.ts'
 import { pathOf } from '../shell/route.ts'
@@ -41,14 +36,12 @@ import {
   feedKeyOf,
   holdsOf,
   lineOf,
-  SECTIONS,
   stateWord,
   type AgentRow,
   type Held,
   type Host,
   type Mark,
   type Run,
-  type SectionId,
   type Watch,
 } from './agentRows.ts'
 import { slotName, type GNode, type Graph, type KidNode } from './graph.ts'
@@ -87,7 +80,7 @@ export function Inspector({ sel, ctx, onClose }: { sel?: string; ctx: Ctx; onClo
     <Button variant="ghost" size="sm" icon={X} label="Close" keys={KEYS.close} onClick={onClose} />
   )
   const body = !n ? (
-    <Overview ctx={ctx} />
+    <Idle ctx={ctx} />
   ) : n.kind === 'agent' || n.kind === 'side' ? (
     <AgentPane key={n.id} row={n.row!} ctx={ctx} close={close} />
   ) : n.kind === 'kid' ? (
@@ -192,106 +185,34 @@ function useBackground(run: Run | undefined) {
   return v
 }
 
-// ---- nothing picked: the overview -------------------------------------------------------------------------------------
-function Overview({ ctx }: { ctx: Ctx }) {
-  const live = ctx.rows.filter((r) => !r.vanishedAt)
-  const [pinned, setPinned] = useState<SectionId>()
-  const idsOf = (s: SectionId) =>
-    new Set(
-      ctx.g.nodes.filter((n) => n.row?.section === s || (s === 'finished' && n.kind === 'finished')).map((n) => n.id),
-    )
-  const machines = ctx.g.nodes.filter((n) => n.kind === 'machine')
-  const DOT: Record<SectionId, string> = {
-    needs: 'bg-wait',
-    working: 'bg-run',
-    queued: 'border border-dashed border-fg-3',
-    waiting: 'border-2 border-run/70',
-    finished: 'bg-ok/70',
-  }
+// ---- nothing picked: one quiet line (the state counts are the page's filter chips, the legend its "?") -------------------
+/** Nothing picked: every agent in the graph's own order, a click picks one (the column is never an empty box). */
+function Idle({ ctx }: { ctx: Ctx }) {
+  const list = ctx.rows.filter((r) => !r.vanishedAt)
+  if (!list.length) return <Empty quiet align="start" title="Nothing is running" hint="Its controls open here." />
   return (
-    <>
-      <Head
-        kind="Overview"
-        head={live.length ? `${live.length} agent${live.length === 1 ? '' : 's'}` : 'Nothing is running'}
-      />
-      <Block name="By state" className="mt-2">
-        <ul className="space-y-px">
-          {SECTIONS.map((s) => {
-            const k = live.filter((r) => r.section === s.id).length
-            return (
-              <li key={s.id}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={!k}
-                  aria-pressed={pinned === s.id}
-                  onPointerEnter={() => k && ctx.onLight(idsOf(s.id))}
-                  onPointerLeave={() => ctx.onLight(pinned ? idsOf(pinned) : undefined)}
-                  onClick={() => {
-                    const next = pinned === s.id ? undefined : s.id
-                    setPinned(next)
-                    ctx.onLight(next ? idsOf(next) : undefined, true)
-                  }}
-                  className={`w-full justify-start! gap-2.5 px-2! font-normal ${pinned === s.id ? 'bg-fill' : ''}`}
-                >
-                  <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${DOT[s.id]}`} />
-                  <span className={`flex-1 text-left ${k ? 'text-fg-1' : 'text-fg-4'}`}>{s.label}</span>
-                  <span className={`tabular-nums ${k ? 'text-fg-2' : 'text-fg-4'}`}>{k}</span>
-                </Button>
-              </li>
-            )
-          })}
-        </ul>
-      </Block>
-      <Block name="Machines" className="mt-3">
-        <ul className="space-y-px">
-          {machines.map((m) => (
-            <li key={m.id}>
-              <Pick
-                id={m.id}
-                ctx={ctx}
-                right={
-                  <span className="shrink-0 tabular-nums text-fg-3">
-                    {m.machine!.inUse} / {m.machine!.total}
-                  </span>
-                }
-              >
-                <span aria-hidden className={`size-2 shrink-0 rounded-full ${m.machine!.up ? 'bg-ok' : 'bg-fail'}`} />
-                <span className="min-w-0 flex-1 truncate text-fg-1">{m.machine!.name}</span>
-                {m.machine!.jobs && <Briefcase aria-hidden className="size-3 shrink-0 text-fg-3" />}
-              </Pick>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 px-2 text-meta text-fg-4">
-          Worktrees in use, of all. <Briefcase aria-hidden className="inline size-3" /> marks where jobs run.
-        </p>
-        <ul
-          aria-label="What the icons mean"
-          className="mt-4 grid grid-cols-2 gap-x-3 gap-y-1.5 px-2 text-meta text-fg-3"
-        >
-          {(
-            [
-              [Monitor, 'Machine'],
-              [FolderGit2, 'Worktree'],
-              [GitPullRequest, 'Pull request'],
-              [CircleDot, 'Ticket'],
-              [Layers, 'Stack'],
-              [CornerDownRight, 'Side quest'],
-              [Play, 'Run'],
-              [TerminalSquare, 'Command'],
-              [Bot, 'Helper'],
-              [Eye, 'Watch'],
-            ] as const
-          ).map(([Icon, word]) => (
-            <li key={word} className="flex items-center gap-1.5">
-              <Icon aria-hidden className="size-3 shrink-0" />
-              {word}
-            </li>
-          ))}
-        </ul>
-      </Block>
-    </>
+    <section aria-label="Agents" className="flex min-h-0 flex-1 flex-col px-5">
+      <h3 className="label flex h-8 shrink-0 items-center text-fg-4">Agents {list.length}</h3>
+      <ul className="ag-fade min-h-0 flex-1 space-y-px">
+        {list.map((r) => (
+          <li key={r.key}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => ctx.onPick(`a:${r.key}`)}
+              onPointerEnter={() => ctx.onLight(new Set([`a:${r.key}`]))}
+              onPointerLeave={() => ctx.onLight(undefined)}
+              className="w-full justify-start! gap-2 px-2! font-normal"
+            >
+              <Ring row={r} size="size-2" />
+              <span className="shrink-0 font-mono text-meta text-fg-3">{r.ref}</span>
+              <span className="min-w-0 flex-1 truncate text-left">{r.title}</span>
+              <span className="shrink-0 text-meta tabular-nums text-fg-4">{elapsed(r.run.since, ctx.now)}</span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -331,6 +252,9 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
   const kids = ctx.g.nodes.filter((n) => n.kind === 'kid' && n.kid!.run === run.key && n.kid!.kind !== 'more')
   const parent = row.parent ? ctx.g.byId.get(`a:${row.parent}`) : undefined
   const more: MenuItem[] = [
+    ...(run.session || working || run.state === 'done'
+      ? [{ id: 'resume', label: 'Resume in Terminal', icon: SquareTerminal, onSelect: () => void resume.run() }]
+      : []),
     ...(run.session
       ? [
           {
@@ -392,7 +316,7 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
         head={row.title}
         close={close}
       />
-      <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 pt-3">
+      <div className="flex shrink-0 items-center gap-2 px-5 pt-3">
         {canOpen(row) && (
           <Button variant="primary" size="sm" icon={ArrowUpRight} keys={KEYS.crit} onClick={() => ctx.onOpen(row)}>
             {run.kind === 'pr' ? 'Open the pull request' : 'Open the ticket'}
@@ -401,7 +325,7 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
         {working && (
           <span data-stop className="contents">
             <Button
-              variant="quiet"
+              variant="ghost"
               size="sm"
               tone="danger"
               icon={Square}
@@ -414,14 +338,12 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
             </Button>
           </span>
         )}
-        {(run.session || working || run.state === 'done') && (
-          <Button variant="ghost" size="sm" icon={SquareTerminal} label="Resume in Terminal" act={resume} />
-        )}
         <Menu
           variant="ghost"
           size="sm"
           icon={Ellipsis}
           label="More about this agent"
+          className="ml-auto"
           items={more}
           side="bottom"
           align="end"
@@ -433,7 +355,9 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
       <Steps run={run} />
       {(holds.length > 0 || kids.length > 0 || parent) && (
         <Block name="Holds and started">
-          <ul className="max-h-48 space-y-px overflow-hidden">
+          <ul
+            className={`max-h-44 space-y-px ${(parent ? 1 : 0) + holds.length + kids.length > 7 ? 'ag-fade' : 'overflow-hidden'}`}
+          >
             {parent && (
               <li>
                 <Pick id={parent.id} ctx={ctx}>
@@ -544,11 +468,11 @@ function Terminals({ tasks, base, toast, expected }: { tasks: Task[]; base: stri
   return (
     <section aria-label="Terminals" className="mt-1 flex min-h-0 flex-1 flex-col px-5 pb-4">
       <h3 className="label flex h-8 shrink-0 items-center text-fg-4">Terminals</h3>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
+      <div className="ag-fade min-h-0 flex-1 space-y-2" style={{ scrollbarGutter: 'stable' }}>
         {!tasks.length &&
           Array.from({ length: expected }, (_, i) => (
             <div key={i} className="overflow-hidden rounded-ctl border border-term-line bg-term-bg">
-              <TermBlock cmd="…" live={false} meta="" preClass="h-20 overflow-auto" />
+              <TermBlock cmd="…" live={false} meta="" preClass="ag-tail" />
             </div>
           ))}
         {tasks.map((t) => (
@@ -564,7 +488,7 @@ function Term({ t, base, toast }: { t: Task; base: string; toast: Toast }) {
       <TermBlock
         cmd={t.cmd}
         live={t.alive}
-        preClass="h-24 overflow-auto"
+        preClass="ag-tail"
         meta={t.alive ? `${t.cpu}% · ${t.mb} MB` : t.endedAt ? `ended ${ago(t.endedAt)}` : 'ended'}
         text={t.tail ?? (t.output ? '' : "its output isn't written anywhere Concierge can read")}
       />

@@ -8,6 +8,7 @@ import { inSettings } from '../copy.ts'
 import { designNow } from '../lib.ts'
 import { BackLead, BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { Button } from '../design/Button.tsx'
+import { Dot } from '../design/Dot.tsx'
 import { Empty as KitEmpty } from '../design/Empty.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import {
@@ -201,11 +202,17 @@ export function DesignWorkspace({
                       <span className="flex items-center gap-1 text-small font-medium text-fg-1">
                         {busy(p.task) && <Spinner size="xs" className="text-run-text" />}
                         <span className="truncate">{p.title}</span>
+                        {designNow() === 'next' && s.tone === 'ok' && (
+                          <Dot tone="ok" label={s.text} className="shrink-0" />
+                        )}
                       </span>
                       <span className="block truncate text-micro text-fg-3">
                         {p.repo.split('/')[1]}#{p.number}
                       </span>
-                      <span className={`block truncate text-micro ${TONE[s.tone]}`}>{s.text}</span>
+                      {/* the new design says "captured" once, in the page's heading: here a green dot */}
+                      {(designNow() !== 'next' || s.tone !== 'ok') && (
+                        <span className={`block truncate text-micro ${TONE[s.tone]}`}>{s.text}</span>
+                      )}
                     </span>
                   </Button>
                 )

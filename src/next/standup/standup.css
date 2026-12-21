@@ -21,3 +21,58 @@
 .sd-scroll[data-above][data-below] {
   mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
+
+/* The board: the day's columns side by side on the page's own ground, parted by hairlines (no cards). */
+.sd-board {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.sd-col {
+  padding-inline: calc(var(--pane-pad) - 8px);
+}
+.sd-col:first-child {
+  padding-left: calc(var(--page-pad) - 16px);
+}
+.sd-col .pane-head {
+  padding-inline: 16px 4px;
+}
+.sd-board:not([data-band='wide'], [data-band='ultra']) .sd-title {
+  display: none;
+}
+.sd-col + .sd-col {
+  border-left: 1px solid var(--line);
+}
+.sd-board[data-band='wide'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* ultra: a column is read, so it stops at 600px (a title and its reference stay together); the summary beside them is 420 */
+.sd-board[data-band='ultra'] {
+  grid-template-columns: repeat(3, minmax(0, 600px)) var(--list-w-ultra);
+  justify-content: start;
+}
+/* with no tab bar over it the board is parted from the head by a hairline of its own */
+.sd-board[data-band='wide'],
+.sd-board[data-band='ultra'] {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+/* narrow: the tab bar adds a line, so a column has no heading of its own (its Add is the bar's) */
+.sd-board:not([data-band='wide'], [data-band='ultra']) .sd-col:not(.sd-summary) > .pane-head {
+  display: none;
+}
+.sd-summary {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-app);
+}
+.sd-summary .pane-head {
+  padding-inline: var(--pane-pad);
+}
+.sd-board:not([data-band='ultra']) > .sd-summary {
+  border-left: 0;
+}
+.sd-board:not([data-band='wide'], [data-band='ultra']) .sd-col .standup-in {
+  padding-top: var(--s-2);
+}

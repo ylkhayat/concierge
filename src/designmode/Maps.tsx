@@ -5,6 +5,7 @@ import type { Activity } from '../../server/runner.ts'
 import type { VisualSet, VisualsMode } from '../../server/visuals.ts'
 import type { VisualsTask } from '../../server/store.ts'
 import { api, designNow } from '../lib.ts'
+import { ago } from '../time.ts'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
 import { useAct, type Act } from '../act.ts'
@@ -108,9 +109,9 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
         : t?.state === 'failed'
           ? `It didn't finish: ${t.error ?? 'it failed'}`
           : mapped
-            ? `${screens.length} screens in ${new Set(screens.map((x) => x.domain)).size} domains, ${parts.length} components · ${new Date(set!.at).toLocaleString()}`
+            ? `${screens.length} screens in ${new Set(screens.map((x) => x.domain)).size} domains, ${parts.length} components · ${ago(set!.at)}`
             : set
-              ? `${parts.length} components in stories, ${new Date(set.at).toLocaleString()}`
+              ? `${parts.length} components in stories, ${ago(set.at)}`
               : undefined
   return (
     <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
@@ -169,7 +170,7 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
           />
         )}
         <div className={nx ? 'min-h-0 flex-1 overflow-y-auto' : 'contents'}>
-          <div className={nx ? 'space-y-3 px-5 pb-6' : 'space-y-3 p-4 max-lg:pb-16'}>
+          <div className={nx ? 'space-y-3 px-pane-pad pb-6' : 'space-y-3 p-4 max-lg:pb-16'}>
             {!nx && (
               <header className="card px-4 py-3.5">
                 <div className="flex flex-wrap items-start gap-3">
