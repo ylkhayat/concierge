@@ -287,8 +287,18 @@ function layMap(
     return { show: ks.filter((c) => show.includes(c)), rest: ks.length - keep }
   }
   // a closed box is never narrower than its icon and its first two whole words (the term's, ~7px a letter, its badges)
+  // (and the marks it carries at its right: a change tag, a red count, so the words never give way to them)
   const readable = (c: string) =>
-    Math.max(MINC, Math.min(240, 64 + 7 * (t.nodes.get(c)?.title ?? '').split(/\s+/).slice(0, 2).join(' ').length))
+    Math.max(
+      MINC,
+      Math.min(
+        300,
+        64 +
+          7 * (t.nodes.get(c)?.title ?? '').split(/\s+/).slice(0, 2).join(' ').length +
+          (term(c)?.change && term(c)!.change !== 'same' ? 60 : 0) +
+          (t.nodes.get(c)?.red ? 28 : 0),
+      ),
+    )
   const modeOf = (k: string, w: number, kd: number): 'row' | 'chain' | 'list' => {
     const flow = term(k)?.flow,
       ps = parts(k)

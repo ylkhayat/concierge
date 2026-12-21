@@ -31,7 +31,7 @@ export const headOf = (r: Rect): Rect => ({ ...r, h: Math.min(r.h, r.h <= 320 ? 
  *  name clear), inside the board. */
 export function tipOf(r: Rect, titleLen: number, board: { w: number; h: number }): { x: number; y: number } {
   const x = r.x + Math.min(r.w - 24, 30 + titleLen * 6.5),
-    y = r.y + Math.min(r.h, 34) - 5
+    y = r.y + (r.h > 34 ? 29 : 15) // (a one-row head, an open section's too: on its title row, the cursor never on the sentences under it)
   return { x: Math.max(4, Math.min(board.w - 24, x)), y: Math.max(4, Math.min(board.h - 30, y)) }
 }
 
@@ -46,7 +46,7 @@ export function bubbleBeside(
   head: Rect | undefined,
   board: Rect,
   soft: (Rect & { weight?: number })[] = [],
-): { x: number; y: number; side: Side } {
+): { x: number; y: number; side: Side; tip?: { x: number; y: number } } {
   // (below the tip, and clear of the node's head: when the tip sits inside a card the bubble starts under the card, beside it)
   const below = Math.max(GAP, head ? head.y + head.h + GAP - tip.y : GAP),
     above = Math.min(-GAP - size.h, head ? head.y - GAP - size.h - tip.y : -GAP - size.h)
@@ -58,17 +58,28 @@ export function bubbleBeside(
   }
   const sides: Side[] = ['br', 'bl', 'tr', 'tl']
   for (const k of sides) at[k].x = Math.max(board.x - tip.x, Math.min(board.x + board.w - tip.x - size.w, at[k].x))
-  const box = (s: Side) => ({ x: tip.x + at[s].x, y: tip.y + at[s].y, ...size })
-  const score = (s: Side) => {
-    const b = box(s)
+  // (and level with the head, on the ground left or right of it, the tip then at that end of the head (its leading icon, or
+  // its trailing room): where a node stands beside free ground, the bubble reads beside its title, over nothing)
+  type Cand = { x: number; y: number; side: Side; tip: { x: number; y: number } }
+  const cands: Cand[] = sides.map((s) => ({ ...at[s], side: s, tip }))
+  if (head)
+    for (const [tx, bx, side] of [
+      [head.x + 12, head.x - GAP - size.w, 'bl'],
+      [head.x + head.w - 12, head.x + head.w + GAP, 'br'],
+    ] as const) {
+      const t = { x: Math.max(head.x, Math.min(head.x + head.w, tx)), y: tip.y }
+      cands.push({ x: bx - t.x, y: head.y - t.y, side, tip: t })
+    }
+  const score = (c: Cand) => {
+    const b = { x: c.tip.x + c.x, y: c.tip.y + c.y, ...size }
     const out = size.w * size.h - cut(b, board)
     const hard = out + (head ? cut(b, head) : 0)
     return hard * 1e7 + soft.reduce((n, a) => n + cut(b, a) * (a.weight ?? 1), 0)
   }
-  const side = sides.reduce((best, s) => (score(s) < score(best) ? s : best), 'br' as Side)
+  const best = cands.reduce((b, c) => (score(c) < score(b) ? c : b), cands[0])
   // (no side fits whole, a board smaller than the bubble: its edge holds it)
-  const y = Math.max(board.y - tip.y, Math.min(board.y + board.h - tip.y - size.h, at[side].y))
-  return { x: at[side].x, y, side }
+  const y = Math.max(board.y - best.tip.y, Math.min(board.y + board.h - best.tip.y - size.h, best.y))
+  return { x: best.x, y, side: best.side, ...(best.tip !== tip && { tip: best.tip }) }
 }
 
 export type Anchor = {
@@ -86,11 +97,12 @@ export function anchorOf(i: {
   others?: (Rect & { weight?: number })[]
   whole?: boolean // the node is a picture: the bubble keeps clear of all of it, not only of its head
 }): Anchor {
-  const tip = tipOf(i.node, i.titleLen, { w: i.board.x + i.board.w, h: i.board.y + i.board.h })
-  const b = bubbleBeside(tip, i.size, i.whole ? i.node : headOf(i.node), i.board, [
+  const t0 = tipOf(i.node, i.titleLen, { w: i.board.x + i.board.w, h: i.board.y + i.board.h })
+  const b = bubbleBeside(t0, i.size, i.whole ? i.node : headOf(i.node), i.board, [
     ...(i.next ? [{ ...i.next, weight: 100 }] : []),
     ...(i.others ?? []).map((o) => ({ ...o, weight: o.weight ?? 1 })),
   ])
+  const tip = b.tip ?? t0 // (a bubble level with the head moves the tip to that end of it: the two stay together)
   return { tip, bubble: { x: tip.x + b.x, y: tip.y + b.y, side: b.side } }
 }
 

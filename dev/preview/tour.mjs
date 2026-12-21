@@ -114,6 +114,7 @@ const probe = `(() => {
   const stage = r(document.querySelector('.xb-stage')), p = r(ptr.querySelector('.xb-cursor'))
   const f = document.querySelector('.xb-tourfollow')
   return { step: f?.dataset.step, node: lit && { id: lit.dataset.node, path: lit.dataset.path, ord: lit.dataset.ord }, region: lit?.classList.contains('xb-region'), rect: r(lit), tip: p && { x: p.x + 2, y: p.y + 1.5 }, bubble: r(say), stage,
+    zoom: parseFloat(document.documentElement.style.zoom) || 1,
     settled: !say?.hasAttribute('data-travel') && f?.dataset.shown === f?.dataset.words, lens: document.querySelector('.xb-maphead [aria-checked=true]')?.textContent, crumb: document.querySelector('.xb-maphead')?.textContent?.slice(0, 80) }
 })()`
 const settle = async () => {
@@ -135,9 +136,13 @@ const judge = (label, m) => {
   const n = m.rect,
     b = m.bubble
   if (!n || !b || !m.tip) return check(`${label}: node, pointer and bubble all there`, false, m)
-  const head = { ...n, h: m.region ? Math.min(n.h, 34) : Math.min(n.h, n.h <= 320 ? n.h : 34) }
+  // (rectangles are on screen: a wide window zooms the page (src/main.tsx), so css lengths are scaled by it)
+  const head = {
+    ...n,
+    h: m.region ? Math.min(n.h, 34 * m.zoom) : Math.min(n.h, n.h <= 320 * m.zoom ? n.h : 34 * m.zoom),
+  }
   const onNode = m.tip.x >= n.x - 6 && m.tip.x <= n.x + n.w + 6 && m.tip.y >= n.y - 6 && m.tip.y <= n.y + n.h + 6
-  const beside = gap(b, head) <= 14
+  const beside = gap(b, head) <= 14 * m.zoom
   const over =
     gap(b, head) === 0 &&
     Math.min(b.x + b.w, head.x + head.w) - Math.max(b.x, head.x) > 1 &&

@@ -2621,6 +2621,14 @@ export function Board({
       data-touring={tour ? '' : undefined}
       data-map={map ? '' : undefined}
     >
+      {!map && (
+        // a ticket's board has the same head as the map's, across the whole pane (its block is capped, its head is not)
+        <div className="xb-maphead pane-head">
+          <div className="xb-crumbs">
+            <span className="xb-maphead-name">Board</span>
+          </div>
+        </div>
+      )}
       <div
         ref={root}
         className="xb-stage"
@@ -2741,14 +2749,6 @@ export function Board({
                   />
                 </Tip>
               ),
-            )}
-            {!map && (
-              // a ticket's board has the same head as the map's: its name where the way back would be
-              <div className="xb-maphead pane-head">
-                <div className="xb-crumbs">
-                  <span className="xb-maphead-name">Board</span>
-                </div>
-              </div>
             )}
             {map &&
               (() => {

@@ -190,3 +190,17 @@ test('a step on a visual the answer drew: found by its id, revealed like a drawn
     'never a lens switch for it',
   )
 })
+
+test('anchor: a row opened in a column with free ground beside it: the bubble is level with its title, over none of its sentences, the tip at its icon', () => {
+  const node = { x: 500, y: 200, w: 400, h: 34 }, // (the opened row's title row; its sentences and parts lie under it)
+    sentences = { x: 500, y: 234, w: 400, h: 40, weight: 20 },
+    sibling = { x: 500, y: 140, w: 400, h: 50, weight: 1 }
+  const a = anchorOf({ node, titleLen: 20, board, size, others: [sentences, sibling] })
+  const bb = { ...a.bubble, ...size }
+  assert.equal(cut(bb, node), 0)
+  assert.equal(cut(bb, sentences), 0)
+  assert.equal(cut(bb, sibling), 0)
+  assert.equal(bb.y, node.y)
+  assert.equal(bb.x + size.w, node.x - 12)
+  assert.ok(a.tip.x >= node.x && a.tip.x <= node.x + 24 && a.tip.y > node.y && a.tip.y < node.y + node.h)
+})
