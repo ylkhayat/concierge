@@ -1245,7 +1245,7 @@ export function Blueprint({
 
   return (
     <div
-      className="relative flex overflow-hidden rounded-card bg-surface-1 ring-1 ring-line"
+      className="relative flex overflow-hidden rounded-card bg-surface-1 ring-1 ring-line [[data-design=next]_&]:rounded-none [[data-design=next]_&]:bg-transparent [[data-design=next]_&]:ring-0 [[data-design=next]_&]:shadow-[inset_0_1px_0_var(--line)]"
       style={{
         height: fill
           ? 'max(24rem, calc(100dvh / var(--z, 1) - 11rem))'

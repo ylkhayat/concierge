@@ -28,7 +28,10 @@ export function TalkFrame({ children, open, onClose, onHide }: Talk & { children
     )
   }
   return (
-    <aside aria-label="Conversation" className="flex w-[clamp(300px,34%,460px)] shrink-0 flex-col border-l border-line">
+    <aside
+      aria-label="Conversation"
+      className="flex w-[clamp(300px,34%,460px)] shrink-0 flex-col border-l border-line [[data-design=next]_&]:w-[clamp(300px,24%,400px)]"
+    >
       <div className="flex items-center border-b border-line pl-4 pr-2">
         <p className="label flex-1 py-2.5 text-fg-4">Conversation</p>
         {onHide && (

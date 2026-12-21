@@ -194,7 +194,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
             moreLabel={unread ? 'More about this PR (new remarks in the conversation)' : 'More about this PR'}
           />
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="max-w-5xl space-y-3 px-5 pb-6">
+            <div className="space-y-3 px-5 pb-6">
               {setting.error && <Why>{setting.error}</Why>}
               <p className="truncate text-meta text-fg-3">
                 <span className={TONE[s.tone]}>{s.text}</span>
@@ -450,11 +450,17 @@ export function ShotPair({
   focus?: string
   onPart?: (part: string) => void
 }) {
+  const nx = designNow() === 'next'
   return (
-    <div className={`grid min-w-0 gap-3 ${shot.before && shot.after ? 'sm:grid-cols-2' : ''}`}>
+    <div
+      className={`grid min-w-0 ${nx ? 'overflow-hidden rounded-ctl ring-1 ring-line' : 'gap-3'} ${shot.before && shot.after ? (nx ? 'sm:grid-cols-2 sm:divide-x sm:divide-line' : 'sm:grid-cols-2') : ''}`}
+    >
       {(['before', 'after'] as const).map((side) =>
         shot[side] ? (
-          <figure key={side} className="min-w-0 rounded-ctl bg-fill/45 ring-1 ring-line/60">
+          <figure
+            key={side}
+            className={`min-w-0 ${nx ? 'bg-transparent' : 'rounded-ctl bg-fill/45 ring-1 ring-line/60'}`}
+          >
             <figcaption className="flex items-center gap-2 px-3 pt-2.5 label text-fg-4">
               {/* a baseline's captures are all "new": the word says nothing there */}
               {side === 'before' ? 'Before' : shot.before ? 'After' : pr.startsWith('repo:') ? null : 'New'}
@@ -666,7 +672,9 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
         className="animate-[lens-in_280ms_var(--ease-snappy)_both]"
       >
         {lens === 'changed' && (
-          <div className="grid items-start gap-3 xl:grid-cols-2">
+          <div
+            className={`grid items-start gap-3 ${designNow() === 'next' ? 'grid-cols-[repeat(auto-fill,minmax(min(440px,100%),1fr))]' : 'xl:grid-cols-2'}`}
+          >
             {!changed.length && (
               <p className="card px-4 py-3 text-small text-fg-3">
                 The capture named no changed component. Ask in the conversation to capture them in focus.
