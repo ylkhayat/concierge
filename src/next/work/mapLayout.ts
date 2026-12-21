@@ -368,7 +368,16 @@ function layMap(
   /** One term at (x, y) in width w, `d` open levels left: a box, or an open group of its parts. Returns its height;
    *  draws only when `draw`. */
   // (`full`: a box among opened siblings keeps their width, so a column of steps has one right edge)
-  const lay = (k: string, x: number, y: number, w: number, d: number, cfg: Cfg, draw: boolean, full = false): number => {
+  const lay = (
+    k: string,
+    x: number,
+    y: number,
+    w: number,
+    d: number,
+    cfg: Cfg,
+    draw: boolean,
+    full = false,
+  ): number => {
     const dd = eff(k, d)
     if (!isOpen(k, d)) {
       const h = boxH(k, cfg)
@@ -627,16 +636,30 @@ function layMap(
       const ws = three.includes(opened ?? '')
         ? three.map((c) => (c === opened ? W - 2 * (MINC + 20) - 2 * AG : MINC + 20))
         : [side, mid, side]
-      let cx = PAD,
-        low = yR
+      const cfgs = three.map((c, i) => fit(c, ws[i], HR - bandH, 2))
+      // (a column is as wide as what it draws: a list of boxes ends where its boxes do, its count beside them, not at the
+      // far end of its share; what the three leave is margin, the three centred together)
+      const i0 = items.length,
+        j0 = wires.length
+      const drawn = ws.map((wi, i) => {
+        const c = three[i]
+        lay(c, 0, yR, wi, cfgs[i].d, cfgs[i], true)
+        const mine = items.slice(i0).filter((it) => it.node !== c && it.type !== 'region')
+        items.length = i0
+        wires.length = j0
+        return mine.length ? Math.min(wi, Math.max(...mine.map((it) => it.x + it.w))) : Math.min(wi, BOX_MAX)
+      })
+      const spare = ws.reduce((s, wi, i) => s + wi - drawn[i], 0),
+        xs = drawn.map((_, i) => PAD + Math.round(spare / 2) + drawn.slice(0, i).reduce((s, v) => s + v + AG, 0))
+      let low = yR
       three.forEach((c, i) => {
-        const cfg = fit(c, ws[i], HR - bandH, 2)
-        low = Math.max(low, yR + lay(c, cx, yR, ws[i], cfg.d, cfg, true))
-        const bw = isOpen(c, cfg.d) ? ws[i] : Math.min(ws[i], BOX_MAX) // (a closed one is a box: the lines meet the box, not its column)
+        const cfg = cfgs[i],
+          cx = xs[i]
+        low = Math.max(low, yR + lay(c, cx, yR, drawn[i], cfg.d, cfg, true))
+        const bw = drawn[i] // (a closed one is a box: the lines meet the box, not its column)
         // right-angled: out of the root's bottom centre, along the gutter between the root and its children (low in it, so the pointer's tag fits above the line), down into the child's top centre
         wires.push({ id: `fan:${c}`, d: `M ${rx + rw / 2} ${y0 + BOX} V ${yR - 9} H ${cx + bw / 2} V ${yR - 1}` })
-        if (i < three.length - 1) arrow(`seq:${c}`, `M ${cx + bw + 3} ${yR + 13} L ${cx + ws[i] + AG - 3} ${yR + 13}`)
-        cx += ws[i] + AG
+        if (i < three.length - 1) arrow(`seq:${c}`, `M ${cx + bw + 3} ${yR + 13} L ${xs[i + 1] - 3} ${yR + 13}`)
       })
       if (band) {
         const y = low + AG

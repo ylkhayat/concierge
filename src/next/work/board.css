@@ -520,13 +520,15 @@
   left: 0;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.0625rem 0.4375rem;
-  border-radius: 9999px;
+  gap: var(--s-1);
+  height: 20px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-ctl);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: var(--text-micro);
-  font-weight: 600;
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  font-weight: 590;
   white-space: nowrap;
 }
 .xb-bubble {
@@ -574,9 +576,9 @@
   }
 }
 .xb-pointer:not([data-mode='idle']) .xb-tag {
-  background: var(--surface-2);
+  background: var(--overlay);
   color: var(--fg-1);
-  box-shadow: 0 0 0 1.5px var(--accent);
+  box-shadow: var(--e2);
 }
 .xb-pointer:not([data-mode='idle']) .xb-tag .spinner,
 .xb-pointer:not([data-mode='idle']) .xb-tag svg {

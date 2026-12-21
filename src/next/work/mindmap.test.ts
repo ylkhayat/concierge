@@ -215,7 +215,13 @@ test('the lens re-lays the Solution only; opening a part keeps its siblings in o
   const area = { w: 1400, h: 700 }
   const a = laidOf(tech, {}, area),
     b = laidOf(biz, {}, area)
-  for (const k of ['problem', 'outcome']) assert.deepEqual(a.rectOf(k), b.rectOf(k), k)
+  // (they keep their size and line; the three are centred together, so they may slide sideways as one)
+  for (const k of ['problem', 'outcome'])
+    assert.deepEqual(
+      { y: a.rectOf(k)!.y, w: a.rectOf(k)!.w, h: a.rectOf(k)!.h },
+      { y: b.rectOf(k)!.y, w: b.rectOf(k)!.w, h: b.rectOf(k)!.h },
+      k,
+    )
   const o = laidOf(tech, { open: ['solution'] }, area),
     xs = ['problem', 'solution', 'outcome'].map((k) => o.rectOf(k)!.x)
   assert.ok(xs[0] < xs[1] && xs[1] < xs[2], 'Problem, Solution, Outcome left to right')
@@ -846,4 +852,19 @@ test('a wide board centres the map, capped: boxes are never stretched, wires mov
   )
   assert.equal(zoom.zoom, 'solution')
   assert.ok(zoom.items.every((p) => p.x >= (2000 - MAP_MAX_ZOOM) / 2 - 1 && p.x + p.w <= (2000 + MAP_MAX_ZOOM) / 2 + 1))
+})
+
+test('side by side, a column is as wide as what it draws and the three are centred: no count far from its boxes', () => {
+  const area = { w: 1400, h: 700 }
+  const l = laidOf(tech, {}, area)
+  const rs = ['problem', 'solution', 'outcome'].map((k) => l.items.find((i) => i.node === k)!)
+  for (const r of rs) {
+    const inner = l.items.filter((i) => i.node?.startsWith(`${r.node}/`) && i.type !== 'region')
+    if (r.type === 'region' && inner.length)
+      assert.ok(Math.abs(r.x + r.w - Math.max(...inner.map((i) => i.x + i.w))) < 1, `${r.node} ends where its boxes do`)
+  }
+  // (the three close up: the same gap between them, whatever their widths)
+  const g1 = rs[1].x - (rs[0].x + rs[0].w),
+    g2 = rs[2].x - (rs[1].x + rs[1].w)
+  assert.ok(Math.abs(g1 - g2) < 1 && g1 < 60, `one gap: ${g1} and ${g2}`)
 })

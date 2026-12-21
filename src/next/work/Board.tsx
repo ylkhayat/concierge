@@ -2739,6 +2739,14 @@ export function Board({
                 </Tip>
               ),
             )}
+            {!map && (
+              // a ticket's board has the same head as the map's: its name where the way back would be
+              <div className="xb-maphead pane-head">
+                <div className="xb-crumbs">
+                  <span className="xb-maphead-name">Board</span>
+                </div>
+              </div>
+            )}
             {map &&
               (() => {
                 // the way back: the whole work › the term in view › the part opened in it, each a click back to it
