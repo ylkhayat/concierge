@@ -500,7 +500,7 @@ export function Agents({
                   {out.map((r) => (
                     <div key={r.chosen} className="flex min-h-row-sm items-center gap-2 text-small text-fg-3">
                       <Dot tone="wait" />
-                      <span className="min-w-0 flex-1 truncate">
+                      <span className="min-w-0 truncate">
                         <span className="text-fg-1">{r.chosenLabel}</span> can't run: {blocked(byId.get(r.chosen)!)}.{' '}
                         {r.stuck ? 'Its work waits.' : `Fresh work goes to ${r.label} meanwhile.`}
                       </span>
@@ -836,11 +836,9 @@ export function Agents({
             <Button
               variant="bare"
               onClick={() => setAdding({ kind: 'claude', label: '', host: '' })}
-              className="flex min-h-24 w-full items-center justify-center gap-3 rounded-card border border-dashed border-line-strong px-4 py-3 text-small font-medium text-fg-3 transition-colors hover:border-accent/50 hover:bg-hover hover:text-fg-1"
+              className="flex h-11 w-full items-center gap-2 border-t border-line px-1 text-small font-medium text-accent-text transition-colors hover:bg-hover"
             >
-              <span className="flex size-8 items-center justify-center rounded-ctl border border-dashed border-line">
-                <Plus className="size-3.5" />
-              </span>
+              <Plus className="size-4" />
               Add an account
             </Button>
           )}

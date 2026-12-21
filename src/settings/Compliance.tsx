@@ -480,6 +480,9 @@ export function ComplianceSettings({
             placeholder="Name"
             label="Name"
           />
+          <Button variant="outline" size="md" onClick={add} disabled={!name.trim()} className="shrink-0">
+            Add
+          </Button>
           <div className="flex flex-wrap gap-1.5">
             {TEAM_ROLES.map(([id, label]) => (
               <Chip key={id} on={role === id} onClick={() => setRole(id)}>
@@ -487,9 +490,6 @@ export function ComplianceSettings({
               </Chip>
             ))}
           </div>
-          <Button variant="outline" size="md" onClick={add} disabled={!name.trim()} className="shrink-0">
-            Add
-          </Button>
         </div>
       </Group>
     </>

@@ -6,6 +6,7 @@ import { Kept } from '../settings/Kept.tsx'
 import {
   ArrowLeft,
   BookOpen,
+  CircleHelp,
   Bot,
   Network,
   Palette,
@@ -625,8 +626,21 @@ export function SettingsDialog({
       >
         <PageHead
           name={current.label}
-          sub={HINT_NEXT[current.id] ?? current.hint}
-          help={HELP_NEXT[current.id] ? { what: HELP_NEXT[current.id] } : undefined}
+          sub={
+            <span className="inline-flex max-w-full items-center gap-1">
+              <span className="truncate">{HINT_NEXT[current.id] ?? current.hint}</span>
+              {HELP_NEXT[current.id] && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={CircleHelp}
+                  label="About this page"
+                  tipSide="bottom"
+                  tip={<span className="flex w-72 max-w-full whitespace-normal text-left">{HELP_NEXT[current.id]}</span>}
+                />
+              )}
+            </span>
+          }
           lead={
             phone ? <IconButton icon={ArrowLeft} label="All settings" onClick={() => setSections(true)} /> : undefined
           }

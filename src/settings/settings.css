@@ -75,3 +75,8 @@
   min-height: var(--ctl-md);
   align-items: center;
 }
+
+/* a chosen pill is a fill (the accent wash) and a check, never a coloured outline */
+:root[data-design='next'] [data-settings-page] :is([aria-pressed='true'], [role='radio'][aria-checked='true']) {
+  box-shadow: none;
+}
