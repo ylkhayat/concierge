@@ -90,7 +90,10 @@ export type Change = {
   status: ChangeStatus
   since?: string // drafting since
   error?: string
-  stale?: { at: string; skills: string[] }
+  // its skills moved on upstream since the draft; `conflict`: carrying the draft onto them (skillChange.ts carryChanges)
+  // could not be done without a model: Redraft
+  stale?: { at: string; skills: string[]; conflict?: boolean }
+  carried?: { at: string; skills: string[] } // carried onto its skills as they moved on, no model (said on its page)
   commits?: Record<string, ChangeCommit> // by source
   // features to switch to a removed skill's replacement once it lands (by feature key: the skill), the owner's click on the
   // pick's fix; applied when the replacement is there (skillChange.ts applySwitches)

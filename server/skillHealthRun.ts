@@ -46,7 +46,7 @@ import {
 import { applySkillLayers, patched, removedSkills } from './skillOverride.ts'
 import { withGrant } from './publish.ts'
 import { canPush, commitFiles, editClone, revertCommit, tryRun } from './skillCommit.ts'
-import { applySwitches, changeFor, changeProposals, settleChanges, staleChanges } from './skillChange.ts'
+import { applySwitches, carryChanges, changeFor, changeProposals, settleChanges, staleChanges } from './skillChange.ts'
 import { settleProposal, type Probe } from './skillLanding.ts'
 import { noteOf } from './skillChangeCheck.ts'
 import { settleOwnCopies } from './skillCopies.ts'
@@ -389,7 +389,8 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
   await settleAll(ps, docs, s) // committed changes: on main by now (however they got there), dropped, or still coming
   versionAll(ps, docs, s)
   proposeAll(ps, docs, s)
-  staleChanges(s) // a change across skills whose skills moved on upstream: stale, redraft it (skillChange.ts)
+  staleChanges(s) // a change across skills whose skills moved on upstream: stale (skillChange.ts)
+  await carryChanges(s) // …and carried onto them when the draft merges cleanly; on a conflict the owner redrafts
   applySwitches(s) // a landed change's feature switches, once the replacement skill is there
   holdNew(ps, s)
   s.at = new Date().toISOString()

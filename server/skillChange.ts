@@ -6,7 +6,8 @@
 // as one commit or PR per source repository through the publish gate. A change goes stale when one of its skills
 // changes upstream. Kept in the skill health store (`changes`), apart from the per-skill proposals.
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { config, saveConfig } from './config.ts'
 import { FEATURES } from './features.ts'
@@ -25,6 +26,7 @@ import {
   droppedBy,
   fixRef,
   groupBySkill,
+  hunksFor,
   pickSwitch,
   isText,
   messageOf,
@@ -474,6 +476,7 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
     if (n === 1 && d.title) c.title = d.title
     c.status = 'ready'
     c.stale = undefined
+    c.carried = undefined
     c.error = undefined
   } catch (e) {
     c.status = c.drafts.length ? 'ready' : 'failed'
@@ -695,6 +698,100 @@ export function staleChanges(s: Store = healthStore()) {
   }
   return any
 }
+// --- carrying a stale draft forward ----------------------------------------------------------------------------------
+
+/** Three texts merged line by line as git does (`git merge-file`): the merged text, or undefined when they conflict. */
+export async function merge3(base: string, ours: string, theirs: string): Promise<string | undefined> {
+  if (ours === base || theirs === ours) return theirs
+  if (theirs === base) return ours
+  const dir = await mkdtemp(join(tmpdir(), 'concierge-merge-'))
+  try {
+    const [o, b, t] = ['ours', 'base', 'theirs'].map((n) => join(dir, n))
+    await Promise.all([writeFile(o, ours), writeFile(b, base), writeFile(t, theirs)])
+    const r = await tryRun('git', ['merge-file', '-p', '-q', o, b, t], { timeout: 20_000 })
+    return r.ok ? r.stdout : undefined
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+}
+/** One file of the draft onto the source's text now (`now`, undefined: no such file there): what it becomes, or undefined
+ *  when the two can't be joined without a model. A file that ends up the same on both sides changes nothing any more. */
+async function carryFile(f: ChangeFile, now: string | undefined): Promise<ChangeFile | undefined> {
+  if (now === f.before) return f
+  if (now === f.after) return { path: f.path, before: now, after: now }
+  if (f.before === undefined || f.after === undefined || now === undefined) return undefined
+  const after = await merge3(f.before, f.after, now)
+  return after === undefined ? undefined : { path: f.path, before: now, after }
+}
+// an edit is the same edit when it takes out and puts in the same lines in the same file (its id is where it sits)
+const editKey = (h: ChangeSkill['hunks'][number]) => `${h.file}\n${h.old.join('\n')}\n\u0000${h.new.join('\n')}`
+/** A skill of the draft carried onto its source as it is now: its files merged, every decision kept whose edit is still
+ *  there; undefined on a conflict. */
+export async function carrySkill(
+  sk: ChangeSkill,
+  read: (path: string) => Promise<string | undefined>,
+): Promise<ChangeSkill | undefined> {
+  const files: ChangeFile[] = []
+  for (const f of sk.files) {
+    const g = await carryFile(f, await read(f.path))
+    if (!g) return undefined
+    if (g.before !== g.after) files.push(g)
+  }
+  const was = new Map(sk.hunks.filter((h) => h.decision).map((h) => [editKey(h), h.decision]))
+  const hunks = files.flatMap(hunksFor).map((h) => (was.has(editKey(h)) ? { ...h, decision: was.get(editKey(h)) } : h))
+  const side = (k: 'before' | 'after') =>
+    loadTokens(files.flatMap((f) => (f[k] !== undefined ? [{ path: f.path, text: f[k]! }] : [])))
+  return { ...sk, files, hunks, tokens: { before: side('before'), after: side('after') } }
+}
+const readNow = (p: Place, skill: string, path: string) =>
+  readFile(join(p.dir, skill, path), 'utf8').catch(() => undefined)
+/**
+ * After every check, no model: a stale change whose skills moved on upstream is carried onto them (a three-way merge of
+ * each file: what the draft started from, the draft, the source now). Clean: the draft is updated in place, its decisions
+ * kept, the checks run again, and it is no longer stale. A conflict: it stays stale (`conflict`), and Redraft is offered.
+ */
+export async function carryChanges(s: Store = healthStore(), read = readNow) {
+  let any = false
+  for (const c of Object.values(s.changes)) {
+    if (!c.stale || c.stale.conflict || c.status !== 'ready') continue
+    const d = c.drafts.at(-1)
+    if (!d) continue
+    const moved = new Set(c.stale.skills)
+    const skills: ChangeSkill[] = []
+    let clean = true
+    for (const sk of d.skills) {
+      if (!moved.has(sk.name)) {
+        skills.push(sk)
+        continue
+      }
+      const p = s.places.find((x) => x.key === sk.source)
+      const got = p && (await carrySkill(sk, (path) => read(p, sk.name, path)))
+      if (!got) {
+        clean = false
+        break
+      }
+      skills.push({ ...got, skillHash: s.skills[`${sk.source}/${sk.name}`]?.hash })
+    }
+    // (the owner may have redrafted or landed it meanwhile)
+    if (c.status !== 'ready' || c.drafts.at(-1) !== d || !c.stale) continue
+    any = true
+    if (!clean) {
+      c.stale = { ...c.stale, conflict: true }
+      continue
+    }
+    d.skills = skills
+    recheck(d)
+    c.carried = { at: new Date().toISOString(), skills: c.stale.skills }
+    c.stale = undefined
+    console.log(`skills: change ${c.id} carried onto the newer ${c.carried.skills.join(', ')}`)
+  }
+  if (any) {
+    saveHealth()
+    onChange()
+  }
+  return any
+}
+
 /** The hash a skill reads once a landed change is on its main: its taken files (sorted as a check reads them). */
 export const resultHashOf = (sk: ChangeSkill) => {
   const files = takenFiles(sk).sort((a, b) =>
@@ -781,6 +878,7 @@ const summaryOf = (c: Change) => {
     since: c.since,
     error: c.error,
     stale: c.stale,
+    ...(c.carried && { carried: c.carried }),
     sources: c.sources,
     skills: d?.skills.map((x) => ({ name: x.name, kind: x.kind })) ?? [],
     costUsd: c.drafts.reduce((a, x) => a + x.costUsd, 0),

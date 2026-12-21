@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { STATE_DIR } from './paths.ts'
@@ -11,6 +11,7 @@ import { resetHealth, type Store } from './skillHealthStore.ts'
 import { usePrOpener } from './skillCommit.ts'
 import {
   applySwitches,
+  carryChanges,
   changeFor,
   decideEdits,
   decideSkill,
@@ -253,6 +254,86 @@ test('stale when a skill of the change moves on upstream; Redraft keeps the hist
   assert.equal(s.changes[c.id].drafts.length, 2)
   assert.equal(s.changes[c.id].drafts[1].note, 'keep the reviewer line')
   assert.equal(s.changes[c.id].stale, undefined)
+})
+
+/** Upstream moves on: one commit to revise in Concierge's clone, pushed to the origin (what the checks and a land read). */
+const upstream = (clone: string, edit: (t: string) => string) => {
+  const f = join(clone, 'skills', 'revise', 'SKILL.md')
+  writeFileSync(f, edit(readFileSync(f, 'utf8')))
+  sh(clone, 'commit', '-qam', 'upstream')
+  sh(clone, 'push', '-q', 'origin', 'HEAD:main')
+}
+const OTHER_DESC = (t: string) =>
+  t.replace('description: Revise your own PR.', 'description: Revise your own pull request.')
+
+test('stale, no model: a draft that merges cleanly onto the newer skill is carried forward, its decisions kept', async () => {
+  const { bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  const ids = s.changes[c.id].drafts[0].skills.find((x) => x.name === 'revise')!.hunks.map((h) => h.id)
+  decideEdits(c.id, 'revise', ids, 'reject', s)
+  upstream(clone, OTHER_DESC)
+  s.skills['src/revise'].hash = 'moved-on'
+  staleChanges(s)
+  assert.deepEqual(s.changes[c.id].stale?.skills, ['revise'])
+  assert.equal(await carryChanges(s), true)
+  const ch = s.changes[c.id]
+  assert.equal(ch.stale, undefined)
+  assert.deepEqual(ch.carried?.skills, ['revise'])
+  assert.equal(ch.drafts.length, 1, 'carried in place: no new draft')
+  const rv = ch.drafts[0].skills.find((x) => x.name === 'revise')!
+  assert.equal(rv.skillHash, 'moved-on')
+  const f = rv.files.find((x) => x.path === 'SKILL.md')!
+  assert.match(f.before!, /Revise your own pull request/)
+  assert.match(f.after!, /Revise your own pull request/)
+  assert.match(f.after!, /See the `crit` skill/)
+  assert.ok(rv.hunks.length > 0 && rv.hunks.every((h) => h.decision === 'reject'), 'the skip of its edits is kept')
+  assert.equal(staleChanges(s), false, 'not stale again')
+})
+
+test('stale with a conflict: it stays stale, marked so, Open PR refuses, and Redraft with no note redrafts', async () => {
+  const { bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  // the lines the draft cut, changed upstream too
+  upstream(clone, (t) => t.replace('Ask the reviewer once', 'Ask the reviewer at most once'))
+  s.skills['src/revise'].hash = 'moved-on'
+  staleChanges(s)
+  await carryChanges(s)
+  assert.equal(s.changes[c.id].stale?.conflict, true)
+  assert.equal(changeDetail(c.id, s).stale?.conflict, true)
+  assert.equal(s.changes[c.id].carried, undefined)
+  await assert.rejects(land(c.id, s), /changed since: redraft/)
+  redraft(c.id, '', s)
+  await settle(s, c.id)
+  assert.equal(s.changes[c.id].status, 'ready', s.changes[c.id].error ?? '')
+  assert.equal(s.changes[c.id].drafts.length, 2, 'the earlier draft is kept')
+  assert.equal(s.changes[c.id].drafts[1].note, undefined)
+  assert.equal(s.changes[c.id].stale, undefined)
+})
+
+test("a change carried onto the newer skill lands: its branch has the upstream line and the draft's", async () => {
+  const { root, bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  upstream(clone, OTHER_DESC)
+  s.skills['src/revise'].hash = 'moved-on'
+  staleChanges(s)
+  await carryChanges(s)
+  const done = await land(c.id, s)
+  assert.equal(done.status, 'committed')
+  const text = sh(root, '--git-dir', bare, 'show', `${done.commits!.src.branch}:skills/revise/SKILL.md`)
+  assert.match(text, /Revise your own pull request/)
+  assert.match(text, /See the `crit` skill/)
 })
 
 test('lands as one pull request per repository, through the gate, its commit on a branch of its own; main untouched', async () => {
