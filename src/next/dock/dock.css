@@ -193,9 +193,11 @@
 .work-note,
 .work-sent,
 .work-working {
+  /* it takes the slot's free room and sets its words at the right: new words change no box's left edge */
   display: inline-flex;
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 1 1 0;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
   overflow: hidden;
@@ -329,10 +331,14 @@
   position: absolute;
   left: var(--page-pad);
   right: var(--page-pad);
-  /* (8px above the box at rest; above the Board's ask strip, whose height the Board tells as --strip-h, and above
+  /* (8px above the box at rest; above the Board's ask strip while it is on screen (data-strip; its height the Board tells as --strip-h), and above
      what a tall draft has grown the box by, --dock-grow: the layers never overlap) */
-  bottom: calc(100% - 4px + var(--strip-h, 0px) + var(--dock-grow, 0px));
+  bottom: calc(100% - 4px + var(--dock-grow, 0px));
   pointer-events: none;
+}
+/* (the strip stands on the row's top edge, the box 12px under it: the card keeps 8px above the strip) */
+.dock-row[data-strip] .dock-card {
+  bottom: calc(100% + 8px + var(--strip-h, 0px) + var(--dock-grow, 0px));
 }
 .dock-card-in {
   pointer-events: auto;
@@ -346,6 +352,12 @@
   gap: 4px 8px;
   padding: 12px 8px 8px 12px;
   border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--overlay);
+  box-shadow: var(--e2);
+}
+/* the conductor's card (conductor/ConductorCard.tsx) stands in the same place: the same material, corners and lift */
+.dock-card > .cond-in {
   border-radius: var(--radius-panel);
   background: var(--overlay);
   box-shadow: var(--e2);

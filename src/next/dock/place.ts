@@ -77,7 +77,7 @@ export function restOf(pane: HTMLElement): { left: number; width: number } {
 }
 
 /**
- * Keeps the row's `--dock-x`, `--dock-pane` and `--page-pad` (and `data-list`, `data-side`, `data-shelf`, `data-free`) true to the
+ * Keeps the row's `--dock-x`, `--dock-pane` and `--page-pad` (and `data-list`, `data-side`, `data-shelf`, `data-strip`, `data-free`) true to the
  * pane on screen, and the pane's `--dock-over` to the card open over the box. Written straight to the elements: a
  * placement is never a render. Returns `place` (call it after a commit that may have changed the page) and `stop`.
  */
@@ -120,6 +120,10 @@ export function bind(row: HTMLElement) {
     flag('data-list', p.list)
     flag('data-side', p.side)
     flag('data-shelf', p.shelf)
+    // the Board's lane stands on the served pane (it alone tells its height, kept alive behind other panes too): only
+    // while it is on screen does a card over the box stand above it
+    const lane = pane?.querySelector<HTMLElement>('.xb-dock[data-lane]')
+    flag('data-strip', !!lane && lane.getClientRects().length > 0 && lane.offsetWidth > 0)
     flag('data-free', p.free >= AGENTS_ROOM)
     // a card open over the box: the page's scroll ends clear of it (.dock-clear reads --dock-over)
     const card = row.querySelector<HTMLElement>('.dock-card-in')
