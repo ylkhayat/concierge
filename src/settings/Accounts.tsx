@@ -27,6 +27,7 @@ import { Group, input, More, Row } from '../ui/settings.tsx'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { type Toast, when } from './shared.ts'
+import { Tip } from '../design/Tip.tsx'
 
 export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
 
@@ -1052,9 +1053,11 @@ export const Spent = ({ s }: { s?: Spend }) =>
   !s?.runs ? (
     <span className="text-fg-4">No runs today</span>
   ) : (
-    <span className="tabular-nums" title={`${tokens(s.input)} in · ${tokens(s.output)} out`}>
-      {s.runs} run{s.runs === 1 ? '' : 's'} today{s.usd ? ` · $${s.usd.toFixed(2)}` : ''}
-    </span>
+    <Tip text={`${tokens(s.input)} in · ${tokens(s.output)} out`}>
+      <span className="tabular-nums">
+        {s.runs} run{s.runs === 1 ? '' : 's'} today{s.usd ? ` · $${s.usd.toFixed(2)}` : ''}
+      </span>
+    </Tip>
   )
 
 /** Whether an account takes work now, in one or two words; the full reason on hover. */
@@ -1139,13 +1142,14 @@ export function StatusPill({ a, notReadyOn }: { a: AccountView; notReadyOn?: str
                   ? 'Not ready'
                   : why.replace(/^(plan window spent|at its limit) until /, 'Paused until ')
   return (
-    <span
-      title={why || 'Can take work'}
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-px text-micro font-medium ${why ? 'bg-wait/10 text-wait-text' : 'bg-ok/10 text-ok-text'}`}
-    >
-      <span className={`size-1.5 rounded-full ${why ? 'bg-wait' : 'bg-ok'}`} />
-      {label}
-    </span>
+    <Tip text={why || 'Can take work'}>
+      <span
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-px text-micro font-medium ${why ? 'bg-wait/10 text-wait-text' : 'bg-ok/10 text-ok-text'}`}
+      >
+        <span className={`size-1.5 rounded-full ${why ? 'bg-wait' : 'bg-ok'}`} />
+        {label}
+      </span>
+    </Tip>
   )
 }
 
