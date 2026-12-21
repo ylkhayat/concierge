@@ -223,17 +223,18 @@ body {
   }
 }
 /* No hover (a tablet, a phone): what a row shows on hover is simply shown, and what it hides on hover (the time the
-   actions take the place of) is hidden, so no control is out of reach of a finger. */
+   actions take the place of) is hidden, so no control is out of reach of a finger. A tooltip is not a control: it stays
+   hidden (shown, it would float over the rows under it). */
 @media (hover: none) {
-  [class*='group-hover:visible'],
-  [class*='group-hover/'][class*=':visible'] {
+  [class*='group-hover:visible']:not([role='tooltip']),
+  [class*='group-hover/'][class*=':visible']:not([role='tooltip']) {
     visibility: visible;
   }
   [class*='group-hover:invisible'] {
     visibility: hidden;
   }
-  [class*='group-hover:opacity-100'],
-  [class*='group-hover/'][class*=':opacity-100'] {
+  [class*='group-hover:opacity-100']:not([role='tooltip']),
+  [class*='group-hover/'][class*=':opacity-100']:not([role='tooltip']) {
     opacity: 1;
   }
 }
