@@ -469,9 +469,9 @@
 /* --- the command and mention lists (ui/Slash.tsx) over the box: the menu's material, as wide as the box --------------- */
 html[data-design='next'] .slash-list {
   max-height: min(320px, 45vh);
-  padding: 4px 4px 12px;
-  /* a list that scrolls fades at its foot (its last row stands clear of the fade at the end of the scroll) */
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
+  padding: 4px;
+  /* a list that scrolls fades at its foot (its last row is lit again at the end of the scroll: the fade is 8px) */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
   border-radius: var(--radius-card);
   background: var(--overlay);
   box-shadow:
