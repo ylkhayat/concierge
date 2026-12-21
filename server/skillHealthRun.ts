@@ -46,7 +46,7 @@ import {
 import { applySkillLayers, patched, removedSkills } from './skillOverride.ts'
 import { withGrant } from './publish.ts'
 import { canPush, commitFiles, editClone, revertCommit, tryRun } from './skillCommit.ts'
-import { changeFor, changeProposals, staleChanges } from './skillChange.ts'
+import { applySwitches, changeFor, changeProposals, staleChanges } from './skillChange.ts'
 import { noteOf } from './skillChangeCheck.ts'
 
 const SOURCES_DIR = join(STATE_DIR, 'skill-sources')
@@ -378,6 +378,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
   versionAll(ps, docs, s)
   proposeAll(ps, docs, s)
   staleChanges(s) // a change across skills whose skills moved on upstream: stale, redraft it (skillChange.ts)
+  applySwitches(s) // a landed change's feature switches, once the replacement skill is there
   holdNew(ps, s)
   s.at = new Date().toISOString()
   saveHealth()

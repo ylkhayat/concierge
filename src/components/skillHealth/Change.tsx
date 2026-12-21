@@ -330,17 +330,19 @@ function Refs({ c, d }: { c: ChangeDetail; d: D }) {
   )
 }
 
-/** A broken reference's fix, applied to the draft in its place (the line rewritten, the checks again). */
+/** A broken reference's fix, applied to the draft in its place (the line rewritten, the checks again); a feature's pick of a
+ *  removed skill: switched to the replacement when the change lands (a click again: not switched). */
 function FixRef({ id, r }: { id: string; r: D['checks']['refs'][number] }) {
   const fix = useChangeAct('fix', { id, skill: r.skill, file: r.file, line: r.line, ref: r.ref })
+  const on = 'switching' in r && r.switching
   return (
     <Button
       variant="bare"
       act={fix}
-      icon={ArrowRight}
+      icon={on ? Check : ArrowRight}
       iconClass="size-3"
-      tip="Apply it"
-      className="ml-auto inline-flex min-w-0 shrink items-center gap-1 text-meta text-fg-3 hover:text-fg-1"
+      tip={r.kind !== 'pick' ? 'Apply it' : on ? 'Switches when it lands' : 'Switch to it when it lands'}
+      className={`ml-auto inline-flex min-w-0 shrink items-center gap-1 text-meta hover:text-fg-1 ${on ? 'text-ok-text' : 'text-fg-3'}`}
     >
       <span className="truncate font-mono">{r.fix}</span>
     </Button>
@@ -375,6 +377,11 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
     )
   const blocked = c.status !== 'ready' || !!c.stale || !taken
   const n = `${repos} repo${repos === 1 ? '' : 's'}`
+  // the features switched to a removed skill's replacement (its pick's fix, clicked): made once the replacement is there
+  const sw = d.checks.refs
+    .filter((r) => 'switching' in r && r.switching)
+    .map((r) => `${r.ref.split(':')[0]} → ${r.fix}`)
+  const then = sw.length ? `; then ${sw.join(', ')}` : ''
   return (
     <section className="card">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -387,7 +394,7 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
             size="sm"
             icon={GitBranch}
             confirm="Push?"
-            detail={`One commit per repository, on a branch of its own: ${n}`}
+            detail={`One commit per repository, on a branch of its own: ${n}${then}`}
             disabled={blocked}
             onConfirm={() => void push.run()}
           >
@@ -398,7 +405,7 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
             size="sm"
             icon={GitPullRequest}
             confirm="Open PR?"
-            detail={`One pull request per repository: ${n}`}
+            detail={`One pull request per repository: ${n}${then}`}
             disabled={blocked}
             onConfirm={() => void pr.run()}
           >

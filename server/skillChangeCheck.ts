@@ -60,7 +60,7 @@ export type CheckCtx = {
   // reference fix can bring one into the change
   outside: { passages: Record<string, string>; refs: RefRow[]; texts?: Record<string, string> }
   known: string[] // skill and command names reachable outside these sources
-  picks: { where: string; skill: string }[] // what Concierge picks: feature skills, slash commands
+  picks: { where: string; skill: string; feature?: string }[] // what Concierge picks: feature skills (`feature`: its key), slash commands
   paths: string[] // skill files Concierge names itself (`<skill>/scripts/…`)
   coLoaded?: Record<string, string[]> // skills the runs of a skill also load (cost profile)
 }
@@ -92,6 +92,9 @@ export type Change = {
   error?: string
   stale?: { at: string; skills: string[] }
   commits?: Record<string, ChangeCommit> // by source
+  // features to switch to a removed skill's replacement once it lands (by feature key: the skill), the owner's click on the
+  // pick's fix; applied when the replacement is there (skillChange.ts applySwitches)
+  switches?: Record<string, string>
   at: string
 }
 
@@ -615,8 +618,16 @@ function fixPlan(skills: ChangeSkill[], ctx: CheckCtx, at: RefAt) {
   lines[row.line - 1] = fixed
   return { row, sk, f, source: key?.split('|')[0], before: text, after: lines.join('\n') }
 }
-/** Whether a reference's fix applies in place (fixRef). */
-export const canFix = (skills: ChangeSkill[], ctx: CheckCtx, at: RefAt) => !!fixPlan(skills, ctx, at)
+/** A feature's pick of a skill the change removes, with its one replacement: the feature can switch to it when it lands. */
+export function pickSwitch(skills: ChangeSkill[], ctx: CheckCtx, at: RefAt) {
+  if (at.file || at.line) return
+  const row = refRows(skills, ctx).find((r) => r.kind === 'pick' && r.skill === at.skill && r.ref === at.ref)
+  const p = ctx.picks.find((x) => x.feature && `${x.where}: ${x.skill}` === at.ref && x.skill === at.skill)
+  return row?.fix && !row.fix.includes(',') && p?.feature ? { feature: p.feature, to: row.fix } : undefined
+}
+/** Whether a reference's fix applies in place (fixRef), or switches a feature when the change lands (pickSwitch). */
+export const canFix = (skills: ChangeSkill[], ctx: CheckCtx, at: RefAt) =>
+  !!(at.file ? fixPlan(skills, ctx, at) : pickSwitch(skills, ctx, at))
 /**
  * Apply a reference's fix in place: the file, as the change leaves it now, with that line rewritten, becomes the change's
  * text for it (its edits made again from it, all taken; the rest as decided). A file the change doesn't touch joins it,

@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
-import { config } from './config.ts'
+import { config, saveConfig } from './config.ts'
 import { FEATURES } from './features.ts'
 import { STATE_DIR } from './paths.ts'
 import { withGrant } from './publish.ts'
@@ -24,6 +24,7 @@ import {
   droppedBy,
   fixRef,
   groupBySkill,
+  pickSwitch,
   isText,
   messageOf,
   outsideOf,
@@ -161,6 +162,7 @@ export function picksNow(): CheckCtx['picks'] {
   const out: CheckCtx['picks'] = Object.entries(FEATURES).map(([k, f]) => ({
     where: f.label,
     skill: config.skills?.[k as keyof typeof FEATURES]?.trim() || f.skill,
+    feature: k,
   }))
   const cmd = (where: string, t?: string) => {
     for (const m of (t ?? '').matchAll(/(?:^|\s)\/([a-z][\w-]*)/g)) out.push({ where, skill: m[1] })
@@ -549,11 +551,20 @@ export function markDropped(id: string, passage: string, dropped: boolean, s: St
   saveHealth()
   onChange()
 }
-/** A broken reference's fix applied in place (skillChangeCheck.ts fixRef): the draft's text for that file, then the checks. */
+/** A broken reference's fix applied in place (skillChangeCheck.ts fixRef): the draft's text for that file, then the checks.
+ *  A feature's pick of a removed skill: its switch to the replacement, on (or off again), made when the change lands. */
 export function fixReference(id: string, at: RefAt, s: Store = healthStore()) {
   const c = need(id, s)
   editable(c)
   const d = latest(c)
+  const sw = !at.file && pickSwitch(d.skills, d.ctx, at)
+  if (sw) {
+    const { [sw.feature]: was, ...rest } = c.switches ?? {}
+    c.switches = was === sw.to ? rest : { ...rest, [sw.feature]: sw.to }
+    saveHealth()
+    onChange()
+    return
+  }
   const added = fixRef(d.skills, d.ctx, at)
   if (added) added.skillHash = s.skills[`${added.source}/${added.name}`]?.hash
   recheck(d)
@@ -638,9 +649,35 @@ export async function land(id: string, how: 'push' | 'pr', s: Store = healthStor
   c.commits = commits
   c.status = 'committed'
   c.error = undefined
+  // (the switches the owner asked for: only those the draft still offers, at once when the replacement is there already)
+  if (c.switches)
+    c.switches = Object.fromEntries(
+      Object.entries(c.switches).filter(([f, to]) =>
+        d.checks.refs.some((r) => r.kind === 'pick' && r.fix === to && pickSwitch(d.skills, d.ctx, r)?.feature === f),
+      ),
+    )
+  applySwitches(s)
   saveHealth()
   onChange()
   return c
+}
+
+/**
+ * A landed change's feature switches, made once the replacement skill is there (its PR merged and fetched, or it was
+ * there already): before, the feature would point at a skill no source has yet. Said in the log; the switch is then done.
+ */
+export function applySwitches(s: Store = healthStore(), save = saveConfig) {
+  const have = new Set(Object.values(s.skills).map((k) => k.name))
+  for (const c of Object.values(s.changes)) {
+    if (c.status !== 'committed' || !c.switches) continue
+    for (const [f, to] of Object.entries(c.switches)) {
+      if (!have.has(to)) continue
+      save({ skills: { ...config.skills, [f]: to } })
+      const { [f]: _, ...rest } = c.switches
+      c.switches = rest
+      console.log(`skills: ${FEATURES[f as keyof typeof FEATURES]?.label ?? f} now uses ${to} (change ${c.id} landed)`)
+    }
+  }
 }
 
 // --- what the skill health run asks --------------------------------------------------------------------------------
@@ -745,7 +782,11 @@ export function changeDetail(id: string, s: Store = healthStore()) {
       // (each broken reference says whether its fix applies in place: a click on it, fixReference)
       checks: {
         ...d.checks,
-        refs: d.checks.refs.map((r) => (!r.ok && r.fix && canFix(d.skills, d.ctx, r) ? { ...r, canFix: true } : r)),
+        refs: d.checks.refs.map((r) => {
+          if (r.ok || !r.fix || !canFix(d.skills, d.ctx, r)) return r
+          const sw = r.kind === 'pick' ? pickSwitch(d.skills, d.ctx, r) : undefined
+          return { ...r, canFix: true as const, ...(sw && { switching: c.switches?.[sw.feature] === sw.to }) }
+        }),
       },
       skills: d.skills.map((sk) => ({
         key: `${sk.source}/${sk.name}`,

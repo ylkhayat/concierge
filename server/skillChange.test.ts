@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { STATE_DIR } from './paths.ts'
 import { resetHealth, type Store } from './skillHealthStore.ts'
 import {
+  applySwitches,
   decideEdits,
   decideSkill,
   fixReference,
@@ -413,6 +414,59 @@ test('a fix in place: a moved script, written whole when it went to another skil
   assert.equal(r2.fix, 'crit')
   fixRef(two, c, r2)
   assert.equal(ptr.files[0].after, '# X\nSee the `crit` skill, not revise-old.\n')
+})
+
+test('a removed skill a feature uses: its pick switches to the replacement once the change lands and the replacement is there', () => {
+  const s = storeFor('/nowhere.git', '/nowhere')
+  const gone = sk('pr-turns', [{ path: 'SKILL.md', before: `# T\n\n${CRIT}\n` }])
+  const into = sk('crit', [{ path: 'SKILL.md', after: `# C\n\n${CRIT}\n` }])
+  gone.splitTo = ['crit']
+  const c0 = ctx({
+    picks: [
+      { where: 'Turns', skill: 'pr-turns', feature: 'turns' },
+      { where: 'Revise command', skill: 'pr-turns' },
+    ],
+  })
+  const skills = [into, gone]
+  s.changes.x = {
+    id: 'x',
+    title: 'Fold turns into crit',
+    instruction: 'fold pr-turns into crit',
+    sources: ['src'],
+    drafts: [
+      { n: 1, at: '', costUsd: 0, budgetUsd: 2, base: {}, skills, ctx: c0, checks: checksOf(skills, c0), dropped: [] },
+    ],
+    status: 'ready',
+    at: '',
+  }
+  resetHealth(s)
+  const view = changeDetail('x', s).draft!.checks.refs.filter((r) => r.kind === 'pick')
+  // the feature's pick offers its switch; a slash command's is only said
+  assert.deepEqual(
+    view.map((r) => [r.ref, r.fix, 'canFix' in r && r.canFix]),
+    [
+      ['Turns: pr-turns', 'crit', true],
+      ['Revise command: pr-turns', 'crit', false],
+    ],
+  )
+  fixReference('x', view[0], s)
+  assert.deepEqual(s.changes.x.switches, { turns: 'crit' })
+  const shown = changeDetail('x', s).draft!.checks.refs.find((r) => r.ref === 'Turns: pr-turns')
+  assert.equal(shown && 'switching' in shown && shown.switching, true)
+  fixReference('x', view[0], s) // a click again: not switched
+  assert.deepEqual(s.changes.x.switches, {})
+  fixReference('x', view[0], s)
+  // landed (its PR open): crit is on no source yet, so the feature keeps its skill
+  s.changes.x.status = 'committed'
+  const saved: object[] = []
+  applySwitches(s, (p) => void saved.push(p))
+  assert.equal(saved.length, 0)
+  // merged and fetched: crit is there, the feature switches, once
+  s.skills['src/crit'] = { ...s.skills['src/revise'], key: 'src/crit', name: 'crit' }
+  applySwitches(s, (p) => void saved.push(p))
+  applySwitches(s, (p) => void saved.push(p))
+  assert.deepEqual(saved, [{ skills: { turns: 'crit' } }])
+  assert.deepEqual(s.changes.x.switches, {})
 })
 
 test("a change asked in words: its sources are the ones the words name, the focus skill's, else agent-skills (owned only)", () => {
