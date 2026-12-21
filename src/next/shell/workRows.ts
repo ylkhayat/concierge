@@ -67,7 +67,7 @@ export function prWhyIn(p: PrView, rules: Rules, section?: string): { why: strin
   const base = prWhy(p, rules),
     s = section ? MINE[section] : undefined
   if (!s || !p.mine) return base
-  if (!s.statuses.includes(p.status)) return { ...base, why: `In this stack · ${base.why}` }
+  if (!s.statuses.includes(p.status)) return base // it rides along in its stack: its own words, not the heading's reason
   if (base.why.startsWith(s.lead)) return base
   return { ...base, why: `${s.lead} · ${base.why}`, tone: base.tone === 'idle' ? 'wait' : base.tone }
 }

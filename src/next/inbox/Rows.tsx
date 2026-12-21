@@ -167,7 +167,7 @@ export function Section({
         >
           <Layers aria-hidden />
           <span className="min-w-0 flex-1 truncate">Stack of {i.stack!.of}</span>
-          <ChevronRight aria-hidden className="text-fg-4" />
+          <ChevronRight aria-hidden className="lstack-go text-fg-4" />
         </a>
         <ul className="lstack-rows">{group.map(row)}</ul>
       </li>,

@@ -66,8 +66,8 @@ export function Calm({
 }
 
 const SEEN = 'level-intro'
-/** The first time this browser opens the new design in Basic: a note over the foot of the list (out of its flow, so
- *  answering it moves no row) saying Concierge starts condensed, and the way to Advanced. Gone once answered. */
+/** The first time this browser opens the new design in Basic: one line over the foot of the list saying Concierge
+ *  starts condensed, with the way to Advanced and "Got it". Gone once answered. */
 function LevelNote() {
   const basic = useBasic()
   const [gone, setGone] = useState(() => {
@@ -89,29 +89,24 @@ function LevelNote() {
   if (!basic || gone) return sw.dialog
   return (
     <aside aria-label="About Basic" className="level-note">
+      {/* one line: what it is, the way to Advanced, and the way to dismiss it (the list's rows end above it) */}
       <div className="lcol px-pane-pad">
-        <p className="flex gap-2">
-          <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-text" />
-          <span>
-            <span className="text-fg-1">Concierge starts in Basic: it decides the rest.</span> What you set in Advanced
-            still applies.
-          </span>
-        </p>
-        <div className="mt-2 flex justify-end gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              done()
-              void sw.ask('advanced')
-            }}
-          >
-            Switch to Advanced
-          </Button>
-          <Button variant="quiet" size="sm" onClick={done}>
-            Got it
-          </Button>
-        </div>
+        <Sparkles aria-hidden className="mr-1 size-4 shrink-0 text-accent-text" />
+        <span className="min-w-0 flex-1 truncate text-fg-1">Concierge starts in Basic</span>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Switch to Advanced"
+          onClick={() => {
+            done()
+            void sw.ask('advanced')
+          }}
+        >
+          Advanced
+        </Button>
+        <Button variant="quiet" size="sm" onClick={done}>
+          Got it
+        </Button>
         {sw.dialog}
       </div>
     </aside>

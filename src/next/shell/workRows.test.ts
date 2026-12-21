@@ -122,7 +122,7 @@ test('a row says the reason it is in its section first; its other reasons come a
   const why = (n: number) => rows.flatMap((s) => s.rows).find((r) => r.id === `acme/app#${n}`)!.why
   assert.equal(why(1), 'CI is red · 2 review threads to answer')
   assert.equal(why(2), 'Needs a rebase')
-  assert.equal(why(3), 'In this stack · All clear') // it rides along: it does not claim the heading's reason
+  assert.equal(why(3), 'All clear') // it rides along: it does not claim the heading's reason
 })
 
 test('a row the inbox files under "Needs you" is under that heading here too, first', () => {

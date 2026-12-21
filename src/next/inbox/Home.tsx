@@ -52,56 +52,60 @@ export function HomePane<T extends Shown>({
   return (
     <div className="home">
       <section aria-label="What to do first" aria-busy={!rows} className="home-block">
-        <p className="type-small flex h-row-sm items-center font-medium text-fg-2">Start here</p>
-        {/* one height whatever it says: a two-line title's room, its meta line and the button */}
-        <div className="h-30">
-          {top ? (
-            <>
-              <p className="type-title line-clamp-2">{top.title}</p>
-              <p className="type-small mt-1 flex h-5 items-center gap-2 text-fg-3">
-                <span className="shrink-0 font-mono text-meta">{top.ref}</span>
-                <span className="min-w-0 truncate text-fg-2">{top.why}</span>
-              </p>
-              <div className="mt-4">
-                <Button variant="primary" size="lg" keys="enter" onClick={() => onOpen(top)}>
-                  Open
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <span aria-hidden className="skel-bar mt-2 block w-3/5" />
-              <span aria-hidden className="skel-bar mt-4 block w-2/5" />
-            </>
-          )}
+        <div className="home-start">
+          <p className="type-small flex h-row-sm items-center font-medium text-fg-2">Start here</p>
+          {/* one height whatever it says: a two-line title's room, its meta line and the button */}
+          <div className="h-30">
+            {top ? (
+              <>
+                <p className="type-title line-clamp-2">{top.title}</p>
+                <p className="type-small mt-1 flex h-5 items-center gap-2 text-fg-3">
+                  <span className="shrink-0 font-mono text-meta">{top.ref}</span>
+                  <span className="min-w-0 truncate text-fg-2">{top.why}</span>
+                </p>
+                <div className="mt-4">
+                  <Button variant="primary" size="lg" keys="enter" onClick={() => onOpen(top)}>
+                    Open
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <span aria-hidden className="skel-bar mt-2 block w-3/5" />
+                <span aria-hidden className="skel-bar mt-4 block w-2/5" />
+              </>
+            )}
+          </div>
         </div>
-        <hr className="mt-4 border-line" />
-        <SectionLabel className="mt-2 px-0" end={note && <span className="nums font-normal text-fg-4">{note}</span>}>
-          {next}
-        </SectionLabel>
-        {/* three rows' room: the next three, or fewer */}
-        <div className="home-rows">
-          {rest.map((r) => (
-            <ListRow
-              key={r.key}
-              href={hrefOf(r.id)}
-              onClick={plainClick(() => onOpen(r)) as unknown as () => void}
-              lead={<span aria-hidden className={`size-2 rounded-full ${DOT[r.tone]}`} />}
-              {...{ title: <span className="font-normal text-fg-2">{r.title}</span> }}
-              label={r.title}
-              slots={[
-                { w: 72, node: <span className="font-mono text-micro">{r.ref}</span>, align: 'start' },
-                { w: 32, node: short(r.at, now) },
-              ]}
-            />
-          ))}
-          {!rows &&
-            [0, 1, 2].map((i) => (
-              <div key={i} className="skel-row">
-                <span className="skel-bar size-2 shrink-0 rounded-full" />
-                <span className="skel-bar w-1/2" />
-              </div>
+        <div className="home-next">
+          <hr className="mt-4 border-line" />
+          <SectionLabel className="mt-2 px-0" end={note && <span className="nums font-normal text-fg-4">{note}</span>}>
+            {next}
+          </SectionLabel>
+          {/* three rows' room: the next three, or fewer */}
+          <div className="home-rows">
+            {rest.map((r) => (
+              <ListRow
+                key={r.key}
+                href={hrefOf(r.id)}
+                onClick={plainClick(() => onOpen(r)) as unknown as () => void}
+                lead={<span aria-hidden className={`size-2 rounded-full ${DOT[r.tone]}`} />}
+                {...{ title: <span className="font-normal text-fg-2">{r.title}</span> }}
+                label={r.title}
+                slots={[
+                  { w: 72, node: <span className="font-mono text-micro">{r.ref}</span>, align: 'start' },
+                  { w: 32, node: short(r.at, now) },
+                ]}
+              />
             ))}
+            {!rows &&
+              [0, 1, 2].map((i) => (
+                <div key={i} className="skel-row">
+                  <span className="skel-bar size-2 shrink-0 rounded-full" />
+                  <span className="skel-bar w-1/2" />
+                </div>
+              ))}
+          </div>
         </div>
         <p className="home-keys mt-2" aria-hidden={!keys}>
           {keys && (
@@ -153,7 +157,7 @@ export function Home({
       note={counts.known && counts.shipped > 0 ? `${counts.shipped} shipped today` : undefined}
       empty={{
         heading: 'You are caught up',
-        line: counts.known && counts.shipped > 0 ? `${counts.shipped} shipped today` : undefined,
+        line: counts.known && counts.shipped > 0 ? `${counts.shipped} shipped today` : 'Nothing is waiting on you', // always a line: the block's shape is the same as Work's
         action: 'See all work',
         onAction: onWork,
       }}

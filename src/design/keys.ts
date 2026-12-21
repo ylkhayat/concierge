@@ -36,7 +36,7 @@ const named = (k: string, mac: boolean): Cap => {
     case 'esc':
     case 'escape':
     case '⎋':
-      return { label: '⎋', name: 'Escape' }
+      return { label: 'Esc', name: 'Escape' }
     case 'tab':
       return { label: '⇥', name: 'Tab' }
     case 'backspace':

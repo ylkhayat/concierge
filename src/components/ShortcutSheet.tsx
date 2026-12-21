@@ -1,5 +1,5 @@
 // The shortcut sheet (?): a Dialog with no search box, the keys in groups of rows 28px tall, the label at the left and
-// the key chips (Kbd, the one chip) at the right. Two columns from 900px of window. It lists what answers here: the
+// the key chips (Kbd, the one chip) at the right. Two balanced columns from 900px of window (groups flow; none is split). It lists what answers here: the
 // caller (NextApp) passes the groups for the place you are on.
 import { Dialog } from '../design/Dialog.tsx'
 import { Kbd } from '../design/Kbd.tsx'
@@ -13,11 +13,11 @@ const NAME = { title: 'Keyboard shortcuts' }
 export function ShortcutSheet({ open, onClose, groups }: { open: boolean; onClose: () => void; groups: SheetGroup[] }) {
   return (
     <Dialog open={open} onClose={onClose} {...NAME} size="lg">
-      <div className="grid grid-cols-1 gap-x-10 gap-y-4 min-[900px]:grid-cols-2">
+      <div className="gap-x-10 min-[900px]:columns-2">
         {groups
           .filter((g) => g.rows.length)
           .map((g) => (
-            <section key={g.title} aria-label={g.title}>
+            <section key={g.title} aria-label={g.title} className="mb-4 break-inside-avoid">
               <h3 className="flex h-row-sm items-center text-meta font-medium text-fg-3">{g.title}</h3>
               <ul>
                 {g.rows.map(([k, label]) => (
