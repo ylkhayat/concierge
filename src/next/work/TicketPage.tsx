@@ -48,6 +48,7 @@ import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { Empty } from '../../design/Empty.tsx'
+import { Md } from '../../components/Md.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
@@ -120,7 +121,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     openPr,
     stackNav,
     panelBody,
-    ticketBody,
+
     asking,
     runAsks,
     next,
@@ -863,7 +864,25 @@ export function NextTicketThread(given: TicketThreadProps) {
       icon: SquareKanban,
       button: true,
       tip: 'The whole ticket and its last comment',
-      body: <div className="work-pane work-pane-pad">{ticketBody}</div>,
+      // the ticket's words on the column's edge (the question it waits on is the chat box's label, said once)
+      body: (
+        <div className="work-pane work-pane-pad">
+          {t.description.trim() ? (
+            <Md text={t.description} />
+          ) : (
+            <Empty
+              align="start"
+              title="No description"
+              className="px-0"
+              action={
+                <Button variant="ghost" size="sm" icon={ArrowUpRight} onClick={() => open_(t.url)}>
+                  {t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'}
+                </Button>
+              }
+            />
+          )}
+        </div>
+      ),
     },
     ...(role === 'developer'
       ? []

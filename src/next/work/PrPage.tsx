@@ -1295,7 +1295,25 @@ export function NextPrThread(given: PrThreadProps) {
       icon: FileText,
       body: (
         <div className="work-pane work-pane-pad">
-          <Description pr={pr} />
+          {pr.hasBody ? (
+            <Description pr={pr} flush />
+          ) : (
+            <Empty
+              align="start"
+              title="No description"
+              className="px-0"
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={ArrowUpRight}
+                  onClick={() => window.open(pr.url, '_blank', 'noreferrer')}
+                >
+                  Open on GitHub
+                </Button>
+              }
+            />
+          )}
         </div>
       ),
     },
