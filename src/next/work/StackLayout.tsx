@@ -22,7 +22,8 @@ import { concernsOf } from './feedback.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
 import { rolesOf } from './stackRoles.ts'
 import { tileOf } from '../../thread/cards.ts'
-import { againOf, useWriteAhead, viewOf } from './Picture.tsx'
+import { againOf, PicturePeek, useWriteAhead, viewOf, type Fact, type FactTone } from './Picture.tsx'
+import { cardMark } from './parts.tsx'
 import type { Slide } from './slides.ts'
 import { useFrame, WorkLayout } from './WorkLayout.tsx'
 import './work.css'
@@ -192,6 +193,19 @@ export function StackLayout<Id extends string>({
     </div>
   )
   const count = feed.filter((a) => a.kind !== 'section').length
+  // the context pane's Board block: where the stack's two cards stand, one line each (its dot: a question open, being
+  // written, failed; none when written and current)
+  const facts: Fact[] = (
+    [
+      ['intent', 'Intent', talks.d?.intent],
+      ['understanding', 'Understanding', talks.d?.understanding],
+    ] as const
+  ).map(([k, word, d]) => {
+    const tile = tileOf(d),
+      mark = cardMark(d)
+    const tone: FactTone = mark.dot ?? (tile.state === 'ready' ? 'ok' : 'idle')
+    return { k, tone, text: `${word}: ${mark.word ?? tile.text}` }
+  })
   return (
     <WorkLayout
       frame={frame}
@@ -210,6 +224,7 @@ export function StackLayout<Id extends string>({
       slide={slide}
       onSlide={setSlide}
       picture={picture}
+      picturePeek={<PicturePeek facts={facts} />}
       live={{ feed, working, since: drive?.live ? drive.since : undefined, tone: chip.tone, label: chip.label }}
       panes={tabs.map((t) => ({
         id: t.id,
