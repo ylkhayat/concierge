@@ -2628,7 +2628,10 @@ export function Board({
         data-glide={glide ? '' : undefined}
         style={{
           ...(glide ? ({ '--glide-ms': `${glide}ms` } as CSSProperties) : {}),
-          ...(laneMode && dim.total > 0 && dockH !== undefined ? { flex: 'none', height: dim.total - dockH } : {}),
+          // (the map keeps the room the folded lane leaves it: the lane opened covers its foot, it never re-lays the map)
+          ...(laneMode && dim.total > 0 && dockH !== undefined
+            ? { flex: 'none', height: dim.total - Math.min(dockH, FOLD_H) }
+            : {}),
           ...(side ? { marginRight: SIDE_W } : {}),
         }}
         data-board-keys

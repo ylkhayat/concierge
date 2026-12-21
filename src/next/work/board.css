@@ -1496,6 +1496,21 @@
   font-size: var(--text-meta);
   color: var(--fg-3);
 }
+/* (a stop's icon never gives way: in a row too tight for every stop, the current one's words end in an ellipsis) */
+.nx-stop > :first-child {
+  min-width: max-content;
+}
+.nx-path > .nx-stop:not([aria-current]) {
+  flex: none;
+}
+.nx-path > .nx-stop[aria-current] {
+  min-width: 0;
+}
+.nx-stop[aria-current] .nx-todo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .nx-stop-name {
   min-width: 0;
   overflow: hidden;
@@ -1670,6 +1685,9 @@
   }
   .nx-in .nx-stop:not([aria-current]) .nx-stop-name {
     display: none;
+  }
+  .nx-in .nx-stop:not([aria-current]) {
+    grid-template-columns: auto;
   }
   .nx-in .nx-stop[aria-current] {
     grid-template-columns: auto auto;
@@ -1959,6 +1977,9 @@
   /* (no room for six names: the other stops are their icons, each with its tip) */
   .nx[data-reviews] .nx-stop:not([aria-current]) .nx-stop-name {
     display: none;
+  }
+  .nx[data-reviews] .nx-stop:not([aria-current]) {
+    grid-template-columns: auto;
   }
   .nx[data-reviews] .nx-in {
     grid-template-columns: minmax(0, 1fr);
