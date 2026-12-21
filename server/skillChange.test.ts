@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { STATE_DIR } from './paths.ts'
 import { resetHealth, type Store } from './skillHealthStore.ts'
 import { usePrOpener } from './skillCommit.ts'
+import { editDir } from './skillHealthRun.ts'
 import {
   applySwitches,
   carryChanges,
@@ -596,6 +597,34 @@ test('its pull request closed unmerged: Redraft opens the change again, drafted 
   again.settled = { src: 'dropped' }
   discard(c.id, s)
   assert.equal(s.changes[c.id].status, 'discarded')
+})
+
+test('a new skill hidden by the .gitignore list, left in the writable clone by an earlier attempt: Open PR still lands', async () => {
+  const { root, bare, clone } = origin()
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  writeFileSync(
+    join(other, '.gitignore'),
+    '/*\n!/.gitignore\n!/skills/\n/skills/*\n!/skills/review-pr/\n!/skills/revise/\n!/skills/review-exchange/\n',
+  )
+  sh(other, 'add', '.gitignore')
+  sh(other, 'commit', '-qm', 'allowlist')
+  sh(other, 'push', '-q', 'origin', 'HEAD:main')
+  sh(clone, 'pull', '-q')
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  assert.equal(s.changes[c.id].status, 'ready', s.changes[c.id].error ?? '')
+  // what an earlier attempt left: the new skill's files, ignored there, with other text
+  const dir = editDir(bare)
+  mkdirSync(join(dir, 'skills', 'crit'), { recursive: true })
+  writeFileSync(join(dir, 'skills', 'crit', 'SKILL.md'), 'an older attempt\n')
+  const done = await land(c.id, s)
+  assert.equal(done.status, 'committed')
+  assert.match(sh(root, '--git-dir', bare, 'show', `${done.commits!.src.branch}:skills/crit/SKILL.md`), /name: crit/)
+  assert.ok(!existsSync(join(dir, 'skills', 'crit')), 'the leftovers are gone')
 })
 
 // --- the checks alone ----------------------------------------------------------------------------------------------

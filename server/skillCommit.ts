@@ -49,8 +49,10 @@ export async function backToMain(dir: string) {
   const base = await defaultBranch(dir).catch(() => '')
   if (!base) return
   await tryRun('git', ['-C', dir, 'checkout', '-q', '-f', '-B', base, `origin/${base}`], { timeout: 30_000 })
-  // what a write that stopped halfway left (a new skill's files): gone, so nothing reads them as the source's
-  await tryRun('git', ['-C', dir, 'clean', '-fdq'], { timeout: 30_000 })
+  // what a write that stopped halfway left (a new skill's files): gone, so nothing reads them as the source's. Ignored
+  // files too (-x): in a source whose .gitignore lists the skills it ships, a new skill's leftovers are ignored, and
+  // stayed to make every later Open PR see that skill as changed upstream
+  await tryRun('git', ['-C', dir, 'clean', '-ffdxq'], { timeout: 30_000 })
 }
 
 /**
@@ -151,8 +153,13 @@ async function commitOn(p: {
   await git(p.dir, ['checkout', '-q', '-B', p.branch, `origin/${base}`])
   // every file is checked before any is written: a refusal (the skill changed since) leaves the clone as main has it
   const texts: string[] = []
-  for (const f of p.files) texts.push(f.edit(await readFile(join(p.dir, f.path), 'utf8').catch(() => '')))
-  for (const r of p.remove ?? []) r.check?.(await readFile(join(p.dir, r.path), 'utf8').catch(() => ''))
+  // each file as the default branch has it (git's copy, not the folder: nothing left in the folder counts)
+  const onMain = async (path: string) => {
+    const r = await tryRun('git', ['-C', p.dir, 'show', `origin/${base}:${path}`], { timeout: 20_000 })
+    return r.ok ? r.stdout : ''
+  }
+  for (const f of p.files) texts.push(f.edit(await onMain(f.path)))
+  for (const r of p.remove ?? []) r.check?.(await onMain(r.path))
   for (const [i, f] of p.files.entries()) {
     const at = join(p.dir, f.path)
     await mkdir(dirname(at), { recursive: true })
