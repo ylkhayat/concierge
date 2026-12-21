@@ -31,9 +31,17 @@ export function placeOf(row: Span, pane: Span | undefined, pad = 24, dockW = DOC
 }
 
 /** The pane a page serves the box on, most explicit first: one it names (`data-dock-pane`), the kit's main pane, the
- *  work page's slide on screen (its reading column, without the next slide peeking at its right), the shell's detail
- *  pane. Only one that is on screen counts (pages kept alive behind are hidden). */
-const PANES = ['[data-dock-pane]', '.pane-main', '.work-slide[data-on] > .work-full', 'main[data-detail]']
+ *  work page's region on screen (its reading column on Activity, the map on the Board, never the context pane or the
+ *  Board's conversation lane beside them), the shell's detail pane. Only one that is on screen counts (pages kept alive
+ *  behind are hidden). */
+const PANES = [
+  '[data-dock-pane]',
+  '.pane-main',
+  ".work[data-slide='activity'] .work-read",
+  ".work[data-slide='board'] .work-canvas",
+  '.work-slide[data-on] > .work-full',
+  'main[data-detail]',
+]
 export function paneOf(scope: ParentNode): HTMLElement | undefined {
   for (const sel of PANES)
     for (const el of scope.querySelectorAll<HTMLElement>(sel))
