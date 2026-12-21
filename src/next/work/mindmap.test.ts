@@ -755,7 +755,7 @@ test('a stacked work keeps Problem → Solution → Outcome side by side, its st
     understanding: understanding as never,
     stack,
   })
-  for (const w of [900, 1250, 1700]) {
+  for (const w of [1250, 1700, 2200]) {
     const l = layoutMap(
       treeOf(mapNodes(r, [], 'technical').nodes),
       { open: new Set(), closed: new Set() },
@@ -768,6 +768,16 @@ test('a stacked work keeps Problem → Solution → Outcome side by side, its st
     const low = Math.max(...['problem', 'solution', 'outcome'].map((k) => at(k).y + at(k).h))
     assert.ok(at('stack').y >= low, `${w}: the stack under them`)
     assert.ok(at('stack').y + at('stack').h <= 820, `${w}: on the board`)
+  }
+  // a board under 1200 stacks the three: side by side their boxes would be stubs beside idle ground
+  for (const w of [700, 900, 1100]) {
+    const l = layoutMap(
+      treeOf(mapNodes(r, [], 'technical').nodes),
+      { open: new Set(), closed: new Set() },
+      { w, h: 820 },
+    )
+    const at = (k: string) => l.items.find((i) => i.id === k)!
+    assert.ok(at('problem').y < at('solution').y && at('solution').y < at('outcome').y, `${w}: one under the other`)
   }
 })
 

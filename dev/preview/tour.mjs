@@ -117,7 +117,12 @@ const stepsNow = async () => Number(await ev(`document.querySelector('.xb-tourfo
 for (let i = 0; i < 120 && (await stepsNow()) < 6; i++) await sleep(250) // (the tour's steps arrive with the reply)
 const steps = await stepsNow()
 if (process.env.T_DEBUG) await shot('debug')
-if (process.env.T_DEBUG) console.log(await ev(`JSON.stringify([...document.querySelectorAll('.xb-tourfollow,.xb-tourline')].map((e)=>[e.className,e.textContent.slice(0,80),e.dataset.steps]))`))
+if (process.env.T_DEBUG)
+  console.log(
+    await ev(
+      `JSON.stringify([...document.querySelectorAll('.xb-tourfollow,.xb-tourline')].map((e)=>[e.className,e.textContent.slice(0,80),e.dataset.steps]))`,
+    ),
+  )
 check("the tour starts with the agent's six steps", steps === 6, steps)
 // the page's rectangles, all in the viewport's coordinates (so one space)
 const probe = `(() => {
@@ -168,7 +173,9 @@ const judge = (label, m) => {
     b.y + b.h <= m.stage.y + m.stage.h + 1
   // (the bubble lies on no other box: beside the node, or, when the board holds no ground there, in the nearest free band)
   const onOther = (m.others ?? []).find(
-    (o) => Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x) > 1 && Math.min(b.y + b.h, o.y + o.h) - Math.max(b.y, o.y) > 1,
+    (o) =>
+      Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x) > 1 &&
+      Math.min(b.y + b.h, o.y + o.h) - Math.max(b.y, o.y) > 1,
   )
   const d = `${Math.round(gap(b, head))}px from the node, ${Math.round(near)}px from the tip`
   check(`${label}: pointer tip is on the node (${m.node?.id})`, onNode, { tip: m.tip, n })

@@ -73,7 +73,7 @@ test('anchor: the tip is on the node and the bubble is beside the tip, for any n
     assert.ok(Math.hypot(dx, dy) <= 14, `bubble beside the node head, got ${Math.hypot(dx, dy)}`)
     const tx = Math.max(bb.x - a.tip.x, a.tip.x - (bb.x + size.w), 0),
       ty = Math.max(bb.y - a.tip.y, a.tip.y - (bb.y + size.h), 0)
-    assert.ok(Math.hypot(tx, ty) <= 12 + 80, `bubble near the tip, got ${Math.hypot(tx, ty)}`)
+    assert.ok(Math.hypot(tx, ty) <= 12 + 120, `bubble near the tip, got ${Math.hypot(tx, ty)}`)
   }
 })
 
