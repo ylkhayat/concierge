@@ -40,7 +40,7 @@ import { Button, IconButton } from '../design/Button.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { SearchField } from '../design/SearchField.tsx'
 import { Segmented } from '../design/Segmented.tsx'
-import { Col } from '../next/kit/Page.tsx'
+import { Kbd } from '../design/Kbd.tsx'
 import { PaneScroll } from '../next/kit/Panes.tsx'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import { ListRow, SectionLabel } from '../next/kit/Row.tsx'
@@ -83,7 +83,7 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'overview',
         label: SETTINGS.overview,
-        hint: 'What runs when, with which skill, on which account',
+        hint: 'What runs when, and on what',
         icon: Workflow,
       },
     ],
@@ -91,36 +91,36 @@ const NAV: { group: string; pages: Page[] }[] = [
   {
     group: 'Work',
     pages: [
-      { id: 'roles', label: SETTINGS.roles, hint: 'The roles you work as, and what each one runs', icon: UsersRound },
+      { id: 'roles', label: SETTINGS.roles, hint: 'Your roles and what each runs', icon: UsersRound },
       {
         id: 'workflows',
         label: SETTINGS.workflows,
-        hint: 'What starts a review, a revision or a ticket, and the command each runs',
+        hint: 'What starts each flow, and its command',
         icon: Wand,
       },
       {
         id: 'skills',
         label: SETTINGS.skills,
-        hint: 'Where the skills come from, which one each feature runs, and your organization’s',
+        hint: 'Where skills come from',
         icon: Sparkles,
       },
       {
         id: 'limits',
         label: SETTINGS.limits,
-        hint: 'How much runs at once, what it may spend, and what a run may use without asking',
+        hint: 'Parallel runs, budgets, allowed tools',
         icon: Gauge,
       },
       {
         id: 'accounts',
         label: SETTINGS.accounts,
-        hint: 'Claude, OpenAI, Copilot, Gemini or Llama, and which one takes what',
+        hint: 'Agent accounts and what each takes',
         icon: Bot,
       },
-      { id: 'spend', label: SETTINGS.spend, hint: 'What the runs cost, by account and by day', icon: Coins },
+      { id: 'spend', label: SETTINGS.spend, hint: 'What runs cost, by day', icon: Coins },
       {
         id: 'compliance',
         label: SETTINGS.compliance,
-        hint: 'What plans are checked against (regions, certifications, data, reviews) and the people who build them',
+        hint: 'What plans are checked against',
         icon: ShieldCheck,
       },
     ],
@@ -131,7 +131,7 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'repos',
         label: SETTINGS.repos,
-        hint: 'The organizations Concierge works with and the repositories it watches in each, where they live, their codebase maps',
+        hint: 'Organizations and the repos watched',
         icon: FolderGit2,
       },
       {
@@ -139,14 +139,14 @@ const NAV: { group: string; pages: Page[] }[] = [
         label: SETTINGS.connections,
         hint:
           designNow() === 'next'
-            ? 'GitHub, Linear and the tools the agents can reach'
+            ? 'GitHub, Linear, agent tools'
             : 'Databases and services the agents can reach',
         icon: PlugZap,
       },
       {
         id: 'machines',
         label: SETTINGS.machines,
-        hint: 'Where Concierge runs, your tailnet, sync and updates',
+        hint: 'Machines, network, sync, updates',
         icon: Network,
       },
     ],
@@ -157,10 +157,10 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'appearance',
         label: SETTINGS.appearance,
-        hint: 'How it looks in this browser, and how links and the terminal open',
+        hint: 'Look, size, how links open',
         icon: Palette,
       },
-      { id: 'about', label: SETTINGS.about, hint: 'Setup, the settings file and shortcuts', icon: BookOpen },
+      { id: 'about', label: SETTINGS.about, hint: 'Setup, settings file, shortcuts', icon: BookOpen },
     ],
   },
 ]
@@ -177,8 +177,8 @@ const GROUPS_NEXT: typeof NAV = [
 ]
 // the new design's own words for the pages whose content moved (How it works took Roles and Skills' Features)
 const HINT_NEXT: Partial<Record<SettingsTab, string>> = {
-  overview: 'Per role: what it sees, what it runs, with which skill, on which account',
-  skills: "Where the skills come from: your repositories, and your organization's",
+  overview: 'Per role: what runs, with what',
+  skills: 'Repositories and organization skills',
 }
 // in the new design, what moved into How it works: Roles, and Skills' Features tab (an old link or search lands there)
 const merged = (t: SettingsTab, sub?: string): SettingsTab =>
@@ -227,6 +227,17 @@ export function SettingsDialog({
   const [setup, setSetup] = useState<SetupView>()
   const [q, setQ] = useState('')
   const main = useRef<HTMLElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || t?.closest('input, textarea, select, [contenteditable]')) return
+      e.preventDefault()
+      searchRef.current?.focus()
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [])
   const [setupFailed, setSetupFailed] = useState<string>()
   // a write that failed is said on the row whose control made it (the last one clicked or focused), not in a corner;
   // one made outside a row still gets its toast
@@ -384,18 +395,6 @@ export function SettingsDialog({
 
   const pageBody = (
     <Settled className="space-y-6">
-      {basic && (
-        <Kept
-          onOpen={(c) => {
-            if (c.sub) {
-              const u = new URL(location.href)
-              u.searchParams.set('sub', c.sub)
-              history.replaceState(history.state, '', u)
-            }
-            go(c.page as SettingsTab, c.sub)
-          }}
-        />
-      )}
       {tab === 'overview' &&
         (embedded ? (
           <HowItWorksNext saveConfig={saveConfig} go={go} />
@@ -513,7 +512,6 @@ export function SettingsDialog({
       (t) => t.id !== 'workflows' || uses('review') || uses('exec'),
     ),
   })).filter((g) => g.pages.length)
-  const hidden = ADVANCED_ONLY.filter((t) => t !== 'roles').length
   const nextBody = (
     <div className="stage flex min-h-0 flex-1">
       {levelSwitch.dialog}
@@ -524,8 +522,9 @@ export function SettingsDialog({
         <div className="flex h-page-head shrink-0 items-center px-pane-pad">
           <h1 className="type-title">Settings</h1>
         </div>
-        <div className="relative shrink-0 px-2 pb-2">
+        <div className="relative shrink-0 px-4 pb-2">
           <SearchField
+            ref={searchRef}
             value={q}
             onChange={setQ}
             label="Find a setting"
@@ -534,8 +533,9 @@ export function SettingsDialog({
               if (e.key === 'Enter' && hits[0]) find(hits[0])
             }}
           />
+          {!q && <Kbd keys="/" className="pointer-events-none absolute right-6 top-1" />}
           {words.length > 0 && (
-            <ul className="absolute inset-x-2 top-full z-20 rounded-card bg-overlay p-1 shadow-e3">
+            <ul className="absolute inset-x-4 top-full z-20 rounded-card bg-overlay p-1 shadow-e3">
               {hits.map((x) => (
                 <li key={x.say}>
                   <ListRow
@@ -551,6 +551,20 @@ export function SettingsDialog({
             </ul>
           )}
         </div>
+        {basic && (
+          <div className="shrink-0 px-2 pb-1">
+            <Kept
+              onOpen={(c) => {
+                if (c.sub) {
+                  const u = new URL(location.href)
+                  u.searchParams.set('sub', c.sub)
+                  history.replaceState(history.state, '', u)
+                }
+                go(c.page as SettingsTab, c.sub)
+              }}
+            />
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {navPages.map((g) => (
             <section key={g.group} aria-label={g.group}>
@@ -561,7 +575,6 @@ export function SettingsDialog({
                   size="sm"
                   lead={<t.icon className="size-4 text-fg-4" />}
                   title={t.label}
-                  hint={basic && keptOn.has(t.id) ? <Badge>custom</Badge> : undefined}
                   current={tab === t.id && !list}
                   onClick={() => go(t.id)}
                 />
@@ -569,8 +582,7 @@ export function SettingsDialog({
             </section>
           ))}
         </div>
-        <div className="flex shrink-0 flex-col gap-2 border-t border-line p-2">
-          {basic && <p className="px-1 text-meta text-fg-3">{hidden} more in Advanced</p>}
+        <div className="flex shrink-0 flex-col gap-2 border-t border-line px-4 py-2">
           <Segmented
             full
             size="sm"
@@ -601,7 +613,7 @@ export function SettingsDialog({
           <RowFail.Provider value={fail ?? {}}>
             <LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
               <Caught key={tab} what={`Settings: ${current.label}`}>
-                <Col className="animate-[fade-in_120ms] pb-6 pt-2">{pageBody}</Col>
+                <div className="w-full max-w-col-w animate-[fade-in_120ms] px-page-pad pb-6 pt-2">{pageBody}</div>
               </Caught>
             </LoadFail.Provider>
           </RowFail.Provider>

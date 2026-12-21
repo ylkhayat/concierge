@@ -85,7 +85,7 @@ export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => vo
       <Group title="Keyboard">
         <div className="grid gap-x-6 gap-y-2.5 px-4 py-4 sm:grid-cols-2">
           {keys.map(([k, label]) => (
-            <div key={k} className="flex items-center gap-3 text-small">
+            <div key={`${k}-${label}`} className="flex items-center gap-3 text-small">
               <kbd className="min-w-12 rounded-chip border border-b-2 border-line-strong bg-surface-1 px-1.5 py-0.5 text-center font-mono text-meta text-fg-2 ">
                 {k}
               </kbd>
