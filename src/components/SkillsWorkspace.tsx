@@ -50,7 +50,10 @@ import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx
 import { SkillColumns, useSkillHealth } from './skillHealth/SkillSections.tsx'
 import { BiggestSavings } from './skillHealth/Cost.tsx'
 import { useHealthAct } from './skillHealth/SkillHealth.tsx'
-import { ChangePage, ChangeRows } from './skillHealth/Change.tsx'
+import { ChangePage, ChangeRows, useChanges, useSendChange } from './skillHealth/Change.tsx'
+import { opening, skillsVerbs } from './skillHealth/chat.ts'
+import { useDockVerbs } from '../next/dock/verbs.ts'
+import { dock } from '../next/dock/store.ts'
 import { Chip } from '../design/Chip.tsx'
 type Owner = Role | 'shared'
 
@@ -668,18 +671,27 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     nx && !beside ? (
       <Button variant="ghost" size="sm" icon={ArrowLeft} label="All skills" onClick={() => setPane('list')} />
     ) : undefined
-  // a change across skills open in the main pane (skillHealth/Change.tsx): one, or a new one's box (no id)
-  const [change, setChangeState] = useState<{ id?: string; focus?: string; source?: string }>()
+  // a change across skills open in the main pane (skillHealth/Change.tsx); one is started from the chat box (chat.ts)
+  const [change, setChangeState] = useState<{ id: string }>()
   const setSel = (n?: string) => {
     setSelState(n)
     setChangeState(undefined)
     setPane('detail')
   }
-  const openChange = (c: { id?: string; focus?: string; source?: string }) => {
+  const openChange = (c: { id: string }) => {
     setChangeState(c)
     setSelState(undefined)
     setPane('detail')
   }
+  // a change drafted from the chat box opens here, when it is drafted (its command may have been typed on another page)
+  useEffect(() => {
+    const take = () => {
+      const id = opening.take()
+      if (id) openChange({ id })
+    }
+    take()
+    return opening.subscribe(take)
+  }, [])
   const load = () => refresh('/skills/view')
   useEffect(() => {
     if (q.error && v) toast((q.error as Error).message, 'error')
@@ -760,6 +772,25 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     }
   }, [listed, health, hv, v])
   const cur = rows.find((r) => r.name === sel)
+  // the chat box on these pages (next/dock/verbs.ts): words draft a change, from the skill open; on a change, a redraft's note
+  const changes = useChanges()
+  const say = (m: string, tone?: 'move' | 'hint') => dock.say(m, undefined, tone)
+  const sendChange = useSendChange(say)
+  useDockVerbs(
+    nx
+      ? skillsVerbs(
+          {
+            skill: !change && (beside || pane === 'detail') ? cur?.name : undefined,
+            change: change && {
+              id: change.id,
+              status: changes.data?.changes.find((c) => c.id === change.id)?.status ?? 'ready',
+            },
+          },
+          say,
+          sendChange,
+        )
+      : undefined,
+  )
   const watch = nx
     ? [...counted.health.values()].filter(waits).length + (counted.hv?.held.length ?? 0)
     : rows.filter((r) => r.runs >= 3 && r.verdict !== 'good').length
@@ -1022,15 +1053,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               </div>
             )
           ) : nx && change ? (
-            <ChangePage
-              key={change.id ?? 'new'}
-              id={change.id}
-              focus={change.focus}
-              focusSource={change.source}
-              lead={back}
-              onOpen={(id) => openChange({ id })}
-              onPick={setSel}
-            />
+            <ChangePage key={change.id} id={change.id} lead={back} onPick={setSel} />
           ) : cur ? (
             <Detail
               onChange={openChange}
@@ -1061,7 +1084,6 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               health={nx ? counted.health : health}
               feature={feature}
               onPick={setSel}
-              onChange={() => openChange({})}
               toast={toast}
             />
           )}
@@ -1178,12 +1200,10 @@ function Overview({
   health,
   feature,
   onPick,
-  onChange,
   toast,
 }: {
   lead?: ReactNode
   tools?: ReactNode
-  onChange?: () => void
   v: View
   rows: Row[]
   hv?: HealthView
@@ -1233,17 +1253,6 @@ function Overview({
             lead={lead}
             tools={
               <>
-                {onChange && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={Wand}
-                    onClick={onChange}
-                    tip="One instruction, drafted across every skill it touches"
-                  >
-                    Change across skills
-                  </Button>
-                )}
                 <CheckUpdates hv={hv} toast={toast} />
                 {tools}
               </>
@@ -1506,8 +1515,8 @@ function Detail({
   onChange,
 }: {
   r: Row
-  /** opens a change across skills: a new one from this skill, or the one it is part of */
-  onChange?: (c: { id?: string; focus?: string; source?: string }) => void
+  /** opens the change across skills it is part of */
+  onChange?: (c: { id: string }) => void
   /** its health row (the new design), when a check read it */
   h?: HealthRow
   days: number
@@ -1811,15 +1820,6 @@ function Detail({
                 >
                   Part of change: {hd.data.change.title}
                 </Chip>
-              )}
-              {h && !h.local && onChange && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={Wand}
-                  label="Change across skills, from this one"
-                  onClick={() => onChange({ focus: r.name, source: h.place })}
-                />
               )}
               {h?.local && <MoveInto name={r.name} skillKey={h.key} toast={toast} />}
               {mine && (

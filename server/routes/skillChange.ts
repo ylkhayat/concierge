@@ -53,9 +53,10 @@ export function skillChangeRoutes(app: App) {
         return c.json({ error: (e as Error).message }, 400)
       }
     })
-  // the draft runs in the background: the page reads `drafting` and `since`, then the draft
+  // the draft runs in the background: the page reads `drafting` and `since`, then the draft. No sources: the server picks
+  // them from the words (pickSources: the skills and sources they name, else agent-skills)
   act('/skills/change/draft', (b) =>
-    startChange({ instruction: String(b.instruction ?? ''), sources: b.sources ?? [], focus: b.focus }),
+    startChange({ instruction: String(b.instruction ?? ''), sources: b.sources, focus: b.focus }),
   )
   act('/skills/change/redraft', (b) => redraft(String(b.id), b.note))
   act('/skills/change/hunk', (b) =>

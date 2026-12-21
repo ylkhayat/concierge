@@ -308,14 +308,32 @@ async function numbersOf(skills: ChangeSkill[], s: Store, installed: Set<string>
   return co
 }
 
+/** The sources a change asked for in words (the chat box) touches, when it names none: the focus skill's, those of the
+ *  skills and sources the words name, else agent-skills (or the first source you own). Only the sources you own. */
+export function pickSources(instruction: string, focus: string | undefined, s: Store = healthStore()): string[] {
+  const owned = s.places.filter((p) => p.kind === 'source' && p.owned)
+  const mine = new Set(owned.map((p) => p.key))
+  const words = instruction.toLowerCase()
+  const names = (n: string) =>
+    new RegExp(`(^|[^\\w-])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w-])`).test(words)
+  const picked = new Set<string>()
+  for (const sk of Object.values(s.skills))
+    if (mine.has(sk.place) && (sk.name === focus || names(sk.name.toLowerCase()))) picked.add(sk.place)
+  for (const p of owned) if (names(p.key.toLowerCase()) || names(p.label.toLowerCase())) picked.add(p.key)
+  if (picked.size) return [...picked]
+  const first = owned.find((p) => /agent-skills/.test(p.key)) ?? owned[0]
+  return first ? [first.key] : []
+}
+
 /** Start a change: its record now, the draft in the background (the page reads `drafting`, since when). */
 export function startChange(
-  b: { instruction: string; sources: string[]; focus?: string },
+  b: { instruction: string; sources?: string[]; focus?: string },
   s: Store = healthStore(),
 ): Change {
   const instruction = b.instruction?.trim()
   if (!instruction) throw new Error('Say what to change')
-  const sources = [...new Set(b.sources ?? [])].filter((k) => s.places.some((p) => p.key === k && p.kind === 'source'))
+  const asked = b.sources?.length ? b.sources : pickSources(instruction, b.focus, s)
+  const sources = [...new Set(asked)].filter((k) => s.places.some((p) => p.key === k && p.kind === 'source'))
   if (!sources.length) throw new Error('Pick a source to change')
   const id = randomUUID().slice(0, 8)
   const c: Change = {

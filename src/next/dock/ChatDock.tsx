@@ -5,7 +5,8 @@
 // survive everything. Pages REGISTER what it is for them (register.ts: the target, the mode, the words and controls, the
 // composer element) and the store (store.ts) keeps what is per target. Where no page has it (a list with nothing open, Agents,
 // Standup, Skills…) it is the shell's own: it takes you places ("/board", "/pr 104", "open the board") and asks the assistant
-// (assistant.ts): plain words there are a question, after the slash commands and the router's tier 0 have had their say. On a
+// (assistant.ts): plain words there are a question, after the slash commands and the router's tier 0 have had their say, unless
+// the page declared words of its own (verbs.ts: on Skills they are a change across skills; `/change` drafts one anywhere). On a
 // PR, ticket or stack page words still go to the agent, and the assistant is reached with `?` or `/ask`. Its answer is the card
 // above the box (AssistantCard.tsx). A plan is an agent target too (its words go to the planner), and so is what is open in
 // Design (its words go to the designer). Its look is dock.css.
@@ -42,6 +43,9 @@ import { DockHooksContext, type DockHooks, type Submit } from './hooks.ts'
 import { movedTo, parseNav, routeCtxOf, toAction, type NavAction, type NavCtx } from './nav.ts'
 import { decide, newRouteId, once } from './route.ts'
 import { dock, useDockSnapshot } from './store.ts'
+import { dockVerbs, verbsHere, type Suggest } from './verbs.ts'
+import { commandAsk, submitOf } from '../../components/skillHealth/chat.ts'
+import { useSendChange } from '../../components/skillHealth/Change.tsx'
 
 /** What the shell gives the dock: where it is and how to go (NextApp.tsx owns the places). */
 export type Shell = Omit<ShellNav, 'prs' | 'tickets' | 'settings'> & {
@@ -52,6 +56,14 @@ export type Shell = Omit<ShellNav, 'prs' | 'tickets' | 'settings'> & {
 // how many runs the agents popover lists (the rest are a count), and the box's height at rest (dock.css --dock-box)
 const WATCH_ROWS = 8
 const BOX_REST = 76
+// `/change`, on any page (Advanced: Skills is): a row of the slash list like Conductor's
+const CHANGE: Suggest = {
+  id: 'change',
+  label: 'Change across skills',
+  hint: 'one instruction, drafted across your skills',
+  fill: '/change ',
+  group: 'Ask',
+}
 const SETTING_PAGES = Object.keys(SETTINGS).map((id) => ({ id, label: String(SETTINGS[id as keyof typeof SETTINGS]) }))
 const find = (q: string) => {
   const w = q.toLowerCase()
@@ -115,8 +127,14 @@ export function ChatDock({ shell }: { shell: Shell }) {
   const heldInbox = useHeldRows<InboxItem & { gone?: boolean }>('inbox')
   const liveInbox = useInbox()
   const startItem = (heldInbox?.filter((r) => !r.gone) ?? liveInbox)?.[0]
-  const live = useRef({ nav, ctx, shell, model, cond, startItem })
-  live.current = { nav, ctx, shell, model, cond, startItem }
+  // the page's own words, where no agent has the box (verbs.ts): its placeholder, its suggestions, what plain words do there
+  const verbs = verbsHere(useSyncExternalStore(dockVerbs.subscribe, dockVerbs.get, dockVerbs.get), {
+    dest: shell.dest,
+    agent: !!ctx,
+  })
+  const sendChange = useSendChange((m, tone) => dock.say(m, undefined, tone)) // (`/change`, from any page)
+  const live = useRef({ nav, ctx, shell, model, cond, startItem, verbs, sendChange })
+  live.current = { nav, ctx, shell, model, cond, startItem, verbs, sendChange }
   const guard = useRef(once()).current
 
   /** The one place a move is made: the page's own panes, or the shell's places. Says it, with the way back. */
@@ -180,7 +198,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
   }).current
 
   const submit = useRef((text: string, o: { answering: boolean }): Submit => {
-    const { nav, ctx } = live.current
+    const { nav, ctx, shell, verbs, sendChange } = live.current
     // `?` and `/ask`: the assistant, on any page (never the agent's)
     const explicit = askOf(text)
     if (explicit !== undefined)
@@ -191,6 +209,16 @@ export function ChatDock({ shell }: { shell: Shell }) {
             clear: false,
             run: () => dock.say('Ask after the ?, for example “? what needs me”', undefined, 'hint'),
           }
+    // the page's own commands, then `/change <words>` anywhere (a change across skills, drafted, then opened on Skills)
+    const own = verbs?.command?.(text)
+    if (own) return own
+    const change = commandAsk(text)
+    if (change)
+      return submitOf(shell.basic ? { error: 'A change across skills is in Advanced' } : change, {
+        say: (m, tone) => dock.say(m, undefined, tone),
+        send: sendChange,
+        go: shell.dest === 'skills' ? undefined : () => shell.goDest('skills'),
+      })
     const slash = parseNav(text, nav)
     if (slash)
       return 'error' in slash
@@ -223,6 +251,9 @@ export function ChatDock({ shell }: { shell: Shell }) {
     // (no agent has the box here: a move with words after it is just the move)
     if (d.action === 'both' && act)
       return ctx ? { kind: 'both', run: move } : { kind: 'consume', clear: true, run: move }
+    // the page's own words (Skills: a change across skills), before the assistant
+    const mine = verbs?.words?.(text)
+    if (mine) return mine
     const p = planAsk(text, { agent: !!ctx, answering: false })
     if (p.kind === 'ask') return { kind: 'consume', clear: true, run: () => askNow(p.text) }
     const chip = d.chip && toAction(d.chip)
@@ -247,6 +278,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
     working: here && { words: here.words, since: here.since },
     local: ctx ? undefined : 'Nothing is open to talk to: open a pull request or a ticket, or say where to go.',
     conductor: { on: cond.on, set: cond.set, placeholder: PLACEHOLDER, draft: DRAFT_KEY },
+    suggest: [...(verbs?.suggest ?? []), ...(shell.basic ? [] : [CHANGE])],
   }
 
   // ── focus ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -436,7 +468,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
                   replyUrl=""
                   toast={shell.toast}
                   stepper
-                  placeholder={MODES.app.placeholder}
+                  placeholder={verbs?.placeholder ?? MODES.app.placeholder}
                 />
               )
             }

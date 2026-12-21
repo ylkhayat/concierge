@@ -1,9 +1,9 @@
-// A change across skills (server/skillChange.ts), on one page: the instruction box (one field, the sources, Draft), the
-// draft's progress in place, then each skill on one line with what the checks say (contracts, passages not found again,
-// references, tokens, score and the cost a run, before → after), the passages and references to look at, and each
-// skill's diff (new skills first) in the same review as a skill's own change, take or skip per edit and per skill.
-// Redraft with a note keeps the drafts; Commit or Open PR lands it, one per source repository.
-import { useState, type ReactNode } from 'react'
+// A change across skills (server/skillChange.ts), on one page: the instruction, the draft's progress in place, then each
+// skill on one line with what the checks say (contracts, passages not found again, references, tokens, score and the cost a
+// run, before → after), the passages and references to look at, and each skill's diff (new skills first) in the same review
+// as a skill's own change, take or skip per edit and per skill. A change is started, and redrafted with a note, from the chat
+// box (chat.ts): this page has no field for either. Commit or Open PR lands it, one per source repository.
+import type { ReactNode } from 'react'
 import {
   ArrowRight,
   Check,
@@ -19,10 +19,8 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
-  Wand,
 } from 'lucide-react'
 import { Button, Why } from '../../design/Button.tsx'
-import { Chip } from '../../design/Chip.tsx'
 import { Confirm } from '../../design/Confirm.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
@@ -36,6 +34,7 @@ import { refresh, useApi } from '../../query.ts'
 import type { ChangeDetail, ChangesView } from '../../../server/skillChange.ts'
 import { DiffReview, type Decision } from './DiffReview.tsx'
 import { kTok } from './SkillHealth.tsx'
+import type { Ask, Send } from './chat.ts'
 
 export type ChangesRead = { changes: ChangesView; sources: { key: string; label: string; owned: boolean }[] }
 export const useChanges = () => useApi<ChangesRead>('/skills/changes')
@@ -51,30 +50,32 @@ function useChangeAct(path: string, body: object, onDone?: (v: unknown) => void)
   return useAct(() => api(`/skills/change/${path}`, body).then(said), { onDone })
 }
 
+/** The write of the chat box (chat.ts): a draft or a redraft, through useAct (one at a time). Its answer: the change (a draft's
+ *  id); a failure is said through `say` and answers nothing. */
+export function useSendChange(say: (m: string, tone?: 'move' | 'hint') => void): Send {
+  const act = useAct(
+    (a: Ask) =>
+      api(a.kind === 'draft' ? '/skills/change/draft' : '/skills/change/redraft', bodyOf(a)).then((r) => {
+        refresh('/skills/changes')
+        return said(r) as { id?: string } | null
+      }),
+    { onError: (e) => say(e.message, 'hint') },
+  )
+  return async (a) => (await act.run(a)) ?? {}
+}
+const bodyOf = (a: Ask) =>
+  a.kind === 'draft' ? { instruction: a.instruction, ...(a.focus && { focus: a.focus }) } : { id: a.id, note: a.note }
+
 const KIND = {
   new: { icon: FilePlus2, label: 'New' },
   changed: { icon: FilePen, label: 'Changed' },
   removed: { icon: FileX2, label: 'Removed' },
 } as const
 
-/** The page: a new change's box (`id` unset), or one change. */
-export function ChangePage({
-  id,
-  focus,
-  focusSource,
-  lead,
-  onOpen,
-  onPick,
-}: {
-  id?: string
-  focus?: string
-  focusSource?: string
-  lead?: ReactNode
-  onOpen: (id: string) => void
-  onPick: (skill: string) => void
-}) {
-  const q = useApi<ChangeDetail>(id ? `/skills/change?id=${encodeURIComponent(id)}` : undefined)
-  const c = id ? q.data : undefined
+/** The page: one change. */
+export function ChangePage({ id, lead, onPick }: { id: string; lead?: ReactNode; onPick: (skill: string) => void }) {
+  const q = useApi<ChangeDetail>(`/skills/change?id=${encodeURIComponent(id)}`)
+  const c = q.data
   const drafting = c?.status === 'drafting'
   return (
     <div className="flex h-full min-h-0 flex-col" data-skill-page="">
@@ -83,21 +84,13 @@ export function ChangePage({
           fit
           lead={lead}
           name={<h1 className="truncate text-title font-semibold text-fg-1">{c ? c.title : 'Change across skills'}</h1>}
-          sub={c ? <Sub c={c} /> : focus ? `starting from ${focus}` : 'one instruction, every skill it touches'}
+          sub={c ? <Sub c={c} /> : undefined}
           tools={c && !drafting ? <Discard id={c.id} status={c.status} /> : undefined}
         />
       </div>
       <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div data-dock-stage="" className="sk-page px-pane-pad pb-6">
-          {!id ? (
-            <div className="max-w-col-w">
-              <Box focus={focus} focusSource={focusSource} onStarted={onOpen} />
-            </div>
-          ) : !c ? (
-            <SkeletonRows rows={6} size="sm" />
-          ) : (
-            <Body c={c} onPick={onPick} />
-          )}
+          {!c ? <SkeletonRows rows={6} size="sm" /> : <Body c={c} onPick={onPick} />}
         </div>
       </div>
     </div>
@@ -113,83 +106,6 @@ function Sub({ c }: { c: ChangeDetail }) {
       {c.costUsd ? ` · $${c.costUsd.toFixed(2)}` : ''}
       {c.drafts.length > 1 ? ` · draft ${c.drafts.at(-1)!.n}` : ''}
     </span>
-  )
-}
-
-/** The instruction box: one field, the sources (multi-select), Draft. */
-export function Box({
-  focus,
-  focusSource,
-  onStarted,
-}: {
-  focus?: string
-  focusSource?: string
-  onStarted: (id: string) => void
-}) {
-  const q = useChanges()
-  const sources = q.data?.sources ?? []
-  const first =
-    sources.find((s) => s.key === focusSource && s.owned)?.key ??
-    sources.find((s) => s.owned && /agent-skills/.test(s.key))?.key ??
-    sources.find((s) => s.owned)?.key
-  const [text, setText] = useState('')
-  const [picked, setPicked] = useState<string[]>()
-  const on = picked ?? (first ? [first] : [])
-  const go = useAct(
-    () => api('/skills/change/draft', { instruction: text, sources: on, focus }).then(said) as Promise<{ id: string }>,
-    { onDone: (c) => c?.id && onStarted(c.id) },
-  )
-  return (
-    <section className="card space-y-3">
-      <SectionLabel>Instruction</SectionLabel>
-      <textarea
-        data-autofocus
-        rows={4}
-        maxLength={4000}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && text.trim() && on.length) void go.run()
-        }}
-        className="field w-full resize-y"
-        placeholder={
-          focus
-            ? `What to change, from ${focus}: "move everything about crit into a new skill crit; the others point to it"`
-            : '"move everything about crit into a new skill crit; the others point to it"'
-        }
-      />
-      <div className="flex flex-wrap items-center gap-1.5">
-        {sources.map((s) => {
-          const sel = on.includes(s.key)
-          return (
-            <Chip
-              key={s.key}
-              look={sel ? 'soft' : 'ghost'}
-              dot={sel ? 'accent' : undefined}
-              disabled={!s.owned}
-              tip={s.owned ? undefined : "Concierge can't push there"}
-              aria-pressed={sel}
-              onClick={() => setPicked(sel ? on.filter((k) => k !== s.key) : [...on, s.key])}
-            >
-              {s.label}
-            </Chip>
-          )
-        })}
-        <span className="ml-auto">
-          <Button
-            variant="primary"
-            size="sm"
-            icon={Wand}
-            act={go}
-            disabled={!text.trim() || !on.length}
-            tip="One agent at the deep tier drafts it in scratch clones; nothing is pushed"
-            keys="⌘↵"
-          >
-            Draft
-          </Button>
-        </span>
-      </div>
-    </section>
   )
 }
 
@@ -222,7 +138,7 @@ function Body({ c, onPick }: { c: ChangeDetail; onPick: (skill: string) => void 
           {c.stale && (
             <p className="flex h-ctl-sm items-center gap-2 text-small text-fg-2">
               <Dot tone="wait" />
-              Stale: {c.stale.skills.join(', ')} changed upstream
+              Stale: {c.stale.skills.join(', ')} changed upstream; a note in the chat redrafts it
             </p>
           )}
           <Why>{c.error}</Why>
@@ -233,7 +149,6 @@ function Body({ c, onPick }: { c: ChangeDetail; onPick: (skill: string) => void 
             <Lost c={c} d={d} />
             <Refs d={d} />
             <Land c={c} d={d} />
-            <Redraft c={c} />
             <Drafts c={c} />
           </>
         ) : (
@@ -465,38 +380,6 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
         </span>
       </div>
       <Why>{push.error ?? pr.error}</Why>
-    </section>
-  )
-}
-
-/** Redraft with a note: the agent again on the draft as it stands. */
-function Redraft({ c }: { c: ChangeDetail }) {
-  const [note, setNote] = useState('')
-  const go = useChangeAct('redraft', { id: c.id, note }, () => setNote(''))
-  if (c.status === 'committed') return null
-  return (
-    <section className="card">
-      <div className="flex items-center gap-1.5">
-        <input
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          maxLength={2000}
-          placeholder={c.stale ? 'A note for the redraft (optional)' : 'A note: what to do differently'}
-          className="field h-ctl-sm min-w-0 flex-1"
-          aria-label="Note for the redraft"
-        />
-        <Button
-          variant={c.stale ? 'primary' : 'ghost'}
-          size="sm"
-          icon={RotateCcw}
-          act={go}
-          busy={c.status === 'drafting'}
-          disabled={c.status === 'drafting' || (!note.trim() && !c.stale)}
-        >
-          Redraft
-        </Button>
-      </div>
-      <Why>{go.error}</Why>
     </section>
   )
 }

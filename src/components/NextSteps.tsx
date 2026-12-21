@@ -153,6 +153,19 @@ export function NextSteps({
                 : [],
             )
             .concat(
+              // the page's own suggestions and the shell's commands (verbs.ts): each fills the box
+              /^\/\S*$/.test(text)
+                ? (hooks.suggest ?? []).map((x): Command => ({
+                    id: x.id,
+                    label: x.label,
+                    hint: x.hint,
+                    group: x.group ?? 'Here',
+                    cmd: `${x.fill.trim()} …`,
+                    run: () => setText(x.fill),
+                  }))
+                : [],
+            )
+            .concat(
               // the assistant is always one row of the list: `?` or `/ask`, then the question (it is a model run, so never silent)
               /^\/\S*$/.test(text)
                 ? [

@@ -13,6 +13,7 @@ import {
   decideSkill,
   land,
   markDropped,
+  pickSources,
   redraft,
   startChange,
   staleChanges,
@@ -363,4 +364,38 @@ test('references: a moved script named by its old path, a pointer to a skill not
     checks.refs.filter((r) => r.kind === 'pick').map((r) => [r.ref, r.fix]),
     [['Revise command: revise', 'crit']],
   )
+})
+
+test("a change asked in words: its sources are the ones the words name, the focus skill's, else agent-skills (owned only)", () => {
+  const s = storeFor('/nowhere.git', '/nowhere')
+  const place = (key: string, label: string, owned = true) => ({
+    key,
+    kind: 'source' as const,
+    label,
+    dir: '/x',
+    commit: 'x',
+    owned,
+  })
+  s.places.push(place('agent-skills', 'Agent skills'), place('work', 'Work skills'), place('theirs', 'Theirs', false))
+  const sk = (place: string, name: string) => ({
+    key: `${place}/${name}`,
+    name,
+    place,
+    hash: 'h',
+    tokens: 1,
+    files: ['SKILL.md'],
+    findings: [],
+    contracts: [],
+  })
+  s.skills['work/bliro-standup'] = sk('work', 'bliro-standup')
+  s.skills['theirs/crit'] = sk('theirs', 'crit')
+  assert.deepEqual(pickSources('shorten everything', undefined, s), ['agent-skills'])
+  assert.deepEqual(pickSources('move crit out of review-pr', undefined, s), ['src'])
+  assert.deepEqual(pickSources('merge bliro-standup into review-pr', undefined, s).sort(), ['src', 'work'])
+  assert.deepEqual(pickSources('shorten it', 'bliro-standup', s), ['work'])
+  assert.deepEqual(pickSources('tidy the work skills', undefined, s), ['work'])
+  assert.deepEqual(pickSources('crit only', undefined, s), ['agent-skills']) // (crit is in a source you do not own)
+  useDraftAgent(async () => Promise.reject(new Error('no agent in this test')))
+  const c = startChange({ instruction: 'shorten bliro-standup' }, { ...s, changes: {} })
+  assert.deepEqual(c.sources, ['work']) // (the stub stays: the draft runs on in the background)
 })
