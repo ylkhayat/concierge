@@ -1,7 +1,8 @@
 import { levelNote } from '../level.ts'
 // --- visuals: a PR's screens, before and after (visuals.ts) ------------------------------------------------------------
 import { slot } from '../roles.ts'
-import { reach } from '../launch.ts'
+import { knownNow, reach } from '../launch.ts'
+import { allowedFor, askWatch, kindOfJob, type RunKind } from '../connectorSets.ts'
 import { UNTRUSTED_NOTE, untrustedEnv } from '../untrusted.ts'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -234,6 +235,7 @@ export async function startVisuals(pr: Pr, on?: string) {
   runAgent({
     key,
     label: `Visuals #${pr.number}`,
+    kind: 'visuals',
     cwd: config.repos[pr.repo],
     repo: pr.repo,
     on,
@@ -375,6 +377,7 @@ export async function startSetup(repo: string, on?: string) {
   runAgent({
     key,
     label: `Storybook ${repo}`,
+    kind: 'visuals',
     cwd: config.repos[repo],
     repo,
     on,
@@ -552,6 +555,7 @@ export async function startChat(view: ChatView, repo: string, on?: string) {
   runAgent({
     key,
     label: `${view === 'tokens' ? 'Tokens' : 'Components'} ${repo}`,
+    kind: 'visuals',
     cwd: config.repos[repo],
     repo,
     on,
@@ -637,6 +641,7 @@ export function runAgent(o: {
   untrusted?: boolean // it reads work by someone else (their PR): its secrets kept to what it needs, and its tools fenced (untrusted.ts)
   publish?: boolean // a publishing click started it (Post, Approve, Push & reply, a Go's push, a Storybook PR): it may publish whatever the switch says (publish.ts)
   onNote?: boolean // you started it by talking: with publishing on, it is told Concierge publishes what it marks (publish.ts ON_NOTE)
+  kind?: RunKind // what kind of run it is: its set of connectors in its repository (connectorSets.ts); none: every one
 }) {
   noGrant(() => runAgentNow(o))
 }
@@ -713,8 +718,13 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   // what it may reach (launch.ts): every connection in for agents and its workspace; someone else's PR, none of the bank
   const banked = (args: string[]) => [
     ...args,
-    ...reach({ purpose: 'agent', provider, repo: o.repo, ...(o.untrusted && { bank: false as const }) }),
+    ...reach({ purpose: 'agent', provider, repo: o.repo, kind: o.kind, ...(o.untrusted && { bank: false as const }) }),
   ]
+  // the valve: a connector outside its set that it calls, looks for or says it lacks is noted (Settings → Connections);
+  // the run goes on (a missing tool is answered "no such tool")
+  const known = knownNow(),
+    allowed = o.kind ? allowedFor(o.kind, o.repo, known) : undefined
+  const asked = allowed && o.kind ? askWatch({ kind: o.kind, repo: o.repo, allowed, known }) : undefined
   // a start that nobody timed from its queue (a capture, a setup) is timed from here
   if (!times.timing(o.key)) times.placed(o.key, o.label.split(' ')[0].toLowerCase(), Date.now(), o.on)
   times.asked(o.key)
@@ -854,6 +864,7 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
           markUsed(n, o.label)
           note(o.key, { at: new Date().toISOString(), kind: 'event', text: `Loaded the company skill ${n}`, skill: n })
         }
+      asked?.(m)
       o.onMessage?.(m, line)
       if (m.type === 'result') {
         o.onResult(m)
@@ -1182,6 +1193,7 @@ export function start(pr: Pr, on?: string) {
     runAgent({
       key: pr.id,
       label: `${LABEL[job.kind]} #${pr.number}`,
+      kind: kindOfJob(job.kind),
       cwd,
       repo: pr.repo,
       provider: job.provider,
