@@ -50,10 +50,10 @@ export function Kept({ onOpen }: { onOpen: (c: Custom) => void }) {
   const resettable = cs.filter((c) => c.resettable)
   return (
     <Menu
+      children={`Kept from Advanced (${cs.length})`}
       variant="ghost"
       size="md"
       icon={SlidersHorizontal}
-      label={`Kept from Advanced (${cs.length})`}
       className="w-full !justify-start text-fg-3"
       items={[
         { heading: 'Open the setting' },

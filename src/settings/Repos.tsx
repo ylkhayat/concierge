@@ -21,10 +21,13 @@ import { api, type Health } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { useArm } from '../arm.tsx'
 import { Skeleton } from '../components/Connections.tsx'
-import { Checks, Group, input, Select, Setting, Toggle } from '../ui/settings.tsx'
+import { Checks, input, Select, Setting, Toggle } from '../ui/settings.tsx'
 import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
+import { SearchField } from '../design/SearchField.tsx'
+import { Chip } from '../design/Chip.tsx'
+import { SectionLabel } from '../next/kit/Row.tsx'
 import { type Org, type Toast, type Plan, type BaseInfo, hours, home, type SaveConfig } from './shared.ts'
 
 export type Suggestion = { repo: string; prs: number; paths: string[]; watched: boolean }
@@ -140,11 +143,6 @@ export function Repositories({
   }
   return (
     <>
-      <p className="px-0.5 text-small text-fg-3">
-        Reviews, your PRs, plans, compliance and Ship act only on these, not on every organization your GitHub account
-        belongs to. Each machine keeps them in {setup?.workDir ? home(setup.workDir) : 'its CODE_DIR'} and clones only
-        the ones you allow.
-      </p>
       {owners.length > 0 && (
         <div className="overflow-x-auto [scrollbar-width:none]">
           <Tabs
@@ -317,58 +315,55 @@ export function Repositories({
           )
         })}
 
-      <Group
-        title="Add a workspace"
-        hint="An organization Concierge should work with (or you): then pick which of its repositories it watches. Your GitHub account's organizations are offered; any other one by its name."
-      >
+      <section aria-label="Add a workspace" className="pt-4">
+        <SectionLabel className="!px-0">Add a workspace</SectionLabel>
         <AddWorkspace onAdded={changed} toast={toast} />
-        <div className="space-y-2 px-4 py-3.5">
-          <p className="text-meta text-fg-3">
-            Or a single repository by its GitHub link: its organization becomes a workspace with it.
-            {offers.length > 0 && ' From your recent PRs:'}
-          </p>
-          {offers.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {offers.slice(0, 6).map((s) => (
-                <Button
-                  variant="bare"
-                  key={s.repo}
-                  onClick={() => addRepo(s.repo, s.paths[0])}
-                  tip={home(s.paths[0])}
-                  className="group inline-flex items-center gap-1.5 rounded-full bg-fill/60 px-3 py-1 font-mono text-small ring-1 ring-line transition-all hover:bg-white hover:ring-accent"
-                >
-                  <Plus className="size-3 text-fg-3 group-hover:text-accent" />
-                  {s.repo}
-                  {s.prs > 0 && <span className="font-sans text-micro text-fg-3">{s.prs} PRs</span>}
-                </Button>
-              ))}
-            </div>
-          )}
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              value={add.repo}
-              onChange={(e) => setAdd({ ...add, repo: e.target.value, status: '' })}
-              placeholder="https://github.com/owner/repo"
-              className={`${input} flex-1 font-mono`}
-              onKeyDown={(e) => e.key === 'Enter' && addRepo(add.repo, '')}
-            />
-            <Button
-              variant="primary"
-              onClick={() => addRepo(add.repo, '')}
-              disabled={!add.repo || add.status === 'checking'}
-              className="shrink-0"
-            >
-              {add.status === 'checking' ? <Spinner size="sm" /> : <Plus className="size-3.5" />}Add
-            </Button>
+        {offers.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 py-2">
+            <span className="text-meta text-fg-3">From your recent PRs</span>
+            {offers.slice(0, 6).map((s) => (
+              <Chip
+                key={s.repo}
+                icon={Plus}
+                onClick={() => addRepo(s.repo, s.paths[0])}
+                tip={home(s.paths[0])}
+                className="font-mono"
+              >
+                {s.repo}
+                {s.prs > 0 && <span className="font-sans text-micro text-fg-3">{s.prs} PRs</span>}
+              </Chip>
+            ))}
           </div>
-          {add.status && add.status !== 'checking' && (
-            <p className="flex items-center gap-1.5 text-small text-fail-text">
-              <CircleAlert className="size-3.5" />
-              {add.status}
-            </p>
-          )}
+        )}
+        <div className="flex items-center gap-2 border-t border-line py-2">
+          <SearchField
+            className="min-w-0 flex-1"
+            icon={FolderGit2}
+            value={add.repo}
+            onChange={(v) => setAdd({ ...add, repo: v, status: '' })}
+            label="A repository by its GitHub link"
+            placeholder="Or a repository by its GitHub link: https://github.com/owner/repo"
+            onKeyDown={(e) => e.key === 'Enter' && addRepo(add.repo, '')}
+          />
+          <Button
+            variant="outline"
+            size="md"
+            icon={add.status === 'checking' ? undefined : Plus}
+            busy={add.status === 'checking'}
+            onClick={() => addRepo(add.repo, '')}
+            disabled={!add.repo || add.status === 'checking'}
+            className="shrink-0"
+          >
+            Add
+          </Button>
         </div>
-      </Group>
+        {add.status && add.status !== 'checking' && (
+          <p className="flex items-center gap-1.5 text-small text-fail-text">
+            <CircleAlert className="size-3.5" />
+            {add.status}
+          </p>
+        )}
+      </section>
     </>
   )
 }
@@ -526,42 +521,36 @@ export function AddWorkspace({ onAdded, toast }: { onAdded: () => unknown; toast
     await add(name)
   })
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 py-3.5">
+    <div className="flex flex-wrap items-center gap-2 py-2">
       {(q.data ?? []).map((o) => (
         <ActBtn
-          variant="bare"
+          variant="ghost"
+          size="md"
+          icon={Plus}
           key={o.owner}
           run={async () => {
             await add(o.owner)
           }}
-          className="group inline-flex items-center gap-1.5 rounded-full bg-fill/60 px-3 py-1 font-mono text-small ring-1 ring-line transition-all hover:ring-accent"
+          className="font-mono"
         >
-          <Plus className="size-3 text-fg-3 group-hover:text-accent" />
           {o.owner}
           {o.personal && <span className="font-sans text-micro text-fg-3">you</span>}
         </ActBtn>
       ))}
-      <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong py-0.5 pl-3 pr-1 focus-within:border-accent/60">
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void typed.run()
-          }}
-          placeholder="another organization"
-          aria-label="Add an organization as a workspace"
-          className="w-40 bg-transparent font-mono text-small outline-none placeholder:text-fg-4"
-        />
-        <Btn
-          variant="bare"
-          act={typed}
-          why="none"
-          icon={Plus}
-          label="Add"
-          disabled={!name.trim()}
-          className="rounded-full p-1 text-fg-3 hover:text-accent-text disabled:opacity-40"
-        />
-      </span>
+      <SearchField
+        className="min-w-0 flex-1 basis-48"
+        icon={Plus}
+        value={name}
+        onChange={setName}
+        label="Add an organization as a workspace"
+        placeholder="Another organization"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void typed.run()
+        }}
+      />
+      <Btn variant="outline" size="md" act={typed} why="none" disabled={!name.trim()}>
+        Add
+      </Btn>
       <Why>{typed.error}</Why>
     </div>
   )

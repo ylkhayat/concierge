@@ -180,6 +180,11 @@ const HINT_NEXT: Partial<Record<SettingsTab, string>> = {
   overview: 'Per role: what runs, with what',
   skills: 'Repositories and organization skills',
 }
+// what a page's title says in a Tip, so the page does not open with a paragraph
+const HELP_NEXT: Partial<Record<SettingsTab, string>> = {
+  repos:
+    'Reviews, your PRs, plans, compliance and Ship act only on these workspaces, not on every organization your GitHub account belongs to. Each machine keeps them in its CODE_DIR and clones only the ones you allow.',
+}
 // in the new design, what moved into How it works: Roles, and Skills' Features tab (an old link or search lands there)
 const merged = (t: SettingsTab, sub?: string): SettingsTab =>
   designNow() === 'next' && (t === 'roles' || (t === 'skills' && sub === 'features')) ? 'overview' : t
@@ -605,6 +610,7 @@ export function SettingsDialog({
         <PageHead
           name={current.label}
           sub={HINT_NEXT[current.id] ?? current.hint}
+          help={HELP_NEXT[current.id] ? { what: HELP_NEXT[current.id] } : undefined}
           lead={
             phone ? <IconButton icon={ArrowLeft} label="All settings" onClick={() => setSections(true)} /> : undefined
           }
