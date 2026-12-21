@@ -1,0 +1,505 @@
+/* The chat box (the dock) under the new design. One row under the whole stage (ChatDock.tsx); in it, the pane the box
+   serves (place.ts sets --dock-x, --dock-pane and --page-pad from the page's main pane), and on that pane ONE column
+   (.dock-col: the edges the board lane, the reading column and any card over the box share):
+
+     [ a card over the box: the assistant's answer, the conductor's plan            ]   overlay material
+     [ your words, growing upward over the page                                     ]   the field
+     [ where they go ▾  model ▾  publish        one line of status          ?  Send ]   the toolbar, 28px controls
+
+   The box is neutral in every mode and state: colour is a 6px dot, never an edge. Nothing here moves after it is drawn:
+   every control's room is reserved, the status is one line that is cut short, a tall draft grows upward. */
+
+/* --- the row and the pane ------------------------------------------------------------------------------------------ */
+.dock-row {
+  position: relative;
+  z-index: var(--z-dock);
+  flex: none;
+  height: var(--dock-h);
+  transform: translateY(calc(var(--dock-lift, 0px) * -1));
+}
+.dock-row[data-hidden] {
+  height: 0;
+  overflow: hidden;
+}
+.dock-pane {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--dock-x, 0px);
+  width: var(--dock-pane, 100%);
+}
+/* a list beside the pane keeps its hairline down to the window's foot, and so does a pane after it */
+.dock-row[data-list]::before,
+.dock-row[data-side]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--dock-x, 0px) - 1px);
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+.dock-row[data-side]::after {
+  left: calc(var(--dock-x, 0px) + var(--dock-pane, 100%));
+}
+.dock {
+  box-sizing: border-box;
+  height: 100%;
+}
+.work-foot-in {
+  container: foot / inline-size;
+  position: relative;
+  height: 100%;
+}
+
+/* --- the box ------------------------------------------------------------------------------------------------------- */
+.work-box {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+  box-shadow: var(--e1);
+  transition: border-color var(--dur) var(--ease-state);
+}
+.work-box:focus-within {
+  border-color: var(--line-strong);
+}
+.work-row {
+  display: flex;
+  flex-direction: column;
+}
+.work-ta {
+  position: relative;
+  min-width: 0;
+}
+.work-ta > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  max-height: 148px; /* six lines */
+  field-sizing: content;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 12px 12px 4px;
+  font-size: var(--fs-body);
+  line-height: 22px;
+  color: var(--fg-1);
+  box-shadow: none;
+  white-space: pre-wrap;
+}
+.work-ta > textarea::placeholder {
+  color: var(--fg-4);
+}
+/* the placeholder is one line, ended by an ellipsis, never wrapped and clipped */
+.work-ta > textarea:placeholder-shown {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* what is attached to the words (picked suggestions): a line above the box, over the page */
+.work-chips {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+}
+
+/* --- the toolbar --------------------------------------------------------------------------------------------------- */
+.dock-bar {
+  display: flex;
+  height: 36px;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+.work-controls {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+}
+.work-controls > [data-control] {
+  display: inline-flex;
+  min-width: 0;
+  height: var(--ctl-md);
+  align-items: center;
+}
+.work-controls > [data-control]:empty {
+  display: none;
+}
+/* the publishing switch is drawn when the server's health has said whether it holds runs: its room is there from the
+   first paint (Advanced), and the model chip's is too */
+.chat-frame:not([data-basic]) .work-controls > [data-control='publish'] {
+  display: inline-flex;
+  width: var(--ctl-md);
+  flex: none;
+  justify-content: center;
+}
+.work-controls .dock-to,
+.work-controls .dock-model {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.work-controls .dock-model {
+  max-width: 220px;
+}
+/* a control the mode does not light: gone from sight and from the keyboard, its room kept */
+.chat-frame[data-off~='ask'] [data-control='ask'],
+.chat-frame[data-off~='publish'] [data-control='publish'],
+.chat-frame[data-off~='model'] [data-control='model'],
+.chat-frame[data-off~='hints'] [data-control='hints'] {
+  opacity: 0;
+  visibility: hidden;
+}
+/* Read-only / Publishing on: the lock and the arrow say it, the tip and the screen reader have the words */
+.work-box .work-publish {
+  width: var(--ctl-md);
+  gap: 0;
+  padding: 0;
+  justify-content: center;
+}
+.work-box .work-publish .grid {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* the status slot: one line in the toolbar's free middle, at its right end. It is the only place the box says what
+   happened to your words and what the agent of this page is doing */
+.work-slot {
+  container: slot / inline-size;
+  display: flex;
+  min-width: 0;
+  height: var(--ctl-md);
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.work-note,
+.work-sent,
+.work-working {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.work-slot > [role='alert'] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-slot .dock-say {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.work-slot :is(button, .dock-clock, .dot) {
+  flex: none;
+}
+.dock-clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.dock-ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+/* the keys behind "?" and Send: two 28px squares at the toolbar's right end, one row, one size */
+.work-hints {
+  display: inline-flex;
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+.dock-help {
+  display: inline-flex;
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-ctl);
+  color: var(--fg-3);
+  transition: background-color 150ms var(--ease-state);
+}
+.dock-help > svg {
+  width: 16px;
+  height: 16px;
+}
+@media (any-hover: hover) {
+  .dock-help:hover {
+    background: var(--surface-hover);
+    color: var(--fg-1);
+  }
+}
+.dock-keys {
+  display: grid;
+  min-width: 208px;
+  gap: 4px;
+}
+.dock-keys > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.work-sendslot {
+  display: flex;
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  flex: none;
+}
+/* Send, and Stop in its square while the agent runs and the box is empty: neutral, a filled square, no red */
+.work-sendslot > * {
+  width: var(--ctl-md);
+  min-width: 0;
+  height: var(--ctl-md);
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--radius-ctl);
+}
+.work-sendslot > :not(.work-send) {
+  border: 0;
+  background: var(--fill-strong);
+  color: var(--fg-1);
+  box-shadow: none;
+}
+.work-sendslot > :not(.work-send) svg {
+  fill: currentColor;
+}
+
+/* nothing can be sent now: the same box, quieter; the status slot says why in one line */
+.work-box[data-off-now] {
+  background: color-mix(in oklch, var(--surface-1) 60%, var(--bg-app));
+  box-shadow: none;
+}
+.work-box[data-off-now] :is(.work-controls, .work-sendslot, .work-hints) {
+  opacity: 0.45;
+}
+.work-box[data-off-now] textarea {
+  cursor: not-allowed;
+}
+
+/* the box at a narrow width: the pickers are their icons (the words stay for a screen reader and the tip), then the
+   status keeps its mark and its action and drops its words */
+@container foot (max-width: 480px) {
+  .work-controls :is(.dock-to, .dock-model) > .chip-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container foot (max-width: 360px) {
+  .work-slot .dock-say {
+    display: none;
+  }
+}
+
+/* --- a card over the box (AssistantCard.tsx; the conductor's is conductor.css) ---------------------------------------
+   An overlay on the pane (absolute, above the box): it takes no room, so it coming, streaming or going moves nothing.
+   One size always: three lines of answer (the rest scrolls inside) and one line below for chips, the quiet words and
+   the cost (Advanced). The page under it ends its scroll clear of it (place.ts sets --dock-over on the pane). */
+.dock-card {
+  --card-line: 20px;
+  position: absolute;
+  left: var(--page-pad);
+  right: var(--page-pad);
+  /* (8px above the box at rest; above the Board's ask strip, whose height the Board tells as --strip-h, and above
+     what a tall draft has grown the box by, --dock-grow: the layers never overlap) */
+  bottom: calc(100% - 4px + var(--strip-h, 0px) + var(--dock-grow, 0px));
+  pointer-events: none;
+}
+.dock-card-in {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: min(100%, var(--dock-w));
+  height: calc(var(--card-line) * 3 + 54px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: calc(var(--card-line) * 3) var(--ctl-md);
+  gap: 4px 8px;
+  padding: 12px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--overlay);
+  box-shadow: var(--e2);
+}
+.dock-card-text {
+  margin: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: var(--fs-small);
+  line-height: var(--card-line);
+  color: var(--fg-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dock-card-text[data-quiet] {
+  color: var(--fg-3);
+}
+.dock-card-think {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-3);
+}
+.dock-card-keys {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 52px;
+}
+.dock-card-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--fg-3);
+}
+.dock-card-foot > button {
+  flex: none;
+}
+.dock-card-note {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+.dock-card-note:not(:last-child) {
+  text-align: left;
+  padding-left: 4px;
+}
+.dock-card-cost {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.dock-card[data-line] .dock-card-in {
+  height: calc(var(--card-line) + 18px);
+  grid-template-rows: var(--card-line);
+  padding-block: 8px;
+}
+.dock-card[data-line] .dock-card-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dock-card[data-line] .dock-card-foot {
+  display: none;
+}
+.dock-card[data-line] .dock-card-keys > * {
+  margin-block: -2px;
+}
+
+/* --- the agents at work elsewhere (AgentWatch.tsx): one quiet row at the foot of the list pane, on the box's own
+   line; with no list beside the pane, in the room left of the box when there is room, and nowhere when there is not.
+   Absolutely placed: runs arriving or ending move nothing ------------------------------------------------------------ */
+.dock-watch {
+  position: absolute;
+  left: 0;
+  bottom: 12px;
+  display: none;
+  box-sizing: border-box;
+  height: var(--row-h-sm);
+  max-width: 100%;
+  align-items: center;
+  padding-inline: 12px;
+}
+.dock-row[data-list] > .dock-watch[data-watch] {
+  display: flex;
+  width: var(--dock-x, 0px);
+}
+.dock-row[data-free]:not([data-list]) > .dock-watch[data-watch] {
+  display: flex;
+  left: calc(var(--dock-x, 0px) + 8px);
+}
+
+/* --- the command and mention lists (ui/Slash.tsx) over the box: the menu's material, as wide as the box --------------- */
+html[data-design='next'] .slash-list {
+  max-height: min(320px, 45vh);
+  padding: 4px;
+  border-radius: var(--radius-card);
+  background: var(--overlay);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--e2);
+}
+html[data-design='next'] .slash-list .slash-head {
+  padding: 8px 8px 4px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fg-3);
+}
+html[data-design='next'] .slash-list .slash-row {
+  height: var(--row-h-sm);
+  min-height: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px;
+  border-radius: calc(var(--radius-card) - 4px);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+html[data-design='next'] .slash-list .slash-row[data-on] {
+  background: var(--overlay-row);
+}
+html[data-design='next'] .slash-list .slash-cmd {
+  font-family: inherit;
+  font-size: var(--fs-small);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-1);
+}
+html[data-design='next'] .slash-list .slash-say {
+  font-size: var(--fs-small);
+  color: var(--fg-3);
+}
+html[data-design='next'] .slash-list .slash-none {
+  padding: 8px;
+  font-size: var(--fs-small);
+  color: var(--fg-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-box,
+  .dock-help {
+    transition: none;
+  }
+}

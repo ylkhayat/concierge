@@ -35,7 +35,8 @@ export function placeOf(row: Span, pane: Span | undefined, pad = 24, dockW = DOC
 const PANES = ['[data-dock-pane]', '.pane-main', 'main[data-detail]']
 export function paneOf(scope: ParentNode): HTMLElement | undefined {
   for (const sel of PANES)
-    for (const el of scope.querySelectorAll<HTMLElement>(sel)) if (el.getClientRects().length && el.offsetWidth) return el
+    for (const el of scope.querySelectorAll<HTMLElement>(sel))
+      if (el.getClientRects().length && el.offsetWidth) return el
   return undefined
 }
 

@@ -41,8 +41,8 @@ export function AgentWatch({
           key={l.key}
           size="sm"
           lead={<Dot tone={l.queued ? 'idle' : 'run'} live={!l.queued} />}
-          title={l.label}
-          hint={advanced && l.model ? `${l.words} · ${l.model}` : l.words}
+          // (the row's name and what the run is doing, on one line)
+          {...{ title: l.label, hint: advanced && l.model ? `${l.words} · ${l.model}` : l.words }}
           slots={[{ w: 56, node: <time className="nums">{l.since ? clockOf(now - Date.parse(l.since)) : ''}</time> }]}
           onClick={() => open(l)}
         />

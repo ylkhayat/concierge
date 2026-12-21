@@ -20,7 +20,16 @@ const view: ModelsView = {
         { id: 'opus', label: 'Opus', tier: 'slow', name: 'opus' },
       ],
     },
-    { id: 'a2', label: 'own', kind: 'openai', tool: 'Codex', usable: false, why: 'signed out', takesModel: false, models: [] },
+    {
+      id: 'a2',
+      label: 'own',
+      kind: 'openai',
+      tool: 'Codex',
+      usable: false,
+      why: 'signed out',
+      takesModel: false,
+      models: [],
+    },
   ],
 }
 

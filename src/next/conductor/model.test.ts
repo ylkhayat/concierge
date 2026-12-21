@@ -305,7 +305,7 @@ test('the structure: the card is an overlay, the target is a dock mode, every wr
     card = read('./ConductorCard.tsx'),
     dock = read('../dock/ChatDock.tsx'),
     data = read('./data.ts')
-  assert.match(read('../work/work.css'), /\.dock-card \{[^}]*position: absolute/) // (the card takes the assistant's overlay: no room)
+  assert.match(read('../dock/dock.css'), /\.dock-card \{[^}]*position: absolute/) // (the card takes the assistant's overlay: no room)
   assert.match(card, /className="dock-card cond-card"/)
   assert.doesNotMatch(css, /border[^;]*(?:accent|tint|st-)/, 'no coloured borders')
   assert.doesNotMatch(card, /\btitle=/)

@@ -1,7 +1,15 @@
 // What the model chip in the chat box says, and the rows of its one menu (ModelPick.tsx draws them). Pure (modelChip.test.ts).
 // The chip is one line: "Auto", or the provider and, when one is picked, its model ("Claude Code · Sonnet"). The menu
 // is two sections, who answers and on which model, each row one line; the chosen row of each is marked.
-import { AUTO, ITS_OWN, modelsOf, providersOf, type Kind, type ModelChoice, type ModelsView } from '../work/modelPick.ts'
+import {
+  AUTO,
+  ITS_OWN,
+  modelsOf,
+  providersOf,
+  type Kind,
+  type ModelChoice,
+  type ModelsView,
+} from '../work/modelPick.ts'
 
 export type ChipRow = {
   id: string
@@ -22,7 +30,10 @@ export function chipOf(v: ModelsView | undefined, c: ModelChoice): { label: stri
 }
 
 /** The menu's two sections. A section with nothing to choose (Auto, or a provider that runs its own model) is one row, off, saying what runs. */
-export function sectionsOf(v: ModelsView | undefined, c: ModelChoice): { who: ChipRow[]; model: ChipRow[]; why?: string } {
+export function sectionsOf(
+  v: ModelsView | undefined,
+  c: ModelChoice,
+): { who: ChipRow[]; model: ChipRow[]; why?: string } {
   const account = c && providersOf(v).some((r) => r.value === c.account) ? c.account : undefined
   const who = providersOf(v).map((r): ChipRow => ({
     id: `who:${r.value}`,

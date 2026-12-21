@@ -17,7 +17,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Routed, RouteTo } from '../../../server/handover.ts'
 import type { Lane } from '../../../server/lanes.ts'
 import type { Act } from '../../act.ts'
@@ -234,11 +234,9 @@ export function RouteNote({
   onKeep: () => void
 }) {
   const other: RouteTo = d.to === 'pr' ? 'stack' : 'pr'
-  const [left, setLeft] = useState(5)
-  useEffect(() => {
-    const t = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000)
-    return () => clearInterval(t)
-  }, [])
+  // (the seconds left, read off the app's one clock: no timer of its own)
+  const [born] = useState(Date.now)
+  const left = Math.max(0, 5 - Math.floor((useNow(1000) - born) / 1000))
   const say = (to: RouteTo) => (to === 'pr' ? `#${d.pr}’s agent` : open ? `a new PR stacked on #${d.pr}` : 'a new PR')
   return (
     <span className="work-sent" role="status">
