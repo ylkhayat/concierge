@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { PlanNode } from '../../server/planOps.ts'
-import { boardOf, comesBefore, layoutBoard, PAD } from './planBoard.ts'
+import { boardOf, comesBefore, layoutBoard, PAD, skeletonBoard } from './planBoard.ts'
 
 const t = (id: string, parent: string, type?: string): PlanNode => ({
   id,
@@ -78,9 +78,15 @@ test('the layout keeps every box inside the room and apart, whatever the room', 
           )
     for (const s of l.streams) assert.equal(s.rows + s.more, s.tickets.length)
   }
-  // a narrow room has no side columns: the tied plans are in the brief's card instead
-  assert.equal(layoutBoard(m, { w: 360, h: 640 }).before.length, 0)
-  assert.equal(layoutBoard(m, { w: 640, h: 700 }).before.length, 2)
+  // a room too narrow for the tied plans beside the goal gives them as a line of chips under it (30 tall), else two lines each beside it
+  const chips = layoutBoard(m, { w: 640, h: 700 })
+  assert.equal(chips.before.length, 2)
+  assert.ok(chips.before.every((b) => b.h === 30 && b.y > chips.goal.y + chips.goal.h))
+  assert.ok(
+    layoutBoard(m, { w: 1400, h: 800 }).before.every(
+      (b) => b.h === 56 && b.x + b.w < layoutBoard(m, { w: 1400, h: 800 }).goal.x,
+    ),
+  )
 })
 
 test('a stream shows the tickets that fit and counts the rest', () => {
@@ -106,13 +112,49 @@ test("cards are capped at 360 and centred, a last row starts at the group's left
   const xs = wide.streams.map((s) => s.x)
   assert.equal(xs[0] - PAD, 2400 - PAD - (xs[4] + 360)) // the group of five columns is centred
   const narrow = layoutBoard(boardOf({ title: 'G', nodes: many }), { w: 760, h: 600 })
-  const [a, b, c, d] = narrow.streams // three columns, then one alone under the first
-  assert.equal(d.x, a.x)
-  assert.ok(d.y > a.y && a.h === b.h && b.h === c.h)
+  const [a, b, c] = narrow.streams // two columns of at least 280, then the third alone under the first
+  assert.ok(a.w >= 280 && b.x > a.x)
+  assert.equal(c.x, a.x)
+  assert.ok(c.y > a.y && a.h === b.h)
   // a short room keeps 3 to 6 tickets in a card and grows past the room instead
   const short = layoutBoard(boardOf({ title: 'G', nodes: many }), { w: 900, h: 300 })
   assert.equal(short.streams[0].rows, 3)
   assert.ok(short.height > 300)
   const tall = layoutBoard(boardOf({ title: 'G', nodes: many }), { w: 900, h: 1600 })
   assert.equal(tall.streams[0].rows, 6)
+})
+
+test('names are given the lines they need: a long ticket takes two, a short one stays on one, the card grows with them', () => {
+  const nodes2: PlanNode[] = [
+    { id: 'g', kind: 'goal', title: 'G' },
+    {
+      id: 'e',
+      kind: 'epic',
+      title: 'An epic whose name is a good deal longer than one line of a card holds',
+      parent: 'g',
+    },
+    { ...t('a', 'e'), title: 'Admin pauses a member from the seats page without leaving it' },
+    { ...t('b', 'e'), title: 'Short' },
+  ]
+  const s = layoutBoard(boardOf({ title: 'G', nodes: nodes2 }), { w: 900, h: 700 }).streams[0]
+  assert.deepEqual(s.lines, [2, 1])
+  assert.equal(s.nameLines, 2)
+})
+
+test('the skeleton uses the real board’s columns', () => {
+  const sk = skeletonBoard({ w: 760 })
+  const real = layoutBoard(
+    boardOf({
+      title: 'G',
+      nodes: [
+        { id: 'g', kind: 'goal', title: 'G' },
+        ...[1, 2, 3].map((i) => ({ id: `e${i}`, kind: 'epic' as const, title: `E${i}`, parent: 'g' })),
+      ],
+    }),
+    { w: 760, h: 700 },
+  )
+  assert.deepEqual(
+    sk.cards.map((c) => [c.x, c.w]),
+    real.streams.map((c) => [c.x, c.w]),
+  )
 })

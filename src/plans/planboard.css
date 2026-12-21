@@ -53,11 +53,42 @@
 }
 .pb-tied {
   display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0 0.625rem;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 var(--s-3);
   text-align: left;
   border-radius: var(--radius-ctl, 8px);
+}
+/* a tied plan in a room too narrow to stand beside the goal: one line, a chip */
+.pb-tied[data-chip] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s-2);
+}
+.pb-tied .pb-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.pb-tied[data-chip] .pb-name {
+  -webkit-line-clamp: 1;
+  white-space: nowrap;
+  display: block;
+}
+/* a name that wraps to the lines the layout counted (planBoard.ts linesOf), then an ellipsis */
+.pb-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 1);
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 .pb-tied:hover {
   background: var(--surface-3, var(--surface-2));
@@ -110,6 +141,20 @@
 }
 .pb-stream li {
   height: 26px;
+}
+.pb-stream li > .pb-ticket {
+  height: 100%;
+  min-height: 0;
+  align-items: flex-start;
+  padding-block: 4px;
+  line-height: 18px;
+}
+.pb-stream .pb-stream-name {
+  height: 100%;
+  min-height: 0;
+  align-items: flex-start;
+  padding-block: 6px;
+  line-height: 18px;
 }
 .pb-ticket {
   width: 100%;
@@ -272,20 +317,11 @@
   background: var(--surface-1);
 }
 
-/* the board on its way: still cards at the size a stream has, in a row on the ground */
-.pb-skeleton {
-  position: absolute;
-  inset: var(--s-6) var(--s-6) auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--s-4);
-}
+/* the board on its way: still cards laid by planBoard.ts skeletonBoard, at the size a stream has */
 .pb-skeleton-card {
-  position: static;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
-  height: 176px;
   padding: var(--s-4);
 }
 

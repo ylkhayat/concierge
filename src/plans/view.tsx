@@ -32,7 +32,7 @@ import { PageHead } from '../next/kit/PageHead.tsx'
 import { StatusLine } from '../next/kit/StatusLine.tsx'
 import { Bar, Page } from '../next/kit/Page.tsx'
 import { LATER } from '../../server/planOps.ts'
-import { PlanBoard } from './PlanBoard.tsx'
+import { BoardSkeleton, PlanBoard } from './PlanBoard.tsx'
 import type { MenuItem } from '../design/Menu.tsx'
 import { explore } from '../planLook.tsx'
 import { planStream } from '../planStream.ts'
@@ -150,26 +150,14 @@ function PlanSkeleton({ tracks }: { tracks?: Tracks }) {
 
 /** The board's ground with nothing on it yet: still cards at their real size while the planner draws, else one line. */
 function EmptyBoard({ busy }: { busy: boolean }) {
+  if (busy) return <BoardSkeleton />
   return (
-    <div className="pb-ground" aria-label={busy ? 'The plan is being drawn' : 'The plan draws itself here'}>
-      {busy ? (
-        <div aria-busy="true" className="pb-skeleton">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="pb-box pb-skeleton-card">
-              <span className="skel-bar h-3 w-2/3" />
-              <span className="skel-bar h-3 w-1/3" />
-              <span className="skel-bar h-3 w-5/6" />
-              <span className="skel-bar h-3 w-3/4" />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <Empty
-          icon={Sparkles}
-          title="The plan draws itself here"
-          hint="Each epic a stream flowing into the goal, its tickets along it."
-        />
-      )}
+    <div className="pb-ground" aria-label="The plan draws itself here">
+      <Empty
+        icon={Sparkles}
+        title="The plan draws itself here"
+        hint="Each epic a stream flowing into the goal, its tickets along it."
+      />
     </div>
   )
 }
