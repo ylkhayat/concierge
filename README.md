@@ -46,6 +46,7 @@ Without Docker, run `./install.sh` instead.
   against your compliance profile (Settings → Compliance, filled from Linear and your code): what each plan must cover
   for GDPR, SOC 2 and the data you handle, whether the people building it can hold the work, and its risks.
 - **Intent and Understanding.** Beside every PR and ticket, two discussions with an agent: one settles what the work is meant to do and ends in a decision record you agree on, the other walks you through the change from every angle Explain shows. What they settle reaches the agent when you send it.
+- **Skills.** Every skill your agents load is scored on six axes (Lean, Room, Calm, Focus, Sound, Fit) from its text and its real runs, with what a run costs and where the money goes. One Analyse drafts the edits that take it to its plateau, splits off the parts runs rarely need, or moves a topic across skills with checks that nothing is lost. It all lands as a pull request you merge, in your own skill repos or your organization's, for any agent.
 - **Guard rails.** There is a limit on how many agents run at once and a daily budget ($20 by default). Agents only use the tools you allow. They never merge.
 
 ## Any number of machines

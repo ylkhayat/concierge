@@ -97,7 +97,9 @@ const tap = async (x, y) => {
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 const phonePrs = async () => {
-  await ev(`[...document.querySelectorAll('nav button, [role=tab], a')].find((b) => /^PRs/.test(b.textContent.trim()))?.click()`)
+  await ev(
+    `[...document.querySelectorAll('nav button, [role=tab], a')].find((b) => /^PRs/.test(b.textContent.trim()))?.click()`,
+  )
   await sleep(1500)
 }
 const SKILL = { w: 1440, h: 1240 },
