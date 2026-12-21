@@ -442,9 +442,23 @@
 .work-pane {
   --pane-pad: 0px;
 }
-.work-pane .type-reading,
-.work-pane .md {
+.work-pane :is(.type-reading, .md, .prose) {
   max-width: var(--measure);
+}
+/* a pane's first line when it has one: what it is in the meta ramp, its one action at the end */
+.work-pane-line {
+  display: flex;
+  height: var(--ctl-md);
+  align-items: center;
+  gap: var(--s-3);
+  margin-bottom: var(--s-2);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--fg-3);
+}
+/* (a ghost button at the line's end sits on the column's edge, its icon beside its words) */
+.work-pane-line > button {
+  margin-left: calc(var(--s-1) * -1);
 }
 
 .work-q {
@@ -664,7 +678,7 @@
   display: flex;
   align-items: center;
   gap: var(--s-1);
-  margin-left: calc(var(--s-2) * -1);
+  margin-left: -13px; /* (the button's own padding and its icon's room: the icon lands on the text's edge) */
 }
 .work-check-body {
   max-width: var(--measure);
@@ -1598,4 +1612,24 @@ html[data-design='next'] .work-row1 .menu-pop {
 /* the review's word in the details is neutral: a state is said in the header's chip and sentence, once */
 .work-aside .text-fail-text {
   color: var(--fg-2);
+}
+
+/* --- the domain pane (thread/DomainView.tsx): on the page's edges, an area a plain fill (no dashes, no coloured frame) --- */
+.work .domain {
+  padding-block: var(--s-4) var(--s-6);
+  padding-inline: var(--page-pad);
+}
+.work .domain-area {
+  border: 0;
+  background: var(--surface-1);
+}
+.work .domain-around {
+  flex: none;
+  border: 0;
+  background: var(--fill);
+}
+
+/* an empty pane's one action: its icon on the same edge as the line above it */
+.work-pane .state[data-align='start'] .state-act > button {
+  margin-left: -13px; /* (the button's own padding and its icon's room: the icon lands on the text's edge) */
 }

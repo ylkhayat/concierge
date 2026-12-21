@@ -224,6 +224,7 @@ export function StackLayout<Id extends string>({
       slide={slide}
       onSlide={setSlide}
       picture={picture}
+      peekLabel="Intent and understanding"
       picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}
       live={{ feed, working, since: drive?.live ? drive.since : undefined, tone: chip.tone, label: chip.label }}
       panes={tabs.map((t) => ({

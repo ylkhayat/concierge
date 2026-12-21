@@ -76,7 +76,11 @@ export function TabBar<T extends string>({
             )}
             {t.label}
             {(!!t.count || t.reserve) && (
-              <span className="tab-count" data-reserved={t.reserve ? '' : undefined} data-empty={t.count ? undefined : ''}>
+              <span
+                className="tab-count"
+                data-reserved={t.reserve ? '' : undefined}
+                data-empty={t.count ? undefined : ''}
+              >
                 {t.count || ''}
               </span>
             )}

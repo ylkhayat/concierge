@@ -66,8 +66,18 @@ export function StackRows({
                 </>
               }
               label={`${x.ref} ${plain(x.title)}`}
-              hint={i === 0 ? 'bottom' : i === items.length - 1 ? 'top' : undefined}
               slots={[
+                // (where it stands in the stack: a cell of its own width, so the state column below it never moves)
+                {
+                  w: 48,
+                  node:
+                    i === 0 ? (
+                      <span className="work-stack-end">bottom</span>
+                    ) : i === items.length - 1 ? (
+                      <span className="work-stack-end">top</span>
+                    ) : undefined,
+                  align: 'end',
+                },
                 {
                   w: 144,
                   node: (

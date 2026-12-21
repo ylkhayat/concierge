@@ -90,7 +90,7 @@ export function DomainView({ path, focus }: { path: string; focus: 'product' | '
         {touched.map((c) => (
           <div
             key={c.name}
-            className="min-w-[220px] flex-1 rounded-panel border-2 border-dashed border-accent/50 bg-accent-soft/40 p-3"
+            className="domain-area min-w-[220px] flex-1 rounded-panel border-2 border-dashed border-accent/50 bg-accent-soft/40 p-3"
           >
             <p className="text-small font-semibold text-fg-1">{c.name}</p>
             <p className="text-meta text-fg-3">{c.meaning}</p>
@@ -112,7 +112,7 @@ export function DomainView({ path, focus }: { path: string; focus: 'product' | '
           <div
             key={c.name}
             title={c.meaning}
-            className="rounded-panel border-2 border-dashed border-line px-3 py-2 text-small text-fg-3"
+            className="domain-around rounded-panel border-2 border-dashed border-line px-3 py-2 text-small text-fg-3"
           >
             <b className="font-medium text-fg-2">{c.name}</b>
             <span className="block text-micro">next to it</span>
@@ -223,7 +223,7 @@ export function DomainView({ path, focus }: { path: string; focus: 'product' | '
   )
 
   return (
-    <div className="space-y-6 p-5">
+    <div className="domain space-y-6 p-5">
       <header className="space-y-1.5">
         <div className="flex items-start gap-2">
           <p className="min-w-0 flex-1 text-reading font-semibold leading-snug text-fg-1">{d.headline}</p>
