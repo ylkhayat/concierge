@@ -339,10 +339,21 @@ test('stale with a conflict: it stays stale, marked so, Open PR refuses, and Red
   assert.equal(changeDetail(c.id, s).stale?.conflict, true)
   assert.equal(s.changes[c.id].carried, undefined)
   await assert.rejects(land(c.id, s), /changed since: redraft/)
+  // the quick settle: each clash resolved to main's side
+  useDraftAgent(async (p) => {
+    for (const x of p.prompt.matchAll(/^- (\S+)$/gm)) {
+      const f = join(p.cwd, x[1])
+      writeFileSync(
+        f,
+        readFileSync(f, 'utf8').replace(/<<<<<<< draft\n[\s\S]*?=======\n([\s\S]*?)>>>>>>> main\n/g, '$1'),
+      )
+    }
+    return { costUsd: 0.02, text: '{}' }
+  })
   redraft(c.id, '', s)
   await settle(s, c.id)
   assert.equal(s.changes[c.id].status, 'ready', s.changes[c.id].error ?? '')
-  assert.equal(s.changes[c.id].drafts.length, 2, 'the earlier draft is kept')
+  assert.equal(s.changes[c.id].drafts.length, 2, s.changes[c.id].error ?? 'the earlier draft is kept')
   assert.equal(s.changes[c.id].drafts[1].note, undefined)
   assert.equal(s.changes[c.id].stale, undefined)
 })
@@ -469,6 +480,56 @@ test('a clash names only the skills that clash, not the others of the change', a
   sh(other, 'push', '-q', 'origin', 'HEAD:main')
   await assert.rejects(land(c.id, s), /^Error: revise changed on main/)
   assert.deepEqual(s.changes[c.id].stale?.skills, ['revise'])
+})
+
+const key = (h: { file: string; old: string[]; new: string[] }) => `${h.file}\n${h.old.join('\n')}\n${h.new.join('\n')}`
+test('Redraft after a clash with main: the same draft onto main, only the clashing lines settled by a quick model, decisions kept', async () => {
+  const { root, bare, clone } = origin()
+  const s = storeFor(bare, clone)
+  resetHealth(s)
+  useDraftAgent(splitCrit())
+  const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
+  await settle(s, c.id)
+  const d1 = s.changes[c.id].drafts[0]
+  const pr = d1.skills.find((x) => x.name === 'review-pr')!
+  decideEdits(c.id, 'review-pr', [pr.hunks[0].id], 'reject', s)
+  // main rewrites revise's lines the draft rewrites too
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  writeFileSync(join(other, 'skills', 'revise', 'SKILL.md'), 'changed upstream\n')
+  sh(other, 'commit', '-qam', 'upstream')
+  sh(other, 'push', '-q', 'origin', 'HEAD:main')
+  await assert.rejects(land(c.id, s), /revise changed on main/)
+  let asked: { prompt: string; model?: string; budgetUsd: number } | undefined
+  useDraftAgent(async (p) => {
+    asked = p
+    const f = join(p.cwd, 'src', 'skills', 'revise', 'SKILL.md')
+    const text = readFileSync(f, 'utf8')
+    assert.match(text, /<<<<<<< draft[\s\S]*>>>>>>> main/)
+    writeFileSync(f, 'changed upstream\n\nSee the `crit` skill.\n')
+    return { costUsd: 0.05, text: '{"summary": "kept main\'s line, added the pointer"}' }
+  })
+  redraft(c.id, '', s)
+  await settle(s, c.id)
+  assert.equal(s.changes[c.id].status, 'ready', s.changes[c.id].error ?? '')
+  assert.equal(asked?.model, 'sonnet')
+  assert.ok(asked!.budgetUsd <= 1.5)
+  assert.match(asked!.prompt, /src\/skills\/revise\/SKILL.md/)
+  assert.doesNotMatch(asked!.prompt, /review-pr\/SKILL.md/, 'only the clashing file')
+  const d2 = s.changes[c.id].drafts[1]
+  assert.equal(d2.title, d1.title)
+  assert.ok(
+    d2.skills.some((x) => x.name === 'crit' && x.kind === 'new'),
+    'the new skill carried as it was',
+  )
+  const pr2 = d2.skills.find((x) => x.name === 'review-pr')!
+  assert.equal(pr2.hunks.find((h) => key(h) === key(pr.hunks[0]))?.decision, 'reject', 'Skip kept')
+  const done = await land(c.id, s)
+  assert.equal(done.status, 'committed')
+  assert.equal(
+    sh(root, '--git-dir', bare, 'show', `${done.commits!.src.branch}:skills/revise/SKILL.md`),
+    'changed upstream\n\nSee the `crit` skill.',
+  )
 })
 
 // --- the checks alone ----------------------------------------------------------------------------------------------

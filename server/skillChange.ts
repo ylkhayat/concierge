@@ -78,6 +78,7 @@ export type DraftAgent = (p: {
   prompt: string
   system: string
   budgetUsd: number
+  model?: string // a provider-neutral tier word; none: the deep tier
 }) => Promise<{ costUsd: number; text: string }>
 const realAgent: DraftAgent = async (p) => {
   const [{ providerFor, spawnAgent }, { reach }, { addSpend }] = await Promise.all([
@@ -116,7 +117,7 @@ const realAgent: DraftAgent = async (p) => {
           ],
         }),
         '--model',
-        DEEP,
+        p.model ?? DEEP,
         '--max-budget-usd',
         String(p.budgetUsd),
       ],
@@ -255,6 +256,55 @@ async function layOver(sc: Scratch, skills: ChangeSkill[]) {
         await writeFile(at, t)
       }
     }
+}
+
+/**
+ * A clashing draft laid onto the source's main as it is now, with no model: each file three-way merged (what the draft
+ * started from, the draft, main). A file that merges cleanly is written merged; one that clashes is written with git's
+ * conflict markers (<<<<<<< draft / >>>>>>> main) for the agent to settle. Returns the clashing files' paths.
+ */
+async function rebaseOnto(sc: Scratch, skills: ChangeSkill[]): Promise<string[]> {
+  const clashes: string[] = []
+  for (const sk of skills.filter((s) => s.source === sc.place.key))
+    for (const f of sk.files) {
+      const at = join(sc.skills, sk.name, f.path)
+      const now = await readFile(at, 'utf8').catch(() => undefined)
+      let text: string | undefined
+      if (f.after === undefined)
+        text = undefined // the draft removes it
+      else if (now === undefined || f.before === undefined || now === f.before) text = f.after
+      else text = (await merge3(f.before, f.after, now)) ?? (await marked(f.before, f.after, now))
+      if (text === undefined) await rm(at, { force: true })
+      else {
+        await mkdir(dirname(at), { recursive: true })
+        await writeFile(at, text)
+        if (text.includes('<<<<<<< draft')) clashes.push(relative(dirname(sc.skills), at))
+      }
+    }
+  return clashes
+}
+/** The two sides of a clash, marked the way git marks them. */
+async function marked(base: string, ours: string, theirs: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'concierge-merge-'))
+  try {
+    const [o, b, t] = ['ours', 'base', 'theirs'].map((n) => join(dir, n))
+    await Promise.all([writeFile(o, ours), writeFile(b, base), writeFile(t, theirs)])
+    const r = await tryRun('git', ['merge-file', '-p', '-L', 'draft', '-L', 'before', '-L', 'main', o, b, t], {
+      timeout: 20_000,
+    })
+    return r.stdout
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+}
+/** The prompt that settles a rebased draft's clashes: only those lines, nothing else. */
+export function settlePrompt(instruction: string, clashes: string[]) {
+  return [
+    `An earlier draft of this change (${instruction.trim()}) was laid onto the newer main of its skills. Where both changed the same lines, git left conflict markers: <<<<<<< draft (the draft's lines), ||||||| before, >>>>>>> main (main's newer lines).`,
+    `Settle each conflict in these files, keeping main's newer text with the draft's change on top of it:\n${clashes.map((c) => `- ${c}`).join('\n')}`,
+    'Leave no markers. Change nothing else, in these files or any other. Do not commit or push.',
+    'End with one line of JSON: {"summary": "<one sentence on what you settled>"}',
+  ].join('\n\n')
 }
 
 // --- drafting --------------------------------------------------------------------------------------------------------
@@ -407,10 +457,14 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
     })
     const prev = c.drafts.at(-1)
     const fromPrev = !!prev && !c.stale
+    // a clash with main and no new words from the owner: the same draft onto main, only the clashing lines to settle
+    const rebase = !!prev && !!c.stale?.conflict && !note?.trim()
     const scs: Scratch[] = []
+    const clashes: string[] = []
     for (const p of ps) {
       const sc = await scratchOf(p, join(work, p.key))
       if (fromPrev) await layOver(sc, prev.skills)
+      if (rebase) clashes.push(...(await rebaseOnto(sc, prev.skills)).map((x) => join(p.key, x)))
       scs.push(sc)
     }
     const names = Object.values(s.skills).filter((k) => c.sources.includes(k.place))
@@ -420,23 +474,36 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
       c.focus,
     )
     const work_ = ps.find((p) => /\b(work|bliro)\b/i.test(`${p.label} ${p.url ?? ''}`))?.label
-    const r = await agent({
-      cwd: work,
-      system: STANCE(work_),
-      budgetUsd,
-      prompt: promptOf({
-        instruction: c.instruction,
-        focus: c.focus,
-        note,
-        redraft: fromPrev,
-        sources: scs.map((sc) => ({
-          folder: sc.place.key,
-          label: sc.place.label,
-          skills: sc.rel,
-          list: names.filter((k) => k.place === sc.place.key).map((k) => ({ name: k.name, tokens: k.tokens })),
-        })),
-      }),
-    })
+    const r = rebase
+      ? clashes.length
+        ? await agent({
+            cwd: work,
+            system: STANCE(work_),
+            budgetUsd: 1.5,
+            model: 'sonnet',
+            prompt: settlePrompt(c.instruction, clashes),
+          })
+        : { costUsd: 0, text: '' }
+      : await agent({
+          cwd: work,
+          system: STANCE(work_),
+          budgetUsd,
+          prompt: promptOf({
+            instruction: c.instruction,
+            focus: c.focus,
+            note,
+            redraft: fromPrev,
+            sources: scs.map((sc) => ({
+              folder: sc.place.key,
+              label: sc.place.label,
+              skills: sc.rel,
+              list: names.filter((k) => k.place === sc.place.key).map((k) => ({ name: k.name, tokens: k.tokens })),
+            })),
+          }),
+        })
+    for (const x of clashes)
+      if ((await readFile(join(work, x), 'utf8').catch(() => '')).includes('<<<<<<< draft'))
+        throw new Error(`${x} still has a clash with main: redraft with a note`)
     // the draft: each source's diff against its base, by skill
     const skills: ChangeSkill[] = []
     const trees: Record<string, string[]> = {}
@@ -452,6 +519,18 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
       for (const p of trees[sc.place.key].filter((x) => !touched.has(x) && isText(x)).slice(0, 2000)) {
         const text = await readFile(join(sc.skills, p), 'utf8').catch(() => undefined)
         if (text !== undefined && text.length < 300_000) texts[sc.place.key].push({ path: p, text })
+      }
+    }
+    if (rebase) {
+      // the owner's decisions kept: an edit that is still there keeps its Take/Skip, a skipped skill stays skipped
+      const was = new Map(
+        prev.skills.flatMap((sk) =>
+          sk.hunks.filter((h) => h.decision).map((h) => [`${sk.source}/${sk.name}\n${editKey(h)}`, h.decision]),
+        ),
+      )
+      for (const sk of skills) {
+        sk.skip = prev.skills.find((x) => x.source === sk.source && x.name === sk.name)?.skip
+        for (const h of sk.hunks) h.decision = was.get(`${sk.source}/${sk.name}\n${editKey(h)}`) ?? h.decision
       }
     }
     if (!skills.length)
@@ -471,10 +550,15 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
       paths: CONCIERGE_PATHS,
       coLoaded,
     }
-    const said = answerOf(r.text)
+    // (a rebased draft: the same title, summary and passages dropped on purpose as the draft it carries)
+    const gone = rebase ? prev.checks.passages.filter((p) => p.dropped) : []
+    const said = rebase
+      ? { title: prev.title, summary: prev.summary, dropped: gone.map((p) => p.text) }
+      : answerOf(r.text)
     const dropped = droppedBy(passagesOf(skills, ctx.outside.passages), said.dropped ?? [])
     const checks = checksOf(skills, ctx, dropped)
-    for (const p of checks.passages) if (dropped.includes(p.id) && !p.to) p.dropped = 'agent'
+    for (const p of checks.passages)
+      if (dropped.includes(p.id) && !p.to) p.dropped = gone.find((g) => g.text === p.text)?.dropped ?? 'agent'
     const d: Draft = {
       n,
       at: new Date().toISOString(),
@@ -482,7 +566,7 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
       ...(said.title && { title: String(said.title).slice(0, 60) }),
       ...(said.summary && { summary: String(said.summary).slice(0, 600) }),
       costUsd: r.costUsd,
-      budgetUsd,
+      budgetUsd: rebase ? 1.5 : budgetUsd,
       base: Object.fromEntries(scs.map((sc) => [sc.place.key, sc.base])),
       skills,
       ctx,
