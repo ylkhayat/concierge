@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { STATE_DIR } from './paths.ts'
 import { resetHealth, type Store } from './skillHealthStore.ts'
+import { usePrOpener } from './skillCommit.ts'
 import {
   applySwitches,
   decideEdits,
@@ -41,6 +42,8 @@ Object.assign(process.env, {
   GIT_COMMITTER_EMAIL: 't@t',
   CONCIERGE_SKILL_CHANGE_BUDGET: '2',
 })
+// gh stands in for the pull request a landing opens
+usePrOpener(async () => ({ ok: true, stdout: 'https://github.com/o/skills/pull/57\n', stderr: '' }))
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -241,7 +244,7 @@ test('stale when a skill of the change moves on upstream; Redraft keeps the hist
   s.skills['src/revise'].hash = 'moved-on'
   staleChanges(s)
   assert.deepEqual(s.changes[c.id].stale?.skills, ['revise'])
-  await assert.rejects(land(c.id, 'push', s), /changed since: redraft/)
+  await assert.rejects(land(c.id, s), /changed since: redraft/)
   redraft(c.id, 'keep the reviewer line', s)
   await settle(s, c.id)
   assert.equal(s.changes[c.id].drafts.length, 2)
@@ -249,7 +252,7 @@ test('stale when a skill of the change moves on upstream; Redraft keeps the hist
   assert.equal(s.changes[c.id].stale, undefined)
 })
 
-test('lands as one commit per repository, through the gate, on a branch of its own; main untouched', async () => {
+test('lands as one pull request per repository, through the gate, its commit on a branch of its own; main untouched', async () => {
   const { root, bare, clone } = origin()
   const s = storeFor(bare, clone)
   resetHealth(s)
@@ -258,8 +261,9 @@ test('lands as one commit per repository, through the gate, on a branch of its o
   const before = existsSync(owner) ? statSync(owner).mtimeMs : undefined
   const c = startChange({ instruction: 'split crit', sources: ['src'] }, s)
   await settle(s, c.id)
-  const done = await land(c.id, 'push', s)
+  const done = await land(c.id, s)
   assert.equal(done.status, 'committed')
+  assert.equal(done.commits!.src.pr, 'https://github.com/o/skills/pull/57')
   const branch = done.commits!.src.branch
   const g = (...a: string[]) => sh(root, '--git-dir', bare, ...a)
   assert.equal(g('log', '-1', '--format=%s', 'main'), 'seed')
@@ -287,7 +291,7 @@ test('a file changed upstream since the draft is refused at land, nothing pushed
   writeFileSync(join(other, 'skills', 'revise', 'SKILL.md'), 'changed upstream\n')
   sh(other, 'commit', '-qam', 'upstream')
   sh(other, 'push', '-q', 'origin', 'HEAD:main')
-  await assert.rejects(land(c.id, 'push', s), /revise\/SKILL.md changed since this was drafted/)
+  await assert.rejects(land(c.id, s), /revise\/SKILL.md changed since this was drafted/)
   assert.equal(sh(root, '--git-dir', bare, 'branch', '--list', 'concierge/change-*'), '')
 })
 

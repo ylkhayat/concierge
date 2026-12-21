@@ -1,6 +1,6 @@
 // Committing an approved skill change to a source we own. Concierge's clone of a source (setup.ts sourceClone) is
 // shallow and reset every ten minutes, so edits never go there: each owned source gets a writable full clone of its
-// own (STATE_DIR/skill-edits/<slug>), and every change is a commit on a branch of its own, pushed, or a pull request.
+// own (STATE_DIR/skill-edits/<slug>), and every change is a commit on a branch of its own, opened as a pull request.
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { capture } from './proc.ts'
@@ -60,17 +60,25 @@ export async function canPush(dir: string): Promise<boolean> {
 
 export type Committed = { sha: string; branch: string; base: string; pr?: string; files: string[] }
 
+type PrOpener = (args: string[], cwd: string) => Promise<Out>
+const ghPr: PrOpener = (args, cwd) => tryRun('gh', args, { cwd, timeout: 60_000 })
+let openPr = ghPr
+/** Tests: how a pull request is opened (`gh pr create` and its arguments), in place of gh. */
+export const usePrOpener = (f?: PrOpener) => {
+  openPr = f ?? ghPr
+}
+
 /**
- * Write `files` (paths in the repo, their whole new text) on a new branch off the default branch, commit, and push the
- * branch (`push`), or push it and open a pull request (`pr`). Each file's `edit` sees it as the default branch has it
- * and may refuse (the skill changed since the proposal was made). Nothing is ever pushed to the default branch itself.
+ * Write `files` (paths in the repo, their whole new text) on a new branch off the default branch, commit, push the
+ * branch and open a pull request: what Concierge writes to a skill repository reaches its main only through a PR (a
+ * branch alone was never merged). Each file's `edit` sees it as the default branch has it and may refuse (the skill
+ * changed since the proposal was made). Nothing is ever pushed to the default branch itself.
  */
 export async function commitFiles(p: {
   dir: string
   files: { path: string; edit: (now: string) => string }[] // each file's new text, from its text on the default branch
   message: string
   branch: string
-  how: 'push' | 'pr'
   title?: string
   body?: string
   ghRepo?: string // owner/name, for the PR
@@ -95,33 +103,28 @@ export async function commitFiles(p: {
   await git(p.dir, ['commit', '-q', '-m', p.message])
   const sha = await git(p.dir, ['rev-parse', 'HEAD'])
   await git(p.dir, ['push', '-q', '-u', 'origin', `${p.branch}:${p.branch}`], 120_000)
-  let pr: string | undefined
-  if (p.how === 'pr') {
-    const r = await tryRun(
-      'gh',
-      [
-        'pr',
-        'create',
-        ...(p.ghRepo ? ['-R', p.ghRepo] : []),
-        '--base',
-        base,
-        '--head',
-        p.branch,
-        '--title',
-        p.title ?? p.message.split('\n')[0],
-        '--body',
-        p.body ?? p.message,
-      ],
-      { cwd: p.dir, timeout: 60_000 },
-    )
-    if (!r.ok) {
-      // no PR came of it: the branch is taken down again, so a retry is not a second branch
-      await tryRun('git', ['-C', p.dir, 'push', '-q', 'origin', '--delete', p.branch], { timeout: 60_000 })
-      throw new Error(`gh pr create: ${r.stderr.trim().split('\n').pop()}; the pushed branch was removed again`)
-    }
-    pr = r.stdout.trim().split('\n').pop()
+  const r = await openPr(
+    [
+      'pr',
+      'create',
+      ...(p.ghRepo ? ['-R', p.ghRepo] : []),
+      '--base',
+      base,
+      '--head',
+      p.branch,
+      '--title',
+      p.title ?? p.message.split('\n')[0],
+      '--body',
+      p.body ?? p.message,
+    ],
+    p.dir,
+  )
+  if (!r.ok) {
+    // no PR came of it: the branch is taken down again, so a retry is not a second branch
+    await tryRun('git', ['-C', p.dir, 'push', '-q', 'origin', '--delete', p.branch], { timeout: 60_000 })
+    throw new Error(`gh pr create: ${r.stderr.trim().split('\n').pop()}; the pushed branch was removed again`)
   }
-  return { sha, branch: p.branch, base, pr, files: paths }
+  return { sha, branch: p.branch, base, pr: r.stdout.trim().split('\n').pop(), files: paths }
 }
 
 /** Undo a commit made here: a revert commit on the same branch, pushed. */

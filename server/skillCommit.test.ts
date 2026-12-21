@@ -6,7 +6,16 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { canPush, commitFiles, defaultBranch, editClone, revertCommit } from './skillCommit.ts'
+import { canPush, commitFiles, defaultBranch, editClone, revertCommit, usePrOpener } from './skillCommit.ts'
+
+// gh stands in: each PR asked for is kept, and answers with its link (or, set, refuses)
+const opened: string[][] = []
+let refuse = false
+usePrOpener(async (args) =>
+  refuse
+    ? { ok: false, stdout: '', stderr: 'pull request create failed' }
+    : (opened.push(args), { ok: true, stdout: 'https://github.com/o/r/pull/7\n', stderr: '' }),
+)
 
 Object.assign(process.env, {
   GIT_AUTHOR_NAME: 't',
@@ -30,7 +39,7 @@ function origin() {
   return { root, bare }
 }
 
-test('a change is committed on a branch of its own and pushed; the default branch is untouched; Revert undoes it', async () => {
+test('a change is a commit on a branch of its own, opened as a pull request; the default branch is untouched; Revert undoes it', async () => {
   const { root, bare } = origin()
   const dir = await editClone(bare, join(root, 'edits', 'x'))
   assert.equal(await defaultBranch(dir), 'main')
@@ -41,11 +50,15 @@ test('a change is committed on a branch of its own and pushed; the default branc
       files: [{ path: 'skills/x/SKILL.md', edit: (now) => now.replace('Old line.\n', '') }],
       message: 'x: cut a line',
       branch: 'concierge/skill-x',
-      how: 'push',
     }),
   )
   assert.equal(sh(root, '--git-dir', bare, 'rev-parse', 'concierge/skill-x'), c.sha)
   assert.equal(sh(root, '--git-dir', bare, 'log', '-1', '--format=%s', 'main'), 'seed')
+  assert.equal(c.pr, 'https://github.com/o/r/pull/7') // always a PR: a branch alone never reached main
+  const asked = opened.at(-1)!
+  assert.deepEqual(asked.slice(0, 2), ['pr', 'create'])
+  assert.equal(asked[asked.indexOf('--head') + 1], 'concierge/skill-x')
+  assert.equal(asked[asked.indexOf('--base') + 1], 'main')
   assert.equal(sh(root, '--git-dir', bare, 'show', `${c.sha}:skills/x/SKILL.md`), '---\nname: x\n---\nKeep.')
   const back = await withGrant('test', () => revertCommit(dir, c))
   assert.equal(sh(root, '--git-dir', bare, 'rev-parse', 'concierge/skill-x'), back)
@@ -69,11 +82,32 @@ test('a file that changed since the proposal is refused before anything is commi
       ],
       message: 'm',
       branch: 'b',
-      how: 'push',
     }),
     /changed since/,
   )
   assert.throws(() => sh(root, '--git-dir', bare, 'rev-parse', '--verify', '-q', 'b'))
+})
+
+test('no pull request came of it: the pushed branch is taken down again, so nothing is left on a branch alone', async () => {
+  const { root, bare } = origin()
+  const dir = await editClone(bare, join(root, 'edits', 'x'))
+  refuse = true
+  try {
+    await assert.rejects(
+      withGrant('test', () =>
+        commitFiles({
+          dir,
+          files: [{ path: 'skills/x/SKILL.md', edit: (now) => now.replace('Old line.\n', '') }],
+          message: 'x: cut a line',
+          branch: 'concierge/skill-y',
+        }),
+      ),
+      /gh pr create: pull request create failed; the pushed branch was removed again/,
+    )
+  } finally {
+    refuse = false
+  }
+  assert.throws(() => sh(root, '--git-dir', bare, 'rev-parse', '--verify', '-q', 'concierge/skill-y'))
 })
 
 test('no right to push: canPush says so', async () => {

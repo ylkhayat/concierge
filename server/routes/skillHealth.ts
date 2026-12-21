@@ -31,7 +31,7 @@ type Body = {
   id?: string
   ids?: string[]
   decision?: 'accept' | 'reject'
-  how?: 'push' | 'pr' | 'override'
+  how?: 'pr' | 'override' // (a write to a skill repository is a pull request: anything else is read as one)
   name?: string
   action?: string
   confirm?: boolean
@@ -72,7 +72,7 @@ export function skillHealthRoutes(app: App) {
   act('/skills/health/check', (b) => checkAll(!!b.force))
   act('/skills/health/name', (b) => nameSource(String(b.url), String(b.name ?? '')))
   app.get('/skills/health/homes', (c) => c.json(homesFor(String(c.req.query('name')))))
-  act('/skills/health/move', (b) => moveInto(String(b.key), String(b.url ?? ''), b.how === 'push' ? 'push' : 'pr'))
+  act('/skills/health/move', (b) => moveInto(String(b.key), String(b.url ?? '')))
   // Check for updates: the sources fetched now and checked (with `key`, that source alone: the chat box's "sync it now" on a
   // source selected); in the background, the page reads `update` as it goes
   act('/skills/health/update', (b) => {
@@ -92,16 +92,17 @@ export function skillHealthRoutes(app: App) {
     ),
   )
   act('/skills/health/approve', (b) => {
-    const how = b.how === 'pr' ? 'pr' : b.how === 'override' ? 'override' : 'push'
-    if (how !== 'override' && b.confirm !== true) throw new Error('Confirm first: this pushes a branch to the remote')
+    const how = b.how === 'override' ? 'override' : 'pr'
+    if (how !== 'override' && b.confirm !== true)
+      throw new Error('Confirm first: this opens a pull request on the source')
     return approve(String(b.key), how)
   })
   act('/skills/health/reject', (b) => reject(String(b.key)))
   act('/skills/health/revert', (b) => revert(String(b.key)))
   act('/skills/health/unpatch', (b) => removeOverride(String(b.name)))
   act('/skills/health/fork', (b) => {
-    if (b.confirm !== true) throw new Error('Confirm first: this pushes a branch to a source of yours')
-    return fork(String(b.key), b.how === 'push' ? 'push' : 'pr', b.to)
+    if (b.confirm !== true) throw new Error('Confirm first: this opens a pull request on a source of yours')
+    return fork(String(b.key), b.to)
   })
   act('/skills/health/tell', (b) => {
     if (b.confirm !== true) throw new Error('Confirm first: this opens an issue on the author’s repository')

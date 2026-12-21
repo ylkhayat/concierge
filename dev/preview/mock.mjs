@@ -861,7 +861,7 @@ http
             sha: 'c0ffee1',
             branch: `concierge/change-${c.id}-202612211200`,
             base: 'main',
-            ...(b.how === 'pr' && { pr: 'https://github.com/ylkhayat/skills/pull/57' }),
+            pr: 'https://github.com/ylkhayat/skills/pull/57',
           },
         }
       }
@@ -875,9 +875,9 @@ http
       // Analyse runs in the background, as the server's: the view and the skill say it runs (since when), then it ends
       // after MOCK_ANALYSE_MS (default 8s); MOCK_ANALYSE=fail ends it with an error
       // Check for updates: running for MOCK_UPDATE_MS (default 4s), then one skill moved on (or MOCK_UPDATE=none: nothing)
-      // Commit or Open PR: committed on a branch (the version it makes is coming), landed after MOCK_LAND_MS (default 6s)
+      // Open PR: committed on a branch and opened (the version it makes is coming), landed after MOCK_LAND_MS (default 6s)
       if (p === '/skills/health/approve' && d?.proposal) {
-        const pr = b.how === 'pr' ? 'https://github.com/ylkhayat/skills/pull/42' : undefined
+        const pr = 'https://github.com/ylkhayat/skills/pull/42' // (a write to a skill repository is always a PR)
         const vs = d.versions ?? []
         const last = vs.at(-1)
         d.proposal.status = 'committed'

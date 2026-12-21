@@ -821,10 +821,10 @@ const editsOf = (p: Proposal) =>
   }))
 
 /**
- * Approve a proposal. A source we own: one commit for the skill on a branch of its own, pushed (`push`) or opened as a
- * pull request (`pr`). One we don't: a local override (`override`), applied whenever the skill is loaded.
+ * Approve a proposal. A source we own: one commit for the skill on a branch of its own, opened as
+ * a pull request (`pr`: its only way to main). One we don't: a local override (`override`), applied whenever the skill is loaded.
  */
-export async function approve(key: string, how: 'push' | 'pr' | 'override', s: Store = healthStore()) {
+export async function approve(key: string, how: 'pr' | 'override', s: Store = healthStore()) {
   const p = need(key, s)
   if (p.status !== 'pending') throw new Error(`This proposal is ${p.status}`)
   if (p.stale) throw new Error(`${p.name} changed since this was proposed: check again`)
@@ -873,7 +873,6 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
         files: editsOf(p).map((e) => ({ path: join(prefix, e.file), edit: e.edit })),
         message: commitMessage(p),
         branch: `concierge/skill-${p.name}-${stamp}`,
-        how,
         title: commitMessage(p).split('\n')[0],
         body: `${commitMessage(p).split('\n').slice(2).join('\n')}\n\n${p.hunks
           .filter((h) => h.decision !== 'reject' && h.tag !== 'keep')
@@ -984,11 +983,11 @@ export function homesFor(name: string) {
 }
 
 /**
- * Move a local skill (yours, in no repository) into a source you own: its files committed there (a PR, or pushed),
+ * Move a local skill (yours, in no repository) into a source you own: its files committed there (a pull request),
  * the pick remembered for it and its prefix. `url` may be a new source: it is added first. Your file is never touched:
  * once the source has it, Relink points yours at it (or keep yours: it is read first).
  */
-export async function moveInto(key: string, url: string, how: 'push' | 'pr' = 'pr', s: Store = healthStore()) {
+export async function moveInto(key: string, url: string, s: Store = healthStore()) {
   const sk = s.skills[key]
   const from = s.places.find((x) => x.key === sk?.place)
   if (!sk || !from) throw new Error(`No skill ${key}: check again`)
@@ -1007,7 +1006,6 @@ export async function moveInto(key: string, url: string, how: 'push' | 'pr' = 'p
       files: files.map((f) => ({ path: join(prefix, f.path), edit: () => f.text })),
       message: `${sk.name}: moved in from this machine`,
       branch: `concierge/move-${sk.name}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
-      how,
       ghRepo: ghRepo(url),
     }),
   )
@@ -1050,8 +1048,8 @@ export async function revert(key: string, s: Store = healthStore()) {
 export async function forkPrefix(dir: string, sk: { name: string; file?: string }) {
   return sk.file ? 'commands' : relative(dir, join(await skillsIn(dir), sk.name))
 }
-/** Copy a skill we don't own (with its local patch, if any) into a source we own: a commit on a branch, or a PR. */
-export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, s: Store = healthStore()) {
+/** Copy a skill we don't own (with its local patch, if any) into a source we own: a pull request. */
+export async function fork(key: string, to?: string, s: Store = healthStore()) {
   const sk = s.skills[key]
   const from = s.places.find((x) => x.key === sk?.place)
   const target = s.places.find((x) => x.owned && x.url && (!to || x.key === to))
@@ -1073,7 +1071,6 @@ export async function fork(key: string, how: 'push' | 'pr' = 'pr', to?: string, 
       files: files.map((f) => ({ path: join(prefix, f.path), edit: () => changed.get(f.path) ?? f.text })),
       message: `${sk.name}: fork from ${from.label}${o ? ', with its local patch' : ''}`,
       branch: `concierge/fork-${sk.name}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
-      how,
       ghRepo: ghRepo(target.url!),
     }),
   )

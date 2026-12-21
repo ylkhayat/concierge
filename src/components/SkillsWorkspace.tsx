@@ -2145,13 +2145,11 @@ function MoveInto({ name, skillKey, toast }: { name: string; skillKey: string; t
     `/skills/health/homes?name=${encodeURIComponent(name)}`,
   )
   const act = useAct((url: string, label: string) =>
-    api('/skills/health/move', { key: skillKey, url, how: 'pr' }).then(
-      (r: { error?: string; result?: { pr?: string } }) => {
-        if (r?.error) throw new Error(r.error)
-        refresh('/skills/health')
-        toast(`${name} is on its way into ${label}${r.result?.pr ? `: ${r.result.pr}` : ''}`)
-      },
-    ),
+    api('/skills/health/move', { key: skillKey, url }).then((r: { error?: string; result?: { pr?: string } }) => {
+      if (r?.error) throw new Error(r.error)
+      refresh('/skills/health')
+      toast(`${name} is on its way into ${label}${r.result?.pr ? `: ${r.result.pr}` : ''}`)
+    }),
   )
   useEffect(() => {
     if (act.error) toast(act.error, 'error')

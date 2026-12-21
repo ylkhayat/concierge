@@ -582,11 +582,11 @@ export function discard(id: string, s: Store = healthStore()) {
 // --- landing ---------------------------------------------------------------------------------------------------------
 
 /**
- * Land a change: per source repository, one commit on a branch of its own with every taken file (`push`), or pushed and
- * opened as a pull request (`pr`), through the publish gate. A file that changed upstream since the draft is refused.
+ * Land a change: per source repository, one commit on a branch of its own with every taken file, opened as a pull
+ * request (its only way to main), through the publish gate. A file that changed upstream since the draft is refused.
  * Each touched skill's timeline then shows the version it makes (skillHealthRun.ts healthDetail).
  */
-export async function land(id: string, how: 'push' | 'pr', s: Store = healthStore(), clone = editClone) {
+export async function land(id: string, s: Store = healthStore(), clone = editClone) {
   const c = need(id, s)
   if (c.status !== 'ready') throw new Error(`This change is ${c.status}`)
   if (c.stale) throw new Error(`${c.stale.skills.join(', ')} changed since: redraft first`)
@@ -631,7 +631,6 @@ export async function land(id: string, how: 'push' | 'pr', s: Store = healthStor
           remove,
           message: msg,
           branch: `concierge/change-${c.id}-${stamp}`,
-          how,
           title: msg.split('\n')[0],
           body: msg.split('\n').slice(2).join('\n'),
           ghRepo: ghRepo(place.url!),

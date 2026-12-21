@@ -3,7 +3,7 @@
 // what to do with it: a commit or a PR for a skill we own, a local patch, a fork or a word to the author for one we
 // don't. Its versions, and any two compared, are one switch away.
 import { useState } from 'react'
-import { Check, ExternalLink, GitBranch, GitPullRequest, Sparkles, Undo2, X } from 'lucide-react'
+import { Check, ExternalLink, GitPullRequest, Sparkles, Undo2, X } from 'lucide-react'
 import { Button, Why } from '../../design/Button.tsx'
 import { Confirm } from '../../design/Confirm.tsx'
 import { Dot } from '../../design/Dot.tsx'
@@ -209,11 +209,10 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
   const analyse = useHealthAct('analyse', { key })
   const run = useAnalysis(d)
   const running = run.running || analyse.pending
-  const push = useHealthAct('approve', { key, how: 'push', confirm: true })
   const pr = useHealthAct('approve', { key, how: 'pr', confirm: true })
   const patch = useHealthAct('approve', { key, how: 'override' })
   const skip = useHealthAct('reject', { key })
-  const fork = useHealthAct('fork', { key, how: 'pr', confirm: true })
+  const fork = useHealthAct('fork', { key, confirm: true })
   const unpatch = useHealthAct('unpatch', { name: d.name })
   const live = p?.hunks.filter((h) => h.tag !== 'keep') ?? []
   const taken = live.filter((h) => h.decision !== 'reject').length
@@ -249,28 +248,16 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
             </Button>
           )}
           {p?.status === 'pending' && !p.stale && taken > 0 && owned && (
-            <>
-              <Confirm
-                variant="outline"
-                size="sm"
-                icon={GitBranch}
-                confirm="Push?"
-                detail="One commit on a branch of its own, pushed"
-                onConfirm={() => void push.run()}
-              >
-                Commit
-              </Confirm>
-              <Confirm
-                variant="outline"
-                size="sm"
-                icon={GitPullRequest}
-                confirm="Open PR?"
-                detail="One commit, pushed and opened as a pull request"
-                onConfirm={() => void pr.run()}
-              >
-                Open PR
-              </Confirm>
-            </>
+            <Confirm
+              variant="outline"
+              size="sm"
+              icon={GitPullRequest}
+              confirm="Open PR?"
+              detail="One commit, opened as a pull request"
+              onConfirm={() => void pr.run()}
+            >
+              Open PR
+            </Confirm>
           )}
           {p?.status === 'pending' && !p.stale && taken > 0 && !owned && !d.shadowed && (
             <Button variant="outline" size="sm" act={patch} tip="Applied whenever Concierge loads it; removable">
@@ -313,7 +300,6 @@ export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
         {p?.error ??
           analyse.error ??
           (run.error && `Analyse failed: ${run.error}`) ??
-          push.error ??
           pr.error ??
           patch.error ??
           fork.error ??

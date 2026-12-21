@@ -1,5 +1,5 @@
 // A change across skills (skillChange.ts): start one from an instruction, read it, take or skip its edits and skills,
-// redraft it with a note, discard it, land it (one commit or PR per source, `confirm` first: it pushes).
+// redraft it with a note, discard it, land it (a pull request per source, `confirm` first).
 import type { Hono as App } from 'hono'
 import { mustChange } from '../roles.ts'
 import { stale } from '../live.ts'
@@ -33,7 +33,6 @@ type Body = {
   line?: number
   ref?: string
   dropped?: boolean
-  how?: 'push' | 'pr'
   confirm?: boolean
 }
 
@@ -84,7 +83,7 @@ export function skillChangeRoutes(app: App) {
   )
   act('/skills/change/discard', (b) => discard(String(b.id)))
   act('/skills/change/land', (b) => {
-    if (b.confirm !== true) throw new Error('Confirm first: this pushes a branch to each source')
-    return land(String(b.id), b.how === 'push' ? 'push' : 'pr')
+    if (b.confirm !== true) throw new Error('Confirm first: this opens a pull request on each source')
+    return land(String(b.id))
   })
 }

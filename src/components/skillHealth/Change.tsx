@@ -2,7 +2,7 @@
 // skill on one line with what the checks say (contracts, passages not found again, references, tokens, score and the cost a
 // run, before → after), the passages and references to look at, and each skill's diff (new skills first) in the same review
 // as a skill's own change, take or skip per edit and per skill. A change is started, and redrafted with a note, from the chat
-// box (chat.ts): this page has no field for either. Commit or Open PR lands it, one per source repository.
+// box (chat.ts): this page has no field for either. Open PR lands it, one pull request per source repository.
 import { Swap } from '../../design/Swap.tsx'
 import type { ReactNode } from 'react'
 import {
@@ -11,7 +11,6 @@ import {
   FilePen,
   FilePlus2,
   FileX2,
-  GitBranch,
   GitPullRequest,
   Link2,
   Link2Off,
@@ -349,10 +348,9 @@ function FixRef({ id, r }: { id: string; r: D['checks']['refs'][number] }) {
   )
 }
 
-/** Land it: one commit or PR per source repository; after, where each went. */
+/** Land it: one pull request per source repository (its only way to main); after, where each went. */
 function Land({ c, d }: { c: ChangeDetail; d: D }) {
-  const push = useChangeAct('land', { id: c.id, how: 'push', confirm: true })
-  const pr = useChangeAct('land', { id: c.id, how: 'pr', confirm: true })
+  const pr = useChangeAct('land', { id: c.id, confirm: true })
   const taken = d.rows.filter((r) => r.taken > 0).length
   const repos = new Set(d.rows.filter((r) => r.taken > 0).map((r) => r.source)).size
   if (c.status === 'committed')
@@ -390,17 +388,6 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
         </span>
         <span className="ml-auto flex gap-1">
           <Confirm
-            variant="outline"
-            size="sm"
-            icon={GitBranch}
-            confirm="Push?"
-            detail={`One commit per repository, on a branch of its own: ${n}${then}`}
-            disabled={blocked}
-            onConfirm={() => void push.run()}
-          >
-            Commit
-          </Confirm>
-          <Confirm
             variant="primary"
             size="sm"
             icon={GitPullRequest}
@@ -413,7 +400,7 @@ function Land({ c, d }: { c: ChangeDetail; d: D }) {
           </Confirm>
         </span>
       </div>
-      <Why>{push.error ?? pr.error}</Why>
+      <Why>{pr.error}</Why>
     </section>
   )
 }
