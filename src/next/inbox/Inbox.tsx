@@ -1,8 +1,8 @@
 // The Inbox: home. One list of everything that waits on you, pull requests and tickets together, ranked (waiting.ts),
-// one row each, and one quiet line for the agents at work. It holds still while you read it (hold.ts): what the live
+// one row each. It holds still while you read it (hold.ts): what the live
 // lists would add or move waits behind a pill at the top, out of the flow, until you press it or look away.
 import { LevelIntro } from '../kit/LevelIntro.tsx'
-import { ArrowRight, Bot, Check, RotateCw, X, type LucideIcon } from 'lucide-react'
+import { Check, RotateCw, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { ago, useNow } from '../../lib.ts'
@@ -10,7 +10,7 @@ import { useConnected, useHealthOf } from '../../live.ts'
 import { usePublishHeld } from './heldStore.ts'
 import { useHeldList } from './useHeldList.ts'
 import { plainClick, Reading, Section } from './Rows.tsx'
-import { useCounts, useInbox } from './useInbox.ts'
+import { useInbox } from './useInbox.ts'
 import { isNext, isReview, type Item } from './waiting.ts'
 
 const GIVE_UP = 8000 // ms without the live connection before the wait is said to have failed
@@ -71,7 +71,6 @@ export function Inbox({
   hrefOf,
   onOpen,
   onWork,
-  onAgents,
   onAllRepos,
 }: {
   focus?: string
@@ -80,11 +79,10 @@ export function Inbox({
   hrefOf: (id: string) => string
   onOpen: (item: Item) => void
   onWork: () => void
-  onAgents?: () => void // none (Basic): the line says it, and goes nowhere
+  onAgents?: () => void // (unused: the agents at work are said once, by the dock's watch at the list's foot)
   onAllRepos: () => void
 }) {
   const live = useInbox(focus),
-    counts = useCounts(focus),
     now = useNow(),
     synced = useSynced(),
     connected = useConnected()
@@ -105,7 +103,6 @@ export function Inbox({
     asked = held.rows.filter(isReview)
   const later = useMemo(() => held.rows.filter(isNext).map((r) => ({ ...r, quiet: true })), [held.rows])
 
-  const Line = onAgents ? 'a' : 'div'
   return (
     <section aria-label="Inbox" className="@container flex h-full min-h-0 flex-col">
       <header className="flex h-page-head shrink-0 items-center gap-2 px-pane-pad">
@@ -175,27 +172,6 @@ export function Inbox({
           )}
         </div>
       </div>
-      {/* the second and last section: the agents, as one line that goes to them (a bar of the same size until the list and the count are in) */}
-      <Line
-        {...(onAgents && { href: '/running', onClick: plainClick(onAgents) })}
-        className="group flex h-11 shrink-0 items-center gap-2.5 border-t border-line px-5 text-small text-fg-3 outline-offset-0 hov hover:text-fg-1"
-      >
-        <Bot aria-hidden className="size-4 shrink-0" />
-        {live && counts.workingKnown ? (
-          <span className="min-w-0 flex-1 truncate">
-            {counts.working ? `${counts.working} agent${counts.working === 1 ? '' : 's'} at work` : 'No agents at work'}
-          </span>
-        ) : (
-          <span className="flex min-w-0 flex-1">
-            <span aria-hidden className="h-3 w-28 rounded-chip bg-fill" />
-            <span className="sr-only">Reading the agents at work</span>
-          </span>
-        )}
-        <ArrowRight
-          aria-hidden
-          className={`size-3.5 shrink-0 opacity-0 transition-opacity ${onAgents ? 'group-hover:opacity-100 group-focus-visible:opacity-100' : ''}`}
-        />
-      </Line>
     </section>
   )
 }
