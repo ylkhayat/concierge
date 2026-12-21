@@ -126,13 +126,7 @@ export function AssistantCard({
         <div className="dock-card-foot">
           {chips.map((c) =>
             c.kind === 'go' ? (
-              <Button
-                key={c.id}
-                variant={c.primary ? 'primary' : 'ghost'}
-                size="sm"
-                icon={ICON[c.icon] as never}
-                onClick={() => go(c.action)}
-              >
+              <Button key={c.id} variant="ghost" size="sm" icon={ICON[c.icon] as never} onClick={() => go(c.action)}>
                 {c.label}
               </Button>
             ) : (

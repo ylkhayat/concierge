@@ -9,7 +9,7 @@ import { MODES, modeOf, offOf, TINTS, type ModeId } from './chatModes.ts'
 import { placeOf } from './slides.ts'
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
-const css = read('./work.css'),
+const css = read('./work.css') + read('../dock/dock.css'),
   tokens = read('../../design/tokens.css'),
   layout = read('./WorkLayout.tsx'),
   frame = read('./ChatFrame.tsx')
@@ -37,7 +37,6 @@ test('every mode has a label, a placeholder, a tint that is a token, and a rule 
     assert.ok(m.label && m.placeholder, id)
     assert.ok(TINTS.includes(m.tint), `${id}: tint ${m.tint}`)
     assert.ok(tokens.includes(`--tint-${m.tint}:`), `--tint-${m.tint} is not a token (tokens.css)`)
-    assert.ok(css.includes(`.chat-frame[data-mode='${id}']`), `no rule sets the tint for data-mode='${id}' (work.css)`)
     assert.ok(
       m.controls.includes('hints') && m.controls.includes('to'),
       `${id}: the keys and where words go are always lit`,
@@ -61,16 +60,14 @@ test('a mode lights controls and leaves the rest dim with their room kept: nothi
   const body = rule.slice(0, rule.indexOf('}'))
   assert.match(body, /visibility:\s*hidden/)
   assert.doesNotMatch(body, /display:\s*none/)
-  assert.match(css, /transition:\s*--tint 200ms/) // the tint moves over 200ms
-  assert.match(css, /prefers-reduced-motion[^{]*\{[^]*?\.dock,[^]*?transition:\s*none/) // and not at all when motion is not welcome
+  assert.doesNotMatch(css, /\.chat-frame\[data-mode|var\(--tint/) // the box is neutral in every mode: no rule tints it
 })
 
 test('the dock is one box of one width, centred in the main column: the token, never a page’s own measure', () => {
   assert.match(tokens, /--dock-w:\s*[\d.]+rem/) // one token (the box's measure), one for the row's height
   assert.match(tokens, /--dock-h:\s*[\d.]+rem/)
   const rule = (sel: string) => new RegExp(`${sel}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
-  assert.match(rule('\\.work-foot-in'), /width:\s*min\(100%,\s*var\(--dock-w\)\)/)
-  assert.match(rule('\\.work-foot-in'), /margin-inline:\s*auto/)
+  assert.match(frame, /className="work-foot-in dock-col"/) // the kit's column: the edges the lane and the cards share
   assert.match(rule('\\.dock-row'), /height:\s*var\(--dock-h\)/)
   // nothing of the page's header (--gap, --pp) reaches it
   assert.doesNotMatch(rule('\\.dock-row') + rule('\\.dock'), /--gap|--pp|--pa/)

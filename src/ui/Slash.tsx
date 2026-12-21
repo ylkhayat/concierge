@@ -162,7 +162,9 @@ function SlashMenu({
   if (!items.length)
     return (
       <div className={FRAME}>
-        <p className="px-2 py-1.5 text-meta text-fg-3">No command matches: Enter sends it as words, Esc closes.</p>
+        <p className="slash-none px-2 py-1.5 text-meta text-fg-3">
+          No command matches: Enter sends it as words, Esc closes.
+        </p>
       </div>
     )
   // the row the keys are on stays in view (the list is as tall as a few rows, the rest is a scroll away)
@@ -176,7 +178,11 @@ function SlashMenu({
     if (c.group !== last) {
       last = c.group
       rows.push(
-        <li key={`g:${c.group}`} role="presentation" className="px-2 pb-0.5 pt-1.5 text-micro font-medium text-fg-4">
+        <li
+          key={`g:${c.group}`}
+          role="presentation"
+          className="slash-head px-2 pb-0.5 pt-1.5 text-micro font-medium text-fg-4"
+        >
           {c.group}
         </li>,
       )
@@ -192,13 +198,13 @@ function SlashMenu({
             onPick(c)
           }}
           onMouseMove={() => on || onHover(i)}
-          className={`flex w-full items-baseline gap-3 min-h-7 rounded-chip px-2 py-1 text-left ${on ? 'slash-on bg-hover' : ''}`}
+          data-on={on ? '' : undefined}
+          className={`slash-row flex w-full items-baseline gap-3 min-h-7 rounded-chip px-2 py-1 text-left ${on ? 'slash-on bg-hover' : ''}`}
         >
-          <span className="w-44 shrink-0 truncate font-mono text-meta text-fg-1">{c.cmd ?? `/${slug(c.label)}`}</span>
-          <span className="min-w-0 flex-1 truncate text-meta text-fg-3">
-            <span className="text-fg-2">{c.label}</span>
-            {c.hint && ` · ${c.hint}`}
+          <span className="slash-cmd w-44 shrink-0 truncate font-mono text-meta text-fg-1">
+            {c.cmd ?? `/${slug(c.label)}`}
           </span>
+          <span className="slash-say min-w-0 flex-1 truncate text-meta text-fg-3">{say(c)}</span>
           {armed === c.id ? (
             <span className="shrink-0 self-center rounded-chip bg-wait/15 px-1.5 text-micro font-semibold text-wait-text">
               Enter again to confirm
@@ -216,8 +222,23 @@ function SlashMenu({
     </ul>
   )
 }
+/** What a row says after its command: the hint, cut at a word, when the command already names itself; else the label
+ *  too (a scope or a number tells two of the same command apart). */
+const norm2 = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
+const cut = (t: string, n = 40) =>
+  t.length <= n ? t : `${t.slice(0, t.lastIndexOf(' ', n - 1) > 12 ? t.lastIndexOf(' ', n - 1) : n - 1)}…`
+export function say(c: Command): ReactNode {
+  const own = norm2(c.cmd ?? `/${slug(c.label)}`) === norm2(c.label)
+  if (own) return cut(c.hint ?? '')
+  return (
+    <>
+      <span className="text-fg-2">{c.label}</span>
+      {c.hint && ` · ${cut(c.hint)}`}
+    </>
+  )
+}
 const FRAME =
-  'max-h-[min(264px,45vh)] overflow-y-auto overscroll-contain rounded-card bg-surface-1 p-1 shadow-[var(--e3)] ring-1 ring-line [pointer-events:auto]'
+  'slash-list max-h-[min(264px,45vh)] overflow-y-auto overscroll-contain rounded-card bg-surface-1 p-1 shadow-[var(--e3)] ring-1 ring-line [pointer-events:auto]'
 
 type ToolAction = {
   id: string
@@ -275,12 +296,13 @@ export function useMention(text: string, setText: (t: string) => void, repo?: st
   useEffect(() => {
     setAt(0)
   }, [q])
-  const open = !!m && items.length > 0 && closed !== text
+  const open = !!m && closed !== text
   const token = (c: Candidate) =>
     c.kind === 'ticket' ? c.label : c.repo && c.repo !== repo ? `${c.repo}${c.label}` : c.label
   const pick = (c: Candidate) => setText(`${text.slice(0, text.length - m![2].length - 1)}@${token(c)} `)
   const onKeyDown = (e: KeyboardEvent): boolean => {
-    if (!open) return false
+    if (!open || !items.length)
+      return !!open && e.key === 'Escape' ? (e.preventDefault(), setClosed(text), true) : false
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       setAt((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length)
@@ -302,9 +324,14 @@ export function useMention(text: string, setText: (t: string) => void, repo?: st
   const menu = open ? (
     <Floating anchor={name}>
       <ul role="listbox" aria-label="Link to this work" className={FRAME}>
-        <li role="presentation" className="px-3 pb-1 pt-2.5 label text-fg-4">
+        <li role="presentation" className="slash-head px-3 pb-1 pt-2.5 label text-fg-4">
           Link to this work
         </li>
+        {!items.length && (
+          <li role="presentation" className="slash-none px-3 py-1.5 text-meta text-fg-3">
+            {q ? 'Nothing to link matches' : 'Nothing to link yet'}
+          </li>
+        )}
         {items.map((c, i) => (
           <li key={c.key} role="option" aria-selected={i === at}>
             <button
@@ -314,14 +341,15 @@ export function useMention(text: string, setText: (t: string) => void, repo?: st
                 pick(c)
               }}
               onMouseEnter={() => setAt(i)}
-              className={`flex w-full items-center gap-3 rounded-ctl px-3 py-1.5 text-left ${i === at ? 'bg-hover' : ''}`}
+              data-on={i === at ? '' : undefined}
+              className={`slash-row flex w-full items-center gap-3 rounded-ctl px-3 py-1.5 text-left ${i === at ? 'bg-hover' : ''}`}
             >
               <span
                 className={`shrink-0 rounded-chip px-1.5 py-0.5 font-mono text-meta ${c.kind === 'ticket' ? 'bg-accent-soft text-accent-text' : 'bg-fill text-fg-2'}`}
               >
                 {token(c)}
               </span>
-              <span className="min-w-0 flex-1 truncate text-body text-fg-1">{c.title}</span>
+              <span className="slash-cmd min-w-0 flex-1 truncate text-body text-fg-1">{c.title}</span>
               {i === at && <CornerDownLeft aria-hidden className="size-3.5 shrink-0 text-fg-4" />}
             </button>
           </li>

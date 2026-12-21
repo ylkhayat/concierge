@@ -1,10 +1,12 @@
-// The agent watch: a small surveillance-style panel in the dock row's left slot (.dock-watch, from 1440px up). Plain mono lines
-// of what the agents you are NOT looking at are doing: one watched run shows its last three words (newest at the bottom, older
-// ones fading), several show one line each. Fixed height, absolutely placed: lines arriving or leaving move nothing.
-import { useRef } from 'react'
-import { Button } from '../../design/Button.tsx'
+// The agent watch: the agents at work on what you are NOT looking at, said once. One quiet row at the foot of the list
+// pane ("● 3 agents working"; where there is no list, in the free room left of the box, and nowhere when there is no
+// room): a press opens the kit's popover with one line per run (what, what it is doing, for how long), and a line
+// opens that item. It is placed absolutely in the dock's row and reserved by it: runs arriving or ending move nothing.
+import { Dot } from '../../design/Dot.tsx'
 import { useNow } from '../../lib.ts'
-import { clockOf, trailAdd, type Line } from './watch.ts'
+import { Pop } from '../kit/Pop.tsx'
+import { ListRow } from '../kit/Row.tsx'
+import { clockOf, type Line } from './watch.ts'
 
 export function AgentWatch({
   lines,
@@ -18,60 +20,34 @@ export function AgentWatch({
   open: (l: Line) => void
 }) {
   const now = useNow(1000)
-  const trails = useRef(new Map<string, string[]>())
-  for (const l of lines) trails.current.set(l.key, trailAdd(trails.current.get(l.key), l.words))
   if (!lines.length) return null
-  const one = lines.length === 1 ? lines[0] : undefined
-  const clock = (l: Line) => (l.since ? clockOf(now - Date.parse(l.since)) : '')
-  const row = (l: Line, children: React.ReactNode) => (
-    <Button key={l.key} variant="ghost" size="sm" className="dock-watch-row" onClick={() => open(l)}>
-      {children}
-    </Button>
-  )
+  const n = lines.length + more
+  const working = lines.some((l) => !l.queued)
   return (
-    <div className="dock-watch-in" role="status" aria-label="Agents at work elsewhere" data-n={lines.length}>
-      {one ? (
+    <Pop
+      name="Agents at work elsewhere"
+      place={{ side: 'top', align: 'start' }}
+      label={
         <>
-          {row(
-            one,
-            <>
-              <i className="dock-watch-dot" data-queued={one.queued ? '' : undefined} aria-hidden />
-              <b>{one.label}</b>
-              <span className="dock-watch-w">· {one.queued ? 'waiting' : 'working'}</span>
-              {advanced && one.model && <span className="dock-watch-w">· {one.model}</span>}
-              <time>{clock(one)}</time>
-            </>,
-          )}
-          {/* (three lines reserved, the newest at the foot: older ones fade up; a quiet one still holds its place) */}
-          {[2, 1, 0].map((back) => {
-            const t = trails.current.get(one.key) ?? [],
-              w = t[t.length - 1 - back]
-            return (
-              <p key={back} className="dock-watch-line" data-age={back}>
-                {w && <span key={w}>› {w}</span>}
-              </p>
-            )
-          })}
+          <Dot tone={working ? 'run' : 'idle'} live={working} />
+          <span className="nums">
+            {n} {n === 1 ? 'agent' : 'agents'} working
+          </span>
         </>
-      ) : (
-        <>
-          {lines.map((l) =>
-            row(
-              l,
-              <>
-                <i className="dock-watch-dot" data-queued={l.queued ? '' : undefined} aria-hidden />
-                <b>{l.label}</b>
-                <span className="dock-watch-w dock-watch-words">
-                  <span key={l.words}>{l.words}</span>
-                </span>
-                {advanced && l.model && <span className="dock-watch-w">· {l.model}</span>}
-                <time>{clock(l)}</time>
-              </>,
-            ),
-          )}
-          {more > 0 && <p className="dock-watch-line dock-watch-more">+{more} more</p>}
-        </>
-      )}
-    </div>
+      }
+    >
+      {lines.map((l) => (
+        <ListRow
+          key={l.key}
+          size="sm"
+          lead={<Dot tone={l.queued ? 'idle' : 'run'} live={!l.queued} />}
+          // (the row's name and what the run is doing, on one line)
+          {...{ title: l.label, hint: advanced && l.model ? `${l.words} · ${l.model}` : l.words }}
+          slots={[{ w: 56, node: <time className="nums">{l.since ? clockOf(now - Date.parse(l.since)) : ''}</time> }]}
+          onClick={() => open(l)}
+        />
+      ))}
+      {more > 0 && <p className="px-pane-pad py-1 text-meta text-fg-3">and {more} more, on the Agents page</p>}
+    </Pop>
   )
 }

@@ -1,21 +1,9 @@
-import {
-  ArrowRightLeft,
-  ChevronDown,
-  CircleHelp,
-  GitPullRequest,
-  Layers,
-  Reply,
-  Send,
-  Split,
-  Workflow,
-  CloudOff,
-} from 'lucide-react'
+import { ChevronDown, GitPullRequest, Layers, Send, Split, Workflow } from 'lucide-react'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
 import { laneOf, type Lane } from '../../server/lanes.ts'
-import { api, sendKey, useNow } from '../lib.ts'
-import { clockOf } from '../next/dock/watch.ts'
+import { api, sendKey } from '../lib.ts'
 import { useDraft } from '../draft.ts'
 import { armedCls } from '../arm.tsx'
 import { useAct } from '../act.ts'
@@ -24,12 +12,13 @@ import { laned, sayNow, settle } from '../mine.ts'
 import { useMention, useSlash, type Command } from '../ui/Slash.tsx'
 import { refresh } from '../query.ts'
 import { Menu } from '../design/Menu.tsx'
-import { Tip } from '../design/Tip.tsx'
-import { fitHints, hintsOf } from '../next/work/composerHints.ts'
+import { Dot } from '../design/Dot.tsx'
+import { hintsOf } from '../next/work/composerHints.ts'
 import { Button } from '../design/Button.tsx'
 import { focusDock } from '../next/dock/dom.ts'
 import { DockHooksContext, type DockHooks, type Submit } from '../next/dock/hooks.ts'
 import { navItems } from '../next/dock/nav.ts'
+import { KeysHelp, Note, RouteNote, SendButton, SendTo, SentNote, Working, type Asked } from '../next/dock/parts.tsx'
 import { dock, useDockSnapshot, useSlice } from '../next/dock/store.ts'
 
 /**
@@ -43,6 +32,9 @@ import { dock, useDockSnapshot, useSlice } from '../next/dock/store.ts'
 const KEPT = new Error('kept')
 // how long the routing decision shows before the words go: time to send them the other way
 const ROUTE_MS = 5000
+// the next design's field: six lines of 20px and its padding, and the height past which it counts as grown (dock.css)
+const GROWN_MAX = 140
+const GROWN_FROM = 44
 type Reply =
   | { model?: { used: boolean }; sent?: string; handedOver?: number[]; askAuthor?: number[]; passedTo?: string[] }
   | undefined
@@ -56,24 +48,8 @@ const HOW: Record<string, string> = {
 export const BesideSend = createContext<ReactNode>(null)
 /** What stands where Send is while the box is empty (the next design: Stop, while the agent runs; your words bring Send back). */
 export const InsteadOfSend = createContext<ReactNode>(null)
-/** What stands beside the question the box answers (the next design: the icon that says something else instead). */
-export const BesideAsk = createContext<ReactNode>(null)
-/** The mode chip at the left of the box's header row (the chat frame: src/next/work/ChatFrame.tsx). */
-/** What the agent of this page is doing, quietly, in the status slot: "Working · reading the diff · 0:42". One line, never wraps. */
-function Working({ words, since }: { words: string; since?: string }) {
-  const now = useNow(1000)
-  return (
-    <span className="work-working" role="status">
-      <i className="dock-watch-dot" aria-hidden />
-      {/* (the words are a node of their own, new for each: a changed word is a new thing, not an old one that grew; the clock keeps the right end) */}
-      <span className="work-working-w">
-        Working · <span key={words}>{words}</span>
-      </span>
-      {since && <time className="work-working-t">{clockOf(now - Date.parse(since))}</time>}
-    </span>
-  )
-}
-export const ModeChip = createContext<ReactNode>(null)
+/** The agent's question this box can answer (the next design: ChatFrame.tsx gives it; the Send-to chip says and switches it). */
+export const AskNow = createContext<Asked | undefined>(undefined)
 /** Nothing can be sent from this box now (no machine can work on its repository, or no account runs where it does): the
  *  box stays as it is, its controls off, and its header says why in a line (`fix`: where to change it). ChatFrame.tsx */
 export const OffNow = createContext<{ why: string; fix?: ReactNode } | undefined>(undefined)
@@ -132,13 +108,12 @@ export function NextSteps({
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
   const beside = useContext(BesideSend)
-  const mode = useContext(ModeChip)
+  const asked = useContext(AskNow)
   const model = useContext(ModelSlot)
   const modelBody = useContext(ModelBody)
   const hooks = useContext(DockHooksContext)
   const toConductor = hooks?.conductor // (Send to: Conductor: the box holds a goal, in a draft of its own)
   const [text, setText] = useDraft(toConductor?.on ? toConductor.draft : thread)
-  const [focused, setFocused] = useState(false) // the next design's box: the agent's long question shows in full while you are in it
   const typed = useRef(text)
   typed.current = text
   const box = useRef<HTMLTextAreaElement>(null)
@@ -267,21 +242,22 @@ export function NextSteps({
     return () => clearTimeout(t)
   }, [sentTo])
   // the box grows with what you write (up to 240px, then it scrolls), and shrinks back once it is sent
-  // (the next design's box is two lines that grow upward over the board, to 40% of the window: nothing under it moves)
+  // (the next design's box is one line that grows upward over the page to six, then scrolls: nothing under it moves)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
     el.style.height = 'auto'
-    const next = beside != null
-    // (empty: one row, whatever the placeholder does when the box is narrow)
-    const h = next && !text ? 36 : Math.min(el.scrollHeight + 2, next ? Math.round(innerHeight * 0.4) : 240)
-    el.style.height = `${next ? Math.max(36, h) : h}px`
-    if (next) {
-      if (h > 48) el.dataset.grown = ''
+    if (beside != null) {
+      // (empty: one row, whatever the placeholder does when the box is narrow)
+      const h = text ? Math.min(el.scrollHeight, GROWN_MAX) : 0
+      el.style.height = h ? `${h}px` : ''
+      if (h > GROWN_FROM) el.dataset.grown = ''
       else delete el.dataset.grown
+      return
     }
-  }, [text])
-  const asked = offered?.length
+    el.style.height = `${Math.min(el.scrollHeight + 2, 240)}px`
+  }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
+  const offers = offered?.length
     ? offered
         .map(
           (x) =>
@@ -292,7 +268,7 @@ export function NextSteps({
   const extra = attach?.count ?? 0
   // where your words go: the filter's discussion; else read with the agent's last reply (a small model), else the rules
   const where = async (words: string): Promise<Lane> => {
-    const context = [route?.context?.(), asked && `It asked:\n${asked}`].filter(Boolean).join('\n\n') || undefined
+    const context = [route?.context?.(), offers && `It asked:\n${offers}`].filter(Boolean).join('\n\n') || undefined
     try {
       const r = (await api('/lane', { text: words, asked: context })) as { lane: Lane; sure: number }
       if (r.sure >= 0.5) return r.lane
@@ -451,124 +427,66 @@ export function NextSteps({
   }
 
   if (inLine) {
-    // the keys, said short beside the box (at most two that fit), the rest in the tip behind a "?" (never cut mid-word)
+    // the keys wait behind the "?" at the toolbar's right end (the row keeps one shape)
     const hints = hintsOf({ answering: answering !== undefined, commands: !!commands })
-    const fit = fitHints(hints, 0) // (every key waits in the "?" tip: the header row keeps one shape)
-    // (with the Conductor as the target the agent's "Sent to" and "Working" are not about these words: the slot keeps the Send to menu)
-    const note =
-      placing && !routed ? (
-        <span className="work-note">
-          <Split className="size-3 shrink-0 animate-pulse text-accent" />
-          <span className="truncate">
-            Finding where “{placing.slice(0, 40)}
-            {placing.length > 40 ? '…' : ''}” fits best…
-          </span>
-        </span>
-      ) : routed ? (
-        <RouteBar compact d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />
-      ) : snap.note ? (
-        <span className="work-note" data-moved={snap.note.tone === 'move' ? '' : undefined}>
-          <ArrowRightLeft aria-hidden className="size-3 shrink-0 text-fg-3" />
-          <span className="truncate">{snap.note.text}</span>
-          {snap.note.back && (
+    const err = send.error ?? routing.error ?? moving.error
+    const answers = !!answering && asking !== undefined
+    // the status slot: ONE line, one thing at a time. Why a send failed, why nothing can be sent, where the words are going
+    // or went, a move and its way back, an offer, what the agent of this page is doing
+    // (with the Conductor as the target the agent's "Sent to" and "Working" are not about these words)
+    const status = err ? (
+      <Why>{err}</Why>
+    ) : off ? (
+      <Note lead={<Dot tone="wait" />} action={off.fix}>
+        Off for now: {off.why}
+      </Note>
+    ) : placing && !routed ? (
+      <Note lead={<Split aria-hidden className="dock-ico animate-pulse" />}>Finding where your words fit…</Note>
+    ) : routed ? (
+      <RouteNote d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />
+    ) : snap.note ? (
+      <Note
+        moved={snap.note.tone === 'move'}
+        action={
+          snap.note.back && (
             <Button variant="ghost" size="sm" keys="Escape" onClick={() => dock.undo()}>
               Back
             </Button>
-          )}
-        </span>
-      ) : snap.chip ? (
-        <span className="work-note">
-          <Button
-            variant="ghost"
-            size="sm"
-            tip={snap.chip.why ?? 'Not moved: it was sent as a message'}
-            onClick={() => (snap.chip!.go(), dock.clearChip())}
-          >
-            {snap.chip.label}
-          </Button>
-        </span>
-      ) : toConductor?.on ? null : sentTo && !send.pending ? (
-        <span className="work-sentrow">
-          <SentTo
-            compact
-            to={sentTo}
-            unsettled={route?.unsettled}
-            busy={moving.pending}
-            onMove={route ? (l) => void moving.run(l, sentTo.text) : undefined}
-          />
-          {dockHooks?.working && <Working {...dockHooks.working} />}
-        </span>
-      ) : dockHooks?.working ? (
-        <span className="work-note">
-          <Working {...dockHooks.working} />
-        </span>
-      ) : null
-    const longAsk = !!answering && !!asking && (asking.length > 150 || asking.includes('\n'))
-    const err = send.error ?? routing.error ?? moving.error
+          )
+        }
+      >
+        {snap.note.text}
+      </Note>
+    ) : snap.chip ? (
+      <span className="work-note">
+        <Button
+          variant="ghost"
+          size="sm"
+          tip={snap.chip.why ?? 'Not moved: it was sent as a message'}
+          onClick={() => (snap.chip!.go(), dock.clearChip())}
+        >
+          {snap.chip.label}
+        </Button>
+      </span>
+    ) : toConductor?.on ? null : sentTo && !send.pending ? (
+      <>
+        {dockHooks?.working && <Working {...dockHooks.working} />}
+        <SentNote
+          to={sentTo}
+          unsettled={route?.unsettled}
+          busy={moving.pending}
+          onMove={route ? (l) => void moving.run(l, sentTo.text) : undefined}
+        />
+      </>
+    ) : dockHooks?.working ? (
+      <Working {...dockHooks.working} />
+    ) : null
+    const ready = !blocked || send.pending
     return (
-      <div className="work-row" style={{ display: 'contents' }}>
+      <div className="work-row">
         {attach?.chips && <div className="work-chips">{attach.chips}</div>}
-        {/* the suggestion list opens above the header row (anchored on it), never over the mode and where words go */}
-        <div className="work-chead" style={mention.open ? mention.anchor : slash.anchor}>
-          {mode}
-          <div className="work-slot" data-note={note || off ? '' : undefined}>
-            {off ? (
-              <span className="work-off" role="status">
-                <CloudOff aria-hidden className="size-3.5 shrink-0" />
-                <span className="work-off-w">Off for now: {off.why}</span>
-                {off.fix}
-              </span>
-            ) : note ? (
-              <div className="work-sent">{note}</div>
-            ) : answering && asking !== undefined ? (
-              <>
-                <Reply aria-hidden className="size-3.5 shrink-0 text-wait-text" />
-                <div className="work-q">
-                  <p>{asking}</p>
-                </div>
-              </>
-            ) : (
-              (((route && !route.force) || toConductor) && (
-                <LanePicker
-                  pin={pin}
-                  onPin={setPin}
-                  lanes={!!route && !route.force}
-                  conductor={toConductor}
-                  to={sendsTo}
-                />
-              )) ||
-              (sendsTo && (
-                <span className="work-to">
-                  <span className="lane-prefix">Send to:</span> <span className="font-medium text-fg-2">{sendsTo}</span>
-                </span>
-              ))
-            )}
-          </div>
-          {longAsk && focused && !text && (
-            <div className="work-qpop" role="note">
-              {asking}
-            </div>
-          )}
-          <div className="work-controls" inert={!!off}>
-            <span data-control="ask">
-              <BesideAskSlot />
-            </span>
-            <span data-control="publish">{beside}</span>
-            {model && <span data-control="model">{model}</span>}
-            <span data-control="hints" className="work-hints">
-              <Tip
-                focusable
-                text={fit.more.map((h) => h.long).join(' · ')}
-                side="top"
-                align="end"
-                className="work-keys"
-              >
-                <CircleHelp aria-label="Keys" className="size-3.5" />
-              </Tip>
-            </span>
-          </div>
-        </div>
-        <div className="work-ta" data-note={note ? '' : undefined}>
+        {/* the command and mention lists open above the box, as wide as it (anchored on this row, which spans it) */}
+        <div className="work-ta" style={mention.open ? mention.anchor : slash.anchor}>
           {slash.menu}
           {mention.menu}
           <textarea
@@ -577,8 +495,6 @@ export function NextSteps({
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={1}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
             onKeyDown={(e) => {
               if (mention.onKeyDown(e) || slash.onKeyDown(e)) return
               if (sendKey(e)) {
@@ -590,37 +506,55 @@ export function NextSteps({
             disabled={!!off}
             placeholder={
               off
-                ? 'Nothing can run here right now'
+                ? answers
+                  ? asking.split('\n')[0] // (the question stays in sight: the status line says why it can't be answered now)
+                  : 'Can’t send right now'
                 : toConductor?.on
                   ? toConductor.placeholder
-                  : (placeholder ?? 'Tell the agent…')
+                  : answers
+                    ? asking.split('\n')[0]
+                    : (placeholder ?? 'Tell the agent…')
             }
           />
         </div>
-        <span className="work-sendslot">
-          {instead && !text.trim() && !extra && !send.pending ? (
-            instead
-          ) : (
-            <Btn
-              variant={blocked && !send.pending ? 'ghost' : 'primary'}
-              icon={Send}
-              className="work-send"
-              act={send}
-              why="none"
-              disabled={blocked && !send.pending}
-              onClick={fire}
-              label={
-                extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'
-              }
-              tipSide="top"
-            />
-          )}
-        </span>
-        {err && (
-          <div className="work-why">
-            <Why>{err}</Why>
+        <div className="dock-bar">
+          <div className="work-controls" inert={!!off}>
+            <span data-control="to">
+              {answers || (route && !route.force) || toConductor || sendsTo ? (
+                <SendTo
+                  pin={pin}
+                  onPin={setPin}
+                  lanes={!!route && !route.force}
+                  conductor={toConductor}
+                  to={sendsTo}
+                  ask={asked}
+                />
+              ) : null}
+            </span>
+            {model && <span data-control="model">{model}</span>}
+            <span data-control="publish">{beside}</span>
           </div>
-        )}
+          <div className="work-slot" data-note={status ? '' : undefined}>
+            {status}
+          </div>
+          <span data-control="hints" className="work-hints">
+            <KeysHelp keys={hints.map((h) => h.keys)} />
+          </span>
+          <span className="work-sendslot">
+            {instead && !text.trim() && !extra && !send.pending ? (
+              instead
+            ) : (
+              <SendButton
+                act={send}
+                ready={ready}
+                onClick={fire}
+                label={
+                  extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'
+                }
+              />
+            )}
+          </span>
+        </div>
       </div>
     )
   }
@@ -712,10 +646,6 @@ export function NextSteps({
   )
 }
 
-function BesideAskSlot() {
-  return <>{useContext(BesideAsk)}</>
-}
-
 /**
  * Where a handed ticket's words go, shown a moment before they do: its PR's agent, or a new PR stacked on it, with why
  * (a rule, or the small model). The button that sends now drains as the moment passes; the other way is one click.
@@ -725,13 +655,11 @@ function RouteBar({
   open,
   onGo,
   onKeep,
-  compact,
 }: {
   d: Routed
   open: boolean
   onGo: (to: RouteTo) => void
   onKeep: () => void
-  compact?: boolean
 }) {
   const other: RouteTo = d.to === 'pr' ? 'stack' : 'pr'
   // the moment left, as a number too: the draining bar is motion, which some people have turned off
@@ -745,7 +673,7 @@ function RouteBar({
     <button
       type="button"
       onClick={() => onGo(d.to)}
-      className={`${armedCls} ${compact ? 'shrink-0 ' : ''}rounded-chip px-1.5 py-0.5 font-medium text-fg-1 ring-1 ring-line`}
+      className={`${armedCls} rounded-chip px-1.5 py-0.5 font-medium text-fg-1 ring-1 ring-line`}
     >
       Send now<span className="ml-1 tabular-nums text-fg-3">{left}s</span>
       <span
@@ -754,38 +682,6 @@ function RouteBar({
       />
     </button>
   )
-  // (in the next design's row: where it goes in one line, Send now, and the rest one menu away; the row never changes its widths)
-  if (compact) {
-    return (
-      <div role="status" className="flex min-w-0 items-center gap-1.5 text-micro text-fg-3">
-        <Tip
-          text={`${d.to === 'pr' ? `Goes to #${d.pr}’s agent` : open ? `Starts a new PR stacked on #${d.pr}` : 'Starts a new PR'}: ${d.why}`}
-          focusable
-        >
-          <span className="inline-flex min-w-0 items-center gap-1 rounded-chip bg-run/12 px-1.5 py-0.5 font-semibold text-run-text">
-            {d.to === 'pr' ? <GitPullRequest className="size-3 shrink-0" /> : <Layers className="size-3 shrink-0" />}
-            <span className="truncate">{d.to === 'pr' ? `#${d.pr}’s agent` : 'New PR'}</span>
-          </span>
-        </Tip>
-        {sendNow}
-        <Menu
-          variant="ghost"
-          size="sm"
-          side="top"
-          align="end"
-          label="Other ways"
-          items={[
-            ...(!(other === 'pr' && d.fixed)
-              ? [{ id: 'other', label: `To ${say(other)} instead`, onSelect: () => onGo(other) }]
-              : []),
-            { id: 'keep', label: 'Keep editing', onSelect: onKeep },
-          ]}
-        >
-          <ChevronDown className="size-3" />
-        </Menu>
-      </div>
-    )
-  }
   return (
     <div role="status" className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-3">
       <span className="inline-flex items-center gap-1 rounded-chip bg-run/12 px-1.5 py-0.5 font-semibold text-run-text">
@@ -861,52 +757,12 @@ function SentTo({
   unsettled,
   busy,
   onMove,
-  compact,
 }: {
   to: { lane: Lane; text: string; how?: string }
   unsettled?: string
   busy?: boolean
   onMove?: (l: Lane) => void
-  compact?: boolean
 }) {
-  // (in the next design's row: the lane's chip, and the other two lanes one menu away; how the agent gets it is the chip's tip)
-  if (compact) {
-    return (
-      <div role="status" className="flex min-w-0 items-center gap-1 text-micro text-fg-3">
-        <Tip
-          text={[to.how, to.lane === 'ship' && unsettled].filter(Boolean).join(' · ')}
-          off={!to.how && !(to.lane === 'ship' && unsettled)}
-          focusable
-        >
-          <span
-            className={`sent-chip min-w-0 shrink-0 whitespace-nowrap rounded-chip px-1.5 py-0.5 text-center font-semibold ${LANE[to.lane].cls}`}
-          >
-            <span className="sent-pre">Sent to </span>
-            {WHERE[to.lane]}
-          </span>
-        </Tip>
-        {onMove && (
-          <Menu
-            variant="ghost"
-            size="sm"
-            side="top"
-            align="start"
-            label="Not right? Send it elsewhere"
-            busy={busy}
-            className="shrink-0"
-            items={LANES.filter((l) => l !== to.lane).map((l) => ({
-              id: l,
-              label: `Send to ${WHERE[l]}`,
-              hint: LANE[l].hint,
-              onSelect: () => onMove(l),
-            }))}
-          >
-            <ChevronDown className="size-3" />
-          </Menu>
-        )}
-      </div>
-    )
-  }
   return (
     <div role="status" className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-3">
       <span className={`rounded-chip px-1.5 py-0.5 font-semibold ${LANE[to.lane].cls}`}>Sent to {WHERE[to.lane]}</span>
