@@ -8,6 +8,9 @@ export default defineConfig({
   root,
   plugins: [react(), tailwindcss()],
   define: { __VERSION__: '"preview"' },
+  // only the app's own page is scanned for dependencies: other .html under the root (dev pages, reports, a worktree's
+  // copies) pull Node-only packages (npm-run-path → unicorn-magic) into the browser bundle and stop the optimizer
+  optimizeDeps: { entries: ['index.html'] },
   server: {
     port: +(process.env.PREVIEW_PORT ?? 5199),
     strictPort: true,
