@@ -7,6 +7,7 @@ import { Confirm } from '../../design/Confirm.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Tip } from '../../design/Tip.tsx'
 import { useAct } from '../../act.ts'
 import { refresh, useApi } from '../../query.ts'
 import { api } from '../../lib.ts'
@@ -32,9 +33,9 @@ export function SkillPanel({ skillKey, owned }: { skillKey: string; owned: boole
         {d.findings.map((f, i) => (
           <li key={i} className="flex items-baseline gap-2 text-small">
             <Dot tone={SEV[f.severity]} />
-            <span className="shrink-0 font-medium text-fg-1" title={f.ruleWhy}>
-              {f.rule}
-            </span>
+            <Tip text={f.ruleWhy}>
+              <span className="shrink-0 font-medium text-fg-1">{f.rule}</span>
+            </Tip>
             <span className="nums shrink-0 font-mono text-meta text-fg-3">
               {f.file}:{f.lines[0] === f.lines[1] ? f.lines[0] : f.lines.join('-')}
             </span>
