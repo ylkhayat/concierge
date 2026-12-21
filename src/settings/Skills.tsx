@@ -1,7 +1,7 @@
 import { Search, ChevronDown, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
 import { Tabs } from '../components/Tabs.tsx'
-import { SearchField } from '../design/SearchField.tsx'
+import { AddRow } from './AddRow.tsx'
 import { useEffect, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, designNow } from '../lib.ts'
@@ -11,7 +11,7 @@ import { Skeleton } from '../components/Connections.tsx'
 import type { Mode, OrgSkill } from '../../server/orgSkills.ts'
 import { Group } from '../ui/settings.tsx'
 import { Tip } from '../design/Tip.tsx'
-import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
+import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
 
@@ -282,25 +282,17 @@ export function SkillSources({
           </div>
         )
       })}
-      <div className="space-y-1.5 px-3.5 py-3">
-        <div className="flex gap-2">
-          <SearchField
-            className="min-w-0 flex-1"
-            icon={Plus}
-            value={text}
-            onChange={setText}
-            spellCheck={false}
-            label="Skill repository links"
-            placeholder={
-              list.length ? 'Another git repository of skills: its link' : 'A repository of skills: its git link'
-            }
-            onKeyDown={(e) =>
-              e.key === 'Enter' &&
-              links.length &&
-              !bad.length &&
-              save([...list, ...links.filter((l) => !list.includes(l))])
-            }
-          />
+      <AddRow
+        icon={Plus}
+        value={text}
+        onChange={setText}
+        label="Skill repository links"
+        placeholder={
+          list.length ? 'Another git repository of skills: its link' : 'A repository of skills: its git link'
+        }
+        onEnter={() => links.length && !bad.length && save([...list, ...links.filter((l) => !list.includes(l))])}
+        error={put.error}
+        button={
           <Btn
             variant="outline"
             size="md"
@@ -308,14 +300,12 @@ export function SkillSources({
             why="none"
             onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])}
             disabled={!links.length || !!bad.length}
-            className="shrink-0"
           >
             Add
           </Btn>
-        </div>
-        <Why>{put.error}</Why>
-        {bad.length > 0 && <p className="text-meta text-fail-text">{`Not a git repository link: ${bad.join(', ')}`}</p>}
-      </div>
+        }
+      />
+      {bad.length > 0 && <p className="text-meta text-fail-text">{`Not a git repository link: ${bad.join(', ')}`}</p>}
     </div>
   )
 }
@@ -347,10 +337,7 @@ export function Skills({
       {!nx && <OrgSkills toast={toast} quiet />}
       {(!nx || nx) && (
         <>
-          <Group
-            title="Skill sources"
-            hint="Git repositories of skills, kept in Concierge's own folder: on the same name yours wins. Nothing is written into ~/.claude."
-          >
+          <Group title="Skill sources" hint="Git repositories of skills; on the same name yours wins.">
             <div className="p-3">
               <SkillSources
                 list={setup.skillSources}
@@ -462,7 +449,6 @@ export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
   const ours = skills.filter((s) => s.company),
     theirs = skills.filter((s) => !s.company)
   const on = skills.filter((s) => s.mode !== 'off').length
-  const runs = skills.reduce((n, s) => n + (s.used?.count ?? 0), 0)
   const card = (s: OrgSkill) => (
     <div key={s.name} className="flex flex-wrap items-start gap-x-3 gap-y-2 px-3.5 py-3">
       <span
@@ -497,7 +483,6 @@ export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
               }
               className="inline-flex items-center gap-1"
             >
-              <span className={`size-1.5 rounded-full ${how === 'current' ? 'bg-ok' : 'bg-run'}`} />
               {called(m)}
               {how === 'mirror' && ' (via deck)'}
             </span>
@@ -517,7 +502,7 @@ export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
   return (
     <Group
       title="Organization skills"
-      hint={`From your organization on claude.ai, kept in sync on every machine that runs Concierge.${skills.length ? ` ${on} of ${skills.length} reach the agents${runs ? `; runs loaded them ${runs} time${runs === 1 ? '' : 's'}` : ''}.` : ''}`}
+      hint={`From claude.ai, synced to every machine.${skills.length ? ` ${on} of ${skills.length} reach the agents.` : ''}`}
     >
       {!skills.length && (
         <p className="px-3.5 py-3 text-small text-fg-3">Your organization on claude.ai has no skills here yet.</p>

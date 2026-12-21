@@ -1,4 +1,5 @@
 import {
+  Image as ImageIcon,
   ChevronRight,
   GitMerge,
   Images,
@@ -21,11 +22,11 @@ import { api, type Health } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { useArm } from '../arm.tsx'
 import { Skeleton } from '../components/Connections.tsx'
-import { Checks, input, Select, Setting, Toggle } from '../ui/settings.tsx'
+import { Checks, input, Row, Select, Setting, Toggle } from '../ui/settings.tsx'
 import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
-import { SearchField } from '../design/SearchField.tsx'
+import { AddRow } from './AddRow.tsx'
 import { Chip } from '../design/Chip.tsx'
 import { SectionLabel } from '../next/kit/Row.tsx'
 import { type Org, type Toast, type Plan, type BaseInfo, hours, home, type SaveConfig } from './shared.ts'
@@ -143,7 +144,7 @@ export function Repositories({
   }
   return (
     <>
-      {owners.length > 0 && (
+      {owners.length > 1 && (
         <div className="overflow-x-auto [scrollbar-width:none]">
           <Tabs
             as="tab"
@@ -216,8 +217,9 @@ export function Repositories({
                       />
                     </Setting>
                   )}
-                  <Setting
-                    label="Visuals"
+                  <Row
+                    icon={ImageIcon}
+                    title="Visuals"
                     hint="Design: its PRs' screens, before and after. Auto captures the PRs that change what people see"
                   >
                     <Tabs
@@ -232,7 +234,7 @@ export function Repositories({
                         )
                       }
                     />
-                  </Setting>
+                  </Row>
                 </div>
               )}
               {o?.tracker === 'linear' && setup && (
@@ -335,28 +337,25 @@ export function Repositories({
             ))}
           </div>
         )}
-        <div className="flex items-center gap-2 border-t border-line py-2">
-          <SearchField
-            className="min-w-0 flex-1"
-            icon={FolderGit2}
-            value={add.repo}
-            onChange={(v) => setAdd({ ...add, repo: v, status: '' })}
-            label="A repository by its GitHub link"
-            placeholder="Or a repository by its GitHub link: https://github.com/owner/repo"
-            onKeyDown={(e) => e.key === 'Enter' && addRepo(add.repo, '')}
-          />
-          <Button
-            variant="outline"
-            size="md"
-            icon={add.status === 'checking' ? undefined : Plus}
-            busy={add.status === 'checking'}
-            onClick={() => addRepo(add.repo, '')}
-            disabled={!add.repo || add.status === 'checking'}
-            className="shrink-0"
-          >
-            Add
-          </Button>
-        </div>
+        <AddRow
+          icon={FolderGit2}
+          value={add.repo}
+          onChange={(v) => setAdd({ ...add, repo: v, status: '' })}
+          label="A repository by its GitHub link"
+          placeholder="Or a repository by its GitHub link: https://github.com/owner/repo"
+          onEnter={() => void addRepo(add.repo, '')}
+          button={
+            <Button
+              variant="outline"
+              size="md"
+              busy={add.status === 'checking'}
+              onClick={() => addRepo(add.repo, '')}
+              disabled={!add.repo || add.status === 'checking'}
+            >
+              Add
+            </Button>
+          }
+        />
         {add.status && add.status !== 'checking' && (
           <p className="flex items-center gap-1.5 text-small text-fail-text">
             <CircleAlert className="size-3.5" />
@@ -521,38 +520,41 @@ export function AddWorkspace({ onAdded, toast }: { onAdded: () => unknown; toast
     await add(name)
   })
   return (
-    <div className="flex flex-wrap items-center gap-2 py-2">
-      {(q.data ?? []).map((o) => (
-        <ActBtn
-          variant="ghost"
-          size="md"
-          icon={Plus}
-          key={o.owner}
-          run={async () => {
-            await add(o.owner)
-          }}
-          className="font-mono"
-        >
-          {o.owner}
-          {o.personal && <span className="font-sans text-micro text-fg-3">you</span>}
-        </ActBtn>
-      ))}
-      <SearchField
-        className="min-w-0 flex-1 basis-48"
+    <>
+      {(q.data ?? []).length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 py-2">
+          {(q.data ?? []).map((o) => (
+            <ActBtn
+              variant="ghost"
+              size="md"
+              icon={Plus}
+              key={o.owner}
+              run={async () => {
+                await add(o.owner)
+              }}
+              className="font-mono"
+            >
+              {o.owner}
+              {o.personal && <span className="font-sans text-micro text-fg-3">you</span>}
+            </ActBtn>
+          ))}
+        </div>
+      )}
+      <AddRow
         icon={Plus}
         value={name}
         onChange={setName}
         label="Add an organization as a workspace"
         placeholder="Another organization"
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') void typed.run()
-        }}
+        onEnter={() => void typed.run()}
+        error={typed.error}
+        button={
+          <Btn variant="outline" size="md" act={typed} why="none" disabled={!name.trim()}>
+            Add
+          </Btn>
+        }
       />
-      <Btn variant="outline" size="md" act={typed} why="none" disabled={!name.trim()}>
-        Add
-      </Btn>
-      <Why>{typed.error}</Why>
-    </div>
+    </>
   )
 }
 
