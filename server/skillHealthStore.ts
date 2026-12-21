@@ -29,6 +29,8 @@ export type SkillHealth = {
   hash: string // of its files as read
   rel?: string // its folder inside the place, when not just its name (a plugin's skills/<group>/<name>)
   file?: string // a command: its one file in that folder (commands/<name>.md, rel '../commands')
+  local?: boolean // yours (~/.claude) and in no repository: not a link, not tracked by git; Move into… offers a source
+  home?: string // yours but tracked in a checkout: its repository's link (the source it really comes from)
   tokens: number
   files: string[]
   findings: Finding[]

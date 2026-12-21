@@ -9,6 +9,9 @@ import {
   approve,
   checkAll,
   checkForUpdates,
+  homesFor,
+  moveInto,
+  nameSource,
   decide,
   fork,
   healthDetail,
@@ -34,6 +37,7 @@ type Body = {
   confirm?: boolean
   force?: boolean
   to?: string
+  url?: string
 }
 
 export function skillHealthRoutes(app: App) {
@@ -66,6 +70,9 @@ export function skillHealthRoutes(app: App) {
       }
     })
   act('/skills/health/check', (b) => checkAll(!!b.force))
+  act('/skills/health/name', (b) => nameSource(String(b.url), String(b.name ?? '')))
+  app.get('/skills/health/homes', (c) => c.json(homesFor(String(c.req.query('name')))))
+  act('/skills/health/move', (b) => moveInto(String(b.key), String(b.url ?? ''), b.how === 'push' ? 'push' : 'pr'))
   // Check for updates: the sources fetched now and checked; in the background, the page reads `update` as it goes
   act('/skills/health/update', () => {
     void checkForUpdates(fetchSourcesNow).catch(() => {})

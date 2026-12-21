@@ -3,6 +3,7 @@
 // proposal per skill pending until you approve it on the page. Approved: a commit on a branch of a source we own
 // (skillCommit.ts), or a local override for one we don't (skillOverride.ts). Runs after every fetch, and on demand.
 import { lstat, readdir, readFile, readlink, rename, stat, mkdir } from 'node:fs/promises'
+import { config, saveConfig } from './config.ts'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { CLAUDE_HOME, CONCIERGE_SKILLS, refreshSkills } from './agentHome.ts'
@@ -62,6 +63,31 @@ const exists = (p: string) =>
     () => false,
   )
 
+/** A source as you named it ("Personal", "Work"), else its repository (owner/name). */
+export const sourceName = (url: string) =>
+  config.sourceNames?.[url]?.trim() ||
+  url
+    .replace(/^https?:\/\/(www\.)?github\.com\//, '')
+    .replace(/^git@github\.com:/, '')
+    .replace(/\.git$/, '')
+const sameRepo = (a: string, b: string) => {
+  const r = (u: string) => (u.match(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/)?.[1] ?? u).toLowerCase()
+  return r(a) === r(b)
+}
+/**
+ * Where a skill of yours (~/.claude/skills/<name>, a command file) really lives: a link into a checkout, or a file a
+ * checkout tracks, is that checkout's repository (`home`, its link); neither is local, for Move into… to offer a source.
+ */
+export async function homeOf(at: string): Promise<{ local?: true; home?: string }> {
+  const { realpath } = await import('node:fs/promises')
+  const real = await realpath(at).catch(() => at)
+  const dir = (await stat(real).catch(() => undefined))?.isDirectory() ? real : dirname(real)
+  const tracked = await tryRun('git', ['-C', dir, 'ls-files', '--error-unmatch', '--', real], { timeout: 5000 })
+  if (!tracked.ok) return (await lstat(at).catch(() => undefined))?.isSymbolicLink() ? {} : { local: true }
+  const url = await tryRun('git', ['-C', dir, 'remote', 'get-url', 'origin'], { timeout: 5000 })
+  return url.ok && url.stdout.trim() ? { home: url.stdout.trim() } : {}
+}
+
 // --- where skills come from --------------------------------------------------------------------------------------
 
 /** Can Concierge push to this source? GitHub's word on our permission, else a dry-run push from the writable clone. */
@@ -94,7 +120,7 @@ export async function places(s: Store = healthStore()): Promise<Place[]> {
     out.push({
       key: sourceSlug(url),
       kind: 'source',
-      label: url.replace(/^https?:\/\/(www\.)?github\.com\//, '').replace(/\.git$/, ''),
+      label: sourceName(url),
       url,
       dir: await skillsIn(root),
       commit: (await gitHead(root)) || 'unknown',
@@ -322,11 +348,13 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
       const prev = s.skills[key]
       const hash = hashOf(d.files.map((f) => `${f.path}\n${f.text}`).join('\n'))
       if (prev && prev.hash !== hash) findings.unshift(...contractCheck(prev.contracts, d))
+      const where = p.kind === 'mine' ? await homeOf(join(dirOf(p, d), d.file ?? '')) : {}
       out[key] = Object.assign(
         {
           key,
           name: d.name,
           place: p.key,
+          ...where,
           hash,
           tokens: loadTokens(d.files),
           files: d.files.map((f) => f.path),
@@ -932,6 +960,75 @@ export function changeState(sk: SkillHealth, p: Proposal | undefined, versions: 
   }
 }
 
+/** A checkout's repository by the name of the source that is it (yours: "Personal"), else owner/name. */
+const homeName = (url: string) => {
+  const src = skillSources().find((u) => sameRepo(u, url))
+  return src ? sourceName(src) : sourceName(url)
+}
+
+/** Name a source ("Personal", "Work"); empty: its repository again. */
+export function nameSource(url: string, name: string) {
+  if (!skillSources().includes(url)) throw new Error(`${url} is not one of your skill sources`)
+  const names = { ...config.sourceNames }
+  if (name.trim()) names[url] = name.trim().slice(0, 40)
+  else delete names[url]
+  saveConfig({ sourceNames: names })
+  const s = healthStore()
+  for (const p of s.places) if (p.url === url) p.label = sourceName(url)
+  onChange()
+}
+
+/** The prefix a skill shares with its kind (bliro-exec → bliro-): where the last of them went is offered first. */
+export const prefixOf = (name: string) => name.match(/^[a-z0-9]+-/i)?.[0].toLowerCase()
+/** The sources a local skill can move into, the one it (or its prefix) went to last first; none is picked for you. */
+export function homesFor(name: string) {
+  const last = config.skillHomes?.skills[name] ?? config.skillHomes?.prefixes[prefixOf(name) ?? '']
+  const owned = healthStore().places.filter((p) => p.kind === 'source' && p.owned && p.url)
+  return owned
+    .map((p) => ({ url: p.url!, label: p.label, last: p.url === last }))
+    .sort((a, b) => Number(b.last) - Number(a.last) || a.label.localeCompare(b.label))
+}
+
+/**
+ * Move a local skill (yours, in no repository) into a source you own: its files committed there (a PR, or pushed),
+ * the pick remembered for it and its prefix. `url` may be a new source: it is added first. Your file is never touched:
+ * once the source has it, Relink points yours at it (or keep yours: it is read first).
+ */
+export async function moveInto(key: string, url: string, how: 'push' | 'pr' = 'pr', s: Store = healthStore()) {
+  const sk = s.skills[key]
+  const from = s.places.find((x) => x.key === sk?.place)
+  if (!sk || !from) throw new Error(`No skill ${key}: check again`)
+  if (!sk.local) throw new Error(`${sk.name} is already in a repository: it moves there, not here`)
+  if (!url.trim()) throw new Error('Pick the source to move it into')
+  if (!skillSources().includes(url)) saveConfig({ skillSources: [...skillSources(), url] })
+  if (!(await ownedOf(url, s))) throw new Error(`Concierge can't push to ${sourceName(url)}`)
+  const files = await readOf(from, sk)
+  const dir = await editClone(url, editDir(url))
+  const prefix = await forkPrefix(dir, sk)
+  if (await exists(join(dir, prefix, sk.file ?? 'SKILL.md')))
+    throw new Error(`${sourceName(url)} already has ${sk.name}: it would be overwritten`)
+  const c = await withGrant('moving a skill of yours into your source', () =>
+    commitFiles({
+      dir,
+      files: files.map((f) => ({ path: join(prefix, f.path), edit: () => f.text })),
+      message: `${sk.name}: moved in from this machine`,
+      branch: `concierge/move-${sk.name}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
+      how,
+      ghRepo: ghRepo(url),
+    }),
+  )
+  const homes = config.skillHomes ?? { skills: {}, prefixes: {} }
+  const p = prefixOf(sk.name)
+  saveConfig({
+    skillHomes: {
+      skills: { ...homes.skills, [sk.name]: url },
+      prefixes: p ? { ...homes.prefixes, [p]: url } : homes.prefixes,
+    },
+  })
+  onChange()
+  return { ...c, repo: ghRepo(url) }
+}
+
 /** Not wanted: the proposal is dropped until the skill changes. */
 export function reject(key: string, s: Store = healthStore()) {
   const p = need(key, s)
@@ -1090,6 +1187,7 @@ export function healthView(s: Store = healthStore()) {
       kind: p.kind,
       label: p.label,
       owned: p.owned,
+      ...(p.url && { url: p.url, named: !!config.sourceNames?.[p.url]?.trim() }),
       commit: p.commit.slice(0, 7),
       ...(p.url && sourceSyncs()[p.url] && { sync: sourceSyncs()[p.url] }),
     })),
@@ -1103,6 +1201,9 @@ export function healthView(s: Store = healthStore()) {
           name: sk.name,
           place: sk.place,
           ...(sk.file && { command: true }),
+          ...(sk.local && { local: true }),
+          // yours, tracked in a checkout: named by the source of that repository when it is one (its name), else the repo
+          ...(sk.home && { home: homeName(sk.home) }),
           tokens: sk.tokens,
           counts: counts(sk.findings),
           top: sk.findings[0] && { rule: sk.findings[0].rule, severity: sk.findings[0].severity },

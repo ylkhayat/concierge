@@ -516,7 +516,18 @@ async function sourceClone() {
   }
   if (Object.keys(renames).length) {
     const back = new Map(Object.entries(renames).map(([to, from]) => [from, to]))
-    saveConfig({ skillSources: skillSources().map((u) => back.get(u) ?? u) })
+    // the names you gave them and where you moved skills follow the new links
+    const moved = (r?: Record<string, string>) =>
+      r && Object.fromEntries(Object.entries(r).map(([k, u]) => [k, back.get(u) ?? u]))
+    saveConfig({
+      skillSources: skillSources().map((u) => back.get(u) ?? u),
+      ...(config.sourceNames && {
+        sourceNames: Object.fromEntries(Object.entries(config.sourceNames).map(([u, n]) => [back.get(u) ?? u, n])),
+      }),
+      ...(config.skillHomes && {
+        skillHomes: { skills: moved(config.skillHomes.skills)!, prefixes: moved(config.skillHomes.prefixes)! },
+      }),
+    })
     for (const [to, from] of Object.entries(renames)) console.log(`skills: ${from} is now ${to}: followed`)
   }
   const urls = skillSources(),
