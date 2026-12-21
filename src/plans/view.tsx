@@ -4,14 +4,13 @@
 import { TicketTable } from './TicketTable.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
 import type { Attach } from '../thread/Vitals.tsx'
-import { Companion } from '../next/dock/Companion.tsx'
-import type { Tracks } from '../next/dock/companion.ts'
+import { boardBeside, type Tracks } from './tracks.ts'
 import { useRegisterDock } from '../next/dock/register.ts'
 import { MODES } from '../next/work/chatModes.ts'
 import { PaneStrip } from './strip.tsx'
 import { answered, lastOf, nowOf, planKey, saidWith } from './dock.ts'
 import { pendingText } from '../../server/planSync.ts'
-import { ArrowLeft, Check, ExternalLink, Flag, Redo2, RefreshCw, Sparkles, Trash2, Undo2 } from 'lucide-react'
+import { Check, ExternalLink, Flag, Redo2, RefreshCw, Sparkles, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
 import type { Op, Plan } from '../../server/plans.ts'
@@ -23,12 +22,14 @@ import { inSettings } from '../copy.ts'
 import { Btn, Button } from '../design/Button.tsx'
 import { Confirm } from '../design/Confirm.tsx'
 import { Dialog } from '../design/Dialog.tsx'
-import { SkeletonBox } from '../design/Skeleton.tsx'
+import { SkeletonBox, SkeletonRows } from '../design/Skeleton.tsx'
+import { Empty } from '../design/Empty.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { api, designNow } from '../lib.ts'
 import { useBasic } from '../level.ts'
 import { PageHead } from '../next/kit/PageHead.tsx'
+import { Bar, Page } from '../next/kit/Page.tsx'
 import { LATER } from '../../server/planOps.ts'
 import { PlanBoard } from './PlanBoard.tsx'
 import type { MenuItem } from '../design/Menu.tsx'
@@ -36,7 +37,7 @@ import { explore } from '../planLook.tsx'
 import { planStream } from '../planStream.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { useQueued } from './acts.ts'
-import { PlanBar, PlanChip, StageBar, stagesOf, verdictOf, type Stage } from './bar.tsx'
+import { PlanBar, StageBar, stagesOf, verdictOf, type Stage } from './bar.tsx'
 import { Chat, type Tab } from './chat.tsx'
 import { History, usePaced } from './history.tsx'
 import { Inspector } from './inspector.tsx'
@@ -44,7 +45,9 @@ import { PrdPanel } from './prd.tsx'
 import { Plays, Readiness, RulesBar, withObligations } from './readiness.tsx'
 import { ApplyDraft, ScenarioBar, VisionCard } from './scenario.tsx'
 import { Chips, DAY, forecast, InlineList, type Level, type Org, type SetPlan, type Toast } from './shared.tsx'
-import { InitiativeLine } from './initiative.tsx'
+import { useInitiative } from './initiative.tsx'
+import { TitleField } from './TitleField.tsx'
+import { PlanContext } from './context.tsx'
 
 /** At least xl wide (the conversation's side columns show): read again as the window changes. */
 function useWide() {
@@ -85,8 +88,44 @@ function pressCreate() {
   b?.click()
 }
 
-/** A plan being read: its header, the board (the bar, the map) and the chat at the height they will have. */
-function PlanSkeleton() {
+/** A plan being read: its header, the lane's bar and rows and the board's ground, still, at the sizes they will have. */
+function PlanSkeleton({ tracks }: { tracks?: Tracks }) {
+  if (designNow() === 'next') {
+    const beside = !!tracks && boardBeside(tracks)
+    return (
+      <Page
+        label="Loading the plan"
+        head={
+          <header className="page-head" aria-busy="true">
+            <span className="skel-bar h-4 w-48" />
+            <span className="skel-bar ml-auto h-5 w-24" />
+          </header>
+        }
+      >
+        <div
+          className="plan-split"
+          style={
+            { '--lane-w': `${tracks?.lane ?? 0}px`, '--context-w': `${tracks?.context ?? 0}px` } as React.CSSProperties
+          }
+        >
+          <section className={beside ? 'plan-lane' : 'hidden'}>
+            <Bar>
+              <span className="skel-bar h-3 w-40" />
+            </Bar>
+            <SkeletonRows rows={5} size="2" />
+          </section>
+          <section className="plan-board">
+            <Bar>
+              <span className="skel-bar h-3 w-56" />
+            </Bar>
+            <div className="relative min-h-0 flex-1">
+              <EmptyBoard busy />
+            </div>
+          </section>
+        </div>
+      </Page>
+    )
+  }
   return (
     <div aria-busy="true" aria-label="Loading the plan" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex items-center gap-4 border-b border-line px-4 py-2.5">
@@ -108,16 +147,40 @@ function PlanSkeleton() {
   )
 }
 
+/** The board's ground with nothing on it yet: still cards at their real size while the planner draws, else one line. */
+function EmptyBoard({ busy }: { busy: boolean }) {
+  return (
+    <div className="pb-ground" aria-label={busy ? 'The plan is being drawn' : 'The plan draws itself here'}>
+      {busy ? (
+        <div aria-busy="true" className="pb-skeleton">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="pb-box pb-skeleton-card">
+              <span className="skel-bar h-3 w-2/3" />
+              <span className="skel-bar h-3 w-1/3" />
+              <span className="skel-bar h-3 w-5/6" />
+              <span className="skel-bar h-3 w-3/4" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Empty
+          icon={Sparkles}
+          title="The plan draws itself here"
+          hint="Each epic a stream flowing into the goal, its tickets along it."
+        />
+      )}
+    </div>
+  )
+}
+
 export function PlanView({
   id,
   toast,
-  onBack,
   tracks,
 }: {
   id: string
   toast: Toast
-  /** the new design, when the list is a pane of its own: the way back to it */ onBack?: () => void
-  /** the new design: how the page is laid out at the width it has (next/dock/companion.ts): the plan beside the conversation, or a tab of it */
+  /** the new design: how the page is laid out at the width it has (tracks.ts): the board beside the conversation's lane, or a segment of it */
   tracks?: Tracks
 }) {
   const nx = designNow() === 'next'
@@ -126,7 +189,7 @@ export function PlanView({
   const [ptab, setPtab] = useState<Tab>() // the lane's open tab, kept here (the dock's panes name them)
   // the answers picked to the planner's questions: the planner's own picks stand until you change them; they go with your words
   const [picks, setPicks] = useState<Record<number, number>>({})
-  const beside = !nx || !tracks || tracks.beside
+  const beside = !nx || !tracks || boardBeside(tracks)
   const narrow = nx && !beside // no room for the plan beside the conversation: it is a tab of it, per-item controls stay in view
   const path = `/plans/${id}`
   // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each step of a draft, and as
@@ -325,7 +388,7 @@ export function PlanView({
     { id: 'chat', label: 'Chat' },
     { id: 'asks', label: 'Questions' },
     { id: 'brief', label: 'Brief' },
-    ...(beside ? [] : [{ id: 'plan' as const, label: 'Plan' }]),
+    ...(beside ? [] : [{ id: 'plan' as const, label: 'Board' }]),
   ]
   useRegisterDock({
     id: `plans:${id}`,
@@ -342,7 +405,12 @@ export function PlanView({
         }
       : undefined,
   })
-  if (!p) return <PlanSkeleton />
+  const set: SetPlan = (v) => {
+    if ('org' in v) orgSet.current = true
+    sendFields(v)
+  }
+  const init = useInitiative({ p, set, where, toast })
+  if (!p) return <PlanSkeleton tracks={tracks} />
   const ops = sendOps
   // the scenario: the moves being tried, shown on a copy of the plan (whatIf) until Apply; each move is kept at once
   const tried = p.scenario?.ops ?? []
@@ -370,10 +438,6 @@ export function PlanView({
   const fresh = paced.length < tried.length || paced.length === tried.length ? paced.at(-1) : undefined
   // what the board draws, with the obligations its workspace's profile adds to what isn't explored yet
   const board = withObligations(shown, profile)
-  const set: SetPlan = (v) => {
-    if ('org' in v) orgSet.current = true
-    sendFields(v)
-  }
   // said from where no button shows it (a stage, a play, an angle): the reason also as a toast
   const sayTo = say.elsewhere(toast)
   const items = p.nodes.filter((n) => n.kind !== 'goal'),
@@ -800,6 +864,7 @@ export function PlanView({
   })
   const strip = (
     <PaneStrip
+      lead={init.chip}
       now={nowLine}
       draft={
         tried.length > 0 ? (
@@ -825,34 +890,28 @@ export function PlanView({
       }}
     />
   )
+  // where the box you pressed is edited (inspector.tsx): the context pane at ultra, the lane's track at wide, a sheet over the lower
+  // part of the board at mid, all of it when narrow
+  const band = tracks?.band ?? 'wide'
+  const inspector = (placement: 'pane' | 'sheet') =>
+    selected ? (
+      <Inspector
+        p={whatIf}
+        id={selected}
+        placement={placement}
+        onOps={ops}
+        onMove={move}
+        onClose={() => setSelected(undefined)}
+      />
+    ) : null
   const planPane = (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-2/40">
-      {whatIf.nodes.length > 0 ? (
-        planBar
-      ) : (
-        <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5">
-          <span className="flex-1" />
-          <PlanChip stages={stages} onStep={step} />
-        </div>
-      )}
-      <InitiativeLine p={p} set={set} where={where} toast={toast} />
+    <section aria-label="The plan" className="plan-board">
       {strip}
-      <div className="relative min-h-56 flex-1">
+      <div className="relative min-h-0 flex-1">
         {prdOn && !basic ? (
           <PrdPanel p={p} say={sayTo} />
         ) : !shown.nodes.length ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-            <Sparkles className="size-7 text-accent-text" />
-            <p className="text-body font-semibold text-fg-1">
-              {p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}
-            </p>
-            {!(p.busy || tried.length) && (
-              <p className="max-w-sm text-small text-fg-3">
-                Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and the
-                time it is worth marked.
-              </p>
-            )}
-          </div>
+          <EmptyBoard busy={!!(p.busy || tried.length)} />
         ) : boardOn ? (
           <PlanBoard
             p={board}
@@ -896,55 +955,147 @@ export function PlanView({
             legend={legend && !basic}
           />
         )}
-        {selected && (
-          <Inspector p={whatIf} id={selected} onOps={ops} onMove={move} onClose={() => setSelected(undefined)} />
+        {selected && (band === 'mid' || band === 'narrow') && (
+          <div className="plan-sheet" data-full={band === 'narrow' ? '' : undefined}>
+            {inspector('sheet')}
+          </div>
         )}
       </div>
-    </div>
+    </section>
+  )
+  // the lane: the conversation; at wide a box you pressed is edited in its track (the conversation stays mounted, hidden)
+  const lane = (
+    <>
+      <div className="flex min-h-0 flex-1 flex-col" hidden={!!selected && band === 'wide'}>
+        <Chat
+          narrow={narrow}
+          tab={ptab}
+          onTab={setPtab}
+          calm={tried.length > 0}
+          p={p}
+          toast={toast}
+          say={say}
+          stage={stage}
+          settings={settings}
+          onSelect={setSelected}
+          onReplay={replayFrom}
+          angles={board.gaps ?? []}
+          onExplore={(g) => !p.busy && void sayTo(explore(g))}
+          picks={picks}
+          onPicks={setPicks}
+          planPane={beside ? undefined : planPane}
+          aside={!basic && !p.busy ? <RulesBar compact p={p} toast={toast} say={sayTo} path={path} /> : undefined}
+          top={!basic && p.vision ? <VisionCard p={p} set={set} toast={toast} /> : undefined}
+        />
+      </div>
+      {selected && band === 'wide' && inspector('pane')}
+    </>
   )
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {nx && (
-        <>
+        <Page
+          label="Plan"
+          head={
+            <PageHead
+              fit
+              name={<TitleField value={p.title} label="Plan name" onSave={(title) => set({ title })} />}
+              status={
+                whatIf.nodes.length
+                  ? { tone: v.short.tone, label: v.short.label, sentence: v.short.rest, live: false }
+                  : undefined
+              }
+              tools={
+                <PlanBar
+                  chip={{
+                    stages,
+                    onStep: step,
+                    cut: whatIf.nodes
+                      .filter((n) => n.kind === 'ticket' && n.parent === LATER)
+                      .map((n) => ({
+                        id: n.id,
+                        title: `${n.created?.identifier ? `${n.created.identifier} ` : ''}${n.title}`,
+                      })),
+                    onRestore: (id) => move({ op: 'move', id, cut: false }),
+                    onSelect: setSelected,
+                  }}
+                  p={whatIf}
+                  set={set}
+                  say={sayTo}
+                  level={level}
+                  onLevel={setLevel}
+                  legend={legend}
+                  onLegend={() => setLegend(!legend)}
+                  prdOn={prdOn}
+                  onPrd={() => setPrdOn(!prdOn)}
+                  status={
+                    <Readiness
+                      whatIf={whatIf}
+                      company={profile}
+                      checksOff={!!profile?.off}
+                      org={checks.data?.org}
+                      teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key}
+                      people={people}
+                      pace={pace}
+                      points={f.points}
+                      onAsk={(t) => void sayTo(t)}
+                      onSelect={setSelected}
+                      onAdd={(ob) =>
+                        void ops([
+                          {
+                            op: 'add',
+                            id: `r-${ob.id}`,
+                            kind: 'ticket',
+                            title: ob.title,
+                            description: ob.why,
+                            parent: p.nodes.find((n) => n.kind === 'goal')?.id,
+                            covers: [ob.id],
+                            moscow: 'must',
+                          },
+                        ])
+                      }
+                    />
+                  }
+                  tools={
+                    <Plays
+                      p={p}
+                      whatIf={whatIf}
+                      people={people}
+                      pace={pace}
+                      busy={p.busy}
+                      onTry={addTried}
+                      onAsk={(t) => void sayTo(t)}
+                      colorBy={colorBy}
+                      onColorBy={setColorBy}
+                    />
+                  }
+                />
+              }
+              primary={
+                // an initiative's tickets are made by its projects (initiative.tsx: Split, then Put in its tracker)
+                p.kind === 'initiative' ? (
+                  init.primary
+                ) : p.creating ? (
+                  create
+                ) : tried.length ? (
+                  <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} />
+                ) : (
+                  create
+                )
+              }
+              more={[...init.items, ...(init.items.length ? [{ separator: true as const }] : []), ...moreItems]}
+              moreLabel="More about this plan"
+              help={{
+                what: 'A project broken down with an agent while you watch: change it in the chat, try moves as a draft, Apply when it reads right.',
+                keys: [
+                  ['⌘Z / ⇧⌘Z', 'undo and redo a change'],
+                  ['drag', 'a ticket to move it, or to the foot to cut it'],
+                ],
+              }}
+            />
+          }
+        >
           <History p={p} onBack={back.elsewhere(toast)} keysOnly />
-          <PageHead
-            lead={onBack && <Button variant="ghost" size="sm" icon={ArrowLeft} label="All plans" onClick={onBack} />}
-            name={
-              <input
-                defaultValue={p.title}
-                key={p.id}
-                onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && set({ title: e.target.value })}
-                aria-label="Plan name"
-                className="-mx-1.5 w-full rounded-chip bg-transparent px-1.5 text-title font-semibold text-fg-1 outline-none hover:bg-hover focus-visible:bg-surface-1 focus-visible:ring-2 focus-visible:ring-accent/50"
-              />
-            }
-            sub={
-              whatIf.nodes.length ? (
-                <span className={v.tone === 'bad' ? 'text-fail-text' : v.tone === 'ok' ? 'text-ok-text' : ''}>
-                  {v.verdict}
-                </span>
-              ) : undefined
-            }
-            primary={
-              // an initiative's tickets are made by its projects (initiative.tsx: Split, then Put in its tracker)
-              p.kind === 'initiative' ? undefined : p.creating ? (
-                create
-              ) : tried.length ? (
-                <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} />
-              ) : (
-                create
-              )
-            }
-            more={moreItems}
-            moreLabel="More about this plan"
-            help={{
-              what: 'A project broken down with an agent while you watch: change it in the chat, try moves as a draft, Apply when it reads right.',
-              keys: [
-                ['⌘Z / ⇧⌘Z', 'undo and redo a change'],
-                ['drag', 'a ticket to move it, or to the foot to cut it'],
-              ],
-            }}
-          />
           <Dialog
             open={createOpen && !!tried.length && !doneAll}
             onClose={() => setCreateOpen(false)}
@@ -954,7 +1105,34 @@ export function PlanView({
           >
             {create}
           </Dialog>
-        </>
+          <div
+            className="plan-split"
+            data-band={band}
+            style={
+              {
+                '--lane-w': `${tracks?.lane ?? 0}px`,
+                '--context-w': `${tracks?.context ?? 0}px`,
+              } as React.CSSProperties
+            }
+          >
+            <section
+              aria-label={beside ? 'Chat' : 'The plan'}
+              className={beside ? 'plan-lane' : 'flex min-w-0 flex-1 flex-col'}
+            >
+              {lane}
+            </section>
+            {beside && planPane}
+            {beside && band === 'ultra' && (
+              <aside aria-label="Properties" className="plan-context">
+                {selected ? (
+                  inspector('pane')
+                ) : (
+                  <PlanContext p={whatIf} f={f} init={init} people={people} pace={pace} all={init.all} />
+                )}
+              </aside>
+            )}
+          </div>
+        </Page>
       )}
       {!nx && (
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
@@ -969,36 +1147,6 @@ export function PlanView({
           <StageBar stages={stages} onStep={step} />
           {create}
         </header>
-      )}
-      {nx && (
-        <Companion
-          tracks={tracks ?? { band: 'wide', beside: true }}
-          laneLabel="Chat"
-          paneLabel="The plan"
-          pane={planPane}
-          lane={
-            <Chat
-              narrow={narrow}
-              tab={ptab}
-              onTab={setPtab}
-              calm={tried.length > 0}
-              p={p}
-              toast={toast}
-              say={say}
-              stage={stage}
-              settings={settings}
-              onSelect={setSelected}
-              onReplay={replayFrom}
-              angles={board.gaps ?? []}
-              onExplore={(g) => !p.busy && void sayTo(explore(g))}
-              picks={picks}
-              onPicks={setPicks}
-              planPane={beside ? undefined : planPane}
-              aside={!basic && !p.busy ? <RulesBar compact p={p} toast={toast} say={sayTo} path={path} /> : undefined}
-              top={!basic && p.vision ? <VisionCard p={p} set={set} toast={toast} /> : undefined}
-            />
-          }
-        />
       )}
       {!nx && (
         <>

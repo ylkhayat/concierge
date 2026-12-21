@@ -9,7 +9,8 @@ import { GithubSignIn } from '../components/MachinesSettings.tsx'
 import { Btn, Button, Why } from '../design/Button.tsx'
 import { designNow, sendKey } from '../lib.ts'
 import { useBasic } from '../level.ts'
-import { Tabs } from '../components/Tabs.tsx'
+import { TabBar } from '../design/TabBar.tsx'
+import { Bar } from '../next/kit/Page.tsx'
 import { areaOf } from '../planLook.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { TurnChanges } from './history.tsx'
@@ -348,7 +349,7 @@ export function Chat({
       })}
     </div>
   )
-  const view: Tab = tab === 'plan' && !planPane ? 'chat' : (tab ?? (asks.length ? 'asks' : 'chat'))
+  const view: Tab = tab === 'plan' && !planPane ? 'chat' : (tab ?? (asks.length ? 'asks' : planPane ? 'plan' : 'chat'))
   const composer = (
     <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
       <textarea
@@ -386,24 +387,26 @@ export function Chat({
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         {settings}
-        <div className="flex h-11 shrink-0 items-center gap-3 px-4">
-          <Tabs
+        <Bar end={aside}>
+          <TabBar
             key={String(shown)}
-            size="sm"
-            as="tab"
             label="What the panel shows"
             value={view}
             onChange={setTab}
-            options={[
+            tabs={[
+              ...(planPane ? [{ id: 'plan' as const, label: 'Board' }] : []),
               { id: 'chat', label: 'Chat' },
               // (counted from what the plan holds, not what shows: the tabs do not change their widths while the planner works)
-              { id: 'asks', label: p.asks?.length ? `Questions ${p.asks.length}` : 'Questions' },
+              {
+                id: 'asks',
+                label: 'Questions',
+                count: p.asks?.length,
+                tone: p.asks?.length ? ('wait' as const) : undefined,
+              },
               { id: 'brief', label: 'Brief' },
-              ...(planPane ? [{ id: 'plan' as const, label: 'Plan' }] : []),
             ]}
           />
-          {aside}
-        </div>
+        </Bar>
         {view === 'plan' && planPane}
         <div ref={scroll} hidden={view === 'plan'} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
           <div ref={inner}>

@@ -1,19 +1,29 @@
 // Ideas (server/ideas.ts): a thought kept here before it is a project. Say it rough in the one chat box, in the context it is
 // for (a workspace: Bliro, personal…); the agent shapes it with you, keeps its brief, says how big it looks, and nothing
 // leaves Concierge until you make it a project or an initiative, then "Put in Linear" like any plan.
-import { ArrowLeft, ArrowRight, Lightbulb, Target } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowRight, Lightbulb, Target } from 'lucide-react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { Plan } from '../../server/plans.ts'
 import type { Activity } from '../../server/runner.ts'
 import { useAct } from '../act.ts'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
+import { atLeast } from '../design/bands.ts'
+import { Badge } from '../design/Badge.tsx'
 import { Btn, Button, Why } from '../design/Button.tsx'
+import { Empty } from '../design/Empty.tsx'
+import { Select, type MenuItem } from '../design/Menu.tsx'
+import { SkeletonText } from '../design/Skeleton.tsx'
+import { TabBar } from '../design/TabBar.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { api } from '../lib.ts'
 import { useBasic } from '../level.ts'
 import { useRegisterDock } from '../next/dock/register.ts'
+import { Bar, Col, Page } from '../next/kit/Page.tsx'
 import { PageHead } from '../next/kit/PageHead.tsx'
+import { PaneHead, PaneScroll } from '../next/kit/Panes.tsx'
+import { Properties, Property } from '../next/kit/Row.tsx'
+import type { Tracks } from './tracks.ts'
 import { MODES } from '../next/work/chatModes.ts'
 import { useMine } from '../mine.ts'
 import { refresh, remember, useApi } from '../query.ts'
@@ -127,36 +137,44 @@ export function NewIdea({ onMade, toast }: { onMade: (id: string) => void; toast
     place: planKey(NEW_PLAN),
   })
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-      <Lightbulb aria-hidden className="size-7 text-accent-text" />
-      <p className="text-body font-semibold text-fg-1">Keep an idea here first</p>
-      <p className="max-w-sm text-small text-fg-3">
-        Say it rough in the box below. You shape it with the agent; nothing goes to{' '}
-        {c.chosen ? where(c.chosen) : 'a tracker'} until you make it a project.
-      </p>
-      {/* its row is kept whether the contexts have come or not: nothing moves when they do */}
-      <div className="flex h-24 flex-col items-center gap-1.5">
-        {c.list.length > 0 && (
-          <>
-            <span className="text-meta text-fg-3">For</span>
-            <Pick
-              label="The context this idea is for"
-              value={c.chosen?.owner ?? ''}
-              onChange={c.set}
-              options={c.list.map((o) => ({ value: o.owner, label: o.owner, hint: where(o) }))}
-            />
-            {c.repos.length > 0 && (
-              <Pick
-                label="The repository this idea is for"
-                value={c.repo ?? ''}
-                onChange={c.setRepo}
-                options={c.repos.map((r) => ({ value: r, label: r.split('/').pop()! }))}
-              />
-            )}
-          </>
-        )}
-      </div>
-    </div>
+    <Page label="New idea" head={<PageHead name="New idea" />}>
+      <section aria-label="Keep an idea" className="flex min-w-0 flex-1 flex-col">
+        <PaneScroll dock>
+          <Col dock className="flex min-h-full flex-col justify-center gap-3 py-6">
+            <Lightbulb aria-hidden className="size-5 text-accent-text" />
+            <h2 className="type-heading">Keep an idea here first</h2>
+            <p className="type-small max-w-[var(--measure)] text-fg-3">
+              Say it rough in the box below. You shape it with the agent; nothing goes to{' '}
+              {c.chosen ? where(c.chosen) : 'a tracker'} until you make it a project.
+            </p>
+            {/* its row is kept whether the contexts have come or not: nothing moves when they do */}
+            <div className="flex h-ctl-md items-center gap-2">
+              {c.list.length > 0 && (
+                <>
+                  <span className="type-meta text-fg-3">For</span>
+                  <Select
+                    size="sm"
+                    label="The context this idea is for"
+                    value={c.chosen?.owner}
+                    onChange={c.set}
+                    options={c.list.map((o) => ({ value: o.owner, label: o.owner, hint: where(o) }))}
+                  />
+                  {c.repos.length > 0 && (
+                    <Select
+                      size="sm"
+                      label="The repository this idea is for"
+                      value={c.repo}
+                      onChange={c.setRepo}
+                      options={c.repos.map((r) => ({ value: r, label: r.split('/').pop()! }))}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          </Col>
+        </PaneScroll>
+      </section>
+    </Page>
   )
 }
 
@@ -170,18 +188,22 @@ export function IdeaView({
   id,
   toast,
   initiatives,
-  onBack,
+  tracks,
   onMade,
   onFolded,
+  onLeave,
 }: {
   id: string
   toast: Toast
   initiatives: Summary[]
-  onBack?: () => void
+  /** the page's layout (tracks.ts) */
+  tracks?: Tracks
   /** the idea became a plan: the page shows it as one */
   onMade: () => void
   /** the idea was folded into a project: the page shows that project */
   onFolded: (id: string) => void
+  /** the idea was set aside: leave it (the list, or the next plan) */
+  onLeave: () => void
 }) {
   const basic = useBasic()
   const path = `/plans/${id}`
@@ -192,6 +214,7 @@ export function IdeaView({
     apply: (r) => remember(path, r),
     onError: (e) => toast(e.message, 'error'),
   })
+  const [tab, setTab] = useState<'chat' | 'brief'>('chat')
   const [into, setInto] = useState<string>()
   useEffect(() => setInto(p?.idea?.within), [p?.idea?.within])
   const promote = useAct(
@@ -216,7 +239,7 @@ export function IdeaView({
     apply: (r) => {
       remember(path, r)
       refresh('/plans')
-      if (r.idea?.dropped) onBack?.()
+      if (r.idea?.dropped) onLeave()
     },
   })
   useRegisterDock({
@@ -252,7 +275,18 @@ export function IdeaView({
     [p],
   )
   const feed = useMine(key, said)
-  if (!p) return <div aria-busy="true" className="min-h-0 flex-1" />
+  if (!p)
+    return (
+      <Page label="Loading the idea" head={<PageHead name={<span className="skel-bar h-4 w-48" />} />}>
+        <section className="flex min-w-0 flex-1 flex-col">
+          <PaneScroll dock>
+            <Col dock className="pt-4">
+              <SkeletonText blocks={3} />
+            </Col>
+          </PaneScroll>
+        </section>
+      </Page>
+    )
   const idea = p.idea
   const asks = p.busy ? [] : (p.asks ?? [])
   const suggest = p.busy ? [] : (p.suggest ?? [])
@@ -265,167 +299,215 @@ export function IdeaView({
   const published = !!target?.made
   const folding = !!target && (effect === 'supplement' || effect === 'reshape')
   const inside = initiatives.filter((x) => x.kind === 'initiative' && !x.idea && (!x.org || !p.org || x.org === p.org))
-  return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PageHead
-        name={p.title}
-        sub={`Idea${p.org ? ` · ${p.org}` : ''}${p.costUsd ? ` · $${p.costUsd.toFixed(2)}` : ''}`}
-        primary={
-          idea &&
-          (folding ? (
-            <Btn
-              variant="primary"
-              icon={ArrowRight}
-              busy={fold.pending}
-              disabled={!!p.busy}
-              onClick={() => void fold.run(target.id).then((r) => r && onFolded(target.id))}
-              why="none"
-            >
-              {effect === 'reshape' ? 'Reshape' : 'Add to'} “
-              {target.title.length > 28 ? `${target.title.slice(0, 27)}…` : target.title}”
-            </Btn>
-          ) : (
-            <Btn
-              variant="primary"
-              icon={size === 'initiative' ? Target : ArrowRight}
-              busy={promote.pending}
-              disabled={!!p.busy}
-              onClick={() => void promote.run(size === 'initiative' ? 'initiative' : 'project')}
-              why="none"
-            >
-              {size === 'initiative' ? 'Make it an initiative' : 'Make it a project'}
-            </Btn>
-          ))
-        }
-      />
-      {onBack && (
-        <div className="shrink-0 px-3 pt-1">
-          <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={onBack}>
-            All plans
-          </Button>
-        </div>
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-190 space-y-4 px-5 py-4">
-          <section aria-label="The idea" className="space-y-2 rounded-ctl bg-fill px-4 py-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="text-meta font-medium text-fg-3">The brief</span>
-              {size && (
-                <span className="rounded-full bg-accent-soft px-2 py-px text-micro font-medium text-accent-text">
-                  {SIZE[size]}
-                </span>
-              )}
-              {p.busy && <Spinner size="xs" className="text-run-text" />}
-            </div>
-            <p className="whitespace-pre-wrap text-small text-fg-1">{p.brief || 'Nothing yet.'}</p>
-            {idea?.why && <p className="text-meta text-fg-3">{idea.why}</p>}
-            {/* what it is about, if it is about a project that exists: where that stands decides how much a change costs */}
-            {target && effect && (
-              <p className="text-small text-fg-1">
-                {effect === 'supplement' ? 'Adds to' : effect === 'reshape' ? 'Reshapes' : 'Stands apart from'}{' '}
-                <span className="font-medium">{target.title}</span>
-                <span className="text-fg-3">
-                  {' '}
-                  · {published ? 'published: its tickets are in the tracker' : 'still a draft: free to change'}
-                </span>
-              </p>
-            )}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {projects.length > 0 && (
-                <select
-                  aria-label="The project it is about"
-                  value={idea?.about ?? ''}
-                  onChange={(e) =>
-                    void about.run(e.target.value || null, e.target.value ? (effect ?? 'supplement') : undefined)
-                  }
-                  className="field max-w-72 text-small"
-                >
-                  <option value="">About no project</option>
-                  {projects.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      About {x.title} · {x.made ? 'published' : 'draft'}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {target && (
-                <Pick
-                  label="What it does to the project"
-                  value={effect ?? 'supplement'}
-                  onChange={(v) => void about.run(target.id, v)}
-                  options={[
-                    { value: 'supplement', label: 'Adds to it' },
-                    { value: 'reshape', label: 'Reshapes it' },
-                    { value: 'separate', label: 'Separate' },
-                  ]}
-                />
-              )}
-              {size !== 'initiative' && !folding && inside.length > 0 && (
-                <select
-                  aria-label="Part of an initiative"
-                  value={into ?? ''}
-                  onChange={(e) => setInto(e.target.value || undefined)}
-                  className="field max-w-72 text-small"
-                >
-                  <option value="">Not part of an initiative</option>
-                  {inside.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      Part of {x.title}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {size === 'initiative' ? (
-                <Btn
-                  variant="outline"
-                  size="sm"
-                  disabled={!!p.busy || promote.pending}
-                  onClick={() => void promote.run('project')}
-                  why="none"
-                >
-                  Make it one project instead
-                </Btn>
-              ) : (
-                <Btn
-                  variant="outline"
-                  size="sm"
-                  disabled={!!p.busy || promote.pending}
-                  onClick={() => void promote.run(target ? 'project' : 'initiative')}
-                  why="none"
-                >
-                  {target ? 'Make it a project of its own' : 'Make it an initiative'}
-                </Btn>
-              )}
-              <Button variant="ghost" size="sm" onClick={() => void drop.run(true)}>
-                Set aside
+  const band = tracks?.band ?? 'wide'
+  const side = atLeast(band, 'wide')
+  const clip = (t: string) => (t.length > 28 ? `${t.slice(0, 27)}…` : t)
+  const conversation = (
+    <PaneScroll dock>
+      <Col dock className="space-y-4 py-4">
+        {feed.length > 0 ? (
+          <ActivityFeed feed={feed} live={!!p.busy} toast={toast} pin={false} />
+        ) : (
+          <Empty quiet title="Nothing said yet" />
+        )}
+        {asks.map((a, i) => (
+          <div key={i} className="space-y-2">
+            <p className="type-small font-medium">{a.q}</p>
+            <Pick
+              label={a.q}
+              value={a.pick ?? -1}
+              onChange={(j) => void say.run(`${a.q} ${a.options[j]}`)}
+              options={a.options.map((o, j) => ({ value: j, label: o }))}
+            />
+          </div>
+        ))}
+        {suggest.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {suggest.map((x) => (
+              <Button key={x} variant="quiet" size="sm" onClick={() => void say.run(x)}>
+                {x}
               </Button>
-            </div>
-            <Why>{promote.error ?? fold.error ?? drop.error}</Why>
-          </section>
-          {feed.length > 0 && <ActivityFeed feed={feed} live={!!p.busy} toast={toast} pin={false} />}
-          {asks.map((a, i) => (
-            <div key={i} className="space-y-1.5">
-              <p className="text-small font-medium text-fg-1">{a.q}</p>
-              <Pick
-                label={a.q}
-                value={a.pick ?? -1}
-                onChange={(j) => void say.run(`${a.q} ${a.options[j]}`)}
-                options={a.options.map((o, j) => ({ value: j, label: o }))}
-              />
-            </div>
-          ))}
-          {suggest.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {suggest.map((s) => (
-                <Button key={s} variant="ghost" size="sm" onClick={() => void say.run(s)}>
-                  {s}
-                </Button>
-              ))}
-            </div>
-          )}
-          {p.error && <Why>{p.error}</Why>}
+            ))}
+          </div>
+        )}
+        {p.error && <Why>{p.error}</Why>}
+      </Col>
+    </PaneScroll>
+  )
+  // the brief as a properties pane, not a card: its words, what it is about, where it goes
+  const brief = (
+    <>
+      <PaneHead
+        end={
+          p.busy ? (
+            <Spinner size="xs" className="text-run-text" />
+          ) : size ? (
+            <Badge tone="accent" size="micro">
+              {size === 'initiative' ? 'Initiative' : 'Project'}
+            </Badge>
+          ) : undefined
+        }
+      >
+        Brief
+      </PaneHead>
+      <PaneScroll>
+        <div className="space-y-2 px-pane-pad pb-3 pt-1">
+          <p className="type-small whitespace-pre-wrap text-fg-1">{p.brief || 'Nothing yet.'}</p>
+          {idea?.why && <p className="type-meta text-fg-3">{idea.why}</p>}
+          {size && <p className="type-meta text-fg-3">{SIZE[size]}</p>}
         </div>
-      </div>
-    </div>
+        <Properties>
+          {projects.length > 0 && (
+            <Property name="About">
+              <Select
+                size="sm"
+                label="The project it is about"
+                value={idea?.about ?? ''}
+                align="end"
+                onChange={(v) => void about.run(v || null, v ? (effect ?? 'supplement') : undefined)}
+                options={[
+                  { value: '', label: 'No project' },
+                  ...projects.map((x) => ({ value: x.id, label: x.title, hint: x.made ? 'Published' : 'Draft' })),
+                ]}
+              />
+            </Property>
+          )}
+          {target && (
+            <Property name="Relation">
+              <Select
+                size="sm"
+                label="What it does to the project"
+                value={effect ?? 'supplement'}
+                align="end"
+                onChange={(v) => void about.run(target.id, v)}
+                options={[
+                  { value: 'supplement', label: 'Adds to it' },
+                  { value: 'reshape', label: 'Reshapes it' },
+                  { value: 'separate', label: 'Separate' },
+                ]}
+              />
+            </Property>
+          )}
+          {size !== 'initiative' && !folding && inside.length > 0 && (
+            <Property name="Part of">
+              <Select
+                size="sm"
+                label="Part of an initiative"
+                value={into ?? ''}
+                align="end"
+                onChange={(v) => setInto(v || undefined)}
+                options={[
+                  { value: '', label: 'No initiative' },
+                  ...inside.map((x) => ({ value: x.id, label: x.title })),
+                ]}
+              />
+            </Property>
+          )}
+        </Properties>
+        {target && effect && (
+          <p className="type-meta px-pane-pad pt-1 text-fg-3">
+            {published ? 'Published: its tickets are in the tracker.' : 'Still a draft: free to change.'}
+          </p>
+        )}
+        <Why className="px-pane-pad">{promote.error ?? fold.error ?? drop.error}</Why>
+      </PaneScroll>
+    </>
+  )
+  const more: MenuItem[] = [
+    size === 'initiative'
+      ? {
+          id: 'one',
+          label: 'Make it one project instead',
+          disabled: !!p.busy || promote.pending,
+          onSelect: () => void promote.run('project'),
+        }
+      : {
+          id: 'own',
+          label: target ? 'Make it a project of its own' : 'Make it an initiative',
+          disabled: !!p.busy || promote.pending,
+          onSelect: () => void promote.run(target ? 'project' : 'initiative'),
+        },
+    { id: 'aside', label: 'Set aside', onSelect: () => void drop.run(true) },
+  ]
+  return (
+    <Page
+      label="The idea"
+      head={
+        <PageHead
+          name={p.title}
+          status={{
+            tone: p.busy ? 'run' : 'idle',
+            label: 'Idea',
+            live: !!p.busy,
+            sentence: [p.org, p.costUsd ? `$${p.costUsd.toFixed(2)}` : ''].filter(Boolean).join(' · ') || undefined,
+          }}
+          primary={
+            idea &&
+            (folding ? (
+              <Btn
+                variant="primary"
+                size="md"
+                icon={ArrowRight}
+                busy={fold.pending}
+                disabled={!!p.busy}
+                onClick={() => void fold.run(target.id).then((r) => r && onFolded(target.id))}
+                why="none"
+              >
+                {effect === 'reshape' ? 'Reshape' : 'Add to'} “{clip(target.title)}”
+              </Btn>
+            ) : (
+              <Btn
+                variant="primary"
+                size="md"
+                icon={size === 'initiative' ? Target : ArrowRight}
+                busy={promote.pending}
+                disabled={!!p.busy}
+                onClick={() => void promote.run(size === 'initiative' ? 'initiative' : 'project')}
+                why="none"
+              >
+                {size === 'initiative' ? 'Make it an initiative' : 'Make it a project'}
+              </Btn>
+            ))
+          }
+          more={more}
+        />
+      }
+      bar={
+        side ? undefined : (
+          <Bar>
+            <TabBar
+              label="What the page shows"
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { id: 'chat', label: 'Chat' },
+                { id: 'brief', label: 'Brief' },
+              ]}
+            />
+          </Bar>
+        )
+      }
+    >
+      {(side || tab === 'chat') && (
+        <section aria-label="Conversation" className="flex min-w-0 flex-1 flex-col">
+          {conversation}
+        </section>
+      )}
+      {side ? (
+        <aside
+          aria-label="Brief"
+          className="plan-context"
+          style={{ '--context-w': band === 'ultra' ? '440px' : '360px' } as CSSProperties}
+        >
+          {brief}
+        </aside>
+      ) : (
+        tab === 'brief' && (
+          <section aria-label="Brief" className="flex min-w-0 flex-1 flex-col">
+            {brief}
+          </section>
+        )
+      )}
+    </Page>
   )
 }
