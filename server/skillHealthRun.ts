@@ -527,7 +527,7 @@ function holdNew(ps: Place[], s: Store) {
     void import('./alerts.ts').then(({ alert }) =>
       alert(
         { kind: 'system', id: 'skill-health', label: 'Skills', title: 'Skills' },
-        `Held before any run uses ${fresh.length === 1 ? 'it' : 'them'}: ${fresh.join(', ')}. ${fresh.length === 1 ? 'It tells' : 'They tell'} the agent to do what Concierge owns (a merge, its own worktree, an ungated push). Settings → Skills: allow, or use the default instead.`,
+        `Held before any run uses ${fresh.length === 1 ? 'it' : 'them'}: ${fresh.join(', ')}. ${fresh.length === 1 ? 'It tells' : 'They tell'} the agent to do what Concierge owns (a merge, its own worktree, an ungated push). Skills, Waits on you: allow, or use the default instead.`,
         'warn',
         true,
       ),
@@ -723,7 +723,7 @@ const commitMessage = (p: Proposal) => {
     p.origin === 'copies'
       ? `${p.name}: bring in the newest copy (${p.from})`
       : `${p.name}: ${[...by].map(([r, n]) => `${label(r)} (${n})`).join(', ')}`
-  return `${head.slice(0, 100)}\n\n${p.summary ? `${p.summary}\n\n` : ''}About ${p.tokensBefore} tokens before, ${p.tokensAfter} after.\nApproved in Concierge (Settings → Skills, skill health): ${taken.length} edit${taken.length === 1 ? '' : 's'}.`
+  return `${head.slice(0, 100)}\n\n${p.summary ? `${p.summary}\n\n` : ''}About ${p.tokensBefore} tokens before, ${p.tokensAfter} after.\nApproved in Concierge (Skills): ${taken.length} edit${taken.length === 1 ? '' : 's'}.`
 }
 
 /** The new text of each file a proposal touches, from its text now; refused when the skill changed since. */

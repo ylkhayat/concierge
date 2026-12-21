@@ -362,6 +362,14 @@ export function NextApp() {
     }
     write({ dest: d, selected: sel, design: view }, 'push')
   }
+  // anything can send you to a place (Settings → Skills: "Health and changes live in Skills"); it leaves Settings
+  const goNow = useRef(go)
+  goNow.current = go
+  useEffect(() => {
+    const f = (e: Event) => goNow.current((e as CustomEvent<Dest>).detail)
+    addEventListener('concierge:go', f)
+    return () => removeEventListener('concierge:go', f)
+  }, [])
   /** Opens an item in the place you are in (the inbox or Work), or shuts it. The first one opened is a step Back
    *  returns from; walking from one to the next is not. */
   const select = (id?: string) => {
