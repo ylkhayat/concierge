@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-const LEFT = 74
+const LEFT = 72
 const src = new URL('..', import.meta.url).pathname
 const files = (readdirSync(src, { recursive: true }) as string[]).filter(
   (f) => /\.tsx$/.test(f) && !f.startsWith('dev/'),
@@ -81,7 +81,7 @@ for (const [what, rx, most, use] of [
   [
     'values written into a class (-[…])',
     /-\[[^\]\s]+\]/g,
-    295,
+    271,
     'a token (a size of the scale, dur-fast / dur / dur-slow, ease-out, a colour of tokens.css); a new shape goes in recipes.css',
   ],
   // a title= is a tooltip only a mouse at rest ever sees: not a keyboard, not a finger, not a screen reader (reliably).
@@ -89,14 +89,14 @@ for (const [what, rx, most, use] of [
   [
     'title= tooltips',
     /\btitle=/g,
-    411,
+    390,
     '<Tip> or <Button label> (src/design/Tip.tsx, Button.tsx): shown on focus too. title= only repeats a truncated line in full',
   ],
   // a kit button that brings its own look (variant="bare") slips past the button count below: counted here
   [
     'kit buttons with a look of their own (variant="bare")',
     /\bvariant="bare"/g,
-    226,
+    210,
     'variant primary, outline, quiet or ghost (src/design/Button.tsx)',
   ],
   ['confirm() dialogs', /(?<![\w.])confirm\(/g, 5, '<Confirm> (src/design/Confirm.tsx): asks on the control itself'],
