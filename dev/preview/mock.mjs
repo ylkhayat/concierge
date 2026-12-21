@@ -673,9 +673,29 @@ function cardsView(target) {
 const standupNotes = {}
 let standupWritten
 const mockBackups = []
+// MOCK_DOCS=1: the screenshots of the public page (dev/docs/shots.mjs) say acme only: the fixtures drawn from the
+// owner's own skills are renamed on the way out, and the names the page sends back are mapped home on the way in
+const DOCS = [
+  ['a Bliro ticket', 'a ticket'],
+  ['Bliro exec', 'Run task'],
+  ['bliro-exec', 'run-task'],
+  ['bliro-skills', 'acme-ops'],
+  ['ylkhayat-skills', 'acme-skills'],
+  ['ylkhayat', 'acme'],
+  ['Bliro', 'Acme'],
+  ['bliro', 'acme'],
+]
+const HOME = [
+  ['run-task', 'bliro-exec'],
+  ['acme-ops', 'bliro-skills'],
+  ['acme-skills', 'ylkhayat-skills'],
+  ['acme/skills', 'ylkhayat/skills'],
+  ['acme%2Fskills', 'ylkhayat%2Fskills'],
+]
+const swap = (s, pairs) => (process.env.MOCK_DOCS ? pairs.reduce((t, [a, b]) => t.replaceAll(a, b), s) : s)
 const json = (res, v, code = 200) => {
   res.writeHead(code, { 'content-type': 'application/json' })
-  res.end(JSON.stringify(v))
+  res.end(swap(JSON.stringify(v), DOCS))
 }
 // what changed is said to every open page, as the server does (live.ts stale): the pages showing it read it again
 const pages = new Set()
@@ -750,7 +770,7 @@ const bodyOf = (req) =>
     })
     req.on('end', () => {
       try {
-        done(JSON.parse(b || '{}'))
+        done(JSON.parse(swap(b, HOME) || '{}'))
       } catch {
         done({})
       }
@@ -789,6 +809,7 @@ const FOUND = [
 const conductors = conductorMock({ json, bodyOf, level: () => setupMock.config.level })
 http
   .createServer(async (req, res) => {
+    req.url = swap(req.url, HOME)
     const p = new URL(req.url, 'http://x').pathname.replace(/^\/api/, '')
     // MOCK_UPDATE=behind|building|draining: the update chip with a newer version to take, or an update under way (a click on it then is "now")
     if (process.env.MOCK_UPDATE && p === '/update') {

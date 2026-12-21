@@ -1,8 +1,8 @@
 // The screenshots of the README and the docs page, from the preview's mock (fictional acme/app data, no account, no model):
-//   MOCK_LIST=12 MOCK_MS=0 node dev/preview/mock.mjs   and   npx vite --config dev/preview/vite.config.mjs   (MOCK_PORT, PREVIEW_PORT)
+//   MOCK_DOCS=1 MOCK_PLAN=ready MOCK_LIST=12 MOCK_MS=0 node dev/preview/mock.mjs   (MOCK_DOCS: acme names only)   and   npx vite --config dev/preview/vite.config.mjs   (MOCK_PORT, PREVIEW_PORT)
 //   node dev/docs/shots.mjs <out dir> [scene names, comma separated]      CDP_PORT default 9380; SHOT_THEMES=dark,light
 // The conductor card and the assistant card come from dev/preview/conductor.mjs and assistant.mjs (CD_SHOTS / AC_SHOTS).
-// Writes <scene>-<theme>.png at 1440x900. dev/docs/optimize.sh turns them into the webp files under docs/img/.
+// Writes <scene>-<theme>.png at 1440x900 (the skill scenes 1440x1240, the phone ones 390x844 at 2x). dev/docs/optimize.sh turns them into the webp files under docs/img/.
 import { launch } from '../preview/chrome.mjs'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -79,13 +79,29 @@ const say = async (t) => {
 const enter = () => key('Enter', 'Enter', 13)
 const tab = (name) =>
   ev(
-    `[...document.querySelectorAll('.work-slides [role=tab]')].find((t) => t.textContent.toLowerCase().startsWith(${JSON.stringify(name)}))?.click()`,
+    `[...document.querySelectorAll('.work-chrome [role=tab], [role=tablist] [role=tab]')].find((t) => t.textContent.toLowerCase().startsWith(${JSON.stringify(name)}))?.click()`,
   )
 const click = (text) =>
   ev(
     `[...document.querySelectorAll('button, [role=button], a')].find((b) => b.textContent.trim() === ${JSON.stringify(text)})?.click()`,
   )
 const pr = (n) => `/review#acme/app%23${n}`
+// the Inbox's line for review-pr's ready plan opens the skill on the Skills page
+const reviewPr = async () => {
+  await ev(`[...document.querySelectorAll('.lrow')].find((b) => /^review-pr:/.test(b.textContent.trim()))?.click()`)
+  await sleep(3500)
+}
+const tap = async (x, y) => {
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  await sleep(60)
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+const phonePrs = async () => {
+  await ev(`[...document.querySelectorAll('nav button, [role=tab], a')].find((b) => /^PRs/.test(b.textContent.trim()))?.click()`)
+  await sleep(1500)
+}
+const SKILL = { w: 1440, h: 1240 },
+  PHONE = { w: 390, h: 844, mobile: true }
 
 // name, level, path, what to do once it is up, ms to wait first
 const SCENES = [
@@ -106,8 +122,10 @@ const SCENES = [
     'basic',
     pr(111),
     async () => {
-      await tab('explain')
-      await sleep(6000)
+      await tab('board')
+      await sleep(2000)
+      await click('Business')
+      await sleep(2500)
     },
     5000,
   ],
@@ -156,10 +174,57 @@ const SCENES = [
     5000,
   ],
 ]
+SCENES.push(
+  ['skill', 'advanced', '/inbox', reviewPr, 4500, SKILL],
+  [
+    'skill-plan',
+    'advanced',
+    '/inbox',
+    async () => {
+      await reviewPr()
+      await ev(
+        `[...document.querySelectorAll('button, [role=button]')].filter((b) => /^Split review-pr/.test(b.textContent.trim())).pop()?.click()`,
+      )
+      await sleep(1200)
+    },
+    4500,
+    SKILL,
+  ],
+  [
+    'skill-change',
+    'advanced',
+    '/inbox',
+    async () => {
+      await reviewPr()
+      await ev(
+        `[...document.querySelectorAll('button, [role=button], a')].find((b) => /^Split out crit/.test(b.textContent.trim()))?.click()`,
+      )
+      await sleep(2500)
+    },
+    4500,
+    SKILL,
+  ],
+  ['phone-prs', 'basic', '/inbox', phonePrs, 4500, PHONE],
+  [
+    'phone-pr',
+    'basic',
+    '/inbox',
+    async () => {
+      await phonePrs()
+      await tap(180, 395) // app#100, ready for you
+      await sleep(3000)
+    },
+    4500,
+    PHONE,
+  ],
+)
 const want = pick?.split(',')
 for (const theme of themes)
-  for (const [name, level, path, act, wait] of SCENES) {
+  for (const [name, level, path, act, wait, size = {}] of SCENES) {
     if (want && !want.includes(name)) continue
+    const { w = 1440, h = 900, mobile = false } = size
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: mobile ? 2 : 1, mobile })
+    await send('Emulation.setTouchEmulationEnabled', { enabled: mobile })
     await setLevel(level)
     const s = await send('Page.addScriptToEvaluateOnNewDocument', {
       source: `try { localStorage.setItem('role','developer'); localStorage.setItem('design','next'); localStorage.setItem('theme', ${JSON.stringify(theme)}) } catch {}`,
