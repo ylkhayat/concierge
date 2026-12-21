@@ -13,6 +13,8 @@ import { SkeletonBox } from '../design/Skeleton.tsx'
 import { Tabs } from './Tabs.tsx'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { Btn, Button } from '../design/Button.tsx'
+import { Confirm } from '../design/Confirm.tsx'
+import { Select } from '../design/Menu.tsx'
 import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
 type Owner = Role | 'shared'
@@ -551,6 +553,16 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const compact = nx && width < 1280
   const cols = compact ? { gridTemplateColumns: 'minmax(0,1fr) 2.5rem 2.25rem' } : undefined
   const [pane, setPane] = useState<'list' | 'detail'>('list')
+  // the new design: the period belongs to what the charts show, so it sits in the open page's head; the list's own head holds it only when the list is alone
+  const period = (
+    <Tabs
+      size="sm"
+      label="Period"
+      value={String(days)}
+      onChange={(d) => setDays(Number(d))}
+      options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))}
+    />
+  )
   useRowKeys(
     root,
     !beside && pane === 'detail' ? () => setPane('list') : beside && sel ? () => setSelState(undefined) : undefined,
@@ -620,15 +632,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
                 ['Esc', 'back to the overview'],
               ],
             }}
-            primary={
-              <Tabs
-                size="sm"
-                label="Period"
-                value={String(days)}
-                onChange={(d) => setDays(Number(d))}
-                options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))}
-              />
-            }
+            primary={beside ? undefined : period}
           />
         )}
         <div className={`space-y-2.5 pb-2 ${nx ? 'px-5' : 'px-4 pt-4'}`}>
@@ -670,23 +674,38 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               label: s === 'all' ? 'All' : s === 'mine' ? 'Mine' : s === 'company' ? 'Org' : 'Others',
             }))}
           />
-          <div className="flex items-center gap-1 text-meta">
-            <span className="text-fg-4">Sort</span>
-            <Tabs
+          {nx ? (
+            <Select
               size="sm"
               label="Sort"
               value={sort}
               onChange={setSort}
-              options={(
-                [
-                  ['used', 'Runs'],
-                  ['trending', 'Trend'],
-                  ['work', 'Needs work'],
-                  ['tokens', 'Tokens'],
-                ] as const
-              ).map(([k, l]) => ({ id: k, label: l }))}
+              options={[
+                { value: 'used', label: 'Runs', short: 'Sort: Runs' },
+                { value: 'trending', label: 'Trend', short: 'Sort: Trend' },
+                { value: 'work', label: 'Needs work', short: 'Sort: Needs work' },
+                { value: 'tokens', label: 'Tokens', short: 'Sort: Tokens' },
+              ]}
             />
-          </div>
+          ) : (
+            <div className="flex items-center gap-1 text-meta">
+              <span className="text-fg-4">Sort</span>
+              <Tabs
+                size="sm"
+                label="Sort"
+                value={sort}
+                onChange={setSort}
+                options={(
+                  [
+                    ['used', 'Runs'],
+                    ['trending', 'Trend'],
+                    ['work', 'Needs work'],
+                    ['tokens', 'Tokens'],
+                  ] as const
+                ).map(([k, l]) => ({ id: k, label: l }))}
+              />
+            </div>
+          )}
         </div>
         {!nx && (
           <div
@@ -705,7 +724,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               variant="ghost"
               onClick={() => setSel(undefined)}
               aria-current={!sel}
-              className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && beside ? 'bg-accent-soft/50' : ''}`}
+              className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && beside ? 'sel-row' : ''}`}
             >
               <span className="text-small font-medium text-fg-1">Overview</span>
               <span className="text-meta text-fg-3">totals and what to do</span>
@@ -735,7 +754,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
                   onClick={() => setSel(r.name)}
                   aria-current={sel === r.name && beside ? 'true' : undefined}
                   title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
-                  className={`flex w-full !h-14 !justify-start gap-3 rounded-none border-b border-line !px-5 text-left ${sel === r.name && beside ? 'bg-accent-soft/50' : ''}`}
+                  className={`flex w-full !h-row-2 !justify-start gap-3 rounded-none border-b border-line !px-5 text-left ${sel === r.name && beside ? 'sel-row' : ''}`}
                 >
                   <span
                     className={`size-2 shrink-0 rounded-full ${r.runs >= 3 ? VERDICT[r.verdict].dot : 'bg-fill-strong'}`}
@@ -832,6 +851,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <Detail
               key={cur.name}
               lead={back}
+              tools={beside ? period : undefined}
               r={cur}
               days={days}
               toast={toast}
@@ -844,7 +864,15 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               }}
             />
           ) : (
-            <Overview lead={back} v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />
+            <Overview
+              lead={back}
+              tools={beside ? period : undefined}
+              v={v}
+              rows={rows}
+              feature={feature}
+              onPick={setSel}
+              toast={toast}
+            />
           )}
         </div>
       </main>
@@ -858,8 +886,9 @@ function Page({ head, children }: { head: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {head}
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        <div className="max-w-4xl space-y-4 px-5 pb-6">{children}</div>
+      <div className="stage min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        {/* one column; two from wide (a stat row or a long card takes both) */}
+        <div className="grid grid-cols-1 gap-4 px-page-pad pb-6 *:min-w-0 @wide:grid-cols-2">{children}</div>
       </div>
     </div>
   )
@@ -868,6 +897,7 @@ function Page({ head, children }: { head: ReactNode; children: ReactNode }) {
 /** Nothing picked: the totals, where each skill stands, what costs the most, what moves, and what to do. */
 function Overview({
   lead,
+  tools,
   v,
   rows,
   feature,
@@ -875,6 +905,7 @@ function Overview({
   toast,
 }: {
   lead?: ReactNode
+  tools?: ReactNode
   v: View
   rows: Row[]
   feature: Map<string, string>
@@ -908,8 +939,12 @@ function Overview({
     (k) => [k, judged.filter((s) => s.verdict === k).length] as const,
   )
   return (
-    <Page head={<PageHead lead={lead} name="Overview" sub="Totals, where each skill stands, and what to do" />}>
-      <div className="card grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
+    <Page
+      head={
+        <PageHead lead={lead} tools={tools} name="Overview" sub="Totals, where each skill stands, and what to do" />
+      }
+    >
+      <div className="card col-span-full grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
         <Kpi
           label="Runs"
           value={v.runs}
@@ -982,7 +1017,7 @@ function Overview({
           </section>
         </Fold>
       )}
-      <section className="space-y-2">
+      <section className="col-span-full space-y-2">
         <h3 className="text-body font-semibold text-fg-1">What to do</h3>
         {advice.map((a, i) => (
           <div key={i} className="card flex items-start gap-3 p-4">
@@ -1079,6 +1114,7 @@ function Overview({
 /** One skill: its numbers against the period before, why it scores as it does, and what to change or cut. */
 function Detail({
   lead,
+  tools,
   r,
   days,
   toast,
@@ -1095,6 +1131,7 @@ function Detail({
   role: Role
   feature?: string
   lead?: ReactNode
+  tools?: ReactNode
 }) {
   // another role's skill: used as it is, changed only from that role
   const mine = owner === 'shared' || owner === role
@@ -1153,6 +1190,17 @@ function Detail({
       )}
     </button>
   ) : undefined
+  const removeNx = canRemove ? (
+    <Confirm
+      variant="ghost"
+      tone="danger"
+      icon={Trash2}
+      confirm={r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}
+      onConfirm={remove}
+    >
+      {r.source === 'company' ? 'Turn off here' : 'Remove'}
+    </Confirm>
+  ) : undefined
   return (
     <Page
       head={
@@ -1170,7 +1218,8 @@ function Detail({
                 : ' · no run loaded it in this period'}
             </>
           }
-          primary={removeBtn}
+          tools={tools}
+          primary={removeNx}
         />
       }
     >
@@ -1191,7 +1240,7 @@ function Detail({
         </div>
       )}
       {mine ? (
-        <div className="flex flex-wrap items-center gap-2 text-small text-fg-3">
+        <div className="col-span-full flex flex-wrap items-center gap-2 text-small text-fg-3">
           <span>Belongs to</span>
           <Tabs<Owner>
             size="sm"
@@ -1205,12 +1254,12 @@ function Detail({
           />
         </div>
       ) : (
-        <p className="rounded-ctl bg-hover/60 px-3 py-2 text-small text-fg-2">
+        <p className="col-span-full rounded-ctl bg-hover/60 px-3 py-2 text-small text-fg-2">
           {OWNER_LABEL(owner)}'s skill: you can use it as {ROLES[role].label}, but change it only as{' '}
           {OWNER_LABEL(owner)}, or share it with every role from there.
         </p>
       )}
-      <div className="card grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
+      <div className="card col-span-full grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
         <Kpi
           label="Score"
           value={
@@ -1279,7 +1328,7 @@ function Detail({
         </section>
       )}
       {r.runs > 0 && <DayChart perDay={r.perDay} days={days} label="Runs per day" />}
-      <div className="card p-4">
+      <div className="card col-span-full p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-60 flex-1">
             <p className="text-body font-medium text-fg-1">What to change</p>
