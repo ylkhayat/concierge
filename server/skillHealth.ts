@@ -529,7 +529,7 @@ function missingRef(doc: SkillDoc, f: SkillFile, ls: Line[], installed: Set<stri
   const have = new Set(doc.files.map((x) => x.path))
   const here = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/') + 1) : ''
   for (const l of ls) {
-    const t = l.code ? '' : l.text.replace(/`([^`/][^`]*\s[^`]*)`/g, '``')
+    const t = l.code ? '' : l.text.replace(/`[^`]*`/g, (c) => (/^`[^/]/.test(c) && /\s/.test(c) ? '``' : c))
     for (const name of skillRefs(t)) {
       const bare = name.split(':').pop()!
       if (name.includes(':') || BUILTIN.has(bare) || bare === doc.name || installed.has(bare)) continue
