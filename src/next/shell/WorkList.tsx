@@ -44,6 +44,7 @@ export function WorkList({
   tab,
   onTab,
   onKind,
+  beside,
   reading,
 }: {
   kind: Kind
@@ -56,6 +57,7 @@ export function WorkList({
   tab: Tab
   onTab: (t: Tab) => void
   onKind?: (k: Kind) => void
+  beside?: boolean // the home pane beside says the calm part: here one quiet line
   reading?: boolean // the list is not read yet (the tickets): the bar stands, the rows are on their way
 }) {
   const { focused, scoped } = useView(selected, focus)
@@ -214,6 +216,7 @@ export function WorkList({
       onAction={() => onKind?.('pr')}
     />
   )
+  const says = (e: typeof empty, heading: string) => (beside && !query ? <Calm quiet heading={heading} /> : e)
   const total = sections && rowCount(sections) // the one number: the rows under the headings
 
   return (
@@ -291,7 +294,16 @@ export function WorkList({
             {!live || reading ? (
               <Reading label="Reading the list" />
             ) : !held.rows.length ? (
-              <div className="flex h-full items-center justify-center">{empty}</div>
+              <div className={beside && !query ? '' : 'flex h-full items-center justify-center'}>
+                {says(
+                  empty,
+                  kind === 'pr'
+                    ? tab === 'mine'
+                      ? 'No open pull requests of yours'
+                      : 'Nothing to review'
+                    : 'No tickets here',
+                )}
+              </div>
             ) : (
               shown.map((s) => (
                 <Section

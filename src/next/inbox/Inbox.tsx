@@ -9,7 +9,6 @@ import { useBasic } from '../../level.ts'
 import { ago, useNow } from '../../lib.ts'
 import { useConnected, useHealthOf } from '../../live.ts'
 import { useLevelSwitch } from '../kit/LevelSwitch.tsx'
-import { SectionLabel } from '../kit/Row.tsx'
 import { usePublishHeld } from './heldStore.ts'
 import { useHeldList } from './useHeldList.ts'
 import { plainClick, Reading, Section } from './Rows.tsx'
@@ -90,29 +89,31 @@ function LevelNote() {
   if (!basic || gone) return sw.dialog
   return (
     <aside aria-label="About Basic" className="level-note">
-      <p className="flex gap-2">
-        <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-text" />
-        <span>
-          <span className="text-fg-1">Concierge starts in Basic: it decides the rest.</span> What you set in Advanced
-          still applies.
-        </span>
-      </p>
-      <div className="mt-2 flex justify-end gap-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            done()
-            void sw.ask('advanced')
-          }}
-        >
-          Switch to Advanced
-        </Button>
-        <Button variant="quiet" size="sm" onClick={done}>
-          Got it
-        </Button>
+      <div className="lcol px-pane-pad">
+        <p className="flex gap-2">
+          <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-text" />
+          <span>
+            <span className="text-fg-1">Concierge starts in Basic: it decides the rest.</span> What you set in Advanced
+            still applies.
+          </span>
+        </p>
+        <div className="mt-2 flex justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              done()
+              void sw.ask('advanced')
+            }}
+          >
+            Switch to Advanced
+          </Button>
+          <Button variant="quiet" size="sm" onClick={done}>
+            Got it
+          </Button>
+        </div>
+        {sw.dialog}
       </div>
-      {sw.dialog}
     </aside>
   )
 }
@@ -213,10 +214,7 @@ export function Inbox({
                 {owed.length ? (
                   <Section heading="Needs you" count={owed.filter((r) => !r.gone).length} rows={owed} {...sec} />
                 ) : (
-                  <>
-                    <SectionLabel>Needs you</SectionLabel>
-                    <Calm quiet heading="Nothing needs you now" />
-                  </>
+                  <Calm quiet heading="Nothing needs you now" />
                 )}
                 {asked.length > 0 && (
                   <Section heading="To review" count={asked.filter((r) => !r.gone).length} rows={asked} {...sec} />
@@ -225,10 +223,7 @@ export function Inbox({
               </>
             ) : beside ? (
               // the pane beside says it (one message for the page): here only the heading and one quiet line
-              <>
-                <SectionLabel>Needs you</SectionLabel>
-                <Calm quiet heading="Nothing needs you" />
-              </>
+              <Calm quiet heading="Nothing needs you" />
             ) : (
               <div className="flex h-full items-center justify-center">
                 <Calm heading="You are caught up" line={synced} action="See all work" onAction={onWork} />
@@ -236,8 +231,8 @@ export function Inbox({
             )}
           </div>
         </div>
-        <LevelNote />
       </div>
+      <LevelNote />
       {/* the agents, said once: one line that goes to them (a bar of the same size until the list and the count are in) */}
       <Foot {...(onAgents && { href: '/running', onClick: plainClick(onAgents) })} className="group list-foot">
         <span className="lcol flex items-center gap-2">

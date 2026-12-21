@@ -52,7 +52,7 @@ export function HomePane<T extends Shown>({
   return (
     <div className="home">
       <section aria-label="What to do first" aria-busy={!rows} className="home-block">
-        <p className="type-meta flex h-row-sm items-center font-medium text-fg-3">Start here</p>
+        <p className="type-small flex h-row-sm items-center font-medium text-fg-2">Start here</p>
         {/* one height whatever it says: a two-line title's room, its meta line and the button */}
         <div className="h-30">
           {top ? (
@@ -148,7 +148,8 @@ export function Home({
       rows={rows}
       hrefOf={hrefOf}
       onOpen={onOpen}
-      next="Then"
+      next="Up next"
+      keys
       note={counts.known && counts.shipped > 0 ? `${counts.shipped} shipped today` : undefined}
       empty={{
         heading: 'You are caught up',

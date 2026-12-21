@@ -30,6 +30,7 @@ export function Work({
   onSelect,
   exec,
   sidebar,
+  beside,
   openTab,
   onExecSettings,
   onList,
@@ -43,6 +44,7 @@ export function Work({
   onSelect: (id?: string) => void
   exec?: { configured: boolean; at: boolean; hasKey: boolean }
   sidebar?: boolean // the sidebar lists the two kinds (ultra): no switch here
+  beside?: boolean // the home pane stands beside the list: an empty list says one quiet line, the pane says the rest
   openTab?: Tab // the tab the open PR is in: the list follows it until you pick one yourself
   onExecSettings: () => void
   onList: (l: WorkList) => void
@@ -86,6 +88,7 @@ export function Work({
             tab={tab}
             onTab={setTab}
             onKind={onKind}
+            beside={beside}
             reading={kind === 'ticket' && !exec?.at}
           />
         )}
@@ -98,13 +101,32 @@ export function Work({
  *  one), with the keys that walk it. An empty list says so itself (it holds the way on), so the pane says nothing. */
 export function WorkHome({
   kind,
+  kinds,
+  onKind,
   hrefOf,
   onOpen,
 }: {
   kind: Kind
+  kinds?: Kind[]
+  onKind?: (k: Kind) => void
   hrefOf: (id: string) => string
   onOpen: (id: string) => void
 }) {
   const rows = useHeldRows<Shown>(`work:${kind}`)
-  return <HomePane rows={rows} hrefOf={hrefOf} onOpen={(r) => onOpen(r.id)} next="Then" keys />
+  const other = kinds?.find((k) => k !== kind)
+  return (
+    <HomePane
+      rows={rows}
+      hrefOf={hrefOf}
+      onOpen={(r) => onOpen(r.id)}
+      next="Up next"
+      keys
+      empty={{
+        heading: 'You are caught up',
+        line: kind === 'pr' ? 'No pull request waits here' : 'No ticket waits here',
+        action: other && onKind ? (other === 'pr' ? 'See pull requests' : 'See tickets') : undefined,
+        onAction: other && onKind ? () => onKind(other) : undefined,
+      }}
+    />
+  )
 }

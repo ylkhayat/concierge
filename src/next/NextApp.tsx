@@ -895,6 +895,7 @@ export function NextApp() {
       kinds={kinds}
       onKind={setWorkKind}
       sidebar={sidebar}
+      beside={beside}
       focus={focus}
       selected={selected}
       hrefOf={workHref}
@@ -1059,7 +1060,13 @@ export function NextApp() {
                               dest === 'inbox' ? (
                                 <Home focus={focus} hrefOf={hrefOf} onOpen={openItem} onWork={() => go('work')} />
                               ) : (
-                                <WorkHome kind={kind} hrefOf={workHref} onOpen={select} />
+                                <WorkHome
+                                  kind={kind}
+                                  kinds={kinds}
+                                  onKind={setWorkKind}
+                                  hrefOf={workHref}
+                                  onOpen={select}
+                                />
                               )
                             ) : null
                           }
