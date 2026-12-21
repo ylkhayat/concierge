@@ -403,7 +403,7 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
   const people = [
     ...new Set([
       ...(p.members ?? []).map((m) => m.name),
-      ...p.nodes.map((x) => x.assignee).filter((x): x is string => !!x),
+      ...p.nodes.map((x) => x.assignee).filter((x): x is string => !!x && x !== TBD),
     ]),
   ]
   const cut = n.parent === LATER

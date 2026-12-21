@@ -234,9 +234,9 @@ export function InspectorPane({ p, id, onOps, onMove, onClose }: Props) {
           <p className="px-pane-pad text-meta text-fg-4">Nothing</p>
         )}
         {blocks.length > 0 && (
-          <p className="px-pane-pad pt-2 text-meta text-fg-3">
+          <div className="px-pane-pad pt-2 text-meta text-fg-3">
             <OneLine>Holds up: {blocks.map((l) => name(l.to)).join(', ')}</OneLine>
-          </p>
+          </div>
         )}
         <div className="flex items-center gap-1 px-pane-pad py-3">
           {n.kind !== 'ticket' && (
@@ -276,7 +276,7 @@ function Moves({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move) => vo
   const people = [
     ...new Set([
       ...(p.members ?? []).map((m) => m.name),
-      ...p.nodes.map((x) => x.assignee).filter((x): x is string => !!x),
+      ...p.nodes.map((x) => x.assignee).filter((x): x is string => !!x && x !== TBD),
     ]),
   ]
   const cut = n.parent === LATER
