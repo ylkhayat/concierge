@@ -95,7 +95,8 @@ export function PlanChip({
       wide
       label={
         <span>
-          Plan<span className="plan-chip-word text-fg-3">{current < 0 ? ' · done' : ` · ${stages[current].label}`}</span>
+          Plan
+          <span className="plan-chip-word text-fg-3">{current < 0 ? ' · done' : ` · ${stages[current].label}`}</span>
         </span>
       }
       place={{ side: 'bottom', align: 'end' }}

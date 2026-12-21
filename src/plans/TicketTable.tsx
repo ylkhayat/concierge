@@ -1,10 +1,11 @@
 // The planner's Tickets level in the new design: a table read across. One line per ticket: its name, a slim bar on a
 // week grid, then its points, who has it and when it lands, each in its own column at the right. Each stream is a
 // header line carrying its totals; a click folds it. No curves: the Board shows how the streams feed the goal.
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, CircleHelp } from 'lucide-react'
 import { useMemo, useRef } from 'react'
 import type { Plan } from '../../server/plans.ts'
 import { Button } from '../design/Button.tsx'
+import { Tip } from '../design/Tip.tsx'
 import { useBoxWidth } from '../next/kit/PageHead.tsx'
 import { planStream, type Slot } from '../planStream.ts'
 import { DAY, fmt } from './shared.tsx'
@@ -14,9 +15,12 @@ const hue = (i: number) => (200 + i * 53) % 360 // as the map (PlanStream.tsx): 
 const ink = (h: number, a = 1) => `oklch(0.72 0.12 ${h} / ${a})`
 // a row is a kit button laid out as the table's row (its own look centres its content: the grid wins here)
 const ROW = '!grid w-full !justify-stretch rounded-none !px-5 text-left font-normal'
-// name · timeline · points · (who, when anyone has a ticket) · lands
-const WITH_WHO = 'minmax(9rem,1fr) minmax(8rem,1.4fr) 2.5rem 6rem 3.75rem'
-const NO_WHO = 'minmax(9rem,1fr) minmax(8rem,1.5fr) 2.5rem 3.75rem'
+// name (280px at least: it is what is read) · timeline (only from 720px of table) · points · (who, when anyone has a ticket) · lands
+const NAME = 'minmax(17.5rem,1fr)'
+const LINE = 'minmax(8rem,1.4fr)'
+const template = (line: boolean, who: boolean) =>
+  [NAME, line && LINE, '2.5rem', who && '6rem', '3.75rem'].filter(Boolean).join(' ')
+const LINE_FROM = 720
 
 export function TicketTable({
   p,
@@ -52,7 +56,8 @@ export function TicketTable({
   // who has the tickets: a column only when anyone has one
   const anyWho = s.streams.some((st) => st.slots.some((x) => byId.get(x.id)?.assignee ?? x.who))
   const COLS = 'grid items-center gap-x-3'
-  const cols = { gridTemplateColumns: anyWho ? WITH_WHO : NO_WHO }
+  const line = width >= LINE_FROM
+  const cols = { gridTemplateColumns: template(line, anyWho) }
   // the week labels: one about every 72px of the timeline (its share of the row), a week, two, four or eight apart
   const room = Math.max(1, ((width - 40) * (anyWho ? 0.38 : 0.45)) / 72)
   const every = [1, 2, 4, 8, 16].find((e) => span / e <= room) ?? 16
@@ -91,17 +96,19 @@ export function TicketTable({
         <span role="columnheader" className="label text-fg-4">
           Ticket
         </span>
-        <span role="columnheader" className="relative self-stretch" aria-label="When">
-          {ticks.map((w) => (
-            <span
-              key={w}
-              className={`absolute top-1/2 whitespace-nowrap text-meta ${w === 0 ? 'font-medium text-fg-2' : 'text-fg-4'}`}
-              style={{ left: pct(w), transform: `translate(${w === 0 ? '0' : w === span ? '-100%' : '-50%'}, -50%)` }}
-            >
-              {w === 0 ? 'Today' : lands(w)}
-            </span>
-          ))}
-        </span>
+        {line && (
+          <span role="columnheader" className="relative self-stretch" aria-label="When">
+            {ticks.map((w) => (
+              <span
+                key={w}
+                className={`absolute top-1/2 whitespace-nowrap text-meta ${w === 0 ? 'font-medium text-fg-2' : 'text-fg-4'}`}
+                style={{ left: pct(w), transform: `translate(${w === 0 ? '0' : w === span ? '-100%' : '-50%'}, -50%)` }}
+              >
+                {w === 0 ? 'Today' : lands(w)}
+              </span>
+            ))}
+          </span>
+        )}
         <span role="columnheader" className="label text-right text-fg-4">
           Points
         </span>
@@ -139,7 +146,9 @@ export function TicketTable({
                   {st.slots.length - left}/{st.slots.length}
                 </span>
               </span>
-              <span role="cell">{bar({ start: st.start, end: st.end, done: false, started: false }, h, true)}</span>
+              {line && (
+                <span role="cell">{bar({ start: st.start, end: st.end, done: false, started: false }, h, true)}</span>
+              )}
               <span role="cell" className="text-right font-medium tabular-nums text-fg-1">
                 {st.points}
               </span>
@@ -166,12 +175,18 @@ export function TicketTable({
                       <span className={`truncate ${x.done ? 'text-fg-3 line-through' : 'text-fg-1'}`}>
                         {n?.short ?? n?.title ?? x.id}
                       </span>
-                      {x.refine && <span className="shrink-0 text-meta text-wait-text">to refine</span>}
+                      {x.refine && (
+                        <Tip text="Needs refining">
+                          <CircleHelp aria-label="Needs refining" className="size-3.5 shrink-0 text-wait-text" />
+                        </Tip>
+                      )}
                       {n?.moscow && n.moscow !== 'must' && (
-                        <span className="shrink-0 text-meta text-fg-4">nice to have</span>
+                        <Tip text="Nice to have">
+                          <span className="shrink-0 text-meta text-fg-4">Nice</span>
+                        </Tip>
                       )}
                     </span>
-                    <span role="cell">{bar(x, h, false)}</span>
+                    {line && <span role="cell">{bar(x, h, false)}</span>}
                     <span role="cell" className="text-right tabular-nums text-fg-2">
                       {x.sized ? '' : '~'}
                       {x.points}

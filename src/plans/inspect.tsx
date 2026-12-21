@@ -8,7 +8,6 @@ import { LATER, TBD } from '../../server/planOps.ts'
 import type { Move } from '../components/PlanStream.tsx'
 import { Button, IconButton } from '../design/Button.tsx'
 import { Menu } from '../design/Menu.tsx'
-import { OneLine } from '../design/OneLine.tsx'
 import { Segmented } from '../design/Segmented.tsx'
 import { useBasic } from '../level.ts'
 import { refineOf } from '../planLook.tsx'
@@ -62,6 +61,7 @@ export function InspectorPane({ p, id, onOps, onMove, onClose }: Props) {
   return (
     <>
       <PaneHead
+        className="h-page-bar border-b border-line"
         end={
           <>
             {n.created && (
@@ -83,9 +83,11 @@ export function InspectorPane({ p, id, onOps, onMove, onClose }: Props) {
       </PaneHead>
       <PaneScroll className="plan-inspect">
         <div className="px-pane-pad pb-2 pt-1">
-          <input
+          <textarea
+            rows={1}
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))}
+            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())}
             onBlur={() => title.trim() && title !== n.title && set({ title })}
             aria-label="Title"
             className="plan-inspect-title"
@@ -234,9 +236,12 @@ export function InspectorPane({ p, id, onOps, onMove, onClose }: Props) {
           <p className="px-pane-pad text-meta text-fg-4">Nothing</p>
         )}
         {blocks.length > 0 && (
-          <div className="px-pane-pad pt-2 text-meta text-fg-3">
-            <OneLine>Holds up: {blocks.map((l) => name(l.to)).join(', ')}</OneLine>
-          </div>
+          <>
+            <SectionLabel count={blocks.length}>Holds up</SectionLabel>
+            {blocks.map((l, i) => (
+              <ListRow key={`${l.from}>${l.to}#${i}`} size="sm" title={name(l.to)} />
+            ))}
+          </>
         )}
         <div className="flex items-center gap-1 px-pane-pad py-3">
           {n.kind !== 'ticket' && (
@@ -290,11 +295,11 @@ function Moves({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move) => vo
     })
   return (
     <>
-      <SectionLabel end={<span className="text-fg-4">in the draft</span>}>Try a move</SectionLabel>
+      <SectionLabel>Try in the draft</SectionLabel>
       <Properties>
         {!basic && !cut && at >= 0 && (
           <Property name="Order">
-            <span className="nums mr-auto text-fg-3">
+            <span className="nums mr-auto pl-2 text-fg-3">
               {at + 1} of {order.length}
             </span>
             <Button variant="ghost" size="sm" disabled={at === 0} onClick={earlier}>

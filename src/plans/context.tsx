@@ -31,13 +31,19 @@ export function PlanContext({
   const pr = p.project
   return (
     <>
-      <PaneHead>Properties</PaneHead>
+      {/* the head is as tall as the strip and the lane's tabs beside it, so the three share a baseline and a hairline */}
+      <PaneHead className="h-page-bar border-b border-line">Properties</PaneHead>
       <PaneScroll>
         <Properties>
           {init.holder && (
             <Property name="Part of">
-              <Button variant="ghost" size="sm" onClick={() => openPlan(init.holder!.id)} className="min-w-0 truncate">
-                {init.holder.title}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => openPlan(init.holder!.id)}
+                className="-ml-2 min-w-0 max-w-full"
+              >
+                <span className="truncate">{init.holder.title}</span>
               </Button>
             </Property>
           )}

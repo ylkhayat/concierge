@@ -327,8 +327,13 @@
 
 /* the inspector's fields: the title as a heading, the words as a quiet box; both read the pane's edge */
 .plan-inspect-title {
+  display: block;
   width: 100%;
-  height: var(--ctl-lg);
+  min-height: var(--ctl-lg);
+  field-sizing: content; /* the whole name, on as many lines as it needs */
+  resize: none;
+  overflow: hidden;
+  padding-block: 4px;
   margin-inline: calc(-1 * var(--s-2));
   padding-inline: var(--s-2);
   border-radius: var(--r-ctl);
@@ -337,7 +342,6 @@
   font-size: var(--fs-heading);
   line-height: var(--lh-heading);
   font-weight: var(--font-weight-semibold);
-  text-overflow: ellipsis;
   outline: none;
   transition: background-color var(--dur-fast) var(--ease-state);
 }
@@ -349,7 +353,7 @@
 }
 .plan-inspect-text {
   width: 100%;
-  resize: vertical;
+  resize: none;
   padding: var(--s-2) var(--s-3);
   border-radius: var(--r-ctl);
   background: var(--fill);
