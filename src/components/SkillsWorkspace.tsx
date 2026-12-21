@@ -480,7 +480,7 @@ function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string
                 key={r.name}
                 variant="bare"
                 onClick={() => onPick(r.name)}
-                className="group grid h-[var(--row-h)] w-full grid-cols-[minmax(0,14rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left"
+                className="sk-share group grid w-full items-center gap-3 text-left"
               >
                 <span className="truncate font-mono text-small text-fg-2 group-hover:text-fg-1">{r.name}</span>
                 <span className="h-2 rounded-full bg-fill">
@@ -1083,10 +1083,7 @@ function Overview({
     )
     const tokens = tokensNowAndAfter(v.skills, health)
     return (
-      <Page
-        head={<PageHead lead={lead} tools={tools} name="Overview" />}
-        cols="sk-over h-full grid-rows-[auto_minmax(12rem,1fr)_auto]"
-      >
+      <Page head={<PageHead lead={lead} tools={tools} name="Overview" />} cols="sk-over h-full">
         <div className="card col-span-full grid grid-cols-3 divide-x divide-line">
           <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.skills.length} of ${rows.length} skills ran`} />
           <Kpi label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : '\u00a0'}>
@@ -1115,7 +1112,7 @@ function Overview({
         {/* the three lists take the room the window leaves (data-fit): each shows the rows that fit, "N more" the rest */}
         <div
           data-fit
-          className="sk-lists col-span-full grid min-h-0 grid-cols-1 gap-4 *:min-w-0 @mid:grid-cols-2 @mid:[&>:nth-child(2)]:row-span-2 @ultra:grid-cols-3 @ultra:[&>:nth-child(2)]:row-span-1"
+          className="sk-lists col-span-full grid min-h-0 grid-cols-1 gap-4 *:min-w-0 @mid:grid-cols-2 @ultra:grid-cols-3"
         >
           <WaitsOnYou
             hv={hv}

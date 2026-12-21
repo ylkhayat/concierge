@@ -99,8 +99,21 @@ html[data-design='next'] .sk-list {
   min-height: 0;
   flex-direction: column;
 }
+html[data-design='next'] .sk-over {
+  grid-template-rows: auto minmax(12rem, 1fr) auto;
+}
 html[data-design='next'] .sk-lists {
   grid-auto-rows: minmax(12rem, 1fr);
+}
+/* two columns: Weakest, the longest list, takes the column's whole height beside the other two */
+@container (min-width: 700px) and (max-width: 1699.98px) {
+  html[data-design='next'] .sk-lists > :nth-child(2) {
+    grid-row: span 2;
+  }
+}
+html[data-design='next'] .sk-share {
+  height: var(--row-h);
+  grid-template-columns: minmax(0, 14rem) minmax(3rem, 1fr) 2.75rem;
 }
 html[data-design='next'] .sk-lists > .sk-list {
   overflow: hidden;
