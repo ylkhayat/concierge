@@ -17,6 +17,7 @@
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ownServers, type McpServer } from './connections.ts'
+import { outOfSet, type McpRule } from './connectorSets.ts'
 import { readSecrets } from './scrub.ts'
 import { expand, LOCAL_ENV, localEnv, missingIn } from './localEnv.ts'
 import { STATE_DIR } from './paths.ts'
@@ -152,7 +153,13 @@ export function bankArgs(p: ProviderId): string[] {
   ]
 }
 /** The servers behind a bank file, for Codex (it takes them as overrides, not a file). */
-export const codexBank = (p: ProviderId) => forCodex(pick(p).servers)
+export const codexBank = (p: ProviderId, rule?: McpRule) => {
+  const out = outOfSet(
+    pick(p).servers.map((s) => s.name),
+    rule,
+  )
+  return forCodex(pick(p).servers.filter((s) => !out.includes(s.name)))
+}
 /** The names in the bank now, with how each signs in: the Connections page. */
 export const bankView = () => {
   const mine = readSecrets().bank ?? {}

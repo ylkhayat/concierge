@@ -249,6 +249,19 @@ const KNOBS: Knob[] = [
     reset: (u) => ({ config: { exec: { ...u.exec, syncStatus: undefined } } }),
   },
   {
+    // Basic infers each kind's set from what its runs used (connectorSets.ts); one set or added here is yours
+    id: 'connectorSets',
+    label: 'Connectors per kind of run',
+    page: 'connections',
+    value: (u) => {
+      const set = Object.entries(u.connections?.sets ?? {}).flatMap(([k, byRepo]) =>
+        Object.entries(byRepo ?? {}).map(([r, s]) => `${k}${r === '*' ? '' : ` in ${r}`}: ${s.length}`),
+      )
+      return set.length ? list(set) : undefined
+    },
+    reset: (u) => ({ config: { connections: { ...u.connections, sets: undefined } } }),
+  },
+  {
     id: 'connections',
     label: 'What each connection is used for',
     page: 'connections',

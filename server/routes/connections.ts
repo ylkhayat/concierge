@@ -31,6 +31,10 @@ import { bankView, writeBank } from '../bank.ts'
 import { agentHomesReady } from '../agentHome.ts'
 import type { Hono as App } from 'hono'
 import { every } from '../every.ts'
+import { fleet } from '../fleet.ts'
+import { levelOf } from '../level.ts'
+import { knownNow } from '../launch.ts'
+import { inference, rescan, RUN_KINDS, setsView, withAdded, type RunKind } from '../connectorSets.ts'
 
 // what these routes use that lives in index.ts
 type Deps = { execBoard: { tickets: Ticket[] }; pushConnectors: () => void }
@@ -353,6 +357,43 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
     const { [name]: _, ...rest } = userConfig().connections?.scope ?? {}
     saveConfig({
       connections: { ...userConfig().connections, scope: owners.length ? { ...rest, [name]: owners } : rest },
+    })
+    return c.json({ ok: true })
+  })
+  // each kind of run's set of connectors per repository (connectorSets.ts): inferred from the runs' logs, read again
+  // every six hours where the state is written; yours in Advanced
+  const scan = () =>
+    fleet.elsewhere() ? undefined : rescan().catch((e: Error) => console.warn('connector sets:', e.message))
+  setTimeout(scan, 60_000).unref()
+  every('connector sets', scan, 6 * 3600_000)
+  app.get('/connections/sets', async (c) => {
+    if (!inference()) await scan()
+    return c.json({ ...setsView(knownNow()), level: levelOf() })
+  })
+  const kindOk = (k: string): k is RunKind => (RUN_KINDS as readonly string[]).includes(k)
+  // yours for a kind in a repository ('*': all of them), or back to the inferred one (servers: null). Advanced only
+  app.post('/connections/sets', async (c) => {
+    const { kind, repo, servers } = await c.req.json<{ kind: string; repo: string; servers: string[] | null }>()
+    if (!kindOk(kind) || !repo) return c.json({ error: 'Which kind of run, in which repository?' }, 400)
+    if (levelOf() !== 'advanced')
+      return c.json({ error: 'Sets are edited in Advanced; Basic keeps the inferred one' }, 403)
+    const cur = userConfig().connections ?? {},
+      sets = { ...cur.sets },
+      { [repo]: _, ...rest } = sets[kind] ?? {}
+    sets[kind] = servers ? { ...rest, [repo]: [...new Set(servers)].sort() } : rest
+    saveConfig({ connections: { ...cur, sets } })
+    return c.json({ ok: true })
+  })
+  // one connector its runs asked for, added to the set: one click, in Basic too (the valve)
+  app.post('/connections/sets/add', async (c) => {
+    const { kind, repo, name } = await c.req.json<{ kind: string; repo: string; name: string }>()
+    if (!kindOk(kind) || !repo || !name) return c.json({ error: 'Which connector, for which kind of run?' }, 400)
+    const cur = userConfig().connections ?? {}
+    saveConfig({
+      connections: {
+        ...cur,
+        sets: { ...cur.sets, [kind]: { ...cur.sets?.[kind], [repo]: withAdded(kind, repo, name) } },
+      },
     })
     return c.json({ ok: true })
   })

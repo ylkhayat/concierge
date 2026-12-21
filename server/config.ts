@@ -57,6 +57,7 @@ export type Config = {
     scope?: Record<string, string[]>
     talk?: string[]
     use?: Record<string, Partial<Record<'agents' | 'discussions' | 'planner', boolean>>>
+    sets?: Partial<Record<import('./connectorSets.ts').RunKind, Record<string, string[]>>> // per kind of run, per repository ('*': all): the connectors its runs start (connectorSets.ts); unset: inferred from the runs
   } // use: what each connection is in for (launch.ts); talk: the switch before it, read as discussions and planner // scope: a connection's name → the workspaces (GitHub owners) whose runs may use it; none listed, every one (launch.ts reach). bankOnly: every run gets exactly the connection bank, nothing of the account's own (bank.ts)
   providers?: {
     use?: Partial<Record<import('./providers.ts').Work, string>>

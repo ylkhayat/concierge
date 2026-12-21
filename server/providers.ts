@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { measure } from './context.ts'
 import { gateEnv } from './gate.ts'
 import { mayPublish, offEnv } from './publish.ts'
-import { offDeny } from './launch.ts'
+import { mergeSettings, offDeny } from './launch.ts'
+import { codexServers, copilotServers, outOfSet, SET_FLAG, takeRule, type McpRule } from './connectorSets.ts'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { launch } from './sandbox.ts'
 import { capOf, runIdOf, telemetryEnv, telemetryPort, watchRun } from './telemetry.ts'
@@ -452,6 +453,7 @@ export function forCodex(prompt: string, instructions?: string): string {
 // --- Claude Code's flags, as Codex's
 type Parsed = {
   mcp?: string
+  mcpRule?: McpRule // which connectors may start (launch.ts reach, connectorSets.ts setFlag): the others off for the run
   prompt?: string
   system?: string
   append?: string
@@ -506,7 +508,12 @@ function parse(args: string[]): Parsed {
       o.mcp = v
       i++
     } // the run's part of the connection bank (bank.ts)
-    else if (['--max-budget-usd', '--input-format', '--setting-sources', '--settings', '--permission-mode'].includes(a))
+    else if (a === SET_FLAG) {
+      o.mcpRule = takeRule([a, v]).rule
+      i++
+    } else if (
+      ['--max-budget-usd', '--input-format', '--setting-sources', '--settings', '--permission-mode'].includes(a)
+    )
       i++
   }
   return o
@@ -548,7 +555,11 @@ export function codexArgs(
   const o = parse(claudeArgs)
   const small = !!o.schema || o.readOnly || o.model === 'haiku'
   const model = picked ?? codexModel(modelOf(p, small ? 'small' : 'large'), small, offered(p))
-  const bank = o.mcp ? codexBank(p) : undefined
+  const bank = o.mcp ? codexBank(p, o.mcpRule) : undefined
+  // its own config's connectors outside the run's set: off for this run (Codex's enabled=false), the file untouched
+  const off = outOfSet(codexServers(accountOf(p).home ?? CODEX_HOME), o.mcpRule).map(
+    (n) => `mcp_servers.${n}.enabled=false`,
+  )
   const conf = [
     `approval_policy="never"`,
     // runs push branches and read GitHub: the network is on; quick calls need neither files nor shell
@@ -561,6 +572,7 @@ export function codexArgs(
     `sandbox_workspace_write.network_access=true`,
     ...(o.addDirs.length ? [`sandbox_workspace_write.writable_roots=${JSON.stringify(o.addDirs)}`] : []),
     ...(bank?.conf ?? []), // the connection bank, as Codex takes it: overrides for this run, its keys by variable
+    ...off,
   ].flatMap((c) => ['-c', c])
   let schemaFile: string[] = []
   if (o.schema) {
@@ -970,7 +982,11 @@ export const stopCheckEnv = {
 }
 function spawnProcess(p: ProviderId, args0: string[], opts: AgentOpts): AgentProcess {
   const { args: taken, pick } = takePick(args0) // a model picked by hand for this run (modelChoice.ts), if any
-  let args = taken
+  // one --settings (Claude Code reads only the last): the run's own with what keeps its connectors out (launch.ts)
+  let args = mergeSettings(taken)
+  const kind0 = kindOf(p)
+  // the set's flag is for the tools that aren't Claude Code (read in parse); Claude Code has it as --settings already
+  if (kind0 === 'claude' || kind0 === 'llama') args = takeRule(args).args
   // stdin stays open only for a run that takes messages mid-way (runAgent): `claude -p` otherwise waits for it to end
   const stdio: ['pipe' | 'ignore', 'pipe', 'pipe'] = [opts.stdin ? 'pipe' : 'ignore', 'pipe', 'pipe']
   // publishing (publish.ts): without the right, gh and git that never send, its pre-push refusing, no service key it would
@@ -1059,6 +1075,10 @@ export function acpRun(p: ProviderId, claudeArgs: string[], cwd: string, publish
           '--disable-client-telemetry',
           ...(model ? ['--model', model] : []),
           ...(small || !publish ? ['--disable-builtin-mcps'] : []),
+          // its own config's connectors outside the run's set: off for this run, the file untouched
+          ...outOfSet(copilotServers(process.env.COPILOT_HOME || join(homedir(), '.copilot')), o.mcpRule).flatMap(
+            (n) => ['--disable-mcp-server', n],
+          ),
           ...(small ? ['--no-custom-instructions'] : []),
           ...o.addDirs.flatMap((d) => ['--add-dir', d]),
         ]

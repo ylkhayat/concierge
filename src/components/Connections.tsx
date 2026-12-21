@@ -10,6 +10,8 @@ import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Skeleton as KitSkeleton } from '../design/Skeleton.tsx'
 import { useAct } from '../act.ts'
+import { Chip } from '../design/Chip.tsx'
+import { useBasic } from '../level.ts'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
@@ -22,6 +24,12 @@ export function Connections({ toast }: { toast: Toast }) {
         hint="Connections Concierge holds itself: every agent run gets them, whichever account or tool does the work."
       >
         <Bank toast={toast} />
+      </Section>
+      <Section
+        title="Per kind of run"
+        hint="Each kind of run starts only the connectors its runs use. The others stay out of its prompt."
+      >
+        <RunSets toast={toast} />
       </Section>
       <Section title="Connectors" hint="What agents can reach on each account. Set up once; every machine gets them.">
         <PerAccount toast={toast} />
@@ -482,6 +490,113 @@ function Bank({ toast }: { toast: Toast }) {
         </div>
       )}
     </div>
+  )
+}
+
+type SetRow = {
+  kind: string
+  label: string
+  repo: string
+  runs: number
+  by: 'you' | 'inferred'
+  servers: { name: string; label: string; runs?: number }[]
+  saves: number
+  asks: { service: string; label: string; name?: string; count: number }[]
+}
+const kTok = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
+/**
+ * Each kind of run's connectors per repository (server/connectorSets.ts): inferred from what its runs used, or set by
+ * you. One line each: the set, what a run no longer carries, and what its runs asked for this week, with Add.
+ * Advanced takes a connector out with a click and puts the inferred set back.
+ */
+function RunSets({ toast }: { toast: Toast }) {
+  const basic = useBasic()
+  const [v, setV] = useState<{ rows: SetRow[]; runs: number; days: number }>()
+  const [error, setError] = useState<unknown>()
+  const load = () => api('/connections/sets').then(setV, setError)
+  useEffect(() => {
+    void load()
+  }, [])
+  const act = useAct(
+    async (path: string, body: object, said: string) => {
+      await api(path, body)
+      await load()
+      return said
+    },
+    { onDone: (m) => toast(m), onError: (e) => toast(e.message, 'error') },
+  )
+  if (!v) return <Skeleton rows={4} error={error} retry={() => void load()} />
+  if (!v.rows.length)
+    return (
+      <p className="px-0.5 text-meta text-fg-3">
+        Too few runs read yet to tell what each kind uses: every connection stays in for now.
+      </p>
+    )
+  const repo = (r: string) => (r === '*' ? 'every repository' : r.split('/')[1])
+  return (
+    <ul className="divide-y divide-line">
+      {v.rows.map((r) => (
+        <li key={`${r.kind}|${r.repo}`} className="flex min-h-9 items-center gap-2 px-0.5 py-1">
+          <span className="w-44 shrink-0 truncate text-small text-fg-1">
+            {r.label} <span className="text-fg-4">· {repo(r.repo)}</span>
+          </span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+            {r.servers.length === 0 && <span className="text-meta text-fg-4">none</span>}
+            {r.servers.map((s) =>
+              basic ? (
+                <Chip key={s.name} dot={r.by === 'you' ? 'accent' : undefined}>
+                  {s.label}
+                </Chip>
+              ) : (
+                <Chip
+                  key={s.name}
+                  dot={r.by === 'you' ? 'accent' : undefined}
+                  tip={`${s.name}${s.runs ? `: used in ${s.runs} of ${r.runs} runs` : ''}. Click to take it out.`}
+                  onClick={() =>
+                    void act.run(
+                      '/connections/sets',
+                      { kind: r.kind, repo: r.repo, servers: r.servers.map((x) => x.name).filter((x) => x !== s.name) },
+                      `${r.label}: ${s.label} out`,
+                    )
+                  }
+                >
+                  {s.label}
+                </Chip>
+              ),
+            )}
+            {r.asks.map((a) => (
+              <Chip
+                key={a.service}
+                look="ghost"
+                dot="wait"
+                tip={`${r.label} asked for ${a.label} ${a.count} time${a.count === 1 ? '' : 's'} this week. Add it to the set.`}
+                onClick={() =>
+                  void act.run(
+                    '/connections/sets/add',
+                    { kind: r.kind, repo: r.repo, name: a.name ?? a.service },
+                    `${r.label}: ${a.label} in`,
+                  )
+                }
+              >
+                + {a.label} {a.count}×
+              </Chip>
+            ))}
+          </span>
+          {!basic && r.by === 'you' && (
+            <Button
+              variant="ghost"
+              tip="Back to the set inferred from the runs"
+              onClick={() =>
+                void act.run('/connections/sets', { kind: r.kind, repo: r.repo, servers: null }, `${r.label}: inferred`)
+              }
+            >
+              Reset
+            </Button>
+          )}
+          <span className="shrink-0 text-meta tabular-nums text-fg-3">{r.saves ? `−${kTok(r.saves)} a run` : ''}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

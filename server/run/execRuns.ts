@@ -587,6 +587,7 @@ export function startExec(run: ExecRun, on?: string) {
   runAgent({
     key,
     label: `${run.label ?? 'Ship'} ${run.ids.join(' → ')}`,
+    kind: run.role === 'stack' ? 'stack' : 'exec',
     cwd: config.repos[run.repo],
     repo: run.repo,
     on,

@@ -4,10 +4,15 @@
 // its first word, and stopped at once; discussions saw no connector at all; a big PR's prompt passed the argument limit).
 //
 //   purpose      what it is                                connectors
-//   agent        a run: Ship, a review, a revise, visuals  every connection on for agents (Settings → Connections,
-//                                                          on by default), less those kept to other workspaces
+//   agent        a run: Ship, a review, a revise, visuals  its kind's set in its repository (connectorSets.ts: what
+//                                                          such runs used), less those off for agents or kept to
+//                                                          other workspaces; no set yet: every connection on for agents
 //   discussion   Intent, Understanding                      only those on for discussions (off by default)
 //   planner      Plans                                      only those on for the planner (off by default)
+//
+// Out means absent: a connector a run may not use never starts (Claude Code's allowedMcpServers / deniedMcpServers in
+// the run's --settings), so neither its tool names nor its instructions reach the model. Refusing its tools by name
+// (--disallowedTools) only hid the names: the server still started and its instructions went into every call.
 //   explain      Explain, codebase maps, stack tours        none: they read the code
 //   small        one short structured answer (a verdict)    none
 //   conductor    the conductor's plan, a decision, a report  none (bare: no tools at all)
@@ -17,7 +22,19 @@
 // used), so a run never carries every connector's definitions. The rest that holds for every launch lives in
 // spawnAgent (providers.ts), on every machine: the push gate, the deferral switch, a long prompt sent on stdin, and the
 // context each purpose starts with, measured.
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { bankArgs, wholeBankArgs } from './bank.ts'
+import {
+  allowedFor,
+  everyKnown,
+  mcpSettings,
+  pluginsIn,
+  pluginsOut,
+  setFlag,
+  skillsOf,
+  type RunKind,
+} from './connectorSets.ts'
 import { kindOf, type ProviderId } from './providers.ts'
 import { config } from './store.ts'
 import { knownConnections, ownServers } from './connections.ts'
@@ -243,6 +260,30 @@ export type Reach = {
   tools?: string[] // the built-in tools it has at all (--tools); left out, Claude Code's own set
   allowed?: string[] // the built-in tools it may use without asking (--allowedTools)
   bank?: false // no part of the bank: a run reading someone else's work is kept away from your keys (untrusted.ts)
+  kind?: RunKind // an agent run's kind: its set of connectors (connectorSets.ts)
+}
+/** The connectors there are now, by name: the first account's list as last read, and the bank's. */
+export const knownNow = () => [...new Set([...knownConnections(), ...ownServers().map((s) => s.name)])]
+// the Claude home the agents' plugins are enabled in (agentHome.ts: Concierge's own folder, or yours natively): read only
+const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+/**
+ * What keeps out what a run may not use: Claude Code's --settings (connectorSets.ts mcpSettings) and, for the other
+ * tools, the set itself (setFlag); none when every connection is in.
+ */
+export function agentMcp(kind: RunKind | undefined, repo: string | undefined, off: string[], claude = true): string[] {
+  const now = knownNow(),
+    set = kind ? allowedFor(kind, repo, now) : undefined
+  const allowed = set?.filter((n) => !off.includes(n))
+  const settings = mcpSettings({
+    allowed,
+    known: everyKnown(now),
+    denied: off,
+    pluginsOff: allowed && kind && claude ? pluginsOut(pluginsIn(claudeHome()), allowed, skillsOf(kind, repo)) : [],
+  })
+  if (!settings) return []
+  return claude
+    ? ['--settings', settings]
+    : setFlag({ ...(allowed && { allow: allowed }), ...(off.length && { deny: off }) })
 }
 
 /**
@@ -270,6 +311,7 @@ export function reach(r: Reach): string[] {
       ...allow(r.allowed ?? []),
       ...(r.bank === false ? [] : bankArgs(r.provider)),
       ...(claude && off.length ? ['--disallowedTools', ...off.map(toolsOf)] : []),
+      ...agentMcp(r.kind, r.repo, off, claude),
     ]
   }
   const on = usedFor(use).filter((n) => !outOfWorkspace(r.repo).includes(n))
@@ -286,7 +328,44 @@ export function reach(r: Reach): string[] {
     'ToolSearch',
     ...on.map(toolsOf),
     ...(claude ? ['--disallowedTools', ...linearWrites()] : []),
+    // only those start: the account's other connectors (claude.ai's, the plugins') never load their instructions
+    ...(claude ? ['--settings', mcpSettings({ allowed: on, known: everyKnown(knownNow()) })!] : setFlag({ allow: on })),
   ]
+}
+
+/**
+ * One --settings for Claude Code: it reads only the last one given, so the run's own (its Stop hook) and what keeps
+ * connectors out (reach) are merged into the first's place. Objects merge, lists join; a file path is left as it is.
+ */
+export function mergeSettings(args: string[]): string[] {
+  const at: number[] = []
+  args.forEach((a, i) => a === '--settings' && i + 1 < args.length && at.push(i))
+  if (at.length < 2) return args
+  const parsed = at.map((i) => {
+    try {
+      const v = JSON.parse(args[i + 1]) as unknown
+      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
+    } catch {
+      return undefined
+    }
+  })
+  if (parsed.some((p) => !p)) return args
+  const merge = (a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> => {
+    const out = { ...a }
+    for (const [k, v] of Object.entries(b)) {
+      const w = out[k]
+      out[k] =
+        Array.isArray(w) && Array.isArray(v)
+          ? [...w, ...v]
+          : w && v && typeof w === 'object' && typeof v === 'object' && !Array.isArray(w) && !Array.isArray(v)
+            ? merge(w as Record<string, unknown>, v as Record<string, unknown>)
+            : v
+    }
+    return out
+  }
+  const one = JSON.stringify(parsed.reduce((a, b) => merge(a!, b!), {}))
+  const drop = new Set(at.flatMap((i) => [i, i + 1]))
+  return args.flatMap((a, i) => (i === at[0] ? ['--settings', one] : drop.has(i) ? [] : [a]))
 }
 
 /** A line for its prompt when a discussion or the planner has connectors: which, and when to use them. */

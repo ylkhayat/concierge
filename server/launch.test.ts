@@ -63,10 +63,18 @@ test('the switch before it (talk) still counts for discussions and the planner, 
 
 test('an agent run: every connection, less the ones off for agents or kept to another workspace', () => {
   set({ scope: { twilio: ['bliroio'] }, use: { 'claude.ai Gmail': { agents: false } } })
+  // off means absent: refused by name, and denied so it never starts (its instructions stay out too)
+  const denied = (...n: string[]) => JSON.stringify({ deniedMcpServers: n.map((serverName) => ({ serverName })) })
   const own = reach({ purpose: 'agent', provider: 'claude', repo: 'bliroio/bliro' })
-  assert.deepEqual(own, ['--disallowedTools', 'mcp__claude_ai_Gmail'])
+  assert.deepEqual(own, ['--disallowedTools', 'mcp__claude_ai_Gmail', '--settings', denied('claude.ai Gmail')])
   const other = reach({ purpose: 'agent', provider: 'claude', repo: 'ylkhayat/elbuffeh' })
-  assert.deepEqual(other, ['--disallowedTools', 'mcp__twilio', 'mcp__claude_ai_Gmail'])
+  assert.deepEqual(other, [
+    '--disallowedTools',
+    'mcp__twilio',
+    'mcp__claude_ai_Gmail',
+    '--settings',
+    denied('claude.ai Gmail', 'twilio'),
+  ])
   assert.ok(!other.includes('--strict-mcp-config'))
 })
 
