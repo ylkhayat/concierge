@@ -22,7 +22,6 @@ import {
   Wand,
   type LucideIcon,
 } from 'lucide-react'
-import { ReviewIn } from './ReviewIn.tsx'
 import { usePhone } from './NextPanel.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
@@ -49,7 +48,7 @@ import { type SettingsTab, type Toast, type Save, type SaveConfig } from '../set
 import { Agents } from '../settings/Accounts.tsx'
 import { Repositories } from '../settings/Repos.tsx'
 import { Skills } from '../settings/Skills.tsx'
-import { Workflows, WorkflowCards, RolesSettings } from '../settings/Workflows.tsx'
+import { Workflows, WorkflowCards, ReviewInRow, RolesSettings } from '../settings/Workflows.tsx'
 import { ComplianceSettings } from '../settings/Compliance.tsx'
 import { DailyBudget, Exec, Usage } from '../settings/Limits.tsx'
 import { Access, Update, JoinRequests, MachineKey, BackupKey, Machines, Tailnet } from '../settings/Machines.tsx'
@@ -410,7 +409,7 @@ export function SettingsDialog({
         <>
           <WorkflowCards setup={setup} health={health} save={save} saveConfig={saveConfig} go={go} />
           <Workflows part="views" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-          {uses('review') && setup && <ReviewIn setup={setup} onSaved={setSetup} />}
+          {uses('review') && setup && <ReviewInRow setup={setup} onSaved={setSetup} />}
         </>
       )}
       {tab === 'skills' && (

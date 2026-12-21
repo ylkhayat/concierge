@@ -54,7 +54,7 @@ export function Kept({ onOpen }: { onOpen: (c: Custom) => void }) {
       variant="ghost"
       size="md"
       icon={SlidersHorizontal}
-      className="w-full !justify-start !gap-2 !px-2 text-fg-3"
+      className="w-full !justify-start !gap-2 !px-4 text-fg-3"
       items={[
         { heading: 'Open the setting' },
         ...cs.map((c) => ({ id: c.id, label: c.label, hint: c.value, onSelect: () => onOpen(c) })),
