@@ -653,8 +653,7 @@ export function NextTicketThread(given: TicketThreadProps) {
       .filter((c) => nameOfChip(labelOf(c)) !== 'Linear state')
       .map((c) => {
         const label = labelOf(c)
-        if (!basic || !isValidElement(c) || !/\$\d/.test(label))
-          return { name: nameOfChip(label), node: c }
+        if (!basic || !isValidElement(c) || !/\$\d/.test(label)) return { name: nameOfChip(label), node: c }
         // the run's chip keeps its time and drops the dollars
         const said = label.replace(/\s·\s\$\d[\d.]*/, '')
         return {
@@ -1056,33 +1055,37 @@ function ticketFacts(t: TicketThreadProps['t'], basic: boolean): Fact[] {
     said = t.lastComment
   const done = !!run && !t.busy && !t.queued && run.state !== 'failed'
   return [
-    {
-      k: 'Agent',
-      tone: t.queued
-        ? 'idle'
-        : t.busy
-          ? 'run'
-          : run?.state === 'failed'
-            ? 'fail'
-            : run?.state === 'done'
-              ? 'ok'
-              : 'idle',
-      text: t.queued
-        ? 'Queued'
-        : t.busy
-          ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}`
-          : run?.state === 'failed'
-            ? 'Its run failed'
-            : done
-              ? `${run!.label ?? 'Ship'} ${run!.state}${run!.costUsd && !basic ? ` · $${run!.costUsd.toFixed(2)}` : ''}`
-              : 'No run yet',
-    },
+    // a failed run is the chip's word; here the quiet cases
+    ...(run?.state === 'failed' && !t.busy && !t.queued
+      ? []
+      : [
+          {
+            k: 'Agent',
+            tone: t.queued
+              ? 'idle'
+              : t.busy
+                ? 'run'
+                : run?.state === 'failed'
+                  ? 'fail'
+                  : run?.state === 'done'
+                    ? 'ok'
+                    : 'idle',
+            text: t.queued
+              ? 'Queued'
+              : t.busy
+                ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}`
+                : run?.state === 'failed'
+                  ? 'Its run failed'
+                  : done
+                    ? `${run!.label ?? 'Ship'} ${run!.state}${run!.costUsd && !basic ? ` · $${run!.costUsd.toFixed(2)}` : ''}`
+                    : 'No run yet',
+          } as Fact,
+        ]),
     ...(t.waitsOn ? [{ k: 'Stack', tone: 'wait', text: `Waits on ${t.waitsOn}` } as Fact] : []),
-    {
-      k: 'Linear',
-      tone: t.agentWaiting ? 'wait' : 'idle',
-      text: t.agentWaiting ? 'Asked on the ticket' : said ? `${said.by} commented last` : 'No comments',
-    },
+    // an answer owed is the chip's word and the chat box's question
+    ...(t.agentWaiting
+      ? []
+      : [{ k: 'Linear', tone: 'idle', text: said ? `${said.by} commented last` : 'No comments' } as Fact]),
     {
       k: 'Pull requests',
       tone: t.prs.some((p) => p.ci === 'failure')

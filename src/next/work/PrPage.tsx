@@ -1468,15 +1468,16 @@ function prFacts(pr: PrThreadProps['pr'], ci: { tone: Fact['tone']; text: string
   return [
     ...(pr.mine
       ? [
-          {
-            k: 'Review',
-            tone: changes.length ? 'fail' : asked && approved === asked ? 'ok' : asked ? 'wait' : 'idle',
-            text: changes.length
-              ? `${changes.join(', ')} asked for changes`
-              : asked
-                ? `${approved} of ${asked} approved`
-                : 'No reviewer yet',
-          } as Fact,
+          // the review is the Details block's ("Who reviews"); an answer owed is the header's sentence
+          ...(changes.length
+            ? []
+            : [
+                {
+                  k: 'Review',
+                  tone: asked && approved === asked ? 'ok' : asked ? 'wait' : 'idle',
+                  text: asked ? `${approved} of ${asked} approved` : 'No reviewer yet',
+                } as Fact,
+              ]),
           {
             k: 'Threads',
             tone: pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok',
@@ -1496,11 +1497,10 @@ function prFacts(pr: PrThreadProps['pr'], ci: { tone: Fact['tone']; text: string
                 : 'Not reviewed yet',
           } as Fact,
         ]),
-    {
-      k: 'CI',
-      tone: ci.tone,
-      text: ci.tone === 'fail' ? `CI ${ci.text.replace(/^Red/, 'red')}` : `CI ${ci.text.toLowerCase()}`,
-    },
+    // a red or waiting CI is the chip's word and the sentence; here only the quiet cases
+    ...(ci.tone === 'fail' || ci.tone === 'wait'
+      ? []
+      : [{ k: 'CI', tone: ci.tone, text: `CI ${ci.text.toLowerCase()}` } as Fact]),
     ...(pr.behindBase ? [{ k: 'Base', tone: 'wait', text: behindText(pr.predictedConflict) } as Fact] : []),
     { k: 'Into', tone: 'idle', text: `into ${pr.base}` },
   ]

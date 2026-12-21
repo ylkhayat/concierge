@@ -48,7 +48,12 @@ function Item({ f, id, onBoard }: { f: CheckItem; id: string; onBoard: (path: st
         <span className={`flex shrink-0 items-center gap-0.5 ${f.dropped ? '' : 'reveal'}`}>
           <span className="grid size-6 place-items-center">
             {f.path && (
-              <IconButton size="sm" icon={LocateFixed} label="Show its file on the Board" onClick={() => onBoard(f.path!)} />
+              <IconButton
+                size="sm"
+                icon={LocateFixed}
+                label="Show its file on the Board"
+                onClick={() => onBoard(f.path!)}
+              />
             )}
           </span>
           <Btn variant="ghost" size="sm" act={drop} why="above" className="w-14">

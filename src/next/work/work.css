@@ -1476,3 +1476,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* the review's word in the details is neutral: a state is said in the header's chip and sentence, once */
+.work-aside .text-fail-text {
+  color: var(--fg-2);
+}
+/* the question the agent waits on is the chat box's: the card repeating it (and pointing to a section) is not drawn */
+.work-pane [data-ticket-waiting] {
+  display: none;
+}
+/* the ticket's body is drawn by components/ExecDetail with its own side padding: here the column's edge is the edge */
+.work-pane-pad > .space-y-4 {
+  padding-inline: 0;
+}
