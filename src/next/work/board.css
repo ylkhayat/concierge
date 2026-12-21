@@ -746,6 +746,9 @@
 .xb-region[data-zoom] > .xb-side {
   right: 6.75rem;
 } /* its pins stand clear of the way back out */
+.xb-region[data-map][data-zoom] > .xb-side {
+  right: 0.75rem;
+} /* (the map's way back is in its head: the part's marks keep the slot its rows' marks have) */
 .xb-card[data-big][data-rows] .xb-detail {
   -webkit-line-clamp: 1;
 } /* with its boxes under it: one line of what it is */

@@ -1782,6 +1782,7 @@ export function Board({
     const el = boxRef.current,
       box = document.querySelector<HTMLElement>('.dock-row .work-box')
     if (!laneMode || !el || !box) return
+    const track = el.closest<HTMLElement>('.work-track')
     const fit = () => {
       // (as the panel on the board's right it is placed by its own rule, not over the box)
       if (el.hasAttribute('data-side')) {
@@ -1794,9 +1795,11 @@ export function Board({
       if (!host || !pane?.width || !b.width) return
       // (a wide window draws the page larger: what is measured is in the screen's px, what is set is in the page's)
       const k = host.offsetWidth / pane.width
+      // (the page's slides move by a transform: while one runs, the pane is read where the slide ends, not where it is)
+      const left = pane.left + slideLeft(track) / k
       // (where the box reaches past the pane, the lane keeps to the pane, 8px inside its hairline at least)
-      const l = Math.max(8, (b.left - pane.left) * k),
-        r = Math.min(host.offsetWidth - 8, (b.right - pane.left) * k)
+      const l = Math.max(8, (b.left - left) * k),
+        r = Math.min(host.offsetWidth - 8, (b.right - left) * k)
       el.style.left = `${Math.round(l)}px`
       el.style.right = 'auto'
       el.style.width = `${Math.round(Math.max(0, r - l))}px`
@@ -1808,11 +1811,13 @@ export function Board({
     o.observe(box)
     if (el.parentElement) o.observe(el.parentElement)
     o.observe(document.documentElement)
-    // (and when a slide of the page ends: the pane moves by a transform, which no observer sees)
-    document.addEventListener('transitionend', fit, true)
+    // (and when the page's slide ends or is turned back: a transform is seen by no observer)
+    track?.addEventListener('transitionend', fit)
+    track?.addEventListener('transitioncancel', fit)
     return () => {
       o.disconnect()
-      document.removeEventListener('transitionend', fit, true)
+      track?.removeEventListener('transitionend', fit)
+      track?.removeEventListener('transitioncancel', fit)
     }
   }, [laneMode])
   // (what the lane would say more than the map already does: when the picked box is open with its Given / Does / Gives,
@@ -2001,7 +2006,11 @@ export function Board({
           .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 200 })),
         // (the step's own sentences and parts: covered last of all)
         ...laid.items
-          .filter((i) => i.node === on && i.type !== 'region' && i.type !== 'line')
+          .filter(
+            (i) =>
+              (i.node === on && i.type !== 'region' && i.type !== 'line') ||
+              (i.type === 'text' && !!on && i.id.startsWith(`${on}:`)), // (its sentences carry its key in their id, not as their node)
+          )
           .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 20 })),
       ]
     : []
@@ -3206,6 +3215,18 @@ export function Board({
       )}
     </div>
   )
+}
+
+/** How far (px, along x) a sliding element still has to go: where its running transition ends, less where it is now. */
+function slideLeft(el: HTMLElement | null): number {
+  if (!el || typeof el.getAnimations !== 'function') return 0
+  for (const a of el.getAnimations()) {
+    const to = a.effect instanceof KeyframeEffect ? a.effect.getKeyframes().at(-1)?.transform : undefined
+    if (typeof to !== 'string') continue
+    const now = getComputedStyle(el).transform
+    return (to === 'none' ? 0 : new DOMMatrix(to).m41) - (now === 'none' ? 0 : new DOMMatrix(now).m41)
+  }
+  return 0
 }
 
 /** The body of a card in `nl` lines: its steps (the rest as "+N"), what triggers it → what follows, its most changed parts as

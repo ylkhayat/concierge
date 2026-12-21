@@ -71,7 +71,7 @@ const TILE_MIN = 260,
 /** The widest the map's block is drawn: a wider board centres it (boxes stay boxes, never stretched lines). A part in view
  *  is a list of rows or cards: narrower still, so a row's name and its marks stay within one look. */
 export const MAP_MAX = 1440,
-  MAP_MAX_ZOOM = 960
+  MAP_MAX_ZOOM = 720
 /** The widest a closed box is drawn: its name and its marks stay within one look (a wider column leaves ground). */
 export const BOX_MAX = 360
 /** Columns' widths in `w`: each its least, then the room handed out toward what each needs (all in the same share, so no
@@ -367,7 +367,8 @@ function layMap(
 
   /** One term at (x, y) in width w, `d` open levels left: a box, or an open group of its parts. Returns its height;
    *  draws only when `draw`. */
-  const lay = (k: string, x: number, y: number, w: number, d: number, cfg: Cfg, draw: boolean): number => {
+  // (`full`: a box among opened siblings keeps their width, so a column of steps has one right edge)
+  const lay = (k: string, x: number, y: number, w: number, d: number, cfg: Cfg, draw: boolean, full = false): number => {
     const dd = eff(k, d)
     if (!isOpen(k, d)) {
       const h = boxH(k, cfg)
@@ -378,7 +379,7 @@ function layMap(
           type: 'line',
           x,
           y,
-          w: isVis(k) ? Math.min(w, VIS_W) : Math.min(w, BOX_MAX),
+          w: isVis(k) ? Math.min(w, VIS_W) : full ? w : Math.min(w, BOX_MAX),
           h,
           depth: depthOf(k),
           count: parts(k).length,
@@ -395,7 +396,7 @@ function layMap(
         x,
         y,
         w,
-        h: lay(k, x, y, w, d, cfg, false),
+        h: lay(k, x, y, w, d, cfg, false, full),
         depth: depthOf(k),
         open: true,
         count: parts(k).length,
@@ -510,8 +511,9 @@ function layMap(
     } else if (mode === 'chain') {
       const { show, rest } = capped(ps, cfg.cap)
       let cy = top
+      const any = show.some((c) => isOpen(c, kd))
       show.forEach((c, i) => {
-        const h = lay(c, x + IND, cy, w - IND, kd, cfg, draw)
+        const h = lay(c, x + IND, cy, w - IND, kd, cfg, draw, any)
         if (!isOpen(c, kd)) closed.push(c)
         if (draw && (i < show.length - 1 || rest))
           arrow(`seq:${c}`, `M ${x + IND + 18} ${cy + h + 2} L ${x + IND + 18} ${cy + h + AGV - 2}`)
@@ -551,12 +553,13 @@ function layMap(
       const per = Math.ceil((show.length + (rest ? 1 : 0)) / cols),
         cw = (w - (cols - 1) * GAP) / cols
       let hmax = 0
+      const any = show.some((c) => isOpen(c, kd))
       for (let ci = 0; ci < cols; ci++) {
         const cx = x + ci * (cw + GAP)
         let cy = top,
           last = top
         for (const c of show.slice(ci * per, ci * per + per)) {
-          const h = lay(c, cx + IND, cy, cw - IND, kd, cfg, draw)
+          const h = lay(c, cx + IND, cy, cw - IND, kd, cfg, draw, any)
           if (!isOpen(c, kd)) closed.push(c)
           const mid = cy + Math.min(h / 2, 17)
           if (draw) wires.push({ id: `tree:${c}`, d: `M ${cx + 6} ${mid} L ${cx + IND - 8} ${mid}` })
