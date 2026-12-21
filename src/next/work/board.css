@@ -222,14 +222,15 @@
   color: var(--st-fail-text);
 }
 /* the box the talk is about lights; the way down to it is quietly marked; a strip row hovered warms its box */
-[data-lit]:is(.xb-region, .xb-line, .xb-card) {
-  box-shadow:
-    0 0 0 2px var(--accent),
-    0 10px 28px -10px var(--accent);
+/* (lit is a fill, the open item's accent wash: never a ring or a glow round the box) */
+[data-lit]:is(.xb-line, .xb-card, .xb-row) {
+  background-image: linear-gradient(var(--sel-wash), var(--sel-wash));
 }
-.xb-row[data-lit] {
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent) 55%, transparent);
+[data-lit].xb-region {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--sel-wash), transparent 50%),
+    color-mix(in oklab, var(--sel-wash), transparent 50%)
+  );
 }
 .xb-row[data-lit] .xb-name {
   color: var(--fg-1);
@@ -238,8 +239,11 @@
 .xb-row[data-path] .xb-name {
   color: var(--fg-1);
 }
-[data-hot]:is(.xb-region, .xb-line, .xb-card, .xb-row) {
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--accent) 60%, transparent);
+[data-hot]:is(.xb-line, .xb-card, .xb-row, .xb-region) {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--sel-wash), transparent 40%),
+    color-mix(in oklab, var(--sel-wash), transparent 40%)
+  );
 }
 /* drawn by the agent: the same box; for now (temporary), a dashed edge */
 [data-drawn][data-temp]:is(.xb-card, .xb-row, .xb-region, .xb-line) {
