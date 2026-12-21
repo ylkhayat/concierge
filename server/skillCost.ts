@@ -4,7 +4,7 @@
 // twice) is paid again on every call after it. Here each call's cost is split over what its context holds, so a run's
 // cost reads as "the skill text $x, step 3's tool output $y, helpers $z". Pure: skillAnalyse.ts reads the logs.
 
-export type Step = { n: number; title: string; start: number; end: number; keys: string[] }
+export type Step = { n: number; title: string; start: number; end: number; keys: string[]; tokens?: number }
 export type ItemKind = 'skill' | 'reference' | 'tool' | 'message' | 'hook'
 export type Item = {
   kind: ItemKind
@@ -65,7 +65,7 @@ export function stepsOf(text: string): Step[] {
     const end = (heads[k + 1]?.at ?? lines.length) - 1
     const body = lines.slice(h.at, end + 1).join('\n')
     const code = [...body.matchAll(/`([^`\n]{3,60})`/g)].map((m) => m[1].toLowerCase())
-    return { n: h.n, title: h.title, start: h.at + 1, end: end + 1, code, ws: new Set(words(body)) }
+    return { n: h.n, title: h.title, start: h.at + 1, end: end + 1, code, ws: new Set(words(body)), tokens: tok(body) }
   })
   // a word names a step when few steps use it
   const df = new Map<string, number>()
@@ -76,6 +76,7 @@ export function stepsOf(text: string): Step[] {
     start: s.start,
     end: s.end,
     keys: [...new Set([...s.code, ...[...s.ws].filter((w) => (df.get(w) ?? 0) <= Math.max(1, raw.length / 6))])],
+    tokens: s.tokens,
   }))
 }
 
@@ -101,11 +102,11 @@ const textOf = (c: unknown): string =>
       : ''
 const tok = (s: string) => Math.ceil(s.length / 4)
 
-type Usage = { cost: number; in: number; cw: number; cr: number; out: number }
+type Spent = { cost: number; in: number; cw: number; cr: number; out: number }
 /** What a result line says was spent: in all, and by model. */
-export type Totals = { cost: number; models: Record<string, Usage> }
+export type Totals = { cost: number; models: Record<string, Spent> }
 export function totalsOf(m: any): Totals {
-  const models: Record<string, Usage> = {}
+  const models: Record<string, Spent> = {}
   for (const [model, u] of Object.entries<any>(m?.modelUsage ?? {}))
     models[model] = {
       cost: u.costUSD ?? 0,
@@ -139,7 +140,7 @@ export function runCost(
   const items: (Item & { from: number; gone?: number; use?: string })[] = []
   const uses = new Map<string, { name: string; label: string; call: number; step?: number }>()
   const helperTokens = new Map<string, number>()
-  const usage: Record<string, Usage> = {}
+  const usage: Record<string, Spent> = {}
   const seenRead = new Set<string>()
   let rounds = 0,
     said = '',
@@ -378,6 +379,18 @@ export type CostProfile = {
   parts: Part[] // largest first, a run on average
   signals: Signal[]
   coLoaded: { name: string; share: number }[] // other skills in the same runs
+  // how the runs used the skill: each section (a step) and reference, the share of the runs read that acted on it
+  usage?: Usage[]
+  help?: number // share of the runs read where the owner had to step in (a message of theirs mid-run)
+}
+export type Usage = {
+  kind: 'section' | 'reference'
+  title: string // a section's heading, a reference's path
+  lines?: [number, number] // a section's lines in SKILL.md
+  tokens: number // what it weighs (a section: its text; a reference: as read)
+  runs: number // share of the runs read that used it (0..1)
+  used: number // how many of them
+  of: number // the runs read
 }
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
@@ -398,6 +411,7 @@ export function costProfile(
     skillTokens: number
     steps?: Step[]
     coLoaded?: Record<string, number>
+    name?: string // the skill's: a reference's path is said from its folder
   },
 ): CostProfile {
   const m = list.filter((r) => r.measured)
@@ -508,6 +522,38 @@ export function costProfile(
   ]
     .filter((s) => s.usd > 0.001)
     .sort((a, b) => b.usd - a.usd)
+  // what the runs used: a section when a tool call of theirs belongs to it, a reference when they read it
+  const usage: Usage[] = m.length
+    ? [
+        ...(o.steps ?? []).map((s) => {
+          const used = m.filter((r) => r.items.some((i) => i.step === s.n)).length
+          return {
+            kind: 'section' as const,
+            title: s.title,
+            lines: [s.start, s.end] as [number, number],
+            tokens: s.tokens ?? 0,
+            runs: used / m.length,
+            used,
+            of: m.length,
+          }
+        }),
+        ...[...new Set(m.flatMap((r) => r.items.filter((i) => i.kind === 'reference').map((i) => i.label)))].map(
+          (path) => {
+            const rs = m.filter((r) => r.items.some((i) => i.kind === 'reference' && i.label === path))
+            return {
+              kind: 'reference' as const,
+              title: o.name && path.includes(`/${o.name}/`) ? path.split(`/${o.name}/`).pop()! : path,
+              tokens: Math.round(mean(rs.map((r) => tokOf(r, (i) => i.kind === 'reference' && i.label === path)))),
+              runs: rs.length / m.length,
+              used: rs.length,
+              of: m.length,
+            }
+          },
+        ),
+      ]
+    : []
+  // (its first message is the task: a second is the owner stepping in)
+  const help = m.length ? m.filter((r) => r.items.filter((i) => i.kind === 'message').length > 1).length / m.length : 0
   return {
     runs: list.length,
     measured: m.length,
@@ -530,6 +576,8 @@ export function costProfile(
       .filter((x) => x.share >= 0.2)
       .sort((a, b) => b.share - a.share)
       .slice(0, 5),
+    ...(usage.length && { usage }),
+    ...(m.length && { help }),
   }
 }
 
@@ -555,6 +603,16 @@ export function profileText(p: CostProfile): string {
     ...(p.coLoaded.length
       ? [`Loaded in the same runs: ${p.coLoaded.map((c) => `${c.name} (${pct(c.share)})`).join(', ')}`]
       : []),
+    ...(p.usage?.length
+      ? [
+          `What the ${p.usage[0].of} runs read used (a section: a tool call of theirs belongs to it; guidance with no tool call shows as unused):`,
+          ...p.usage.map(
+            (u) =>
+              `- ${u.kind} "${u.title}"${u.lines ? ` (lines ${u.lines.join('-')})` : ''}, ~${u.tokens} tokens: ${u.used} of ${u.of} runs`,
+          ),
+        ]
+      : []),
+    ...(p.help ? [`The owner stepped in mid-run in ${pct(p.help)} of them.`] : []),
   ].join('\n')
 }
 

@@ -25,7 +25,7 @@ export const AXES: { id: AxisId; label: string; means: string }[] = [
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
 const tok = (t: string) => Math.round(new TextEncoder().encode(t).length / 4)
-// the markdown the agent loads (references count a quarter: read on demand)
+// the markdown the agent loads (references count a tenth: read on demand, so detail disclosed into one is rewarded)
 const loads = (p: string) => /\.md$/i.test(p) && !/(^|\/)(CHANGELOG|README|LICENSE|CONTRIBUTING)[^/]*$/i.test(p)
 /** Prose lines of a markdown text: outside frontmatter and code fences. */
 function proseOf(text: string): string[] {
@@ -52,12 +52,21 @@ const SOFT_ABS = /\b(?:never|always|every time|everything|nothing)\b/gi
 const BRANCH = /\b(?:if|unless|otherwise|depending on|in case|except when|whereas)\b/gi
 
 /** The six axes and the overall score of one skill, from its files and its findings. */
-export function scoreSkill(doc: SkillDoc, findings: Finding[]): SkillScore {
-  const md = doc.files.filter((f) => loads(f.path))
+/** What a reference weighs against the SKILL.md: it is read only when a run needs it. */
+export const REF_WEIGHT = 0.1
+/** The tokens a skill weighs: its SKILL.md, and its references at a tenth. */
+export function weightOf(files: { path: string; text: string }[]) {
+  const md = files.filter((f) => loads(f.path))
   const main = md.find((f) => f.path === 'SKILL.md') ?? md[0]
   const mainTok = main ? tok(main.text) : 0
   const refTok = md.filter((f) => f !== main).reduce((s, f) => s + tok(f.text), 0)
-  const weight = mainTok + refTok / 4
+  return { md, main, mainTok, refTok, weight: mainTok + refTok * REF_WEIGHT }
+}
+/** Lean for a weight, before what is said twice: about 500 tokens is plenty for one job. */
+export const leanFor = (weight: number) => clamp(weight <= 500 ? 100 : 100 - 20 * Math.log2(weight / 500))
+
+export function scoreSkill(doc: SkillDoc, findings: Finding[]): SkillScore {
+  const { md, main, mainTok, refTok, weight } = weightOf(doc.files)
   const prose = md.flatMap((f) => proseOf(f.text))
   const proseText = prose.join('\n')
   const per1k = Math.max(weight, 500) / 1000 // a short skill is not punished for one word
@@ -70,7 +79,7 @@ export function scoreSkill(doc: SkillDoc, findings: Finding[]): SkillScore {
   const share = Math.min(1, repeated / lines)
   const lean = clamp((weight <= 500 ? 100 : 100 - 20 * Math.log2(weight / 500)) - 80 * share)
   const leanWhy =
-    `${mainTok} tokens a load${refTok ? ` (${refTok} more in references, read on demand)` : ''}` +
+    `${mainTok} tokens a load${refTok ? ` (${refTok} more in references, read on demand: counted at a tenth)` : ''}` +
     (share >= 0.02 ? `; ${Math.round(share * 100)}% said twice` : '')
 
   // Room: recipes, rules a model follows anyway, standing orders to re-check or fan out, and long numbered procedures
@@ -216,6 +225,29 @@ function sectionSizes(text: string): number[] {
   return out.filter((x, i) => x || i > 0)
 }
 
+/** The files once the hunks are applied; a hunk on a file the skill does not have yet makes it (a new reference). */
+export function filesAfter<F extends { path: string; text: string }>(
+  files: F[],
+  hunks: Hunk[],
+  apply: (text: string, hs: Hunk[]) => string,
+): { path: string; text: string }[] {
+  const taken = hunks.filter((h) => h.decision !== 'reject' && h.tag !== 'keep')
+  const made = [...new Set(taken.map((h) => h.file))].filter((p) => !files.some((f) => f.path === p))
+  return [
+    ...files.map((f) => {
+      const hs = taken.filter((h) => h.file === f.path)
+      return hs.length ? { ...f, text: apply(f.text, hs) } : f
+    }),
+    ...made.map((path) => ({
+      path,
+      text: apply(
+        '',
+        taken.filter((h) => h.file === path),
+      ).replace(/\n+$/, '\n'),
+    })),
+  ]
+}
+
 /**
  * The score once the hunks taken are applied: the files patched, and the findings whose lines a hunk changed gone
  * (a hunk changes exactly what its finding pointed at). A cheap estimate; the next check scores it for real.
@@ -227,10 +259,7 @@ export function scoreAfter(
   apply: (text: string, hs: Hunk[]) => string,
 ): SkillScore {
   const taken = hunks.filter((h) => h.decision !== 'reject' && h.tag !== 'keep')
-  const files = doc.files.map((f) => {
-    const hs = taken.filter((h) => h.file === f.path)
-    return hs.length ? { ...f, text: apply(f.text, hs) } : f
-  })
+  const files = filesAfter(doc.files, taken, apply)
   const touched = (f: Finding) =>
     taken.some(
       (h) =>
@@ -239,8 +268,8 @@ export function scoreAfter(
         f.lines[0] <= h.start + Math.max(1, h.old.length) - 1 &&
         h.start <= f.lines[1],
     )
-  const after = doc.files.reduce((s, f) => s + tok(f.text), 0) !== files.reduce((s, f) => s + tok(f.text), 0)
+  const after = tok(doc.files[0]?.text ?? '') !== tok(files[0]?.text ?? '')
   // a size finding goes once the skill falls under its threshold; the rest stay unless a hunk took them
   const left = findings.filter((f) => !touched(f) && !(f.rule === 'size' && after && tok(files[0]?.text ?? '') < 2500))
-  return scoreSkill({ ...doc, files }, left)
+  return scoreSkill({ ...doc, files: files as SkillDoc['files'] }, left)
 }

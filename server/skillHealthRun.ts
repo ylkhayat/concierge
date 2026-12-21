@@ -770,6 +770,9 @@ export async function analyse(key: string, s: Store = healthStore()) {
     const { haiku } = await import('./ask.ts')
     const A = await import('./skillAnalyse.ts')
     const findings = A.findingsText(sk.findings)
+    // the findings the rules have no edit for: a pass that leaves one without an edit (or a why) gets a second
+    const need = sk.findings.flatMap((f, i) => (f.hunks?.length ? [] : [i + 1]))
+    const doc0 = { name: sk.name, source: p.key, files: read }
     const r = await A.analyseSkill(
       { name: sk.name, label: p.label, tokens: sk.tokens },
       files,
@@ -778,6 +781,7 @@ export async function analyse(key: string, s: Store = healthStore()) {
       analyseAsk ?? ((q, sc, sy, b, m) => haiku<import('./skillAnalyse.ts').ModelOut>(q, sc, sy, b, m)),
       undefined,
       A.balanceOf(sk.score, sk.findings),
+      (o, hs) => A.leftOf(o, need, scoreAfter(doc0, sk.findings, guardHunks(hs), applyText).overall),
     )
     const { out, costUsd } = r
     const hunks: Hunk[] = r.hunks
@@ -802,7 +806,7 @@ export async function analyse(key: string, s: Store = healthStore()) {
         (h) => !addsShout(h) && ![...model, ...kept].some((m) => meets(m, h)),
       )
     })
-    const all = guardHunks([...model, ...kept, ...fixed])
+    const all = guardHunks(A.dedupe([...model, ...kept, ...fixed]))
     const fixes = Object.fromEntries(
       (out.fixes ?? []).map((fx) => [
         fx.finding - 1,
@@ -847,6 +851,7 @@ export async function analyse(key: string, s: Store = healthStore()) {
         profile: r.profile,
         apply: applyText,
         fixes,
+        out,
       }),
       ...(r.profile && { profile: r.profile }),
       measured: await A.measuredEffects(sk.name, s.versions[key] ?? []).catch(() => []),
@@ -1441,7 +1446,12 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
   const place = s.places.find((x) => x.key === sk.place)
   // the files the pending change touches, before and after the edits taken: the diff's context and its whole-file view
   const touched = new Set(p?.status === 'pending' && !p.stale ? p.hunks.map((h) => h.file) : [])
-  const files = touched.size && place ? (await readOf(place, sk)).filter((f) => touched.has(f.path)) : []
+  const read = touched.size && place ? await readOf(place, sk) : []
+  // a reference the change makes is a file of its own, from nothing
+  const files = [
+    ...read.filter((f) => touched.has(f.path)),
+    ...[...touched].filter((f) => read.length && !read.some((x) => x.path === f)).map((path) => ({ path, text: '' })),
+  ]
   return {
     key,
     name: sk.name,

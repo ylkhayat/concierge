@@ -39,6 +39,7 @@ export type Analysis = {
   costUsd: number
   savingMonthlyUsd: number // all levers, as ranked
   runs: number // runs read
+  passes?: number // the model's passes: a second when the first left steps without an edit
 }
 
 // --- reading the runs ----------------------------------------------------------------------------------------------
@@ -131,6 +132,7 @@ export async function profileFor(
     skillTokens,
     steps,
     coLoaded: co,
+    name,
   })
   cache.set(key, { at: Date.now(), value })
   return value
@@ -183,6 +185,35 @@ export const ANALYSE_SCHEMA = {
         required: ['finding'],
       },
     },
+    reach: { type: 'number' }, // the overall score all the edits together reach, the model's estimate
+    limit: { type: 'string' }, // one line: what still caps the skill once every edit is in
+    // sections the runs rarely use: each moved out of the core, with the condition its pointer names
+    splits: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          section: { type: 'string' },
+          to: { type: 'string', enum: ['reference', 'skill'] },
+          when: { type: 'string' },
+        },
+        required: ['section', 'to', 'when'],
+      },
+    },
+    // what edits to this text cannot do: a split, dropping what Concierge does, its own cost
+    moves: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          axis: { type: 'string', enum: ['lean', 'room', 'calm', 'focus', 'sound', 'fit'] },
+          gain: { type: 'number' },
+          instruction: { type: 'string' },
+        },
+        required: ['title', 'axis', 'gain', 'instruction'],
+      },
+    },
   },
   required: ['summary', 'proposals'],
 }
@@ -200,18 +231,24 @@ export type ModelOut = {
     edits: Edit[]
   }[]
   fixes?: Fix[]
+  reach?: number
+  limit?: string
+  splits?: Split[]
+  moves?: Move[]
 }
+export type Split = { section: string; to: 'reference' | 'skill'; when: string }
+export type Move = { title: string; axis: string; gain: number; instruction: string }
 /** A finding's edit, by its number in the prompt (#1…), or why none fixes it. */
 export type Fix = { finding: number; edits?: Edit[]; none?: string }
 
-export const ANALYSE_SYSTEM = `You cut what an agent skill costs without hurting what its runs achieve. The models that run skills are capable: a skill is a short guide, not a rule book.
-You get the skill (numbered lines), where its runs' money goes (measured from their logs), and the formats Concierge reads.
-Look at the biggest parts of the cost first, not at the skill's size: an instruction that makes the agent read every file, run the full suite each step, start a helper per item or print long output costs far more than its own words.
-The best change usually deletes text: rules a capable model follows anyway, step-by-step recipes, MUST/NEVER emphasis, double-checks, micromanaged tool use. Delete it; never swap it for a more elaborate instruction. Never add rules, checklists, guards or steps; the only exceptions are a contract Concierge reads and a gotcha the runs show agents hit.
-Write so any agent can run it: name the capability, not one provider's tool. Where the skill's scores are weak, aim there: each open finding is worth an edit when one fixes it.
-Commands the runs repeat the same way every time may become a script the skill calls (say in script what it runs and the one line it hands back). Text needed only sometimes may move to a reference read on demand.
-For each proposal: part (the id of the cost part it acts on), share (the fraction of that part it removes, 0 to 1, honest), confidence (0 to 1 that outcomes hold), risk (what could get worse), and its edits as line ranges of the files given (1-based, inclusive), each tagged cut (delete), merge (a copy replaced by a pointer), edit (rewrite shorter) or keep. replacement is the range's new text ("" for cut). Keep every contract marked "the skill must keep it". A few proposals that matter beat many small ones.
-Each finding marked "needs an edit" gets one in fixes (finding: its number), made the same way: the smallest edit that fixes it, usually a deletion, never one that adds MUST/NEVER emphasis or a new rule, provider-neutral. When no edit fixes it, leave edits out and say in none, in one short line, why. Never invent facts. Return only the structured output.`
+export const ANALYSE_SYSTEM = `You make an agent skill as good and cheap as it can get, in one pass, without hurting what its runs achieve. Models are capable: a skill is a short guide, not a rule book.
+Reason over the runs first: the sections they used and never touched, where the money went, where the owner stepped in. Making the agent read every file, rerun the suite or print long output costs far more than words.
+Write the complete plan, not a sample: every open finding and weak score gets its edit. The best change deletes: rules a model follows anyway, recipes, MUST/NEVER, double-checks, what Concierge does. Delete it; never swap it for a more elaborate instruction. Never add rules, checklists, guards or steps (except a contract Concierge reads, or a gotcha the runs show).
+Detail few runs need goes to a new references/<name>.md (an edit of that file, start 1, end 0, replacement its text), leaving one SKILL.md line whose wording says when to read it. List those sections in splits (to: reference, or skill for a job of its own; when: that condition).
+Name capabilities, not one provider's tools. Commands every run repeats may become a script (script: what it runs, the line it returns).
+Each proposal: part (cost part id), share (of it removed, 0-1, honest), confidence (0-1), risk, edits as 1-based inclusive line ranges tagged cut, merge (copy to pointer), edit (shorter) or keep; replacement is the new text. Keep every contract "the skill must keep". One proposal per change, no edit twice.
+fixes: for each finding marked "needs an edit", its smallest edit; none: one line when no edit fixes it.
+reach: the overall (0-100) your edits reach. limit: one line on what caps it then. moves: up to three things edits cannot do (a split into skills, a job Concierge owns, a cost not the skill's), each with axis, honest gain, instruction. Never invent facts.`
 
 export function analysePrompt(
   sk: { name: string; label: string; tokens: number },
@@ -220,6 +257,7 @@ export function analysePrompt(
   contracts: string,
   findings: string,
   balance = '',
+  left = '', // a second pass: what the first left without an edit
 ) {
   const numbered = files
     .map(
@@ -231,7 +269,7 @@ export function analysePrompt(
     )
     .join('\n\n')
     .slice(0, 150_000)
-  return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\nWhere its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\n${balance ? `${balance}\n\n` : ''}Propose the changes.`
+  return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\nWhere its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\n${balance ? `${balance}\n\n` : ''}${left ? `${left}\n\n` : ''}Propose the changes.`
 }
 
 /** The skill's scores, weakest first, for the model to aim at: the axes under 70 with their reasons. */
@@ -261,11 +299,26 @@ export const findingsText = (findings: Finding[]) =>
     )
     .join('\n')
 
+const NEW_REF = /^references\/[\w.-]+\.md$/
 /** The model's edits as hunks of the files given; an edit outside a file is dropped. `prefix`: their ids' (fixes: fix:<n>). */
 export function hunksOf(edits: Edit[], files: SkillFile[], why: string, prefix = 'model'): Hunk[] {
   const out: Hunk[] = []
   for (const e of edits ?? []) {
     const f = files.find((x) => x.path === e.file)
+    // a new reference: its whole text, read on demand
+    if (!f && NEW_REF.test(e.file) && e.replacement?.trim()) {
+      out.push({
+        id: `${prefix}:${e.file}:${e.start}`,
+        file: e.file,
+        start: 1,
+        old: [],
+        new: e.replacement.replace(/\n$/, '').split('\n'),
+        tag: 'edit',
+        rule: 'model',
+        why,
+      })
+      continue
+    }
     const lines = f?.text.split('\n')
     if (!f || !lines || e.start < 1 || e.end < e.start || e.end > lines.length) continue
     const old = lines.slice(e.start - 1, e.end)
@@ -332,8 +385,9 @@ const emptyProfile = (files: SkillFile[]): CostProfile => ({
 })
 
 /**
- * One model pass over a skill: the profile, the deep model's proposals, their hunks. `ask` is the gateway's call
- * (ask.ts haiku), passed in so a test can stand in for it.
+ * The model's passes over a skill: the profile, the deep model's plan, its hunks. One pass aims at the whole plan; when
+ * `left` says it left steps without an edit (or far below what its edits could reach), one more pass on just those,
+ * within what the budget has left. `ask` is the gateway's call (ask.ts haiku), passed in so a test can stand in for it.
  */
 export async function analyseSkill(
   sk: { name: string; label: string; tokens: number },
@@ -349,24 +403,92 @@ export async function analyseSkill(
   ) => Promise<{ out: ModelOut; costUsd: number }>,
   profile?: CostProfile,
   balance = '',
+  left?: (out: ModelOut, hunks: Hunk[]) => string, // what the plan leaves without an edit, said for the model ('' none)
 ) {
   const p = profile ?? (await profileFor(sk.name, files).catch(() => undefined))
   const budgetUsd = Number(process.env.CONCIERGE_SKILL_ANALYSE_BUDGET) || budgetFor(p?.perMonth.usd ?? 0)
-  const { out, costUsd } = await ask(
+  const hunksIn = (o: ModelOut) => (o.proposals ?? []).flatMap((x) => hunksOf(x.edits, files, `${x.title}: ${x.why}`))
+  const first = await ask(
     analysePrompt(sk, files, p, contracts, findings, balance),
     ANALYSE_SCHEMA,
     ANALYSE_SYSTEM,
     budgetUsd,
     DEEP,
   )
-  const hunks = (out.proposals ?? []).flatMap((x) => hunksOf(x.edits, files, `${x.title}: ${x.why}`))
-  return { out, hunks, profile: p, budgetUsd, costUsd }
+  let out = first.out,
+    costUsd = first.costUsd,
+    passes = 1
+  const rest = left?.(out, hunksIn(out)) ?? ''
+  const more = budgetUsd - costUsd
+  // a second pass only on what is left, and only when the budget still has a fair part of itself
+  if (rest && more >= budgetUsd * 0.2) {
+    const second = await ask(
+      analysePrompt(sk, files, p, contracts, findings, balance, rest),
+      ANALYSE_SCHEMA,
+      ANALYSE_SYSTEM,
+      more,
+      DEEP,
+    ).catch(() => undefined)
+    if (second) {
+      out = mergeOut(out, second.out)
+      costUsd += second.costUsd
+      passes = 2
+    }
+  }
+  const hunks = dedupe(hunksIn(out))
+  return { out, hunks, profile: p, budgetUsd, costUsd, passes }
+}
+
+/** The second pass's answer joined to the first's: its proposals and fixes added, its reach and moves when it has them. */
+export function mergeOut(a: ModelOut, b: ModelOut): ModelOut {
+  const fixed = new Set((a.fixes ?? []).filter((f) => f.edits?.length).map((f) => f.finding))
+  return {
+    ...a,
+    proposals: [...(a.proposals ?? []), ...(b.proposals ?? [])],
+    fixes: [
+      ...(a.fixes ?? []).filter((f) => f.edits?.length || !(b.fixes ?? []).some((x) => x.finding === f.finding)),
+      ...(b.fixes ?? []).filter((f) => !fixed.has(f.finding)),
+    ],
+    reach: Math.max(a.reach ?? 0, b.reach ?? 0) || undefined,
+    limit: b.limit || a.limit,
+    splits: [
+      ...(a.splits ?? []),
+      ...(b.splits ?? []).filter((x) => !(a.splits ?? []).some((y) => y.section === x.section)),
+    ],
+    moves: a.moves?.length ? a.moves : b.moves,
+  }
+}
+/** One hunk per id, and one new file per path (a second would never apply). */
+export const dedupe = (hs: Hunk[]) => {
+  const seen = new Set<string>()
+  return hs.filter((h) => {
+    const k = h.old.length ? h.id : `new:${h.file}`
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+/** What a pass left: the findings that need an edit and got neither one nor a why, and how far below its reach it is. */
+export function leftOf(out: ModelOut, need: number[], projected?: number) {
+  const done = new Set((out.fixes ?? []).filter((f) => f.edits?.length || f.none?.trim()).map((f) => f.finding))
+  const open = need.filter((n) => !done.has(n))
+  const short = out.reach && projected !== undefined && out.reach - projected >= 10
+  return [
+    open.length &&
+      `The first pass left these findings without an edit or a why: ${open.map((n) => `#${n}`).join(', ')}. Give each its edit in fixes, or the one line why none fixes it.`,
+    short &&
+      `The first pass's edits project ${projected} overall, below the ${out.reach} it aimed at: write the edits still missing for its weakest axes.`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 export const analysisOf = (
   levers: Lever[],
-  r: { budgetUsd: number; costUsd: number; profile?: CostProfile },
+  r: { budgetUsd: number; costUsd: number; profile?: CostProfile; passes?: number },
 ): Analysis => ({
+  ...(r.passes && r.passes > 1 && { passes: r.passes }),
   tier: 'deep',
   budgetUsd: r.budgetUsd,
   costUsd: r.costUsd,
