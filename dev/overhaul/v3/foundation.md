@@ -173,6 +173,14 @@ Recipes behind them, for a CSS file or a one-off element (all in `frame.css`, co
 - A scroll region under it is a `.dock-clear` (`<PaneScroll dock>`): bottom padding of `--dock-h + --dock-over + 16px`.
 - A card open over the box sets `--dock-over` to its height on the pane.
 - Mounting the box inside the main pane is the shell and dock builders' work; this contract is what they and every page share.
+- **Where the box stands: the page's stage** (`src/next/dock/place.ts`). A page marks the element the box belongs to with
+  `data-dock-stage`: the box is centred on its client box (inside borders and scrollbar) less `--page-pad` each side, at
+  most `--dock-w`: the `.dock-col` rule, so a `.dock-col` in it shares the box's edges. `data-dock-stage="col"`: the
+  element is the column itself (no gutter). `data-dock-with` on a side pane after it (the Agents inspector): part of the
+  region, so opening it moves nothing. The innermost stage on screen (not `inert`) wins. A stage that resizes is followed
+  in the same frame; a move between stages side by side eases; a page arriving inside the stage that stood for it settles
+  at once. Marked: the shell's detail pane (Inbox, Work), the work page's conversation, Board, open pane and its column,
+  the kit's main pane (Agents), Plans (root, then its board), Skills, Standup, Codebase.
 
 ## 7. Do and do not
 

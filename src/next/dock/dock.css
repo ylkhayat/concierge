@@ -21,8 +21,9 @@
   height: 0;
   overflow: hidden;
 }
-/* the column the box serves (place.ts: the page's reading column, else the pane): it travels by transform and eases to
-   a new pane's column in the time a page's slide takes; the first placing is no move (data-placed comes after it) */
+/* the column the box serves (place.ts: the page's stage, its data-dock-stage): it travels by transform and eases to a new
+   stage in the time a page's slide takes; the first placing is no move (data-placed comes after it), and a stage that
+   resizes is followed in the same frame (data-snap: the page's own motion carries it) */
 .dock-pane {
   position: absolute;
   top: 0;
@@ -31,7 +32,7 @@
   width: var(--dock-bw, var(--dock-pane, 100%));
   transform: translateX(var(--dock-bx, var(--dock-x, 0px)));
 }
-.dock-row[data-placed] .dock-pane {
+.dock-row[data-placed]:not([data-snap]) .dock-pane {
   transition:
     transform var(--dur-slow) var(--ease-inout),
     width var(--dur-slow) var(--ease-inout);

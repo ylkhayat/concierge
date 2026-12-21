@@ -858,6 +858,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
         </div>
       </aside>
       <main
+        data-dock-stage={nx ? '' : undefined}
         className={`min-w-0 flex-1 ${nx ? 'overflow-hidden' : 'overflow-y-auto'} ${nx && !beside && pane === 'list' ? 'hidden' : ''}`}
       >
         <div className={nx ? 'h-full' : 'mx-auto max-w-[980px] space-y-4 p-4 sm:p-6'}>

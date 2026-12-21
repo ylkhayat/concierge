@@ -866,7 +866,7 @@ export function NextTicketThread(given: TicketThreadProps) {
       tip: 'The whole ticket and its last comment',
       // the ticket's words on the column's edge (the question it waits on is the chat box's label, said once)
       body: (
-        <div className="work-pane work-pane-pad">
+        <div className="work-pane work-pane-pad" data-dock-stage="col">
           {/* what this is, on the first line: its id, where Linear has it, and the one way to open it there */}
           <div className="work-pane-line">
             <span className="font-mono">{t.id}</span>

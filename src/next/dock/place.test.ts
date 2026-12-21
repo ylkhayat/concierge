@@ -53,14 +53,26 @@ test('a 44px rail beside the pane (the Board’s folded conversation at 820) is 
   assert.ok(p.free < AGENTS_ROOM)
 })
 
-test('the box stands on the reading column’s text, not on its pane', () => {
-  // 1440: main pane 380..1100 in a row that starts at 0; a column's content box 400..1069 (688 wide in the pane)
-  const p = placeOf({ left: 0, width: 1440 }, { left: 380, width: 720 })
-  assert.deepEqual(boxOf(p, { left: 400, width: 668 }, { left: 0, width: 1440 }), { x: 400, w: 668, pad: 0 })
-  // a wide column is capped at the box's measure and the box centred on it
-  assert.deepEqual(boxOf(p, { left: 380, width: 720 }, { left: 0, width: 1440 }, 24, 600), { x: 440, w: 600, pad: 0 })
-  // no column: the pane, with its gutters
-  assert.deepEqual(boxOf(p, undefined, { left: 0, width: 1440 }), { x: 380, w: 720, pad: 24 })
-  // a column reaching out of the pane is clipped to it
-  assert.deepEqual(boxOf(p, { left: 300, width: 2000 }, { left: 0, width: 1440 }, 24, 3000), { x: 380, w: 720, pad: 0 })
+test('the box stands on its stage: the region less the gutter, at most --dock-w, centred (the .dock-col rule)', () => {
+  const row = { left: 0, width: 1440 }
+  const p = placeOf(row, { left: 380, width: 720 })
+  // a pane stage: its gutters off each side
+  assert.deepEqual(boxOf(p, { left: 380, width: 720 }, row), { x: 404, w: 672 })
+  // a reading region 848 wide (a 11px scrollbar inside: its client box is 837): the box is the column's 789
+  assert.deepEqual(boxOf(p, { left: 416, width: 837 }, row), { x: 440, w: 789 })
+  // a column stage: no gutter, its edges
+  assert.deepEqual(boxOf(p, { left: 440, width: 800 }, row, 0), { x: 440, w: 800 })
+  // a wide region is capped at the box's measure and the box centred on it
+  assert.deepEqual(boxOf(p, { left: 56, width: 1384 }, row), { x: 348, w: 800 })
+  // no region: the served pane, with its gutters
+  assert.deepEqual(boxOf(p, undefined, row), { x: 404, w: 672 })
+  // a region reaching out of the row is clipped to it
+  assert.deepEqual(boxOf(p, { left: 1000, width: 2000 }, row, 0, 3000), { x: 1000, w: 440 })
+})
+
+test('a side pane that belongs to the stage (data-dock-with) does not move the box: the region is the same', () => {
+  // Agents at 1440: the list 56..1440; with the inspector the list is 56..1080 and the inspector 1080..1440, one region
+  const row = { left: 56, width: 1384 }
+  const p = placeOf(row, { left: 56, width: 1384 })
+  assert.deepEqual(boxOf(p, { left: 56, width: 1384 }, row), boxOf(p, { left: 56, width: 1024 + 360 }, row))
 })

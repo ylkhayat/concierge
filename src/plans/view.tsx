@@ -115,7 +115,7 @@ export function PlanSkeleton({ tracks }: { tracks?: Tracks }) {
             </Bar>
             <SkeletonRows rows={5} size="2" />
           </section>
-          <section className="plan-board">
+          <section className="plan-board" data-dock-stage="">
             <Bar>
               <span className="skel-bar h-3 w-56" />
             </Bar>
@@ -897,7 +897,7 @@ export function PlanView({
       />
     ) : null
   const planPane = (
-    <section aria-label="The plan" className="plan-board">
+    <section aria-label="The plan" className="plan-board" data-dock-stage="">
       {strip}
       <div className="relative min-h-0 flex-1">
         {prdOn && !basic ? (
@@ -1006,7 +1006,7 @@ export function PlanView({
     </>
   )
   return (
-    <div className="plan-root flex min-h-0 min-w-0 flex-1 flex-col" data-band={band}>
+    <div className="plan-root flex min-h-0 min-w-0 flex-1 flex-col" data-band={band} data-dock-stage="">
       {nx && (
         <Page
           label="Plan"
