@@ -25,7 +25,23 @@ html[data-design='next'] .xg-close {
   display: none;
 }
 html[data-design='next'] .dm-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+}
+html[data-design='next'] .dm-grid > :only-child {
+  max-width: 960px;
+}
+/* the summary line starts where the heading's words start */
+html[data-design='next'] .dm-summary {
+  padding-inline: 0;
+}
+/* the conversation's own heading is a page head tall, so its words sit on the page title's line */
+html[data-design='next'] .dm-talk > div:first-child {
+  height: var(--head-h);
+  border-bottom: 0;
+  padding-block: 0;
+}
+html[data-design='next'] .dm-talk > div:first-child > p {
+  padding-block: 0;
 }
 html[data-design='next'] .dm-talk {
   width: clamp(300px, 24%, 400px);
@@ -40,4 +56,15 @@ html[data-design='next'] .cb-side {
 }
 html[data-design='next'] .cb-flow .react-flow__handle {
   opacity: 0;
+}
+/* the chat box in Design and Conductor modes: the tint is the mode chip's fill; the box keeps its own line when focused */
+html[data-design='next'] .chat-frame[data-mode='design'] .work-box:focus-within,
+html[data-design='next'] .chat-frame[data-mode='conductor'] .work-box:focus-within {
+  border-color: var(--line-strong);
+  box-shadow: var(--e1);
+}
+/* a PR's title takes the room the heading has (it truncates only when it must), and its reference follows it */
+html[data-design='next'] .dm-head > div:first-of-type {
+  flex: 0 1 auto;
+  max-width: none;
 }
