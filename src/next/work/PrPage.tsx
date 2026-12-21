@@ -9,7 +9,6 @@ import {
   ChevronRight,
   EyeOff,
   FileText,
-  FileDiff,
   GitPullRequest,
   History,
   Layers,
@@ -59,8 +58,7 @@ import { Badge } from '../../design/Badge.tsx'
 import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
-import { Spinner } from '../../design/Spinner.tsx'
-import { Tip } from '../../design/Tip.tsx'
+import { Empty } from '../../design/Empty.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
@@ -90,9 +88,9 @@ import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
-import { cardMark, Details, named, StackList, usePin, useSend, useVia } from './parts.tsx'
+import { cardMark, Details, named, StackRows, usePin, useSend, useVia } from './parts.tsx'
 import { tileOf } from '../../thread/cards.ts'
-import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
+import { againOf, useWriteAhead, PicturePeek, peekFacts, viewOf, type Fact } from './Picture.tsx'
 import { behindText } from './conflictText.ts'
 import { Board, boardFocus, boardKeys, boardNodes, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
@@ -100,7 +98,7 @@ import { type WNode } from './whiteboard.ts'
 import { concernsOf, progressOf, settled } from './feedback.ts'
 import { modeOf } from './chatModes.ts'
 import { placeOf, type Slide } from './slides.ts'
-import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
+import { DetailList, nameOfChip, NoDescription, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type PaneDef } from './WorkLayout.tsx'
@@ -159,8 +157,7 @@ export function NextPrThread(given: PrThreadProps) {
   const held = useHeld()[pr.repo] // no machine can work on its application now: read only
   const role = useRole()
   const [frame, size] = useFrame()
-  const wide = size === 'wide',
-    narrow = size === 'narrow'
+  const ultra = size === 'ultra' // (the context pane stands beside the page: its details and where the Board stands are in sight)
 
   const stack = pr.stack && pr.stack.length > 1 ? pr.stack : undefined
   const stackTarget = stack && `stack:${stack[0].repo}#${stack[0].number}`
@@ -441,8 +438,13 @@ export function NextPrThread(given: PrThreadProps) {
   const waiting = pr.awaiting ?? pr.unresolved ?? 0
   const stacked = (pr.stack?.length ?? 0) > 1,
     pubLabel = stacked ? 'Smart publish' : 'Push & reply'
-  const found = pr.crit?.aiComments ?? 0,
-    blocking = pr.crit?.blocking ?? 0
+  // the findings said once, from the list the Check tab shows (what will be posted), not from the review's own count
+  const checks = useCheck(pr.mine ? undefined : pr.id),
+    toPost = checks.filter((f) => !f.dropped).length
+  const found = checks.length ? toPost : (pr.crit?.aiComments ?? 0),
+    blocking = checks.length
+      ? checks.filter((f) => !f.dropped && (f.sev === 'blocker' || f.sev === 'high')).length
+      : (pr.crit?.blocking ?? 0)
   const focusBox = () => {
     setTell(false)
     answerBox(frame)
@@ -481,10 +483,8 @@ export function NextPrThread(given: PrThreadProps) {
   const ownStep = !busy && !!next && next !== 'answer' && next !== 'cancel' && next !== 'publish' && !covered
   // what the primary button names is not said again: where it asks for the verdict the sentence is what the review found,
   // where the feedback waits it is how many threads (crit's header chip then keeps its word and its tone, without the count)
-  // (the overview says the findings' count too: where it is shown with the header, the header leaves it to the overview)
-  const overviewShown = !narrow || slide === 'board' // (where it stands is in sight: the Board, or its peek)
   const foundWhy =
-    !asked && now.who === 'you' && !busy && next === 'post' && found && !overviewShown
+    !asked && now.who === 'you' && !busy && next === 'post' && found
       ? `${found} finding${found === 1 ? '' : 's'}${blocking ? `, ${blocking} blocking` : ', none blocking'}`
       : !asked && now.who === 'you' && pr.mine && next === 'run' && waiting
         ? `${waiting} review thread${waiting === 1 ? '' : 's'} to answer`
@@ -880,7 +880,7 @@ export function NextPrThread(given: PrThreadProps) {
           icon: EyeOff,
           onSelect: () => void act('dismiss', 'Hidden until requested again'),
         },
-        ...(narrow
+        ...(!ultra
           ? [
               {
                 id: 'details',
@@ -909,11 +909,10 @@ export function NextPrThread(given: PrThreadProps) {
     if (name === 'Crit' && isValidElement(c)) {
       const open = pr.crit?.unresolved ?? 0
       const tone = blocking ? 'rose' : open || found ? 'amber' : (c.props as { tone?: string }).tone
-      const word = !/stopped|not started/.test(label) ? 'crit' : label
-      const said = blocking && !foundWhy && !overviewShown ? `${word} · ${blocking} blocking` : word
+      // the value, not the name again: "Crit: not started", "Crit: 2 blocking"
+      const said = /stopped|not started/.test(label) ? label.replace(/^crit\s*/i, '') : 'Reviewed'
       return {
         name,
-        text: said,
         node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, tone, label: said }),
       }
     }
@@ -922,27 +921,10 @@ export function NextPrThread(given: PrThreadProps) {
       const said = label.replace(/\s·\s\$\d[\d.]*/, '')
       return {
         name,
-        text: said,
         node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, label: said }),
       }
     }
-    if (name === 'Size') {
-      return {
-        name,
-        text: label,
-        node: c,
-        short: (
-          <Tip key="size" text={label}>
-            <span className="work-meta-item">
-              <FileDiff aria-hidden className="size-3.5 shrink-0" />
-              <span className="text-ok-text">+{pr.additions}</span>
-              <span className="text-fail-text">−{pr.deletions}</span>
-            </span>
-          </Tip>
-        ),
-      }
-    }
-    return { name, text: label, node: c }
+    return { name, node: c }
   })
   const pick = (n: string) => chipItems.filter((m) => m.name === n)
   const metaItems: MetaItem[] = [
@@ -972,7 +954,11 @@ export function NextPrThread(given: PrThreadProps) {
       : []),
     { name: 'Who reviews', node: <People key="people" pr={pr} /> },
     ...pick('Size'),
-    ...(wide ? [] : pick('Crit')),
+    ...pick('Crit'),
+    { name: 'Target', node: <span key="target">{pr.base}</span> },
+    ...(red
+      ? []
+      : [{ name: 'CI', node: <span key="ci">{ciText(pr.ci, pr.status).text.replace('Not known', 'Unknown')}</span> }]),
     ...chipItems.filter((m) => m.name !== 'Size' && m.name !== 'Crit'),
     ...(work && work.members.length > 1
       ? [
@@ -1012,7 +998,7 @@ export function NextPrThread(given: PrThreadProps) {
     placeholderData: keepSame(`/prs/${enc(pr.id)}/explain`),
   })
   const biz = ex.data?.overlay?.business
-  const facts = prFacts(pr, ciText(pr.ci, pr.status))
+  const facts = prFacts(pr)
   // what it is in one minute: said by the map's root, first (none until it is explained)
   const minute = biz && [biz.headline, biz.what].filter(Boolean).join('. ') + (biz.risk ? ` · ${biz.risk} risk` : '')
   const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
@@ -1229,8 +1215,6 @@ export function NextPrThread(given: PrThreadProps) {
   )
 
   // --- the panes ---------------------------------------------------------------------------------------------------
-  const checks = useCheck(pr.mine ? undefined : pr.id),
-    toPost = checks.filter((f) => !f.dropped).length
   const panes: PaneDef[] = [
     ...(checks.length
       ? [
@@ -1240,8 +1224,10 @@ export function NextPrThread(given: PrThreadProps) {
             title: `What to check, ${checks.length} ${checks.length === 1 ? 'finding' : 'findings'}`,
             icon: ListChecks,
             keys: 'k',
+            counts: true,
             button: true,
             tip: 'The review’s findings, the gravest first',
+            fill: true,
             ...(toPost
               ? {
                   mark: {
@@ -1275,6 +1261,7 @@ export function NextPrThread(given: PrThreadProps) {
             title: `The stack, ${items.length} PRs`,
             icon: Layers,
             keys: 's',
+            counts: true,
             button: true,
             tip: 'Its PRs, bottom to top',
             ...(stackNext
@@ -1290,7 +1277,7 @@ export function NextPrThread(given: PrThreadProps) {
             body: (
               <div className="work-pane work-pane-pad space-y-3">
                 {stackNext}
-                <StackList items={items} current={pr.id} onOpen={openItem} />
+                <StackRows items={items} current={pr.id} onOpen={openItem} />
               </div>
             ),
           },
@@ -1315,7 +1302,11 @@ export function NextPrThread(given: PrThreadProps) {
       icon: FileText,
       body: (
         <div className="work-pane work-pane-pad">
-          <Description pr={pr} />
+          {pr.hasBody ? (
+            <Description pr={pr} flush />
+          ) : (
+            <NoDescription where="Open on GitHub" go={() => window.open(pr.url, '_blank', 'noreferrer')} />
+          )}
         </div>
       ),
     },
@@ -1331,7 +1322,10 @@ export function NextPrThread(given: PrThreadProps) {
                 {props.ticket.description.trim() ? (
                   <Md text={props.ticket.description} />
                 ) : (
-                  <p className="text-small text-fg-3">No description.</p>
+                  <NoDescription
+                    where={props.ticket.url?.includes('github.com') ? 'Open on GitHub' : 'Open in Linear'}
+                    go={() => window.open(props.ticket!.url, '_blank', 'noreferrer')}
+                  />
                 )}
               </div>
             ),
@@ -1377,17 +1371,17 @@ export function NextPrThread(given: PrThreadProps) {
           )
         }
         more={more}
-        chip={{ ...chip, hint: asked ? undefined : (why ?? sayText(sentence)) }}
+        chip={chip}
         say={header}
         sayTip={sayText(header)}
         ledger={busy && steps ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined}
         canStop={canStop}
-        meta={narrow ? undefined : <Meta items={metaItems} />}
+        details={metaItems}
         slide={slide}
         onSlide={setSlide}
         pictureMark={pictureMark}
         picture={picture}
-        picturePeek={<PicturePeek facts={facts} />}
+        picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}
         live={{
           feed: all,
           working,
@@ -1435,15 +1429,8 @@ export function NextPrThread(given: PrThreadProps) {
             bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }}
             toast={toast}
           />
-        ) : feedLoading ? (
-          <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3">
-            <Spinner size="md" />
-            Loading the activity…
-          </p>
-        ) : (
-          <p className="py-6 text-center text-body text-fg-3">
-            {pr.mine ? 'Nothing has run on this PR yet.' : 'No agent has looked at this PR yet.'}
-          </p>
+        ) : feedLoading ? null : (
+          <Empty title={pr.mine ? 'Nothing has run on this PR yet' : 'No agent has looked at this PR yet'} />
         )}
       </WorkLayout>
       <Dialog {...named('Ways forward', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
@@ -1478,7 +1465,7 @@ export function NextPrThread(given: PrThreadProps) {
         }
       />
       <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>
-        {dlg === 'details' && metaItems.map((m, i) => <span key={i}>{m.node}</span>)}
+        {dlg === 'details' && <DetailList items={metaItems} />}
       </Details>
       {submit && <PostDialog pr={pr} pick={submit} onClose={() => setSubmit(undefined)} toast={toast} />}
     </>
@@ -1486,50 +1473,31 @@ export function NextPrThread(given: PrThreadProps) {
 }
 
 /** Where a PR stands, in a few words each (what the overview said): its review or its findings, its checks, its base. */
-function prFacts(pr: PrThreadProps['pr'], ci: { tone: Fact['tone']; text: string }): Fact[] {
+function prFacts(pr: PrThreadProps['pr']): Fact[] {
   const approved = (pr.verdicts ?? []).filter((v) => v.state === 'APPROVED').length,
     asked = (pr.verdicts ?? []).length
   const changes = (pr.verdicts ?? []).filter((v) => v.state === 'CHANGES_REQUESTED').map((v) => v.who)
-  const findings = pr.crit?.aiComments ?? 0,
-    blocking = pr.crit?.blocking ?? 0
   const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`
   return [
     ...(pr.mine
       ? [
-          {
-            k: 'Review',
-            tone: changes.length ? 'fail' : asked && approved === asked ? 'ok' : asked ? 'wait' : 'idle',
-            text: changes.length
-              ? `${changes.join(', ')} asked for changes`
-              : asked
-                ? `${approved} of ${asked} approved`
-                : 'No reviewer yet',
-          } as Fact,
-          {
-            k: 'Threads',
-            tone: pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok',
-            text: pr.unresolved
-              ? `${n(pr.unresolved, 'open thread')}${pr.awaiting ? `, ${pr.awaiting} on you` : ''}`
-              : 'No open threads',
-          } as Fact,
+          // the review is the Details block's ("Who reviews"); an answer owed is the header's sentence
+          ...(changes.length
+            ? []
+            : [
+                {
+                  k: 'Review',
+                  tone: asked && approved === asked ? 'ok' : asked ? 'wait' : 'idle',
+                  text: asked ? `${approved} of ${asked} approved` : 'No reviewer yet',
+                } as Fact,
+              ]),
+          // (the threads you owe an answer are the header's sentence; the open ones are the Board's)
+          ...(pr.awaiting || !pr.unresolved
+            ? []
+            : [{ k: 'Threads', tone: 'idle', text: n(pr.unresolved, 'open thread') } as Fact]),
         ]
-      : [
-          {
-            k: 'Findings',
-            tone: blocking ? 'fail' : findings ? 'wait' : 'idle',
-            text: findings
-              ? `${n(findings, 'finding')}${blocking ? `, ${blocking} blocking` : ', none blocking'}`
-              : pr.job
-                ? 'Nothing flagged'
-                : 'Not reviewed yet',
-          } as Fact,
-        ]),
-    {
-      k: 'CI',
-      tone: ci.tone,
-      text: ci.tone === 'fail' ? `CI ${ci.text.replace(/^Red/, 'red')}` : `CI ${ci.text.toLowerCase()}`,
-    },
+      : []),
+    // (CI and the branch it goes into are Details: names and values)
     ...(pr.behindBase ? [{ k: 'Base', tone: 'wait', text: behindText(pr.predictedConflict) } as Fact] : []),
-    { k: 'Into', tone: 'idle', text: `into ${pr.base}` },
   ]
 }

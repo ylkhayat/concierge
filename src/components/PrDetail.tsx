@@ -102,7 +102,8 @@ const STEPS_MINE = ['Feedback', 'Preparing', 'With you', 'Fixing', 'All clear']
 /** The pipeline: where the flow (server/flow.ts) says this PR is. The last step reached means every step is done. */
 
 /** The PR's description, fetched when you open it (the live list leaves it out), again when the PR changes. */
-export function Description({ pr }: { pr: PrView }) {
+export function Description({ pr, flush }: { pr: PrView; flush?: boolean }) {
+  // flush (the new design): on its column's own edge, no padding of its own; the empty state is the page's
   // cached per PR and update: read again only when the PR changed
   const {
     data: b,
@@ -112,15 +113,15 @@ export function Description({ pr }: { pr: PrView }) {
     pr.hasBody ? `/prs/${enc(pr.id)}/body?at=${pr.updatedAt}` : undefined,
     { staleTime: Infinity },
   )
+  const pad = flush ? '' : 'px-5 py-4'
   if (!pr.hasBody) return <p className="px-5 py-10 text-center text-reading text-fg-3">No description.</p>
   // its lines' own height while it is read: a bare spinner had none, and the text then pushed everything down
-  if (!b)
-    return <Skeleton lines={8} size="body" className="px-5 py-4" error={bodyError} retry={() => void bodyAgain()} />
+  if (!b) return <Skeleton lines={8} size="body" className={pad} error={bodyError} retry={() => void bodyAgain()} />
   // body_html is rendered and sanitized by GitHub, same as on github.com
   return b.bodyHtml ? (
-    <div className="prose px-5 py-4" dangerouslySetInnerHTML={{ __html: b.bodyHtml }} />
+    <div className={`prose ${pad}`} dangerouslySetInnerHTML={{ __html: b.bodyHtml }} />
   ) : (
-    <p className="whitespace-pre-wrap break-words px-5 py-4 text-body leading-relaxed text-fg-2 ">{b.body}</p>
+    <p className={`whitespace-pre-wrap break-words text-body leading-relaxed text-fg-2 ${pad}`}>{b.body}</p>
   )
 }
 

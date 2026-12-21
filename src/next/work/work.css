@@ -1,86 +1,65 @@
-/* The work page of the next design (src/next/work): a PR or a ticket. Its measures are its own and said once, here:
-   two header rows and the row of slides at fixed heights, the stage (two slides on one track, each scrolling inside
-   itself), the box on the floor. Colours, sizes of type and corners are the tokens' (src/design/tokens.css).
-   Arrangements follow the page's own width (its container), never the window's. The other slide's peek is as wide as
-   the page allows: 20rem and 17.5rem from 1300px, 16.25rem and 15rem from 900px, a rail of 2.75rem below, none under 560px. */
+/* The work page of the next design (src/next/work): a PR, a ticket or a stack. It is the kit's page (design/frame.css:
+   .page, .page-head, .bar, .dock-col, the rows and the tokens); what is said here is only what is its own: the grid
+   of its header (where the status goes), the panes of its body and which of them a tab shows, and the Board's
+   conversation lane. Arrangements follow the page's own width (the container `stage`): mid from 700, wide from 1100,
+   ultra from 1700. The panes are placed, never moved: a tab changes which is seen (visibility, a short fade).
+     the column    the conversation and every reading pane are ONE column: --dock-w wide (the chat box's), on the header's own
+                   left edge (--page-pad), in a region (.work-read) that is that column and its two gutters, no wider
+     --lane        the Board's conversation lane, at its left from wide
+     --aside       the context pane at the right from wide (WorkLayout.tsx `asideOf`, said to the page as --work-aside); at
+                   ultra the live Board stands between the column and it, on Activity as on the Board tab */
 .work {
-  container: work / inline-size;
   position: relative;
-  display: flex;
-  height: 100%;
-  min-height: 0;
-  min-width: 0;
-  flex-direction: column;
   background: var(--bg-app);
-  --work-pad: 1.5rem;
-  --col: 47.5rem;
-}
-.work-head,
-.work-switch,
-.work-stage {
-  --pp: 2.75rem;
-  --pa: 2.75rem;
-}
-@container work (min-width: 820px) {
-  .work-head,
-  .work-switch,
-  .work-stage {
-    --pp: 16.25rem;
-    --pa: 19rem;
-  }
-}
-@container work (min-width: 1300px) {
-  .work-head,
-  .work-switch,
-  .work-stage {
-    --pp: 20rem;
-    --pa: 23rem;
-  }
-}
-@container work (max-width: 559.98px) {
-  .work-head,
-  .work-switch,
-  .work-stage {
-    --pp: 0rem;
-    --pa: 0rem;
-  }
-}
-@container work (max-width: 699.98px) {
-  .work-head,
-  .work-switch {
-    --work-pad: 0.75rem;
-  }
 }
 
-/* --- the header: two rows that never wrap and never change height ------------------------------------------------ */
-/* the header starts where the activity's reading column starts (centred in what the picture's peek leaves) and runs to
-   the page's edge, so the one action and "more" sit over the peek, at the same x on both slides */
-.work-head,
-.work-switch,
-.work-stage {
-  --gap: max(var(--work-pad), calc((100cqw - var(--pp) - var(--col)) / 2));
-}
-.work-head {
+/* --- the header: the name's bar, the tabs' bar, and the status (at the tabs' right from 1100px, a row of its own under it) */
+.work-chrome {
+  --pane-pad: var(--page-pad);
+  display: grid;
   flex: none;
-  padding: 0.25rem var(--work-pad) 0 var(--gap);
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'head head' 'status status' 'tabs tabs';
+  min-width: 0;
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 .work-row1 {
-  display: flex;
-  height: 2.75rem;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
+  grid-area: head;
+  gap: var(--s-2);
 }
-.work-row2 {
+.work-bar {
+  grid-area: tabs;
+  box-shadow: none;
+}
+.work-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.work-status {
+  grid-area: status;
   display: flex;
-  height: 2rem;
   align-items: center;
-  gap: 0.625rem;
+  gap: var(--s-2);
+  height: var(--row-h-sm);
   min-width: 0;
+  padding-inline: var(--pane-pad);
+}
+@container stage (min-width: 1100px) {
+  .work-chrome {
+    grid-template-areas: 'head head' 'tabs status';
+  }
+  .work-status {
+    height: var(--bar-h);
+    justify-content: flex-end;
+    padding-left: var(--s-4);
+  }
+  .work-bar {
+    padding-right: 0;
+  }
 }
 .work-back {
   flex: none;
-  margin-left: -0.375rem;
+  margin-left: calc(var(--s-1) * -1);
 }
 /* the list is beside the page from 1100px (the shell's own arrangement), so the way back to it is not needed there;
    a shell that knows better says so on an ancestor: data-work-back="show" or "hide" */
@@ -97,61 +76,35 @@
 }
 .work-crumb {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
   font-family: var(--font-mono);
-  font-size: var(--text-meta);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
   color: var(--fg-3);
-  border-radius: var(--radius-chip);
-  outline: none;
+  border-radius: var(--radius-ctl);
+  transition: color 150ms var(--ease-state);
 }
 .work-crumb:hover {
-  color: var(--accent-text);
+  color: var(--fg-1);
 }
-.work-crumb:focus-visible {
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent);
-}
+/* the name: one line at every width, cut with an ellipsis (the bar is 48px whatever the name) */
 .work-name {
-  display: block;
   min-width: 0;
   flex: 1 1 0;
-}
-.work-name > h1 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-title);
-  font-weight: 600;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.014em;
-  line-height: 1.3;
   color: var(--fg-1);
-}
-@container work (max-width: 699.98px) {
-  .work-name > h1 {
-    font-size: var(--text-reading);
-    letter-spacing: -0.01em;
-  }
-}
-/* under 1100px the name may take a second line, and its row is tall enough for two whatever the name (nothing moves between one title and the next) */
-@container work (max-width: 1099.98px) {
-  .work-row1 {
-    height: 3.5rem;
-  }
-  .work-name > h1 {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    white-space: normal;
-    line-height: 1.25;
-  }
 }
 /* the one action: a slot of one width whatever its words, so the title's end never moves */
 .work-primary {
   position: relative;
   flex: none;
-  width: 9.75rem;
-  height: 1.875rem;
+  width: 156px;
+  height: var(--ctl-md);
 }
 .work-primary button {
   width: 100%;
@@ -168,18 +121,13 @@
 .work-why {
   position: absolute;
   right: 0;
-  top: calc(100% + 0.125rem);
+  top: calc(100% + 2px);
   z-index: 5;
-  max-width: 22rem;
-  border-radius: var(--radius-chip);
-  background: var(--surface-2);
-  padding: 0.125rem 0.375rem;
+  max-width: 352px;
+  border-radius: var(--radius-ctl);
+  background: var(--overlay);
+  padding: 2px 6px;
   box-shadow: var(--e2);
-}
-/* Stop: an outline in the fail tone at full contrast (the kit's own is a wash of it) */
-.work-primary .btn-danger.btn-outline {
-  color: var(--st-fail-text);
-  box-shadow: inset 0 0 0 1px var(--st-fail-text);
 }
 .work-skel {
   display: block;
@@ -188,520 +136,197 @@
   border-radius: var(--radius-ctl);
   background: var(--fill);
 }
-@container work (max-width: 699.98px) {
+@container stage (max-width: 699.98px) {
   .work-primary {
-    width: 7.5rem;
+    width: 120px;
   }
   /* the button looks as it does everywhere and is 44px tall to a finger */
   .work-primary button::after {
     content: '';
     position: absolute;
-    inset: -0.4375rem 0;
+    inset: -8px 0;
   }
 }
-
-.work-chip {
-  flex: none;
-}
-.work-chip > span:not([popover]) {
-  height: 1.375rem;
-  padding: 0 0.5rem;
-  font-size: var(--text-meta);
-}
+/* how the work stands, said once: the chip, then one sentence cut with an ellipsis (its tip holds the whole) */
 .work-say {
-  display: block;
   min-width: 0;
-  flex: 1 1 0;
-}
-.work-say > p {
+  max-width: 64ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-small);
-  color: var(--fg-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--fg-3);
 }
-.work-say > p > b {
-  font-weight: 600;
+.work-say > b {
+  font-weight: var(--font-weight-medium);
   color: var(--fg-1);
 }
-.work-meta {
-  display: flex;
-  min-width: 0;
-  flex: 0 0 40%;
-  align-items: center;
+.work-under {
+  margin-top: var(--s-2);
 }
-/* its place is reserved (a share of the row, its rule at one x whatever the sentence says), so nothing beside it moves when the sentence or its details arrive */
-.work-meta:not(:empty) {
-  height: 1.5rem;
-  padding-left: 0.625rem;
-  border-left: 1px solid var(--line);
-}
-.work-meta-in {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 0;
-  align-items: center;
-  gap: 0.25rem;
-}
-.work-meta-row {
+
+/* --- the body: panes that are placed once. A tab shows one and hides another; none of them moves or is laid out again */
+.work-body {
+  --pane-pad: var(--page-pad);
+  --lane: 384px;
+  --aside: 0px;
   position: relative;
-  display: flex;
-  height: 1.5rem;
+  flex: 1 1 0;
   min-width: 0;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 0.75rem;
+  min-height: 0;
+  overflow: hidden;
+}
+@container stage (min-width: 1100px) {
+  .work-body {
+    --aside: var(--work-aside, var(--side-pane-w));
+  }
+}
+.work-read,
+.work-canvas,
+.work-lane,
+.work-panel,
+.work-aside {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+.work-read,
+.work-canvas,
+.work-lane,
+.work-panel {
+  left: 0;
+  right: var(--aside);
+}
+.work-read,
+.work-canvas,
+.work-lane {
+  visibility: hidden;
+}
+/* the conversation's region is its column and the two gutters, from the page's left edge: the header's, the tabs', the
+   rows' and the chat box's (which stands on this region) are one edge */
+.work-read {
+  --read-w: calc(var(--dock-w) + 2 * var(--page-pad));
+  right: auto;
+  width: min(calc(100% - var(--aside)), var(--read-w));
+}
+.work-canvas {
+  container: pic / inline-size;
+}
+.work[data-slide='activity'] .work-read,
+.work[data-slide='board'] .work-canvas {
+  visibility: visible;
+  animation: work-in var(--dur) var(--ease-out);
+}
+@keyframes work-in {
+  from {
+    opacity: 0;
+  }
+}
+/* the Board's conversation: under 1100px a sheet over the board, opened from its corner; from 1100px a lane at its left */
+.work-lane {
+  --pane-pad: var(--s-4);
+  z-index: 3;
+  background: var(--bg-app);
+}
+.work[data-slide='board'] .work-lane[data-open] {
+  visibility: visible;
+  animation: work-in var(--dur) var(--ease-out);
+}
+.work-chat-toggle {
+  position: absolute;
+  z-index: 4;
+  top: var(--s-2);
+  left: var(--s-2);
+}
+@container stage (min-width: 1100px) {
+  .work-canvas {
+    left: var(--lane);
+  }
+  .work-lane {
+    right: auto;
+    width: var(--lane);
+    box-shadow: inset -1px 0 0 var(--line);
+  }
+  .work[data-slide='board'] .work-lane {
+    visibility: visible;
+    animation: work-in var(--dur) var(--ease-out);
+  }
+  .work-chat-toggle {
+    display: none;
+  }
+}
+/* the context pane: the quiet details as names and values, then where the Board stands */
+.work-aside {
+  --pane-pad: var(--s-4);
+  right: 0;
+  display: none;
+  width: var(--aside);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: var(--s-2);
+  box-shadow: inset 1px 0 0 var(--line);
+}
+@container stage (min-width: 1100px) {
+  .work-aside {
+    display: flex;
+  }
+}
+/* ultra: the live Board stands beside the column on Activity as it does on the Board tab (one arrangement, the
+   conversation's width the only difference), and a pane that is only a column leaves it in sight */
+@container stage (min-width: 1700px) {
+  .work-canvas {
+    left: calc(var(--dock-w) + 2 * var(--page-pad));
+    visibility: visible;
+  }
+  .work[data-slide='board'] .work-canvas {
+    left: var(--lane);
+  }
+  .work-panel:not([data-fill]) {
+    right: auto;
+    width: calc(var(--dock-w) + 2 * var(--page-pad));
+    box-shadow: inset -1px 0 0 var(--line);
+  }
+}
+.work-aside > .section-label:not(:first-child) {
+  margin-top: var(--s-4);
+}
+.work-aside .prop > dd {
   overflow: hidden;
   white-space: nowrap;
-}
-.work-meta-cell {
-  display: flex;
-  flex: none;
-  align-items: center;
-}
-.work-under {
-  margin-top: 2.75rem;
-}
-.work-meta-pop {
-  width: max-content;
-  max-width: min(26rem, 92vw);
-  border-radius: var(--radius-card);
-  background: var(--surface-2);
-  padding: 0.625rem 0.75rem;
-  box-shadow: var(--e2);
-}
-.work-meta-pop dl {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.work-meta-pop dl > div {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.work-meta-pop dt {
-  width: 4.5rem;
-  flex: none;
-  font-size: var(--text-meta);
-  color: var(--fg-4);
-}
-.work-meta-pop dd {
-  font-size: var(--text-small);
-  color: var(--fg-2);
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
 }
 .work-meta-item {
   display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  white-space: nowrap;
-  font-size: var(--text-meta);
-  color: var(--fg-3);
-}
-/* a page under 800px wide: the sentence may take two lines (a reason is long), so the row is as tall for every page of that width */
-@container work (max-width: 799.98px) and (min-width: 700px) {
-  .work-row2 {
-    height: 2.625rem;
-  }
-  .work-say > p {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    white-space: normal;
-    line-height: 1.3;
-  }
-}
-/* narrow: the sentence has the row; the details wait in the menu */
-@container work (max-width: 699.98px) {
-  .work-meta {
-    display: none;
-  }
-  .work-say {
-    max-width: none;
-    flex: 1 1 0;
-  }
-}
-
-/* --- the row of tabs: the slides, then the panes, each with its dot or count -------------------------------------------- */
-.work-switch {
-  flex: none;
-  display: flex;
-  height: 2.5rem;
-  align-items: stretch;
-  gap: 0.5rem;
-  padding: 0 var(--work-pad) 0 var(--gap);
-  border-bottom: 1px solid var(--line);
-}
-.work-slides {
-  display: flex;
-  align-items: stretch;
-}
-.work-tab {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 0.25rem;
-  height: 100%;
-  padding: 0 0.375rem;
-  font-size: var(--text-small);
-  font-weight: 500;
-  color: var(--fg-3);
-  white-space: nowrap;
-  outline: none;
-  transition: color 150ms;
-}
-.work-tab:hover {
-  color: var(--fg-1);
-}
-.work-tab[aria-selected='true'] {
-  color: var(--fg-1);
-}
-.work-tab[aria-selected='true']::after {
-  content: '';
-  position: absolute;
-  left: 0.375rem;
-  right: 2.125rem;
-  bottom: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--accent);
-}
-.work-tab:focus-visible {
-  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent);
-  border-radius: var(--radius-chip);
-}
-.work-dot {
-  display: inline-flex;
-  width: 1.5rem;
-  flex: none;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: var(--text-micro);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-3);
-}
-.work-dot > i {
-  flex: none;
-  width: 0.375rem;
-  height: 0.375rem;
-  border-radius: 9999px;
-  background: var(--dot, var(--fg-4));
-}
-.work-dot[data-live] > i {
-  animation: work-breathe 1.6s ease-in-out infinite;
-}
-@keyframes work-breathe {
-  50% {
-    opacity: 0.35;
-  }
-}
-@container work (max-width: 699.98px) {
-  .work-switch {
-    height: 2.75rem;
-  }
-  .work-tab {
-    min-width: 2.75rem;
-    justify-content: center;
-  }
-}
-/* the names give way before the tabs run out of room: the panes' first (under 820px), then the slides' (a phone: the strip is
-   icons, each mark a dot over its corner; the names stay for a screen reader and the tip) */
-.work-tab-label {
   min-width: 0;
+  align-items: center;
+  gap: var(--s-1);
+  white-space: nowrap;
 }
-@container work (max-width: 819.98px) {
-  .work-tab[data-pane] .work-tab-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-@container work (max-width: 559.98px) {
-  .work-tab .work-tab-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .work-slides .work-tab {
-    position: relative;
-    min-width: 2.5rem;
-    padding: 0 0.5rem;
-  }
-  .work-slides .work-tab .work-dot {
-    position: absolute;
-    top: 0.125rem;
-    right: 0.125rem;
-    width: auto;
-  }
-  .work-slides .work-tab .work-dot > span:not(.sr-only) {
-    display: none;
-  }
-}
-
-/* --- the stage: two slides on one track. The one you are on has the width; the other's peek stays at the edge ------
-   (the track moves by translate only, once, 260ms; each slide keeps its width, so nothing in it is laid out again) */
-.work-stage {
-  position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-}
-.work-track {
-  position: absolute;
-  inset: 0;
-  transition: translate 260ms var(--ease-out);
-}
-.work-track[data-at='board'] {
-  translate: calc(var(--pp) + var(--pa) - 100cqw) 0;
-}
-.work-slide {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-}
-.work-slide-act {
-  left: 0;
-  width: calc(100cqw - var(--pp));
-}
-.work-slide-pic {
-  left: calc(100cqw - var(--pp));
-  width: calc(100cqw - var(--pa));
-  container: pic / inline-size;
-}
-.work-full {
-  position: relative;
-  display: flex;
-  min-height: 0;
-  flex: 1 1 0;
-  flex-direction: column;
-  transition: opacity 260ms var(--ease-out);
-}
-.work-slide:not([data-on]) .work-full {
-  opacity: 0;
-}
-/* the leaving slide becomes its minimal form, in the peek (a cross-fade, opacity only) */
-.work-peek {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 260ms var(--ease-out);
-  background: color-mix(in oklch, var(--surface-2) 45%, var(--bg-app));
-}
-.work-slide:not([data-on]) .work-peek {
-  opacity: 1;
-  pointer-events: auto;
-}
-.work-peek-act {
-  right: 0;
-  width: var(--pa);
-  box-shadow: inset -1px 0 0 var(--line);
-}
-.work-peek-pic {
-  left: 0;
-  width: var(--pp);
-  box-shadow: inset 1px 0 0 var(--line);
-}
-
-/* the whole peek is one button (its words are under it, drawn for the eye; the button names it) */
-.work-peek .work-peek-hit {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: auto;
-  height: auto;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.work-peek .work-peek-hit:hover {
-  background: color-mix(in oklch, var(--fg-1) 4%, transparent);
-}
-.work-peek .work-peek-hit:focus-visible {
-  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent);
-}
-.work-peek-in {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 0;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 0.875rem 1.125rem;
-}
-.work-rail {
-  display: none;
-}
-@container work (max-width: 819.98px) {
-  .work-peek-in {
-    display: none;
-  }
-  .work-rail {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    padding-top: 0.875rem;
-    color: var(--fg-3);
-  }
-  .work-rail .work-dot {
-    width: auto;
-    flex-direction: column;
-  }
-}
+/* where the Board stands (Picture.tsx): one row a fact, its tone a dot */
 .work-peek-head {
-  display: flex;
-  height: 1.25rem;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--fg-4);
-}
-.work-new {
-  display: inline-flex;
-  height: 1.125rem;
-  align-items: center;
-  border-radius: 9999px;
-  padding: 0 0.4375rem;
-  letter-spacing: 0;
-  text-transform: none;
-  font-variant-numeric: tabular-nums;
-  color: var(--st-run-text);
-  background: color-mix(in oklch, var(--st-run) 16%, transparent);
-  animation: work-line-in 320ms var(--ease-out) both;
-}
-/* the activity's peek: its state (a clock ticks while it works), then its last four lines, newest first */
-.work-peek-state {
-  display: flex;
-  height: 1.5rem;
-  flex: none;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--fg-1);
-}
-.work-peek-state > i {
-  width: 0.5rem;
-  height: 0.5rem;
-  flex: none;
-  border-radius: 9999px;
-  background: var(--dot);
-}
-.work-peek-state > i[data-live] {
-  animation: work-breathe 1.6s ease-in-out infinite;
-}
-
-.work-peek-win {
-  flex: none;
-  height: 8rem;
-  overflow: hidden;
-  margin-top: -0.375rem;
-}
-.work-peek-lines {
-  display: flex;
-  flex-direction: column;
-}
-.work-peek-lines[data-shift] {
-  animation: work-shift 280ms var(--ease-out);
-}
-.work-peek-lines > li {
-  display: flex;
-  height: 2rem;
-  flex: none;
-  align-items: center;
-  gap: 0.375rem;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  font-size: var(--text-meta);
-  color: var(--fg-2);
-  box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--line) 60%, transparent);
-}
-.work-peek-lines > li:last-child {
-  box-shadow: none;
-}
-.work-peek-lines > li > b {
-  flex: none;
-  font-weight: 600;
-  color: var(--fg-3);
-}
-.work-peek-lines > li > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.work-peek-lines > li[data-kind='tool'] > span {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  color: var(--fg-3);
-}
-.work-peek-lines > li[data-kind='error'] > b {
-  color: var(--st-fail-text);
-}
-.work-peek-lines > li[data-kind='done'] > b {
-  color: var(--st-ok-text);
-}
-.work-peek-lines > li[data-new] {
-  animation: work-line-in 360ms var(--ease-out) both;
-}
-@keyframes work-line-in {
-  from {
-    opacity: 0;
-    transform: translateY(-0.25rem);
-  }
-}
-@keyframes work-shift {
-  from {
-    transform: translateY(-2rem);
-  }
-}
-/* the Board's peek: where it stands */
-.work-peek-facts {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding-top: 0.875rem;
-  border-top: 1px solid var(--line);
+  display: none;
 }
 .work-peek-facts > li {
   display: flex;
-  height: 1.375rem;
+  height: var(--row-h-sm);
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s-2);
   min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
+  padding-inline: var(--pane-pad);
   text-overflow: ellipsis;
-  font-size: var(--text-meta);
+  white-space: nowrap;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--fg-2);
 }
 .work-peek-facts > li > i {
-  width: 0.375rem;
-  height: 0.375rem;
+  width: 6px;
+  height: 6px;
   flex: none;
   border-radius: 9999px;
   background: var(--fg-4);
@@ -719,18 +344,121 @@
   background: var(--st-run);
 }
 
-/* the scrolling parts keep the scrollbar's room, so nothing moves when one appears */
-.work-slide-act .work-full > div {
+/* --- the conversation (ui/Thread.tsx `Transcript col`): one scroll region, its lines on the chat box's column */
+.work-scroll {
   scrollbar-gutter: stable;
+  scroll-padding-top: var(--s-4);
+  /* the chat box stands under the page today, in the flow: a shell that floats it over the page sets
+     --work-dock-clear to its height (--dock-h) and the last line still ends clear of it */
+  padding-bottom: calc(var(--work-dock-clear, 0px) + var(--dock-over));
+  scroll-timeline: --work-scroll block;
 }
+.work-thread {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-block: var(--s-4) var(--s-6);
+}
+/* the feed's own side padding is not the conversation's: its words start on the column's edge, like every pane's */
+.work-thread > .px-4 {
+  padding-inline: 0;
+}
+/* a turn of Intent or Understanding sits on the same edge and in the same flow as every other line: its lane is its name's
+   colour, never a coloured rule, and yours is not set in from the edge */
+.work-thread .lane {
+  margin-left: 0;
+  max-width: 100%;
+  padding: 0;
+  box-shadow: none;
+}
+/* what runs in the background: a plain fill row (a dot says it runs), not a box with a coloured outline */
+.work .bg-now {
+  background: var(--fill);
+  box-shadow: none;
+}
+.work .bg-now ul {
+  border-color: var(--line);
+}
+/* where there is more above, the top edge fades (opacity only: the scroll position drives it, nothing listens, nothing moves) */
+.work-read {
+  timeline-scope: --work-scroll;
+}
+.work-read::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--s-8);
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to bottom, var(--bg-app) 25%, transparent);
+  animation: work-fade-in linear both;
+  animation-timeline: --work-scroll;
+  animation-range: 0 24px;
+}
+@keyframes work-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* a conversation on its way: still bars at the heights its lines will have (a run's line, then two of text) */
+.work-thread-skel {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding-block: var(--s-4) var(--s-6);
+  pointer-events: none;
+}
+.work-thread-skel > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+.work-thread-skel > div > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.work-thread-skel .skel-bar {
+  display: block;
+  flex: none;
+}
+
+/* --- a pane's body (Check, Stack, the description…): the chat box's column, so its left edge is the conversation's */
 .work-pane {
-  /* the content column: from where the title starts, as wide as the reading column */
-  margin: 0 auto 0 max(0px, calc(var(--gap) - var(--work-pad)));
-  width: 100%;
-  max-width: var(--col);
+  width: min(100% - 2 * var(--page-pad), var(--dock-w));
+  margin-inline: var(--page-pad) auto;
 }
 .work-pane-pad {
-  padding: 1rem var(--work-pad, 1.5rem) 1.5rem;
+  padding-block: var(--s-4) var(--s-6);
+}
+/* its rows' words start at the column's own edge: the row's fill runs 8px past it on both sides, as a list's does */
+.work-pane {
+  --pane-pad: 0px;
+}
+.work-pane :is(.type-reading, .md, .prose) {
+  max-width: var(--measure);
+}
+/* a pane's first line when it has one: what it is in the meta ramp, its one action at the end */
+.work-pane-line {
+  display: flex;
+  height: var(--ctl-md);
+  align-items: center;
+  gap: var(--s-3);
+  margin-bottom: var(--s-2);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--fg-3);
+}
+/* (a ghost button at the line's end sits on the column's edge, its icon beside its words) */
+.work-pane-line > button {
+  margin-left: calc(var(--s-1) * -1);
 }
 
 .work-q {
@@ -819,98 +547,189 @@
 
 /* --- what opens over the page ------------------------------------------------------------------------------------ */
 .work-pop {
-  width: min(27.5rem, 92vw);
-  max-height: min(60vh, 32.5rem);
+  width: min(440px, 92vw);
+  max-height: min(60vh, 520px);
   overflow-y: auto;
   border-radius: var(--radius-card);
-  background: var(--surface-2);
-  padding: 0.75rem;
+  background: var(--overlay);
+  padding: var(--s-3);
   box-shadow: var(--e2);
 }
 /* inside a popover every action is quiet: the page keeps exactly one filled button, in its header */
 .work-pop .btn-primary {
   background: transparent;
   color: var(--fg-1);
-  box-shadow: inset 0 0 0 1px var(--line-strong, var(--line));
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .work-pop .btn-primary:hover:not(:disabled) {
-  background: var(--surface-hover, var(--fill));
+  background: var(--surface-hover);
 }
 .work-pop .btn-danger.btn-primary {
   color: var(--st-fail-text);
-  box-shadow: inset 0 0 0 1px var(--st-fail-text);
 }
+/* the quiet details as a dialog (under ultra, from the menu): the same names and values as the context pane */
 .work-details {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-.work-full {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  --pane-pad: 0px;
 }
 
-/* the stack, bottom to top: a list of rows, each one height */
-.work-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
+/* --- a pane: the body of a mode, one layer over the main region. Closing it, or any other tab, shows what was under it */
+.work-panel {
+  z-index: 5;
+  overflow: hidden;
+  background: var(--bg-app);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur) var(--ease-out),
+    visibility 0s var(--dur);
 }
-.work-stack-row {
-  display: flex;
-  height: 2.25rem;
+.work-panel[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+/* --- Check (Check.tsx): a finding a row; its place and its two controls keep their widths, its words open under it */
+.work-check-sev {
+  display: inline-flex;
+  width: 72px;
+  flex: none;
   align-items: center;
-  gap: 0.5rem;
-  border-radius: var(--radius-ctl);
-  padding: 0 0.5rem;
-  font-size: var(--text-small);
+  gap: var(--s-2);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--fg-3);
+}
+.work-check[data-dropped] .row-title,
+.work-check[data-dropped] .work-check-sev {
+  color: var(--fg-4);
+  font-weight: 400;
+}
+.work-check-words {
+  padding: var(--s-1) 0 var(--s-4) 80px;
+  max-width: var(--measure);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--fg-2);
 }
-.work-stack-row[aria-current='true'] {
-  background: var(--accent-soft, color-mix(in oklch, var(--accent) 10%, transparent));
-  color: var(--fg-1);
+@container stage (max-width: 699.98px) {
+  .work-check-words {
+    padding-left: 0;
+  }
 }
-.work-stack-row .work-stack-open {
+/* one scroll region under 1100px; from there the rows and the chosen finding side by side, each its own pane */
+.work-check-split {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.work-check-list {
   min-width: 0;
   flex: 1 1 0;
-  justify-content: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.work-stack-row .work-stack-name {
+.work-check-split[data-split] > .work-check-list > .work-pane {
+  width: auto;
+  max-width: var(--col);
+  margin-inline: var(--page-pad);
+}
+.work-check-side {
+  --pane-pad: var(--s-6);
+  width: clamp(400px, 42%, 640px);
+  flex: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: inset 1px 0 0 var(--line);
+}
+.work-check-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--pane-pad) var(--s-6);
+}
+.work-check-detail-head {
+  display: flex;
+  height: var(--ctl-sm);
+  align-items: center;
+  gap: var(--s-3);
   min-width: 0;
-  flex: 1 1 0;
+}
+.work-check-where {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: left;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--fg-3);
+}
+.work-check-title {
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-1);
+}
+.work-check-detail[data-dropped] .work-check-title {
+  color: var(--fg-3);
+}
+.work-check-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin-left: -13px; /* (the button's own padding and its icon's room: the icon lands on the text's edge) */
+}
+.work-check-body {
+  max-width: var(--measure);
+  padding-top: var(--s-3);
+  box-shadow: inset 0 1px 0 var(--line);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--fg-2);
 }
 
-/* touch: every control of the header and the row of slides is at least 44px under 700px */
-@container work (max-width: 699.98px) {
+/* --- the stack, bottom to top (StackRows): a flat list, the PR you are on a fill */
+.work-stack-pos {
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-4);
+}
+.work-stack-ref {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--fg-3);
+}
+.work-stack-end {
+  flex: none;
+  font-size: var(--fs-micro);
+  color: var(--fg-4);
+}
+
+/* touch: every control of the header is at least 44px under 700px */
+@container stage (max-width: 699.98px) {
   .work-row1 .btn-icon {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 44px;
+    height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .work-tab,
-  .work-track,
-  .work-full,
-  .work-peek {
+  .work-panel {
     transition: none !important;
   }
-  .work-peek-lines[data-shift],
-  .work-peek-lines > li[data-new],
-  .work-new,
-  .work-dot[data-live] > i,
-  .work-peek-state > i[data-live] {
-    animation: none;
+  .work-read,
+  .work-canvas,
+  .work-lane,
+  .work-new {
+    animation: none !important;
   }
 }
 
 /* the "more" menu: as tall as the window allows; where more is below, a fade and a small chevron at its foot say so, and go at the end */
-.work-row1 .menu-pop {
-  max-height: calc(100dvh - 4.5rem);
+html[data-design='next'] .work-row1 .menu-pop {
+  max-height: calc(100dvh - 72px);
+  max-width: min(34rem, 92vw);
 }
 .work-row1 .menu-pop::after,
 .tour-more::after {
@@ -918,17 +737,17 @@
   position: sticky;
   bottom: 0;
   display: block;
-  height: 2.5rem;
-  margin-top: -2.5rem;
+  height: 40px;
+  margin-top: -40px;
   pointer-events: none;
   opacity: 0;
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-      center bottom 0.25rem / 1rem 1rem no-repeat,
-    linear-gradient(to bottom, transparent, var(--surface-2) 70%);
+      center bottom 4px / 16px 16px no-repeat,
+    linear-gradient(to bottom, transparent, var(--overlay) 70%);
   animation: work-fade linear both;
   animation-timeline: scroll(nearest block);
-  animation-range: calc(100% - 3rem) 100%;
+  animation-range: calc(100% - 48px) 100%;
 }
 @keyframes work-fade {
   from {
@@ -936,72 +755,6 @@
   }
   to {
     opacity: 0;
-  }
-}
-
-/* where there is more above, the top edge fades (opacity only: the scroll position drives it, nothing listens, nothing moves) */
-.work-slide-act .work-full {
-  timeline-scope: --work-scroll;
-}
-.work-slide-act .work-full > div {
-  scroll-timeline: --work-scroll block;
-}
-.work-slide-act .work-full::before {
-  content: '';
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 0.75rem;
-  pointer-events: none;
-  opacity: 0;
-  background: linear-gradient(to bottom, var(--bg-app), transparent);
-  animation: work-fade-in linear both;
-  animation-timeline: --work-scroll;
-  animation-range: 0 1.5rem;
-}
-@keyframes work-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-/* "Start over": the kit lays both its words (the plain one and the armed one) in one cell as wide as the longer; the plain one is set to the icon's side, so the two read as one */
-
-/* --- the switch: Activity · Board · Explain, one control of three places  -------- */
-.work-slides {
-  align-self: center;
-  height: 1.875rem;
-  gap: 0.125rem;
-  padding: 0.1875rem;
-  border-radius: var(--radius-ctl);
-  background: var(--fill);
-}
-.work-slides .work-tab {
-  height: 100%;
-  padding: 0 0.5rem;
-  gap: 0.375rem;
-  border-radius: calc(var(--radius-ctl) - 3px);
-}
-.work-slides .work-tab[aria-selected='true'] {
-  background: var(--surface-2);
-  box-shadow: var(--e1);
-}
-.work-slides .work-tab[aria-selected='true']::after {
-  display: none;
-}
-/* every tab keeps its mark's room (a mark arrives with the first message, a count with the first finding: nothing beside it
-   may move); the one that joins the strip while it is open (the description) is the last, so it moves nothing */
-.work-slides .work-tab[data-temp] .work-dot {
-  display: none;
-}
-@container work (max-width: 699.98px) {
-  .work-slides {
-    height: 2.25rem;
   }
 }
 
@@ -1028,13 +781,31 @@
 
 /* A whole stack's page (StackLayout.tsx) is a PR's page; only a stack with no pull request yet lists its tickets. */
 .work-whole-rows {
-  padding: 0.25rem calc(var(--work-pad) - 1rem) 0.5rem;
+  padding: var(--s-1) calc(var(--page-pad) - var(--s-4)) var(--s-2);
 }
 
 /* --- the Board's conversation (Chat.tsx): your words and the agent's answers, the newest at the foot --------------- */
+.chat {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+}
+/* (under 1100px it is a sheet with the board's corner button over its heading's left: the heading starts after it) */
+@container stage (max-width: 1099.98px) {
+  .chat > .pane-head {
+    height: var(--bar-h);
+    padding-left: calc(var(--s-2) + var(--ctl-md) + var(--s-2));
+  }
+}
+.work-new {
+  flex: none;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--st-run-text);
+  animation: work-in var(--dur) var(--ease-out);
+}
 .chat-lane {
-  position: relative;
-  z-index: 2;
   display: flex;
   min-height: 0;
   flex: 1 1 0;
@@ -1042,45 +813,43 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  margin: 0 -0.5rem;
-  padding: 0 0.5rem;
+  padding-inline: var(--pane-pad);
 }
 .chat-list {
   display: flex;
   margin-top: auto;
   flex-direction: column;
-  gap: 0.75rem;
-  padding-bottom: 0.5rem;
+  gap: var(--s-3);
+  padding-bottom: var(--s-4);
 }
 .chat-turn > ol {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
+  gap: var(--s-3);
 }
 .chat-day {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--s-2);
   text-align: center;
-  font-size: var(--text-micro);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
   color: var(--fg-4);
 }
 .chat-msg {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: 2px;
 }
 .chat-msg[data-who='you'] {
   align-items: flex-end;
 }
 .chat-meta {
   display: flex;
-  height: 1.25rem;
+  height: 20px;
   min-width: 0;
   align-items: center;
-  gap: 0.375rem;
-  font-size: var(--text-micro);
+  gap: 6px;
+  font-size: var(--fs-micro);
   color: var(--fg-4);
 }
 .chat-meta > time {
@@ -1096,12 +865,12 @@
   color: var(--st-fail-text);
 }
 .chat-show {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 20px;
+  height: 20px;
   min-height: 0;
   margin-left: auto;
   opacity: 0;
-  transition: opacity 150ms;
+  transition: opacity 150ms var(--ease-state);
 }
 .chat-msg:hover .chat-show,
 .chat-show:focus-visible {
@@ -1111,16 +880,16 @@
   max-width: 92%;
   border-radius: var(--radius-card);
   background: var(--fill);
-  padding: 0.375rem 0.625rem;
-  font-size: var(--text-small);
-  line-height: 1.4;
+  padding: 6px var(--s-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--fg-1);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .chat-text {
-  font-size: var(--text-small);
-  line-height: 1.45;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--fg-1);
   overflow-wrap: anywhere;
 }
@@ -1128,7 +897,7 @@
   font-size: inherit;
 }
 .chat-text .xb-md > * + * {
-  margin-top: 0.375rem;
+  margin-top: 6px;
 }
 .chat-text[data-long]:not([data-open]) {
   display: -webkit-box;
@@ -1143,18 +912,18 @@
 .chat-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
-  padding-top: 0.125rem;
+  gap: var(--s-1);
+  padding-top: 2px;
 }
 .chat-chip {
   max-width: 100%;
-  height: 1.5rem;
+  height: var(--ctl-sm);
   min-height: 0;
-  gap: 0.25rem;
-  border-radius: var(--radius-chip);
+  gap: var(--s-1);
+  border-radius: var(--radius-ctl);
   background: var(--fill);
-  padding: 0 0.5rem;
-  font-size: var(--text-micro);
+  padding: 0 var(--s-2);
+  font-size: var(--fs-micro);
   color: var(--fg-2);
 }
 .chat-chip:not([data-real]) {
@@ -1167,17 +936,8 @@
   white-space: nowrap;
 }
 .chat-working .chat-meta {
-  height: 1.5rem;
+  height: 24px;
   color: var(--fg-3);
-}
-.chat-none {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 1rem 0;
-  font-size: var(--text-small);
-  color: var(--fg-4);
 }
 
 /* --- the chat frame (ChatFrame.tsx): ONE box, the same in every mode -------------------------------------------------------
@@ -1686,39 +1446,6 @@
   }
 }
 
-/* --- a pane (Check, Stack, Domain, the description…): the body of a mode, one layer over the track, filling the stage -------
-   Under the frame, never over it. The track under it stays where it was (closing the pane, or any other tab, returns there). */
-.work-panel {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--bg-app);
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 200ms var(--ease-out),
-    visibility 0s 200ms;
-}
-.work-panel[data-on] {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 200ms var(--ease-out);
-}
-.work-panel-body {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 0;
-  flex-direction: column;
-}
-@media (prefers-reduced-motion: reduce) {
-  .work-panel {
-    transition: none !important;
-  }
-}
 .work-q > p {
   font-weight: 500;
   color: var(--fg-2);
@@ -1754,44 +1481,6 @@
 /* the note of where your words went: its height is the slot's, so it never changes the row */
 .work-sent {
   height: 1.5rem;
-}
-/* a narrow page: the conversation is a sheet over the map, opened from its corner */
-.work-chat-toggle,
-.work-chat-sheet {
-  display: none;
-}
-@container work (max-width: 819.98px) {
-  .work-chat-toggle {
-    position: absolute;
-    z-index: 9;
-    top: 0.5rem;
-    left: 0.5rem;
-    display: inline-flex;
-    background: var(--surface-1);
-    box-shadow: var(--e1);
-  }
-  .work-chat-sheet {
-    position: absolute;
-    z-index: 8;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-app);
-    padding-top: 2.75rem;
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 200ms var(--ease-out),
-      visibility 0s 200ms;
-  }
-  .work-chat-sheet[data-open] {
-    opacity: 1;
-    visibility: visible;
-    transition: opacity 200ms var(--ease-out);
-  }
-  .work-chat-sheet .work-peek-in {
-    display: flex;
-  }
 }
 
 /* The agent watch (src/next/dock/AgentWatch.tsx): plain mono lines in the slot left of the box. Four rows of one height, the
@@ -1918,4 +1607,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* the review's word in the details is neutral: a state is said in the header's chip and sentence, once */
+.work-aside .text-fail-text {
+  color: var(--fg-2);
+}
+
+/* --- the domain pane (thread/DomainView.tsx): on the page's edges, an area a plain fill (no dashes, no coloured frame) --- */
+.work .domain {
+  padding-block: var(--s-4) var(--s-6);
+  padding-inline: var(--page-pad);
+}
+.work .domain-area {
+  border: 0;
+  background: var(--surface-1);
+}
+.work .domain-around {
+  flex: none;
+  border: 0;
+  background: var(--fill);
+}
+
+/* an empty pane's one action: its icon on the same edge as the line above it */
+.work-pane .state[data-align='start'] .state-act > button {
+  margin-left: -13px; /* (the button's own padding and its icon's room: the icon lands on the text's edge) */
+}
+
+/* the header's status chip stands out of the ground in the light theme too (the kit's fill is too close to it there) */
+:root:not(.dark) .work-status .chip {
+  background: var(--fill-strong);
 }

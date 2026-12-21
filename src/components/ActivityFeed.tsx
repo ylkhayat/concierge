@@ -42,6 +42,7 @@ import {
 import { api, here, hereIn, type Activity, useNow, wholeFeed } from '../lib.ts'
 import { Md } from './Md.tsx'
 import { Tabs } from './Tabs.tsx'
+import { Tip } from '../design/Tip.tsx'
 import { LANE } from './NextSteps.tsx'
 import { BgNow, turnOver } from './Background.tsx'
 import { chaptersOf, HANDOVER, handoverSplit, once, quietWaits, workedMs, type Chapter } from '../chapters.ts'
@@ -79,10 +80,19 @@ const TINT = {
 } as const
 /** Every row's time: in its own column on the right, always shown. */
 const Time = ({ at, seconds }: { at: string; seconds?: boolean }) => (
-  <time className="hidden shrink-0 pt-[3px] font-mono text-micro tabular-nums text-fg-4 sm:block" title={stamp(at)}>
-    {clock(at, seconds)}
-  </time>
+  <Stamp at={at} seconds={seconds} className="hidden shrink-0 pt-[3px] sm:block" />
 )
+
+/** A time as a clock, its full date and time in the kit's tip (shown on focus too, unlike a title). */
+function Stamp({ at, seconds, className }: { at: string; seconds?: boolean; className: string }) {
+  return (
+    <Tip text={stamp(at)}>
+      <time dateTime={at} className={`font-mono text-micro tabular-nums text-fg-4 ${className}`}>
+        {clock(at, seconds)}
+      </time>
+    </Tip>
+  )
+}
 
 /**
  * `live`: an agent is running now (not queued), since `since` when known. Only a run that has said something since it
@@ -419,12 +429,11 @@ export function ActivityFeed({
           {after?.(a)}
           {/* its time on hover, on a line of its own under it (as yours is): hung below it, it covered the next row,
                   and under a turn's last message the turn's paint containment (.cv) cut it off */}
-          <time
-            className="mt-0.5 block font-mono text-micro leading-none tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 group-focus-within/msg:opacity-100"
-            title={stamp(a.at)}
-          >
-            {clock(a.at, true)}
-          </time>
+          <Stamp
+            at={a.at}
+            seconds
+            className="mt-0.5 block leading-none opacity-0 transition-opacity group-hover/msg:opacity-100 group-focus-within/msg:opacity-100"
+          />
         </li>
       )
     const [Icon] = iconFor(a)
@@ -775,12 +784,10 @@ function Worked({
           className={`size-3.5 shrink-0 text-fg-4 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
         />
         {!live && (
-          <time
-            className="shrink-0 pl-1 font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/run:opacity-100 group-focus-visible/run:opacity-100"
-            title={stamp(items[0].at)}
-          >
-            {clock(items[0].at)}
-          </time>
+          <Stamp
+            at={items[0].at}
+            className="shrink-0 pl-1 opacity-0 transition-opacity group-hover/run:opacity-100 group-focus-visible/run:opacity-100"
+          />
         )}
       </button>
       {open && (
@@ -933,12 +940,11 @@ function YouSaid({ a, clamp }: { a: Activity; clamp?: boolean }) {
     return (
       <li className="group/you flex list-none flex-col items-end gap-0.5 py-0.5">
         <GoSaidBubble g={g} />
-        <time
-          className="font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/you:opacity-100 group-focus-within/you:opacity-100"
-          title={stamp(a.at)}
-        >
-          {clock(a.at, true)}
-        </time>
+        <Stamp
+          at={a.at}
+          seconds
+          className="opacity-0 transition-opacity group-hover/you:opacity-100 group-focus-within/you:opacity-100"
+        />
       </li>
     )
   return (
@@ -966,12 +972,11 @@ function YouSaid({ a, clamp }: { a: Activity; clamp?: boolean }) {
           </span>
         )}
       </p>
-      <time
-        className="font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/you:opacity-100 group-focus-within/you:opacity-100"
-        title={stamp(a.at)}
-      >
-        {clock(a.at, true)}
-      </time>
+      <Stamp
+        at={a.at}
+        seconds
+        className="opacity-0 transition-opacity group-hover/you:opacity-100 group-focus-within/you:opacity-100"
+      />
     </li>
   )
 }
@@ -1150,7 +1155,6 @@ function TurnImpl({
       <button
         onClick={onToggle}
         aria-expanded={open}
-        title={stamp(h.at)}
         className="group/turn mb-2 flex w-full items-center gap-2 text-left text-micro text-fg-4 transition-colors hover:text-fg-2"
       >
         <span className="h-px w-3 shrink-0 bg-line" />
@@ -1169,7 +1173,9 @@ function TurnImpl({
         ) : null}
         <span className="h-px min-w-3 flex-1 bg-line" />
         <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
-          <span>{when(h.at)}</span>
+          <Tip text={stamp(h.at)}>
+            <time dateTime={h.at}>{when(h.at)}</time>
+          </Tip>
           {stop && !live && (
             <>
               <span aria-hidden>·</span>

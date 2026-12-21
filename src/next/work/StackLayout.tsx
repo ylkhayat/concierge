@@ -22,7 +22,8 @@ import { concernsOf } from './feedback.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
 import { rolesOf } from './stackRoles.ts'
 import { tileOf } from '../../thread/cards.ts'
-import { againOf, useWriteAhead, viewOf } from './Picture.tsx'
+import { againOf, PicturePeek, peekFacts, useWriteAhead, viewOf, type Fact, type FactTone } from './Picture.tsx'
+import { cardMark } from './parts.tsx'
 import type { Slide } from './slides.ts'
 import { useFrame, WorkLayout } from './WorkLayout.tsx'
 import './work.css'
@@ -54,7 +55,7 @@ export function StackLayout<Id extends string>({
   name: string
   chip: { tone: StatusTone; label: string }
   say: { lead: string; rest?: string } // who has the move, then the counts
-  meta?: ReactNode
+  meta?: ReactNode // its size, for the details
   more: MenuItem[]
   rows: ReactNode // its tickets, shown while it has no pull request yet (its pull requests are the list's rows)
   children?: ReactNode // what you told the stack, and its agent's run
@@ -192,6 +193,19 @@ export function StackLayout<Id extends string>({
     </div>
   )
   const count = feed.filter((a) => a.kind !== 'section').length
+  // the context pane's Board block: where the stack's two cards stand, one line each (its dot: a question open, being
+  // written, failed; none when written and current)
+  const facts: Fact[] = (
+    [
+      ['intent', 'Intent', talks.d?.intent],
+      ['understanding', 'Understanding', talks.d?.understanding],
+    ] as const
+  ).map(([k, word, d]) => {
+    const tile = tileOf(d),
+      mark = cardMark(d)
+    const tone: FactTone = mark.dot ?? (tile.state === 'ready' ? 'ok' : 'idle')
+    return { k, tone, text: `${word}: ${mark.word ?? tile.text}` }
+  })
   return (
     <WorkLayout
       frame={frame}
@@ -203,11 +217,16 @@ export function StackLayout<Id extends string>({
       chip={chip}
       say={{ lead: say.lead, rest: say.rest ?? '', time: '' }}
       sayTip={[say.lead, say.rest].filter(Boolean).join(' · ')}
-      meta={meta}
+      details={[
+        { name: 'Pull requests', node: <span className="nums">{members.length}</span> },
+        ...(meta ? [{ name: 'Size', node: meta }] : []),
+      ]}
       slide={slide}
       onSlide={setSlide}
       picture={picture}
-      picturePeek={<p className="text-meta text-fg-3">The stack’s map</p>}
+      boardCounts={false}
+      peekLabel="Intent and understanding"
+      picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}
       live={{ feed, working, since: drive?.live ? drive.since : undefined, tone: chip.tone, label: chip.label }}
       panes={tabs.map((t) => ({
         id: t.id,

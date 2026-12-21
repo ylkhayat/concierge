@@ -1,22 +1,25 @@
 // "Check": what to look at first on a pull request you review. The review's findings, the gravest first: one line each
-// with its place; a row opens in place to its full words, goes to its file on the Board, and can be left out of what
-// you post (Drop) or put back. The first three stand apart as the ones to check before deciding.
-import { ChevronRight, LocateFixed } from 'lucide-react'
-import { useState } from 'react'
+// with its place; a finding can go to its file on the Board, and can be left out of what you post (Drop) or put back.
+// The first three stand apart as the ones to check before deciding.
+//   under 1100px  one column: a row opens in place to its full words
+//   from 1100px   the rows at the left, the chosen finding's words in a detail pane at the right; ↑ ↓ on a row walk
+//                 the rows (the detail follows the focus; j / k stay the list's, the next PR), x drops or keeps the chosen one
+import { LocateFixed } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKey } from 'react'
 import { useAct } from '../../act.ts'
 import { Md } from '../../components/Md.tsx'
-import { Btn, Button } from '../../design/Button.tsx'
-import { api, enc } from '../../lib.ts'
+import { atLeast, useBand } from '../../design/bands.ts'
+import { Btn, Button, IconButton } from '../../design/Button.tsx'
+import { Dot } from '../../design/Dot.tsx'
+import { Empty } from '../../design/Empty.tsx'
+import type { Tone } from '../../design/tone.ts'
+import { api, enc, isTyping } from '../../lib.ts'
 import { useApi } from '../../query.ts'
-import { toCheck, type CheckItem, type Found, type Sev } from './check.ts'
+import { SectionLabel } from '../kit/Row.tsx'
+import { pickFinding, toCheck, type CheckItem, type Found, type Sev } from './check.ts'
 
-const TONE: Record<Sev, string> = {
-  blocker: 'bg-fail/15 text-fail-text',
-  high: 'bg-fail/15 text-fail-text',
-  medium: 'bg-wait/15 text-wait-text',
-  low: 'bg-surface-2 text-fg-3',
-  note: 'bg-surface-2 text-fg-3',
-}
+// how grave it is: a dot of its tone and a word (colour is never a filled pill)
+const TONE: Record<Sev, Tone> = { blocker: 'fail', high: 'fail', medium: 'wait', low: 'idle', note: 'idle' }
 const WORD: Record<Sev, string> = { blocker: 'Blocker', high: 'High', medium: 'Medium', low: 'Low', note: 'Note' }
 
 export const findingsPath = (id: string) => `/prs/${enc(id)}/findings`
@@ -26,44 +29,85 @@ export function useCheck(id?: string): CheckItem[] {
   return toCheck(q.data?.findings ?? [])
 }
 
-function Item({ f, id, onBoard }: { f: CheckItem; id: string; onBoard: (path: string) => void }) {
-  const [open, setOpen] = useState(false)
+/** Drop or keep one finding (what you post leaves the dropped ones out). */
+function useDrop(id: string, f: CheckItem) {
   const q = useApi<{ findings: Found[] }>(findingsPath(id))
-  const drop = useAct(() => api(`${findingsPath(id)}/${enc(f.id)}`, { dropped: !f.dropped }).then(() => q.refetch()))
+  return useAct(() => api(`${findingsPath(id)}/${enc(f.id)}`, { dropped: !f.dropped }).then(() => q.refetch()))
+}
+
+const Sevr = ({ f }: { f: CheckItem }) => (
+  <span className="work-check-sev">
+    <Dot tone={f.dropped ? 'idle' : TONE[f.sev]} />
+    {WORD[f.sev]}
+  </span>
+)
+
+/** One finding: a row of the kit (36px). Its place keeps one width; its controls (its file on the Board, Drop) keep
+ *  their room and show when it is pointed at, holds the focus, or is dropped. `split`: pressing it chooses it for the
+ *  detail pane; otherwise it opens its words under it. */
+function Item({
+  f,
+  id,
+  onBoard,
+  split,
+  chosen,
+  onChoose,
+}: {
+  f: CheckItem
+  id: string
+  onBoard: (path: string) => void
+  split: boolean
+  chosen: boolean
+  onChoose: (id: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const drop = useDrop(id, f)
+  const on = split ? chosen : open
   return (
-    <li className={`rounded-ctl ${open ? 'bg-surface-1' : ''}`}>
-      <div className="flex h-10 items-center gap-2 px-2">
+    <li className="work-check" data-dropped={f.dropped ? '' : undefined}>
+      <div className="row reveal-host" data-hit data-on={on ? '' : undefined}>
         <Button
-          variant="ghost"
-          size="sm"
-          icon={ChevronRight}
-          label={open ? 'Hide its words' : 'Show its words'}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className={open ? '[&_svg]:rotate-90' : ''}
-        />
-        <span className={`w-16 shrink-0 rounded-chip px-1.5 text-center text-meta font-medium ${TONE[f.sev]}`}>
-          {WORD[f.sev]}
-        </span>
-        <span className={`min-w-0 flex-1 truncate text-body ${f.dropped ? 'text-fg-4 line-through' : 'text-fg-1'}`}>
-          {f.title}
-        </span>
-        <span className="shrink-0 font-mono text-meta text-fg-4">{f.where}</span>
-        {f.path && (
-          <Button
+          variant="hit"
+          data-nav
+          data-finding={f.id}
+          aria-expanded={split ? undefined : open}
+          aria-current={split && chosen ? 'true' : undefined}
+          onClick={() => (split ? onChoose(f.id) : setOpen(!open))}
+          onFocus={() => split && onChoose(f.id)}
+        >
+          <Sevr f={f} />
+          <span className="row-title">{f.title}</span>
+          <span className="row-slot w-40 font-mono" data-align="end">
+            {f.where}
+          </span>
+        </Button>
+        {/* (every row the same: its controls show when it is pointed at, holds the focus or is the chosen one; a dropped
+            row says it is left out by its dimmed words, and "Keep" is there when you reach for it) */}
+        <span className={`flex shrink-0 items-center gap-0.5 ${split && chosen ? '' : 'reveal'}`}>
+          <span className="grid size-6 place-items-center">
+            {f.path && (
+              <IconButton
+                size="sm"
+                icon={LocateFixed}
+                label="Show its file on the Board"
+                onClick={() => onBoard(f.path!)}
+              />
+            )}
+          </span>
+          <Btn
             variant="ghost"
             size="sm"
-            icon={LocateFixed}
-            label="Show its file on the Board"
-            onClick={() => onBoard(f.path!)}
-          />
-        )}
-        <Btn variant="ghost" size="sm" act={drop} why="above" className="w-14">
-          {f.dropped ? 'Keep' : 'Drop'}
-        </Btn>
+            act={drop}
+            why="above"
+            className="w-14"
+            keys={split && chosen ? 'x' : undefined}
+          >
+            {f.dropped ? 'Keep' : 'Drop'}
+          </Btn>
+        </span>
       </div>
-      {open && (
-        <div className="px-9 pb-3 text-small leading-relaxed text-fg-2">
+      {!split && open && (
+        <div className="work-check-words">
           <Md text={f.rest || f.body} />
         </div>
       )}
@@ -71,34 +115,111 @@ function Item({ f, id, onBoard }: { f: CheckItem; id: string; onBoard: (path: st
   )
 }
 
+/** The chosen finding, whole: its grade, its headline, its place, and its words. */
+function Detail({ f, id, onBoard }: { f: CheckItem; id: string; onBoard: (path: string) => void }) {
+  const drop = useDrop(id, f)
+  // x on a row of the list drops or keeps the chosen finding (not while typing, under a dialog or a menu)
+  const latest = useRef(drop)
+  latest.current = drop
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== 'x' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTyping(e)) return
+      if (!(e.target as HTMLElement | null)?.closest?.('.work-check-split')) return
+      if (document.querySelector('dialog[open], :popover-open:not([popover=manual])')) return
+      e.preventDefault()
+      latest.current.run()
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [])
+  return (
+    <article className="work-check-detail" aria-label="The chosen finding" data-dropped={f.dropped ? '' : undefined}>
+      <div className="work-check-detail-head">
+        <Sevr f={f} />
+        <span className="work-check-where">{f.path ? `${f.path}${f.line ? `:${f.line}` : ''}` : f.where}</span>
+      </div>
+      <h2 className="work-check-title">{f.title}</h2>
+      <div className="work-check-acts">
+        {f.path && (
+          <Button variant="ghost" size="sm" icon={LocateFixed} onClick={() => onBoard(f.path!)}>
+            Show on the Board
+          </Button>
+        )}
+        <Btn variant="ghost" size="sm" act={drop} why="beside" keys="x">
+          {f.dropped ? 'Keep it' : 'Drop it'}
+        </Btn>
+      </div>
+      {(f.rest || f.body) && (
+        <div className="work-check-body">
+          <Md text={f.rest || f.body} />
+        </div>
+      )}
+    </article>
+  )
+}
+
 export function Check({ id, list, onBoard }: { id: string; list: CheckItem[]; onBoard: (path: string) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const band = useBand(box)
+  const split = !!band && atLeast(band, 'wide')
+  const [chosen, setChosen] = useState<string>()
+  // ↑ ↓ on a row: the one beside it (held here: the shell walks its list with the same keys everywhere else)
+  const walk = (e: ReactKey) => {
+    if (!split || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.metaKey || e.ctrlKey || e.altKey) return
+    const rows = [...(box.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? [])]
+    const at = rows.findIndex((r) => r === document.activeElement)
+    if (at < 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const to = rows[Math.min(Math.max(at + (e.key === 'ArrowDown' ? 1 : -1), 0), rows.length - 1)]
+    to.focus()
+    to.scrollIntoView({ block: 'nearest' })
+  }
   const first = list.filter((f) => !f.dropped).slice(0, 3),
     rest = list.filter((f) => !first.includes(f))
+  const pick = pickFinding(list, chosen)
+  const rows = (items: CheckItem[]) => (
+    <ul>
+      {items.map((f) => (
+        <Item
+          key={f.id}
+          f={f}
+          id={id}
+          onBoard={onBoard}
+          split={split}
+          chosen={pick?.id === f.id}
+          onChoose={setChosen}
+        />
+      ))}
+    </ul>
+  )
   return (
-    <div className="work-pane work-pane-pad space-y-4">
-      <section>
-        <h3 className="label mb-1 px-2 text-fg-4">Check first</h3>
-        {first.length ? (
-          <ul className="space-y-px">
-            {first.map((f) => (
-              <Item key={f.id} f={f} id={id} onBoard={onBoard} />
-            ))}
-          </ul>
-        ) : (
-          <p className="px-2 text-small text-fg-3">Nothing is left to post.</p>
-        )}
-      </section>
-      {rest.length > 0 && (
-        <section>
-          <h3 className="label mb-1 px-2 text-fg-4">
-            The rest <span className="tabular-nums text-fg-3">{rest.length}</span>
-          </h3>
-          <ul className="space-y-px">
-            {rest.map((f) => (
-              <Item key={f.id} f={f} id={id} onBoard={onBoard} />
-            ))}
-          </ul>
-        </section>
+    // (data-board-keys: a key pressed on its rows is the list's, not a letter for the chat box)
+    <div
+      ref={box}
+      className="work-check-split"
+      data-split={split ? '' : undefined}
+      data-board-keys={split ? '' : undefined}
+      onKeyDown={walk}
+    >
+      <div className="work-check-list">
+        <div className="work-pane work-pane-pad">
+          <section>
+            <SectionLabel>Check first</SectionLabel>
+            {first.length ? rows(first) : <Empty quiet title="Nothing is left to post" />}
+          </section>
+          {rest.length > 0 && (
+            <section className="mt-4">
+              <SectionLabel count={rest.length}>The rest</SectionLabel>
+              {rows(rest)}
+            </section>
+          )}
+        </div>
+      </div>
+      {split && (
+        <div className="work-check-side">
+          {pick ? <Detail key={pick.id} f={pick} id={id} onBoard={onBoard} /> : null}
+        </div>
       )}
     </div>
   )

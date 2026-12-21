@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
+import { Empty } from '../../design/Empty.tsx'
 import { Md } from '../../components/Md.tsx'
 import { type Activity } from '../../lib.ts'
 import { clock as hhmm } from '../../time.ts'
@@ -177,9 +178,9 @@ export function Chat({
   }, [])
   const lastKey = turns.at(-1)?.key
   return (
-    <div className="work-peek-in chat">
-      <div className="work-peek-head">
-        <span>Conversation</span>
+    <div className="chat">
+      <div className="pane-head">
+        <span className="min-w-0 flex-1 truncate">Conversation</span>
         {fresh > 0 && <span className="work-new">{fresh} new</span>}
       </div>
       <div
@@ -219,9 +220,8 @@ export function Chat({
           )}
           {/* (that the agent works is said once, in the box under the page: not here again) */}
           {!turns.length && !working && (
-            <li className="chat-none">
-              <MessageSquareText aria-hidden className="size-4" />
-              <span>Say something below</span>
+            <li>
+              <Empty quiet icon={MessageSquareText} title="Say something below" className="px-0" />
             </li>
           )}
         </ol>

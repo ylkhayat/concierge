@@ -47,7 +47,8 @@ import { StackNav } from '../../components/StackNav.tsx'
 import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
-import { Spinner } from '../../design/Spinner.tsx'
+import { Empty } from '../../design/Empty.tsx'
+import { Md } from '../../components/Md.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
@@ -72,10 +73,10 @@ import { YOURS } from '../../thread/TicketThread.tsx'
 import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
-import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
+import { DetailList, nameOfChip, NoDescription, textOf, type MetaItem } from './Meta.tsx'
 import { cardMark, Details, named, usePin, useSend, useVia } from './parts.tsx'
 import { tileOf } from '../../thread/cards.ts'
-import { againOf, useWriteAhead, PicturePeek, viewOf, type Fact } from './Picture.tsx'
+import { againOf, useWriteAhead, PicturePeek, peekFacts, viewOf, type Fact } from './Picture.tsx'
 import { mapNodes, mapOf } from './mindmap.ts'
 import type { Intent, Understanding } from '../../../server/card.ts'
 import { Board, boardKeys, boardNodes } from './Board.tsx'
@@ -120,7 +121,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     openPr,
     stackNav,
     panelBody,
-    ticketBody,
+
     asking,
     runAsks,
     next,
@@ -131,7 +132,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const held = t.repo ? heldRepos[t.repo] : undefined // no machine can work on its application now: read only
   const role = useRole()
   const [frame, size] = useFrame()
-  const narrow = size === 'narrow'
+  const ultra = size === 'ultra' // (the context pane, with the details, stands beside the page)
 
   const [place, setPlaceState] = useState<Place>(() => {
     const v = param('tpane') ?? param('tab')
@@ -591,7 +592,7 @@ export function NextTicketThread(given: TicketThreadProps) {
               },
             ]
           : []),
-        ...(narrow
+        ...(!ultra
           ? [
               {
                 id: 'details',
@@ -606,9 +607,9 @@ export function NextTicketThread(given: TicketThreadProps) {
     ],
   )
 
-  // the header's quiet details, on one line, the most useful first (what doesn't fit waits behind "+N", and a short form
-  // comes before that): its state on Linear, where it lives, its run (time and cost), then the rest. Plain words with an
-  // icon, never a button's look; what the primary button names (the PR it opens) is not said again here.
+  // the quiet details, the most useful first: its state on Linear, where it lives, its run (time and cost), then the
+  // rest. Plain words with an icon, never a button's look; what the primary button names (the PR it opens) is not said
+  // again here.
   const chipList = Children.toArray(
     isValidElement(chips) ? (chips as ReactElement<{ children?: ReactNode }>).props.children : null,
   )
@@ -625,7 +626,6 @@ export function NextTicketThread(given: TicketThreadProps) {
     ? [
         {
           name: 'Linear',
-          text: linearText,
           node: (
             <Tip key="linear" text={`On Linear: ${t.state}${t.branch ? ` · branch ${t.branch}` : ''}`}>
               <span className="work-meta-item">
@@ -643,33 +643,22 @@ export function NextTicketThread(given: TicketThreadProps) {
     ...linear,
     {
       name: 'Repository',
-      text: repo,
       node: (
         <span key="repo" className="work-meta-item">
           <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
           {repo}
         </span>
       ),
-      short: (
-        <Tip key="repo" text={repo}>
-          <span className="work-meta-item">
-            <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
-            {repo.split('/').at(-1)}
-          </span>
-        </Tip>
-      ),
     },
     ...chipList
       .filter((c) => nameOfChip(labelOf(c)) !== 'Linear state')
       .map((c) => {
         const label = labelOf(c)
-        if (!basic || !isValidElement(c) || !/\$\d/.test(label))
-          return { name: nameOfChip(label), text: label, node: c }
+        if (!basic || !isValidElement(c) || !/\$\d/.test(label)) return { name: nameOfChip(label), node: c }
         // the run's chip keeps its time and drops the dollars
         const said = label.replace(/\s·\s\$\d[\d.]*/, '')
         return {
           name: nameOfChip(label),
-          text: said,
           node: cloneElement(c as ReactElement<Record<string, unknown>>, { label: said }),
         }
       }),
@@ -875,7 +864,29 @@ export function NextTicketThread(given: TicketThreadProps) {
       icon: SquareKanban,
       button: true,
       tip: 'The whole ticket and its last comment',
-      body: <div className="work-pane work-pane-pad">{ticketBody}</div>,
+      // the ticket's words on the column's edge (the question it waits on is the chat box's label, said once)
+      body: (
+        <div className="work-pane work-pane-pad">
+          {/* what this is, on the first line: its id, where Linear has it, and the one way to open it there */}
+          <div className="work-pane-line">
+            <span className="font-mono">{t.id}</span>
+            {t.state && <span>{t.state}</span>}
+            {t.description.trim() && (
+              <Button variant="ghost" size="sm" icon={ArrowUpRight} onClick={() => open_(t.url)}>
+                {t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'}
+              </Button>
+            )}
+          </div>
+          {t.description.trim() ? (
+            <Md text={t.description} />
+          ) : (
+            <NoDescription
+              where={t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'}
+              go={() => open_(t.url)}
+            />
+          )}
+        </div>
+      ),
     },
     ...(role === 'developer'
       ? []
@@ -928,17 +939,12 @@ export function NextTicketThread(given: TicketThreadProps) {
           )
         }
         more={more}
-        chip={{
-          ...chip,
-          hint: asked
-            ? undefined
-            : `On Linear: ${t.state}${run ? ` · ${run.label ?? 'Ship run'} ${run.state}` : ' · no run yet'}`,
-        }}
+        chip={chip}
         say={header}
         sayTip={sayText(header)}
         ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined}
         canStop={canStop}
-        meta={narrow ? undefined : <Meta items={metaItems} />}
+        details={metaItems}
         slide={slide}
         onSlide={setSlide}
         pictureMark={pictureMark}
@@ -958,7 +964,7 @@ export function NextTicketThread(given: TicketThreadProps) {
             />
           </div>
         }
-        picturePeek={<PicturePeek facts={facts} />}
+        picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}
         live={{
           feed: all,
           working,
@@ -1008,13 +1014,8 @@ export function NextTicketThread(given: TicketThreadProps) {
             bg={run && { base: `/exec/${run.id}`, count: t.background }}
             toast={toast}
           />
-        ) : feedLoading ? (
-          <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3">
-            <Spinner size="md" />
-            Loading the activity…
-          </p>
-        ) : (
-          <p className="py-6 text-center text-body text-fg-3">No run yet. Run starts an agent on {t.id}, unattended.</p>
+        ) : feedLoading ? null : (
+          <Empty title="No run yet" hint={`Run starts an agent on ${t.id}, unattended.`} />
         )}
       </WorkLayout>
       <Dialog {...named('Next', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
@@ -1061,7 +1062,7 @@ export function NextTicketThread(given: TicketThreadProps) {
         {dlg === 'step' && body}
       </Dialog>
       <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>
-        {dlg === 'details' && metaItems.map((m, i) => <span key={i}>{m.node}</span>)}
+        {dlg === 'details' && <DetailList items={metaItems} />}
       </Details>
     </>
   )
@@ -1077,33 +1078,37 @@ function ticketFacts(t: TicketThreadProps['t'], basic: boolean): Fact[] {
     said = t.lastComment
   const done = !!run && !t.busy && !t.queued && run.state !== 'failed'
   return [
-    {
-      k: 'Agent',
-      tone: t.queued
-        ? 'idle'
-        : t.busy
-          ? 'run'
-          : run?.state === 'failed'
-            ? 'fail'
-            : run?.state === 'done'
-              ? 'ok'
-              : 'idle',
-      text: t.queued
-        ? 'Queued'
-        : t.busy
-          ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}`
-          : run?.state === 'failed'
-            ? 'Its run failed'
-            : done
-              ? `${run!.label ?? 'Ship'} ${run!.state}${run!.costUsd && !basic ? ` · $${run!.costUsd.toFixed(2)}` : ''}`
-              : 'No run yet',
-    },
+    // a failed run is the chip's word; here the quiet cases
+    ...(run?.state === 'failed' && !t.busy && !t.queued
+      ? []
+      : [
+          {
+            k: 'Agent',
+            tone: t.queued
+              ? 'idle'
+              : t.busy
+                ? 'run'
+                : run?.state === 'failed'
+                  ? 'fail'
+                  : run?.state === 'done'
+                    ? 'ok'
+                    : 'idle',
+            text: t.queued
+              ? 'Queued'
+              : t.busy
+                ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}`
+                : run?.state === 'failed'
+                  ? 'Its run failed'
+                  : done
+                    ? `${run!.label ?? 'Ship'} ${run!.state}${run!.costUsd && !basic ? ` · $${run!.costUsd.toFixed(2)}` : ''}`
+                    : 'No run yet',
+          } as Fact,
+        ]),
     ...(t.waitsOn ? [{ k: 'Stack', tone: 'wait', text: `Waits on ${t.waitsOn}` } as Fact] : []),
-    {
-      k: 'Linear',
-      tone: t.agentWaiting ? 'wait' : 'idle',
-      text: t.agentWaiting ? 'Asked on the ticket' : said ? `${said.by} commented last` : 'No comments',
-    },
+    // an answer owed is the chip's word and the chat box's question
+    ...(t.agentWaiting
+      ? []
+      : [{ k: 'Linear', tone: 'idle', text: said ? `${said.by} commented last` : 'No comments' } as Fact]),
     {
       k: 'Pull requests',
       tone: t.prs.some((p) => p.ci === 'failure')

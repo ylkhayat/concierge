@@ -413,12 +413,16 @@ export function Transcript({
   subject,
   outer,
   loading,
+  col,
 }: {
   children: ReactNode
   follow?: unknown
   subject?: string
   outer?: React.RefObject<HTMLDivElement | null>
   loading?: boolean
+  /** the new design's work page: its lines stand on the chat box's column (.dock-col), and while it is read still
+   *  bars stand in at the heights its lines will have */
+  col?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   // what scrolls: the conversation itself, or (outer, a phone) the whole thread it reads in
@@ -483,11 +487,12 @@ export function Transcript({
   return (
     <div
       ref={ref}
-      className={outer ? '' : 'flex min-h-0 flex-1 flex-col overflow-y-auto'}
+      className={outer ? '' : `flex min-h-0 flex-1 flex-col overflow-y-auto ${col ? 'work-scroll' : ''}`}
       aria-busy={!shown || undefined}
     >
       {/* read for a while: said, in place (it takes no room, so nothing moves when the conversation is shown) */}
-      {!shown && loading && (
+      {!shown && col && <TranscriptSkeleton />}
+      {!shown && loading && !col && (
         <p className="pointer-events-none sticky top-0 flex h-0 animate-[fade-in_200ms_250ms_both] justify-center overflow-visible text-body text-fg-3">
           <span className="mt-8 flex h-5 items-center gap-2">
             <LoaderCircle className="size-4 animate-spin" />
@@ -498,13 +503,34 @@ export function Transcript({
       {/* as in any chat, a short conversation sits on the box, its newest line just above it; a long one scrolls */}
       <div
         ref={inner}
-        className={`mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-4 px-3 py-5 sm:px-5 ${outer ? '' : 'mt-auto'} ${shown ? '' : 'invisible'}`}
+        className={
+          col
+            ? `dock-col work-thread mt-auto ${shown ? '' : 'invisible'}`
+            : `mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-4 px-3 py-5 sm:px-5 ${outer ? '' : 'mt-auto'} ${shown ? '' : 'invisible'}`
+        }
       >
         {children}
       </div>
     </div>
   )
 }
+
+/** A conversation on its way, in its own column from the top: turns of a run's line and two lines of text,
+ *  as still bars (work.css). It is over the page, so the conversation that arrives moves nothing. */
+const SKEL = ['88%', '72%', '94%', '61%', '80%', '90%', '68%', '84%', '76%']
+const TranscriptSkeleton = () => (
+  <div aria-hidden className="work-thread-skel">
+    <div className="dock-col">
+      {SKEL.map((w, i) => (
+        <div key={i}>
+          <span className="skel-bar w-40" />
+          <span className="skel-bar" style={{ width: w }} />
+          <span className="skel-bar" style={{ width: SKEL[(i + 2) % SKEL.length] }} />
+        </div>
+      ))}
+    </div>
+  </div>
+)
 
 /** What it is, where it stands, and what it is linked to; its tools sit top right. */
 export function ThreadHeader({

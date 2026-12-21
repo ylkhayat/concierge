@@ -37,8 +37,9 @@ import type { Say } from '../toast.ts'
 import { useBasic } from '../level.ts'
 import { api, type Activity, designNow, type PrView, type TicketView, sendKey, useNow } from '../lib.ts'
 import { StackLayout } from '../next/work/StackLayout.tsx'
+import { StackRows } from '../next/work/parts.tsx'
 import { refresh, remember, useApi } from '../query.ts'
-import { StatusBadge } from '../components/StatusBadge.tsx'
+import { StatusBadge, statusMeta } from '../components/StatusBadge.tsx'
 import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
 import { useStackNext } from './StackNext.tsx'
@@ -151,7 +152,7 @@ export function StackPage({
   }
   const add = members.reduce((n, p) => n + p.additions, 0),
     del = members.reduce((n, p) => n + p.deletions, 0)
-  const [tabPicked, setTab] = useState<'answer' | 'flow' | 'check' | 'tickets'>()
+  const [tabPicked, setTab] = useState<'answer' | 'flow' | 'check' | 'tickets' | 'prs'>()
   // the pipeline's circuit by default: where each PR stands and what lands next; what waits on you comes first when anything does
   const basic = useBasic()
   const tabAsked = tabPicked === 'answer' && !card ? 'flow' : (tabPicked ?? (card ? 'answer' : 'flow'))
@@ -658,19 +659,24 @@ export function StackPage({
               crumb: {
                 href: onGitHub?.url ?? members[0]?.url ?? '',
                 tip: 'Open on GitHub',
-                text: `${
-                  all.length === 0
-                    ? `${tickets.length} ticket${tickets.length === 1 ? '' : 's'}, no PR yet`
-                    : all.length === 1
-                      ? 'Stack of one'
-                      : `Stack of ${all.length}`
-                } · ${(members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? ''}`,
+                // (a stack of several is named in the title; its crumb is where it lives)
+                text:
+                  all.length > 1
+                    ? ((members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? '')
+                    : `${
+                        all.length === 0
+                          ? `${tickets.length} ticket${tickets.length === 1 ? '' : 's'}, no PR yet`
+                          : 'Stack of one'
+                      } · ${(members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? ''}`,
               },
               members,
               drive: driveRun ? { id: driveRun.id, live: driving, since: driveRun.at } : undefined,
               toast,
-              icons: { answer: Inbox, flow: Workflow, check: Scale, tickets: Ticket },
-              name: plain(all[0]?.title ?? members[0]?.title ?? stack.title ?? ''),
+              icons: { prs: Layers, answer: Inbox, flow: Workflow, check: Scale, tickets: Ticket },
+              name:
+                all.length > 1
+                  ? `Stack of ${all.length}`
+                  : plain(all[0]?.title ?? members[0]?.title ?? stack.title ?? ''),
               chip: asks.length
                 ? { tone: 'wait', label: 'Your move' }
                 : working.length
@@ -1000,6 +1006,8 @@ export function StackPage({
         ))
       }
       tabs={[
+        // (the new design's page is about its pull requests: they are the first tab)
+        ...(nx ? [{ id: 'prs' as const, label: 'Pull requests' }] : []),
         ...(card
           ? [
               {
@@ -1034,7 +1042,26 @@ export function StackPage({
         <div className="flex h-full min-h-0 flex-col">
           {wipBar}
           <div className="min-h-0 flex-1 overflow-auto">
-            {tab === 'answer' && card ? (
+            {tab === 'prs' ? (
+              <div className="work-pane work-pane-pad">
+                <StackRows
+                  items={members.map((p) => {
+                    const m = statusMeta(p.status, p.mine)
+                    return {
+                      id: p.id,
+                      kind: 'pr' as const,
+                      ref: `#${p.number}`,
+                      title: p.title,
+                      url: p.url,
+                      dot: m.dot,
+                      state: m.label,
+                      threads: p.mine ? p.unresolved : undefined,
+                    }
+                  })}
+                  onOpen={(i) => onSelect(i.id)}
+                />
+              </div>
+            ) : tab === 'answer' && card ? (
               <div className="flex h-full min-h-0 flex-col p-3.5">{card}</div>
             ) : tab === 'flow' ? (
               <Circuit members={members} base={anchor?.base ?? 'base'} onSelect={onSelect} />

@@ -707,7 +707,7 @@ export function useTicketThread({
   const ticketBody = (
     <div className="space-y-4 px-5 py-4">
       {t.agentWaiting && t.lastComment && (
-        <div className="rounded-ctl bg-wait/6 p-3.5 ring-1 ring-wait/25">
+        <div data-ticket-waiting className="rounded-ctl bg-wait/6 p-3.5 ring-1 ring-wait/25">
           <h4 className="mb-1.5 flex items-center gap-1.5 text-meta font-semibold uppercase tracking-label text-wait-text">
             <MessageCircleQuestion className="size-3.5" />
             The agent is waiting on you
