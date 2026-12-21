@@ -338,9 +338,12 @@ function Map_({
       )
       requestAnimationFrame(() => {
         if (!canvas.current || !nodes.length) return
-        rf.setViewport(viewportFor(nodes, canvas.current, { focus: focus.current, max: nx ? fitMax(canvas.current) : 1 }), {
-          duration: first.current || calm() ? 0 : 420,
-        })
+        rf.setViewport(
+          viewportFor(nodes, canvas.current, { focus: focus.current, max: nx ? fitMax(canvas.current) : 1 }),
+          {
+            duration: first.current || calm() ? 0 : 420,
+          },
+        )
         focus.current = undefined
         moved.current = false
         if (first.current) {

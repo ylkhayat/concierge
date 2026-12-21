@@ -80,7 +80,7 @@ export function Inspector({ sel, ctx, onClose }: { sel?: string; ctx: Ctx; onClo
     <Button variant="ghost" size="sm" icon={X} label="Close" keys={KEYS.close} onClick={onClose} />
   )
   const body = !n ? (
-    <Idle n={ctx.rows.filter((r) => !r.vanishedAt).length} />
+    <Idle ctx={ctx} />
   ) : n.kind === 'agent' || n.kind === 'side' ? (
     <AgentPane key={n.id} row={n.row!} ctx={ctx} close={close} />
   ) : n.kind === 'kid' ? (
@@ -186,14 +186,35 @@ function useBackground(run: Run | undefined) {
 }
 
 // ---- nothing picked: one quiet line (the state counts are the page's filter chips, the legend its "?") -------------------
-const Idle = ({ n }: { n: number }) => (
-  <Empty
-    quiet
-    align="start"
-    title={n ? 'Pick an agent, a worktree or a command' : 'Nothing is running'}
-    hint="Its controls open here."
-  />
-)
+/** Nothing picked: every agent in the graph's own order, a click picks one (the column is never an empty box). */
+function Idle({ ctx }: { ctx: Ctx }) {
+  const list = ctx.rows.filter((r) => !r.vanishedAt)
+  if (!list.length) return <Empty quiet align="start" title="Nothing is running" hint="Its controls open here." />
+  return (
+    <section aria-label="Agents" className="flex min-h-0 flex-1 flex-col px-5">
+      <h3 className="label flex h-8 shrink-0 items-center text-fg-4">Agents {list.length}</h3>
+      <ul className="ag-fade min-h-0 flex-1 space-y-px">
+        {list.map((r) => (
+          <li key={r.key}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => ctx.onPick(`a:${r.key}`)}
+              onPointerEnter={() => ctx.onLight(new Set([`a:${r.key}`]))}
+              onPointerLeave={() => ctx.onLight(undefined)}
+              className="w-full justify-start! gap-2 px-2! font-normal"
+            >
+              <Ring row={r} size="size-2" />
+              <span className="shrink-0 font-mono text-meta text-fg-3">{r.ref}</span>
+              <span className="min-w-0 flex-1 truncate text-left">{r.title}</span>
+              <span className="shrink-0 text-meta tabular-nums text-fg-4">{elapsed(r.run.since, ctx.now)}</span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 // ---- an agent ---------------------------------------------------------------------------------------------------------
 function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: ReactNode }) {
@@ -334,7 +355,9 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
       <Steps run={run} />
       {(holds.length > 0 || kids.length > 0 || parent) && (
         <Block name="Holds and started">
-          <ul className="max-h-48 space-y-px overflow-hidden">
+          <ul
+            className={`max-h-44 space-y-px ${(parent ? 1 : 0) + holds.length + kids.length > 7 ? 'ag-fade' : 'overflow-hidden'}`}
+          >
             {parent && (
               <li>
                 <Pick id={parent.id} ctx={ctx}>
@@ -445,11 +468,11 @@ function Terminals({ tasks, base, toast, expected }: { tasks: Task[]; base: stri
   return (
     <section aria-label="Terminals" className="mt-1 flex min-h-0 flex-1 flex-col px-5 pb-4">
       <h3 className="label flex h-8 shrink-0 items-center text-fg-4">Terminals</h3>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
+      <div className="ag-fade min-h-0 flex-1 space-y-2" style={{ scrollbarGutter: 'stable' }}>
         {!tasks.length &&
           Array.from({ length: expected }, (_, i) => (
             <div key={i} className="overflow-hidden rounded-ctl border border-term-line bg-term-bg">
-              <TermBlock cmd="…" live={false} meta="" preClass="h-20 overflow-auto" />
+              <TermBlock cmd="…" live={false} meta="" preClass="ag-tail" />
             </div>
           ))}
         {tasks.map((t) => (
@@ -465,7 +488,7 @@ function Term({ t, base, toast }: { t: Task; base: string; toast: Toast }) {
       <TermBlock
         cmd={t.cmd}
         live={t.alive}
-        preClass="h-24 overflow-auto"
+        preClass="ag-tail"
         meta={t.alive ? `${t.cpu}% · ${t.mb} MB` : t.endedAt ? `ended ${ago(t.endedAt)}` : 'ended'}
         text={t.tail ?? (t.output ? '' : "its output isn't written anywhere Concierge can read")}
       />

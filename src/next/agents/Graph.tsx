@@ -47,6 +47,9 @@ const KID_ICON = {
   more: undefined,
 } as const
 
+/** What a scrolling graph leaves under its last row: the chat box and the gap above it, so the end is never behind it. */
+const DOCK_CLEAR = 116
+
 export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, onCursor, procOf }: Props) {
   const [tag, setTag] = useState<string>()
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -67,7 +70,7 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
   }
   const D = g.density
   // more than the pane holds: the canvas scrolls, and its end clears the chat box
-  const tall = g.used > g.h ? g.used + 112 : '100%'
+  const tall = g.used > g.h ? g.used + DOCK_CLEAR : '100%'
   const tagged = tag ? g.byId.get(tag) : undefined
 
   return (
@@ -189,7 +192,7 @@ function Node({
         : n.kind === 'slot'
           ? 'rounded-ctl hover:bg-fill'
           : n.kind === 'free'
-            ? 'rounded-ctl border border-dashed border-line hover:bg-fill'
+            ? 'rounded-ctl hover:bg-fill'
             : n.kind === 'finished'
               ? 'rounded-ctl border border-line bg-surface-1 hover:border-line-strong'
               : 'rounded-ctl border border-dashed border-line-strong hover:bg-fill'

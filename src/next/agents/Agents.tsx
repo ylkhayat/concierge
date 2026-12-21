@@ -36,6 +36,7 @@ import { Inspector, type Ctx } from './Inspector.tsx'
 
 type Data = { runs: Run[]; slots: Held[]; jobs?: { on: string; hosts: Host[] } }
 type Toast = (m: string, tone?: 'ok' | 'error') => void
+const DOCK_ROOM = 116 // the chat box's height and the gap above it: the graph is laid out above it, and scrolls to clear it
 const READ_MS = 4000 // how long the Inbox's word is waited for before the agents are drawn without it
 const KEYS: Record<string, Dir> = {
   ArrowLeft: 'left',
@@ -124,12 +125,26 @@ export function Agents({
   }, [d, inbox, ready, now])
   const slots = useMemo(() => d?.slots ?? [], [d]),
     hosts = useMemo(() => d?.jobs?.hosts ?? [], [d])
+  // ultra-wide: the graph is laid out in a smaller pane and drawn larger, so its boxes and words fill the room (at most 1.4x)
+  const scale = size.w >= 1700 ? Math.min(1.4, size.w / 1500) : 1
+  // the strip's boxes start where the heading's words do (the page's 24px edge, 16px when narrow): its own 12px pad plus an inset
+  const strip = size.w / scale < STRIP_UNDER,
+    inset = strip ? (size.w < 700 ? 4 : 12) : 0
   const g = useMemo(
     () =>
       rows && size.w > 0 && size.h > 0
-        ? layout({ rows, slots, hosts, jobsOn: d?.jobs?.on, now, w: size.w, h: size.h, strip: size.w < STRIP_UNDER })
+        ? layout({
+            rows,
+            slots,
+            hosts,
+            jobsOn: d?.jobs?.on,
+            now,
+            w: size.w / scale - inset * 2,
+            h: (size.h - DOCK_ROOM) / scale,
+            strip,
+          })
         : undefined,
-    [rows, slots, hosts, d?.jobs?.on, size, now],
+    [rows, slots, hosts, d?.jobs?.on, size, now, scale, strip, inset],
   )
 
   // what is picked: an agent is the route's (a link to it works); anything else is the view's own
@@ -301,10 +316,16 @@ export function Agents({
       ? {
           tone: (nFail ? 'fail' : 'wait') as Tone,
           label: nFail ? `${nFail} failed` : `${nAsks} asks you`,
-          sentence: nFail && nAsks ? `${nAsks} asks you` : undefined,
         }
       : undefined
-  const DOT: Record<SectionId, Tone> = { needs: 'wait', working: 'run', queued: 'idle', waiting: 'run', finished: 'ok' }
+  // Waiting is a hollow ring, as in the graph: it does not share Working's dot
+  const DOT: Record<SectionId, Tone | undefined> = {
+    needs: 'wait',
+    working: 'run',
+    queued: 'idle',
+    waiting: undefined,
+    finished: 'ok',
+  }
 
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col overflow-hidden" aria-label="Agents" role="region">
@@ -335,9 +356,14 @@ export function Agents({
               />
             }
           >
-            <span role="group" aria-label="Filter by state" className="flex min-w-0 items-center gap-1 overflow-hidden">
+            <span
+              role="group"
+              aria-label="Filter by state"
+              className="-ml-2 flex min-w-0 flex-1 items-center gap-1 overflow-hidden"
+            >
               {SECTIONS.map((x) => {
                 const k = live.filter((r) => r.section === x.id).length
+                if (!k) return null
                 return (
                   <Chip
                     key={x.id}
@@ -354,6 +380,9 @@ export function Agents({
                       setLight(next ? { ids: idsOf(next), pin: true } : undefined)
                     }}
                   >
+                    {x.id === 'waiting' && (
+                      <span aria-hidden className="inline-block size-1.5 shrink-0 rounded-full border border-run" />
+                    )}
                     {x.label} <span className="nums text-fg-3">{k}</span>
                   </Chip>
                 )
@@ -367,6 +396,7 @@ export function Agents({
             ref={canvas}
             data-canvas
             data-density={g?.density}
+            data-scrolls={g && g.used > g.h ? '' : undefined}
             className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
             onClick={() => choose(undefined)}
           >
@@ -384,7 +414,10 @@ export function Agents({
                 <SkeletonRows rows={8} />
               </div>
             ) : (
-              <>
+              <div
+                className="h-full"
+                style={{ zoom: scale > 1 ? scale : undefined, paddingInline: inset || undefined }}
+              >
                 <GraphView
                   g={g}
                   now={now}
@@ -421,7 +454,7 @@ export function Agents({
                     </Button>
                   </div>
                 )}
-              </>
+              </div>
             )}
           </div>
           {docked && (

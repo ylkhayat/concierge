@@ -18,7 +18,7 @@
   }
 }
 .g-dim {
-  opacity: 0.22;
+  opacity: 0.6;
 }
 .g-gone {
   opacity: 0.45;
@@ -103,4 +103,26 @@
   .g-ring-live {
     animation: none;
   }
+}
+
+/* a list or a column that scrolls inside itself: its last row fades out instead of being cut */
+.ag-fade {
+  overflow-y: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+/* a terminal's tail: five whole lines of 16px, never wrapped, the newest at the foot, the top edge fading */
+.ag-tail {
+  height: 80px;
+  line-height: 16px;
+  white-space: pre !important;
+  word-break: normal !important;
+  overflow: auto;
+  scrollbar-width: none;
+  margin-top: 4px;
+  mask-image: linear-gradient(to bottom, transparent, #000 12px);
+}
+/* a graph taller than its pane scrolls, and its rows fade out above the chat box instead of being cut by it */
+[data-canvas][data-scrolls] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 140px), transparent calc(100% - 108px));
 }
