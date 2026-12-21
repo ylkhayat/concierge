@@ -39,6 +39,27 @@ export function placeOf(row: Span, pane: Span | undefined, pad = 24, dockW = DOC
   }
 }
 
+/**
+ * Where the box stands once the pane's reading column is known: the column's content box (its text, with its own padding
+ * taken off), so the box, the text over it and the lane share edges to the pixel. The box is as wide as the column, up
+ * to `dockW`, centred on it. No column (a map, a canvas): the pane with its gutters. `pad` is what the box's own column
+ * rule (`.dock-col`) takes off each side: none inside a column, the gutter inside a pane.
+ */
+export function boxOf(
+  place: Pick<Place, 'x' | 'w'>,
+  col: Span | undefined,
+  row: Span,
+  gutter = 24,
+  dockW = DOCK_W,
+): { x: number; w: number; pad: number } {
+  if (!col || col.width <= 0) return { x: place.x, w: place.w, pad: gutter }
+  // (a column wider than the pane, or reaching out of it, is clipped to the pane)
+  const left = clamp(Math.round(col.left - row.left), place.x, place.x + place.w)
+  const right = clamp(Math.round(col.left - row.left + col.width), left, place.x + place.w)
+  const w = Math.min(right - left, dockW)
+  return { x: left + Math.round((right - left - w) / 2), w, pad: 0 }
+}
+
 /** The pane a page serves the box on, most explicit first: one it names (`data-dock-pane`), the kit's main pane, the
  *  work page's region on screen (its reading column on Activity, the map on the Board, never the context pane or the
  *  Board's conversation lane beside them), the shell's detail pane. Only one that is on screen counts (pages kept alive
@@ -48,6 +69,7 @@ const PANES = [
   '.pane-main',
   ".work[data-slide='activity'] .work-read",
   ".work[data-slide='board'] .work-canvas",
+  '.work-panel-body .work-pane', // (Check, Stack, Description...: a page's panel, its own padded column)
   '.work-slide[data-on] > .work-full',
   'main[data-detail]',
 ]
@@ -74,6 +96,38 @@ export function restOf(pane: HTMLElement): { left: number; width: number } {
   const k = s.width / stage.offsetWidth // (a zoomed page: the rects are the screen's pixels)
   const width = pane.offsetWidth * k
   return { left: slide.offsetLeft === 0 ? s.left : s.right - width, width }
+}
+
+/** The reading column inside a pane (the page's own `data-dock-col`, the kit's `.col`, or a centred capped column right
+ *  under the pane), as its content box at rest in screen pixels. None when the pane is a map or a canvas. */
+const COLS = ':scope > .col, :scope > * > .col, :scope > * > * > .col, :scope > * > .mx-auto, :scope > * > * > .mx-auto'
+export function colOf(pane: HTMLElement): { left: number; width: number } | undefined {
+  const col = pane.querySelector<HTMLElement>(`[data-dock-col], ${COLS}`)
+  if (!col || !col.offsetWidth) return undefined
+  const rest = restOf(pane),
+    now = pane.getBoundingClientRect(),
+    k = col.getBoundingClientRect().width / col.offsetWidth
+  // the content box: the column less its padding, and less the padding of a full-width child that holds the text (a
+  // transcript's own inset): the text is what the box lines up with
+  let el = col,
+    left = col.getBoundingClientRect().left,
+    width = col.getBoundingClientRect().width
+  for (let depth = 0; depth < 3; depth++) {
+    const cs = getComputedStyle(el),
+      pl = (parseFloat(cs.paddingLeft) || 0) * k,
+      pr = (parseFloat(cs.paddingRight) || 0) * k
+    left += pl
+    width -= pl + pr
+    const inner = [...el.children].find(
+      (c): c is HTMLElement =>
+        c instanceof HTMLElement &&
+        Math.abs(c.getBoundingClientRect().width - width) < 1 &&
+        (parseFloat(getComputedStyle(c).paddingLeft) || 0) > 0,
+    )
+    if (!inner || el.hasAttribute('data-dock-col')) break
+    el = inner
+  }
+  return { left: rest.left + (left - now.left), width }
 }
 
 /**
@@ -109,14 +163,20 @@ export function bind(row: HTMLElement) {
     const k = r.width ? row.offsetWidth / r.width : 1
     const pr = pane && restOf(pane)
     const pad = parseFloat((pane && getComputedStyle(pane).getPropertyValue('--page-pad')) || '') || 24
-    const p = placeOf(
-      { left: r.left * k, width: row.offsetWidth },
-      pr && { left: pr.left * k, width: pr.width * k },
-      pad,
-    )
+    const rowSpan = { left: r.left * k, width: row.offsetWidth }
+    const scaled = (s?: { left: number; width: number }) => s && { left: s.left * k, width: s.width * k }
+    // (what stands left of the page's main pane (a list) is read from the main pane itself: a column inside it, a
+    // padded panel, a slide, is where the box stands, not where the list ends)
+    const outer = pane?.closest<HTMLElement>('.pane-main, main[data-detail]')
+    const p = placeOf(rowSpan, scaled(outer ? restOf(outer) : pr), pad)
+    const served = placeOf(rowSpan, scaled(pr), pad)
+    const cr = pane && colOf(pane)
+    const bx = boxOf(served, scaled(cr), rowSpan, pad)
     set(row, '--dock-x', `${p.x}px`)
     set(row, '--dock-pane', `${p.w}px`)
-    set(row, '--page-pad', `${pad}px`)
+    set(row, '--dock-bx', `${bx.x}px`)
+    set(row, '--dock-bw', `${bx.w}px`)
+    set(row, '--page-pad', `${bx.pad}px`)
     flag('data-list', p.list)
     flag('data-side', p.side)
     flag('data-shelf', p.shelf)
@@ -124,7 +184,7 @@ export function bind(row: HTMLElement) {
     // while it is on screen does a card over the box stand above it
     const lane = pane?.querySelector<HTMLElement>('.xb-dock[data-lane]')
     flag('data-strip', !!lane && lane.getClientRects().length > 0 && lane.offsetWidth > 0)
-    flag('data-free', p.free >= AGENTS_ROOM)
+    flag('data-free', bx.x + (bx.w - Math.min(bx.w - 2 * bx.pad, DOCK_W)) / 2 >= AGENTS_ROOM)
     // a card open over the box: the page's scroll ends clear of it (.dock-clear reads --dock-over)
     const card = row.querySelector<HTMLElement>('.dock-card-in')
     if (pane) set(pane, '--dock-over', card ? `${card.offsetHeight + 8}px` : undefined)
@@ -147,10 +207,19 @@ export function bind(row: HTMLElement) {
       attributeFilter: ['class', 'hidden', 'data-on'],
     })
   place()
+  // from now on a box that moves between panes eases there; its first placing is not a move (place.css reads data-placed)
+  let settled = 0
+  const arm = () => {
+    settled = requestAnimationFrame(() => {
+      settled = requestAnimationFrame(() => row.setAttribute('data-placed', ''))
+    })
+  }
+  arm()
   return {
     place,
     stop() {
       cancelAnimationFrame(frame)
+      cancelAnimationFrame(settled)
       sizes.disconnect()
       pages.disconnect()
       if (pane) set(pane, '--dock-over', undefined)

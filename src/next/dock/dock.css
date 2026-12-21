@@ -21,12 +21,20 @@
   height: 0;
   overflow: hidden;
 }
+/* the column the box serves (place.ts: the page's reading column, else the pane): it travels by transform and eases to
+   a new pane's column in the time a page's slide takes; the first placing is no move (data-placed comes after it) */
 .dock-pane {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--dock-x, 0px);
-  width: var(--dock-pane, 100%);
+  left: 0;
+  width: var(--dock-bw, var(--dock-pane, 100%));
+  transform: translateX(var(--dock-bx, var(--dock-x, 0px)));
+}
+.dock-row[data-placed] .dock-pane {
+  transition:
+    transform var(--dur-slow) var(--ease-inout),
+    width var(--dur-slow) var(--ease-inout);
 }
 /* a list beside the pane keeps its hairline down to the window's foot (a context pane or a peek after it ends above the
    row: the row is the main pane's floor, so it draws no line there) */
@@ -508,7 +516,8 @@ html[data-design='next'] .slash-list .slash-none {
 
 @media (prefers-reduced-motion: reduce) {
   .work-box,
-  .dock-help {
+  .dock-help,
+  .dock-row[data-placed] .dock-pane {
     transition: none;
   }
 }

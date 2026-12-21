@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AGENTS_ROOM, placeOf } from './place.ts'
+import { AGENTS_ROOM, boxOf, placeOf } from './place.ts'
 
 test('no pane: the row is the pane, nothing beside it', () => {
   assert.deepEqual(placeOf({ left: 56, width: 764 }, undefined), {
@@ -51,4 +51,16 @@ test('a 44px rail beside the pane (the Board’s folded conversation at 820) is 
   assert.equal(p.list, true) // its hairline still runs down
   assert.equal(p.shelf, false)
   assert.ok(p.free < AGENTS_ROOM)
+})
+
+test('the box stands on the reading column’s text, not on its pane', () => {
+  // 1440: main pane 380..1100 in a row that starts at 0; a column's content box 400..1069 (688 wide in the pane)
+  const p = placeOf({ left: 0, width: 1440 }, { left: 380, width: 720 })
+  assert.deepEqual(boxOf(p, { left: 400, width: 668 }, { left: 0, width: 1440 }), { x: 400, w: 668, pad: 0 })
+  // a wide column is capped at the box's measure and the box centred on it
+  assert.deepEqual(boxOf(p, { left: 380, width: 720 }, { left: 0, width: 1440 }, 24, 600), { x: 440, w: 600, pad: 0 })
+  // no column: the pane, with its gutters
+  assert.deepEqual(boxOf(p, undefined, { left: 0, width: 1440 }), { x: 380, w: 720, pad: 24 })
+  // a column reaching out of the pane is clipped to it
+  assert.deepEqual(boxOf(p, { left: 300, width: 2000 }, { left: 0, width: 1440 }, 24, 3000), { x: 380, w: 720, pad: 0 })
 })
