@@ -153,6 +153,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the plan's whole name, on up to two lines */
+.pb-plan .pb-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .pb-wires path[data-kind='parallel'],
 .pb-wires path[data-kind='supersedes'] {
   stroke-dasharray: 3 4;

@@ -31,7 +31,9 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   // ideas apart (server/ideas.ts): the ones kept, newest first; the ones set aside are out of the list
   const ideas = useMemo(() => all.filter((x) => x.idea && !x.idea.dropped), [all])
   const plans = useMemo(() => all.filter((x) => !x.idea), [all])
-  const current = open ?? (list.data ? (plans[0]?.id ?? ideas[0]?.id ?? 'new') : undefined)
+  // (the map is an Advanced view: Basic, handed its address, shows the first plan)
+  const asked = open === 'map' && basic ? undefined : open
+  const current = asked ?? (list.data ? (plans[0]?.id ?? ideas[0]?.id ?? 'new') : undefined)
   const idea = all.find((x) => x.id === current)?.idea ? current : undefined
   // the new design: the list as the inbox's column; when the view is too narrow for it beside the plan it is a pane of its own
   const nx = designNow() === 'next'

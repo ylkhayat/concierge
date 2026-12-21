@@ -46,8 +46,10 @@ export function columnsOf(plans: MapPlan[]): Map<string, number> {
   return col
 }
 
-export const BOX = { w: 212, h: 56 },
-  MPAD = 24
+/** a plan's card (title on up to two lines, then its standing) and the most room a tie's wire is given between two columns */
+export const BOX = { w: 280, h: 64 },
+  MPAD = 24,
+  GAP_MAX = 240
 export type LaidMap = {
   boxes: (MapPlan & Rect & { col: number })[]
   wires: (Edge & { d: string })[]
@@ -58,8 +60,9 @@ export function layoutPlans(plans: MapPlan[], area: { w: number; h: number }): L
   const cols = Math.max(1, ...[...col.values()].map((c) => c + 1))
   const byCol = Array.from({ length: cols }, (_, c) => plans.filter((p) => col.get(p.id) === c))
   const w = Math.min(BOX.w, Math.floor((area.w - 2 * MPAD - (cols - 1) * 40) / cols))
-  const gapX = cols > 1 ? Math.floor((area.w - 2 * MPAD - cols * w) / (cols - 1)) : 0
-  const x0 = cols > 1 ? MPAD : Math.round((area.w - w) / 2)
+  const gapX = cols > 1 ? Math.min(GAP_MAX, Math.floor((area.w - 2 * MPAD - cols * w) / (cols - 1))) : 0
+  // the whole graph is centred in the ground (a wide window gets the same map, with room round it)
+  const x0 = Math.max(MPAD, Math.round((area.w - (cols * w + (cols - 1) * gapX)) / 2))
   const boxes = byCol.flatMap((list, c) => {
     // a column's boxes share the height there is; a tall column is closed up, never taller than the room
     const pitch = Math.min(BOX.h + 20, Math.floor((area.h - 2 * MPAD) / Math.max(1, list.length)))
