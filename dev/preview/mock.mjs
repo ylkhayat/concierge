@@ -2892,28 +2892,43 @@ http
         tokens: 1800 + runs * 20,
         ...extra,
       })
-      const skills = [
-        row('concierge-review', 64, 91, 'good', 2),
-        row('concierge-revise', 41, 78, 'watch', 1.4),
-        row('concierge-plan', 22, 62, 'fix', 0.8),
-        row('concierge-exec-with-a-very-long-skill-name', 9, 88, 'good', 0.3, { source: 'company' }),
-        row('commit', 2, 70, 'few', 0.1),
+      // the health fixture's skills (mock/skillHealth.json), each with runs, so the list and the health join up; a plugin's
+      // skill goes by <plugin>:<name>, as the runs know it. One organization skill has no health (no source of ours).
+      const placeOf = (k) => healthMock.view.places.find((x) => x.key === k)
+      const nameOf = (h) =>
+        placeOf(h.place)?.kind === 'plugin' ? `${h.place.replace(/^plugin:/, '').split('@')[0]}:${h.name}` : h.name
+      const RUNS = [64, 41, 0, 22, 18, 12, 0, 9, 7, 5, 4, 0, 3, 2, 1]
+      const health = healthMock.view.skills.filter((h) => !h.removed)
+      const installedRows = [
+        ...health.map((h) => ({
+          name: nameOf(h),
+          source:
+            placeOf(h.place)?.kind === 'plugin' ? 'plugin' : placeOf(h.place)?.kind === 'mine' ? 'mine' : 'source',
+          tokens: h.tokens,
+        })),
+        { name: 'release-notes', source: 'company', tokens: 1320 },
       ]
+      const skills = installedRows
+        .map((h, i) => ({ h, runs: RUNS[(i * 7) % RUNS.length] }))
+        .filter((x) => x.runs)
+        .map(({ h, runs }, i) =>
+          row(h.name, runs, [91, 78, 62, 88][i % 4], ['good', 'watch', 'fix', 'good'][i % 4], runs / 30, {
+            source: h.source,
+            tokens: h.tokens,
+          }),
+        )
       return json(res, {
         days: 30,
         runs: 160,
         withSkill: 138,
         skills,
-        installed: [
-          ...skills.map((s) => ({ name: s.name, source: s.source, tokens: s.tokens })),
-          { name: 'old-helper', source: 'mine', tokens: 900 },
-        ],
+        installed: installedRows,
         perDay: per(5),
         advice: [
           {
             kind: 'modify',
-            skill: 'concierge-plan',
-            title: 'Tighten concierge-plan',
+            skill: 'plan-project',
+            title: 'Tighten plan-project',
             why: 'Runs are redone within two hours more than most; its steps ask for the same thing twice.',
           },
         ],

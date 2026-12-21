@@ -85,3 +85,10 @@ html[data-design='next'] .sk-page .card {
 html[data-design='next'] .sk-page .card.grid > :first-child {
   padding-left: 0;
 }
+/* its rows and their labels start on that edge too: a row's fill reaches 8px past it, as in a list pane */
+html[data-design='next'] .sk-page .card .row {
+  margin-inline: -8px;
+}
+html[data-design='next'] .sk-page .card .section-label {
+  padding-inline: 0;
+}

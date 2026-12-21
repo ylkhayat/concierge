@@ -41,7 +41,7 @@ export function SkillPanel({ skillKey, owned }: { skillKey: string; owned: boole
 }
 
 /** The radar and the six axes beside it (its words), each with where the pending change takes it. */
-function Scores({ d }: { d?: HealthDetail }) {
+export function Scores({ d }: { d?: HealthDetail }) {
   const s = d?.score
   const after = d?.proposal?.status === 'pending' && !d.proposal.stale ? d.proposal.after : undefined
   const axes = s?.axes.map((a) => ({ ...a, why: `${AXES.find((x) => x.id === a.id)?.means}. ${a.why}` }))
@@ -101,23 +101,7 @@ function Body({
       {d.held && (
         <p className="text-small text-fail-text">Held: no run uses it until you allow it. {d.held.why.join('; ')}.</p>
       )}
-      <ul className="space-y-1">
-        {d.findings.map((f, i) => (
-          <li key={i} className="flex items-baseline gap-2 text-small">
-            <Dot tone={SEV[f.severity]} />
-            <Tip text={f.ruleWhy}>
-              <span className="shrink-0 font-medium text-fg-1">{f.rule}</span>
-            </Tip>
-            <span className="nums shrink-0 font-mono text-meta text-fg-3">
-              {f.file}:{f.lines[0] === f.lines[1] ? f.lines[0] : f.lines.join('-')}
-            </span>
-            <span className="min-w-0 text-fg-2">
-              {f.why} <span className="text-fg-3">{f.edit}</span>
-            </span>
-          </li>
-        ))}
-        {!d.findings.length && <li className="text-small text-fg-3">Nothing found.</li>}
-      </ul>
+      <Findings d={d} />
       {d.copies && <Copies name={d.name} copies={d.copies} />}
       <Proposal d={d} owned={owned} />
       {p?.stale && <Stale d={d} />}
@@ -144,8 +128,31 @@ function Body({
   )
 }
 
+/** What the checks found: the rule (its why on hover), the lines, why it costs and the edit that fixes it. */
+export function Findings({ d }: { d: HealthDetail }) {
+  return (
+    <ul className="space-y-1">
+      {d.findings.map((f, i) => (
+        <li key={i} className="flex items-baseline gap-2 text-small">
+          <Dot tone={SEV[f.severity]} />
+          <Tip text={f.ruleWhy}>
+            <span className="shrink-0 font-medium text-fg-1">{f.rule}</span>
+          </Tip>
+          <span className="nums shrink-0 font-mono text-meta text-fg-3">
+            {f.file}:{f.lines[0] === f.lines[1] ? f.lines[0] : f.lines.join('-')}
+          </span>
+          <span className="min-w-0 text-fg-2">
+            {f.why} <span className="text-fg-3">{f.edit}</span>
+          </span>
+        </li>
+      ))}
+      {!d.findings.length && <li className="text-small text-fg-3">Nothing found.</li>}
+    </ul>
+  )
+}
+
 /** A proposal made against an older text: it can't apply; the next check makes it again (Analyse for a model's). */
-function Stale({ d }: { d: HealthDetail }) {
+export function Stale({ d }: { d: HealthDetail }) {
   const p = d.proposal!
   const made = d.versions.find((v) => v.hash === p.skillHash)
   const now = d.versions[d.versions.length - 1]
@@ -158,7 +165,7 @@ function Stale({ d }: { d: HealthDetail }) {
   )
 }
 
-function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
+export function Proposal({ d, owned }: { d: HealthDetail; owned: boolean }) {
   const p = d.proposal
   const key = d.key
   const analyse = useHealthAct('analyse', { key })
@@ -298,7 +305,7 @@ function Tell({ skillKey }: { skillKey: string }) {
   )
 }
 
-function Copies({ name, copies }: { name: string; copies: NonNullable<HealthDetail['copies']> }) {
+export function Copies({ name, copies }: { name: string; copies: NonNullable<HealthDetail['copies']> }) {
   const relink = useHealthAct('copies', { name, action: 'relink', confirm: true })
   const tidy = useHealthAct('copies', { name, action: 'tidy', confirm: true })
   return (

@@ -1,4 +1,4 @@
-import { Search, ChevronDown, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
+import { ArrowUpRight, Search, ChevronDown, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { AddRow } from './AddRow.tsx'
@@ -13,8 +13,9 @@ import { Group } from '../ui/settings.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
+import { useBasic } from '../level.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
-import { SkillHealth } from './skillHealth/SkillHealth.tsx'
+import { SkillHealth } from '../components/skillHealth/SkillHealth.tsx'
 
 const FLAT_HINT =
   'How Concierge explains, briefs, plans and writes is a skill of yours. It brings the facts and the format its pages read; the skill brings the method.'
@@ -324,6 +325,7 @@ export function Skills({
   reload: () => void
 }) {
   const nx = designNow() === 'next'
+  const basic = useBasic() // the Skills view is Advanced's
   if (!setup) return <Skeleton rows={4} />
   const install = () =>
     api('/setup/skills', {}).then(() => {
@@ -384,7 +386,20 @@ export function Skills({
               )}
             </div>
           </Group>
-          <SkillHealth />
+          {!nx ? (
+            <SkillHealth />
+          ) : (
+            !basic && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={ArrowUpRight}
+                onClick={() => dispatchEvent(new CustomEvent('concierge:go', { detail: 'skills' }))}
+              >
+                Health and changes live in Skills
+              </Button>
+            )
+          )}
           {!nx && <FeatureSkills saveConfig={saveConfig} flat />}
           {setup.needed.some((s) => s.from === 'settings') && (
             <Group

@@ -178,7 +178,7 @@ function Counts({ r }: { r: Row }) {
   )
 }
 
-function State({ r, analysing }: { r: Row; analysing: boolean }) {
+export function State({ r, analysing }: { r: Row; analysing: boolean }) {
   if (r.removed) return <Badge form="plain">removed</Badge>
   if (r.held) return <Badge tone="fail">held</Badge>
   if (analysing)
@@ -216,7 +216,7 @@ function State({ r, analysing }: { r: Row; analysing: boolean }) {
   return <Badge form="plain">{p.status}</Badge>
 }
 
-function Held({ name, why, shadowed }: { name: string; why: string[]; shadowed?: string }) {
+export function Held({ name, why, shadowed }: { name: string; why: string[]; shadowed?: string }) {
   const allow = useHealthAct('hold', { name, action: 'allow' })
   const back = useHealthAct('hold', { name, action: 'default' })
   return (
@@ -260,7 +260,7 @@ function Removed({ names }: { names: string[] }) {
     </div>
   )
 }
-function RemovedRow({ name }: { name: string }) {
+export function RemovedRow({ name }: { name: string }) {
   const back = useHealthAct('restore', { name })
   return (
     <Line
