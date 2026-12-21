@@ -192,6 +192,7 @@ const dirOf = (p: Place, sk: { name: string; rel?: string }) => join(p.dir, sk.r
 
 let running: Promise<void> | undefined
 const analysing = new Map<string, string | undefined>() // key → its error once failed
+const analysedSince = new Map<string, string>() // key → when its analysis started (the page shows the time it takes)
 let lastError: string | undefined
 let onChange: () => void = () => {}
 /** Told when the findings or proposals change (the server sends the page its view again). */
@@ -573,6 +574,7 @@ Return edits as line ranges of the files given (1-based, inclusive, as numbered)
 export async function analyse(key: string, s: Store = healthStore()) {
   if (analysing.has(key) && analysing.get(key) === undefined) return
   analysing.set(key, undefined)
+  analysedSince.set(key, new Date().toISOString())
   onChange()
   try {
     const sk = s.skills[key]
@@ -671,6 +673,7 @@ export async function analyse(key: string, s: Store = healthStore()) {
     analysing.set(key, (e as Error).message)
     throw e
   } finally {
+    analysedSince.delete(key)
     onChange()
   }
 }
@@ -961,6 +964,7 @@ export function healthView(s: Store = healthStore()) {
     busy: !!running,
     error: lastError,
     analysing: [...analysing].filter(([, e]) => e === undefined).map(([k]) => k),
+    analysingSince: Object.fromEntries(analysedSince),
     failed: Object.fromEntries([...analysing].filter(([, e]) => e !== undefined)),
     places: s.places.map((p) => ({
       key: p.key,
@@ -1052,6 +1056,12 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
       ruleWhy: RULES.find((r) => r.id === f.rule)?.why ?? '',
     })),
     proposal: p && { ...p, diff: p.hunks.map(hunkDiff) },
+    // an analysis running for it now (since when), or the error of the last one: a reload shows either as it is
+    analysing:
+      analysing.has(key) && analysing.get(key) === undefined
+        ? { since: analysedSince.get(key) ?? new Date().toISOString() }
+        : undefined,
+    analyseError: analysing.get(key),
     held: s.held[sk.name]?.place === sk.place ? s.held[sk.name] : undefined,
     patched: s.overrides[sk.name]?.place === sk.place ? s.overrides[sk.name] : undefined,
     shadowed: shadowOf(
