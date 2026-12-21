@@ -755,7 +755,11 @@ export async function approve(key: string, how: 'push' | 'pr' | 'override', s: S
   // the text the skill will read once this lands: names the version it makes when a check sees it
   const now = await readSkill(dirOf(place, s.skills[key] ?? p))
   const edits = new Map(editsOf(p).map((e) => [e.file, e.edit]))
-  p.resultHash = skillHashOf(now.map((f) => (edits.has(f.path) ? { ...f, text: edits.get(f.path)!(f.text) } : f)))
+  const made = [
+    ...now.map((f) => (edits.has(f.path) ? { ...f, text: edits.get(f.path)!(f.text) } : f)),
+    ...[...edits].filter(([f]) => !now.some((x) => x.path === f)).map(([path, edit]) => ({ path, text: edit('') })),
+  ].sort((a, b) => (a.path === 'SKILL.md' ? -1 : b.path === 'SKILL.md' ? 1 : a.path.localeCompare(b.path)))
+  p.resultHash = skillHashOf(made)
   if (how === 'override') {
     const by = shadowOf(p.name, place)
     if (by)
