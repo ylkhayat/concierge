@@ -19,3 +19,8 @@ Workflow run `wf_cb03cdea-62a` (script: `~/.claude/projects/-Users-youssef-perso
 - Nothing from v3 is on main. Main is at 5af3a42 plus whatever other sessions pushed.
 - Advanced-level screens, a playing tour, dialogs and light theme were only partly covered by the audits.
 - Sequence diagram labels overlapping their header row on the board's right column (owner saw it on a real stack) is in the board builder's list.
+
+## Update, 2026-12-21 01:10
+- The first build run died at the usage limit before any builder committed. Main had moved 41 commits meanwhile (Explain slide, Pair view and the Board's right column removed; Board pages, pictures and a flow player added; tokens retuned). Main is merged into `plan-flow` at 8e637c5 (conflicts in tokens/recipes/Tip/Menu/Tabs resolved: main's retune kept, the foundation's variables kept).
+- The `explain` area is dropped (those screens no longer exist). Seven worktrees remain: shell, workpage, board (+ tour pass), dock, plans, settings, views, all at 8e637c5.
+- Build run restarted as `wf_a58e2357-eb6` (same script file, edited). Builders are told the audits predate the merge and to commit early and often.
