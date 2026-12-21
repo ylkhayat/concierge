@@ -1345,10 +1345,9 @@ export function AccountUsage() {
   const a = all.find((x) => x.id === tab) ?? all[0]
   const sum = (k: 'usd' | 'input' | 'output' | 'runs') => a.days.reduce((n, d) => n + d[k], 0)
   const today = a.days.at(-1)!
-  const peak = Math.max(...a.days.map((d) => d.input + d.output), 1)
   const live = (w?: Window) => (w && w.resetsAt * 1000 > Date.now() ? w : undefined)
   const bar = (title: string, w?: Window) => (
-    <div className="min-w-0 flex-1 basis-40 rounded-ctl px-3 py-2.5 ">
+    <div className="min-w-0 flex-1 basis-40 rounded-ctl py-2.5 pr-3">
       <div className="flex items-baseline justify-between text-small">
         <span className="font-medium text-fg-2 ">{title}</span>
         <span className="font-mono font-semibold tabular-nums">{live(w) ? `${Math.round(w!.used * 100)}%` : '–'}</span>
@@ -1372,7 +1371,7 @@ export function AccountUsage() {
   )
   return (
     <Group title="Accounts" hint="Plan windows and the last 7 days of use, per account.">
-      <div className="px-3 pt-3">
+      <div className="pt-3">
         <Tabs
           as="tab"
           label="Account"
@@ -1386,7 +1385,7 @@ export function AccountUsage() {
           }))}
         />
       </div>
-      <div className="space-y-3 px-3.5 py-3">
+      <div className="space-y-3 py-3">
         {a.kind === 'llama' ? (
           <p className="text-small text-fg-3">
             {a.ollama?.up
@@ -1402,7 +1401,7 @@ export function AccountUsage() {
             {bar('Week (7 days)', a.windows?.seven)}
           </div>
         )}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="flex flex-wrap gap-x-8 gap-y-2">
           {stat('Today', `${tokensShort(today.input + today.output)} tokens`)}
           {stat('Runs today', String(today.runs))}
           {stat('7 days', `${tokensShort(sum('input') + sum('output'))} tokens`)}
@@ -1412,25 +1411,6 @@ export function AccountUsage() {
               ? String(sum('runs'))
               : `$${sum('usd').toFixed(2)}`,
           )}
-        </div>
-        <div className="flex h-16 items-end gap-1.5" aria-label="Tokens per day, last 7 days">
-          {a.days.map((d) => (
-            <div
-              key={d.day}
-              className="flex flex-1 flex-col items-center gap-1"
-              title={`${d.day}: ${tokensShort(d.input)} in, ${tokensShort(d.output)} out, ${d.runs} run${d.runs === 1 ? '' : 's'}${d.usd ? `, $${d.usd.toFixed(2)}` : ''}`}
-            >
-              <div
-                className={`w-full ${d.input + d.output === 0 ? 'bg-line-strong' : `rounded-sm ${d.day === today.day ? 'bg-accent' : 'bg-fill-strong'}`}`}
-                style={{
-                  height: d.input + d.output === 0 ? '1px' : `${Math.max(4, ((d.input + d.output) / peak) * 48)}px`,
-                }}
-              />
-              <span className="text-micro text-fg-3">
-                {new Date(d.day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'narrow' })}
-              </span>
-            </div>
-          ))}
         </div>
       </div>
     </Group>

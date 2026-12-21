@@ -267,11 +267,11 @@ export function Usage({
   return (
     <>
       <AccountUsage />
-      <div className={`grid gap-3 ${stats.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+      <div className="flex flex-wrap gap-x-8 gap-y-3 border-t border-line py-3">
         {stats.map(([label, usd, hint]) => (
-          <div key={label} className="card set-flat p-4 ">
+          <div key={label}>
             <div className="text-small font-medium text-fg-3">{label}</div>
-            <div className="mt-1 font-mono text-display font-semibold tabular-nums">${usd.toFixed(2)}</div>
+            <div className="font-mono text-heading font-semibold tabular-nums">${usd.toFixed(2)}</div>
             <div className="text-meta text-fg-3">{hint}</div>
           </div>
         ))}
@@ -284,7 +284,7 @@ export function Usage({
           </p>
         ) : (
           <div className="px-4 pb-3 pt-6">
-            <div className="relative flex h-28 items-end gap-2">
+            <div className="relative flex h-28 items-end gap-2 border-b border-line-strong">
               {budget != null && (
                 <span
                   className="absolute inset-x-0 border-t border-dashed border-fail/70"
