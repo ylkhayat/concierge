@@ -66,11 +66,17 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
     setTag(undefined)
   }
   const D = g.density
+  // more than the pane holds: the canvas scrolls, and its end clears the chat box
+  const tall = g.used > g.h ? g.used + 112 : '100%'
   const tagged = tag ? g.byId.get(tag) : undefined
 
   return (
-    <div className="relative h-full w-full" style={{ transform: `translateX(${g.ox}px)` }} onPointerLeave={leave}>
-      <svg aria-hidden className="pointer-events-none absolute inset-0" width={g.w} height={g.h}>
+    <div
+      className="relative w-full"
+      style={{ transform: `translateX(${g.ox}px)`, height: tall }}
+      onPointerLeave={leave}
+    >
+      <svg aria-hidden className="pointer-events-none absolute inset-0" width={g.w} height="100%">
         {g.edges
           .filter((e) => e.kind !== 'contain')
           .map((e) => {

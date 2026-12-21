@@ -367,7 +367,7 @@ export function Agents({
             ref={canvas}
             data-canvas
             data-density={g?.density}
-            className="relative min-w-0 flex-1 overflow-hidden"
+            className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
             onClick={() => choose(undefined)}
           >
             {!d && q.isError ? (
