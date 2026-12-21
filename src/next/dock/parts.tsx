@@ -35,7 +35,7 @@ import { clockOf } from './watch.ts'
 export type Pin = Lane | 'auto'
 const LANES: Lane[] = ['ship', 'intent', 'understanding']
 export const TO: Record<Pin, { label: string; icon: LucideIcon; hint: string }> = {
-  auto: { label: 'Pick for me', icon: Split, hint: 'Found from your words; it says where' },
+  auto: { label: 'Pick for me', icon: Split, hint: 'Found from your words' },
   ship: { label: 'The agent', icon: Bot, hint: 'An instruction it acts on' },
   intent: { label: 'Intent', icon: Target, hint: 'What it is meant to do, read-only' },
   understanding: { label: 'Understanding', icon: BookOpen, hint: 'What it does, read-only' },

@@ -107,7 +107,9 @@ export function ChatDock({ shell }: { shell: Shell }) {
   const hereKey = ctx?.key
   const watched = watchOf(runsQ.data?.runs, hereKey, { max: WATCH_ROWS })
   const here = hereOf(runsQ.data?.runs, hereKey)
-  const stripH = useSyncExternalStore(stack.subscribe, stack.getHeight, stack.getHeight)
+  // (the Board is kept alive behind the other panes and still tells its lane's height: the lane is only there in Board mode)
+  const laneH = useSyncExternalStore(stack.subscribe, stack.getHeight, stack.getHeight)
+  const stripH = ctx?.mode.id === 'board' ? laneH : 0
   const model = useModelChoice(ctx?.key ?? `app:${shell.dest}`) // (the same pick the box's switcher shows: Advanced only, else Auto)
   const cond = useConductorTarget(ctx?.key ?? `app:${shell.dest}`) // (Send to: Conductor, per page: src/next/conductor)
   // "Start here" as the Inbox shows it (the list on screen, else the live one): the server answers "what is most important" from it
