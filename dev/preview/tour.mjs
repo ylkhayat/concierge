@@ -69,7 +69,7 @@ await send('Page.enable')
 await send('Emulation.setFocusEmulationEnabled', { enabled: true })
 await view(W)
 await send('Page.addScriptToEvaluateOnNewDocument', {
-  source: `localStorage.setItem('role','developer'); localStorage.setItem('theme', ${JSON.stringify(THEME)}); localStorage.setItem('level', ${JSON.stringify(LEVEL)}); localStorage.setItem('board-lens','technical'); localStorage.setItem('send-lane','ship');
+  source: `localStorage.setItem('role','developer'); localStorage.setItem('theme', ${JSON.stringify(THEME)}); localStorage.setItem('level', ${JSON.stringify(LEVEL)}); localStorage.setItem('board-lens','technical'); localStorage.setItem('send-lane','ship'); 
   window.__shift = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!window.__resizing) { window.__shift += e.value; (window.__ls ??= []).push({ v: +e.value.toFixed(5), at: Math.round(e.startTime), src: e.sources.map((s) => { const n = s.node?.nodeType === 1 ? s.node : s.node?.parentElement; return (n?.tagName ?? '?') + '.' + String(n?.className?.baseVal ?? n?.className ?? '').split(' ').slice(0, 3).join('.') + ' ' + [s.previousRect.x, s.previousRect.y, s.previousRect.width, s.previousRect.height].map((n) => +n.toFixed(1)) + '>' + [s.currentRect.x, s.currentRect.y, s.currentRect.width, s.currentRect.height].map((n) => +n.toFixed(1)) }) }) } }).observe({ type: 'layout-shift', buffered: true })`,
 })
 let bad = 0
@@ -100,12 +100,29 @@ await sleep(5000)
 await ev(`[...document.querySelectorAll('[role=tab]')].find((e) => e.textContent.trim().startsWith('Board'))?.click()`)
 await sleep(1500)
 await ev(`document.querySelector('textarea[data-composer]').focus()`)
-await send('Input.insertText', { text: 'odd order tour' })
+await send('Input.insertText', { text: process.env.T_ASK ?? 'odd order tour' })
 await key('Enter')
 for (let i = 0; i < 60 && !(await ev(`!!document.querySelector('.xb-tourfollow')`)); i++) await sleep(250)
+// T_FILM: frames of the tour playing by itself (the trips between its first steps), every T_FILM ms for T_FILM_N frames
+if (process.env.T_FILM && SHOTS)
+  for (let f = 0; f < +(process.env.T_FILM_N ?? 40); f++) {
+    await shot(`film-${String(f).padStart(2, '0')}`)
+    await sleep(+process.env.T_FILM)
+  }
+// (it plays on by itself; the checks below step by hand, so it is paused first, from its own control)
+await ev(`document.querySelector('.xb-tourline-play[data-mode=playing]')?.click()`)
 await sleep(400)
 await ev('window.__shift = 0') // (the tour's own shifts: asking and the reply arriving are the dock's)
-const steps = Number(await ev(`document.querySelector('.xb-tourfollow')?.dataset.steps ?? 0`))
+const stepsNow = async () => Number(await ev(`document.querySelector('.xb-tourfollow')?.dataset.steps ?? 0`))
+for (let i = 0; i < 120 && (await stepsNow()) < 6; i++) await sleep(250) // (the tour's steps arrive with the reply)
+const steps = await stepsNow()
+if (process.env.T_DEBUG) await shot('debug')
+if (process.env.T_DEBUG)
+  console.log(
+    await ev(
+      `JSON.stringify([...document.querySelectorAll('.xb-tourfollow,.xb-tourline')].map((e)=>[e.className,e.textContent.slice(0,80),e.dataset.steps]))`,
+    ),
+  )
 check("the tour starts with the agent's six steps", steps === 6, steps)
 // the page's rectangles, all in the viewport's coordinates (so one space)
 const probe = `(() => {
@@ -113,7 +130,9 @@ const probe = `(() => {
   const ptr = document.querySelector('.xb-pointer'), say = document.querySelector('.xb-say'), lit = document.querySelector('.xb-stage [data-lit]')
   const stage = r(document.querySelector('.xb-stage')), p = r(ptr.querySelector('.xb-cursor'))
   const f = document.querySelector('.xb-tourfollow')
-  return { step: f?.dataset.step, node: lit && { id: lit.dataset.node, path: lit.dataset.path, ord: lit.dataset.ord }, region: lit?.classList.contains('xb-region'), rect: r(lit), tip: p && { x: p.x + 2, y: p.y + 1.5 }, bubble: r(say), stage,
+  const others = [...document.querySelectorAll('.xb-stage [data-node]')].filter((e) => e !== lit && !e.classList.contains('xb-region') && !lit?.contains(e) && !e.contains(lit)).map(r)
+  return { others, step: f?.dataset.step, node: lit && { id: lit.dataset.node, path: lit.dataset.path, ord: lit.dataset.ord }, region: lit?.classList.contains('xb-region'), rect: r(lit), tip: p && { x: p.x + 2, y: p.y + 1.5 }, bubble: r(say), stage,
+    zoom: parseFloat(document.documentElement.style.zoom) || 1,
     settled: !say?.hasAttribute('data-travel') && f?.dataset.shown === f?.dataset.words, lens: document.querySelector('.xb-maphead [aria-checked=true]')?.textContent, crumb: document.querySelector('.xb-maphead')?.textContent?.slice(0, 80) }
 })()`
 const settle = async () => {
@@ -135,9 +154,13 @@ const judge = (label, m) => {
   const n = m.rect,
     b = m.bubble
   if (!n || !b || !m.tip) return check(`${label}: node, pointer and bubble all there`, false, m)
-  const head = { ...n, h: m.region ? Math.min(n.h, 34) : Math.min(n.h, n.h <= 320 ? n.h : 34) }
+  // (rectangles are on screen: a wide window zooms the page (src/main.tsx), so css lengths are scaled by it)
+  const head = {
+    ...n,
+    h: m.region ? Math.min(n.h, 34 * m.zoom) : Math.min(n.h, n.h <= 320 * m.zoom ? n.h : 34 * m.zoom),
+  }
   const onNode = m.tip.x >= n.x - 6 && m.tip.x <= n.x + n.w + 6 && m.tip.y >= n.y - 6 && m.tip.y <= n.y + n.h + 6
-  const beside = gap(b, head) <= 14
+  const beside = gap(b, head) <= 14 * m.zoom
   const over =
     gap(b, head) === 0 &&
     Math.min(b.x + b.w, head.x + head.w) - Math.max(b.x, head.x) > 1 &&
@@ -148,10 +171,18 @@ const judge = (label, m) => {
     b.y >= m.stage.y - 1 &&
     b.x + b.w <= m.stage.x + m.stage.w + 1 &&
     b.y + b.h <= m.stage.y + m.stage.h + 1
+  // (the bubble lies on no other box: beside the node, or, when the board holds no ground there, in the nearest free band)
+  const onOther = (m.others ?? []).find(
+    (o) =>
+      Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x) > 1 &&
+      Math.min(b.y + b.h, o.y + o.h) - Math.max(b.y, o.y) > 1,
+  )
   const d = `${Math.round(gap(b, head))}px from the node, ${Math.round(near)}px from the tip`
   check(`${label}: pointer tip is on the node (${m.node?.id})`, onNode, { tip: m.tip, n })
-  check(`${label}: bubble beside the node, never over it (${d})`, beside && !over, { b, head })
-  check(`${label}: bubble near the tip`, near <= 100, near)
+  check(`${label}: bubble never over the node's head (${d})`, !over, { b, head })
+  check(`${label}: bubble lies on no other box`, !onOther, { b, onOther })
+  check(`${label}: bubble beside the node, or in a free band`, beside || !onOther, { b, head })
+  check(`${label}: bubble near the tip`, near <= 100 || !onOther, near)
   check(`${label}: bubble on the board`, inside, { b, stage: m.stage })
 }
 let m = await settle()

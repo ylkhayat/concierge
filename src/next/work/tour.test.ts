@@ -185,7 +185,7 @@ test('the agent writes a step word by word: its first words lead, code kept, fas
   assert.ok(wordMs(12) >= 30 && wordMs(12) <= 70 && wordMs(12) * 12 <= 1100)
   assert.ok(wordMs(40) * 40 <= 1300)
   const { travelMs } = await import('./tour.ts')
-  assert.ok(travelMs(10) >= 380 && travelMs(2000) <= 900 && travelMs(600) > travelMs(100))
+  assert.ok(travelMs(10) === 280 && travelMs(5000) === 700 && travelMs(1000) > travelMs(400))
 })
 
 test('no click beat without a visible effect: open already, a leaf, or nothing drawn differently', async () => {

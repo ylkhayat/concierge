@@ -20,14 +20,17 @@ export type PrFacts = {
 /** What a ticket's page knows. */
 export type TicketFacts = { started?: boolean; planned?: boolean; built?: boolean; pr?: PrFacts }
 
-type Raw = { key: StopKey; label: string; ok?: boolean; bad?: boolean; todo: string; count?: string }
+type Raw = { key: StopKey; label: string; ok?: boolean; bad?: boolean; todo: string; count?: string; end?: boolean }
 
 function chain(raw: Raw[]): Stop[] {
-  let here = false
+  let here = false,
+    open = false // (a stop before this one is not known to be done)
   return raw.map((r) => {
     if (r.ok === true) return { key: r.key, label: r.label, state: 'done', ...(r.count && { count: r.count }) }
-    // (a stop the data cannot tell is later, and it is not where you are: the first known to be not done is)
-    const first = !here && r.ok === false
+    // (a stop the data cannot tell is later, and it is not where you are: the first known to be not done is. The last
+    // stop is the exception: "Merge it" is the thing to do only when every stop before it is known to be done)
+    const first = !here && r.ok === false && !(r.end && open)
+    open = true
     if (first) here = true
     const state: StopState = r.bad ? 'blocked' : first && r.ok === false ? 'now' : 'later'
     return {
@@ -81,6 +84,7 @@ const prRaw = (f: PrFacts): Raw[] => [
     label: 'Merged',
     ok: f.merged === true ? true : f.merged === false ? false : undefined,
     todo: 'Merge it',
+    end: true,
   },
 ]
 

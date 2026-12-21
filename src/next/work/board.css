@@ -7,6 +7,11 @@
   min-height: 0;
   min-width: 0;
   flex-direction: column;
+  /* the dotted ground, the pane's whole floor (the lane lies on it): its first dot half a pitch inside the pane, so no
+     dot is cut by the pane's hairline */
+  background-image: radial-gradient(circle, color-mix(in oklch, var(--fg-4) 28%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: 10px 10px;
 }
 .xb-stage:focus {
   outline: none;
@@ -16,8 +21,13 @@
   min-height: 0;
   flex: 1 1 0;
   overflow: hidden;
-  background-image: radial-gradient(circle, color-mix(in oklch, var(--fg-4) 28%, transparent) 1px, transparent 1px);
-  background-size: 20px 20px;
+}
+/* a board that is not the map (a ticket's): its block is capped and centred in a wide pane, as the map's is; the ground
+   is the pane's, so nothing shows where the block ends */
+.xb:not([data-map]) > .xb-stage {
+  width: 100%;
+  max-width: 1248px;
+  align-self: center;
 }
 .xb-edges path {
   fill: none;
@@ -140,6 +150,12 @@
 .xb-line > .xb-hit .xb-top {
   color: var(--accent-text);
 }
+.xb-sub-lead {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--text-meta);
+  color: var(--fg-3);
+}
 .xb-sub-inline {
   min-width: 0;
   flex: 1 1 0;
@@ -212,14 +228,15 @@
   color: var(--st-fail-text);
 }
 /* the box the talk is about lights; the way down to it is quietly marked; a strip row hovered warms its box */
-[data-lit]:is(.xb-region, .xb-line, .xb-card) {
-  box-shadow:
-    0 0 0 2px var(--accent),
-    0 10px 28px -10px var(--accent);
+/* (lit is a fill, the open item's accent wash: never a ring or a glow round the box) */
+[data-lit]:is(.xb-line, .xb-card, .xb-row) {
+  background-image: linear-gradient(var(--sel-wash), var(--sel-wash));
 }
-.xb-row[data-lit] {
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent) 55%, transparent);
+[data-lit].xb-region {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--sel-wash), transparent 50%),
+    color-mix(in oklab, var(--sel-wash), transparent 50%)
+  );
 }
 .xb-row[data-lit] .xb-name {
   color: var(--fg-1);
@@ -228,8 +245,11 @@
 .xb-row[data-path] .xb-name {
   color: var(--fg-1);
 }
-[data-hot]:is(.xb-region, .xb-line, .xb-card, .xb-row) {
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--accent) 60%, transparent);
+[data-hot]:is(.xb-line, .xb-card, .xb-row, .xb-region) {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--sel-wash), transparent 40%),
+    color-mix(in oklab, var(--sel-wash), transparent 40%)
+  );
 }
 /* drawn by the agent: the same box; for now (temporary), a dashed edge */
 [data-drawn][data-temp]:is(.xb-card, .xb-row, .xb-region, .xb-line) {
@@ -482,7 +502,6 @@
   z-index: 6;
   will-change: transform;
 }
-.xb-stage[data-glide] .xb-pointer,
 .xb-stage[data-glide] .xb-box {
   transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -510,13 +529,15 @@
   left: 0;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.0625rem 0.4375rem;
-  border-radius: 9999px;
+  gap: var(--s-1);
+  height: 20px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-ctl);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: var(--text-micro);
-  font-weight: 600;
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  font-weight: 590;
   white-space: nowrap;
 }
 .xb-bubble {
@@ -564,9 +585,9 @@
   }
 }
 .xb-pointer:not([data-mode='idle']) .xb-tag {
-  background: var(--surface-2);
+  background: var(--overlay);
   color: var(--fg-1);
-  box-shadow: 0 0 0 1.5px var(--accent);
+  box-shadow: var(--e2);
 }
 .xb-pointer:not([data-mode='idle']) .xb-tag .spinner,
 .xb-pointer:not([data-mode='idle']) .xb-tag svg {
@@ -710,7 +731,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .xb-stage[data-glide] .xb-pointer,
   .xb-stage[data-glide] .xb-box,
   .xb-chev {
     transition: none !important;
@@ -736,6 +756,9 @@
 .xb-region[data-zoom] > .xb-side {
   right: 6.75rem;
 } /* its pins stand clear of the way back out */
+.xb-region[data-map][data-zoom] > .xb-side {
+  right: 0.75rem;
+} /* (the map's way back is in its head: the part's marks keep the slot its rows' marks have) */
 .xb-card[data-big][data-rows] .xb-detail {
   -webkit-line-clamp: 1;
 } /* with its boxes under it: one line of what it is */
@@ -885,34 +908,6 @@
 .xb-face[data-v='APPROVED']::after {
   background: var(--st-ok);
 }
-.xb-bar {
-  display: inline-flex;
-  flex: 0 1 8rem;
-  min-width: 3rem;
-  height: 0.25rem;
-  gap: 2px;
-  margin-left: 0.25rem;
-}
-.xb-bar > i {
-  flex: 1 1 0;
-  border-radius: 9999px;
-  background: var(--fill-strong, var(--line-strong));
-}
-.xb-bar > i[data-state='open'] {
-  background: var(--st-wait);
-}
-.xb-bar > i[data-state='reopened'] {
-  background: var(--st-fail);
-}
-.xb-bar > i[data-state='marked'] {
-  background: var(--st-run);
-}
-.xb-bar > i:is([data-state='published'], [data-state='answered'], [data-state='resolved']) {
-  background: var(--st-ok);
-}
-.xb-bar + .xb-faces {
-  margin-left: 0.375rem;
-}
 .xb-state {
   margin-left: auto;
   flex: none;
@@ -1017,7 +1012,8 @@
   color: var(--fg-2);
   text-transform: none;
 }
-.xb-region[data-map] > .xb-hit .xb-sub-inline {
+.xb-region[data-map] > .xb-hit .xb-sub-inline,
+.xb-region[data-map] > .xb-hit .xb-sub-lead {
   display: none;
 }
 .xb-line[data-map] > .xb-hit .xb-name {
@@ -1091,66 +1087,73 @@
   color: var(--fg-4);
   align-self: center;
 }
+/* the map's head: a pane head like every pane's (36px, the pane's left edge, a hairline under it). The way back at its
+   left (the pane's name at rest), the lens at its right. It lies over the ground, which starts under it */
 .xb-maphead {
   position: absolute;
-  top: 0.625rem;
-  left: 0.875rem;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  pointer-events: none;
+  inset: 0 0 auto;
+  z-index: var(--z-head, 5);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-app);
 }
-/* the board's pages (the map, each picture): one floating strip at the foot of the board, in its middle, over the ground */
+.xb-maphead-name {
+  color: var(--fg-3);
+  /* the pane head's one style: the same micro caps as the conversation's */
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* (a narrow page puts the conversation's button on this head's first 40px: the head starts after it) */
+@container work (max-width: 819.98px) {
+  .xb-maphead {
+    padding-left: calc(var(--s-2) + var(--ctl-sm) + var(--s-3));
+  }
+}
+/* the board's pages (the map, each picture): the head's first thing, a switch; many pictures scroll inside it */
 .xb-pages {
-  position: absolute;
-  left: 50%;
-  bottom: 0.75rem;
-  z-index: 5;
-  max-width: calc(100% - 2rem);
+  flex: 0 1 auto;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
-  transform: translateX(-50%);
-  border-radius: 999px;
-  background: var(--surface-2);
-  box-shadow: var(--e2);
-}
-.xb-maphead > * {
-  pointer-events: auto;
 }
 .xb-crumbs {
   display: flex;
   min-width: 0;
+  flex: 1 1 0;
   align-items: center;
   overflow: hidden;
+  margin-left: calc(
+    var(--s-2) * -1
+  ); /* (a crumb is a ghost button: its words, not its padding, start at the pane's edge) */
+}
+.xb-maphead-name {
+  margin-left: var(--s-2);
 }
 .xb-crumb {
   display: inline-flex;
   min-width: 0;
+  flex: 0 1 auto;
   align-items: center;
 }
 .xb-crumb .btn-ghost[aria-current] {
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
   color: var(--fg-1);
 }
 .xb-crumb > button {
+  min-width: 0;
   max-width: 11rem;
+  justify-content: flex-start;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.xb-crumb {
-  flex: 0 1 auto;
+.xb-crumb:first-child {
+  flex-shrink: 6;
 }
 .xb-crumb:last-child {
   flex: none;
-}
-.xb-crumb > button {
   min-width: 0;
-}
-.xb-crumb > button {
-  justify-content: flex-start;
 }
 /* --- the map, round 2: a connected map; red threads in the ground beside it, each pointing at what it criticises --- */
 .xb-wires path[data-k='arrow'] {
@@ -1188,6 +1191,12 @@
   background: var(--fill);
   border-radius: var(--radius-chip);
   padding: 0 0.25rem;
+  /* a long path ends in an ellipsis at the box's edge, never cut mid-letter */
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .xb-line[data-map] > .xb-hit {
   flex-direction: column;
@@ -1247,12 +1256,6 @@
 .xb-line[data-key='settled'][data-map] {
   background: transparent;
   box-shadow: none;
-}
-.xb-crumb:first-child {
-  flex-shrink: 6;
-}
-.xb-crumb:last-child {
-  min-width: 0;
 }
 /* the threads' pointers: quiet right angles, red only at their two ends; the one you are on at full strength */
 .xb-wires path[data-k='red'] {
@@ -1513,6 +1516,21 @@
   font-size: var(--text-meta);
   color: var(--fg-3);
 }
+/* (a stop's icon never gives way: in a row too tight for every stop, the current one's words end in an ellipsis) */
+.nx-stop > :first-child {
+  min-width: max-content;
+}
+.nx-path > .nx-stop:not([aria-current]) {
+  flex: none;
+}
+.nx-path > .nx-stop[aria-current] {
+  min-width: 0;
+}
+.nx-stop[aria-current] .nx-todo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .nx-stop-name {
   min-width: 0;
   overflow: hidden;
@@ -1570,13 +1588,12 @@
   min-width: 0;
   flex-direction: column;
   gap: 0.375rem;
-  padding: 0.5rem 0.625rem;
-  border-radius: var(--radius-card);
-  background: var(--surface-2);
-  box-shadow: var(--e1);
+  padding: var(--s-2);
+  border-radius: var(--r-ctl);
+  /* (a row of the lane, not a card in it: no edge, no shadow; the recommended one is the selection's wash) */
 }
 .nx-way[data-rec] {
-  background: color-mix(in oklch, var(--accent) 7%, var(--surface-2));
+  background: var(--sel-wash);
 }
 .nx-way-head {
   display: flex;
@@ -1688,6 +1705,9 @@
   .nx-in .nx-stop:not([aria-current]) .nx-stop-name {
     display: none;
   }
+  .nx-in .nx-stop:not([aria-current]) {
+    grid-template-columns: auto;
+  }
   .nx-in .nx-stop[aria-current] {
     grid-template-columns: auto auto;
   }
@@ -1701,10 +1721,8 @@
     font-weight: 500;
   }
 }
-/* --- an answer as a tour (tour.ts): the pointer travels, its card rides beside it --- */
-.xb-stage[data-glide] .xb-pointer {
-  transition: transform var(--glide-ms, 350ms) cubic-bezier(0.65, 0, 0.35, 1);
-}
+/* --- an answer as a tour (tour.ts): the pointer travels, its card rides beside it. Its transform is the player's alone
+   (tourPlayer.ts glideAt, one requestAnimationFrame loop): no CSS transition on it, ever --- */
 .xb-tourcard {
   position: absolute;
   top: 0;
@@ -1791,17 +1809,21 @@
 }
 .xb-tourline {
   display: flex;
-  height: 2.5rem;
+  height: var(--pane-head-h);
   flex: none;
   margin-top: auto;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0 0.5rem 0 1rem;
-  font-size: var(--text-meta);
+  gap: var(--s-2);
+  padding: 0 var(--s-2) 0 var(--s-3);
+  font-size: var(--fs-small);
   color: var(--fg-3);
+}
+.xb-tourline > svg {
+  flex: none;
 }
 .xb-tourline-ask {
   min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1814,6 +1836,7 @@
 .xb-tourline-n {
   flex: none;
   white-space: nowrap;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1956,10 +1979,8 @@
     grid-template-columns: auto auto;
     padding: 0.1875rem 0.375rem;
   }
-  .nx[data-reviews] .nx-stop:not([aria-current]) .nx-stop-name {
-    display: none;
-  }
-  .nx[data-reviews] .nx-stop[aria-current] .nx-stop-name {
+  /* (the stop you are at says the one thing to do in place of its name) */
+  .nx[data-reviews] .nx-stop[aria-current]:has(.nx-todo) .nx-stop-name {
     display: none;
   }
   .nx[data-reviews] .nx-stop[aria-current] .nx-todo {
@@ -1970,6 +1991,13 @@
   }
 }
 @container (max-width: 40rem) {
+  /* (no room for six names: the other stops are their icons, each with its tip) */
+  .nx[data-reviews] .nx-stop:not([aria-current]) .nx-stop-name {
+    display: none;
+  }
+  .nx[data-reviews] .nx-stop:not([aria-current]) {
+    grid-template-columns: auto;
+  }
   .nx[data-reviews] .nx-in {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -2014,11 +2042,12 @@
     white-space: nowrap;
   }
 }
-.xb-tourline-keys {
-  display: inline-flex;
+.xb-tourline .xb-say-steps {
   flex: none;
-  gap: 0.125rem;
-  margin-right: auto;
+  margin-left: 0;
+}
+.xb-tourline-play {
+  flex: none;
 }
 /* the bubble: the agent talking from its pointer (one layer with it), a tail toward the tip in the bubble's own surface */
 .xb-tourfollow {
@@ -2115,57 +2144,62 @@
 .xb-wires path[data-k='red'][data-dim]:not([data-on]) {
   opacity: 0;
 }
-/* --- the agent speaking (r31): its pointer's name tag grown into a few lines, in the agent's own tint, no border --- */
+/* --- the agent speaking: a bubble from its pointer, in the agent's own tint, no border. Read like the rest of the page
+   (the small UI face, code as mono chips), never wider than 20rem; the corner at the pointer's tip is the squared one --- */
 .xb-say {
+  --say-r: var(--r-panel);
+  --say-tip: var(--r-chip);
   position: absolute;
   top: 0;
   left: 0;
   display: flex;
   width: max-content;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.375rem 0.625rem 0.3125rem;
-  border-radius: 0.375rem 0.875rem 0.875rem 0.875rem;
-  background: color-mix(in oklch, var(--accent) 16%, var(--surface-1));
-  box-shadow: 0 1px 2px oklch(0 0 0 / 0.12);
-  color: var(--accent-text);
-}
-.dark .xb-say {
-  background: color-mix(in oklch, var(--accent) 26%, var(--surface-1));
+  gap: var(--s-2);
+  padding: 10px var(--s-3);
+  border-radius: var(--say-tip) var(--say-r) var(--say-r) var(--say-r);
+  background: var(--overlay);
+  box-shadow: var(--e2);
+  color: var(--fg-1);
 }
 .xb-say[data-side='bl'] {
-  border-radius: 0.875rem 0.375rem 0.875rem 0.875rem;
+  border-radius: var(--say-r) var(--say-tip) var(--say-r) var(--say-r);
 }
 .xb-say[data-side='tr'] {
-  border-radius: 0.875rem 0.875rem 0.875rem 0.375rem;
+  border-radius: var(--say-r) var(--say-r) var(--say-r) var(--say-tip);
 }
 .xb-say[data-side='tl'] {
-  border-radius: 0.875rem 0.875rem 0.375rem 0.875rem;
+  border-radius: var(--say-r) var(--say-r) var(--say-tip) var(--say-r);
+}
+.xb-say[data-far] {
+  border-radius: var(--say-r);
 }
 .xb-say[data-travel] {
-  padding: 0.0625rem 0.5rem;
+  padding: 0 var(--s-2);
   border-radius: 9999px;
 }
 .xb-say-wait {
-  font-size: var(--text-micro);
-  line-height: 1rem;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro, 16px);
   letter-spacing: 0.12em;
+  color: var(--accent-text);
 }
 .xb-say-text {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  line-height: 1.5;
-  color: color-mix(in oklch, var(--accent-text) 70%, var(--fg-1));
+  font-size: var(--fs-small);
+  line-height: 18px;
+  color: var(--fg-1);
   overflow-wrap: anywhere;
 }
 .xb-say-lead {
-  font-weight: 500;
-  color: var(--accent-text);
+  font-weight: var(--font-weight-medium);
 }
 .xb-say-text code {
-  font-family: inherit;
-  color: var(--fg-1);
+  padding: 1px var(--s-1);
+  border-radius: var(--r-chip);
+  background: color-mix(in oklch, var(--fg-1) 8%, transparent);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
 }
 .xb-say-text [data-unseen] {
   visibility: hidden;
@@ -2183,20 +2217,15 @@
   background: var(--accent-text);
   opacity: 0.8;
 }
-.xb-say-n {
-  font-size: 0.625rem;
-  color: color-mix(in oklch, var(--accent-text) 55%, transparent);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
+/* where the tour is, as dots in the tour's one status line (a click goes to a step); past seven steps, as "2 / 12" */
 .xb-say-steps {
   display: flex;
   gap: 0;
-  margin: -0.125rem 0 -0.1875rem -0.3125rem;
+  margin-left: -5px; /* (a dot's hit area is wider than the dot: the first dot, not its area, starts at the text's edge) */
 }
 .xb-say-step {
-  width: 0.875rem;
-  height: 0.75rem;
+  width: 16px;
+  height: 16px;
   min-height: 0;
   padding: 0;
 }
@@ -2205,11 +2234,13 @@
   width: 4px;
   height: 4px;
   margin: auto;
-  border-radius: 999px;
-  background: color-mix(in oklch, var(--accent-text) 30%, transparent);
+  border-radius: 9999px;
+  background: var(--fg-4);
 }
 .xb-say-step[aria-current] > i {
-  background: var(--accent-text);
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
 }
 /* --- a card of the level you are looking at (r32): its head, then what it says by its kind; a few lines, never cut mid-card --- */
 .xb-line[data-tile] > .xb-hit {
@@ -2327,61 +2358,85 @@
   white-space: nowrap;
 }
 
-/* --- the lane under the map (r34): one line folded (the default), open to what the map does not say; it grows from the foot, over nothing ---
-   The map takes its height at once (Board.tsx sets the stage); only the lane's own edge slides. */
+/* --- the lane under the map: one line folded (the default), open to what the map does not say; it grows from the foot ---
+   The map takes its height at once (Board.tsx sets the stage); only the lane's own edge slides. It is the chat box's
+   companion: the same column (.dock-col's rule; Board.tsx sets it on the box's own edges where the two panes differ), the
+   same corners, one quiet surface with a hairline. Its right end is one slot of a fixed width in every state. */
 .xb-dock[data-lane] {
+  --lane-end: 64px; /* the slot at its right end: two 24px controls and their room */
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 3;
-  overflow-x: hidden;
-  overflow-y: hidden;
+  z-index: var(--z-lane, 10);
+  width: min(100% - 2 * var(--page-pad), var(--dock-w));
+  max-width: var(--dock-w);
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface-1);
   /* a tall draft grows the dock's box over the page: the strip rides up with it (--dock-grow, set by the dock; a transform, so no shift) */
   transform: translateY(calc(var(--dock-grow, 0px) * -1));
-  transition: height 200ms var(--ease-out);
 }
+/* (opened, it takes its height at once and its rows fade in: motion is opacity only, nothing slides the page) */
 .xb-dock[data-lane][data-open] {
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.xb-dock[data-lane][data-open] > .xb-dock-in {
+  animation: xb-lane-in var(--dur) var(--ease-out);
+}
+@keyframes xb-lane-in {
+  from {
+    opacity: 0;
+  }
 }
 .xb-dock-in {
   display: flex;
   flex-direction: column;
 }
-.xb-dock[data-lane][data-open] .xb-dock-in {
-  padding-right: 4.5rem;
+/* (open: only the first row keeps clear of the slot at the right end; the rows under it take the lane's whole width) */
+.xb-dock[data-lane][data-open] .nx-path {
+  padding-right: calc(var(--lane-end) - var(--s-4));
 }
-.xb-dock[data-lane] .xb-tourline {
-  height: 2.25rem;
-  margin: 0;
+.xb-dock[data-lane][data-open] :is(.xb-extras, .xb-box-in) {
+  padding-right: var(--lane-end);
 }
 .xb-dock-acts {
-  min-width: 3.5rem; /* (two icons wide always: the second coming moves the first by nothing) */
-  justify-content: flex-end;
   position: absolute;
-  top: 0.25rem;
-  right: 0.375rem;
+  top: 5px; /* (a 24px control in the 36px line, less the lane's hairline) */
+  right: var(--s-2);
   z-index: 2;
   display: flex;
+  width: calc(var(--lane-end) - var(--s-3));
   align-items: center;
-  gap: 0.125rem;
+  justify-content: flex-end;
+  gap: var(--s-1);
 }
 .xb-lane-line,
-.nx-fold {
+.nx-fold,
+.xb-dock[data-lane] .xb-tourline {
   display: flex;
-  height: 2.25rem;
+  height: 34px; /* the folded lane is 36px with its hairlines */
   min-width: 0;
   flex: none;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0 4.5rem 0 1rem;
-  font-size: var(--text-meta);
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0 var(--lane-end) 0 var(--s-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
   color: var(--fg-3);
 }
 .nx-fold {
   container-type: normal;
-  padding-right: 4.5rem;
+}
+.xb-dock[data-lane] .nx.nx-fold {
+  height: 34px;
+}
+.xb-dock[data-lane] .xb-tourline {
+  padding-right: var(--s-2);
 }
 .nx-fold-say,
 .xb-lane-title,
@@ -2395,39 +2450,46 @@
   flex: 1 1 auto;
   color: var(--fg-1);
 }
+/* the way to the picked box: one line, its middle giving way first; the chevron after it never wraps away from it */
 .xb-lane-path {
+  display: inline-flex;
   flex: 0 1 auto;
+  align-items: center;
+  gap: var(--s-1);
   color: var(--fg-3);
+}
+.xb-lane-path > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.xb-lane-path > svg {
+  flex: none;
 }
 .xb-lane-path:empty {
   display: none;
 }
 .xb-lane-title {
   flex: 0 1 auto;
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
   color: var(--fg-1);
 }
-.xb-lane-line > svg:last-child,
-.xb-lane-line > .xb-lane-path + svg {
+.xb-lane-line > svg {
   flex: none;
 }
-.nx-fold-n {
+.nx-fold-n,
+.nx-fold > .nx-going {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 0.25rem;
-  font-size: var(--text-micro);
+  gap: var(--s-1);
+  margin-left: auto;
+  font-size: var(--fs-meta);
   color: var(--fg-3);
   font-variant-numeric: tabular-nums;
 }
-.nx-fold-go {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  margin-left: auto;
-}
-.nx-fold-say + .nx-fold-n {
-  margin-left: auto;
+.nx-fold-n + :is(.nx-fold-n, .nx-going) {
+  margin-left: 0;
 }
 .xb-extras {
   display: grid;
@@ -2460,8 +2522,8 @@
   line-height: 1.5rem;
 }
 @media (prefers-reduced-motion: reduce) {
-  .xb-dock[data-lane] {
-    transition: none;
+  .xb-dock[data-lane][data-open] > .xb-dock-in {
+    animation: none;
   }
 }
 /* a wide board: the lane is a panel on the board's right, its whole height, always open. It takes nothing from the map's
@@ -2469,9 +2531,11 @@
 .xb-dock[data-lane][data-side] {
   top: 0;
   right: 0;
+  bottom: 0;
   left: auto;
   width: 20rem; /* SIDE_W (Board.tsx) */
   max-width: none;
+  height: auto; /* (the board's whole height: never the strip's share of it) */
   overflow-y: auto;
   overscroll-behavior: contain;
   border-top: 0;
@@ -2482,12 +2546,21 @@
   transition: none;
 }
 .xb-dock[data-lane][data-side] .xb-dock-in {
-  padding: 2rem 0.75rem 1rem; /* (room for the fold control at the top right) */
+  /* (its first row is a pane head beside the map's: the same height, the same hairline under it, the fold at its right) */
+  padding: calc(var(--pane-head-h) + var(--s-3)) var(--s-3) var(--s-4);
+}
+.xb-dock[data-lane][data-side]::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--pane-head-h) - 1px);
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--line);
 }
 .xb-dock[data-lane][data-side] .xb-dock-acts {
   position: absolute;
-  top: 0.375rem;
-  right: 0.375rem;
+  top: calc((var(--pane-head-h) - var(--ctl-sm)) / 2);
+  right: var(--s-2);
 }
 .xb-dock[data-lane][data-side] .nx-in {
   display: flex;
@@ -2537,8 +2610,9 @@
   pointer-events: none;
   animation: xb-in 200ms var(--ease-out);
 }
-.xb-say-mine .xb-say-text {
-  color: var(--fg-1);
+.xb-say.xb-say-mine,
+.dark .xb-say.xb-say-mine {
+  background: var(--overlay);
 }
 .xb-say-mine[data-up] {
   top: auto;
@@ -2547,12 +2621,6 @@
 .xb-pointer[data-near] .xb-say-mine {
   left: auto;
   right: 0;
-}
-/* the ask strip is never wider than the dock box under it (--dock-w), from the pane's left: where the pane is narrower it is the
-   pane's whole width; its corners say it is a piece of that column, not the pane's whole floor */
-.xb-dock[data-lane] {
-  max-width: var(--dock-w);
-  border-radius: 0.75rem 0.75rem 0 0;
 }
 
 /* The step trail of a played sequence (choreo.ts): an overlay on the board's foot, four lines of one height (the step now at the

@@ -22,6 +22,9 @@ import {
 } from './whiteboard.ts'
 
 export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the lens
+// (the sentences under a box's title start where its words do, not at its icon: one left edge below the row)
+const SENT_IN = 34,
+  STACK_W = 1200 // the board's width under which the root's columns stack
 const BOX = 34,
   TALL = 50,
   HEAD = 26,
@@ -30,9 +33,9 @@ const BOX = 34,
   AG = 26,
   AGV = 14,
   IND = 24,
-  FAN = 36,
+  FAN = 40,
   MINC = 110,
-  MING = 124,
+  MING = 200,
   MORE = 24,
   GAP = 12
 
@@ -43,7 +46,6 @@ const ALL = 99,
   CARD_MID = 52,
   CARD_CHIP = 32,
   SIDE_MIN = 440,
-  PAGES_FOOT = 44,
   CG = 8,
   BUS = 30
 export const SETTLED = 'settled' // the one box the settled threads fold into
@@ -69,7 +71,63 @@ const TILE_MIN = 260,
   TILE_MAX = 420,
   TILE_GAP = 12
 
+/** The widest the map's block is drawn: a wider board centres it (boxes stay boxes, never stretched lines). A part in view
+ *  is a list of rows or cards: narrower still, so a row's name and its marks stay within one look. */
+export const MAP_MAX = 1440,
+  MAP_MAX_ZOOM = 720
+/** The widest a closed box is drawn: its name and its marks stay within one look (a wider column leaves ground). */
+export const BOX_MAX = 360
+/** Columns' widths in `w`: each its least, then the room handed out toward what each needs (all in the same share, so no
+ *  column is starved while another has spare), then what is left by weight. Pure (mindmap.test.ts). */
+export function shareWidths(least: number[], need: number[], weight: number[], w: number, gap: number): number[] {
+  const room = Math.max(0, w - least.reduce((a, b) => a + b, 0) - (least.length - 1) * gap)
+  const want = least.map((m, i) => Math.max(0, need[i] - m)),
+    wanted = want.reduce((a, b) => a + b, 0)
+  const f = wanted > 0 ? Math.min(1, room / wanted) : 0
+  const base = least.map((m, i) => m + want[i] * f)
+  const extra = room - wanted * f,
+    sum = weight.reduce((a, b) => a + b, 0) || 1
+  return base.map((b, i) => b + (extra * weight[i]) / sum)
+}
+/** A wire moved sideways by dx: its M, L and H carry an x (V does not). Pure (mindmap.test.ts). */
+export const shiftPath = (d: string, dx: number): string =>
+  dx === 0
+    ? d
+    : d.replace(/([MLHV])\s*(-?[\d.]+)(?:\s+(-?[\d.]+))?/g, (_, c: string, a: string, b?: string) =>
+        c === 'V' ? `V ${a}` : c === 'H' ? `H ${+a + dx}` : `${c} ${+a + dx} ${b}`,
+      )
+/** The map laid out on a board of any width: as layMap draws it on a board no wider than its block's most, centred in the
+ *  rest. A picture in view keeps the whole board. */
 export function layoutMap(
+  t: Tree,
+  view: View,
+  area: { w: number; h: number },
+  o: { lane?: boolean; caption?: number } = {},
+): Laid {
+  if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') return layMap(t, view, area, o)
+  const capped = (max: number) => (area.w <= max + 2 * PAD ? undefined : max + 2 * PAD)
+  let w = capped(MAP_MAX),
+    laid = layMap(t, view, { w: w ?? area.w, h: area.h }, o)
+  // (thread cards drawn beside the map never move as you step in and out: only a map without them narrows for a part)
+  if (laid.zoom && o.lane && capped(MAP_MAX_ZOOM)) {
+    w = capped(MAP_MAX_ZOOM)
+    laid = layMap(t, view, { w: w!, h: area.h }, o)
+  }
+  if (!w) return laid
+  const dx = Math.round((area.w - w) / 2)
+  const moved = new WeakSet<object>()
+  for (const i of laid.items) {
+    i.x += dx
+    moved.add(i)
+  }
+  for (const wire of laid.wires) wire.d = shiftPath(wire.d, dx)
+  const rectOf = (k: string) => {
+    const r = laid.rectOf(k)
+    return r && !moved.has(r) ? { ...r, x: r.x + dx } : r
+  }
+  return { ...laid, rectOf }
+}
+function layMap(
   t: Tree,
   view: View,
   area: { w: number; h: number },
@@ -84,7 +142,7 @@ export function layoutMap(
   // a visual focused takes the board alone, at its larger size (the way back above it steps out)
   if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') {
     const cap = o.caption ?? 0 // (a tour is on it: room above the picture for what the guide says, never over it)
-    const r = focusedVisual(view.focus, W0, H0 - PAGES_FOOT - cap, MAP_HEAD + cap) // (clear of the pages' strip at the foot)
+    const r = focusedVisual(view.focus, W0, H0 - cap, MAP_HEAD + cap)
     items.push(r)
     return { items, wires, rectOf: (k) => (k === r.node ? r : undefined), zoom: view.focus }
   }
@@ -232,8 +290,18 @@ export function layoutMap(
     return { show: ks.filter((c) => show.includes(c)), rest: ks.length - keep }
   }
   // a closed box is never narrower than its icon and its first two whole words (the term's, ~7px a letter, its badges)
+  // (and the marks it carries at its right: a change tag, a red count, so the words never give way to them)
   const readable = (c: string) =>
-    Math.max(MINC, Math.min(240, 64 + 7 * (t.nodes.get(c)?.title ?? '').split(/\s+/).slice(0, 2).join(' ').length))
+    Math.max(
+      MINC,
+      Math.min(
+        300,
+        64 +
+          7 * (t.nodes.get(c)?.title ?? '').split(/\s+/).slice(0, 2).join(' ').length +
+          (term(c)?.change && term(c)!.change !== 'same' ? 60 : 0) +
+          (t.nodes.get(c)?.red ? 28 : 0),
+      ),
+    )
   const modeOf = (k: string, w: number, kd: number): 'row' | 'chain' | 'list' => {
     const flow = term(k)?.flow,
       ps = parts(k)
@@ -280,7 +348,6 @@ export function layoutMap(
               32,
           ) // (a closed box: its whole title and the marks it carries at its right)
     const min1 = min0.map((m, i) => Math.max(m, need(ps[i])))
-    const min = min1.reduce((a, b) => a + b, 0) + (ps.length - 1) * AG <= w ? min1 : min0
     const wt = ps.map((c) =>
       c === opened
         ? 8
@@ -294,9 +361,8 @@ export function layoutMap(
                 ? 2
                 : 1,
     )
-    const extra = Math.max(0, w - min.reduce((a, b) => a + b, 0) - (ps.length - 1) * AG),
-      sum = wt.reduce((a, b) => a + b, 0)
-    return min.map((m, i) => m + (extra * wt[i]) / sum)
+    // (a closed box in a row is a box, never a stretched line: the row ends where its columns do)
+    return shareWidths(min0, min1, wt, w, AG).map((x, i) => (isOpen(ps[i], kd) ? x : Math.min(x, BOX_MAX)))
   }
   /** The lines a card's body wants at width `cw`, at most four (its chips count for two). */
   const tileLines = (c: string, cw: number) => {
@@ -314,7 +380,17 @@ export function layoutMap(
 
   /** One term at (x, y) in width w, `d` open levels left: a box, or an open group of its parts. Returns its height;
    *  draws only when `draw`. */
-  const lay = (k: string, x: number, y: number, w: number, d: number, cfg: Cfg, draw: boolean): number => {
+  // (`full`: a box among opened siblings keeps their width, so a column of steps has one right edge)
+  const lay = (
+    k: string,
+    x: number,
+    y: number,
+    w: number,
+    d: number,
+    cfg: Cfg,
+    draw: boolean,
+    full = false,
+  ): number => {
     const dd = eff(k, d)
     if (!isOpen(k, d)) {
       const h = boxH(k, cfg)
@@ -325,7 +401,7 @@ export function layoutMap(
           type: 'line',
           x,
           y,
-          w: isVis(k) ? Math.min(w, VIS_W) : w,
+          w: isVis(k) ? Math.min(w, VIS_W) : full ? w : Math.min(w, BOX_MAX),
           h,
           depth: depthOf(k),
           count: parts(k).length,
@@ -342,7 +418,7 @@ export function layoutMap(
         x,
         y,
         w,
-        h: lay(k, x, y, w, d, cfg, false),
+        h: lay(k, x, y, w, d, cfg, false, full),
         depth: depthOf(k),
         open: true,
         count: parts(k).length,
@@ -369,14 +445,17 @@ export function layoutMap(
       ] as const) {
         if (!s) continue
         // (the line wraps, up to three lines, where the board is narrow: its words are not cut while there is room)
-        const n = Math.min(3, Math.max(1, Math.ceil(((label.length + 1 + s.length) * 6.4) / Math.max(80, w - 8))))
+        const n = Math.min(
+          3,
+          Math.max(1, Math.ceil(((label.length + 1 + s.length) * 6.4) / Math.max(80, w - SENT_IN - 8))),
+        )
         if (draw)
           items.push({
             id: `${k}:${label.toLowerCase()}`,
             type: 'text',
-            x: x + 4,
+            x: x + SENT_IN,
             y: top,
-            w: w - 8,
+            w: w - SENT_IN - 4,
             h: EDGE * n,
             depth: depthOf(k),
             text: `${label} ${s}`,
@@ -457,8 +536,9 @@ export function layoutMap(
     } else if (mode === 'chain') {
       const { show, rest } = capped(ps, cfg.cap)
       let cy = top
+      const any = show.some((c) => isOpen(c, kd))
       show.forEach((c, i) => {
-        const h = lay(c, x + IND, cy, w - IND, kd, cfg, draw)
+        const h = lay(c, x + IND, cy, w - IND, kd, cfg, draw, any)
         if (!isOpen(c, kd)) closed.push(c)
         if (draw && (i < show.length - 1 || rest))
           arrow(`seq:${c}`, `M ${x + IND + 18} ${cy + h + 2} L ${x + IND + 18} ${cy + h + AGV - 2}`)
@@ -498,12 +578,13 @@ export function layoutMap(
       const per = Math.ceil((show.length + (rest ? 1 : 0)) / cols),
         cw = (w - (cols - 1) * GAP) / cols
       let hmax = 0
+      const any = show.some((c) => isOpen(c, kd))
       for (let ci = 0; ci < cols; ci++) {
         const cx = x + ci * (cw + GAP)
         let cy = top,
           last = top
         for (const c of show.slice(ci * per, ci * per + per)) {
-          const h = lay(c, cx + IND, cy, cw - IND, kd, cfg, draw)
+          const h = lay(c, cx + IND, cy, cw - IND, kd, cfg, draw, any)
           if (!isOpen(c, kd)) closed.push(c)
           const mid = cy + Math.min(h / 2, 17)
           if (draw) wires.push({ id: `tree:${c}`, d: `M ${cx + 6} ${mid} L ${cx + IND - 8} ${mid}` })
@@ -543,7 +624,7 @@ export function layoutMap(
     lay(F, PAD, y0, W, cfg.d, cfg, true)
   } else {
     const ps = parts(root)
-    const rw = Math.min(W, 440),
+    const rw = Math.min(W, 360),
       rx = PAD + (W - rw) / 2
     items.push({
       id: root,
@@ -559,28 +640,43 @@ export function layoutMap(
     })
     const yR = y0 + BOX + FAN,
       HR = H - BOX - FAN
-    const side = Math.max(MING, Math.min(240, W * 0.2))
+    const side = Math.max(MING, Math.min(280, W * 0.2))
     const mid = W - 2 * side - 2 * AG
     // the stack the work is part of: a band across the whole width under the three, never a fourth column
     const band = ps.includes('stack') ? 'stack' : undefined,
       three = ps.filter((c) => c !== band)
     const bandCfg = band ? fit(band, W, Math.max(BOX, HR * 0.3), 2) : undefined,
       bandH = band ? lay(band, 0, 0, W, bandCfg!.d, bandCfg!, false) + AG : 0
-    if (three.length === 3 && mid >= 3 * MINC + 2 * AG && HR - bandH >= 3 * BOX) {
+    // (a board narrower than STACK_W stacks the three: side by side their boxes shrink to stubs while the ground beside them is idle)
+    if (three.length === 3 && W0 >= STACK_W && mid >= 3 * MINC + 2 * AG && HR - bandH >= 3 * BOX) {
       // side by side: Problem → Solution → Outcome, the root fanning to each
       const ws = three.includes(opened ?? '')
         ? three.map((c) => (c === opened ? W - 2 * (MINC + 20) - 2 * AG : MINC + 20))
         : [side, mid, side]
-      let cx = PAD,
-        low = yR
+      const cfgs = three.map((c, i) => fit(c, ws[i], HR - bandH, 2))
+      // (a column is as wide as what it draws: a list of boxes ends where its boxes do, its count beside them, not at the
+      // far end of its share; what the three leave is margin, the three centred together)
+      const i0 = items.length,
+        j0 = wires.length
+      const drawn = ws.map((wi, i) => {
+        const c = three[i]
+        lay(c, 0, yR, wi, cfgs[i].d, cfgs[i], true)
+        const mine = items.slice(i0).filter((it) => it.node !== c && it.type !== 'region')
+        items.length = i0
+        wires.length = j0
+        return mine.length ? Math.min(wi, Math.max(...mine.map((it) => it.x + it.w))) : Math.min(wi, BOX_MAX)
+      })
+      const spare = ws.reduce((s, wi, i) => s + wi - drawn[i], 0),
+        xs = drawn.map((_, i) => PAD + Math.round(spare / 2) + drawn.slice(0, i).reduce((s, v) => s + v + AG, 0))
+      let low = yR
       three.forEach((c, i) => {
-        const cfg = fit(c, ws[i], HR - bandH, 2)
-        low = Math.max(low, yR + lay(c, cx, yR, ws[i], cfg.d, cfg, true))
+        const cfg = cfgs[i],
+          cx = xs[i]
+        low = Math.max(low, yR + lay(c, cx, yR, drawn[i], cfg.d, cfg, true))
+        const bw = drawn[i] // (a closed one is a box: the lines meet the box, not its column)
         // right-angled: out of the root's bottom centre, along the gutter between the root and its children (low in it, so the pointer's tag fits above the line), down into the child's top centre
-        wires.push({ id: `fan:${c}`, d: `M ${rx + rw / 2} ${y0 + BOX} V ${yR - 9} H ${cx + ws[i] / 2} V ${yR - 1}` })
-        if (i < three.length - 1)
-          arrow(`seq:${c}`, `M ${cx + ws[i] + 3} ${yR + 13} L ${cx + ws[i] + AG - 3} ${yR + 13}`)
-        cx += ws[i] + AG
+        wires.push({ id: `fan:${c}`, d: `M ${rx + rw / 2} ${y0 + BOX} V ${yR - 9} H ${cx + bw / 2} V ${yR - 1}` })
+        if (i < three.length - 1) arrow(`seq:${c}`, `M ${cx + bw + 3} ${yR + 13} L ${xs[i + 1] - 3} ${yR + 13}`)
       })
       if (band) {
         const y = low + AG

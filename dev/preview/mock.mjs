@@ -342,6 +342,21 @@ const boardReply = (keys, text = '', tour = false) => {
       tour: AGENT_TOUR(keys),
     }
   if (/problem|wrong|broken/i.test(text)) return { text: PLAIN_TOUR }
+  // "picture": a page of the board (a visual with no ref: its brief stands in, as on a server too old to make it)
+  if (/picture/i.test(text))
+    return {
+      text: 'Here it is as a picture.',
+      board: [
+        {
+          op: 'visual',
+          id: 'pause-flow',
+          in: 'change',
+          title: 'How a pause reaches the invoice',
+          brief: 'The admin clicks Pause; the seat is marked paused; the next invoice skips it.',
+          keep: true,
+        },
+      ],
+    }
   drew++
   if (drew % 2 === 1)
     return {

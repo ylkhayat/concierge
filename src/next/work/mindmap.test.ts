@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { layoutMap } from './mapLayout.ts'
+import { layoutMap, MAP_MAX, MAP_MAX_ZOOM, shiftPath } from './mapLayout.ts'
 import {
   attach,
   holdsOf,
@@ -14,7 +14,7 @@ import {
   tileOf,
   type Term,
 } from './mindmap.ts'
-import { tagPlace, treeOf, VIS_W } from './whiteboard.ts'
+import { PAD, tagPlace, treeOf, VIS_W } from './whiteboard.ts'
 
 const intent = {
   status: 's',
@@ -215,7 +215,13 @@ test('the lens re-lays the Solution only; opening a part keeps its siblings in o
   const area = { w: 1400, h: 700 }
   const a = laidOf(tech, {}, area),
     b = laidOf(biz, {}, area)
-  for (const k of ['problem', 'outcome']) assert.deepEqual(a.rectOf(k), b.rectOf(k), k)
+  // (they keep their size and line; the three are centred together, so they may slide sideways as one)
+  for (const k of ['problem', 'outcome'])
+    assert.deepEqual(
+      { y: a.rectOf(k)!.y, w: a.rectOf(k)!.w, h: a.rectOf(k)!.h },
+      { y: b.rectOf(k)!.y, w: b.rectOf(k)!.w, h: b.rectOf(k)!.h },
+      k,
+    )
   const o = laidOf(tech, { open: ['solution'] }, area),
     xs = ['problem', 'solution', 'outcome'].map((k) => o.rectOf(k)!.x)
   assert.ok(xs[0] < xs[1] && xs[1] < xs[2], 'Problem, Solution, Outcome left to right')
@@ -749,7 +755,7 @@ test('a stacked work keeps Problem → Solution → Outcome side by side, its st
     understanding: understanding as never,
     stack,
   })
-  for (const w of [900, 1250, 1700]) {
+  for (const w of [1250, 1700, 2200]) {
     const l = layoutMap(
       treeOf(mapNodes(r, [], 'technical').nodes),
       { open: new Set(), closed: new Set() },
@@ -762,6 +768,16 @@ test('a stacked work keeps Problem → Solution → Outcome side by side, its st
     const low = Math.max(...['problem', 'solution', 'outcome'].map((k) => at(k).y + at(k).h))
     assert.ok(at('stack').y >= low, `${w}: the stack under them`)
     assert.ok(at('stack').y + at('stack').h <= 820, `${w}: on the board`)
+  }
+  // a board under 1200 stacks the three: side by side their boxes would be stubs beside idle ground
+  for (const w of [700, 900, 1100]) {
+    const l = layoutMap(
+      treeOf(mapNodes(r, [], 'technical').nodes),
+      { open: new Set(), closed: new Set() },
+      { w, h: 820 },
+    )
+    const at = (k: string) => l.items.find((i) => i.id === k)!
+    assert.ok(at('problem').y < at('solution').y && at('solution').y < at('outcome').y, `${w}: one under the other`)
   }
 })
 
@@ -817,4 +833,48 @@ test('a visual is a page of its own: never a box of the map, alone and large whe
     ['pic'],
   )
   assert.ok(z.items[0].w > VIS_W && z.items[0].y >= 36, 'under the way back, larger than its tile')
+})
+
+test('a wide board centres the map, capped: boxes are never stretched, wires move with them', () => {
+  assert.equal(shiftPath('M 10 20 V 40 H 30 L 5 6', 100), 'M 110 20 V 40 H 130 L 105 6')
+  assert.equal(shiftPath('M 1 2', 0), 'M 1 2')
+  const fit = laidOf(tech, {}, { w: MAP_MAX + 2 * PAD, h: 800 }),
+    wide = laidOf(tech, {}, { w: 2000, h: 800 })
+  const dx = Math.round((2000 - MAP_MAX - 2 * PAD) / 2)
+  assert.equal(wide.items.length, fit.items.length)
+  wide.items.forEach((p, i) => {
+    assert.equal(p.x, fit.items[i].x + dx)
+    assert.equal(p.w, fit.items[i].w)
+  })
+  assert.ok(wide.items.every((p) => p.x >= dx + PAD - 1 && p.x + p.w <= 2000 - dx - PAD + 1))
+  assert.deepEqual(
+    wide.wires.map((w) => w.d),
+    fit.wires.map((w) => shiftPath(w.d, dx)),
+  )
+  assert.equal(wide.rectOf('solution')!.x, fit.rectOf('solution')!.x + dx)
+  // a part in view, on a map whose threads are in the lane: a narrower block still
+  const t = treeOf(mapNodes(tech, concerns, 'technical').nodes)
+  const zoom = layoutMap(
+    t,
+    { focus: 'solution', open: new Set(), closed: new Set() },
+    { w: 2000, h: 800 },
+    { lane: true },
+  )
+  assert.equal(zoom.zoom, 'solution')
+  assert.ok(zoom.items.every((p) => p.x >= (2000 - MAP_MAX_ZOOM) / 2 - 1 && p.x + p.w <= (2000 + MAP_MAX_ZOOM) / 2 + 1))
+})
+
+test('side by side, a column is as wide as what it draws and the three are centred: no count far from its boxes', () => {
+  const area = { w: 1400, h: 700 }
+  const l = laidOf(tech, {}, area)
+  const rs = ['problem', 'solution', 'outcome'].map((k) => l.items.find((i) => i.node === k)!)
+  for (const r of rs) {
+    const inner = l.items.filter((i) => i.node?.startsWith(`${r.node}/`) && i.type !== 'region')
+    if (r.type === 'region' && inner.length)
+      assert.ok(Math.abs(r.x + r.w - Math.max(...inner.map((i) => i.x + i.w))) < 1, `${r.node} ends where its boxes do`)
+  }
+  // (the three close up: the same gap between them, whatever their widths)
+  const g1 = rs[1].x - (rs[0].x + rs[0].w),
+    g2 = rs[2].x - (rs[1].x + rs[1].w)
+  assert.ok(Math.abs(g1 - g2) < 1 && g1 < 60, `one gap: ${g1} and ${g2}`)
 })

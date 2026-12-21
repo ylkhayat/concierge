@@ -225,8 +225,9 @@ export function wordsOf(say: string): { text: string; code?: boolean; lead?: boo
 }
 /** How long each word takes to appear: quick but readable as writing, 30–70ms a word, the whole about a second. */
 export const wordMs = (n: number) => Math.max(30, Math.min(70, Math.floor(1100 / Math.max(1, n))))
-/** How long the pointer takes over a way of `d` px: a glide the eye can follow (380–900ms), longer for a longer way. */
-export const travelMs = (d: number) => Math.round(Math.max(380, Math.min(900, 280 + d * 0.9)))
+/** How long the pointer takes over a way of `d` px: one glide the eye can follow, longer for a longer way, 280 to 700ms
+ *  (research §7.4: 180ms + 0.35ms a px). The tour's trips and the choreography's glides both use it. */
+export const travelMs = (d: number) => Math.round(Math.max(280, Math.min(700, 180 + d * 0.35)))
 
 /** A step change as the agent's clicks on the map: from what is open to what the next step needs. Back: each open section
  *  that must close, deepest first, clicked on its title (it closes with all inside it); forward: each box to open, the

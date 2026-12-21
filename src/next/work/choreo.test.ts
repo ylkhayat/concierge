@@ -38,9 +38,9 @@ test('pace: each move glides (never a teleport), then dwells a fixed short while
     assert.equal(b.showMs, b.startMs + b.glideMs)
     assert.equal(b.endMs, b.showMs + b.dwellMs)
   }
-  assert.ok(p.beats[0].glideMs >= 380, 'the first move glides in')
+  assert.ok(p.beats[0].glideMs >= 280, 'the first move glides in')
   assert.equal(p.beats[1].glideMs, 0, 'the same place: no glide')
-  assert.ok(p.beats[3].glideMs >= 380 && p.beats[3].glideMs <= GLIDE_MAX, 'another place: a glide the eye follows')
+  assert.ok(p.beats[3].glideMs >= 280 && p.beats[3].glideMs <= GLIDE_MAX, 'another place: a glide the eye follows')
   p.beats.slice(1).forEach((b, i) => assert.equal(b.startMs, p.beats[i].endMs))
   assert.equal(p.total, p.beats.at(-1)!.endMs)
 })
