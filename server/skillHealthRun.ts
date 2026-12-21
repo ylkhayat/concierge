@@ -49,6 +49,7 @@ import { canPush, commitFiles, editClone, revertCommit, tryRun } from './skillCo
 import { applySwitches, changeFor, changeProposals, settleChanges, staleChanges } from './skillChange.ts'
 import { settleProposal, type Probe } from './skillLanding.ts'
 import { noteOf } from './skillChangeCheck.ts'
+import { settleOwnCopies } from './skillCopies.ts'
 
 const SOURCES_DIR = join(STATE_DIR, 'skill-sources')
 const EDITS_DIR = join(STATE_DIR, 'skill-edits')
@@ -293,6 +294,13 @@ export const whenHealthChanges = (f: () => void) => {
   onChange = f
 }
 
+/** Your ~/.claude copies of the owned sources' skills, settled (skillCopies.ts); true when an entry changed. */
+const settleCopiesNow = (ps: Place[], s: Store) =>
+  settleOwnCopies(ps, s, { read: readSkill, prState: (url) => probe.pr(url) }).catch((e: Error) => {
+    console.warn('skill copies:', e.message)
+    return false
+  })
+
 /** Check every place (skipped where its commit and the set around it are as last checked, unless `force`). */
 export function checkAll(force = false): Promise<void> {
   running ??= runCheck(force)
@@ -313,7 +321,9 @@ export function checkAll(force = false): Promise<void> {
 }
 
 async function runCheck(force: boolean, s: Store = healthStore()) {
-  const ps = await places(s)
+  let ps = await places(s)
+  // your copies of an owned source's skills settled first (skillCopies.ts): what is read below is what then runs
+  if (await settleCopiesNow(ps, s)) ps = await places(s)
   const docs = new Map(await Promise.all(ps.map(async (p) => [p.key, await docsOf(p)] as const)))
   const ctxKey = hashOf(ps.map((p) => `${p.key}@${p.commit}`).join())
   const agents = ps.filter((p) => p.kind !== 'plugin').flatMap((p) => docs.get(p.key) ?? [])
@@ -530,6 +540,10 @@ function proposeAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
 
 // --- copies of one skill in several places -------------------------------------------------------------------------
 
+/** How your copy of a skill was settled (skillCopies.ts), by its name. */
+export const settledCopy = (name: string, s: Store = healthStore()) =>
+  Object.values(s.copySettle).find((c) => c.name === name)
+
 /** When a file last changed: its last commit, or its own time when it has edits not committed (or no git). */
 async function changedAt(file: string): Promise<number> {
   const dir = dirname(file)
@@ -576,6 +590,11 @@ async function copiesOf(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
   }
   for (const c of await otherClones(ps)) for (const n of names) await add(n, c.where, c.dir, false)
   const div = divergedCopies(list)
+  // a copy settled on its own takes its "newest copy" proposal with it: the copy is linked now, or its edits are a PR
+  for (const [k, pr] of Object.entries(s.proposals)) {
+    const c = pr.origin === 'copies' && pr.status === 'pending' ? settledCopy(pr.name, s) : undefined
+    if (c && c.fate !== 'blocked') delete s.proposals[k]
+  }
   s.copies = div.map((d) => ({
     name: d.name,
     newest: { where: d.newest.where, path: d.newest.path },
@@ -585,6 +604,9 @@ async function copiesOf(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
     const ownedPlace = ps.find((p) => p.owned && (docs.get(p.key) ?? []).some((x) => x.name === d.name))
     const target =
       ownedPlace ?? ps.find((p) => p.kind !== 'plugin' && (docs.get(p.key) ?? []).some((x) => x.name === d.name))
+    // settled on its own (skillCopies.ts: linked, or its edits out as a PR): no finding, nothing waits on you
+    const settled = settledCopy(d.name, s)
+    if (settled && settled.fate !== 'blocked') continue
     const sk = target && s.skills[`${target.key}/${d.name}`]
     if (sk && !sk.findings.some((f) => f.rule === 'diverged-copy')) sk.findings.push(d.finding)
     // a proposal that brings the newest into the owned source, unless the owned copy is the newest
@@ -844,7 +866,7 @@ export async function approve(key: string, how: 'pr' | 'override', s: Store = he
     const by = shadowOf(p.name, place)
     if (by)
       throw new Error(
-        `A patch would change nothing that runs: ${by} is read first. Relink or tidy that copy (Diverged copies), or fork the skill into one of yours.`,
+        `A patch would change nothing that runs: ${by} is read first. Tidy that copy (Diverged copies), or fork the skill into one of yours.`,
       )
     s.overrides[p.name] = {
       name: p.name,
@@ -1057,7 +1079,7 @@ export function homesFor(name: string) {
 /**
  * Move a local skill (yours, in no repository) into a source you own: its files committed there (a pull request),
  * the pick remembered for it and its prefix. `url` may be a new source: it is added first. Your file is never touched:
- * once the source has it, Relink points yours at it (or keep yours: it is read first).
+ * once the source has it, yours is put aside and linked to it on its own (skillCopies.ts).
  */
 export async function moveInto(key: string, url: string, s: Store = healthStore()) {
   const sk = s.skills[key]
@@ -1167,35 +1189,20 @@ export function tellAuthor(key: string, s: Store = healthStore()) {
 }
 
 /**
- * Diverged copies, past the proposal: point your ~/.claude/skills link for the skill at Concierge's clone of the owned
- * source (`relink`), or move the stale copies out of the way into Concierge's state (`tidy`, nothing deleted). Each only
- * after you confirmed on the page.
+ * Diverged copies, past what settles on its own (skillCopies.ts, every check): `settle` runs that now (a copy that could
+ * not settle, after you committed what held it), `tidy` moves the stale copies of a skill no source of yours has out of
+ * the way into Concierge's state (nothing deleted). Each only after you confirmed on the page.
  */
-export async function settleCopies(name: string, action: 'relink' | 'tidy', s: Store = healthStore()) {
+export async function settleCopies(name: string, action: 'settle' | 'tidy', s: Store = healthStore()) {
+  if (action === 'settle') {
+    await checkAll(true)
+    const c = settledCopy(name, s)
+    if (!c) throw new Error(`${name} is in no source of yours: nothing to link it to`)
+    if (c.fate === 'blocked') throw new Error(`Can't settle: ${c.why}`)
+    return c.fate === 'pr' ? `Your copy's edits are ${c.pr}` : `${c.at} is linked to ${c.label}`
+  }
   const c = s.copies.find((x) => x.name === name)
   if (!c) throw new Error(`${name} has no diverged copies`)
-  if (action === 'relink') {
-    // the owned source that actually holds this skill, not just the first one
-    let target = ''
-    const owneds = s.places.filter((p) => p.owned && p.url)
-    if (!owneds.length) throw new Error('No source of yours to point at')
-    for (const o of owneds) {
-      const t = join(await skillsIn(join(SOURCES_DIR, sourceSlug(o.url!))), name)
-      if (await exists(join(t, 'SKILL.md'))) {
-        target = t
-        break
-      }
-    }
-    if (!target) throw new Error(`Concierge's clone of ${owneds.map((o) => o.label).join(', ')} has no ${name} yet`)
-    const at = join(MY_SKILLS, name)
-    const st = await lstat(at).catch(() => undefined)
-    if (st && !st.isSymbolicLink())
-      throw new Error(`~/.claude/skills/${name} is a folder of yours, not a link: move it yourself`)
-    const { rm, symlink } = await import('node:fs/promises')
-    await rm(at, { force: true })
-    await symlink(target, at)
-    return `~/.claude/skills/${name} now points at ${target.replace(homedir(), '~')}`
-  }
   const away = join(HEALTH_DIR, 'stale-copies', new Date().toISOString().slice(0, 10))
   const moved: string[] = [],
     kept: string[] = []
@@ -1371,6 +1378,8 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
       s.places.find((x) => x.key === sk.place),
     ),
     copies: s.copies.find((c) => c.name === sk.name),
+    // your ~/.claude copy, as it settled on its own (skillCopies.ts)
+    settle: settledCopy(sk.name, s),
     // each version against the one before, from the runs as they are now (the proposal's copy when they can't be read)
     measured: await import('./skillAnalyse.ts')
       .then((A) => A.measuredEffects(sk.name, s.versions[key] ?? []))

@@ -116,6 +116,7 @@ function storeFor(bare: string, clone: string): Store {
     versions: {},
     gone: {},
     changes: {},
+    copySettle: {},
   }
 }
 /** The scripted agent: crit split out of review-pr and revise, the script moved, one passage dropped without a word. */

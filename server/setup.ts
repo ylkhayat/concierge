@@ -499,6 +499,12 @@ async function renamedTo(url: string): Promise<string | undefined> {
 export type SourceSync = { at: string; changes: string[]; error?: string }
 const syncs = new Map<string, SourceSync>()
 export const sourceSyncs = () => Object.fromEntries(syncs)
+/** A line added to a source's last sync, said once (skillCopies.ts: a copy of yours settled onto it). */
+export function noteSync(url: string, line: string) {
+  const was = syncs.get(url)
+  if (was?.changes.includes(line)) return
+  syncs.set(url, { ...was, at: was?.at ?? new Date().toISOString(), changes: [...(was?.changes ?? []), line] })
+}
 /** The skills and commands a source's clone gives, by name. */
 async function namesIn(root: string): Promise<Set<string>> {
   const dir = (await exists(join(root, 'skills'))) ? join(root, 'skills') : root

@@ -119,6 +119,6 @@ export function skillHealthRoutes(app: App) {
   )
   act('/skills/health/copies', (b) => {
     if (b.confirm !== true) throw new Error('Confirm first: this changes files outside Concierge')
-    return settleCopies(String(b.name), b.action === 'tidy' ? 'tidy' : 'relink')
+    return settleCopies(String(b.name), b.action === 'tidy' ? 'tidy' : 'settle')
   })
 }

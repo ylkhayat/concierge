@@ -81,6 +81,24 @@ export type Override = {
   at: string
   stale?: boolean // the skill changed since; some hunks no longer apply
 }
+/**
+ * A copy of an owned source's skill in your ~/.claude (skills/<name>, commands/<name>.md), as skillCopies.ts settled it:
+ * linked to Concierge's clone of the source (`linked`), linked after the old copy was put aside (`aside`) or after an old
+ * link was moved (`repointed`), its own edits out as a pull request first (`pr`), or left as it is (`blocked`, why).
+ */
+export type CopySettle = {
+  name: string
+  source: string // the owned source's key
+  label: string // its name, as the page says it
+  at: string // the entry, ~-relative
+  fate: 'linked' | 'aside' | 'repointed' | 'pr' | 'blocked'
+  why?: string // blocked: why
+  pr?: string // pr: its link
+  hash?: string // pr: the copy's text it carries
+  aside?: string // aside: where the old copy went, ~-relative
+  was?: string // repointed: where the link pointed, ~-relative
+  when: string
+}
 export type Held = { name: string; place: string; at: string; hash: string; link?: string; why: string[] }
 export type Store = {
   places: Place[]
@@ -95,6 +113,7 @@ export type Store = {
   versions: Record<string, Version[]> // by skill key, oldest first (skillVersions.ts)
   gone: Record<string, { name: string; place: string; at: string }> // skills no source has now: their history, kept 90 days
   changes: Record<string, Change> // changes across skills (skillChange.ts), by id: kept apart from the per-skill proposals
+  copySettle: Record<string, CopySettle> // by `<source>/<name>` (skillCopies.ts)
   baselined?: string // when the first check ran: what it found then is flagged, not held
   at?: string
 }
@@ -120,9 +139,11 @@ export function healthStore(): Store {
     versions: {},
     gone: {},
     changes: {},
+    copySettle: {},
   }
   for (const k of [
     'changes',
+    'copySettle',
     'skills',
     'cache',
     'proposals',
