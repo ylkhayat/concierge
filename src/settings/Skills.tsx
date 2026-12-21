@@ -11,6 +11,7 @@ import { Skeleton } from '../components/Connections.tsx'
 import type { Mode, OrgSkill } from '../../server/orgSkills.ts'
 import { Group } from '../ui/settings.tsx'
 import { Tip } from '../design/Tip.tsx'
+import { Empty } from '../design/Empty.tsx'
 import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { useBasic } from '../level.ts'
@@ -253,7 +254,12 @@ export function SkillSources({
       .replace(/[^\w.-]/g, '_')
   return (
     <div className="card set-flat overflow-hidden">
-      {list.length === 0 && <p className="border-b border-line px-3.5 py-2.5 text-small text-fg-3">No sources yet</p>}
+      {list.length === 0 &&
+        (designNow() === 'next' ? (
+          <Empty quiet title="No sources yet" className="border-b border-line" />
+        ) : (
+          <p className="border-b border-line px-3.5 py-2.5 text-small text-fg-3">No sources yet</p>
+        ))}
       {list.map((url) => {
         const from = skills.filter((x) => x.source === slug(url))
         return (
@@ -469,6 +475,7 @@ export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
   const card = (s: OrgSkill) => (
     <div key={s.name} className="flex flex-wrap items-start gap-x-3 gap-y-2 px-3.5 py-3">
       <span
+        data-set-tile
         className={`flex size-7 shrink-0 items-center justify-center rounded-ctl ${s.mode === 'off' ? 'bg-fill text-fg-3' : 'bg-accent/10 text-accent-text'}`}
       >
         <Wand className="size-3.5" aria-hidden />

@@ -469,7 +469,7 @@ export function SharedKeys({
   const v = all?.filter((k) => !only || only(k.name))
   if (!v?.length) return null
   return (
-    <div className="space-y-2">
+    <div data-set-group className="space-y-2">
       <header>
         <h3 className="text-small font-semibold text-fg-1">{heading}</h3>
         <p className="text-meta text-fg-3">

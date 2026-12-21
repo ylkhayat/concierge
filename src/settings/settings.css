@@ -30,12 +30,12 @@
 :root[data-design='next'] [data-settings-page] [data-setting-row] {
   padding-inline: 0;
 }
-:root[data-design='next'] [data-set-group] [data-setting-row] > span:first-child {
+:root[data-design='next'] :is([data-set-group], [data-settings-page]) [data-setting-row] > span:first-child {
   width: 16px;
   height: 16px;
   background: none;
 }
-:root[data-design='next'] [data-set-group] [data-setting-row] > span:first-child > svg {
+:root[data-design='next'] :is([data-set-group], [data-settings-page]) [data-setting-row] > span:first-child > svg {
   width: 16px;
   height: 16px;
   color: var(--fg-4);
@@ -114,4 +114,46 @@
   :root[data-design='next'] .set-col {
     max-width: 960px;
   }
+}
+
+/* a boxed list (a ring around rows: the keys, their addresses, the repositories to add) is a section on the ground too:
+   a hairline over and under it, its rows' words on the column's edge, as a group's rows are */
+:root[data-design='next'] [data-settings-page] :is(ul, div, p).rounded-ctl.ring-1.ring-line {
+  border-radius: 0;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding-inline: 0;
+}
+:root[data-design='next'] [data-settings-page] ul.rounded-ctl.ring-1.ring-line > li {
+  padding-inline: 0;
+}
+/* an icon in a tile (a workflow, a skill, a repository) is the bare icon every setting row has */
+:root[data-design='next'] [data-settings-page] [data-set-tile] {
+  width: 16px;
+  height: 16px;
+  background: none;
+  color: var(--fg-4);
+}
+:root[data-design='next'] [data-settings-page] [data-set-tile] > svg {
+  width: 16px;
+  height: 16px;
+}
+/* what sits under a tile's title (a workflow's command) starts under the title, past the bare icon and its gap */
+:root[data-design='next'] [data-settings-page] [data-set-under] {
+  margin-left: 28px;
+}
+/* a titled block (a workflow) is named at a setting row's size */
+:root[data-design='next'] [data-settings-page] [data-set-title] {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: 510;
+}
+/* words are not code: a workspace's or a repository's name, and a number (tabular figures in the page's own face) */
+:root[data-design='next'] [data-settings-page] :is([data-set-name], .font-mono.tabular-nums) {
+  font-family: var(--font-sans);
+}
+/* a quiet empty line starts on the column's edge, where the rows' words do */
+:root[data-design='next'] [data-settings-page] .state-line {
+  padding-inline: 0;
 }

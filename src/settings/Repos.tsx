@@ -393,7 +393,9 @@ export function WorkspaceHead({
     })
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
-      <h3 className="font-mono text-body font-semibold text-fg-1">{owner}</h3>
+      <h3 data-set-name className="font-mono text-body font-semibold text-fg-1">
+        {owner}
+      </h3>
       {personal && <span className="rounded-chip bg-fill px-1.5 py-px text-micro font-medium text-fg-3">you</span>}
       <span className="text-meta text-fg-3">
         {count} repositor{count === 1 ? 'y' : 'ies'} watched
@@ -735,11 +737,13 @@ export function RepoCard({
         <ChevronRight
           className={`size-4 shrink-0 text-fg-4 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
         />
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-ctl bg-fill text-fg-3">
+        <span data-set-tile className="flex size-8 shrink-0 items-center justify-center rounded-ctl bg-fill text-fg-3">
           <FolderGit2 className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-mono text-body font-semibold text-fg-1">{repo.split('/')[1]}</span>
+          <span data-set-name className="block truncate font-mono text-body font-semibold text-fg-1">
+            {repo.split('/')[1]}
+          </span>
           <span className="flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
             <span className="truncate font-mono" title={path}>
               {home(path)}

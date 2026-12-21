@@ -382,12 +382,17 @@ export function WorkflowCard({
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-ctl bg-accent-soft text-accent-text">
+        <span
+          data-set-tile
+          className="flex size-8 shrink-0 items-center justify-center rounded-ctl bg-accent-soft text-accent-text"
+        >
           <Icon className="size-4" />
         </span>
         <div className="min-w-0 flex-1 basis-56">
           <div className="flex items-center gap-2">
-            <h3 className="text-body font-semibold text-fg-1">{title}</h3>
+            <h3 data-set-title className="text-body font-semibold text-fg-1">
+              {title}
+            </h3>
             {optional && <span className="text-meta text-fg-4">optional</span>}
           </div>
           <div className="text-meta text-fg-3">{trigger}</div>
@@ -401,7 +406,7 @@ export function WorkflowCard({
       </div>
       {/* what it runs, in one line, and on which account */}
       {!editing && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pb-3 ml-11 text-meta">
+        <div data-set-under className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pb-3 ml-11 text-meta">
           {value ? (
             <>
               <span className="min-w-0 truncate font-mono text-small text-fg-1">{value}</span>
