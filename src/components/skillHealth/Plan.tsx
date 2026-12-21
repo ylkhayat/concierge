@@ -3,7 +3,8 @@
 // edits opens them in place (Take or Skip, the same review); one about Concierge's own cost opens the setting that moves
 // it, with what it costs now; the rest open their why in place.
 import { useState } from 'react'
-import { ArrowUpRight, ChevronRight } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronRight } from 'lucide-react'
+import { Button } from '../../design/Button.tsx'
 import { ListRow } from '../../next/kit/Row.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Tip } from '../../design/Tip.tsx'
@@ -12,6 +13,7 @@ import type { Plan as PlanT, PlanStep } from '../../../server/skillPlan.ts'
 import { AXES } from '../../../server/skillScore.ts'
 import { DiffReview } from './DiffReview.tsx'
 import { Summary, usd } from './Cost.tsx'
+import { useHealthAct } from './SkillHealth.tsx'
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
 const axisName = (id?: string) => AXES.find((a) => a.id === id)?.label ?? ''
@@ -54,6 +56,7 @@ export function Plan({ d }: { d: HealthDetail }) {
 
 function Step({ d, s, open, onOpen }: { d: HealthDetail; s: PlanStep; open: boolean; onOpen: () => void }) {
   const pointer = s.kind === 'pointer' && s.go
+  if (s.applied && !s.applied.undone) return <Applied d={d} s={s} />
   return (
     <div>
       <ListRow
@@ -103,11 +106,51 @@ function Step({ d, s, open, onOpen }: { d: HealthDetail; s: PlanStep; open: bool
           {s.hunks.length ? (
             <DiffReview d={d} only={s.hunks} />
           ) : (
-            <p className="max-w-col-w pl-6 text-small text-fg-2">{s.why ?? s.title}</p>
+            <p className="max-w-col-w pl-6 text-small text-fg-2">
+              {s.why ?? s.title}
+              {s.none && <span className="block text-fg-3">No edit: {s.none}</span>}
+            </p>
           )}
         </div>
       )}
     </div>
+  )
+}
+
+/** A step Concierge applied itself (the start prompt's trim): what it took out, and Undo in the axis's place. */
+function Applied({ d, s }: { d: HealthDetail; s: PlanStep }) {
+  const undo = useHealthAct('undo', { key: d.key, id: s.id })
+  const a = s.applied!
+  return (
+    <ListRow
+      size="sm"
+      lead={<Check className="size-3.5 text-ok-text" aria-hidden />}
+      {...{
+        title: (
+          <Tip
+            focusable
+            className="min-w-0"
+            text={`Taken out of every ${a.kind} run: never used by them. One they ask for often comes back by itself`}
+          >
+            <span className="min-w-0 truncate text-fg-1">Removed: {a.words}</span>
+          </Tip>
+        ),
+      }}
+      hint={null}
+      slots={[
+        {
+          w: 88,
+          node: (
+            <Button variant="ghost" size="sm" act={undo} why="none" tip={undo.error ?? 'Put them back'}>
+              Undo
+            </Button>
+          ),
+        },
+        { w: 40, node: undefined },
+        { w: 88, node: <Figure s={s} /> },
+      ]}
+      label={`Removed: ${a.words}`}
+    />
   )
 }
 

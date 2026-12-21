@@ -53,6 +53,7 @@ import { BiggestSavings } from './skillHealth/Cost.tsx'
 import { useHealthAct } from './skillHealth/SkillHealth.tsx'
 import { ChangePage, ChangeRows, useChanges, useSendChange } from './skillHealth/Change.tsx'
 import { escapeOf, opening, skillsVerbs } from './skillHealth/chat.ts'
+import { openSkill } from './skillHealth/openSkill.ts'
 import { useDockVerbs } from '../next/dock/verbs.ts'
 import { dock } from '../next/dock/store.ts'
 import { Chip } from '../design/Chip.tsx'
@@ -709,6 +710,15 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     take()
     return opening.subscribe(take)
   }, [])
+  // a skill opened from elsewhere (the Inbox's line for a ready plan): its page, with its plan
+  useEffect(() => {
+    const take = () => {
+      const n = openSkill.take()
+      if (n) setSel(n)
+    }
+    take()
+    return openSkill.subscribe(take)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const load = () => refresh('/skills/view')
   useEffect(() => {
     if (q.error && v) toast((q.error as Error).message, 'error')

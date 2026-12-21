@@ -14,6 +14,7 @@ import { useHeldList } from './useHeldList.ts'
 import { plainClick, Reading, Section } from './Rows.tsx'
 import { useInbox } from './useInbox.ts'
 import { isNext, isReview, type Item } from './waiting.ts'
+import { SkillPlans, useReadyPlans } from './SkillPlans.tsx'
 
 const GIVE_UP = 8000 // ms without the live connection before the wait is said to have failed
 
@@ -131,7 +132,9 @@ export function Inbox({
   onAgents?: () => void // (unused: the agents at work are said once, by the dock's watch at the list's foot)
   onAllRepos: () => void
 }) {
-  const live = useInbox(focus),
+  const lists = useInbox(focus),
+    plans = useReadyPlans(),
+    live = plans && lists, // read with the ready plans, so their lines never arrive after the rest
     now = useNow(),
     synced = useSynced(),
     connected = useConnected()
@@ -211,8 +214,11 @@ export function Inbox({
                 {asked.length > 0 && (
                   <Section heading="To review" count={asked.filter((r) => !r.gone).length} rows={asked} {...sec} />
                 )}
+                <SkillPlans plans={plans!} />
                 {later.length > 0 && <Section heading="Up next" rows={later} {...sec} />}
               </>
+            ) : plans?.length ? (
+              <SkillPlans plans={plans} />
             ) : beside ? (
               // the pane beside says it (one message for the page): here only the heading and one quiet line
               <Calm quiet heading="Nothing needs you" />

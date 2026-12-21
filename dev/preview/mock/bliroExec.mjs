@@ -326,12 +326,42 @@ export function analyseBliroExec(m) {
       },
     ],
   }
+  // the findings with only words: an edit each, in the same pass (the one-agent lines), or why none (its size)
+  const fix = hunksOf(
+    [
+      {
+        file: 'SKILL.md',
+        start: 204,
+        end: 220,
+        tag: 'edit',
+        replacement:
+          '## Helpers\nIf your agent can run helpers, give each a part of the work and read what it hands back.',
+      },
+    ],
+    doc.files,
+    findings[3].why,
+    'fix:4',
+  )
+  const fixes = {
+    1: { hunks: [], none: 'The cuts above are what shrinks it' },
+    3: { hunks: fix.map((h) => h.id) },
+  }
   const model = out.proposals.flatMap((x) => hunksOf(x.edits, doc.files, `${x.title}: ${x.why}`))
   const rules = findings.flatMap((f) => f.hunks ?? [])
-  const all = guardHunks([...model, ...rules])
+  const all = guardHunks([...model, ...rules, ...fix])
   const levers = leversOf(out, all, doc.files, profile)
   const analysis = analysisOf(levers, { budgetUsd: 1, costUsd: 0.41, profile })
-  const plan = planOf({ doc, findings, score, hunks: all, levers, profile, apply })
+  const plan = planOf({ doc, findings, score, hunks: all, levers, profile, apply, fixes })
+  // the start prompt's step applied itself: what Ticket runs never used, out of their start prompt (runTrim.ts)
+  const base = plan.steps.find((x) => x.id === 'own:base')
+  if (base)
+    base.applied = {
+      kind: 'exec',
+      servers: ['claude.ai Figma', 'claude.ai Notion'],
+      skills: ['dataviz', 'pdf', 'pptx', 'xlsx'],
+      words: 'Figma, Notion tools · 4 skills',
+      at: new Date().toISOString(),
+    }
   const after = scoreAfter(doc, findings, all, apply)
   d.proposal = {
     key: BLIRO_KEY,

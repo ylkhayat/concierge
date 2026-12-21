@@ -17,6 +17,7 @@ import { useAct } from '../act.ts'
 import { useBasic } from '../level.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
 import { SkillHealth } from '../components/skillHealth/SkillHealth.tsx'
+import { AutoBudget } from '../components/skillHealth/AutoBudget.tsx'
 
 const FLAT_HINT =
   'How Concierge explains, briefs, plans and writes is a skill of yours. It brings the facts and the format its pages read; the skill brings the method.'
@@ -392,6 +393,7 @@ export function Skills({
               )}
             </div>
           </Group>
+          {!basic && <AutoBudget saveConfig={saveConfig} />}
           {!nx ? (
             <SkillHealth />
           ) : (

@@ -16,6 +16,8 @@ const changes =
 const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))
 // a landed skill like the owner's bliro-exec: Analyse on it makes a plan with the server's own functions
 addBliroExec(healthMock)
+// MOCK_PLAN=ready: Analyse already ran on its own, its plan waits (the Inbox's line for it)
+if (process.env.MOCK_PLAN === 'ready') analyseBliroExec(healthMock)
 // a source carries its link (the server's view does): its group's name is yours to give
 for (const p of healthMock.view.places)
   if (p.kind === 'source') p.url ??= `https://github.com/${p.label.includes('/') ? p.label : p.key.replace('-', '/')}`
@@ -983,6 +985,10 @@ http
         for (const e of d.measured ?? []) delete e.revert
         const row = healthMock.view.skills.find((r) => r.key === b.key)
         if (row?.proposal) row.proposal.status = 'reverted'
+      }
+      if (p === '/skills/health/undo' && d?.proposal?.plan) {
+        const st = d.proposal.plan.steps.find((x) => x.id === b.id)
+        if (st?.applied) st.applied.undone = new Date().toISOString()
       }
       if (p === '/skills/health/hunk' && d?.proposal) {
         const ids = new Set(b.ids ?? [b.id])
@@ -3065,6 +3071,21 @@ http
       return c ? json(res, changeDetailOf(c)) : json(res, { error: 'No such change' }, 404)
     }
     if (p === '/skills/health') return json(res, healthMock.view)
+    // the Inbox's line per ready plan (server/skillAuto.ts readyPlans), and what Analyse spent on its own
+    if (p === '/skills/ready')
+      return json(res, {
+        plans: Object.values(healthMock.details)
+          .filter((d) => d.owned && d.proposal?.status === 'pending' && d.proposal.plan && !d.proposal.stale)
+          .map((d) => ({
+            key: d.key,
+            name: d.name,
+            monthlyUsd: d.proposal.plan.monthlyUsd,
+            points: Math.max(0, Math.round((d.proposal.after?.overall ?? 0) - (d.score?.overall ?? 0))),
+            edits: d.proposal.hunks.filter((h) => h.tag !== 'keep' && h.decision !== 'reject').length,
+            at: d.proposal.at,
+          })),
+        budget: { usd: 10, spentUsd: 0.41 },
+      })
     if (p === '/skills/health/version') {
       const q = new URL(req.url, 'http://x').searchParams
       const v = healthMock.details[q.get('key')]?.versions?.find((x) => x.hash === q.get('hash'))
