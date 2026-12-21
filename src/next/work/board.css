@@ -496,7 +496,6 @@
   z-index: 6;
   will-change: transform;
 }
-.xb-stage[data-glide] .xb-pointer,
 .xb-stage[data-glide] .xb-box {
   transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -726,7 +725,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .xb-stage[data-glide] .xb-pointer,
   .xb-stage[data-glide] .xb-box,
   .xb-chev {
     transition: none !important;
@@ -1705,10 +1703,8 @@
     font-weight: 500;
   }
 }
-/* --- an answer as a tour (tour.ts): the pointer travels, its card rides beside it --- */
-.xb-stage[data-glide] .xb-pointer {
-  transition: transform var(--glide-ms, 350ms) cubic-bezier(0.65, 0, 0.35, 1);
-}
+/* --- an answer as a tour (tour.ts): the pointer travels, its card rides beside it. Its transform is the player's alone
+   (tourPlayer.ts glideAt, one requestAnimationFrame loop): no CSS transition on it, ever --- */
 .xb-tourcard {
   position: absolute;
   top: 0;
@@ -2028,10 +2024,12 @@
     white-space: nowrap;
   }
 }
-.xb-tourline-keys {
-  display: inline-flex;
+.xb-tourline .xb-say-steps {
   flex: none;
-  gap: var(--s-1);
+  margin-left: 0;
+}
+.xb-tourline-play {
+  flex: none;
 }
 /* the bubble: the agent talking from its pointer (one layer with it), a tail toward the tip in the bubble's own surface */
 .xb-tourfollow {
@@ -2201,14 +2199,7 @@
   background: var(--accent-text);
   opacity: 0.8;
 }
-/* its foot: where the tour is, as dots (a click goes to a step); past seven steps, as "2 / 12" */
-.xb-say-n {
-  font-size: var(--fs-micro);
-  line-height: 12px;
-  color: var(--fg-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
+/* where the tour is, as dots in the tour's one status line (a click goes to a step); past seven steps, as "2 / 12" */
 .xb-say-steps {
   display: flex;
   gap: 0;

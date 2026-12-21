@@ -55,6 +55,7 @@ import {
   Wrench,
   MessagesSquare,
   MoreHorizontal,
+  Pause,
   Play,
   Square,
   SquareDashed,
@@ -135,11 +136,25 @@ import {
   type TourStep,
 } from './tour.ts'
 import { TOUR_CAP } from '../../../shared/board.ts'
-import { anchorOf, nextLive, stepKey, stepTarget, wantFor } from './tourPlayer.ts'
+import {
+  anchorOf,
+  dwellMs,
+  dwells,
+  glideAt,
+  nextLive,
+  playOn,
+  stepKey,
+  stepTarget,
+  tripMs,
+  wantFor,
+  type Mode,
+  PAD as TOUR_PAD,
+  type PlayEvent,
+  type Rect,
+} from './tourPlayer.ts'
 import { addressesOf, attrsOf, type Address } from '../../../shared/boardAddress.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
-import { Kbd } from '../../design/Kbd.tsx'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
@@ -650,7 +665,14 @@ export function Board({
   const talk = pick?.at === 'talk' ? talks.find((x) => x.key === pick.key) : undefined
   const step = talk ? folded.steps.find((s) => s.key === talk.key) : undefined
   // --- the answer as a tour: at most four steps, each a place and a short text the pointer carries there --------------------
-  const [tour, setTour] = useState<{ key: string; i: number; steps: MapStep[]; ask: string; chapter?: string }>()
+  const [tour, setTour] = useState<{
+    key: string
+    i: number
+    steps: MapStep[]
+    ask: string
+    chapter?: string
+    mode: Mode // playing on by itself, paused under your hand, or done (the replay shows): tourPlayer.ts playOn
+  }>()
   const places = useMemo<Place[]>(
     () =>
       [...tree.nodes.values()].map((n) => {
@@ -697,7 +719,7 @@ export function Board({
             at: resolveKey(s.at, keys) ?? top,
           }))
     if (!steps.length) return
-    setTour({ key: x.key, i: 0, steps, ask: x.ask, chapter: x.chapter })
+    setTour({ key: x.key, i: 0, steps, ask: x.ask, chapter: x.chapter, mode: 'playing' })
     setPick(undefined)
   }
   startRef.current = startTour
@@ -716,20 +738,39 @@ export function Board({
         t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')
       if (field && (e.key.length === 1 || t.isContentEditable || (t as HTMLInputElement).value !== '')) return
       if (!field && t?.closest?.('[role=menu], [role=listbox], [role=tablist], [role=dialog], dialog')) return
-      const go = { ArrowRight: 1, l: 1, ArrowLeft: -1, h: -1 }[e.key]
-      if (go) goStep((tourNow.current?.i ?? 0) + go)
-      else if (e.key === 'Home') goStep(0)
-      else if (e.key === 'End') goStep(99)
-      else if (e.key === 'Escape') setTour(undefined)
-      else return
+      const ev: PlayEvent | undefined =
+        e.key === 'ArrowRight' || e.key === 'l'
+          ? { do: 'next' }
+          : e.key === 'ArrowLeft' || e.key === 'h'
+            ? { do: 'prev' }
+            : e.key === 'Home'
+              ? { do: 'first' }
+              : e.key === 'End'
+                ? { do: 'last' }
+                : e.key === ' ' && !field
+                  ? { do: 'toggle' }
+                  : undefined
+      if (e.key === 'Escape') setTour(undefined)
+      else if (ev) act(ev)
+      else {
+        // (any other key while it plays pauses it: never a step lost under your hand; the key itself does what it does)
+        if (!field && !['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key)) act({ do: 'input' })
+        return
+      }
       e.preventDefault()
       e.stopImmediatePropagation()
     }
+    // (a click anywhere but on the tour's own controls pauses it the same way)
+    const down = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest?.('.xb-tourline, .xb-say')) act({ do: 'input' })
+    }
     window.addEventListener('keydown', on, true)
-    return () => window.removeEventListener('keydown', on, true)
+    window.addEventListener('pointerdown', down, true)
+    return () => {
+      window.removeEventListener('keydown', on, true)
+      window.removeEventListener('pointerdown', down, true)
+    }
   }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
-  const tourNow = useRef(tour)
-  tourNow.current = tour
   // the step written out as the agent does, word by word, fast (wordMs); a step already read shows at once
   const [shown, setShown] = useState(0)
   const seen = useRef<{ key?: string; at: Set<number> }>({ at: new Set() })
@@ -875,17 +916,21 @@ export function Board({
   const lensNow = useRef({ tree, lens: map?.lens })
   lensNow.current = { tree, lens: map?.lens }
   const [skipNote, setSkipNote] = useState('')
-  const goStep = (i: number) =>
+  // every change of step or mode goes through the one state machine (tourPlayer.ts playOn)
+  const act = (e: PlayEvent) =>
     setTour((t) => {
       if (!t) return t
-      const to = Math.max(0, Math.min(t.steps.length - 1, i)),
+      const p = playOn({ i: t.i, n: t.steps.length, mode: t.mode }, e)
+      if (p.i === t.i) return p.mode === t.mode ? t : { ...t, mode: p.mode }
+      const to = p.i,
         { tree: tr, lens } = lensNow.current
-      if (!lens || stepKey(tr, t.steps[to].at, lens)) return { ...t, i: to }
+      if (!lens || stepKey(tr, t.steps[to].at, lens)) return { ...t, i: to, mode: p.mode }
       const dir = to >= t.i ? 1 : -1,
         ok = nextLive(t.steps, to, dir, tr, lens) ?? nextLive(t.steps, to, dir === 1 ? -1 : 1, tr, lens)
       queueMicrotask(() => setSkipNote('A step was skipped: its place is no longer on the board.'))
-      return ok === undefined ? t : { ...t, i: ok }
+      return ok === undefined ? { ...t, mode: p.mode } : { ...t, i: ok, mode: p.mode }
     })
+  const goStep = (i: number) => act({ do: 'go', i })
   const thinking =
     !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
   const lastItem = useMemo(() => feed.findLast((a) => a.kind !== 'event'), [feed])
@@ -2014,14 +2059,63 @@ export function Board({
           .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 20 })),
       ]
     : []
-  // (where the bubble may be: on the ground, 12px inside the pane, under the map's head; never across the pane's hairline)
+  // (where the bubble may be: on the ground, PAD inside the pane, under the map's head; never across the pane's hairline)
   const headH = map ? MAP_HEAD : 0
   const tourRoom = {
-    x: 12,
-    y: headH + 12,
-    w: fieldW - 24,
-    h: boardH - headH - 24,
+    x: TOUR_PAD,
+    y: headH + TOUR_PAD,
+    w: fieldW - 2 * TOUR_PAD,
+    h: boardH - headH - 2 * TOUR_PAD,
   }
+  // what lies over the board while a tour shows: the chat box (and a card standing on it), the lane; in the board's own
+  // space, read from the page (zoom included) and again whenever one of them changes size or the board does, never on a timer
+  const [obst, setObst] = useState<Rect[]>([])
+  useLayoutEffect(() => {
+    const st = root.current
+    if (!tour || !st) {
+      setObst((o) => (o.length ? [] : o))
+      return
+    }
+    const row = document.querySelector<HTMLElement>('.dock-row')
+    const els = () => {
+      const top = row?.getBoundingClientRect().top ?? 0
+      return [
+        row?.querySelector<HTMLElement>('.work-box'),
+        ...[...(row?.children ?? [])].filter(
+          (c): c is HTMLElement => c instanceof HTMLElement && c.getBoundingClientRect().bottom <= top + 1,
+        ),
+        outer.current?.querySelector<HTMLElement>('.xb-dock[data-lane]'),
+      ].filter((e): e is HTMLElement => !!e)
+    }
+    const ro = new ResizeObserver(() => read())
+    const read = () => {
+      const a = st.getBoundingClientRect(),
+        z = st.clientWidth ? a.width / st.clientWidth : 1
+      const list = els()
+      ro.disconnect()
+      ro.observe(st)
+      list.forEach((e) => ro.observe(e))
+      const rs = list
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => ({
+          x: Math.round((r.left - a.left) / z),
+          y: Math.round((r.top - a.top) / z),
+          w: Math.round(r.width / z),
+          h: Math.round(r.height / z),
+        }))
+      setObst((o) => (JSON.stringify(o) === JSON.stringify(rs) ? o : rs))
+    }
+    read()
+    const mo = new MutationObserver(read)
+    if (row) mo.observe(row, { childList: true })
+    window.addEventListener('resize', read)
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+      window.removeEventListener('resize', read)
+    }
+  }, [!!tour, area.w, area.h, dockH]) // eslint-disable-line react-hooks/exhaustive-deps
   // the pointer's tip and the bubble from the node's ONE rectangle, in one call (tourPlayer.ts anchorOf): they cannot part
   const anchor =
     tour && map && onRect && restT !== undefined
@@ -2033,6 +2127,7 @@ export function Board({
           size: cardSize,
           next: nextRect,
           others: covers,
+          obstacles: obst,
         })
       : undefined
   // (a picture's page: what the guide says is a caption in the room kept above the picture, at its left edge; the
@@ -2047,23 +2142,50 @@ export function Board({
   const cardAt = anchor
     ? { x: anchor.bubble.x - ptip.x, y: anchor.bubble.y - ptip.y, side: anchor.bubble.side }
     : bubbleAt(tip, cardSize, titleRect, tourRoom, [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers])
-  // the pointer travels: longer for a longer way (travelMs), eased in and out. Decided while rendering, so the move and
-  // its transition reach the page in the same commit (set a beat later, the pointer had already jumped)
-  const [gl, setGl] = useState({ on, x: ptip.x, y: ptip.y, ms: 0, n: 0 })
-  if (gl.on !== on)
-    setGl({
-      on,
-      x: ptip.x,
-      y: ptip.y,
-      ms: calm() ? 0 : (tv?.ms ?? travelMs(Math.hypot(ptip.x - gl.x, ptip.y - gl.y))),
-      n: gl.n + 1,
-    })
-  else if (!gl.ms && (gl.x !== ptip.x || gl.y !== ptip.y)) setGl({ ...gl, x: ptip.x, y: ptip.y })
+  // the pointer travels: ONE trip when the place it is on changes (tripMs by distance, 280 to 700ms; a reveal's own move
+  // keeps the time the reveal waits for), played by one requestAnimationFrame loop that writes the same transform to the
+  // pointer and to its bubble's layer: they move as one. A hop under SNAP_PX, reduced motion: set at once. Between trips
+  // the layer is set where the anchor says on every render (a relayout, a resize: re-anchored, never from a timer).
+  const drawn = useRef<{ x: number; y: number }>(undefined),
+    goal = useRef(ptip)
+  goal.current = ptip
+  const [gl, setGl] = useState({ on, ms: 0, n: 0 })
+  if (gl.on !== on) {
+    const from = drawn.current,
+      d = from ? Math.hypot(ptip.x - from.x, ptip.y - from.y) : 0
+    setGl({ on, ms: tripMs(d, calm()) && (tv?.busy && tv.ms ? tv.ms : tripMs(d)), n: gl.n + 1 })
+  }
   const glide = gl.ms
-  useEffect(() => {
-    if (!gl.ms) return
-    const t = setTimeout(() => setGl((g) => (g.n === gl.n ? { ...g, ms: 0 } : g)), gl.ms + 60)
-    return () => clearTimeout(t)
+  const ptrEl = useRef<HTMLDivElement>(null),
+    followEl = useRef<HTMLDivElement>(null),
+    tripOn = useRef(false)
+  const put = (p: { x: number; y: number }) => {
+    drawn.current = p
+    const t = `translate3d(${p.x}px, ${p.y}px, 0)`
+    if (ptrEl.current) ptrEl.current.style.transform = t
+    if (followEl.current) followEl.current.style.transform = t
+  }
+  useLayoutEffect(() => {
+    if (!tripOn.current) put(goal.current)
+  })
+  useLayoutEffect(() => {
+    const from = drawn.current
+    if (!gl.ms || !from) return
+    tripOn.current = true
+    const t0 = performance.now()
+    let raf = requestAnimationFrame(function frame(now) {
+      const k = Math.min(1, (now - t0) / gl.ms)
+      put(glideAt(from, goal.current, k)) // (the goal is read each frame: a relayout mid-trip bends the end, never restarts it)
+      if (k < 1) raf = requestAnimationFrame(frame)
+      else {
+        tripOn.current = false
+        setGl((g) => (g.n === gl.n ? { ...g, ms: 0 } : g))
+      }
+    })
+    return () => {
+      cancelAnimationFrame(raf)
+      tripOn.current = false
+    }
   }, [gl.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const travel = !!(glide || tv?.busy)
   const words = useMemo(() => (stepOn ? wordsOf(stepOn.say) : []), [stepOn])
@@ -2087,6 +2209,13 @@ export function Board({
     t = setTimeout(tick, ms)
     return () => clearTimeout(t)
   }, [tour?.key, tour?.i, travel, words]) // eslint-disable-line react-hooks/exhaustive-deps
+  // playing: a step that has arrived and is written is read for its time (dwellMs), then the next comes by itself
+  const stepRead = !!tour && !travel && shown >= words.length
+  useEffect(() => {
+    if (!tour || !stepOn || !dwells({ i: tour.i, n: tour.steps.length, mode: tour.mode }, stepRead)) return
+    const t = setTimeout(() => act({ do: 'dwell' }), dwellMs(stepOn.say))
+    return () => clearTimeout(t)
+  }, [tour?.key, tour?.i, tour?.mode, stepRead]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- every box moves to its new place (transform only); what is new fades in, what the agent drew in the order drawn ---
   const prev = useRef(new Map<string, Placed>())
@@ -2877,7 +3006,7 @@ export function Board({
               data-mode={ptr.mode}
               data-thinking={thinking ? '' : undefined}
               data-near={ptip.x > fieldW - 280 ? '' : undefined}
-              style={{ transform: `translate(${ptip.x}px, ${ptip.y}px)` }}
+              ref={ptrEl} // (its transform is the player's: written by the trip's frames or the anchor, never by React)
               aria-hidden
             >
               <svg viewBox="0 0 20 22" className="xb-cursor">
@@ -2914,15 +3043,13 @@ export function Board({
         // the step's text beside the pointer, in the agent's voice: whole (it scrolls inside itself past its height)
         // the agent talking from its pointer: one layer that travels with it (the same move), its text when it is there
         <div
+          ref={followEl}
           className="xb-tourfollow"
           data-shown={shown}
           data-words={words.length}
           data-step={tour.i + 1}
           data-steps={tour.steps.length}
-          style={{
-            transform: `translate(${ptip.x}px, ${ptip.y}px)`,
-            ...(glide ? { transition: `transform ${glide}ms cubic-bezier(0.65, 0, 0.35, 1)` } : {}),
-          }}
+          data-mode={tour.mode}
         >
           <section
             ref={cardRef}
@@ -2956,29 +3083,6 @@ export function Board({
                     </span>
                   ))}
                 </p>
-                {tour.steps.length > 7 ? (
-                  <span className="xb-say-n">
-                    {tour.i + 1} / {tour.steps.length}
-                  </span>
-                ) : (
-                  tour.steps.length > 1 && (
-                    <span className="xb-say-steps">
-                      {tour.steps.map((_, i) => (
-                        <Button
-                          key={i}
-                          variant="ghost"
-                          size="sm"
-                          className="xb-say-step"
-                          aria-label={`Step ${i + 1}`}
-                          aria-current={i === tour.i ? 'step' : undefined}
-                          onClick={() => goStep(i)}
-                        >
-                          <i />
-                        </Button>
-                      ))}
-                    </span>
-                  )
-                )}
               </>
             )}
           </section>
@@ -2989,7 +3093,7 @@ export function Board({
           {box}
         </section>
       )}
-      {ch && ch.sig === sig && (trailOn || !playing) && (
+      {ch && ch.sig === sig && !tour && (trailOn || !playing) && (
         // the step trail and the replay control: an overlay on the board's foot (absolute, nothing under it moves). The step now, the
         // last three faintly; once it has ended the lines fade and the replay icon stays until the next exchange
         <div
@@ -3034,13 +3138,40 @@ export function Board({
               <p className="xb-tourline">
                 <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" />
                 <span className="xb-tourline-ask">{plain(tour.ask)}</span>
-                <span className="xb-tourline-n">
-                  {tour.i + 1} / {tour.steps.length}
-                </span>
-                <span className="xb-tourline-keys" aria-hidden>
-                  <Kbd keys="←" />
-                  <Kbd keys="→" />
-                </span>
+                {/* the tour's one status: where it is (dots, a click goes there; past seven "2 / 12"), and play, pause or replay */}
+                {tour.steps.length > 7 ? (
+                  <span className="xb-tourline-n" aria-live="polite">
+                    {tour.i + 1} / {tour.steps.length}
+                  </span>
+                ) : (
+                  <span className="xb-say-steps" role="group" aria-label="Steps">
+                    {tour.steps.map((_, i) => (
+                      <Button
+                        key={i}
+                        variant="ghost"
+                        size="sm"
+                        className="xb-say-step"
+                        aria-label={`Step ${i + 1} of ${tour.steps.length}`}
+                        aria-current={i === tour.i ? 'step' : undefined}
+                        onClick={() => goStep(i)}
+                      >
+                        <i />
+                      </Button>
+                    ))}
+                  </span>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="xb-tourline-play"
+                  data-mode={tour.mode}
+                  icon={tour.mode === 'playing' ? Pause : tour.mode === 'done' ? RotateCcw : Play}
+                  label={
+                    tour.mode === 'playing' ? 'Pause the tour' : tour.mode === 'done' ? 'Replay the tour' : 'Play on'
+                  }
+                  keys="Space"
+                  onClick={() => act({ do: 'toggle' })}
+                />
                 {onGo && (
                   <Button
                     variant="ghost"

@@ -103,6 +103,14 @@ await ev(`document.querySelector('textarea[data-composer]').focus()`)
 await send('Input.insertText', { text: process.env.T_ASK ?? 'odd order tour' })
 await key('Enter')
 for (let i = 0; i < 60 && !(await ev(`!!document.querySelector('.xb-tourfollow')`)); i++) await sleep(250)
+// T_FILM: frames of the tour playing by itself (the trips between its first steps), every T_FILM ms for T_FILM_N frames
+if (process.env.T_FILM && SHOTS)
+  for (let f = 0; f < +(process.env.T_FILM_N ?? 40); f++) {
+    await shot(`film-${String(f).padStart(2, '0')}`)
+    await sleep(+process.env.T_FILM)
+  }
+// (it plays on by itself; the checks below step by hand, so it is paused first, from its own control)
+await ev(`document.querySelector('.xb-tourline-play[data-mode=playing]')?.click()`)
 await sleep(400)
 await ev('window.__shift = 0') // (the tour's own shifts: asking and the reply arriving are the dock's)
 const steps = Number(await ev(`document.querySelector('.xb-tourfollow')?.dataset.steps ?? 0`))
