@@ -75,6 +75,8 @@ export const PAD = 24,
 export type Laid = {
   /** how tall the drawing is: more than the room when the ground scrolls */
   height: number
+  /** where the last box ends (and the ground's padding) */
+  content: number
   goal: Rect
   streams: (BoardStream & Rect & { rows: number; more: number; nameLines: number; lines: number[] })[]
   before: (Tied & Rect)[]
@@ -178,7 +180,7 @@ export function layoutBoard(m: BoardModel, area: { w: number; h: number }): Laid
   const cell = Math.floor((room - (rowsN - 1) * GAP) / rowsN)
   const sized = m.streams.map((s) => {
     // the whole names: a stream's on up to two lines, a ticket's on up to three (the room for them is counted here, not guessed by the browser)
-    const nameLines = linesOf(s.name, w - 52, 7.4, 2)
+    const nameLines = linesOf(s.name, w - 52, 7.4, 3)
     const head = HEAD + (nameLines - 1) * LINE
     // what the room allows, kept between 3 and 6: a short room scrolls instead of leaving every card a title and a count
     const limit = Math.min(ROWS_MAX, Math.max(ROWS_MIN, Math.floor((cell - head - 8) / ROW)))
@@ -202,6 +204,7 @@ export function layoutBoard(m: BoardModel, area: { w: number; h: number }): Laid
   const gy = goal.y + Math.round(goal.h / 2)
   return {
     height: Math.max(area.h, bottom),
+    content: bottom,
     goal,
     streams,
     before,
