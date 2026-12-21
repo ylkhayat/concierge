@@ -29,10 +29,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { appColor } from '../../appColor.ts'
 import { dayOf } from '../../components/Standup.tsx'
 import { Button, IconButton } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
+import { Tip } from '../../design/Tip.tsx'
 import { PaneHead } from '../kit/Panes.tsx'
 import { hide } from '../../design/pop.ts'
 import { hrefOf, linkTo } from '../../links.ts'
@@ -93,15 +93,20 @@ function Row({
         }}
         className={`flex h-row-md min-w-0 items-center gap-2 rounded-ctl px-2 outline-offset-0 ${picked ? 'sel-row' : 'hov'}`}
       >
-        <span className="min-w-0 flex-1 truncate text-small text-fg-1">{line.title || line.id}</span>
+        {/* the reference follows its title: the eye does not cross a wide column to find it; the project is its tip */}
+        <span className="min-w-0 truncate text-small text-fg-1">{line.title || line.id}</span>
         <span
-          className={`flex shrink-0 items-center justify-end gap-2 group-hover/row:opacity-0 group-focus-within/row:opacity-0 ${picked ? 'opacity-0' : ''}`}
+          className={`shrink-0 group-hover/row:opacity-0 group-focus-within/row:opacity-0 ${picked ? 'opacity-0' : ''}`}
         >
-          {line.project && (
-            <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${appColor(line.project).bar}`} />
+          {line.project ? (
+            <Tip text={line.project} side="top" focusable>
+              <span className="font-mono text-meta text-fg-4">{line.id}</span>
+            </Tip>
+          ) : (
+            <span className="font-mono text-meta text-fg-4">{line.id}</span>
           )}
-          <span className="w-14 truncate text-right font-mono text-meta text-fg-4">{line.id}</span>
         </span>
+        <span className="flex-1" />
       </a>
       <IconButton
         size="sm"
@@ -489,7 +494,7 @@ export function DayPicker({
                 hide(e.currentTarget.closest<HTMLElement>('[popover]'))
                 onPick(k)
               }}
-              className={`mx-auto flex size-9 flex-col items-center justify-center rounded-ctl px-0 py-0 text-small tabular-nums disabled:cursor-default disabled:opacity-30 ${on ? 'bg-accent text-on-accent font-semibold' : k === today ? 'font-semibold text-accent-text hov' : rest ? 'text-fg-4 hov' : 'text-fg-2 hov'}`}
+              className={`mx-auto flex size-9 flex-col items-center justify-center rounded-ctl px-0 py-0 text-small tabular-nums disabled:cursor-not-allowed disabled:opacity-30 ${on ? 'bg-accent text-on-accent font-semibold' : k === today ? 'font-semibold text-accent-text hov' : rest ? 'text-fg-4 hov' : 'text-fg-2 hov'}`}
             >
               {d.getDate()}
               <span

@@ -2,7 +2,18 @@
 // since the last standup, what blocks you, what is today. The facts and what you do with them (read, your own lines,
 // the written summary, copy) are the old view's own (src/components/Standup.tsx useStandup); this is how they are laid out and walked.
 import { KEYS } from '../../shortcuts.ts'
-import { Check, ChevronLeft, ChevronRight, Copy, FileText, FileType, PinOff, Users } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Plus,
+  FileText,
+  FileType,
+  PinOff,
+  Users,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useView } from '../../App.tsx'
 import { dayOf, nextStandup, planOf, progressOf, useStandup } from '../../components/Standup.tsx'
@@ -12,7 +23,7 @@ import { atLeast, useBand } from '../../design/bands.ts'
 import { Sheet as Dialog } from '../../design/Dialog.tsx'
 import { ErrorState } from '../../design/Empty.tsx'
 import { TabBar } from '../../design/TabBar.tsx'
-import type { MenuItem } from '../../design/Menu.tsx'
+import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { isTyping, param, setParam } from '../../lib.ts'
 import type { Say } from '../../toast.ts'
 import { Bar, Page } from '../kit/Page.tsx'
@@ -275,8 +286,6 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
       head={
         <PageHead
           name="Standup"
-          moreLabel="More"
-          more={more}
           tools={
             <span className="flex items-center gap-1">
               <IconButton
@@ -327,23 +336,47 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
                   {written && <span aria-hidden className="ml-1 size-1.5 rounded-full bg-accent" />}
                 </Button>
               )}
-              <Button
-                variant="primary"
-                size="lg"
-                icon={copied ? Check : Copy}
-                onClick={copy}
-                disabled={!here || total === 0}
-                keys={KEYS.copy}
-              >
-                Copy
-              </Button>
+              <span className="inline-flex items-center gap-px">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  icon={copied ? Check : Copy}
+                  onClick={copy}
+                  disabled={!here || total === 0}
+                  keys={KEYS.copy}
+                  className="rounded-r-none"
+                >
+                  Copy
+                </Button>
+                <Menu
+                  variant="primary"
+                  size="lg"
+                  icon={ChevronDown}
+                  label="Copy as, and the teams"
+                  items={more}
+                  side="bottom"
+                  align="end"
+                  className="rounded-l-none"
+                />
+              </span>
             </>
           }
         />
       }
       bar={
         wide ? undefined : (
-          <Bar>
+          <Bar
+            end={
+              col < 3 ? (
+                <IconButton
+                  icon={Plus}
+                  label="Add a line"
+                  aria-expanded={adding === IDS[col]}
+                  onClick={() => setAdding(adding === IDS[col] ? null : IDS[col])}
+                />
+              ) : undefined
+            }
+          >
             <TabBar
               label="Column"
               value={col === 3 ? 'summary' : IDS[col]}
@@ -392,7 +425,9 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
           ))}
           {(ultra || (!wide && col === 3)) && (
             <section aria-label="Summary" className="sd-col sd-summary">
-              <PaneHead end={summaryActions}>Summary</PaneHead>
+              <PaneHead end={summaryActions}>
+                <span className="type-small font-medium text-fg-1">Summary</span>
+              </PaneHead>
               <PaneScroll>
                 <div className="px-pane-pad pb-4">{summaryBody}</div>
               </PaneScroll>

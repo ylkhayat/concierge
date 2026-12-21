@@ -48,8 +48,19 @@
 .sd-board[data-band='wide'] {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* ultra: a column is read, so it stops at 600px (a title and its reference stay together); the summary beside them is 420 */
 .sd-board[data-band='ultra'] {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) var(--context-w);
+  grid-template-columns: repeat(3, minmax(0, 600px)) var(--list-w-ultra);
+  justify-content: start;
+}
+/* with no tab bar over it the board is parted from the head by a hairline of its own */
+.sd-board[data-band='wide'],
+.sd-board[data-band='ultra'] {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+/* narrow: the tab bar adds a line, so a column has no heading of its own (its Add is the bar's) */
+.sd-board:not([data-band='wide'], [data-band='ultra']) .sd-col:not(.sd-summary) > .pane-head {
+  display: none;
 }
 .sd-summary {
   display: flex;
@@ -61,4 +72,7 @@
 }
 .sd-board:not([data-band='ultra']) > .sd-summary {
   border-left: 0;
+}
+.sd-board:not([data-band='wide'], [data-band='ultra']) .sd-col .standup-in {
+  padding-top: var(--s-2);
 }
