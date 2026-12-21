@@ -8,10 +8,16 @@
 //  ANCHOR   one function (anchorOf) takes the node's ONE rectangle, in the board's own coordinate space, and returns both the
 //           pointer's tip and the bubble's place: they cannot be anywhere but beside each other, whatever moved.
 //  RE-ANCHOR  Board.tsx calls anchorOf again on every layout change (the board relaid out, a resize, a section opening, text
-//           arriving): the tip and the bubble are always derived from the same rectangle in the same render.
+//           arriving): the tip and the bubble are always derived from the same rectangle in the same render. The chat box and
+//           the lane are obstacles (freeRoom): neither the tip nor the bubble is ever under them, PAD px clear.
+//  TRAVEL   one trip per step: tripMs by distance (280 to 700ms, a hop under SNAP_PX set at once), one ease over the whole
+//           trip on a gentle arc (glideAt), played by ONE requestAnimationFrame loop that moves the pointer and its bubble
+//           as one layer. Reduced motion: no trip, the step is there at once.
+//  PLAY     one state machine (playOn): the step, and playing / paused / done. A step read for its time (dwellMs) moves on by
+//           itself while playing; a key or click elsewhere pauses; the arrows skip; the end offers the replay.
 import type { Tree } from './whiteboard.ts'
 import { pathTo } from './whiteboard.ts'
-import { beatsOf, seenBeats } from './tour.ts'
+import { beatsOf, seenBeats, travelMs } from './tour.ts'
 import { lensOf, resolveKey, type Lens } from './mindmap.ts'
 import { addressOf } from '../../../shared/boardAddress.ts'
 
@@ -87,7 +93,45 @@ export type Anchor = {
   /** the bubble's top-left corner, in the same space as the tip */
   bubble: { x: number; y: number; side: Side }
 }
-/** The one place both are decided: from the node's rectangle (the board's coordinate space) and what is around it. */
+
+// --- obstacles -------------------------------------------------------------------------------------------------------------
+
+/** The collision padding, px: the bubble and the pointer keep this far from the pane's edges, the lane and the chat box. */
+export const PAD = 16
+const area = (r: Rect) => Math.max(0, r.w) * Math.max(0, r.h)
+const meets = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+/** The room left for the pointer and its bubble once the obstacles (the chat box, the lane: what lies over the board) are
+ *  taken out, each `pad` px wider on every side: for each one that reaches into the room, of the four strips beside it (above,
+ *  below, left, right) the largest is kept. Deterministic, ties in that order. An obstacle that covers all of it leaves the
+ *  room as it was (nowhere better to be). */
+export function freeRoom(room: Rect, obstacles: readonly Rect[], pad = PAD): Rect {
+  let r = room
+  for (const o0 of obstacles) {
+    if (!o0.w || !o0.h) continue
+    const o = { x: o0.x - pad, y: o0.y - pad, w: o0.w + 2 * pad, h: o0.h + 2 * pad }
+    if (!meets(r, o)) continue
+    const cands: Rect[] = [
+      { x: r.x, y: r.y, w: r.w, h: o.y - r.y },
+      { x: r.x, y: o.y + o.h, w: r.w, h: r.y + r.h - (o.y + o.h) },
+      { x: r.x, y: r.y, w: o.x - r.x, h: r.h },
+      { x: o.x + o.w, y: r.y, w: r.x + r.w - (o.x + o.w), h: r.h },
+    ]
+    const best = cands.reduce((b, c) => (area(c) > area(b) ? c : b), cands[0])
+    if (area(best) > 0) r = best
+  }
+  return r
+}
+/** How far the map must move (dx, dy) for a node's head to stand inside the free room: 0, 0 when it already does. The map is
+ *  moved first, then the pointer travels: never both at once (research §7.10). A head larger than the room aligns its start. */
+export function panFor(head: Rect, room: Rect): { dx: number; dy: number } {
+  const axis = (a: number, len: number, lo: number, size: number) =>
+    len > size || a < lo ? lo - a : a + len > lo + size ? lo + size - (a + len) : 0
+  return { dx: axis(head.x, head.w, room.x, room.w), dy: axis(head.y, head.h, room.y, room.h) }
+}
+
+/** The one place both are decided: from the node's rectangle (the board's coordinate space) and what is around it. The board
+ *  is the pane inset by PAD; `obstacles` (the chat box, the lane, in the same space) are kept PAD clear by both the tip and the
+ *  bubble: neither is ever under them. */
 export function anchorOf(i: {
   node: Rect
   titleLen: number
@@ -96,15 +140,98 @@ export function anchorOf(i: {
   next?: Rect
   others?: (Rect & { weight?: number })[]
   whole?: boolean // the node is a picture: the bubble keeps clear of all of it, not only of its head
+  obstacles?: readonly Rect[]
 }): Anchor {
-  const t0 = tipOf(i.node, i.titleLen, { w: i.board.x + i.board.w, h: i.board.y + i.board.h })
-  const b = bubbleBeside(t0, i.size, i.whole ? i.node : headOf(i.node), i.board, [
+  const room = freeRoom(i.board, i.obstacles ?? [])
+  const t1 = tipOf(i.node, i.titleLen, { w: room.x + room.w, h: room.y + room.h })
+  // (the tip itself inside the free room: under the chat box it would be hidden)
+  const t0 = {
+    x: Math.max(room.x, Math.min(room.x + room.w - 4, t1.x)),
+    y: Math.max(room.y, Math.min(room.y + room.h - 4, t1.y)),
+  }
+  const b = bubbleBeside(t0, i.size, i.whole ? i.node : headOf(i.node), room, [
     ...(i.next ? [{ ...i.next, weight: 100 }] : []),
     ...(i.others ?? []).map((o) => ({ ...o, weight: o.weight ?? 1 })),
   ])
   const tip = b.tip ?? t0 // (a bubble level with the head moves the tip to that end of it: the two stay together)
   return { tip, bubble: { x: tip.x + b.x, y: tip.y + b.y, side: b.side } }
 }
+
+// --- travel ----------------------------------------------------------------------------------------------------------------
+
+/** Moves shorter than this (px) are not animated: the pointer is set there (no jitter on a re-anchor). */
+export const SNAP_PX = 4
+/** One trip's duration: longer for a longer way, 280 to 700ms (research §7.4); 0 for a hop under SNAP_PX or reduced motion. */
+export const tripMs = (d: number, reduced = false) => (reduced || d < SNAP_PX ? 0 : travelMs(d))
+/** One ease over the whole trip (in and out), never per hop. */
+export const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+/** Where the pointer is at fraction `t` (0..1, of time) of a trip: on a gentle arc (its bend 12% of the way, at most 48px,
+ *  always to the same hand of the direction of travel), eased once. At 0 and 1 exactly the ends. */
+export function glideAt(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  t: number,
+): { x: number; y: number } {
+  const k = ease(t)
+  if (k <= 0) return { x: from.x, y: from.y }
+  if (k >= 1) return { x: to.x, y: to.y }
+  const dx = to.x - from.x,
+    dy = to.y - from.y,
+    d = Math.hypot(dx, dy)
+  const bend = d < SNAP_PX ? 0 : Math.min(48, d * 0.12)
+  const cx = (from.x + to.x) / 2 + (d ? (-dy / d) * bend : 0),
+    cy = (from.y + to.y) / 2 + (d ? (dx / d) * bend : 0)
+  const u = 1 - k
+  return { x: u * u * from.x + 2 * u * k * cx + k * k * to.x, y: u * u * from.y + 2 * u * k * cy + k * k * to.y }
+}
+
+// --- the player's state ----------------------------------------------------------------------------------------------------
+
+export type Mode = 'playing' | 'paused' | 'done'
+export type Play = { i: number; n: number; mode: Mode }
+export type PlayEvent =
+  | { do: 'go'; i: number }
+  | { do: 'next' | 'prev' | 'first' | 'last' }
+  /** the step has been read for its time (dwellMs): the next one, or the end */
+  | { do: 'dwell' }
+  | { do: 'pause' | 'resume' | 'toggle' | 'replay' }
+  /** any other key or click while it plays: it pauses (never a step lost under your hand) */
+  | { do: 'input' }
+/** The tour's one state machine: which step, and whether it plays on by itself. Going to a step keeps the mode (a skip while
+ *  playing plays on from there); going back from the end pauses there; the last step read ends it ('done', the replay shows). */
+export function playOn(s: Play, e: PlayEvent): Play {
+  const last = Math.max(0, s.n - 1),
+    at = (i: number) => Math.max(0, Math.min(last, i))
+  const move = (i: number): Play => {
+    const to = at(i)
+    return { ...s, i: to, mode: s.mode === 'done' ? (to === s.i ? 'done' : 'paused') : s.mode }
+  }
+  switch (e.do) {
+    case 'go':
+      return move(e.i)
+    case 'next':
+      return s.i >= last ? { ...s, mode: 'done' } : move(s.i + 1)
+    case 'prev':
+      return move(s.i - 1)
+    case 'first':
+      return move(0)
+    case 'last':
+      return move(last)
+    case 'dwell':
+      return s.mode !== 'playing' ? s : s.i >= last ? { ...s, mode: 'done' } : { ...s, i: s.i + 1 }
+    case 'pause':
+    case 'input':
+      return s.mode === 'playing' ? { ...s, mode: 'paused' } : s
+    case 'resume':
+      return s.mode === 'paused' ? { ...s, mode: 'playing' } : s.mode === 'done' ? { ...s, i: 0, mode: 'playing' } : s
+    case 'toggle':
+      return s.mode === 'playing' ? { ...s, mode: 'paused' } : playOn(s, { do: 'resume' })
+    case 'replay':
+      return { ...s, i: 0, mode: 'playing' }
+  }
+}
+/** Whether the step now waits to move on by itself (its dwell running): only while playing, once it has arrived and is written. */
+export const dwells = (s: Play, settled: boolean) => s.mode === 'playing' && settled && s.n > 0
 
 // --- resolve ---------------------------------------------------------------------------------------------------------------
 

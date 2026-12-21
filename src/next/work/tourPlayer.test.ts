@@ -4,8 +4,18 @@ import { treeOf, type WNode } from './whiteboard.ts'
 import {
   anchorOf,
   bubbleBeside,
+  dwells,
   dwellMs,
+  ease,
+  freeRoom,
+  glideAt,
   headOf,
+  PAD,
+  panFor,
+  playOn,
+  SNAP_PX,
+  tripMs,
+  type Play,
   liveSteps,
   nextLive,
   revealPlan,
@@ -203,4 +213,148 @@ test('anchor: a row opened in a column with free ground beside it: the bubble is
   assert.equal(bb.y, node.y)
   assert.equal(bb.x + size.w, node.x - 12)
   assert.ok(a.tip.x >= node.x && a.tip.x <= node.x + 24 && a.tip.y > node.y && a.tip.y < node.y + node.h)
+})
+
+// --- obstacles: the chat box and the lane ----------------------------------------------------------------------------------
+
+const meets = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const grow = (r: Rect, p: number): Rect => ({ x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2 * p })
+
+test('freeRoom: an obstacle at the foot (the chat box) takes the strip above it, PAD clear; none reaching in changes nothing', () => {
+  const room: Rect = { x: 16, y: 56, w: 1000, h: 700 }
+  const chat: Rect = { x: 200, y: 640, w: 600, h: 200 }
+  const r = freeRoom(room, [chat])
+  assert.deepEqual(r, { x: 16, y: 56, w: 1000, h: 640 - PAD - 56 })
+  assert.ok(!meets(r, grow(chat, PAD - 0.5)))
+  assert.deepEqual(freeRoom(room, [{ x: 2000, y: 0, w: 100, h: 100 }]), room)
+  assert.deepEqual(freeRoom(room, [{ x: 0, y: 0, w: 0, h: 0 }]), room, 'an empty rectangle is no obstacle')
+})
+test('freeRoom: a tall side panel (the lane on a wide board) takes the room left of it; two obstacles both kept clear', () => {
+  const room: Rect = { x: 16, y: 16, w: 1400, h: 800 }
+  const lane: Rect = { x: 1100, y: 0, w: 340, h: 900 },
+    chat: Rect = { x: 300, y: 760, w: 600, h: 120 }
+  const r = freeRoom(room, [lane, chat])
+  assert.ok(!meets(r, grow(lane, PAD - 0.5)) && !meets(r, grow(chat, PAD - 0.5)))
+  assert.equal(r.x, 16)
+  assert.equal(r.x + r.w, 1100 - PAD)
+  assert.equal(r.y + r.h, 760 - PAD)
+})
+test('freeRoom: an obstacle over all of the room leaves it as it was (nowhere better)', () => {
+  const room: Rect = { x: 16, y: 16, w: 400, h: 300 }
+  assert.deepEqual(freeRoom(room, [{ x: 0, y: 0, w: 1000, h: 1000 }]), room)
+})
+test('panFor: a head under the chat box is moved up into the free room, one inside is not moved', () => {
+  const room: Rect = { x: 16, y: 56, w: 1000, h: 500 }
+  assert.deepEqual(panFor({ x: 100, y: 100, w: 300, h: 34 }, room), { dx: 0, dy: 0 })
+  assert.deepEqual(panFor({ x: 100, y: 600, w: 300, h: 34 }, room), { dx: 0, dy: 556 - 634 })
+  assert.deepEqual(panFor({ x: 100, y: 20, w: 300, h: 34 }, room), { dx: 0, dy: 36 })
+  assert.deepEqual(panFor({ x: 900, y: 100, w: 300, h: 34 }, room), { dx: -184, dy: 0 })
+})
+test('anchorOf with the chat box as an obstacle: neither the tip nor the bubble is under it, both PAD clear', () => {
+  const pane: Rect = { x: 16, y: 56, w: 1100, h: 760 }
+  const chat: Rect = { x: 250, y: 700, w: 700, h: 160 }
+  for (const y of [120, 400, 560, 640]) {
+    for (const x of [40, 400, 800]) {
+      const node: Rect = { x, y, w: 260, h: 48 }
+      const a = anchorOf({ node, titleLen: 10, board: pane, size, obstacles: [chat] })
+      const b = { x: a.bubble.x, y: a.bubble.y, ...size }
+      assert.ok(!meets(b, grow(chat, PAD - 0.5)), `bubble clear of the chat box for a node at ${x},${y}`)
+      assert.ok(!meets({ x: a.tip.x, y: a.tip.y, w: 1, h: 1 }, grow(chat, PAD - 0.5)), `tip clear at ${x},${y}`)
+      assert.ok(b.x >= pane.x && b.x + b.w <= pane.x + pane.w && b.y >= pane.y, 'inside the pane')
+    }
+  }
+})
+test('anchorOf: the bubble is anchored from the same rectangle as the tip, 12px off it, and moves with it', () => {
+  const pane: Rect = { x: 16, y: 56, w: 1100, h: 760 }
+  const node: Rect = { x: 200, y: 200, w: 260, h: 48 }
+  const a = anchorOf({ node, titleLen: 8, board: pane, size })
+  const moved = anchorOf({ node: { ...node, x: node.x + 37, y: node.y + 11 }, titleLen: 8, board: pane, size })
+  assert.deepEqual({ x: moved.tip.x - a.tip.x, y: moved.tip.y - a.tip.y }, { x: 37, y: 11 })
+  assert.deepEqual(
+    { x: moved.bubble.x - moved.tip.x, y: moved.bubble.y - moved.tip.y },
+    { x: a.bubble.x - a.tip.x, y: a.bubble.y - a.tip.y },
+    'the bubble keeps its place off the tip',
+  )
+  assert.equal(a.bubble.side, 'br')
+  assert.equal(a.bubble.x - a.tip.x, 12)
+})
+
+// --- travel ----------------------------------------------------------------------------------------------------------------
+
+test('tripMs: 280 to 700ms by distance, a hop under SNAP_PX set at once, reduced motion always at once', () => {
+  assert.equal(tripMs(0), 0)
+  assert.equal(tripMs(SNAP_PX - 0.1), 0)
+  assert.equal(tripMs(SNAP_PX), 280)
+  assert.equal(tripMs(5000), 700)
+  assert.ok(tripMs(400) > tripMs(200) && tripMs(800) > tripMs(400))
+  assert.equal(tripMs(600, true), 0)
+})
+test('glideAt: the trip starts and ends exactly at its ends, eased once, on a gentle arc to one hand', () => {
+  const a = { x: 100, y: 100 },
+    b = { x: 700, y: 100 }
+  assert.deepEqual(glideAt(a, b, 0), a)
+  assert.deepEqual(glideAt(a, b, 1), b)
+  assert.deepEqual(glideAt(a, b, 1.3), b)
+  const mid = glideAt(a, b, 0.5)
+  assert.ok(Math.abs(mid.x - 400) < 1, 'halfway in time is halfway along')
+  assert.ok(mid.y > 100 && mid.y - 100 <= 48, 'the arc bends, at most 48px')
+  // (one ease over the whole trip: slow at both ends, fastest in the middle, never backwards)
+  let prev = 0
+  const steps: number[] = []
+  for (let i = 1; i <= 20; i++) {
+    const x = glideAt(a, b, i / 20).x
+    assert.ok(x >= prev - 1e-9)
+    steps.push(x - (prev || a.x))
+    prev = x
+  }
+  assert.ok(steps[0] < steps[9] && steps[19] < steps[9])
+  assert.equal(ease(0), 0)
+  assert.equal(ease(1), 1)
+  assert.ok(Math.abs(ease(0.5) - 0.5) < 1e-9)
+  // (a tiny hop does not bend)
+  assert.deepEqual(glideAt({ x: 0, y: 0 }, { x: 2, y: 0 }, 0.5).y, 0)
+})
+
+// --- the player's state machine --------------------------------------------------------------------------------------------
+
+test('playOn: playing moves on by itself step after step, and the last step read ends it', () => {
+  let s: Play = { i: 0, n: 3, mode: 'playing' }
+  s = playOn(s, { do: 'dwell' })
+  assert.deepEqual(s, { i: 1, n: 3, mode: 'playing' })
+  s = playOn(s, { do: 'dwell' })
+  s = playOn(s, { do: 'dwell' })
+  assert.deepEqual(s, { i: 2, n: 3, mode: 'done' })
+  assert.deepEqual(playOn(s, { do: 'dwell' }), s, 'done stays done')
+})
+test('playOn: a key or click elsewhere pauses; paused, the dwell never moves it; resume plays on from there', () => {
+  let s: Play = { i: 1, n: 4, mode: 'playing' }
+  s = playOn(s, { do: 'input' })
+  assert.equal(s.mode, 'paused')
+  assert.deepEqual(playOn(s, { do: 'dwell' }), s)
+  s = playOn(s, { do: 'toggle' })
+  assert.deepEqual(s, { i: 1, n: 4, mode: 'playing' })
+  assert.deepEqual(playOn({ ...s, mode: 'done' }, { do: 'input' }), { ...s, mode: 'done' })
+})
+test('playOn: the arrows skip and keep the mode; Home and End; past the end is done; back from the end pauses', () => {
+  const s: Play = { i: 0, n: 4, mode: 'playing' }
+  assert.deepEqual(playOn(s, { do: 'next' }), { i: 1, n: 4, mode: 'playing' })
+  assert.deepEqual(playOn(s, { do: 'prev' }), s)
+  assert.deepEqual(playOn(s, { do: 'last' }), { i: 3, n: 4, mode: 'playing' })
+  assert.deepEqual(playOn({ ...s, mode: 'paused' }, { do: 'go', i: 2 }), { i: 2, n: 4, mode: 'paused' })
+  assert.deepEqual(playOn({ ...s, i: 3 }, { do: 'next' }), { i: 3, n: 4, mode: 'done' })
+  assert.deepEqual(playOn({ i: 3, n: 4, mode: 'done' }, { do: 'prev' }), { i: 2, n: 4, mode: 'paused' })
+  assert.deepEqual(playOn({ i: 3, n: 4, mode: 'done' }, { do: 'last' }), { i: 3, n: 4, mode: 'done' })
+  assert.deepEqual(playOn(s, { do: 'go', i: 99 }).i, 3)
+})
+test('playOn: replay (and play at the end) starts again from the first step, playing', () => {
+  assert.deepEqual(playOn({ i: 3, n: 4, mode: 'done' }, { do: 'replay' }), { i: 0, n: 4, mode: 'playing' })
+  assert.deepEqual(playOn({ i: 3, n: 4, mode: 'done' }, { do: 'toggle' }), { i: 0, n: 4, mode: 'playing' })
+  assert.deepEqual(playOn({ i: 3, n: 4, mode: 'done' }, { do: 'resume' }), { i: 0, n: 4, mode: 'playing' })
+  assert.deepEqual(playOn({ i: 2, n: 4, mode: 'paused' }, { do: 'pause' }), { i: 2, n: 4, mode: 'paused' })
+})
+test('dwells: only a playing step that has arrived and is written waits to move on', () => {
+  assert.equal(dwells({ i: 0, n: 2, mode: 'playing' }, true), true)
+  assert.equal(dwells({ i: 0, n: 2, mode: 'playing' }, false), false)
+  assert.equal(dwells({ i: 0, n: 2, mode: 'paused' }, true), false)
+  assert.equal(dwells({ i: 1, n: 2, mode: 'done' }, true), false)
 })
