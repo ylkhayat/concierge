@@ -67,3 +67,30 @@ Machines (badges, meters), Preferences (palette and texture cards: selectable sw
   select.
 - Agents graph, busy: a worktree whose agent started many things keeps a tall band (the tree's height), so a machine card
   can have a gap between two pools. That is the tree, not a style; folding what an agent started further would hide it.
+
+# The three spots left (branch `dsys2`, 2026-12-21)
+
+Captures: `/private/tmp/claude-501/s/037967234050/scratchpad/dsys2/{before,after}/` (1440 and 820 wide; `old-*`: the stack
+page with the old design).
+
+| Spot | Found | Fixed |
+|---|---|---|
+| Skills list, Overview, a skill's page (`SkillsWorkspace.tsx`, `skillHealth/*`) | Skill names in mono (list rows, Waits on you, Weakest, Biggest savings, a skill's title, held and removed lines, a change's rows and diff heads, "Analysing …") | The page's face; mono stays for code only (paths with lines, branches, shas, the SKILL.md text) |
+| | "Where the tokens go": hand-made grid buttons, no row hover like its neighbours | The kit's `ListRow` (the bar and share in fixed slots); `.sk-share` gone |
+| | Hand-made `<button>`s (Try again, Remove, the two copy buttons) | Kit `Button` (same recipe and size: the old design reads the same); a suggestion's Copy is a ghost button in the new design |
+| | A change's skill name carried a `title` spread past the ratchet | The note beside it carries it (the note is what is cut short) |
+| Change page (`skillHealth/Change.tsx`) | Open PR sat at the foot of the left column, under ~40 "Not found again" rows | The header's one primary action, beside Discard: Open PR (why it is off as its tip), Redraft when the change is stale (one click, no note), Drafting while it drafts, one width for all; after landing, where each PR went |
+| | "Not found again" listed every row | The first five, "N more" opens the rest in place (`More`) |
+| | Stale meant typing a note to redraft | The server carries a stale draft onto the newer skills with no model after every check (`carryChanges`: `git merge-file` per file, decisions kept by their lines, checks again, "Carried onto the newer …"); only a conflict leaves it stale, and Redraft is offered |
+| Stack page (`thread/StackPage.tsx`) | 10 hand-styled `<button>`s, 27 `title=` | All 10 are kit `Button`s with the classes they had (old design unchanged); 18 `title=` became `tip`/`<Tip>`/`label` (kept: the PR table's `tr`/`td` titles, old design only and not wrappable; truncated lines in full) |
+| | Check/Refresh and "Have the agents fix it" / "Sent" changed width | `Swap` and `busyText` |
+| | Agreement pane: a coloured ring around the direction, a ring around each disagreement (nested), a hand-made state pill | New design only (`work.css`, `data-stack-check`): no rings, hairlines between rows, the state a `Badge` |
+| How it works (`settings/Skills.tsx` FeatureSkills) | Skill names in bold mono in the feature's picker | The picker is not the kit `Select` but a button made to look like one (it opens an in-place list with a filter): fixed at the caller, the name in the page's face, in the button and the list. The kit `Select` is unchanged, so no other select moves |
+
+Ratchets: `title=` 475 → 459, `variant="bare"` 270 → 268. The hand-styled button count stays at 152: the buttons
+replaced already wore a `btn-*` recipe, which that count does not include.
+
+Checked: `shift.mjs` on every view above at 1440 and 820: no shift from these changes (what moves is the chat box's
+own settling on a tab change, there before too, and the rows under a picker that opens in place). The old design's stack
+page (Agreement) is pixel-identical before and after, save its clock. The preview mock now gives a skill's detail its
+`measured` list, as the server does: a skill's page crashed in the preview without it.

@@ -89,14 +89,14 @@ for (const [what, rx, most, use] of [
   [
     'title= tooltips',
     /\btitle=/g,
-    475,
+    459,
     '<Tip> or <Button label> (src/design/Tip.tsx, Button.tsx): shown on focus too. title= only repeats a truncated line in full',
   ],
   // a kit button that brings its own look (variant="bare") slips past the button count below: counted here
   [
     'kit buttons with a look of their own (variant="bare")',
     /\bvariant="bare"/g,
-    270,
+    268,
     'variant primary, outline, quiet or ghost (src/design/Button.tsx)',
   ],
   ['confirm() dialogs', /(?<![\w.])confirm\(/g, 5, '<Confirm> (src/design/Confirm.tsx): asks on the control itself'],
