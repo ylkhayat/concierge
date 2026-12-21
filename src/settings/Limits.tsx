@@ -1,4 +1,4 @@
-import { GitPullRequestArrow, Map as MapIcon, Plus, Wallet, X } from 'lucide-react'
+import { GitPullRequestArrow, Plus, RefreshCw, Sparkles, Wallet, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, type Health } from '../lib.ts'
@@ -50,19 +50,19 @@ export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: Sav
                 : t
           return (
             <div key={group} className="flex flex-wrap items-center gap-1.5 px-3.5 py-2.5">
-              <span className="label w-24 shrink-0 text-fg-4">{group}</span>
+              <span className="w-24 shrink-0 text-small font-medium text-fg-3">{group}</span>
               {list.map((t) => (
                 <span
                   key={t}
                   title={t}
-                  className="group/t inline-flex max-w-full items-center gap-1 rounded-full bg-fill py-0.5 pl-2.5 pr-1 font-mono text-meta text-fg-2"
+                  className="group/t relative inline-flex h-ctl-sm max-w-full items-center rounded-ctl bg-fill px-2 font-mono text-meta text-fg-2"
                 >
                   <span className="truncate">{short(t)}</span>
                   <Button
                     variant="bare"
                     onClick={() => save({ allowedTools: tools.filter((y) => y !== t) }, `No longer allowed: ${t}`)}
                     aria-label={`Remove ${t}`}
-                    className="rounded-full p-0.5 text-fg-4 opacity-0 transition-opacity hover:bg-fail/10 hover:text-fail-text group-hover/t:opacity-100 focus-visible:opacity-100"
+                    className="absolute inset-y-0 right-0 flex items-center rounded-ctl bg-fill-strong px-1 text-fg-3 opacity-0 transition-opacity hover:text-fail-text group-hover/t:opacity-100 focus-visible:opacity-100"
                   >
                     <X className="size-3" />
                   </Button>
@@ -72,8 +72,8 @@ export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: Sav
           )
         })}
         <div className="flex items-center gap-1.5 px-3.5 py-2.5">
-          <span className="label w-24 shrink-0 text-fg-4">Add</span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong py-0.5 pl-2.5 pr-1 focus-within:border-accent/60">
+          <span className="w-24 shrink-0 text-small font-medium text-fg-3">Add</span>
+          <span className="inline-flex h-ctl-sm items-center gap-1 rounded-ctl border border-line-strong px-2">
             <Plus className="size-3 text-fg-4" />
             <input
               value={rule}
@@ -194,13 +194,14 @@ export function Usage({
       <>
         <Group
           title="Budgets"
-          hint="When one is reached, new runs wait instead of starting. An account can have a daily budget of its own (Accounts): a run stops at whichever is reached first."
+          hint="When one is reached, new runs wait. An account can have its own daily budget (Accounts)."
         >
           <DailyBudget health={health} save={save} />
           <Row
-            icon={Wallet}
+            icon={RefreshCw}
             title="Re-planning, per piece of work"
-            hint="When things change under an agent's answer (new comments, a moved branch), Concierge runs it again by itself, up to this much a day for each piece of work. 0: only when you ask."
+            hint="The most a day Concierge spends re-running one piece of work by itself. 0: only when you ask."
+            more="When things change under an agent's answer (new comments, a moved branch), Concierge runs it again by itself, up to this much a day for each piece of work."
           >
             <label className={`flex w-28 items-center gap-1 ${input}`}>
               <span className="text-fg-3">$</span>
@@ -227,7 +228,7 @@ export function Usage({
               />
             </label>
           </Row>
-          <Row icon={MapIcon} title="Per explanation" hint="The most a single Explain run may spend.">
+          <Row icon={Sparkles} title="Per explanation" hint="The most a single Explain run may spend.">
             <label className={`flex w-28 items-center gap-1 ${input}`}>
               <span className="text-fg-3">$</span>
               <input

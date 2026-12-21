@@ -44,7 +44,7 @@ export function Workflows({
 }) {
   const maxJobs = health?.settings?.maxJobs ?? 2
   const step =
-    'flex size-7 items-center justify-center rounded-ctl text-fg-3 transition-all hover:bg-surface-1 hover:text-fg-1 hover:shadow-sm disabled:pointer-events-none disabled:opacity-30'
+    'flex size-6 items-center justify-center rounded-ctl text-fg-3 transition-all hover:bg-surface-1 hover:text-fg-1 hover:shadow-sm disabled:pointer-events-none disabled:opacity-30'
   return (
     <>
       {/* the publishing switch, beside the workflows it governs (the same control as beside Send on the new design) */}
@@ -119,7 +119,7 @@ export function Workflows({
             hint="Agent runs at once; the rest wait in a queue."
             more="Counts every agent run: reviews, your PRs, tickets and explanations. A run past the limit waits its turn; a stack runs bottom first."
           >
-            <div className="inline-flex items-center gap-1 rounded-ctl bg-fill p-1">
+            <div className="inline-flex h-ctl-md items-center gap-1 rounded-ctl bg-fill p-0.5">
               <ActBtn
                 variant="bare"
                 className={step}

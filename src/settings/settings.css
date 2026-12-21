@@ -69,3 +69,9 @@
 :root[data-design='next'] [data-settings-page] :is(button, a).card:not(.card .card):hover {
   background: var(--surface-hover);
 }
+
+/* a field drawn as a label around its input ("$ 12") is a 28px control like the others */
+:root[data-design='next'] [data-settings-page] label.field {
+  min-height: var(--ctl-md);
+  align-items: center;
+}
