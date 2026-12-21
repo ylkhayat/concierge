@@ -352,28 +352,61 @@ export function cancelExec(id: string) {
   bus.emit('exec')
 }
 
-// work for another ticket gets that ticket's own run, so its progress shows there and not on this one
-export const handoverNote = (ids: string[]) => `
+// work for another ticket gets that ticket's own run, so its progress shows there and not on this one. It names no
+// ticket: it is part of the system prompt, the same for every run (the run's own tickets are in its prompt: execNotes)
+export const handoverNote = () => `
 
 How the builds of a Work are placed (one linear stack, ADRs first) is the exec skill's. When a build waits for another
 part of the Work that is still being made, end with directions: a watch step until its branch is pushed
 ({"act":"watch","check":"git ls-remote --exit-code origin <its branch>"}), then the agent step that builds on it; when
 the push is all that's left, the push as a publish step. Never stop at "say so and I'll do it".
 
-This run is for ${ids.join(', ')}. When you are asked (or about to) build, fix or ship work that belongs to another
-ticket, one with its own id (a follow-up you filed, one the person names, "stack it now"), don't do that work here.
-Finish what belongs to ${ids.join(', ')}, then end your final message with one line per such ticket:
+This run is for the tickets its prompt names (this run's tickets). When you are asked (or about to) build, fix or ship
+work that belongs to another ticket, one with its own id (a follow-up you filed, one the person names, "stack it now"),
+don't do that work here. Finish what belongs to this run's tickets, then end your final message with one line per such
+ticket:
 HANDOVER <ID>: <what to do there, with everything a fresh agent needs: the decisions made, the branch or PR to build on, the order>
 and stop. Concierge assigns that ticket to the person and starts its own run with your brief. Only for work wanted now:
 what they said to do later stays a note on the ticket.
 Scope moves count too, and they are often said in passing, mid-sentence: "part of AI-12", "this belongs to <link>",
 "keep this ticket only about X". Read every ticket id or Linear link in the message as a possible move: the part it
-points at (a comment, a requirement, a case) leaves ${ids.join(', ')}. Hand it over as above, with that part spelled out,
-take it out of this ticket's scope, and say in your reply what moved where. Unsure whether they meant a move? Ask in
+points at (a comment, a requirement, a case) leaves this run's tickets. Hand it over as above, with that part spelled
+out, take it out of this ticket's scope, and say in your reply what moved where. Unsure whether they meant a move? Ask in
 one line; never decide that nothing moves.
-A run that leaves commits for ${ids.join(', ')} that are not pushed, or pushed with no PR (you were told not to push yet,
-or stopped before it), ends with \`<ID> <branch> <sha> ready\` for it, also after refining: never "refined" alone, or
-nobody sees there is work to open a PR for.`
+A run that leaves commits for one of this run's tickets that are not pushed, or pushed with no PR (you were told not to
+push yet, or stopped before it), ends with \`<ID> <branch> <sha> ready\` for it, also after refining: never "refined"
+alone, or nobody sees there is work to open a PR for.`
+
+/**
+ * What an exec run is told beside its task, split by how long it holds. `system` (--append-system-prompt) is the same
+ * for every run of this kind on this machine: no ticket, link, plan, account or time in it, so the next run's first
+ * call reads it from the provider's prompt cache instead of writing it again (a changed byte there makes everything
+ * after it new: tools, then system, then messages). `tail` is this run's own (its tickets, the work they belong to and
+ * its linked agents' state, its plan, its account, the dev logs' ages): it goes last, at the end of its prompt.
+ */
+export function execNotes(
+  run: Pick<ExecRun, 'ids' | 'role' | 'provider' | 'plan'>,
+  key: string,
+): { system: string; tail: string } {
+  return {
+    system:
+      WATCH_NOTE +
+      WT_NOTE +
+      handoverNote() +
+      (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') +
+      (run.role ? '' : contractNote('exec')) +
+      DECIDE_NOTE +
+      keptMethod('everyRun') +
+      levelNote() +
+      skillsNote(),
+    tail:
+      `\n\nThis run's tickets: ${run.ids.join(', ')}.` +
+      linkNote({ ticketIds: run.ids }) +
+      planNote(run.plan) +
+      accountNote(run.provider, key) +
+      devlogs,
+  }
+}
 
 /** What opens a reply sent on in a new conversation, because the one it answered is gone (runner.ts, session gone). */
 export const goneNote = (ids: string[], last?: string) =>
@@ -448,11 +481,14 @@ export function startExec(run: ExecRun, on?: string) {
   // an issue isn't the exec command's (it reads Linear): it ships the plain way
   const cmd = slot('exec', run.as ?? 'developer'),
     issues = run.ids.every((id) => issueOf(id))
+  const notes = execNotes(run, key)
   const asked =
     (run.prompt ??
       (issues ? shipIssuesPrompt(run.ids) : execCommand(cmd, run.ids)) +
         (run.said ? `\n\nMy direction for these tickets, follow it: ${run.said}` : '') +
-        (run.brief ?? '')) + issueNote(run.ids)
+        (run.brief ?? '')) +
+    issueNote(run.ids) +
+    notes.tail
   let last = 0
   const checking = new Set<string>()
   const changed = () => {
@@ -581,19 +617,7 @@ export function startExec(run: ExecRun, on?: string) {
       // its goal: keep going until every ticket has its outcome, or it needs you (claude only: the others have no hooks)
       ...(accountOf(run.provider ?? 'claude').kind === 'claude' ? ['--settings', goalSettings(run.ids, run.role)] : []),
       '--append-system-prompt',
-      linkNote({ ticketIds: run.ids }) +
-        WATCH_NOTE +
-        WT_NOTE +
-        handoverNote(run.ids) +
-        (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') +
-        (run.role ? '' : contractNote('exec')) +
-        DECIDE_NOTE +
-        keptMethod('everyRun') +
-        levelNote() +
-        devlogs +
-        skillsNote() +
-        accountNote(run.provider, key) +
-        planNote(run.plan),
+      notes.system,
       ...devlogArgs(),
     ],
     onMessage: (m) => {

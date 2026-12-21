@@ -292,3 +292,45 @@ test('a small model with no helper call behind it (an end-of-turn check) is its 
   assert.equal(r.sideUsd, 0.1)
   assert.ok(Math.abs(r.baseUsd + r.writingUsd - 0.3) < 1e-9)
 })
+
+test("a resumed session's result is its running total: a run counts only what it added", () => {
+  const total = (cost: number, side: number, session = 's1') =>
+    JSON.stringify({
+      ...JSON.parse(end(cost, side)),
+      session_id: session,
+      modelUsage: {
+        'claude-sonnet-5-5': {
+          costUSD: cost,
+          inputTokens: 10,
+          cacheCreationInputTokens: 60_000,
+          cacheReadInputTokens: 300_000,
+          outputTokens: 2000,
+        },
+        'claude-haiku-5-5': {
+          costUSD: side,
+          inputTokens: 4,
+          cacheCreationInputTokens: 90_000,
+          cacheReadInputTokens: 0,
+          outputTokens: 100,
+        },
+      },
+    })
+  const lines = [call('a', [10, 10_000, 0], 10, [{ type: 'text', text: 'hi' }]), total(3.3, 0.19)]
+  // its session's earlier result, from an earlier run's log: taken off
+  const before = () => ({
+    cost: 2.87,
+    models: {
+      'claude-sonnet-5-5': { cost: 2.75, in: 0, cw: 0, cr: 0, out: 0 },
+      'claude-haiku-5-5': { cost: 0.12, in: 0, cw: 0, cr: 0, out: 0 },
+    },
+  })
+  const r = runCost(lines, { id: 'r', at: '', to: 'done', before }, { name: 's', tokens: 0 })
+  assert.ok(Math.abs(r.costUsd - 0.62) < 1e-9)
+  assert.ok(Math.abs(r.sideUsd - 0.07) < 1e-9)
+  // none read: the share of the total the run was billed (Concierge's own figure)
+  const s = runCost(lines, { id: 'r', at: '', to: 'done', costUsd: 0.6 }, { name: 's', tokens: 0 })
+  assert.ok(Math.abs(s.sideUsd - (0.19 * 0.6) / 3.49) < 1e-9)
+  // two turns of one process: the second total holds the first
+  const two = runCost([...lines, total(3.5, 0.2)], { id: 'r', at: '', to: 'done', before }, { name: 's', tokens: 0 })
+  assert.ok(Math.abs(two.costUsd - 0.83) < 1e-9)
+})

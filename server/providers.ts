@@ -2,6 +2,7 @@
 // pointing it at Ollama, which speaks Anthropic's API, so its runs keep skills, slash commands, mid-run messages and
 // resume. OpenAI runs through Codex (`codex exec`), with your ChatGPT sign-in or an API key: callers keep building
 // Claude Code's flags and reading its stream, translated for Codex on the way in and out, so every run reads the same.
+import { fileURLToPath } from 'node:url'
 import { measure } from './context.ts'
 import { gateEnv } from './gate.ts'
 import { mayPublish, offEnv } from './publish.ts'
@@ -962,6 +963,11 @@ type AgentOpts = {
   publish?: boolean // whether this run may publish (publish.ts); left out: what the switch says now (no click's grant)
   runId?: string // the run this child works for (telemetry.ts tags its numbers with it); left out: a new one
 }
+// the end-of-turn check a run's Stop hook runs (exec.ts stopHook): this machine's node and its copy of the script
+export const stopCheckEnv = {
+  CONCIERGE_NODE: process.execPath,
+  CONCIERGE_STOP_CHECK: fileURLToPath(new URL('../bin/stop-check.mjs', import.meta.url)),
+}
 function spawnProcess(p: ProviderId, args0: string[], opts: AgentOpts): AgentProcess {
   const { args: taken, pick } = takePick(args0) // a model picked by hand for this run (modelChoice.ts), if any
   let args = taken
@@ -972,7 +978,10 @@ function spawnProcess(p: ProviderId, args0: string[], opts: AgentOpts): AgentPro
   const publish = opts.publish ?? mayPublish(undefined)
   if (!publish) args = withoutPublishing(kindOf(p), args)
   const kind = kindOf(p),
-    env = gateEnv(publish ? envOf(p, opts.env) : offEnv(envOf(p, opts.env)), publish) // the push gate (gate.ts): a push that doesn't typecheck is refused
+    env: NodeJS.ProcessEnv = {
+      ...gateEnv(publish ? envOf(p, opts.env) : offEnv(envOf(p, opts.env)), publish), // the push gate (gate.ts): a push that doesn't typecheck is refused
+      ...stopCheckEnv,
+    }
   if (kind === 'claude') {
     let a = claudeModels(args, p, pick)
     // what holds for every launch (launch.ts): connectors that start have their tools deferred (ToolSearch), never

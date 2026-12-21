@@ -101,13 +101,36 @@ const textOf = (c: unknown): string =>
       : ''
 const tok = (s: string) => Math.ceil(s.length / 4)
 
+type Usage = { cost: number; in: number; cw: number; cr: number; out: number }
+/** What a result line says was spent: in all, and by model. */
+export type Totals = { cost: number; models: Record<string, Usage> }
+export function totalsOf(m: any): Totals {
+  const models: Record<string, Usage> = {}
+  for (const [model, u] of Object.entries<any>(m?.modelUsage ?? {}))
+    models[model] = {
+      cost: u.costUSD ?? 0,
+      in: u.inputTokens ?? 0,
+      cw: u.cacheCreationInputTokens ?? 0,
+      cr: u.cacheReadInputTokens ?? 0,
+      out: u.outputTokens ?? 0,
+    }
+  return { cost: typeof m?.total_cost_usd === 'number' ? m.total_cost_usd : 0, models }
+}
+
 /**
  * One run's cost, split. `lines`: its stream lines (JSON), in time order. `skill`: its name and the tokens of its SKILL.md
  * (a run started by the skill's command has it in its first prompt: then it is there from the first call).
  */
 export function runCost(
   lines: string[],
-  run: { id: string; at: string; to: string; costUsd?: number },
+  run: {
+    id: string
+    at: string
+    to: string
+    costUsd?: number
+    // a session's last result before this run (Claude Code's result is the session's running total, a resumed one's too)
+    before?: (session: string) => Totals | undefined
+  },
   skill: { name: string; tokens: number; steps?: Step[] },
 ): RunCost {
   type Call = { model: string; in: number; cw: number; cw1h: number; cr: number; out: number; uses: string[] }
@@ -116,12 +139,21 @@ export function runCost(
   const items: (Item & { from: number; gone?: number; use?: string })[] = []
   const uses = new Map<string, { name: string; label: string; call: number; step?: number }>()
   const helperTokens = new Map<string, number>()
-  const usage: Record<string, { cost: number; in: number; cw: number; cr: number; out: number }> = {}
+  const usage: Record<string, Usage> = {}
   const seenRead = new Set<string>()
   let rounds = 0,
     said = '',
     resultCost = 0,
     tests = 0
+  const lastOf = new Map<string, any>()
+  const add = (t: Totals, less?: Totals, k = 1) => {
+    resultCost += Math.max(0, (t.cost - (less?.cost ?? 0)) * k)
+    for (const [model, u] of Object.entries(t.models)) {
+      const b = less?.models[model],
+        x = (usage[model] ??= { cost: 0, in: 0, cw: 0, cr: 0, out: 0 })
+      for (const f of ['cost', 'in', 'cw', 'cr', 'out'] as const) x[f] += Math.max(0, (u[f] - (b?.[f] ?? 0)) * k)
+    }
+  }
   for (const l of lines) {
     let m: any
     try {
@@ -199,16 +231,28 @@ export function runCost(
       helperTokens.set(m.tool_use_id, Math.max(helperTokens.get(m.tool_use_id) ?? 0, m.usage.total_tokens))
     } else if (m.type === 'result') {
       rounds++
-      if (typeof m.total_cost_usd === 'number') resultCost += m.total_cost_usd
-      for (const [model, u] of Object.entries<any>(m.modelUsage ?? {})) {
-        const x = (usage[model] ??= { cost: 0, in: 0, cw: 0, cr: 0, out: 0 })
-        x.cost += u.costUSD ?? 0
-        x.in += u.inputTokens ?? 0
-        x.cw += u.cacheCreationInputTokens ?? 0
-        x.cr += u.cacheReadInputTokens ?? 0
-        x.out += u.outputTokens ?? 0
-      }
+      // a translated tool's result (Codex: m.provider) is its own turn's; Claude Code's is the session's total so far
+      if (m.provider) add(totalsOf(m))
+      else lastOf.set(String(m.session_id ?? ''), m)
     }
+  }
+  // each session's last total, less what it had before this run: its earlier runs' result, else (an earlier result not
+  // read) the share of the total this run was billed. Summing totals counted a resumed session's whole past every run
+  // (no figure either: the main model's share its own calls are, by their tokens; the other models' part of the total
+  // can't be told from their past, a model the session ran on before, so it is left out)
+  const most = new Map<string, number>()
+  for (const c of calls) most.set(c.model, (most.get(c.model) ?? 0) + 1)
+  const main = [...most].sort((a, b) => b[1] - a[1])[0]?.[0]
+  const own = calls.filter((c) => c.model === main).reduce((a, c) => a + c.in + c.cw + c.cr + c.out, 0)
+  for (const [sid, m] of lastOf) {
+    const t = totalsOf(m),
+      b = run.before?.(sid),
+      u = main ? t.models[main] : undefined,
+      all = u ? u.in + u.cw + u.cr + u.out : 0
+    if (b) add(t, b)
+    else if (run.costUsd !== undefined) add(t, undefined, t.cost > run.costUsd * 1.02 ? run.costUsd / t.cost : 1)
+    else if (u) add({ cost: u.cost, models: { [main!]: u } }, undefined, all > own ? own / all : 1)
+    else add(t)
   }
   const costUsd = run.costUsd ?? resultCost
   const measured = calls.some((c) => c.in + c.cw + c.cr > 0)

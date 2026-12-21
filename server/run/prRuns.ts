@@ -1149,6 +1149,10 @@ export function start(pr: Pr, on?: string) {
   // pushing is Concierge's, and nothing had told it how Concierge finds them
   if (pr.mine)
     asked += `\n\n(${publishOn() && job.said && gateOn() ? ON_NOTE : "You never push this PR's branch and never post on GitHub: both are Concierge's Publish."} Whenever you commit a change for this PR, in the same turn mark it for Publish from the worktree that has the commit: \`git update-ref refs/concierge/fix/${pr.head} HEAD\`. Concierge takes the marked commits when your turn ends and Publish lands them. Then offer a publish step in your next moves.)`
+  // this PR's own context goes last, at the end of its prompt: the system prompt stays the same for every review (or
+  // revise) on this machine, so the next one's first call reads it from the prompt cache (execRuns.ts execNotes)
+  asked +=
+    linkNote({ pr }) + directionNote(pr) + (pr.mine ? stackNote(pr) : '') + accountNote(job.provider, pr.id) + devlogs
   if (wasPaused)
     note(pr.id, {
       at: startedAt,
@@ -1229,18 +1233,14 @@ export function start(pr: Pr, on?: string) {
           : { review: config.agent.review.instructions, revise: config.agent.revise.instructions })[
           pr.mine ? 'revise' : 'review'
         ] +
-          linkNote({ pr }) +
-          directionNote(pr) +
           normsNote(pr.repo) +
-          (pr.mine ? stackNote(pr) + WATCH_NOTE : '') +
+          (pr.mine ? WATCH_NOTE : '') +
           WT_NOTE +
           contractNote(pr.mine ? 'revise' : 'review', { crit: reviewIn() !== 'concierge' }) +
           DECIDE_NOTE +
           keptMethod('everyRun') +
           levelNote() +
-          devlogs +
           skillsNote() +
-          accountNote(job.provider, pr.id) +
           (pr.mine ? '' : UNTRUSTED_NOTE),
         ...devlogArgs(),
       ],

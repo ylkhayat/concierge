@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
@@ -224,22 +225,22 @@ test('the prep says its branch on its last line, and the ticket runs get its bri
   assert.equal(workNote(b, 'AI-3'), '') // alone and not in the prep: it ships itself, as always
 })
 
-test("a Ship run's goal is a prompt Stop hook naming every ticket, or the prep line for a prep", async () => {
-  const { goalSettings } = await import('./exec.ts')
-  const h = JSON.parse(goalSettings(['AC-1', 'AC-2'])).hooks.Stop[0].hooks[0]
-  assert.equal(h.type, 'prompt')
-  assert.match(h.prompt, /\$ARGUMENTS/)
-  assert.match(h.prompt, /AC-1, AC-2/)
-  assert.match(JSON.parse(goalSettings(['AC-1'], 'prep')).hooks.Stop[0].hooks[0].prompt, /PREP <branch>/)
-})
-
-test('a review or revise goal is to reach the person: crit up and next steps, with crit allowed to keep running', async () => {
-  const { handGoalSettings, goalSettings } = await import('./exec.ts')
-  const p = JSON.parse(handGoalSettings('review')).hooks.Stop[0].hooks[0].prompt
-  assert.match(p, /crit is at/)
-  assert.match(p, /deck-next/)
-  assert.doesNotMatch(p, /background_tasks is empty/)
-  assert.match(JSON.parse(goalSettings(['AC-1'])).hooks.Stop[0].hooks[0].prompt, /background_tasks is empty/)
+test("a run's goal is a Stop hook that runs a script, no model: its spec names every ticket, or the run's role", async () => {
+  const { goalSettings, handGoalSettings } = await import('./exec.ts')
+  const spec = (settings: string) => {
+    const h = JSON.parse(settings).hooks.Stop[0].hooks[0]
+    assert.equal(h.type, 'command')
+    assert.match(h.command, /^"\$CONCIERGE_NODE" "\$CONCIERGE_STOP_CHECK" [\w-]+$/)
+    return JSON.parse(Buffer.from(h.command.split(' ').at(-1), 'base64url').toString())
+  }
+  assert.deepEqual(spec(goalSettings(['AC-1', 'AC-2'])), { done: 'exec', ids: ['AC-1', 'AC-2'], settled: true })
+  assert.deepEqual(spec(goalSettings(['AC-1'], 'prep')), { done: 'prep', settled: true })
+  assert.deepEqual(spec(goalSettings(['S-1'], 'stack')), { done: 'stack', settled: true })
+  assert.deepEqual(spec(handGoalSettings('review')), { done: 'review', crit: true, settled: false })
+  assert.deepEqual(spec(handGoalSettings('revise', false)), { done: 'revise', crit: false, settled: false })
+  const { stopCheckEnv } = await import('./providers.ts')
+  assert.equal(stopCheckEnv.CONCIERGE_NODE, process.execPath)
+  assert.ok(existsSync(stopCheckEnv.CONCIERGE_STOP_CHECK))
 })
 
 test('Ship as one PR: one agent works the tickets together, never asks, and merges only where allowed', async () => {
