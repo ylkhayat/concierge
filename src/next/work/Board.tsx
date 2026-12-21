@@ -147,7 +147,8 @@ import './board.css'
 
 const SIDE_W = 320, // the lane as a panel on the board's right
   SIDE_MIN_W = 1280 // the least board on which it is one
-const FOLD_H = 36 /* the lane folded: 2.25rem */,
+const BOARD_MAX = 960
+const FOLD_H = 36 /* the lane folded */,
   BOX_MAX = 420,
   DOCK = 640,
   THINK_MS = 90_000,
@@ -380,8 +381,9 @@ export function Board({
   }, [])
   const docked = area.w > 0 && (area.w < DOCK || !!map) // (the map takes the whole width; its answer sits under it)
   const lane = docked ? 0 : area.w >= 980 ? 360 : 300
+  // (a board that is not the map is a column of boxes: no wider than a row reads, the agent's box right beside it)
   const boardH = area.h,
-    fieldW = area.w - lane
+    fieldW = map ? area.w - lane : Math.min(area.w - lane, BOARD_MAX)
 
   // --- the board after every exchange: its own facts, then what each exchange drew, then yours ----------------------------
   const base = useMemo(() => treeOf(nodes), [nodes])
@@ -1789,9 +1791,10 @@ export function Board({
       const pane = el.offsetParent?.getBoundingClientRect(),
         b = box.getBoundingClientRect()
       if (!pane?.width || !b.width) return
-      // (where the box reaches past the pane, the lane keeps to the pane: its edge is the pane's)
-      const l = Math.max(0, b.left - pane.left),
-        r = Math.min(pane.width, b.right - pane.left)
+      // (where the box reaches past the pane, the lane keeps to the pane)
+      // (it never touches the pane's hairline: 8px inside it at least)
+      const l = Math.max(8, b.left - pane.left),
+        r = Math.min(pane.width - 8, b.right - pane.left)
       el.style.left = `${Math.round(l)}px`
       el.style.right = 'auto'
       el.style.width = `${Math.round(Math.max(0, r - l))}px`
@@ -1975,11 +1978,23 @@ export function Board({
   const titleRect = onRect && { ...onRect, h: Math.min(onRect.h, onRect.h <= 180 ? onRect.h : 34) }
   // (what the bubble may cover, least first: free ground, then closed boxes elsewhere, then the step's own parts, then the
   // next step's box when nothing else is left; never the step's title nor off the board)
+  // (the boxes the step is inside: their title rows and opened sentences are what the step is read with, so the bubble
+  // keeps off them as it keeps off a picture)
+  const above = new Set(tour && on ? pathTo(tree, on).slice(0, -1) : [])
   const covers = tour
     ? [
         ...laid.items
           .filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on)
-          .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 })),
+          .map((i) => ({
+            x: i.x,
+            y: i.y,
+            w: i.w,
+            h: i.type === 'region' ? 34 : i.h,
+            weight: above.has(i.node!) ? 200 : 1,
+          })),
+        ...laid.items
+          .filter((i) => i.type === 'text' && [...above].some((k) => i.id.startsWith(`${k}:`)))
+          .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 200 })),
         // (a picture is what the step is showing: the bubble goes beside it, never over it)
         ...laid.items
           .filter((i) => i.node && tree.nodes.get(i.node)?.kind === 'visual')
@@ -1990,6 +2005,14 @@ export function Board({
           .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h, weight: 20 })),
       ]
     : []
+  // (where the bubble may be: on the ground, 12px inside the pane, under the map's head; never across the pane's hairline)
+  const headH = map ? MAP_HEAD : 0
+  const tourRoom = {
+    x: 12,
+    y: headH + 12,
+    w: fieldW - 24,
+    h: boardH - headH - 24,
+  }
   // the pointer's tip and the bubble from the node's ONE rectangle, in one call (tourPlayer.ts anchorOf): they cannot part
   const anchor =
     tour && map && onRect && restT !== undefined
@@ -1997,7 +2020,7 @@ export function Board({
           node: onRect,
           titleLen: restT.length,
           whole: tree.nodes.get(on ?? '')?.kind === 'visual',
-          board: { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) },
+          board: tourRoom,
           size: cardSize,
           next: nextRect,
           others: covers,
@@ -2014,13 +2037,7 @@ export function Board({
   const ptip = anchor?.tip ?? tip
   const cardAt = anchor
     ? { x: anchor.bubble.x - ptip.x, y: anchor.bubble.y - ptip.y, side: anchor.bubble.side }
-    : bubbleAt(
-        tip,
-        cardSize,
-        titleRect,
-        { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) },
-        [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers],
-      ) // (it may reach over the lane: its one line stays at the lane's foot)
+    : bubbleAt(tip, cardSize, titleRect, tourRoom, [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers])
   // the pointer travels: longer for a longer way (travelMs), eased in and out. Decided while rendering, so the move and
   // its transition reach the page in the same commit (set a beat later, the pointer had already jumped)
   const [gl, setGl] = useState({ on, x: ptip.x, y: ptip.y, ms: 0, n: 0 })
@@ -2465,13 +2482,6 @@ export function Board({
                     )
                   })()}
                 {n.state && p.type === 'card' && p.h < 40 && !map && <span className="xb-state">{WORD[n.state]}</span>}
-                {n.bar && p.type !== 'line' && p.w > 320 && (
-                  <span className="xb-bar" aria-hidden>
-                    {n.bar.map((st, i) => (
-                      <i key={i} data-state={st} />
-                    ))}
-                  </span>
-                )}
                 {n.prs &&
                   n.prs.length > 0 &&
                   (() => {
@@ -2488,7 +2498,7 @@ export function Board({
                       </span>
                     )
                   })()}
-                {n.people && p.type !== 'row' && p.type !== 'line' && p.w > 260 && (
+                {n.people && p.type !== 'row' && p.type !== 'line' && !(map && p.type === 'region') && p.w > 260 && (
                   <span className="xb-faces">
                     {n.people.slice(0, 4).map((w) => (
                       <Face key={w.login} who={w} mark={w.state} />
@@ -2734,8 +2744,28 @@ export function Board({
                 }
                 return (
                   <>
-                    <div className="xb-maphead" style={{ width: Math.max(0, fieldW - 2 * PAD), height: MAP_HEAD - 8 }}>
+                    <div className="xb-maphead pane-head">
+                      {/* the board's pages: the map, and each picture the agent drew (shown alone, large) */}
+                      {pages.length > 0 && (
+                        <div className="xb-pages">
+                          <Tabs
+                            size="sm"
+                            label="Pages of the board"
+                            value={zoomed?.kind === 'visual' ? zoomed.key : MAP_PAGE}
+                            onChange={(v) => (v === MAP_PAGE ? fitAll() : focusOn(v))}
+                            options={[
+                              { id: MAP_PAGE, label: 'Map', icon: MapIcon },
+                              ...pages.map((n) => ({
+                                id: n.key,
+                                label: <span className="max-w-40 truncate">{n.title}</span>,
+                                icon: ImageIcon,
+                              })),
+                            ]}
+                          />
+                        </div>
+                      )}
                       <nav className="xb-crumbs" aria-label="Where you are on the map">
+                        {crumbs.length <= 1 && pages.length === 0 && <span className="xb-maphead-name">Map</span>}
                         {crumbs.length > 1 &&
                           (() => {
                             // the middle of a long way back folds into one "…" menu before any word is cut
@@ -2783,24 +2813,6 @@ export function Board({
                         ]}
                       />
                     </div>
-                    {pages.length > 0 && (
-                      <div className="xb-pages">
-                        <Tabs
-                          size="sm"
-                          label="Pages of the board"
-                          value={zoomed?.kind === 'visual' ? zoomed.key : MAP_PAGE}
-                          onChange={(v) => (v === MAP_PAGE ? fitAll() : focusOn(v))}
-                          options={[
-                            { id: MAP_PAGE, label: 'Map', icon: MapIcon },
-                            ...pages.map((n) => ({
-                              id: n.key,
-                              label: <span className="max-w-40 truncate">{n.title}</span>,
-                              icon: ImageIcon,
-                            })),
-                          ]}
-                        />
-                      </div>
-                    )}
                   </>
                 )
               })()}
@@ -2916,27 +2928,30 @@ export function Board({
                       {i > 0 && ' '}
                       {w.code ? <code>{w.text}</code> : w.text}
                     </span>
-                  ))}{' '}
-                  <span className="xb-say-n" data-unseen={shown < words.length ? '' : undefined}>
-                    {tour.i + 1}/{tour.steps.length}
-                  </span>
+                  ))}
                 </p>
-                {tour.steps.length > 1 && (
-                  <span className="xb-say-steps">
-                    {tour.steps.map((_, i) => (
-                      <Button
-                        key={i}
-                        variant="ghost"
-                        size="sm"
-                        className="xb-say-step"
-                        aria-label={`Step ${i + 1}`}
-                        aria-current={i === tour.i ? 'step' : undefined}
-                        onClick={() => goStep(i)}
-                      >
-                        <i />
-                      </Button>
-                    ))}
+                {tour.steps.length > 7 ? (
+                  <span className="xb-say-n">
+                    {tour.i + 1} / {tour.steps.length}
                   </span>
+                ) : (
+                  tour.steps.length > 1 && (
+                    <span className="xb-say-steps">
+                      {tour.steps.map((_, i) => (
+                        <Button
+                          key={i}
+                          variant="ghost"
+                          size="sm"
+                          className="xb-say-step"
+                          aria-label={`Step ${i + 1}`}
+                          aria-current={i === tour.i ? 'step' : undefined}
+                          onClick={() => goStep(i)}
+                        >
+                          <i />
+                        </Button>
+                      ))}
+                    </span>
+                  )
                 )}
               </>
             )}
@@ -2994,7 +3009,7 @@ export function Board({
                 <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" />
                 <span className="xb-tourline-ask">{plain(tour.ask)}</span>
                 <span className="xb-tourline-n">
-                  Step {tour.i + 1} of {tour.steps.length}
+                  {tour.i + 1} / {tour.steps.length}
                 </span>
                 <span className="xb-tourline-keys" aria-hidden>
                   <Kbd keys="←" />
@@ -3040,13 +3055,17 @@ export function Board({
                       const I = iconOf(picked, true)
                       return <I aria-hidden className="size-3.5 shrink-0" />
                     })()}
-                    <span className="xb-lane-path">
-                      {pathTo(tree, picked.key)
-                        .slice(1, -1)
-                        .map((k) => tree.nodes.get(k)?.title)
-                        .join(' › ')}
-                      {pathTo(tree, picked.key).length > 2 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}
-                    </span>
+                    {pathTo(tree, picked.key).length > 2 && (
+                      <span className="xb-lane-path">
+                        <span>
+                          {pathTo(tree, picked.key)
+                            .slice(1, -1)
+                            .map((k) => tree.nodes.get(k)?.title)
+                            .join(' › ')}
+                        </span>
+                        <ChevronRight aria-hidden className="size-3 text-fg-4" />
+                      </span>
+                    )}
                     <b className="xb-lane-title">{picked.title}</b>
                     {!!extras?.threads.length && (
                       <span className="nx-fold-n">

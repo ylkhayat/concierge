@@ -43,7 +43,6 @@ const ALL = 99,
   CARD_MID = 52,
   CARD_CHIP = 32,
   SIDE_MIN = 440,
-  PAGES_FOOT = 44,
   CG = 8,
   BUS = 30
 export const SETTLED = 'settled' // the one box the settled threads fold into
@@ -69,7 +68,49 @@ const TILE_MIN = 260,
   TILE_MAX = 420,
   TILE_GAP = 12
 
+/** The widest the map's block is drawn: a wider board centres it (boxes stay boxes, never stretched lines). A part in view
+ *  is a list of rows or cards: narrower still, so a row's name and its marks stay within one look. */
+export const MAP_MAX = 1200,
+  MAP_MAX_ZOOM = 960
+/** A wire moved sideways by dx: its M, L and H carry an x (V does not). Pure (mindmap.test.ts). */
+export const shiftPath = (d: string, dx: number): string =>
+  dx === 0
+    ? d
+    : d.replace(/([MLHV])\s*(-?[\d.]+)(?:\s+(-?[\d.]+))?/g, (_, c: string, a: string, b?: string) =>
+        c === 'V' ? `V ${a}` : c === 'H' ? `H ${+a + dx}` : `${c} ${+a + dx} ${b}`,
+      )
+/** The map laid out on a board of any width: as layMap draws it on a board no wider than its block's most, centred in the
+ *  rest. A picture in view keeps the whole board. */
 export function layoutMap(
+  t: Tree,
+  view: View,
+  area: { w: number; h: number },
+  o: { lane?: boolean; caption?: number } = {},
+): Laid {
+  if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') return layMap(t, view, area, o)
+  const capped = (max: number) => (area.w <= max + 2 * PAD ? undefined : max + 2 * PAD)
+  let w = capped(MAP_MAX),
+    laid = layMap(t, view, { w: w ?? area.w, h: area.h }, o)
+  // (thread cards drawn beside the map never move as you step in and out: only a map without them narrows for a part)
+  if (laid.zoom && o.lane && capped(MAP_MAX_ZOOM)) {
+    w = capped(MAP_MAX_ZOOM)
+    laid = layMap(t, view, { w: w!, h: area.h }, o)
+  }
+  if (!w) return laid
+  const dx = Math.round((area.w - w) / 2)
+  const moved = new WeakSet<object>()
+  for (const i of laid.items) {
+    i.x += dx
+    moved.add(i)
+  }
+  for (const wire of laid.wires) wire.d = shiftPath(wire.d, dx)
+  const rectOf = (k: string) => {
+    const r = laid.rectOf(k)
+    return r && !moved.has(r) ? { ...r, x: r.x + dx } : r
+  }
+  return { ...laid, rectOf }
+}
+function layMap(
   t: Tree,
   view: View,
   area: { w: number; h: number },
@@ -84,7 +125,7 @@ export function layoutMap(
   // a visual focused takes the board alone, at its larger size (the way back above it steps out)
   if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') {
     const cap = o.caption ?? 0 // (a tour is on it: room above the picture for what the guide says, never over it)
-    const r = focusedVisual(view.focus, W0, H0 - PAGES_FOOT - cap, MAP_HEAD + cap) // (clear of the pages' strip at the foot)
+    const r = focusedVisual(view.focus, W0, H0 - cap, MAP_HEAD + cap)
     items.push(r)
     return { items, wires, rectOf: (k) => (k === r.node ? r : undefined), zoom: view.focus }
   }
@@ -543,7 +584,7 @@ export function layoutMap(
     lay(F, PAD, y0, W, cfg.d, cfg, true)
   } else {
     const ps = parts(root)
-    const rw = Math.min(W, 440),
+    const rw = Math.min(W, 360),
       rx = PAD + (W - rw) / 2
     items.push({
       id: root,

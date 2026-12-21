@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { layoutMap } from './mapLayout.ts'
+import { layoutMap, MAP_MAX, MAP_MAX_ZOOM, shiftPath } from './mapLayout.ts'
 import {
   attach,
   holdsOf,
@@ -14,7 +14,7 @@ import {
   tileOf,
   type Term,
 } from './mindmap.ts'
-import { tagPlace, treeOf, VIS_W } from './whiteboard.ts'
+import { PAD, tagPlace, treeOf, VIS_W } from './whiteboard.ts'
 
 const intent = {
   status: 's',
@@ -817,4 +817,33 @@ test('a visual is a page of its own: never a box of the map, alone and large whe
     ['pic'],
   )
   assert.ok(z.items[0].w > VIS_W && z.items[0].y >= 36, 'under the way back, larger than its tile')
+})
+
+test('a wide board centres the map, capped: boxes are never stretched, wires move with them', () => {
+  assert.equal(shiftPath('M 10 20 V 40 H 30 L 5 6', 100), 'M 110 20 V 40 H 130 L 105 6')
+  assert.equal(shiftPath('M 1 2', 0), 'M 1 2')
+  const fit = laidOf(tech, {}, { w: MAP_MAX + 2 * PAD, h: 800 }),
+    wide = laidOf(tech, {}, { w: 2000, h: 800 })
+  const dx = Math.round((2000 - MAP_MAX - 2 * PAD) / 2)
+  assert.equal(wide.items.length, fit.items.length)
+  wide.items.forEach((p, i) => {
+    assert.equal(p.x, fit.items[i].x + dx)
+    assert.equal(p.w, fit.items[i].w)
+  })
+  assert.ok(wide.items.every((p) => p.x >= dx + PAD - 1 && p.x + p.w <= 2000 - dx - PAD + 1))
+  assert.deepEqual(
+    wide.wires.map((w) => w.d),
+    fit.wires.map((w) => shiftPath(w.d, dx)),
+  )
+  assert.equal(wide.rectOf('solution')!.x, fit.rectOf('solution')!.x + dx)
+  // a part in view, on a map whose threads are in the lane: a narrower block still
+  const t = treeOf(mapNodes(tech, concerns, 'technical').nodes)
+  const zoom = layoutMap(
+    t,
+    { focus: 'solution', open: new Set(), closed: new Set() },
+    { w: 2000, h: 800 },
+    { lane: true },
+  )
+  assert.equal(zoom.zoom, 'solution')
+  assert.ok(zoom.items.every((p) => p.x >= (2000 - MAP_MAX_ZOOM) / 2 - 1 && p.x + p.w <= (2000 + MAP_MAX_ZOOM) / 2 + 1))
 })

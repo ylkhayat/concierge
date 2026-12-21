@@ -210,7 +210,6 @@ export function NextPanel({
   publishOff,
   onDecide,
   idle,
-  action,
 }: {
   stops: Stop[]
   next: Next
@@ -218,7 +217,7 @@ export function NextPanel({
   publishOff?: boolean
   onDecide?: (q: string) => void // a decision's question, put in the composer to answer
   idle?: string // the page's own word on what is next, when nothing is offered
-  action?: ReactNode // the header's primary button, said again here when nothing is offered
+  action?: ReactNode // (the header's primary button: no longer said again here; the header has it)
 }) {
   const v = next.data
   const ways = useMemo(() => [...listed(v)].sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended)), [v])
@@ -229,12 +228,11 @@ export function NextPanel({
   const lane = useContext(LaneReviewsCtx),
     folded = useContext(LaneFoldCtx)
   if (folded) {
-    // one line: the stop you are at (an icon, its name and the one thing to do), how many threads wait, the one action
+    // one line: the stop you are at (an icon, its name and the one thing to do) and how many threads wait. No button: the
+    // page's one action is in its header, a way's Go is in the open lane
     const here = nowOf(stops),
       I = here ? STOP_ICON[here.key] : Check,
       d = ways[0]
-    const ask = d?.steps.find((m) => m.act === 'decide' && m.blocking),
-      publishes = !!d?.steps.some((m) => m.act === 'publish')
     const text = here
       ? here.todo
         ? `${here.todo}${here.count ? ` · ${here.count}` : ''}`
@@ -257,32 +255,10 @@ export function NextPanel({
             </span>
           </Tip>
         )}
-        {d ? (
-          <span className="nx-fold-go">
-            {mine && live ? (
-              <span className="nx-going">
-                {mine.steps.filter((x) => x.state === 'done').length} of {mine.steps.length} done
-              </span>
-            ) : ask && onDecide ? (
-              <Button variant="outline" size="sm" tip={d.title} onClick={() => onDecide(ask.text)}>
-                Decide
-              </Button>
-            ) : (
-              <Btn
-                variant="primary"
-                size="sm"
-                icon={publishes ? Upload : Rocket}
-                tip={d.title}
-                busy={going.pending && mine?.dir === d.title}
-                disabled={live}
-                onClick={() => (publishes ? arm(`go:${d.title}`, () => start(d, {}, {})) : start(d, {}, {}))}
-              >
-                {armed === `go:${d.title}` ? <ArmLabel>Confirm</ArmLabel> : 'Go'}
-              </Btn>
-            )}
+        {d && mine && live && (
+          <span className="nx-going">
+            {mine.steps.filter((x) => x.state === 'done').length} of {mine.steps.length} done
           </span>
-        ) : (
-          action && <span className="nx-fold-go">{action}</span>
         )}
       </div>
     )
@@ -315,7 +291,6 @@ export function NextPanel({
         ) : (
           <p className="nx-idle">
             <span>{idle ?? 'Nothing offered right now.'}</span>
-            {action}
           </p>
         )}
         {going.error && (
