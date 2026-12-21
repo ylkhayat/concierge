@@ -1,4 +1,4 @@
-// The ticket page in the new design: the same features as the classic one (useTicketThread), laid out as a
+// The ticket page's features (useTicketThread), laid out as a
 // conversation with its next step, and beside it what to check before trusting what was built.
 import { Swap } from '../design/Swap.tsx'
 import { TicketOverview } from './Overview.tsx'

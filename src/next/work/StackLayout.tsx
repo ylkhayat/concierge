@@ -1,4 +1,4 @@
-// A whole stack's page in the new design: a PR's page (WorkLayout), only of several pull requests. The same Activity and
+// A whole stack's page: a PR's page (WorkLayout), only of several pull requests. The same Activity and
 // Board and the same agent pointer on the board, read for the stack as a whole: one feed across its PRs and its agent,
 // one map of the stack's cards with every PR's open threads and red checks.
 // What only a stack has (what waits on you, the circuit, the agreement, the tickets) hangs over the page as a PR's

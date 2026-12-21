@@ -1,11 +1,10 @@
 // The conversations beside a page: where they sit, the draft's, the agent's.
-import { ArrowUp, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, ExternalLink, MessageSquare, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { VisualsTask } from '../../server/store.ts'
 import type { TokenDraft } from '../../server/tokenDraft.ts'
 import type { Act } from '../act.ts'
-import { sendKey } from '../lib.ts'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { Btn, Why } from '../design/Button.tsx'
 import { Sheet } from '../design/Dialog.tsx'
@@ -63,51 +62,6 @@ export function TalkButton({
   )
 }
 
-/** The box a conversation is typed in: Enter sends (the sendKey of the page), a failed send puts the words back. */
-function Compose({ say, placeholder }: { say: Act<[string]>; placeholder: string }) {
-  const [text, setText] = useState('')
-  const send = () => {
-    const t = text.trim()
-    if (!t) return
-    setText('')
-    void say.run(t).then((r) => {
-      if (r === undefined) setText((x) => x || t)
-    }) // it failed (or one was still on its way): what you wrote is not lost
-  }
-  const idle = !say.pending && !say.done
-  return (
-    <div className="p-2.5 max-lg:pb-4">
-      <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={1}
-          placeholder={placeholder}
-          aria-label="Your message"
-          onKeyDown={(e) => {
-            if (sendKey(e)) {
-              e.preventDefault()
-              send()
-            }
-          }}
-          className="max-h-40 flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4"
-        />
-        <Btn
-          variant="bare"
-          act={say}
-          onClick={send}
-          icon={ArrowUp}
-          iconClass="size-4"
-          label="Send"
-          why="none"
-          className={`flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent ${idle && !text.trim() ? 'opacity-40' : ''}`}
-        />
-      </div>
-      <Why className="px-1 pt-1">{say.error}</Why>
-    </div>
-  )
-}
-
 /**
  * The Tokens view's conversation: each message comes back in seconds as the draft (drawn on the preview), not a PR.
  * "Make the PR" hands the draft to the agent, which changes the code to it.
@@ -115,7 +69,6 @@ function Compose({ say, placeholder }: { say: Act<[string]>; placeholder: string
 export function DraftChat({
   draft,
   task,
-  say,
   confirm,
   discard,
   talk,
@@ -123,7 +76,6 @@ export function DraftChat({
   talk: Talk
   draft?: TokenDraft
   task?: VisualsTask & { prUrl?: string }
-  say?: Act<[string]> // none: the new design, where the box is the dock's (src/next/design/DesignDock.tsx)
   confirm: Act
   discard: Act
 }) {
@@ -194,7 +146,6 @@ export function DraftChat({
         </div>
       )}
       <Why className="px-3 pb-1">{discard.error ?? confirm.error}</Why>
-      {say && <Compose say={say} placeholder="A warmer accent, rounder cards…" />}
     </TalkFrame>
   )
 }
@@ -203,20 +154,16 @@ export function Conversation({
   id,
   feed,
   live,
-  say,
   toast,
   hint,
-  placeholder,
   talk,
 }: {
   talk?: Talk
   id: string
   feed: Activity[]
   live: boolean
-  say?: Act<[string]> // none: the new design, where the box is the dock's
   toast: Toast
   hint?: string
-  placeholder?: string
 }) {
   const shown = useMemo(() => feed, [feed])
   return (
@@ -231,7 +178,6 @@ export function Conversation({
           </p>
         )}
       </div>
-      {say && <Compose say={say} placeholder={placeholder ?? 'Also at phone width, the empty state…'} />}
     </TalkFrame>
   )
 }

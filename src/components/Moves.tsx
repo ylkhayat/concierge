@@ -751,7 +751,7 @@ function GoneFold({ gone }: { gone: Gone[] }) {
 }
 
 /** A direction's Go: the write to <reply>/go, your click shown at once as its steps starting, and a refused go (the offer
- *  changed under it) answered with the offer as it is now. MovesCard's, and the new design's Next panel's (Next.tsx). */
+ *  changed under it) answered with the offer as it is now. MovesCard's, and Next panel's (Next.tsx). */
 export function useGo(next: Next, replyUrl: string) {
   const v = next.data,
     offered = v?.steps?.directions ?? []

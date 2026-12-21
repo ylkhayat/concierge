@@ -1,4 +1,4 @@
-// How it works, in the new design: the one place that says, per role, what Concierge runs. A tab per role (join and
+// How it works: the one place that says, per role, what Concierge runs. A tab per role (join and
 // leave here), what the role sees, the commands it runs (its own, else the developer's), the skill each of its features
 // runs, and the account each kind of work goes to. Roles and Skills' Features tab were the same story told three
 // times; they live here now, and Skills keeps where the skills come from.

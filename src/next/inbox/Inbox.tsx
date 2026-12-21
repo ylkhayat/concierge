@@ -67,7 +67,7 @@ export function Calm({
 }
 
 const SEEN = 'level-intro'
-/** The first time this browser opens the new design in Basic: one line over the foot of the list saying Concierge
+/** The first time this browser opens the app in Basic: one line over the foot of the list saying Concierge
  *  starts condensed, with the way to Advanced and "Got it". Gone once answered. */
 function LevelNote() {
   const basic = useBasic()

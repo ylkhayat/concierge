@@ -1,6 +1,6 @@
 import { GitBranch, Map as MapIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ago, api, designNow } from '../lib.ts'
+import { ago, api } from '../lib.ts'
 import { Spinner } from '../design/Spinner.tsx'
 
 type Base = {
@@ -27,12 +27,8 @@ export function RepoList({
       .then(setRepos)
       .catch(() => {})
   }, [version]) // version: the last sync, so mapping state stays current
-  const nx = designNow() === 'next' // the inbox's rows: flat, the same inset as the heading
   return (
-    <nav
-      aria-label="Repositories"
-      className={nx ? 'h-full overflow-y-auto pb-3' : 'h-full space-y-1 overflow-y-auto px-2 py-2'}
-    >
+    <nav aria-label="Repositories" className="h-full overflow-y-auto pb-3">
       {(repos ?? []).map((b) => {
         const on = b.repo === selected
         const mapping = b.task?.state === 'running' || b.task?.state === 'queued'
@@ -42,7 +38,7 @@ export function RepoList({
             data-nav
             onClick={() => onSelect(b.repo)}
             aria-current={on}
-            className={`group relative flex w-full items-start gap-3 overflow-hidden text-left transition-colors ${nx ? `px-5 py-2.5 ${on ? 'bg-accent-soft/50' : 'hov'}` : `rounded-chip px-3 py-2.5 ${on ? 'sel-row' : 'hov'}`}`}
+            className={`group relative flex w-full items-start gap-3 overflow-hidden text-left transition-colors px-5 py-2.5 ${on ? 'bg-accent-soft/50' : 'hov'}`}
           >
             <span
               className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-ctl ${on ? 'bg-accent/10 text-accent-text' : 'bg-fill text-fg-3'}`}

@@ -43,7 +43,7 @@ export function ScoresSection({ d }: { d?: HealthDetail }) {
 }
 
 /**
- * The skill's page body (the new design): its sections in three columns (see the file's head). `health`: a check reads
+ * The skill's page body : its sections in three columns (see the file's head). `health`: a check reads
  * this skill (an organization's has no health: its usage and the model's suggestions, `improve`, alone).
  */
 export function SkillColumns({

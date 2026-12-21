@@ -1,9 +1,9 @@
 // Basic or Advanced (server/level.ts), on the page. The level follows you (config.json); this browser keeps a copy so
 // the first paint is already the right one (nothing shows to hide a moment later), and the server's word replaces it
-// when it differs (another machine switched). Only the new design reads it: with the flag off nothing changes.
+// when it differs (another machine switched).
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { api, designNow } from './lib.ts'
+import { api } from './lib.ts'
 
 export type Level = 'basic' | 'advanced'
 const KEY = 'level',
@@ -17,14 +17,14 @@ const stored = (): Level => {
   }
 }
 const mark = (l: Level) => {
-  document.documentElement.dataset.level = designNow() === 'next' ? l : 'advanced'
+  document.documentElement.dataset.level = l
 }
 mark(stored())
 
 /** Advanced now (in this browser's copy). */
 export const isAdvanced = () => stored() === 'advanced'
-/** The condensed app: the new design, in Basic. The one test every gate uses. */
-export const basicNow = () => designNow() === 'next' && !isAdvanced()
+/** The condensed app: Basic. The one test every gate uses. */
+export const basicNow = () => !isAdvanced()
 
 let booted = false
 setTimeout(() => (booted = true), 1500)
@@ -44,7 +44,7 @@ function apply(l: Level) {
   const vt = (document as Document & { startViewTransition?: (f: () => void) => VT }).startViewTransition
   // only when the page is shown and settled (a boot's adopt is not a switch); a transition cut short by the next one
   // is no failure, so its promises are caught
-  if (vt && !reduced() && designNow() === 'next' && document.visibilityState === 'visible' && booted) {
+  if (vt && !reduced() && document.visibilityState === 'visible' && booted) {
     const t = vt.call(document, put)
     for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
   } else put()
@@ -83,8 +83,8 @@ export function useLevel(): Level {
   }, [])
   return l
 }
-/** The condensed app now, kept current: the new design in Basic. */
-export const useBasic = () => useLevel() === 'basic' && designNow() === 'next'
+/** The condensed app now, kept current: Basic. */
+export const useBasic = () => useLevel() === 'basic'
 
 /** What only Advanced shows: the items themselves, or none in Basic. For menus, places, sheets and chords. */
 export const adv = <T>(basic: boolean, ...items: T[]): T[] => (basic ? [] : items)

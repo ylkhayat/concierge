@@ -1,4 +1,4 @@
-// The four arrangements of the new design, by the width of the box a page is in (never the window, never the device):
+// The four arrangements of the app, by the width of the box a page is in (never the window, never the device):
 // narrow under 700, mid, wide from 1100, ultra from 1700. One table for JS; the same three numbers are the theme's
 // --container-mid / -wide / -ultra (tokens.css), so `@wide:` in markup and `@container stage (min-width: 1100px)` in a
 // CSS file mean the same thing (bands.test.ts holds the two together).

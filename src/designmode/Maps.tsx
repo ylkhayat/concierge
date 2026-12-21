@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { VisualSet, VisualsMode } from '../../server/visuals.ts'
 import type { VisualsTask } from '../../server/store.ts'
-import { api, designNow } from '../lib.ts'
+import { api } from '../lib.ts'
 import { ago } from '../time.ts'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
@@ -46,15 +46,11 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
     told('Making the map: its screens, the built Storybook, every component marked'),
   )
   const setUp = useAct(() => api(path, { setup: true }), told('Setting its Storybook up, then its map'))
-  const say = useAct((text: string) => api(path, { say: text }), told())
-  // the new design: the box is the dock's (also while the map is being read: the box does not go and come back)
+  // the box is the dock's (also while the map is being read: the box does not go and come back)
   const ship = useShip(path, { onDone: () => void refresh(path) })
-  const dockBox = designNow() === 'next' && (
-    <DesignDock kind="map" id={repo} ship={ship} stop={busy(t) ? stop : undefined} toast={toast} />
-  )
+  const dockBox = <DesignDock kind="map" id={repo} ship={ship} stop={busy(t) ? stop : undefined} toast={toast} />
   if (!b) {
-    if (designNow() !== 'next') return <PageLoading />
-    // the new design: the heading is there at once; a read that fails says so (and why it is empty) instead of sitting on skeletons
+    // the heading is there at once; a read that fails says so (and why it is empty) instead of sitting on skeletons
     return (
       <div className="flat flex h-full min-h-0 flex-col">
         {dockBox}
@@ -100,7 +96,6 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
     history.pushState(null, '', `/design/components${location.search}${location.hash}`)
     dispatchEvent(new PopStateEvent('popstate'))
   }
-  const nx = designNow() === 'next'
   const statusLine =
     t?.state === 'running'
       ? `${making ? 'Making its map' : 'Setting its Storybook up'}${t.machine ? ` on ${t.machine}` : ''}…`
@@ -114,120 +109,61 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
               ? `${parts.length} components in stories, ${ago(set.at)}`
               : undefined
   return (
-    <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
+    <div className="flex h-full min-h-0 flat">
       {dockBox}
-      <div className={nx ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'min-h-0 min-w-0 flex-1 overflow-y-auto'}>
-        {nx && (
-          <PageHead
-            name={
-              <h1 className="truncate text-title font-semibold text-fg-1">
-                {mapped ? `The map of ${repo.split('/')[1]}` : `${repo.split('/')[1]}: no map yet`}
-              </h1>
-            }
-            sub={
-              statusLine && (
-                <span className={t?.state === 'failed' ? 'text-wait-text' : busy(t) ? 'text-run-text' : ''}>
-                  {statusLine}
-                </span>
-              )
-            }
-            primary={
-              <>
-                <TalkButton
-                  narrow={narrow}
-                  open={talkOpen}
-                  onClick={() => (narrow ? setSheet(true) : setTalk(true))}
-                  tip="Talk to the agent that set it up"
-                />
-                {busy(t) ? (
-                  <Btn variant="outline" size="sm" icon={Square} act={stop}>
-                    Stop
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageHead
+          name={
+            <h1 className="truncate text-title font-semibold text-fg-1">
+              {mapped ? `The map of ${repo.split('/')[1]}` : `${repo.split('/')[1]}: no map yet`}
+            </h1>
+          }
+          sub={
+            statusLine && (
+              <span className={t?.state === 'failed' ? 'text-wait-text' : busy(t) ? 'text-run-text' : ''}>
+                {statusLine}
+              </span>
+            )
+          }
+          primary={
+            <>
+              <TalkButton
+                narrow={narrow}
+                open={talkOpen}
+                onClick={() => (narrow ? setSheet(true) : setTalk(true))}
+                tip="Talk to the agent that set it up"
+              />
+              {busy(t) ? (
+                <Btn variant="outline" size="sm" icon={Square} act={stop}>
+                  Stop
+                </Btn>
+              ) : (
+                mapped && (
+                  <Btn variant="primary" size="sm" icon={Wand} act={redraw}>
+                    Redraw the map
                   </Btn>
-                ) : (
-                  mapped && (
-                    <Btn variant="primary" size="sm" icon={Wand} act={redraw}>
-                      Redraw the map
-                    </Btn>
-                  )
-                )}
-              </>
-            }
-            more={
-              t?.prUrl
-                ? [
-                    {
-                      id: 'pr',
-                      label: 'Open the PR',
-                      icon: ExternalLink,
-                      onSelect: () => {
-                        window.open(t.prUrl, '_blank', 'noopener')
-                      },
+                )
+              )}
+            </>
+          }
+          more={
+            t?.prUrl
+              ? [
+                  {
+                    id: 'pr',
+                    label: 'Open the PR',
+                    icon: ExternalLink,
+                    onSelect: () => {
+                      window.open(t.prUrl, '_blank', 'noopener')
                     },
-                  ]
-                : undefined
-            }
-            moreLabel="More about this map"
-          />
-        )}
-        <div className={nx ? 'min-h-0 flex-1 overflow-y-auto' : 'contents'}>
-          <div className={nx ? 'space-y-3 px-pane-pad pb-6' : 'space-y-3 p-4 max-lg:pb-16'}>
-            {!nx && (
-              <header className="card px-4 py-3.5">
-                <div className="flex flex-wrap items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-meta text-fg-3">{repo} · map</p>
-                    <h2 className="text-title font-semibold text-fg-1">
-                      {mapped ? `The map of ${repo.split('/')[1]}` : `${repo.split('/')[1]}: no map yet`}
-                    </h2>
-                    <p
-                      className={`mt-0.5 text-meta ${t?.state === 'failed' ? 'text-wait-text' : busy(t) ? 'text-run-text' : 'text-fg-3'}`}
-                    >
-                      {t?.state === 'running'
-                        ? `${making ? 'Making its map' : 'Setting its Storybook up'}${t.machine ? ` on ${t.machine}` : ''}…`
-                        : t?.state === 'queued'
-                          ? 'Waiting for a machine with its checkout'
-                          : t?.state === 'failed'
-                            ? `It didn't finish: ${t.error ?? 'it failed'}`
-                            : mapped
-                              ? `${screens.length} screens in ${new Set(screens.map((x) => x.domain)).size} domains, ${parts.length} components · ${new Date(set!.at).toLocaleString()}`
-                              : set
-                                ? `${parts.length} components in stories, ${new Date(set.at).toLocaleString()}`
-                                : null}
-                    </p>
-                  </div>
-                  <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
-                    <TalkButton
-                      narrow={narrow}
-                      open={talkOpen}
-                      onClick={() => (narrow ? setSheet(true) : setTalk(true))}
-                      tip="Talk to the agent that set it up"
-                    />
-                    {t?.prUrl && (
-                      <a
-                        href={t.prUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn-ghost btn-sm inline-flex items-center gap-1.5"
-                      >
-                        <ExternalLink className="size-3.5" />
-                        Open the PR
-                      </a>
-                    )}
-                    {busy(t) ? (
-                      <Btn variant="outline" size="sm" icon={Square} act={stop}>
-                        Stop
-                      </Btn>
-                    ) : (
-                      mapped && (
-                        <Btn variant="outline" size="sm" icon={Wand} act={redraw}>
-                          Redraw the map
-                        </Btn>
-                      )
-                    )}
-                  </div>
-                </div>
-              </header>
-            )}
+                  },
+                ]
+              : undefined
+          }
+          moreLabel="More about this map"
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="space-y-3 px-pane-pad pb-6">
             {onMap ? (
               <Blueprint
                 pr={baselineKey(repo)}
@@ -252,14 +188,7 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
         </div>
       </div>
       {(showTalk || narrow) && (
-        <Conversation
-          talk={talkTo}
-          id={baselineKey(repo)}
-          feed={feed}
-          live={busy(t)}
-          say={nx ? undefined : say}
-          toast={toast}
-        />
+        <Conversation talk={talkTo} id={baselineKey(repo)} feed={feed} live={busy(t)} toast={toast} />
       )}
     </div>
   )

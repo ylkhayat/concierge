@@ -1,4 +1,4 @@
-// The one heading of every page in the new design: one height (--head-h, 48px), one line, nothing wraps, so the page
+// The one heading of every page: one height (--head-h, 48px), one line, nothing wraps, so the page
 // below starts at the same y everywhere. Slots, left to right, always in this order:
 //   lead     the way back, where the list is a pane of its own
 //   crumb    where the page hangs: a repo, a plan, a ref (quiet, a chevron after it)
@@ -199,18 +199,18 @@ export function PageHead({
 }
 
 /** The width of a view's own box, read from the box itself (not the window): `box` is its ref. 0 until measured. */
-export function useBoxWidth(box: { current: HTMLElement | null }, on = true) {
+export function useBoxWidth(box: { current: HTMLElement | null }) {
   const [w, setW] = useState(0)
   // (a layout effect: the first paint already has the width, so a page that lays itself out by it does not draw one shape and then another)
   useLayoutEffect(() => {
     const el = box.current
-    if (!on || !el) return
+    if (!el) return
     const f = () => setW(el.clientWidth)
     f()
     const ro = new ResizeObserver(f)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [box, on])
+  }, [box])
   return w
 }
 

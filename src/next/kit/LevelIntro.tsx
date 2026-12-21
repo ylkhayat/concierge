@@ -1,4 +1,4 @@
-// The first time this browser opens the new design in Basic: one line under the Inbox's heading saying Concierge now
+// The first time this browser opens the app in Basic: one line under the Inbox's heading saying Concierge now
 // starts condensed, that settings made in Advanced still apply, and the way to Advanced. Gone once answered.
 import { Sparkles } from 'lucide-react'
 import { useState } from 'react'

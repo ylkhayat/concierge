@@ -2,7 +2,7 @@
 // list in the Inbox's own rows (WorkList.tsx), with the old lists' filter and their To review / Mine choice.
 import { CircleDot, GitPullRequest } from 'lucide-react'
 import { useState } from 'react'
-import { ExecSetupHint } from '../../App.tsx'
+import { ExecSetupHint } from '../live.tsx'
 import { type Tab } from '../../components/PrList.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
 import { param, setParam } from '../../lib.ts'

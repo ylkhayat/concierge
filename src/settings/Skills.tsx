@@ -4,7 +4,7 @@ import { Tabs } from '../components/Tabs.tsx'
 import { AddRow } from './AddRow.tsx'
 import { useEffect, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
-import { api, designNow } from '../lib.ts'
+import { api } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { ago } from '../time.ts'
 import { Skeleton } from '../components/Connections.tsx'
@@ -16,7 +16,6 @@ import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { useBasic } from '../level.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
-import { SkillHealth } from '../components/skillHealth/SkillHealth.tsx'
 import { AutoBudget } from '../components/skillHealth/AutoBudget.tsx'
 
 const FLAT_HINT =
@@ -255,12 +254,7 @@ export function SkillSources({
       .replace(/[^\w.-]/g, '_')
   return (
     <div className="card set-flat overflow-hidden">
-      {list.length === 0 &&
-        (designNow() === 'next' ? (
-          <Empty quiet title="No sources yet" className="border-b border-line" />
-        ) : (
-          <p className="border-b border-line px-3.5 py-2.5 text-small text-fg-3">No sources yet</p>
-        ))}
+      {list.length === 0 && <Empty quiet title="No sources yet" className="border-b border-line" />}
       {list.map((url) => {
         const from = skills.filter((x) => x.source === slug(url))
         return (
@@ -331,7 +325,6 @@ export function Skills({
   saveConfig: SaveConfig
   reload: () => void
 }) {
-  const nx = designNow() === 'next'
   const basic = useBasic() // the Skills view is Advanced's
   if (!setup) return <Skeleton rows={4} />
   const install = () =>
@@ -344,103 +337,96 @@ export function Skills({
 
   return (
     <>
-      {!nx && <OrgSkills toast={toast} quiet />}
-      {(!nx || nx) && (
-        <>
-          <Group title="Skill sources" hint="Git repositories of skills; on the same name yours wins.">
-            <div className="p-3">
-              <SkillSources
-                list={setup.skillSources}
-                skills={setup.skills}
-                onSave={(list) =>
-                  Promise.resolve(saveConfig({ skillSources: list }, 'Skill sources saved')).then(() => {
-                    forgetSkills()
-                    refresh('/method')
-                  })
+      <>
+        <Group title="Skill sources" hint="Git repositories of skills; on the same name yours wins.">
+          <div className="p-3">
+            <SkillSources
+              list={setup.skillSources}
+              skills={setup.skills}
+              onSave={(list) =>
+                Promise.resolve(saveConfig({ skillSources: list }, 'Skill sources saved')).then(() => {
+                  forgetSkills()
+                  refresh('/method')
+                })
+              }
+            />
+            {setup.skillSources.length > 0 && (
+              <span className="mt-2 flex items-center gap-2">
+                <ActBtn variant="outline" icon={Sparkles} run={install} className="shrink-0">
+                  {missing.length ? `Get ${missing.length} missing` : 'Fetch them again now'}
+                </ActBtn>
+              </span>
+            )}
+          </div>
+          <div
+            className={`flex flex-wrap gap-1.5 px-3.5 ${!setup.skills.length && !setup.skillSources.length ? '' : 'pb-3'}`}
+          >
+            {setup.skills.map((s) => (
+              <span
+                key={s.name}
+                title={
+                  s.yours
+                    ? 'Yours (~/.claude/skills): the agents use it'
+                    : s.installed
+                      ? "Concierge's copy, in its own folder"
+                      : 'Not available to the agents here'
                 }
-              />
-              {setup.skillSources.length > 0 && (
-                <span className="mt-2 flex items-center gap-2">
-                  <ActBtn variant="outline" icon={Sparkles} run={install} className="shrink-0">
-                    {missing.length ? `Get ${missing.length} missing` : 'Fetch them again now'}
-                  </ActBtn>
-                </span>
-              )}
-            </div>
-            <div
-              className={`flex flex-wrap gap-1.5 px-3.5 ${nx && !setup.skills.length && !setup.skillSources.length ? '' : 'pb-3'}`}
-            >
-              {setup.skills.map((s) => (
-                <span
-                  key={s.name}
-                  title={
-                    s.yours
-                      ? 'Yours (~/.claude/skills): the agents use it'
-                      : s.installed
-                        ? "Concierge's copy, in its own folder"
-                        : 'Not available to the agents here'
-                  }
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${s.installed ? 'bg-fill text-fg-2' : 'bg-wait/10 text-wait-text'}`}
-                >
-                  {s.installed ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
-                  {s.name}
-                </span>
-              ))}
-              {!setup.skills.length && setup.skillSources.length > 0 && (
-                <span className="text-small text-fg-3">
-                  Can't read {setup.skillSources.length === 1 ? 'this source' : 'these sources'} right now.
-                </span>
-              )}
-            </div>
-          </Group>
-          {!basic && <AutoBudget saveConfig={saveConfig} />}
-          {!nx ? (
-            <SkillHealth />
-          ) : (
-            !basic && (
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={ArrowUpRight}
-                onClick={() => dispatchEvent(new CustomEvent('concierge:go', { detail: 'skills' }))}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${s.installed ? 'bg-fill text-fg-2' : 'bg-wait/10 text-wait-text'}`}
               >
-                Health and changes live in Skills
-              </Button>
-            )
-          )}
-          {!nx && <FeatureSkills saveConfig={saveConfig} flat />}
-          {setup.needed.some((s) => s.from === 'settings') && (
-            <Group
-              title="Skills this setup runs"
-              hint="Every skill your settings name, and the ones they use. Each must exist on every machine."
-            >
-              {setup.needed
-                .filter((s) => s.from === 'settings')
-                .map((top) => {
-                  const uses = setup.needed.filter((s) => s.from === top.name)
-                  const pill = (s: typeof top, main?: boolean) => (
-                    <span
-                      key={s.name}
-                      title={s.found ? 'On this machine' : 'Missing on this machine'}
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${main ? 'font-semibold text-fg-1' : 'text-fg-2'} ${s.found ? 'bg-fill' : 'bg-fail/10 text-fail-text'}`}
-                    >
-                      {s.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}/
-                      {s.name}
-                    </span>
-                  )
-                  return (
-                    <div key={top.name} className="flex flex-wrap items-center gap-1.5 px-3.5 py-2.5">
-                      {pill(top, true)}
-                      {uses.length > 0 && <span className="px-1 text-meta text-fg-4">uses</span>}
-                      {uses.map((u) => pill(u))}
-                    </div>
-                  )
-                })}
-            </Group>
-          )}
-          {nx && <OrgSkills toast={toast} />}
-        </>
-      )}
+                {s.installed ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
+                {s.name}
+              </span>
+            ))}
+            {!setup.skills.length && setup.skillSources.length > 0 && (
+              <span className="text-small text-fg-3">
+                Can't read {setup.skillSources.length === 1 ? 'this source' : 'these sources'} right now.
+              </span>
+            )}
+          </div>
+        </Group>
+        {!basic && <AutoBudget saveConfig={saveConfig} />}
+        {!basic && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ArrowUpRight}
+            onClick={() => dispatchEvent(new CustomEvent('concierge:go', { detail: 'skills' }))}
+          >
+            Health and changes live in Skills
+          </Button>
+        )}
+
+        {setup.needed.some((s) => s.from === 'settings') && (
+          <Group
+            title="Skills this setup runs"
+            hint="Every skill your settings name, and the ones they use. Each must exist on every machine."
+          >
+            {setup.needed
+              .filter((s) => s.from === 'settings')
+              .map((top) => {
+                const uses = setup.needed.filter((s) => s.from === top.name)
+                const pill = (s: typeof top, main?: boolean) => (
+                  <span
+                    key={s.name}
+                    title={s.found ? 'On this machine' : 'Missing on this machine'}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${main ? 'font-semibold text-fg-1' : 'text-fg-2'} ${s.found ? 'bg-fill' : 'bg-fail/10 text-fail-text'}`}
+                  >
+                    {s.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}/
+                    {s.name}
+                  </span>
+                )
+                return (
+                  <div key={top.name} className="flex flex-wrap items-center gap-1.5 px-3.5 py-2.5">
+                    {pill(top, true)}
+                    {uses.length > 0 && <span className="px-1 text-meta text-fg-4">uses</span>}
+                    {uses.map((u) => pill(u))}
+                  </div>
+                )
+              })}
+          </Group>
+        )}
+        <OrgSkills toast={toast} />
+      </>
     </>
   )
 }

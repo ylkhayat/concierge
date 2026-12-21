@@ -5,7 +5,6 @@ import type { Activity } from '../../server/runner.ts'
 import type { DesignView } from '../modes.ts'
 import { useApi } from '../query.ts'
 import { inSettings } from '../copy.ts'
-import { designNow } from '../lib.ts'
 import { BackLead, BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { Button } from '../design/Button.tsx'
 import { Dot } from '../design/Dot.tsx'
@@ -88,57 +87,41 @@ export function DesignWorkspace({
     setListing(false)
   }
   // a blueprint wants the width (its list of components and its board): below a laptop's (a tablet) the list folds into the bar, as on a phone
-  const nx = designNow() === 'next'
   const root = useRef<HTMLDivElement>(null)
-  const width = useBoxWidth(root, nx)
-  const beside = nx && width >= BESIDE // the new design: the list stands beside the item from the view's own 1020px
-  // the new design: the inbox's section label and its flat rows (the same inset, a wash for the open one)
-  const lbl = (old: string) =>
-    nx ? 'label mt-1 flex h-8 items-center px-5 text-fg-4' : `label px-2.5 ${old} text-fg-4`
-  const rowCls = (on: boolean, old: string, block?: boolean) =>
-    nx
-      ? `${block ? 'block' : 'flex gap-2'} px-5 py-2 text-left ${on ? 'bg-accent-soft/50' : 'hover:bg-hover'}`
-      : `${old} ${on ? 'sel-row' : 'hover:bg-hover'}`
-  useRowKeys(root, nx && !beside && !listing && current ? () => setListing(true) : undefined, nx)
-  const roomy = !aspect && !!current?.startsWith('repo:')
-  const name = current?.startsWith('repo:')
-    ? `${current.slice(5).split('/')[1]} · ${aspect ? view : 'map'}`
-    : ticket
-      ? ticket.title
-      : prs.find((p) => p.id === current)?.title
+  const width = useBoxWidth(root)
+  const beside = width >= BESIDE // the list stands beside the item from the view's own 1020px
+  // the inbox's section label and its flat rows (the same inset, a wash for the open one)
+  const lbl = 'label mt-1 flex h-8 items-center px-5 text-fg-4'
+  const rowCls = (on: boolean, block?: boolean) =>
+    `${block ? 'block' : 'flex gap-2'} px-5 py-2 text-left ${on ? 'bg-accent-soft/50' : 'hover:bg-hover'}`
+  useRowKeys(root, !beside && !listing && current ? () => setListing(true) : undefined)
   return (
     <div ref={root} className="flex h-full min-h-0">
       <nav
         aria-label="Design"
         style={beside ? LIST_W : undefined}
-        className={
-          nx
-            ? `${beside ? 'flex' : listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col border-r border-line`
-            : `${listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 ${roomy ? 'xl:flex xl:w-60' : 'lg:flex lg:w-60'}`
-        }
+        className={`${beside ? 'flex' : listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col border-r border-line`}
       >
-        {nx && (
-          <PageHead
-            name="Design"
-            sub={
-              list.data
-                ? `${prs.length} pull request${prs.length === 1 ? '' : 's'} · ${repos.length} map${repos.length === 1 ? '' : 's'}`
-                : undefined
-            }
-            help={{
-              what: 'What each pull request looks like before and after, captured from its Storybook or the running app, and the map of each product.',
-              keys: [
-                ['j / k', 'walk the list'],
-                ['Esc', 'back to the list'],
-                ['Marks', 'in a capture point at what changed'],
-              ],
-            }}
-          />
-        )}
-        <div className={nx ? 'flex min-h-0 flex-1 flex-col overflow-y-auto pb-3' : 'contents'}>
+        <PageHead
+          name="Design"
+          sub={
+            list.data
+              ? `${prs.length} pull request${prs.length === 1 ? '' : 's'} · ${repos.length} map${repos.length === 1 ? '' : 's'}`
+              : undefined
+          }
+          help={{
+            what: 'What each pull request looks like before and after, captured from its Storybook or the running app, and the map of each product.',
+            keys: [
+              ['j / k', 'walk the list'],
+              ['Esc', 'back to the list'],
+              ['Marks', 'in a capture point at what changed'],
+            ],
+          }}
+        />
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-3">
           {aspect ? (
             <>
-              <p className={lbl('pb-1 pt-2')}>Projects</p>
+              <p className={lbl}>Projects</p>
               {!list.data && <NavLoading rows={2} tall={false} />}
               {list.data && !repos.length && (
                 <p className="px-2.5 text-meta text-fg-3">
@@ -151,7 +134,7 @@ export function DesignWorkspace({
                   key={r.repo}
                   data-nav
                   onClick={() => pickItem(baselineKey(r.repo))}
-                  className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}
+                  className={rowCls(current === baselineKey(r.repo))}
                 >
                   <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                     {view === 'tokens' ? (
@@ -169,7 +152,7 @@ export function DesignWorkspace({
             </>
           ) : (
             <>
-              <p className={lbl('pb-1 pt-2')}>Pull requests</p>
+              <p className={lbl}>Pull requests</p>
               {!list.data && <NavLoading rows={3} />}
               {list.data && !prs.length && (
                 <p className="px-2.5 text-meta text-fg-3">
@@ -184,7 +167,7 @@ export function DesignWorkspace({
                     key={p.id}
                     data-nav
                     onClick={() => pickItem(p.id)}
-                    className={rowCls(current === p.id, 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}
+                    className={rowCls(current === p.id)}
                   >
                     <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                       {p.latest?.thumb ? (
@@ -202,29 +185,25 @@ export function DesignWorkspace({
                       <span className="flex items-center gap-1 text-small font-medium text-fg-1">
                         {busy(p.task) && <Spinner size="xs" className="text-run-text" />}
                         <span className="truncate">{p.title}</span>
-                        {designNow() === 'next' && s.tone === 'ok' && (
-                          <Dot tone="ok" label={s.text} className="shrink-0" />
-                        )}
+                        {s.tone === 'ok' && <Dot tone="ok" label={s.text} className="shrink-0" />}
                       </span>
                       <span className="block truncate text-micro text-fg-3">
                         {p.repo.split('/')[1]}#{p.number}
                       </span>
-                      {/* the new design says "captured" once, in the page's heading: here a green dot */}
-                      {(designNow() !== 'next' || s.tone !== 'ok') && (
-                        <span className={`block truncate text-micro ${TONE[s.tone]}`}>{s.text}</span>
-                      )}
+                      {/* the app says "captured" once, in the page's heading: here a green dot */}
+                      {s.tone !== 'ok' && <span className={`block truncate text-micro ${TONE[s.tone]}`}>{s.text}</span>}
                     </span>
                   </Button>
                 )
               })}
-              {repos.length > 0 && <p className={lbl('pb-1 pt-3')}>Maps</p>}
+              {repos.length > 0 && <p className={lbl}>Maps</p>}
               {repos.map((r) => (
                 <Button
                   variant="bare"
                   key={r.repo}
                   data-nav
                   onClick={() => pickItem(baselineKey(r.repo))}
-                  className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}
+                  className={rowCls(current === baselineKey(r.repo))}
                 >
                   <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                     {r.baseline?.thumb ? (
@@ -257,14 +236,14 @@ export function DesignWorkspace({
                   </span>
                 </Button>
               ))}
-              {tickets.length > 0 && <p className={lbl('pb-1 pt-3')}>Tickets</p>}
+              {tickets.length > 0 && <p className={lbl}>Tickets</p>}
               {tickets.map((t) => (
                 <Button
                   variant="bare"
                   key={t.id}
                   data-nav
                   onClick={() => pickItem(`ticket:${t.id}`)}
-                  className={rowCls(current === `ticket:${t.id}`, 'rounded-ctl px-2.5 py-1.5 text-left', true)}
+                  className={rowCls(current === `ticket:${t.id}`, true)}
                 >
                   <span className="block truncate text-small text-fg-1">{t.title}</span>
                   <span className="block truncate text-micro text-fg-3">
@@ -279,23 +258,20 @@ export function DesignWorkspace({
       </nav>
       <BackLead.Provider
         value={
-          nx && !beside && current ? (
+          !beside && current ? (
             <Button variant="ghost" size="sm" icon={ArrowLeft} label="All designs" onClick={() => setListing(true)} />
           ) : undefined
         }
       >
-        <div
-          className={`min-w-0 flex-1 flex-col ${nx ? (beside || !listing ? 'flex' : 'hidden') : listing ? (roomy ? 'hidden xl:flex' : 'hidden lg:flex') : 'flex'}`}
-        >
+        <div className={`min-w-0 flex-1 flex-col ${beside || !listing ? 'flex' : 'hidden'}`}>
           {current && (
             <Button
               variant="bare"
               onClick={() => setListing(true)}
-              className={`flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-left text-small text-fg-2 ${nx ? 'hidden' : roomy ? 'xl:hidden' : 'lg:hidden'}`}
+              className="flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-left text-small text-fg-2 hidden"
             >
               <ArrowLeft className="size-4 shrink-0 text-fg-3" />
               <span className="shrink-0 font-medium text-fg-1">All designs</span>
-              {!nx && <span className="min-w-0 flex-1 truncate text-fg-3">{name}</span>}
             </Button>
           )}
           <div className="min-h-0 flex-1">
@@ -327,14 +303,9 @@ export const Empty = () => (
     icon={Palette}
     title="What your pull requests look like, before and after"
     action={
-      designNow() === 'next' ? (
-        <Button
-          variant="quiet"
-          onClick={() => dispatchEvent(new CustomEvent('concierge:settings', { detail: 'repos' }))}
-        >
-          Turn visuals on
-        </Button>
-      ) : undefined
+      <Button variant="quiet" onClick={() => dispatchEvent(new CustomEvent('concierge:settings', { detail: 'repos' }))}>
+        Turn visuals on
+      </Button>
     }
     hint={
       <>

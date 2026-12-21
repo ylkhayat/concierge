@@ -1,7 +1,7 @@
-// Work's list: the same rows as the Inbox (inbox/Rows.tsx), from the same data the old lists read (the sections and the
-// order are grouped() and groupedTickets(); the words are workRows.ts), under the old lists' own filter and the
+// Work's list: the same rows as the Inbox (inbox/Rows.tsx), from the same data PrList and ExecList group (the sections and the
+// order are grouped() and groupedTickets(); the words are workRows.ts), under the lists' own filter and the
 // To review / Mine choice. Settled data is held (useHeldList), so a row never moves under the pointer: what the live
-// lists would add or move waits behind a pill, out of the flow. The old lists stay as they are, for the old design.
+// lists would add or move waits behind a pill, out of the flow.
 //
 // The rule for switching lists (pull requests / tickets, To review / Mine): the switch, the filter row and the first
 // heading keep their place, to the pixel; the body under them is another list, so it is replaced in place. The filter row has a fixed shape for both: a filter, a slot of one width (the To review / Mine
@@ -9,7 +9,7 @@
 import { startRun } from '../../planHold.ts'
 import { ListChecks, RotateCw, SearchX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useView } from '../../App.tsx'
+import { useView } from '../live.tsx'
 import { useAct } from '../../act.ts'
 import { groupedTickets } from '../../components/ExecList.tsx'
 import { grouped, type Tab } from '../../components/PrList.tsx'

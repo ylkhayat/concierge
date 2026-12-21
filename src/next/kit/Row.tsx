@@ -1,4 +1,4 @@
-// A row of a list in the new design: one line, one height (36px; `size="sm"` 32, `size="2"` 52 with a second line),
+// A row of a list: one line, one height (36px; `size="sm"` 32, `size="2"` 52 with a second line),
 // and slots that keep their width whether or not they hold anything, so no row ever starts or ends at a different x
 // than its neighbours and late data lands in a place that is already there.
 //   lead     16px: a status dot, a kind icon, a checkbox

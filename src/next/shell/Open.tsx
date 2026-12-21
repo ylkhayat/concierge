@@ -3,7 +3,7 @@
 // last few pages opened stay alive, hidden (Activity): back on one, it is there at once, as you left it.
 import { ArrowLeft, SearchX } from 'lucide-react'
 import { Activity, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
-import { Detail, NONE, StackLive, useView } from '../../App.tsx'
+import { Detail, NONE, StackLive, useView } from '../live.tsx'
 import { NotHere } from '../../components/NotHere.tsx'
 import { Button } from '../../design/Button.tsx'
 import { ThreadSkeleton } from '../../design/Skeleton.tsx'

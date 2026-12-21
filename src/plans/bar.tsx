@@ -1,13 +1,10 @@
-import { Check, ExternalLink, RefreshCw } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Plan } from '../../server/plans.ts'
-import { ActBtn, Button } from '../design/Button.tsx'
+import { Button } from '../design/Button.tsx'
 import { anchorTo, hide, showAt } from '../design/pop.ts'
 import { Tip } from '../design/Tip.tsx'
-import { api, designNow } from '../lib.ts'
 import { useBasic } from '../level.ts'
-import { remember } from '../query.ts'
-import { PickPill } from '../ui/Pick.tsx'
 import { Tabs } from '../components/Tabs.tsx'
 import { Pop } from '../next/kit/Pop.tsx'
 import { Part, Stat } from './panel.tsx'
@@ -66,7 +63,7 @@ export function stagesOf(p: Plan, fits: boolean | undefined, github = false): St
 }
 export { Row as PlanRow } from './panel.tsx'
 /**
- * The new design's one "Plan" chip: where the plan stands (the five steps, as one rail), the forecast in three numbers,
+ * One "Plan" chip: where the plan stands (the five steps, as one rail), the forecast in three numbers,
  * what the forecast rests on and how the map is drawn (one line each, the control at the line's end), how ready the
  * plan is, and the work cut from it.
  */
@@ -185,43 +182,6 @@ export function PlanChip({
   )
 }
 
-export function StageBar({ stages, onStep }: { stages: Stage[]; onStep: (s: Stage) => void }) {
-  const current = stages.findIndex((s) => !s.done)
-  return (
-    // a phone: the steps by number, only the current one named (their names are the buttons' titles and labels)
-    <ol
-      aria-label="Where the plan stands"
-      className={`flex min-w-0 max-w-full items-center gap-1 ${designNow() === 'next' ? '' : 'flex-wrap'}`}
-    >
-      {stages.map((s, i) => (
-        <li key={s.id} className="flex items-center gap-1">
-          {i > 0 && (
-            <span
-              aria-hidden
-              className={`h-px ${designNow() === 'next' ? 'w-2' : 'w-4 max-sm:w-2'} ${stages[i - 1].done ? 'bg-accent/60' : 'bg-line'}`}
-            />
-          )}
-          <Button
-            variant="bare"
-            onClick={() => onStep(s)}
-            tip={`${s.label}: ${s.hint}`}
-            aria-label={`${s.label}${s.done ? ', done' : ''}`}
-            aria-current={i === current ? 'step' : undefined}
-            className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-medium transition-colors ${i === current ? 'bg-fill-strong text-fg-1 ring-1 ring-line-strong' : s.done ? 'text-fg-2 hover:bg-hover hover:text-fg-1' : 'text-fg-3 hover:bg-hover hover:text-fg-1'}`}
-          >
-            <span
-              className={`flex size-4 items-center justify-center rounded-full text-micro ${i === current ? 'bg-surface-1' : s.done ? 'bg-ok/15 text-ok-text' : 'ring-1 ring-fg-4/40'}`}
-            >
-              {s.done ? <Check aria-hidden className="size-3" /> : i + 1}
-            </span>
-            <span className={i === current ? '' : designNow() === 'next' ? 'hidden' : 'max-xl:hidden'}>{s.label}</span>
-          </Button>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 /** The tuning controls below xl: a pill that opens them over the map (the platform's popover, as the kit's Menu), so the bar keeps its height. */
 function TunePanel({ children }: { children: ReactNode }) {
   const id = 'tune' + useId().replace(/[^a-zA-Z0-9]/g, '')
@@ -337,14 +297,14 @@ export function PlanBar({
   /** the views' switch is elsewhere (the lane's tab row, where the board is a tab of it) */
   noSwitch?: boolean
   lead?: ReactNode
-  /** the new design: the "Plan" chip's own parts (the steps, the work cut) */ chip?: {
+  /** the "Plan" chip's own parts (the steps, the work cut) */ chip?: {
     stages: Stage[]
     onStep: (s: Stage) => void
     cut: { id: string; title: string }[]
     onRestore: (id: string) => void
     onSelect: (id: string) => void
   }
-  /** the new design: at the end of the row */ after?: ReactNode
+  /** at the end of the row */ after?: ReactNode
   p: Plan
   set: SetPlan
   say: (t: string) => unknown
@@ -357,40 +317,15 @@ export function PlanBar({
   status?: ReactNode
   tools?: ReactNode
 }) {
-  const nx = designNow() === 'next'
   const basic = useBasic()
   const pr = p.project
   const people = p.people ?? Math.max(1, pr?.members ?? 1),
     pace = p.pace ?? 5
   const f = forecast(p.nodes, people, pace, Date.now(), p.links)
-  // the must-haves alone: what the dates and the appetite are held to, when some of the plan is only nice to have
-  const fm = forecast(mustOnly(p.nodes), people, pace, Date.now(), p.links),
-    nice = fm.total < f.total,
-    due = nice ? fm.at : f.at
   const target = Date.parse(pr?.targetDate ?? '') || undefined
-  const appetiteEnd = p.appetite ? Date.parse(p.appetite.from) + p.appetite.weeks * 7 * DAY : undefined
-  // how far over, in days (exact: a day over is over), said in weeks once it is more than one
-  const late = target ? Math.ceil((due - target) / DAY) : undefined
-  const over = appetiteEnd ? Math.ceil((due - appetiteEnd) / DAY) : undefined
-  const bad = (over ?? late ?? 0) > 0,
-    known = over !== undefined || late !== undefined
-  const verdict =
-    over !== undefined
-      ? over > 0
-        ? `${nice ? 'Must-haves ' : ''}${span(over)} over the ${p.appetite!.weeks}-week appetite`
-        : `${nice ? 'Must-haves fit' : 'Fits'} the ${p.appetite!.weeks}-week appetite`
-      : late !== undefined
-        ? late > 0
-          ? `${nice ? 'Must-haves ' : ''}${span(late)} late`
-          : nice
-            ? 'Must-haves on track'
-            : 'On track'
-        : workLeft(f.weeks, nice ? fm.weeks : undefined)
   const pct = f.total ? Math.round((100 * f.done) / f.total) : 0
-  // (the new design: one line each, the name at its start and the control at its end, all the controls one width)
-  const line = nx
-    ? 'flex min-h-8 w-full items-center justify-between gap-3 text-fg-2'
-    : 'inline-flex items-center gap-1.5 text-fg-3'
+  // (one line each, the name at its start and the control at its end, all the controls one width)
+  const line = 'flex min-h-8 w-full items-center justify-between gap-3 text-fg-2'
   const stepper = (v: number, on: (n: number) => void, label: string, unit: string) => (
     <span className={line}>
       {label}
@@ -403,7 +338,7 @@ export function PlanBar({
         >
           −
         </Button>
-        <b className={`${nx ? 'min-w-12' : 'min-w-5'} text-center font-semibold tabular-nums text-fg-1`}>{v}</b>
+        <b className="min-w-12 text-center font-semibold tabular-nums text-fg-1">{v}</b>
         <Button
           variant="bare"
           onClick={() => on(v + 1)}
@@ -420,7 +355,7 @@ export function PlanBar({
       {stepper(people, (n) => void set({ people: n }), 'People', 'people')}
       {stepper(pace, (n) => void set({ pace: n }), 'Pace (pt/wk)', 'points a week')}
       {/* appetite: a stepper like People and Pace, a week a step; below one week it has none */}
-      <Tip text="How much time the work is worth: the plan fits its scope into it" className={nx ? 'w-full' : ''}>
+      <Tip text="How much time the work is worth: the plan fits its scope into it" className="w-full">
         <span className={line}>
           Appetite
           <span className="inline-flex items-center rounded-ctl bg-fill">
@@ -447,181 +382,77 @@ export function PlanBar({
           </span>
         </span>
       </Tip>
-      {!nx && (
-        <Tip text="What the marks on the map mean">
-          <PickPill on={legend} onClick={onLegend}>
-            Key
-          </PickPill>
-        </Tip>
-      )}
-      {!nx && (
-        <Tip text="The agreement: what product and engineering agreed (it wins), and the engineering decisions since">
-          <PickPill on={prdOn} onClick={onPrd}>
-            PRD
-          </PickPill>
-        </Tip>
-      )}
     </>
   )
-  // the new design: the stage bar, the three views and Tune, in one row of a fixed height; the verdict is in the head
-  if (nx)
-    return (
-      <>
-        {!noSwitch && (
-          <Tabs
-            size="md"
-            as="tab"
-            label="How much to show"
-            value={prdOn && !basic ? 'prd' : basic && level !== 'board' ? 'tickets' : (level ?? 'streams')}
-            onChange={(v) => (v === 'prd' ? !prdOn && onPrd() : onLevel(v))}
-            options={[
-              { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
-              ...(basic
-                ? []
-                : [
-                    { id: 'overview' as const, label: 'Overview', title: 'Every stream as one line of progress' },
-                    { id: 'streams' as const, label: 'Streams', title: 'Each stream with its tickets along it' },
-                  ]),
-              { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },
-              ...(basic
-                ? []
-                : [{ id: 'prd' as const, label: 'Agreement', title: 'What product and engineering agreed' }]),
-            ]}
-          />
-        )}
-        {chip ? (
-          <PlanChip
-            stages={chip.stages}
-            onStep={chip.onStep}
-            cut={chip.cut}
-            onRestore={chip.onRestore}
-            onSelect={chip.onSelect}
-            numbers={{
-              pct,
-              done: f.done,
-              total: f.total,
-              points: f.points,
-              guessed: f.guessed ?? 0,
-              lands: fmt(f.at),
-              due: target ? fmt(target) : undefined,
-            }}
-            settings={
-              basic ? undefined : (
-                <>
-                  {controls}
-                  {tools}
-                </>
-              )
-            }
-            ready={basic ? undefined : status}
-          />
-        ) : (
-          <>
-            {lead}
-            <TunePanel>
-              <span className="text-fg-2">
-                <b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total} ·{' '}
-                <b className="font-semibold text-fg-1">{f.points}</b> pt left
-                {f.guessed ? ` (${f.guessed} guessed)` : ''} · lands{' '}
-                <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>
-                {target ? ` · due ${fmt(target)}` : ''}
-              </span>
-              {!basic && status}
-              {!basic && controls}
-              {!basic && tools}
-            </TunePanel>
-          </>
-        )}
-        {after}
-      </>
-    )
+  // the stage bar, the three views and Tune, in one row of a fixed height; the verdict is in the head
   return (
-    <div className="relative z-20 space-y-1.5 border-b border-line px-4 py-2 text-small">
-      {/* where it stands, and how ready (compliance, resources, risks) */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${!known ? 'bg-fill text-fg-1' : bad ? 'bg-fail/10 text-fail-text' : 'bg-ok/10 text-ok-text'}`}
-        >
-          <span className={`size-1.5 rounded-full ${!known ? 'bg-fg-3' : bad ? 'bg-fail' : 'bg-ok'}`} />
-          {verdict}
-        </span>
-        <span className="inline-flex items-center gap-2 text-fg-2">
-          <span className="h-1.5 w-20 overflow-hidden rounded-full bg-fill-strong">
-            <span
-              className="block h-full rounded-full bg-ok transition-[width] duration-500"
-              style={{ width: `${pct}%` }}
-            />
-          </span>
-          <span>
-            <b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total}
-          </span>
-        </span>
-        <span className="text-fg-3">
-          <b className="font-semibold text-fg-1">{f.points}</b> pt left{f.guessed ? ` (${f.guessed} guessed)` : ''} ·
-          lands <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>
-          {target ? ` · due ${fmt(target)}` : ''}
-        </span>
-        {status && <span className="ml-auto max-xl:hidden">{status}</span>}
-        {pr && (
-          <span className="ml-auto inline-flex items-center gap-2 text-meta text-fg-3">
-            <Tip
-              text={
-                pr.lead
-                  ? 'You lead it: the plan may propose a new vision, applied when you accept it'
-                  : `Led by ${pr.leadName ?? 'someone else'}: the plan only adds tickets to it`
-              }
-            >
-              <a
-                href={pr.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-fg-2 hover:text-fg-1"
-              >
-                {pr.lead ? 'You lead it' : 'Adds tickets only'}
-                <ExternalLink className="size-3" />
-              </a>
-            </Tip>
-            <ActBtn
-              variant="bare"
-              icon={RefreshCw}
-              iconClass="size-3"
-              run={() => api(`/plans/${p.id}/sync`, {}) as Promise<Plan>}
-              onDone={(r) => remember(`/plans/${p.id}`, r)}
-              tip={`Synced ${new Date(pr.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`}
-              className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 font-medium text-fg-2 hover:bg-hover disabled:opacity-50"
-            >
-              Sync
-            </ActBtn>
-          </span>
-        )}
-      </div>
-      {/* how much to show, and what the forecast rests on */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+    <>
+      {!noSwitch && (
         <Tabs
-          size="sm"
+          size="md"
           as="tab"
           label="How much to show"
-          value={level ?? 'streams'}
-          onChange={onLevel}
+          value={prdOn && !basic ? 'prd' : basic && level !== 'board' ? 'tickets' : (level ?? 'streams')}
+          onChange={(v) => (v === 'prd' ? !prdOn && onPrd() : onLevel(v))}
           options={[
             { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
-            { id: 'overview', label: 'Overview', title: 'Every stream as one line of progress' },
-            { id: 'streams', label: 'Streams', title: 'Each stream with its tickets along it' },
+            ...(basic
+              ? []
+              : [
+                  { id: 'overview' as const, label: 'Overview', title: 'Every stream as one line of progress' },
+                  { id: 'streams' as const, label: 'Streams', title: 'Each stream with its tickets along it' },
+                ]),
             { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },
+            ...(basic
+              ? []
+              : [{ id: 'prd' as const, label: 'Agreement', title: 'What product and engineering agreed' }]),
           ]}
         />
-        <span className="xl:hidden">
+      )}
+      {chip ? (
+        <PlanChip
+          stages={chip.stages}
+          onStep={chip.onStep}
+          cut={chip.cut}
+          onRestore={chip.onRestore}
+          onSelect={chip.onSelect}
+          numbers={{
+            pct,
+            done: f.done,
+            total: f.total,
+            points: f.points,
+            guessed: f.guessed ?? 0,
+            lands: fmt(f.at),
+            due: target ? fmt(target) : undefined,
+          }}
+          settings={
+            basic ? undefined : (
+              <>
+                {controls}
+                {tools}
+              </>
+            )
+          }
+          ready={basic ? undefined : status}
+        />
+      ) : (
+        <>
+          {lead}
           <TunePanel>
-            {status}
-            {controls}
-            {tools}
+            <span className="text-fg-2">
+              <b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total} ·{' '}
+              <b className="font-semibold text-fg-1">{f.points}</b> pt left
+              {f.guessed ? ` (${f.guessed} guessed)` : ''} · lands{' '}
+              <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>
+              {target ? ` · due ${fmt(target)}` : ''}
+            </span>
+            {!basic && status}
+            {!basic && controls}
+            {!basic && tools}
           </TunePanel>
-        </span>
-        <div className="contents max-xl:hidden">
-          {controls}
-          {tools && <span className="ml-auto">{tools}</span>}
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+      {after}
+    </>
   )
 }

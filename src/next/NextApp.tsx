@@ -3,13 +3,12 @@ import { ChatDock } from './dock/ChatDock.tsx'
 import { designDests, designViewOfDest } from './design/dock.ts'
 import { useLevelSwitch } from './kit/LevelSwitch.tsx'
 import { startUsage } from './kit/usage.ts'
-// The new shell (the "next" design, behind its switch: lib.ts designNow). Home is one Inbox; Work lists everything;
-// the other views are today's, mounted as they are. A slim rail of a few places, no footer bar (its parts sit behind
+// The desktop app's shell. Home is one Inbox; Work lists everything; the other views are mounted as they are. A slim rail of a few places, no footer bar (its parts sit behind
 // the rail's Status control), one accent on every screen, and three arrangements chosen by the app's own width: one
 // pane with a bar along the bottom; the rail and one pane; the rail, the list and the open item.
 //
-// It keeps its own place in the address (shell/route.ts) and reads the live lists through the same hooks and the
-// same `*Live` parts as the old shell (App.tsx), which is untouched and is what shows when the switch is off.
+// It keeps its own place in the address (shell/route.ts) and reads the live lists through the hooks of live.ts and the
+// `*Live` parts (./live.tsx).
 import {
   Activity as Pulse,
   ArrowUpCircle,
@@ -27,7 +26,6 @@ import {
   RefreshCw,
   Settings2,
   SwatchBook,
-  Undo2,
   type LucideIcon,
   AlertTriangle,
   Bell,
@@ -51,7 +49,7 @@ import {
   ReadAhead,
   RepoListLive,
   SettingsLive,
-} from '../App.tsx'
+} from './live.tsx'
 import { useAct } from '../act.ts'
 import { setAway, useAway } from '../away.ts'
 import { knowApps } from '../appColor.ts'
@@ -69,7 +67,7 @@ import { Menu, type MenuItem } from '../design/Menu.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { useNewVersion } from '../fresh.ts'
 import { useHeld } from '../held.ts'
-import { api, critUrl, isTyping, param, setDesign, setParam, useStable, useTheme, type PrView } from '../lib.ts'
+import { api, critUrl, isTyping, param, setParam, useStable, useTheme, type PrView } from '../lib.ts'
 import { liveExec, livePrs, useLists, useMe, useStream } from '../live.ts'
 import { setMachineNames } from '../machineNames.ts'
 import { appColor } from '../appColor.ts'
@@ -77,7 +75,6 @@ import { workspaceFor, type DesignFrom, type DesignView, type Visuals } from '..
 import { useApi } from '../query.ts'
 import { currentRole, ready, ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
 import { scopeDefault, setScope, useScope } from '../scope.ts'
-import { shortcuts } from '../shortcuts.ts'
 import type { SheetGroup } from '../components/ShortcutSheet.tsx'
 import { toast, TOASTER } from '../toast.ts'
 import { Caught } from '../ui/Caught.tsx'
@@ -101,7 +98,7 @@ import './shell/shell.css'
 import { KEYS } from '../shortcuts.ts'
 import { KeyHints } from '../design/KeyHints.tsx'
 
-// each view's code comes when the view is first opened (as in the old shell)
+// each view's code comes when the view is first opened
 const Agents = lazy(() => import('./agents/Agents.tsx').then((m) => ({ default: m.Agents })))
 const Standup = lazy(() => import('./standup/Standup.tsx').then((m) => ({ default: m.Standup })))
 const SkillsWorkspace = lazy(() =>
@@ -127,7 +124,7 @@ const NAMES: Record<Dest, string> = {
   codebase: 'Codebase',
 }
 const chordOf = (key: string) => VIEWS.find((v) => v.key === key)?.chord
-/** The Work list last looked at, per browser (its own key: the old shell's `mode:*` and `place:*` are left alone). */
+/** The Work list last looked at, per browser. */
 const keptKind = (): Kind => {
   try {
     return localStorage.getItem('next:work') === 'ticket' ? 'ticket' : 'pr'
@@ -168,7 +165,7 @@ export function NextApp() {
   const basic = useBasic()
   const levelSwitch = useLevelSwitch()
 
-  // ── the setup, as the old shell reads it ────────────────────────────────────────────────────────────────────────
+  // ── the setup ───────────────────────────────────────────────────────────────────────────────────────────────────
   const [configured, setConfigured] = useState<boolean | undefined>(() => {
     try {
       return localStorage.getItem('configured') === '1' || undefined
@@ -249,7 +246,7 @@ export function NextApp() {
     if (roles.data && !joined.includes(role)) setRole(joined[0])
   }, [roles.data, role]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── the focus: which repository you work on, shared with the old shell (the same key) ───────────────────────────
+  // ── the focus: which repository you work on ─────────────────────────────────────────────────────────────────────
   const [focus, setFocusState] = useState<string | undefined>(() => {
     try {
       return param('focus') || localStorage.getItem('focus') || localStorage.getItem('exec-repo') || undefined
@@ -449,10 +446,7 @@ export function NextApp() {
     if (next.focus !== focus) setFocus(next.focus)
   }, [dest, visuals]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── one accent on every screen; the tab says where you are and the one number ────────────────────────────────────
-  useEffect(() => {
-    document.documentElement.dataset.mode = 'review'
-  }, [])
+  // ── the tab says where you are and the one number ──────────────────────────────────────────────────────────────────
   useEffect(() => {
     document.title = `${shell.needs ? `(${shell.needs}) ` : ''}${NAMES[dest]} · Concierge`
   }, [shell.needs, dest])
@@ -475,7 +469,7 @@ export function NextApp() {
   const resume = useAct((id: string) => api(`/prs/${encodeURIComponent(id)}/resume-terminal`, {}))
   const sync = () => void refresh.run()
 
-  // ── keys: the old shell's, with the new places (g i, g w) and a list that is walked before it is opened ─────────
+  // ── keys: the places (g i, g w, …) and a list that is walked before it is opened ───────────────────────────────
   const workList = useRef<WorkList>({ query: '', tab: 'review' })
   const alertsPop = useRef<HTMLDivElement>(null),
     bar = useRef<HTMLElement>(null)
@@ -627,7 +621,7 @@ export function NextApp() {
     w: () => go('work'),
     ...(!basic && { u: () => go('agents') }),
     r: () => toKind('pr'),
-    e: () => toKind('ticket'), // the old shell's Review and Ship: Work, on that list
+    e: () => toKind('ticket'), // Review and Ship: Work, on that list
     s: () => go('standup'),
     ...(!basic && {
       k: () => go('skills'),
@@ -658,10 +652,6 @@ export function NextApp() {
     ...(role === 'design' && !basic && { t: () => go('design', undefined, 'tokens') }),
   }
   const dark = theme === 'dark' || (theme === 'system' && document.documentElement.classList.contains('dark'))
-  const oldDesign = () => {
-    setDesign('')
-    location.assign('/' + location.search)
-  }
   // the repository switch: the rail's first control, and g 0 (every one) / g 1…9 (the nth) from anywhere
   const repoName = (r: string) => r.split('/')[1] ?? r
   const repoItems: MenuItem[] = [
@@ -763,7 +753,6 @@ export function NextApp() {
           },
         ]
       : []),
-    { id: 'old', label: 'Back to the old design', icon: Undo2, onSelect: oldDesign },
   ]
   // switching to another repository closes what is open from the one you leave, so the new one's list is what shows
   const pickRepo = (r?: string) => {
@@ -772,23 +761,6 @@ export function NextApp() {
     else if (listed && r && selected && shell.selRepo !== r) select(undefined)
   }
   const paletteViews = [...main, ...own]
-  const keys: [string, string][] = [
-    ['⌘K', 'Jump anywhere, run a command'],
-    ['?', 'These shortcuts'],
-    ...paletteViews.filter((p) => p.keys).map((p) => [p.keys!, p.label] as [string, string]),
-    ...moreItems
-      .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i && !!i.keys)
-      .map((i) => [i.keys!, i.label] as [string, string]),
-    ['g a', 'Alerts'],
-    ['g ,', 'Settings'],
-    ['j / k', 'Walk the list (the arrows too)'],
-    ['↵', 'Open the row you are on'],
-    ['Esc', 'Back to the list, clear the filter, close'],
-    ...(dest === 'work' || dest === 'codebase' ? ([['/', 'Filter the list']] as [string, string][]) : []), // only where there is a filter to find
-    // what the pages answer to, as the old shell lists it
-    ...shortcuts([], false).filter(([k]) => !['⌘K', '?', 'j / k', '/', 'Esc'].includes(k)),
-  ]
-
   // the ? sheet: only what answers on this page, in groups (src/components/ShortcutSheet.tsx)
   const sheetGroups: SheetGroup[] = [
     {
@@ -1229,7 +1201,6 @@ export function NextApp() {
         selected={selected}
         onPr={goPr}
         onTicket={goTicket}
-        keys={keys}
         sheet={sheetGroups}
         commands={[
           // Go to: each place with its own icon and keys (the rail's), its sub-lists too (Pull requests, Tickets)
@@ -1274,7 +1245,6 @@ export function NextApp() {
             icon: dark ? Sun : Moon,
             run: () => setTheme(dark ? 'light' : 'dark'),
           },
-          { id: 'old-design', label: 'Back to the old design', icon: Undo2, run: oldDesign },
         ]}
       />
       {beside ? (

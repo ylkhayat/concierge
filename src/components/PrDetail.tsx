@@ -104,7 +104,7 @@ const STEPS_MINE = ['Feedback', 'Preparing', 'With you', 'Fixing', 'All clear']
 
 /** The PR's description, fetched when you open it (the live list leaves it out), again when the PR changes. */
 export function Description({ pr, flush }: { pr: PrView; flush?: boolean }) {
-  // flush (the new design): on its column's own edge, no padding of its own; the empty state is the page's
+  // flush : on its column's own edge, no padding of its own; the empty state is the page's
   // cached per PR and update: read again only when the PR changed
   const {
     data: b,
@@ -128,7 +128,7 @@ export function Description({ pr, flush }: { pr: PrView; flush?: boolean }) {
 
 export type PrThreadProps = {
   openPane?: (t: 'explain') => void // set by the page: how a chip opens one of its tabs
-  ticket?: import('../lib.ts').TicketView // on the desk: the ticket this PR ships (the new design shows it as a tab)
+  ticket?: import('../lib.ts').TicketView // on the desk: the ticket this PR ships (the app shows it as a tab)
   sync?: Sync
   compact?: boolean // on the desk: its row above already shows the stack
   onOpenLinked: (l: Linked) => void // the linked ticket, in Exec

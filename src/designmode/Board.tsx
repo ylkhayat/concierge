@@ -1,5 +1,5 @@
 // The blueprint board: every screen in small, the live pages kept as HTML, a screen opened large.
-import { ChevronRight, Pin, Search, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronRight, Pin, X, ZoomIn, ZoomOut } from 'lucide-react'
 import {
   memo,
   useCallback,
@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Mark, Part, Shot, VisualSet } from '../../server/visuals.ts'
-import { api, designNow, useIsDark } from '../lib.ts'
+import { api, useIsDark } from '../lib.ts'
 import { useApi } from '../query.ts'
 import { bare, byApp, focusOn, layout, type Screen } from '../board.ts'
 import { Btn, Button } from '../design/Button.tsx'
@@ -711,7 +711,7 @@ export const Mini = memo(function Mini({
       <div
         ref={frame}
         style={live !== undefined || waiting ? { aspectRatio: `${W} / ${H}` } : undefined}
-        className={`relative overflow-hidden rounded-ctl bg-surface-1 text-fg-2 shadow-e1 ring-1 ring-line transition-shadow duration-200 group-hover/cell:ring-line-strong`}
+        className="relative overflow-hidden rounded-ctl bg-surface-1 text-fg-2 shadow-e1 ring-1 ring-line transition-shadow duration-200 group-hover/cell:ring-line-strong"
       >
         {/* a screen on the board is a button (the pointer's place and a key press both open it); the page under it takes no pointer */}
         <Btn
@@ -1112,7 +1112,6 @@ export function Blueprint({
     }
   })
   const canLive = pr.startsWith('repo:') && screens.some((x) => x.book && x.story)
-  const liveOn = true // the pages themselves; a skeleton holds the place until one is there
   // the screens as kept HTML (rendered once, one live page at a time): '' while one isn't kept yet
   const slug = pr.replace(/[^\w.-]+/g, '-'),
     sbBase = `/api/visuals/sb/${slug}/${set.sha}`
@@ -1132,7 +1131,7 @@ export function Blueprint({
     ? screens.filter((sh) => sh.book && sh.story && !isKept(sh) && !failed.current.has(keyOf(sh)))
     : []
   const liveOf = (sh: Shot) =>
-    canLive && liveOn && sh.book && sh.story
+    canLive && sh.book && sh.story
       ? `/api/visuals/sb/${pr.replace(/[^\w.-]+/g, '-')}/${set.sha}/${sh.book}/iframe.html?id=${encodeURIComponent(sh.story)}&viewMode=story`
       : undefined
   const zoomTo = (z: number) => {
@@ -1259,27 +1258,14 @@ export function Blueprint({
         inert={!!open}
         className="flex w-56 shrink-0 flex-col border-r border-line max-lg:hidden"
       >
-        {designNow() === 'next' ? (
-          <SearchField
-            look="ghost"
-            value={find}
-            onChange={setFind}
-            label="Find a component"
-            placeholder={`${names.length} components`}
-            className="m-2"
-          />
-        ) : (
-          <label className="m-2.5 flex items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1.5">
-            <Search className="size-3.5 shrink-0 text-fg-4" />
-            <input
-              value={find}
-              onChange={(e) => setFind(e.target.value)}
-              placeholder={`${names.length} components`}
-              aria-label="Find a component"
-              className="w-full bg-transparent text-small outline-none placeholder:text-fg-4"
-            />
-          </label>
-        )}
+        <SearchField
+          look="ghost"
+          value={find}
+          onChange={setFind}
+          label="Find a component"
+          placeholder={`${names.length} components`}
+          className="m-2"
+        />
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" onMouseLeave={() => onHover(undefined, 0)}>
           {lists.map((g) => {
             const key = g.app ?? '',
@@ -1320,13 +1306,6 @@ export function Blueprint({
                         aria-pressed={pinned === n}
                         className={`flex w-full items-center gap-2 rounded-ctl px-2 py-1 text-left text-small transition-colors duration-200 ${on ? 'bg-accent/10 text-accent-text' : hot ? 'text-fg-4 hover:text-fg-2' : 'text-fg-2 hover:bg-hover'}`}
                       >
-                        {designNow() !== 'next' && (
-                          <span
-                            className={`w-5 shrink-0 text-right tabular-nums text-micro ${on ? 'text-accent-text' : 'text-fg-4'}`}
-                          >
-                            {numbers.get(n) ?? ''}
-                          </span>
-                        )}
                         <span className="min-w-0 flex-1 truncate">{bare(n)}</span>
                         {pinned === n ? (
                           <Pin className="size-3 shrink-0" />

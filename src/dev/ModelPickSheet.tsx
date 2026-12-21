@@ -1,4 +1,4 @@
-// The model dropdown on its own, in a made-up chat box (dev server: /?gallery=modelpick, with the new design on and
+// The model dropdown on its own, in a made-up chat box (dev server: /?gallery=modelpick, with the level at
 // Advanced: the preview mock answers GET /models). The composer that will hold it is built on another branch; this is
 // where the dropdown can be looked at and its width measured: the row below is the box's control row, and the dropdown's
 // button must not move anything when its choice changes. Nothing is sent. Add &basic to see Basic (nothing shows).

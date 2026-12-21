@@ -44,7 +44,7 @@ const HOW: Record<string, string> = {
   queued: 'it waits in the queue: the agent reads it the moment it starts',
 }
 
-/** What a page puts just left of Send (the new design's work page: the publishing switch, src/next/work/WorkLayout.tsx). */
+/** What a page puts just left of Send (work page: the publishing switch, src/next/work/WorkLayout.tsx). */
 export const BesideSend = createContext<ReactNode>(null)
 /** What stands where Send is while the box is empty (the next design: Stop, while the agent runs; your words bring Send back). */
 export const InsteadOfSend = createContext<ReactNode>(null)
@@ -81,7 +81,7 @@ export function NextSteps({
   shipTo?: (words: string) => Promise<unknown>
   /** where the words go when there is no choice to make: said in the header row's slot, in place of the Send-to picker (Plans: "The planner") */
   sendsTo?: string
-  more?: () => Record<string, unknown> | undefined // more for the reply's body (the new design's Board: what is drawn); none: as before
+  more?: () => Record<string, unknown> | undefined // more for the reply's body (the Board: what is drawn); none: as before
   replyUrl: string
   placeholder?: string
   asking?: string // (the next design) the question the agent waits on: the box keeps a slot of one height for it, which holds the question in full while answering and the Send-to picker otherwise, so the box does not change size between the two
@@ -90,7 +90,7 @@ export function NextSteps({
   // to a new PR stacked on it; the decision shows a moment before it goes, with the other way one click away
   handover?: { routeUrl: string; main: number; open: boolean }
   attach?: import('../thread/Vitals.tsx').Attach // the discussions' suggestions you picked: over the box, sent with your words
-  // one box for everything (the new design): you just send; then a small model reads your words with the agent's last
+  // one box for everything : you just send; then a small model reads your words with the agent's last
   // reply and routes them (laneModel.ts): an instruction to the agent, scope to Intent, a question to Understanding
   // (read-only, so a question never reaches the agent as an instruction). A line under the box says where it went, and
   // one click sends it elsewhere. `force`: the conversation is filtered to one discussion, so words go there.
@@ -101,7 +101,7 @@ export function NextSteps({
     context?: () => string | undefined
     unsettled?: string
   }
-  commands?: Command[] // what `/` in the box lists and runs (the new design); none: `/` is just text
+  commands?: Command[] // what `/` in the box lists and runs ; none: `/` is just text
   stepper?: boolean // the dock's box: two rows to start with
   offered?: Direction[] // what the agent offers now (the Next card's read): the context your words are routed with
   nextUrl?: string // the thread's /next: read again when a send took steps away (a handover)

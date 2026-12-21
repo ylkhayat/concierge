@@ -18,7 +18,7 @@ import { type SetPlan, type Toast } from './shared.tsx'
  * all of them out, Apply makes them (and, asked twice, writes Linear).
  */
 type Applied = { plan: Plan; results: { identifier?: string; ok: boolean; error?: string }[] }
-/** The new design's one primary while a draft stands: it is in the page's head, the draft's line in the chat says the rest. */
+/** One primary while a draft stands: it is in the page's head, the draft's line in the chat says the rest. */
 export function ApplyDraft({
   p,
   whatIf,
@@ -89,7 +89,7 @@ export function ScenarioBar({
   toast: Toast
   onSet: (ops: Op[]) => void
   gh?: boolean
-  /** the new design: one line in the chat column, its Apply and Discard in the page's head */ line?: boolean
+  /** one line in the chat column, its Apply and Discard in the page's head */ line?: boolean
   /** in the companion pane's strip (a fixed row of its own: strip.tsx): no border or padding of its own, it fills the row */
   strip?: boolean
 }) {
@@ -144,7 +144,7 @@ export function ScenarioBar({
       >
         {line ? (
           <>
-            {/* the new design: one sentence, and one link */}
+            {/* one sentence, and one link */}
             <Sparkles aria-hidden className="size-3.5 shrink-0 text-fg-3" />
             <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="min-w-0 flex-1">
               <span className="min-w-0 truncate">
@@ -232,7 +232,7 @@ export function ScenarioBar({
         )}
       </div>
       {open && line && (
-        // the new design: the draft's effects as parts of one panel, a line each, the change at the line's end
+        // the draft's effects as parts of one panel, a line each, the change at the line's end
         <div className="absolute left-4 top-full z-20 mt-1 max-h-144 w-120 max-w-full overflow-y-auto rounded-ctl bg-surface-2 py-1 text-small shadow-e2">
           {!first && <p className="px-3 py-1 text-fg-2">Draft {when}</p>}
           <Part first name="Finishing later" aside={i.later.length || undefined}>

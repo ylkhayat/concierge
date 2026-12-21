@@ -103,17 +103,17 @@ test('each place opens its view: /design the map, /components, /tokens', () => {
   assert.equal(designViewOfDest('plans'), undefined)
 })
 
-test('the dock is on Design: no hidden dock, no composer of its own in the new design, one registration per view', () => {
+test('the dock is on Design: no hidden dock, no composer of its own, one registration per view', () => {
   const app = read('../NextApp.tsx'),
     dockSrc = read('../dock/ChatDock.tsx')
   assert.ok(!/hide:/.test(app) && !/shell\.hide/.test(dockSrc), 'the dock is never hidden on a place')
   for (const f of ['Review', 'Maps', 'Tokens']) {
     const src = read(`../../designmode/${f}.tsx`)
     assert.match(src, /<DesignDock/, `${f} registers with the dock`)
-    assert.match(src, /say=\{nx \? undefined/, `${f}: no composer of its own in the new design`)
+    assert.doesNotMatch(src, /\bsay=\{/, `${f}: no composer of its own`)
   }
   const conv = read('../../designmode/Conversation.tsx')
-  assert.match(conv, /\{say && <Compose/, 'the old design keeps its composer')
+  assert.doesNotMatch(conv, /<Compose|<textarea/, 'the conversation has no box: the dock is the one')
   const reg = read('./DesignDock.tsx')
   assert.match(reg, /useRegisterDock/)
   assert.match(reg, /MODES\.design/)

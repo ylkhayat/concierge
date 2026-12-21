@@ -1,4 +1,4 @@
-// Standup, in the new design: a board of three columns that fills the pane and never scrolls the page: what you did
+// Standup: a board of three columns that fills the pane and never scrolls the page: what you did
 // since the last standup, what blocks you, what is today. The facts and what you do with them (read, your own lines,
 // the written summary, copy) are the old view's own (src/components/Standup.tsx useStandup); this is how they are laid out and walked.
 import { Swap } from '../../design/Swap.tsx'
@@ -16,7 +16,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useView } from '../../App.tsx'
+import { useView } from '../live.tsx'
 import { dayOf, nextStandup, planOf, progressOf, useStandup } from '../../components/Standup.tsx'
 import { useFocus } from '../../components/StandupFlow.tsx'
 import { Button, IconButton } from '../../design/Button.tsx'

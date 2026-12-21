@@ -1,6 +1,6 @@
 // A search or filter field: 28px, a magnifier inside at the left, a way to clear at the right once there is text
 // (its place is kept, so typing moves nothing). `look="ghost"`: no hairline until pointed at or focused, for a field
-// in a list's own bar. Escape clears it, then leaves it. New design (design/frame.css).
+// in a list's own bar. Escape clears it, then leaves it. Its recipe is in design/frame.css.
 import { Search, X, type LucideIcon } from 'lucide-react'
 import type { InputHTMLAttributes, Ref } from 'react'
 import { IconButton } from './Button.tsx'

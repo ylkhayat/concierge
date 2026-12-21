@@ -3,7 +3,7 @@
 // pointer-events none, placed by measuring the controls once when they show: nothing on the page moves. Released, any other
 // key, blur or a scroll fades them out. Purely visual: no key is taken, so the browser's own ⌘ combos still work.
 import { useEffect, useRef, useState } from 'react'
-import { Kbd, nextOn } from './Kbd.tsx'
+import { Kbd } from './Kbd.tsx'
 import { onMac } from './keys.ts'
 import { badgeSpot, isHoldKey, registered, type Spot } from './hints.ts'
 
@@ -13,7 +13,6 @@ export function KeyHints() {
   const box = useRef<HTMLDivElement>(null)
   const [spots, setSpots] = useState<Spot[]>([])
   useEffect(() => {
-    if (!nextOn()) return
     const mac = onMac()
     let timer: ReturnType<typeof setTimeout> | undefined,
       clear: ReturnType<typeof setTimeout> | undefined,

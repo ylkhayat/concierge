@@ -7,7 +7,7 @@ import { useAct } from '../act.ts'
 import { Btn, Button } from '../design/Button.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { Menu } from '../design/Menu.tsx'
-import { api, designNow } from '../lib.ts'
+import { api } from '../lib.ts'
 import { useBasic } from '../level.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { Spinner } from '../design/Spinner.tsx'
@@ -84,9 +84,8 @@ export function TurnChanges({
   turn: string
   onSelect?: (id: string) => void
   onReplay?: (from: number) => void
-  /** the new design: no hover to reveal Replay and Discard, so they are in a menu of the reply's own */ narrow?: boolean
+  /** no hover to reveal Replay and Discard, so they are in a menu of the reply's own */ narrow?: boolean
 }) {
-  const nx = designNow() === 'next'
   const basic = useBasic()
   const p = useApi<Plan>(`/plans/${id}`).data
   // Discard writes the draft without this reply's changes; the board shows it at once, and is put back when it failed
@@ -117,14 +116,14 @@ export function TurnChanges({
   return (
     <>
       <Spun spun={spun} />
-      <div className={`group/turn mt-2 flex flex-wrap items-center gap-1 ${nx ? 'gap-x-3' : ''}`}>
+      <div className="group/turn mt-2 flex flex-wrap items-center gap-1 gap-x-3">
         {[...ids].slice(0, 12).map(([x, o]) => (
           <Button
             variant="bare"
             key={x}
             onClick={() => onSelect?.(x)}
             tip={o.because?.map((b) => `${b.source}: ${b.text}`).join(' · ') || undefined}
-            className={`inline-flex max-w-60 items-center gap-1 text-meta text-fg-1 transition-colors ${nx ? 'rounded-chip px-1 py-0.5 hover:bg-hover' : 'rounded-full bg-fill px-2 py-0.5 hover:bg-fill-strong'}`}
+            className="inline-flex max-w-60 items-center gap-1 text-meta text-fg-1 transition-colors rounded-chip px-1 py-0.5 hover:bg-hover"
           >
             <span className="font-mono text-fg-3">{verb(o)}</span>
             <span className="truncate">{name(x)}</span>
@@ -140,7 +139,7 @@ export function TurnChanges({
               key={`w${i}`}
               text={`${o.mutation}${o.target ? ` on ${o.target}` : ''}: made in Linear when you apply the draft`}
               focusable
-              className={`inline-flex max-w-65 items-center gap-1 text-meta text-fg-1 ${nx ? 'px-1 py-0.5' : 'rounded-full bg-fill px-2 py-0.5 ring-1 ring-line'}`}
+              className="inline-flex max-w-65 items-center gap-1 text-meta text-fg-1 px-1 py-0.5"
             >
               <span className="font-mono text-fg-3">Linear</span>
               <span className="truncate">{o.why ?? o.mutation}</span>
@@ -150,35 +149,15 @@ export function TurnChanges({
           <Tip
             text="The PRD's Product part, rewritten: written when you apply the draft"
             focusable
-            className={`inline-flex items-center gap-1 text-meta text-fg-1 ${nx ? 'px-1 py-0.5' : 'rounded-full bg-fill px-2 py-0.5 ring-1 ring-line'}`}
+            className="inline-flex items-center gap-1 text-meta text-fg-1 px-1 py-0.5"
           >
             <span className="font-mono text-fg-3">PRD</span>
             <span className="truncate">Product's part</span>
           </Tip>
         )}
-        {!p.busy && !nx && (
-          <>
-            <Button
-              variant="bare"
-              onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))}
-              className={`${btn} hover:text-fg-1`}
-            >
-              Replay
-            </Button>
-            <Btn
-              variant="bare"
-              act={drop}
-              onClick={discard}
-              tip="Take this reply's changes out of the draft (⌘Z brings them back)"
-              className={`${btn} hover:text-fail-text`}
-            >
-              Discard
-            </Btn>
-          </>
-        )}
-        {/* the new design: on hover or focus of the reply; where there is no hover (a narrow window, a touch screen) one menu of its own */}
+
+        {/* on hover or focus of the reply; where there is no hover (a narrow window, a touch screen) one menu of its own */}
         {!p.busy &&
-          nx &&
           !basic &&
           (narrow ? (
             <Menu
@@ -229,7 +208,7 @@ export function History({
 }: {
   p: Plan
   onBack: (undo: boolean) => unknown
-  /** the new design: undo and redo are in the page's menu; only the keys are kept here */ keysOnly?: boolean
+  /** undo and redo are in the page's menu; only the keys are kept here */ keysOnly?: boolean
 }) {
   const now = useRef({ p, onBack })
   now.current = { p, onBack }

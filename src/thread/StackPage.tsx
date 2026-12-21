@@ -28,17 +28,17 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
-import { Fragment, useContext, useEffect, useState, type ComponentProps } from 'react'
+import { useContext, useEffect, useState, type ComponentProps } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import { useNext } from '../components/Moves.tsx'
-import { sayNow, settle, useMineList } from '../mine.ts'
+import { useMineList } from '../mine.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
 import { ArmLabel, useArm } from '../arm.tsx'
 import { useAct } from '../act.ts'
 import { ActBtn, Btn, Why } from '../design/Btn.tsx'
 import type { Say } from '../toast.ts'
 import { useBasic } from '../level.ts'
-import { api, type Activity, designNow, type PrView, type TicketView, sendKey, useNow } from '../lib.ts'
+import { api, type Activity, type PrView, type TicketView, useNow } from '../lib.ts'
 import { StackLayout } from '../next/work/StackLayout.tsx'
 import { StackRows } from '../next/work/parts.tsx'
 import { refresh, remember, useApi } from '../query.ts'
@@ -46,11 +46,10 @@ import { StatusBadge, statusMeta } from '../components/StatusBadge.tsx'
 import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
 import { useStackNext } from './StackNext.tsx'
-import { Dock } from './Dock.tsx'
 import { StateBadge } from '../design/StateBadge.tsx'
 import { Helpers } from './Helpers.tsx'
 import { Circuit } from './Circuit.tsx'
-import { Composer, Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
+import { Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
 import { Button, IconButton } from '../design/Button.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Tip } from '../design/Tip.tsx'
@@ -68,7 +67,7 @@ function StackLane({ action, ...p }: ComponentProps<typeof NextPanel>) {
 }
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
 /**
- * Where the stack's parts sit: the chat's layout, or in the new design the PR page's frame (next/work/StackLayout.tsx),
+ * Where the stack's parts sit: the chat's layout, or the PR page's frame (next/work/StackLayout.tsx),
  * given the same parts and its head in that page's terms.
  */
 function Frame<Id extends string>({
@@ -163,11 +162,6 @@ export function StackPage({
   const tabAsked = tabPicked === 'answer' && !card ? 'flow' : (tabPicked ?? (card ? 'answer' : 'flow'))
   // (Basic has no Circuit or Agreement: it opens on what waits, else on the tickets)
   const tab = basic && (tabAsked === 'flow' || tabAsked === 'check') ? (card ? 'answer' : 'tickets') : tabAsked
-  // the stack's own chat: one message, sent to each PR's agent in its own conversation (each told it is one of several).
-  // What was said and what came back is read from the PRs themselves, so there is nothing to keep for the stack
-  const [words, setWords] = useState('')
-  const [skip] = useState<string[]>([]) // the PRs left out of the next message
-  const to = members.filter((p) => !skip.includes(p.id))
   // one agent for the whole stack (drive-stack): your words, the check's issues and every PR's open work in one run
   const drivePath = anchor ? `/stacks/drive?pr=${enc(anchor.id)}` : undefined
   const onGitHub = useApi<{ url: string | null }>(
@@ -388,21 +382,6 @@ export function StackPage({
   // until the stack agent's next run has them, and come back into the box if the send fails, with why under it
   const thread = `stack:${anchor?.id ?? ''}`,
     justSent = useMineList(thread)
-  const saying = useAct(async (said: string) => {
-    const id = sayNow(thread, said, { tag: driveRun?.id ?? '' })
-    setWords('')
-    try {
-      await driveTo(said)
-      settle(thread, id, true, Infinity)
-    } catch (e) {
-      settle(thread, id, false)
-      setWords(said)
-      throw e
-    }
-  })
-  const say = () => {
-    if (words.trim() && to.length) void saying.run(words.trim())
-  }
   // the stack agent's next moves: the same read and the same card as a PR's or a ticket's
   // every PR's next moves read together into one offer (server/stackOffer.ts): one card, one Go, as on a single PR
   const stackNext = useNext(anchor ? `/stacks/${encodeURIComponent(anchor.id)}/next` : undefined)
@@ -423,12 +402,9 @@ export function StackPage({
     </Pill>
   )
   const cell = 'whitespace-nowrap px-2 py-1.5 text-right tabular-nums'
-  const nx = designNow() === 'next'
-  // the new design: the stack is what the box talks to (its chip, its verbs in the slash list); its words go to its agent
+  // the stack is what the box talks to (its chip, its verbs in the slash list); its words go to its agent
   const said = stackVerbs(stack.key, members, tickets)
-  useDockVerbs(nx && members.length > 0 ? said : undefined)
-  // (the new design's foot is the box's frame already)
-  const Box = nx ? Fragment : Composer
+  useDockVerbs(members.length > 0 ? said : undefined)
 
   const ownNode = (() => {
     const own = stackAsk ? (
@@ -663,70 +639,64 @@ export function StackPage({
     // the chat's own layout, so a stack reads like a PR: its header, the PRs where the conversation is, what waits on
     // you docked under them, and a panel beside. The page itself never scrolls: each part scrolls inside its place
     <Frame
-      nx={
-        nx
-          ? {
-              crumb: {
-                href: onGitHub?.url ?? members[0]?.url ?? '',
-                tip: 'Open on GitHub',
-                // (a stack of several is named in the title; its crumb is where it lives)
-                text:
-                  all.length > 1
-                    ? ((members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? '')
-                    : `${
-                        all.length === 0
-                          ? `${tickets.length} ticket${tickets.length === 1 ? '' : 's'}, no PR yet`
-                          : 'Stack of one'
-                      } · ${(members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? ''}`,
+      nx={{
+        crumb: {
+          href: onGitHub?.url ?? members[0]?.url ?? '',
+          tip: 'Open on GitHub',
+          // (a stack of several is named in the title; its crumb is where it lives)
+          text:
+            all.length > 1
+              ? ((members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? '')
+              : `${
+                  all.length === 0
+                    ? `${tickets.length} ticket${tickets.length === 1 ? '' : 's'}, no PR yet`
+                    : 'Stack of one'
+                } · ${(members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? ''}`,
+        },
+        members,
+        drive: driveRun ? { id: driveRun.id, live: driving, since: driveRun.at } : undefined,
+        toast,
+        icons: { prs: Layers, answer: Inbox, flow: Workflow, check: Scale, tickets: Ticket },
+        name:
+          all.length > 1 ? `Stack of ${all.length}` : plain(all[0]?.title ?? members[0]?.title ?? stack.title ?? ''),
+        chip: asks.length
+          ? { tone: 'wait', label: 'Your move' }
+          : working.length
+            ? { tone: 'run', label: 'Working' }
+            : { tone: 'idle', label: 'Nothing waits' },
+        say: {
+          lead: asks.length
+            ? `${asks.length} wait${asks.length === 1 ? 's' : ''} on you`
+            : working.length
+              ? `${working.length} agent${working.length === 1 ? '' : 's'} working`
+              : 'Nothing waits on you',
+          rest: [
+            asks.length && working.length ? `${working.length} working` : '',
+            fresh.length ? `${fresh.length} not started` : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        },
+        meta: (
+          <span className="text-meta tabular-nums text-fg-3">
+            <span className="text-ok-text">+{add}</span> <span className="text-fail-text">−{del}</span>
+          </span>
+        ),
+        more: onGitHub?.url
+          ? [
+              {
+                id: 'github',
+                label: 'This stack on GitHub',
+                icon: ArrowUpRight,
+                onSelect: () => void window.open(onGitHub.url!, '_blank', 'noreferrer'),
               },
-              members,
-              drive: driveRun ? { id: driveRun.id, live: driving, since: driveRun.at } : undefined,
-              toast,
-              icons: { prs: Layers, answer: Inbox, flow: Workflow, check: Scale, tickets: Ticket },
-              name:
-                all.length > 1
-                  ? `Stack of ${all.length}`
-                  : plain(all[0]?.title ?? members[0]?.title ?? stack.title ?? ''),
-              chip: asks.length
-                ? { tone: 'wait', label: 'Your move' }
-                : working.length
-                  ? { tone: 'run', label: 'Working' }
-                  : { tone: 'idle', label: 'Nothing waits' },
-              say: {
-                lead: asks.length
-                  ? `${asks.length} wait${asks.length === 1 ? 's' : ''} on you`
-                  : working.length
-                    ? `${working.length} agent${working.length === 1 ? '' : 's'} working`
-                    : 'Nothing waits on you',
-                rest: [
-                  asks.length && working.length ? `${working.length} working` : '',
-                  fresh.length ? `${fresh.length} not started` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-              },
-              meta: (
-                <span className="text-meta tabular-nums text-fg-3">
-                  <span className="text-ok-text">+{add}</span> <span className="text-fail-text">−{del}</span>
-                </span>
-              ),
-              more: onGitHub?.url
-                ? [
-                    {
-                      id: 'github',
-                      label: 'This stack on GitHub',
-                      icon: ArrowUpRight,
-                      onSelect: () => void window.open(onGitHub.url!, '_blank', 'noreferrer'),
-                    },
-                  ]
-                : [],
-              labels: {
-                answer: `Waits on you ${asks.length}`,
-                tickets: tickets.length ? `Tickets ${tickets.length}` : 'Tickets',
-              },
-            }
-          : undefined
-      }
+            ]
+          : [],
+        labels: {
+          answer: `Waits on you ${asks.length}`,
+          tickets: tickets.length ? `Tickets ${tickets.length}` : 'Tickets',
+        },
+      }}
       subject={stack.key}
       tab={tab}
       onTab={setTab}
@@ -774,8 +744,7 @@ export function StackPage({
         />
       }
       next={
-        anchor &&
-        (nx ? (
+        anchor && (
           <StackLane
             stops={stops}
             next={stackNext}
@@ -783,30 +752,7 @@ export function StackPage({
             idle={asks.length ? `Waits on you: ${asks.map((p) => `#${p.number}`).join(', ')}` : undefined}
             action={ownNode}
           />
-        ) : (
-          <Dock
-            next={stackNext}
-            fallback={
-              asks.length
-                ? {
-                    who: 'you',
-                    state: 'waiting',
-                    line: `Waits on you: ${asks.map((p) => `#${p.number}`).join(', ')}`,
-                    tone: 'wait',
-                  }
-                : working.length
-                  ? {
-                      who: 'agent',
-                      state: 'working',
-                      line: `${working.length === 1 ? 'An agent is' : `${working.length} agents are`} working`,
-                      tone: 'run',
-                    }
-                  : { who: 'nobody', state: 'done', line: 'Nothing waits on you here', tone: 'idle' }
-            }
-            replyUrl={`/stacks/${encodeURIComponent(anchor.id)}/reply`}
-            own={ownNode}
-          />
-        ))
+        )
       }
       vitals={
         <div className="max-h-72 overflow-auto">
@@ -966,9 +912,7 @@ export function StackPage({
         </div>
       }
       composer={
-        members.length > 0 &&
-        (nx ? (
-          // the new design: the one chat box, the same as a PR's and a ticket's (its mode chip, where it goes, Send inside the box)
+        members.length > 0 && (
           <NextSteps
             thread={thread}
             replyUrl="/stacks/drive"
@@ -978,44 +922,11 @@ export function StackPage({
             toast={toast}
             placeholder={said.placeholder}
           />
-        ) : (
-          <Box>
-            {/* the stack agent's next moves, the same live panel as a PR's or a ticket's: Go runs them */}
-            <div className="flex items-end gap-2">
-              <textarea
-                value={words}
-                onChange={(e) => setWords(e.target.value)}
-                rows={2}
-                onKeyDown={(e) => {
-                  if (sendKey(e)) {
-                    e.preventDefault()
-                    say()
-                  }
-                }}
-                placeholder="Tell the stack: one agent works it through, bottom first…"
-                aria-label="A message to the whole stack"
-                className="max-h-40 min-h-[52px] flex-1 resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body outline-none ring-1 ring-line placeholder:text-fg-4 focus:ring-accent/50"
-              />
-              <Btn
-                variant="primary"
-                icon={Send}
-                iconClass="size-4"
-                act={saying}
-                why="none"
-                disabled={!words.trim() || !to.length}
-                onClick={say}
-                tip="Send (Enter)"
-              >
-                Send
-              </Btn>
-            </div>
-            <Why className="mt-1">{saying.error}</Why>
-          </Box>
-        ))
+        )
       }
       tabs={[
-        // (the new design's page is about its pull requests: they are the first tab)
-        ...(nx ? [{ id: 'prs' as const, label: 'Pull requests' }] : []),
+        // (page is about its pull requests: they are the first tab)
+        ...[{ id: 'prs' as const, label: 'Pull requests' }],
         ...(card
           ? [
               {
@@ -1280,7 +1191,6 @@ function Check({
       (e: Error) => toast(e.message, 'error'),
     )
   const [openIssue, setOpenIssue] = useState<number>()
-  const nx = designNow() === 'next'
   const state = !c
     ? { label: 'Not checked yet', cls: 'bg-fill text-fg-3' }
     : c.issues.length
@@ -1295,11 +1205,7 @@ function Check({
       {/* where the stack stands: one line, the check's state and how fresh it is, and the way to read it again */}
       <div className="flex items-center gap-2">
         <GitCompareArrows className="size-4 shrink-0 text-accent-text" />
-        {nx ? (
-          <Badge tone={tone}>{state.label}</Badge>
-        ) : (
-          <span className={`rounded-full px-2 py-0.5 text-meta font-medium ${state.cls}`}>{state.label}</span>
-        )}
+        <Badge tone={tone}>{state.label}</Badge>
         {c && (
           <Tip text={c.stale ? 'Read before the last push or run: check again to read what changed' : undefined}>
             <span className="min-w-0 truncate text-meta text-fg-4">
@@ -1335,22 +1241,12 @@ function Check({
           {dir && <span className="text-micro text-fg-4">{dir.by === 'you' ? 'yours' : 'from the check'}</span>}
           <span className="flex-1" />
           {draft === undefined ? (
-            nx ? (
-              <IconButton
-                size="sm"
-                icon={Pencil}
-                label={dir ? 'Edit the direction' : 'Write the direction'}
-                onClick={() => setDraft(dir?.text ?? '')}
-              />
-            ) : (
-              <Button
-                variant="bare"
-                icon={Pencil}
-                label={dir ? 'Edit the direction' : 'Write the direction'}
-                onClick={() => setDraft(dir?.text ?? '')}
-                className="rounded-chip p-1 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1"
-              />
-            )
+            <IconButton
+              size="sm"
+              icon={Pencil}
+              label={dir ? 'Edit the direction' : 'Write the direction'}
+              onClick={() => setDraft(dir?.text ?? '')}
+            />
           ) : (
             <span className="flex gap-1">
               <Button variant="ghost" size="sm" onClick={() => setDraft(undefined)}>

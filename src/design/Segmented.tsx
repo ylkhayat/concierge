@@ -5,12 +5,11 @@
 //
 // Which one: 2 or 3 choices are a Segmented; the panes of a page are a TabBar (TabBar.tsx: words on the page's bar,
 // the chosen one underlined); more choices, or ones that need a line each, are a Select or a Menu.
-// In the new design it is 28px tall (`size="sm"`: 24) and only the thumb moves (transform, 160ms). The old design
-// keeps the pill it had: `Tabs` in components/Tabs.tsx is this component under its older name.
+// It is 28px tall (`size="sm"`: 24) and only the thumb moves (transform, 160ms). `Tabs` in components/Tabs.tsx is this
+// component under its older name.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from './Button.tsx'
-import { nextOn } from './Kbd.tsx'
 import { move, navKey } from './listNav.ts'
 import { TONE } from './tone.ts'
 
@@ -45,7 +44,6 @@ export function Segmented<T extends string>({
   /** `x`: only left and right move the choice (inside a menu, where up and down walk the menu's rows) */
   arrows?: 'both' | 'x'
 }) {
-  const next = nextOn()
   const box = useRef<HTMLDivElement>(null)
   const [pill, setPill] = useState<{ left: number; width: number }>()
   const moved = useRef(false) // the thumb is placed once without motion; after that it slides
@@ -69,7 +67,6 @@ export function Segmented<T extends string>({
   useLayoutEffect(() => {
     if (pill) moved.current = true
   }, [pill])
-  const pad = size === 'sm' ? 'px-2 py-0.5 text-meta' : 'px-3 py-1 text-small'
   return (
     <div
       ref={box}
@@ -86,17 +83,13 @@ export function Segmented<T extends string>({
         onChange(to.id)
         box.current?.querySelectorAll<HTMLButtonElement>('[data-tab]')[options.indexOf(to)]?.focus()
       }}
-      className={next ? 'seg' : `relative ${full ? 'flex w-full' : 'inline-flex'} shrink-0 rounded-ctl bg-fill p-1`}
+      className="seg"
     >
       {pill && (
         <span
           aria-hidden
           data-moves={moved.current || undefined}
-          className={
-            next
-              ? 'seg-thumb'
-              : 'absolute inset-y-1 rounded-ctl bg-surface-1 shadow-e1 transition-all duration-300 ease-snappy'
-          }
+          className="seg-thumb"
           style={{ left: 0, width: pill.width, transform: `translateX(${pill.left}px)` }}
         />
       )}
@@ -105,17 +98,12 @@ export function Segmented<T extends string>({
         return (
           <Button
             key={o.id}
-            variant={next ? 'seg' : 'bare'}
+            variant="seg"
             data-tab
             tabIndex={on || at < 0 ? 0 : -1}
             onClick={() => onChange(o.id)}
             role={as === 'tab' ? 'tab' : 'radio'}
             {...(as === 'tab' ? { 'aria-selected': on } : { 'aria-checked': on })}
-            className={
-              next
-                ? ''
-                : `relative z-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl font-medium transition-colors ${pad} ${full ? 'flex-1' : ''} ${on ? 'text-fg-1' : 'text-fg-3 hover:text-fg-1'}`
-            }
           >
             {o.icon && <o.icon className="size-3.5 shrink-0" aria-hidden />}
             {o.label}

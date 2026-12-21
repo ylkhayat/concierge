@@ -7,7 +7,7 @@
 // else (what an icon does, why a button is off, a shortcut, a detail) is a Tip: a title never shows on focus or on a
 // touch screen, and its delay and look are the browser's.
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { Kbd, nextOn } from './Kbd.tsx'
+import { Kbd } from './Kbd.tsx'
 import { addHint } from './hints.ts'
 import { hide, showAt, type Place } from './pop.ts'
 
@@ -18,9 +18,9 @@ const CHAIN = 300 // ms after one tip closes in which the next control's tip sho
 
 let shown: ((fast?: boolean) => void) | undefined // one at a time: opening one closes the other
 let lastClosed = 0
-// in the new design, moving on from one tip to the next shows the next at once
+// moving on from one tip to the next shows the next at once
 // (it only spares the entrance now: a tip always waits for the pointer to rest, or a sweep over a toolbar lit every one)
-const chaining = () => nextOn() && (!!shown || performance.now() - lastClosed < CHAIN)
+const chaining = () => !!shown || performance.now() - lastClosed < CHAIN
 // a menu or popover that just closed hands the focus back to its button: that is not a reason to describe the button
 let popClosed = 0
 if (typeof document !== 'undefined') {
@@ -173,17 +173,12 @@ function Hover({
 
 /** A short line about a control: what an icon does, why it is off, its shortcut (`keys`). */
 export function Tip({ text, keys, ...rest }: Props & { text?: ReactNode }) {
-  // the new design: the words at the left, the keys as chips at the right; the old one keeps its inline text
-  const content = !text ? undefined : nextOn() ? (
+  // the words at the left, the keys as chips at the right
+  const content = !text ? undefined : (
     <span className="tip-row">
       <span className="tip-text">{text}</span>
       {keys && <Kbd keys={keys} />}
     </span>
-  ) : (
-    <>
-      {text}
-      {keys && <kbd className="ml-1.5 font-sans opacity-70">{keys}</kbd>}
-    </>
   )
   return <Hover {...rest} keys={keys} look="tip" content={content} />
 }

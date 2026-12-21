@@ -14,13 +14,13 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
-import { api, designNow, type Health } from '../lib.ts'
+import { api, type Health } from '../lib.ts'
 import { useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import { inSettings } from '../copy.ts'
 import { shortcuts } from '../shortcuts.ts'
-import { VIEWS, viewsFor } from '../views.ts'
+import { viewsFor } from '../views.ts'
 import { Group, Row } from '../ui/settings.tsx'
 import { Button } from '../design/Button.tsx'
 import { Kbd } from '../design/Kbd.tsx'
@@ -29,7 +29,7 @@ import { Aside } from './Aside.tsx'
 import { type SettingsTab, home } from './shared.ts'
 import { type ProvidersView } from './Accounts.tsx'
 
-/** The places a role sees, by name: the new design's (Inbox, Work, Agents, ...) or the old one's views. */
+/** The places a role sees, by name (Inbox, Work, Agents, ...). */
 const NEXT_PLACE: Record<string, string> = {
   review: 'Inbox',
   exec: 'Work',
@@ -41,34 +41,30 @@ const NEXT_PLACE: Record<string, string> = {
 }
 function placesOf(rail: string[]): string[] {
   const cap = (k: string) => `${k.charAt(0).toUpperCase()}${k.slice(1)}`
-  if (designNow() !== 'next') return rail.map((k) => VIEWS.find((x) => x.key === k)?.label ?? cap(k))
+
   const names = rail.map((k) => NEXT_PLACE[k] ?? cap(k))
   return [...new Set([...names, ...(rail.includes('review') || rail.includes('exec') ? ['Codebase'] : [])])]
 }
 
 export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => void }) {
   const role = useRole()
-  const next = designNow() === 'next'
-  // the new design's places have their own chords (g i, g w, g u); the rest is the same sheet
-  const keys = (
-    next
-      ? shortcuts(
-          viewsFor(role, ['review', 'exec']).filter((v) => !['review', 'exec', 'running'].includes(v.key)),
-          true,
-        )
-          .flatMap(([k, d]) =>
-            k === 'g h'
-              ? [
-                  ['g i', 'Inbox'],
-                  ['g w', 'Work'],
-                  ['g u', 'Agents'],
-                  [k, d],
-                ]
-              : [[k, d]],
-          )
-          .map(([k, d]) => [k, d.replace('(Review, Ship)', '(Inbox, Work)')])
-      : shortcuts(viewsFor(role, ['review', 'exec']), true)
-  ).filter(([k]) => k !== '?' && k !== '⌘K')
+  // places have their own chords (g i, g w, g u); the rest is the same sheet
+  const keys = shortcuts(
+    viewsFor(role, ['review', 'exec']).filter((v) => !['review', 'exec', 'running'].includes(v.key)),
+    true,
+  )
+    .flatMap(([k, d]) =>
+      k === 'g h'
+        ? [
+            ['g i', 'Inbox'],
+            ['g w', 'Work'],
+            ['g u', 'Agents'],
+            [k, d],
+          ]
+        : [[k, d]],
+    )
+    .map(([k, d]) => [k, d.replace('(Review, Ship)', '(Inbox, Work)')])
+    .filter(([k]) => k !== '?' && k !== '⌘K')
   return (
     <>
       <Group title="Setup">
@@ -177,11 +173,7 @@ export function HowItWorks({
       steps: [
         {
           k: 'When',
-          v: health?.autoStart
-            ? 'your review is requested'
-            : designNow() === 'next'
-              ? 'you start it on the pull request'
-              : 'you press Run review',
+          v: health?.autoStart ? 'your review is requested' : 'you start it on the pull request',
           at: 'workflows',
           tip: 'Auto-review starts it as soon as your review is requested; off, it waits for you.',
         },

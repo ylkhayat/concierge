@@ -1,4 +1,4 @@
-// The new design's ⌘K (Palette.tsx draws the old one): one overlay 640px wide at 12vh, a 48px search row, the entries
+// ⌘K: one overlay 640px wide at 12vh, a 48px search row, the entries
 // in groups under 28px headings (Recent, Go to, Pull requests, Tickets, Commands), rows of 36px with the place's OWN
 // icon, its name, a quiet hint and its keys as chips; the row you are on is a fill. A 32px foot says the keys. The
 // input keeps the focus (a combobox): the rows are options, walked with the arrows. Look: shell.css (.cmdk*).

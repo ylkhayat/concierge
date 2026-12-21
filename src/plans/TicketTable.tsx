@@ -1,4 +1,4 @@
-// The planner's Tickets level in the new design: a table read across. One line per ticket: its name, a slim bar on a
+// The planner's Tickets level: a table read across. One line per ticket: its name, a slim bar on a
 // week grid, then its points, who has it and when it lands, each in its own column at the right. Each stream is a
 // header line carrying its totals; a click folds it. No curves: the Board shows how the streams feed the goal.
 import { ChevronRight, CircleHelp } from 'lucide-react'

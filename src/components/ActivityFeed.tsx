@@ -154,7 +154,7 @@ export function ActivityFeed({
   }
   const open = (ch: Chapter, i: number) =>
     (i === chapters.length - 1 || kept.current.has(ch.key)) !== flipped.has(ch.key)
-  // asked to show one chapter (the new design's strip, by its key): it opens, and the asker brings it into view
+  // asked to show one chapter (strip, by its key): it opens, and the asker brings it into view
   const latestOpen = useRef({ chapters, open, toggle })
   latestOpen.current = { chapters, open, toggle }
   useEffect(() => {

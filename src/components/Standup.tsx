@@ -16,7 +16,7 @@ import {
 } from '../../server/standup.ts'
 import type { Written } from '../../server/store.ts'
 import { ago } from '../time.ts'
-import { api, designNow, param, setParam, type TicketView } from '../lib.ts'
+import { api, param, setParam, type TicketView } from '../lib.ts'
 import { PRIORITY } from './ExecList.tsx'
 import { ADD_HINT, StandupFlow, type Lane, type Stage } from './StandupFlow.tsx'
 import { Pick } from '../ui/Pick.tsx'
@@ -51,7 +51,7 @@ export function useStandup(
   tickets: TicketView[] = [],
   shown?: { day: string; until?: string },
 ) {
-  // the new design steps through days: `shown` is the day to read (and where it ends, for a past one); the default is the next standup
+  // the app steps through days: `shown` is the day to read (and where it ends, for a past one); the default is the next standup
   const day = shown?.day ?? nextStandup(),
     until = shown?.until
   const [s, setS] = useState<StandupT & { notes?: Notes; written?: Written & { stale: boolean } }>()
@@ -220,11 +220,10 @@ export function Standup({
     empty,
   } = useStandup(from, picked, toast, tickets)
 
-  const nx = designNow() === 'next'
-  // the new design: the summary and the calendar are beside the columns when there is room (1280), else behind one Summary button;
+  // the summary and the calendar are beside the columns when there is room (1280), else behind one Summary button;
   // below the width the three columns fit in, your own lines are added from one Add menu in the head
   const root = useRef<HTMLElement>(null)
-  const boxW = useBoxWidth(root, nx)
+  const boxW = useBoxWidth(root)
   const aside = boxW >= 1280
   const [sheet, setSheet] = useState(false)
   const [adding, setAdding] = useState<Stage>()
@@ -243,221 +242,68 @@ export function Standup({
     : failed
       ? '\u00a0'
       : 'Gathering what you did…'
-  if (nx) {
-    const aboutIt = s && (
-      <div className="space-y-4">
-        <WrittenPanel
-          w={s.written}
-          day={day}
-          writing={writing}
-          onWrite={write}
-          onCopy={copyWritten}
-          onOpen={onOpenTicket}
-          titles={titles}
-          empty={empty}
-        />
-        <Calendar from={from} onPick={setFrom} busy={busy} />
-      </div>
-    )
-    return (
-      <main ref={root} className="flat flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]">
-        <PageHead
-          name="Standup"
-          sub={subtitle}
-          moreLabel="Add a line, the summary"
-          help={{
-            what: 'What you did, what blocks you and what is next, since the last working day: say it, or copy it as a message.',
-            keys: [
-              ['Space', 'over a ticket picks what to talk about'],
-              ['Esc', 'lets every pick go'],
-              ['↵', 'adds your own line'],
-            ],
-          }}
-          more={
-            s && !aside && !failed
-              ? [
-                  ...(inline
-                    ? []
-                    : [
-                        { heading: 'Add a line of your own' },
-                        { id: 'did', label: 'What you did', icon: Plus, onSelect: () => setAdding('did') },
-                        { id: 'blockers', label: 'A blocker', icon: Plus, onSelect: () => setAdding('blockers') },
-                        { id: 'next', label: 'What is next', icon: Plus, onSelect: () => setAdding('next') },
-                        { separator: true as const },
-                      ]),
-                  { id: 'summary', label: 'The written summary', icon: NotebookText, onSelect: () => setSheet(true) },
-                ]
-              : undefined
-          }
-          primary={
-            !failed && (
-              <Button
-                variant="primary"
-                icon={copied ? Check : Copy}
-                onClick={copy}
-                disabled={!s || empty}
-                tip={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : undefined}
-              >
-                Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
-              </Button>
-            )
-          }
-        />
-        <div className={`${PAGE} flex flex-1 flex-col`}>
-          <div className="flex flex-1 flex-col px-5 pb-4">
-            {teams.length > 1 && s && (
-              <TeamPills
-                teams={teams}
-                picked={picked}
-                onToggle={toggle}
-                onClear={() => setPicked([])}
-                count={(t) => [...s.did, ...s.blockers, ...s.next].filter((x) => x.id.startsWith(`${t}-`)).length}
-              />
-            )}
-            {!s && !failed ? (
-              <div className="flex justify-center py-20">
-                <Spinner size="lg" className="text-fg-3" />
-              </div>
-            ) : !s ? (
-              <div
-                role="alert"
-                className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-3 text-small text-fg-2"
-              >
-                <span className="min-w-0 flex-1">
-                  Couldn’t read your standup. Nothing is lost; try again in a moment.
-                </span>
-                <Button variant="quiet" onClick={() => void read()}>
-                  Try again
-                </Button>
-              </div>
-            ) : (
-              <div
-                className="mt-3 grid flex-1 content-start gap-x-8"
-                style={{ gridTemplateColumns: aside ? 'minmax(0, 1fr) 20rem' : 'minmax(0, 1fr)' }}
-              >
-                <StandupFlow
-                  focusKey={day}
-                  lanes={lanesOf(done, blockers, plan, byId)}
-                  counts={{
-                    did: done.length + (notes.did?.length ?? 0),
-                    blockers: blockers.length + (notes.blockers?.length ?? 0),
-                    next: plan.length + (notes.next?.length ?? 0),
-                  }}
-                  onOpen={onOpenTicket}
-                  notes={notes}
-                  onNotes={(st, l) => {
-                    const before = notes[st] ?? []
-                    setNotes(st, l)
-                    if (l.length < before.length) toast('Removed your line', 'ok', { undo: () => setNotes(st, before) })
-                  }}
-                  inline={inline}
-                />
-                {aside && <aside className="mt-9 min-w-0 xl:sticky xl:top-4 xl:self-start">{aboutIt}</aside>}
-              </div>
-            )}
-            {s && <p className="pt-6 text-meta text-fg-4">That is all since {since ?? 'the last working day'}</p>}
-          </div>
-        </div>
-        <Sheet
-          edge="right"
-          open={sheet && !aside}
-          onClose={() => setSheet(false)}
-          title="Summary"
-          description="Written in the model's words, and the days it counts from"
-        >
-          {aboutIt}
-        </Sheet>
-        <Dialog
-          open={!!adding}
-          onClose={() => {
-            setAdding(undefined)
-            setLine('')
-          }}
-          size="sm"
-          title={adding === 'did' ? 'Add what you did' : adding === 'blockers' ? 'Add a blocker' : 'Add what is next'}
-          footer={
-            <Button variant="primary" onClick={addLine} disabled={!line.trim()}>
-              Add
-            </Button>
-          }
-        >
-          <input
-            data-autofocus
-            value={line}
-            onChange={(e) => setLine(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') addLine()
-            }}
-            maxLength={300}
-            placeholder={adding ? ADD_HINT[adding] : ''}
-            aria-label={adding ? ADD_HINT[adding] : 'A line'}
-            className="w-full rounded-ctl bg-fill px-3 py-2 text-body text-fg-1 outline-none placeholder:text-fg-4 focus-visible:ring-2 focus-visible:ring-accent/50"
-          />
-        </Dialog>
-      </main>
-    )
-  }
+
+  const aboutIt = s && (
+    <div className="space-y-4">
+      <WrittenPanel
+        w={s.written}
+        day={day}
+        writing={writing}
+        onWrite={write}
+        onCopy={copyWritten}
+        onOpen={onOpenTicket}
+        titles={titles}
+        empty={empty}
+      />
+      <Calendar from={from} onPick={setFrom} busy={busy} />
+    </div>
+  )
   return (
-    // the page scrolls as one; wide, the summary and calendar stay in view beside it
-    <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-      <div
-        className={
-          nx
-            ? `${PAGE} flex min-h-full flex-col`
-            : 'mx-auto flex min-h-full max-w-[1280px] flex-col px-4 pb-4 pt-6 md:px-8'
+    <main ref={root} className="flat flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]">
+      <PageHead
+        name="Standup"
+        sub={subtitle}
+        moreLabel="Add a line, the summary"
+        help={{
+          what: 'What you did, what blocks you and what is next, since the last working day: say it, or copy it as a message.',
+          keys: [
+            ['Space', 'over a ticket picks what to talk about'],
+            ['Esc', 'lets every pick go'],
+            ['↵', 'adds your own line'],
+          ],
+        }}
+        more={
+          s && !aside && !failed
+            ? [
+                ...(inline
+                  ? []
+                  : [
+                      { heading: 'Add a line of your own' },
+                      { id: 'did', label: 'What you did', icon: Plus, onSelect: () => setAdding('did') },
+                      { id: 'blockers', label: 'A blocker', icon: Plus, onSelect: () => setAdding('blockers') },
+                      { id: 'next', label: 'What is next', icon: Plus, onSelect: () => setAdding('next') },
+                      { separator: true as const },
+                    ]),
+                { id: 'summary', label: 'The written summary', icon: NotebookText, onSelect: () => setSheet(true) },
+              ]
+            : undefined
         }
-      >
-        {nx && (
-          <PageHead
-            name="Standup"
-            sub={subtitle}
-            primary={
-              !failed && (
-                <Button
-                  variant="primary"
-                  icon={copied ? Check : Copy}
-                  onClick={copy}
-                  disabled={!s || empty}
-                  tip={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : undefined}
-                >
-                  Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
-                </Button>
-              )
-            }
-          />
-        )}
-        <div className={nx ? 'flex flex-1 flex-col px-5 pb-4' : 'contents'}>
-          {!nx && (
-            <header className="flex flex-wrap items-end gap-3">
-              <div className="min-w-0">
-                <h1 className="text-title font-semibold tracking-tight">Standup</h1>
-                <p className="text-small text-fg-3">
-                  {since
-                    ? `${day === key(new Date()) ? 'Today' : dayName(day)} · since ${since}`
-                    : failed
-                      ? '\u00a0'
-                      : 'Gathering what you did…'}
-                </p>
-              </div>
-              {!failed && (
-                <button
-                  onClick={copy}
-                  disabled={!s || empty}
-                  title={
-                    empty
-                      ? 'Nothing to copy yet: no ticket moved and you added no notes'
-                      : picked.length
-                        ? `Copy the three parts for ${picked.join(', ')} as a message`
-                        : 'Copy the three parts (did, blocked, next) as a message. The written summary has its own Copy'
-                  }
-                  className="ml-auto inline-flex items-center gap-1.5 btn-primary disabled:opacity-40"
-                >
-                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}Copy the facts
-                  {picked.length > 0 && `: ${picked.join(', ')}`}
-                </button>
-              )}
-            </header>
-          )}
+        primary={
+          !failed && (
+            <Button
+              variant="primary"
+              icon={copied ? Check : Copy}
+              onClick={copy}
+              disabled={!s || empty}
+              tip={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : undefined}
+            >
+              Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
+            </Button>
+          )
+        }
+      />
+      <div className={`${PAGE} flex flex-1 flex-col`}>
+        <div className="flex flex-1 flex-col px-5 pb-4">
           {teams.length > 1 && s && (
             <TeamPills
               teams={teams}
@@ -472,76 +318,81 @@ export function Standup({
               <Spinner size="lg" className="text-fg-3" />
             </div>
           ) : !s ? (
-            <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8">
-              <div
-                role="alert"
-                className="card flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-small text-fg-2 xl:self-start"
-              >
-                <span className="min-w-0 flex-1">
-                  Couldn’t read your standup. Nothing is lost; try again in a moment.
-                </span>
-                <Button variant="quiet" onClick={() => void read()}>
-                  Try again
-                </Button>
-              </div>
-              <aside className="min-w-0">
-                <Calendar from={from} onPick={setFrom} busy={busy} />
-              </aside>
+            <div
+              role="alert"
+              className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-3 text-small text-fg-2"
+            >
+              <span className="min-w-0 flex-1">
+                Couldn’t read your standup. Nothing is lost; try again in a moment.
+              </span>
+              <Button variant="quiet" onClick={() => void read()}>
+                Try again
+              </Button>
             </div>
           ) : (
-            <div className="mt-5 grid flex-1 content-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-x-8">
-              <div className="flex min-w-0 flex-col gap-3">
-                <StandupFlow
-                  focusKey={day}
-                  lanes={lanesOf(done, blockers, plan, byId)}
-                  counts={{
-                    did: done.length + (notes.did?.length ?? 0),
-                    blockers: blockers.length + (notes.blockers?.length ?? 0),
-                    next: plan.length + (notes.next?.length ?? 0),
-                  }}
-                  onOpen={onOpenTicket}
-                />
-                <div className="grid shrink-0 gap-3 lg:grid-cols-3">
-                  <Own
-                    quiet
-                    title="Did · your notes"
-                    own={notes.did}
-                    onOwn={(l) => setNotes('did', l)}
-                    placeholder="Something you did (a call, a spike)"
-                  />
-                  <Own
-                    quiet
-                    title="Blocked · your notes"
-                    own={notes.blockers}
-                    onOwn={(l) => setNotes('blockers', l)}
-                    placeholder="A blocker (an answer, access)"
-                  />
-                  <Own
-                    quiet
-                    title="Next · your notes"
-                    own={notes.next}
-                    onOwn={(l) => setNotes('next', l)}
-                    placeholder="A plan for today"
-                  />
-                </div>
-              </div>
-              <aside className="min-w-0 space-y-4 xl:sticky xl:top-4">
-                <WrittenPanel
-                  w={s.written}
-                  day={day}
-                  writing={writing}
-                  onWrite={write}
-                  onCopy={copyWritten}
-                  onOpen={onOpenTicket}
-                  titles={titles}
-                  empty={empty}
-                />
-                <Calendar from={from} onPick={setFrom} busy={busy} />
-              </aside>
+            <div
+              className="mt-3 grid flex-1 content-start gap-x-8"
+              style={{ gridTemplateColumns: aside ? 'minmax(0, 1fr) 20rem' : 'minmax(0, 1fr)' }}
+            >
+              <StandupFlow
+                focusKey={day}
+                lanes={lanesOf(done, blockers, plan, byId)}
+                counts={{
+                  did: done.length + (notes.did?.length ?? 0),
+                  blockers: blockers.length + (notes.blockers?.length ?? 0),
+                  next: plan.length + (notes.next?.length ?? 0),
+                }}
+                onOpen={onOpenTicket}
+                notes={notes}
+                onNotes={(st, l) => {
+                  const before = notes[st] ?? []
+                  setNotes(st, l)
+                  if (l.length < before.length) toast('Removed your line', 'ok', { undo: () => setNotes(st, before) })
+                }}
+                inline={inline}
+              />
+              {aside && <aside className="mt-9 min-w-0 xl:sticky xl:top-4 xl:self-start">{aboutIt}</aside>}
             </div>
           )}
+          {s && <p className="pt-6 text-meta text-fg-4">That is all since {since ?? 'the last working day'}</p>}
         </div>
       </div>
+      <Sheet
+        edge="right"
+        open={sheet && !aside}
+        onClose={() => setSheet(false)}
+        title="Summary"
+        description="Written in the model's words, and the days it counts from"
+      >
+        {aboutIt}
+      </Sheet>
+      <Dialog
+        open={!!adding}
+        onClose={() => {
+          setAdding(undefined)
+          setLine('')
+        }}
+        size="sm"
+        title={adding === 'did' ? 'Add what you did' : adding === 'blockers' ? 'Add a blocker' : 'Add what is next'}
+        footer={
+          <Button variant="primary" onClick={addLine} disabled={!line.trim()}>
+            Add
+          </Button>
+        }
+      >
+        <input
+          data-autofocus
+          value={line}
+          onChange={(e) => setLine(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') addLine()
+          }}
+          maxLength={300}
+          placeholder={adding ? ADD_HINT[adding] : ''}
+          aria-label={adding ? ADD_HINT[adding] : 'A line'}
+          className="w-full rounded-ctl bg-fill px-3 py-2 text-body text-fg-1 outline-none placeholder:text-fg-4 focus-visible:ring-2 focus-visible:ring-accent/50"
+        />
+      </Dialog>
     </main>
   )
 }
@@ -800,7 +651,7 @@ function Calendar({ from, onPick, busy }: { from: string; onPick: (k: string) =>
             n = busy[k] ?? 0
           // the range is one band: rounded at its start and end, and at the week's edges
           const band = on
-            ? `${start || d.getDay() === 1 ? 'rounded-l-ctl' : ''} ${end || sun ? 'rounded-r-ctl' : ''} ${sat || sun ? (designNow() === 'next' ? 'bg-fill' : 'bg-wait/10') : 'bg-accent/10'}`
+            ? `${start || d.getDay() === 1 ? 'rounded-l-ctl' : ''} ${end || sun ? 'rounded-r-ctl' : ''} ${sat || sun ? 'bg-fill' : 'bg-accent/10'}`
             : ''
           return (
             <span key={k} className={`relative py-0.5 ${band}`}>
@@ -886,7 +737,7 @@ export function WrittenPanel({
           onClick={onWrite}
           disabled={writing || empty}
           title="Write it now from the facts as they are (a small model call)"
-          className={`${btn} ml-auto text-fg-2 hover:text-fg-1 ${designNow() === 'next' ? 'hover:bg-hover' : 'ring-1 ring-line-strong'}`}
+          className={`${btn} ml-auto text-fg-2 hover:text-fg-1 hover:bg-hover`}
         >
           {writing ? <Spinner size="sm" /> : w ? <RefreshCw className="size-3.5" /> : <Sparkles className="size-3.5" />}
           <Swap on={w} alt="Rewrite">

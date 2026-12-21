@@ -16,7 +16,7 @@ import {
 import { PublishSwitch } from '../components/PublishSwitch.tsx'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SetupView } from '../../server/index.ts'
-import { api, designNow, type Health } from '../lib.ts'
+import { api, type Health } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
@@ -47,7 +47,7 @@ export function Workflows({
     'flex size-6 items-center justify-center rounded-ctl text-fg-3 transition-all hover:bg-surface-1 hover:text-fg-1 hover:shadow-sm disabled:pointer-events-none disabled:opacity-30'
   return (
     <>
-      {/* the publishing switch, beside the workflows it governs (the same control as beside Send on the new design) */}
+      {/* the publishing switch, beside the workflows it governs (the same control as beside Send on a work page) */}
       {part === 'views' && health?.publishGate && (
         <Group {...{ title: 'Publishing' }} hint="Whether an agent's work leaves this machine without your click.">
           <Row
@@ -67,11 +67,7 @@ export function Workflows({
       {part === 'views' && setup && (
         <Group
           {...{ title: 'Views' }}
-          hint={
-            designNow() === 'next'
-              ? 'Which halves of Concierge you use: pull requests, tickets, or both. Work lists the ones you keep on.'
-              : 'Which halves of Concierge you use. Each has its own place in the rail and its own setup.'
-          }
+          hint={'Which halves of Concierge you use: pull requests, tickets, or both. Work lists the ones you keep on.'}
         >
           {(['review', 'exec'] as const).map((w) => {
             const on = setup.config.workspaces.includes(w)
@@ -80,14 +76,7 @@ export function Workflows({
                 key={w}
                 icon={w === 'review' ? GitPullRequestArrow : Rocket}
                 {...{
-                  title:
-                    designNow() === 'next'
-                      ? w === 'review'
-                        ? 'Pull requests'
-                        : 'Tickets'
-                      : w === 'review'
-                        ? 'Review'
-                        : 'Ship',
+                  title: w === 'review' ? 'Pull requests' : 'Tickets',
                 }}
                 hint={
                   w === 'review'
@@ -103,7 +92,7 @@ export function Workflows({
                     if (next.length)
                       return saveConfig(
                         { workspaces: next },
-                        `${designNow() === 'next' ? (w === 'review' ? 'Pull requests' : 'Tickets') : w === 'review' ? 'Review' : 'Ship'} ${v ? 'on' : 'off'}`,
+                        `${w === 'review' ? 'Pull requests' : 'Tickets'} ${v ? 'on' : 'off'}`,
                       )
                   }}
                 />
@@ -202,9 +191,7 @@ export function WorkflowCards({
             account: who('review'),
             trigger: health?.autoStart
               ? 'As soon as your review is requested'
-              : designNow() === 'next'
-                ? 'When you start it on the pull request'
-                : 'When you press Run review',
+              : 'When you start it on the pull request',
             end: (
               <Toggle
                 label="Auto-review"
@@ -599,7 +586,7 @@ export function RolesSettings() {
               hint={
                 x.pending
                   ? `${x.hint}. Not available yet.`
-                  : `${x.hint}. Views: ${(designNow() === 'next' ? [...new Set(x.rail.map((k) => (({ review: 'inbox', exec: 'work', running: 'agents' }) as Record<string, string>)[k] ?? k)), ...(x.rail.includes('review') ? ['codebase'] : [])] : x.rail).join(', ')}`
+                  : `${x.hint}. Views: ${[...new Set(x.rail.map((k) => (({ review: 'inbox', exec: 'work', running: 'agents' }) as Record<string, string>)[k] ?? k)), ...(x.rail.includes('review') ? ['codebase'] : [])].join(', ')}`
               }
             >
               {x.pending ? (

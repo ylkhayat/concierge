@@ -86,7 +86,7 @@ test('Plans is a plan mode of the one dock: the planner is the target, the model
   const view = src('./view.tsx'),
     list = src('./list.tsx'),
     chat = src('./chat.tsx')
-  // registered like any page; no composer of its own in the new design's chat; the shell no longer hides the dock for Plans
+  // registered like any page; no composer of its own in chat; the shell no longer hides the dock for Plans
   assert.equal(view.match(/useRegisterDock\(/g)?.length, 1)
   assert.equal(list.match(/useRegisterDock\(/g)?.length, 1)
   assert.match(view, /mode: MODES\.plan/)

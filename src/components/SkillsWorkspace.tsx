@@ -18,15 +18,14 @@ import {
   Workflow,
 } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
-import { api, designNow } from '../lib.ts'
+import type { Advice, Installed, SkillRow, Source } from '../../server/skills.ts'
+import { api } from '../lib.ts'
 import type { Say } from '../toast.ts'
 import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { SkeletonBox } from '../design/Skeleton.tsx'
 import { Tabs } from './Tabs.tsx'
-import { ArmLabel, useArm } from '../arm.tsx'
 import { Btn, Button } from '../design/Button.tsx'
 import { Confirm } from '../design/Confirm.tsx'
 import { Menu, Select } from '../design/Menu.tsx'
@@ -84,7 +83,6 @@ const ago = (at: string) => {
         : new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 type Toast = Say
-type Scope = 'all' | 'mine' | 'company' | 'others'
 type Sort = 'used' | 'trending' | 'work' | 'score' | 'tokens'
 
 const SOURCE: Record<Source, string> = {
@@ -92,17 +90,6 @@ const SOURCE: Record<Source, string> = {
   company: 'Organization',
   source: 'Skill source',
   plugin: 'Plugin',
-}
-const VERDICT: Record<Verdict, { label: string; dot: string; text: string; soft: string }> = {
-  good: { label: 'Healthy', dot: 'bg-ok', text: 'text-ok-text', soft: 'bg-ok/12' },
-  watch: { label: 'Watch', dot: 'bg-wait', text: 'text-wait-text', soft: 'bg-wait/14' },
-  fix: { label: 'Needs work', dot: 'bg-fail', text: 'text-fail-text', soft: 'bg-fail/12' },
-  few: { label: 'Too few runs', dot: 'bg-fg-4', text: 'text-fg-3', soft: 'bg-hover' },
-}
-const ADVICE: Record<Advice['kind'], { label: string; cls: string }> = {
-  new: { label: 'New', cls: 'bg-accent-soft text-accent-text' },
-  modify: { label: 'Change', cls: 'bg-wait/14 text-wait-text' },
-  remove: { label: 'Remove', cls: 'bg-hover text-fg-2' },
 }
 /** Runs in the period's first half and its second: the trend, from inside the period itself. */
 const halves = (perDay: Record<string, number>, days: number): [number, number] => {
@@ -320,164 +307,6 @@ function DayChart({
   )
 }
 
-/** Usage against health: where each skill stands, so what to fix first jumps out (busy and struggling). */
-function Matrix({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void }) {
-  const judged = rows.filter((r) => r.runs >= 3)
-  const [hover, setHover] = useState<string>()
-  const [ref, W] = useWidth()
-  if (judged.length < 2) return null
-  const H = 240,
-    P = { l: 30, r: 16, t: 14, b: 26 }
-  // the score scale fits the skills (a set that all score in the 90s would sit on one line of a 0-100 scale), the
-  // healthy line at 80 always in view
-  const lo = Math.max(0, Math.min(70, Math.floor((Math.min(...judged.map((r) => r.score)) - 5) / 10) * 10))
-  const maxRuns = Math.max(...judged.map((r) => r.runs))
-  const x = (runs: number) => P.l + (Math.log10(runs) / Math.log10(Math.max(10, maxRuns))) * (W - P.l - P.r)
-  const y = (score: number) => P.t + (1 - (score - lo) / (100 - lo)) * (H - P.t - P.b)
-  const busy = [...judged].sort((a, b) => a.runs - b.runs)[Math.floor(judged.length / 2)].runs // the median: busier than most to its right
-  // direct labels for the busiest and the struggling, each kept only where it collides with none placed before it,
-  // and on the left of its dot near the right edge
-  const placed: { x: number; y: number; w: number }[] = []
-  const labels = new Map<string, { x: number; anchor: 'start' | 'end' }>()
-  for (const r of [...judged.filter((r) => r.verdict === 'fix'), ...[...judged].sort((a, b) => b.runs - a.runs)].slice(
-    0,
-    8,
-  )) {
-    if (labels.has(r.name)) continue
-    const w = r.name.length * 6.2,
-      cx = x(r.runs),
-      cy = y(r.score),
-      left = cx + 8 + w > W - P.r
-    const lx = left ? cx - 8 - w : cx + 8
-    if (lx < P.l || placed.some((p) => Math.abs(p.y - cy) < 13 && lx < p.x + p.w && lx + w > p.x)) continue
-    placed.push({ x: lx, y: cy, w })
-    labels.set(r.name, { x: left ? cx - 8 : cx + 8, anchor: left ? 'end' : 'start' })
-  }
-  const h = judged.find((r) => r.name === hover)
-  const quad = (tx: number, ty: number, t: string, anchor: 'start' | 'end') => (
-    <text
-      x={tx}
-      y={ty}
-      textAnchor={anchor}
-      className="fill-fg-4 text-[9.5px] font-semibold uppercase tracking-[0.08em]"
-    >
-      {t}
-    </text>
-  )
-  return (
-    <figure className="card p-4">
-      <figcaption className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="ml-auto flex items-center gap-3 text-meta text-fg-3">
-          {(['good', 'watch', 'fix'] as const).map((v) => (
-            <span key={v} className="inline-flex items-center gap-1">
-              <span className={`size-2 rounded-full ${VERDICT[v].dot}`} />
-              {VERDICT[v].label}
-            </span>
-          ))}
-        </span>
-      </figcaption>
-      <div className="relative">
-        <div ref={ref}>
-          <svg width={W} height={H} className="block" role="img" aria-label="Skills by runs and score">
-            <rect
-              x={x(busy)}
-              y={y(80)}
-              width={W - P.r - x(busy)}
-              height={y(lo) - y(80)}
-              fill="var(--st-fail)"
-              opacity="0.05"
-            />
-            <line x1={P.l} x2={W - P.r} y1={y(80)} y2={y(80)} stroke="var(--line-strong)" strokeDasharray="3 4" />
-            <line x1={x(busy)} x2={x(busy)} y1={P.t} y2={H - P.b} stroke="var(--line-strong)" strokeDasharray="3 4" />
-            <line x1={P.l} x2={W - P.r} y1={H - P.b + 0.5} y2={H - P.b + 0.5} stroke="var(--line)" />
-            {[lo, 80, 100].map((v) => (
-              <text key={v} x={P.l - 6} y={y(v) + 3} textAnchor="end" className="fill-fg-4 text-micro tabular-nums">
-                {v}
-              </text>
-            ))}
-            {[1, 10, 100, 1000]
-              .filter((v) => v <= Math.max(10, maxRuns))
-              .map((v) => (
-                <text key={v} x={x(v)} y={H - 8} textAnchor="middle" className="fill-fg-4 text-micro tabular-nums">
-                  {v}
-                </text>
-              ))}
-            <text x={W - P.r} y={H - 8} textAnchor="end" className="fill-fg-4 text-micro">
-              runs →
-            </text>
-            {quad(W - P.r - 4, P.t + 12, 'Carries the work', 'end')}
-            {quad(W - P.r - 4, H - P.b - 6, 'Fix first', 'end')}
-            {quad(P.l + 6, P.t + 12, 'Healthy, rarely used', 'start')}
-            {quad(P.l + 6, H - P.b - 6, 'Rarely used, struggling', 'start')}
-            {judged.map((r) => (
-              <g
-                key={r.name}
-                role="button"
-                tabIndex={0}
-                aria-label={`${r.name}: ${r.runs} runs, score ${Math.round(r.score)}`}
-                className="cursor-pointer outline-none focus-visible:[&>circle:nth-of-type(2)]:stroke-accent"
-                onMouseEnter={() => setHover(r.name)}
-                onMouseLeave={() => setHover(undefined)}
-                onFocus={() => setHover(r.name)}
-                onBlur={() => setHover(undefined)}
-                onClick={() => onPick(r.name)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    onPick(r.name)
-                  }
-                }}
-              >
-                <circle cx={x(r.runs)} cy={y(r.score)} r="12" fill="transparent" />
-                <circle
-                  cx={x(r.runs)}
-                  cy={y(r.score)}
-                  r={hover === r.name ? 6 : 4.5}
-                  stroke="var(--surface-1)"
-                  strokeWidth="2"
-                  fill={
-                    r.verdict === 'good' ? 'var(--st-ok)' : r.verdict === 'watch' ? 'var(--st-wait)' : 'var(--st-fail)'
-                  }
-                />
-                {labels.has(r.name) && hover !== r.name && (
-                  <text
-                    x={labels.get(r.name)!.x}
-                    y={y(r.score) + 3}
-                    textAnchor={labels.get(r.name)!.anchor}
-                    className="pointer-events-none fill-fg-2 font-mono text-micro"
-                  >
-                    {r.name}
-                  </text>
-                )}
-              </g>
-            ))}
-          </svg>
-        </div>
-        {h && (
-          <div
-            className="pointer-events-none absolute z-10 w-56 rounded-ctl bg-surface-2 px-3 py-2 text-meta shadow-e2 ring-1 ring-line"
-            style={{
-              left: `${Math.min(70, (x(h.runs) / W) * 100)}%`,
-              top: `${Math.max(0, (y(h.score) / H) * 100 - 6)}%`,
-              transform: 'translate(12px, -100%)',
-            }}
-          >
-            <div className="truncate font-mono text-small text-fg-1">{h.name}</div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-fg-2">
-              <span className={`size-2 rounded-full ${VERDICT[h.verdict].dot}`} />
-              {VERDICT[h.verdict].label} · score {h.score}
-            </div>
-            <div className="text-fg-3 tabular-nums">
-              {h.runs} runs · {tok(h.tokens)} tokens a load
-            </div>
-            {h.reasons[0] && <div className="mt-1 text-fg-3">{h.reasons[0]}</div>}
-          </div>
-        )}
-      </div>
-    </figure>
-  )
-}
-
 /** Where the tokens go: what loading each skill cost over its runs, the biggest first, as a share of all of it. */
 function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string) => void; top?: number }) {
   const by = rows
@@ -485,114 +314,41 @@ function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n)
   const all = by.reduce((t, x) => t + x.n, 0)
-  if (designNow() === 'next')
-    // the Overview's third list: the same section as "Waits on you" and "Weakest" (its label on their baseline), its rows
-    // one row high, as many as the room holds
-    return (
-      <section className="card sk-list">
-        <SectionLabel>
-          <Tip text="Tokens a load × runs: what loading each skill's files cost over the period, as a share of all of it">
-            <span>Where the tokens go</span>
-          </Tip>
-        </SectionLabel>
-        {!all ? (
-          <Empty quiet title="No skill loaded in this period" />
-        ) : (
-          <More
-            rows={by.map(({ r, n }) => (
-              <ListRow
-                key={r.name}
-                title={r.name}
-                slots={[
-                  {
-                    w: 128,
-                    node: (
-                      <span className="block h-1.5 w-full rounded-full bg-fill">
-                        <span
-                          className="block h-1.5 rounded-full bg-accent"
-                          style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }}
-                        />
-                      </span>
-                    ),
-                  },
-                  { w: 40, node: <span className="nums text-meta text-fg-3">{pct(n / all)}</span> },
-                ]}
-                onClick={() => onPick(r.name)}
-              />
-            ))}
-          />
-        )}
-      </section>
-    )
-  if (!all) return null
   return (
-    <section className="card p-4">
-      <div className="mb-3 flex items-baseline gap-2">
-        <span className="whitespace-nowrap text-small font-medium text-fg-1">Where the tokens go</span>
-      </div>
-      <ul className="space-y-1.5">
-        {by.slice(0, top).map(({ r, n }) => (
-          <li key={r.name}>
-            <Button
-              variant="bare"
+    <section className="card sk-list">
+      <SectionLabel>
+        <Tip text="Tokens a load × runs: what loading each skill's files cost over the period, as a share of all of it">
+          <span>Where the tokens go</span>
+        </Tip>
+      </SectionLabel>
+      {!all ? (
+        <Empty quiet title="No skill loaded in this period" />
+      ) : (
+        <More
+          rows={by.map(({ r, n }) => (
+            <ListRow
+              key={r.name}
+              title={r.name}
+              slots={[
+                {
+                  w: 128,
+                  node: (
+                    <span className="block h-1.5 w-full rounded-full bg-fill">
+                      <span
+                        className="block h-1.5 rounded-full bg-accent"
+                        style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }}
+                      />
+                    </span>
+                  ),
+                },
+                { w: 40, node: <span className="nums text-meta text-fg-3">{pct(n / all)}</span> },
+              ]}
               onClick={() => onPick(r.name)}
-              className="group grid w-full grid-cols-[minmax(0,14rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left"
-            >
-              <span className="truncate font-mono text-small text-fg-2 group-hover:text-fg-1">{r.name}</span>
-              <span className="h-2 rounded-full bg-fill">
-                <span
-                  className="block h-2 rounded-full bg-accent"
-                  style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }}
-                />
-              </span>
-              <span className="text-right text-meta tabular-nums text-fg-3">{pct(n / all)}</span>
-            </Button>
-          </li>
-        ))}
-      </ul>
-      {by.length > top && (
-        <p className="mt-2 text-meta text-fg-4">
-          and {by.length - top} more, {pct(by.slice(top).reduce((t, x) => t + x.n, 0) / all)} together
-        </p>
+            />
+          ))}
+        />
       )}
     </section>
-  )
-}
-
-/** A part of the Overview kept shut until you ask for it; shut or open is remembered in this browser. */
-function Fold({ id, name, note, children }: { id: string; name: string; note: string; children: React.ReactNode }) {
-  const key = `skills:open:${id}`
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(key) === '1'
-    } catch {
-      return false
-    }
-  })
-  const flip = () => {
-    setOpen(!open)
-    try {
-      localStorage.setItem(key, open ? '0' : '1')
-    } catch {
-      /* private window */
-    }
-  }
-  return (
-    <>
-      <div className="card">
-        <Button
-          variant="ghost"
-          onClick={flip}
-          aria-expanded={open}
-          className={`flex w-full items-baseline justify-start gap-2 !py-3 text-left ${designNow() === 'next' ? '!px-0' : '!px-4'}`}
-        >
-          <span className="text-small font-medium text-fg-1">{name}</span>
-          <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{note}</span>
-          <span className="shrink-0 text-meta text-fg-3">{open ? 'Hide' : 'Show'}</span>
-        </Button>
-      </div>
-      {open && children}
-    </>
   )
 }
 
@@ -622,10 +378,6 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const role = useRole()
   const roles = useApi<RolesView>('/roles', { staleTime: 60_000 })
   const owner = (name: string): Owner => roles.data?.owners[name] ?? 'developer'
-  const mineHere = (name: string) => {
-    const o = owner(name)
-    return o === 'shared' || o === role
-  }
   const [days, setDays] = useState(30)
   // cached per period: the counting reads every run's log, so coming back shows the last answer while it refreshes
   const q = useApi<View>(`/skills/view?days=${days}`, { staleTime: 5 * 60_000, placeholderData: (prev) => prev })
@@ -633,8 +385,8 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const method = useApi<{ features: { label: string; skill: string }[] }>('/method', { staleTime: 5 * 60_000 })
   const feature = useMemo(() => new Map((method.data?.features ?? []).map((f) => [f.skill, f.label])), [method.data])
   const v = q.data
-  // the new design: each skill's health (its six scores, findings, pending change) beside its runs, in one list
-  const hq = useApi<HealthView>(designNow() === 'next' ? '/skills/health' : undefined)
+  // each skill's health (its six scores, findings, pending change) beside its runs, in one list
+  const hq = useApi<HealthView>('/skills/health')
   const hv = hq.data
   const health = useMemo(
     () =>
@@ -643,22 +395,19 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
         : new Map<string, HealthRow>(),
     [hv, v],
   )
-  const [scope, setScope] = useState<Scope>('all')
-  // the new design: Yours (the sources you added, grouped by source, and yours on this machine only), Organization, Other
+  // Yours (the sources you added, grouped by source, and yours on this machine only), Organization, Other
   const [tab, setTab] = useState<Tab>('yours')
   const [opened, setOpened] = useState<Set<string>>(new Set()) // Other's groups you opened (closed at first)
   const [sort, setSort] = useState<Sort>('used')
   const [sel, setSelState] = useState<string>()
-  // the new design: the list is its own pane when the view is too narrow to hold it beside the skill
-  const nx = designNow() === 'next'
+  // the list is its own pane when the view is too narrow to hold it beside the skill
   const root = useRef<HTMLDivElement>(null)
-  const width = useBoxWidth(root, nx)
-  const beside = !nx || width >= BESIDE
-  // the new design: under 1280px of the view the list gives its room to the names (no sparkline), so two names never end alike
-  const compact = nx && width < 1280
-  const cols = compact ? { gridTemplateColumns: 'minmax(0,1fr) 2.5rem 2.25rem' } : undefined
+  const width = useBoxWidth(root)
+  const beside = width >= BESIDE
+  // under 1280px of the view the list gives its room to the names (no sparkline), so two names never end alike
+  const compact = width < 1280
   const [pane, setPane] = useState<'list' | 'detail'>('list')
-  // the new design: the period belongs to what the charts show, so it sits in the open page's head; the list's own head holds it only when the list is alone
+  // the period belongs to what the charts show, so it sits in the open page's head; the list's own head holds it only when the list is alone
   const period = (
     <Tabs
       size="sm"
@@ -681,12 +430,10 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             setSource(undefined)
           }
         : undefined,
-    nx,
   )
-  const back =
-    nx && !beside ? (
-      <Button variant="ghost" size="sm" icon={ArrowLeft} label="All skills" onClick={() => setPane('list')} />
-    ) : undefined
+  const back = !beside ? (
+    <Button variant="ghost" size="sm" icon={ArrowLeft} label="All skills" onClick={() => setPane('list')} />
+  ) : undefined
   // a change across skills open in the main pane (skillHealth/Change.tsx); one is started from the chat box (chat.ts)
   const [change, setChangeState] = useState<{ id: string }>()
   const setSel = (n?: string) => {
@@ -739,18 +486,8 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             tokens: h.tokens,
           }),
         )
-    // the new design: the tab's skills, grouped (its source, its plugin), each group sorted below
+    // the tab's skills, grouped (its source, its plugin), each group sorted below
     const placed = new Map(all.map((r) => [r.name, tabOf(r, health.get(r.name), hv?.places ?? [])]))
-    // All is every skill you can use, whoever owns it; Mine and Org are your role's; Others another role's
-    const scoped = all.filter((r) =>
-      nx
-        ? true
-        : scope === 'all'
-          ? true
-          : scope === 'others'
-            ? !mineHere(r.name)
-            : mineHere(r.name) && (scope === 'company' ? r.source === 'company' : r.source !== 'company'),
-    )
     const key: Record<Sort, (r: Row) => number> = {
       used: (r) => r.runs,
       trending: (r) => {
@@ -764,19 +501,19 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
       },
       tokens: (r) => (r.tokens ?? 0) * Math.max(1, r.runs),
     }
-    const sorted = scoped.sort((a, b) => key[sort](b) - key[sort](a) || a.name.localeCompare(b.name))
-    if (!nx) return { all: sorted, placed }
+    const sorted = all.sort((a, b) => key[sort](b) - key[sort](a) || a.name.localeCompare(b.name))
+
     const g = (r: Row) => placed.get(r.name)!
     return {
       all: sorted,
       placed,
       byTab: [...sorted].sort((a, b) => g(a).order - g(b).order || g(a).group.localeCompare(g(b).group)),
     }
-  }, [v, scope, sort, days, role, roles.data, health, hv, nx])
+  }, [v, sort, days, health, hv])
   const placed = listed.placed
   const counts = { yours: 0, org: 0, other: 0 } as Record<Tab, number>
-  for (const r of listed.all) if (nx) counts[placed.get(r.name)!.tab]++
-  const rows = nx ? (listed.byTab ?? []).filter((r) => placed.get(r.name)!.tab === tab) : listed.all
+  for (const r of listed.all) counts[placed.get(r.name)!.tab]++
+  const rows = (listed.byTab ?? []).filter((r) => placed.get(r.name)!.tab === tab)
   // the Overview's totals and what waits on you: your skills (and your organization's with a change waiting)
   const counted = useMemo(() => {
     const names = new Set(
@@ -823,173 +560,90 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   }
   const open = change && changes.data?.changes.find((c) => c.id === change.id)
   useDockVerbs(
-    nx
-      ? skillsVerbs(
-          {
-            skill: !change && (beside || pane === 'detail') ? cur?.name : undefined,
-            change: change && { id: change.id, status: open?.status ?? 'ready', title: open?.title },
-            source,
-          },
-          say,
-          sendChange,
-          { sync: (key) => sync.run(key), clear: clearAll },
-        )
-      : undefined,
+    skillsVerbs(
+      {
+        skill: !change && (beside || pane === 'detail') ? cur?.name : undefined,
+        change: change && { id: change.id, status: open?.status ?? 'ready', title: open?.title },
+        source,
+      },
+      say,
+      sendChange,
+      { sync: (key) => sync.run(key), clear: clearAll },
+    ),
   )
-  const watch = nx
-    ? [...counted.health.values()].filter(waits).length + (counted.hv?.held.length ?? 0)
-    : rows.filter((r) => r.runs >= 3 && r.verdict !== 'good').length
+  const watch = [...counted.health.values()].filter(waits).length + (counted.hv?.held.length ?? 0)
 
   return (
-    <div ref={root} className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
+    <div ref={root} className="flex h-full min-h-0 flat">
       <aside
-        style={nx && beside ? LIST_W : undefined}
-        className={
-          nx
-            ? `flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`
-            : 'flex w-full shrink-0 flex-col border-r border-line md:w-[360px]'
-        }
+        style={beside ? LIST_W : undefined}
+        className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}
       >
-        {nx && (
-          <PageHead
-            name="Skills"
-            sub={
-              v
-                ? `${rows.length} skill${rows.length === 1 ? '' : 's'}${watch ? ` · ${watch} wait${watch === 1 ? 's' : ''} on you` : ''}`
-                : undefined
-            }
-            help={{
-              what: 'Every skill the agents can load: how often it ran, how it scored, and what to change.',
-              keys: [
-                ['j / k', 'walk the skills'],
-                ['↵', 'open one'],
-                ['Esc', 'back to the overview'],
-              ],
-            }}
-            primary={beside ? undefined : period}
+        <PageHead
+          name="Skills"
+          sub={
+            v
+              ? `${rows.length} skill${rows.length === 1 ? '' : 's'}${watch ? ` · ${watch} wait${watch === 1 ? 's' : ''} on you` : ''}`
+              : undefined
+          }
+          help={{
+            what: 'Every skill the agents can load: how often it ran, how it scored, and what to change.',
+            keys: [
+              ['j / k', 'walk the skills'],
+              ['↵', 'open one'],
+              ['Esc', 'back to the overview'],
+            ],
+          }}
+          primary={beside ? undefined : period}
+        />
+        <div className="space-y-2.5 pb-2 px-5">
+          <Tabs
+            as="tab"
+            size="sm"
+            full
+            label="Skills to show"
+            value={tab}
+            onChange={setTab}
+            options={(['yours', 'org', 'other'] as const).map((t) => ({
+              id: t,
+              title:
+                t === 'yours'
+                  ? 'The skills of the sources you added, by source, and yours on this machine only'
+                  : t === 'org'
+                    ? "Your organization's skills"
+                    : 'Plugins and the rest: their health is checked on demand',
+              label: `${t === 'yours' ? 'Yours' : t === 'org' ? 'Organization' : 'Other'} ${counts[t]}`,
+            }))}
           />
-        )}
-        <div className={`space-y-2.5 pb-2 ${nx ? 'px-5' : 'px-4 pt-4'}`}>
-          {!nx && (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="bare"
-                onClick={() => setSel(undefined)}
-                className="text-title font-semibold tracking-tight"
-              >
-                Skills
-              </Button>
-              <span className="ml-auto">
-                <Tabs
-                  size="sm"
-                  label="Period"
-                  value={String(days)}
-                  onChange={(d) => setDays(Number(d))}
-                  options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))}
-                />
-              </span>
-            </div>
-          )}
-          {nx ? (
-            <Tabs
-              as="tab"
-              size="sm"
-              full
-              label="Skills to show"
-              value={tab}
-              onChange={setTab}
-              options={(['yours', 'org', 'other'] as const).map((t) => ({
-                id: t,
-                title:
-                  t === 'yours'
-                    ? 'The skills of the sources you added, by source, and yours on this machine only'
-                    : t === 'org'
-                      ? "Your organization's skills"
-                      : 'Plugins and the rest: their health is checked on demand',
-                label: `${t === 'yours' ? 'Yours' : t === 'org' ? 'Organization' : 'Other'} ${counts[t]}`,
-              }))}
-            />
-          ) : (
-            <Tabs
-              as="tab"
-              size="sm"
-              full
-              label="Skills to show"
-              value={scope}
-              onChange={setScope}
-              options={(['all', 'mine', 'company', 'others'] as const).map((s) => ({
-                id: s,
-                title:
-                  s === 'others'
-                    ? "Other roles' skills: you can use them, not change them"
-                    : s === 'all'
-                      ? `Every skill you can use as ${ROLES[role].label}`
-                      : undefined,
-                label: s === 'all' ? 'All' : s === 'mine' ? 'Mine' : s === 'company' ? 'Org' : 'Others',
-              }))}
-            />
-          )}
-          {nx ? (
-            <Select
-              size="sm"
-              label="Sort"
-              value={sort}
-              onChange={setSort}
-              options={[
-                { value: 'used', label: 'Runs', short: 'Sort: Runs' },
-                { value: 'trending', label: 'Trend', short: 'Sort: Trend' },
-                { value: 'score', label: 'Health, worst first', short: 'Sort: Health' },
-                { value: 'tokens', label: 'Tokens', short: 'Sort: Tokens' },
-              ]}
-            />
-          ) : (
-            <div className="flex items-center gap-1 text-meta">
-              <span className="text-fg-4">Sort</span>
-              <Tabs
-                size="sm"
-                label="Sort"
-                value={sort}
-                onChange={setSort}
-                options={(
-                  [
-                    ['used', 'Runs'],
-                    ['trending', 'Trend'],
-                    ['work', 'Needs work'],
-                    ['tokens', 'Tokens'],
-                  ] as const
-                ).map(([k, l]) => ({ id: k, label: l }))}
-              />
-            </div>
-          )}
+          <Select
+            size="sm"
+            label="Sort"
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: 'used', label: 'Runs', short: 'Sort: Runs' },
+              { value: 'trending', label: 'Trend', short: 'Sort: Trend' },
+              { value: 'score', label: 'Health, worst first', short: 'Sort: Health' },
+              { value: 'tokens', label: 'Tokens', short: 'Sort: Tokens' },
+            ]}
+          />
         </div>
-        {!nx && (
-          <div
-            style={cols}
-            className={`grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line py-1.5 label text-fg-4 px-4`}
-          >
-            <span>Skill</span>
-            {!compact && <span>{days}d</span>}
-            <span className="text-right">Runs</span>
-            <span className="text-right">Score</span>
-          </div>
-        )}
+
         <div
-          className={`min-h-0 flex-1 overflow-y-auto pb-3 ${nx ? 'border-t border-line' : ''}`}
+          className="min-h-0 flex-1 overflow-y-auto pb-3 border-t border-line"
           // (the list's empty room: a click there is the page in general again)
-          onClick={nx ? (e) => e.target === e.currentTarget && (sel || source || change) && clearAll() : undefined}
+          onClick={(e) => e.target === e.currentTarget && (sel || source || change) && clearAll()}
         >
-          {nx && (
-            <Button
-              variant="ghost"
-              onClick={() => setSel(undefined)}
-              aria-current={!sel && !change && !source}
-              className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && !change && !source && beside ? 'sel-row' : ''}`}
-            >
-              <span className="text-small font-medium text-fg-1">Overview</span>
-              <span className="text-meta text-fg-3">totals and what to do</span>
-            </Button>
-          )}
-          {nx && <ChangeRows current={change?.id} onOpen={(id) => openChange({ id })} />}
+          <Button
+            variant="ghost"
+            onClick={() => setSel(undefined)}
+            aria-current={!sel && !change && !source}
+            className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && !change && !source && beside ? 'sel-row' : ''}`}
+          >
+            <span className="text-small font-medium text-fg-1">Overview</span>
+            <span className="text-meta text-fg-3">totals and what to do</span>
+          </Button>
+          <ChangeRows current={change?.id} onOpen={(id) => openChange({ id })} />
           {!v ? (
             q.isError ? (
               <p role="alert" className="p-4 text-small text-fail-text">
@@ -1005,91 +659,51 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               </p>
             )
           ) : (
-            rows.map((r, i) =>
-              nx ? (
-                <Fragment key={r.name}>
-                  {placed.get(r.name)!.group !== (i ? placed.get(rows[i - 1].name)!.group : undefined) && (
-                    <GroupHead
-                      place={hv?.places.find((p) => p.kind === 'source' && p.label === placed.get(r.name)!.group)}
-                      selected={source}
-                      onSelect={pickSource}
-                      name={placed.get(r.name)!.group}
-                      n={rows.filter((x) => placed.get(x.name)!.group === placed.get(r.name)!.group).length}
-                      fold={tab === 'other' ? !opened.has(placed.get(r.name)!.group) : undefined}
-                      onFold={() =>
-                        setOpened((o) => {
-                          const g = placed.get(r.name)!.group
-                          const n = new Set(o)
-                          if (n.has(g)) n.delete(g)
-                          else n.add(g)
-                          return n
-                        })
-                      }
-                    />
-                  )}
-                  {(tab !== 'other' || opened.has(placed.get(r.name)!.group)) && (
-                    <NextRow
-                      key={r.name}
-                      r={r}
-                      h={health.get(r.name)}
-                      days={days}
-                      feature={feature.get(r.name)}
-                      analysing={!!hv?.analysing.includes(health.get(r.name)?.key ?? '')}
-                      compact={compact}
-                      current={sel === r.name && beside}
-                      onClick={() => setSel(r.name)}
-                    />
-                  )}
-                </Fragment>
-              ) : (
-                <Button
-                  variant="bare"
-                  key={r.name}
-                  onClick={() => setSel(r.name)}
-                  style={cols}
-                  title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
-                  className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 ${nx ? '!px-5' : 'px-4'} py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span
-                      className={`truncate font-mono text-small ${r.runs || feature.has(r.name) ? 'text-fg-1' : 'text-fg-3'}`}
-                    >
-                      {r.name}
-                    </span>
-                    {feature.has(r.name) && (
-                      <Workflow
-                        className="size-3 shrink-0 text-fg-4"
-                        aria-label={`Concierge runs it: ${feature.get(r.name)}`}
-                      />
-                    )}
-                    {r.mode === 'off' && <span className="shrink-0 text-micro text-fg-4">off</span>}
-                  </span>
-                  {!compact && <Spark perDay={r.perDay} days={days} />}
-                  <span className={`text-right text-small tabular-nums ${r.runs ? 'text-fg-1' : 'text-fg-4'}`}>
-                    {r.runs || '–'}
-                  </span>
-                  <span className="flex items-center justify-end gap-1">
-                    {r.runs >= 3 ? (
-                      <>
-                        <span className={`size-1.5 rounded-full ${VERDICT[r.verdict].dot}`} />
-                        <span className="text-small tabular-nums text-fg-2">{r.score}</span>
-                      </>
-                    ) : (
-                      <span className="text-meta text-fg-4">–</span>
-                    )}
-                  </span>
-                </Button>
-              ),
-            )
+            rows.map((r, i) => (
+              <Fragment key={r.name}>
+                {placed.get(r.name)!.group !== (i ? placed.get(rows[i - 1].name)!.group : undefined) && (
+                  <GroupHead
+                    place={hv?.places.find((p) => p.kind === 'source' && p.label === placed.get(r.name)!.group)}
+                    selected={source}
+                    onSelect={pickSource}
+                    name={placed.get(r.name)!.group}
+                    n={rows.filter((x) => placed.get(x.name)!.group === placed.get(r.name)!.group).length}
+                    fold={tab === 'other' ? !opened.has(placed.get(r.name)!.group) : undefined}
+                    onFold={() =>
+                      setOpened((o) => {
+                        const g = placed.get(r.name)!.group
+                        const n = new Set(o)
+                        if (n.has(g)) n.delete(g)
+                        else n.add(g)
+                        return n
+                      })
+                    }
+                  />
+                )}
+                {(tab !== 'other' || opened.has(placed.get(r.name)!.group)) && (
+                  <NextRow
+                    key={r.name}
+                    r={r}
+                    h={health.get(r.name)}
+                    days={days}
+                    feature={feature.get(r.name)}
+                    analysing={!!hv?.analysing.includes(health.get(r.name)?.key ?? '')}
+                    compact={compact}
+                    current={sel === r.name && beside}
+                    onClick={() => setSel(r.name)}
+                  />
+                )}
+              </Fragment>
+            ))
           )}
         </div>
       </aside>
       <main
-        data-dock-stage={nx ? '' : undefined}
-        className={`min-w-0 flex-1 ${nx ? 'overflow-hidden' : 'overflow-y-auto'} ${nx && !beside && pane === 'list' ? 'hidden' : ''}`}
+        data-dock-stage={''}
+        className={`min-w-0 flex-1 overflow-hidden ${!beside && pane === 'list' ? 'hidden' : ''}`}
       >
-        <div className={nx ? 'h-full' : 'mx-auto max-w-[980px] space-y-4 p-4 sm:p-6'}>
-          {nx && !beside && pane === 'list' ? null : !v ? (
+        <div className="h-full">
+          {!beside && pane === 'list' ? null : !v ? (
             q.isError ? (
               <p className="px-5 pt-3 text-small text-fg-3">
                 The numbers did not load. Press Try again on the left; your skills are untouched.
@@ -1103,7 +717,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
                 <SkeletonBox className="h-28 w-full max-w-4xl" delay={240} />
               </div>
             )
-          ) : nx && change ? (
+          ) : change ? (
             <ChangePage key={change.id} id={change.id} lead={back} onPick={setSel} />
           ) : cur ? (
             <Detail
@@ -1127,12 +741,10 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <Overview
               lead={back}
               tools={beside ? period : undefined}
-              v={nx ? counted.v! : v}
-              rows={
-                nx ? listed.all.filter((r) => counted.health.has(r.name) || placed.get(r.name)?.tab === 'yours') : rows
-              }
-              hv={nx ? counted.hv : hv}
-              health={nx ? counted.health : health}
+              v={counted.v!}
+              rows={listed.all.filter((r) => counted.health.has(r.name) || placed.get(r.name)?.tab === 'yours')}
+              hv={counted.hv}
+              health={counted.health}
               feature={feature}
               onPick={setSel}
               toast={toast}
@@ -1144,7 +756,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   )
 }
 
-/** The new design: one skill in the list, its runs on the second line and its health at the right (radar and score). */
+/** One skill in the list, its runs on the second line and its health at the right (radar and score). */
 function NextRow({
   r,
   h,
@@ -1213,7 +825,7 @@ function NextRow({
 }
 
 /**
- * The new design: a skill's page and the overview have the same head (PageHead) and one scroll region under it.
+ * A skill's page and the overview have the same head (PageHead) and one scroll region under it.
  * `skill`: a skill's page, whose measure grows on a wide screen (its own columns, SkillColumns).
  */
 function Page({
@@ -1227,7 +839,6 @@ function Page({
   cols?: string
   skill?: boolean
 }) {
-  if (designNow() !== 'next') return <>{children}</>
   return (
     <div className="flex h-full min-h-0 flex-col" data-skill-page={skill ? '' : undefined}>
       <div className="sk-head flex-none">{head}</div>
@@ -1263,20 +874,6 @@ function Overview({
   onPick: (n: string) => void
   toast: Toast
 }) {
-  const loaded = v.skills.reduce((n, s) => n + (s.tokens ?? 0) * s.runs, 0)
-  const judged = v.skills.filter((s) => s.runs >= 3)
-  const runHealth =
-    judged.reduce((t, s) => t + s.score * s.runs, 0) /
-    Math.max(
-      1,
-      judged.reduce((t, s) => t + s.runs, 0),
-    )
-  const half = (s: Row) => halves(s.perDay, v.days)
-  const moving = [...v.skills]
-    .filter((s) => s.runs >= 3)
-    .sort((a, b) => half(b)[1] - half(b)[0] - (half(a)[1] - half(a)[0]))
-  const unused = rows.filter((r) => !r.runs && !feature.has(r.name))
-  const [showUnused, setShowUnused] = useState(false)
   // kept on the server: written in the background, there when you come back
   const kept = useApi<Kept<Suggest>>('/skills/advice', { refetchInterval: (q) => (q.state.data?.busy ? 3000 : false) })
   const ai = kept.data?.result,
@@ -1285,270 +882,92 @@ function Overview({
     if (kept.data?.error) toast(kept.data.error, 'error')
   }, [kept.data?.error])
   const suggest = useAct(() => api('/skills/suggest', { days: v.days }), { onDone: () => refresh('/skills/advice') })
-  const advice = v.advice.filter((a) => a.kind !== 'remove' || a.skill) // the unused have their own row below
-  const counts = (['good', 'watch', 'fix'] as const).map(
-    (k) => [k, judged.filter((s) => s.verdict === k).length] as const,
+
+  // one health number: the mean of the skills' six-score overall (join.ts healthOf), over every skill checked
+  const checked = [...health.values()].filter((h) => h.score && !h.removed)
+  const score = healthOf(checked)
+  const bands = (['ok', 'wait', 'fail'] as const).map(
+    (k) => [k, checked.filter((h) => band(h.score!.overall) === k).length] as const,
   )
-  if (designNow() === 'next') {
-    // one health number: the mean of the skills' six-score overall (join.ts healthOf), over every skill checked
-    const checked = [...health.values()].filter((h) => h.score && !h.removed)
-    const score = healthOf(checked)
-    const bands = (['ok', 'wait', 'fail'] as const).map(
-      (k) => [k, checked.filter((h) => band(h.score!.overall) === k).length] as const,
-    )
-    const tokens = tokensNowAndAfter(v.skills, health)
-    return (
-      <Page
-        head={
-          <PageHead
-            lead={lead}
-            tools={
-              <>
-                <CheckUpdates hv={hv} toast={toast} />
-                {tools}
-              </>
-            }
-            name="Overview"
-          />
-        }
-        cols="sk-over h-full"
-      >
-        <div className="card col-span-full grid grid-cols-3 divide-x divide-line">
-          <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.skills.length} of ${rows.length} skills ran`} />
-          <Kpi label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : '\u00a0'}>
-            <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">
-              {bands.map(
-                ([k, n]) =>
-                  n > 0 && (
-                    <Tip key={k} text={`${BAND_LABEL[k]}: ${n}`} className="contents">
-                      <span
-                        className={`${k === 'ok' ? 'bg-ok' : k === 'wait' ? 'bg-wait' : 'bg-fail'} border-r-2 border-surface-1 last:border-r-0`}
-                        style={{ width: `${(n / checked.length) * 100}%` }}
-                      />
-                    </Tip>
-                  ),
-              )}
-            </span>
-          </Kpi>
-          <Kpi
-            label={
-              <Tip text={`Tokens a load × runs, over the period. ${TOKENS_A_LOAD}`}>
-                <span>Tokens loading skills</span>
-              </Tip>
-            }
-            value={tok(tokens.now)}
-            sub={
-              tokens.after < tokens.now ? `${tok(tokens.after)} with the waiting changes` : 'their files, on every run'
-            }
-          />
-        </div>
-        {/* the three lists take the room the window leaves (data-fit): each shows the rows that fit, "N more" the rest */}
-        <div
-          data-fit
-          className="sk-lists col-span-full grid min-h-0 grid-cols-1 gap-4 *:min-w-0 @mid:grid-cols-2 @ultra:grid-cols-4"
-        >
-          <WaitsOnYou
-            hv={hv}
-            health={health}
-            advice={v.advice}
-            drafted={ai?.suggestions}
-            onPick={onPick}
-            draft={
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={Sparkles}
-                act={suggest}
-                busy={asking || suggest.pending}
-                tip="A small model reads your messages to the agents and drafts skills or changes. A few cents."
-              >
-                <Swap on={asking} alt="Drafting">
-                  Draft
-                </Swap>
-              </Button>
-            }
-          />
-          <Weakest hv={hv} health={health} onPick={onPick} />
-          <TokenShare rows={v.skills} onPick={onPick} top={5} />
-          <BiggestSavings hv={hv} health={health} onPick={onPick} />
-        </div>
-        <div className="col-span-full">
-          <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" height={96} />
-        </div>
-      </Page>
-    )
-  }
+  const tokens = tokensNowAndAfter(v.skills, health)
   return (
     <Page
       head={
-        <PageHead lead={lead} tools={tools} name="Overview" sub="Totals, where each skill stands, and what to do" />
-      }
-    >
-      <div className="card col-span-full grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
-        <Kpi
-          label="Runs"
-          value={v.runs}
-          sub={`${v.days} days · ${v.runs ? pct(v.withSkill / v.runs) : '–'} loaded a skill`}
+        <PageHead
+          lead={lead}
+          tools={
+            <>
+              <CheckUpdates hv={hv} toast={toast} />
+              {tools}
+            </>
+          }
+          name="Overview"
         />
-        <Kpi label="Health" value={judged.length ? Math.round(runHealth) : '–'} sub="score, weighted by runs">
+      }
+      cols="sk-over h-full"
+    >
+      <div className="card col-span-full grid grid-cols-3 divide-x divide-line">
+        <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.skills.length} of ${rows.length} skills ran`} />
+        <Kpi label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : '\u00a0'}>
           <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">
-            {counts.map(
+            {bands.map(
               ([k, n]) =>
                 n > 0 && (
-                  <span
-                    key={k}
-                    className={`${VERDICT[k].dot} border-r-2 border-surface-1 last:border-r-0`}
-                    style={{ width: `${(n / judged.length) * 100}%` }}
-                    title={`${VERDICT[k].label}: ${n}`}
-                  />
+                  <Tip key={k} text={`${BAND_LABEL[k]}: ${n}`} className="contents">
+                    <span
+                      className={`${k === 'ok' ? 'bg-ok' : k === 'wait' ? 'bg-wait' : 'bg-fail'} border-r-2 border-surface-1 last:border-r-0`}
+                      style={{ width: `${(n / checked.length) * 100}%` }}
+                    />
+                  </Tip>
                 ),
             )}
           </span>
         </Kpi>
         <Kpi
-          label="In use"
-          value={
-            <>
-              {v.skills.length}
-              <span className="text-title font-normal text-fg-4"> / {v.installed.length}</span>
-            </>
+          label={
+            <Tip text={`Tokens a load × runs, over the period. ${TOKENS_A_LOAD}`}>
+              <span>Tokens loading skills</span>
+            </Tip>
           }
-          sub={`${unused.length} unused · ${feature.size} run by Concierge`}
+          value={tok(tokens.now)}
+          sub={
+            tokens.after < tokens.now ? `${tok(tokens.after)} with the waiting changes` : 'their files, on every run'
+          }
         />
-        <Kpi label="Tokens loading skills" value={tok(loaded)} sub="their files, on every run" />
       </div>
-      <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" />
-      <TokenShare rows={v.skills} onPick={onPick} />
-      {judged.length >= 2 && (
-        <Fold
-          id="matrix"
-          name="Usage and health"
-          note="each skill with 3 runs or more: how often it runs, against how well"
-        >
-          <Matrix rows={v.skills} onPick={onPick} />
-        </Fold>
-      )}
-      {moving.length > 0 && (
-        <Fold id="moving" name="Moving" note="first half of the period → second">
-          <section className="card p-4">
-            <ul className="space-y-1.5">
-              {[...moving]
-                .sort((a, b) => Math.abs(half(b)[1] - half(b)[0]) - Math.abs(half(a)[1] - half(a)[0]))
-                .slice(0, 7)
-                .map((s) => (
-                  <li key={s.name}>
-                    <Button
-                      variant="bare"
-                      onClick={() => onPick(s.name)}
-                      className="group grid w-full grid-cols-[minmax(0,1fr)_56px_4.5rem_3.5rem] items-center gap-3 text-left text-small"
-                    >
-                      <span className="truncate font-mono text-fg-2 group-hover:text-fg-1">{s.name}</span>
-                      <Spark perDay={s.perDay} days={v.days} />
-                      <span className="text-right tabular-nums text-fg-3">
-                        {half(s)[0]} → {half(s)[1]}
-                      </span>
-                      <span className="text-right">
-                        <Trend now={half(s)[1]} before={half(s)[0]} />
-                      </span>
-                    </Button>
-                  </li>
-                ))}
-            </ul>
-          </section>
-        </Fold>
-      )}
-      <section className="col-span-full space-y-2 @wide:col-span-1">
-        <h3 className="text-body font-semibold text-fg-1">What to do</h3>
-        {advice.map((a, i) => (
-          <div key={i} className="card flex items-start gap-3 p-4">
-            <span className={`mt-px shrink-0 rounded-full px-2 py-px text-meta font-medium ${ADVICE[a.kind].cls}`}>
-              {ADVICE[a.kind].label}
-            </span>
-            <div className="min-w-0 flex-1">
-              {a.skill ? (
-                <Button
-                  variant="bare"
-                  onClick={() => onPick(a.skill!)}
-                  className="text-body font-medium text-fg-1 hover:underline"
-                >
-                  {a.title}
-                </Button>
-              ) : (
-                <span className="text-body font-medium text-fg-1">{a.title}</span>
-              )}
-              <p className="mt-0.5 text-small text-fg-2">{a.why}</p>
-            </div>
-          </div>
-        ))}
-        {unused.length > 0 && (
-          <div className="card p-4">
+      {/* the three lists take the room the window leaves (data-fit): each shows the rows that fit, "N more" the rest */}
+      <div
+        data-fit
+        className="sk-lists col-span-full grid min-h-0 grid-cols-1 gap-4 *:min-w-0 @mid:grid-cols-2 @ultra:grid-cols-4"
+      >
+        <WaitsOnYou
+          hv={hv}
+          health={health}
+          advice={v.advice}
+          drafted={ai?.suggestions}
+          onPick={onPick}
+          draft={
             <Button
-              variant="bare"
-              onClick={() => setShowUnused((x) => !x)}
-              className="flex w-full items-center gap-3 text-left"
+              variant="ghost"
+              size="sm"
+              icon={Sparkles}
+              act={suggest}
+              busy={asking || suggest.pending}
+              tip="A small model reads your messages to the agents and drafts skills or changes. A few cents."
             >
-              <span className={`shrink-0 rounded-full px-2 py-px text-meta font-medium ${ADVICE.remove.cls}`}>
-                Unused
-              </span>
-              <span className="min-w-0 flex-1 text-body font-medium text-fg-1">
-                {unused.length} skill{unused.length === 1 ? '' : 's'} no run loaded in {v.days} days
-              </span>
-              <span className="text-meta text-fg-3">{showUnused ? 'Hide' : 'Show'}</span>
+              <Swap on={asking} alt="Drafting">
+                Draft
+              </Swap>
             </Button>
-            {showUnused && (
-              <div className="mt-3 flex flex-wrap gap-1">
-                {unused.map((r) => (
-                  <Button
-                    variant="bare"
-                    key={r.name}
-                    onClick={() => onPick(r.name)}
-                    className="rounded-chip bg-hover px-1.5 py-0.5 font-mono text-meta text-fg-2 hover:text-fg-1"
-                  >
-                    {r.name}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-      <section className="col-span-full self-start @wide:col-span-1">
-        <div className="card p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="min-w-60 flex-1">
-              <p className="text-body font-medium text-fg-1">Proposals from what you told the agents</p>
-              <p className="text-small text-fg-3">
-                A small model reads your messages to the agents and the scores, and drafts new skills or changes. A few
-                cents.
-              </p>
-            </div>
-            <Btn variant={ai ? 'quiet' : 'primary'} act={suggest} busy={asking || suggest.pending} icon={Sparkles}>
-              {asking ? 'Drafting… you can leave' : ai ? 'Draft again' : 'Draft proposals'}
-            </Btn>
-          </div>
-          {ai && (
-            <div className="mt-3 space-y-3 border-t border-line pt-3">
-              <p className="text-meta text-fg-4">
-                Written {ago(ai.at)} over {ai.days} days · from {ai.from} of your messages · ${ai.costUsd.toFixed(3)}
-              </p>
-              {ai.suggestions.map((s, i) => (
-                <div key={i}>
-                  <div className="flex items-center gap-2">
-                    <span className={`rounded-full px-2 py-px text-meta font-medium ${ADVICE[s.kind].cls}`}>
-                      {ADVICE[s.kind].label}
-                    </span>
-                    <span className="text-body font-medium text-fg-1">{s.title}</span>
-                  </div>
-                  <p className="mt-0.5 text-small text-fg-2">{s.why}</p>
-                  <p className="mt-1 whitespace-pre-wrap rounded-ctl bg-hover px-3 py-2 text-small text-fg-1">
-                    {s.change}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+          }
+        />
+        <Weakest hv={hv} health={health} onPick={onPick} />
+        <TokenShare rows={v.skills} onPick={onPick} top={5} />
+        <BiggestSavings hv={hv} health={health} onPick={onPick} />
+      </div>
+      <div className="col-span-full">
+        <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" height={96} />
+      </div>
     </Page>
   )
 }
@@ -1570,7 +989,7 @@ function Detail({
   r: Row
   /** opens the change across skills it is part of */
   onChange?: (c: { id: string }) => void
-  /** its health row (the new design), when a check read it */
+  /** its health row, when a check read it */
   h?: HealthRow
   days: number
   toast: Toast
@@ -1590,7 +1009,7 @@ function Detail({
         toast(
           o === 'shared' ? 'Shared with every role' : `Now only ${ROLES[o].label}'s`,
           'ok',
-          designNow() === 'next' && undo ? { undo: () => void own(owner, false) } : undefined,
+          undo ? { undo: () => void own(owner, false) } : undefined,
         )
       },
       (e: Error) => toast(e.message, 'error'),
@@ -1604,7 +1023,6 @@ function Detail({
   useEffect(() => {
     if (kept.data?.error) toast(kept.data.error, 'error')
   }, [kept.data?.error])
-  const { armed, arm } = useArm() // removing takes a second click, the same way everywhere
   const improve = useAct(() => api('/skills/improve', { name: r.name, days }), {
     onDone: () => refresh('/skills/advice'),
   })
@@ -1618,26 +1036,7 @@ function Detail({
     )
   }
   const canRemove = mine && r.source !== 'plugin' && r.mode !== 'off'
-  const nx = designNow() === 'next'
   const [early, late] = halves(r.perDay, days)
-  const judged = r.runs >= 3
-  const removeBtn = canRemove ? (
-    <Button
-      variant="outline"
-      icon={Trash2}
-      armed={armed === 'remove'}
-      onClick={() => arm('remove', remove)}
-      className="hover:text-fail-text"
-    >
-      {armed === 'remove' ? (
-        <ArmLabel>{r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}</ArmLabel>
-      ) : r.source === 'company' ? (
-        'Turn off here'
-      ) : (
-        'Remove'
-      )}
-    </Button>
-  ) : undefined
   const removeNx = canRemove ? (
     <Confirm variant="ghost" icon={Trash2} confirm="Confirm" onConfirm={remove} className="data-armed:text-fail-text">
       {r.source === 'company' ? 'Turn off here' : 'Remove'}
@@ -1679,10 +1078,10 @@ function Detail({
               <div className="mt-1 flex items-start gap-2 rounded-ctl bg-hover px-3 py-2">
                 <p className="min-w-0 flex-1 whitespace-pre-wrap text-small text-fg-1">{c.edit}</p>
                 <Button
-                  variant={nx ? 'ghost' : 'bare'}
+                  variant={'ghost'}
                   size="sm"
                   onClick={() => navigator.clipboard.writeText(c.edit).then(() => toast('Copied'))}
-                  className={nx ? 'shrink-0' : 'shrink-0 text-meta text-fg-3 hover:text-fg-1'}
+                  className="shrink-0"
                 >
                   Copy
                 </Button>
@@ -1732,7 +1131,7 @@ function Detail({
               <div className="flex flex-wrap items-center gap-2 px-3 py-2">
                 <span className="min-w-0 flex-1 text-small">
                   <b className="font-semibold text-fg-1">
-                    New skill <span className={nx ? '' : 'font-mono'}>{n.name}</span>
+                    New skill <span className="">{n.name}</span>
                   </b>{' '}
                   <span className="text-fg-3">
                     · {tok(Math.round(n.content.length / 4))} tokens · save it as ~/.claude/skills/{n.name}/SKILL.md
@@ -1769,7 +1168,7 @@ function Detail({
       )}
     </div>
   )
-  // the new design: one page for the skill. Health (radar and reasons) beside its use, then the change waiting, the
+  // one page for the skill. Health (radar and reasons) beside its use, then the change waiting, the
   // findings and the versions; a skill no check reads (an organization's) keeps the model's suggestions instead
   const hd = useSkillHealth(h?.key)
   // where it really comes from: the source the health check read it in (its repository, as renamed), else its kind
@@ -1898,118 +1297,7 @@ function Detail({
         />
       }
     >
-      {designNow() === 'next' ? (
-        nextBody
-      ) : (
-        <>
-          {designNow() !== 'next' && (
-            <div className="flex flex-wrap items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <h2 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h2>
-                <p className="mt-0.5 text-small text-fg-3">
-                  {SOURCE[r.source]}
-                  {r.mode === 'off' ? ' · turned off here' : ''}
-                  {feature ? ` · Concierge runs it for ${feature}` : ''}
-                  {r.lastAt
-                    ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
-                    : ' · no run loaded it in this period'}
-                </p>
-              </div>
-              {removeBtn}
-            </div>
-          )}
-          {mine && designNow() !== 'next' ? (
-            <div className="col-span-full flex flex-wrap items-center gap-2 text-small text-fg-3">
-              <span>Belongs to</span>
-              <Tabs<Owner>
-                size="sm"
-                label="Belongs to"
-                value={owner}
-                onChange={(o) => o !== owner && own(o)}
-                options={([role, 'shared'] as Owner[]).map((o) => ({
-                  id: o,
-                  label: o === 'shared' ? 'Every role' : `${ROLES[role].label} only`,
-                }))}
-              />
-            </div>
-          ) : mine ? null : (
-            <p className="col-span-full rounded-ctl bg-hover/60 px-3 py-2 text-small text-fg-2">
-              {OWNER_LABEL(owner)}'s skill: you can use it as {ROLES[role].label}, but change it only as{' '}
-              {OWNER_LABEL(owner)}, or share it with every role from there.
-            </p>
-          )}
-          <div className="card col-span-full grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
-            <Kpi
-              label="Score"
-              value={
-                judged ? (
-                  <span className="inline-flex items-center gap-2">
-                    {r.score}
-                    <span
-                      className={`rounded-full px-2 py-px text-meta font-medium ${VERDICT[r.verdict].soft} ${VERDICT[r.verdict].text}`}
-                    >
-                      {VERDICT[r.verdict].label}
-                    </span>
-                  </span>
-                ) : (
-                  '–'
-                )
-              }
-              sub={judged ? 'out of 100' : 'needs 3 runs to judge'}
-            />
-            <Kpi
-              label="Runs"
-              value={r.runs}
-              sub={
-                <span className="inline-flex items-center gap-1.5">
-                  {early} → {late} by half <Trend now={late} before={early} />
-                </span>
-              }
-            />
-            <Kpi
-              label="Cost"
-              value={`$${r.costUsd.toFixed(2)}`}
-              sub={r.runs ? `$${(r.costUsd / r.runs).toFixed(2)} a run · ${r.turns.toFixed(0)} turns` : 'no runs'}
-            />
-            <Kpi
-              label="Tokens a load"
-              value={tok(r.tokens)}
-              sub={r.tokens && r.runs ? `${tok(r.tokens * r.runs)} over its runs` : 'its file, loaded each run'}
-            />
-          </div>
-          {r.runs > 0 && (
-            <section className="card p-4">
-              <div className="mb-3 flex items-baseline gap-2">
-                <span className="text-small font-medium text-fg-1">What makes the score</span>
-                <span className="text-meta text-fg-3">each part weighted as shown</span>
-              </div>
-              <ul className="space-y-2.5">
-                {parts(r).map((p) => (
-                  <li key={p.label} className="grid grid-cols-[10rem_1fr_3rem] items-center gap-3 text-small">
-                    <span className="text-fg-2">
-                      {p.label} <span className="text-meta text-fg-4">{p.weight}%</span>
-                    </span>
-                    <span className="relative h-2 rounded-full bg-fill">
-                      <span
-                        className={`absolute inset-y-0 left-0 rounded-full ${p.v >= 0.85 ? 'bg-ok' : p.v >= 0.7 ? 'bg-wait' : 'bg-fail'}`}
-                        style={{ width: `${Math.max(2, p.v * 100)}%` }}
-                      />
-                    </span>
-                    <Tip text={p.note} className="justify-self-end">
-                      <span className="text-right tabular-nums text-fg-1">{pct(p.v)}</span>
-                    </Tip>
-                  </li>
-                ))}
-              </ul>
-              {r.reasons.length > 0 && (
-                <p className="mt-3 border-t border-line pt-2.5 text-small text-fg-2">{r.reasons.join('; ')}.</p>
-              )}
-            </section>
-          )}
-          {r.runs > 0 && <DayChart perDay={r.perDay} days={days} label="Runs per day" />}
-          {improveCard}
-        </>
-      )}
+      {nextBody}
     </Page>
   )
 }

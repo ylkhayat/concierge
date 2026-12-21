@@ -2,7 +2,7 @@
 // model's name in the chat box, a filter that is on, a stage. `soft` sits on a quiet fill; `ghost` has no fill until
 // pointed at. With `onClick` (or as a Menu's or a Pop's trigger) it is a button and may show a chevron; without, it
 // only says. Colour is never the chip's: a state is a `dot` or an icon inside it (tone.ts).
-// New design only (its recipe is in design/frame.css). The older `Chip` (components/Chip.tsx) is a status line that
+// (its recipe is in design/frame.css). The older `Chip` (components/Chip.tsx) is a status line that
 // opens a popover; new code uses this one, with a Pop or a Menu when it opens something.
 import { ChevronDown, type LucideIcon } from 'lucide-react'
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'

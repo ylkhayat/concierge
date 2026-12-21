@@ -8,7 +8,7 @@
 // words it is a square of the same height, and `label` is required: it names the button to a screen reader and shows
 // as its tooltip, on hover and on focus. A press shows by colour and nothing shrinks.
 //
-// In the new design the three sizes are the three control heights (24 / 28 / 32: sm inline and in rows, md in toolbars
+// The three sizes are the three control heights (24 / 28 / 32: sm inline and in rows, md in toolbars
 // and headers, lg the primary and the chat box). `IconButton` is the icon-only form said shortly. The kit's own parts
 // that are buttons (a Chip, a tab, a list row, a segment) wear their recipe through `variant` too (chip, tab, row,
 // hit, seg): the look is the recipe's (design/frame.css), the states are this button's.

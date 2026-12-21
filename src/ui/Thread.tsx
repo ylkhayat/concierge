@@ -1,4 +1,4 @@
-// The parts the new design builds a PR or a ticket from. A thread: a pinned header; the chat (the conversation over its
+// The parts the app builds a PR or a ticket from. A thread: a pinned header; the chat (the conversation over its
 // box) in a column that never moves; beside it a panel of tabs for everything else (its vitals: shipping, intent,
 // understanding; Explain; the description); and under the panel the dock (thread/Dock.tsx: what is happening now and
 // what comes next). The box and the dock each keep their place whatever the agent does: the dock used to move over to
@@ -421,7 +421,7 @@ export function Transcript({
   subject?: string
   outer?: React.RefObject<HTMLDivElement | null>
   loading?: boolean
-  /** the new design's work page: its lines stand on the chat box's column (.dock-col), and while it is read still
+  /** work page: its lines stand on the chat box's column (.dock-col), and while it is read still
    *  bars stand in at the heights its lines will have */
   col?: boolean
   /** the chat box's stage (place.ts): the box stands on this scroll region's column while it is the page's */

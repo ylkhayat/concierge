@@ -25,14 +25,7 @@ export const SETTINGS = {
   spend: 'Spend',
   compliance: 'Planning',
   repos: 'Workspaces',
-  // the new design names it for what it holds (GitHub, Linear, the agents' tools); the current one keeps its name
-  get connections(): string {
-    try {
-      return localStorage.getItem('design') === 'old' ? 'Connections' : 'Integrations'
-    } catch {
-      return 'Integrations'
-    }
-  },
+  connections: 'Integrations', // named for what it holds (GitHub, Linear, the agents' tools)
   machines: 'Machines',
   appearance: 'Preferences',
   about: 'About',

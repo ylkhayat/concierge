@@ -1,5 +1,5 @@
 // A person or an agent, as a small round: their picture, or their initials on a quiet fill when there is none (or it
-// fails to load). Three sizes: 16 (in a row's meta), 20 (default), 28 (a header). New design (design/frame.css).
+// fails to load). Three sizes: 16 (in a row's meta), 20 (default), 28 (a header). Its recipe is in design/frame.css.
 import { useState } from 'react'
 import { initialsOf } from './initials.ts'
 

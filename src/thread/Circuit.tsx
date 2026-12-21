@@ -8,7 +8,6 @@ import type { Slot } from '../../server/pool.ts'
 import type { PrView } from '../lib.ts'
 import { useApi } from '../query.ts'
 import { plain } from '../components/StackNav.tsx'
-import { designNow } from '../lib.ts'
 
 /** A hover card on its anchor (a popover, so the pane's scroll never clips it): what a dot is, in a few lines. */
 export function Tip({ card, children, className = '' }: { card: ReactNode; children: ReactNode; className?: string }) {
@@ -97,7 +96,6 @@ const liveCheck = (b: {
       : (b.kids as typeof b.kids).map((k) => liveCheck(k as Parameters<typeof liveCheck>[0])).find(Boolean)
 const checkingOf = (h?: { state: string; what: string; kids: { state: string; what: string; kids: unknown[] }[] }) =>
   !h || h.state !== 'working' ? undefined : CHECKER.test(h.what) ? h.what : liveCheck(h)
-const NUMW = 'w-11 shrink-0 text-right' // the PR numbers' column, at the very left
 // a land, per PR: where it is in it (actions.ts rebaseChain's phases)
 const PHASE: Record<string, { label: string; text: string }> = {
   queued: { label: 'queued', text: 'text-fg-3' },
@@ -207,12 +205,11 @@ export function Circuit({
   // every PR its own dot, always: no folding
   const rows = members.map((p, i) => ({ p, i }))
   const wire = (on: boolean) => `w-0.5 flex-1 ${on ? 'bg-accent' : 'bg-line'}`
-  // the new design: the panels' parts (a quiet label line, then what it says), one readable line per PR, its name and
+  // the panels' parts (a quiet label line, then what it says), one readable line per PR, its name and
   // where it is at the line's end; the same rail, dots, wires and branches as before
-  const nx = designNow() === 'next'
-  const NUM = nx ? 'w-12 shrink-0 text-right' : NUMW
+  const NUM = 'w-12 shrink-0 text-right'
   const busyWts = pool.filter((x) => x.busy).length
-  const head = nx && (
+  const head = (
     <div className="border-b border-line px-4 pb-3 pt-3">
       <div className="flex min-h-5 items-center justify-between gap-3">
         <p className="label text-fg-4">{plan.landing.length ? 'Landing now' : 'Next land'}</p>
@@ -246,73 +243,36 @@ export function Circuit({
     </div>
   )
   return (
-    <div className={nx ? '' : 'px-3 py-2.5'}>
+    <div className="">
       {head}
-      {!nx && (
-        <p className="text-meta text-fg-2">
-          {plan.landing.length ? (
-            <>
-              Landing <b className="font-medium text-run-text">{plan.landing.length}</b>
-            </>
-          ) : plan.land ? (
-            <>
-              Land{' '}
-              <b className="font-medium text-accent-text">
-                #{num(plan.land.ids[0])}–#{num(tip)}
-              </b>{' '}
-              · {plan.land.fixes} carry
-            </>
-          ) : (
-            'Nothing can land yet'
-          )}
-          {plan.stop && STOP[plan.stop.lane] && !plan.landing.length && (
-            <span className="text-fg-3">
-              {' '}
-              · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})
-            </span>
-          )}
-        </p>
-      )}
+
       {/* the worktrees themselves, every machine's and every PR's, are Running's (components/Running.tsx): here, how many */}
-      {!nx && pool.length > 0 && (
-        <a href={`/running${location.search}`} className="mt-2 block text-micro text-fg-4 hover:text-fg-2">
-          {pool.filter((x) => x.busy).length}/{pool.length} worktrees in use · Running →
-        </a>
-      )}
+
       {/* the stack's agent itself: the root every PR's agent branches from, with what it runs right now */}
       {root && (
         <div
-          className={
-            nx ? 'flex h-10 items-center gap-2 px-2 text-small' : 'mt-1.5 flex min-h-5 items-center gap-2 text-meta'
-          }
+          className="flex h-10 items-center gap-2 px-2 text-small"
           title={`The stack's agent: ${members.filter((p) => p.stackHelper?.state === 'working').length} helpers out, running ${ago(root.since, now)}`}
         >
-          <span className={`${NUM} font-mono ${nx ? 'text-meta' : 'text-micro'} text-run-text`}>stack</span>
+          <span className={`${NUM} font-mono text-meta text-run-text`}>stack</span>
           <span className="flex w-4 justify-center">
-            <span className={`${nx ? 'size-2.5' : 'size-2'} rounded-chip bg-run animate-pulse`} />
+            <span className="size-2.5 rounded-chip bg-run animate-pulse" />
           </span>
-          {nx && <span className="shrink-0 font-medium text-fg-1">The stack's agent</span>}
+          <span className="shrink-0 font-medium text-fg-1">The stack's agent</span>
           <Branches h={{ state: 'working', what: 'The stack agent', at: root.since, kids: root.branches }} now={now} />
-          {nx && <span className="ml-auto shrink-0 text-meta text-run-text">{ago(root.since, now)}</span>}
+          <span className="ml-auto shrink-0 text-meta text-run-text">{ago(root.since, now)}</span>
         </div>
       )}
-      <ol className={nx ? 'px-2 pb-1 text-small' : 'mt-1.5 text-meta'}>
-        <li className={`flex ${nx ? 'h-8' : 'h-5'} items-center gap-2`}>
-          <span className={`${NUM} truncate font-mono ${nx ? 'text-meta' : ''} text-fg-4`} title={base}>
+      <ol className="px-2 pb-1 text-small">
+        <li className="flex h-8 items-center gap-2">
+          <span className={`${NUM} truncate font-mono text-meta text-fg-4`} title={base}>
             {base}
           </span>
-          {nx ? (
-            // the base's dot, wired down to the first PR (lit when the next land starts from it)
-            <span className="flex h-full w-4 flex-col items-center">
-              <span className="flex-1" />
-              <span className={`size-1.5 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} />
-              <span className={wire(!!members[0] && land.has(members[0].id))} />
-            </span>
-          ) : (
-            <span className="flex w-4 justify-center">
-              <span className={`size-1.5 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} />
-            </span>
-          )}
+          <span className="flex h-full w-4 flex-col items-center">
+            <span className="flex-1" />
+            <span className={`size-1.5 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} />
+            <span className={wire(!!members[0] && land.has(members[0].id))} />
+          </span>
         </li>
         {rows.map((r) => {
           const lit = land.has(members[r.i].id),
@@ -384,7 +344,7 @@ export function Circuit({
               <button
                 onClick={() => onSelect(p.id)}
                 aria-label={`#${p.number} ${plain(p.title)}: ${l.label}${checking ? ', being checked' : ''}`}
-                className={`btn-ghost relative flex w-full items-stretch gap-2 overflow-hidden p-0 text-left font-normal text-fg-2 ${nx ? 'h-10 rounded-ctl text-small' : 'min-h-5 text-meta'}`}
+                className="btn-ghost relative flex w-full items-stretch gap-2 overflow-hidden p-0 text-left font-normal text-fg-2 h-10 rounded-ctl text-small"
               >
                 {/* a check running on it: a sweep across the row */}
                 {checking && (
@@ -395,7 +355,7 @@ export function Circuit({
                 )}
                 <Tip
                   card={card}
-                  className={`${NUM} self-center font-mono ${nx ? 'text-meta' : ''} ${p.id === tip && !plan.landing.length ? 'text-accent-text' : 'text-fg-3'}`}
+                  className={`${NUM} self-center font-mono text-meta ${p.id === tip && !plan.landing.length ? 'text-accent-text' : 'text-fg-3'}`}
                 >
                   #{p.number}
                 </Tip>
@@ -409,14 +369,14 @@ export function Circuit({
                       </span>
                     ) : (
                       <span
-                        className={`${nx ? 'size-2.5' : 'size-2'} shrink-0 rounded-full ${l.dot} ${checking ? 'ring-2 ring-accent/50' : ''}`}
+                        className={`size-2.5 shrink-0 rounded-full ${l.dot} ${checking ? 'ring-2 ring-accent/50' : ''}`}
                       />
                     )}
                   </Tip>,
                 )}
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  {nx && <span className="min-w-0 truncate text-fg-1">{plain(p.title)}</span>}
-                  {checking && !nx && <span className="shrink-0 text-micro text-shimmer">checking</span>}
+                  <span className="min-w-0 truncate text-fg-1">{plain(p.title)}</span>
+
                   <Branches h={h} now={now} />
                   {/* where it runs: the pool's worktree is the dot's number; an agent's own worktree is named here */}
                   {!wt && mine[0]?.busy && (
@@ -430,43 +390,32 @@ export function Circuit({
                         : ''}
                     </span>
                   )}
-                  {nx && (
-                    <span className={`ml-auto shrink-0 pl-2 pr-2 text-meta ${l.text}`}>
-                      {checking
-                        ? 'being checked'
-                        : p.lane === 'landing'
-                          ? (PHASE[p.op?.phase ?? '']?.label ?? 'queued')
-                          : l.label}
-                    </span>
-                  )}
+                  <span className={`ml-auto shrink-0 pl-2 pr-2 text-meta ${l.text}`}>
+                    {checking
+                      ? 'being checked'
+                      : p.lane === 'landing'
+                        ? (PHASE[p.op?.phase ?? '']?.label ?? 'queued')
+                        : l.label}
+                  </span>
                 </span>
               </button>
             </li>
           )
         })}
       </ol>
-      <p
-        className={
-          nx
-            ? 'flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-3 text-meta text-fg-3'
-            : 'mt-1.5 flex flex-wrap gap-x-2.5 text-micro text-fg-4'
-        }
-      >
+      <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-3 text-meta text-fg-3">
         {(['busy', 'todo', 'yours', 'ready', 'done'] as const)
           .filter((k) => plan.counts[k])
           .map((k) => (
             <span key={k} className="inline-flex items-center gap-1">
-              <span
-                className={`${nx ? 'size-2' : 'size-1.5'} rounded-full ${LANE[k].dot.replace(' animate-pulse', '')}`}
-              />
-              {nx ? <b className="font-medium tabular-nums text-fg-1">{plan.counts[k]}</b> : plan.counts[k]}{' '}
-              {LANE[k].label}
+              <span className={`size-2 rounded-full ${LANE[k].dot.replace(' animate-pulse', '')}`} />
+              <b className="font-medium tabular-nums text-fg-1">{plan.counts[k]}</b> {LANE[k].label}
             </span>
           ))}
         {plan.sides.length > 0 && (
           <span className="inline-flex items-center gap-1">
-            <span className={`${nx ? 'size-2' : 'size-1.5'} rounded-full bg-accent/70`} />
-            {nx ? <b className="font-medium tabular-nums text-fg-1">{plan.sides.length}</b> : plan.sides.length} to land
+            <span className="size-2 rounded-full bg-accent/70" />
+            <b className="font-medium tabular-nums text-fg-1">{plan.sides.length}</b> to land
           </span>
         )}
       </p>

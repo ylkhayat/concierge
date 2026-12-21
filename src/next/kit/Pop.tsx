@@ -1,5 +1,5 @@
 // A button that opens a small panel over the page (the platform's popover, placed beside it by pop.ts): what was a strip
-// or a row of controls in flow is one chip, and what it holds is one click away, in place. Used under the new design only.
+// or a row of controls in flow is one chip, and what it holds is one click away, in place. Used only.
 import { ChevronDown } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'

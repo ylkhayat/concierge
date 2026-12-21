@@ -27,10 +27,10 @@ import {
 import { usePhone } from './NextPanel.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
-import { api, designNow, type Health, type Theme, smooth } from '../lib.ts'
-import { Connections, LoadFail } from './Connections.tsx'
+import { api, type Health, type Theme, smooth } from '../lib.ts'
+import { LoadFail } from './Connections.tsx'
 import { ROW, RowFail } from '../ui/settings.tsx'
-import { LinearAgent, MachinesSettings, SharedKeys } from './MachinesSettings.tsx'
+import { MachinesSettings } from './MachinesSettings.tsx'
 import { Integrations } from '../settings/Integrations.tsx'
 import { LiveUpdates } from './LiveUpdates.tsx'
 import { SETTINGS } from '../copy.ts'
@@ -139,7 +139,7 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'connections',
         label: SETTINGS.connections,
-        hint: designNow() === 'next' ? 'GitHub, Linear, agent tools' : 'Databases and services the agents can reach',
+        hint: 'GitHub, Linear, agent tools',
         icon: PlugZap,
       },
       {
@@ -176,7 +176,7 @@ const GROUPS_NEXT: typeof NAV = [
   { group: 'Work', pages: [...NAV[0].pages, ...NAV[1].pages].filter((p) => p.id !== 'roles') },
   ...NAV.slice(2),
 ]
-// the new design's own words for the pages whose content moved (How it works took Roles and Skills' Features)
+// own words for the pages whose content moved (How it works took Roles and Skills' Features)
 const HINT_NEXT: Partial<Record<SettingsTab, string>> = {
   overview: 'Per role: what runs, with what',
   skills: 'Repositories and organization skills',
@@ -186,9 +186,9 @@ const HELP_NEXT: Partial<Record<SettingsTab, string>> = {
   repos:
     'Reviews, your PRs, plans, compliance and Ship act only on these workspaces, not on every organization your GitHub account belongs to. Each machine keeps them in its CODE_DIR and clones only the ones you allow.',
 }
-// in the new design, what moved into How it works: Roles, and Skills' Features tab (an old link or search lands there)
+//, what moved into How it works: Roles, and Skills' Features tab (an old link or search lands there)
 const merged = (t: SettingsTab, sub?: string): SettingsTab =>
-  designNow() === 'next' && (t === 'roles' || (t === 'skills' && sub === 'features')) ? 'overview' : t
+  t === 'roles' || (t === 'skills' && sub === 'features') ? 'overview' : t
 
 /** Settings as a modal with tabs: a native <dialog>, so it sits above everything and Esc / backdrop close it. */
 /**
@@ -474,16 +474,7 @@ export function SettingsDialog({
             )}
           </p>
         ))}
-      {tab === 'connections' &&
-        (designNow() === 'next' ? (
-          <Integrations setup={setup} saveConfig={saveConfig} go={go} toast={toast} />
-        ) : (
-          <>
-            <SharedKeys />
-            <LinearAgent />
-            <Connections toast={toast} />
-          </>
-        ))}
+      {tab === 'connections' && <Integrations setup={setup} saveConfig={saveConfig} go={go} toast={toast} />}
       {tab === 'machines' && embedded && <MachinesPage toast={toast} />}
       {tab === 'machines' && !embedded && (
         <>

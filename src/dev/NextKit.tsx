@@ -1,4 +1,4 @@
-// The new design's kit on one page (dev server only: /?gallery=kit): every token, and every part of src/design and
+// Kit on one page (dev server only: /?gallery=kit): every token, and every part of src/design and
 // src/next/kit in every state and at each size, on the theme you are in. In the address: &theme=dark|light,
 // &only=<section id> for one section, &open=menu|dialog to capture an overlay. The contract these parts keep is
 // dev/overhaul/v3/foundation.md. The older sheet of the shared primitives stays at /?gallery=design.
@@ -51,7 +51,6 @@ import { StatusLine } from '../next/kit/StatusLine.tsx'
 
 const q = new URLSearchParams(location.search)
 const only = q.get('only')
-if (q.get('design') !== 'old') document.documentElement.dataset.design = 'next'
 if (q.get('theme')) document.documentElement.classList.toggle('dark', q.get('theme') === 'dark')
 
 const Part = ({ id, title, use, children }: { id: string; title: string; use: ReactNode; children: ReactNode }) =>
@@ -769,9 +768,7 @@ export function NextKit() {
       <div className="flex flex-col gap-10 p-8">
         <header>
           <h1 className="type-title">Concierge kit</h1>
-          <p className="type-small mt-1 text-fg-3">
-            The new design's tokens and parts. Contract: dev/overhaul/v3/foundation.md
-          </p>
+          <p className="type-small mt-1 text-fg-3">The tokens and parts. Contract: dev/overhaul/v3/foundation.md</p>
         </header>
         <Tokens />
         <Buttons />

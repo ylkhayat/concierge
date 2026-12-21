@@ -11,11 +11,10 @@
 // the scenario being tried. With a scenario, `base` is the plan before it: what moved leaves a dashed outline where it
 // was, with a line to where it is. The critical path (what sets the end date) is underlined.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { LATER, type Because, type Gap, type Op, type Plan } from '../../server/planOps.ts'
+import { type Because, type Gap, type Op, type Plan } from '../../server/planOps.ts'
 import { ChevronRight } from 'lucide-react'
 import { Btn } from '../design/Button.tsx'
-import { designNow } from '../lib.ts'
-import { areaOf, initials } from '../planLook.tsx'
+import { initials } from '../planLook.tsx'
 import { planStream, ranksOf, sizeFor, type Slot } from '../planStream.ts'
 
 const DAY = 86_400_000,
@@ -56,8 +55,8 @@ export function PlanStream({
   narrow,
   foot,
 }: {
-  /** the new design: the plan's side panel is a sheet, so the per-item controls stay in view */ narrow?: boolean
-  /** the new design: at the right of the chart's foot */ foot?: ReactNode
+  /** the plan's side panel is a sheet, so the per-item controls stay in view */ narrow?: boolean
+  /** at the right of the chart's foot */ foot?: ReactNode
   p: Plan
   base?: Plan
   draft?: Op[]
@@ -76,7 +75,6 @@ export function PlanStream({
   colorBy?: ColorBy
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const nxd = designNow() === 'next'
   // the room the map is drawn in: it fits it, never scrolls (unless every ticket is listed and even packed they don't fit)
   const [w, setW] = useState(0),
     [room, setRoom] = useState(0)
@@ -172,9 +170,6 @@ export function PlanStream({
   const streams = [...s.streams].sort((a, b) => headAt(a.id) - headAt(b.id))
   const headIds = p.nodes.filter((n) => n.kind === 'epic' || n.kind === 'milestone').map((n) => n.id)
   const hueOf = (id: string) => hue(headIds.includes(id) ? headIds.indexOf(id) : headIds.length)
-  // rows: each stream's band with its title above it (the angles not explored yet are chips under the map).
-  // Laid out for the room: `gap` is the air after each row; `top` centres it when there is room to spare
-  const gaps = p.busy ? [] : (p.gaps ?? [])
   const layout = (gap: number, top: number) => {
     let y = TOP + 18 + top
     const rows = streams.map((st) => {
@@ -234,8 +229,8 @@ export function PlanStream({
     L = layout(gap, 0)
     gap = Math.min(72, gap + (room - L.end) / Math.max(1, n + 1))
     L = layout(gap, 0)
-    top = nxd ? 0 : Math.max(0, (room - L.end) / 2)
-    L = layout(gap, top) // the new design starts at the top: no void above the first stream
+    top = 0
+    L = layout(gap, top) // the app starts at the top: no void above the first stream
   }
   const { rows } = L
   let y = L.end - 10
@@ -257,7 +252,6 @@ export function PlanStream({
   )
   const weeks = Array.from({ length: Math.max(0, Math.floor(t1) - Math.ceil(t0) + 1) }, (_, i) => Math.ceil(t0) + i)
   const rowOf = new Map(rows.map((r) => [r.st.id, r]))
-  const cutNodes = p.nodes.filter((n) => n.kind === 'ticket' && n.parent === LATER)
 
   // a drop: earlier or later (a rank between the tickets around that time), onto another stream (its epic), or into
   // Later (cut); a press without a drag opens the ticket
@@ -1018,83 +1012,21 @@ export function PlanStream({
       </div>
       {/* under the map: the angles not explored yet (one click hands one to the planner), and Later, where cut work goes */}
       {/* noGaps: they are listed beside the conversation instead */}
-      {gaps.length > 0 && !noGaps && !nxd && (
-        <div className="mx-4 mt-1 flex shrink-0 items-center gap-1.5 overflow-x-auto py-1">
-          <span className="label shrink-0 whitespace-nowrap text-fg-4">Not explored</span>
-          {gaps.map((g) => {
-            const a = areaOf(g),
-              I = a.icon
-            return (
-              <Btn
-                variant="bare"
-                key={g.id}
-                onClick={() => onExplore?.(g)}
-                tip={`${a.label}: ${g.why}`}
-                className="group/gap inline-flex max-w-70 shrink-0 items-center gap-1.5 rounded-full border border-dashed px-2.5 py-0.5 text-meta text-fg-2 transition-colors hover:bg-hover hover:text-fg-1"
-                style={{ borderColor: `oklch(0.7 0.13 ${a.hue} / 0.6)` }}
-              >
-                <I className="size-3 shrink-0" style={{ color: `oklch(0.7 0.13 ${a.hue})` }} />
-                <span className="truncate">{g.title}</span>
-                <span className="shrink-0 text-accent-text opacity-0 transition-opacity group-hover/gap:opacity-100">
-                  +
-                </span>
-              </Btn>
-            )
-          })}
-        </div>
-      )}
-      {nxd && (
-        <div
-          ref={laterRef}
-          className={`mx-5 mb-2 mt-1 flex h-9 shrink-0 items-center gap-3 rounded-ctl px-1 text-meta transition-colors ${drag?.moved ? (drag.overLater ? 'bg-fail/10 text-fail-text' : 'bg-hover text-fg-2') : 'text-fg-4'}`}
-        >
-          {/* what was cut, and Restore, is in the page's "Plan" chip; this is where a ticket is dropped to cut it */}
-          {onMove && (
-            <span className="px-2">
-              {drag?.moved ? 'Drop here to cut it' : 'Drag a ticket here to cut it from the plan'}
-            </span>
-          )}
-          <span className="flex-1" />
-          {foot}
-        </div>
-      )}
-      {!nxd && onMove && (
-        <div
-          ref={laterRef}
-          className={`mx-4 mb-3 mt-1 flex min-h-9.5 shrink-0 items-center gap-3 overflow-x-auto rounded-card border border-dashed px-3 py-1.5 transition-colors ${drag?.moved ? (drag.overLater ? 'border-fail bg-fail/10' : 'border-fg-4 bg-hover/40') : 'border-line-strong'}`}
-        >
-          <p className="label shrink-0 whitespace-nowrap text-fg-4">
-            Later · cut from this plan{' '}
-            {cutNodes.length > 0 && <span className="normal-case tracking-normal text-fg-4">· {cutNodes.length}</span>}
-          </p>
-          {cutNodes.length ? (
-            <div className="flex gap-1.5">
-              {cutNodes.map((n) => (
-                <span
-                  key={n.id}
-                  className="group/c inline-flex max-w-65 shrink-0 items-center gap-1 rounded-full bg-fill py-0.5 pl-2.5 pr-1 text-meta text-fg-2"
-                >
-                  <Btn variant="bare" onClick={() => onSelect(n.id)} className="truncate hover:text-fg-1">
-                    {n.created?.identifier ? `${n.created.identifier} ` : ''}
-                    {n.title}
-                  </Btn>
-                  <Btn
-                    variant="bare"
-                    onClick={() => onMove({ op: 'move', id: n.id, cut: false })}
-                    className="rounded-full px-1.5 py-0.5 text-micro font-medium text-accent-text hover:bg-accent-soft"
-                  >
-                    Restore
-                  </Btn>
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="text-meta text-fg-4">
-              {drag?.moved ? 'Drop here to cut it' : 'Drag a ticket here to cut it from the plan'}
-            </p>
-          )}
-        </div>
-      )}
+
+      <div
+        ref={laterRef}
+        className={`mx-5 mb-2 mt-1 flex h-9 shrink-0 items-center gap-3 rounded-ctl px-1 text-meta transition-colors ${drag?.moved ? (drag.overLater ? 'bg-fail/10 text-fail-text' : 'bg-hover text-fg-2') : 'text-fg-4'}`}
+      >
+        {/* what was cut, and Restore, is in the page's "Plan" chip; this is where a ticket is dropped to cut it */}
+        {onMove && (
+          <span className="px-2">
+            {drag?.moved ? 'Drop here to cut it' : 'Drag a ticket here to cut it from the plan'}
+          </span>
+        )}
+        <span className="flex-1" />
+        {foot}
+      </div>
+
       {hover && !drag?.moved && (
         <div
           className="pointer-events-none absolute z-10 w-60 -translate-x-1/2 -translate-y-full rounded-ctl bg-surface-1 px-3 py-2 text-small shadow-e3 ring-1 ring-line"

@@ -1,5 +1,5 @@
-// The two work pages the new shell opens, said once: the contract between the shell (src/next/shell) and the pages
-// (src/next/work). The old shell keeps opening src/thread's.
+// The two work pages the shell opens, said once: the contract between the shell (src/next/shell) and the pages
+// (src/next/work).
 export { NextPrThread as PrPage, NextTicketThread as TicketPage } from './work/index.ts'
 
 /**

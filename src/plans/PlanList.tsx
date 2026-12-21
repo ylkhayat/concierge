@@ -1,4 +1,4 @@
-// The list of plans, as the new design's list pane: one head, two kinds of group (ideas, plans; one group per repository
+// The list of plans, as list pane: one head, two kinds of group (ideas, plans; one group per repository
 // when the plans are for more than one), one-line rows with a mark of their standing at the end. Beside the plan from
 // wide; below it the list is a pane of its own and these same rows are all it holds.
 import { CircleCheck, FilePlus, Lightbulb, PencilLine, Plus, Target, Waypoints } from 'lucide-react'

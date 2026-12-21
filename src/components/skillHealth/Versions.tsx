@@ -51,7 +51,7 @@ export function useVersionPick(d?: HealthDetail) {
   return { pick: shown, on: (hash: string, add: boolean) => setPick(pickOn(vs, shown, hash, add)) }
 }
 
-/** The old design's one block: the timeline, then the compare under it. */
+/** One block (SkillPanel's Versions tab): the timeline, then the compare under it. */
 export function Versions({ d }: { d: HealthDetail }) {
   const v = useVersionPick(d)
   return (

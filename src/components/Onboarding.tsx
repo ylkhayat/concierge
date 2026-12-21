@@ -480,7 +480,7 @@ export function Onboarding({
                     title="Review"
                     body="Review the PRs you are asked to, and revise your own from their threads. Prepared by an agent, finished by you."
                   />
-                  <div data-accent="exec" className="contents">
+                  <div className="contents">
                     <Choice
                       on={spaces.includes('exec')}
                       onClick={() => toggleSpace('exec')}
@@ -573,7 +573,7 @@ export function Onboarding({
                 )}
               </Step>
             ) : id === 'exec' ? (
-              <div data-accent="exec">
+              <div>
                 <Step
                   title="Set up Ship"
                   lead="The command an agent runs to ship a ticket, and what its runs may use without asking. Save, then continue. Which repository each Linear team is worked in is set per workspace, in Settings."

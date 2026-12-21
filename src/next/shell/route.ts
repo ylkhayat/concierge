@@ -10,7 +10,7 @@ export type Dest = 'inbox' | 'work' | 'agents' | 'standup' | 'skills' | 'plans' 
 export type Kind = 'pr' | 'ticket'
 export type Route = {
   dest: Dest
-  selected?: string // the open item, as the old shell names it in the hash (a PR, a ticket, stack:…, repo:… in Design); in Codebase, the repository
+  selected?: string // the open item, as the address names it in the hash (a PR, a ticket, stack:…, repo:… in Design); in Codebase, the repository
   kind?: Kind // what the address says Work lists (/review, /ship); none under /work and /inbox, where the open item says it
   design: DesignView
 }
@@ -27,7 +27,7 @@ export const PATHS: Record<Dest, string> = {
 }
 const designPath = (v: DesignView) => (v === 'map' ? '/design' : `/design/${v}`)
 
-/** The address of a place: its path and, with something open, the hash the old shell would write. */
+/** The address of a place: its path and, with something open, its hash. */
 export function pathOf(dest: Dest, selected?: string, design: DesignView = 'map'): string {
   return (dest === 'design' ? designPath(design) : PATHS[dest]) + (selected ? `#${encodeURIComponent(selected)}` : '')
 }
@@ -41,7 +41,7 @@ const decoded = (hash: string) => {
   }
 }
 
-/** The place an address names. An address of the old shell opens where its content lives now. */
+/** The place an address names. An older address (/review, /ship, a codebase: hash) opens where its content lives now. */
 export function routeOf(pathname: string, hash: string): Route {
   const sel = decoded(hash) || undefined,
     seg = first(pathname),

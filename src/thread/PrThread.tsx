@@ -1,4 +1,4 @@
-// The PR page in the new design: the same features as the classic one (usePrThread), laid out as a conversation with
+// The PR page's features (usePrThread), laid out as a conversation with
 // its next step, and beside it what to check before trusting the work.
 import { Overview } from './Overview.tsx'
 import { useStackNext } from './StackNext.tsx'

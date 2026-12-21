@@ -6,11 +6,10 @@ import '@fontsource-variable/inter/opsz.css' // Inter 4, variable weight and opt
 import './index.css'
 import './slowUi.ts' // the page's slow moments, into the server's log
 import { Caught } from './ui/Caught.tsx'
-import { designNow } from './lib.ts'
 
-// super-wide screens: everything scales up gently, as if the window were ~2400px wide (at most 1.4×).
-// Viewport units grow with zoom, so full-height and full-width sizes divide by --z (see index.css and the h-/w- calcs).
-// Settings → Interface size can fix it instead ('ui-scale' in this browser: 'auto' or a factor like '1.15').
+// the interface size: Settings → Interface size can scale everything ('ui-scale' in this browser: 'auto' or a factor
+// like '1.15'). Viewport units grow with zoom, so full-height and full-width sizes divide by --z (see index.css and the
+// h-/w- calcs).
 const fit = () => {
   let pick = 'auto'
   try {
@@ -18,14 +17,9 @@ const fit = () => {
   } catch {
     /* private window */
   }
-  // the new design answers width with its own arrangement (a labelled sidebar and a wider list from 1700px): it is
-  // never zoomed for width, only by the explicit choice
-  const z =
-    pick !== 'auto' && Number(pick) > 0
-      ? Number(pick)
-      : designNow() === 'next'
-        ? 1
-        : Math.min(1.4, Math.max(1, Math.round((innerWidth / 2400) * 20) / 20))
+  // the app answers width with its own arrangement (a labelled sidebar and a wider list from 1700px): it is never zoomed
+  // for width, only by the explicit choice
+  const z = pick !== 'auto' && Number(pick) > 0 ? Number(pick) : 1
   document.documentElement.style.zoom = String(z)
   document.documentElement.style.setProperty('--z', String(z))
 }
@@ -35,11 +29,8 @@ addEventListener('resize', fit)
 // a phone gets its own app (MobileApp): tabs, lists that scroll as a page, bottom sheets. ?desktop=1 asks for the
 // full desktop one anyway (kept for the tab)
 // (also a phone on its side: wide enough for the desktop app, but 390px tall, where its rail and list left no room)
-// (the new design answers from 700px with its own mid arrangement: its phone app starts under 700px)
-const PHONE =
-  designNow() === 'next'
-    ? '(max-width: 699px), (max-height: 500px) and (pointer: coarse)'
-    : '(max-width: 767px), (max-height: 500px) and (pointer: coarse)'
+// (the desktop app answers from 700px with its own mid arrangement: the phone's starts under 700px)
+const PHONE = '(max-width: 699px), (max-height: 500px) and (pointer: coarse)'
 try {
   if (new URLSearchParams(location.search).has('desktop')) sessionStorage.setItem('desktop', '1')
 } catch {
@@ -53,8 +44,6 @@ const wantsDesktop = () => {
   }
 }
 // a phone loads the phone's app and a desktop the desktop's: neither carries the other
-const App = lazy(() => import('./App.tsx').then((m) => ({ default: m.App })))
-// the new design (src/next), behind its switch (lib.ts designNow): the desktop's only, the phone's app is the same in both
 const NextApp = lazy(() => import('./next/NextApp.tsx').then((m) => ({ default: m.NextApp })))
 const MobileApp = lazy(() => import('./mobile/MobileApp.tsx').then((m) => ({ default: m.MobileApp })))
 function Root() {
@@ -67,7 +56,7 @@ function Root() {
   }, [])
   return (
     <Caught what="Concierge">
-      <Suspense fallback={null}>{phone ? <MobileApp /> : designNow() === 'next' ? <NextApp /> : <App />}</Suspense>
+      <Suspense fallback={null}>{phone ? <MobileApp /> : <NextApp />}</Suspense>
     </Caught>
   )
 }

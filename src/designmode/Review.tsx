@@ -13,12 +13,11 @@ import {
   MessageSquare,
   Square,
   Camera,
-  Wand,
 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Kind, Mark, Shot, VisualSet } from '../../server/visuals.ts'
-import { api, designNow, enc } from '../lib.ts'
+import { api, enc } from '../lib.ts'
 import '../next/views/views.css'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import type { MenuItem } from '../design/Menu.tsx'
@@ -30,13 +29,11 @@ import { Btn, Button, Why } from '../design/Button.tsx'
 import { Tip } from '../design/Tip.tsx'
 import {
   away,
-  baselineKey,
   busy,
   PageLoading,
   shotUrl,
   useNarrow,
   standing,
-  TONE,
   modeWord,
   KindChip,
   KIND_LABEL,
@@ -44,7 +41,7 @@ import {
   type Full,
 } from './common.tsx'
 import { Blueprint } from './Board.tsx'
-import { Conversation, TalkButton } from './Conversation.tsx'
+import { Conversation } from './Conversation.tsx'
 import { ago } from '../time.ts'
 import { DesignDock, useShip } from '../next/design/DesignDock.tsx'
 
@@ -68,12 +65,12 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
       if (m) toast(m)
     },
   })
-  // the new design: Stopped carries Undo (capture again); a stop is one slip of the pointer from "Capture now"
+  // Stopped carries Undo (capture again); a stop is one slip of the pointer from "Capture now"
   const stop = useAct((): Promise<Full> => api(path, { cancel: true }), {
     onDone: (v: Full) => {
       remember(path, v)
       void refresh('/visuals')
-      toast('Stopped', 'ok', designNow() === 'next' ? { undo: () => void capture.run() } : undefined)
+      toast('Stopped', 'ok', { undo: () => void capture.run() })
     },
   })
   const capture = useAct(
@@ -92,14 +89,10 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
           : 'Not captured'
     }),
   )
-  const say = useAct((text: string) => api(path, { say: text }), told())
-  const nx = designNow() === 'next'
-  // the new design: the box is the dock's (also while the PR is being read: the box does not go and come back)
+  // the box is the dock's (also while the PR is being read: the box does not go and come back)
   const ship = useShip<Full>(path, { onDone: (v) => remember(path, v) })
-  const dockBox = nx && (
-    <DesignDock kind="pr" id={id} ship={ship} stop={busy(p?.task) ? stop : undefined} toast={toast} />
-  )
-  // the new design, where the conversation is a sheet: its way in is in the header's menu, with a dot while the agent has said something you have not opened it for
+  const dockBox = <DesignDock kind="pr" id={id} ship={ship} stop={busy(p?.task) ? stop : undefined} toast={toast} />
+  // the app, where the conversation is a sheet: its way in is in the header's menu, with a dot while the agent has said something you have not opened it for
   const talked = `design:talked:${id}`
   const said = feed.filter((a) => a.kind === 'text').length
   const [seen, setSeen] = useState(() => {
@@ -118,7 +111,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
       /* private window */
     }
   }
-  const unread = nx && narrow && said > seen
+  const unread = narrow && said > seen
   if (!p)
     return (
       <>
@@ -127,7 +120,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
       </>
     )
   const s = standing(p, set?.sha)
-  // the new design: one heading with the one primary; the switch, the way to GitHub and the rest are in its menu
+  // one heading with the one primary; the switch, the way to GitHub and the rest are in its menu
   const more: MenuItem[] = [
     ...(narrow
       ? [
@@ -167,130 +160,43 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
     },
   ]
   return (
-    <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
+    <div className="flex h-full min-h-0 flat">
       {dockBox}
-      {nx && (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <PageHead
-            wrap
-            className="dm-head"
-            name={
-              <Tip text={p.title} side="bottom" align="start">
-                <h1 className="truncate text-title font-semibold text-fg-1">{p.title}</h1>
-              </Tip>
-            }
-            sub={`${p.repo.split('/')[1]}#${p.number}`}
-            primary={
-              <>
-                {busy(p.task) ? (
-                  <Btn variant="outline" size="sm" icon={Square} act={stop}>
-                    Stop
-                  </Btn>
-                ) : (
-                  <Btn variant="primary" size="sm" icon={Camera} act={capture} className="shrink-0 whitespace-nowrap">
-                    Capture now
-                  </Btn>
-                )}
-              </>
-            }
-            more={more}
-            moreDot={unread}
-            moreLabel={unread ? 'More about this PR (new remarks in the conversation)' : 'More about this PR'}
-          />
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="space-y-3 px-pane-pad pb-6">
-              {setting.error && <Why>{setting.error}</Why>}
-              <p className="truncate text-meta text-fg-3">
-                <Dot tone={s.tone} className="mr-1.5 inline-block align-middle" />
-                {s.text}
-                {p.ui?.is && ` · ${p.ui.why.charAt(0).toUpperCase() + p.ui.why.slice(1)}`}
-              </p>
-              {p.sets.length > 1 && (
-                <Tabs
-                  size="sm"
-                  label="Capture"
-                  value={set!.sha}
-                  onChange={(x) => setSha(x)}
-                  options={p.sets.slice(0, 6).map((x) => ({
-                    id: x.sha,
-                    label: `${x.sha.slice(0, 7)}${x.sha === p.headSha ? ' · latest' : ''}`,
-                    title: new Date(x.at).toLocaleString(),
-                  }))}
-                />
-              )}
-              {set ? (
-                <Impact key={set.sha} pr={p.id} set={set} />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageHead
+          wrap
+          className="dm-head"
+          name={
+            <Tip text={p.title} side="bottom" align="start">
+              <h1 className="truncate text-title font-semibold text-fg-1">{p.title}</h1>
+            </Tip>
+          }
+          sub={`${p.repo.split('/')[1]}#${p.number}`}
+          primary={
+            <>
+              {busy(p.task) ? (
+                <Btn variant="outline" size="sm" icon={Square} act={stop}>
+                  Stop
+                </Btn>
               ) : (
-                <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                  <Images className="size-6 text-fg-4" />
-                  <p className="text-small text-fg-3">
-                    {busy(p.task)
-                      ? 'Its screens show here as soon as they are captured.'
-                      : 'No screens yet. Capture now, or say below what to capture.'}
-                  </p>
-                </div>
+                <Btn variant="primary" size="sm" icon={Camera} act={capture} className="shrink-0 whitespace-nowrap">
+                  Capture now
+                </Btn>
               )}
-            </div>
-          </div>
-        </div>
-      )}
-      {!nx && (
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-5xl space-y-3 p-4 max-lg:pb-16">
-            <header className="card px-4 py-3.5">
-              <div className="flex flex-wrap items-start gap-3">
-                {/* the title keeps a readable measure: the actions go under it before it is squeezed into a few words a line */}
-                <div className="min-w-0 flex-1 basis-80">
-                  <p className="text-meta text-fg-3">
-                    {p.repo}#{p.number} · {p.author}
-                    {p.tickets.length ? ` · ${p.tickets.join(', ')}` : ''}
-                  </p>
-                  <h2 className="text-title font-semibold text-fg-1">{p.title}</h2>
-                  <p className={`mt-0.5 text-meta ${TONE[s.tone]}`}>{s.text}</p>
-                  {p.ui?.is && (
-                    <p className="text-meta text-fg-4" title={p.ui.files.join('\n')}>
-                      {p.ui.why.charAt(0).toUpperCase() + p.ui.why.slice(1)}
-                    </p>
-                  )}
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <Tabs
-                    size="sm"
-                    label="Visuals for this PR"
-                    value={p.override ?? 'repo'}
-                    onChange={(v) => void setting.run(v)}
-                    options={[
-                      { id: 'repo' as const, label: `Like its repository (${p.mode})` },
-                      { id: 'on' as const, label: 'On' },
-                      { id: 'off' as const, label: 'Off' },
-                    ]}
-                  />
-                  <Why>{setting.error}</Why>
-                  {busy(p.task) ? (
-                    <Btn variant="outline" size="sm" icon={Square} act={stop}>
-                      Stop
-                    </Btn>
-                  ) : (
-                    <Btn variant="primary" size="sm" icon={Camera} act={capture}>
-                      Capture now
-                    </Btn>
-                  )}
-                  {narrow && <TalkButton narrow open={sheet} onClick={() => setSheet(true)} />}
-                  <Tip text="Open the PR on GitHub">
-                    <a
-                      href={p.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label="Open the PR on GitHub"
-                      className="btn-ghost btn-sm inline-flex items-center gap-1"
-                    >
-                      <ExternalLink className="size-3.5" />
-                    </a>
-                  </Tip>
-                </div>
-              </div>
-            </header>
-
+            </>
+          }
+          more={more}
+          moreDot={unread}
+          moreLabel={unread ? 'More about this PR (new remarks in the conversation)' : 'More about this PR'}
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="space-y-3 px-pane-pad pb-6">
+            {setting.error && <Why>{setting.error}</Why>}
+            <p className="truncate text-meta text-fg-3">
+              <Dot tone={s.tone} className="mr-1.5 inline-block align-middle" />
+              {s.text}
+              {p.ui?.is && ` · ${p.ui.why.charAt(0).toUpperCase() + p.ui.why.slice(1)}`}
+            </p>
             {p.sets.length > 1 && (
               <Tabs
                 size="sm"
@@ -304,23 +210,10 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
                 }))}
               />
             )}
-            {set?.source === 'app' && (
-              <a
-                href={`#${encodeURIComponent(baselineKey(p.repo))}`}
-                className="card flex items-center gap-3 px-4 py-3 text-small transition-colors hover:bg-hover"
-              >
-                <Wand className="size-4 shrink-0 text-accent-text" />
-                <span className="min-w-0 flex-1 text-fg-2">
-                  <b className="font-medium text-fg-1">Captured from the running app.</b> Give {p.repo.split('/')[1]} a
-                  Storybook and every component is captured on its own, in each state, from then on.
-                </span>
-                <span className="shrink-0 font-medium text-accent-text">Set it up</span>
-              </a>
-            )}
             {set ? (
               <Impact key={set.sha} pr={p.id} set={set} />
             ) : (
-              <div className="card flex flex-col items-center gap-2 px-4 py-10 text-center">
+              <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
                 <Images className="size-6 text-fg-4" />
                 <p className="text-small text-fg-3">
                   {busy(p.task)
@@ -331,14 +224,14 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
             )}
           </div>
         </div>
-      )}
-      {/* the new design, wide: a column of its own only once there is something said in it (the sheet is always one tap away) */}
-      {(!nx || narrow || feed.length > 0 || busy(p.task)) && (
+      </div>
+
+      {/* the app, wide: a column of its own only once there is something said in it (the sheet is always one tap away) */}
+      {(narrow || feed.length > 0 || busy(p.task)) && (
         <Conversation
           id={id}
           feed={feed}
           live={busy(p.task)}
-          say={nx ? undefined : say}
           toast={toast}
           talk={{ open: sheet, onClose: () => setSheet(false) }}
         />
@@ -458,17 +351,13 @@ export function ShotPair({
   focus?: string
   onPart?: (part: string) => void
 }) {
-  const nx = designNow() === 'next'
   return (
     <div
-      className={`grid min-w-0 ${nx ? 'overflow-hidden rounded-ctl' : 'gap-3'} ${shot.before && shot.after ? (nx ? 'sm:grid-cols-2 sm:divide-x sm:divide-line' : 'sm:grid-cols-2') : ''}`}
+      className={`grid min-w-0 overflow-hidden rounded-ctl ${shot.before && shot.after ? 'sm:grid-cols-2 sm:divide-x sm:divide-line' : ''}`}
     >
       {(['before', 'after'] as const).map((side) =>
         shot[side] ? (
-          <figure
-            key={side}
-            className={`min-w-0 ${nx ? 'bg-transparent' : 'rounded-ctl bg-fill/45 ring-1 ring-line/60'}`}
-          >
+          <figure key={side} className="min-w-0 bg-transparent">
             <figcaption className="flex items-center gap-2 px-3 pt-2.5 label text-fg-4">
               {/* a baseline's captures are all "new": the word says nothing there */}
               {side === 'before' ? 'Before' : shot.before ? 'After' : pr.startsWith('repo:') ? null : 'New'}
@@ -679,7 +568,7 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
         className="animate-[lens-in_280ms_var(--ease-snappy)_both]"
       >
         {lens === 'changed' && (
-          <div className={`grid items-start gap-3 ${designNow() === 'next' ? 'dm-grid' : 'xl:grid-cols-2'}`}>
+          <div className="grid items-start gap-3 dm-grid">
             {!changed.length && (
               <p className="card px-4 py-3 text-small text-fg-3">
                 The capture named no changed component. Ask in the conversation to capture them in focus.

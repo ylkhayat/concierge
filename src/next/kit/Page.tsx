@@ -1,4 +1,4 @@
-// A page of the new design: a header of one height (PageHead), an optional bar under it (tabs, a toolbar), and a body
+// A page: a header of one height (PageHead), an optional bar under it (tabs, a toolbar), and a body
 // that fills the rest. It is also the `stage`: the box whose width picks the arrangement, so everything inside asks
 // it (`@wide/stage:`, `@container stage (min-width: 1100px)`) and never the window. One scroll region per page: the
 // body does not scroll; a pane inside it does (`Pane scroll`, or `.pane-scroll`).

@@ -26,7 +26,7 @@ export const partOf = (el: Element | null): string | undefined => {
   }
 }
 let on = false
-/** Starts once, with the new design. */
+/** Starts once. */
 export function startUsage() {
   if (on || typeof document === 'undefined') return
   on = true

@@ -1,4 +1,4 @@
-// The planner's panels, built one way (the new design): each part named in a quiet label, with what belongs to the
+// The planner's panels, built one way : each part named in a quiet label, with what belongs to the
 // label (a count, a refresh) at the line's end, and set off from the part above by one line; inside, one line per
 // thing, its name at the line's start and its value or control at the line's end. No cards in cards, no coloured
 // outlines.

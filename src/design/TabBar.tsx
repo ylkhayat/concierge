@@ -2,7 +2,7 @@
 // segmented switch (Segmented.tsx: two or three values in a track): tabs sit on the page's own bar (`.bar`, 40px),
 // share its hairline and never have a box of their own. A count is a small badge after the word; a state is a dot on
 // the tab's icon (so a tab with a state keeps its width). One stop for the keyboard: the arrows move the choice.
-// New design only (its recipe is in design/frame.css).
+// (its recipe is in design/frame.css).
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from './Button.tsx'

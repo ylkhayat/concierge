@@ -304,36 +304,18 @@ export function setPalette(p: Palette) {
 }
 if (paletteNow()) document.documentElement.dataset.palette = paletteNow() // before the first paint
 
-/** Which design the desktop app wears: 'next' is the new shell (src/next) and the default; the earlier one stays behind a
- *  switch for now (Settings → Preferences, or ?design=old / ?design=next in the address). Per browser: only an explicit
- *  'old' keeps the earlier design. */
-export type Design = 'next' | ''
-export const designNow = (): Design => {
+// a browser that kept the retired design switch ('design' in localStorage, ?design= in the address) forgets it
+if (typeof location !== 'undefined') {
   try {
-    return localStorage.getItem('design') === 'old' ? '' : 'next'
-  } catch {
-    return 'next'
-  }
-}
-export function setDesign(d: Design) {
-  try {
-    localStorage.setItem('design', d ? 'next' : 'old')
+    localStorage.removeItem('design')
   } catch {
     /* private window */
   }
-  if (d) document.documentElement.dataset.design = d
-  else delete document.documentElement.dataset.design
-}
-if (typeof location !== 'undefined') {
-  // the address can set it, so the preview can be tried and left without finding the setting; the word then leaves the address
-  const u = new URL(location.href),
-    asked = u.searchParams.get('design')
-  if (asked === 'next' || asked === 'old') {
-    setDesign(asked === 'next' ? 'next' : '')
+  const u = new URL(location.href)
+  if (u.searchParams.has('design')) {
     u.searchParams.delete('design')
     history.replaceState(history.state, '', u)
   }
-  if (designNow()) document.documentElement.dataset.design = designNow() // before the first paint
 }
 
 /** A grain over the whole app (index.css, "Textures"): the touch of film. */

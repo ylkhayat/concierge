@@ -1,4 +1,4 @@
-// Machines, in the new design: one context at a time, a tab each, kept in the address (?sub=) like Skills. The machines
+// Machines: one context at a time, a tab each, kept in the address (?sub=) like Skills. The machines
 // themselves first (how loaded, what differs between them); then who may open Concierge, its updates, GitHub's live
 // updates, and the network under it (control plane, machine key, tailnet). Was one long page of all five.
 import { Download, KeyRound, Network, Radio, Server } from 'lucide-react'

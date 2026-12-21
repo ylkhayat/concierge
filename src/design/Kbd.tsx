@@ -7,9 +7,6 @@ import { onMac, parseAlternatives, parseKeys, sayKeys } from './keys.ts'
 
 export { parseKeys, parseAlternatives, sayKeys } from './keys.ts'
 
-/** The new design is the one that wears the chips; the old one keeps its plain text. */
-export const nextOn = () => typeof document !== 'undefined' && document.documentElement.dataset.design === 'next'
-
 export function Kbd({ keys, className = '', style }: { keys: string; className?: string; style?: CSSProperties }) {
   const mac = onMac()
   const alts = parseAlternatives(keys)
