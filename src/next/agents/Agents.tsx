@@ -1,28 +1,40 @@
-// Agents: mission control as one connected graph. Left to right: the machines and their worktrees, the agent in each
-// worktree, and everything each agent started, wired together (graph.ts lays it out to fit the pane, Graph.tsx draws it).
-// Beside it, the inspector (Inspector.tsx): the overview, or the picked node with every control it has. The page never
-// scrolls. The words and the order of the runs are agentRows.ts's.
-import { Check } from 'lucide-react'
+// Agents: every agent at work, as a list first. One row per run (what it works on, its ref, what it does now, where it
+// runs, for how long, its cost in Advanced), grouped by state; a pick opens the inspector beside the list
+// (Inspector.tsx: its terminals, steps and every control). The machines are said once, quietly: a strip over the list,
+// or (ultra) a pane of their own (Machines.tsx). The graph (graph.ts lays it out, Graph.tsx draws it) is the other view
+// of the same runs, a toggle in the header. The page never scrolls: the list does, inside itself. The words and the
+// order of the runs are agentRows.ts's.
+import { ArrowUpRight, Check, List, Network } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, useNow } from '../../lib.ts'
 import { useAct } from '../../act.ts'
 import { useApi, useLive } from '../../query.ts'
+import { useBasic } from '../../level.ts'
 import { baseOf, type Task } from '../../components/Running.tsx'
-import { Button } from '../../design/Button.tsx'
+import { atLeast, useBand } from '../../design/bands.ts'
+import { Button, IconButton } from '../../design/Button.tsx'
 import { Chip } from '../../design/Chip.tsx'
-import { ErrorState } from '../../design/Empty.tsx'
+import { Empty, ErrorState } from '../../design/Empty.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { SearchField } from '../../design/SearchField.tsx'
+import { Segmented } from '../../design/Segmented.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
 import type { Tone } from '../../design/tone.ts'
 import { Bar, Page } from '../kit/Page.tsx'
-import { BESIDE, PageHead, useBoxWidth } from '../kit/PageHead.tsx'
+import { PageHead, useRowKeys } from '../kit/PageHead.tsx'
+import { Panes, PaneScroll } from '../kit/Panes.tsx'
+import { ListRow, SectionLabel } from '../kit/Row.tsx'
 import { useInbox } from '../inbox/useInbox.ts'
 import {
   arrange,
+  elapsed,
   heldBy,
+  hintOf,
   keepVanished,
+  machinesOf,
+  placeOf,
   rowsOf,
+  sectionsOf,
   SECTIONS,
   type AgentRow,
   type Held,
@@ -31,13 +43,17 @@ import {
   type SectionId,
 } from './agentRows.ts'
 import { holdKids, layout, lineage, step, STRIP_UNDER, type Dir, type GNode, type Kid } from './graph.ts'
-import { GraphView, type Proc } from './Graph.tsx'
+import { GraphView, Ring, type Proc } from './Graph.tsx'
 import { Inspector, type Ctx } from './Inspector.tsx'
+import { MachinesPane, MachineStrip } from './Machines.tsx'
+import './agents.css'
 
 type Data = { runs: Run[]; slots: Held[]; jobs?: { on: string; hosts: Host[] } }
 type Toast = (m: string, tone?: 'ok' | 'error') => void
+type View = 'list' | 'graph'
 const DOCK_ROOM = 116 // the chat box's height and the gap above it: the graph is laid out above it, and scrolls to clear it
 const READ_MS = 4000 // how long the Inbox's word is waited for before the agents are drawn without it
+const VIEW_KEY = 'agents.view'
 const KEYS: Record<string, Dir> = {
   ArrowLeft: 'left',
   ArrowRight: 'right',
@@ -54,12 +70,19 @@ const typing = (e: KeyboardEvent) => {
   return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 }
 const modal = () => !!document.querySelector('dialog[open], :popover-open')
+const canOpen = (r: AgentRow) => r.run.kind === 'pr' || (r.ref !== 'stack' && r.ref !== 'run')
+const storedView = (): View => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'graph' ? 'graph' : 'list'
+  } catch {
+    return 'list'
+  }
+}
 
-/** The size of a box, read from the box itself: the canvas the graph is laid out to fill. */
-function useBoxSize(box: { current: HTMLElement | null }) {
+/** The size of a box, read from the box itself: the canvas the graph is laid out to fill (none while it is not drawn). */
+function useBoxSize(el: HTMLElement | null) {
   const [s, setS] = useState({ w: 0, h: 0 })
   useEffect(() => {
-    const el = box.current
     if (!el) return
     const f = () =>
       setS((o) => (o.w === el.clientWidth && o.h === el.clientHeight ? o : { w: el.clientWidth, h: el.clientHeight }))
@@ -67,7 +90,7 @@ function useBoxSize(box: { current: HTMLElement | null }) {
     const ro = new ResizeObserver(f)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [box])
+  }, [el])
   return s
 }
 
@@ -90,15 +113,26 @@ export function Agents({
     d = q.data
   useLive(['/running'], () => q.refetch(), 10_000) // read again every 10s, and when the stream says a run changed: data stays on screen, so nothing flickers
   const inbox = useInbox(),
-    now = useNow(15_000)
+    now = useNow(15_000),
+    basic = useBasic()
   const root = useRef<HTMLDivElement>(null),
-    canvas = useRef<HTMLDivElement>(null),
+    listBox = useRef<HTMLDivElement>(null),
     filterBox = useRef<HTMLInputElement>(null)
-  const width = useBoxWidth(root),
-    docked = width >= BESIDE
-  const size = useBoxSize(canvas)
+  const [canvasEl, setCanvasEl] = useState<HTMLDivElement | null>(null)
+  const band = useBand(root) ?? 'wide'
+  const size = useBoxSize(canvasEl)
+  const [view, setViewState] = useState<View>(storedView)
+  const setView = (v: View) => {
+    setViewState(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* private mode: the choice lasts the visit */
+    }
+  }
+  const graph = view === 'graph'
   const [find, setFind] = useState('')
-  // the Inbox's word on each run (a question, a failed run) is waited for, a moment: a node never turns from "Working" to "Needs you" a beat after it was drawn
+  // the Inbox's word on each run (a question, a failed run) is waited for, a moment: a row never turns from "Working" to "Needs you" a beat after it was drawn
   const [waited, setWaited] = useState(false)
   useEffect(() => {
     const t = setTimeout(() => setWaited(true), READ_MS)
@@ -125,26 +159,36 @@ export function Agents({
   }, [d, inbox, ready, now])
   const slots = useMemo(() => d?.slots ?? [], [d]),
     hosts = useMemo(() => d?.jobs?.hosts ?? [], [d])
+  const machines = useMemo(
+    () => (d ? machinesOf(slots, hosts, d.jobs?.on, d.runs, now) : undefined),
+    [d, slots, hosts, now],
+  )
   // ultra-wide: the graph is laid out in a smaller pane and drawn larger, so its boxes and words fill the room (at most 1.4x)
   const scale = size.w >= 1700 ? Math.min(1.4, size.w / 1500) : 1
   // the strip's boxes start where the heading's words do (the page's 24px edge, 16px when narrow): its own 12px pad plus an inset
   const strip = size.w / scale < STRIP_UNDER,
     inset = strip ? (size.w < 700 ? 4 : 12) : 0
+  // the graph: in its view, laid out to fill the canvas; in the list's, laid out once at a roomy size, only for what the
+  // inspector reads from it (what each run started, the worktrees, the machines): nothing folded, nothing drawn
   const g = useMemo(
     () =>
-      rows && size.w > 0 && size.h > 0
-        ? layout({
-            rows,
-            slots,
-            hosts,
-            jobsOn: d?.jobs?.on,
-            now,
-            w: size.w / scale - inset * 2,
-            h: (size.h - DOCK_ROOM) / scale,
-            strip,
-          })
-        : undefined,
-    [rows, slots, hosts, d?.jobs?.on, size, now, scale, strip, inset],
+      !rows
+        ? undefined
+        : graph
+          ? size.w > 0 && size.h > 0
+            ? layout({
+                rows,
+                slots,
+                hosts,
+                jobsOn: d?.jobs?.on,
+                now,
+                w: size.w / scale - inset * 2,
+                h: (size.h - DOCK_ROOM) / scale,
+                strip,
+              })
+            : undefined
+          : layout({ rows, slots, hosts, jobsOn: d?.jobs?.on, now, w: 1600, h: 100_000, strip: false }),
+    [graph, rows, slots, hosts, d?.jobs?.on, size, now, scale, strip, inset],
   )
 
   // what is picked: an agent is the route's (a link to it works); anything else is the view's own
@@ -162,18 +206,18 @@ export function Agents({
   const [hover, setHover] = useState<string>()
   const [light, setLight] = useState<{ ids?: Set<string>; pin?: boolean }>()
   const [cursor, setCursor] = useState<string>()
-  // a state chip lights what is in that state (pointed at: for a moment; picked: until it is picked again)
+  // a state chip filters the list to that state (in the graph: lights what is in it); picked again, it lets go
   const [pinned, setPinned] = useState<SectionId>()
   const idsOf = (sec: SectionId) =>
     new Set(
       g?.nodes.filter((n) => n.row?.section === sec || (sec === 'finished' && n.kind === 'finished')).map((n) => n.id),
     )
   const lit = useMemo(() => {
-    if (!g) return undefined
+    if (!g || !graph) return undefined
     if (hover && g.byId.has(hover)) return lineage(g, hover)
     if (light?.ids) return light.ids
     return sel && g.byId.has(sel) ? lineage(g, sel) : undefined
-  }, [g, hover, light, sel])
+  }, [g, graph, hover, light, sel])
   const words = find.trim().toLowerCase().replace(/^#/, '')
   const match = words ? (n: GNode) => n.text.includes(words) : undefined
 
@@ -201,11 +245,12 @@ export function Agents({
     document.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`)?.focus()
   }
 
+  useRowKeys(listBox, undefined, !graph) // j / k walk the list's rows
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e) || modal() || !g) return
-      const dir = KEYS[e.key]
-      if (dir) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e) || modal()) return
+      const dir = graph && g ? KEYS[e.key] : undefined
+      if (dir && g) {
         e.preventDefault()
         const at = cursor && g.byId.has(cursor) ? cursor : sel && g.byId.has(sel) ? sel : undefined
         const to = step(g, at, dir)
@@ -213,6 +258,7 @@ export function Agents({
         return
       }
       if (
+        graph &&
         e.key === 'Enter' &&
         cursor &&
         !(document.activeElement as HTMLElement | null)?.closest('[data-node], button, a')
@@ -277,14 +323,23 @@ export function Agents({
             },
           ]
         : []
-  const keys: [string, string][] = [
-    ['← / → / ↑ / ↓', 'move along the graph'],
-    ['Enter', 'select'],
-    ['o', 'open its pull request or ticket'],
-    ['x', 'stop the selection (press twice)'],
-    ['/', 'filter'],
-    ['Esc', 'clear the selection'],
-  ]
+  const keys: [string, string][] = graph
+    ? [
+        ['← / → / ↑ / ↓', 'move along the graph'],
+        ['Enter', 'select'],
+        ['o', 'open its pull request or ticket'],
+        ['x', 'stop the selection (press twice)'],
+        ['/', 'filter'],
+        ['Esc', 'clear the selection'],
+      ]
+    : [
+        ['j / k', 'move along the list'],
+        ['Enter', 'open it here'],
+        ['o', 'open its pull request or ticket'],
+        ['x', 'stop it (press twice)'],
+        ['/', 'filter'],
+        ['Esc', 'close it'],
+      ]
 
   const ctx: Ctx | undefined =
     g && rows
@@ -305,20 +360,20 @@ export function Agents({
           onJobsOn: (h) => void jobsOn.run(h),
         }
       : undefined
-  const empty = !!rows && !rows.length
-  const sheet = !docked && !!sel && !!ctx
+  // a pick the data no longer has (an agent that left a while ago, a worktree gone): nothing is open
+  const shown = !!sel && !!ctx && (g!.byId.has(sel) || (sel.startsWith('a:') && !!selRow))
   const live = rows?.filter((r) => !r.vanishedAt) ?? []
   const nFail = live.filter((r) => r.mark === 'failed').length,
     nAsks = live.filter((r) => r.mark === 'asks').length
-  // said only when something is wrong: the rail's quiet slot and the chips below say the rest
-  const status =
+  const jobsDown = machines?.find((m) => m.jobs && !m.up)
+  // said only when something is wrong: the rows and the machines say the rest
+  const status: { tone: Tone; label: string } | undefined =
     nFail || nAsks
-      ? {
-          tone: (nFail ? 'fail' : 'wait') as Tone,
-          label: nFail ? `${nFail} failed` : `${nAsks} asks you`,
-        }
-      : undefined
-  // Waiting is a hollow ring, as in the graph: it does not share Working's dot
+      ? { tone: nFail ? 'fail' : 'wait', label: nFail ? `${nFail} failed` : `${nAsks} asks you` }
+      : jobsDown
+        ? { tone: 'wait', label: `${jobsDown.name.split('.')[0]} is down: jobs can't run` }
+        : undefined
+  // Waiting is a hollow ring, as in the rows: it does not share Working's dot
   const DOT: Record<SectionId, Tone | undefined> = {
     needs: 'wait',
     working: 'run',
@@ -326,6 +381,116 @@ export function Agents({
     waiting: undefined,
     finished: 'ok',
   }
+
+  // where each part stands, by the page's width: the inspector is a pane from mid (a sheet under it); the machines
+  // are a pane of their own at ultra, a strip over the list below it; the graph draws its machines itself
+  const sheet = band === 'narrow' && shown
+  const machinesPane = !graph && atLeast(band, 'ultra')
+  const inspector = shown && !sheet ? <Inspector sel={sel} ctx={ctx!} /> : undefined
+
+  const body = graph ? (
+    <div
+      ref={setCanvasEl}
+      data-canvas
+      data-density={g?.density}
+      data-scrolls={g && g.used > g.h ? '' : undefined}
+      className="relative h-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+      onClick={() => choose(undefined)}
+    >
+      {!d && q.isError ? (
+        <div role="alert" className="absolute inset-x-0 top-0 px-page-pad pt-4">
+          <ErrorState
+            quiet
+            align="start"
+            {...{ title: 'Concierge could not read the agents' }}
+            retry={() => void q.refetch()}
+          />
+        </div>
+      ) : !g ? (
+        <div aria-busy="true" aria-label="Reading the agents" className="absolute inset-0 pt-2">
+          <SkeletonRows rows={8} />
+        </div>
+      ) : (
+        <div className="h-full" style={{ zoom: scale > 1 ? scale : undefined, paddingInline: inset || undefined }}>
+          <GraphView
+            g={g}
+            now={now}
+            lit={lit}
+            match={match}
+            sel={sel}
+            cursor={cursor}
+            onHover={setHover}
+            onPick={(id) => {
+              setCursor(id)
+              choose(id === sel ? undefined : id)
+            }}
+            onCursor={setCursor}
+            procOf={procOf}
+          />
+          {!live.length && (
+            <div
+              style={{
+                transform: `translate(${g.agentsX + g.ox}px, ${g.strip ? g.bottom + 16 : 20}px)`,
+                width: Math.max(220, g.agentsW),
+              }}
+              className="absolute left-0 top-0"
+            >
+              <Empty
+                quiet
+                {...{ title: 'Nothing is running' }}
+                action={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onWork()
+                    }}
+                  >
+                    See all work
+                  </Button>
+                }
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  ) : (
+    <div ref={listBox} className="stage flex min-h-0 flex-1 flex-col">
+      {!machinesPane && (
+        <MachineStrip machines={machines} sel={sel} onPick={(id) => choose(id === sel ? undefined : id)} />
+      )}
+      <PaneScroll dock className="ag-list">
+        {!d && q.isError ? (
+          <ErrorState
+            quiet
+            align="start"
+            {...{ title: 'Concierge could not read the agents' }}
+            retry={() => void q.refetch()}
+          />
+        ) : !rows ? (
+          <SkeletonRows rows={8} label />
+        ) : (
+          <AgentList
+            rows={rows}
+            sel={sel}
+            now={now}
+            basic={basic}
+            pinned={pinned}
+            words={words}
+            onPick={(id) => choose(id === sel ? undefined : id)}
+            onOpen={open}
+            onWork={onWork}
+            onClear={() => {
+              setFind('')
+              setPinned(undefined)
+            }}
+          />
+        )}
+      </PaneScroll>
+    </div>
+  )
 
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col overflow-hidden" aria-label="Agents" role="region">
@@ -335,9 +500,24 @@ export function Agents({
           <PageHead
             name="Agents"
             status={status}
+            tools={
+              <Segmented
+                size="sm"
+                label="View"
+                value={view}
+                onChange={(v) => {
+                  setView(v)
+                  setLight(undefined)
+                }}
+                options={[
+                  { id: 'list', label: 'List', icon: List },
+                  { id: 'graph', label: 'Graph', icon: Network },
+                ]}
+              />
+            }
             more={more}
             moreLabel="Where jobs run"
-            help={{ what: <Legend />, keys }}
+            help={{ what: <Legend graph={graph} />, keys }}
           />
         }
         bar={
@@ -347,7 +527,7 @@ export function Agents({
                 ref={filterBox}
                 value={find}
                 onChange={setFind}
-                label="Filter the graph"
+                label={graph ? 'Filter the graph' : 'Filter the agents'}
                 placeholder="Filter  /"
                 data-filter
                 onKeyDown={(e) => {
@@ -370,18 +550,20 @@ export function Agents({
                     size="md"
                     look={pinned === x.id ? 'soft' : 'ghost'}
                     dot={DOT[x.id]}
-                    disabled={!k}
                     aria-pressed={pinned === x.id}
-                    onPointerEnter={() => k && setLight({ ids: idsOf(x.id) })}
-                    onPointerLeave={() => setLight(pinned ? { ids: idsOf(pinned), pin: true } : undefined)}
+                    onPointerEnter={() => graph && setLight({ ids: idsOf(x.id) })}
+                    onPointerLeave={() => graph && setLight(pinned ? { ids: idsOf(pinned), pin: true } : undefined)}
                     onClick={() => {
                       const next = pinned === x.id ? undefined : x.id
                       setPinned(next)
-                      setLight(next ? { ids: idsOf(next), pin: true } : undefined)
+                      setLight(next && graph ? { ids: idsOf(next), pin: true } : undefined)
                     }}
                   >
                     {x.id === 'waiting' && (
-                      <span aria-hidden className="inline-block size-1.5 shrink-0 rounded-full border border-run" />
+                      <span
+                        aria-hidden
+                        className="mr-1.5 inline-block size-1.5 shrink-0 rounded-full border border-run"
+                      />
                     )}
                     {x.label} <span className="nums text-fg-3">{k}</span>
                   </Chip>
@@ -392,80 +574,23 @@ export function Agents({
         }
       >
         <div className="relative flex min-h-0 flex-1">
-          <div
-            ref={canvas}
-            data-canvas
-            data-density={g?.density}
-            data-scrolls={g && g.used > g.h ? '' : undefined}
-            className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
-            onClick={() => choose(undefined)}
+          <Panes
+            className="ag-panes"
+            side={
+              inspector && (
+                <div data-inspector className="flex min-h-0 flex-1 flex-col" aria-label="Inspector">
+                  {inspector}
+                </div>
+              )
+            }
+            context={
+              machinesPane && machines ? (
+                <MachinesPane machines={machines} sel={sel} onPick={(id) => choose(id === sel ? undefined : id)} />
+              ) : undefined
+            }
           >
-            {!d && q.isError ? (
-              <div role="alert" className="absolute inset-x-0 top-0 px-page-pad pt-4">
-                <ErrorState
-                  quiet
-                  align="start"
-                  {...{ title: 'Concierge could not read the agents' }}
-                  retry={() => void q.refetch()}
-                />
-              </div>
-            ) : !g ? (
-              <div aria-busy="true" aria-label="Reading the agents" className="absolute inset-0 px-page-pad pt-4">
-                <SkeletonRows rows={8} />
-              </div>
-            ) : (
-              <div
-                className="h-full"
-                style={{ zoom: scale > 1 ? scale : undefined, paddingInline: inset || undefined }}
-              >
-                <GraphView
-                  g={g}
-                  now={now}
-                  lit={lit}
-                  match={match}
-                  sel={sel}
-                  cursor={cursor}
-                  onHover={setHover}
-                  onPick={(id) => {
-                    setCursor(id)
-                    choose(id === sel ? undefined : id)
-                  }}
-                  onCursor={setCursor}
-                  procOf={procOf}
-                />
-                {empty && (
-                  <div
-                    style={{
-                      transform: `translate(${g.agentsX + g.ox}px, ${g.strip ? g.bottom + 16 : 20}px)`,
-                      width: Math.max(220, g.agentsW),
-                    }}
-                    className="absolute left-0 top-0 flex flex-col items-start gap-2"
-                  >
-                    <p className="text-body text-fg-2">Nothing is running</p>
-                    <Button
-                      variant="quiet"
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onWork()
-                      }}
-                    >
-                      See all work
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-          {docked && (
-            <aside
-              data-inspector
-              aria-label="Inspector"
-              className="w-side-pane-w shrink-0 border-l border-line @ultra/stage:w-context-w"
-            >
-              {ctx ? <Inspector sel={sel} ctx={ctx} /> : null}
-            </aside>
-          )}
+            {body}
+          </Panes>
           {sheet && (
             <aside
               data-inspector
@@ -481,10 +606,114 @@ export function Agents({
   )
 }
 
-/** What the marks in the graph mean: behind the heading's "?", not a legend in the pane. */
-const Legend = () => (
+/** The runs as a list: a section per state, a row per run, a side quest one step in under the run it works for. With
+ *  nothing at work, one calm line and its one action, and the recent runs under it. */
+function AgentList({
+  rows,
+  sel,
+  now,
+  basic,
+  pinned,
+  words,
+  onPick,
+  onOpen,
+  onWork,
+  onClear,
+}: {
+  rows: AgentRow[]
+  sel?: string
+  now: number
+  basic: boolean
+  pinned?: SectionId
+  words: string
+  onPick: (id: string) => void
+  onOpen: (r: AgentRow) => void
+  onWork: () => void
+  onClear: () => void
+}) {
+  const idle = !rows.some((r) => !r.vanishedAt && r.section !== 'finished')
+  const hit = (r: AgentRow) =>
+    !words || `${r.ref} ${r.title} ${hintOf(r)} ${placeOf(r)}`.toLowerCase().replace(/#/g, '').includes(words)
+  const sections = sectionsOf(rows.filter((r) => (!pinned || r.section === pinned) && hit(r)))
+  return (
+    <>
+      {idle && !pinned && !words && (
+        <Empty
+          align="start"
+          {...{ title: 'Nothing is running' }}
+          className="ag-empty"
+          action={
+            <Button variant="outline" size="sm" onClick={onWork}>
+              See all work
+            </Button>
+          }
+        />
+      )}
+      {!sections.length && (pinned || words) && (
+        <Empty
+          quiet
+          {...{ title: 'Nothing matches' }}
+          action={
+            <Button variant="ghost" size="sm" onClick={onClear}>
+              Clear the filter
+            </Button>
+          }
+        />
+      )}
+      {sections.map((s) => (
+        <section key={s.id} aria-label={s.label}>
+          <SectionLabel count={s.count}>{s.label}</SectionLabel>
+          {s.rows.map((r) => (
+            <ListRow
+              key={r.key}
+              data-agent={r.key}
+              className={`${r.depth ? 'ag-side' : ''} ${r.vanishedAt ? 'g-gone' : ''}`}
+              lead={<Ring row={r} size="size-2" />}
+              {...{
+                title: (
+                  <>
+                    <span className="mr-2 font-mono text-meta font-normal text-fg-3">{r.ref}</span>
+                    {r.title}
+                  </>
+                ),
+              }}
+              label={`${r.ref} ${r.title}`}
+              hint={hintOf(r)}
+              slots={[
+                { w: 176, node: <span className="ag-where">{placeOf(r)}</span>, align: 'start', key: 'where' },
+                { w: 64, node: elapsed(r.run.since, now), key: 'age' },
+                ...(basic
+                  ? []
+                  : [{ w: 56, node: r.run.costUsd != null ? `$${r.run.costUsd.toFixed(2)}` : '', key: 'cost' }]),
+              ]}
+              current={sel === `a:${r.key}`}
+              onClick={() => onPick(`a:${r.key}`)}
+              actions={
+                canOpen(r) ? (
+                  <IconButton
+                    size="sm"
+                    icon={ArrowUpRight}
+                    label={r.run.kind === 'pr' ? 'Open the pull request' : 'Open the ticket'}
+                    onClick={() => onOpen(r)}
+                  />
+                ) : (
+                  <span aria-hidden className="size-6" />
+                )
+              }
+            />
+          ))}
+        </section>
+      ))}
+    </>
+  )
+}
+
+/** What the view shows: behind the heading's "?", not a legend in the pane. */
+const Legend = ({ graph }: { graph: boolean }) => (
   <span>
-    Every agent at work, where it runs and everything it started, wired together. Point at one to follow it; pick one to
-    control it. Dots: amber asks you, blue works, green finished, hollow waits.
+    {graph
+      ? 'Every agent at work, where it runs and everything it started, wired together. Point at one to follow it; pick one to control it.'
+      : 'Every agent at work, by state. Pick one to see its terminals, its last steps and its controls.'}{' '}
+    Dots: amber asks you, blue works, green finished, hollow waits.
   </span>
 )

@@ -2444,7 +2444,7 @@ http
       return json(res, [
         { name: 'concierge-plan', invoke: '/concierge-plan', source: 'yours', command: '/concierge-plan' },
       ])
-    // Running and Skills fixtures (MOCK_RUNNING=none: nothing running; MOCK_RUNNING=many, or a page opened with ?mock=many: ~25 runs on
+    // Running and Skills fixtures (MOCK_RUNNING=none: nothing running; MOCK_AGENTS=0: nothing at work, recent runs, machines down; MOCK_RUNNING=many, or a page opened with ?mock=many: ~25 runs on
     // ~20 worktrees, for the Agents graph's density; MOCK_SKILLS=fail: the read fails)
     if (req.method === 'POST' && /^\/(prs|exec)\/.+\/(background\/stop|cancel|dismiss|resume-terminal)$/.test(p)) {
       const what = p.split('/').pop()
@@ -2493,8 +2493,33 @@ http
           { name: 'macbookpro', up: true, here: true },
           { name: 'studio', up: true, here: false },
           { name: LONG, up: false, here: false },
+          { name: 'mac', up: false, here: false },
         ],
       }
+      // MOCK_AGENTS=0: nothing at work, as the owner's own fleet looks at rest: two machines down, the jobs machine up
+      // with four free worktrees, and two runs that finished a while ago
+      if (process.env.MOCK_AGENTS === '0')
+        return json(res, {
+          runs: [
+            run('acme/web#5990', 'pr', 'acme/web#5990', '#5990 Flaky checkout test', 'done', 50, {
+              ended: 1,
+              machine: 'windows',
+            }),
+            run('acme/web#5985', 'pr', 'acme/web#5985', '#5985 Rename the seat column', 'done', 140, {
+              ended: 2,
+              machine: 'windows',
+            }),
+          ],
+          slots: [1, 2, 3, 4].map((n) => slot('windows', 'bliro/app', n)),
+          jobs: {
+            on: 'windows',
+            hosts: [
+              { name: 'mac', up: false, here: false },
+              { name: 'macbookpro', up: false, here: false },
+              { name: 'windows', up: true, here: true },
+            ],
+          },
+        })
       if (none)
         return json(res, {
           runs: [],

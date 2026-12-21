@@ -4,9 +4,12 @@ import {
   arrange,
   elapsed,
   freeLine,
+  hintOf,
   keepVanished,
   lineOf,
   machinesOf,
+  machineTone,
+  placeOf,
   rowsOf,
   sectionsOf,
   summaryOf,
@@ -218,4 +221,35 @@ test('machines: held worktrees name their agent, free ones their idle time; a ho
     ],
   )
   assert.equal(ms[2].slots[0].idle, 'free · never used')
+})
+
+test('a row says what it does in a few words; where and for how long are its own columns', () => {
+  const runs = [
+    run('acme/web#1', { doing: 'Reviewing', helpers: 2, tasks: 3, machine: 'studio.tail-1.ts.net' }),
+    run('acme/web#2', { state: 'queued' }),
+    run('acme/web#3', { state: 'done', watches: [{ check: 'CI on #3', then: 'revise', until: ago(-60) }] }),
+    run('acme/web#4', {
+      state: 'done',
+      watches: [{ check: 'e2e', then: 'revise', until: ago(-60), run: 'pnpm e2e', error: 'no disk' }],
+    }),
+    run('acme/web#5', { state: 'done', ended: 2 }),
+    run('acme/web#6', { state: 'done', tasks: 1 }),
+  ]
+  const rows = rowsOf(runs, [slot('studio.tail-1.ts.net', 1, { busy: true, run: 'acme/web#1' })])
+  assert.deepEqual(rows.map(hintOf), [
+    'Reviewing · 2 helpers',
+    'Queued',
+    'Watching CI on #3, then revise',
+    'Its job failed: pnpm e2e',
+    'Finished · 2 commands ended',
+    '1 command in the background',
+  ])
+  assert.equal(placeOf(rows[0]), 'studio · pool 1')
+  assert.equal(placeOf(rows[1]), '')
+})
+
+test('a machine that is down is quiet, unless jobs are meant to run on it', () => {
+  assert.equal(machineTone({ up: true, jobs: false }), 'ok')
+  assert.equal(machineTone({ up: false, jobs: false }), 'idle')
+  assert.equal(machineTone({ up: false, jobs: true }), 'wait')
 })

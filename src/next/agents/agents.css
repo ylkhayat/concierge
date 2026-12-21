@@ -1,4 +1,47 @@
-/* The Agents graph: its wires and the motion of its nodes. Only the new design draws it. */
+/* The Agents view: its list's few shapes of its own, then the graph's wires and the motion of its nodes. Only the new
+   design draws it. */
+
+/* the machines, one quiet line over the list: chips at the list's left edge */
+.ag-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: var(--row-h-sm);
+  min-width: 0;
+  margin-top: 4px;
+  padding-inline: calc(var(--pane-pad) - 8px);
+  overflow: hidden;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+/* a side quest sits one step in under the run it works for; so does a worktree under its machine */
+.ag-side .row-hit {
+  padding-left: 28px;
+}
+/* the list's width (its own stage) decides what a row keeps: a narrow list drops where each run is */
+@container stage (max-width: 699.98px) {
+  .row-slot:has(> .ag-where),
+  .ag-list .row-title + .row-slot {
+    display: none;
+  }
+  .ag-list .row-title {
+    flex: 1 1 0;
+  }
+}
+.ag-empty {
+  padding-block: 24px 16px;
+}
+/* the inspector beside the list: a step wider than a side pane where there is room for its terminals */
+@container stage (min-width: 1100px) {
+  .ag-panes > .pane-side {
+    width: var(--list-w);
+  }
+}
+@container stage (min-width: 1700px) {
+  .ag-panes > .pane-side {
+    width: var(--list-w-ultra);
+  }
+}
 
 /* a node glides to its new place when the topology changes, and fades in where it first appears */
 .g-node {

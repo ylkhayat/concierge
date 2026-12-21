@@ -394,7 +394,9 @@ function KidChip({ k, D, w }: { k: KidNode; D: Graph['density']; w: number }) {
 // ---- machines and worktrees -------------------------------------------------------------------------------------------
 function MachineHead({ n, D }: { n: GNode; D: Graph['density'] }) {
   const m = n.machine!
-  const dot = <Monitor aria-hidden className={`size-3.5 shrink-0 ${m.up ? 'text-ok' : 'text-fail'}`} />
+  const dot = (
+    <Monitor aria-hidden className={`size-3.5 shrink-0 ${m.up ? 'text-ok' : m.jobs ? 'text-wait' : 'text-fg-4'}`} />
+  )
   const use = (
     <span className="shrink-0 text-micro tabular-nums text-fg-3">
       {m.inUse} / {m.total}
@@ -419,7 +421,8 @@ function MachineHead({ n, D }: { n: GNode; D: Graph['density'] }) {
           {jobs}
         </span>
         <span className="truncate pl-3.5 text-micro tabular-nums text-fg-3">
-          {m.inUse} of {m.total} in use{!m.up && <span className="text-fail-text"> · down</span>}
+          {m.inUse} of {m.total} in use
+          {!m.up && <span className={m.jobs ? 'text-wait-text' : 'text-fg-4'}> · down</span>}
           {m.jobs && ' · jobs'}
         </span>
       </span>
@@ -436,7 +439,7 @@ function MachineHead({ n, D }: { n: GNode; D: Graph['density'] }) {
         <span className="tabular-nums">
           {m.inUse} / {m.total} in use
         </span>
-        {!m.up && <span className="text-fail-text">· down</span>}
+        {!m.up && <span className={m.jobs ? 'text-wait-text' : 'text-fg-4'}>· down</span>}
         {m.jobs && (
           <span className="flex items-center gap-1 text-fg-3">
             · <Briefcase aria-hidden className="size-3" />
@@ -452,7 +455,7 @@ function StripHead({ n }: { n: GNode }) {
   const m = n.machine!
   return (
     <span className="flex h-full items-center gap-2 px-2">
-      <Monitor aria-hidden className={`size-3.5 shrink-0 ${m.up ? 'text-ok' : 'text-fail'}`} />
+      <Monitor aria-hidden className={`size-3.5 shrink-0 ${m.up ? 'text-ok' : m.jobs ? 'text-wait' : 'text-fg-4'}`} />
       <span className="min-w-0 max-w-1/2 truncate text-meta font-semibold text-fg-1">{m.name}</span>
       <span className="shrink-0 text-micro tabular-nums text-fg-3">
         {m.inUse} / {m.total}
