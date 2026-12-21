@@ -21,7 +21,7 @@ import {
   hunkDiff,
   proposalOf,
   RULES,
-  tokensOf,
+  loadTokens,
   type Copy,
   type Finding,
   type Hunk,
@@ -264,7 +264,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
           name: d.name,
           place: p.key,
           hash,
-          tokens: d.files.filter((f) => /\.md$/i.test(f.path)).reduce((n, f) => n + tokensOf(f.text), 0),
+          tokens: loadTokens(d.files),
           files: d.files.map((f) => f.path),
           ...(d.rel && { rel: d.rel }),
           findings,
@@ -467,10 +467,7 @@ async function copiesOf(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
       if (now !== f.text) hunks.push(...diffHunks(f.path, now, f.text, 'diverged-copy', `As in ${d.newest.where}`))
     }
     if (!hunks.length) continue
-    const after =
-      to.files.reduce((n, f) => n + tokensOf(f.text), 0) +
-      from.reduce((n, f) => n + tokensOf(f.text), 0) -
-      to.files.reduce((n, f) => n + tokensOf(f.text), 0)
+    const after = loadTokens(from)
     s.proposals[key] = {
       key,
       name: d.name,
@@ -637,18 +634,8 @@ export async function analyse(key: string, s: Store = healthStore()) {
           ),
       ),
     ])
-    const before = files.reduce((n, f) => n + tokensOf(f.text), 0)
-    const after = files.reduce(
-      (n, f) =>
-        n +
-        tokensOf(
-          applyHunks(
-            f.text,
-            all.filter((h) => h.file === f.path),
-          ).text,
-        ),
-      0,
-    )
+    const before = loadTokens(files)
+    const after = loadTokens(files, all)
     s.proposals[key] = {
       key,
       name: sk.name,
@@ -696,19 +683,7 @@ export function decide(key: string, id: string | string[], decision: 'accept' | 
   if (place)
     void readSkill(dirOf(place, s.skills[key] ?? p)).then((files) => {
       p.after = afterOf({ name: p.name, source: p.place, files }, p, s)
-      p.tokensAfter = files
-        .filter((f) => /\.md$/i.test(f.path))
-        .reduce(
-          (n, f) =>
-            n +
-            tokensOf(
-              applyHunks(
-                f.text,
-                p.hunks.filter((x) => x.file === f.path),
-              ).text,
-            ),
-          0,
-        )
+      p.tokensAfter = loadTokens(files, p.hunks)
       note(p, s)
       saveHealth()
       onChange()

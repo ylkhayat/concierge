@@ -83,3 +83,7 @@ export function fitRows(total: number, room: number | undefined, rowH: number): 
   const n = Math.max(1, Math.floor((room + 0.5) / rowH))
   return total <= n ? total : Math.max(1, n - 1)
 }
+
+/** What "tokens a load" means, said wherever the number is (server/skillHealth.ts loadTokens computes it). */
+export const TOKENS_A_LOAD =
+  'Tokens a load: the size of the SKILL.md a run loads (a command: its one file), about 4 characters a token. Its references are read only when needed and are not counted.'

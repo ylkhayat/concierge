@@ -130,6 +130,19 @@ const SEV: Record<string, Severity> = Object.fromEntries(RULES.map((r) => [r.id,
 const WHY: Record<string, string> = Object.fromEntries(RULES.map((r) => [r.id, r.why]))
 
 export const tokensOf = (text: string) => Math.round(Buffer.byteLength(text) / 4)
+/**
+ * Tokens a load: THE one measure of what a skill costs, everywhere (the list, the Overview, a skill's Usage and Health,
+ * a change's "with the change"): the tokens of the file a run loads, its SKILL.md (a command: its one file), with the
+ * edits `hunks` applied when given. Its references are read on demand and are not counted.
+ */
+export function loadTokens(files: { path: string; text: string }[], hunks?: { file: string }[]): number {
+  const md = files.filter((f) => /\.md$/i.test(f.path))
+  const main =
+    md.find((f) => /(^|\/)SKILL\.md$/i.test(f.path)) ??
+    (md.length === 1 ? md[0] : md.find((f) => !f.path.includes('/')))
+  if (!main) return 0
+  return tokensOf(hunks ? applyHunks(main.text, hunks.filter((h) => h.file === main.path) as Hunk[]).text : main.text)
+}
 export const hashOf = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 const hid = (file: string, start: number, rule: string, n = 0) => `${rule}:${file}:${start}${n ? `.${n}` : ''}`
 
@@ -1093,17 +1106,5 @@ export function proposalOf(doc: SkillDoc, findings: Finding[], contracts = CONTR
       h.tag === 'keep' ||
       tokensOf(h.old.join('\n')) - tokensOf(h.new.join('\n')) >= MIN_SAVING,
   )
-  const before = doc.files.filter(isMd).reduce((s, f) => s + tokensOf(f.text), 0)
-  const after = doc.files.filter(isMd).reduce(
-    (s, f) =>
-      s +
-      tokensOf(
-        applyHunks(
-          f.text,
-          hunks.filter((h) => h.file === f.path),
-        ).text,
-      ),
-    0,
-  )
-  return { hunks, tokensBefore: before, tokensAfter: after }
+  return { hunks, tokensBefore: loadTokens(doc.files), tokensAfter: loadTokens(doc.files, hunks) }
 }

@@ -28,6 +28,7 @@ import {
   healthByName,
   healthOf,
   tokensNowAndAfter,
+  TOKENS_A_LOAD,
   waits,
   type HealthRow,
 } from './skillHealth/join.ts'
@@ -574,7 +575,7 @@ const Kpi = ({
   sub,
   children,
 }: {
-  label: string
+  label: React.ReactNode
   value: React.ReactNode
   sub?: React.ReactNode
   children?: React.ReactNode
@@ -1102,7 +1103,11 @@ function Overview({
             </span>
           </Kpi>
           <Kpi
-            label="Tokens loading skills"
+            label={
+              <Tip text={`Tokens a load × runs, over the period. ${TOKENS_A_LOAD}`}>
+                <span>Tokens loading skills</span>
+              </Tip>
+            }
             value={tok(tokens.now)}
             sub={
               tokens.after < tokens.now ? `${tok(tokens.after)} with the waiting changes` : 'their files, on every run'
@@ -1556,8 +1561,12 @@ function Detail({
             sub={r.runs ? `$${(r.costUsd / r.runs).toFixed(2)} a run` : 'no runs'}
           />
           <Kpi
-            label="Tokens a load"
-            value={tok(r.tokens ?? h?.tokens)}
+            label={
+              <Tip text={TOKENS_A_LOAD}>
+                <span>Tokens a load</span>
+              </Tip>
+            }
+            value={tok(h?.tokens ?? r.tokens)}
             sub={
               waits(h)
                 ? `${tok(h!.proposal!.tokensAfter)} with the change`

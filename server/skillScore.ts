@@ -70,7 +70,7 @@ export function scoreSkill(doc: SkillDoc, findings: Finding[]): SkillScore {
   const share = Math.min(1, repeated / lines)
   const lean = clamp((weight <= 500 ? 100 : 100 - 20 * Math.log2(weight / 500)) - 80 * share)
   const leanWhy =
-    `About ${Math.round(weight)} tokens loaded${refTok ? ` (${refTok} more in references, read on demand)` : ''}` +
+    `${mainTok} tokens a load${refTok ? ` (${refTok} more in references, read on demand)` : ''}` +
     (share >= 0.02 ? `; ${Math.round(share * 100)}% said twice` : '')
 
   // Room: recipes, rules a model follows anyway, standing orders to re-check or fan out, and long numbered procedures
