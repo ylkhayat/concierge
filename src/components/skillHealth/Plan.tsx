@@ -251,8 +251,7 @@ function Figure({ s }: { s: PlanStep }) {
   return (
     <Tip focusable text={`${v.basis === 'measured' ? 'Measured' : 'Estimated'}: ${v.how}`}>
       <span className="nums inline-flex items-center gap-1.5 text-fg-1">
-        <Dot tone={v.basis === 'measured' ? 'ok' : 'idle'} />
-        {v.basis === 'estimated' ? '~' : ''}−{usd(v.monthlyUsd)}/mo
+        <Dot tone={v.basis === 'measured' ? 'ok' : 'idle'} />−{usd(v.monthlyUsd)}/mo
       </span>
     </Tip>
   )
@@ -332,8 +331,7 @@ function MoveLine({ d, m, open, onOpen }: { d: HealthDetail; m: Move; open: bool
             ) : m.saving && m.saving.monthlyUsd >= 0.5 ? (
               <Tip focusable text={`Estimate: ~${m.saving.perRunTokens.toLocaleString()} tokens a run fewer`}>
                 <span className="nums inline-flex items-center gap-1.5 text-fg-1">
-                  <Dot tone="idle" />
-                  ~−{usd(m.saving.monthlyUsd)}/mo
+                  <Dot tone="idle" />−{usd(m.saving.monthlyUsd)}/mo
                 </span>
               </Tip>
             ) : (
