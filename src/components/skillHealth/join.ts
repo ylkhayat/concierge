@@ -87,3 +87,35 @@ export function fitRows(total: number, room: number | undefined, rowH: number): 
 /** What "tokens a load" means, said wherever the number is (server/skillHealth.ts loadTokens computes it). */
 export const TOKENS_A_LOAD =
   'Tokens a load: the size of the SKILL.md a run loads (a command: its one file), about 4 characters a token. Its references are read only when needed and are not counted.'
+
+/** The Skills list's tabs: yours (the sources you added, and yours on this machine only), your organization's, the rest. */
+export type Tab = 'yours' | 'org' | 'other'
+export const LOCAL_GROUP = 'On this machine only'
+/**
+ * Where a skill sits in the list: its tab and its group (a source by its name, a plugin by its name), and the group's
+ * order. A plugin's skill (`plugin:name`) is never yours unless its files live in a source you added.
+ */
+export function tabOf(
+  r: { name: string; source: Kind },
+  h: (Pick<HealthRow, 'place'> & { local?: boolean; home?: string }) | undefined,
+  places: Pick<Place, 'key' | 'kind' | 'label'>[],
+): { tab: Tab; group: string; order: number } {
+  const p = h && places.find((x) => x.key === h.place)
+  const sources = places.filter((x) => x.kind === 'source')
+  if (p?.kind === 'source') return { tab: 'yours', group: p.label, order: sources.indexOf(p) }
+  if (r.source === 'company') return { tab: 'org', group: 'Organization', order: 0 }
+  const plugin = r.name.includes(':') ? r.name.split(':')[0] : undefined
+  if (p?.kind === 'plugin' || plugin) {
+    const g = plugin ?? p!.label.replace(/^plugin:/, '').split('@')[0]
+    return { tab: 'other', group: g, order: 0 }
+  }
+  if (p?.kind === 'mine' || r.source === 'mine' || r.source === 'source') {
+    // yours, tracked in a checkout of a source you added: that source's group; in none: this machine only
+    const home = h?.home && sources.find((x) => x.label === h.home)
+    if (home) return { tab: 'yours', group: home.label, order: sources.indexOf(home) }
+    if (h?.home) return { tab: 'other', group: h.home, order: 0 }
+    if (r.source === 'source') return { tab: 'yours', group: 'From your sources', order: sources.length }
+    if (h?.local) return { tab: 'yours', group: LOCAL_GROUP, order: sources.length + 1 }
+  }
+  return { tab: 'other', group: 'Other', order: 0 }
+}

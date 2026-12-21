@@ -84,3 +84,37 @@ test('a list shows the rows that fit, and keeps one row for "more" only when som
   assert.equal(fitRows(30, undefined, 36), 5) // height not given: five
   assert.equal(fitRows(30, 10, 36), 1) // never less than one row
 })
+
+test('tabOf: your sources by name, then this machine only; the organization; plugins and the rest under Other', async () => {
+  const { tabOf, LOCAL_GROUP } = await import('./join.ts')
+  const places = [
+    { key: 'a', kind: 'source' as const, label: 'Personal' },
+    { key: 'b', kind: 'source' as const, label: 'Work' },
+    { key: 'mine', kind: 'mine' as const, label: '~/.claude/skills' },
+    { key: 'plugin:agent-skills@market', kind: 'plugin' as const, label: 'agent-skills@market' },
+  ]
+  assert.deepEqual(tabOf({ name: 'bliro-exec', source: 'source' }, { place: 'b' }, places), {
+    tab: 'yours',
+    group: 'Work',
+    order: 1,
+  })
+  assert.deepEqual(tabOf({ name: 'review-pr', source: 'mine' }, { place: 'mine', home: 'Personal' }, places), {
+    tab: 'yours',
+    group: 'Personal',
+    order: 0,
+  })
+  assert.equal(tabOf({ name: 'scratch', source: 'mine' }, { place: 'mine', local: true }, places).group, LOCAL_GROUP)
+  assert.equal(tabOf({ name: 'x', source: 'mine' }, { place: 'mine', home: 'someone/else' }, places).tab, 'other')
+  assert.deepEqual(tabOf({ name: 'agent-skills:api-and-interfaces', source: 'plugin' }, undefined, places), {
+    tab: 'other',
+    group: 'agent-skills',
+    order: 0,
+  })
+  assert.equal(tabOf({ name: 'crit:crit-cli', source: 'mine' }, undefined, places).tab, 'other') // namespaced: never yours
+  assert.equal(
+    tabOf({ name: 'claude-api', source: 'plugin' }, { place: 'plugin:agent-skills@market' }, places).group,
+    'agent-skills',
+  )
+  assert.equal(tabOf({ name: 'brand', source: 'company' }, undefined, places).tab, 'org')
+  assert.equal(tabOf({ name: 'bundled', source: 'mine' }, undefined, places).tab, 'other') // nothing says it is yours
+})
