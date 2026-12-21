@@ -37,7 +37,6 @@ import { SETTINGS_INDEX, SETTINGS_SUB, type Found } from '../settingsIndex.ts'
 import { Caught } from '../ui/Caught.tsx'
 import { Settled } from '../ui/Settled.tsx'
 import { Button, IconButton } from '../design/Button.tsx'
-import { Badge } from '../design/Badge.tsx'
 import { SearchField } from '../design/SearchField.tsx'
 import { Segmented } from '../design/Segmented.tsx'
 import { Kbd } from '../design/Kbd.tsx'
@@ -233,12 +232,16 @@ export function SettingsDialog({
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || t?.closest('input, textarea, select, [contenteditable]')) return
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || !searchRef.current) return
+      // the chat box holds the focus on every page: while it is empty, "/" here belongs to the field the chip names
+      const box = t?.closest<HTMLTextAreaElement>('textarea[data-composer]')
+      if (t?.closest('input, textarea, select, [contenteditable]') && !(box && !box.value)) return
       e.preventDefault()
-      searchRef.current?.focus()
+      e.stopPropagation()
+      searchRef.current.focus()
     }
-    addEventListener('keydown', on)
-    return () => removeEventListener('keydown', on)
+    addEventListener('keydown', on, true)
+    return () => removeEventListener('keydown', on, true)
   }, [])
   const [setupFailed, setSetupFailed] = useState<string>()
   // a write that failed is said on the row whose control made it (the last one clicked or focused), not in a corner;
@@ -531,20 +534,29 @@ export function SettingsDialog({
             onChange={setQ}
             label="Find a setting"
             placeholder="Find a setting…"
+            data-filter=""
             onKeyDown={(e) => {
               if (e.key === 'Enter' && hits[0]) find(hits[0])
             }}
           />
           {!q && <Kbd keys="/" className="pointer-events-none absolute right-6 top-1" />}
           {words.length > 0 && (
-            <ul className="absolute inset-x-4 top-full z-20 rounded-card bg-overlay p-1 shadow-e3">
+            // the result list is an overlay: opaque (--overlay), over the Kept row and the nav, never under them
+            <ul
+              aria-label="Matching settings"
+              className="absolute inset-x-4 top-full z-40 mt-1 max-h-80 overflow-y-auto rounded-card border border-line bg-overlay p-1 shadow-e3"
+            >
               {hits.map((x) => (
                 <li key={x.say}>
                   <ListRow
-                    size="sm"
+                    size="2"
                     title={x.say}
-                    slots={[{ w: 88, node: SETTINGS[x.page] }]}
-                    hint={basic && !BASIC_PAGES.has(x.page) ? <Badge>Advanced</Badge> : undefined}
+                    sub={
+                      <>
+                        {SETTINGS[x.page]}
+                        {basic && !BASIC_PAGES.has(x.page) ? ' · Advanced' : ''}
+                      </>
+                    }
                     onClick={() => find(x)}
                   />
                 </li>
