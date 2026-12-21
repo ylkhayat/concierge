@@ -2367,11 +2367,19 @@
   background: var(--surface-1);
   /* a tall draft grows the dock's box over the page: the strip rides up with it (--dock-grow, set by the dock; a transform, so no shift) */
   transform: translateY(calc(var(--dock-grow, 0px) * -1));
-  transition: height var(--dur-slow, 200ms) var(--ease-out);
 }
+/* (opened, it takes its height at once and its rows fade in: motion is opacity only, nothing slides the page) */
 .xb-dock[data-lane][data-open] {
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.xb-dock[data-lane][data-open] > .xb-dock-in {
+  animation: xb-lane-in var(--dur) var(--ease-out);
+}
+@keyframes xb-lane-in {
+  from {
+    opacity: 0;
+  }
 }
 .xb-dock-in {
   display: flex;
@@ -2503,8 +2511,8 @@
   line-height: 1.5rem;
 }
 @media (prefers-reduced-motion: reduce) {
-  .xb-dock[data-lane] {
-    transition: none;
+  .xb-dock[data-lane][data-open] > .xb-dock-in {
+    animation: none;
   }
 }
 /* a wide board: the lane is a panel on the board's right, its whole height, always open. It takes nothing from the map's
