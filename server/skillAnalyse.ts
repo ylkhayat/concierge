@@ -1,0 +1,330 @@
+// The Analyse pass, made to save what a skill really costs: its runs' logs say where the money goes (skillCost.ts), the
+// deep model (the planner's tier of the account: Opus on Claude) reads that with the skill and proposes the few changes
+// that save the most, each priced from the runs, with its risk, ranked by saving × confidence. Its budget follows what
+// is at stake. The stance: the models are capable; the best change usually deletes text, never adds rules.
+import type { CostProfile, Effect, Saving } from './skillCost.ts'
+import {
+  budgetFor,
+  costProfile,
+  effectsOf,
+  profileText,
+  rank,
+  runCost,
+  savingOf,
+  stepsOf,
+  type RunCost,
+} from './skillCost.ts'
+import { tokensOf as tokensOfText, type Hunk, type SkillFile } from './skillHealth.ts'
+
+/** The deep tier, by its provider-neutral word: each account turns it into its strongest planning model. */
+export const DEEP = 'planner'
+
+export type Lever = {
+  id: string
+  title: string
+  part: string // the profile part it acts on
+  why: string
+  risk: string // what outcome could suffer
+  confidence: number // 0..1, the model's
+  script?: string // work a script would do instead (what it runs, what it hands back)
+  hunks: string[] // ids of its hunks in the proposal
+  saving: Saving
+}
+export type Analysis = {
+  tier: 'deep'
+  budgetUsd: number
+  costUsd: number
+  savingMonthlyUsd: number // all levers, as ranked
+  runs: number // runs read
+}
+
+// --- reading the runs ----------------------------------------------------------------------------------------------
+
+const ENDED = new Set(['done', 'failed', 'cancelled', 'interrupted'])
+const TIME = /"(?:timestamp|at)":"([^"]+)"/
+const cache = new Map<string, { at: number; value: CostProfile | undefined }>()
+
+/** The runs that used a skill in the last `days` (every one), and the newest few read from their logs. */
+export async function profileFor(
+  name: string,
+  files: SkillFile[],
+  days = 30,
+  sample = 30,
+): Promise<CostProfile | undefined> {
+  const key = `${name}|${days}|${files.map((f) => f.text.length).join(',')}`
+  const c = cache.get(key)
+  if (c && Date.now() - c.at < 10 * 60_000) return c.value
+  const [{ runs }, { withSkills }, { sharedLog }, { readLines }] = await Promise.all([
+    import('./lifecycle.ts'),
+    import('./skills.ts'),
+    import('./run/base.ts'),
+    import('./perMachine.ts'),
+  ])
+  const all = (
+    await withSkills((await runs(days)).filter((r) => (r.entity === 'job' || r.entity === 'exec') && ENDED.has(r.to)))
+  ).filter((r) => r.skills?.includes(name))
+  if (!all.length) {
+    cache.set(key, { at: Date.now(), value: undefined })
+    return undefined
+  }
+  const main = files.find((f) => /(^|\/)SKILL\.md$/i.test(f.path)) ?? files[0]
+  const steps = main ? stepsOf(main.text) : []
+  const skillTokens = main ? tokensOfText(main.text) : 0
+  const read = all.filter((r) => r.startedAt).slice(0, sample)
+  const byLog = new Map<string, typeof read>()
+  for (const r of read) {
+    const k = r.entity === 'exec' ? `exec:${r.run}` : r.id
+    byLog.set(k, [...(byLog.get(k) ?? []), r])
+  }
+  const costs: RunCost[] = []
+  for (const [k, rs] of byLog) {
+    const lines = (await readLines(sharedLog(k)).catch(() => '')).split('\n')
+    const timed = lines.map((l) => ({ l, t: TIME.exec(l)?.[1] ?? '' }))
+    for (const r of rs) {
+      const mine = timed.filter((x) => x.t >= r.startedAt! && x.t <= r.at).map((x) => x.l)
+      costs.push(
+        runCost(
+          mine,
+          { id: `${k}|${r.run}`, at: r.at, to: r.to, costUsd: r.costUsd },
+          { name, tokens: skillTokens, steps },
+        ),
+      )
+    }
+  }
+  const co: Record<string, number> = {}
+  for (const r of all) for (const s of r.skills ?? []) if (s !== name) co[s] = (co[s] ?? 0) + 1
+  const judged = all.filter((r) => r.to !== 'cancelled')
+  const value = costProfile(costs, {
+    days,
+    all: {
+      runs: all.length,
+      usd: all.reduce((a, r) => a + (r.costUsd ?? 0), 0),
+      done: judged.filter((r) => r.to === 'done').length,
+      judged: judged.length,
+    },
+    skillTokens,
+    steps,
+    coLoaded: co,
+  })
+  cache.set(key, { at: Date.now(), value })
+  return value
+}
+
+// --- the model's part ----------------------------------------------------------------------------------------------
+
+export const ANALYSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    proposals: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          part: { type: 'string' },
+          share: { type: 'number' },
+          confidence: { type: 'number' },
+          why: { type: 'string' },
+          risk: { type: 'string' },
+          script: { type: 'string' },
+          edits: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                file: { type: 'string' },
+                start: { type: 'number' },
+                end: { type: 'number' },
+                tag: { type: 'string', enum: ['cut', 'merge', 'edit', 'keep'] },
+                replacement: { type: 'string' },
+              },
+              required: ['file', 'start', 'end', 'tag', 'replacement'],
+            },
+          },
+        },
+        required: ['title', 'part', 'share', 'confidence', 'why', 'risk', 'edits'],
+      },
+    },
+  },
+  required: ['summary', 'proposals'],
+}
+export type Edit = { file: string; start: number; end: number; tag: Hunk['tag']; replacement: string }
+export type ModelOut = {
+  summary: string
+  proposals: {
+    title: string
+    part: string
+    share: number
+    confidence: number
+    why: string
+    risk: string
+    script?: string
+    edits: Edit[]
+  }[]
+}
+
+export const ANALYSE_SYSTEM = `You cut what an agent skill costs without hurting what its runs achieve. The models that run skills are capable: a skill is a short guide, not a rule book.
+You get the skill (numbered lines), where its runs' money goes (measured from their logs), and the formats Concierge reads.
+Look at the biggest parts of the cost first, not at the skill's size: an instruction that makes the agent read every file, run the full suite each step, start a helper per item or print long output costs far more than its own words.
+The best change usually deletes text: rules a capable model follows anyway, step-by-step recipes, MUST/NEVER emphasis, double-checks, micromanaged tool use. Delete it; never swap it for a more elaborate instruction. Never add rules, checklists, guards or steps; the only exceptions are a contract Concierge reads and a gotcha the runs show agents hit.
+Commands the runs repeat the same way every time may become a script the skill calls (say in script what it runs and the one line it hands back). Text needed only sometimes may move to a reference read on demand.
+For each proposal: part (the id of the cost part it acts on), share (the fraction of that part it removes, 0 to 1, honest), confidence (0 to 1 that outcomes hold), risk (what could get worse), and its edits as line ranges of the files given (1-based, inclusive), each tagged cut (delete), merge (a copy replaced by a pointer), edit (rewrite shorter) or keep. replacement is the range's new text ("" for cut). Keep every contract marked "the skill must keep it". A few proposals that matter beat many small ones. Never invent facts. Return only the structured output.`
+
+export function analysePrompt(
+  sk: { name: string; label: string; tokens: number },
+  files: SkillFile[],
+  profile: CostProfile | undefined,
+  contracts: string,
+  findings: string,
+) {
+  const numbered = files
+    .map(
+      (f) =>
+        `=== ${f.path}\n${f.text
+          .split('\n')
+          .map((l, i) => `${i + 1}| ${l}`)
+          .join('\n')}`,
+    )
+    .join('\n\n')
+    .slice(0, 150_000)
+  return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\nWhere its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\nPropose the changes.`
+}
+
+/** The model's edits as hunks of the files given; an edit outside a file is dropped. */
+export function hunksOf(edits: Edit[], files: SkillFile[], why: string): Hunk[] {
+  const out: Hunk[] = []
+  for (const e of edits ?? []) {
+    const f = files.find((x) => x.path === e.file)
+    const lines = f?.text.split('\n')
+    if (!f || !lines || e.start < 1 || e.end < e.start || e.end > lines.length) continue
+    const old = lines.slice(e.start - 1, e.end)
+    out.push({
+      id: `model:${e.file}:${e.start}`,
+      file: e.file,
+      start: e.start,
+      old,
+      new: e.tag === 'cut' ? [] : e.tag === 'keep' ? old : e.replacement.replace(/\n$/, '').split('\n'),
+      tag: e.tag,
+      rule: 'model',
+      why,
+    })
+  }
+  return out
+}
+
+/**
+ * The levers, priced from the profile once the hunks are guarded (a hunk turned into keep saves nothing), ranked by
+ * saving × confidence. `hunks`: the proposal's hunks after the guard.
+ */
+export function leversOf(out: ModelOut, hunks: Hunk[], files: SkillFile[], profile: CostProfile | undefined): Lever[] {
+  const main = (files.find((f) => /(^|\/)SKILL\.md$/i.test(f.path)) ?? files[0])?.path
+  const byId = new Map(hunks.map((h) => [h.id, h]))
+  const flat = profile ?? emptyProfile(files)
+  const levers = (out.proposals ?? []).map((p, i) => {
+    const ids = (p.edits ?? []).map((e) => `model:${e.file}:${e.start}`).filter((id) => byId.has(id))
+    const live = ids.map((id) => byId.get(id)!).filter((h) => h.tag !== 'keep')
+    const cut = live
+      .filter((h) => h.file === main)
+      .reduce((a, h) => a + tokensOfText(h.old.join('\n')) - tokensOfText(h.new.join('\n')), 0)
+    const confidence = Math.min(1, Math.max(0, Number(p.confidence) || 0.5))
+    return {
+      id: `lever:${i + 1}`,
+      title: p.title,
+      part: p.part,
+      why: p.why,
+      risk: p.risk,
+      confidence,
+      ...(p.script && { script: p.script }),
+      hunks: ids,
+      // what it changes in the agent's behaviour counts only when something changes: an edit that applies, or a script
+      saving: savingOf(
+        flat,
+        cut,
+        p.part === 'skill' || !(live.length || p.script) ? undefined : { id: p.part, share: p.share },
+      ),
+    }
+  })
+  return rank(levers)
+}
+const emptyProfile = (files: SkillFile[]): CostProfile => ({
+  runs: 0,
+  measured: 0,
+  days: 30,
+  perMonth: { runs: 0, usd: 0 },
+  perRun: { usd: 0, tokens: 0, calls: 0, rounds: 0 },
+  finished: 1,
+  skillTokens: tokensOfText(files[0]?.text ?? ''),
+  skillUsdPerToken: 0,
+  parts: [],
+  signals: [],
+  coLoaded: [],
+})
+
+/**
+ * One model pass over a skill: the profile, the deep model's proposals, their hunks. `ask` is the gateway's call
+ * (ask.ts haiku), passed in so a test can stand in for it.
+ */
+export async function analyseSkill(
+  sk: { name: string; label: string; tokens: number },
+  files: SkillFile[],
+  contracts: string,
+  findings: string,
+  ask: (
+    prompt: string,
+    schema: object,
+    system: string,
+    budget: number,
+    model: string,
+  ) => Promise<{ out: ModelOut; costUsd: number }>,
+  profile?: CostProfile,
+) {
+  const p = profile ?? (await profileFor(sk.name, files).catch(() => undefined))
+  const budgetUsd = Number(process.env.CONCIERGE_SKILL_ANALYSE_BUDGET) || budgetFor(p?.perMonth.usd ?? 0)
+  const { out, costUsd } = await ask(
+    analysePrompt(sk, files, p, contracts, findings),
+    ANALYSE_SCHEMA,
+    ANALYSE_SYSTEM,
+    budgetUsd,
+    DEEP,
+  )
+  const hunks = (out.proposals ?? []).flatMap((x) => hunksOf(x.edits, files, `${x.title}: ${x.why}`))
+  return { out, hunks, profile: p, budgetUsd, costUsd }
+}
+
+export const analysisOf = (
+  levers: Lever[],
+  r: { budgetUsd: number; costUsd: number; profile?: CostProfile },
+): Analysis => ({
+  tier: 'deep',
+  budgetUsd: r.budgetUsd,
+  costUsd: r.costUsd,
+  savingMonthlyUsd: levers.reduce((a, l) => a + l.saving.monthlyUsd, 0),
+  runs: r.profile?.measured ?? 0,
+})
+
+/** The summary the proposal shows: the model's, then the top levers with their saving. */
+export function summaryOf(out: ModelOut, levers: Lever[], a: Analysis) {
+  const top = levers
+    .slice(0, 3)
+    .map((l) => `${l.title} (~$${l.saving.monthlyUsd.toFixed(0)}/month, ${l.saving.basis})`)
+    .join('; ')
+  return `${out.summary}${top ? `\n\nBiggest levers: ${top}.` : ''} Expected ~$${a.savingMonthlyUsd.toFixed(0)}/month for $${a.costUsd.toFixed(2)} of analysis.`
+}
+
+// --- after a change lands ----------------------------------------------------------------------------------------
+
+/** Each version of a skill against the one before, from the runs that used it (90 days). */
+export async function measuredEffects(
+  name: string,
+  versions: { n: number; at: string; from: string }[],
+): Promise<Effect[]> {
+  if (versions.length < 2) return []
+  const [{ runs }, { withSkills }] = await Promise.all([import('./lifecycle.ts'), import('./skills.ts')])
+  const list = (
+    await withSkills((await runs(90)).filter((r) => (r.entity === 'job' || r.entity === 'exec') && ENDED.has(r.to)))
+  )
+    .filter((r) => r.skills?.includes(name))
+    .map((r) => ({ at: r.at, to: r.to, costUsd: r.costUsd ?? 0, turns: r.turns }))
+  return effectsOf(versions, list)
+}
