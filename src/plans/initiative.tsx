@@ -139,8 +139,16 @@ export function useInitiative({
   if (!initiatives.length) return { items: [], projects: [], initiatives, me, all, set }
   const holder = initiatives.find((x) => x.id === p.within)
   return {
-    items: [],
-    chip: (
+    // no parent: nothing to say in the strip; joining one is in the head's menu (and the context pane at ultra)
+    items: holder
+      ? []
+      : initiatives.map((x) => ({
+          id: `join-${x.id}`,
+          label: `Make it part of ${x.title}`,
+          icon: Target,
+          onSelect: () => set({ within: x.id }),
+        })),
+    chip: !holder ? undefined : (
       <Menu
         variant="ghost"
         size="sm"
@@ -158,7 +166,7 @@ export function useInitiative({
           { id: 'none', label: 'No initiative', onSelect: () => set({ within: '' }) },
         ]}
       >
-        {holder?.title ?? 'No initiative'}
+        {holder.title}
       </Menu>
     ),
     projects: [],

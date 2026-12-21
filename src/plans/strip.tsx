@@ -62,12 +62,12 @@ export function PaneStrip({
           <>
             {draft}
             {onDiscard && (
-              <Button variant="ghost" size="sm" icon={Trash2} onClick={onDiscard}>
+              <Button variant="ghost" size="sm" icon={Trash2} onClick={onDiscard} className="shrink-0">
                 Discard
               </Button>
             )}
           </>
-        ) : (
+        ) : now.kind === 'idle' ? null : (
           <span
             role="status"
             className={`flex min-w-0 items-center gap-1.5 ${working ? 'text-run-text' : 'text-fg-3'}`}

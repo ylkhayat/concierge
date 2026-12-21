@@ -128,7 +128,7 @@ export function ScenarioBar({
     <div
       className={
         strip
-          ? 'relative z-10 min-w-0 shrink text-small'
+          ? 'relative z-10 min-w-0 flex-1 text-small'
           : line
             ? 'relative z-10 shrink-0 border-b border-line px-4 py-1.5 text-small'
             : 'relative z-10 border-b border-line bg-fill/60 px-4 py-2 text-small animate-[detail-in_200ms_var(--ease-out)]'
@@ -137,7 +137,7 @@ export function ScenarioBar({
       <div
         className={
           line
-            ? 'flex items-center gap-x-3 overflow-hidden whitespace-nowrap'
+            ? 'flex min-w-0 items-center gap-x-3 overflow-hidden whitespace-nowrap'
             : 'flex flex-wrap items-center gap-x-3 gap-y-1.5'
         }
       >
@@ -145,12 +145,12 @@ export function ScenarioBar({
           <>
             {/* the new design: one sentence, and one link */}
             <Sparkles aria-hidden className="size-3.5 shrink-0 text-fg-3" />
-            <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="min-w-0 truncate">
-              <span>
+            <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="min-w-0 flex-1">
+              <span className="min-w-0 truncate">
                 <span className="text-fg-1">
                   Draft of {ops.length} change{ops.length === 1 ? '' : 's'}
                 </span>
-                <span className={first || days <= 0 ? 'text-fg-3' : 'text-wait-text'}>
+                <span className={`strip-when ${first || days <= 0 ? 'text-fg-3' : 'text-wait-text'}`}>
                   {first ? ': Apply puts it in the plan' : `, ${when}`}
                 </span>
               </span>
@@ -199,7 +199,7 @@ export function ScenarioBar({
           variant="bare"
           onClick={() => setOpen(!open)}
           aria-expanded={open}
-          className="text-meta font-medium text-fg-2 hover:text-fg-1 hover:underline"
+          className="shrink-0 text-meta font-medium text-fg-2 hover:text-fg-1 hover:underline"
         >
           {open ? 'Hide details' : 'Details'}
         </Button>
@@ -231,6 +231,7 @@ export function ScenarioBar({
       {open && line && (
         // the new design: the draft's effects as parts of one panel, a line each, the change at the line's end
         <div className="absolute left-4 top-full z-20 mt-1 max-h-144 w-120 max-w-full overflow-y-auto rounded-ctl bg-surface-2 py-1 text-small shadow-e2">
+          {!first && <p className="px-3 py-1 text-fg-2">Draft {when}</p>}
           <Part first name="Finishing later" aside={i.later.length || undefined}>
             {i.later.length ? (
               i.later.slice(0, 8).map((x) => (

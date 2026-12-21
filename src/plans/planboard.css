@@ -191,6 +191,7 @@
   box-shadow: inset -1px 0 0 var(--line);
 }
 .plan-board {
+  container: planpane / inline-size;
   position: relative;
   display: flex;
   flex: 1 1 0;
@@ -356,4 +357,11 @@
 .pb-stream:focus-within .pb-ask,
 .pb-stream .pb-ask[data-busy] {
   opacity: 1;
+}
+
+/* the draft's line in the strip: when it would land goes to the details under 900px, so the words never run into the buttons */
+@container planpane (max-width: 899.98px) {
+  .strip-when {
+    display: none;
+  }
 }

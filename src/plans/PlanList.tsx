@@ -133,7 +133,7 @@ export function PlanList({
           ) : undefined
         }
         title={x.title}
-        slots={slotsOf(x, projects, doing)}
+        slots={slotsOf(x, projects, Boolean(doing))}
         current={current === x.id}
         onClick={() => onOpen(x.id)}
         label={
