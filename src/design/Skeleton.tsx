@@ -56,29 +56,6 @@ export const SkeletonBox = ({ className = '', delay = 0 }: { className?: string;
   <div aria-hidden className={`skeleton ${className}`} style={{ animationDelay: `${delay}ms` }} />
 )
 
-/** A list being read (Review, Ship): the list's own structure (its tabs when it has them, the filter, a heading, rows)
- *  at their real heights, so the list that arrives lands on it. It used to be five blocks under an empty gap. */
-export const ListSkeleton = ({ tabs }: { tabs?: boolean }) => (
-  <div aria-busy="true" aria-label="Loading the list" className="flex h-full flex-col">
-    {tabs && (
-      <div className="px-3 pt-3">
-        <SkeletonBox className="h-[39.5px]" />
-      </div>
-    )}
-    <div className="px-3 py-2.5">
-      <SkeletonBox className="h-[31.5px]" />
-    </div>
-    <div className="px-2 pb-4">
-      <div className="px-2.5 pb-1.5 pt-3">
-        <SkeletonBox className="h-[15px] w-24" />
-      </div>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <SkeletonBox key={i} className="mb-0.5 h-[53px]" delay={i * 120} />
-      ))}
-    </div>
-  </div>
-)
-
 /** A PR, a stack or a ticket opened by its link while the list it is found in is still being read: the thread's own
  *  shape (header, conversation over its box, the panel beside), so the page that arrives lands on it. Today's page
  *  used to show for that moment, and the thread then replaced it. */
@@ -120,7 +97,7 @@ export function ThreadSkeleton() {
   )
 }
 
-// --- the new design's skeletons: still bars at the real heights (frame.css: .skel-row), so what arrives lands on them
+// --- skeletons: still bars at the real heights (frame.css: .skel-row), so what arrives lands on them
 const BAR = ['w-3/5', 'w-2/5', 'w-1/2', 'w-2/3', 'w-1/3', 'w-3/5']
 /** `rows` rows of a list on their way, at the row's own height (`size`: the ListRow's) with its lead mark and one
  *  trailing slot. `label`: a section label's bar over them. */

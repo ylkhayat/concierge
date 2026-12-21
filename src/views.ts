@@ -106,7 +106,3 @@ export const viewsFor = (role: Role, spaces: Mode[]): View[] => {
     .sort((a, b) => rail.indexOf(a[0].mode) - rail.indexOf(b[0].mode) || a[1] - b[1])
     .map(([v]) => v)
 }
-
-/** What the tab is called: the view's name. */
-export const viewLabel = (mode: Mode, design: DesignView) =>
-  VIEWS.find((v) => v.mode === mode && (!v.design || v.design === design))?.label ?? 'Review'

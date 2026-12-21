@@ -69,8 +69,7 @@ export const waiting = (p: PrView) =>
   (p.mine ? p.status === 'new' || p.status === 'approved' : p.status === 'ready' || p.status === 'in-review')
 
 /** "repo#bottom" for PRs in a stack: members share it. */
-export const stackKey = (p: PrView) => (p.stack ? `${p.repo}#${p.stack[0].number}` : undefined)
-export const stackPos = (p: PrView) => (p.stack ? p.stack.findIndex((s) => s.number === p.number) : -1)
+const stackKey = (p: PrView) => (p.stack ? `${p.repo}#${p.stack[0].number}` : undefined)
 
 /**
  * One tab's groups, each a list of units: a PR alone, or a stack, bottom to top. A stack stays whole: it sits in the
@@ -142,7 +141,7 @@ export function PrList({
   toast,
   compact,
 }: {
-  compact?: boolean // the new design's column: the tabs share the filter's row, and the empty groups are one last line
+  compact?: boolean // Work's column: the tabs share the filter's row, and the empty groups are one last line
   prs: PrView[]
   selected?: string
   onSelect: (id: string) => void

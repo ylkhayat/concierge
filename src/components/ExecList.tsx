@@ -303,8 +303,6 @@ const ORDER = TIERS.flatMap((x) => x.groups)
 export const isDone = (t: TicketView) =>
   t.bucket === 'closed' && !!t.doneAt && Date.now() - Date.parse(t.doneAt) < DONE_DAYS * 86_400_000
 const inTier = (t: TicketView, x: Tier) => x.groups.includes(groupOf(t).id)
-/** The section a ticket is listed under: the list and the home's counts both go by it. */
-export const tierOf = (t: TicketView) => TIERS.find((x) => inTier(t, x))!
 
 /** The tickets that ship together: their PRs stacked on GitHub, or one run's (see ticketStacks). */
 export const runKey = (t: TicketView) => t.stack?.key

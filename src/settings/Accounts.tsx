@@ -103,7 +103,7 @@ export const WORKS: [string, string, string][] = [
 export const tokens = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n)
 
-export const KIND_TONE: Record<Kind, string> = {
+const KIND_TONE: Record<Kind, string> = {
   claude: 'bg-wait/10 text-wait-text',
   openai: 'bg-ok/10 text-ok-text',
   llama: 'bg-run/10 text-run-text',
@@ -1415,7 +1415,7 @@ export function AccountUsage() {
   )
 }
 
-export const tokensShort = (n: number) =>
+const tokensShort = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n)
 
 // --- the organization's skills --------------------------------------------------------------------
