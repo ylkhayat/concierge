@@ -14,7 +14,7 @@ import {
   namesIn,
   readAnswer,
   SURE,
-  titleScore,
+  titleHits,
   type Asker,
   type Decision,
   type DeskDeps,
@@ -195,10 +195,6 @@ test('words: intent, imperative, names, bare, titles', () => {
   assert.ok(bare('please review PR 102'))
   assert.ok(bare('start on AC-200'))
   assert.ok(!bare('review PR 102, mind the retry cap'))
-  assert.ok(
-    titleScore('the webhook retry backoff should cap at an hour', 'Retry webhook deliveries with backoff') >= 0.6,
-  )
-  assert.equal(titleScore('make it faster', 'Retry webhook deliveries with backoff'), 0)
 })
 
 test('rules: a steer needs intent and target to match a running journey; else a start', () => {
@@ -264,6 +260,43 @@ test('rules: the page with an imperative, a running journey’s title, and what 
   assert.equal(none.options?.[0].key, 'pr:acme/app#120') // the one that waits for the person first
   assert.ok(none.options!.length <= 4)
   assert.ok(decide('AC-200 and AC-201 both need this', undefined, l, known).confidence < SURE)
+})
+
+test('titles: a search over the open PRs and tickets, typos and half-typed words forgiven, names never searched', () => {
+  const l = ledger()
+  const top = (text: string) => titleHits(text, l, known)[0]
+  assert.deepEqual(
+    [
+      top('the webhook retry backoff should cap at an hour')?.target.key,
+      top('the webhook retry backoff should cap at an hour')?.live,
+    ],
+    ['pr:acme/app#102', true],
+  )
+  // typos in long words, and a word still being typed
+  assert.equal(top('the webhok retrry delivries are too eager')?.target.key, 'pr:acme/app#102')
+  assert.equal(top('audit log for seat chan')?.target.key, 'ticket:AC-201')
+  assert.equal(top('dark mode tokns')?.target.key, 'pr:acme/app#120')
+  // one word of a title is not a match, nor are words no title has
+  assert.equal(titleHits('the webhook is odd', l, known).length, 0)
+  assert.equal(titleHits('make it faster', l, known).length, 0)
+  // numbers are exact rules, never searched: a PR 1020 would not be found by "102", and "1020" finds nothing here
+  const more = { ...known, prs: [...known.prs, { id: 'acme/app#1020', title: 'Number 102 formatting helpers' }] }
+  assert.equal(decide('review acme/app#102', undefined, l, more).target?.id, 'acme/app#102')
+  assert.deepEqual(namesIn('fix pr 1020', known).prs, [])
+  assert.equal(decide('fix pr 1020', undefined, l, known).confidence, 0)
+  assert.equal(titleHits('102 1020 200', l, more).length, 0)
+  // nobody on it: most of the title starts an agent, part of it only offers it
+  const start = decide('rate limit headers are missing on 429', undefined, l, known)
+  assert.deepEqual([start.verdict, start.target?.key, start.confidence >= SURE], ['start', 'pr:acme/api#102', true])
+  const offer = decide('the rate limit is too low', undefined, l, known)
+  assert.ok(offer.confidence < SURE)
+  assert.equal(offer.options?.[0].key, 'pr:acme/api#102')
+  // a member PR's title goes to its ticket's agent, for that PR
+  const member = decide('the export csv button should be disabled while loading', undefined, l, known)
+  assert.deepEqual(
+    [member.verdict, member.target?.key, member.target?.part],
+    ['steer', 'ticket:AC-200', 'acme/app#111'],
+  )
 })
 
 test('the model step: titles only, the words fenced, the answer checked against what exists', async () => {

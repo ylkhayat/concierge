@@ -4,7 +4,7 @@
 //                worktree: a side quest rolls into the run it works for, a PR whose ticket's (or stack's) agent runs
 //                belongs to that journey (`members`), and words for it go there with `part`.
 //   the rules    (text, here, ledger, known PRs and tickets) → a decision and how sure it is. A name wins (PR #102,
-//                AC-200, "the stack"), then the page with an imperative, then a running journey's own title. A steer
+//                AC-200, "the stack"), then the page with an imperative, then a title the words describe (a MiniSearch index). A steer
 //                needs intent AND target to match a running journey; anything else on a known target is a start.
 //   the desk     the routed messages: one the rules (or, under SURE, one small model call) settle waits GRACE_MS and
 //                is sent; one nobody is sure of is held with where it could go, for the person to redirect.
@@ -19,7 +19,8 @@ import {
   type Routed,
   type Target,
 } from '../shared/frontDesk.ts'
-import { near, normalise } from '../shared/words.ts'
+import MiniSearch from 'minisearch'
+import { normalise } from '../shared/words.ts'
 import { datum } from './assistantSnapshot.ts'
 
 // ── the ledger ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -289,18 +290,56 @@ export function namesIn(text: string, known: Known): { prs: string[][]; tickets:
   return { prs, tickets, stack: /\b(?:stack|stapel)\b/.test(low) }
 }
 
+// --- titles: a search index (MiniSearch) over the open PRs' and tickets' titles. Names and numbers are never searched:
+// "#102" and "AC-200" are exact rules above (a search must not turn PR 102 into PR 1020); this is for words that describe
+// the work ("the webhook retry backoff"), with a typo forgiven in a long word and a word still being typed taken as its start.
 const STOP = new Set('the a an of to in on for and or with from into is are be it this that by at as new'.split(' '))
-const wordsOf = (s: string) =>
-  normalise(s)
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 3 && !STOP.has(w))
-/** How well the words name a title: the share of the title's own words they hold (a typo forgiven in a long word); 0 under two words. */
-export function titleScore(text: string, title: string): number {
-  const said = wordsOf(text),
-    want = [...new Set(wordsOf(title))]
-  if (want.length < 2) return 0
-  const hit = want.filter((w) => said.some((s) => s === w || (w.length >= 5 && near(s, w)))).length
-  return hit >= 2 ? hit / want.length : 0
+const term = (t: string) => {
+  const w = t.toLowerCase()
+  return w.length >= 3 && !STOP.has(w) && !/\d/.test(w) ? w : null
+}
+type Doc = { key: string; kind: 'pr' | 'ticket'; id: string; title: string }
+let indexed: { sig: string; index: MiniSearch<Doc>; size: Map<string, number> } | undefined
+// built once per set of titles (the lists change far less often than words arrive)
+function indexOf(docs: Doc[]) {
+  const sig = docs.map((d) => `${d.key}\t${d.title}`).join('\n')
+  if (indexed?.sig === sig) return indexed
+  const index = new MiniSearch<Doc>({ idField: 'key', fields: ['title'], processTerm: term })
+  index.addAll(docs)
+  const tokens = MiniSearch.getDefault('tokenize') as (s: string) => string[]
+  const size = new Map(docs.map((d) => [d.key, new Set(tokens(d.title).map(term).filter(Boolean)).size]))
+  return (indexed = { sig, index, size })
+}
+export type TitleHit = { target: Target; cover: number; live: boolean }
+/**
+ * The PRs and tickets whose title the words describe, best first. cover: the share of the title's own words they hold
+ * (at least two, and 0.6 of them); live: an agent is there to take them (its own, or its ticket's or stack's).
+ */
+export function titleHits(text: string, ledger: Journey[], known: Known): TitleHit[] {
+  const docs: Doc[] = [
+    ...known.prs.map((p) => ({ key: `pr:${p.id}`, kind: 'pr' as const, id: p.id, title: p.title })),
+    ...known.tickets.map((t) => ({ key: `ticket:${t.id}`, kind: 'ticket' as const, id: t.id, title: t.title })),
+  ]
+  const { index, size } = indexOf(docs)
+  return index
+    .search(text.slice(0, 2000), {
+      fuzzy: (t) => (t.length >= 5 ? 0.2 : false),
+      prefix: (t) => t.length >= 4,
+      combineWith: 'OR',
+    })
+    .map((r) => {
+      const of = size.get(r.id as string) ?? 0,
+        hit = Object.keys(r.match).length
+      const cover = of >= 2 && hit >= 2 && new Set(r.queryTerms).size >= 2 ? Math.min(1, hit / of) : 0
+      const [kind, id] = [
+        (r.id as string).startsWith('pr:') ? 'pr' : 'ticket',
+        (r.id as string).replace(/^\w+:/, ''),
+      ] as const
+      const t = target(kind, id)
+      return { target: t, cover, live: routeTo(t, 'other', ledger, 0, '').verdict === 'steer' }
+    })
+    .filter((h) => h.cover >= 0.6)
+    .sort((a, b) => b.cover - a.cover)
 }
 
 /** `here` (a journey key the page sent) as a target, when it names something that exists. */
@@ -447,22 +486,34 @@ export function decide(text: string, here: string | undefined, ledger: Journey[]
   }
   // no name: the page, when the words tell an agent to do something
   if (at && imperative(text)) return routeTo(at, intent, ledger, 0.9, `said on ${at.label}`)
-  // a running journey's own title
-  const scored = ledger
-    .filter((j) => live(j) && j.title)
-    .map((j) => ({ j, s: titleScore(text, j.title!) }))
-    .filter((x) => x.s >= 0.6)
-    .sort((a, b) => b.s - a.s)
-  if (scored.length === 1 || (scored.length > 1 && scored[0].s - scored[1].s >= 0.3))
+  // words that describe a piece of work by its title: an agent at work on it first, else an open PR or ticket nobody is on
+  const hits = titleHits(text, ledger, known)
+  const clear = (hs: TitleHit[]) => hs.length === 1 || (hs.length > 1 && hs[0].cover - hs[1].cover >= 0.3)
+  const at_work = hits.filter((h) => h.live)
+  if (clear(at_work))
     return routeTo(
-      target(scored[0].j.kind, scored[0].j.id),
+      at_work[0].target,
       intent,
       ledger,
-      scored[0].s >= 0.99 ? 0.95 : 0.88,
-      `it matches ${scored[0].j.label}`,
+      at_work[0].cover >= 0.99 ? 0.95 : 0.88,
+      `it matches ${at_work[0].target.label}`,
     )
-  const close = scored.map((x) => ({ key: x.j.key, kind: x.j.kind, id: x.j.id, label: x.j.label }))
-  if (close.length) return unsure('it matches more than one agent', 0.5, close)
+  if (at_work.length)
+    return unsure(
+      'it matches more than one agent',
+      0.5,
+      at_work.map((h) => routeTo(h.target, intent, ledger, 0, '').target ?? h.target),
+    )
+  // nobody on it: a start needs more of the title than a steer does (a new agent costs more than a word to one at work)
+  if (clear(hits) && hits[0].cover >= 0.75)
+    return routeTo(hits[0].target, intent, ledger, 0.86, `it matches ${hits[0].target.label}`)
+  if (hits.length)
+    return unsure(
+      `it could be ${hits[0].target.label}`,
+      0.5,
+      hits.map((h) => h.target),
+      at,
+    )
   // the page with words that are not an order (a question, a remark): likely its, not sure
   if (at) return unsure(`said on ${at.label}, but not clearly for it`, 0.6, liveOptions(ledger), at)
   return unsure('it names no PR, ticket or agent', 0, liveOptions(ledger))

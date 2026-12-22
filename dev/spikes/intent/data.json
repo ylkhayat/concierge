@@ -1,0 +1,55 @@
+{
+  "review": [
+    "review PR 102", "please review this", "re-review after my push", "take another look at the diff", "look over the retry logic",
+    "can you review the stack", "review it again, I pushed", "give this PR a review", "do a second pass on the review",
+    "look at #107 and tell me if it is safe to approve", "review the migration carefully", "have a look at this pull request",
+    "check the PR for security issues", "is this PR ok to approve", "go over the changes once more",
+    "schau dir den PR an", "bitte reviewen", "mach ein Review von #104", "prüf den Diff nochmal", "guck mal über die Änderungen",
+    "audit this change", "read through the diff and comment", "critique this PR", "inspect the new endpoint for bugs"
+  ],
+  "revise": [
+    "rebase", "rebase onto main", "update the description", "add a test for the enum", "fix the lint errors", "rebase bitte",
+    "resolve the thread", "squash the commits", "revert the last turn", "delete the board card",
+    "open the board and redraw it without the Domain card", "fix the flaky test", "rename the column to seat_count",
+    "address the review comments", "also handle the null case", "change the timeout to 30 seconds", "remove the dead code",
+    "use a map instead of an array", "make the button disabled while loading", "the retry cap should be one hour",
+    "ändere den Titel", "entferne die alte Spalte", "korrigier den Tippfehler", "bau den Test um", "mach die Funktion kürzer",
+    "tidy up the imports", "apply the reviewer's suggestion", "bump the dependency", "split this function in two", "undo that last change"
+  ],
+  "implement": [
+    "implement AC-200", "start on AC-201", "build the export endpoint", "pick up the next ticket", "work on the audit log",
+    "start AC-312", "begin with the billing ticket", "implement the CSV export", "write the feature for seat pausing",
+    "create the new settings page", "get started on this ticket", "take this ticket", "code up the proration logic",
+    "let's build it", "develop the invite flow", "setz das Ticket um", "fang mit AC-200 an", "implementiere den Export",
+    "bau das Feature", "leg los mit dem Ticket", "do this ticket", "tackle AC-207 now", "make this ticket happen", "kick off work on the importer"
+  ],
+  "explain": [
+    "why did the board lose the Solution card", "why did you drop that card from the board", "the board is missing the Domain card, why",
+    "what does the check tab say about the failing test", "explain why the explain view is so long", "why is the stack in the wrong order",
+    "can you explain the activity log entry from 10 minutes ago", "is the description accurate about the rename",
+    "why did CI fail on the check step", "what changed in PR 107 compared to PR 103", "does AC-200 block this PR",
+    "how did you decide what goes on the board", "what is the difference between the board and the explain view",
+    "summarize what the turns tab shows", "why does PR 111 depend on PR 107", "warum fehlt die Karte im Board",
+    "warum ist der Check rot", "was steht in AC-201", "what went wrong in the last turn", "go through the check failures and explain each",
+    "what is the status of the stack", "explain", "walk me through this change", "give me a tour of the PR", "how does the retry work",
+    "erklär mir den Diff", "wie funktioniert das", "what is this PR about", "tell me what this does", "help me understand the migration"
+  ],
+  "ship": [
+    "merge it", "merge PR 107", "mach den Merge", "khallas merge", "publish the review", "push the fix", "commit and push",
+    "ship it", "land the stack", "release this", "merge when green", "get this merged", "push it to the branch", "post the replies",
+    "publish", "land it", "send the review", "ab damit, mergen", "veröffentliche das Review", "push bitte", "it's ready, merge",
+    "open the PR", "submit the stack", "put it out", "go live with this"
+  ],
+  "plan": [
+    "plan this ticket", "break it down into steps", "scope the work first", "make a plan before you start", "how would you split this into PRs",
+    "draft a plan for the migration", "outline the approach", "plan the stack", "what are the steps to do this", "propose a design first",
+    "think through the approach before coding", "write up a plan", "plane das zuerst", "mach einen Plan", "teil das in Schritte auf",
+    "estimate this", "sketch the architecture", "list the tasks for this project", "what would the stack look like", "design this before building",
+    "lay out a roadmap for the importer", "suggest how to tackle this"
+  ],
+  "other": [
+    "stop", "stop the run", "and the other one", "now the next one", "and that one?", "ok and now?", "the second one", "und das andere",
+    "yes", "no", "go ahead", "option 2", "thanks", "ok", "continue", "hmm", "never mind", "wait", "ja", "nein, lass", "same for the other PR",
+    "the first option", "sounds good", "cancel that", "hold on"
+  ]
+}
