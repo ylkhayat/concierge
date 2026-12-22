@@ -149,6 +149,9 @@ done
 # an install from before sign-ins moved into the app still has it in .env: that one, until it signs in from the app
 [ -n "${GH_TOKEN:-}" ] || GH_TOKEN="${GITHUB_TOKEN:-}"
 if [ -n "${GH_TOKEN:-}" ]; then export GH_TOKEN; else unset GH_TOKEN; fi
+# (empty in .env: unset, or git refuses to commit with an empty name)
+[ -n "${GIT_AUTHOR_NAME:-}" ] || unset GIT_AUTHOR_NAME
+[ -n "${GIT_AUTHOR_EMAIL:-}" ] || unset GIT_AUTHOR_EMAIL
 # git: who commits, and push over https with the GitHub token (ssh remotes are rewritten)
 [ -n "${GIT_AUTHOR_NAME:-}" ] && as git config --global user.name "$GIT_AUTHOR_NAME"
 [ -n "${GIT_AUTHOR_EMAIL:-}" ] && as git config --global user.email "$GIT_AUTHOR_EMAIL"

@@ -525,7 +525,7 @@ export function skillRefs(text: string): string[] {
   return [...out]
 }
 const REPO_FILES = /^(?:CLAUDE|AGENTS|README|CONTRIBUTING|CHANGELOG|BUGBOT|LICENSE|SECURITY|CODEOWNERS|GEMINI)\.md$/
-const FILE_REF =
+export const FILE_REF =
   /`((?:references|scripts|assets|templates|examples|reference)\/[\w./-]+)`|\]\(((?!https?:|#|\/|mailto:)[\w./-]+\.md)\)/g
 function missingRef(doc: SkillDoc, f: SkillFile, ls: Line[], installed: Set<string>): Finding[] {
   const out: Finding[] = []

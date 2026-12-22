@@ -3,6 +3,14 @@
 // another machine set), never over a name or email already configured.
 import { capture } from './proc.ts'
 
+// .env lists them with nothing after the = until you fill them in: git takes an empty one for the name itself, over any
+// config, and refuses to commit ("empty ident name"). Empty is unset, for this process and every agent it starts
+export function dropEmptyIdentity(env: NodeJS.ProcessEnv = process.env) {
+  for (const k of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'])
+    if (env[k] !== undefined && !env[k]!.trim()) delete env[k]
+}
+dropEmptyIdentity()
+
 const run = capture
 const get = (k: string) =>
   run('git', ['config', '--global', '--get', k], { timeout: 5000 }).then(

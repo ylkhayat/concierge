@@ -204,3 +204,15 @@ test('sources take the names you give them; a local skill is offered the source 
   config.skillHomes = { skills: {}, prefixes: { 'bliro-': 'https://github.com/o/bliro-skills' } }
   assert.deepEqual(homesFor('bliro-new')[0], { url: 'https://github.com/o/bliro-skills', label: 'Work', last: true })
 })
+
+test("a command's references: linked beside its SKILL.md, so the path its text names is there", async () => {
+  const repo = repoOf({
+    'commands/work.md': 'Read `references/mono.md` first.\n',
+    'commands/plain.md': 'No detail.\n',
+    'commands/references/mono.md': 'the profile\n',
+  })
+  config.skillSources = [repo]
+  await sourceSkills()
+  assert.match(readFileSync(join(CONCIERGE_SKILLS, 'work', 'references', 'mono.md'), 'utf8'), /the profile/)
+  assert.deepEqual(readdirSync(join(CONCIERGE_SKILLS, 'plain')), ['SKILL.md']) // names none: gets none
+})

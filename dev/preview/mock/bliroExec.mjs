@@ -362,6 +362,31 @@ export function analyseBliroExec(m) {
       words: 'Figma, Notion tools · 4 skills',
       at: new Date().toISOString(),
     }
+  // MOCK_PLAN=long: a plan of many small steps, as a big skill gets one (grouped by the score each raises)
+  if (process.env.MOCK_PLAN === 'long') {
+    const like = plan.steps.find((x) => x.hunks.length)
+    for (const [i, [title, axis]] of [
+      ['Condense stacking and submitting', 'lean'],
+      ['Keep the pick order, move tending and refinement out', 'lean'],
+      ['Merge the evidence, investigation and refinement steps', 'focus'],
+      ['Merge implement and format, move live evals out', 'room'],
+      ['Shorten the self-review step', 'calm'],
+      ['Trim the commit rules', 'lean'],
+      ['Tighten the ground rules', 'lean'],
+      ['Split the hand-off from the clean-up', 'focus'],
+      ['Shorten the description', undefined],
+      ['Shorten the investigation gate', undefined],
+    ].entries())
+      plan.steps.push({
+        ...like,
+        id: `long:${i}`,
+        title,
+        axis,
+        gain: axis && 1 + (i % 4),
+        raises: undefined,
+        confidence: 0.85,
+      })
+  }
   const after = scoreAfter(doc, findings, all, apply)
   d.proposal = {
     key: BLIRO_KEY,

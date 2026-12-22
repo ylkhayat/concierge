@@ -36,6 +36,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { commandFolders } from './commandFiles.ts'
 import { STATE_DIR } from './paths.ts'
 import { every } from './every.ts'
 
@@ -247,6 +248,10 @@ async function shareSkills() {
       if (st?.isSymbolicLink()) await unlink(here)
       await mkdir(here, { recursive: true })
       await link(w.file, join(here, 'SKILL.md'))
+      const beside = await commandFolders(w.file)
+      for (const x of await readdir(here))
+        if (x !== 'SKILL.md' && !beside.has(x)) await rm(join(here, x), { recursive: true, force: true })
+      for (const [x, at] of beside) await link(at, join(here, x))
     }
   }
 }

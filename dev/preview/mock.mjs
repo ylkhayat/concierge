@@ -17,8 +17,8 @@ const changes =
 const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))
 // a landed skill like the owner's bliro-exec: Analyse on it makes a plan with the server's own functions
 addBliroExec(healthMock)
-// MOCK_PLAN=ready: Analyse already ran on its own, its plan waits (the Inbox's line for it)
-if (process.env.MOCK_PLAN === 'ready') analyseBliroExec(healthMock)
+// MOCK_PLAN=ready: Analyse already ran on its own, its plan waits (the Inbox's line for it); =long: a plan of many steps
+if (['ready', 'long'].includes(process.env.MOCK_PLAN)) analyseBliroExec(healthMock)
 // and review-pr's: the projection, the plateau, the split read from its runs (mock/reviewPr.mjs)
 if (process.env.MOCK_PLAN === 'ready') analyseReviewPr(healthMock)
 // a source carries its link (the server's view does): its group's name is yours to give

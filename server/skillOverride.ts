@@ -3,7 +3,8 @@
 // out until you allow it, and a skill you patched locally (an override: hunks of an approved proposal, for a skill we
 // can't push to) is a folder of its own whose changed files are written out and the rest link to the original.
 import { lstat, mkdir, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { commandFiles } from './commandFiles.ts'
 import { CONCIERGE_SKILLS, refreshSkills } from './agentHome.ts'
 import { config, saveConfig } from './config.ts'
 import { applyHunks, hashOf } from './skillHealth.ts'
@@ -58,9 +59,17 @@ async function materialize(dir: string, o: Override): Promise<boolean> {
   const at = join(dir, o.name)
   await rm(at, { recursive: true, force: true })
   await mkdir(at, { recursive: true })
-  // a command (one file in its commands folder): linked as <name>/SKILL.md (setup.ts), so its patch is that file
+  // a command (one file in its commands folder): linked as <name>/SKILL.md (setup.ts), so its patch is that file,
+  // with the files it names beside it (references/x.md) written out as patched
   if (o.file) {
-    await writeFile(join(at, 'SKILL.md'), files.get(o.file) ?? (await readFile(join(o.dir, o.file), 'utf8')))
+    const main = files.get(o.file) ?? (await readFile(join(o.dir, o.file), 'utf8'))
+    await writeFile(join(at, 'SKILL.md'), main)
+    const beside = new Map((await commandFiles(o.dir, o.file)).slice(1).map((f) => [f.path, f.text]))
+    for (const [path, text] of new Map([...beside, ...files]))
+      if (path !== o.file) {
+        await mkdir(dirname(join(at, path)), { recursive: true })
+        await writeFile(join(at, path), text)
+      }
     return stale
   }
   const top = new Set([...files.keys()].map((p) => p.split('/')[0]))

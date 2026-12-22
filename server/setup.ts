@@ -1,4 +1,5 @@
 // First-run onboarding: check the tools, find local checkouts, suggest repos, install the skills from the skill source.
+import { commandFolders } from './commandFiles.ts'
 import { fleet } from './fleet.ts'
 import { assertCommand } from './publish.ts'
 import { existsSync, readdirSync } from 'node:fs'
@@ -611,6 +612,8 @@ async function sourceClone(only?: string) {
       if (!f.endsWith('.md') || f.startsWith('.') || (await exists(join(CONCIERGE_SKILLS, name)))) continue
       await mkdir(join(CONCIERGE_SKILLS, name)).catch(() => {})
       await symlink(join(dir, f), join(CONCIERGE_SKILLS, name, 'SKILL.md')).catch(() => {})
+      for (const [n, at] of await commandFolders(join(dir, f)))
+        await symlink(at, join(CONCIERGE_SKILLS, name, n)).catch(() => {})
     }
   }
   // skill health (skillHealthRun.ts): what came in is checked, and the removed, held and patched skills laid over the links

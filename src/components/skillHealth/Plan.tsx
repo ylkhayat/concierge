@@ -1,8 +1,9 @@
 // Analyse's plan, in the Change column: the overall now and with the whole plan (its proof behind Why), what still caps
 // it, the moves past that (a split from the runs, Concierge's own cost), then the steps, best first (saving a month × confidence), one line each with its figure and the axis it raises. A step with
+// A long plan is grouped by the score each step raises, closed until opened, each with its count, lift and saving. A step with
 // edits opens them in place (Take or Skip, the same review); one about Concierge's own cost opens the setting that moves
 // it, with what it costs now; the rest open their why in place.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, Check, ChevronRight, Split } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
 import { ListRow } from '../../next/kit/Row.tsx'
@@ -10,16 +11,26 @@ import { Dot } from '../../design/Dot.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import type { HealthDetail } from '../../../server/skillHealthRun.ts'
 import type { Move, Plan as PlanT, PlanStep } from '../../../server/skillPlan.ts'
-import { AXES } from '../../../server/skillScore.ts'
+import { AXES, type AxisId } from '../../../server/skillScore.ts'
 import { useAct } from '../../act.ts'
 import { api } from '../../lib.ts'
 import { refresh } from '../../query.ts'
 import { opening } from './chat.ts'
+import { groupSteps, type StepGroup } from './planGroups.ts'
 import { DiffReview } from './DiffReview.tsx'
 import { Summary, usd } from './Cost.tsx'
 import { useHealthAct } from './SkillHealth.tsx'
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
+// what the steps of a group do, in a few words
+const AIM: Record<AxisId, string> = {
+  lean: 'Say it in fewer words',
+  room: 'Leave the how to the model',
+  calm: 'State rules plainly',
+  focus: 'Keep to one job',
+  sound: 'Fix what is missing or broken',
+  fit: 'Leave to Concierge what it does',
+}
 const axisName = (id?: string) => AXES.find((a) => a.id === id)?.label ?? ''
 const openSetting = (page: string) => dispatchEvent(new CustomEvent('concierge:settings', { detail: page }))
 
@@ -64,6 +75,13 @@ export function Plan({ d }: { d: HealthDetail }) {
     : ''
   const why = [p.summary, proof && `${proof}.`].filter(Boolean).join('\n\n')
   const cap = plan.plateau
+  // (a step a move stands for, Concierge's start prompt, shows once: as the move)
+  const steps: PlanStep[] = [
+    ...plan.steps.filter((s) => !plan.moves?.some((m) => m.step === s.id)),
+    ...(rest.length ? [{ id: 'rest', kind: 'edit' as const, title: 'Other edits', confidence: 0, hunks: rest }] : []),
+  ]
+  const toggle = (id: string) => setOpen(open === id ? undefined : id)
+  const row = (s: PlanStep) => <Step key={s.id} d={d} s={s} open={open === s.id} onOpen={() => toggle(s.id)} />
   return (
     <div>
       {why ? <Summary text={why} lead={head} /> : <p className="flex h-ctl-sm items-center text-small">{head}</p>}
@@ -87,20 +105,54 @@ export function Plan({ d }: { d: HealthDetail }) {
           onOpen={() => setOpen(open === `move:${m.id}` ? undefined : `move:${m.id}`)}
         />
       ))}
-      {/* (a step a move stands for, Concierge's start prompt, shows once: as the move) */}
-      {plan.steps
-        .filter((s) => !plan.moves?.some((m) => m.step === s.id))
-        .map((s) => (
-          <Step key={s.id} d={d} s={s} open={open === s.id} onOpen={() => setOpen(open === s.id ? undefined : s.id)} />
-        ))}
-      {rest.length > 0 && (
-        <Step
-          d={d}
-          s={{ id: 'rest', kind: 'edit', title: 'Other edits', confidence: 0, hunks: rest }}
-          open={open === 'rest'}
-          onOpen={() => setOpen(open === 'rest' ? undefined : 'rest')}
-        />
-      )}
+      {groupSteps(steps).map((g) => (g.alone ? row(g.steps[0]) : <Group key={g.id} d={d} g={g} row={row} />))}
+    </div>
+  )
+}
+
+/** Steps that raise the same score, behind one line: how many, the score now and with the edits taken, what they save. */
+function Group({ d, g, row }: { d: HealthDetail; g: StepGroup; row: (s: PlanStep) => ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const now = d.score?.axes.find((a) => a.id === g.axis)?.score
+  const to = d.proposal?.after?.axes.find((a) => a.id === g.axis)?.score
+  const saves = g.steps.reduce((t, s) => t + (s.saving?.monthlyUsd ?? 0), 0)
+  const name = g.axis ? axisName(g.axis) : 'Wording'
+  return (
+    <div>
+      <ListRow
+        size="sm"
+        lead={
+          <ChevronRight className={`size-3.5 text-fg-3 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />
+        }
+        {...{ title: <span className="font-medium text-fg-1">{name}</span> }}
+        hint={<span className="truncate text-fg-3">{g.axis && AIM[g.axis]}</span>}
+        slots={[
+          {
+            w: 88,
+            node:
+              now !== undefined && to !== undefined && to !== now ? (
+                <span className="nums whitespace-nowrap text-fg-1">
+                  {now} → {to}
+                </span>
+              ) : undefined,
+          },
+          { w: 40, node: <span className="nums text-fg-3">{g.steps.length}</span> },
+          {
+            w: 88,
+            node:
+              saves >= 0.5 ? (
+                <span className="nums inline-flex items-center gap-1.5 text-fg-1">
+                  <Dot tone={g.steps.some((s) => s.saving?.basis === 'estimated') ? 'idle' : 'ok'} />−{usd(saves)}/mo
+                </span>
+              ) : (
+                <span className="nums text-fg-4">–</span>
+              ),
+          },
+        ]}
+        onClick={() => setOpen(!open)}
+        label={`${name}: ${g.steps.length} step${g.steps.length > 1 ? 's' : ''}`}
+      />
+      {open && <div className="pl-5">{g.steps.map(row)}</div>}
     </div>
   )
 }

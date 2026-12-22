@@ -3,6 +3,7 @@
 // proposal per skill pending until you approve it on the page. Approved: a commit on a branch of a source we own
 // (skillCommit.ts), or a local override for one we don't (skillOverride.ts). Runs after every fetch, and on demand.
 import { lstat, readdir, readFile, readlink, rename, stat, mkdir } from 'node:fs/promises'
+import { commandFiles } from './commandFiles.ts'
 import { config, saveConfig } from './config.ts'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
@@ -234,19 +235,16 @@ async function docsOf(p: Place): Promise<SkillDoc[]> {
       const name = f.slice(0, -3)
       if (have.has(name)) continue
       have.add(name)
-      const text = await readFile(join(cmds, f), 'utf8').catch(() => '')
-      extra.push({ name, source: p.key, rel: relative(p.dir, cmds), file: f, files: [{ path: f, text }] })
+      extra.push({ name, source: p.key, rel: relative(p.dir, cmds), file: f, files: await commandFiles(cmds, f) })
     }
   }
   return [...docs.flat(), ...extra]
 }
 /** A checked skill's folder (a command's: its commands folder). */
 const dirOf = (p: Place, sk: { name: string; rel?: string }) => join(p.dir, sk.rel ?? sk.name)
-/** A checked skill's files, as they are now (a command: its one file). */
-const readOf = async (p: Place, sk: { name: string; rel?: string; file?: string }) => {
-  const files = await readSkill(dirOf(p, sk))
-  return sk.file ? files.filter((f) => f.path === sk.file) : files
-}
+/** A checked skill's files, as they are now (a command: its file and the ones it names beside it). */
+const readOf = (p: Place, sk: { name: string; rel?: string; file?: string }) =>
+  sk.file ? commandFiles(dirOf(p, sk), sk.file) : readSkill(dirOf(p, sk))
 
 // --- the check -----------------------------------------------------------------------------------------------------
 
@@ -322,12 +320,13 @@ export function checkAll(force = false): Promise<void> {
   return running
 }
 
+const READING = 'commands with their references' // changed when a check reads skills differently: every one read again
 async function runCheck(force: boolean, s: Store = healthStore()) {
   let ps = await places(s)
   // your copies of an owned source's skills settled first (skillCopies.ts): what is read below is what then runs
   if (await settleCopiesNow(ps, s)) ps = await places(s)
   const docs = new Map(await Promise.all(ps.map(async (p) => [p.key, await docsOf(p)] as const)))
-  const ctxKey = hashOf(ps.map((p) => `${p.key}@${p.commit}`).join())
+  const ctxKey = hashOf([READING, ...ps.map((p) => `${p.key}@${p.commit}`)].join())
   const agents = ps.filter((p) => p.kind !== 'plugin').flatMap((p) => docs.get(p.key) ?? [])
   // what a skill may name: every skill read, and the commands of your ~/.claude and of the plugins
   const commands = await Promise.all(
@@ -445,6 +444,7 @@ function versionAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
       const sk = s.skills[key]
       if (!sk) continue
       sk.score = scoreSkill(d, sk.findings)
+      if (d.file && d.files.length > 1) rereadCommand(key, sk, d, s)
       // a landed change across skills names the version it made, as an approved proposal does
       const mine = [
         ...Object.values(s.proposals).filter((x) => x.key === key),
@@ -473,6 +473,32 @@ function versionAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
 const note = (p: Proposal, s: Store) => {
   if (s.versions[p.key]) s.versions[p.key] = noteProposal(s.versions[p.key], p)
 }
+/**
+ * A command checked before its references were read with it: the same text under its new hash, not a new version, and
+ * its pending proposal goes on, scored again without the findings that only said those files were missing.
+ */
+function rereadCommand(key: string, sk: SkillHealth, d: SkillDoc, s: Store) {
+  const alone = skillHashOf(d.files.slice(0, 1))
+  const last = s.versions[key]?.at(-1)
+  if (last?.hash !== alone) return
+  last.hash = sk.hash
+  saveBlob(sk.hash, blobOf(d.files))
+  const p = s.proposals[key]
+  if (p?.skillHash !== alone) return
+  p.skillHash = sk.hash
+  if (p.status !== 'pending') return
+  p.after = afterOf(d, p, s)
+  const plan = p.plan
+  if (!plan) return
+  const open = new Set(sk.findings.map((f) => f.edit))
+  plan.steps = plan.steps.filter((x) => x.kind !== 'finding' || x.hunks.length || open.has(x.title))
+  if (plan.projection) {
+    const all = Math.max(plan.projection.all, p.after.overall)
+    plan.projection = { ...plan.projection, now: sk.score!.overall, edits: p.after.overall, all }
+    if (plan.plateau) plan.plateau.overall = all
+  }
+}
+
 /** The score once a proposal's taken edits are in. */
 const afterOf = (d: SkillDoc, p: Pick<Proposal, 'hunks'>, s: Store) =>
   scoreAfter(d, s.skills[`${d.source}/${d.name}`]?.findings ?? [], p.hunks, applyText)
