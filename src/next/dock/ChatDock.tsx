@@ -25,6 +25,8 @@ import { MODES } from '../work/chatModes.ts'
 import { ChatFrame } from '../work/ChatFrame.tsx'
 import { useModelChoice } from '../work/useModelChoice.ts'
 import { AssistantCard } from './AssistantCard.tsx'
+import { cursor } from '../cursor/cursor.ts'
+import { collect, doorOf, ready } from '../cursor/places.ts'
 import { askOf, codebaseGuide, goAction, planAsk } from './assistant.ts'
 import { assistant, useCard } from './assistantStore.ts'
 import type { ShellNav } from './context.ts'
@@ -114,6 +116,8 @@ export function ChatDock({ shell }: { shell: Shell }) {
     }
   }, [cardOn, card?.q]) // eslint-disable-line react-hooks/exhaustive-deps
   const stacked = useStackShown()
+  // the cursor is out while it thinks: the card waits for the answer
+  const waiting = useSyncExternalStore(cursor.subscribe, cursor.get, cursor.get).phase === 'thinking'
   // the agents at work, as the Agents page reads them (/running, shared with it): the watch is the ones you are not on, the status
   // line is the one you are on
   const runsQ = useApi<{ runs: Run[] }>('/running')
@@ -180,10 +184,20 @@ export function ChatDock({ shell }: { shell: Shell }) {
     void ctx
   }).current
 
-  /** Asks the assistant, on the page the words were typed on: its card is that page's. */
-  const askNow = useRef((q: string) => {
+  /** Asks, on the page the words were typed on. The cursor comes out of the box at once and answers on the page itself: it goes to
+   *  the places the answer names and says each part there (src/next/cursor). An answer with nothing to point at is the card's.
+   *  `leg`: the answer was behind a door the cursor opened (a tab, a group, another page): asked again there, twice at most. */
+  const byCursor = useRef(false) // the page is changing because the cursor opened it
+  const askNow = useRef(async (q: string, leg = 0) => {
+    // (what is still loading is not there to point at: the cursor waits for it, and may be stopped meanwhile)
+    cursor.think({ ask: q, stop: () => assistant.close() })
+    const mine = cursor.get()
+    await ready()
+    if (cursor.get() !== mine) return
     const { ctx, shell, model, nav, startItem } = live.current
-    assistant.ask(
+    const map = shell.dest === 'codebase' ? codebaseGuide.host : undefined
+    const places = map ? undefined : collect()
+    await assistant.ask(
       ctx?.key ?? `app:${shell.dest}`,
       {
         text: q,
@@ -192,6 +206,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
           target: shell.dest === 'codebase' ? codebaseGuide.repo : (shell.openPr ?? shell.openTicket),
           mode: nav.page?.mode,
           ...(startItem && { start: startItem.key, startWhy: startItem.why }),
+          ...(places?.sent.length && { places: places.sent }),
         },
         ...(model.body && { model: model.body.model }),
       },
@@ -201,7 +216,34 @@ export function ChatDock({ shell }: { shell: Shell }) {
         if (a) perform(a)
         return !!a
       },
+      (steps, more) => {
+        const find = map?.find ?? places?.find
+        // (stopped or asked again meanwhile, or none of it is on screen any more: the card says it)
+        if (!find || cursor.get() !== mine || !(map || steps.some((s) => find(s.at)))) return false
+        cursor.play({
+          steps,
+          find,
+          reveal: map?.reveal,
+          lost: () => assistant.unwalk(),
+          ...(places && {
+            open: (s) => {
+              const el = places.find(s.at),
+                door = el && doorOf(el)
+              if (!door) return
+              byCursor.current = true
+              door.click()
+              void ready(400).then(() => (byCursor.current = false))
+            },
+          }),
+          ...(more &&
+            leg < 2 && {
+              then: () => void ready(500).then(() => cursor.get().phase === 'tour' && void askNow(q, leg + 1)),
+            }),
+        })
+        return true
+      },
     )
+    if (cursor.get() === mine) cursor.rest()
   }).current
 
   const submit = useRef((text: string, o: { answering: boolean }): Submit => {
@@ -210,7 +252,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
     const explicit = askOf(text)
     if (explicit !== undefined)
       return explicit
-        ? { kind: 'consume', clear: true, run: () => askNow(explicit) }
+        ? { kind: 'consume', clear: true, run: () => void askNow(explicit) }
         : {
             kind: 'consume',
             clear: false,
@@ -258,11 +300,11 @@ export function ChatDock({ shell }: { shell: Shell }) {
     // (no agent has the box here: a move with words after it is just the move)
     if (d.action === 'both' && act)
       return ctx ? { kind: 'both', run: move } : { kind: 'consume', clear: true, run: move }
-    // the page's own words (Skills: a change across skills), before the assistant
+    // the page's own words when they are an instruction (Skills: a change); what is asked is left to the cursor
     const mine = verbs?.words?.(text)
     if (mine) return mine
     const p = planAsk(text, { agent: !!ctx, answering: false })
-    if (p.kind === 'ask') return { kind: 'consume', clear: true, run: () => askNow(p.text) }
+    if (p.kind === 'ask') return { kind: 'consume', clear: true, run: () => void askNow(p.text) }
     const chip = d.chip && toAction(d.chip)
     if (chip)
       return {
@@ -304,7 +346,13 @@ export function ChatDock({ shell }: { shell: Shell }) {
     watch(now.key, ctx?.id, subject.label)
   })
   // an answer belongs to the page it was asked on: it stays across its tabs and modes, and goes when the page does
-  useEffect(() => assistant.forget(now.key))
+  // (and so does the cursor, unless it is the one that opened the page)
+  const at = useRef(now.key)
+  useEffect(() => {
+    if (at.current !== now.key && !byCursor.current) cursor.close()
+    at.current = now.key
+    assistant.forget(now.key)
+  })
   // type anywhere: a printable key with nothing focused goes into the box; the page's own single keys keep their meaning
   useEffect(() => {
     let g = 0
@@ -339,6 +387,13 @@ export function ChatDock({ shell }: { shell: Shell }) {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector(':popover-open')) return
+      // the cursor first, wherever the focus is (its card goes with it)
+      if (cursor.close()) {
+        assistant.close()
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        return
+      }
       const inCard = !!t?.closest?.('[data-assistant], [data-conductor-card]')
       if ((t !== composer() && !inCard) || t?.closest?.('.cond-answer')) return // (an answer being typed leaves with its own Esc)
       const { cond } = live.current
@@ -448,15 +503,15 @@ export function ChatDock({ shell }: { shell: Shell }) {
       </div>
       {/* the pane the box serves: the card over it, and the box, on one column (.dock-col) */}
       <div className="dock-pane">
-        {card?.key === now.key ? (
+        {card?.key === now.key && !waiting ? (
           <AssistantCard
             // a new question, or the card turning into its line, is a new element: a card that resizes is a layout shift, one that appears is not
-            key={`${card.q}:${card.went ? 'line' : 'full'}`}
+            key={`${card.q}:${card.went || card.walked ? 'line' : 'full'}`}
             card={card}
             nav={nav}
             go={perform}
             advanced={!shell.basic}
-            line={stacked.card === 'line' || !!card.went}
+            line={stacked.card === 'line' || !!card.went || !!card.walked}
           />
         ) : (
           cond.open && <ConductorCard nav={nav} go={perform} advanced={!shell.basic} target={cond} />

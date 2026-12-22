@@ -76,6 +76,7 @@ export function assistantRoutes(app: App, deps: Deps = realDeps) {
         mode: b.body.page.mode,
         start: b.body.page.start,
         startWhy: b.body.page.startWhy,
+        places: b.body.page.places,
       },
       model: b.body.model,
       history: b.body.history,

@@ -10,6 +10,7 @@ import {
   checkAll,
   checkForUpdates,
   homesFor,
+  mayWish,
   moveInto,
   nameSource,
   decide,
@@ -41,6 +42,7 @@ type Body = {
   force?: boolean
   to?: string
   url?: string
+  wish?: string
 }
 
 export function skillHealthRoutes(app: App) {
@@ -94,7 +96,15 @@ export function skillHealthRoutes(app: App) {
   })
   act('/skills/health/analyse', (b) => {
     // a minute or two: in the background, the page reads `analysing` and the proposal once it is in
-    void analyse(String(b.key)).catch(() => {})
+    if (b.wish) mayWish(String(b.key))
+    // `wish`: the owner's words for this one skill, from the chat box
+    void analyse(
+      String(b.key),
+      undefined,
+      String(b.wish ?? '')
+        .trim()
+        .slice(0, 2000),
+    ).catch(() => {})
   })
   act('/skills/health/hunk', (b) =>
     decide(

@@ -97,3 +97,54 @@ test('Analyse is offered after a change landed; its plan takes the Change, the l
   assert.ok(d.landed, 'still landed')
   assert.deepEqual(d.analyse, { ok: true })
 })
+
+test('one thing asked for joins the change waiting: its step first, the other edits kept', async () => {
+  const s = healthStore()
+  const before = s.proposals[KEY]
+  assert.equal(before.status, 'pending')
+  const kept = before.hunks.map((h) => h.id)
+  let prompt = ''
+  useAnalyseAsk(async (q) => {
+    prompt = q
+    return {
+      out: {
+        summary: 'Shorter end.',
+        proposals: [
+          {
+            title: 'Shorten',
+            part: 'skill',
+            share: 0,
+            confidence: 1,
+            why: '',
+            risk: '',
+            edits: [{ file: 'SKILL.md', start: 7, end: 7, tag: 'edit', replacement: 'Sum up.' }],
+          },
+        ],
+      },
+      costUsd: 0.02,
+    }
+  })
+  try {
+    await analyse(KEY, s, 'shorten the last line')
+  } finally {
+    useAnalyseAsk()
+  }
+  assert.match(prompt, /asks for one thing[^]*shorten the last line/)
+  const p = s.proposals[KEY]
+  assert.equal(p.plan!.steps[0].title, 'shorten the last line')
+  assert.ok(p.hunks.some((h) => h.new.join() === 'Sum up.'))
+  for (const id of kept)
+    assert.ok(
+      p.hunks.some((h) => h.id === id),
+      id,
+    )
+  assert.ok(p.after)
+  // no edit does it: said, and what waits is left as it was
+  useAnalyseAsk(async () => ({ out: { summary: 'Nothing to cut.', proposals: [] }, costUsd: 0 }))
+  try {
+    await assert.rejects(analyse(KEY, s, 'shorten it more'), /No edit does that/)
+  } finally {
+    useAnalyseAsk()
+  }
+  assert.equal(s.proposals[KEY].hunks.length, p.hunks.length)
+})

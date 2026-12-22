@@ -1,8 +1,10 @@
-// The chat box on the Skills pages (next/dock/verbs.ts): it is the way into a change across skills (server/skillChange.ts), so
-// the pages need no button or field of their own for it. On the Overview or a list, words draft a change; on a skill, a change
-// from that skill; on a change, they are the note for its redraft. `/change <words>` drafts one from any page. The sources are
+// The chat box on the Skills pages (next/dock/verbs.ts). What is asked is the cursor's to answer on the page (next/cursor): only an
+// instruction does work here (pick.ts `instructs`, a rule). On a skill it edits that skill, in place: the edits join its Change
+// column. It becomes a change of its own (server/skillChange.ts) only when it is about several skills or a whole source; on a
+// change, words are the note for its redraft. `/change <words>` drafts one from any page. The sources are
 // the server's to pick from the words (pickSources). What the box says and the decision (chat.test.ts); the write is
 // Change.tsx's (sendChange).
+import { asks, instructs } from '../../next/cursor/pick.ts'
 import type { Submit } from '../../next/dock/hooks.ts'
 import type { Subject, Suggest, Verbs } from '../../next/dock/verbs.ts'
 
@@ -15,6 +17,7 @@ export type Here = {
 export type Ask =
   | { kind: 'draft'; instruction: string; focus?: string; sources?: string[] }
   | { kind: 'redraft'; id: string; note: string }
+  | { kind: 'edit'; skill: string; wish: string }
   | { kind: 'sync'; source: string }
 
 /** "sync it now", "check for updates": the source's sync (the Check for updates action), not a change */
@@ -29,19 +32,36 @@ export function commandAsk(text: string, here?: Here): Ask | { error: string } |
   return w ? { kind: 'draft', instruction: w, ...(here?.skill && { focus: here.skill }) } : { error: SAY_CHANGE }
 }
 
-/** Plain words on a Skills page: a redraft's note on a change, else a draft (from the skill open). */
-export function wordsAsk(text: string, here?: Here): Ask | { error: string } | undefined {
+/** Words that reach past the skill open: another skill made or named, several, a source. (`names`: the skills there are.) */
+const WIDE =
+  /\b(?:(?:its|their|an?) own skill|(?:new|separate|another|other|different|every|each|both|all(?: (?:the|my|our))?) skills?|across|everywhere|skills)\b/i
+export const wide = (text: string, skill: string, names: string[] = []) =>
+  WIDE.test(text) ||
+  names.some(
+    (n) =>
+      n !== skill &&
+      n.length > 2 &&
+      new RegExp(`(?<![\\w-])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text),
+  )
+
+/** Plain words on a Skills page: an instruction for the skill open (in place), or across skills (a draft); a redraft's note on a
+ *  change; undefined for what is asked, or is no clear instruction: the cursor answers it. */
+export function wordsAsk(text: string, here?: Here, names?: string[]): Ask | { error: string } | undefined {
   const t = text.trim()
   if (!t || t.startsWith('/')) return undefined
   const c = here?.change
+  if (asks(t)) return undefined
   if (c && c.status !== 'committed') {
     if (c.status === 'drafting') return { error: 'It is drafting: say the note when the draft is in' }
     return { kind: 'redraft', id: c.id, note: t }
   }
   if (here?.source) {
     if (SYNC.test(t)) return { kind: 'sync', source: here.source.key }
+    if (!instructs(t)) return undefined
     return { kind: 'draft', instruction: t, sources: [here.source.key] }
   }
+  if (!instructs(t)) return undefined
+  if (here?.skill && !wide(t, here.skill, names)) return { kind: 'edit', skill: here.skill, wish: t }
   return { kind: 'draft', instruction: t, ...(here?.skill && { focus: here.skill }) }
 }
 
@@ -66,10 +86,10 @@ export const placeholderOf = (here?: Here) =>
     : here?.change && here.change.status !== 'committed'
       ? 'A note for the redraft: “keep the examples in review-pr”'
       : here?.skill
-        ? `Change ${here.skill} and the skills around it: “move its crit part into its own skill”`
+        ? `Ask about ${here.skill}, or change it: “shorten its first steps”`
         : here?.source
-          ? `Change ${here.source.name}: “move everything about crit into its own skill”`
-          : 'Change your skills: “move everything about crit into its own skill”'
+          ? `Ask about ${here.source.name}, or change it: “move everything about crit into its own skill”`
+          : 'Ask about your skills, or change them: “move everything about crit into its own skill”'
 
 export const suggestOf = (here?: Here): Suggest[] =>
   !here?.change && !here?.skill && here?.source
@@ -99,6 +119,22 @@ export const suggestOf = (here?: Here): Suggest[] =>
           { id: 'redraft-leave', label: 'Leave a skill alone', hint: 'a note for the redraft', fill: 'leave out ' },
         ]
       : [
+          ...(here?.skill
+            ? [
+                {
+                  id: 'ask-weak',
+                  label: 'What holds it back',
+                  hint: 'shown on the page',
+                  fill: 'what holds its score back?',
+                },
+                {
+                  id: 'ask-cost',
+                  label: 'Where its money goes',
+                  hint: 'shown on the page',
+                  fill: 'where does its money go?',
+                },
+              ]
+            : []),
           {
             id: 'change-split',
             label: 'Split out a part',
@@ -127,9 +163,10 @@ export const opening = {
   },
 }
 
-export type Send = (a: Exclude<Ask, { kind: 'sync' }>) => Promise<{ id?: string }>
-type Io = { say: (m: string, tone?: 'move' | 'hint') => void; send: Send; go?: () => void; sync?: Sync }
+export type Send = (a: Exclude<Ask, { kind: 'sync' | 'edit' }>) => Promise<{ id?: string }>
+type Io = { say: (m: string, tone?: 'move' | 'hint') => void; send: Send; go?: () => void; sync?: Sync; edit?: Edit }
 export type Sync = (source: string) => Promise<unknown>
+export type Edit = (wish: string) => Promise<unknown>
 /** What the box does with an ask: say it, write it, then open the change (on Skills, after `go` when typed elsewhere). */
 export function submitOf(a: Ask | { error: string }, io: Io): Submit {
   if ('error' in a) return { kind: 'consume', clear: false, run: () => io.say(a.error, 'hint') }
@@ -145,6 +182,19 @@ export function submitOf(a: Ask | { error: string }, io: Io): Submit {
           },
         }
       : { kind: 'consume', clear: false, run: () => io.say('Sync it from Skills', 'hint') }
+  }
+  if (a.kind === 'edit') {
+    const edit = io.edit
+    return edit
+      ? {
+          kind: 'consume',
+          clear: true,
+          run: () => {
+            io.say(`Editing ${a.skill}: the edits show under Change`)
+            void edit(a.wish).catch((e: Error) => io.say(e.message, 'hint'))
+          },
+        }
+      : { kind: 'consume', clear: false, run: () => io.say('It cannot be edited just now', 'hint') }
   }
   const send = io.send
   return {
@@ -170,7 +220,7 @@ export const skillsVerbs = (
   here: Here,
   say: Io['say'],
   send: Send,
-  more: { sync?: Sync; clear?: () => void } = {},
+  more: { sync?: Sync; edit?: Edit; clear?: () => void; names?: string[] } = {},
 ): Verbs => ({
   dest: 'skills',
   subject: subjectOf(here),
@@ -182,7 +232,7 @@ export const skillsVerbs = (
     return a && submitOf(a, { say, send })
   },
   words: (text) => {
-    const a = wordsAsk(text, here)
-    return a && submitOf(a, { say, send, sync: more.sync })
+    const a = wordsAsk(text, here, more.names)
+    return a && submitOf(a, { say, send, sync: more.sync, edit: more.edit })
   },
 })

@@ -1,0 +1,52 @@
+/* The Concierge cursor over the whole app (Cursor.tsx): a layer that takes no room and no clicks but on its bubble. The pointer and
+   the bubble are the Board's (work/board.css); here only the layer, the light on what is pointed at, and the bubble's foot. */
+.cur {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cur-light {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--r-panel);
+  background: color-mix(in oklch, var(--accent) 9%, transparent);
+  opacity: 0;
+}
+.cur-light[data-on] {
+  opacity: 1;
+  transition: opacity 180ms var(--ease-out);
+}
+.cur-say {
+  max-width: 340px;
+  pointer-events: auto;
+}
+/* on its way: the pointer alone, the words wait where they will be */
+.cur-say[data-wait] {
+  opacity: 0;
+}
+.cur-say:not([data-wait]) {
+  transition: opacity 140ms var(--ease-out);
+}
+.cur-foot {
+  display: flex;
+  height: 20px;
+  align-items: center;
+}
+.cur-keys {
+  display: flex;
+  margin-left: auto;
+}
+.cur[data-phase='thinking'] .cur-say {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 6px 4px var(--s-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cur-light[data-on],
+  .cur-say:not([data-wait]) {
+    transition: none;
+  }
+}

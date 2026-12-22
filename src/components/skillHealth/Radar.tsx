@@ -33,7 +33,18 @@ export function Radar({
     r = size / 2 - 30
   const n = axes?.length || 6
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={label}>
+    <div
+      className="relative shrink-0"
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={label}
+      data-place="radar"
+      data-place-kind="chart"
+      data-place-what={
+        axes &&
+        `${label}: ${axes.map((a, i) => `${a.label} ${a.score}${after ? ` (${after[i]} ${afterLabel})` : ''}`).join(', ')}`
+      }
+    >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className="absolute inset-0">
         {[25, 50, 75, 100].map((ring) => (
           <polygon

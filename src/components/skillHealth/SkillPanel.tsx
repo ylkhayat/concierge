@@ -55,7 +55,16 @@ export function Scores({ d }: { d?: HealthDetail }) {
           const a = s?.axes[i],
             to = after?.axes[i]?.score
           return (
-            <li key={x.id} className="flex h-ctl-sm items-center gap-2 text-small">
+            <li
+              key={x.id}
+              className="flex h-ctl-sm items-center gap-2 text-small"
+              data-place={a && `score:${x.id}`}
+              data-place-kind="score"
+              data-place-what={
+                a &&
+                `${x.label} ${a.score}${to !== undefined && to !== a.score ? ` → ${to} with the change` : ''}, ${x.means}: ${a.why}`
+              }
+            >
               <Tip focusable text={x.means} className="w-12 shrink-0">
                 <span className="text-fg-2">{x.label}</span>
               </Tip>

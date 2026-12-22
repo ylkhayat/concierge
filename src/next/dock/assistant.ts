@@ -4,6 +4,8 @@
 // the pieces are tested on their own (assistant.test.ts). The card (AssistantCard.tsx) only draws this state.
 import type { NavAction, NavCtx } from './nav.ts'
 import { routeCtxOf } from './nav.ts'
+import type { Tour } from '../cursor/cursor.ts'
+import type { Sent } from '../cursor/pick.ts'
 import { validateRoute, type Route, type Target } from './route.ts'
 
 // ── what the server says (shared/api.ts AssistantAsk; server/assistant.ts) ──────────────────────────────────────────
@@ -32,7 +34,8 @@ export type Answer = {
   go?: Intent // the one place to take the person: done at once, for an ask typed in this dock
   goWhy?: string
   looked?: string // what the answer was drawn from ("runs")
-  tour?: TourStep[] // on the Codebase map: the places to walk through
+  tour?: TourStep[] // the places the cursor walks through (src/next/cursor), this page's or the Codebase map's
+  more?: true // the last step opens where the answer is: asked again with what it shows
   cost: Cost
   capped?: 'day' | 'question'
   dropped: number
@@ -231,6 +234,7 @@ export type Card = {
   goWhy?: string
   followed?: boolean
   went?: boolean // the person was taken to `go`: the card is one line now, and follows them to the page once
+  walked?: boolean // the cursor says it on the page: the card is its one line
   looked?: string
   cost?: Cost
   capped?: 'day' | 'question'
@@ -240,15 +244,12 @@ export type Card = {
 }
 export const HISTORY = 3
 
-/** The Codebase map and the dock, joined: the map says which repository it shows (the question is about that one), and
- *  a guide's steps reach the map, which walks through them. One map at a time. */
 export type TourStep = { at: string; say: string; open?: true }
+/** The Codebase map and the dock, joined: the map says which repository it shows (the question is about that one), and how the
+ *  cursor finds a folder on it (its boxes open and its camera moves to show one). One map at a time. */
 export const codebaseGuide = {
   repo: undefined as string | undefined,
-  onTour: undefined as ((steps: TourStep[], ask: string) => void) | undefined,
-  play(steps: TourStep[], ask = '') {
-    this.onTour?.(steps, ask)
-  },
+  host: undefined as Pick<Tour, 'find' | 'reveal'> | undefined,
 }
 export const historyOf = (c: Card | undefined, key: string): Turn[] =>
   c && c.key === key
@@ -257,12 +258,14 @@ export const historyOf = (c: Card | undefined, key: string): Turn[] =>
 
 export type AskReq = {
   text: string
-  page: { view: string; target?: string; mode?: string; start?: string; startWhy?: string }
+  page: { view: string; target?: string; mode?: string; start?: string; startWhy?: string; places?: Sent[] }
   model?: { account: string; model?: string }
   history?: Turn[]
 }
 /** Takes the person to the answer's `go` through the dock's own move; says whether it did. */
 export type Goer = (go: Intent) => boolean
+/** Walks the answer through the page with the cursor; says whether it did (else the card says the answer). */
+export type Walker = (steps: TourStep[], more: boolean) => boolean
 export type Sender = (req: AskReq, signal: AbortSignal, onPartial: (so: string) => void) => Promise<Reply>
 
 /** The call, streaming: resolves to the reply, rejects when stopped (AbortError) or when the server is not reachable. */
@@ -312,7 +315,7 @@ export function createAssistant(send: Sender = askServer) {
       return () => void subs.delete(f)
     },
     /** Asks. A question while one is under way stops that one first (it is the older words). */
-    async ask(key: string, req: AskReq, onGo?: Goer): Promise<void> {
+    async ask(key: string, req: AskReq, onGo?: Goer, onWalk?: Walker): Promise<void> {
       ctl?.abort()
       const mine = (ctl = new AbortController())
       const turns = historyOf(card, key)
@@ -326,7 +329,7 @@ export function createAssistant(send: Sender = askServer) {
         if (r.ok) {
           // the person asked to be taken: done once, for this ask only (`live` is false for any older or replaced answer)
           const went = !!r.go && !!onGo && onGo(r.go)
-          if (r.tour?.length) codebaseGuide.play(r.tour, req.text)
+          const walked = !!r.tour?.length && !!onWalk && onWalk(r.tour, !!r.more)
           patch({
             state: 'done',
             text: r.answer,
@@ -334,6 +337,7 @@ export function createAssistant(send: Sender = askServer) {
             go: r.go,
             goWhy: r.goWhy,
             went,
+            walked,
             looked: r.looked,
             cost: r.cost,
             capped: r.capped,
@@ -345,6 +349,8 @@ export function createAssistant(send: Sender = askServer) {
         patch({ state: 'failed', message: e instanceof Error ? e.message : 'The assistant could not answer just now.' })
       }
     },
+    /** The cursor could not show it: the card says the whole answer. */
+    unwalk: () => void (card?.walked && patch({ walked: false })),
     /** Stop: what was written stays, marked stopped. */
     stop() {
       if (!card || (card.state !== 'thinking' && card.state !== 'streaming')) return false

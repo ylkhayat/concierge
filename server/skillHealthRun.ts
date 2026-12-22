@@ -775,8 +775,20 @@ export const whenChecked = (f: () => void) => {
   afterCheck.push(f)
 }
 
-/** A model pass over one skill: edits as hunks, guarded so no contract the skill must produce is cut. */
-export async function analyse(key: string, s: Store = healthStore()) {
+/** Whether the owner's words can be worked on now: said at once, since the work itself is in the background. */
+export function mayWish(key: string, s: Store = healthStore()) {
+  if (!s.skills[key]) throw new Error('This skill is not checked yet: Check for updates first')
+  if (analysing.has(key) && analysing.get(key) === undefined)
+    throw new Error('It is being analysed now: ask again when that is done')
+  const may = canAnalyse(s.proposals[key], s.skills[key].hash)
+  if (!may.ok) throw new Error(may.why)
+}
+
+/**
+ * A model pass over one skill: edits as hunks, guarded so no contract the skill must produce is cut. `wish`: the owner's own
+ * words for this skill (the chat box): only that is done, and it joins the change already waiting instead of replacing it.
+ */
+export async function analyse(key: string, s: Store = healthStore(), wish = '') {
   if (analysing.has(key) && analysing.get(key) === undefined) return
   const may = canAnalyse(s.proposals[key], s.skills[key]?.hash)
   if (!may.ok) throw new Error(may.why)
@@ -808,9 +820,12 @@ export async function analyse(key: string, s: Store = healthStore()) {
       undefined,
       A.balanceOf(sk.score, sk.findings),
       (o, hs) => A.leftOf(o, need, scoreAfter(doc0, sk.findings, guardHunks(hs), applyText).overall),
+      wish,
     )
     const { out, costUsd } = r
     const hunks: Hunk[] = r.hunks
+    if (wish && !hunks.some((h) => h.tag !== 'keep'))
+      throw new Error(`No edit does that: ${out.summary ?? wish}`.slice(0, 200))
     const rules = (
       s.proposals[key]?.origin === 'rules'
         ? s.proposals[key].hunks
@@ -832,7 +847,50 @@ export async function analyse(key: string, s: Store = healthStore()) {
         (h) => !addsShout(h) && ![...model, ...kept].some((m) => meets(m, h)),
       )
     })
-    const all = guardHunks(A.dedupe([...model, ...kept, ...fixed]))
+    // the change waiting on this same text, when the owner asks for one thing more: its edits stay, but for what the new ones meet
+    const was = s.proposals[key]
+    const joined = wish && was?.status === 'pending' && was.skillHash === sk.hash ? was : undefined
+    if (joined) {
+      const mine = guardHunks(A.dedupe(model))
+      const all = [...mine, ...joined.hunks.filter((h) => !mine.some((m) => m.id === h.id || meets(m, h)))]
+      const live = new Set(all.map((h) => h.id))
+      const steps = (joined.plan?.steps ?? [])
+        .map((x) => ({
+          ...x,
+          had: x.hunks.length,
+          hunks: x.hunks.filter((id) => live.has(id) && !mine.some((m) => m.id === id)),
+        }))
+        .filter((x) => !x.had || x.hunks.length)
+        .map(({ had: _, ...x }) => x)
+      Object.assign(joined, {
+        hunks: all,
+        origin: 'model',
+        tokensAfter: loadTokens(files, all),
+        costUsd: (joined.costUsd ?? 0) + costUsd,
+        at: new Date().toISOString(),
+        ...(joined.plan && {
+          plan: {
+            ...joined.plan,
+            steps: [
+              {
+                id: `ask:${Date.now().toString(36)}`,
+                kind: 'edit' as const,
+                title: wish.replace(/\s+/g, ' ').slice(0, 100),
+                why: out.summary,
+                confidence: 1,
+                hunks: mine.map((h) => h.id),
+              },
+              ...steps,
+            ],
+          },
+        }),
+      })
+      joined.after = afterOf(doc0, joined, s)
+      saveHealth()
+      analysing.delete(key)
+      return
+    }
+    const all = guardHunks(A.dedupe([...model, ...(wish ? [] : kept), ...(wish ? [] : fixed)]))
     const fixes = Object.fromEntries(
       (out.fixes ?? []).map((fx) => [
         fx.finding - 1,

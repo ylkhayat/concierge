@@ -58,6 +58,43 @@ const Out = v.looseObject({
   go: v.optional(v.unknown()),
   goWhy: v.optional(v.unknown()),
 })
+
+// --- the cursor: a question asked on any page is answered on the page. The page sends its places (what is on screen, each
+// with an id and its words: src/next/cursor/places.ts), the model picks the ones to point at, in order, and the page's one
+// cursor goes from one to the next and says each sentence there. Every step is held to the places sent.
+export const PLACES_MAX = 110
+const PLACES_CHARS = 12_000
+export const STEPS_MAX = 6
+export const SAY_MAX = 220
+const STEPS_SCHEMA = {
+  ...OUTPUT_SCHEMA,
+  properties: {
+    ...OUTPUT_SCHEMA.properties,
+    steps: {
+      type: 'array',
+      maxItems: STEPS_MAX,
+      items: {
+        type: 'object',
+        required: ['at', 'say'],
+        properties: {
+          at: { type: 'string', description: 'the id of a place on screen, exactly as listed' },
+          say: { type: 'string', maxLength: SAY_MAX },
+          open: { type: 'boolean', description: 'open this place (only one marked "opens")' },
+        },
+      },
+    },
+    more: {
+      type: 'boolean',
+      description:
+        'true when the answer is behind the last step, which opens it: you are asked again with what it shows',
+    },
+  },
+}
+const CURSOR_SYSTEM = [
+  'You are also a cursor on the page the person is looking at. "On screen" lists its places: an id, whether it opens, and the words on it. Answer from those words first, and show it: steps are the places to point at, in the order that explains best, 1 to 5 of them, each with one or two short sentences said there.',
+  'What a step says must hold the actual finding (the number, the reason, what it means for the question), never "here you can see". Together the steps are the whole answer; "answer" is the same in one line. Point at the most exact place (a row, not its section). Never write a place\'s id, or "the snapshot", in what you say. Leave steps out only when nothing on screen bears on the question.',
+  'A step may open a place marked "opens" (a tab, a closed group, a row, a page in the menu) when what is behind it is needed. When the answer itself is behind it, make that the last step, set open, and set "more": you are asked again with what it shows. Never guess what is behind it, and never tell the person to open it: open it.',
+].join('\n')
 const str = v.pipe(v.string(), v.maxLength(200))
 const Raw = v.looseObject({
   kind: v.picklist(INTENT_KINDS),
@@ -330,7 +367,7 @@ export type Request = {
   text?: string
   /** `start`: the Inbox's own top item ("pr:<id>" or "ticket:<id>", `startWhy` its one-line reason), read by the page from
    *  the list it shows, for the questions the server answers without a model. Checked against the data before use. */
-  page?: Page & { start?: string; startWhy?: string }
+  page?: Page & { start?: string; startWhy?: string; places?: Place[] }
   model?: import('./modelChoice.ts').Choice
   history?: Turn[]
 }
@@ -350,7 +387,8 @@ export type Answer =
       go?: Intent // the ONE place to take the person, only when their words asked for it
       goWhy?: string
       looked?: string // what the answer was drawn from, in words ("runs")
-      tour?: TourStep[] // on the Codebase map: the places to walk through, in order, each with one sentence
+      tour?: TourStep[] // the places to walk through, in order, each with what is said there (the Codebase map's, or the page's)
+      more?: true // the last step opens where the answer is: ask again with what it shows
       cost: Cost
       capped?: 'day' | 'question'
       dropped: number
@@ -403,7 +441,41 @@ export function startHere(text: string, req: Request, src: Source): Answer | und
 // by a model that reads the repository (its reading tools only, nothing written) and walks the person through the map's
 // own boxes: nothing is drawn, the map is only shown, place after place.
 export type TourStep = { at: string; say: string; open?: true }
-export type Place = { at: string; what?: string }
+export type Place = { at: string; what?: string; open?: boolean }
+/** What the page sent, made safe to quote: ids as written (a strict shape), words clipped and scrubbed, bounded as a whole. Pure. */
+export function placesOf(raw: Place[] | undefined): Place[] {
+  const out: Place[] = []
+  const seen = new Set<string>()
+  let used = 0
+  for (const p of raw ?? []) {
+    if (out.length >= PLACES_MAX) break
+    if (!/^[\w:.-]{1,60}$/.test(p.at) || seen.has(p.at)) continue
+    const what = datum(p.what, 300)
+    if (!what) continue
+    used += what.length + p.at.length + 4
+    if (used > PLACES_CHARS) break
+    seen.add(p.at)
+    out.push({ at: p.at, what, ...(p.open && { open: true }) })
+  }
+  return out
+}
+/** The steps the model gave, held to the places on screen: a stranger's id is dropped (never a pointer on nothing), only a
+ *  place that opens is opened, and `more` counts only when the last step opens something. Pure. */
+export function stepsOf(raw: unknown, more: unknown, places: Place[]): { steps: TourStep[]; more: boolean } {
+  const byId = new Map(places.map((p) => [p.at, p]))
+  const steps: TourStep[] = []
+  for (const s of Array.isArray(raw) ? raw : []) {
+    const p = byId.get(String((s as TourStep)?.at ?? '').trim())
+    // (an id is the model's way to point, never words for a person)
+    const say = datum((s as TourStep)?.say, SAY_MAX + 40)
+      .replace(/\s*[([](?:p\d+(?:,\s*)?)+[)\]]/g, '')
+      .slice(0, SAY_MAX)
+    if (!p || !say) continue
+    steps.push({ at: p.at, say, ...((s as TourStep).open === true && p.open && { open: true as const }) })
+    if (steps.length === STEPS_MAX) break
+  }
+  return { steps, more: more === true && !!steps.at(-1)?.open }
+}
 export const GUIDE_CAP_USD = 0.6
 const GUIDE_SCHEMA = {
   type: 'object',
@@ -541,12 +613,16 @@ export async function answer(req: Request, d: Deps, onPartial?: (answerSoFar: st
   const snap = buildSnapshot(await d.source(), page, topic)
   use.asks.push(d.now())
   const budget = Math.min(QUESTION_CAP_USD, left)
+  const places = placesOf(req.page?.places)
+  const shown = places.length
+    ? `${snap.text}\n\nOn screen (id | words):\n${places.map((p) => `${p.at}${p.open ? ' (opens)' : ''} | ${p.what}`).join('\n')}`
+    : snap.text
   let got: Asked<unknown>
   try {
     got = await d.ask({
-      prompt: promptOf(text, snap.text, snap.shown, req.history),
-      schema: OUTPUT_SCHEMA,
-      system: SYSTEM,
+      prompt: promptOf(text, shown, snap.shown, req.history),
+      schema: places.length ? STEPS_SCHEMA : OUTPUT_SCHEMA,
+      system: places.length ? `${SYSTEM}\n${CURSOR_SYSTEM}` : SYSTEM,
       budget,
       provider: routed.provider as ProviderId,
       ...(routed.model && { model: routed.model }),
@@ -573,14 +649,19 @@ export async function answer(req: Request, d: Deps, onPartial?: (answerSoFar: st
   }
   d.saved()
   const out = validate(got.out, snap.dests, { nav: wantsNav(text) })
-  if (!out.answer && !out.intents.length) return no('failed', 'The assistant did not give an answer.')
+  const raw = (got.out ?? {}) as { steps?: unknown; more?: unknown }
+  const walk = stepsOf(raw.steps, raw.more, places)
+  if (!out.answer && !out.intents.length && !walk.steps.length)
+    return no('failed', 'The assistant did not give an answer.')
   const capped = spent + got.costUsd >= d.capUsd() ? 'day' : got.costUsd >= QUESTION_CAP_USD ? 'question' : undefined
   return {
     ok: true,
     answer: out.answer,
     intents: out.intents,
     ...(out.go && { go: out.go, ...(out.goWhy && { goWhy: out.goWhy }) }),
-    looked: LOOKED[topic],
+    // (asked to be taken somewhere: the move is the answer, no walk before it)
+    ...(!out.go && walk.steps.length && { tour: walk.steps, ...(walk.more && { more: true as const }) }),
+    looked: places.length ? 'this page' : LOOKED[topic],
     cost: {
       usd: got.costUsd,
       provider: got.provider,

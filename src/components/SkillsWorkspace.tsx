@@ -547,6 +547,12 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
       refresh('/skills/health')
     }),
   )
+  // one skill's edit, in place: Analyse with the owner's words, joined to the change waiting on it
+  const editKey = cur && health.get(cur.name)?.key
+  const edit = useAct((wish: string) => api('/skills/health/analyse', { key: editKey, wish }), {
+    onDone: (r: { error?: string }) => (r?.error ? say(r.error, 'hint') : refresh('/skills/health')),
+    onError: (e) => say(e.message, 'hint'),
+  })
   // a source: picked by a click on its name, dropped by Esc, a click on the list's empty room or the chip's General
   const pickSource = (s: { key: string; name: string }) => {
     setSelState(undefined)
@@ -568,7 +574,12 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
       },
       say,
       sendChange,
-      { sync: (key) => sync.run(key), clear: clearAll },
+      {
+        sync: (key) => sync.run(key),
+        edit: (wish) => edit.run(wish),
+        clear: clearAll,
+        names: listed.all.map((r) => r.name),
+      },
     ),
   )
   const watch = [...counted.health.values()].filter(waits).length + (counted.hv?.held.length ?? 0)

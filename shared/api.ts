@@ -115,7 +115,17 @@ export const PlanProject = v.looseObject({ project: text })
 export const AssistantAsk = v.looseObject({
   text,
   page: v.optional(
-    v.looseObject({ view: text, target: text, mode: text, start: v.optional(text), startWhy: v.optional(text) }),
+    v.looseObject({
+      view: text,
+      target: text,
+      mode: text,
+      start: v.optional(text),
+      startWhy: v.optional(text),
+      // what is on the screen, for the cursor to point at (src/next/cursor/places.ts): the server clips and scrubs it
+      places: v.optional(
+        v.array(v.looseObject({ at: v.string(), what: v.optional(v.string()), open: v.optional(v.boolean()) })),
+      ),
+    }),
   ),
   model: v.optional(ModelChoice),
   history: v.optional(v.array(v.looseObject({ q: v.string(), a: v.string() }))),

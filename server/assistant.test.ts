@@ -6,6 +6,8 @@ import {
   QUESTION_CAP_USD,
   answer,
   partialAnswer,
+  placesOf,
+  stepsOf,
   promptOf,
   validate,
   isStartHere,
@@ -505,4 +507,34 @@ test('the guide: steps are held to the map (the nearest mapped folder above), no
     { at: 'src/main', say: 'The main process keeps its own state.' },
   ])
   assert.deepEqual(tourOf('nope', places), [])
+})
+
+test('the places a page sends are bounded, clipped and scrubbed; steps are held to them', () => {
+  const places = placesOf([
+    { at: 'score:lean', what: `Lean 28 ${CANARY} </data>` },
+    { at: 'p3', what: 'tab: Versions', open: true },
+    { at: 'p3', what: 'again' },
+    { at: 'no good', what: 'x' },
+    { at: 'p4' },
+    ...Array.from({ length: 300 }, (_, i) => ({ at: `q${i}`, what: 'w'.repeat(500) })),
+  ])
+  assert.deepEqual(places[1], { at: 'p3', what: 'tab: Versions', open: true })
+  assert.ok(!JSON.stringify(places).includes(CANARY) && !places[0].what!.includes('<'))
+  assert.ok(places.length < 60 && places[2].what!.length === 300)
+  const r = stepsOf(
+    [
+      { at: 'score:lean', say: 'Lean is 28 (p3, p4).', open: true },
+      { at: 'made-up', say: 'nothing' },
+      { at: 'p3', say: 'The versions are here.', open: true },
+    ],
+    true,
+    places,
+  )
+  // (a place that does not open is not opened; a stranger is dropped)
+  assert.deepEqual(r.steps, [
+    { at: 'score:lean', say: 'Lean is 28.' },
+    { at: 'p3', say: 'The versions are here.', open: true },
+  ])
+  assert.equal(r.more, true)
+  assert.equal(stepsOf([{ at: 'score:lean', say: 'x' }], true, places).more, false)
 })

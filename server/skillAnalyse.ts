@@ -258,6 +258,7 @@ export function analysePrompt(
   findings: string,
   balance = '',
   left = '', // a second pass: what the first left without an edit
+  wish = '', // the owner's own words, from the chat box: only this is done
 ) {
   const numbered = files
     .map(
@@ -269,7 +270,7 @@ export function analysePrompt(
     )
     .join('\n\n')
     .slice(0, 150_000)
-  return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\nWhere its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\n${balance ? `${balance}\n\n` : ''}${left ? `${left}\n\n` : ''}Propose the changes.`
+  return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\nWhere its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\n${balance ? `${balance}\n\n` : ''}${left ? `${left}\n\n` : ''}${wish ? `This time the owner asks for one thing. Do it, whole, and nothing else: no other proposals, no fixes, splits or moves.\n<request>\n${wish.replace(/[<>]/g, '')}\n</request>` : 'Propose the changes.'}`
 }
 
 /** The skill's scores, weakest first, for the model to aim at: the axes under 70 with their reasons. */
@@ -404,12 +405,13 @@ export async function analyseSkill(
   profile?: CostProfile,
   balance = '',
   left?: (out: ModelOut, hunks: Hunk[]) => string, // what the plan leaves without an edit, said for the model ('' none)
+  wish = '', // the owner's request: one pass that does only that
 ) {
   const p = profile ?? (await profileFor(sk.name, files).catch(() => undefined))
   const budgetUsd = Number(process.env.CONCIERGE_SKILL_ANALYSE_BUDGET) || budgetFor(p?.perMonth.usd ?? 0)
   const hunksIn = (o: ModelOut) => (o.proposals ?? []).flatMap((x) => hunksOf(x.edits, files, `${x.title}: ${x.why}`))
   const first = await ask(
-    analysePrompt(sk, files, p, contracts, findings, balance),
+    analysePrompt(sk, files, p, contracts, findings, balance, '', wish),
     ANALYSE_SCHEMA,
     ANALYSE_SYSTEM,
     budgetUsd,
@@ -418,7 +420,7 @@ export async function analyseSkill(
   let out = first.out,
     costUsd = first.costUsd,
     passes = 1
-  const rest = left?.(out, hunksIn(out)) ?? ''
+  const rest = wish ? '' : (left?.(out, hunksIn(out)) ?? '')
   const more = budgetUsd - costUsd
   // a second pass only on what is left, and only when the budget still has a fair part of itself
   if (rest && more >= budgetUsd * 0.2) {

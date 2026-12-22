@@ -1,5 +1,6 @@
 import { adopt, adv, useBasic } from '../level.ts'
 import { ChatDock } from './dock/ChatDock.tsx'
+import { Cursor } from './cursor/Cursor.tsx'
 import { designDests, designViewOfDest } from './design/dock.ts'
 import { useLevelSwitch } from './kit/LevelSwitch.tsx'
 import { startUsage } from './kit/usage.ts'
@@ -1122,6 +1123,8 @@ export function NextApp() {
                 </Suspense>
               </Caught>
             </div>
+            {/* the one cursor of the app: it answers on the page itself (src/next/cursor) */}
+            <Cursor />
             {/* the one chat box of the app, under the whole stage: the list and the open item alike (src/next/dock) */}
             <ChatDock
               shell={{

@@ -36,12 +36,30 @@ test('on the Overview or a list, words draft a change', () => {
     instruction: 'move everything about crit into its own skill',
   })
 })
-test('on a skill page, the draft starts from that skill', () => {
-  assert.deepEqual(wordsAsk('shorten it', { skill: 'review-pr' }), {
-    kind: 'draft',
-    instruction: 'shorten it',
-    focus: 'review-pr',
-  })
+test('on a skill, an instruction for it edits it in place; one that reaches other skills is a change of its own', () => {
+  const here = { skill: 'review-pr' },
+    names = ['review-pr', 'revise', 'crit']
+  assert.deepEqual(wordsAsk('shorten it', here, names), { kind: 'edit', skill: 'review-pr', wish: 'shorten it' })
+  assert.equal(wordsAsk('shorten review-pr', here, names)?.['kind' as never], 'edit')
+  for (const t of [
+    'move its crit-legacy part into its own skill',
+    'move the exchange part to revise',
+    'shorten it and all my skills',
+    'split it into two skills',
+  ])
+    assert.deepEqual(wordsAsk(t, here, names), { kind: 'draft', instruction: t, focus: 'review-pr' }, t)
+})
+test('a question never starts work: it is left to the cursor, on every Skills page', () => {
+  for (const here of [
+    {},
+    { skill: 'bliro-exec' },
+    { source: { key: 's', name: 'agent-skills' } },
+    { change: { id: 'c1', status: 'ready' } },
+    { change: { id: 'c1', status: 'drafting' } },
+  ])
+    for (const q of ['why is lean so low?', 'what changed in v3', 'explain the findings'])
+      assert.equal(wordsAsk(q, here), undefined, q)
+  assert.equal(wordsAsk('lean is low', { skill: 'bliro-exec' }), undefined) // (unclear: answered, not acted on)
 })
 test('on a change, words are the note of its redraft; while drafting, or once landed, not', () => {
   assert.deepEqual(wordsAsk('keep the examples in revise', { change: { id: 'c1', status: 'ready' } }), {
@@ -110,8 +128,8 @@ test('the verbs are heard only on their place and only while no agent has the bo
   off()
 })
 test('what the empty box says, per page', () => {
-  assert.match(placeholderOf({}), /^Change your skills/)
-  assert.match(placeholderOf({ skill: 'revise' }), /^Change revise/)
+  assert.match(placeholderOf({}), /^Ask about your skills/)
+  assert.match(placeholderOf({ skill: 'revise' }), /^Ask about revise/)
   assert.match(placeholderOf({ change: { id: 'c1', status: 'ready' } }), /redraft/)
 })
 test('a draft is said, written, then opened on Skills (after the move, when typed elsewhere); an error is said', async () => {
@@ -171,7 +189,7 @@ test('a source selected: the box names it, its suggestions are its own, the chip
     async () => ({}),
     { clear: () => cleared++ },
   )
-  assert.match(v.placeholder!, /^Change ylkhayat\/agent-skills: /)
+  assert.match(v.placeholder!, /^Ask about ylkhayat\/agent-skills, or change it: /)
   assert.deepEqual(
     v.suggest!.map((s) => s.id),
     ['source-sync', 'source-upstream', 'source-move'],
@@ -243,9 +261,5 @@ test('the existing selections keep their words, and are the subject in their tur
     ).subject?.label,
     'revise',
   )
-  assert.deepEqual(wordsAsk('shorten it', { skill: 'revise' }), {
-    kind: 'draft',
-    instruction: 'shorten it',
-    focus: 'revise',
-  })
+  assert.deepEqual(wordsAsk('shorten it', { skill: 'revise' }), { kind: 'edit', skill: 'revise', wish: 'shorten it' })
 })

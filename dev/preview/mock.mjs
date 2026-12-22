@@ -1748,7 +1748,51 @@ http
         truncated: false,
         ...more,
       })
-      const out = /offline|sign/.test(t)
+      // the cursor (src/next/cursor): "why/what holds" on a page walks its scores, a finding and a closed group; "compare" opens
+      // what is behind a door first and is asked again (`more`)
+      const places = b.page?.places ?? [],
+        by = (re) => places.find((x) => re.test(`${x.at} ${x.what}`))
+      const walk = (...xs) =>
+        xs.filter(([p]) => p).map(([p, say, open]) => ({ at: p.at, say, ...(open && p.open && { open: true }) }))
+      if (process.env.MOCK_PLACES) console.log(JSON.stringify(places, null, 1))
+      const door =
+        (/behind/.test(t) && places.find((x) => x.open && /menu: Skills/.test(x.what))) ||
+        (/inside/.test(t) &&
+          b.page?.view === 'inbox' &&
+          !b.page.target &&
+          places.find((x) => x.open && /app#104|app#100/.test(x.what)))
+      const steps =
+        b.page?.view === 'codebase'
+          ? [
+              { at: 'apps/web', say: 'It starts here: `main.tsx` mounts the app.', open: true },
+              { at: 'apps/api', say: 'The server answers it.' },
+            ]
+          : door
+            ? walk([
+                door,
+                /inside/.test(t) ? 'It is this one: opening it.' : 'Your skills are here: opening them.',
+                true,
+              ])
+            : /holds|weak|why is/.test(t)
+              ? walk(
+                  [
+                    by(/^radar/),
+                    'The shape is pulled in on two sides: `Lean` and `Room` are far below the rest, and the weakest score pulls the overall down.',
+                  ],
+                  [
+                    by(/^score:lean/),
+                    'This is the main brake: about 5,200 tokens are loaded on every run, most of them recipes a capable model follows anyway.',
+                  ],
+                  [by(/row: Lean/), 'These edits raise it: they cut the recipes and the repeated warnings.', true],
+                  [by(/section: Findings/), 'What the checks found is listed here, worst first.'],
+                )
+              : places.length && !/red|setting|long|slow|take me|offline/.test(t)
+                ? walk([
+                    places.find((x) => /^row/.test(x.what)),
+                    'Start with this one: it waits on you and blocks what is under it.',
+                  ])
+                : []
+      const out0 = /offline|sign/.test(t)
         ? {
             ok: false,
             unavailable: true,
@@ -1802,6 +1846,7 @@ http
                         { kind: 'open-pr', id: 'acme/app#104' },
                         { kind: 'open-ticket', id: 'AC-200' },
                       ])
+      const out = steps.length && out0.ok && !out0.go ? { ...out0, tour: steps, ...(door && { more: true }) } : out0
       if (!/stream=1/.test(req.url ?? '')) return json(res, out)
       res.writeHead(200, { 'content-type': 'application/x-ndjson' })
       const words = out.ok ? out.answer.split(' ') : []
