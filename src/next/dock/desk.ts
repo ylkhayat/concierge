@@ -6,40 +6,9 @@
 // Pure rules (desk.test.ts): the seats, the Tab order, what Esc and a message do, the words of a receipt and of the
 // speedometer. AgentStrip.tsx draws it, useDesk.ts reads and writes it, ChatDock.tsx binds it.
 
-// ── the contract (dev/overhaul/front-desk.md; the server's types, said again here until both halves are on one branch) ──
-export type Journey = {
-  key: string // pr:… | ticket:… | stack:…
-  kind: 'pr' | 'ticket' | 'stack'
-  id: string // the PR id, ticket id or stack key
-  label: string // "PR #102", "AC-200", "Stack app#103"
-  title?: string
-  run?: string // the live run's key (none: nothing runs, the journey is only a known target)
-  state: 'running' | 'queued' | 'asks' | 'idle'
-  intent?: string
-  doing?: string
-  since?: string
-  members?: string[] // a stack's PR ids; a ticket's PR ids
-  worktree?: string
-  machine?: string
-  costUsd?: number
-  tokensPerMin?: number // over the last minute; 0 when idle; absent when not known
-}
-export type Target = { key: string; kind: Journey['kind']; id: string; label: string; part?: string }
-export type Routed = {
-  id: string
-  text: string
-  at: string
-  verdict: 'steer' | 'start' | 'held' | 'sent' | 'cancelled' | 'failed'
-  target?: Target
-  run?: string
-  intent?: string
-  by: 'rule' | 'model' | 'you'
-  why: string
-  sendAt?: string // steer/start: when the server sends it unless changed
-  options?: (Target | undefined)[] // held: where it could go, best first
-  error?: string
-}
-export type FrontDesk = { ledger: Journey[]; routed: Routed[]; rate: { tokensPerMin: number; usdPerHour?: number } }
+// ── the contract (dev/overhaul/front-desk.md): the server's own types ──
+import type { FrontDesk, Journey, Routed, Target } from '../../../shared/frontDesk.ts'
+export type { FrontDesk, Journey, Routed, Target }
 
 // ── journeys and their seats ────────────────────────────────────────────────────────────────────────────────────────
 /** How many seats the strip draws; the journeys past them are a count ("+8") and the popover's rows. */
