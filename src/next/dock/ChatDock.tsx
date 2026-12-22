@@ -32,7 +32,9 @@ import { assistant, useCard } from './assistantStore.ts'
 import type { ShellNav } from './context.ts'
 import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
+import { AgentStrip } from './AgentStrip.tsx'
 import { AgentWatch } from './AgentWatch.tsx'
+import { DESK, escOf, pageOf, sendOf, step, type Focus, type Journey } from './desk.ts'
 import { bind } from './place.ts'
 import { hereOf, watchOf } from './watch.ts'
 import './dock.css'
@@ -42,6 +44,8 @@ import { composer, facts, focusDock } from './dom.ts'
 import { stack, useStackShown } from './stack.ts'
 import { changeOf, escAction, keyAction, liftOf } from './focus.ts'
 import { DockHooksContext, type DockHooks, type Submit } from './hooks.ts'
+import { DeskNote, HeldNote, placeItems } from './parts.tsx'
+import { useDesk } from './useDesk.ts'
 import { movedTo, parseNav, routeCtxOf, toAction, type NavAction, type NavCtx } from './nav.ts'
 import { decide, newRouteId, once } from './route.ts'
 import { dock, useDockSnapshot } from './store.ts'
@@ -125,6 +129,9 @@ export function ChatDock({ shell }: { shell: Shell }) {
   const hereKey = ctx?.key
   const watched = watchOf(runsQ.data?.runs, hereKey, { max: WATCH_ROWS })
   const here = hereOf(runsQ.data?.runs, hereKey)
+  // the front desk (desk.ts), on a server that has one: the journeys and their seats, the focus (the item the box is bound
+  // to), the messages routed and held. An older server: `desk.on` is false and everything below is as it was
+  const desk = useDesk(hereKey)
   // the Board's lane height; whether the lane is on screen is the placement's to say (place.ts: data-strip on the row)
   const stripH = useSyncExternalStore(stack.subscribe, stack.getHeight, stack.getHeight)
   const model = useModelChoice(ctx?.key ?? `app:${shell.dest}`) // (the same pick the box's switcher shows: Advanced only, else Auto)
@@ -144,8 +151,8 @@ export function ChatDock({ shell }: { shell: Shell }) {
   const subject = subjectOf({ key: ctx?.key, named: ctx?.subject, verbs })
   const general = verbs?.clear ?? ctx?.clear ?? (ctx && shell.hasList ? shell.toList : undefined)
   const sendChange = useSendChange((m, tone) => dock.say(m, undefined, tone)) // (`/change`, from any page)
-  const live = useRef({ nav, ctx, shell, model, cond, startItem, verbs, sendChange })
-  live.current = { nav, ctx, shell, model, cond, startItem, verbs, sendChange }
+  const live = useRef({ nav, ctx, shell, model, cond, startItem, verbs, sendChange, desk, general })
+  live.current = { nav, ctx, shell, model, cond, startItem, verbs, sendChange, desk, general }
   const guard = useRef(once()).current
 
   /** The one place a move is made: the page's own panes, or the shell's places. Says it, with the way back. */
@@ -303,6 +310,11 @@ export function ChatDock({ shell }: { shell: Shell }) {
     // the page's own words when they are an instruction (Skills: a change); what is asked is left to the cursor
     const mine = verbs?.words?.(text)
     if (mine) return mine
+    // the front desk: no item is open, so an instruction goes to the server, which says where it goes (the receipt is the
+    // box's note line); a question stays the assistant's. With an item open the words are its agent's, as they were
+    const { desk } = live.current
+    if (sendOf({ on: desk.on, focus: desk.focus, text }) === 'route')
+      return { kind: 'consume', clear: true, run: () => live.current.desk.send(text, `app:${shell.dest}`) }
     const p = planAsk(text, { agent: !!ctx, answering: false })
     if (p.kind === 'ask') return { kind: 'consume', clear: true, run: () => void askNow(p.text) }
     const chip = d.chip && toAction(d.chip)
@@ -320,7 +332,65 @@ export function ChatDock({ shell }: { shell: Shell }) {
     return { kind: 'send' }
   }).current
 
+  /** The person focuses an agent (a seat pressed, Tab) or the front desk (Esc, the end of Tab): the agent's item opens, as a
+   *  line of the watch always opened it; the front desk is the open item closed. Quiet: the strip marks where you are. */
+  const focusOn = useRef((f: Focus | Journey): boolean => {
+    const { nav, shell, desk, general } = live.current
+    if ('at' in f && f.at !== 'agent') {
+      if (f.at === 'desk') general?.()
+      return f.at === 'desk' && !!general
+    }
+    const j = 'at' in f ? desk.ledger.find((x) => x.key === f.key) : f
+    const page = j && pageOf(j)
+    // (validated: only a page the lists know, through the shell's own handlers)
+    if (!j || !page || !(page.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === page.id)) {
+      dock.say(`${j?.label ?? 'It'} is not in your lists`, undefined, 'hint')
+      return false
+    }
+    if (page.go === 'pr') shell.goPr(page.id)
+    else shell.goTicket(page.id)
+    return true
+  }).current
+  const deskBack = `app:${shell.dest}`
   const hooks: DockHooks = {
+    desk: desk.on
+      ? {
+          // Tab in the text field: the next agent, at the end the front desk (no agents: the key is the browser's)
+          tab: (back) => {
+            const { desk, nav, general } = live.current
+            // (only what can be gone to is walked: an agent whose item is not in the lists is its seat's press and its hint,
+            // and the front desk only where the open item can be closed)
+            const by = new Map(desk.ledger.map((j) => [j.key, pageOf(j)]))
+            const order = desk.order.filter((k) => {
+              const p = by.get(k)
+              return !!p && (p.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === p.id)
+            })
+            let to = step(order, desk.focus, back)
+            if (to?.at === 'desk' && desk.focus.at !== 'desk' && !general) to = step(order, DESK, back)
+            if (!to) return false
+            focusOn(to)
+            return true
+          },
+          receipt: desk.pending && (
+            <DeskNote
+              key={desk.pending.id}
+              r={desk.pending}
+              items={placeItems(desk.pending, desk)}
+              busy={desk.busy}
+              onUndo={() => desk.undo(desk.pending!, deskBack)}
+            />
+          ),
+          // (a held message waits AT the front desk: with an item open the strip's amber dot says it, and its popover has it)
+          held: !ctx && desk.held[0] && (
+            <HeldNote
+              r={desk.held[0]}
+              more={desk.held.length - 1}
+              items={placeItems(desk.held[0], desk)}
+              busy={desk.busy}
+            />
+          ),
+        }
+      : undefined,
     nav,
     go: perform,
     submit,
@@ -396,12 +466,13 @@ export function ChatDock({ shell }: { shell: Shell }) {
       }
       const inCard = !!t?.closest?.('[data-assistant], [data-conductor-card]')
       if ((t !== composer() && !inCard) || t?.closest?.('.cond-answer')) return // (an answer being typed leaves with its own Esc)
-      const { cond } = live.current
+      const { cond, desk, general } = live.current
       const a = escAction({
         menu: false,
         card: !!assistant.get() || cond.open,
         note: !!dock.get().note?.back,
         focused: !inCard,
+        agent: desk.on && escOf(desk.focus) === 'desk' && !!general,
       })
       if (a === 'close-card') {
         e.preventDefault()
@@ -413,6 +484,11 @@ export function ChatDock({ shell }: { shell: Shell }) {
         e.preventDefault()
         e.stopImmediatePropagation()
         dock.undo()
+      } else if (a === 'desk') {
+        // from a focused agent: the front desk (its item closed), the box still yours to type in
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        focusOn(DESK)
       } else if (a === 'blur') t?.blur()
     }
     addEventListener('keydown', on, true)
@@ -486,20 +562,30 @@ export function ChatDock({ shell }: { shell: Shell }) {
       style={{ ['--strip-h' as string]: `${stripH}px` }}
     >
       {/* the agents at work elsewhere: the foot of the list pane, or the free room left of the box (dock.css shows it where there is room) */}
-      <div className="dock-watch" data-watch={ctx?.watch || watched.lines.length ? '' : undefined}>
-        {ctx?.watch ?? (
-          <AgentWatch
-            lines={watched.lines}
-            more={watched.more}
-            advanced={!shell.basic}
-            open={(l) => {
-              // (validated: only a page the lists know, through the dock's own move)
-              const known = (l.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === l.id)
-              if (known) perform({ kind: l.go, id: l.id })
-              else dock.say(`${l.label} is not in your lists`, undefined, 'hint')
-            }}
-          />
-        )}
+      <div
+        className="dock-watch"
+        data-desk={desk.on && !ctx?.watch ? '' : undefined}
+        data-watch={
+          ctx?.watch || (desk.on ? desk.seats.length || desk.held.length : watched.lines.length) ? '' : undefined
+        }
+      >
+        {ctx?.watch ??
+          (desk.on ? (
+            // a server with a front desk: every agent has a seat, the focused one marked (AgentStrip.tsx)
+            <AgentStrip desk={desk} advanced={!shell.basic} open={focusOn} />
+          ) : (
+            <AgentWatch
+              lines={watched.lines}
+              more={watched.more}
+              advanced={!shell.basic}
+              open={(l) => {
+                // (validated: only a page the lists know, through the dock's own move)
+                const known = (l.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === l.id)
+                if (known) perform({ kind: l.go, id: l.id })
+                else dock.say(`${l.label} is not in your lists`, undefined, 'hint')
+              }}
+            />
+          ))}
       </div>
       {/* the pane the box serves: the card over it, and the box, on one column (.dock-col) */}
       <div className="dock-pane">

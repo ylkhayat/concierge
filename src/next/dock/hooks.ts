@@ -1,5 +1,5 @@
 // What the dock hands the composer inside it (components/NextSteps.tsx): the navigation it can do, and the decision on a submit.
-import { createContext } from 'react'
+import { createContext, type ReactNode } from 'react'
 import type { NavAction, NavCtx } from './nav.ts'
 import type { Said } from './subject.ts'
 import type { Suggest } from './verbs.ts'
@@ -25,5 +25,8 @@ export type DockHooks = {
   working?: { words: string; since?: string }
   /** what the box talks to (subject.ts: only a click sets it), and the way back to the page in general (none: it is) */
   subject?: { said: Said; general?: () => void }
+  /** the front desk (desk.ts), on a server that has one: Tab in the text field walks the agents (false: the key is the
+   *  browser's), the receipt of the words just routed, and the message held here until the person says where it goes */
+  desk?: { tab: (back: boolean) => boolean; receipt?: ReactNode; held?: ReactNode }
 }
 export const DockHooksContext = createContext<DockHooks | undefined>(undefined)

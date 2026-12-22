@@ -111,7 +111,7 @@ export function regionOf(stage: HTMLElement): Span {
 }
 
 /**
- * Keeps the row's `--dock-x`, `--dock-pane` and `--page-pad` (and `data-list`, `data-side`, `data-shelf`, `data-strip`, `data-free`) true to the
+ * Keeps the row's `--dock-x`, `--dock-pane` and `--page-pad` (and `data-list`, `data-side`, `data-shelf`, `data-strip`, `data-free`, `data-aside`) true to the
  * pane on screen, and the pane's `--dock-over` to the card open over the box. Written straight to the elements: a
  * placement is never a render. Returns `place` (call it after a commit that may have changed the page) and `stop`.
  */
@@ -189,6 +189,12 @@ export function bind(row: HTMLElement) {
     const lane = pane?.querySelector<HTMLElement>('.xb-dock[data-lane]')
     flag('data-strip', !!lane && lane.getClientRects().length > 0 && lane.offsetWidth > 8)
     flag('data-free', bx.x >= AGENTS_ROOM)
+    // a list column left of the row (the shell's: it runs to the window's foot beside the box): the agents strip of a
+    // server with a front desk stands at its foot, on the box's line (dock.css reads --dock-aside)
+    const aside = row.closest('.shell-main')?.previousElementSibling
+    const aw = aside instanceof HTMLElement && aside.matches('.shell-list') ? aside.offsetWidth : 0
+    set(row, '--dock-aside', `${aw}px`)
+    flag('data-aside', aw >= AGENTS_ROOM)
     // a card open over the box: the page's scroll ends clear of it (.dock-clear reads --dock-over)
     const card = row.querySelector<HTMLElement>('.dock-card-in')
     if (pane) set(pane, '--dock-over', card ? `${card.offsetHeight + 8}px` : undefined)

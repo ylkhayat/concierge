@@ -36,6 +36,15 @@ import { Kbd } from '../../design/Kbd.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { useNow } from '../../lib.ts'
+import {
+  leftOf,
+  live,
+  placesFor,
+  receiptOf,
+  type Journey,
+  type Routed as Desked,
+  type Target as Place,
+} from './desk.ts'
 import type { DockHooks } from './hooks.ts'
 import type { Kind } from './subject.ts'
 import { clockOf } from './watch.ts'
@@ -364,6 +373,84 @@ export function RouteNote({
           { id: 'keep', label: 'Keep editing', onSelect: onKeep },
         ]}
       />
+    </span>
+  )
+}
+
+/** Where a routed message can go instead, as the rows of a menu: each place and what sending there does; then the way to drop it. */
+export function placeItems(
+  r: Desked,
+  desk: { ledger: Journey[]; move: (r: Desked, to: Place) => void; cancel: (r: Desked) => void },
+): MenuItem[] {
+  const at = new Set(desk.ledger.filter(live).map((j) => j.key))
+  return [
+    { heading: 'Send it to' },
+    ...placesFor(r, desk.ledger).map((t) => ({
+      id: `${t.key}|${t.part ?? ''}`,
+      label: t.part ? `PR #${t.part.split('#').pop()} of ${t.label}` : t.label,
+      icon: KIND_ICON[t.kind],
+      hint: at.has(t.key) ? 'Steers its agent' : 'Starts an agent',
+      onSelect: () => desk.move(r, t),
+    })),
+    { separator: true as const },
+    { id: 'drop', label: 'Drop it', hint: 'Nothing is sent', danger: true, onSelect: () => desk.cancel(r) },
+  ]
+}
+
+/**
+ * What the front desk decided for the words just sent, for the seconds before the server sends them: where they go
+ * ("→ PR #102 · steering its agent"; why is its tip), Undo with the seconds left (the words come back into the box), and
+ * the other places one menu away. One line of the status slot, as "Moved to Board · Back" is.
+ */
+export function DeskNote({
+  r,
+  items,
+  busy,
+  onUndo,
+}: {
+  r: Desked
+  items: MenuItem[]
+  busy?: boolean
+  onUndo: () => void
+}) {
+  const left = leftOf(r, useNow(250))
+  return (
+    <span className="work-sent" role="status">
+      <Tip text={r.why} focusable className="dock-say">
+        <span className="desk-say">{receiptOf(r)}</span>
+      </Tip>
+      <Button variant="ghost" size="sm" onClick={onUndo}>
+        Undo <span className="dock-clock">{left}s</span>
+      </Button>
+      <Menu
+        variant="ghost"
+        size="sm"
+        side="top"
+        align="end"
+        busy={busy}
+        tip="Not right? Send it elsewhere"
+        items={items}
+      >
+        Change
+      </Menu>
+    </span>
+  )
+}
+
+/** A message the front desk could not place: it stays here, with where it could go, until the person picks or drops it. */
+export function HeldNote({ r, more, items, busy }: { r: Desked; more: number; items: MenuItem[]; busy?: boolean }) {
+  return (
+    <span className="work-sent" role="status">
+      <Dot tone="wait" />
+      <Tip text={`“${r.text}” · ${r.why}`} focusable className="dock-say">
+        <span className="desk-say">
+          {receiptOf(r)}
+          {more > 0 && ` · +${more}`}
+        </span>
+      </Tip>
+      <Menu variant="ghost" size="sm" side="top" align="end" busy={busy} items={items}>
+        Send to
+      </Menu>
     </span>
   )
 }
