@@ -77,13 +77,13 @@ test('seats hold still: one that ends moves no other, a newcomer takes the empty
 test('past the strip the journeys are a count: the first of them takes a seat that empties, and nothing on screen moves', () => {
   const all = Array.from({ length: 12 }, (_, i) => j(`pr:a/b#${i + 1}`))
   let s = seat([], all)
-  assert.deepEqual(s.slice(0, 4), ['pr:a/b#1', 'pr:a/b#2', 'pr:a/b#3', 'pr:a/b#4'])
+  assert.deepEqual(s.slice(0, 3), ['pr:a/b#1', 'pr:a/b#2', 'pr:a/b#3'])
   assert.equal(s.length, 12)
   s = seat(
     s,
     all.filter((x) => x.key !== 'pr:a/b#2'),
   )
-  assert.deepEqual(s.slice(0, 4), ['pr:a/b#1', 'pr:a/b#5', 'pr:a/b#3', 'pr:a/b#4'])
+  assert.deepEqual(s.slice(0, 3), ['pr:a/b#1', 'pr:a/b#4', 'pr:a/b#3'])
   assert.equal(s.length, 11)
 })
 test('the page of a journey: a PR, a ticket, a stack at its first PR', () => {

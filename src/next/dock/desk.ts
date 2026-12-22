@@ -12,7 +12,7 @@ export type { FrontDesk, Journey, Routed, Target }
 
 // ── journeys and their seats ────────────────────────────────────────────────────────────────────────────────────────
 /** How many seats the strip draws; the journeys past them are a count ("+8") and the popover's rows. */
-export const SEATS = 4
+export const SEATS = 3
 
 /** A journey with an agent on it: at work, in the queue, or waiting for the person. A known target with no run has no seat. */
 export const live = (j: Journey): boolean => !!j.run && j.state !== 'idle'

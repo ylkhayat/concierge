@@ -74,7 +74,14 @@ export function knownNow(): Known {
 }
 
 /** The targets whose agent ended on a question for the person (what the lists show as "asked you a question"). */
+// (for a day after it ended, the horizon of GET /running: older questions are the Inbox's, not agents at work)
+const ASKS_FOR = 86400_000
 function asksNow() {
+  const all = asksEver(),
+    now = Date.now()
+  return all.filter((a) => !!a.since && now - Date.parse(a.since) < ASKS_FOR)
+}
+function asksEver() {
   const out: { key: string; since?: string; run?: string }[] = []
   for (const p of Object.values(state.prs))
     if (!p.closed && p.job?.state === 'done' && pendingOf(p.job.next) > 0)

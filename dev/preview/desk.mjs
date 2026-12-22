@@ -98,7 +98,7 @@ const say = async (t) => {
 }
 const state = () =>
   ev(`(() => { const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') }; const t = document.querySelector('textarea[data-composer]')
-  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.dock-to'), send: q('.work-sendslot'), strip: q('.desk-strip'), meter: q('.desk-meter'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: document.querySelector('.desk-seat[data-on]')?.textContent ?? '(front desk)', seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: document.querySelector('.desk-more')?.textContent, note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
+  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.dock-to'), send: q('.work-sendslot'), strip: q('.desk-strip'), meter: q('.desk-meter'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: document.querySelector('.desk-seat[data-on], .desk-more[data-on]')?.textContent ?? '(front desk)', seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: document.querySelector('.desk-more')?.textContent, note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
 const shot = async (name) => {
   const r = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(join(OUT, `${name}-${W}-${theme}.png`), Buffer.from(r.data, 'base64'))
@@ -146,12 +146,12 @@ for (let i = 0; i < 5; i++) {
 log('Tab walk', walk)
 check(
   'Tab walks the four agents then the front desk',
-  JSON.stringify(walk) === JSON.stringify(['#110', '#102', 'AC-200', '#104', '(front desk)']),
+  JSON.stringify(walk) === JSON.stringify(['#110', '#102', 'AC-200', '+1', '(front desk)']),
   walk,
 )
 await tab(true)
 await sleep(1300)
-check('Shift+Tab from the front desk: the last agent', (await state()).on === '#104', await state())
+check('Shift+Tab from the front desk: the last agent', (await state()).on === '+1', await state())
 await esc()
 await sleep(1300)
 let s = await state()

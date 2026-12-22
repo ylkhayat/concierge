@@ -522,7 +522,7 @@
   box-sizing: border-box;
   display: inline-flex;
   flex: none;
-  width: 62px;
+  width: 82px;
   height: var(--ctl-sm);
   justify-content: flex-start;
   gap: 3px;
@@ -532,7 +532,9 @@
   font-variant-numeric: tabular-nums;
   color: var(--fg-3);
 }
-.desk-seat[data-on] {
+.desk-seat[data-on],
+.desk-more[data-on] {
+  border-radius: var(--radius-ctl);
   background: var(--fill-strong);
   color: var(--fg-1);
 }
@@ -591,7 +593,7 @@
   white-space: nowrap;
 }
 /* too little room for the seats (the room left of the box on a narrow page): the rate alone, its popover has every agent */
-@container (max-width: 345px) {
+@container (max-width: 343px) {
   .desk-seats {
     display: none;
   }

@@ -2,11 +2,11 @@
 // look. Each agent at work is a seat (a dot and a few characters: "#102", "AC-200"): a press focuses it, which opens its item as
 // a line of the watch always did; Tab in the chat box walks them. The focused one is filled; a dot breathes while its agent
 // works, and is amber and still when it waits for the person. Seats hold still (desk.ts seat): an agent arriving or ending
-// moves no other, and past the fourth they are a count. After them, the speedometer: tokens a minute over every agent, a
+// moves no other, and past the third they are a count. After them, the speedometer: tokens a minute over every agent, a
 // press away from one line per agent (its own rate in Advanced, its clock, Stop) and the messages held at the front desk.
 //   1 agent    ● #102                               ◔ 3.1k ⌄
-//   4 agents   ● #110  ● #102  ● AC-200  ○ #104     ◔ 12k ⌄
-//   12 agents  ● #110  ● #102  ● AC-200  ○ #104  +8 ◔ 31k ⌄
+//   4 agents   ● #110  ● #102  ● AC-200  +1          ◔ 12k ⌄
+//   12 agents  ● #110  ● #102  ● AC-200  +9          ◔ 31k ⌄
 import { Gauge, Square } from 'lucide-react'
 import { useArm } from '../../arm.tsx'
 import { Button } from '../../design/Button.tsx'
@@ -14,6 +14,7 @@ import { Dot } from '../../design/Dot.tsx'
 import { Menu } from '../../design/Menu.tsx'
 import type { Tone } from '../../design/tone.ts'
 import { useNow } from '../../lib.ts'
+import { short } from '../../time.ts'
 import { Pop } from '../kit/Pop.tsx'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
 import { costOf, rateOf, SEATS, shortOf, wordsOf, type Journey, type Routed } from './desk.ts'
@@ -72,13 +73,16 @@ export function AgentStrip({
             </Button>
           )
         })}
-        <span className="desk-more nums">{more > 0 && `+${more}`}</span>
+        {/* (the focused agent sits past the seats: the count is the filled one) */}
+        <span className="desk-more nums" data-on={on && !desk.seats.slice(0, SEATS).includes(on) ? '' : undefined}>
+          {more > 0 && `+${more}`}
+        </span>
       </div>
       <span className="desk-meter">
         <Pop
           wide
           name="Agents and the front desk"
-          place={{ side: 'top', align: 'start' }}
+          place={{ side: 'top', align: 'end' }}
           label={
             <>
               {/* (one 14px place: the gauge, or the amber dot while a message is held at the front desk) */}
@@ -121,7 +125,14 @@ export function AgentStrip({
                 ...(advanced
                   ? [{ w: 40, node: <span className="nums">{j.tokensPerMin ? rateOf(j.tokensPerMin) : ''}</span> }]
                   : []),
-                { w: 52, node: <time className="nums">{j.since ? clockOf(now - Date.parse(j.since)) : ''}</time> },
+                {
+                  w: 52,
+                  node: (
+                    <time className="nums">
+                      {!j.since ? '' : j.state === 'asks' ? short(j.since, now) : clockOf(now - Date.parse(j.since))}
+                    </time>
+                  ),
+                },
               ]}
               actions={
                 // (an icon: the row keeps its words; a second press confirms, as Stop on the Agents page does)
