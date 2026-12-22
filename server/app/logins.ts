@@ -176,6 +176,15 @@ export function rerequestReviews(p: Pr): Promise<string[]> {
   )
 }
 
+/** Start a PR's own work, as POST /prs/:id/run does (the front desk starts one through here too, app/frontDesk.ts): a review of someone's, a revision of yours. */
+export function runPr(p: Pr): { ok: true } | { error: string } {
+  if (!config.repos[p.repo]) return { error: `no local checkout for ${p.repo} in config.json` }
+  const lacks = missingFor(slot(p.mine ? 'revise' : 'review'))
+  if (lacks.length) return { error: missingError(lacks) }
+  enqueue(p, p.mine ? 'revise' : 'review')
+  return { ok: true }
+}
+
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startLogins() {
   // every 30s on the main server: an account without a login yet takes the first one seen (here first); a machine signed in
@@ -523,11 +532,8 @@ export function startLogins() {
   app.post('/prs/:id/run', (c) => {
     const p = pr(c.req.param('id'))
     if (!p) return c.json({ error: 'unknown PR' }, 404)
-    if (!config.repos[p.repo]) return c.json({ error: `no local checkout for ${p.repo} in config.json` }, 400)
-    const lacks = missingFor(slot(p.mine ? 'revise' : 'review'))
-    if (lacks.length) return c.json({ error: missingError(lacks) }, 400)
-    enqueue(p, p.mine ? 'revise' : 'review')
-    return c.json({ ok: true })
+    const r = runPr(p)
+    return 'error' in r ? c.json(r, 400) : c.json(r)
   })
 
   // several reviews as planned (the list's picks): each stack's in order, each waiting for the one below; the stacks side by side

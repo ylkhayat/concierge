@@ -920,6 +920,140 @@ export const readIdentities = () =>
     )
   })
 
+/** The runs GET /running lists: every PR job and exec run that is at work, waits to, or left something going (a
+ *  background task, a watch). Unsorted. The front desk's ledger is built from the same list (app/frontDesk.ts). */
+export function runningRuns() {
+  // ponytail: a day is the horizon: a task nobody looked at since (its machine never asked again) counts as gone
+  const recent = (t: BgTask) =>
+    !t.stoppedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000 && (!t.endedAt || !t.checkedAt)
+  const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && recent(t))
+  // kids: the same list with what helpers started themselves (parent: the helper's `task`), so the Agents graph can nest them
+  const kidsOf = (k: string) =>
+    (state.background?.[k] ?? [])
+      .filter(recent)
+      .slice(-40)
+      .map((t) => ({
+        id: t.id,
+        kind: t.kind,
+        cmd: t.cmd.slice(0, 300),
+        at: t.at,
+        ...(t.endedAt && { endedAt: t.endedAt }),
+        ...(t.parent && { parent: t.parent }),
+        ...(t.task && { task: t.task }),
+      }))
+  const watchesOf = (k: string) =>
+    Object.entries(state.watches ?? {})
+      .filter(([, w]) => w.key === k)
+      .map(([id, w]) => ({
+        id,
+        check: w.check,
+        then: w.then,
+        until: w.until,
+        at: w.at,
+        ...(w.job && {
+          run: w.job.cmd,
+          ...(w.job.log && { log: w.job.log }),
+          ...(w.on && { on: w.on }),
+          ...(w.job.error && { error: w.job.error }),
+        }),
+      }))
+  const runs: {
+    key: string
+    kind: 'pr' | 'exec'
+    id: string
+    label: string
+    state: string
+    since?: string
+    machine?: string
+    tasks: number
+    ended: number
+    watches: ReturnType<typeof watchesOf>
+    parent?: string
+    role?: string
+    helpers?: number
+    doing?: string
+    costUsd?: number
+    kids: ReturnType<typeof kidsOf>
+    session?: string
+  }[] = []
+  // parent: whom a side quest works for (it is drawn under it); helpers: the agents it fanned out, still at work
+  const add = (
+    key: string,
+    kind: 'pr' | 'exec',
+    id: string,
+    label: string,
+    st: string,
+    since?: string,
+    machine?: string,
+    parent?: string,
+    role?: string,
+    doing?: string,
+    costUsd?: number,
+    session?: string,
+  ) => {
+    const l = live(key),
+      helpers = l.filter((t) => t.kind === 'agent' && !t.endedAt).length
+    runs.push({
+      key,
+      kind,
+      id,
+      label,
+      state: st,
+      since,
+      machine,
+      ...(parent && { parent }),
+      ...(role && { role }),
+      ...(helpers && { helpers }),
+      ...(doing && { doing }),
+      ...(costUsd && { costUsd: Math.round(costUsd * 100) / 100 }),
+      tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length,
+      ended: l.filter((t) => t.endedAt).length,
+      watches: watchesOf(key),
+      kids: kidsOf(key),
+      ...(session && { session }),
+    })
+  }
+  for (const p of Object.values(state.prs)) {
+    const j = p.job,
+      on = j && (j.state === 'running' || j.state === 'queued')
+    if (on || live(p.id).length || watchesOf(p.id).length)
+      add(
+        p.id,
+        'pr',
+        p.id,
+        `#${p.number} ${p.title}`,
+        on ? j!.state : 'done',
+        on ? (j!.startedAt ?? j!.queuedAt) : j?.endedAt,
+        j?.machine,
+        undefined,
+        undefined,
+        on ? JOB_DOING[j!.kind] : undefined,
+        j?.sessionCostUsd,
+        j?.sessionId,
+      )
+  }
+  for (const r of Object.values(state.execs)) {
+    const on = r.state === 'running' || r.state === 'queued',
+      k = `exec:${r.id}`
+    if (on || live(k).length || watchesOf(k).length)
+      add(
+        k,
+        'exec',
+        r.ids[0] ?? r.id,
+        `${r.role === 'stack' ? 'Stack pass' : r.ids.join(', ')}${r.said ? `: ${r.said}` : ''}`,
+        on ? r.state : 'done',
+        r.startedAt,
+        r.machine,
+        r.parent,
+        r.role,
+        on && r.state === 'running' && r.phase ? phaseDoing(r.phase) : undefined,
+        r.costUsd,
+        r.sessionId,
+      )
+  }
+  return runs
+}
+
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startTicketBoard() {
   // what the board leaves out of a ticket (slimTicket): its whole description, last comment and run's last words
@@ -1201,134 +1335,7 @@ export function startTicketBoard() {
   // the agents' worktree pool on every machine (pool.ts): the Circuit shows which one each PR is worked in
   app.get('/pool', async (c) => c.json(await poolAll()))
   app.get('/running', async (c) => {
-    // ponytail: a day is the horizon: a task nobody looked at since (its machine never asked again) counts as gone
-    const recent = (t: BgTask) =>
-      !t.stoppedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000 && (!t.endedAt || !t.checkedAt)
-    const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && recent(t))
-    // kids: the same list with what helpers started themselves (parent: the helper's `task`), so the Agents graph can nest them
-    const kidsOf = (k: string) =>
-      (state.background?.[k] ?? [])
-        .filter(recent)
-        .slice(-40)
-        .map((t) => ({
-          id: t.id,
-          kind: t.kind,
-          cmd: t.cmd.slice(0, 300),
-          at: t.at,
-          ...(t.endedAt && { endedAt: t.endedAt }),
-          ...(t.parent && { parent: t.parent }),
-          ...(t.task && { task: t.task }),
-        }))
-    const watchesOf = (k: string) =>
-      Object.entries(state.watches ?? {})
-        .filter(([, w]) => w.key === k)
-        .map(([id, w]) => ({
-          id,
-          check: w.check,
-          then: w.then,
-          until: w.until,
-          at: w.at,
-          ...(w.job && {
-            run: w.job.cmd,
-            ...(w.job.log && { log: w.job.log }),
-            ...(w.on && { on: w.on }),
-            ...(w.job.error && { error: w.job.error }),
-          }),
-        }))
-    const runs: {
-      key: string
-      kind: 'pr' | 'exec'
-      id: string
-      label: string
-      state: string
-      since?: string
-      machine?: string
-      tasks: number
-      ended: number
-      watches: ReturnType<typeof watchesOf>
-      parent?: string
-      role?: string
-      helpers?: number
-      doing?: string
-      costUsd?: number
-      kids: ReturnType<typeof kidsOf>
-      session?: string
-    }[] = []
-    // parent: whom a side quest works for (it is drawn under it); helpers: the agents it fanned out, still at work
-    const add = (
-      key: string,
-      kind: 'pr' | 'exec',
-      id: string,
-      label: string,
-      st: string,
-      since?: string,
-      machine?: string,
-      parent?: string,
-      role?: string,
-      doing?: string,
-      costUsd?: number,
-      session?: string,
-    ) => {
-      const l = live(key),
-        helpers = l.filter((t) => t.kind === 'agent' && !t.endedAt).length
-      runs.push({
-        key,
-        kind,
-        id,
-        label,
-        state: st,
-        since,
-        machine,
-        ...(parent && { parent }),
-        ...(role && { role }),
-        ...(helpers && { helpers }),
-        ...(doing && { doing }),
-        ...(costUsd && { costUsd: Math.round(costUsd * 100) / 100 }),
-        tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length,
-        ended: l.filter((t) => t.endedAt).length,
-        watches: watchesOf(key),
-        kids: kidsOf(key),
-        ...(session && { session }),
-      })
-    }
-    for (const p of Object.values(state.prs)) {
-      const j = p.job,
-        on = j && (j.state === 'running' || j.state === 'queued')
-      if (on || live(p.id).length || watchesOf(p.id).length)
-        add(
-          p.id,
-          'pr',
-          p.id,
-          `#${p.number} ${p.title}`,
-          on ? j!.state : 'done',
-          on ? (j!.startedAt ?? j!.queuedAt) : j?.endedAt,
-          j?.machine,
-          undefined,
-          undefined,
-          on ? JOB_DOING[j!.kind] : undefined,
-          j?.sessionCostUsd,
-          j?.sessionId,
-        )
-    }
-    for (const r of Object.values(state.execs)) {
-      const on = r.state === 'running' || r.state === 'queued',
-        k = `exec:${r.id}`
-      if (on || live(k).length || watchesOf(k).length)
-        add(
-          k,
-          'exec',
-          r.ids[0] ?? r.id,
-          `${r.role === 'stack' ? 'Stack pass' : r.ids.join(', ')}${r.said ? `: ${r.said}` : ''}`,
-          on ? r.state : 'done',
-          r.startedAt,
-          r.machine,
-          r.parent,
-          r.role,
-          on && r.state === 'running' && r.phase ? phaseDoing(r.phase) : undefined,
-          r.costUsd,
-          r.sessionId,
-        )
-    }
+    const runs = runningRuns()
     // each worktree with the PR it is held for (by branch), when one is known
     const open = Object.values(state.prs).filter((p) => !p.closed)
     // and by who holds it: a run's lease names it (gate.ts runTag), a job's is side-<watch>; that wins over the branch

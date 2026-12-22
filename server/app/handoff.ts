@@ -26,7 +26,7 @@ import { TICKET_ID, pollTickets } from './ticketBoard.ts'
 import { logged } from './webhookIntake.ts'
 import { app, linkMentions, rememberSaid } from './works.ts'
 import { issueKeys } from '../issues.ts'
-import { scoped } from '../modelChoice.ts'
+import { scoped, type Pick } from '../modelChoice.ts'
 import { modelNote, pickOf } from '../routes/models.ts'
 
 // the workspace's tracker (Linear for an organization that manages its work there, else the repo's GitHub issues),
@@ -172,6 +172,34 @@ export const driveOf = (key: string) => {
     drives = { at: Date.now(), n, by }
   }
   return drives.by.get(key)
+}
+
+/**
+ * Your words on a PR, as POST /prs/:id/reply sends them (the front desk sends through here too, app/frontDesk.ts): they
+ * go to its Work's driver (itself, mostly; else another PR's agent, or the ticket's or the stack's run).
+ */
+export async function sayPr(
+  p: Pr,
+  msg: string,
+  o: { pick?: Pick; board?: unknown } = {},
+): Promise<{ body: Record<string, unknown>; status: 200 | 400 }> {
+  rememberSaid(`pr:${p.id}`, msg) // on the member you typed them on, whoever drives
+  if (state.driven?.[p.id]) state.driven[p.id].runs = 0 // your words: a driven PR may go on again as far as before
+  // said on the Board: the agent may draw its answer there (shared/board.ts); the feed shows your words without the note
+  const linked = linkMentions(`pr:${p.id}`, msg, p.repo) + boardHint(o.board, msg)
+  // one place for words: its Work's driver (itself, mostly). Another PR's agent, or the ticket's or the stack's run
+  const { out, used } = await scoped(o.pick, () => {
+    const d = driverFor(p.id) ?? { kind: 'pr' as const, p }
+    if (driverKey(d) === p.id)
+      return { body: { ...replyPr(p, msg, linked), driver: driverTag(d, p.id) }, status: 200 as const }
+    sentOn(`pr:${p.id}`, msg, d)
+    const from = `\n\n(Said on #${p.number} "${p.title}", branch ${p.head}: part of the same piece of work, which you drive.)`
+    if (d.kind === 'pr')
+      return { body: { ...replyPr(d.p, msg, linked + from), driver: driverTag(d, p.id) }, status: 200 as const }
+    const r = replyRun(d.run, msg + linked + from, msg)
+    return { body: { ...r.body, driver: driverTag(d, p.id) }, status: r.status }
+  })
+  return { body: { ...out.body, ...modelNote(o.pick, used) }, status: out.status }
 }
 
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
@@ -374,23 +402,8 @@ export function startHandoff() {
     // a model picked by hand for this message (Advanced): checked before anything is touched; a choice that can't be used starts nothing
     const chosen = await pickOf(c, b.body.model, p.mine ? 'revise' : 'review', p.repo)
     if (!chosen.ok) return chosen.res
-    rememberSaid(`pr:${p.id}`, msg) // on the member you typed them on, whoever drives
-    if (state.driven?.[p.id]) state.driven[p.id].runs = 0 // your words: a driven PR may go on again as far as before
-    // said on the Board: the agent may draw its answer there (shared/board.ts); the feed shows your words without the note
-    const linked = linkMentions(`pr:${p.id}`, msg, p.repo) + boardHint(b.body.board, msg)
-    // one place for words: its Work's driver (itself, mostly). Another PR's agent, or the ticket's or the stack's run
-    const { out, used } = await scoped(chosen.pick, () => {
-      const d = driverFor(p.id) ?? { kind: 'pr' as const, p }
-      if (driverKey(d) === p.id)
-        return { body: { ...replyPr(p, msg, linked), driver: driverTag(d, p.id) }, status: 200 as const }
-      sentOn(`pr:${p.id}`, msg, d)
-      const from = `\n\n(Said on #${p.number} "${p.title}", branch ${p.head}: part of the same piece of work, which you drive.)`
-      if (d.kind === 'pr')
-        return { body: { ...replyPr(d.p, msg, linked + from), driver: driverTag(d, p.id) }, status: 200 as const }
-      const r = replyRun(d.run, msg + linked + from, msg)
-      return { body: { ...r.body, driver: driverTag(d, p.id) }, status: r.status }
-    })
-    return c.json({ ...out.body, ...modelNote(chosen.pick, used) }, out.status)
+    const { body, status } = await sayPr(p, msg, { pick: chosen.pick, board: b.body.board })
+    return c.json(body, status)
   })
   bus.on('started', (id: string, job: Job) => {
     const p = state.prs[id]

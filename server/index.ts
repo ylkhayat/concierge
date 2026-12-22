@@ -38,6 +38,7 @@ import { startHandoff } from './app/handoff.ts'
 import { startStackMoves } from './app/stackMoves.ts'
 import { startStream } from './app/stream.ts'
 import { startAlign } from './app/align.ts'
+import { startFrontDesk } from './app/frontDesk.ts'
 import { sweepStale } from './proc.ts'
 
 // children a server that died without cleaning up left running (proc.ts): before anything starts new ones
@@ -61,5 +62,6 @@ startAnswers()
 startDrivers()
 startHandoff()
 startStackMoves()
+startFrontDesk()
 startStream()
 startAlign()

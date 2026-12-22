@@ -1,0 +1,46 @@
+// The front desk: what the chat box with no agent focused sends its words to, and what the server answers
+// (dev/overhaul/front-desk.md is the contract). One place for the shapes, read by the server (server/frontDesk.ts) and
+// by the page. The bodies of the two POSTs are in shared/api.ts (DeskSay, DeskMove), like every other write route's.
+
+/** How long a routed message waits before the server sends it: time to see where it goes, and to change it. */
+export const GRACE_MS = 3000
+/** How long a settled message (sent, cancelled) stays listed, so its receipt can say so. */
+export const SETTLED_MS = 60_000
+
+export const INTENTS = ['review', 'revise', 'implement', 'explain', 'ship', 'plan', 'other'] as const
+export type Intent = (typeof INTENTS)[number]
+
+/** One agent's work on one target. One journey per PR + ticket + worktree. */
+export type Journey = {
+  key: string // pr:… | ticket:… | stack:…
+  kind: 'pr' | 'ticket' | 'stack'
+  id: string // the PR id, ticket id or stack key (its bottom PR's id)
+  label: string // "PR #102", "AC-200", "Stack app#103"
+  title?: string
+  run?: string // the live run's key (none: nothing runs, the journey is only a known target)
+  state: 'running' | 'queued' | 'asks' | 'idle'
+  intent?: string // review | revise | implement | explain | ship | plan | other
+  doing?: string // the run's own words
+  since?: string // ISO
+  members?: string[] // a stack's PR ids; a ticket's PR ids
+  worktree?: string
+  machine?: string
+  costUsd?: number
+  tokensPerMin?: number // over the last minute; 0 when idle; absent when not known
+}
+export type Target = { key: string; kind: Journey['kind']; id: string; label: string; part?: string } // part: one PR of a stack
+export type Routed = {
+  id: string
+  text: string
+  at: string // ISO
+  verdict: 'steer' | 'start' | 'held' | 'sent' | 'cancelled' | 'failed'
+  target?: Target
+  run?: string // steer: the run it goes to
+  intent?: string
+  by: 'rule' | 'model' | 'you'
+  why: string // a few plain words: "PR #102 is named", "its agent is running"
+  sendAt?: string // steer/start: when the server sends it unless changed (now + GRACE_MS)
+  options?: Target[] // held: where it could go, best first (at most 4)
+  error?: string // failed
+}
+export type FrontDesk = { ledger: Journey[]; routed: Routed[]; rate: { tokensPerMin: number; usdPerHour?: number } }

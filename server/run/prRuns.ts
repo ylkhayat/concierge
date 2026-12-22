@@ -708,6 +708,7 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
             stdin,
             purpose: 'agent',
             publish,
+            runFor: o.key,
             env: {
               ...(o.untrusted ? untrustedEnv() : o.sideOnly ? sideOnlyEnv() : process.env),
               CONCIERGE_RUN_FOR: o.key,

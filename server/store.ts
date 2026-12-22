@@ -408,6 +408,7 @@ type State = {
     repos: Record<string, { id: number; at: string }>
     problems?: Record<string, { problem: 'no-admin' | 'scope' | 'error'; text: string; at: string }>
   }
+  desk?: import('./frontDesk.ts').Kept[] // the front desk's messages not yet sent (frontDesk.ts): held ones wait across a restart
   aside?: string[] // set aside, out of the way until you bring them back: "pr:<id>", "stack:<repo>#<bottom>", "ticket:<id>"
   pinned?: Record<string, string> // bookmarked PRs and tickets ("pr:<id>", "ticket:<id>") → their state when last seen (pins.ts)
 }

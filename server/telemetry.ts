@@ -9,7 +9,8 @@ import { addTokens } from './store.ts'
 import { createStore, envForRun, otelApp, overBudget, type Cli, type Record_ } from './otel.ts'
 import type { ProviderId } from './providers.ts'
 
-type Run = { provider: ProviderId; kind: string; capUsd?: number; abort: () => void; tripped?: boolean }
+// for: the Concierge run this agent works for (a PR's id, exec:<run>), when the caller says so: the front desk's speed is read by it
+type Run = { provider: ProviderId; kind: string; capUsd?: number; abort: () => void; tripped?: boolean; for?: string }
 const runs = new Map<string, Run>()
 const lately: { runId: string; provider: string; usd: number; input: number; output: number }[] = [] // for a look, newest last
 
@@ -27,6 +28,7 @@ const lately: { runId: string; provider: string; usd: number; input: number; out
 function write(r: Record_) {
   const run = runs.get(r.runId)
   if (!run) return
+  if (run.for) noteRate(run.for, r)
   if (run.kind === 'copilot' && r.source === 'span' && (r.input || r.output))
     addTokens(run.provider, { input: r.input, output: r.output })
   // soft cap: the live OTel cost against the cap the run already carries (its --max-budget-usd); the flag stays the hard stop
@@ -36,6 +38,44 @@ function write(r: Record_) {
   }
 }
 export const store = createStore(write)
+
+// --- how fast a run is going (the front desk's speed, app/frontDesk.ts): what its agents reported over the last minute.
+// An agent reports the same tokens more than one way (a metric, an event per request, a span): as in otel.ts, one source
+// counts per agent, the best it has sent so far. Only runs whose agent was started on this machine with its key are
+// known here; a run on another machine, or a CLI that reports nothing, has no rate (never a made-up one).
+const RATE_KEEP_MS = 5 * 60_000
+const RANK = { metric: 0, event: 1, span: 2 } as const
+const ticks: { key: string; runId: string; at: number; source: Record_['source']; tokens: number; usd: number }[] = []
+const best = new Map<string, Record_['source']>() // per agent (its telemetry id): the source that counts
+function noteRate(key: string, r: Record_) {
+  const was = best.get(r.runId)
+  if (!was || RANK[r.source] < RANK[was]) best.set(r.runId, r.source)
+  // tokens: what was read and written (the log line's "in" and "out"); cache reads repeat the whole context each turn and would drown them
+  ticks.push({
+    key,
+    runId: r.runId,
+    at: r.at,
+    source: r.source,
+    tokens: (r.input ?? 0) + (r.output ?? 0),
+    usd: r.costUsd ?? 0,
+  })
+  while (ticks.length && r.at - ticks[0].at > RATE_KEEP_MS) ticks.shift()
+}
+/** Tokens and dollars each run reported over the last `windowMs`, by run key. A run with an agent going here that reported
+ *  nothing in that time is there with zeros; a run this machine has no agent for is absent (not known). */
+export function ratesNow(now = Date.now(), windowMs = 60_000): Map<string, { tokens: number; usd: number }> {
+  const out = new Map<string, { tokens: number; usd: number }>()
+  for (const run of runs.values()) if (run.for) out.set(run.for, { tokens: 0, usd: 0 })
+  for (let i = ticks.length - 1; i >= 0 && now - ticks[i].at <= windowMs; i--) {
+    const t = ticks[i]
+    if (t.at > now || best.get(t.runId) !== t.source) continue
+    const o = out.get(t.key) ?? { tokens: 0, usd: 0 }
+    o.tokens += t.tokens
+    o.usd += t.usd
+    out.set(t.key, o)
+  }
+  return out
+}
 
 let server: Server | undefined
 let bound = 0
@@ -84,6 +124,7 @@ export function watchRun(runId: string, run: Omit<Run, 'tripped'>) {
   runs.set(runId, run)
   return () => {
     runs.delete(runId)
+    setTimeout(() => best.delete(runId), RATE_KEEP_MS).unref() // (its last numbers may still be on their way)
     const t = store.tokens(runId)
     const usd = store.costUsd(runId)
     if (usd || t.input || t.output) {

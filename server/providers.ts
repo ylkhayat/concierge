@@ -966,7 +966,13 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
     env: { ...(opts.env ?? process.env), ...run.env },
     signal: opts.signal ? AbortSignal.any([opts.signal, ctrl.signal]) : ctrl.signal,
   })
-  const stop = watchRun(run.id, { provider: p, kind: kindOf(p), capUsd: capOf(args), abort: () => ctrl.abort() })
+  const stop = watchRun(run.id, {
+    provider: p,
+    kind: kindOf(p),
+    capUsd: capOf(args),
+    abort: () => ctrl.abort(),
+    ...(opts.runFor && { for: opts.runFor }),
+  })
   child.once('close', stop)
   return child
 }
@@ -978,6 +984,7 @@ type AgentOpts = {
   purpose?: string
   publish?: boolean // whether this run may publish (publish.ts); left out: what the switch says now (no click's grant)
   runId?: string // the run this child works for (telemetry.ts tags its numbers with it); left out: a new one
+  runFor?: string // the Concierge run it works for (a PR's id, exec:<run>): its speed is read by it (telemetry.ts ratesNow)
 }
 // the end-of-turn check a run's Stop hook runs (exec.ts stopHook): this machine's node and its copy of the script
 export const stopCheckEnv = {

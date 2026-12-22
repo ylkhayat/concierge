@@ -1,0 +1,62 @@
+# Front desk: the contract between server and chat box
+
+The chat box with no agent focused is the front desk. A message sent there is routed by the server: to the running agent
+that matches (a steer), to a new agent, or it waits at the front desk for the person to redirect it.
+
+## Words
+- journey: one agent's work on one target. Its key: `pr:<owner/repo#n>`, `ticket:<ID>`, `stack:<key>`.
+  Rule: one journey per PR + ticket + worktree. A PR whose ticket's agent is running belongs to that journey; a stack's
+  journey covers its PRs and can pass words to one of them (the existing `to: 'pr' | 'stack'` of POST /exec/tickets/:id/steer).
+- ledger: the live list of journeys, built from the runs `/running` already lists (side quests rolled into their parent).
+- routed message: what the front desk decided for one message, kept on the server until it is sent.
+
+## GET /api/frontdesk
+```ts
+type Journey = {
+  key: string                      // pr:… | ticket:… | stack:…
+  kind: 'pr' | 'ticket' | 'stack'
+  id: string                       // the PR id, ticket id or stack key
+  label: string                    // "PR #102", "AC-200", "Stack app#103"
+  title?: string
+  run?: string                     // the live run's key (none: nothing runs, the journey is only a known target)
+  state: 'running' | 'queued' | 'asks' | 'idle'
+  intent?: string                  // review | revise | implement | explain | ship | plan | other
+  doing?: string                   // the run's own words
+  since?: string                   // ISO
+  members?: string[]               // a stack's PR ids; a ticket's PR ids
+  worktree?: string
+  machine?: string
+  costUsd?: number
+  tokensPerMin?: number            // over the last minute; 0 when idle; absent when not known
+}
+type Routed = {
+  id: string
+  text: string
+  at: string                       // ISO
+  verdict: 'steer' | 'start' | 'held' | 'sent' | 'cancelled' | 'failed'
+  target?: { key: string; kind: Journey['kind']; id: string; label: string; part?: string } // part: one PR of a stack
+  run?: string                     // steer: the run it goes to
+  intent?: string
+  by: 'rule' | 'model' | 'you'
+  why: string                      // a few plain words: "PR #102 is named", "its agent is running"
+  sendAt?: string                  // steer/start: when the server sends it unless changed (now + GRACE_MS, 3000)
+  options?: Routed['target'][]     // held: where it could go, best first (at most 4)
+  error?: string                   // failed
+}
+type FrontDesk = { ledger: Journey[]; routed: Routed[]; rate: { tokensPerMin: number; usdPerHour?: number } }
+```
+`routed` holds every message still pending or held, and the ones settled in the last 60 s (so the receipt can say "sent").
+
+## POST /api/frontdesk  `{ text, here?: string /* the journey key of the page or selection */, model?: ModelChoice }` → `Routed`
+Rules first (pure, tested): a named PR/ticket, an exact match with a running journey, `here` with an imperative. When
+the rules are unsure, one small model call through `ask` (server/ask.ts: purpose 'conductor' or 'small', `now: true`,
+budget ≤ $0.02) with the ledger and the open PRs/tickets as titles only. When that is unsure too: verdict 'held' with options.
+A steer needs intent AND target to match a running journey; otherwise it is a start. The server sends a 'steer'/'start'
+at `sendAt` through the code the existing endpoints use (never an HTTP call to itself).
+
+## POST /api/frontdesk/:id  `{ to?: string /* a journey key, optional `part` */, part?: string, cancel?: true, now?: true }` → `Routed`
+The person's say: redirect (by: 'you', sends at once), cancel within the grace, or send now.
+
+## Client
+- `GET /api/frontdesk` is polled with the page's existing cadence for /running (or pushed, if /running is).
+- Older server (404): the chat box behaves as today, with no front desk.
