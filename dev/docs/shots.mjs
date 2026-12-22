@@ -1,8 +1,7 @@
-// The screenshots of the README and the docs page, from the preview's mock (fictional acme/app data, no account, no model):
+// Screenshots of the app for the share card (dev/og), from the preview's mock (fictional acme/app data, no account, no model):
 //   MOCK_DOCS=1 MOCK_PLAN=ready MOCK_LIST=12 MOCK_MS=0 node dev/preview/mock.mjs   (MOCK_DOCS: acme names only)   and   npx vite --config dev/preview/vite.config.mjs   (MOCK_PORT, PREVIEW_PORT)
 //   node dev/docs/shots.mjs <out dir> [scene names, comma separated]      CDP_PORT default 9380; SHOT_THEMES=dark,light
-// The conductor card and the assistant card come from dev/preview/conductor.mjs and assistant.mjs (CD_SHOTS / AC_SHOTS).
-// Writes <scene>-<theme>.png at 1440x900 (the skill scenes 1440x1240, the phone ones 390x844 at 2x). dev/docs/optimize.sh turns them into the webp files under docs/img/.
+// Writes <scene>-<theme>.png at 1440x900 (the skill scenes 1440x1240, the phone ones 390x844 at 2x).
 import { launch } from '../preview/chrome.mjs'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -29,32 +29,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* screenshots of the app (dev/docs/shots.mjs): a frame of a fixed shape, its shots stacked and crossfaded, the theme's own */
-.shots { margin-top: 28px; }
-.shots-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
-.shots-tabs button { font: inherit; font-size: 13.5px; font-weight: 500; color: var(--fg3); background: none; border: 0; padding: 6px 12px; border-radius: 999px; cursor: pointer; transition: color .2s, background .2s; }
-.shots-tabs button:hover { color: var(--fg1); }
-.shots-tabs button[aria-selected="true"] { color: var(--fg1); background: var(--s2); }
-.shots-tabs button:focus-visible { outline: 2px solid var(--fg3); outline-offset: 2px; }
-.frame { position: relative; aspect-ratio: 1440 / 900; border-radius: 14px; overflow: hidden; background: var(--s2); box-shadow: var(--e3); }
-.frame.tall { aspect-ratio: 1440 / 1240; }
-.frame > figure { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity .5s var(--ease); pointer-events: none; }
-.frame > figure.on { opacity: 1; pointer-events: auto; }
-.frame img { width: 100%; height: 100%; object-fit: cover; object-position: left top; display: block; }
-.frame .phones { display: flex; justify-content: center; align-items: center; gap: 4%; height: 100%; padding: 3.5% 0; }
-.frame .phones img { width: auto; height: 100%; aspect-ratio: 390 / 844; border-radius: 22px; box-shadow: var(--e3); }
-.shots-cap { margin-top: 12px; color: var(--fg3); font-size: 13.5px; min-height: 1.6em; }
-.frame .on-dk { display: none; }
-:root[data-theme="dark"] .frame .on-lt { display: none; } :root[data-theme="dark"] .frame .on-dk { display: block; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .frame .on-lt { display: none; } :root:not([data-theme="light"]) .frame .on-dk { display: block; } }
-@media (prefers-reduced-motion: reduce) { .frame > figure { transition: none; } }
-@media (max-width: 640px) { .shots-cap { min-height: 3.2em; } }
-/* the skills section: what it says beside the shots of one skill */
+/* the skills section */
 .sk { margin-top: 28px; }
 .sk-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px 32px; }
 .sk-list li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; font-size: 14.5px; color: var(--fg2); line-height: 1.5; }
 .sk-list svg { width: 18px; height: 18px; margin-top: 2px; color: var(--accent-text); }
 .sk-list b { color: var(--fg1); font-weight: 600; }
+.sk-go { margin-top: 28px; border: 0; cursor: pointer; font: inherit; font-weight: 500; }
 .sk-axes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .sk-axes span { font-size: 12px; font-weight: 500; color: var(--fg2); background: var(--s2); padding: 1px 8px; border-radius: 999px; }
 @media (max-width: 900px) { .sk-list { grid-template-columns: repeat(2, 1fr); } }
@@ -530,6 +511,30 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .d-toast.on { opacity: 1; transform: translate(-50%, 0); }
 .lnk { color: var(--accent-text); font-weight: 600; text-decoration: none; } .lnk:hover { text-decoration: underline; }
 @media (max-width: 760px) { .d-app { grid-template-columns: 1fr; grid-template-rows: 1fr 58px; height: 680px; } .d-rail { order: 2; flex-direction: row; justify-content: space-around; padding: 4px; } .d-rail button { flex: 1; } .d-cards { grid-template-columns: 1fr; } .d-card { min-height: 0; } .d-bars, .adr, .d-orb { display: none; } .story { display: none; } .d-h small { display: none; } }
+/* Skills in the demo: one skill's radar and scores, the edits Analyse drafts, and the Concierge cursor that walks to what it means */
+.sv { display: grid; grid-template-columns: 250px 1fr; gap: 14px; }
+.sv > div, .sv-edits { border-radius: 14px; background: var(--s2); }
+.sv-radar { height: 206px; display: grid; place-items: center; } .sv-radar svg { width: 100%; height: 100%; }
+.sv-radar .web { fill: none; stroke: var(--line-2); } .sv-radar .was { fill: none; stroke: var(--fg4); stroke-dasharray: 3 3; opacity: 0; transition: opacity .4s; } .sv-radar .was.on { opacity: 1; }
+.sv-radar .now { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; }
+.sv-radar text { font: 500 10.5px var(--sans); fill: var(--fg3); text-anchor: middle; }
+.sv-axes { height: 206px; padding: 12px 16px; display: flex; flex-direction: column; justify-content: space-between; font-size: 13px; }
+.sv-axes div { display: grid; grid-template-columns: 52px 1fr 26px; align-items: center; gap: 12px; padding: 3px 0; }
+.sv-axes span { color: var(--fg2); } .sv-axes u { height: 5px; border-radius: 3px; background: var(--line-2); overflow: hidden; } .sv-axes u i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .9s var(--ease); }
+.sv-axes b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.sv-edits { flex: 1; min-height: 0; padding: 12px 16px; display: flex; flex-direction: column; font-size: 13.5px; overflow: hidden; }
+.sv-edits > small { color: var(--fg3); font-size: 12.5px; }
+.sv-edits ul { list-style: none; padding: 0; margin: 6px 0 0; opacity: 0; transform: translateY(6px); transition: opacity .4s, transform .5s var(--ease); } .sv-edits.on ul { opacity: 1; transform: none; }
+.sv-edits li { display: flex; align-items: center; gap: 10px; padding: 7px 0; } .sv-edits li i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ok); }
+.sv-edits li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sv-edits li small { margin-left: auto; color: var(--fg3); font-size: 12px; white-space: nowrap; }
+#sk-act { min-width: 104px; text-align: center; }
+.dcur { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .25s; } .dcur.on { opacity: 1; }
+.dcur > * { position: absolute; left: 0; top: 0; }
+.dcur .lit { border-radius: 14px; background: color-mix(in oklch, var(--accent) 9%, transparent); opacity: 0; transition: opacity .2s; } .dcur .lit.on { opacity: 1; }
+.dcur svg { width: 26px; height: 26px; fill: var(--accent); stroke: var(--s1); stroke-width: 1.5; stroke-linejoin: round; transition: transform .75s var(--ease); }
+.dcur p { width: 230px; margin: 0; padding: 9px 12px; border-radius: 12px; background: var(--s1); box-shadow: var(--e3); font-size: 13px; line-height: 1.45; color: var(--fg1); opacity: 0; transition: opacity .15s; } .dcur p.on { opacity: 1; }
+@media (max-width: 760px) { .sv { grid-template-columns: 128px 1fr; gap: 10px; } .sv-axes { padding: 12px; } .sv-axes div { gap: 8px; grid-template-columns: 42px 1fr 22px; } .sv-radar text { font-size: 14px; } .sv-edits li small { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dcur svg, .sv-axes u i, .sv-edits ul { transition: none; } }
 /* what it does: six tiles, a drawing and a few words each; one opens its view in the demo above. Calm until hovered */
 .tiles { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
 .tile { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 18px; background: var(--s2); padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 4px; transition: background .25s; }
@@ -669,13 +674,13 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       <a class="btn btn-quiet" href="https://github.com/ylkhayat/concierge">View the code</a>
     </div>
 
-    <div class="demo modes" id="demo" role="region" aria-label="Interactive demo: one chat box to plan a project, ship it with agents, answer them, ask what needs you and see the change" style="--h:150">
+    <div class="demo modes" id="demo" role="region" aria-label="Interactive demo: one chat box to plan a project, ship it with agents, answer them, ask what needs you, see the change and keep skills lean" style="--h:150">
       <div class="d-top">
         <div class="mswitch" role="tablist" aria-label="Work as"><span class="mpill" aria-hidden="true"></span><button role="tab" aria-selected="false" data-r="0">Developer</button><button role="tab" aria-selected="true" data-r="1">Product</button><button role="tab" aria-selected="false" data-r="2">Design</button></div>
-        <div class="story" id="story"><button data-s="0">Plan</button><button data-s="1">Ship</button><button data-s="2">Answer</button><button data-s="3">Review</button><button data-s="4">See it</button></div>
+        <div class="story" id="story"><button data-s="0">Plan</button><button data-s="1">Ship</button><button data-s="2">Answer</button><button data-s="3">Review</button><button data-s="4">See it</button><button data-s="5">Skills</button></div>
       </div>
       <div class="d-app">
-        <nav class="d-rail" aria-label="Views"><button type="button" data-v="inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Inbox<span class=badge></span></button><button type="button" data-v="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>Work</button><button type="button" data-v="plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg>Plans</button><button type="button" data-v="design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>More</button></nav>
+        <nav class="d-rail" aria-label="Views"><button type="button" data-v="inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Inbox<span class=badge></span></button><button type="button" data-v="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>Work</button><button type="button" data-v="plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg>Plans</button><button type="button" data-v="skills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"/><path d="M12 7l4 3-1.2 5.5-4.3 1-2.5-4.5z"/></svg>Skills</button><button type="button" data-v="design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>More</button></nav>
         <div class="d-main">
         <div class="d-views">
           <section class="d-v" data-v="plans">
@@ -697,8 +702,14 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
             <div class="d-h"><b>What it changes</b><small>The seat badge, lit wherever it is used</small></div>
             <div class="bp" id="d-bp"></div>
           </section>
+          <section class="d-v" data-v="skills">
+            <div class="d-h"><b>review-pr</b><small id="sk-sum"></small><button type="button" class="d-btn" id="sk-act">Analyse</button></div>
+            <div class="sv"><div class="sv-radar" id="sk-radar"></div><div class="sv-axes" id="sk-axes"></div></div>
+            <div class="sv-edits" id="sk-edits"><small></small><ul><li><i></i><span>Move crit into its own skill</span><small>loads only when needed</small></li><li><i></i><span>Drop rules agents already follow</span><small>-640 tokens</small></li><li><i></i><span>State the reply shape once</span><small>-310 tokens</small></li></ul></div>
+          </section>
           <div class="d-toast" id="d-toast"></div>
         </div>
+        <div class="dcur" id="dcur" aria-live="polite"><i class="lit"></i><p></p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l15 8-6.5 1.8L9.5 19z"/></svg></div>
         <div class="dk" id="dk" role="status" aria-live="polite"></div>
         <form class="dock" id="dock" autocomplete="off"><div class="dbox"><span class="dchip"><i></i><b id="d-mode">Plan</b></span><input id="d-in" type="text" aria-label="Message Concierge. Type / for places, ? to ask" placeholder="Ask about the plan..." spellcheck="false" enterkeyhint="send"><span class="dsent" id="d-sent">Sent to the agent</span><button type="button" class="dhelp" id="d-help" aria-label="What can I type?"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg></button><button type="submit" class="dsend" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></form>
         </div>
@@ -716,7 +727,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       <button type="button" class="tile" data-go="plans" aria-label="AI project planning with must-haves first"><div class="viz"><div class="v-tree"><i class="g"></i><i></i><i></i><i class="n"></i><svg viewBox="0 0 100 60" preserveAspectRatio="none"><path d="M22 30 C40 30 40 12 58 12M22 30 L58 30M22 30 C40 30 40 48 58 48"/></svg></div></div><h3>Plan</h3><small>Must-haves first.</small></button>
       <button type="button" class="tile" data-go="inbox" aria-label="Agents ask you when a decision is yours"><div class="viz"><div class="v-inbox"><i></i><b>1</b></div></div><h3>Ask</h3><small>Decisions wait for you.</small></button>
       <button type="button" class="tile" data-go="design" aria-label="See every screen a change touches"><div class="viz"><div class="v-grid"><i class="on"></i><i class="on"></i><i class=""></i><i class=""></i><i class="on"></i><i class="on"></i></div></div><h3>See</h3><small>Every screen it touches.</small></button>
-      <a class="tile" href="#skills" aria-label="Skill health: scores, cost and pull requests that keep your agents’ skills lean"><div class="viz"><div class="v-radar"><svg viewBox="0 0 64 56" aria-hidden="true"><polygon class="web" points="32,2 54.5,15 54.5,41 32,54 9.5,41 9.5,15"/><polygon class="web" points="32,15 43.3,21.5 43.3,34.5 32,41 20.7,34.5 20.7,21.5"/><polygon class="shape" points="32,4.6 53.4,15.65 47.8,37.1 32,50.1 18.5,35.8 14,17.6"/></svg></div></div><h3>Skills</h3><small>Scored, priced, kept lean.</small></a>
+      <button type="button" class="tile" data-go="skills" aria-label="Skill health: scores, cost and pull requests that keep your agents’ skills lean"><div class="viz"><div class="v-radar"><svg viewBox="0 0 64 56" aria-hidden="true"><polygon class="web" points="32,2 54.5,15 54.5,41 32,54 9.5,41 9.5,15"/><polygon class="web" points="32,15 43.3,21.5 43.3,34.5 32,41 20.7,34.5 20.7,21.5"/><polygon class="shape" points="32,4.6 53.4,15.65 47.8,37.1 32,50.1 18.5,35.8 14,17.6"/></svg></div></div><h3>Skills</h3><small>Scored, priced, kept lean.</small></button>
       <a class="tile fleet" href="mailto:youssef.elkhayat@outlook.com?subject=Concierge%20Fleet%20access"><div class="viz"><div class="v-fleet"><i></i><span></span><i></i></div></div><h3>Fleet</h3><small>Every machine. <u>Ask for access →</u></small></a>
     </div>
     <div class="works" aria-label="Integrations">
@@ -726,19 +737,6 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       <ul aria-label="Connects to"><li>GitHub</li><li>Linear</li><li>Sentry</li><li>Tailscale</li></ul>
     </div>
     <p class="tiles-note">Free and open source, on the plans you already pay for. Fleet is by access.</p>
-  </section>
-
-  <section id="screens" class="wrap" aria-labelledby="screens-h">
-    <div class="reveal">
-      <p class="kicker">The app</p>
-      <h2 id="screens-h">One chat box under every page.</h2>
-      <p class="sub">A list, the work, and the box that talks to it. Basic until you want every control.</p>
-    </div>
-    <div class="shots reveal">
-      <div class="shots-tabs" role="tablist" aria-label="Screens"><button type="button" role="tab" aria-selected="true" data-cap="Inbox: what needs you, the first thing on top.">Inbox</button><button type="button" role="tab" aria-selected="false" data-cap="A pull request: what the agent did, and the box to tell it more.">Pull request</button><button type="button" role="tab" aria-selected="false" data-cap="Board: the change as a map, the threads to settle under it.">Board</button><button type="button" role="tab" aria-selected="false" data-cap="Check: findings ranked. You keep or drop each, then post.">Check</button><button type="button" role="tab" aria-selected="false" data-cap="Plans: must-haves first, open decisions kept open.">Plans</button><button type="button" role="tab" aria-selected="false" data-cap="On your phone: the same pull requests and tickets.">Phone</button></div>
-      <div class="frame"><figure class="on"><img class="on-lt" src="img/inbox-light.webp" alt="Inbox: what needs you" width="1440" height="900" loading="lazy" decoding="async"><img class="on-dk" src="img/inbox-dark.webp" alt="Inbox: what needs you" width="1440" height="900" loading="lazy" decoding="async"></figure><figure><img class="on-lt" src="img/work-activity-light.webp" alt="A pull request and what its agent did" width="1440" height="900" loading="lazy" decoding="async"><img class="on-dk" src="img/work-activity-dark.webp" alt="A pull request and what its agent did" width="1440" height="900" loading="lazy" decoding="async"></figure><figure><img class="on-lt" src="img/board-light.webp" alt="Board: a pull request as a map" width="1440" height="900" loading="lazy" decoding="async"><img class="on-dk" src="img/board-dark.webp" alt="Board: a pull request as a map" width="1440" height="900" loading="lazy" decoding="async"></figure><figure><img class="on-lt" src="img/check-light.webp" alt="Check: ranked findings" width="1440" height="900" loading="lazy" decoding="async"><img class="on-dk" src="img/check-dark.webp" alt="Check: ranked findings" width="1440" height="900" loading="lazy" decoding="async"></figure><figure><img class="on-lt" src="img/plans-light.webp" alt="Plans: a plan beside the box that edits it" width="1440" height="900" loading="lazy" decoding="async"><img class="on-dk" src="img/plans-dark.webp" alt="Plans: a plan beside the box that edits it" width="1440" height="900" loading="lazy" decoding="async"></figure><figure><div class="phones"><img class="on-lt" src="img/phone-prs-light.webp" alt="Phone: the pull requests tab" width="390" height="844" loading="lazy" decoding="async"><img class="on-lt" src="img/phone-pr-light.webp" alt="Phone: a pull request, pushed in" width="390" height="844" loading="lazy" decoding="async"><img class="on-dk" src="img/phone-prs-dark.webp" alt="Phone: the pull requests tab" width="390" height="844" loading="lazy" decoding="async"><img class="on-dk" src="img/phone-pr-dark.webp" alt="Phone: a pull request, pushed in" width="390" height="844" loading="lazy" decoding="async"></div></figure></div>
-      <p class="shots-cap" aria-live="polite">Inbox: what needs you, the first thing on top.</p>
-    </div>
   </section>
 
   <section id="skills" class="wrap" aria-labelledby="skills-h">
@@ -756,11 +754,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span><b>Across skills:</b> move one topic into its own skill. Checks show nothing is lost.</span></li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4M13 3.5L10.5 6 13 8.5"/></svg><span><b>Always a pull request</b> you merge, never a push to main. Any agent runs the result.</span></li>
       </ul>
-      <div class="shots reveal">
-        <div class="shots-tabs" role="tablist" aria-label="Skill views"><button type="button" role="tab" aria-selected="true" data-cap="review-pr: six scores, its runs, and where a run’s money goes.">A skill</button><button type="button" role="tab" aria-selected="false" data-cap="One Analyse: Overall 60 → 70, what caps it, and a split with its exact instruction.">Its plan</button><button type="button" role="tab" aria-selected="false" data-cap="Split out crit: four skills, the checks, one dropped passage flagged, then Open PR.">Across skills</button></div>
-        <div class="frame tall"><figure class="on"><img class="on-lt" src="img/skill-light.webp" alt="A skill: its radar, six scores, usage and cost" width="1440" height="1240" loading="lazy" decoding="async"><img class="on-dk" src="img/skill-dark.webp" alt="A skill: its radar, six scores, usage and cost" width="1440" height="1240" loading="lazy" decoding="async"></figure><figure><img class="on-lt" src="img/skill-plan-light.webp" alt="The plan after Analyse, a split opened" width="1440" height="1240" loading="lazy" decoding="async"><img class="on-dk" src="img/skill-plan-dark.webp" alt="The plan after Analyse, a split opened" width="1440" height="1240" loading="lazy" decoding="async"></figure><figure><img class="on-lt" src="img/skill-change-light.webp" alt="A change across four skills, with its checks and diff" width="1440" height="1240" loading="lazy" decoding="async"><img class="on-dk" src="img/skill-change-dark.webp" alt="A change across four skills, with its checks and diff" width="1440" height="1240" loading="lazy" decoding="async"></figure></div>
-        <p class="shots-cap" aria-live="polite">review-pr: six scores, its runs, and where a run’s money goes.</p>
-      </div>
+      <button type="button" class="btn btn-quiet sk-go" data-go="skills">See it in the demo</button>
     </div>
   </section>
 
@@ -821,28 +815,6 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } }), { threshold: 0.12 })
   document.querySelectorAll('.reveal, #app').forEach((el) => io.observe(el))
 
-  // the screenshots: a tab shows its shot and says what it is; they step on their own while seen, until one is pressed
-  document.querySelectorAll('.shots').forEach((box) => {
-    const tabs = [...box.querySelectorAll('[role=tab]')], figs = [...box.querySelectorAll('.frame > figure')], cap = box.querySelector('.shots-cap')
-    let at = 0, timer = 0, seen = false, held = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const show = (i) => {
-      at = (i + figs.length) % figs.length
-      figs.forEach((f, k) => f.classList.toggle('on', k === at))
-      tabs.forEach((t, k) => { t.setAttribute('aria-selected', String(k === at)); t.tabIndex = k === at ? 0 : -1 })
-      cap.textContent = tabs[at].dataset.cap
-    }
-    const run = () => { clearInterval(timer); if (!held && seen) timer = setInterval(() => { if (!document.hidden) show(at + 1) }, 4200) }
-    tabs.forEach((t, k) => {
-      t.addEventListener('click', () => { held = true; clearInterval(timer); show(k) })
-      t.addEventListener('keydown', (e) => {
-        const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
-        if (!d) return
-        e.preventDefault(); held = true; clearInterval(timer); show(at + d); tabs[at].focus()
-      })
-    })
-    show(0)
-    new IntersectionObserver((es) => { seen = es.some((e) => e.isIntersecting); run() }, { threshold: 0.4 }).observe(box)
-  })
   document.getElementById('copy').addEventListener('click', async (e) => {
     const text = document.getElementById('cmd').innerText.split('\n').map((l) => l.replace(/^\$ /, '').replace(/\s+#.*$/, '')).join('\n')
     try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied' } catch { e.target.textContent = 'Select and copy' }
@@ -876,12 +848,12 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   }
 
 // the demo: one state behind every view, and one chat box under all of them. The story is typed into the box by itself
-// (plan, ship, answer, ask, see it), one thing moving at a time, until you touch it; then the box and every control are yours
+// (plan, ship, answer, ask, see it, a skill), one thing moving at a time, until you touch it; then the box and every control are yours
 ;(() => {
   const D = document.getElementById('demo'); if (!D) return
   const $ = (q) => D.querySelector(q), $$ = (q) => [...D.querySelectorAll(q)]
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const HUES = [276, 150, 335], ROLE_OF = { plans: 1, design: 2, agents: 0, inbox: 0 }
+  const HUES = [276, 150, 335], ROLE_OF = { plans: 1, design: 2, agents: 0, inbox: 0, skills: 0 }
   const pill = $('.mpill'), roles = $$('.mswitch button'), story = $('#story'), steps = $$('#story button')
   const toastEl = $('#d-toast'), dock = $('#dock'), input = $('#d-in'), sentEl = $('#d-sent'), modeEl = $('#d-mode'), sendBtn = $('.dsend'), dk = $('#dk')
   let auto = !still, timers = [], view = '', role = 1
@@ -894,7 +866,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 
   // ---- the one box: a chip for the mode (tinted), the text, a send button. Always ready to type
   const MODES = { inbox: ['Ask or go', 276, 'Ask about the inbox...'], agents: ['Board', 215, 'Ask about the board...'], plans: ['Plan', 150, 'Ask about the plan...'],
-    design: ['Design', 335, 'Ask about this change...'], conductor: ['Conductor', 95, 'Say what to get done...'], ask: ['Ask or go', 276, 'Ask about the board...'] }
+    design: ['Design', 335, 'Ask about this change...'], skills: ['Skill', 276, 'Ask about this skill...'], conductor: ['Conductor', 95, 'Say what to get done...'], ask: ['Ask or go', 276, 'Ask about the board...'] }
   const setMode = (k) => { const [m, h, p] = MODES[k]; modeEl.textContent = m; dock.style.setProperty('--mh', h); input.placeholder = p }
   let gen = 0
   // types a short message, presses send, then does what the message asks. False when the viewer took over meanwhile
@@ -910,7 +882,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 
   const setRole = (r) => { role = r; D.style.setProperty('--h', HUES[r]); pill.style.transform = `translateX(${r * 100}%)`; roles.forEach((b, i) => b.setAttribute('aria-selected', String(i === r))) }
   const go = (v) => {
-    view = v; setRole(ROLE_OF[v])
+    hideCursor(); view = v; setRole(ROLE_OF[v])
     $$('.d-rail button').forEach((b) => b.classList.toggle('on', b.dataset.v === v))
     $$('.d-v').forEach((s) => s.classList.toggle('on', s.dataset.v === v))
     if (!dk.classList.contains('on') || cardKind === 'hint') setMode(v)
@@ -1063,7 +1035,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     if (open) dk.querySelector('.go').addEventListener('click', () => { stopAuto(); open() })
   }
   const showHint = (t) => showCard('hint', 'ask', `<div class="ph"><i class="a"></i>Try<em>/ goes places, ? asks</em>${X}</div><div class="msg">${t}</div>`)
-  const HELP = 'Type /inbox, /work, /plans or /design to go there. Type ? to ask what needs you. Or say “plan seat pausing”.'
+  const HELP = 'Type /inbox, /work, /plans, /skills or /design to go there. Type ? to ask what needs you. Or say “plan seat pausing”.'
 
   // ---- Inbox: what waits on you; an answer resumes the run on the board
   const renderInbox = () => {
@@ -1085,6 +1057,62 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   const bp = $('#d-bp'); bp.innerHTML = rows.map(([d, on]) => `<div class="row"><b>${d}</b>${on.map(scr).join('')}</div>`).join('')
   const lightDesign = () => { bp.classList.remove('lit'); void bp.offsetWidth; setTimeout(() => bp.classList.add('lit'), still ? 0 : 500) }
 
+  // ---- Skills: one skill, scored. Analyse drafts the edits, a pull request ends it; a question is answered by the cursor, on the page
+  const AX = [['Lean', 38, 70], ['Room', 52, 70], ['Calm', 64, 72], ['Focus', 58, 58], ['Sound', 80, 82], ['Fit', 68, 68]]
+  const skAct = $('#sk-act'), skEdits = $('#sk-edits'), curEl = $('#dcur'), curLit = curEl.querySelector('.lit'), curSay = curEl.querySelector('p'), curPtr = curEl.querySelector('svg')
+  const at = (i, r) => { const a = (i * 60 - 90) * Math.PI / 180; return [130 + r * Math.cos(a), 104 + r * Math.sin(a)].map((n) => n.toFixed(1)).join(',') }
+  const shape = (vals) => vals.map((v, i) => at(i, v * 0.78)).join(' ')
+  $('#sk-radar').innerHTML = `<svg viewBox="26 0 208 208" role="img" aria-label="Radar of the six scores">${[26, 52, 78].map((r) => `<polygon class="web" points="${AX.map((_, i) => at(i, r)).join(' ')}"/>`).join('')}<polygon class="was" points="${shape(AX.map((a) => a[1]))}"/><polygon class="now"/>${AX.map(([n], i) => { const [x, y] = at(i, 94).split(','); return `<text x="${x}" y="${+y + 4}">${n}</text>` }).join('')}</svg>`
+  $('#sk-axes').innerHTML = AX.map(([n]) => `<div data-ax="${n}"><span>${n}</span><u><i></i></u><b></b></div>`).join('')
+  let skStage = 0, skFrame = 0, vals = AX.map((a) => a[1])
+  const setSkill = (stage) => {
+    skStage = stage
+    const to = AX.map((a) => a[stage ? 2 : 1]), from = vals, t0 = performance.now()
+    skAct.textContent = ['Analyse', 'Open PR', 'PR open'][stage]; skAct.disabled = stage === 2
+    $('#sk-sum').textContent = stage ? 'Overall 60 → 70 with these edits' : 'Overall 60 · $0.42 a run'
+    skEdits.classList.toggle('on', stage > 0)
+    skEdits.firstElementChild.textContent = stage ? '3 edits, about $7 a month less. Focus is what caps it now' : 'Analyse drafts the edits, from its text and its real runs'
+    $('.sv-radar .was').classList.toggle('on', stage > 0)
+    $$('#sk-axes div').forEach((d, i) => { d.querySelector('i').style.width = to[i] + '%'; d.querySelector('b').textContent = to[i] })
+    cancelAnimationFrame(skFrame)
+    const step = (now) => {
+      const k = still ? 1 : Math.max(0, Math.min(1, (now - t0) / 900)), e = 1 - (1 - k) ** 3
+      vals = to.map((v, i) => from[i] + (v - from[i]) * e); $('.sv-radar .now').setAttribute('points', shape(vals))
+      if (k < 1) skFrame = requestAnimationFrame(step)
+    }
+    step(t0)
+  }
+  const skNext = () => { if (skStage > 1) return; hideCursor(); press(skAct); setSkill(skStage + 1); toast(skStage === 1 ? 'Three edits drafted, each one yours to take or skip' : 'Pull request opened. You merge it') }
+
+  // the Concierge cursor: leaves the box, walks to each place and says what it means there
+  let walk = 0
+  function hideCursor() { walk++; curEl.classList.remove('on') }
+  const point = (target, text) => {
+    const m = $('.d-main').getBoundingClientRect(), r = target.getBoundingClientRect(), x = r.left - m.left, y = r.top - m.top
+    const px = x + Math.min(r.width * 0.55, r.width - 24), py = y + Math.min(r.height * 0.6, r.height - 8)
+    curLit.classList.remove('on'); curSay.classList.remove('on')
+    curPtr.style.transform = `translate(${px}px,${py}px)`
+    return () => {
+      Object.assign(curLit.style, { width: r.width + 'px', height: r.height + 'px', transform: `translate(${x}px,${y}px)` })
+      curSay.textContent = text
+      const sx = Math.max(8, Math.min(px + 20, m.width - 238)), sy = Math.min(py + 22, m.height - 90 - curSay.offsetHeight)
+      curSay.style.transform = `translate(${sx}px,${sy}px)`; curLit.classList.add('on'); curSay.classList.add('on')
+    }
+  }
+  const tour = async () => {
+    hideCard(); if (view !== 'skills') go('skills')
+    hideCursor(); const g = walk, pause = (ms) => new Promise((res) => setTimeout(res, ms))
+    const stops = skStage ? [[skEdits, 'These three edits are drafted. Take or skip each, then open the pull request.'], [$('[data-ax=Focus]'), 'Focus stays at 58: the skill does two jobs. Splitting it is the next step.']]
+      : [[$('#sk-radar'), 'Two sides are pulled in: Lean and Room. The rest is healthy.'], [$('[data-ax=Lean]'), 'Lean is 38. Its crit rules load on every run, and few runs use them.'], [skAct, 'Analyse drafts the edits that fix it.']]
+    curPtr.style.transition = 'none'; const m = $('.d-main'); curPtr.style.transform = `translate(${m.clientWidth / 2}px,${m.clientHeight - 60}px)`; void curPtr.getBoundingClientRect(); curPtr.style.transition = ''
+    curEl.classList.add('on')
+    for (const [target, text] of stops) {
+      const say = point(target, text); await pause(still ? 0 : 750); if (g !== walk) return
+      say(); await pause(still ? 5000 : 2900); if (g !== walk) return
+    }
+    hideCursor()
+  }
+
   // ---- what each typed line does
   const reset = () => {
     hideCard()
@@ -1094,14 +1122,15 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   }
   const aShip = () => { if (!runs.length) doShip(); go('agents'); showConductor() }
   const doShip = () => { if (!drawn) return; press(shipBtn); ship(); toast('3 must-haves sent to agents. The nice-to-haves wait') }
-  const CMD = ['plan seat pausing', 'ship the must-haves', '', '? what needs me', '/design']
+  const CMD = ['plan seat pausing', 'ship the must-haves', '', '? what needs me', '/design', 'what holds this skill back?']
   const route = (raw) => {
     const t = raw.trim().toLowerCase(); if (!t) return
     if (t[0] === '/') {
-      const v = { inbox: 'inbox', work: 'agents', board: 'agents', agents: 'agents', plans: 'plans', plan: 'plans', design: 'design', more: 'design' }[t.slice(1).trim()]
+      const v = { inbox: 'inbox', work: 'agents', board: 'agents', agents: 'agents', plans: 'plans', plan: 'plans', design: 'design', more: 'design', skills: 'skills', skill: 'skills' }[t.slice(1).trim()]
       if (!v) return showHint(HELP)
       hideCard(); go(v); if (v === 'plans' && !map.querySelector('.n')) drawPlan(); return
     }
+    if (view === 'skills' && (t.endsWith('?') || t[0] === '?')) return tour()
     if (t[0] === '?') return showAssist()
     if (/\bship\b/.test(t)) { if (!runs.length && !drawn) return showHint('Plan first: say “plan seat pausing”.'); return aShip() }
     if (/\bplan\b/.test(t)) { clearTimeline(); reset(); go('plans'); return drawPlan() }
@@ -1132,11 +1161,17 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       press(dk.querySelector('.go')); takeMe(r); await wait(2600)
       approve(r); await wait(1500); STORY[4]()
     },
-    async () => { mark(4, 7); hideCard(); if (!await typeSend(CMD[4], () => go('design'))) return; later(() => STORY[0](), 6000) },
+    async () => { mark(4, 7); hideCard(); if (!await typeSend(CMD[4], () => go('design'))) return; later(() => STORY[5](), 5000) },
+    async () => {
+      mark(5, 17); hideCard(); setSkill(0); go('skills'); await wait(900)
+      if (!await typeSend(CMD[5], tour)) return; await wait(11400)
+      skNext(); await wait(3200); skNext(); later(() => STORY[0](), 3500)
+    },
   ]
-  const stopAuto = () => { if (!auto) return; auto = false; clearTimeline(); onAsk = onDone = null; story.classList.remove('auto'); if (!drawn && !map.querySelector('.n')) drawPlan() }
+  const stopAuto = () => { if (!auto) return; auto = false; hideCursor(); clearTimeline(); onAsk = onDone = null; story.classList.remove('auto'); if (!drawn && !map.querySelector('.n')) drawPlan() }
   const jump = async (k) => {
     hideCard()
+    if (k === 5) { setSkill(0); go('skills'); return typeSend(CMD[5], tour) }
     if (k === 0) { reset(); go('plans'); return typeSend(CMD[0], drawPlan) }
     if (k === 1) { if (!runs.length) { drawPlan(true); go('plans') } return typeSend(CMD[1], aShip) }
     ensure()
@@ -1149,20 +1184,21 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   // ---- controls
   $$('.d-rail button').forEach((b) => b.addEventListener('click', () => { stopAuto(); gen++; hideCard(); go(b.dataset.v) }))
   roles.forEach((b, i) => b.addEventListener('click', () => { stopAuto(); gen++; hideCard(); go(['agents', 'plans', 'design'][i]) }))
+  skAct.addEventListener('click', () => { stopAuto(); gen++; skNext() })
   shipBtn.addEventListener('click', () => { stopAuto(); gen++; doShip(); setTimeout(aShip, 500) })
   dock.addEventListener('submit', (e) => { e.preventDefault(); stopAuto(); gen++; const t = input.value; input.value = ''; if (!/^[/?]/.test(t.trim()) && t.trim()) { sentEl.classList.add('on'); setTimeout(() => sentEl.classList.remove('on'), 1800) } route(t) })
   input.addEventListener('focus', () => { if (auto) { stopAuto() } gen++; input.value = '' })
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideCard(); input.blur() } })
   $('#d-help').addEventListener('click', () => { stopAuto(); gen++; input.value = ''; showHint(HELP) })
   steps.forEach((b, k) => b.addEventListener('click', () => { stopAuto(); clearTimeline(); gen++; steps.forEach((x, i) => x.classList.toggle('on', i === k)); jump(k) }))
-  document.querySelectorAll('.tile[data-go]').forEach((t) => t.addEventListener('click', () => {
+  document.querySelectorAll('[data-go]').forEach((t) => t.addEventListener('click', () => {
     stopAuto(); clearTimeline(); gen++
     D.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
-    jump({ plans: 0, agents: 1, inbox: 2, review: 3, design: 4 }[t.dataset.go] ?? 1)
+    jump({ plans: 0, agents: 1, inbox: 2, review: 3, design: 4, skills: 5 }[t.dataset.go] ?? 1)
   }))
   setInterval(() => { if (!document.hidden && runs.length && !cardRun) tick() }, still ? 1e9 : 1900)
   addEventListener('resize', place)
-  setRole(1); go('plans')
+  setSkill(0); setRole(1); go('plans')
   let started = false
   new IntersectionObserver((es) => {
     if (!es.some((e) => e.isIntersecting) || started) return

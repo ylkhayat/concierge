@@ -45,7 +45,7 @@ CI runs the same three steps.
 | `src/components/`, `src/thread/`, `src/settings/` | The views and parts the desktop app is built from (Settings, Skills, Plans, Codebase, …) |
 | `src/mobile/` | The phone app (`MobileApp.tsx`), on the same API |
 | `dev/preview/` | The mock server and the tools above |
-| `docs/` | The public page, the reference and the screenshots (`docs/img/`) |
+| `docs/` | The public page and the reference |
 | `dev/demo/` | The static demo build (`pnpm demo:build`) |
 
 `CLAUDE.md` describes how work moves through the server (runs, fixes, publishing); read it before changing that.
