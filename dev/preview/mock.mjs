@@ -3731,204 +3731,8 @@ http
           { name: 'sentry', status: 'connected' },
         ])
     }
-    // ── the front desk (dev/overhaul/front-desk.md; server/app/frontDesk.ts): self-contained, nothing above reads it ──
-    // GET /frontdesk: four journeys (a PR running, a ticket with two member PRs running, a stack queued, one asking), one
-    // held message with where it could go, and a speed. POST /frontdesk routes by a name in the words (a PR number, a
-    // ticket id, "stack"), else holds; a routed one is sent GRACE_MS later. POST /frontdesk/:id: to, cancel, now.
-    // MOCK_FRONTDESK=none: nothing running and nothing held; MOCK_FRONTDESK=404: an older server (no front desk).
-    if (p === '/frontdesk' || p.startsWith('/frontdesk/')) {
-      if (process.env.MOCK_FRONTDESK === '404') return json(res, { error: 'mock' }, 404)
-      const GRACE_MS = 3000,
-        iso = (ms) => new Date(Date.now() + ms).toISOString()
-      const D = (globalThis.__mockDesk ??= {
-        n: 1,
-        routed:
-          process.env.MOCK_FRONTDESK === 'none'
-            ? []
-            : [
-                {
-                  id: 'held0001',
-                  text: 'make the export faster, it times out on big accounts',
-                  at: iso(-40_000),
-                  verdict: 'held',
-                  intent: 'revise',
-                  by: 'model',
-                  why: 'two agents work on the export',
-                  options: [
-                    { key: 'ticket:AC-200', kind: 'ticket', id: 'AC-200', label: 'AC-200' },
-                    { key: 'pr:acme/app#107', kind: 'pr', id: 'acme/app#107', label: 'PR #107' },
-                    { key: 'stack:acme/app#111', kind: 'stack', id: 'acme/app#111', label: 'Stack app#111' },
-                  ],
-                },
-              ],
-      })
-      const wave = (base, swing) => Math.max(0, Math.round(base + swing * Math.sin(Date.now() / 7000)))
-      const ledger =
-        process.env.MOCK_FRONTDESK === 'none'
-          ? []
-          : [
-              {
-                key: 'pr:acme/app#104',
-                kind: 'pr',
-                id: 'acme/app#104',
-                label: 'PR #104',
-                title: 'Pause a seat',
-                run: 'acme/app#104',
-                state: 'running',
-                intent: 'revise',
-                doing: 'Revising',
-                since: iso(-12 * 60_000),
-                worktree: '/wt/macbookpro/app/pool-1',
-                machine: 'macbookpro',
-                costUsd: 0.84,
-                tokensPerMin: wave(5200, 1800),
-              },
-              {
-                key: 'ticket:AC-200',
-                kind: 'ticket',
-                id: 'AC-200',
-                label: 'AC-200',
-                title: 'Export the invoices as CSV',
-                run: 'exec:run-AC-200',
-                state: 'running',
-                intent: 'implement',
-                doing: 'Running tests',
-                since: iso(-31 * 60_000),
-                members: ['acme/app#107', 'acme/app#108'],
-                worktree: '/wt/studio/app/pool-2',
-                machine: 'studio',
-                costUsd: 2.31,
-                tokensPerMin: wave(9400, 2600),
-              },
-              {
-                key: 'stack:acme/app#111',
-                kind: 'stack',
-                id: 'acme/app#111',
-                label: 'Stack app#111',
-                title: 'Billing: split invoices by seat',
-                run: 'exec:run-stack-111',
-                state: 'queued',
-                intent: 'revise',
-                since: iso(-2 * 60_000),
-                members: ['acme/app#111', 'acme/app#112', 'acme/app#113'],
-                // (queued on another machine: nothing reports its speed here, so there is none)
-              },
-              {
-                key: 'pr:acme/app#102',
-                kind: 'pr',
-                id: 'acme/app#102',
-                label: 'PR #102',
-                title: 'Retry webhook deliveries with backoff',
-                run: 'acme/app#102',
-                state: 'asks',
-                intent: 'review',
-                since: iso(-52 * 60_000),
-                machine: 'macbookpro',
-                costUsd: 0.47,
-                tokensPerMin: 0,
-              },
-            ]
-      const targetOf = (key, part) => {
-        const j = ledger.find((x) => x.key === key)
-        const m = /^(pr|ticket|stack):(.+)$/.exec(key ?? '')
-        if (!j && !m) return undefined
-        const label =
-          j?.label ??
-          (m[1] === 'pr' ? `PR #${m[2].split('#').pop()}` : m[1] === 'ticket' ? m[2] : `Stack ${m[2].split('/').pop()}`)
-        return { key, kind: m[1], id: m[2], label, ...(part && { part }) }
-      }
-      // a grace that ended: sent; what settled a minute ago is gone
-      const settle = () => {
-        for (const r of D.routed)
-          if ((r.verdict === 'steer' || r.verdict === 'start') && Date.parse(r.sendAt) <= Date.now()) {
-            r.verdict = 'sent'
-            r.settledAt = Date.now()
-            delete r.sendAt
-          }
-        D.routed = D.routed.filter((r) => !r.settledAt || Date.now() - r.settledAt < 60_000)
-      }
-      const shown = ({ settledAt: _, ...r }) => r
-      settle()
-      if (p === '/frontdesk' && req.method === 'GET') {
-        const tokensPerMin = ledger.reduce((s, j) => s + (j.tokensPerMin ?? 0), 0)
-        return json(res, {
-          ledger,
-          routed: D.routed.map(shown),
-          rate: { tokensPerMin, usdPerHour: Math.round(tokensPerMin * 0.00042 * 100) / 100 },
-        })
-      }
-      if (p === '/frontdesk' && req.method === 'POST') {
-        const b = await bodyOf(req),
-          text = String(b.text ?? '').trim()
-        if (!text) return json(res, { error: 'Write what it should do first', code: 'empty' }, 400)
-        const low = text.toLowerCase()
-        const num = /(?:\bpr\s*#?\s*|#)(\d+)/.exec(low)?.[1],
-          ticket = /\b([a-z]{2,6})[- ](\d+)\b/.exec(low)
-        const named = /\bstack\b/.test(low)
-          ? ledger.find((j) => j.kind === 'stack')?.key
-          : num
-            ? `pr:acme/app#${num}`
-            : ticket
-              ? `ticket:${ticket[1].toUpperCase()}-${ticket[2]}`
-              : /^(fix|add|change|rename|update|remove|review|rebase|also|make|use)\b/.test(low) && b.here
-                ? b.here
-                : undefined
-        // a PR of a running ticket's or stack's journey: that journey, for that PR
-        const home = named?.startsWith('pr:') && ledger.find((j) => j.members?.includes(named.slice(3)))
-        const t = home ? targetOf(home.key, named.slice(3)) : targetOf(named)
-        const j = t && ledger.find((x) => x.key === t.key)
-        const r = {
-          id: `m${String(D.n++).padStart(7, '0')}`,
-          text,
-          at: iso(0),
-          intent: /\breview\b/.test(low) ? 'review' : /\b(implement|build|start)\b/.test(low) ? 'implement' : 'other',
-          ...(t
-            ? {
-                verdict: j ? 'steer' : 'start',
-                target: t,
-                ...(j?.run && { run: j.run }),
-                by: 'rule',
-                why: `${named === b.here && !num && !ticket ? `said on ${t.label}` : `${t.part ? `PR #${t.part.split('#').pop()}` : t.label} is named`}, ${j ? `its agent is ${j.state === 'asks' ? 'waiting for you' : j.state}` : 'no agent on it'}`,
-                sendAt: iso(GRACE_MS),
-              }
-            : {
-                verdict: 'held',
-                by: 'model',
-                why: 'it names no PR, ticket or agent',
-                options: ledger.slice(0, 4).map((x) => targetOf(x.key)),
-              }),
-        }
-        D.routed.push(r)
-        return json(res, r)
-      }
-      if (req.method === 'POST') {
-        const r = D.routed.find((x) => x.id === decodeURIComponent(p.slice('/frontdesk/'.length)))
-        if (!r) return json(res, { error: 'No such message', code: 'unknown' }, 404)
-        if (r.verdict === 'sent' || r.verdict === 'cancelled')
-          return json(
-            res,
-            { error: r.verdict === 'sent' ? 'It was already sent' : 'It was cancelled', code: 'settled' },
-            409,
-          )
-        const b = await bodyOf(req)
-        const t = b.to ? targetOf(b.to, b.part) : undefined
-        if (b.to && !t) return json(res, { error: 'That is not a PR, ticket or stack here', code: 'target' }, 400)
-        if (!b.cancel && !t && !(b.now && r.sendAt))
-          return json(res, { error: 'Say where it should go first', code: 'held' }, 409)
-        if (t)
-          Object.assign(r, {
-            target: t,
-            by: 'you',
-            why: 'you picked it',
-            run: ledger.find((x) => x.key === t.key)?.run,
-          })
-        r.verdict = b.cancel ? 'cancelled' : 'sent'
-        r.settledAt = Date.now()
-        delete r.sendAt
-        delete r.options
-        return json(res, shown(r))
-      }
-    }
+    // the front desk, the chat box's half (deskMock, at the foot of this file)
+    if (p.startsWith('/frontdesk') && (await deskMock(req, res, p))) return
     json(res, { error: 'mock' }, 404)
   })
   .listen(+(process.env.MOCK_PORT ?? 4799), () => console.log(`mock API on ${process.env.MOCK_PORT ?? 4799}`))
@@ -4042,4 +3846,184 @@ function ALERTS_() {
       U(95, 'degraded', 'warn', { kind: 'concierge', name: 'Accounts' }, 'Claude (work) is at its limit'),
     ]),
   ].sort((x, y) => y.at.localeCompare(x.at))
+}
+
+// ── The front desk, as the chat box sees it (dev/overhaul/front-desk.md): GET /frontdesk, POST /frontdesk, POST /frontdesk/:id ──
+// MOCK_DESK: how many agents are at work (default 4; 0: none; off: the routes answer 404, as an older server does). A page
+// opened with ?desk=12 gets that many, whatever the variable says. The first four are items of the lists (their pages open);
+// the second asks a question. A message is decided at once and sent 3 s later; one that says "unsure" is held with its
+// choices; one that names a PR or a ticket goes there. POST /frontdesk/_reset forgets every message, /frontdesk/_end?n=2
+// ends the agent in that seat and /frontdesk/_start starts one more (for the checks that nothing moves).
+const DESK_GRACE = 3000
+const deskState = { routed: [], n: 0, ended: new Set(), extra: 0, born: Date.now() }
+function deskLedger(count) {
+  const iso = (m) => new Date(deskState.born - m * 60_000).toISOString()
+  const doing = ['Reviewing', 'Running tests', 'Implementing', 'Revising', 'Pushing']
+  const base = [
+    { key: 'pr:acme/app#110', kind: 'pr', id: 'acme/app#110', label: 'PR #110', run: 'acme/app#110', intent: 'review' },
+    { key: 'pr:acme/app#102', kind: 'pr', id: 'acme/app#102', label: 'PR #102', run: 'acme/app#102', intent: 'revise' },
+    { key: 'ticket:AC-200', kind: 'ticket', id: 'AC-200', label: 'AC-200', run: 'exec:run-200', intent: 'implement' },
+    { key: 'pr:acme/app#104', kind: 'pr', id: 'acme/app#104', label: 'PR #104', run: 'acme/app#104', intent: 'revise' },
+  ]
+  const more = Array.from({ length: Math.max(0, count + deskState.extra - base.length) }, (_, i) =>
+    i % 3 === 2
+      ? {
+          key: `ticket:AC-${201 + i}`,
+          kind: 'ticket',
+          id: `AC-${201 + i}`,
+          label: `AC-${201 + i}`,
+          run: `exec:run-${201 + i}`,
+        }
+      : {
+          key: `pr:acme/app#${105 + i}`,
+          kind: 'pr',
+          id: `acme/app#${105 + i}`,
+          label: `PR #${105 + i}`,
+          run: `acme/app#${105 + i}`,
+        },
+  )
+  // (a rate that moves a little with every read, never by its number of digits: the speedometer's slot is tested by it)
+  const beat = Math.floor(Date.now() / 1000)
+  const live = [...base, ...more]
+    .slice(0, count + deskState.extra)
+    .map((j, i) => {
+      const state = i === 1 ? 'asks' : i === 3 ? 'queued' : 'running'
+      return {
+        ...j,
+        title: `${['Pause a seat', 'Proration path', 'Billing emails', 'Seat table'][i % 4]} (${j.label})`,
+        state,
+        doing: state === 'running' ? doing[i % doing.length] : undefined,
+        since: iso(Math.max(2, 74 - i * 9) + (i > 7 ? 8 - i : 0) / 10),
+        machine: i % 2 ? 'studio' : 'macbookpro',
+        worktree: `/wt/app/pool-${i + 1}`,
+        costUsd: +(1.24 + i * 0.37).toFixed(2),
+        tokensPerMin: state === 'running' ? 2400 + ((i * 1900 + beat * 37) % 2600) : 0,
+      }
+    })
+    .filter((j) => !deskState.ended.has(j.key))
+  // a target with nothing running on it: a place a message can start an agent
+  const idle = {
+    key: 'pr:acme/app#101',
+    kind: 'pr',
+    id: 'acme/app#101',
+    label: 'PR #101',
+    title: 'Path the agent read',
+    state: 'idle',
+  }
+  return [...live, idle]
+}
+const deskTarget = (j, part) => ({ key: j.key, kind: j.kind, id: j.id, label: j.label, ...(part && { part }) })
+/** The verdict for some words: a named PR or ticket, else the first agent at work; "unsure" is held. */
+function deskDecide(text, ledger) {
+  const live = ledger.filter((j) => j.run && j.state !== 'idle')
+  if (/unsure/i.test(text) || !live.length)
+    return {
+      verdict: 'held',
+      by: 'model',
+      why: 'two agents could take it',
+      options: ledger.slice(0, 4).map((j) => deskTarget(j)),
+    }
+  const pr = /#?(\d{3,})\b/.exec(text)?.[1],
+    ticket = /\b([A-Z][A-Z0-9]*-\d+)\b/.exec(text)?.[1]
+  const named = ledger.find((j) => (ticket ? j.id === ticket : pr ? j.id.endsWith(`#${pr}`) : false))
+  if (ticket && !named) {
+    const t = { key: `ticket:${ticket}`, kind: 'ticket', id: ticket, label: ticket }
+    return { verdict: 'start', target: t, by: 'rule', why: `${ticket} is named`, intent: 'implement' }
+  }
+  const j = named ?? live[0]
+  return j.run && j.state !== 'idle'
+    ? {
+        verdict: 'steer',
+        target: deskTarget(j),
+        run: j.run,
+        by: named ? 'rule' : 'model',
+        why: named ? `${j.label} is named, its agent is running` : 'the agent on it is running',
+        intent: j.intent ?? 'revise',
+      }
+    : { verdict: 'start', target: deskTarget(j), by: 'rule', why: `${j.label} is named`, intent: 'review' }
+}
+async function deskMock(req, res, p) {
+  const asked = Number(/[?&]desk=(\d+)/.exec(req.headers.referer ?? '')?.[1] ?? NaN)
+  if (process.env.MOCK_DESK === 'off' && Number.isNaN(asked)) return false
+  const count = Number.isNaN(asked) ? Number(process.env.MOCK_DESK ?? 4) : asked
+  const ledger = deskLedger(count)
+  // what was decided is sent when its moment comes; what was settled is kept a minute, so the receipt can say "sent"
+  const nowMs = Date.now()
+  for (const r of deskState.routed)
+    if ((r.verdict === 'steer' || r.verdict === 'start') && r.sendAt && Date.parse(r.sendAt) <= nowMs) {
+      r.verdict = /\bfail\b/i.test(r.text) ? 'failed' : 'sent'
+      if (r.verdict === 'failed') r.error = 'no machine is free'
+      r.settled = nowMs
+    }
+  deskState.routed = deskState.routed.filter((r) => !r.settled || nowMs - r.settled < 60_000)
+  const out = ({ settled: _, ...r }) => r
+  if (req.method === 'GET' && p === '/frontdesk') {
+    const tokensPerMin = ledger.reduce((n, j) => n + (j.tokensPerMin ?? 0), 0)
+    json(res, {
+      ledger,
+      routed: deskState.routed.map(out),
+      rate: { tokensPerMin, usdPerHour: +((tokensPerMin * 60 * 9) / 1e6).toFixed(2) },
+    })
+    return true
+  }
+  if (req.method !== 'POST') return false
+  if (p === '/frontdesk/_reset') {
+    Object.assign(deskState, { routed: [], ended: new Set(), extra: 0 })
+    stale('/frontdesk')
+    json(res, { ok: true })
+    return true
+  }
+  if (p === '/frontdesk/_end' || p === '/frontdesk/_start') {
+    const n = Number(/[?&]n=(\d+)/.exec(req.url)?.[1] ?? 1)
+    if (p === '/frontdesk/_start') deskState.extra++
+    else if (ledger[n - 1]?.run) deskState.ended.add(ledger[n - 1].key)
+    stale('/frontdesk', '/running')
+    json(res, { ok: true })
+    return true
+  }
+  const body = await bodyOf(req)
+  if (p === '/frontdesk') {
+    const text = String(body.text ?? '').trim()
+    if (!text) {
+      json(res, { error: 'Say what to do' }, 400)
+      return true
+    }
+    const d = deskDecide(text, ledger)
+    const r = {
+      id: `m${++deskState.n}`,
+      text,
+      at: new Date().toISOString(),
+      ...d,
+      ...(d.verdict !== 'held' && { sendAt: new Date(Date.now() + DESK_GRACE).toISOString() }),
+    }
+    deskState.routed.unshift(r)
+    stale('/frontdesk')
+    json(res, out(r))
+    return true
+  }
+  const r = deskState.routed.find((x) => p === `/frontdesk/${encodeURIComponent(x.id)}`)
+  if (!r) return false
+  if (r.settled) {
+    json(res, { error: 'It is already sent', code: 'settled' }, 409)
+    return true
+  }
+  if (body.cancel) Object.assign(r, { verdict: 'cancelled', settled: Date.now(), sendAt: undefined })
+  else if (body.to) {
+    const j = ledger.find((x) => x.key === body.to)
+    if (!j) {
+      json(res, { error: 'That is not a place it can go' }, 400)
+      return true
+    }
+    Object.assign(r, {
+      verdict: 'sent',
+      by: 'you',
+      why: 'you chose it',
+      target: deskTarget(j, body.part),
+      settled: Date.now(),
+    })
+    delete r.options
+  } else if (body.now) Object.assign(r, { verdict: 'sent', settled: Date.now() })
+  stale('/frontdesk')
+  json(res, out(r))
+  return true
 }

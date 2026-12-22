@@ -58,7 +58,8 @@ export function Pop({
         role="dialog"
         aria-label={name ?? (typeof label === 'string' ? label : 'Details')}
         onToggle={(e) => setOpen((e.nativeEvent as ToggleEvent).newState === 'open')}
-        className={`pop flex max-w-full flex-col overflow-y-auto rounded-ctl bg-surface-2 py-1 text-small shadow-e2 ${wide ? 'max-h-144 w-96' : 'max-h-80 w-80'}`}
+        // (closed it is not laid out: a panel that is only transparent still takes the clicks of what is under it)
+        className={`pop hidden max-w-full flex-col overflow-y-auto open:flex rounded-ctl bg-surface-2 py-1 text-small shadow-e2 ${wide ? 'max-h-144 w-96' : 'max-h-80 w-80'}`}
       >
         {children}
       </div>

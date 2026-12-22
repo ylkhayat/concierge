@@ -457,6 +457,9 @@ export function NextSteps({
       <Note lead={<Split aria-hidden className="dock-ico animate-pulse" />}>Finding where your words fit…</Note>
     ) : routed ? (
       <RouteNote d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />
+    ) : dockHooks?.desk?.receipt ? (
+      // the front desk's receipt for the words just sent (desk.ts): where they go, Undo, Change
+      dockHooks.desk.receipt
     ) : snap.note ? (
       <Note
         moved={snap.note.tone === 'move'}
@@ -481,6 +484,9 @@ export function NextSteps({
           {snap.chip.label}
         </Button>
       </span>
+    ) : dockHooks?.desk?.held ? (
+      // a message held at the front desk stays in sight until it is placed or dropped
+      dockHooks.desk.held
     ) : toConductor?.on ? null : sentTo && !send.pending ? (
       <>
         {dockHooks?.working && <Working {...dockHooks.working} />}
@@ -510,6 +516,17 @@ export function NextSteps({
             rows={1}
             onKeyDown={(e) => {
               if (mention.onKeyDown(e) || slash.onKeyDown(e)) return
+              // Tab walks the agents (desk.ts), only here in the text field and only with no list open in it (above); with no
+              // agents, or on a server with no front desk, it is the browser's
+              if (
+                e.key === 'Tab' &&
+                !e.ctrlKey &&
+                !e.metaKey &&
+                !e.altKey &&
+                !e.nativeEvent.isComposing &&
+                dockHooks?.desk?.tab(e.shiftKey)
+              )
+                return void e.preventDefault()
               if (sendKey(e)) {
                 e.preventDefault()
                 fire()

@@ -75,6 +75,14 @@
 .shell-main[data-listed] .dock-watch {
   display: none;
 }
+/* with a front desk the agents strip stands at the list column's foot (dock.css): the list ends its scroll clear of it,
+   and it stands over the level's note while that is there */
+.shell:has(.dock-watch[data-desk]) .shell-list .list-scroll {
+  padding-bottom: 60px;
+}
+.shell:has(.shell-list .level-note) .dock-row[data-aside] > .dock-watch[data-watch][data-desk] {
+  bottom: var(--pane-head-h);
+}
 
 /* ── The rail (mid, wide): icons on a 56px strip, 36px targets; the tip names the place and its keys ─────────────── */
 .rail {

@@ -1,0 +1,148 @@
+// The front desk's live half: the read of GET /api/frontdesk (the ledger of journeys, the routed messages, the token rate), on
+// the cadence the dock already reads /running with, and the three writes (a message, the person's say on one, Stop for an
+// agent). The rules are desk.ts; this keeps the seats still between reads and says what became of a message in the box's
+// note line. An older server answers 404: `on` is false, nothing is asked again, and the dock is exactly what it was.
+import { useEffect, useRef } from 'react'
+import { useAct } from '../../act.ts'
+import { draftOf, setDraft } from '../../draft.ts'
+import { api, type ApiError } from '../../lib.ts'
+import { queryClient, useApi, useLive } from '../../query.ts'
+import {
+  focusOf,
+  heldOf,
+  orderOf,
+  pendingOf,
+  receiptOf,
+  sayTo,
+  seat,
+  stopPath,
+  type Focus,
+  type FrontDesk,
+  type Journey,
+  type Routed,
+  type Target,
+} from './desk.ts'
+import { dock } from './store.ts'
+
+const PATH = '/frontdesk'
+
+/** A routed message as the server just answered it, put in the read at once (nothing waits for the next one). */
+const put = (r: Routed) =>
+  queryClient.setQueryData<FrontDesk>(
+    [PATH],
+    (d) => d && { ...d, routed: [r, ...d.routed.filter((x) => x.id !== r.id)] },
+  )
+
+export type Desk = {
+  /** the server has a front desk (false: an older server, or not read yet) */
+  on: boolean
+  ledger: Journey[]
+  /** the seats of the strip, an empty one `undefined` (desk.ts seat) */
+  seats: (string | undefined)[]
+  /** the Tab order */
+  order: string[]
+  focus: Focus
+  rate?: FrontDesk['rate']
+  /** the message decided and not yet sent: its receipt is in the box */
+  pending?: Routed
+  held: Routed[]
+  /** words typed at the front desk: the server decides where they go. `back`: the draft they come back to if they are not sent */
+  send: (text: string, back: string) => void
+  undo: (r: Routed, back: string) => void
+  move: (r: Routed, to: Target) => void
+  cancel: (r: Routed) => void
+  now: (r: Routed) => void
+  stop: (j: Journey) => void
+  busy: boolean
+  stopping?: string
+}
+
+export function useDesk(hereKey: string | undefined): Desk {
+  const q = useApi<FrontDesk>(PATH, { retry: false, staleTime: 0 })
+  // (an older server: asked once, never again)
+  const gone = useRef(false)
+  if ((q.error as ApiError | null)?.status === 404) gone.current = true
+  const read = () => (gone.current ? undefined : q.refetch())
+  useLive([PATH, '/running'], read, 10_000)
+  const d = q.data
+  const on = !!d && Array.isArray(d.ledger)
+  const ledger = on ? d.ledger : NONE
+  const routed = on ? (d.routed ?? []) : []
+  // the seats as they were, and as they are now (the same answer whenever nothing changed: safe to work out while rendering)
+  const seats = useRef<(string | undefined)[]>([])
+  seats.current = seat(seats.current, ledger)
+  const pending = pendingOf(routed)
+
+  // the server sends a decided message at its moment: read again just after, so the line can say "Sent"
+  useEffect(() => {
+    if (!pending?.sendAt) return
+    const t = setTimeout(read, Math.max(0, Date.parse(pending.sendAt) - Date.now()) + 250)
+    return () => clearTimeout(t)
+  }, [pending?.id, pending?.sendAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  // what became of a message this page was showing: said once, in the note line
+  const shown = useRef(new Map<string, Routed['verdict']>())
+  useEffect(() => {
+    const was = shown.current
+    const next = new Map<string, Routed['verdict']>()
+    for (const r of routed) {
+      next.set(r.id, r.verdict)
+      const before = was.get(r.id)
+      if (before && before !== r.verdict && (r.verdict === 'sent' || r.verdict === 'failed'))
+        dock.say(receiptOf(r), undefined, r.verdict === 'sent' ? 'move' : 'hint')
+    }
+    shown.current = next
+  })
+
+  // (the contract's `here`, the item of the page, is never sent: words are routed only where no item is open)
+  const send = useAct((text: string) => api(PATH, { text }) as Promise<Routed>, {
+    onDone: put,
+    onError: (e) => dock.say(`Not sent: ${e.message}`, undefined, 'hint'),
+  })
+  const say = useAct(
+    (r: Routed, body: { to?: string; part?: string; cancel?: true; now?: true }) =>
+      api(`${PATH}/${encodeURIComponent(r.id)}`, body) as Promise<Routed>,
+    { onDone: put, onError: (e) => (dock.say(e.message, undefined, 'hint'), void read()) },
+  )
+  const stopped = useRef<string>(undefined)
+  const stop = useAct((j: Journey) => api(stopPath(j.run!), {}), {
+    onDone: () => void read(),
+    onError: (e) => dock.say(e.message, undefined, 'hint'),
+  })
+
+  return {
+    on,
+    ledger,
+    seats: seats.current,
+    order: orderOf(seats.current, ledger),
+    focus: focusOf(ledger, hereKey),
+    rate: on ? d.rate : undefined,
+    pending,
+    held: heldOf(routed),
+    // (an act never throws: no answer is "not sent", and the words go back into the box they were typed in)
+    send: (text, back) =>
+      void send.run(text).then((r) => {
+        if (!r) restore(back, text)
+      }),
+    undo: (r, back) =>
+      void say.run(r, { cancel: true }).then((x) => {
+        if (x?.verdict === 'cancelled') restore(back, r.text)
+      }),
+    move: (r, to) => void say.run(r, sayTo(to)),
+    cancel: (r) => void say.run(r, { cancel: true }),
+    now: (r) => void say.run(r, { now: true }),
+    stop: (j) => {
+      if (!j.run) return
+      stopped.current = j.key
+      void stop.run(j)
+    },
+    busy: send.pending || say.pending,
+    stopping: stop.pending ? stopped.current : undefined,
+  }
+}
+const NONE: Journey[] = []
+/** Words back into a box's draft (draft.ts), shown at once if that box is the one on screen and it is empty. */
+function restore(key: string, text: string) {
+  if (draftOf(key).trim()) return
+  setDraft(key, text)
+  dispatchEvent(new CustomEvent(`draft:${key}`))
+}

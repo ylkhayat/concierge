@@ -481,6 +481,122 @@
   left: calc(var(--dock-x, 0px) + 8px);
 }
 
+/* --- the agents strip (AgentStrip.tsx): the watch of a server with a front desk, in the same slot. Where a list column
+   stands left of the row (the shell's, which runs to the window's foot: place.ts data-aside) it is that column's foot, on
+   the box's own line, over a band of the page's ground so the list's last rows end under it; else the room left of the
+   box. Every part has its width: a seat, the count after them, the rate. Nothing in it moves when an agent comes or goes -- */
+.dock-watch[data-desk] {
+  padding-inline: 6px;
+  container-type: inline-size;
+}
+.dock-row[data-free]:not([data-aside]) > .dock-watch[data-watch][data-desk] {
+  display: flex;
+  left: calc(var(--dock-x, 0px) + 8px);
+  width: min(359px, calc(var(--dock-bx, 0px) - var(--dock-x, 0px) - 16px));
+}
+.dock-row[data-aside] > .dock-watch[data-watch][data-desk] {
+  display: flex;
+  bottom: 0;
+  left: calc(var(--dock-aside, 0px) * -1);
+  /* (less the column's own hairline at its right) */
+  width: calc(var(--dock-aside, 0px) - 1px);
+  max-width: none;
+  height: 60px;
+  align-items: flex-end;
+  padding-bottom: 12px;
+  background: linear-gradient(to bottom, transparent, var(--bg-app) 14px);
+}
+.desk-strip {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: var(--row-h-sm);
+  align-items: center;
+}
+.desk-seats {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.desk-seat {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  width: 62px;
+  height: var(--ctl-sm);
+  justify-content: flex-start;
+  gap: 3px;
+  overflow: hidden;
+  padding-inline: 4px;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.desk-seat[data-on] {
+  background: var(--fill-strong);
+  color: var(--fg-1);
+}
+.desk-seat[data-state='asks'] {
+  color: var(--fg-1);
+}
+.desk-seat-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  /* (a longer ticket id is cut with an ellipsis: its whole name is the tip's) */
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.desk-more {
+  flex: none;
+  width: 20px;
+  font-size: var(--fs-micro);
+  text-align: center;
+  color: var(--fg-3);
+}
+.desk-meter {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+.desk-meter > button {
+  gap: 4px;
+  padding-inline: 4px;
+}
+.desk-ico {
+  display: grid;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  place-items: center;
+}
+.desk-rate {
+  display: inline-block;
+  width: 4ch;
+  text-align: right;
+}
+.desk-head {
+  padding: 6px var(--pane-pad, 12px) 2px;
+  color: var(--fg-3);
+}
+.desk-head .desk-rate {
+  text-align: left;
+}
+/* the receipt's words in the status slot: cut with an ellipsis where the slot is short (the place comes first) */
+.desk-say {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* too little room for the seats (the room left of the box on a narrow page): the rate alone, its popover has every agent */
+@container (max-width: 345px) {
+  .desk-seats {
+    display: none;
+  }
+}
+
 /* --- the command and mention lists (ui/Slash.tsx) over the box: the menu's material, as wide as the box --------------- */
 .slash-list {
   max-height: min(320px, 45vh);

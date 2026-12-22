@@ -160,6 +160,10 @@ test('Esc: menu, then Back, then leave (the draft stays)', () => {
   assert.equal(escAction({ menu: false, note: true, focused: true }), 'undo')
   assert.equal(escAction({ menu: false, note: false, focused: true }), 'blur')
   assert.equal(escAction({ menu: false, note: false, focused: false }), 'none')
+  // an agent is focused: Esc is the front desk, after a move's Back and never from outside the box
+  assert.equal(escAction({ menu: false, note: false, focused: true, agent: true }), 'desk')
+  assert.equal(escAction({ menu: false, note: true, focused: true, agent: true }), 'undo')
+  assert.equal(escAction({ menu: false, note: false, focused: false, agent: true }), 'none')
   assert.equal(liftOf(800, { height: 500, offsetTop: 0 }), 300)
   assert.equal(liftOf(800, undefined), 0)
 })

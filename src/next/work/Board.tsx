@@ -118,6 +118,7 @@ import {
 } from './whiteboard.ts'
 import { ROLE_WORD } from './stackRoles.ts'
 import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
+import { mayMove } from '../dock/desk.ts'
 import { dock } from '../dock/store.ts'
 import { stack, useStackShown } from '../dock/stack.ts'
 import { endOf, follows, FOLLOW_MS, frameAt, movesOf, nextAt, planOf, type Frame, type Plan } from './choreo.ts'
@@ -227,6 +228,12 @@ function offerBoard(subject: string) {
     routeId: `board:${subject}`,
     why: 'The agent changed the Board',
   })
+}
+/** Whether this board's agent is the focused one: the item the chat box is bound to (desk.ts). Only that agent may move the
+ *  page (play its changes at you, start its tour); another's work is applied in silence and its seat in the strip says it. */
+const focusedHere = (subject: string) => {
+  const here = dock.get().ctx?.key
+  return here === undefined || mayMove(here, subject) // (no page has the box: nothing else is focused either)
 }
 export const boardTouch = (keys?: string[]) => bus.dispatchEvent(new CustomEvent('touch', { detail: keys }))
 const chipStore = new Map<string, Map<string, Chip[]>>()
@@ -538,7 +545,7 @@ export function Board({
       ops.length > 0 &&
       follows({
         now: Date.now(),
-        looking: looking && document.visibilityState === 'visible',
+        looking: looking && focusedHere(subject) && document.visibilityState === 'visible',
         askedAt: mine,
         lookingSince: lookingSince.current,
         following: Date.now() < followUntil.current,
@@ -651,6 +658,7 @@ export function Board({
       const drew = (last.ops?.length ?? 0) > 0 && (playing || arriving)
       if (
         !drew &&
+        focusedHere(subject) &&
         !seenReply.current.has(last.key) &&
         !working &&
         !/^\s*(answering|thinking)…?\s*$/i.test(last.reply)
