@@ -8,7 +8,16 @@
 //   answer   the same agent, as the answer to the question it asked
 //   desk     the server's front desk, with the open item as `here`: it steers the agent that has that work or starts one
 // `sure: false` is where the rules guessed: the note line then offers the other doors (`or`) under "Change".
-import { fits, imperative, intentOf, namesIn, opensWithWork, type Names } from '../../../shared/deskWords.ts'
+import {
+  afterMove,
+  fits,
+  imperative,
+  intentOf,
+  namesIn,
+  opensWithWork,
+  plain,
+  type Names,
+} from '../../../shared/deskWords.ts'
 import { instructs } from '../cursor/pick.ts'
 import { isQuestion } from './desk.ts'
 
@@ -22,8 +31,12 @@ export type Open = { kind: 'pr' | 'ticket' | 'stack' | 'other'; ids: readonly st
 export { guides } from '../../../shared/deskWords.ts'
 import { guides } from '../../../shared/deskWords.ts'
 /** Words that tell an agent to do something: an order by its first word, "can you…" and "let's…" too. */
-export const tells = (text: string): boolean =>
-  !/\?\s*$/.test(text) && (imperative(text) || instructs(text) || opensWithWork(text))
+export const tells = (text: string): boolean => {
+  if (/\?\s*$/.test(plain(text))) return false
+  const direct = (t: string) => imperative(t) || instructs(plain(t)) || opensWithWork(t)
+  // (an order behind a move, "open PR 104 and fix the test", is an order all the same)
+  return direct(text) || afterMove(text).some(direct)
+}
 
 /** The PRs and tickets the words name that are not the open item's. */
 export function othersIn(text: string, names: Names, open: Open | undefined): string[] {
@@ -72,6 +85,31 @@ export function wheelOf(o: {
   if (o.desk && order && open.work && !fits(said, open.work))
     return { to: 'desk', sure: true, why: `its agent does other work (${open.work})`, or: or('agent') }
   return { to: 'agent', sure: true, why: order ? 'an instruction for its agent' : 'said to its agent', or: [] }
+}
+
+/** What one submit does: whether the page moves, and who gets the words (nobody, when all of them were the move). */
+export type Step = { page: 'moves' | 'stays'; words: Door | 'none' }
+/**
+ * The door and the dock's router (route.ts: a move, a move with words after it, or no move) as one step. The page never
+ * moves for words the front desk routes, and words after a move to OTHER work ("open PR 104 and fix the test") are that
+ * work's, so the front desk's: they never reach the open item's agent, and nothing moves.
+ */
+export function stepOf(o: {
+  wheel: Wheel
+  action: 'send' | 'navigate' | 'both'
+  /** where the router's move goes */
+  target?: { kind: string; id?: string }
+  desk: boolean
+  open?: Open
+}): Step {
+  if (o.action === 'send' || !o.target) return { page: 'stays', words: o.wheel.to }
+  if (o.action === 'navigate') return { page: 'moves', words: 'none' }
+  const t = o.target
+  const other = (t.kind === 'pr' || t.kind === 'ticket') && !!t.id && !(o.open?.ids ?? []).includes(t.id)
+  // a guide asked for after a move is the guide's whole (it moves the page itself): no agent is told
+  if (o.wheel.to === 'guide') return { page: 'stays', words: 'guide' }
+  if (o.wheel.to === 'desk' || (o.desk && other)) return { page: 'stays', words: 'desk' }
+  return { page: 'moves', words: o.open ? 'agent' : 'none' }
 }
 
 /** A door as the note line names it: what was done ("Asked the guide"), and the way to it under Change. */

@@ -7,6 +7,7 @@
 // speedometer. AgentStrip.tsx draws it, useDesk.ts reads and writes it, ChatDock.tsx binds it.
 
 // ── the contract (dev/overhaul/front-desk.md): the server's own types ──
+import { afterMove, opened, plain } from '../../../shared/deskWords.ts'
 import type { FrontDesk, Journey, Routed, Target } from '../../../shared/frontDesk.ts'
 export type { FrontDesk, Journey, Routed, Target }
 
@@ -143,11 +144,14 @@ export const wheel: { guide?: string } = {}
 
 // ── a message ───────────────────────────────────────────────────────────────────────────────────────────────────────
 // a question about the app ("what needs me", "why did 104 fail?") is the assistant's, as it was; an instruction is routed
-const ASKS = /^(what|whats|what's|why|how|where|which|who|when|is|are|does|did|can i|should i|was|wie|warum|wo|wer)\b/i
+/** The words a question opens with (English, a little German). */
+export const ASK_WORDS =
+  "what|whats|what's|why|how|where|which|who|when|is|are|does|did|can i|should i|was|wie|warum|wo|wer".split('|')
+const ASKS = new RegExp(`^(${ASK_WORDS.join('|')})\\b`, 'i')
 /** Words that ask rather than tell: the assistant answers them (the server's router has no verdict for an answer). */
 export const isQuestion = (text: string): boolean => {
-  const t = text.trim()
-  return /\?\s*$/.test(t) || ASKS.test(t)
+  // (what wraps the words and what opens them is not what they are: “so why is it red”, "ok, how do I merge")
+  return /\?\s*$/.test(plain(text)) || ASKS.test(opened(text)) || afterMove(text).some((t) => ASKS.test(t))
 }
 
 /**

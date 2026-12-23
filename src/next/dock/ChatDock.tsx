@@ -39,7 +39,7 @@ import { isDesignKey } from '../design/dock.ts'
 import { AgentStrip } from './AgentStrip.tsx'
 import { AgentWatch } from './AgentWatch.tsx'
 import { DESK, escOf, isGuide, pageOf, step, stepAsks, type Focus, type Seated } from './desk.ts'
-import { DOOR, SAID, wheelOf, type Door, type Open } from './wheel.ts'
+import { DOOR, SAID, stepOf, wheelOf, type Door, type Open } from './wheel.ts'
 import { hereOf, watchOf } from './watch.ts'
 import './dock.css'
 import { useApi, useLive } from '../../query.ts'
@@ -393,10 +393,11 @@ export function ChatDock({ shell }: { shell: Shell }) {
       if (d.action === 'navigate' && act) return { kind: 'consume', clear: true, run: move }
       // a move with words after it. Words for other work ("open PR 104 and fix the test") are the front desk's and nothing
       // moves; with an item open the rest goes to its agent and the page moves; where no agent has the box it is just the move
+      // (stepOf, wheel.ts: words after a move to other work are the front desk's too, a guide asked for after one the guide's)
       if (d.action === 'both' && act) {
-        if (w.to === 'desk') return toDesk()
-        if (ctx) return { kind: 'both', run: move }
-        return { kind: 'consume', clear: true, run: move }
+        const s = stepOf({ wheel: w, action: 'both', target: d.target, desk: desk.on, open })
+        if (s.words === 'desk') return toDesk()
+        if (s.page === 'moves') return ctx ? { kind: 'both', run: move } : { kind: 'consume', clear: true, run: move }
       }
       chip = d.chip && toAction(d.chip)
       if (chip) why.current = d.route.why

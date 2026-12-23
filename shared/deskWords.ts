@@ -45,8 +45,32 @@ const GROUP: Partial<Record<Intent, string>> = {
 export const fits = (said: Intent, doing: string | undefined) =>
   said === 'other' || !doing || doing === 'other' || GROUP[said] === GROUP[doing as Intent]
 
-const LEAD = /^(?:(?:and|also|then|now|ok|okay|hey|so|just|und|dann|jetzt)\s+)+/
-const VERBS = new Set(
+// what people say before they get to it, in any number and order: "hey,", "ok so", "and then", "can you", "let's",
+// "go ahead and", "I want you to", "kannst du" (the lists of the rules that were here first, and of the cursor's)
+const LEADS = /^(?:hey|hi|ok|okay|so|and|also|then|now|just|concierge|und|dann|jetzt)(?:\s*[,:;.!–—]+\s*|\s+-\s+|\s+|$)/
+const POLITE =
+  /^(?:(?:can|could|would|will) (?:you|we|u)|(?:i|we)(?:['’]d| would)? (?:want|like|need)(?: you)? to|let['’]?s|go ahead and|kannst du|könntest du|du sollst|lass uns)\s+/
+const WRAP = '"“”‘’«»„`'
+/** The words without what wraps them: a bullet or a quote mark in front, a quote mark behind. */
+export const plain = (text: string): string =>
+  text
+    .trim()
+    .replace(new RegExp(`^(?:[-–—*>•]\\s+|[${WRAP}']+)+`), '')
+    .replace(new RegExp(`[${WRAP}]+$`), '')
+    .trim()
+/** The words from where they get to it: normalised, without the openers ("hey, can you …", "ok so …", "let's …"). */
+export function opened(text: string): string {
+  let n = normalise(plain(text))
+  for (let was = ''; was !== n;) {
+    was = n
+    n = n
+      .replace(/^[\s,;:.!–—-]+/, '')
+      .replace(LEADS, '')
+      .replace(POLITE, '')
+  }
+  return n
+}
+export const VERBS: ReadonlySet<string> = new Set(
   (
     'fix add change rename update remove delete drop review rereview rebase merge ship land implement build make use run ' +
     'rerun write explain check stop continue go proceed try revert split move refactor address resolve reply answer push ' +
@@ -60,8 +84,9 @@ const VERBS = new Set(
 /** Words that tell an agent to do something: they open with a verb and are not a question. */
 export function imperative(text: string): boolean {
   if (/\?\s*$/.test(text)) return false
-  const first = normalise(text).replace(LEAD, '').replace(/['’]/g, '').split(' ')[0]
-  return VERBS.has(first)
+  if (/\?\s*$/.test(plain(text))) return false
+  const first = /^[\p{L}]+/u.exec(opened(text).replace(/['’]/g, ''))?.[0]
+  return !!first && VERBS.has(first)
 }
 
 /** What the words name: each PR mention with the PRs it could be, the tickets, and whether they say "stack". */
@@ -76,24 +101,58 @@ export function namesIn(text: string, known: Names): { prs: string[][]; tickets:
       prs.push(hits)
     }
   }
-  // owner/repo#12 names one; "PR 12", "pull request #12", "#12" name every open PR with that number
-  for (const m of low.matchAll(/([\w.-]+\/[\w.-]+)#(\d{1,7})\b/g))
-    take(known.prs.filter((p) => p.id.toLowerCase() === `${m[1]}#${m[2]}`).map((p) => p.id))
-  const rest = low.replace(/[\w.-]+\/[\w.-]+#\d{1,7}\b/g, ' ')
-  for (const m of rest.matchAll(/(?:\b(?:pr|pull request|pull)\s*#?\s*|(?:^|[\s(,])#)(\d{1,7})\b/g))
-    take(known.prs.filter((p) => numOf(p.id) === m[1]).map((p) => p.id))
-  const tickets: string[] = []
-  for (const m of low.matchAll(/\b([a-z][a-z0-9]{1,9})[- ]?(\d{1,6})\b/g)) {
-    const hit = known.tickets.find((t) => t.id.toLowerCase() === `${m[1]}-${m[2]}`)
-    if (hit && !tickets.includes(hit.id)) tickets.push(hit.id)
+  // owner/repo#12 and a PR's own address (…/owner/repo/pull/12) name one; "PR 12", "PR-12", "pull request #12", "#12"
+  // name every open PR with that number, and "PRs 12, 13 and 14" each of them
+  const exact = (repo: string, n: string) =>
+    take(known.prs.filter((p) => p.id.toLowerCase() === `${repo}#${n}`).map((p) => p.id))
+  const byNumber = (n: string) => take(known.prs.filter((p) => numOf(p.id) === n).map((p) => p.id))
+  // (found from the number backwards, one pass: a pattern that opens with "any run of word characters" is tried at
+  // every character of a long message, and a pasted page of text took a third of a second to read)
+  const repoAt = (end: number): string | undefined => {
+    const word = (i: number) => /[\w.-]/.test(low[i] ?? '')
+    let i = end
+    while (word(i - 1)) i--
+    if (i === end || low[i - 1] !== '/') return undefined
+    let j = i - 1
+    while (word(j - 1)) j--
+    return j === i - 1 ? undefined : low.slice(j, end)
   }
+  let rest = low
+  const blank = (from: number, to: number) => (rest = rest.slice(0, from) + ' '.repeat(to - from) + rest.slice(to))
+  for (const m of low.matchAll(/\/pull\/(\d{1,7})\b/g)) {
+    const repo = repoAt(m.index)
+    if (!repo) continue
+    exact(repo, m[1])
+    blank(m.index - repo.length, m.index + m[0].length)
+  }
+  for (const m of low.matchAll(/#(\d{1,7})\b/g)) {
+    const repo = repoAt(m.index)
+    if (!repo) continue
+    exact(repo, m[1])
+    blank(m.index - repo.length, m.index + m[0].length)
+  }
+  for (const m of rest.matchAll(
+    /(?:\b(?:pr|pull request|pull)(s?)(?:\s*[#-]?\s*)|(?:^|[\s(,])#)(\d{1,7})\b((?:\s*(?:,|and|und|&|\+)\s*#?\d{1,7}\b)*)/g,
+  )) {
+    byNumber(m[2])
+    if (m[1]) for (const more of m[3].matchAll(/\d+/g)) byNumber(more[0])
+  }
+  // a ticket by its id, as it is written: AC-200, ac 200, AC200 (each known id is looked for: a key may end in a digit)
+  const found: { id: string; at: number }[] = []
+  for (const t of known.tickets) {
+    const m = /^(.+)-(\d+)$/.exec(t.id.toLowerCase())
+    if (!m) continue
+    const at = low.search(new RegExp(`(?<![a-z0-9])${m[1].replace(/[^a-z0-9]/g, '\\$&')}[- ]?${m[2]}(?![a-z0-9])`))
+    if (at >= 0) found.push({ id: t.id, at })
+  }
+  const tickets = [...new Set(found.sort((a, b) => a.at - b.at).map((f) => f.id))]
   return { prs, tickets, stack: /\b(?:stack|stapel)\b/.test(low) }
 }
 
 /** Words that open with the work they ask for ("baue den Export", "rebase it"): an order, though its verb is in no list. */
 export function opensWithWork(text: string): boolean {
-  if (/\?\s*$/.test(text)) return false
-  const n = normalise(text).replace(LEAD, '')
+  if (/\?\s*$/.test(plain(text))) return false
+  const n = opened(text)
   return INTENT_WORDS.some(([intent, re]) => intent !== 'explain' && re.exec(n)?.index === 0)
 }
 
@@ -101,5 +160,23 @@ export function opensWithWork(text: string): boolean {
 const GUIDE =
   /^(?:guide me|walk me through|take me through|show me around|show me (?:how|where|what|why)|give me (?:a|the) (?:tour|walk ?through)|tour (?:me|of|through)\b|führe? mich|zeige? mir (?:wie|wo|was|warum)|erkläre? mir)/
 /** Words that ask to be walked through something. */
-export const guides = (text: string): boolean =>
-  GUIDE.test(normalise(text).replace(/^(?:hey|ok|okay|so|now)[\s,]+/, ''))
+export const guides = (text: string): boolean => GUIDE.test(opened(text)) || afterMove(text).some((t) => GUIDE.test(t))
+
+// "open PR 104 and …", "go to the files, then …", "öffne AC-200 und …": a move, and words after it
+const MOVE =
+  /^(?:open(?: up)?|show(?: me)?|go ?to|switch to|jump to|take me to|bring up|öffne|zeige?(?: mir)?|geh zu)\s+\S/
+const THEN = /\s*(?:(?:,|;|\band\b|\bthen\b|\bund\b|\bdann\b)\s*)+/g
+/** What the words after a move could be ("open PR 104 and fix the test" → "fix the test"; "open PRs 7 and 104 and fix
+ *  it" → both readings); none when the words do not open with a move. */
+export function afterMove(text: string): string[] {
+  const n = opened(text)
+  if (!MOVE.test(n)) return []
+  const out: string[] = []
+  // (the place moved to is a few words: what is behind a later "and" is not "after the move" any more)
+  for (const m of n.matchAll(THEN)) {
+    if (n.slice(0, m.index).split(' ').length > 8) break
+    const rest = opened(n.slice(m.index + m[0].length))
+    if (rest) out.push(rest)
+  }
+  return out
+}

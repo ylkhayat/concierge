@@ -1,0 +1,7 @@
+{
+  "desk": {
+    "what": "Who gets a message: the page's one decision, and the server's front desk and ledger",
+    "files": ["src/next/dock/wheel.ts", "server/frontDesk.ts"],
+    "tests": ["src/next/dock/wheel.rules.test.ts", "server/frontDesk.rules.test.ts"]
+  }
+}

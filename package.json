@@ -17,6 +17,7 @@
     "ui:faults": "node scripts/ui-faults.mjs",
     "verify:sweep": "node scripts/verify-ui.mjs --sweep",
     "verify": "pnpm check && pnpm verify:ui && pnpm verify:sweep",
+    "prove": "node scripts/prove.mjs",
     "test:shard": "node scripts/shard.mjs",
     "test:profile": "node scripts/shard.mjs profile",
     "test:affected": "node scripts/affected.mjs",
