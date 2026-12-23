@@ -93,18 +93,27 @@ const text = (p: unknown): p is string | number => typeof p === 'string' || type
 /** A run of the button's words: one line, cut with an ellipsis. It tells the button when it is cut. */
 function Words({ children, long, onCut }: { children: string; long: boolean; onCut: (cut: boolean) => void }) {
   const el = useRef<HTMLSpanElement>(null)
-  const measure = () => {
+  const isCut = () => {
     const s = el.current
-    if (!s) return
+    if (!s) return false
     // (on a line that does not wrap long words are clamped to one line, so what is cut is under it, not beside it)
     const clamped = long && s.closest('[data-wrap]')
-    onCut(clamped ? s.scrollHeight > s.clientHeight * 1.5 : s.scrollWidth > s.clientWidth + 1)
+    return clamped ? s.scrollHeight > s.clientHeight * 1.5 : s.scrollWidth > s.clientWidth + 1
   }
-  // (each time it is drawn, and when it is pointed at: a box that changed its width without the button being drawn
-  // again is seen then. No observer: there are hundreds of buttons)
-  useLayoutEffect(measure)
+  // Each time it is drawn it may only say "cut", never take it back: the tooltip's wrapper around the button can
+  // change what a stylesheet gives it (a `> button`, a first child), and a button that is cut without the wrapper and
+  // whole with it would be drawn for ever. It is taken back when the button is pointed at, which no drawing causes.
+  // (No observer: there are hundreds of buttons.)
+  useLayoutEffect(() => {
+    if (isCut()) onCut(true)
+  })
   return (
-    <span ref={el} data-words="" onPointerEnter={measure} className={`min-w-0 truncate ${long ? GIVES_WORDS : ''}`}>
+    <span
+      ref={el}
+      data-words=""
+      onPointerEnter={() => onCut(isCut())}
+      className={`min-w-0 truncate ${long ? GIVES_WORDS : ''}`}
+    >
       {children}
     </span>
   )
@@ -163,11 +172,13 @@ function Any({
   ...rest
 }: Loose) {
   const b = busy ?? act?.pending ?? false
-  const [cut, setCut] = useState(false)
+  const [cutOf, setCutOf] = useState<string>() // the words that were found cut: other words start whole
   // a part of the kit and a bare button lay their own words out; so does a button that says `wrap`
   const lines = !wrap && variant in LOOK
   const full = lines && busyText === undefined ? wordsOf(words) : undefined
   const long = isLong(full)
+  const cut = full !== undefined && cutOf === full
+  const setCut = (now: boolean) => setCutOf((was) => (now ? full : was === full ? undefined : was))
   const children =
     busyText !== undefined && words !== undefined ? (
       <Swap on={b} alt={busyText}>
