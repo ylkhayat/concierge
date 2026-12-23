@@ -179,9 +179,11 @@ export const prIsTheDraft = rule(
         if (odd) return `the pull request changes .gitignore by "${odd}"`
         continue
       }
-      if (!want.has(path)) return `the pull request ${st === 'D' ? 'deletes' : 'changes'} ${path}, which the draft does not`
+      if (!want.has(path))
+        return `the pull request ${st === 'D' ? 'deletes' : 'changes'} ${path}, which the draft does not`
       const mine = want.get(path)
-      if ((st === 'D') !== (mine === undefined)) return `${path}: the draft and the pull request disagree on whether it stays`
+      if ((st === 'D') !== (mine === undefined))
+        return `${path}: the draft and the pull request disagree on whether it stays`
       if (mine !== undefined && (await g('show', `${commit.sha}:${path}`)) !== mine)
         return `${path} is pushed with other text than the draft's`
       want.delete(path)
@@ -194,7 +196,9 @@ const UPSTREAM = /changed since|changed on main|changed upstream/
 export const onlyARealClashStops = rule(
   'Open PR is refused for an upstream change only when main changed the very lines the draft changes, deleted a file it edits, or created a path it creates.',
   (said: string | undefined, clashes: boolean) =>
-    said && UPSTREAM.test(said) && !clashes ? `refused (${said}) though nothing upstream touches the draft's lines` : undefined,
+    said && UPSTREAM.test(said) && !clashes
+      ? `refused (${said}) though nothing upstream touches the draft's lines`
+      : undefined,
 )
 
 // --- upstream moves ----------------------------------------------------------------------------------------------------
@@ -239,7 +243,9 @@ export const redraftKeepsWhatWasTaken = rule(
         const path = `${sk.name}/${f.path}`
         if (free.has(path)) continue
         const took = takenText(sk, f)
-        const g = now.skills.find((s) => s.source === sk.source && s.name === sk.name)?.files.find((x) => x.path === f.path)
+        const g = now.skills
+          .find((s) => s.source === sk.source && s.name === sk.name)
+          ?.files.find((x) => x.path === f.path)
         if (took === f.before ? g !== undefined : !g || g.after !== took)
           return `${path}: the redraft ${g ? 'has other text than' : 'lost'} what the owner ${took === f.before ? 'skipped' : 'took'}`
       }
@@ -286,7 +292,8 @@ export const nothingUnreadable = rule(
       ['read', look.read],
     ] as const) {
       if (!(await look.exists(dir))) continue
-      if ((await look.git(dir, 'rev-parse', 'HEAD^{tree}')) === undefined) return `the ${name} clone has no readable HEAD`
+      if ((await look.git(dir, 'rev-parse', 'HEAD^{tree}')) === undefined)
+        return `the ${name} clone has no readable HEAD`
       if ((await look.git(dir, 'fsck', '--connectivity-only', '--no-dangling')) === undefined)
         return `the ${name} clone is missing objects`
     }

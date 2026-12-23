@@ -4,12 +4,21 @@
 // gh (the one seam a pull request is opened and asked about through). A failure is shrunk by fast-check to its shortest
 // sequence and printed with the command that plays it again; each one found is kept below as a named regression.
 //
-//   pnpm prove skill-change --runs 300            a long run
-//   pnpm prove skill-change --seed 7 --path …     one failure again
+//   pnpm prove skill-change --runs 300      a long run (PROVE_STATS=1: what it reached; PROVE_MAX: steps a sequence)
+//   a failure prints the line that plays it again
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import fc from 'fast-check'
@@ -33,7 +42,16 @@ import {
 } from './skillChange.ts'
 import { takenText, type Draft } from './skillChangeCheck.ts'
 import * as R from './skillChange.rules.ts'
-import { stateOf, waysOn, type Action, type Ask, type Look, type State, type Step, type Verdict } from './skillChange.rules.ts'
+import {
+  stateOf,
+  waysOn,
+  type Action,
+  type Ask,
+  type Look,
+  type State,
+  type Step,
+  type Verdict,
+} from './skillChange.rules.ts'
 
 // --- the machine: no git identity but the one a run configures, no system config ---------------------------------------
 
@@ -197,7 +215,10 @@ class World {
     // a script with no extension and a picture: skills ship more than markdown
     writeFileSync(join(this.other, 'skills', 'alpha', 'scripts', 'run'), '#!/bin/sh\necho "run, by the seed"\n')
     mkdirSync(join(this.other, 'skills', 'gamma', 'assets'))
-    writeFileSync(join(this.other, 'skills', 'gamma', 'assets', 'logo.png'), Buffer.from([137, 80, 78, 71, 0, 255, 1, 2]))
+    writeFileSync(
+      join(this.other, 'skills', 'gamma', 'assets', 'logo.png'),
+      Buffer.from([137, 80, 78, 71, 0, 255, 1, 2]),
+    )
     if (cfg.allowlist) writeFileSync(join(this.other, '.gitignore'), ALLOW(SKILLS))
     this.push('seed')
     sh(this.root, 'clone', '-q', '--depth', '1', `file://${this.bare}`, this.read)
@@ -443,7 +464,8 @@ class World {
         const now = this.onMain(`${sk.name}/${f.path}`)
         if (mine === f.before || now === f.before || now === mine) continue
         if (mine === undefined || now === undefined || f.before === undefined || f.path !== 'SKILL.md') return true
-        if (REGIONS.some((r) => part(mine, r) !== part(f.before!, r) && part(now, r) !== part(f.before!, r))) return true
+        if (REGIONS.some((r) => part(mine, r) !== part(f.before!, r) && part(now, r) !== part(f.before!, r)))
+          return true
       }
     return false
   }
@@ -700,7 +722,11 @@ class Merge implements Cmd {
   }
   check = (m: Model) => m.open
   async run(m: Model, w: World) {
-    w.merge(w.prs.find((p) => p.state === 'OPEN')!, this.squash, this.gone)
+    w.merge(
+      w.prs.find((p) => p.state === 'OPEN')!,
+      this.squash,
+      this.gone,
+    )
     await after(m, w)
   }
   toString = () => `Merge(${this.squash ? 'squash' : 'merge commit'}${this.gone ? ' + branch deleted' : ''})`
@@ -712,7 +738,10 @@ class Close implements Cmd {
   }
   check = (m: Model) => m.open
   async run(m: Model, w: World) {
-    w.close(w.prs.find((p) => p.state === 'OPEN')!, this.gone)
+    w.close(
+      w.prs.find((p) => p.state === 'OPEN')!,
+      this.gone,
+    )
     await after(m, w)
   }
   toString = () => `Close(${this.gone ? 'branch deleted' : ''})`
@@ -763,7 +792,10 @@ const COMMANDS: fc.Arbitrary<Cmd>[] = (
     [
       4,
       fc
-        .tuple(fc.nat(3), fc.oneof({ weight: 6, arbitrary: region }, fc.constantFrom('script' as const, 'delete' as const)))
+        .tuple(
+          fc.nat(3),
+          fc.oneof({ weight: 6, arbitrary: region }, fc.constantFrom('script' as const, 'delete' as const)),
+        )
         .map(([i, what]) => new UpstreamNear(i, what)),
     ],
     [3, fc.constant(new Check())],
@@ -817,21 +849,30 @@ test(`a change across skills: generated sequences keep every rule`, async () => 
       numRuns: num('PROVE_RUNS', 10),
       seed: num('PROVE_SEED', 20261223),
       ...(process.env.PROVE_PATH && { path: process.env.PROVE_PATH }),
-      // the normal test job gives it a fixed time; a long run (pnpm prove) sets its own or none
-      interruptAfterTimeLimit: num('PROVE_MS', 45_000),
-      markInterruptAsFailure: false,
+      // the suite gives it a fixed time; a long run (pnpm prove sets PROVE_RUNS) has none
+      ...(!process.env.PROVE_RUNS && { interruptAfterTimeLimit: 40_000, markInterruptAsFailure: false }),
     },
   )
-  console.log(`skill-change: ${out.numRuns} sequences, seed ${out.seed}${out.interrupted ? ' (stopped at the time limit)' : ''}`)
+  console.log(
+    `skill-change: ${out.numRuns} sequences, seed ${out.seed}${out.interrupted ? ' (stopped at the time limit)' : ''}`,
+  )
   if (process.env.PROVE_STATS)
-    console.log([...reached].sort().map(([k, n]) => `  ${String(n).padStart(5)}  ${k}`).join('\n'))
+    console.log(
+      [...reached]
+        .sort()
+        .map(([k, n]) => `  ${String(n).padStart(5)}  ${k}`)
+        .join('\n'),
+    )
   if (!out.failed) return
   const [cfg, first, cmds] = out.counterexample!
   const replay = /replayPath="([^"]*)"/.exec(String(cmds))?.[1]
   assert.fail(
     `${String(out.errorInstance instanceof Error ? out.errorInstance.message : out.errorInstance)}\n\n` +
-      `after ${JSON.stringify(cfg)}:\n  ${new Start(first)}\n  ${String(cmds).replace(/ \/\*replayPath.*$/, '').split(',').join('\n  ')}\n\n` +
-      `again: pnpm prove skill-change --seed ${out.seed} --path "${out.counterexamplePath}"${replay ? ` --replay "${replay}"` : ''}\n`,
+      `after ${JSON.stringify(cfg)}:\n  ${new Start(first)}\n  ${String(cmds)
+        .replace(/ \/\*replayPath.*$/, '')
+        .split(',')
+        .join('\n  ')}\n\n` +
+      `Replay: PROVE_SEED=${out.seed} PROVE_PATH="${out.counterexamplePath}"${replay ? ` PROVE_REPLAY="${replay}"` : ''} PROVE_MAX=${num('PROVE_MAX', 12)} pnpm prove skill-change --runs 1\n`,
   )
 })
 
@@ -850,7 +891,7 @@ regression('a moved skill takes its script with no extension into the pull reque
 regression('a change that moves a picture is refused in words, and Redraft still reaches a pull request', PLAIN, [
   new Start([{ op: 'rename', skill: 'gamma', name: 'delta', mv: false }]),
 ])
-regression('Open PR on a machine with no git identity commits as Concierge, not with git\'s refusal', NOBODY, [
+regression("Open PR on a machine with no git identity commits as Concierge, not with git's refusal", NOBODY, [
   new Start([edit('alpha', 'top')]),
   new OpenPr(),
 ])
@@ -860,7 +901,7 @@ regression("a redraft after main moved merges into main's newer text: it does no
   new Redraft(false, [edit('beta', 'mid')]),
   new OpenPr(),
 ])
-regression('a redraft on a draft that creates a skill main has created since leaves main\'s skill as it is', NOBODY, [
+regression("a redraft on a draft that creates a skill main has created since leaves main's skill as it is", NOBODY, [
   new Start([edit('alpha', 'top')]),
   new Redraft(false, [{ op: 'create', name: 'epsilon' }, edit('alpha', 'top')]),
   new Upstream({ op: 'rename', skill: 'alpha', name: 'epsilon', mv: true }),

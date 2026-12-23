@@ -60,18 +60,17 @@ CI runs the same three steps.
 
 ## Proving a flow
 
-A test checks the cases somebody thought of. A flow that failed on sequences nobody wrote down (start, upstream moves, redraft, the pull request is closed, …) is proved instead: every sequence a generator can make is played against the real code, and after every step each rule of the flow is asked.
+A test checks the cases somebody thought of. A flow that failed on sequences nobody wrote down is proved instead: generated cases are played against the real code, and each rule of the flow is asked after every step.
 
-- **The rules** are one `*.rules.ts` beside the code: a function and one plain sentence per rule, returning why it is broken. That file is the flow's spec (`server/skillChange.rules.ts`).
-- **The proof** is a `*.model.test.ts`: a command per thing the owner or the world can do, run by [fast-check](https://fast-check.dev)'s `fc.commands` on real temp git repositories. Only the model and `gh` are stood in for, each at its one seam.
-- **`proofs.json`** lists the proved flows. `server/proofs.test.ts` fails when a listed flow has no rules file beside its code, or its proof never asks one of the rules.
+- **The rules** are one `*.rules.ts` beside the code: a named function and one plain sentence per rule. That file is the flow's spec (`server/skillChange.rules.ts`).
+- **The proof** is a test that generates with [fast-check](https://fast-check.dev) (`shared/prove.ts`; for sequences of actions, `fc.commands`, as `server/skillChange.model.test.ts` does on real temp git repositories, with only the model and `gh` stood in for).
+- **`proofs.json`** lists the proved flows; `server/proofs.test.ts` fails when a listed file has no rules beside it.
 
 ```bash
-pnpm prove                             # the flows there are
-pnpm prove skill-change --runs 300     # a long run, a new seed each time (--stats: what it reached)
+pnpm prove skill-change --runs 300     # a long run, a new seed each time
 ```
 
-The normal test job runs each proof with a fixed seed for under a minute. A failure is shrunk to its shortest sequence and prints the `pnpm prove … --seed … --path …` line that plays it again. Fix the code, then keep the sequence as a `regression(…)` in the proof, named for what broke. To prove another flow: write its rules, its commands, and add it to `proofs.json`.
+The suite runs each proof with a fixed seed and a small count. A failure is shrunk to its shortest case and prints the line that replays it. Fix the code, then keep the case as a named regression in the proof.
 
 ## Style
 
