@@ -231,3 +231,13 @@
 [data-canvas][data-scrolls] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 140px), transparent calc(100% - 108px));
 }
+
+/* the state filters: more than fit are scrolled to (a narrow window), their edge fading as the machines' strip does */
+.ag-states {
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.ag-states > * {
+  flex: none;
+}

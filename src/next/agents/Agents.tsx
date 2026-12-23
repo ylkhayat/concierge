@@ -568,7 +568,7 @@ export function Agents({
             <span
               role="group"
               aria-label="Filter by state"
-              className="-ml-2 flex min-w-0 flex-1 items-center gap-1 overflow-hidden"
+              className="ag-states -ml-2 flex min-w-0 flex-1 items-center gap-1"
             >
               {SECTIONS.map((x) => {
                 const k = live.filter((r) => r.section === x.id).length
