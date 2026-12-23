@@ -8,14 +8,19 @@
 // words it is a square of the same height, and `label` is required: it names the button to a screen reader and shows
 // as its tooltip, on hover and on focus. A press shows by colour and nothing shrinks.
 //
+// Its words stay on one line and the button is never wider than the box it is in: words that do not fit are cut
+// with an ellipsis, and the button then says them in full in its tooltip. The icon keeps its size. `wrap` is for the
+// rare button that is a block of text and may take more lines (a row that folds a section, a choice with a sentence).
+//
 // The three sizes are the three control heights (24 / 28 / 32: sm inline and in rows, md in toolbars
 // and headers, lg the primary and the chat box). `IconButton` is the icon-only form said shortly. The kit's own parts
 // that are buttons (a Chip, a tab, a list row, a segment) wear their recipe through `variant` too (chip, tab, row,
 // hit, seg): the look is the recipe's (design/frame.css), the states are this button's.
-import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
+import { Children, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { Check, type LucideIcon } from 'lucide-react'
 import { ArmBar, ArmLabel, armedCls } from '../arm.tsx'
 import { useAct, type Act } from '../act.ts'
+import { GIVES, GIVES_WORDS, isLong, wordsOf } from './layout/give.ts'
 import { Spinner } from './Spinner.tsx'
 import { Swap } from './Swap.tsx'
 import { Tip } from './Tip.tsx'
@@ -47,6 +52,8 @@ type Common = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   keys?: string
   /** its words while it works ("Analysing" for "Analyse"): shown in place, the button as wide as the longer of the two */
   busyText?: ReactNode
+  /** its words may take more than one line (the default is one line, cut with an ellipsis) */
+  wrap?: boolean
 }
 /** With words: the words name it. */
 type Worded = Common & { children: ReactNode; icon?: LucideIcon; label?: string }
@@ -81,6 +88,56 @@ export const Why = ({ children, className = '' }: { children?: string; className
     </span>
   ) : null
 
+const text = (p: unknown): p is string | number => typeof p === 'string' || typeof p === 'number'
+
+/** A run of the button's words: one line, cut with an ellipsis. It tells the button when it is cut. */
+function Words({ children, long, onCut }: { children: string; long: boolean; onCut: (cut: boolean) => void }) {
+  const el = useRef<HTMLSpanElement>(null)
+  const measure = () => {
+    const s = el.current
+    if (!s) return
+    // (on a line that does not wrap long words are clamped to one line, so what is cut is under it, not beside it)
+    const clamped = long && s.closest('[data-wrap]')
+    onCut(clamped ? s.scrollHeight > s.clientHeight * 1.5 : s.scrollWidth > s.clientWidth + 1)
+  }
+  // (each time it is drawn, and when it is pointed at: a box that changed its width without the button being drawn
+  // again is seen then. No observer: there are hundreds of buttons)
+  useLayoutEffect(measure)
+  return (
+    <span ref={el} data-words="" onPointerEnter={measure} className={`min-w-0 truncate ${long ? GIVES_WORDS : ''}`}>
+      {children}
+    </span>
+  )
+}
+
+/** The button's children with each run of plain words in a box that cuts it. Elements stay as they are (a node is
+ *  its caller's to cut), and so does the order: a run of text was one flex item before and is one now. */
+function cutWords(kids: ReactNode, long: boolean, onCut: (cut: boolean) => void): ReactNode {
+  const parts = Children.toArray(kids)
+  if (!parts.some(text)) return kids
+  const out: ReactNode[] = []
+  let run = ''
+  const flush = () => {
+    // (words that are only spaces make no box in a flex row: none is made here either)
+    if (run.trim())
+      out.push(
+        <Words key={`words-${out.length}`} long={long} onCut={onCut}>
+          {run}
+        </Words>,
+      )
+    run = ''
+  }
+  for (const p of parts) {
+    if (text(p)) run += p
+    else {
+      flush()
+      out.push(p)
+    }
+  }
+  flush()
+  return out
+}
+
 function Any({
   act,
   busy,
@@ -98,6 +155,7 @@ function Any({
   tipSide,
   keys,
   busyText,
+  wrap,
   className = '',
   children: words,
   onClick,
@@ -105,11 +163,18 @@ function Any({
   ...rest
 }: Loose) {
   const b = busy ?? act?.pending ?? false
+  const [cut, setCut] = useState(false)
+  // a part of the kit and a bare button lay their own words out; so does a button that says `wrap`
+  const lines = !wrap && variant in LOOK
+  const full = lines && busyText === undefined ? wordsOf(words) : undefined
+  const long = isLong(full)
   const children =
     busyText !== undefined && words !== undefined ? (
       <Swap on={b} alt={busyText}>
         {words}
       </Swap>
+    ) : lines ? (
+      cutWords(words, long, setCut)
     ) : (
       words
     )
@@ -117,7 +182,8 @@ function Any({
     err = error ?? act?.error
   // the icon's size is the spinner's and the check's too: the caller's (a size-* in iconClass) or the button size's own
   const isz = iconClass.match(/(?:^|\s)(size-\S+)/)?.[1] ?? (size === 'lg' ? 'size-4' : 'size-3.5')
-  const alone = !children && !!Icon // an icon and no words: a square
+  const swaps = busyText !== undefined && words !== undefined
+  const alone = !swaps && !words && !!Icon // an icon and no words: a square
   const over = (b || d) && !Icon // no icon to swap: the mark goes over the label
   // already placed by its caller (absolute in a corner): left as it is; otherwise it anchors its own overlay
   const placed = /(?:^|\s)(?:absolute|fixed|sticky|relative)(?:\s|$)/.test(className)
@@ -144,7 +210,7 @@ function Any({
         if (onClick) onClick(e)
         else void act?.run()
       }}
-      className={`${variant === 'bare' ? '' : (PART[variant] ?? `${LOOK[variant as keyof typeof LOOK]} ${SIZE[size]} ${alone ? 'btn-icon' : ''} inline-flex items-center justify-center gap-1.5`)} ${tone === 'danger' ? 'btn-danger' : ''} ${placed ? '' : 'relative'} ${armed ? armedCls : ''} ${b ? 'cursor-default' : ''} ${className}`}
+      className={`${variant === 'bare' ? '' : (PART[variant] ?? `${LOOK[variant as keyof typeof LOOK]} ${SIZE[size]} ${alone ? 'btn-icon' : ''} inline-flex max-w-full items-center justify-center gap-1.5 ${long ? GIVES : full !== undefined ? 'in-data-wrap:shrink-0' : ''}`)} ${tone === 'danger' ? 'btn-danger' : ''} ${placed ? '' : 'relative'} ${armed ? armedCls : ''} ${b ? 'cursor-default' : ''} ${className}`}
     >
       {armed && <ArmBar on={variant === 'primary' ? 'color' : 'plain'} />}
       {!over && mark}
@@ -161,11 +227,18 @@ function Any({
     </button>
   )
   const said = tip ?? (alone ? label : undefined)
+  // words that are cut are said in full, as an icon's name is: only then, so a button that fits is drawn as it was
+  const whole = cut && !said ? full : undefined
   return (
     <>
       {why === 'above' && <Why>{err}</Why>}
-      {said || keys ? (
-        <Tip text={said ?? (typeof children === 'string' ? undefined : label)} keys={keys} labels={!tip} side={tipSide}>
+      {said || keys || whole ? (
+        <Tip
+          text={said ?? whole ?? (typeof words === 'string' && !swaps ? undefined : label)}
+          keys={keys}
+          labels={!tip}
+          side={tipSide}
+        >
           {button}
         </Tip>
       ) : (
