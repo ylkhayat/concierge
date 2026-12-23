@@ -3,7 +3,7 @@
 // else is drawn by hand. This writes:
 //   brand/logo-with-wordmark-{dark,light}.svg  mark + "Concierge" (Inter 600, -0.03em) as outlines; the README's header
 //   public/favicon.svg, docs/favicon.svg       the mark, ink on light and white on dark (prefers-color-scheme)
-//   public/favicon.ico, favicon-32.png         the tile, for what cannot read an SVG icon
+//   public/favicon.ico (16, 32, 48)            the tile, for what cannot read an SVG icon
 //   public/apple-touch-icon.png (180), icon-192.png, icon-512.png, icon-maskable-512.png, manifest.webmanifest
 //   docs/og.png (1200x630)                     mark + name on the dark ground
 //   src/design/logoPaths.ts                    the paths <Logo> draws
@@ -132,7 +132,6 @@ for (const page of ['index.html', 'docs/index.html']) {
 }
 
 const pictures = {
-  'public/favicon-32.png': () => png(iconDark, 32),
   'public/favicon.ico': () => ico([16, 32, 48].map((s) => png(iconDark, s))),
   'public/apple-touch-icon.png': () => png(bleed(iconDark), 180),
   'public/icon-192.png': () => png(iconDark, 192),
