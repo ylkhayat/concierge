@@ -11,8 +11,14 @@
     gap: var(--l-gap);
   }
   :where(.l-stack, .l-cluster, .l-split, .l-grid) {
+    &[data-gap='0.5'] {
+      --l-gap: var(--s-05);
+    }
     &[data-gap='1'] {
       --l-gap: var(--s-1);
+    }
+    &[data-gap='1.5'] {
+      --l-gap: var(--s-15);
     }
     &[data-gap='2'] {
       --l-gap: var(--s-2);

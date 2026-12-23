@@ -1,9 +1,9 @@
-// What every layout part takes: a gap from the scale of tokens.css (--s-1 … --s-8: 4, 8, 12, 16, 24, 32), by its
+// What every layout part takes: a gap from the scale of tokens.css (--s-05 … --s-8: 2, 4, 6, 8, 12, 16, 24, 32; 0.5 and 1.5 are the small steps, as p-0.5 and p-1.5 are), by its
 // step, never a number; how its children line up across it; how they are spread along it. The names are the ones
 // Radix Themes (Flex, Grid) and Primer (Stack) use, so they read the same to who knows either.
 import type { ElementType, ReactNode } from 'react'
 
-export type Gap = 0 | 1 | 2 | 3 | 4 | 6 | 8
+export type Gap = 0 | 0.5 | 1 | 1.5 | 2 | 3 | 4 | 6 | 8
 export type Align = 'start' | 'center' | 'end' | 'baseline' | 'stretch'
 export type Justify = 'start' | 'center' | 'end' | 'between'
 /** a width of the box the part is in (tokens.css --container-*: 700, 1100, 1700) */
