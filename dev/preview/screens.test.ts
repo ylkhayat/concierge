@@ -90,24 +90,17 @@ test("every slide and pane of a ticket's page has a screen (work/TicketPage.tsx 
   )
 })
 
-// todo: the Settings screens are another branch's (adopt-plans, `/?settings=<page>`, not on main when this was written).
-// Until it lands these have no screen: overview, roles, workflows, skills, limits, accounts, spend, compliance, repos,
-// connections, machines, appearance, about. Once it has, take the `todo` out: the test then holds every new page.
-test(
-  'every page of Settings has a screen (components/Settings.tsx NAV: ?settings=)',
-  { todo: 'the Settings screens land with adopt-plans' },
-  () => {
-    const nav = found(read('src/components/Settings.tsx'), /const NAV:[^=]*=\s*\[([\s\S]*?)\n\]\n/, 'Settings NAV')
-    const pages = [...nav.matchAll(/\bid: '([\w-]+)'/g)].map((m) => m[1])
-    assert.ok(pages.length > 0, 'Settings lists its pages')
-    missing(
-      'pages of Settings',
-      pages,
-      (v) => paths.some((s) => has(s, 'settings', v)),
-      (v) => `['settings', 'set-${v}', '/?settings=${v}', 'developer'],`,
-    )
-  },
-)
+test('every page of Settings has a screen (components/Settings.tsx NAV: ?settings=)', () => {
+  const nav = found(read('src/components/Settings.tsx'), /const NAV:[^=]*=\s*\[([\s\S]*?)\n\]\n/, 'Settings NAV')
+  const pages = [...nav.matchAll(/\bid: '([\w-]+)'/g)].map((m) => m[1])
+  assert.ok(pages.length > 0, 'Settings lists its pages')
+  missing(
+    'pages of Settings',
+    pages,
+    (v) => paths.some((s) => has(s, 'settings', v)),
+    (v) => `['settings', 'set-${v}', '/?settings=${v}', 'developer'],`,
+  )
+})
 
 test('every page Skills opens by its link has a screen (components/SkillsWorkspace.tsx: ?skill=, ?change=)', () => {
   const links = [
