@@ -807,7 +807,9 @@
      list-detail       list | main                   one of the two under wide (the list, or main when data-open)
      detail-side       main | side                   the side beside main from mid; under it, the page's sheet
      list-detail-side  list | main | side            the two above together: side from mid, the list beside from wide
-     dashboard         main                          cards in equal tracks, as many as fit; the one that scrolls */
+     dashboard         main                          cards in equal tracks, as many as fit; the one that scrolls
+   A page whose list is what is read (Check's findings) says its two tracks, in tokens: --pattern-list and
+   --pattern-main (the main area takes what the list leaves unless it says otherwise). */
 @layer components {
   .pattern {
     --pattern-list: var(--list-w);
@@ -860,7 +862,7 @@
   }
   @container stage (min-width: 1100px) {
     .pattern[data-pattern='list-detail'] {
-      grid-template: 'list main' minmax(0, 1fr) / var(--pattern-list) minmax(0, 1fr);
+      grid-template: 'list main' minmax(0, 1fr) / var(--pattern-list) var(--pattern-main, minmax(0, 1fr));
     }
     .pattern[data-pattern='list-detail-side'],
     .pattern[data-pattern='list-detail-side'][data-open] {

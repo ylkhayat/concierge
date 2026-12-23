@@ -241,6 +241,10 @@
 }
 .work-canvas {
   container: pic / inline-size;
+  /* the Board is ONE layer of the page: its lane, its pointer and what the pointer says are levels inside it, so a
+     pane open over the page covers all of it. (They were levels of the page's own list, over an open pane: the lane,
+     the next-moves panel, was drawn on Check, as a card on its foot or, on a wide Board, a column on its words) */
+  isolation: isolate;
 }
 .work[data-slide='activity'] .work-read,
 .work[data-slide='board'] .work-canvas {
@@ -566,6 +570,11 @@
   visibility: visible;
   transition: opacity var(--dur) var(--ease-out);
 }
+/* (a pane that is read scrolls in its one box: a card open over the chat box lies on its foot, and its last line
+   ends clear of it, as the conversation's does; a pane that fills says so for its own scroll regions) */
+.work-panel:not([data-fill]) > * {
+  padding-bottom: var(--dock-over);
+}
 
 /* --- Check (Check.tsx): a finding a row; its place and its two controls keep their widths, its words open under it */
 .work-check-sev {
@@ -600,33 +609,41 @@
 .work-check-split[data-split] .work-check > .row[data-on] {
   background: var(--sel-wash);
 }
-/* one scroll region under 1100px; from there the rows and the chosen finding side by side, each its own pane */
+/* one scroll region under 1100px; from there (of the pane's own box) the kit's list-detail (Pattern.tsx, frame.css):
+   the rows in its list area, the chosen finding in its main area, each its own scroll. The tracks are Check's own:
+   the rows take what the finding leaves, up to a reading column and its gutters; the finding has the share it always
+   had (42% of the pane, between 400 and 640px) and, on a pane wider than the two, the rest. So the finding always
+   starts where the rows end, its words on their measure, and what room is left over lies past them, at the pane's
+   outer edge: never between the rows and the finding. */
 .work-check-split {
   display: flex;
   height: 100%;
   min-height: 0;
 }
-.work-check-list {
+.work-check-split .pattern {
+  --pattern-list: minmax(0, calc(var(--col) + 2 * var(--page-pad)));
+  --pattern-main: minmax(clamp(400px, 42%, 640px), 1fr);
+}
+.work-check-list,
+.work-check-side {
   min-width: 0;
   flex: 1 1 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* (a card open over the chat box lies on the pane's foot: its last line ends clear of it, as the conversation's does) */
+  padding-bottom: var(--dock-over);
 }
-.work-check-split[data-split] > .work-check-list > .work-pane {
+.work-check-split[data-split] .work-check-list > .work-pane {
   width: auto;
   max-width: var(--col);
   margin-inline: var(--page-pad);
 }
 .work-check-side {
   --pane-pad: var(--s-6);
-  width: clamp(400px, 42%, 640px);
-  flex: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  box-shadow: inset 1px 0 0 var(--line);
 }
 .work-check-detail {
   display: flex;
+  max-width: 640px; /* (the most its track was, and is at its least: its words wrap where they did) */
   flex-direction: column;
   gap: var(--s-3);
   padding: var(--s-4) var(--pane-pad) var(--s-6);

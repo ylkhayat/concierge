@@ -2,8 +2,11 @@
 // with its place; a finding can go to its file on the Board, and can be left out of what you post (Drop) or put back.
 // The first three stand apart as the ones to check before deciding.
 //   under 1100px  one column: a row opens in place to its full words
-//   from 1100px   the rows at the left, the chosen finding's words in a detail pane at the right; ↑ ↓ on a row walk
-//                 the rows (the detail follows the focus; j / k stay the list's, the next PR), x drops or keeps the chosen one
+//   from 1100px   the kit's list-detail (Pattern, by the pane's own box): the rows in the list area, the chosen
+//                 finding's words in the main area right beside them, on its own measure. On a very wide pane the room
+//                 left over is the main area's, past the words: never a gap between the rows and the finding. ↑ ↓ on a
+//                 row walk the rows (the detail follows the focus; j / k stay the list's, the next PR), x drops or
+//                 keeps the chosen one
 import { K } from '../../design/shortcuts.ts'
 import { Swap } from '../../design/Swap.tsx'
 import { LocateFixed } from 'lucide-react'
@@ -19,6 +22,7 @@ import { Slot } from '../../design/Slot.tsx'
 import type { Tone } from '../../design/tone.ts'
 import { api, enc, isTyping } from '../../lib.ts'
 import { useApi } from '../../query.ts'
+import { Pattern } from '../kit/Pattern.tsx'
 import { SectionLabel } from '../kit/Row.tsx'
 import { pickFinding, toCheck, type CheckItem, type Found, type Sev } from './check.ts'
 
@@ -214,31 +218,38 @@ export function Check({ id, list, onBoard }: { id: string; list: CheckItem[]; on
       data-board-keys={split ? '' : undefined}
       onKeyDown={walk}
     >
-      <div className="work-check-list">
-        <Stack gap={4} className="work-pane work-pane-pad">
-          <section>
-            <SectionLabel>Check first</SectionLabel>
-            <Slot
-              hold={false}
-              state={first.length ? 'ready' : 'empty'}
-              empty={<Empty quiet {...{ title: 'Nothing is left to post' }} />}
-            >
-              {rows(first)}
-            </Slot>
-          </section>
-          {rest.length > 0 && (
-            <section>
-              <SectionLabel count={rest.length}>The rest</SectionLabel>
-              {rows(rest)}
-            </section>
-          )}
-        </Stack>
-      </div>
-      {split && (
-        <div className="work-check-side">
-          {pick ? <Detail key={pick.id} f={pick} id={id} onBoard={onBoard} /> : null}
-        </div>
-      )}
+      <Pattern
+        is="list-detail"
+        list={
+          <div className="work-check-list">
+            <Stack gap={4} className="work-pane work-pane-pad">
+              <section>
+                <SectionLabel>Check first</SectionLabel>
+                <Slot
+                  hold={false}
+                  state={first.length ? 'ready' : 'empty'}
+                  empty={<Empty quiet {...{ title: 'Nothing is left to post' }} />}
+                >
+                  {rows(first)}
+                </Slot>
+              </section>
+              {rest.length > 0 && (
+                <section>
+                  <SectionLabel count={rest.length}>The rest</SectionLabel>
+                  {rows(rest)}
+                </section>
+              )}
+            </Stack>
+          </div>
+        }
+      >
+        {/* (under 1100px the pattern shows its list alone: the rows open in place) */}
+        {split && (
+          <div className="work-check-side">
+            {pick ? <Detail key={pick.id} f={pick} id={id} onBoard={onBoard} /> : null}
+          </div>
+        )}
+      </Pattern>
     </div>
   )
 }

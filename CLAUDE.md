@@ -110,8 +110,9 @@ Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/pu
 ## Layout is verified by a command, not by looking
 
 - **`pnpm verify` before every push** (`pnpm check`, then `pnpm verify:ui`). `pnpm verify:ui [groups or screens]`
-  starts the preview itself and asserts, on every screen of `dev/preview/screens.mjs` at four widths: no page error,
-  nothing wider than its window, nothing moving while it loads, the chat box at one place. A new page or state gets a
+  starts the preview itself and asserts, on every screen of `dev/preview/screens.mjs` at five widths (1920, 1440, 1100,
+  820, and a very wide 2560): no page error, nothing wider than its window, nothing moving while it loads, the chat box
+  at one place, no pane or card lying on a part of another, no words cut with no ellipsis. A new page or state gets a
   line in `screens.mjs`.
 - **What already fails is written down and only gets better**: `dev/preview/invariants.json` for the screens,
   `src/design/layout.test.ts` and `design.test.ts` for the code (counts with a cap). A fix lowers the cap or removes
