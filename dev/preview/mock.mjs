@@ -1775,45 +1775,54 @@ http
                 /inside/.test(t) ? 'It is this one: opening it.' : 'Your skills are here: opening them.',
                 true,
               ])
-            : /guide me|walk me/.test(t)
-              ? // a guide of three steps over the open page: its first words, and the two places after them
+            : /board/.test(t) && by(/row: Problem/)
+              ? // a guide over the Board's own boxes, far apart on purpose (dev/preview/guide.mjs records its motion)
                 walk(
-                  ...places
-                    .slice(
-                      Math.max(
-                        0,
-                        places.findIndex((x) => /^(?:section|property|text)/.test(x.what)),
-                      ),
-                    )
-                    .slice(0, 3)
-                    .map((x, i) => [
-                      x,
-                      [
-                        'Start here: this is what waits on you.',
-                        'Then this: it is what the agent changed last.',
-                        'Last, the checks: all of them must pass before it can merge.',
-                      ][i],
-                    ]),
+                  [by(/row: Problem/), 'Start here: admins removed members to stop paying.'],
+                  [by(/row: Pause on the member/), 'Then this: the pause is one click on the member.'],
+                  [by(/row: Outcome/), 'It ends here: a seat paused, nothing lost.'],
+                  [by(/row: Invoice skips/), 'Back in the middle: the invoice skips a paused seat.'],
+                  [by(/row: To watch/), 'Last, what to watch after it ships.'],
                 )
-              : /holds|weak|why is/.test(t)
-                ? walk(
-                    [
-                      by(/^radar/),
-                      'The shape is pulled in on two sides: `Lean` and `Room` are far below the rest, and the weakest score pulls the overall down.',
-                    ],
-                    [
-                      by(/^score:lean/),
-                      'This is the main brake: about 5,200 tokens are loaded on every run, most of them recipes a capable model follows anyway.',
-                    ],
-                    [by(/row: Lean/), 'These edits raise it: they cut the recipes and the repeated warnings.', true],
-                    [by(/section: Findings/), 'What the checks found is listed here, worst first.'],
+              : /guide me|walk me/.test(t)
+                ? // a guide of three steps over the open page: its first words, and the two places after them
+                  walk(
+                    ...places
+                      .slice(
+                        Math.max(
+                          0,
+                          places.findIndex((x) => /^(?:section|property|text)/.test(x.what)),
+                        ),
+                      )
+                      .slice(0, 3)
+                      .map((x, i) => [
+                        x,
+                        [
+                          'Start here: this is what waits on you.',
+                          'Then this: it is what the agent changed last.',
+                          'Last, the checks: all of them must pass before it can merge.',
+                        ][i],
+                      ]),
                   )
-                : places.length && !/red|setting|long|slow|take me|offline/.test(t)
-                  ? walk([
-                      places.find((x) => /^row/.test(x.what)),
-                      'Start with this one: it waits on you and blocks what is under it.',
-                    ])
-                  : []
+                : /holds|weak|why is/.test(t)
+                  ? walk(
+                      [
+                        by(/^radar/),
+                        'The shape is pulled in on two sides: `Lean` and `Room` are far below the rest, and the weakest score pulls the overall down.',
+                      ],
+                      [
+                        by(/^score:lean/),
+                        'This is the main brake: about 5,200 tokens are loaded on every run, most of them recipes a capable model follows anyway.',
+                      ],
+                      [by(/row: Lean/), 'These edits raise it: they cut the recipes and the repeated warnings.', true],
+                      [by(/section: Findings/), 'What the checks found is listed here, worst first.'],
+                    )
+                  : places.length && !/red|setting|long|slow|take me|offline/.test(t)
+                    ? walk([
+                        places.find((x) => /^row/.test(x.what)),
+                        'Start with this one: it waits on you and blocks what is under it.',
+                      ])
+                    : []
       const out0 = /offline|sign/.test(t)
         ? {
             ok: false,
