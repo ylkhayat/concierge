@@ -9,6 +9,7 @@
 // The first answer is read from the URL (the pane a link opens), so a page that opens on its Board is drawn in focus
 // from its first frame and nothing moves when the page itself lands.
 import { useSyncExternalStore } from 'react'
+import { placeOf } from './slides.ts'
 
 /** The kinds of pane that ask for the room unless told otherwise. */
 const WANTS = new Set(['board'])
@@ -39,7 +40,10 @@ const keptOf = (kind: string) => {
 }
 
 // the kind of pane on screen, as the open page last said it; before any page has: the pane the URL names
-let kind: string = param('pane') ?? param('tpane') ?? param('tab') ?? 'activity'
+// (an old link's names for the Board, `explain` and the rest, are the Board here too: the page would say so only once
+// it has loaded, and the shell would have drawn its first frame out of focus and then moved)
+const first = param('pane') ?? param('tpane') ?? param('tab')
+let kind: string = placeOf(first, []).slide === 'board' ? 'board' : (first ?? 'activity')
 let said = param('panefocus')
 const subs = new Set<() => void>()
 const tell = () => subs.forEach((f) => f())
