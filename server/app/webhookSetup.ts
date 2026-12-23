@@ -34,6 +34,7 @@ import { LaneBody, Usage } from '../../shared/api.ts'
 import { appendFile as appendUsage } from 'node:fs'
 import { mine as ownFile } from '../perMachine.ts'
 import { debugRoutes } from '../routes/debug.ts'
+import { uiFaultsRoutes } from '../routes/uiFaults.ts'
 import { ownReview } from './logins.ts'
 import { awayHere, repoOfPr, scopeOf } from './scopeView.ts'
 import { execBoard, pollTickets } from './ticketBoard.ts'
@@ -141,6 +142,8 @@ export function startWebhookSetup() {
   void makeClones() // Concierge's own clones on the container's disk (DECK_CLONES): repos switch over as each is made
   // the debug routes: server/routes/debug.ts
   debugRoutes(app)
+  // the layout faults the page found in itself: server/routes/uiFaults.ts
+  uiFaultsRoutes(app)
   if (fleet.machine)
     every(
       'out of step',
