@@ -87,12 +87,6 @@
   "src/next/views/views.css": {
     "scale-unlimited/declaration-strict-value": {
       "count": 1
-    },
-    "declaration-property-unit-disallowed-list": {
-      "count": 1
-    },
-    "declaration-property-value-disallowed-list": {
-      "count": 2
     }
   },
   "src/next/work/board.css": {

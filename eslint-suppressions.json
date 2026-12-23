@@ -51,9 +51,6 @@
     "design/no-eslint-disable": {
       "count": 3
     },
-    "design/no-min-h-number": {
-      "count": 6
-    },
     "design/no-value-in-class": {
       "count": 1
     }
@@ -109,9 +106,6 @@
     }
   },
   "src/components/ExecList.tsx": {
-    "design/no-min-h-number": {
-      "count": 1
-    },
     "design/no-raw-palette": {
       "count": 34
     },
@@ -131,9 +125,6 @@
   "src/components/Explain.tsx": {
     "design/no-bare-button": {
       "count": 23
-    },
-    "design/no-min-h-number": {
-      "count": 6
     },
     "design/no-raw-palette": {
       "count": 11
@@ -160,9 +151,6 @@
     },
     "design/no-corner-off-scale": {
       "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 2
     },
     "design/no-shadow-off-scale": {
       "count": 1
@@ -294,20 +282,12 @@
       "count": 1
     }
   },
-  "src/components/NotHere.tsx": {
-    "design/no-min-h-number": {
-      "count": 1
-    }
-  },
   "src/components/Onboarding.tsx": {
     "design/no-bare-button": {
       "count": 10
     },
     "design/no-eslint-disable": {
       "count": 4
-    },
-    "design/no-min-h-number": {
-      "count": 2
     },
     "design/no-set-interval": {
       "count": 2
@@ -328,9 +308,6 @@
     "design/no-bare-button": {
       "count": 3
     },
-    "design/no-min-h-number": {
-      "count": 2
-    },
     "design/no-title": {
       "count": 1
     },
@@ -341,11 +318,6 @@
   "src/components/PlanningRules.tsx": {
     "design/no-bare-button": {
       "count": 1
-    }
-  },
-  "src/components/PlansWorkspace.tsx": {
-    "design/no-min-h-number": {
-      "count": 2
     }
   },
   "src/components/PrDetail.tsx": {
@@ -387,17 +359,9 @@
       "count": 2
     }
   },
-  "src/components/Read.tsx": {
-    "design/no-min-h-number": {
-      "count": 2
-    }
-  },
   "src/components/Running.tsx": {
     "design/no-eslint-disable": {
       "count": 2
-    },
-    "design/no-min-h-number": {
-      "count": 4
     },
     "design/no-refetch-interval": {
       "count": 1
@@ -426,7 +390,7 @@
       "count": 1
     },
     "design/no-min-h-number": {
-      "count": 10
+      "count": 2
     },
     "design/no-value-in-class": {
       "count": 7
@@ -443,9 +407,6 @@
   "src/components/SkillsWorkspace.tsx": {
     "design/no-eslint-disable": {
       "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 5
     },
     "design/no-refetch-interval": {
       "count": 2
@@ -475,9 +436,6 @@
     "design/no-eslint-disable": {
       "count": 1
     },
-    "design/no-min-h-number": {
-      "count": 1
-    },
     "design/no-set-interval": {
       "count": 1
     },
@@ -505,9 +463,6 @@
     },
     "design/no-eslint-disable": {
       "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 12
     },
     "design/no-raw-palette": {
       "count": 4
@@ -539,9 +494,6 @@
     "design/no-bare-button": {
       "count": 1
     },
-    "design/no-min-h-number": {
-      "count": 2
-    },
     "design/no-title": {
       "count": 1
     }
@@ -555,9 +507,6 @@
     }
   },
   "src/components/skillHealth/Overview.tsx": {
-    "design/no-min-h-number": {
-      "count": 1
-    },
     "design/no-script-measure": {
       "count": 1
     },
@@ -576,9 +525,6 @@
   "src/design/Dialog.tsx": {
     "design/no-eslint-disable": {
       "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 1
     }
   },
   "src/design/Menu.tsx": {
@@ -595,9 +541,6 @@
     }
   },
   "src/design/Skeleton.tsx": {
-    "design/no-min-h-number": {
-      "count": 2
-    },
     "design/no-value-in-class": {
       "count": 6
     },
@@ -627,9 +570,6 @@
     "design/no-eslint-disable": {
       "count": 2
     },
-    "design/no-min-h-number": {
-      "count": 2
-    },
     "design/no-title": {
       "count": 1
     },
@@ -638,9 +578,6 @@
     }
   },
   "src/designmode/Conversation.tsx": {
-    "design/no-min-h-number": {
-      "count": 3
-    },
     "design/no-value-in-class": {
       "count": 2
     }
@@ -657,9 +594,6 @@
     "design/no-corner-off-scale": {
       "count": 1
     },
-    "design/no-min-h-number": {
-      "count": 4
-    },
     "design/no-value-in-class": {
       "count": 1
     }
@@ -672,15 +606,12 @@
       "count": 1
     },
     "design/no-min-h-number": {
-      "count": 4
+      "count": 1
     }
   },
   "src/designmode/Review.tsx": {
     "design/no-bare-button": {
       "count": 6
-    },
-    "design/no-min-h-number": {
-      "count": 3
     },
     "design/no-title": {
       "count": 2
@@ -691,9 +622,6 @@
   },
   "src/designmode/Tokens.tsx": {
     "design/no-bare-button": {
-      "count": 2
-    },
-    "design/no-min-h-number": {
       "count": 2
     },
     "design/no-title": {
@@ -745,25 +673,17 @@
       "count": 1
     }
   },
-  "src/mobile/parts.tsx": {
-    "design/no-min-h-number": {
-      "count": 1
-    }
-  },
   "src/next/NextApp.tsx": {
     "design/no-eslint-disable": {
       "count": 5
     },
     "design/no-min-h-number": {
-      "count": 8
+      "count": 1
     }
   },
   "src/next/agents/Agents.tsx": {
     "design/no-eslint-disable": {
       "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 4
     },
     "design/no-script-measure": {
       "count": 1
@@ -771,7 +691,7 @@
   },
   "src/next/agents/Inspector.tsx": {
     "design/no-min-h-number": {
-      "count": 8
+      "count": 3
     }
   },
   "src/next/conductor/data.ts": {
@@ -821,9 +741,6 @@
   "src/next/inbox/Inbox.tsx": {
     "design/no-eslint-disable": {
       "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 1
     }
   },
   "src/next/inbox/useHeldList.ts": {
@@ -846,17 +763,12 @@
       "count": 1
     },
     "design/no-min-h-number": {
-      "count": 2
-    }
-  },
-  "src/next/shell/Boot.tsx": {
-    "design/no-min-h-number": {
-      "count": 2
+      "count": 1
     }
   },
   "src/next/shell/Open.tsx": {
     "design/no-min-h-number": {
-      "count": 3
+      "count": 1
     }
   },
   "src/next/shell/Rail.tsx": {
@@ -864,17 +776,9 @@
       "count": 1
     }
   },
-  "src/next/shell/Work.tsx": {
-    "design/no-min-h-number": {
-      "count": 1
-    }
-  },
   "src/next/shell/WorkList.tsx": {
     "design/no-eslint-disable": {
       "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 2
     }
   },
   "src/next/shell/notify.ts": {
@@ -891,15 +795,7 @@
     "design/no-eslint-disable": {
       "count": 1
     },
-    "design/no-min-h-number": {
-      "count": 2
-    },
     "design/no-script-measure": {
-      "count": 1
-    }
-  },
-  "src/next/standup/Standup.tsx": {
-    "design/no-min-h-number": {
       "count": 1
     }
   },
@@ -947,16 +843,6 @@
       "count": 1
     }
   },
-  "src/plans/PlansMap.tsx": {
-    "design/no-min-h-number": {
-      "count": 1
-    }
-  },
-  "src/plans/TicketTable.tsx": {
-    "design/no-min-h-number": {
-      "count": 1
-    }
-  },
   "src/plans/bar.tsx": {
     "design/no-bare-button": {
       "count": 4
@@ -971,9 +857,6 @@
   "src/plans/chat.tsx": {
     "design/no-eslint-disable": {
       "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 2
     },
     "design/no-script-measure": {
       "count": 1
@@ -996,9 +879,6 @@
   },
   "src/plans/list.tsx": {
     "design/no-bare-button": {
-      "count": 1
-    },
-    "design/no-min-h-number": {
       "count": 1
     },
     "design/no-value-in-class": {
@@ -1044,9 +924,6 @@
   "src/plans/view.tsx": {
     "design/no-eslint-disable": {
       "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 4
     }
   },
   "src/query.ts": {
@@ -1205,9 +1082,6 @@
     }
   },
   "src/thread/Dock.tsx": {
-    "design/no-min-h-number": {
-      "count": 2
-    },
     "design/no-title": {
       "count": 5
     },
@@ -1245,7 +1119,7 @@
   },
   "src/thread/Overview.tsx": {
     "design/no-min-h-number": {
-      "count": 5
+      "count": 2
     },
     "design/no-title": {
       "count": 3
@@ -1255,9 +1129,6 @@
     }
   },
   "src/thread/PrThread.tsx": {
-    "design/no-min-h-number": {
-      "count": 1
-    },
     "design/no-title": {
       "count": 1
     }
@@ -1277,9 +1148,6 @@
     "design/no-eslint-disable": {
       "count": 1
     },
-    "design/no-min-h-number": {
-      "count": 2
-    },
     "design/no-title": {
       "count": 11
     },
@@ -1290,9 +1158,6 @@
   "src/thread/StackPage.tsx": {
     "design/no-bare-button": {
       "count": 8
-    },
-    "design/no-min-h-number": {
-      "count": 3
     },
     "design/no-refetch-interval": {
       "count": 2
@@ -1311,7 +1176,7 @@
   },
   "src/thread/Vitals.tsx": {
     "design/no-min-h-number": {
-      "count": 4
+      "count": 1
     },
     "design/no-script-measure": {
       "count": 3
@@ -1337,9 +1202,6 @@
     }
   },
   "src/ui/Settled.tsx": {
-    "design/no-min-h-number": {
-      "count": 2
-    },
     "design/no-value-in-class": {
       "count": 1
     }
@@ -1355,9 +1217,6 @@
   "src/ui/Thread.tsx": {
     "design/no-eslint-disable": {
       "count": 2
-    },
-    "design/no-min-h-number": {
-      "count": 10
     },
     "design/no-script-measure": {
       "count": 4

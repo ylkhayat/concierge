@@ -114,8 +114,9 @@ const rules = {
     '(?<![\\w@-])(?:max-)?(?:sm|md|lg|xl|2xl):[a-z-]',
     'a class that asks how wide the window is (sm: md: lg: xl:). Use @mid: @wide: @ultra: (the box the component is in, at 700 / 1100 / 1700), never the window.',
   ),
+  // (min-h-0 holds nothing: it lets a flex child shrink, and stays)
   'no-min-h-number': cls(
-    '(?<![\\w-])min-h-\\d[\\d.]*(?![\\w-])',
+    '(?<![\\w-])min-h-(?!0(?![\\d.]))\\d[\\d.]*(?![\\w-])',
     'a height held by hand (min-h-N). Use <Skeleton> (src/design/Skeleton.tsx) or the row heights of src/design/tokens.css, so a part keeps its place while it loads without a number of its own.',
   ),
   'no-script-measure': [
