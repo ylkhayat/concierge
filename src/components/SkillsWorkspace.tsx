@@ -4,6 +4,7 @@
 import { Swap } from '../design/Swap.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { Empty } from '../design/Empty.tsx'
+import { Grid } from '../design/layout/Grid.tsx'
 import {
   ArrowDownRight,
   ArrowLeft,
@@ -25,6 +26,7 @@ import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/P
 import { refresh, useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { SkeletonBox } from '../design/Skeleton.tsx'
+import { Slot } from '../design/Slot.tsx'
 import { Tabs } from './Tabs.tsx'
 import { Btn, Button } from '../design/Button.tsx'
 import { Confirm } from '../design/Confirm.tsx'
@@ -321,9 +323,7 @@ function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string
           <span>Where the tokens go</span>
         </Tip>
       </SectionLabel>
-      {!all ? (
-        <Empty quiet title="No skill loaded in this period" />
-      ) : (
+      <Slot fill state={all ? 'ready' : 'empty'} empty={<Empty quiet title="No skill loaded in this period" />}>
         <More
           rows={by.map(({ r, n }) => (
             <ListRow
@@ -347,7 +347,7 @@ function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string
             />
           ))}
         />
-      )}
+      </Slot>
     </section>
   )
 }
@@ -947,10 +947,7 @@ function Overview({
         />
       </div>
       {/* the three lists take the room the window leaves (data-fit): each shows the rows that fit, "N more" the rest */}
-      <div
-        data-fit
-        className="sk-lists col-span-full grid min-h-0 grid-cols-1 gap-4 *:min-w-0 @mid:grid-cols-2 @ultra:grid-cols-4"
-      >
+      <Grid data-fit="" gap={4} mid={2} ultra={4} className="sk-lists col-span-full min-h-0">
         <WaitsOnYou
           hv={hv}
           health={health}
@@ -975,7 +972,7 @@ function Overview({
         <Weakest hv={hv} health={health} onPick={onPick} />
         <TokenShare rows={v.skills} onPick={onPick} top={5} />
         <BiggestSavings hv={hv} health={health} onPick={onPick} />
-      </div>
+      </Grid>
       <div className="col-span-full">
         <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" height={96} />
       </div>

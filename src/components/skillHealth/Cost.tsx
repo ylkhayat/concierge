@@ -24,6 +24,7 @@ import { Confirm } from '../../design/Confirm.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Empty } from '../../design/Empty.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import type { HealthDetail, HealthView } from '../../../server/skillHealthRun.ts'
 import type { CostProfile, Effect } from '../../../server/skillCost.ts'
@@ -321,9 +322,11 @@ export function BiggestSavings({
           <span>Biggest savings</span>
         </Tip>
       </SectionLabel>
-      {!hv ? (
-        <SkeletonRows rows={3} />
-      ) : rows.length ? (
+      <Slot
+        fill
+        state={!hv ? 'loading' : rows.length ? 'ready' : 'empty'}
+        empty={<Empty quiet {...{ title: 'Analyse a skill to price its changes' }} />}
+      >
         <More
           rows={rows.map(([name, h]) => {
             const s = h.proposal!.saving!
@@ -339,9 +342,7 @@ export function BiggestSavings({
             )
           })}
         />
-      ) : (
-        <Empty quiet {...{ title: 'Analyse a skill to price its changes' }} />
-      )}
+      </Slot>
     </section>
   )
 }

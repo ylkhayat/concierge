@@ -6,7 +6,7 @@ import { ListRow, SectionLabel } from '../../next/kit/Row.tsx'
 import { Button, IconButton, Why } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Empty } from '../../design/Empty.tsx'
-import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import type { HealthView } from '../../../server/skillHealthRun.ts'
 import type { Advice } from '../../../server/skills.ts'
@@ -167,13 +167,13 @@ export function WaitsOnYou({
       <SectionLabel count={hv ? rows.length : undefined} end={draft}>
         Waits on you
       </SectionLabel>
-      {!hv ? (
-        <SkeletonRows rows={3} />
-      ) : rows.length ? (
+      <Slot
+        fill
+        state={!hv ? 'loading' : rows.length ? 'ready' : 'empty'}
+        empty={<Empty quiet title="Nothing waits on you" />}
+      >
         <More rows={rows} />
-      ) : (
-        <Empty quiet title="Nothing waits on you" />
-      )}
+      </Slot>
     </section>
   )
 }
@@ -207,9 +207,11 @@ export function Weakest({
       >
         Weakest
       </SectionLabel>
-      {!hv ? (
-        <SkeletonRows rows={3} />
-      ) : worst.length ? (
+      <Slot
+        fill
+        state={!hv ? 'loading' : worst.length ? 'ready' : 'empty'}
+        empty={<Empty quiet title="No skill checked yet" />}
+      >
         <More
           rows={worst.map(([name, h]) => (
             <ListRow
@@ -222,9 +224,7 @@ export function Weakest({
             />
           ))}
         />
-      ) : (
-        <Empty quiet title="No skill checked yet" />
-      )}
+      </Slot>
       <Why>{check.error ?? hv?.error}</Why>
     </section>
   )
