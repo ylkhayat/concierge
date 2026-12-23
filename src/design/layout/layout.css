@@ -73,6 +73,13 @@
     display: flex;
     flex-direction: column;
   }
+  /* data-scroll: the Stack is the scroller. Its children keep their height and what does not fit scrolls */
+  .l-stack[data-scroll] {
+    overflow-y: auto;
+  }
+  .l-stack[data-scroll] > * {
+    flex-shrink: 0;
+  }
 
   /* --- Cluster: a row that wraps (data-wrap='no': one line, and what is in it gives way) */
   .l-cluster {
