@@ -6,11 +6,11 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--s-1);
   height: var(--row-h-sm);
   min-width: 0;
-  margin-top: 4px;
-  padding-inline: calc(var(--pane-pad) - 8px);
+  margin-top: var(--s-1);
+  padding-inline: calc(var(--pane-pad) - var(--s-2));
   overflow: hidden;
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
@@ -29,7 +29,7 @@
   }
 }
 .ag-empty {
-  padding-block: 24px 16px;
+  padding-block: var(--s-6) var(--s-4);
 }
 /* the inspector beside the list: a step wider than a side pane where there is room for its terminals */
 @container stage (min-width: 1100px) {
@@ -88,19 +88,19 @@
 .g-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-inline: 12px;
+  gap: var(--s-2);
+  padding-inline: var(--s-3);
 }
 .g-node[data-density='dots'] .g-head {
-  padding-inline: 8px;
+  padding-inline: var(--s-2);
 }
 /* a worktree's row, a command's chip, a stub: one line, its dot or icon first */
 .g-line {
   display: flex;
   height: 100%;
   align-items: center;
-  gap: 8px;
-  padding-inline: 8px;
+  gap: var(--s-2);
+  padding-inline: var(--s-2);
   min-width: 0;
 }
 
@@ -224,7 +224,7 @@
   word-break: normal !important;
   overflow: auto;
   scrollbar-width: none;
-  margin-top: 4px;
+  margin-top: var(--s-1);
   mask-image: linear-gradient(to bottom, transparent, #000 12px);
 }
 /* a graph taller than its pane scrolls, and its rows fade out above the chat box instead of being cut by it */

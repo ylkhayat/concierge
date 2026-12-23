@@ -24,7 +24,7 @@
 .cond-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s-2);
   min-width: 0;
   height: var(--cond-row);
 }
@@ -81,7 +81,7 @@
 }
 .cond-none {
   margin: 0;
-  padding-top: 0.25rem;
+  padding-top: var(--s-1);
   font-size: var(--text-small);
   color: var(--fg-3);
 }
@@ -131,7 +131,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.25rem;
+  gap: var(--s-1);
   min-width: 0;
   width: 45%;
   height: var(--cond-row);
@@ -162,7 +162,7 @@
   min-width: 0;
   flex: 1 1 auto;
   height: calc(var(--cond-row) - 0.25rem);
-  padding: 0 0.5rem;
+  padding: 0 var(--s-2);
   border-radius: var(--radius-ctl);
   font-size: var(--text-small);
   outline: none;
@@ -199,7 +199,7 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--s-1);
   font-size: var(--text-micro);
   color: var(--fg-3);
 }

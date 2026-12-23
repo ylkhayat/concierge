@@ -6,7 +6,7 @@
   --tw-ring-shadow: 0 0 #0000;
 }
 .cb-inside {
-  padding: 8px 0 0;
+  padding: var(--s-2) 0 0;
 }
 .cb-inside > div:first-child,
 .cb-inside-row {
@@ -87,7 +87,7 @@
 }
 /* its rows and their labels start on that edge too: a row's fill reaches 8px past it, as in a list pane */
 .sk-page .card .row {
-  margin-inline: -8px;
+  margin-inline: calc(-1 * var(--s-2));
 }
 .sk-page .card .section-label {
   padding-inline: 0;
@@ -203,17 +203,10 @@
   }
 }
 /* a change across skills (skillHealth/Change.tsx): its checks and actions in a rail, each skill's diff beside it from
-   900px of the stage, in one column under */
+   900px of the stage, in one column under (each of the two is a Stack) */
 .sk-change {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-4);
-}
-.sk-change-rail,
-.sk-change-main {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
   gap: var(--s-4);
 }
 @container stage (min-width: 900px) {
@@ -289,8 +282,8 @@
   align-items: center;
   gap: var(--s-3);
   height: var(--row-h-2);
-  margin-inline: -8px;
-  padding-inline: 8px;
+  margin-inline: calc(-1 * var(--s-2));
+  padding-inline: var(--s-2);
   border-radius: var(--radius-ctl);
   transition: background-color 150ms var(--ease-state);
 }
@@ -404,7 +397,7 @@
   height: 24px;
   grid-template-columns: minmax(0, 1fr) 2.5rem 0.75rem 2.5rem 3rem;
   align-items: center;
-  column-gap: 4px;
+  column-gap: var(--s-1);
 }
 .sk-moves dt {
   overflow: hidden;

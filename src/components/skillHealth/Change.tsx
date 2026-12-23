@@ -25,6 +25,7 @@ import { Button, Why } from '../../design/Button.tsx'
 import { Confirm } from '../../design/Confirm.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { PageHead } from '../../next/kit/PageHead.tsx'
@@ -141,7 +142,7 @@ function Body({ c, onPick }: { c: ChangeDetail; onPick: (skill: string) => void 
   const d = c.draft
   return (
     <div className="sk-change">
-      <div className="sk-change-rail">
+      <Stack gap={4}>
         <section className="card space-y-1.5">
           <SectionLabel end={c.status === 'drafting' ? <Drafting since={c.since} /> : undefined}>
             Instruction
@@ -173,14 +174,14 @@ function Body({ c, onPick }: { c: ChangeDetail; onPick: (skill: string) => void 
         ) : (
           c.status === 'drafting' && <SkeletonRows rows={4} size="sm" />
         )}
-      </div>
-      <div className="sk-change-main">
+      </Stack>
+      <Stack gap={4}>
         {d ? (
           d.skills.map((sk) => <SkillDiff key={sk.key} c={c} sk={sk} />)
         ) : c.status === 'drafting' ? (
           <SkeletonRows rows={10} size="sm" />
         ) : null}
-      </div>
+      </Stack>
     </div>
   )
 }
