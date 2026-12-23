@@ -58,6 +58,21 @@ CI runs the same three steps.
 - **Nothing leaves the machine by itself.** Every write to GitHub or Linear passes the publish switch (`server/publish.ts`).
 - **No paid model calls in tests or the preview.**
 
+## Proving a flow
+
+A test checks the cases somebody thought of. A flow that failed on sequences nobody wrote down (start, upstream moves, redraft, the pull request is closed, …) is proved instead: every sequence a generator can make is played against the real code, and after every step each rule of the flow is asked.
+
+- **The rules** are one `*.rules.ts` beside the code: a function and one plain sentence per rule, returning why it is broken. That file is the flow's spec (`server/skillChange.rules.ts`).
+- **The proof** is a `*.model.test.ts`: a command per thing the owner or the world can do, run by [fast-check](https://fast-check.dev)'s `fc.commands` on real temp git repositories. Only the model and `gh` are stood in for, each at its one seam.
+- **`proofs.json`** lists the proved flows. `server/proofs.test.ts` fails when a listed flow has no rules file beside its code, or its proof never asks one of the rules.
+
+```bash
+pnpm prove                             # the flows there are
+pnpm prove skill-change --runs 300     # a long run, a new seed each time (--stats: what it reached)
+```
+
+The normal test job runs each proof with a fixed seed for under a minute. A failure is shrunk to its shortest sequence and prints the `pnpm prove … --seed … --path …` line that plays it again. Fix the code, then keep the sequence as a `regression(…)` in the proof, named for what broke. To prove another flow: write its rules, its commands, and add it to `proofs.json`.
+
 ## Style
 
 - Formatting is Prettier's; don't hand-format.

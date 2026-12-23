@@ -26,6 +26,18 @@ const git = async (dir: string, args: string[], timeout = 60_000) => {
   return r.stdout.trim()
 }
 
+/**
+ * Who a commit made here is by, when the machine names nobody (no git config, no GIT_AUTHOR_*: a fresh container): git
+ * then refuses to commit, and Open PR failed with git's own words. Concierge itself, as its other commits are
+ * (setup.ts, worktrees.ts); nothing when somebody is configured.
+ */
+async function asWhom(dir: string): Promise<string[]> {
+  const known = await Promise.all(
+    ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'].map((k) => tryRun('git', ['-C', dir, 'var', k], { timeout: 5000 })),
+  )
+  return known.every((r) => r.ok) ? [] : ['-c', 'user.name=Concierge', '-c', 'user.email=concierge@localhost']
+}
+
 /** The writable clone of `url` in `root`: cloned once (full history), fetched on every use. */
 export async function editClone(url: string, dir: string): Promise<string> {
   const had = await tryRun('git', ['-C', dir, 'remote', 'get-url', 'origin'], { timeout: 5000 })
@@ -178,7 +190,7 @@ async function commitOn(p: {
   if (paths.length) await git(p.dir, ['add', '-A', '--', ...paths])
   if (!(await git(p.dir, ['status', '--porcelain'])).trim())
     throw new Error('Nothing to commit: the source already has it')
-  await git(p.dir, ['commit', '-q', '-m', p.message])
+  await git(p.dir, [...(await asWhom(p.dir)), 'commit', '-q', '-m', p.message])
   const sha = await git(p.dir, ['rev-parse', 'HEAD'])
   await git(p.dir, ['push', '-q', '-u', 'origin', `${p.branch}:${p.branch}`], 120_000)
   const r = await openPr(
@@ -222,7 +234,7 @@ async function revertOn(dir: string, c: { sha: string; branch: string; repo?: st
   await git(dir, ['fetch', '-q', '--prune', 'origin'], 120_000)
   await git(dir, ['cat-file', '-e', c.sha]).catch(() => git(dir, ['fetch', '-q', 'origin', c.sha])) // (its branch may be gone)
   await git(dir, ['checkout', '-q', '-B', branch, `origin/${base}`])
-  await git(dir, ['revert', '--no-edit', c.sha])
+  await git(dir, [...(await asWhom(dir)), 'revert', '--no-edit', c.sha])
   await git(dir, ['push', '-q', '-u', 'origin', `${branch}:${branch}`], 120_000)
   const msg = (await git(dir, ['log', '-1', '--format=%s'])).trim()
   const r = await openPr(

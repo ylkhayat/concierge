@@ -240,35 +240,67 @@ async function diffOf(sc: Scratch): Promise<ChangeFile[]> {
     .split('\n')
     .filter(Boolean)
   const out: ChangeFile[] = []
+  const odd: string[] = []
   for (const l of list) {
     const [st, path] = l.split('\t')
-    if (!isText(path)) continue
     const inside = sc.rel ? relative(sc.rel, path) : path
-    out.push({
-      path: inside,
-      ...(st !== 'A' && { before: await show(sc.dir, sc.base, path) }),
-      ...(st !== 'D' && { after: await readFile(join(sc.dir, path), 'utf8') }),
-    })
+    // every file the draft touches is part of it, whatever its name (a script with no extension, a stylesheet): left
+    // out, a moved skill reached its pull request without it. Read as text; one that is not text can't be carried
+    const before = st === 'A' ? undefined : await show(sc.dir, sc.base, path)
+    const after = st === 'D' ? undefined : await readFile(join(sc.dir, path), 'utf8')
+    if ((st !== 'A' && !textual(before)) || (st !== 'D' && !textual(after))) {
+      if (inside.includes('/')) odd.push(inside) // (a file at the folder's top is no skill's: groupBySkill)
+      continue
+    }
+    out.push({ path: inside, ...(st !== 'A' && { before }), ...(st !== 'D' && { after }) })
   }
+  if (odd.length)
+    throw new Error(
+      `${odd.join(', ')} ${odd.length > 1 ? 'are' : 'is'} not text: a change can't move, change or delete ${odd.length > 1 ? 'them' : 'it'} yet. Redraft with a note to leave ${odd.length > 1 ? 'them' : 'it'}.`,
+    )
   return out
 }
+/** A file's content read as text: there (git could show it, under its megabyte), with no byte that is not text. */
+const textual = (t: string | undefined) => t !== undefined && !/[\u0000\ufffd]/.test(t)
 const lsTree = async (sc: Scratch) =>
   (await git(sc.dir, ['ls-tree', '-r', '--name-only', sc.base, ...(sc.rel ? ['--', sc.rel] : [])]))
     .split('\n')
     .filter(Boolean)
     .map((p) => (sc.rel ? relative(sc.rel, p) : p))
-/** Lay a draft's taken files over a fresh scratch clone (a redraft starts from the draft as it stands). */
-async function layOver(sc: Scratch, skills: ChangeSkill[]) {
+/**
+ * Lay a draft's taken files over a fresh scratch clone (a redraft starts from the draft as it stands). The clone is main
+ * as it is now, which may have moved since the draft: a file main changed too gets the draft's edits merged into main's
+ * text, never the draft's whole text over it (that put back what main had replaced, and the pull request undid it). One
+ * that can't be merged (the same lines, a file one side deleted or both created) stays as main has it: returned, for the
+ * agent to make the change in again.
+ */
+async function layOver(sc: Scratch, skills: ChangeSkill[]): Promise<string[]> {
+  const left: string[] = []
   for (const sk of skills.filter((s) => s.source === sc.place.key))
     for (const f of sk.files) {
       const at = join(sc.skills, sk.name, f.path)
-      const t = takenText(sk, f)
-      if (t === undefined) await rm(at, { force: true })
+      const took = takenText(sk, f)
+      if (took === f.before) continue // nothing of it is taken: as main has it
+      const now = await readFile(at, 'utf8').catch(() => undefined)
+      let text = took
+      if (now !== f.before && now !== took) {
+        const merged =
+          took === undefined || now === undefined || f.before === undefined
+            ? undefined
+            : await merge3(f.before, took, now)
+        if (merged === undefined) {
+          left.push(relative(dirname(sc.skills), at))
+          continue
+        }
+        text = merged
+      }
+      if (text === undefined) await rm(at, { force: true })
       else {
         await mkdir(dirname(at), { recursive: true })
-        await writeFile(at, t)
+        await writeFile(at, text)
       }
     }
+  return left
 }
 
 /**
@@ -285,7 +317,10 @@ async function rebaseOnto(sc: Scratch, skills: ChangeSkill[]): Promise<string[]>
       let text: string | undefined
       if (f.after === undefined)
         text = undefined // the draft removes it
-      else if (now === undefined || f.before === undefined || now === f.before) text = f.after
+      else if (now === undefined || now === f.before || now === f.after) text = f.after
+      // a file the draft creates that main has created since, with other text: a clash like any other, both texts marked
+      // for the agent to settle (the draft's text alone replaced the skill main had just got)
+      else if (f.before === undefined) text = await marked('', f.after, now)
       else text = (await merge3(f.before, f.after, now)) ?? (await marked(f.before, f.after, now))
       if (text === undefined) await rm(at, { force: true })
       else {
@@ -330,6 +365,7 @@ export function promptOf(p: {
   focus?: string
   note?: string
   redraft?: boolean
+  left?: string[] // a redraft: the draft's files main changed in the same lines since, as main has them now
   sources: { folder: string; label: string; skills: string; list: { name: string; tokens: number }[] }[]
 }) {
   const contracts = CONTRACTS.map(
@@ -341,6 +377,9 @@ export function promptOf(p: {
     p.focus ? `Start from the skill ${p.focus}.` : '',
     p.redraft
       ? `The folders hold the last draft. The owner's note on it: ${p.note?.trim() || '(none: draft it again)'}`
+      : '',
+    p.left?.length
+      ? `Main changed these files since the last draft in a way its edits could not follow, so they are as main has them now, without the draft's edits. Make the owner's change in them again where it still applies:\n${p.left.map((x) => `- ${x}`).join('\n')}`
       : '',
     `Each folder here is a git checkout of one skill source:\n${p.sources.map((s) => `- ${s.folder}/ (${s.label}; skills in ${s.folder}/${s.skills || '.'})`).join('\n')}`,
     `The skills (tokens a load):\n${p.sources.map((s) => `${s.label}: ${s.list.map((x) => `${x.name} ${kTok(x.tokens)}`).join(', ')}`).join('\n')}`,
@@ -472,6 +511,8 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
   drafting.add(id)
   const n = (c.drafts.at(-1)?.n ?? 0) + 1
   const work = join(CHANGES_DIR, id, `d${n}`)
+  let made: Draft | undefined
+  let failed: Error | undefined
   try {
     const ps = c.sources.map((k) => {
       const p = s.places.find((x) => x.key === k)
@@ -484,9 +525,10 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
     const rebase = !!prev && !!c.stale?.conflict && !note?.trim()
     const scs: Scratch[] = []
     const clashes: string[] = []
+    const left: string[] = []
     for (const p of ps) {
       const sc = await scratchOf(p, join(work, p.key))
-      if (fromPrev) await layOver(sc, prev.skills)
+      if (fromPrev) left.push(...(await layOver(sc, prev.skills)).map((x) => join(p.key, x)))
       if (rebase) clashes.push(...(await rebaseOnto(sc, prev.skills)).map((x) => join(p.key, x)))
       scs.push(sc)
     }
@@ -516,6 +558,7 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
             focus: c.focus,
             note,
             redraft: fromPrev,
+            left,
             sources: scs.map((sc) => ({
               folder: sc.place.key,
               label: sc.place.label,
@@ -596,24 +639,30 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
       checks,
       dropped,
     }
-    c.drafts = [...c.drafts, d].slice(-8)
-    if (n === 1 && d.title) c.title = d.title
+    made = d
+  } catch (e) {
+    failed = e as Error
+  }
+  // the scratch clones go before the change reads as drafted: a Redraft clicked the moment it does starts its own under
+  // the same folder, and a removal still running took that one's files from under it
+  await rm(join(CHANGES_DIR, id), { recursive: true, force: true }).catch(() => {})
+  if (made) {
+    c.drafts = [...c.drafts, made].slice(-8)
+    if (n === 1 && made.title) c.title = made.title
     c.status = 'ready'
     c.stale = undefined
     c.reopened = undefined
     c.carried = undefined
     c.error = undefined
-  } catch (e) {
+  } else {
     c.status = c.drafts.length ? 'ready' : 'failed'
-    c.error = (e as Error).message
-    throw e
-  } finally {
-    drafting.delete(id)
-    c.since = undefined
-    await rm(join(CHANGES_DIR, id), { recursive: true, force: true }).catch(() => {})
-    saveHealth()
-    onChange()
+    c.error = failed?.message
   }
+  drafting.delete(id)
+  c.since = undefined
+  saveHealth()
+  onChange()
+  if (failed) throw failed
 }
 
 // --- the owner's decisions -------------------------------------------------------------------------------------------
@@ -754,6 +803,12 @@ export async function land(id: string, s: Store = healthStore(), clone = editClo
           })
       }
     const msg = messageOf({ title: d.title ?? c.title, instruction: c.instruction }, mine)
+    // a branch of its own: the same draft opened again within the minute (its pull request closed, or the one before
+    // refused) found the first branch still there, and the push was refused in git's words
+    let branch = `concierge/change-${c.id}-d${d.n}-${stamp}`
+    const taken_ = (b: string) =>
+      tryRun('git', ['-C', dir, 'rev-parse', '-q', '--verify', `refs/remotes/origin/${b}`], { timeout: 5000 })
+    for (let i = 2; (await taken_(branch)).ok; i++) branch = `concierge/change-${c.id}-d${d.n}-${stamp}-${i}`
     try {
       const r = await withGrant('a change across skills you approved', () =>
         commitFiles({
@@ -761,7 +816,7 @@ export async function land(id: string, s: Store = healthStore(), clone = editClo
           files,
           remove,
           message: msg,
-          branch: `concierge/change-${c.id}-d${d.n}-${stamp}`,
+          branch,
           title: msg.split('\n')[0],
           body: msg.split('\n').slice(2).join('\n'),
           ghRepo: ghRepo(place.url!),
