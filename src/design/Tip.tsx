@@ -52,7 +52,7 @@ type Props = Place & {
   /** it names the control (an icon-only button's label) rather than describing it: not read twice */
   labels?: boolean
   off?: boolean
-  /** its shortcut (src/shortcuts.ts strings: "g 1", "mod+k", "["): the chips in the tip, and the badge while ⌘ / Ctrl is held */
+  /** its shortcut, from the registry (design/shortcuts.ts: `K.id`): the chips in the tip, and the badge while ⌘ / Ctrl is held */
   keys?: string
 }
 

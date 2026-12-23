@@ -193,3 +193,13 @@ test('K gives each shortcut its keys', () => {
   assert.equal(K.paneNext, ']')
   assert.equal(K.agentNext, 'alt+down')
 })
+
+test("the single keys the chat box leaves to the page (dock/focus.ts) are the registry's", () => {
+  const text = readFileSync(new URL('../next/dock/focus.ts', import.meta.url), 'utf8')
+  const set = text.slice(text.indexOf('SHORTCUTS'), text.indexOf('])'))
+  const keys = [...set.matchAll(/'(.)'/g)].map((m) => m[1])
+  assert.ok(keys.length > 10)
+  // every step of every way: "g" is the first step of the places' chords
+  const steps = new Set(Object.values(SHORTCUTS).flatMap((x) => waysOf(x.keys).flatMap((w) => w.split(' '))))
+  for (const k of keys) assert.ok(steps.has(norm(k)), `"${k}" is kept from the chat box and is no shortcut`)
+})
