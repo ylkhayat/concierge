@@ -131,6 +131,7 @@ import { hueStyle } from '../cursor/hue.ts'
 import { mayMove } from '../dock/desk.ts'
 import { dock } from '../dock/store.ts'
 import { stack, useStackShown } from '../dock/stack.ts'
+import { cameras, type Camera } from '../cursor/camera.ts'
 import { endOf, follows, FOLLOW_MS, frameAt, movesOf, nextAt, planOf, type Frame, type Plan } from './choreo.ts'
 import { chipsOfExchange, touchedBy, type Chip } from './chat.ts'
 import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Proved, type Term, type TermKind } from './mindmap.ts'
@@ -2042,14 +2043,42 @@ export function Board({
     pad: PAD,
     resetKey: `${subject}|${laid.zoom ?? ''}`,
     ready: area.w > 0 && !loading,
-    ms: FLIP_MS,
-    ease: easeOut,
     onView: (v) => {
       viewNow.current = v
       rePut.current()
     },
+    onTake: () => camera.current && cameras.took(camera.current),
     measure: () => root.current?.getBoundingClientRect(),
   })
+  // the map is a camera a guide's cursor may ask to show a box (cursor/camera.ts): it goes there as one move with the pointer
+  const panNow = useRef(pan)
+  panNow.current = pan
+  const camera = useRef<Camera>(undefined)
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    const c: Camera = {
+      root: el,
+      show: (box) => {
+        const dock = document.querySelector('.dock-row .work-box')?.getBoundingClientRect(),
+          f = el.getBoundingClientRect(),
+          z = el.offsetWidth ? f.width / el.offsetWidth || 1 : 1
+        // (the chat box stands over the field's foot: a step is shown above it)
+        const foot = dock && dock.left < f.right && dock.right > f.left ? Math.max(0, (f.bottom - dock.top) / z) : 0
+        panNow.current.frame(panNow.current.pageToMap(box.getBoundingClientRect()), { foot })
+      },
+      ahead: (r) => panNow.current.ahead(r),
+      pace: (p) => panNow.current.pace(p),
+      settle: () => panNow.current.settle(),
+      moving: () => panNow.current.moving(),
+    }
+    camera.current = c
+    const off = cameras.add(c)
+    return () => {
+      off()
+      camera.current = undefined
+    }
+  }, [area.w > 0])
   const h = Math.min(boxH, BOX_MAX, boardH - 24)
   const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane

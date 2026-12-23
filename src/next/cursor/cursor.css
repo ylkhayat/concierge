@@ -7,28 +7,109 @@
   overflow: hidden;
   pointer-events: none;
 }
+/* what is drawn on the page itself (the ring on the step's box, the marks on the boxes already shown, the way it came) lives in
+   the field that shows it: a Board's map clips it as it clips its boxes, so none of it is ever over the page's head */
+.cur-field {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  contain: strict;
+}
+/* the step's box: a ring and a wash in the guide's colour (a ring is a shadow, never a border: it takes no room) */
 .cur-light {
   position: absolute;
   top: 0;
   left: 0;
   border-radius: var(--r-panel);
-  background: color-mix(in oklch, var(--accent) 9%, transparent);
+  background: color-mix(in oklch, var(--cur) 10%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--cur) 85%, transparent);
   opacity: 0;
 }
 .cur-light[data-on] {
   opacity: 1;
   transition: opacity var(--dur) var(--ease-out);
 }
+/* a box it has shown keeps a dot of its colour on its corner, ringed by the ground so it reads on any box */
+.cur-seen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--cur);
+  box-shadow: 0 0 0 2px var(--surface-0);
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+.cur-seen[data-on] {
+  opacity: 1;
+}
+/* the way it came, from the box it left to the one it shows: drawn as far as the pointer has gone, then it fades */
+.cur-ways {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.cur-way {
+  fill: none;
+  stroke: var(--cur);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: opacity calc(var(--dur-slow) * 3) var(--ease-in);
+}
+.cur-way[data-on] {
+  opacity: 0.9;
+  transition: none;
+}
 .cur-say {
   max-width: 340px;
   pointer-events: auto;
 }
-/* on its way: the pointer alone, the words wait where they will be */
-.cur-say[data-wait] {
-  opacity: 0;
+/* on its way: the bubble travels with the pointer, its words faint until it is there, then read one by one */
+.cur-say .xb-say-text [data-unseen] {
+  visibility: visible;
+  opacity: 0.5;
 }
-.cur-say:not([data-wait]) {
+.cur-say .xb-say-text :is(span, code) {
   transition: opacity var(--dur) var(--ease-out);
+}
+/* your hand took the map: the way back to the guide, a pill of its colour hung under its bubble */
+.cur-say > .cur-back {
+  position: absolute;
+  top: calc(100% + var(--s-15));
+  right: 0;
+  width: max-content;
+  border-radius: 9999px;
+  background: var(--cur);
+  box-shadow: var(--e2);
+  animation: cur-in var(--dur) var(--ease-out);
+}
+.cur-new {
+  animation: cur-in var(--dur-slow) var(--ease-out);
+}
+@keyframes cur-in {
+  from {
+    opacity: 0;
+  }
+}
+/* stopped: it fades where it is */
+.cur[data-leaving] {
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease-in);
+}
+.cur[data-leaving] * {
+  pointer-events: none;
+}
+/* the steps: the ones behind it stay marked */
+.cur-say .xb-say-step[data-seen] > i {
+  opacity: 0.85;
 }
 .cur-foot {
   display: flex;
@@ -46,8 +127,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .cur-light[data-on],
-  .cur-say:not([data-wait]) {
+  .cur-seen,
+  .cur-way,
+  .cur[data-leaving],
+  .cur-say > .cur-back,
+  .cur-new,
+  .cur-say .xb-say-text :is(span, code) {
     transition: none;
+    animation: none;
   }
 }
 
