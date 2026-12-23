@@ -1,14 +1,17 @@
 // The dock's measures: node dev/preview/frame.mjs [out.json]   (the preview running, PREVIEW_PORT default 5199)
-// The dock is the app's one chat box (src/next/dock): ONE row under the whole stage, ONE box in it, --dock-w wide (capped by the
-// column), centred in the main column (the area right of the rail). For each width, on a PR (each of its modes), a stack, a ticket
-// the places with no page box (the lists with nothing open, Agents, Standup) and Plans (a plan, a new plan, the list), it takes the dock row's and the box's rects and
-// says: whether the box is the same (x, y, w, h) in every state; whether it is centred in the column; whether it is the width the
-// token says (or the column less its padding); whether the header controls keep their rects. CDP_PORT: the port Chrome is driven
-// through (default 9335). The exit code is 1 when any of it fails.
+// The dock is the app's one chat box (src/next/dock): ONE row of the shell's grid under the page, ONE box in it, --dock-w wide
+// at most, centred in the shell's `dock` area: the room right of the list column, which is there from wide on every page
+// (src/next/dock/place.ts `standOf` is the rule; nothing is measured by the app). For each width, on a PR (each of its
+// modes), a stack, a ticket, the places with no page box (the lists with nothing open, Agents, Standup) and Plans (a plan,
+// a new plan, the list), it takes the dock row's and the box's rects and says: whether the box is the same (x, y, w, h) in
+// every state; whether it stands where `standOf` says for the row and its list column; whether the header controls keep
+// their rects; whether the agents' row, wherever it is drawn, is one rect clear of the box. CDP_PORT: the port Chrome is
+// driven through (default 9335). The exit code is 1 when any of it fails.
 import { launch } from './chrome.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { standOf } from '../../src/next/dock/place.ts'
 const port = process.env.PREVIEW_PORT ?? 5199,
   cdp = process.env.CDP_PORT ?? 9335
 const WIDTHS = (process.env.FRAME_WIDTHS ?? '2576,1920,1440,1100,820,768').split(',').map(Number)
@@ -75,10 +78,10 @@ const measure = `(() => {
   const box = (el) => { const r = el?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null }
   const row = document.querySelector('.dock-row[data-dock]')
   const f = row?.querySelector('.work-box')
-  const col = row?.parentElement
-  const tok = (() => { const t = document.createElement('div'); t.style.width = 'var(--dock-w)'; row.append(t); const w = t.getBoundingClientRect().width; t.remove(); return w })()
+  // the row's own columns are the shell's list and main columns (subgrid): the first is the list column's width, 0 where there is none
+  const lead = parseFloat(/(-?[\\d.]+)px/.exec(getComputedStyle(row).gridTemplateColumns)?.[1] ?? '0')
   const wt = row?.querySelector('.dock-watch')
-  return { frame: box(f), watch: wt && getComputedStyle(wt).display !== 'none' ? box(wt) : null, row: box(row), col: box(col), tok, pad: parseFloat(getComputedStyle(row).getPropertyValue('--dock-pad')) * 16 || 24,
+  return { frame: box(f), watch: wt && getComputedStyle(wt).display !== 'none' ? box(wt) : null, row: box(row), lead,
     mode: row?.querySelector('.dock')?.dataset.mode, chip: row?.querySelector('.work-mode')?.textContent, owner: row?.dataset.owner,
     nodes: document.querySelectorAll('textarea[data-composer]').length, focused: document.activeElement?.matches('textarea[data-composer]'),
     ctl: Object.fromEntries([...row.querySelectorAll('[data-control]')].filter((e) => e.checkVisibility()).map((e) => [e.dataset.control, box(e)?.slice(0, 3)])) }
@@ -94,7 +97,7 @@ for (const w of WIDTHS) {
     for (const m of modes) {
       if (m)
         await ev(
-          `(() => { const t = [...document.querySelectorAll('.work-slides [role=tab]')].find((t) => t.dataset.pane === ${JSON.stringify(m)} || t.textContent.toLowerCase().startsWith(${JSON.stringify(m)})); t?.click() })()`,
+          `(() => { const t = [...document.querySelectorAll('.work-tabs [role=tab]')].find((t) => t.dataset.pane === ${JSON.stringify(m)} || t.textContent.toLowerCase().startsWith(${JSON.stringify(m)})); t?.click() })()`,
         )
       await sleep(600)
       const r = await ev(measure)
@@ -109,8 +112,11 @@ for (const w of WIDTHS) {
   }
   const f0 = rects[0].frame
   const same = rects.every((r) => r.frame.join() === f0.join())
-  const centred = rects.every((r) => Math.abs(r.frame[0] + r.frame[2] / 2 - (r.col[0] + r.col[2] / 2)) <= 0.5)
-  const width = rects.every((r) => Math.abs(r.frame[2] - Math.min(r.tok, r.col[2] - 2 * r.pad)) <= 0.5)
+  // where place.ts says: centred in the room right of the list column, a gutter off each side, at most --dock-w wide
+  const stands = rects.every((r) => {
+    const at = standOf(r.row[2], r.lead)
+    return Math.abs(r.frame[0] - (r.row[0] + at.x)) <= 0.5 && Math.abs(r.frame[2] - at.w) <= 0.5
+  })
   const one = rects.every((r) => r.nodes === 1)
   // a control a mode does not light is hidden, never moved: wherever one shows, it is at the same place
   const seen = {}
@@ -128,19 +134,15 @@ for (const w of WIDTHS) {
       ),
     )
   const rowSame = rects.every((r) => r.row.join() === rects[0].row.join())
-  // the agent watch's slot: where it shows (1440px up) it is one rect in every state, left of the box and clear of the rail's edge;
-  // below that it is not drawn at all
-  const wtRects = rects.map((r) => r.watch)
-  const watchOk =
-    w < 1440
-      ? wtRects.every((r) => !r)
-      : wtRects.every(
-          (r) =>
-            r && r.join() === wtRects[0].join() && r[0] + r[2] <= rects[0].frame[0] + 0.5 && r[0] >= rects[0].col[0],
-        )
-  if (!same || !centred || !width || !one || !ctlSame || !rowSame || !watchOk) bad++
+  // the agents' row at the list column's foot: wherever it is drawn it has one left edge and one width, and ends left of
+  // the box (over a list that fills the column it is a taller band of the page's ground: its height is the page's)
+  const wtRects = rects.map((r) => r.watch).filter(Boolean)
+  const watchOk = wtRects.every(
+    (r) => r[0] === wtRects[0][0] && r[2] === wtRects[0][2] && r[0] + r[2] <= rects[0].frame[0] + 0.5,
+  )
+  if (!same || !stands || !one || !ctlSame || !rowSame || !watchOk) bad++
   console.log(
-    `${w}px  box ${f0.join(',')}  same in ${rects.length} states: ${same}  row same: ${rowSame}  centred in the column: ${centred}  width = token/column: ${width}  one textarea: ${one}  header controls same: ${ctlSame}  watch slot ${w < 1440 ? 'hidden' : 'one rect, left of the box'}: ${watchOk}`,
+    `${w}px  box ${f0.join(',')}  same in ${rects.length} states: ${same}  row same: ${rowSame}  where place.ts says: ${stands}  one textarea: ${one}  header controls same: ${ctlSame}  agents' row (drawn in ${wtRects.length}) one edge and width, left of the box: ${watchOk}`,
   )
   if (!same) for (const r of rects) console.log('   ', r.name, r.mode, r.frame.join())
 }
