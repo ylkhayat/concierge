@@ -7,7 +7,6 @@
 //   wider than its box · words cut with no ellipsis · two things overlapping
 //   a part that keeps one height got taller · a neighbour moved when a number grew or an answer arrived
 // `pnpm verify:ui` reads that as an error of the screen (kit-stress-<part>, dev/preview/screens.mjs).
-// A case that is known to fail and whose fix is not the part's own is left out, with a `// known:` line saying what.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Ellipsis, Filter, Inbox, Play, Plus, Ticket } from 'lucide-react'
 import { Badge } from '../design/Badge.tsx'
@@ -80,25 +79,63 @@ const SECTIONS: Section[] = [
     id: 'stress-button',
     title: 'Button',
     promise:
-      'Three heights; a short label never changes it. A reason it failed for is one line beside it, cut with an ellipsis.',
-    // known: a word with nowhere to break ("long word", and a pending one) runs out of the button and of its box at
-    // 320 to 700: the button's words are its bare children, so nothing cuts them. The fix is the button's look to
-    // decide (its words on one line, cut with an ellipsis: today a long label wraps to more lines), so it is left.
-    // known: in a line that does not wrap, a long sentence makes the button several lines tall for the same reason.
+      'Three heights, whatever its words: they stay on one line, cut with an ellipsis, and the button is never wider than its box. A reason it failed for is one line beside it, cut the same way.',
     cases: (c) => [
-      ...textsOf(c)
-        .filter(([name]) => name !== 'long word')
-        .map(([name, t]) => ({
-          name,
-          line: t.length < 8,
-          node: (
-            <Stack gap={1} align="start">
-              <Button variant="quiet" icon={Play}>
-                {t}
-              </Button>
-            </Stack>
-          ),
-        })),
+      ...textsOf(c).map(([name, t]) => ({
+        name,
+        line: true,
+        node: (
+          <Stack gap={1} align="start">
+            <Button variant="quiet" icon={Play}>
+              {t}
+            </Button>
+          </Stack>
+        ),
+      })),
+      ...textsOf(c).map(([name, t]) => ({
+        name: `pending, ${name}`,
+        line: true,
+        node: (
+          <Stack gap={1} align="start">
+            <Button variant="quiet" busy>
+              {t || 'Run'}
+            </Button>
+          </Stack>
+        ),
+      })),
+      ...textsOf(c).map(([name, t]) => ({
+        name: `in a line that does not wrap, ${name}`,
+        line: true,
+        node: (
+          <Line>
+            <span className="type-small min-w-0 flex-1 truncate text-fg-1">{c.sentence}</span>
+            <Button variant="quiet" icon={Play}>
+              {t}
+            </Button>
+          </Line>
+        ),
+      })),
+      {
+        name: 'words and a count, long',
+        line: 'button',
+        node: (
+          <Wrap>
+            <Button variant="outline">
+              {c.word} <span className="shrink-0 text-fg-3">12</span>
+            </Button>
+          </Wrap>
+        ),
+      },
+      {
+        name: 'more lines when it says wrap',
+        node: (
+          <Stack gap={1} align="start">
+            <Button variant="quiet" wrap className="wrap-anywhere">
+              {c.sentence}
+            </Button>
+          </Stack>
+        ),
+      },
       ...DIGITS.map((d) => ({
         name: `beside a title, digits ${d}`,
         line: true,
@@ -253,15 +290,22 @@ const SECTIONS: Section[] = [
               tone="wait"
               label={c.word}
               title={c.sentence}
-              // known: `at` is a time its caller has already worded ("05:46 PM") and keeps its width: a long one
-              // pushes the title out of the card. Left out: a cap on it is a look to decide
-              at="05:46 PM"
+              at={c.sentence}
               detail={`${c.sentence}\n${c.word}\npackages/${c.word}/index.ts\n${c.rtl}\n${c.cjk}`}
               hint={c.word}
             />
           </Wrap>
         ),
       },
+      ...textsOf(c).map(([name, t]) => ({
+        name: `a short title, when ${name}`,
+        line: '.rounded-full',
+        node: (
+          <Wrap>
+            <StateBadge tone="fail" label="failed" title="Check failed" at={t} detail={c.sentence} />
+          </Wrap>
+        ),
+      })),
     ],
   },
   {
@@ -481,13 +525,24 @@ const SECTIONS: Section[] = [
           line: '.seg',
           node: seg([t, 'Board'], true),
         })),
-        // known: 200 options are wider than any box (each keeps its padding): it is for two or three values, a
-        // list of many is a Select
-        ...[0, 1, 3].map((n) => ({
+        ...[0, 1, 3, 12, 200].map((n) => ({
           name: `${n} options`,
           line: '.seg',
           node: <Wrap>{seg(c.names.slice(0, n))}</Wrap>,
         })),
+        {
+          name: '200 options, the last chosen',
+          line: '.seg',
+          node: (
+            <Segmented
+              label="View"
+              value="199"
+              onChange={no}
+              options={c.names.map((label, i) => ({ id: String(i), label }))}
+            />
+          ),
+        },
+        { name: '200 options, full width', line: '.seg', node: seg(c.names, true) },
         { name: 'three long options', line: '.seg', node: <Wrap>{seg([c.word, c.sentence, c.cjk])}</Wrap> },
       ]
     },
@@ -802,9 +857,6 @@ const SECTIONS: Section[] = [
       ...[0, 1, 200].map((n) => ({
         name: `${n} children`,
         node: (
-          // known: a Stack that is itself the scroller (a max height and overflow on it) squashes the children that
-          // clip their own words instead of scrolling them (a column's parts shrink). `.l-stack > * { flex-shrink: 0 }`
-          // would fix it and is left: pages are being moved onto Stack now and some may lean on the shrinking
           <Scroll>
             <Stack gap={1} className="p-4">
               {c.names.slice(0, n).map((t, i) => (
@@ -812,6 +864,16 @@ const SECTIONS: Section[] = [
               ))}
             </Stack>
           </Scroll>
+        ),
+      })),
+      ...[0, 1, 200].map((n) => ({
+        name: `${n} children, the Stack itself the scroller`,
+        node: (
+          <Stack gap={1} scroll className="max-h-64 p-4">
+            {c.names.slice(0, n).map((t, i) => (
+              <Tile key={i}>{t}</Tile>
+            ))}
+          </Stack>
         ),
       })),
     ],
@@ -833,9 +895,56 @@ const SECTIONS: Section[] = [
           </Cluster>
         ),
       })),
-      // known: a Chip or a Badge in a line that does not wrap never gives way (each says `flex: none`), so a long one
-      // pushes its neighbours out of the line. Letting them shrink would cut a chip whenever the title beside it is
-      // long, which is a look to decide: here the line holds a title that is cut and parts that keep their width
+      ...textsOf(c).flatMap(([name, t]) => [
+        {
+          name: `one line with a chip and a badge, ${name}`,
+          line: true,
+          node: (
+            <Cluster gap={2} wrap={false}>
+              <Dot tone="run" />
+              <span className="type-small min-w-0 flex-1 truncate text-fg-1">{c.sentence}</span>
+              <Chip icon={Ticket}>{t}</Chip>
+              <Badge tone="wait">{t}</Badge>
+              <IconButton size="sm" icon={Ellipsis} label="More" />
+            </Cluster>
+          ),
+        },
+        {
+          name: `one line, a short title, ${name}`,
+          line: true,
+          node: (
+            <Cluster gap={2} wrap={false}>
+              <span className="type-small min-w-0 flex-1 truncate text-fg-1">Billing</span>
+              <Chip dot="run" opens onClick={no}>
+                {t}
+              </Chip>
+              <Badge tone="fail" icon={Ticket}>
+                {t}
+              </Badge>
+              <Badge tone="ok" form="plain" dot>
+                {t}
+              </Badge>
+              <Chip>Ready</Chip>
+            </Cluster>
+          ),
+        },
+      ]),
+      {
+        name: 'one line, every chip long',
+        line: true,
+        node: (
+          <Cluster gap={2} wrap={false}>
+            <span className="type-small min-w-0 flex-1 truncate text-fg-1">{c.sentence}</span>
+            <Chip>{c.word}</Chip>
+            <Chip dot="wait">{c.sentence}</Chip>
+            <Badge tone="wait">{c.cjk}</Badge>
+            <Badge tone="idle">{c.rtl}</Badge>
+            <Button variant="quiet" size="sm">
+              Approve
+            </Button>
+          </Cluster>
+        ),
+      },
       ...textsOf(c).map(([name, t]) => ({
         name: `one line, ${name}`,
         line: true,
