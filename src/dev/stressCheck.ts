@@ -145,6 +145,18 @@ export function cutWords(box: HTMLElement, moved?: string): string[] {
   return [...by.values()]
 }
 
+/** The same as `cutWords`, as the boxes that cut the words and none of the words: what a report that leaves the
+ *  page may carry (src/design/audit/predicates.ts `clip`). */
+export function cutBoxes(box: HTMLElement, moved?: string): Element[] {
+  const by = new Set<Element>()
+  for (const c of leavesOf(box).cuts) {
+    if (!c.side || by.has(c.by) || (moved && c.by.matches(moved))) continue
+    if (getComputedStyle(c.by).maskImage !== 'none') continue
+    by.add(c.by)
+  }
+  return [...by]
+}
+
 /** The first two things of a box that lie on each other. */
 function overlapIn(leaves: Leaf[]): string | undefined {
   const by = [...leaves].sort((a, b) => a.top - b.top)
