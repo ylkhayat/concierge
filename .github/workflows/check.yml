@@ -21,6 +21,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm typecheck
+      # the design's rules on the line that breaks one (eslint.config.mjs, stylelint.config.mjs)
+      - run: pnpm lint
   ui:
     # every screen of the preview at four widths: no page error, nothing wider than its window, nothing moving while
     # it loads, the chat box at one place (dev/preview/invariants.mjs; what already fails is in invariants.json)

@@ -117,6 +117,10 @@ Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/pu
   `src/design/layout.test.ts` and `design.test.ts` for the code (counts with a cap). A fix lowers the cap or removes
   the line (`INV_UPDATE=1 pnpm verify:ui`); never raise a cap or add a line to make a change pass. Fix what the
   message names.
+- **A lint error is fixed as its message says, never suppressed**: `pnpm lint [files]` (in `pnpm check`) names the
+  line and the repair. No `eslint-disable` or `stylelint-disable` (they do nothing), no new entry or higher count in
+  `eslint-suppressions.json` / `stylelint-suppressions.json` (what was there before the rules); after fixing an old
+  one, `pnpm lint --prune` lowers its count.
 - **A component fits where it is put**: it measures its own box (`@mid:` `@wide:` `@ultra:`, never the window), takes
   every size from `src/design/tokens.css`, sets no outer margin or position of its own, and keeps its place while it
   loads. The shell places what is global (the rail, the list, the chat box); a page never does, and no script measures
