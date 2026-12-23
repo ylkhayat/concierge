@@ -847,9 +847,6 @@
     "design/no-bare-button": {
       "count": 4
     },
-    "design/no-min-h-number": {
-      "count": 1
-    },
     "design/no-value-in-class": {
       "count": 1
     }
@@ -887,7 +884,7 @@
   },
   "src/plans/panel.tsx": {
     "design/no-min-h-number": {
-      "count": 2
+      "count": 1
     }
   },
   "src/plans/prd.tsx": {
@@ -975,11 +972,6 @@
     },
     "design/no-title": {
       "count": 2
-    }
-  },
-  "src/settings/Kept.tsx": {
-    "design/no-min-h-number": {
-      "count": 1
     }
   },
   "src/settings/Limits.tsx": {
