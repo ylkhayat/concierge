@@ -9,10 +9,13 @@
 //   tabbed  no room for both: the pane is a tab of the lane (1100); the list still sits beside
 //   single  one column: the list is a pane of its own too (820)
 
+import { SHELL_WIDE } from '../../design/bands.ts'
+
 export type Band = 'wide' | 'mid' | 'tabbed' | 'single'
 
-/** The smallest width of the page's box at which each band starts (the page's box is the window less the app's rail: 1920 is 1840). */
-export const FROM: Record<Band, number> = { wide: 1700, mid: 1320, tabbed: 1020, single: 0 }
+/** The smallest width of the page's box at which each band starts (the page's box is the window less the app's rail).
+ *  `tabbed` is where the shell is at wide and a view's list sits beside its item (design/bands.ts SHELL_WIDE). */
+export const FROM: Record<Band, number> = { wide: 1700, mid: 1320, tabbed: SHELL_WIDE, single: 0 }
 /** The width at which a view's list sits beside its item (PageHead.tsx BESIDE says the same: held by a test). */
 export const LIST_BESIDE = FROM.tabbed
 

@@ -41,12 +41,11 @@ export function Pattern({
             {list}
           </div>
         )}
-        {/* the chat box's stage (dock/place.ts), as in Panes: the main area, and the side with it */}
-        <div data-area="main" data-dock-stage="" className="pattern-area">
+        <div data-area="main" className="pattern-area">
           {children}
         </div>
         {sides && (
-          <aside data-area="side" data-dock-with="" className="pattern-area">
+          <aside data-area="side" className="pattern-area">
             {side}
           </aside>
         )}

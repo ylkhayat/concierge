@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { RAIL_W, SHELL_WIDE } from '../../design/bands.ts'
 import { bandOf, FROM, LIST_BESIDE, PANE_MIN, paneWidth, tracksOf } from './companion.ts'
 
-// the page's box is the window less the app's 80px rail
-const box = (window: number) => window - 80
+// the page's box is the window less the app's rail
+const box = (window: number) => window - RAIL_W
 
 test('the bands of the widths the design names: 1920 and 2576 wide, 1440 mid, 1100 tabbed, 820 single', () => {
   assert.equal(bandOf(box(2576)), 'wide')
@@ -40,5 +41,6 @@ test('beside the lane the pane keeps its smallest width, in every width of those
 
 test('the list sits beside the item exactly where PageHead says it does', () => {
   const head = readFileSync(new URL('../kit/PageHead.tsx', import.meta.url), 'utf8')
-  assert.equal(+/export const BESIDE = (\d+)/.exec(head)![1], LIST_BESIDE)
+  assert.match(head, /export const BESIDE = SHELL_WIDE\b/)
+  assert.equal(LIST_BESIDE, SHELL_WIDE)
 })
