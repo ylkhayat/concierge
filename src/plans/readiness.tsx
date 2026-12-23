@@ -1,5 +1,6 @@
 // What the board needs besides the map: the moves worth trying (Plays), whether the plan is ready (Readiness: what it must
 // cover, whether the team and time hold it, its risks) and whether its tickets follow the workspace's rules (RulesBar).
+import { Stack } from '../design/layout/Stack.tsx'
 import { CheckCircle2, Zap, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { AREAS, coverage, obligations, resources, type Compliance, type Obligation } from '../../server/readiness.ts'
@@ -305,7 +306,7 @@ export function Readiness({
             </div>
           ) : open === 'risks' ? (
             risks.length ? (
-              <ul className="space-y-1">
+              <Stack as="ul" gap={1}>
                 {risks.map((n) => (
                   <li key={n.id}>
                     <Button
@@ -325,7 +326,7 @@ export function Readiness({
                     </Button>
                   </li>
                 ))}
-              </ul>
+              </Stack>
             ) : (
               <div className="flex items-center gap-2 text-small text-fg-3">
                 No risks logged yet.
@@ -343,7 +344,7 @@ export function Readiness({
               </div>
             )
           ) : (
-            <ul className="space-y-1">
+            <Stack as="ul" gap={1}>
               {cov
                 .filter((x) => x.ob.area === open)
                 .map(({ ob, by }) => (
@@ -392,7 +393,7 @@ export function Readiness({
                     )}
                   </li>
                 ))}
-            </ul>
+            </Stack>
           )}
         </div>
       )}

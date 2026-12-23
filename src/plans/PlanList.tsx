@@ -6,7 +6,7 @@ import { useMemo } from 'react'
 import { Button } from '../design/Button.tsx'
 import { Empty, ErrorState } from '../design/Empty.tsx'
 import { Menu } from '../design/Menu.tsx'
-import { SkeletonRows } from '../design/Skeleton.tsx'
+import { Slot } from '../design/Slot.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { PageHead, type Help } from '../next/kit/PageHead.tsx'
@@ -177,53 +177,55 @@ export function PlanList({
         }
       />
       <div className="pane-scroll pb-3">
-        {loading ? (
-          <SkeletonRows rows={7} label />
-        ) : error ? (
-          <ErrorState quiet {...{ title: "Couldn't load the plans" }} retry={retry} />
-        ) : ideas.length + plans.length === 0 ? (
-          <Empty
-            {...{ title: 'No plans yet' }}
-            hint="A brief, broken down with an agent."
-            action={
-              <Button variant="quiet" size="sm" icon={Plus} onClick={() => onNew('plan')}>
-                New plan
-              </Button>
-            }
-          />
-        ) : (
-          <>
-            {ideas.length > 0 && (
-              <>
-                <SectionLabel count={ideas.length}>Ideas</SectionLabel>
-                {ideas.map((x) => (
-                  <ListRow
-                    key={x.id}
-                    lead={
-                      x.busy ? (
-                        <Spinner size="sm" className="text-run-text" />
-                      ) : (
-                        <Lightbulb aria-hidden className="size-3.5" />
-                      )
-                    }
-                    title={x.title}
-                    slots={x.idea?.size ? [{ w: 56, node: x.idea.size }] : []}
-                    current={current === x.id}
-                    onClick={() => onOpen(x.id)}
-                  />
-                ))}
-              </>
-            )}
-            {groups.map((g) => (
-              <div key={g.repo ?? ''}>
-                <SectionLabel count={groups.length > 1 ? g.rows.filter((r) => !r.under).length : plans.length}>
-                  {groups.length > 1 && g.repo ? g.repo.split('/')[1] : 'Plans'}
-                </SectionLabel>
-                {g.rows.map(row)}
-              </div>
-            ))}
-          </>
-        )}
+        {/* (the pane holds the place: only the state shown takes room) */}
+        <Slot
+          hold={false}
+          state={loading ? 'loading' : error ? 'failed' : ideas.length + plans.length === 0 ? 'empty' : 'ready'}
+          rows={7}
+          label
+          failed={<ErrorState quiet {...{ title: "Couldn't load the plans" }} retry={retry} />}
+          empty={
+            <Empty
+              {...{ title: 'No plans yet' }}
+              hint="A brief, broken down with an agent."
+              action={
+                <Button variant="quiet" size="sm" icon={Plus} onClick={() => onNew('plan')}>
+                  New plan
+                </Button>
+              }
+            />
+          }
+        >
+          {ideas.length > 0 && (
+            <>
+              <SectionLabel count={ideas.length}>Ideas</SectionLabel>
+              {ideas.map((x) => (
+                <ListRow
+                  key={x.id}
+                  lead={
+                    x.busy ? (
+                      <Spinner size="sm" className="text-run-text" />
+                    ) : (
+                      <Lightbulb aria-hidden className="size-3.5" />
+                    )
+                  }
+                  title={x.title}
+                  slots={x.idea?.size ? [{ w: 56, node: x.idea.size }] : []}
+                  current={current === x.id}
+                  onClick={() => onOpen(x.id)}
+                />
+              ))}
+            </>
+          )}
+          {groups.map((g) => (
+            <div key={g.repo ?? ''}>
+              <SectionLabel count={groups.length > 1 ? g.rows.filter((r) => !r.under).length : plans.length}>
+                {groups.length > 1 && g.repo ? g.repo.split('/')[1] : 'Plans'}
+              </SectionLabel>
+              {g.rows.map(row)}
+            </div>
+          ))}
+        </Slot>
       </div>
     </>
   )

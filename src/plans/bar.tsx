@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Plan } from '../../server/plans.ts'
+import { Stack } from '../design/layout/Stack.tsx'
 import { Button } from '../design/Button.tsx'
 import { anchorTo, hide, showAt } from '../design/pop.ts'
 import { Tip } from '../design/Tip.tsx'
@@ -148,7 +149,7 @@ export function PlanChip({
       )}
       {settings && (
         <Part name="Tune">
-          <div className="flex flex-col gap-1">{settings}</div>
+          <Stack gap={1}>{settings}</Stack>
         </Part>
       )}
       {ready && <Part name="Readiness">{ready}</Part>}

@@ -10,7 +10,8 @@ import { Dot } from '../design/Dot.tsx'
 import { Empty, ErrorState } from '../design/Empty.tsx'
 import { Select } from '../design/Menu.tsx'
 import { SearchField } from '../design/SearchField.tsx'
-import { SkeletonBox, SkeletonRows } from '../design/Skeleton.tsx'
+import { SkeletonBox } from '../design/Skeleton.tsx'
+import { Slot } from '../design/Slot.tsx'
 import { TabBar } from '../design/TabBar.tsx'
 import { Bar, Col, Page } from '../next/kit/Page.tsx'
 import { PageHead } from '../next/kit/PageHead.tsx'
@@ -499,22 +500,28 @@ export function ProjectPane({
         <SearchField value={find} onChange={setFind} label={`Find a project in ${where}`} />
       </div>
       <PaneScroll>
-        {q.isLoading || orgsQ.isLoading ? (
-          <SkeletonRows rows={6} size="2" />
-        ) : q.error ? (
-          <ErrorState
-            quiet
-            {...{ title: "Couldn't load the projects" }}
-            error={q.error}
-            retry={() => void q.refetch()}
-          />
-        ) : !list.length ? (
-          <Empty
-            quiet
-            {...{ title: find ? 'No project matches' : `No open projects in ${where}${o ? ` for ${o.owner}` : ''}` }}
-          />
-        ) : (
-          list.map((x) => (
+        {/* (the pane holds the place: only the state shown takes room) */}
+        <Slot
+          hold={false}
+          state={q.isLoading || orgsQ.isLoading ? 'loading' : q.error ? 'failed' : !list.length ? 'empty' : 'ready'}
+          rows={6}
+          size="2"
+          failed={
+            <ErrorState
+              quiet
+              {...{ title: "Couldn't load the projects" }}
+              error={q.error}
+              retry={() => void q.refetch()}
+            />
+          }
+          empty={
+            <Empty
+              quiet
+              {...{ title: find ? 'No project matches' : `No open projects in ${where}${o ? ` for ${o.owner}` : ''}` }}
+            />
+          }
+        >
+          {list.map((x) => (
             <div key={x.id}>
               <ListRow
                 size="2"
@@ -572,8 +579,8 @@ export function ProjectPane({
                 </div>
               )}
             </div>
-          ))
-        )}
+          ))}
+        </Slot>
       </PaneScroll>
     </>
   )

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
 import type { Op, Plan } from '../../server/plans.ts'
 import { useAct } from '../act.ts'
+import { Stack } from '../design/layout/Stack.tsx'
 import { Btn, Button } from '../design/Button.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { Menu } from '../design/Menu.tsx'
@@ -41,11 +42,11 @@ export function usePaced(ops: Op[] = [], key?: string): [Op[], (i: number) => vo
 /** The plans this reply split out: each one row in the conversation, with how its own planner is getting on, and the way there. */
 function Spun({ spun }: { spun: { id: string; title: string }[] }) {
   return spun.length ? (
-    <div className="mt-2 space-y-1">
+    <Stack gap={1} className="mt-2">
       {spun.map((x) => (
         <SpunRow key={x.id} id={x.id} title={x.title} />
       ))}
-    </div>
+    </Stack>
   ) : null
 }
 function SpunRow({ id, title }: { id: string; title: string }) {

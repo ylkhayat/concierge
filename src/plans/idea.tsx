@@ -8,6 +8,8 @@ import type { Activity } from '../../server/runner.ts'
 import { useAct } from '../act.ts'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
+import { Cluster } from '../design/layout/Cluster.tsx'
+import { Stack } from '../design/layout/Stack.tsx'
 import { atLeast } from '../design/bands.ts'
 import { Badge } from '../design/Badge.tsx'
 import { Btn, Why } from '../design/Button.tsx'
@@ -328,13 +330,13 @@ export function IdeaView({
           </div>
         ))}
         {suggest.length > 0 && (
-          <div className="flex flex-wrap gap-2 px-4">
+          <Cluster gap={2} align="stretch" className="px-4">
             {suggest.map((x) => (
               <PickPill key={x} on={false} onClick={() => void say.run(x)}>
                 {x}
               </PickPill>
             ))}
-          </div>
+          </Cluster>
         )}
         {p.error && <Why className="px-4">{p.error}</Why>}
       </Col>
@@ -357,11 +359,11 @@ export function IdeaView({
         Brief
       </PaneHead>
       <PaneScroll>
-        <div className="space-y-2 px-pane-pad pb-3 pt-1">
+        <Stack gap={2} className="px-pane-pad pb-3 pt-1">
           <p className="type-small whitespace-pre-wrap text-fg-1">{p.brief || 'Nothing yet.'}</p>
           {idea?.why && <p className="type-meta text-fg-3">{idea.why}</p>}
           {size && <p className="type-meta text-fg-3">{SIZE[size]}</p>}
-        </div>
+        </Stack>
         <Properties>
           {projects.length > 0 && (
             <Property name="About">
