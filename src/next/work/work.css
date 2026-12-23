@@ -712,10 +712,14 @@
   scrollbar-width: thin;
   padding-inline: var(--pane-pad);
 }
+/* (the list is the lane's whole height from the first frame and its messages stand at its foot: when the earlier ones
+   land, they are drawn above the ones already there, and the list's own box is where it was) */
 .chat-list {
   display: flex;
-  margin-top: auto;
+  min-height: 100%;
+  flex: none;
   flex-direction: column;
+  justify-content: flex-end;
   gap: var(--s-3);
   padding-bottom: var(--s-4);
 }
