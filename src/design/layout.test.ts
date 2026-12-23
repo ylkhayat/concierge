@@ -19,34 +19,42 @@ const count = (texts: readonly (readonly [string, string])[], rx: RegExp) =>
 
 // the widths a layout may change at: the three of tokens.css (--container-mid / -wide / -ultra)
 const BANDS = new Set(['700', '1100', '1700', '699', '1099', '1699'])
+// a component's own small threshold, on a container it names itself, is not a page arrangement:
+//   planpane  the plan pane's strip drops its date under 900px (plans/planboard.css)
+const OWN = new Set(['planpane'])
 const turns = (t: string) =>
-  [...t.matchAll(/@(?:media|container)[^{]*?\(\s*(?:min-|max-)?(?:inline-size|width)\s*[:<>=]+\s*(\d+)px/g)]
-    .map((m) => m[1])
+  [
+    ...t.matchAll(
+      /@(?:media|container)\s*([\w-]*)[^{]*?\(\s*(?:min-|max-)?(?:inline-size|width)\s*[:<>=]+\s*(\d+)(?:\.\d+)?px/g,
+    ),
+  ]
+    .filter((m) => !OWN.has(m[1]))
+    .map((m) => m[2])
     .filter((n) => !BANDS.has(n))
 
 for (const [what, n, most, use] of [
   [
     'spacing written as a number in a stylesheet (padding, margin, gap, inset)',
     count(sheets, /^\s*(?:padding|margin|gap|row-gap|column-gap|inset)(?:-[a-z-]+)?:[^;]*\b\d*\.?\d+(?:px|rem)/gm),
-    406,
-    'var(--s-1) … var(--s-8), --page-pad (src/design/tokens.css). A size the scale lacks is a new token, named for its role',
+    259,
+    'var(--s-05) … var(--s-8), --page-pad (src/design/tokens.css; node scripts/tokenize.mjs --write <file> places the exact matches). A size the scale lacks is a new token, named for its role',
   ],
   [
     'layers written as a number (z-index)',
     count(sheets, /^\s*z-index:\s*-?\d+/gm),
-    30,
-    'var(--z-ground) … var(--z-sheet) (src/design/tokens.css), so what covers what is decided in one place',
+    14,
+    'var(--z-under) … var(--z-film), the one ordered list of src/design/tokens.css, so what covers what is decided in one place',
   ],
   [
     'durations written as a number',
     count(sheets, /\b\d+ms\b/g),
-    124,
+    84,
     'var(--dur-fast), var(--dur) or var(--dur-slow) (src/design/tokens.css)',
   ],
   [
     'widths a layout changes at, other than 700 / 1100 / 1700',
     sheets.reduce((k, [, t]) => k + turns(t).length, 0),
-    12,
+    10,
     '@container with --container-mid / -wide / -ultra (700, 1100, 1700): a fourth number is a fourth layout to check on every page',
   ],
   [
