@@ -543,9 +543,6 @@
   "src/design/Skeleton.tsx": {
     "design/no-value-in-class": {
       "count": 6
-    },
-    "design/no-window-class": {
-      "count": 5
     }
   },
   "src/design/Spinner.tsx": {
@@ -723,9 +720,6 @@
   "src/next/dock/parts.tsx": {
     "design/no-eslint-disable": {
       "count": 1
-    },
-    "tailwind/no-unknown-classes": {
-      "count": 1
     }
   },
   "src/next/dock/useDesk.ts": {
@@ -805,9 +799,6 @@
     },
     "design/no-eslint-disable": {
       "count": 24
-    },
-    "tailwind/no-unknown-classes": {
-      "count": 2
     }
   },
   "src/next/work/Chat.tsx": {

@@ -2772,7 +2772,6 @@ export function Board({
               size="sm"
               icon={n.open.icon === 'run' ? Play : ArrowUpRight}
               label={n.open.label}
-              className="xb-open"
               onClick={n.open.go}
             />
           )}
@@ -2789,7 +2788,7 @@ export function Board({
   return (
     <div
       ref={outer}
-      className="xb xb-talk"
+      className="xb"
       // (this item's agent has a cursor colour of its own: cursor/hue.ts)
       style={hueStyle(subject)}
       data-docked={docked ? '' : undefined}

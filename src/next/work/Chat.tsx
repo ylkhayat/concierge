@@ -214,7 +214,7 @@ export function Chat({
                 {r.turn.newDay && r.turn.day && !(loading && r.turn.key === turns[0]?.key) && (
                   <li className="chat-day">{dayLabel(r.turn.at)}</li>
                 )}
-                <li className="chat-turn">
+                <li>
                   <Stack as="ol" gap={3}>
                     {r.turn.msgs.map((m) => (
                       <Message

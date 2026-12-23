@@ -283,7 +283,8 @@ export function WorkList({
             icon={RotateCw}
             onClick={letIn}
             tabIndex={pill ? 0 : -1}
-            className={`bg-overlay shadow-e2 transition-[opacity,visibility] duration-150 motion-reduce:transition-none ${pill ? 'pointer-events-auto opacity-100' : 'invisible opacity-0'}`}
+            data-on={pill ? '' : undefined}
+            className="list-pill bg-overlay shadow-e2"
             tip="Show the list as it is now"
             tipSide="bottom"
           >

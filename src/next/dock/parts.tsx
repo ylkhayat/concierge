@@ -306,7 +306,7 @@ export function SentNote({
   return (
     <span className="work-sent" role="status">
       <Tip text={how} off={!how} focusable className="dock-say">
-        <span className="sent-chip">Sent to {WHERE[to.lane]}</span>
+        <span>Sent to {WHERE[to.lane]}</span>
       </Tip>
       {onMove && (
         <Menu

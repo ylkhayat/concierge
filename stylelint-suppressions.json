@@ -12,13 +12,13 @@
   },
   "src/mobile/ios.css": {
     "scale-unlimited/declaration-strict-value": {
-      "count": 7
+      "count": 3
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 16
+      "count": 11
     },
     "declaration-property-value-disallowed-list": {
-      "count": 44
+      "count": 16
     }
   },
   "src/settings/settings.css": {
@@ -27,11 +27,8 @@
     }
   },
   "src/design/frame.css": {
-    "declaration-property-unit-disallowed-list": {
-      "count": 6
-    },
     "declaration-property-value-disallowed-list": {
-      "count": 37
+      "count": 3
     }
   },
   "src/design/recipes.css": {
@@ -61,14 +58,8 @@
     }
   },
   "src/next/shell/shell.css": {
-    "scale-unlimited/declaration-strict-value": {
-      "count": 1
-    },
-    "declaration-property-unit-disallowed-list": {
-      "count": 10
-    },
     "declaration-property-value-disallowed-list": {
-      "count": 45
+      "count": 10
     }
   },
   "src/next/standup/standup.css": {
@@ -77,11 +68,8 @@
     }
   },
   "src/next/dock/dock.css": {
-    "declaration-property-unit-disallowed-list": {
-      "count": 1
-    },
     "declaration-property-value-disallowed-list": {
-      "count": 31
+      "count": 3
     }
   },
   "src/next/views/views.css": {
@@ -98,14 +86,8 @@
     }
   },
   "src/next/work/work.css": {
-    "scale-unlimited/declaration-strict-value": {
-      "count": 5
-    },
-    "declaration-property-unit-disallowed-list": {
-      "count": 2
-    },
     "declaration-property-value-disallowed-list": {
-      "count": 13
+      "count": 5
     }
   }
 }

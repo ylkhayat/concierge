@@ -489,6 +489,23 @@
   scrollbar-gutter: stable;
   padding-bottom: var(--s-3);
 }
+.list-pill {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur) var(--ease-state),
+    visibility var(--dur);
+}
+.list-pill[data-on] {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .list-pill {
+    transition: none;
+  }
+}
 .lsection {
   position: sticky;
   top: 0;
