@@ -4,9 +4,7 @@
 // expects (`rows`, of ListRow's `size`): the placeholder is that many skeleton rows and the box never gets shorter
 // than them. A part whose height its parent gives (a pane, a cell of a page's grid) says `fill`.
 //
-//   <Slot state={slotState(q, (d) => !d.items.length)} rows={6}
-//         empty={<Empty quiet title="Nothing waits on you" />}
-//         failed={<ErrorState quiet title="Couldn't read the list" retry={q.refetch} />}>
+//   <Slot state={slotState(q, (d) => !d.items.length)} rows={6} empty={<Empty quiet … />} failed={<ErrorState quiet … />}>
 //     {rows}
 //   </Slot>
 //
