@@ -108,11 +108,14 @@ export function useBoardView({
   const raf = useRef(0)
   const field = useMemo<Rect>(() => ({ x: 0, y: top, w: size.w, h: Math.max(0, size.h - top) }), [size.w, size.h, top])
   // where it opens: as laid out, unless the map is larger than the field it was laid out for (then fitted to the field)
+  // and the whole map stands in the field as it is now (a panel open over the field's foot makes the field shorter)
   const opens = (): View => {
     const { bounds, field, laid, top, pad } = live.current
     const made = fitOf(bounds, { x: 0, y: top, w: laid.w, h: Math.max(0, laid.h - top) })
-    return isHome(made) ? HOME : fitOf(bounds, field, pad)
+    const whole = !bounds || bounds.y + bounds.h <= field.y + field.h
+    return isHome(made) && whole ? HOME : fitOf(bounds, field, pad)
   }
+  const moved = useRef(false) // you panned or zoomed it since it opened (Fit gives it back)
   const fitted = fitOf(bounds, field, pad)
   const min = minScale(fitted)
   const live = useRef({ bounds, field, laid, top, pad, min, onView, ms, ease, measure })
@@ -224,6 +227,7 @@ export function useBoardView({
       })
       .on('zoom', (e: D3ZoomEvent<HTMLDivElement, unknown>) => {
         touched.current = Date.now()
+        moved.current = true
         paint(viewOf(e.transform))
       })
       .on('end', () => {
@@ -247,6 +251,7 @@ export function useBoardView({
       const dx = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit,
         dy = (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * unit
       touched.current = Date.now()
+      moved.current = true
       const v = cur.current
       set(clamp({ k: v.k, x: v.x - dx, y: v.y - dy }), false)
       clearTimeout(wheelEnd)
@@ -257,6 +262,7 @@ export function useBoardView({
       if (!onGround(e.target)) return
       e.preventDefault()
       touched.current = Date.now()
+      moved.current = false
       go(fitOf(live.current.bounds, live.current.field, live.current.pad))
     }
     s.addEventListener('wheel', wheel, { passive: false })
@@ -284,13 +290,17 @@ export function useBoardView({
     opened.current = resetKey
     const said = first ? linked.current : undefined
     linked.current = undefined
+    moved.current = !!said
     go(said ?? opens(), !first)
   }, [ready, resetKey, size.w > 0, !!bounds])
   // the field or the map changed under it (a resize, the lane opened): the view stays, unless the map would be lost
   useLayoutEffect(() => {
-    if (!ready || opened.current === undefined || raf.current) return
+    if (!ready || opened.current === undefined) return
     const v = cur.current
-    if (isHome(v)) return
+    // (not moved by you: it opens anew for the field as it is now, travelling, so a panel opening or closing over the
+    // field's foot leaves the whole map in view; moved by you, it stays where you put it)
+    if (!moved.current) return go(opens())
+    if (raf.current || isHome(v)) return
     const c = clamp(v)
     if (!sameView(c, v) || c.k !== v.k) set(c)
   }, [field, bounds?.x, bounds?.y, bounds?.w, bounds?.h, min])
@@ -303,6 +313,7 @@ export function useBoardView({
     const v = cur.current,
       f = live.current.field
     if (inView(v, r, f, 4)) return
+    moved.current = true // (no longer where it opens: a change of the field leaves it here)
     go(revealOf(v, r, f))
   }
   const pageToMap: BoardView['pageToMap'] = (r) => {
@@ -322,20 +333,24 @@ export function useBoardView({
     min,
     zoomBy: (f) => {
       touched.current = Date.now()
+      moved.current = true
       go(zoomAt(cur.current, cur.current.k * f, centre(), live.current.min))
     },
     panBy: (dx, dy) => {
       touched.current = Date.now()
+      moved.current = true
       const v = cur.current
       go({ k: v.k, x: v.x + dx, y: v.y + dy })
     },
     fit: () => {
       touched.current = Date.now()
+      moved.current = false
       go(fitOf(live.current.bounds, live.current.field, live.current.pad))
     },
     reveal,
     home: (o) => {
       if (o?.agent && yours()) return
+      moved.current = false
       go(opens())
     },
     pageToMap,

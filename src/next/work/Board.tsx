@@ -2013,7 +2013,23 @@ export function Board({
   // map's foot, so a box picked or toured under it is brought up into view
   const layer = useRef<HTMLDivElement>(null)
   const bounds = useMemo(() => boundsOf(laid.items), [laid])
-  const laneOver = laneMode && !side && dockH !== undefined ? Math.max(0, dockH - FOLD_H) : 0
+  // (and above a card open over the chat box: the shell says its height, --dock-over, and one hidden element of the
+  // Board is that tall (board.css .xb-over), so the height is read off the Board's own element, never off the window)
+  const overEl = useRef<HTMLElement>(null),
+    [cardOver, setCardOver] = useState(0)
+  useLayoutEffect(() => {
+    const el = overEl.current
+    if (!el) return
+    const read = () => setCardOver(el.offsetHeight)
+    read()
+    const o = new ResizeObserver(read)
+    o.observe(el)
+    return () => o.disconnect()
+  }, [])
+  const laneOver = Math.max(
+    laneMode && !side && dockH !== undefined ? Math.max(0, dockH - FOLD_H) : 0,
+    Math.max(0, cardOver - (laneMode ? FOLD_H : 0)),
+  )
   const pan = useBoardView({
     stage: root,
     layer,
@@ -2871,7 +2887,7 @@ export function Board({
         size="sm"
         icon={ZoomOut}
         label="Zoom out"
-        keys="-"
+        keys={K.boardZoomOut}
         tipSide="bottom"
         disabled={pan.rest.k <= pan.min + 0.001}
         onClick={() => pan.zoomBy(1 / K_STEP)}
@@ -2881,12 +2897,20 @@ export function Board({
         size="sm"
         icon={ZoomIn}
         label="Zoom in"
-        keys="+"
+        keys={K.boardZoomIn}
         tipSide="bottom"
         disabled={pan.rest.k >= K_MAX - 0.001}
         onClick={() => pan.zoomBy(K_STEP)}
       />
-      <Button variant="ghost" size="sm" icon={Scan} label="Fit" keys="0" tipSide="bottom" onClick={() => pan.fit()} />
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={Scan}
+        label="Fit"
+        keys={K.boardFit}
+        tipSide="bottom"
+        onClick={() => pan.fit()}
+      />
     </div>
   )
   return (
@@ -2908,6 +2932,7 @@ export function Board({
           {viewCtl}
         </div>
       )}
+      <i ref={overEl} aria-hidden className="xb-over" />
       <div
         ref={root}
         className="xb-stage"

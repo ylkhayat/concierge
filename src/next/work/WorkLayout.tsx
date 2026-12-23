@@ -611,7 +611,7 @@ export function WorkLayout({
             variant="ghost"
             icon={focused ? Minimize2 : Maximize2}
             label={focused ? 'Leave focus' : 'Focus'}
-            keys={FOCUS_KEY}
+            keys={K.itemFocus}
             tipSide="bottom"
             aria-pressed={focused}
             className="work-focus"

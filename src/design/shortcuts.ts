@@ -37,6 +37,8 @@ export type Verb =
   | 'play'
   | 'pin'
   | 'fit'
+  | 'zoom' // the map nearer or farther
+  | 'pan' // the map under the field
   | 'lens'
   | 'reorder'
   | 'text' // a character with a meaning in the text being typed
@@ -141,12 +143,12 @@ const DEFS = {
   itemMenu: d('.', 'The more menu', 'menu', 'item'),
   itemPrimary: d('enter', 'Press the main button', 'open', 'item'),
   itemPublish: d('p', 'Publishing on or read-only', 'toggle', 'item'),
+  itemFocus: d('z', 'Give the pane the room, or give it back', 'toggle', 'item'),
   itemOut: d('esc', 'Close the sheet, back to the list', 'out', 'item'),
   checkDrop: d('x', 'Drop or keep the finding', 'drop', 'item', { page: 'pr' }),
   checkMove: d('down / up', 'Walk the findings', 'move', 'item', { page: 'pr' }),
 
   // ── the Board of an item ──────────────────────────────────────────────────────────────────────────────────────────
-  // (room for the Board's pan and zoom: + - 0, the arrows, one focus key; they take the `board` context)
   boardStep: d('right / left', 'The answer, step by step', 'move', 'board'),
   boardStepLetters: d('l / h', 'The answer, step by step', 'move', 'board'),
   boardEnds: d('home / end', 'The first and the last step', 'move', 'board'),
@@ -156,6 +158,9 @@ const DEFS = {
   boardFit: d('0', 'Fit the whole board', 'fit', 'board'),
   boardLens: d('b / t', 'Business or technical', 'lens', 'board'),
   boardOut: d('esc', 'Step out', 'out', 'board'),
+  boardZoomIn: d('+ / =', 'Zoom in', 'zoom', 'board'),
+  boardZoomOut: d('-', 'Zoom out', 'zoom', 'board'),
+  boardPan: d('shift+left / shift+right / shift+up / shift+down', 'Move the map', 'pan', 'board'),
 
   // ── typing in the chat box ────────────────────────────────────────────────────────────────────────────────────────
   chatSend: d('enter', 'Send', 'send', 'chat', TYPING),

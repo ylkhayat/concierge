@@ -51,6 +51,14 @@
 .xb[data-scaled] :is(.xb-pointer, .xb-tourfollow, .xb-box) {
   will-change: auto;
 }
+/* as tall as the card open over the chat box (the shell's --dock-over): the Board reads its field's end off it */
+.xb-over {
+  position: absolute;
+  visibility: hidden;
+  width: 0;
+  height: var(--dock-over);
+  pointer-events: none;
+}
 /* out, in, the whole map: three quiet buttons in the board's head */
 .xb-zoom {
   display: flex;
