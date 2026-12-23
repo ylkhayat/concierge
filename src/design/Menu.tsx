@@ -164,7 +164,7 @@ export function Menu({
     node: (
       <>
         {i.icon && <i.icon aria-hidden className={`size-3.5 shrink-0 ${i.danger ? '' : 'text-fg-3'}`} />}
-        <span className="shrink-0 truncate">{i.label}</span>
+        <span className="min-w-0 truncate">{i.label}</span>
         <span className="menu-hint flex-1">{i.hint}</span>
         {i.keys && <Kbd keys={i.keys} />}
       </>
@@ -189,7 +189,7 @@ export function Menu({
           if ('heading' in i)
             return (
               <div key={k} role="presentation" className="label px-2 pb-1 pt-1.5 text-fg-4">
-                {i.heading}
+                <span className="min-w-0 truncate">{i.heading}</span>
               </div>
             )
           if ('segmented' in i)
@@ -297,9 +297,9 @@ export function Select<T extends string>({
         {/* the check has a gutter of its own at the left, so every row's words start on one line */}
         <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
         {o.icon && <o.icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />}
-        <span className="shrink-0 truncate">{o.label}</span>
+        <span className="min-w-0 truncate">{o.label}</span>
         <span className="menu-hint flex-1">{o.hint}</span>
-        {o.aside && <span className="shrink-0 text-meta font-normal text-fg-4">{o.aside}</span>}
+        {o.aside && <span className="min-w-0 truncate text-meta font-normal text-fg-4">{o.aside}</span>}
       </>
     ),
   }))
@@ -348,7 +348,7 @@ export function Select<T extends string>({
           <Fragment key={r.key}>
             {options[k].group && options[k].group !== options[k - 1]?.group && (
               <div role="presentation" className={`label px-2 pb-1 pt-1.5 text-fg-4 ${k ? 'mt-1' : ''}`}>
-                {options[k].group}
+                <span className="min-w-0 truncate">{options[k].group}</span>
               </div>
             )}
             <Button

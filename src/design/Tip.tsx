@@ -176,7 +176,7 @@ export function Tip({ text, keys, ...rest }: Props & { text?: ReactNode }) {
   // the words at the left, the keys as chips at the right
   const content = !text ? undefined : (
     <span className="tip-row">
-      <span className="tip-text">{text}</span>
+      <span className="tip-text wrap-break-word">{text}</span>
       {keys && <Kbd keys={keys} />}
     </span>
   )

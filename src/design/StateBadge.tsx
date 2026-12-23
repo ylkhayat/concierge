@@ -79,7 +79,9 @@ export function StateBadge({
             </span>
           )}
           {hint && (
-            <span className="block border-t border-line px-3 py-2 text-micro leading-snug text-fg-3">{hint}</span>
+            <span className="block break-words border-t border-line px-3 py-2 text-micro leading-snug text-fg-3">
+              {hint}
+            </span>
           )}
         </>
       }

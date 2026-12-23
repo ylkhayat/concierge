@@ -56,7 +56,7 @@ function HelpTip({ help }: { help: Help }) {
           <span className="flex flex-col gap-1 border-t border-line pt-2">
             {help.keys.map(([k, d]) => (
               <span key={k} className="flex items-center justify-between gap-3 text-fg-3">
-                <span className="min-w-0">{d}</span>
+                <span className="min-w-0 wrap-break-word">{d}</span>
                 <Kbd keys={k} />
               </span>
             ))}
@@ -157,8 +157,8 @@ export function PageHead({
     <header className={`page-head ${className}`}>
       {lead}
       {crumb !== undefined && (
-        <span className="page-head-crumb">
-          {crumb}
+        <span className="page-head-crumb min-w-0 shrink">
+          <span className="min-w-0 truncate">{crumb}</span>
           <ChevronRight aria-hidden className="size-3.5 text-fg-4" />
         </span>
       )}
@@ -170,7 +170,7 @@ export function PageHead({
       ) : (
         <>
           {typeof name === 'string' ? (
-            <h1 className="type-title shrink-0">{name}</h1>
+            <h1 className="type-title min-w-0 truncate">{name}</h1>
           ) : (
             <div className={`min-w-0 ${fit ? 'shrink max-w-sm' : `flex-1 ${wrap ? 'max-w-lg flex-3' : 'max-w-sm'}`}`}>
               {name}

@@ -83,7 +83,7 @@ export function Segmented<T extends string>({
         onChange(to.id)
         box.current?.querySelectorAll<HTMLButtonElement>('[data-tab]')[options.indexOf(to)]?.focus()
       }}
-      className="seg"
+      className="seg max-w-full"
     >
       {pill && (
         <span
@@ -100,13 +100,14 @@ export function Segmented<T extends string>({
             key={o.id}
             variant="seg"
             data-tab
+            className="min-w-0"
             tabIndex={on || at < 0 ? 0 : -1}
             onClick={() => onChange(o.id)}
             role={as === 'tab' ? 'tab' : 'radio'}
             {...(as === 'tab' ? { 'aria-selected': on } : { 'aria-checked': on })}
           >
             {o.icon && <o.icon className="size-3.5 shrink-0" aria-hidden />}
-            {o.label}
+            {typeof o.label === 'string' ? <span className="min-w-0 truncate">{o.label}</span> : o.label}
             {o.dot && <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${DOT[o.dot]}`} />}
           </Button>
         )

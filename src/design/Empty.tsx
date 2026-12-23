@@ -41,8 +41,8 @@ export function Empty({
   ) : (
     <div data-align={align} className={`state ${className}`}>
       {Icon && <Icon aria-hidden />}
-      <p className="state-title">{title}</p>
-      {hint && <p className="state-hint">{hint}</p>}
+      <p className="state-title wrap-anywhere">{title}</p>
+      {hint && <p className="state-hint wrap-anywhere">{hint}</p>}
       {action && <div className="state-act">{action}</div>}
     </div>
   )
@@ -85,8 +85,8 @@ export function ErrorState({
   ) : (
     <div role="alert" data-align={align} className={`state ${className}`}>
       <CircleAlert aria-hidden />
-      <p className="state-title">{title}</p>
-      {say(error) && <p className="state-hint">{say(error)}</p>}
+      <p className="state-title wrap-anywhere">{title}</p>
+      {say(error) && <p className="state-hint wrap-anywhere">{say(error)}</p>}
       {again && <div className="state-act">{again}</div>}
     </div>
   )

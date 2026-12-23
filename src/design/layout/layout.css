@@ -185,6 +185,7 @@
   .l-grid[data-rows] > * {
     display: grid;
     grid-row: span var(--l-rows);
+    grid-template-columns: minmax(0, 1fr); /* (a card's one column is the card's width, never its widest word's) */
     grid-template-rows: subgrid;
     row-gap: 0;
   }

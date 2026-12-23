@@ -43,7 +43,7 @@ export function TabBar<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className={`tabs ${className}`}
+      className={`tabs overflow-x-auto ${className}`}
       onKeyDown={(e) => {
         const nav = navKey(e.key, 'row')
         if (!nav) return
