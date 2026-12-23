@@ -11,6 +11,7 @@ import { anchorOf, dwellMs, dwells, glideAt, tripMs, type Anchor, type Rect } fr
 import '../work/board.css'
 import './cursor.css'
 import { cursor, type State } from './cursor.ts'
+import { hueVar } from './hue.ts'
 
 const PRESS_MS = 420 // the words are read, then the door is pressed: a beat the eye sees
 const LOST_MS = 1600 // a step whose place never comes is passed over
@@ -221,7 +222,7 @@ function Drawn({ s }: { s: Exclude<State, { phase: 'off' }> }) {
   }, [!!tour])
 
   return (
-    <div ref={layer} className="cur" data-cursor data-phase={s.phase}>
+    <div ref={layer} className="cur" data-cursor data-phase={s.phase} style={hueVar(cursor.hue())}>
       {tour && <div ref={light} className="cur-light" data-on={here ? '' : undefined} aria-hidden />}
       <div
         ref={ptr}

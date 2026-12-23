@@ -11,14 +11,36 @@ import type { FrontDesk, Journey, Routed, Target } from '../../../shared/frontDe
 export type { FrontDesk, Journey, Routed, Target }
 
 // ── journeys and their seats ────────────────────────────────────────────────────────────────────────────────────────
+/** A guide's seat (guides.ts): the assistant walking the person through something, a journey like an agent's but of the page's
+ *  own, with its step count and its colour. It is never a place words are sent to. */
+export type GuideSeat = {
+  key: string // guide:<n>
+  kind: 'guide'
+  id: string
+  label: string
+  title?: string // what was asked
+  run: string
+  state: 'running' | 'queued' // walking or thinking on screen; waiting for the person to come back to it
+  since?: string
+  step?: { i: number; n: number } // "1/3"
+  hue: number
+  page: string // the dock's key of the page it walks
+}
+/** Who has a seat in the strip: an agent's journey, or a guide. */
+export type Seated = Journey | GuideSeat
+export const isGuide = (j: Pick<Seated, 'kind'> | undefined): j is GuideSeat => j?.kind === 'guide'
+
 /** How many seats the strip draws; the journeys past them are a count ("+8") and the popover's rows. */
 export const SEATS = 3
 
 /** A journey with an agent on it: at work, in the queue, or waiting for the person. A known target with no run has no seat. */
-export const live = (j: Journey): boolean => !!j.run && j.state !== 'idle'
+export const live = (j: Pick<Seated, 'run' | 'state'>): boolean => !!j.run && j.state !== 'idle'
 
 /** The page a journey opens (the shell goes to PRs and tickets: a stack is opened at its first PR), none when it has no page. */
-export function pageOf(j: Pick<Journey, 'kind' | 'id' | 'members'>): { go: 'pr' | 'ticket'; id: string } | undefined {
+export function pageOf(
+  j: Pick<Journey, 'kind' | 'id' | 'members'> | GuideSeat,
+): { go: 'pr' | 'ticket'; id: string } | undefined {
+  if (j.kind === 'guide') return undefined // (its page is any page of the app: ChatDock goes there by its key)
   if (j.kind === 'pr') return { go: 'pr', id: j.id }
   if (j.kind === 'ticket') return { go: 'ticket', id: j.id }
   return j.members?.[0] ? { go: 'pr', id: j.members[0] } : undefined
@@ -32,7 +54,7 @@ export function pageOf(j: Pick<Journey, 'kind' | 'id' | 'members'>): { go: 'pr' 
  */
 export function seat(
   prev: readonly (string | undefined)[],
-  ledger: readonly Journey[],
+  ledger: readonly Seated[],
   max = SEATS,
 ): (string | undefined)[] {
   const alive = ledger
@@ -52,10 +74,10 @@ export function seat(
   return all
 }
 
-/** The Tab order: the seated journeys that have a page, in the order of their seats. */
-export function orderOf(seats: readonly (string | undefined)[], ledger: readonly Journey[]): string[] {
+/** The Tab order: the seated journeys that have a page (a guide always has: the one it walks), in the order of their seats. */
+export function orderOf(seats: readonly (string | undefined)[], ledger: readonly Seated[]): string[] {
   const by = new Map(ledger.map((j) => [j.key, j]))
-  return seats.filter((k): k is string => !!k && !!by.get(k) && !!pageOf(by.get(k)!))
+  return seats.filter((k): k is string => !!k && !!by.get(k) && (isGuide(by.get(k)) || !!pageOf(by.get(k)!)))
 }
 
 // ── the focus ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -112,8 +134,12 @@ export function stepAsks(
 export const escOf = (focus: Focus): 'desk' | undefined => (focus.at === 'agent' ? 'desk' : undefined)
 
 /** Whether a journey's agent may move the page (the cursor, a tour, the Board's choreography): only the one the box is bound
- *  to. `here` and `subject` are the dock's keys. An agent that is not focused shows a badge on its seat instead. */
-export const mayMove = (here: string | undefined, subject: string): boolean => here === subject
+ *  to, and only while no guide has the page. `here` and `subject` are the dock's keys. An agent that is not focused shows a
+ *  badge on its seat instead. */
+export const mayMove = (here: string | undefined, subject: string): boolean => here === subject && !wheel.guide
+/** Who has the wheel besides the box's own agent: the guide that is shown (guides.ts writes it). While one is, no agent moves
+ *  the page: two things never move it at once. */
+export const wheel: { guide?: string } = {}
 
 // ── a message ───────────────────────────────────────────────────────────────────────────────────────────────────────
 // a question about the app ("what needs me", "why did 104 fail?") is the assistant's, as it was; an instruction is routed
@@ -125,6 +151,7 @@ export const isQuestion = (text: string): boolean => {
 }
 
 /**
+ * (Kept for what still reads it: who gets a message is wheel.ts now, on every page.)
  * What a message does, given the focus. At the front desk of a server that has one: an instruction is routed, a question is
  * the assistant's. With an agent focused, an item open, or on an older server: what the box did before there was a desk
  * (`today`: the agent of the page, or the assistant where no page has the box).
@@ -204,14 +231,22 @@ export const costOf = (usd: number | undefined): string | undefined =>
   usd === undefined || !Number.isFinite(usd) ? undefined : `$${usd.toFixed(2)}/h`
 
 /** A seat's few characters: "#102", "AC-200" (a stack by its first number: its name is the tip's). */
-export function shortOf(j: Pick<Journey, 'kind' | 'id' | 'label'>): string {
+export function shortOf(j: Pick<Journey, 'kind' | 'id' | 'label'> | GuideSeat): string {
+  // a guide by how far along it is ("1/3"): tabular, so a step moves nothing
+  if (j.kind === 'guide') return j.step ? `${j.step.i + 1}/${j.step.n}` : j.label
   if (j.kind === 'ticket') return j.id
   const n = /#(\d+)$/.exec(j.id) ?? /#(\d+)/.exec(j.label)
   return n ? `#${n[1]}` : j.label
 }
 
 /** What a journey's agent is doing, in the watch's plain words. */
-export function wordsOf(j: Pick<Journey, 'state' | 'doing' | 'intent'>): string {
+export function wordsOf(j: Pick<Journey, 'state' | 'doing' | 'intent'> | GuideSeat): string {
+  if ('hue' in j)
+    return j.step
+      ? `step ${j.step.i + 1} of ${j.step.n}`
+      : j.state === 'running'
+        ? 'looking at the page'
+        : 'waiting for you'
   if (j.state === 'asks') return 'waiting for you'
   if (j.state === 'queued') return 'waiting for a machine'
   const d = (j.doing ?? j.intent ?? '').trim().toLowerCase()

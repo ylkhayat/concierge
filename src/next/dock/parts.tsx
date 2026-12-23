@@ -438,6 +438,39 @@ export function DeskNote({
   )
 }
 
+/** Where the page itself sent the words when its rules were not sure (wheel.ts: a question typed with an item open is
+ *  taken for the guide's): what was done, and the other doors one menu away. The same line as the front desk's receipt. */
+export function GuessNote({
+  said,
+  why,
+  items,
+  busy,
+}: {
+  said: string
+  why: string
+  items: MenuItem[]
+  busy?: boolean
+}) {
+  return (
+    <span className="work-sent" role="status">
+      <Tip text={why} focusable className="dock-say">
+        <span className="desk-say">{said}</span>
+      </Tip>
+      <Menu
+        variant="ghost"
+        size="sm"
+        side="top"
+        align="end"
+        busy={busy}
+        tip="Not right? Send it elsewhere"
+        items={items}
+      >
+        Change
+      </Menu>
+    </span>
+  )
+}
+
 /** A message the front desk could not place: it stays here, with where it could go, until the person picks or drops it. */
 export function HeldNote({ r, more, items, busy }: { r: Desked; more: number; items: MenuItem[]; busy?: boolean }) {
   return (

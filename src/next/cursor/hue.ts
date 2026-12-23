@@ -14,3 +14,11 @@ export function hueOf(key: string): number {
 /** The style that gives a subtree its cursor colour (cursor.css reads --cur-h). */
 export const hueStyle = (key: string | undefined): Record<string, string> =>
   key ? { '--cur-h': String(hueOf(key)) } : {}
+
+/** A colour for a cursor that works on no item (a guide): the first of the set no other cursor on screen has, so a guide is
+ *  never mistaken for the agent beside it; all taken: by its number. */
+export const freeHue = (taken: readonly number[], n = 0): number =>
+  HUES.find((h) => !taken.includes(h)) ?? HUES[n % HUES.length]
+/** The style for a hue already chosen. */
+export const hueVar = (h: number | undefined): Record<string, string> =>
+  h === undefined ? {} : { '--cur-h': String(h) }

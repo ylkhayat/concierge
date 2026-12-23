@@ -28,9 +28,21 @@ import { anchorTo, fitInWindow, hide, placeNow, showAt } from '../../design/pop.
 import { K } from '../../design/shortcuts.ts'
 import { useNow } from '../../lib.ts'
 import { short } from '../../time.ts'
-import { hueStyle } from '../cursor/hue.ts'
+import { hueStyle, hueVar } from '../cursor/hue.ts'
 import { ListRow } from '../kit/Row.tsx'
-import { costOf, DESK, pageOf, rateOf, SEATS, shortOf, wordsOf, type Focus, type Journey, type Routed } from './desk.ts'
+import {
+  costOf,
+  DESK,
+  isGuide,
+  pageOf,
+  rateOf,
+  SEATS,
+  shortOf,
+  wordsOf,
+  type Focus,
+  type Routed,
+  type Seated,
+} from './desk.ts'
 import { placeItems } from './parts.tsx'
 import { useAnnounced, type Desk } from './useDesk.ts'
 import { clockOf } from './watch.ts'
@@ -38,9 +50,14 @@ import './dock.css'
 
 /** An agent's own cursor, small, in its colour (cursor/hue.ts: the colour its cursor has on the page when it is focused). It
  *  breathes while the agent works, is an outline while it waits for a machine, and carries an amber dot when it waits for you. */
-function Cur({ j }: { j: Journey }) {
+function Cur({ j }: { j: Seated }) {
   return (
-    <span className="desk-cur" data-state={j.state} style={hueStyle(pageOf(j)?.id ?? j.id)} aria-hidden>
+    <span
+      className="desk-cur"
+      data-state={j.state}
+      style={isGuide(j) ? hueVar(j.hue) : hueStyle(pageOf(j)?.id ?? j.id)}
+      aria-hidden
+    >
       <svg viewBox="0 0 20 22">
         <path d={ARROW} />
       </svg>
@@ -64,7 +81,7 @@ export function AgentStrip({
   /** the kit's gallery: the panel drawn open, in the page (several stand side by side there; a popover is one at a time) */
   panel?: 'shown'
   /** the person focuses an agent (its item opens) or the front desk (the open item closes) */
-  open: (j: Journey | Focus) => void
+  open: (j: Seated | Focus) => void
 }) {
   const now = useNow(1000)
   const { armed, arm } = useArm()
@@ -73,9 +90,11 @@ export function AgentStrip({
     pop = useRef<HTMLDivElement>(null),
     say = useRef<HTMLSpanElement>(null)
   const [shown, setShown] = useState(false)
-  const by = new Map(desk.ledger.map((j) => [j.key, j]))
+  const by = new Map<string, Seated>([...desk.ledger, ...(desk.guides ?? [])].map((j) => [j.key, j]))
   const seated = desk.seats.filter((k): k is string => !!k).map((k) => by.get(k)!)
-  const on = desk.focus.at === 'agent' ? desk.focus.key : undefined
+  // the seat that is marked: the guide that has the page, else the agent the box talks to
+  const on = desk.guide ?? (desk.focus.at === 'agent' ? desk.focus.key : undefined)
+  const home = desk.focus.at === 'desk' && !desk.guide
   const any = seated.length > 0 || desk.held.length > 0
 
   // the keys of the seats beside the focused one (the ring of desk.ts step: the front desk, then the seats in order)
@@ -140,7 +159,7 @@ export function AgentStrip({
 
   if (!any) return null
   const cost = costOf(desk.rate?.usdPerHour)
-  const talk = (to: Journey | Focus) => {
+  const talk = (to: Seated | Focus) => {
     close()
     open(to)
   }
@@ -157,11 +176,11 @@ export function AgentStrip({
               size="sm"
               className="desk-seat desk-home"
               data-seat="desk"
-              data-on={desk.focus.at === 'desk' ? '' : undefined}
-              aria-pressed={desk.focus.at === 'desk'}
+              data-on={home ? '' : undefined}
+              aria-pressed={home}
               label="Front desk: your words are routed to the right agent"
               tip="Front desk · routes your words"
-              keys={desk.focus.at === 'desk' ? undefined : (keyOf('desk') ?? K.chatOut)}
+              keys={home ? undefined : (keyOf('desk') ?? K.chatOut)}
               tipSide="top"
               onClick={() => open(DESK)}
             >
@@ -273,7 +292,7 @@ export function AgentStrip({
         </Heading>
         <ListRow
           size="sm"
-          current={desk.focus.at === 'desk'}
+          current={home}
           lead={
             <span className="desk-cur" aria-hidden>
               <svg viewBox="0 0 20 22">
@@ -291,12 +310,17 @@ export function AgentStrip({
             size="sm"
             current={on === j.key}
             lead={<Cur j={j} />}
-            // (the row's name and what its agent is doing, on one line)
-            {...{ title: j.label, hint: wordsOf(j) }}
+            // (the row's name and what its agent is doing, on one line; a guide: what was asked)
+            {...{ title: j.label, hint: isGuide(j) && j.title ? `${wordsOf(j)} · ${j.title}` : wordsOf(j) }}
             slots={[
               // (an agent's own rate is Advanced; the clock is for both)
               ...(advanced
-                ? [{ w: 36, node: <span className="nums">{j.tokensPerMin ? rateOf(j.tokensPerMin) : ''}</span> }]
+                ? [
+                    {
+                      w: 36,
+                      node: <span className="nums">{!isGuide(j) && j.tokensPerMin ? rateOf(j.tokensPerMin) : ''}</span>,
+                    },
+                  ]
                 : []),
               {
                 w: 52,

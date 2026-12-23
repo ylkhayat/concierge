@@ -6,11 +6,13 @@
 // composer element) and the store (store.ts) keeps what is per target. Where no page has it (a list with nothing open, Agents,
 // Standup, Skills…) it is the shell's own: it takes you places ("/board", "/pr 104", "open the board") and asks the assistant
 // (assistant.ts): plain words there are a question, after the slash commands and the router's tier 0 have had their say, unless
-// the page declared words of its own (verbs.ts: on Skills they are a change across skills; `/change` drafts one anywhere). On a
-// PR, ticket or stack page words still go to the agent, and the assistant is reached with `?` or `/ask`. Its answer is the card
-// above the box (AssistantCard.tsx). A plan is an agent target too (its words go to the planner), and so is what is open in
+// the page declared words of its own (verbs.ts: on Skills they are a change across skills; `/change` drafts one anywhere). Who
+// gets plain words is ONE decision on every page, with an item open or not, answering or not (wheel.ts): a question or a
+// guide is the guide's (a journey with a seat of its own: guides.ts), an instruction for the open item is its agent's, an
+// answer is the answer, and other work goes to the server's front desk, which finds or starts its agent while the page
+// stays where it is. The guide's answer is the card above the box (AssistantCard.tsx). A plan is an agent target too (its words go to the planner), and so is what is open in
 // Design (its words go to the designer). Its look is dock.css.
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useLists } from '../../live.ts'
 import { useHeldRows } from '../inbox/heldStore.ts'
 import { useInbox } from '../inbox/useInbox.ts'
@@ -27,14 +29,17 @@ import { useModelChoice } from '../work/useModelChoice.ts'
 import { AssistantCard } from './AssistantCard.tsx'
 import { cursor } from '../cursor/cursor.ts'
 import { collect, doorOf, ready } from '../cursor/places.ts'
-import { askOf, codebaseGuide, goAction, planAsk } from './assistant.ts'
-import { assistant, useCard } from './assistantStore.ts'
+import { askOf, codebaseGuide, goAction } from './assistant.ts'
+import { assistant, guides, useCard } from './assistantStore.ts'
+import type { Guide } from './guides.ts'
+import { hueOf } from '../cursor/hue.ts'
 import type { ShellNav } from './context.ts'
 import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
 import { AgentStrip } from './AgentStrip.tsx'
 import { AgentWatch } from './AgentWatch.tsx'
-import { DESK, escOf, pageOf, sendOf, step, stepAsks, type Focus, type Journey } from './desk.ts'
+import { DESK, escOf, isGuide, pageOf, step, stepAsks, type Focus, type Seated } from './desk.ts'
+import { DOOR, SAID, wheelOf, type Door, type Open } from './wheel.ts'
 import { hereOf, watchOf } from './watch.ts'
 import './dock.css'
 import { useApi, useLive } from '../../query.ts'
@@ -43,7 +48,7 @@ import { composer, facts, focusDock } from './dom.ts'
 import { stack, useStackShown } from './stack.ts'
 import { changeOf, escAction, keyAction, liftOf } from './focus.ts'
 import { DockHooksContext, type DockHooks, type Submit } from './hooks.ts'
-import { DeskNote, HeldNote, placeItems } from './parts.tsx'
+import { DeskNote, GuessNote, HeldNote, placeItems } from './parts.tsx'
 import { announce, useDesk } from './useDesk.ts'
 import { movedTo, parseNav, routeCtxOf, toAction, type NavAction, type NavCtx } from './nav.ts'
 import { decide, newRouteId, once } from './route.ts'
@@ -62,6 +67,7 @@ export type Shell = Omit<ShellNav, 'prs' | 'tickets' | 'settings'> & {
 // how many runs the agents popover lists (the rest are a count), and the box's height at rest (dock.css --dock-box)
 const WATCH_ROWS = 8
 const BOX_REST = 76
+const GUESS_MS = 8000 // how long "Asked the guide · Change" stays (the chip's own time: store.ts CHIP_MS)
 // `/change`, on any page (Advanced: Skills is): a row of the slash list like Conductor's
 const CHANGE: Suggest = {
   id: 'change',
@@ -150,9 +156,56 @@ export function ChatDock({ shell }: { shell: Shell }) {
   const subject = subjectOf({ key: ctx?.key, named: ctx?.subject, verbs })
   const general = verbs?.clear ?? ctx?.clear ?? (ctx && shell.hasList ? shell.toList : undefined)
   const sendChange = useSendChange((m, tone) => dock.say(m, undefined, tone)) // (`/change`, from any page)
-  const live = useRef({ nav, ctx, shell, model, cond, startItem, verbs, sendChange, desk, general })
-  live.current = { nav, ctx, shell, model, cond, startItem, verbs, sendChange, desk, general }
+  // the item the box is bound to, as the rules read it (wheel.ts), and its journey's key for the front desk (`here`)
+  const kind: Open['kind'] | undefined = !ctx
+    ? undefined
+    : isDesignKey(ctx.key) || isPlanKey(ctx.key)
+      ? 'other'
+      : ctx.key.startsWith('stack:')
+        ? 'stack'
+        : ctx.key.includes('#')
+          ? 'pr'
+          : 'ticket'
+  const mineJ =
+    desk.focus.at === 'agent' ? desk.ledger.find((j) => j.key === (desk.focus as { key: string }).key) : undefined
+  const open: Open | undefined = ctx &&
+    kind && { kind, ids: [ctx.key, ...(mineJ ? [mineJ.id, ...(mineJ.members ?? [])] : [])], work: mineJ?.intent }
+  const hereJ =
+    mineJ?.key ?? (kind === 'pr' || kind === 'ticket' ? `${kind}:${ctx!.key}` : kind === 'stack' ? ctx!.key : undefined)
+  // (the draft words come back to when they are not sent: the open item's own, src/draft.ts)
+  const backKey = ctx && (kind === 'pr' || kind === 'ticket') ? `${kind}:${ctx.key}` : `app:${shell.dest}`
+  // where the page sent words on a guess (wheel.ts `sure: false`): said in the note line, with the other doors under Change
+  const [guess, setGuess] = useState<{
+    text: string
+    to: Door
+    or: Door[]
+    why: string
+    page: string
+    guide?: string
+  }>()
+  useEffect(() => {
+    if (!guess) return
+    const t = setTimeout(() => setGuess(undefined), GUESS_MS)
+    return () => clearTimeout(t)
+  }, [guess])
+  const live = useRef({
+    nav,
+    ctx,
+    shell,
+    model,
+    cond,
+    startItem,
+    verbs,
+    sendChange,
+    desk,
+    general,
+    open,
+    hereJ,
+    backKey,
+  })
+  live.current = { nav, ctx, shell, model, cond, startItem, verbs, sendChange, desk, general, open, hereJ, backKey }
   const guard = useRef(once()).current
+  const why = useRef<string>(undefined)
 
   /** The one place a move is made: the page's own panes, or the shell's places. Says it, with the way back. */
   const perform = useRef((a: NavAction) => {
@@ -190,21 +243,37 @@ export function ChatDock({ shell }: { shell: Shell }) {
     void ctx
   }).current
 
-  /** Asks, on the page the words were typed on. The cursor comes out of the box at once and answers on the page itself: it goes to
-   *  the places the answer names and says each part there (src/next/cursor). An answer with nothing to point at is the card's.
-   *  `leg`: the answer was behind a door the cursor opened (a tab, a group, another page): asked again there, twice at most. */
+  /** Asks: a guide starts (guides.ts), a journey with a seat in the strip and a cursor in its own colour. The cursor comes out of
+   *  the box at once and answers on the page itself: it goes to the places the answer names and says each part there
+   *  (src/next/cursor). An answer with nothing to point at is the card's. A question on the page of the guide that is shown
+   *  continues that guide. `leg`: the answer was behind a door the cursor opened (a tab, a group, another page): asked again
+   *  there, twice at most. Only the guide that is shown moves the page: one that waits elsewhere keeps its answer for its seat. */
   const byCursor = useRef(false) // the page is changing because the cursor opened it
-  const askNow = useRef(async (q: string, leg = 0) => {
+  const askNow = useRef(async (q: string, leg = 0, on?: Guide): Promise<Guide | undefined> => {
+    const { ctx, shell, desk } = live.current
+    const key = ctx?.key ?? `app:${shell.dest}`
+    const was = on ?? guides.shown()
+    let g: Guide
+    if (was && guides.has(was) && was.page === key) {
+      g = was
+      g.q = q
+      g.cur.think({ ask: q, stop: () => g.card.close() })
+    } else
+      g = guides.start(
+        q,
+        key,
+        // (the colours already in the strip: the agents' own, by their items)
+        desk.ledger.filter((j) => j.run && j.state !== 'idle').map((j) => hueOf(pageOf(j)?.id ?? j.id)),
+      )
     // (what is still loading is not there to point at: the cursor waits for it, and may be stopped meanwhile)
-    cursor.think({ ask: q, stop: () => assistant.close() })
-    const mine = cursor.get()
+    const mine = g.cur.get()
     await ready()
-    if (cursor.get() !== mine) return
-    const { ctx, shell, model, nav, startItem } = live.current
+    if (g.cur.get() !== mine || !guides.has(g)) return g
+    const { model, nav, startItem } = live.current
     const map = shell.dest === 'codebase' ? codebaseGuide.host : undefined
     const places = map ? undefined : collect()
-    await assistant.ask(
-      ctx?.key ?? `app:${shell.dest}`,
+    await g.card.ask(
+      key,
       {
         text: q,
         page: {
@@ -216,21 +285,22 @@ export function ChatDock({ shell }: { shell: Shell }) {
         },
         ...(model.body && { model: model.body.model }),
       },
-      // the answer's one place, for words typed here: through the dock's own move (validated against what this page offers)
+      // the answer's one place, for words typed here: through the dock's own move (validated against what this page offers),
+      // and only while this guide has the page
       (go) => {
-        const a = goAction(go, live.current.nav)
+        const a = guides.shown() === g ? goAction(go, live.current.nav) : undefined
         if (a) perform(a)
         return !!a
       },
       (steps, more) => {
         const find = map?.find ?? places?.find
         // (stopped or asked again meanwhile, or none of it is on screen any more: the card says it)
-        if (!find || cursor.get() !== mine || !(map || steps.some((s) => find(s.at)))) return false
-        cursor.play({
+        if (!find || g.cur.get() !== mine || !(map || steps.some((s) => find(s.at)))) return false
+        g.cur.play({
           steps,
           find,
           reveal: map?.reveal,
-          lost: () => assistant.unwalk(),
+          lost: () => g.card.unwalk(),
           ...(places && {
             open: (s) => {
               const el = places.find(s.at),
@@ -243,13 +313,14 @@ export function ChatDock({ shell }: { shell: Shell }) {
           }),
           ...(more &&
             leg < 2 && {
-              then: () => void ready(500).then(() => cursor.get().phase === 'tour' && void askNow(q, leg + 1)),
+              then: () => void ready(500).then(() => g.cur.get().phase === 'tour' && void askNow(q, leg + 1, g)),
             }),
         })
         return true
       },
     )
-    if (cursor.get() === mine) cursor.rest()
+    if (g.cur.get() === mine) g.cur.rest()
+    return g
   }).current
 
   const submit = useRef((text: string, o: { answering: boolean }): Submit => {
@@ -282,70 +353,136 @@ export function ChatDock({ shell }: { shell: Shell }) {
     // Send to: Conductor (or `/conductor <goal>`, `/ship <ticket|pr>`): a goal, drafted as a plan for you to approve
     const goal = live.current.cond.submit(text, { prs: nav.shell.prs, tickets: nav.shell.tickets })
     if (goal) return goal
-    // the box is the answer to the agent's question: plain words go to the agent, never read as a place (a "/" is still a command)
-    if (o.answering) return { kind: 'send' }
-    const id = newRouteId()
-    const d = decide(
+    // (a slash that is no command, or nothing typed: as it was, the page's own send says what it says)
+    if (!text.trim() || text.trim().startsWith('/')) return { kind: 'send' }
+    // who gets them (wheel.ts): one decision, whatever is open and whether an agent waits for an answer
+    const { desk, open, hereJ, backKey } = live.current
+    const w = wheelOf({
       text,
-      routeCtxOf(
-        nav,
-        ctx
-          ? isDesignKey(ctx.key)
-            ? 'design'
-            : ctx.key.includes('#')
-              ? 'pr'
-              : isPlanKey(ctx.key)
-                ? 'plan'
-                : 'ticket'
-          : nav.shell.dest,
-      ),
-    )
-    const act = d.target ? toAction(d.target) : undefined
-    const move = () => guard(id) && act && perform(act)
-    if (d.action === 'navigate' && act) return { kind: 'consume', clear: true, run: move }
-    // (no agent has the box here: a move with words after it is just the move; at the front desk the words are an instruction
-    // that names its target, "rebase PR 104 and fix the test", so the server routes them and nothing moves)
-    if (d.action === 'both' && act) {
-      if (ctx) return { kind: 'both', run: move }
-      const { desk } = live.current
-      if (sendOf({ on: desk.on, focus: desk.focus, text }) === 'route')
-        return { kind: 'consume', clear: true, run: () => live.current.desk.send(text, `app:${shell.dest}`) }
-      return { kind: 'consume', clear: true, run: move }
+      desk: desk.on,
+      open,
+      answering: o.answering,
+      names: { prs: nav.shell.prs, tickets: nav.shell.tickets },
+    })
+    const toDesk = (): Submit => ({
+      kind: 'consume',
+      clear: true,
+      run: () => live.current.desk.send(text, backKey, hereJ ? { here: hereJ } : undefined),
+    })
+    const id = newRouteId()
+    let chip: NavAction | undefined
+    // while the box is the answer to the agent's question nothing is read as a place (a "/" is still a command)
+    if (!o.answering) {
+      const d = decide(
+        text,
+        routeCtxOf(
+          nav,
+          ctx
+            ? isDesignKey(ctx.key)
+              ? 'design'
+              : ctx.key.includes('#')
+                ? 'pr'
+                : isPlanKey(ctx.key)
+                  ? 'plan'
+                  : 'ticket'
+            : nav.shell.dest,
+        ),
+      )
+      const act = d.target ? toAction(d.target) : undefined
+      const move = () => guard(id) && act && perform(act)
+      if (d.action === 'navigate' && act) return { kind: 'consume', clear: true, run: move }
+      // a move with words after it. Words for other work ("open PR 104 and fix the test") are the front desk's and nothing
+      // moves; with an item open the rest goes to its agent and the page moves; where no agent has the box it is just the move
+      if (d.action === 'both' && act) {
+        if (w.to === 'desk') return toDesk()
+        if (ctx) return { kind: 'both', run: move }
+        return { kind: 'consume', clear: true, run: move }
+      }
+      chip = d.chip && toAction(d.chip)
+      if (chip) why.current = d.route.why
     }
     // the page's own words when they are an instruction (Skills: a change); what is asked is left to the cursor
     const mine = verbs?.words?.(text)
     if (mine) return mine
-    // the front desk: no item is open, so an instruction goes to the server, which says where it goes (the receipt is the
-    // box's note line); a question stays the assistant's. With an item open the words are its agent's, as they were
-    const { desk } = live.current
-    if (sendOf({ on: desk.on, focus: desk.focus, text }) === 'route')
-      return { kind: 'consume', clear: true, run: () => live.current.desk.send(text, `app:${shell.dest}`) }
-    const p = planAsk(text, { agent: !!ctx, answering: false })
-    if (p.kind === 'ask') return { kind: 'consume', clear: true, run: () => void askNow(p.text) }
-    const chip = d.chip && toAction(d.chip)
-    if (chip)
+    // the front desk: the server says which agent has that work or starts one (the receipt is the box's note line, and the
+    // new agent's seat appears in the strip); the page does not move
+    if (w.to === 'desk') return toDesk()
+    // the guide: a journey of its own beside the agents; the open item's agent is told nothing and keeps waiting
+    if (w.to === 'guide')
+      return {
+        kind: 'consume',
+        clear: true,
+        run: () => {
+          void askNow(text)
+          // (said at once, while it thinks: the guide that just took the page is the one a Change ends)
+          if (!w.sure && w.or.length)
+            setGuess({
+              text,
+              to: w.to,
+              or: w.or,
+              why: w.why,
+              page: ctx?.key ?? `app:${shell.dest}`,
+              guide: guides.shown()?.key,
+            })
+        },
+      }
+    if (chip) {
+      const c = chip
       return {
         kind: 'send',
         offer: () =>
           dock.offer({
-            label: `Open ${movedTo(chip, live.current.nav)}?`,
+            label: `Open ${movedTo(c, live.current.nav)}?`,
             routeId: id,
-            why: d.route.why,
-            go: () => guard(`${id}:chip`) && perform(chip),
+            why: why.current,
+            go: () => guard(`${id}:chip`) && perform(c),
           }),
       }
+    }
     return { kind: 'send' }
   }).current
 
+  // (the preview's screens start a guide by the address, ?guide=<words>, held at its first step: a still picture)
+  const asked = useRef(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('guide') : null)
+  useEffect(() => {
+    const q = asked.current
+    if (!q || !desk.read || ((shell.openPr ?? shell.openTicket) && !ctx)) return
+    asked.current = null
+    void askNow(q).then((g) => g?.cur.act({ do: 'input' }))
+  })
+
   /** The person focuses an agent (a seat pressed, Tab) or the front desk (Esc, the end of Tab): the agent's item opens, as a
    *  line of the watch always opened it; the front desk is the open item closed. Quiet: the strip marks where you are. */
-  const focusOn = useRef((f: Focus | Journey): boolean => {
-    const { nav, shell, desk, general } = live.current
+  const focusOn = useRef((f: Focus | Seated): boolean => {
+    const { nav, shell, desk, general, ctx } = live.current
+    // a guide's seat: it has the page again (its cursor is the one drawn), on the page it walks
+    const guide =
+      'at' in f
+        ? f.at === 'agent'
+          ? desk.guides?.find((x) => x.key === f.key)
+          : undefined
+        : isGuide(f)
+          ? f
+          : undefined
+    if (guide) {
+      const g = guides.focus(guide.key)
+      if (!g) return false
+      const to = g.page
+      if (to !== (ctx?.key ?? `app:${shell.dest}`)) {
+        if (to.startsWith('app:')) shell.goDest(to.slice(4))
+        else if (nav.shell.prs.some((x) => x.id === to)) shell.goPr(to)
+        else if (nav.shell.tickets.some((x) => x.id === to)) shell.goTicket(to)
+      }
+      return true
+    }
+    // an agent or the front desk: the guide that had the page waits in its seat (guides.ts), and moves nothing meanwhile
+    const parked = !!guides.shown()
+    if (parked) guides.focus(undefined)
     if ('at' in f && f.at !== 'agent') {
       if (f.at === 'desk') general?.()
-      return f.at === 'desk' && !!general
+      return f.at === 'desk' && (!!general || (parked && desk.focus.at === 'desk'))
     }
-    const j = 'at' in f ? desk.ledger.find((x) => x.key === f.key) : f
+    const j = 'at' in f ? desk.ledger.find((x) => x.key === f.key) : isGuide(f) ? undefined : f
     const page = j && pageOf(j)
     // (validated: only a page the lists know, through the shell's own handlers)
     if (!j || !page || !(page.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === page.id)) {
@@ -364,16 +501,18 @@ export function ChatDock({ shell }: { shell: Shell }) {
     if (!desk.on) return false
     // (only what can be gone to is walked: an agent whose item is not in the lists is its seat's press and its hint,
     // and the front desk only where the open item can be closed)
-    const by = new Map(desk.ledger.map((j) => [j.key, j]))
+    const by = new Map<string, Seated>([...desk.ledger, ...(desk.guides ?? [])].map((j) => [j.key, j]))
     const order = desk.order.filter((k) => {
-      const p = by.get(k) && pageOf(by.get(k)!)
+      const j = by.get(k)
+      if (isGuide(j)) return true
+      const p = j && pageOf(j)
       return !!p && (p.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === p.id)
     })
-    let to = asks
-      ? stepAsks(order, (k) => by.get(k)?.state === 'asks', desk.focus, back)
-      : step(order, desk.focus, back)
+    // (where the walk starts: the guide that has the page, else what the box is bound to)
+    const from: Focus = desk.guide ? { at: 'agent', key: desk.guide } : desk.focus
+    let to = asks ? stepAsks(order, (k) => by.get(k)?.state === 'asks', from, back) : step(order, from, back)
     if (to?.at === 'desk' && desk.focus.at !== 'desk' && !general) to = step(order, DESK, back)
-    if (!to || (to.at === 'agent' && desk.focus.at === 'agent' && to.key === desk.focus.key)) return false
+    if (!to || (to.at === 'agent' && from.at === 'agent' && to.key === from.key)) return false
     if (!focusOn(to)) return false
     // (said beside the strip, briefly: AgentStrip.tsx)
     announce(to.at === 'agent' ? to.key : 'desk')
@@ -397,20 +536,47 @@ export function ChatDock({ shell }: { shell: Shell }) {
     addEventListener('keydown', on)
     return () => removeEventListener('keydown', on)
   }, [walk])
-  const deskBack = `app:${shell.dest}`
   const hooks: DockHooks = {
     desk: desk.on
       ? {
           // Tab in the text field: the next agent, at the end the front desk (no agents: the key is the browser's)
           tab: (back) => walk(back),
-          receipt: desk.pending && (
+          receipt: desk.pending ? (
             <DeskNote
               key={desk.pending.id}
               r={desk.pending}
               items={placeItems(desk.pending, desk)}
               busy={desk.busy}
-              onUndo={() => desk.undo(desk.pending!, deskBack)}
+              onUndo={() => desk.undo(desk.pending!, backKey)}
             />
+          ) : (
+            // the page's own guess (a question taken for the guide's): the other doors, one menu away
+            guess &&
+            guess.page === (ctx?.key ?? `app:${shell.dest}`) && (
+              <GuessNote
+                said={SAID[guess.to]}
+                why={guess.why}
+                busy={desk.busy}
+                items={[
+                  { heading: 'Send it to' },
+                  ...guess.or.map((d) => ({
+                    id: d,
+                    label: d === 'desk' ? DOOR[d].label : (mineJ?.label ?? subject.label ?? DOOR[d].label),
+                    hint: DOOR[d].hint,
+                    onSelect: () => {
+                      // (the guide was the wrong door: it ends, and the words go where the person says)
+                      if (guess.guide) guides.stop(guess.guide)
+                      setGuess(undefined)
+                      desk.send(
+                        guess.text,
+                        backKey,
+                        hereJ ? { here: hereJ, ...(d !== 'desk' && { to: hereJ }) } : undefined,
+                      )
+                    },
+                  })),
+                ]}
+              />
+            )
           ),
           // (a held message waits AT the front desk: with an item open the strip's amber dot says it, and its popover has it)
           held: !ctx && desk.held[0] && (
@@ -450,10 +616,13 @@ export function ChatDock({ shell }: { shell: Shell }) {
   // an answer belongs to the page it was asked on: it stays across its tabs and modes, and goes when the page does
   // (and so does the cursor, unless it is the one that opened the page)
   const at = useRef(now.key)
+  // (a guide that still has steps to show is not ended by leaving: it keeps its seat and waits there, guides.ts moved)
   useEffect(() => {
-    if (at.current !== now.key && !byCursor.current) cursor.close()
+    if (at.current !== now.key) {
+      guides.moved(now.key, byCursor.current)
+      setGuess(undefined)
+    }
     at.current = now.key
-    assistant.forget(now.key)
   })
   // type anywhere: a printable key with nothing focused goes into the box; the page's own single keys keep their meaning
   useEffect(() => {

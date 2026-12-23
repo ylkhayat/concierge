@@ -18,10 +18,13 @@ import {
   stopPath,
   type Focus,
   type FrontDesk,
+  type GuideSeat,
   type Journey,
   type Routed,
+  type Seated,
   type Target,
 } from './desk.ts'
+import { guides as guideStore, useGuides } from './assistantStore.ts'
 import { dock } from './store.ts'
 
 const PATH = '/frontdesk'
@@ -67,6 +70,10 @@ export type Desk = {
   /** the server has said whether it has one: until then nothing is drawn in the strip's place (one of the two then is) */
   read: boolean
   ledger: Journey[]
+  /** the guides at work (guides.ts): seated beside the agents, never a place words go */
+  guides?: GuideSeat[]
+  /** the guide that has the page now (its cursor is the one drawn): the strip marks its seat, not the agent's */
+  guide?: string
   /** the seats of the strip, an empty one `undefined` (desk.ts seat) */
   seats: (string | undefined)[]
   /** the Tab order */
@@ -76,13 +83,15 @@ export type Desk = {
   /** the message decided and not yet sent: its receipt is in the box */
   pending?: Routed
   held: Routed[]
-  /** words typed at the front desk: the server decides where they go. `back`: the draft they come back to if they are not sent */
-  send: (text: string, back: string) => void
+  /** words for the front desk: the server decides where they go. `back`: the draft they come back to if they are not sent;
+   *  `here`: the journey key of the item that is open (a name in the words still wins); `to`: the person chose that journey
+   *  (Change on a guess of the page's), so nothing is decided and it goes there */
+  send: (text: string, back: string, o?: { here?: string; to?: string }) => void
   undo: (r: Routed, back: string) => void
   move: (r: Routed, to: Target) => void
   cancel: (r: Routed) => void
   now: (r: Routed) => void
-  stop: (j: Journey) => void
+  stop: (j: Seated) => void
   busy: boolean
   stopping?: string
 }
@@ -100,7 +109,9 @@ export function useDesk(hereKey: string | undefined): Desk {
   const routed = on ? (d.routed ?? []) : []
   // the seats as they were, and as they are now (the same answer whenever nothing changed: safe to work out while rendering)
   const seats = useRef<(string | undefined)[]>([])
-  seats.current = seat(seats.current, ledger)
+  const guided = useGuides()
+  const seated: Seated[] = guided.seats.length ? [...ledger, ...guided.seats] : ledger
+  seats.current = seat(seats.current, seated)
   const pending = pendingOf(routed)
 
   // the server sends a decided message at its moment: read again just after, so the line can say "Sent"
@@ -123,11 +134,14 @@ export function useDesk(hereKey: string | undefined): Desk {
     shown.current = next
   })
 
-  // (the contract's `here`, the item of the page, is never sent: words are routed only where no item is open)
-  const send = useAct((text: string) => api(PATH, { text }) as Promise<Routed>, {
-    onDone: put,
-    onError: (e) => dock.say(`Not sent: ${e.message}`, undefined, 'hint'),
-  })
+  // (`here`: the item of the page, when words typed with one open are for the front desk: wheel.ts)
+  const send = useAct(
+    (text: string, o?: { here?: string; to?: string }) => api(PATH, { text, ...o }) as Promise<Routed>,
+    {
+      onDone: put,
+      onError: (e) => dock.say(`Not sent: ${e.message}`, undefined, 'hint'),
+    },
+  )
   const say = useAct(
     (r: Routed, body: { to?: string; part?: string; cancel?: true; now?: true }) =>
       api(`${PATH}/${encodeURIComponent(r.id)}`, body) as Promise<Routed>,
@@ -145,7 +159,9 @@ export function useDesk(hereKey: string | undefined): Desk {
     read: !q.isPending,
     ledger,
     seats: seats.current,
-    order: orderOf(seats.current, ledger),
+    guides: guided.seats,
+    guide: guided.on,
+    order: orderOf(seats.current, seated),
     focus: focusOf(ledger, hereKey),
     rate: on ? d.rate : undefined,
     pending,
@@ -153,9 +169,9 @@ export function useDesk(hereKey: string | undefined): Desk {
     // (an act never throws: no answer is "not sent", and the words go back into the box they were typed in)
     // (one after the other: a second message typed while the first is still being routed waits its turn, and both go; the
     // server may take seconds over one when it asks the small model)
-    send: (text, back) => {
+    send: (text, back, o) => {
       line.current = line.current.then(() =>
-        send.run(text).then((r) => {
+        send.run(text, o).then((r) => {
           if (!r) restore(back, text)
         }),
       )
@@ -168,6 +184,7 @@ export function useDesk(hereKey: string | undefined): Desk {
     cancel: (r) => void say.run(r, { cancel: true }),
     now: (r) => void say.run(r, { now: true }),
     stop: (j) => {
+      if (j.kind === 'guide') return void guideStore.stop(j.key)
       if (!j.run) return
       stopped.current = j.key
       void stop.run(j)
