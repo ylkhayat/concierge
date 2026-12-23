@@ -363,7 +363,7 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
           if (e) seen.set(i, e)
         }
         const show = !!e && e.isConnected && !(s.phase === 'tour' && s.i === i)
-        if (show) {
+        if (show && e) {
           const b = pageRect(placeOf(e))
           m.style.transform = `translate3d(${b.x - field.x - 3}px, ${b.y - field.y - 3}px, 0)`
         }
