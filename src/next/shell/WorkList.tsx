@@ -76,6 +76,9 @@ export function WorkList({
   const live = useMemo(() => sections?.flatMap((s) => s.rows), [sections])
   const { held, pill, letIn, bind } = useHeldList(live, `${kind}|${tab}|${query}|${focus ?? ''}`)
   usePublishHeld(`work:${kind}`, live ? held.rows : undefined)
+  // the pill keeps the words it last said while it is out of sight, so it is never resized where it could be seen
+  const [pillWords, setPillWords] = useState(pill)
+  if (pill && pill !== pillWords) setPillWords(pill)
   const shown = useMemo(() => sectionsOf(held.rows), [held.rows])
 
   // the open row is in view: on first render and when the selection comes from outside the list (an address, a key), but
@@ -276,11 +279,11 @@ export function WorkList({
             icon={RotateCw}
             onClick={letIn}
             tabIndex={pill ? 0 : -1}
-            className={`bg-overlay shadow-e2 transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'pointer-events-auto opacity-100' : 'opacity-0'}`}
+            className={`bg-overlay shadow-e2 transition-[opacity,visibility] duration-150 motion-reduce:transition-none ${pill ? 'pointer-events-auto opacity-100' : 'invisible opacity-0'}`}
             tip="Show the list as it is now"
             tipSide="bottom"
           >
-            {pill || 'Up to date'}
+            {pillWords || 'Up to date'}
           </Button>
         </div>
         {/* another list is another body: replaced in place, never moved */}

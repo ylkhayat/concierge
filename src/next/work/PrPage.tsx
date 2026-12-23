@@ -1374,6 +1374,7 @@ export function NextPrThread(given: PrThreadProps) {
         more={more}
         chip={chip}
         say={header}
+        statusWait={nextQ.loading}
         sayTip={sayText(header)}
         ledger={busy && steps ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined}
         canStop={canStop}

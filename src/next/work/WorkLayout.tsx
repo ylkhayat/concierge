@@ -42,6 +42,7 @@ import { atLeast, bandOf, useBand, type Band } from '../../design/bands.ts'
 import { Button, IconButton } from '../../design/Button.tsx'
 import { Chip } from '../../design/Chip.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import { anchorTo, hide, placeNow } from '../../design/pop.ts'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { TabBar, type TabItem } from '../../design/TabBar.tsx'
@@ -362,6 +363,7 @@ export function WorkLayout({
   chip,
   say,
   sayTip,
+  statusWait,
   ledger,
   canStop,
   stop,
@@ -396,6 +398,7 @@ export function WorkLayout({
   chip: { tone: StatusTone; label: string }
   say: { lead: string; rest: string; time: string }
   sayTip: string // the sentence, and the same in full for the pointer and the keyboard
+  statusWait?: boolean // how it stands is not read yet: a still bar in the status's place, then the chip and the sentence once
   ledger?: { label: string; body: ReactNode } // while an agent works: its plan and steps, one click away
   canStop?: boolean // Stop is already on the page: the ledger doesn't offer a second
   stop?: ReactNode // Stop, where Send is while the box is empty (the agent is running)
@@ -455,6 +458,10 @@ export function WorkLayout({
   // a finger: a sideways swipe on the stage goes to the other slide
   const touch = useRef<{ x: number; y: number }>(undefined)
   const basic = useBasic()
+  // how it stands is waited for once per subject: an answer that is read again later changes the words in place
+  const [landed, setLanded] = useState<string>()
+  if (!statusWait && landed !== subject) setLanded(subject)
+  const waiting = !!statusWait && landed !== subject
   const [chatOpen, setChatOpen] = useState(false) // under 1100px: the conversation as a sheet over the board
   const open = panes.find((s) => s.id === pane)
   const mode = modeOf(slide, pane)
@@ -571,22 +578,32 @@ export function WorkLayout({
           />
         </header>
         <div className="work-status">
-          {ledger && !basic && (
-            <StopAbove.Provider value={!!canStop}>
-              <Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">
-                {ledger.body}
-              </Pop>
-            </StopAbove.Provider>
-          )}
-          <Chip dot={chip.tone} live={live.working}>
-            {chip.label}
-          </Chip>
-          <Tip text={sayTip} side="bottom">
-            <p role="status" className="work-say">
-              <b>{say.lead}</b>
-              {say.rest && ` · ${say.rest}`}
-            </p>
-          </Tip>
+          {/* the status's whole row is one box in both states (Slot `fill`): a still bar until how it stands is read,
+              then the chip and the sentence, drawn once where they stay */}
+          <Slot
+            fill
+            hold={false}
+            state={waiting ? 'loading' : 'ready'}
+            loading={<span className="skel-bar work-status-skel" />}
+            className="work-status-slot"
+          >
+            {ledger && !basic && (
+              <StopAbove.Provider value={!!canStop}>
+                <Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">
+                  {ledger.body}
+                </Pop>
+              </StopAbove.Provider>
+            )}
+            <Chip dot={chip.tone} live={live.working}>
+              {chip.label}
+            </Chip>
+            <Tip text={sayTip} side="bottom">
+              <p role="status" className="work-say">
+                <b>{say.lead}</b>
+                {say.rest && ` · ${say.rest}`}
+              </p>
+            </Tip>
+          </Slot>
         </div>
         <div className="bar work-bar">
           <TabBar
@@ -651,6 +668,7 @@ export function WorkLayout({
             since={live.since}
             label={live.label}
             fresh={fresh}
+            loading={loading}
           />
         </section>
         {onPicture && !open && (

@@ -638,7 +638,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.875rem var(--s-4) var(--s-3);
-  animation: xb-in 200ms var(--ease-out);
+  /* (it fades in where it stands: a box that arrives with the page's reads does not travel) */
+  animation: xb-lane-in 200ms var(--ease-out);
 }
 .xb-dock .xb-scroll {
   flex: 1 1 auto;

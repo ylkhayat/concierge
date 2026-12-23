@@ -36,6 +36,8 @@ const put = (r: Routed) =>
 export type Desk = {
   /** the server has a front desk (false: an older server, or not read yet) */
   on: boolean
+  /** the server has said whether it has one: until then nothing is drawn in the strip's place (one of the two then is) */
+  read: boolean
   ledger: Journey[]
   /** the seats of the strip, an empty one `undefined` (desk.ts seat) */
   seats: (string | undefined)[]
@@ -112,6 +114,7 @@ export function useDesk(hereKey: string | undefined): Desk {
 
   return {
     on,
+    read: !q.isPending,
     ledger,
     seats: seats.current,
     order: orderOf(seats.current, ledger),

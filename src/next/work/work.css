@@ -44,6 +44,21 @@
   min-width: 0;
   padding-inline: var(--pane-pad);
 }
+/* the chip and the sentence, or a still bar until how it stands is read (Slot, the row's whole box in both states):
+   one line, its parts as they were in the row */
+.work-status-slot {
+  height: 100%;
+}
+.work-status-slot > div {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s-2);
+}
+.work-status-skel {
+  display: block;
+  width: var(--side-pane-w);
+  max-width: 100%;
+}
 @container stage (min-width: 1100px) {
   .work-chrome {
     grid-template-areas: 'head head' 'tabs status';
@@ -52,6 +67,9 @@
     height: var(--bar-h);
     justify-content: flex-end;
     padding-left: var(--s-4);
+  }
+  .work-status-slot > div {
+    justify-content: flex-end;
   }
   .work-bar {
     padding-right: 0;
@@ -723,8 +741,13 @@
   flex-direction: column;
   gap: var(--s-3);
 }
+/* nothing said yet, or still being read: rows on the lane's own edge (the lane has the side padding) */
+.chat-none .skel-row {
+  padding-inline: 0;
+}
+/* (a line of the list: the list's gap is a step more than the day keeps under it) */
 .chat-day {
-  margin-bottom: var(--s-2);
+  margin-bottom: calc(var(--s-2) - var(--s-3));
   text-align: center;
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);

@@ -2,7 +2,7 @@
 // the newest at the foot (it opens there and stays there as messages arrive, unless you scrolled up to read), grouped by
 // turn, who and when said small. An answer that changed the board carries its changes as chips (chat.ts); a chip hovered or
 // focused lights those boxes on the map, a click goes to the first. The composer is the foot of this column (WorkLayout).
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Activity as ActivityIcon,
   ArrowUpRight,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
 import { Empty } from '../../design/Empty.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import { Md } from '../../components/Md.tsx'
 import { type Activity } from '../../lib.ts'
 import { clock as hhmm } from '../../time.ts'
@@ -134,6 +135,7 @@ export function Chat({
   since,
   label,
   fresh,
+  loading,
 }: {
   subject: string
   feed: Activity[]
@@ -141,6 +143,8 @@ export function Chat({
   since?: string
   label: string
   fresh: number
+  /** the feed is still being read: nothing is said about what it holds yet */
+  loading?: boolean
 }) {
   const turns = useMemo(() => turnsOf(exchangesOf(feed)), [feed])
   // what happened outside the talk (a push, the checks, comments): quiet one-line status between the turns
@@ -202,26 +206,40 @@ export function Chat({
                 </span>
               </li>
             ) : (
-              <li key={r.turn.key} className="chat-turn">
-                {r.turn.newDay && r.turn.day && <p className="chat-day">{dayLabel(r.turn.at)}</p>}
-                <ol>
-                  {r.turn.msgs.map((m) => (
-                    <Message
-                      key={m.key}
-                      m={m}
-                      turn={r.turn.exchange}
-                      chips={m.who === 'agent' ? (chips?.get(r.turn.at) ?? []) : []}
-                      last={r.turn.key === lastKey}
-                    />
-                  ))}
-                </ol>
-              </li>
+              <Fragment key={r.turn.key}>
+                {/* the day, a line of its own over its first turn: when earlier turns land above, no turn's own box
+                    changes. Not over the first turn while the feed is read: what is above it is not known yet */}
+                {r.turn.newDay && r.turn.day && !(loading && r.turn.key === turns[0]?.key) && (
+                  <li className="chat-day">{dayLabel(r.turn.at)}</li>
+                )}
+                <li className="chat-turn">
+                  <ol>
+                    {r.turn.msgs.map((m) => (
+                      <Message
+                        key={m.key}
+                        m={m}
+                        turn={r.turn.exchange}
+                        chips={m.who === 'agent' ? (chips?.get(r.turn.at) ?? []) : []}
+                        last={r.turn.key === lastKey}
+                      />
+                    ))}
+                  </ol>
+                </li>
+              </Fragment>
             ),
           )}
           {/* (that the agent works is said once, in the box under the page: not here again) */}
           {!turns.length && !working && (
             <li>
-              <Empty quiet icon={MessageSquareText} {...{ title: 'Say something below' }} className="px-0" />
+              {/* (its place is the lane's foot, held by the lane: only the state shown takes room) */}
+              <Slot
+                hold={false}
+                state={loading ? 'loading' : 'empty'}
+                rows={3}
+                size="sm"
+                className="chat-none"
+                empty={<Empty quiet icon={MessageSquareText} {...{ title: 'Say something below' }} className="px-0" />}
+              />
             </li>
           )}
         </ol>

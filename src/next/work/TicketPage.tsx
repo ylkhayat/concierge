@@ -944,6 +944,7 @@ export function NextTicketThread(given: TicketThreadProps) {
         more={more}
         chip={chip}
         say={header}
+        statusWait={nextQ.loading}
         sayTip={sayText(header)}
         ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined}
         canStop={canStop}

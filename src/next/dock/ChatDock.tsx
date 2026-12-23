@@ -576,14 +576,16 @@ export function ChatDock({ shell }: { shell: Shell }) {
         className="dock-watch"
         data-desk={desk.on && !ctx?.watch ? '' : undefined}
         data-watch={
-          ctx?.watch || (desk.on ? desk.seats.length || desk.held.length : watched.lines.length) ? '' : undefined
+          ctx?.watch || (desk.on ? desk.seats.length || desk.held.length : desk.read && watched.lines.length)
+            ? ''
+            : undefined
         }
       >
         {ctx?.watch ??
           (desk.on ? (
             // a server with a front desk: every agent has a seat, the focused one marked (AgentStrip.tsx)
             <AgentStrip desk={desk} advanced={!shell.basic} open={focusOn} />
-          ) : (
+          ) : !desk.read ? null : (
             <AgentWatch
               lines={watched.lines}
               more={watched.more}
