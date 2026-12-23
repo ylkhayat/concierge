@@ -86,7 +86,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
       <nav
         aria-label="Plans"
         style={beside ? { width: tracks.list } : undefined}
-        className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}
+        className={`flex shrink-0 flex-col border-r border-line ${beside ? 'plan-listcol' : pane === 'list' ? 'w-full' : 'hidden'}`}
       >
         <PlanList
           loading={list.isLoading}

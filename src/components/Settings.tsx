@@ -522,7 +522,7 @@ export function SettingsDialog({
       {levelSwitch.dialog}
       <nav
         aria-label="Settings sections"
-        className={`flex min-h-0 shrink-0 flex-col border-r border-line ${phone ? (list ? 'flex-1 border-r-0' : 'hidden') : 'w-nav-w'}`}
+        className={`flex min-h-0 shrink-0 flex-col border-r border-line ${phone ? (list ? 'flex-1 border-r-0' : 'hidden') : 'set-navcol w-nav-w'}`}
       >
         <div className="flex h-page-head shrink-0 items-center px-pane-pad">
           <h1 className="type-title">Settings</h1>

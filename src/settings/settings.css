@@ -100,8 +100,8 @@
   box-shadow: none;
 }
 
-/* the page's measure. The form column is the chat box's column: its edges are the box's (data-dock-stage="col", at most
-   --dock-w), so what you type lines up with what you set. From ultra it widens for tables (the machines, who does what)
+/* the page's measure. The form column is as wide as the chat box at most (--dock-w), so what you type lines up with
+   what you set. From ultra it widens for tables (the machines, who does what)
    and the context pane stands beside it, held in view while the column scrolls; the whole never wider than a Skills
    page (1600), never edge to edge on a 2560 screen. Below 700 the column is the pane. */
 .set-stage {
@@ -156,4 +156,20 @@
 /* a quiet empty line starts on the column's edge, where the rows' words do */
 [data-settings-page] .state-line {
   padding-inline: 0;
+}
+
+/* the pages' column beside a page: its hairline goes on through the chat box's row under the page (the shell's grid
+   puts that row below every page), so the column reads as one from head to foot */
+.set-navcol {
+  position: relative;
+}
+.set-navcol::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: -1px;
+  width: 1px;
+  height: var(--dock-h);
+  background: var(--line);
+  pointer-events: none;
 }

@@ -445,3 +445,19 @@
 .plan-row-flush .row-lead {
   display: none;
 }
+
+/* the list's column beside the plan: its hairline goes on through the chat box's row under the page (the shell's
+   grid puts that row below every page), so the column reads as one from head to foot */
+.plan-listcol {
+  position: relative;
+}
+.plan-listcol::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: -1px;
+  width: 1px;
+  height: var(--dock-h);
+  background: var(--line);
+  pointer-events: none;
+}
