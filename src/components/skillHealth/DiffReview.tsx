@@ -6,6 +6,8 @@
 // markdown read as markdown (headings, lists, code), unchanged runs folded, and a whole file with a map of where its
 // changes are and its headings to jump to.
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Grid } from '../../design/layout/Grid.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { Check, Keyboard } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
@@ -157,7 +159,7 @@ export function DiffReview({
         </span>
       </div>
       {view === 'edits' ? (
-        <div className="space-y-2">
+        <Stack gap={2}>
           {live.map((h, i) => (
             <HunkCard
               key={h.id}
@@ -182,9 +184,9 @@ export function DiffReview({
               Kept as is: {kept.map((h) => `${skill}/${h.file}:${h.start} (${h.why})`).join('; ')}
             </p>
           )}
-        </div>
+        </Stack>
       ) : (
-        <div className="space-y-3">
+        <Stack gap={3}>
           {d.files.map((f) => (
             <WholeFile
               key={f.path}
@@ -198,7 +200,7 @@ export function DiffReview({
             />
           ))}
           {!d.files.length && <p className="text-small text-fg-3">The files are not here: check again.</p>}
-        </div>
+        </Stack>
       )}
     </div>
   )
@@ -461,10 +463,10 @@ function Rows({
           ) : (
             <div key={k} className="contents">
               {r.left?.kind !== 'same' && label(r.left?.i ?? r.right?.i)}
-              <div className="grid grid-cols-2">
+              <Grid cols={2} gap={0}>
                 <Half op={r.left} segs={r.ls} kindOf={kindOf} />
                 <Half right op={r.right} segs={r.rs} kindOf={kindOf} />
-              </div>
+              </Grid>
             </div>
           ),
         )}

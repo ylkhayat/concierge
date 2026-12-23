@@ -7,6 +7,7 @@ import { Button, IconButton, Why } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Empty } from '../../design/Empty.tsx'
 import { Slot } from '../../design/Slot.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import type { HealthView } from '../../../server/skillHealthRun.ts'
 import type { Advice } from '../../../server/skills.ts'
@@ -145,7 +146,7 @@ export function WaitsOnYou({
           onClick={() => (a.skill && !(a as Drafted).change ? onPick(a.skill) : setOpen(open === i ? undefined : i))}
         />
         {open === i && (
-          <div className="space-y-1 px-pane-pad pb-3 text-small">
+          <Stack gap={1} className="px-pane-pad pb-3 text-small">
             <p className="max-w-col-w text-fg-2">{a.why}</p>
             {(a as Drafted).change && (
               <p className="max-w-col-w whitespace-pre-wrap rounded-ctl bg-fill px-3 py-2 text-fg-1">
@@ -153,11 +154,13 @@ export function WaitsOnYou({
               </p>
             )}
             {a.skill && (
-              <Button variant="ghost" size="sm" onClick={() => onPick(a.skill!)}>
-                Open {a.skill}
-              </Button>
+              <div>
+                <Button variant="ghost" size="sm" onClick={() => onPick(a.skill!)}>
+                  Open {a.skill}
+                </Button>
+              </div>
             )}
-          </div>
+          </Stack>
         )}
       </div>
     )),

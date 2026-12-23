@@ -26,7 +26,7 @@ import { Confirm } from '../../design/Confirm.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
 import { Stack } from '../../design/layout/Stack.tsx'
-import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Slot, slotState } from '../../design/Slot.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { PageHead } from '../../next/kit/PageHead.tsx'
 import { SectionLabel } from '../../next/kit/Row.tsx'
@@ -83,7 +83,7 @@ export function ChangePage({ id, lead, onPick }: { id: string; lead?: ReactNode;
   const c = q.data
   const drafting = c?.status === 'drafting'
   return (
-    <div className="flex h-full min-h-0 flex-col" data-skill-page="">
+    <Stack className="h-full min-h-0" data-skill-page="">
       <div className="sk-head flex-none">
         <PageHead
           fit
@@ -102,10 +102,13 @@ export function ChangePage({ id, lead, onPick }: { id: string; lead?: ReactNode;
       </div>
       <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="sk-page px-pane-pad pb-6">
-          {!c ? <SkeletonRows rows={6} size="sm" /> : <Body c={c} onPick={onPick} />}
+          {/* (only the state shown takes room: a change is as long as its skills' diffs, and nothing stands under it) */}
+          <Slot hold={false} state={slotState(q)} rows={6} size="sm">
+            {c && <Body c={c} onPick={onPick} />}
+          </Slot>
         </div>
       </div>
-    </div>
+    </Stack>
   )
 }
 
@@ -164,24 +167,29 @@ function Body({ c, onPick }: { c: ChangeDetail; onPick: (skill: string) => void 
           )}
           <Why>{c.error}</Why>
         </section>
-        {d ? (
-          <>
-            <Checks c={c} d={d} onPick={onPick} />
-            <Lost c={c} d={d} />
-            <Refs c={c} d={d} />
-            <Drafts c={c} />
-          </>
-        ) : (
-          c.status === 'drafting' && <SkeletonRows rows={4} size="sm" />
+        {/* the draft on its way: its checks here, its skills' diffs beside (a draft that failed has neither) */}
+        {(d || c.status === 'drafting') && (
+          <Slot hold={false} state={d ? 'ready' : 'loading'} rows={4} size="sm">
+            {d && (
+              <Stack gap={4}>
+                <Checks c={c} d={d} onPick={onPick} />
+                <Lost c={c} d={d} />
+                <Refs c={c} d={d} />
+                <Drafts c={c} />
+              </Stack>
+            )}
+          </Slot>
         )}
       </Stack>
-      <Stack gap={4}>
-        {d ? (
-          d.skills.map((sk) => <SkillDiff key={sk.key} c={c} sk={sk} />)
-        ) : c.status === 'drafting' ? (
-          <SkeletonRows rows={10} size="sm" />
-        ) : null}
-      </Stack>
+      {(d || c.status === 'drafting') && (
+        <Slot hold={false} state={d ? 'ready' : 'loading'} rows={10} size="sm">
+          <Stack gap={4}>
+            {d?.skills.map((sk) => (
+              <SkillDiff key={sk.key} c={c} sk={sk} />
+            ))}
+          </Stack>
+        </Slot>
+      )}
     </div>
   )
 }
@@ -503,7 +511,7 @@ function SkillDiff({ c, sk }: { c: ChangeDetail; sk: D['skills'][number] }) {
   const open = c.status === 'ready'
   const live = sk.hunks.filter((h) => h.tag !== 'keep')
   return (
-    <section className="card space-y-2" aria-label={sk.name}>
+    <Stack as="section" gap={2} className="card" aria-label={sk.name}>
       <div className="flex h-ctl-md items-center gap-2">
         <K.icon className={`${ICON} text-fg-3`} aria-hidden />
         <span className="text-small font-medium text-fg-1">{sk.name}</span>
@@ -540,7 +548,7 @@ function SkillDiff({ c, sk }: { c: ChangeDetail; sk: D['skills'][number] }) {
         />
       )}
       <Why>{whole.error}</Why>
-    </section>
+    </Stack>
   )
 }
 

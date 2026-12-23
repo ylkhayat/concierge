@@ -6,6 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, Check, ChevronRight, Split } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { ListRow } from '../../next/kit/Row.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Tip } from '../../design/Tip.tsx'
@@ -395,7 +396,7 @@ function MoveLine({ d, m, open, onOpen }: { d: HealthDetail; m: Move; open: bool
         label={m.title}
       />
       {open && !own && m.instruction && (
-        <div className="flex max-w-col-w flex-col items-start gap-1 pt-1 pb-2 pl-6">
+        <Stack gap={1} align="start" className="max-w-col-w pt-1 pb-2 pl-6">
           <p className="text-small whitespace-pre-wrap text-fg-2">{m.instruction}</p>
           <Button
             variant="ghost"
@@ -406,7 +407,7 @@ function MoveLine({ d, m, open, onOpen }: { d: HealthDetail; m: Move; open: bool
           >
             Start change
           </Button>
-        </div>
+        </Stack>
       )}
     </div>
   )
