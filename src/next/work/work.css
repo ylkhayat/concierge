@@ -241,10 +241,6 @@
 }
 .work-canvas {
   container: pic / inline-size;
-  /* the Board is ONE layer of the page: its lane, its pointer and what the pointer says are levels inside it, so a
-     pane open over the page covers all of it. (They were levels of the page's own list, over an open pane: the lane,
-     the next-moves panel, was drawn on Check, as a card on its foot or, on a wide Board, a column on its words) */
-  isolation: isolate;
 }
 .work[data-slide='activity'] .work-read,
 .work[data-slide='board'] .work-canvas {
@@ -260,7 +256,7 @@
 .work-lane {
   --pane-pad: var(--s-4);
   /* (the page's layers share the Board's stage, so they are levels of its list: the lane over the links, its button
-     over the lane, an open pane with the heads) */
+     over the lane, an open pane over them all, at the Board's uppermost level) */
   z-index: var(--z-links);
   background: var(--bg-app);
 }
@@ -556,7 +552,11 @@
 
 /* --- a pane: the body of a mode, one layer over the main region. Closing it, or any other tab, shows what was under it */
 .work-panel {
-  z-index: var(--z-head);
+  /* (the page's layers share the Board's stage, so an open pane is at the Board's uppermost level, the lane's, and
+     after it in the page: it covers the whole Board, its pointer, what the pointer says and its lane. At the heads'
+     level the lane, the next-moves panel, was drawn on the open pane: a card on its foot or, on a wide Board, a
+     column on the finding's words) */
+  z-index: var(--z-lane);
   overflow: hidden;
   background: var(--bg-app);
   opacity: 0;
