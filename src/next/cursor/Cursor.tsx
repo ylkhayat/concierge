@@ -42,6 +42,10 @@ function bring(el: Element, d: number) {
 }
 
 type On = Exclude<State, { phase: 'off' }>
+// (a walk, told from every other: two guides each number their own walks from one)
+const walks = new WeakMap<object, number>()
+let walkN = 0
+const walkOf = (t: object) => walks.get(t) ?? (walks.set(t, ++walkN), walkN)
 export function Cursor() {
   const s = useSyncExternalStore(cursor.subscribe, cursor.get, cursor.get)
   // stopped: what was drawn stays a moment and fades (never cut), in the colour it had
@@ -75,7 +79,7 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
     marks = useRef<(HTMLElement | null)[]>([])
   const tour = s.phase === 'tour' ? s : undefined
   const step = tour?.tour.steps[tour.i]
-  const key = tour ? `${tour.id}:${tour.i}` : 'thinking'
+  const key = tour ? `${walkOf(tour.tour)}:${tour.i}` : 'thinking'
   const [arrived, setArrived] = useState<string>()
   const [click, setClick] = useState(false)
   const [side, setSide] = useState<Anchor['bubble']['side']>('br')
@@ -95,7 +99,7 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
     let raf = 0,
       was = performance.now(),
       on = '', // the step the loop is on
-      tourId = -1,
+      walk = -1,
       start = 0,
       leaveAt: number | undefined, // announced: when the pointer leaves
       left = false,
@@ -115,7 +119,9 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
     // that are both in it); the bubble at rest (where it hangs from the tip: it rides the box with the pointer)
     let pf: Follower | undefined, bf: Follower | undefined, of: Follower | undefined
     let hangs = false
-    const seen = new Map<number, Element>() // the steps it has stood on, by their number
+    // what each walk has stood on (a guide left for another keeps its marks for when it is come back to)
+    const kept = new Map<number, { seen: Map<number, Element>; stood?: Element }>()
+    let seen = new Map<number, Element>() // the steps it has stood on, by their number
     let stood: Element | undefined // the last box it stood on: where the way starts
     let trip: { from: Element; far: number; p: number; done?: number } | undefined
     let anchored: { k: string; a: Anchor } | undefined
@@ -144,10 +150,11 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
       const st = s.phase === 'tour' ? s.tour.steps[s.i] : undefined
       if (key !== on) {
         // a new step: the one it stood on is marked, the pointer is free of it, and this one is announced
-        if (s.phase === 'tour' && s.id !== tourId) {
-          tourId = s.id
-          seen.clear()
-          stood = undefined
+        if (s.phase === 'tour' && walkOf(s.tour) !== walk) {
+          if (walk >= 0) kept.set(walk, { seen, stood })
+          walk = walkOf(s.tour)
+          seen = kept.get(walk)?.seen ?? new Map()
+          stood = kept.get(walk)?.stood
           trip = undefined
         }
         rested = locked || !pf
@@ -347,9 +354,14 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
         stood = el
       }
       for (let i = 0; i < marks.current.length; i++) {
-        const m = marks.current[i],
-          e = seen.get(i)
+        const m = marks.current[i]
+        let e = seen.get(i)
         if (!m) continue
+        // (the page drew the box anew, after a visit elsewhere: the mark is on the box that is there now)
+        if (e && !e.isConnected && s.phase === 'tour' && s.tour.steps[i]) {
+          e = s.tour.find(s.tour.steps[i].at)
+          if (e) seen.set(i, e)
+        }
         const show = !!e && e.isConnected && !(s.phase === 'tour' && s.i === i)
         if (show) {
           const b = pageRect(placeOf(e))

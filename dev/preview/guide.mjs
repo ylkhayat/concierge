@@ -183,6 +183,28 @@ const q = new URLSearchParams({ pane: 'board', ...(VIEW && { view: VIEW }) })
 await send('Page.navigate', { url: `http://localhost:${port}/review?${q}#${encodeURIComponent(PR)}` })
 for (let i = 0; i < 60 && !(await ev(`!!document.querySelector('.xb-stage [data-node]')`)); i++) await sleep(250)
 await sleep(1500)
+// the map's parts read by the colour of their marks: each one clear on its own box (3:1, a mark), and the three told apart
+const tints = await ev(`(() => {
+  const c = document.createElement('canvas'); c.width = c.height = 1
+  const x = c.getContext('2d', { willReadFrequently: true })
+  const px = (cols) => { x.clearRect(0, 0, 1, 1); for (const col of cols) { x.fillStyle = col; x.fillRect(0, 0, 1, 1) } return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3) }
+  const lum = (p) => { const [r, g, b] = p.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  return ['problem', 'solution', 'outcome'].map((part) => {
+    const svg = document.querySelector('.xb-stage [data-node^="' + part + '"]:not([data-state]) > .xb-hit .xb-top > svg')
+    if (!svg) return { part }
+    const under = []
+    for (let e = svg; e; e = e.parentElement) under.unshift(getComputedStyle(e).backgroundColor)
+    const ground = px(under), mark = px([...under, getComputedStyle(svg).color])
+    const a = lum(ground), b = lum(mark)
+    return { part, mark, contrast: +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2) }
+  })
+})()`)
+check(
+  'the marks of Problem, Solution and Outcome are clear on their boxes (3:1) and of three colours',
+  tints.every((p) => p.contrast >= 3) && new Set(tints.map((p) => String(p.mark))).size === 3,
+  tints,
+)
+console.log(`info  part marks: ${tints.map((p) => `${p.part} ${p.contrast}:1`).join(', ')}`)
 await ev(`document.querySelector('textarea[data-composer]').focus()`)
 await send('Input.insertText', { text: process.env.G_ASK ?? 'guide me through the board' })
 await ev('window.__gm.on = true')
