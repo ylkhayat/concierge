@@ -24,6 +24,7 @@ import { reviewPlan } from '../../plan.ts'
 import { toast } from '../../toast.ts'
 import { Calm } from '../inbox/Inbox.tsx'
 import { usePublishHeld } from '../inbox/heldStore.ts'
+import { Slot, type SlotState } from '../../design/Slot.tsx'
 import { Reading, Section, type Line, type Pick } from '../inbox/Rows.tsx'
 import { RULES } from '../inbox/useInbox.ts'
 import { useHeldList } from '../inbox/useHeldList.ts'
@@ -73,13 +74,16 @@ export function WorkList({
         : ticketRows(groupedTickets(scoped, query), RULES),
     [kind, prs, scoped, query, tab],
   )
-  const live = useMemo(() => sections?.flatMap((s) => s.rows), [sections])
+  // (not read yet is no answer: an empty list taken as the first one made the rows that then came wait behind the
+  // pill, under "No tickets here", until the list was let in)
+  const live = useMemo(() => (reading ? undefined : sections?.flatMap((s) => s.rows)), [sections, reading])
   const { held, pill, letIn, bind } = useHeldList(live, `${kind}|${tab}|${query}|${focus ?? ''}`)
   usePublishHeld(`work:${kind}`, live ? held.rows : undefined)
   // the pill keeps the words it last said while it is out of sight, so it is never resized where it could be seen
   const [pillWords, setPillWords] = useState(pill)
   if (pill && pill !== pillWords) setPillWords(pill)
   const shown = useMemo(() => sectionsOf(held.rows), [held.rows])
+  const listState: SlotState = !live ? 'loading' : held.rows.length ? 'ready' : 'empty'
 
   // the open row is in view: on first render and when the selection comes from outside the list (an address, a key), but
   // never moved when the row was clicked in the list (it is under the pointer already)
@@ -294,21 +298,26 @@ export function WorkList({
           className={`list-scroll ${selecting ? 'pb-16' : ''}`}
         >
           <div className="lcol h-full">
-            {!live || reading ? (
-              <Reading label="Reading the list" />
-            ) : !held.rows.length ? (
-              <div className={beside && !query ? '' : 'flex h-full items-center justify-center'}>
-                {says(
-                  empty,
-                  kind === 'pr'
-                    ? tab === 'mine'
-                      ? 'No open pull requests of yours'
-                      : 'Nothing to review'
-                    : 'No tickets here',
-                )}
-              </div>
-            ) : (
-              shown.map((s) => (
+            {/* reading, nothing here, or the rows: one box (the reading and the empty states take the list's height) */}
+            <Slot
+              hold={false}
+              className={listState === 'ready' ? '' : 'h-full'}
+              state={listState}
+              loading={<Reading label="Reading the list" />}
+              empty={
+                <div className={beside && !query ? '' : 'flex h-full items-center justify-center'}>
+                  {says(
+                    empty,
+                    kind === 'pr'
+                      ? tab === 'mine'
+                        ? 'No open pull requests of yours'
+                        : 'Nothing to review'
+                      : 'No tickets here',
+                  )}
+                </div>
+              }
+            >
+              {shown.map((s) => (
                 <Section
                   key={s.title}
                   heading={s.title}
@@ -327,8 +336,8 @@ export function WorkList({
                   pickOf={pickOf}
                   left={kind === 'pr' ? 'Merged or closed: leaving the list' : 'Done or handed over: leaving the list'}
                 />
-              ))
-            )}
+              ))}
+            </Slot>
           </div>
         </nav>
         {selecting && (

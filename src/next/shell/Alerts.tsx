@@ -9,6 +9,7 @@ import type { Alert } from '../../../server/alerts.ts'
 import { useAct } from '../../act.ts'
 import { Btn, Button } from '../../design/Button.tsx'
 import { Empty } from '../../design/Empty.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
 import { hide, showAt } from '../../design/pop.ts'
@@ -429,14 +430,18 @@ export function AlertsPopover({
         <Menu variant="ghost" size="sm" icon={Ellipsis} label="Alert settings" side="bottom" align="end" items={menu} />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
-        {groups.length === 0 ? (
-          <Empty
-            icon={filter === 'needs' ? CheckCheck : Bell}
-            title={filter === 'needs' ? 'Nothing needs you' : 'Nothing yet'}
-            className="min-h-32"
-          />
-        ) : (
-          groups.map((g) =>
+        <Slot
+          hold={false}
+          state={groups.length === 0 ? 'empty' : 'ready'}
+          empty={
+            <Empty
+              icon={filter === 'needs' ? CheckCheck : Bell}
+              title={filter === 'needs' ? 'Nothing needs you' : 'Nothing yet'}
+              className="min-h-32"
+            />
+          }
+        >
+          {groups.map((g) =>
             g.grouped ? (
               <GroupRows
                 key={g.key}
@@ -459,8 +464,8 @@ export function AlertsPopover({
                 seen={seen}
               />
             ),
-          )
-        )}
+          )}
+        </Slot>
       </div>
     </div>
   )
