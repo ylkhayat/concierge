@@ -151,3 +151,59 @@ export const between = (a: View, b: View, t: number): View => ({
   y: a.y + (b.y - a.y) * t,
   k: a.k + (b.k - a.k) * t,
 })
+
+// --- the camera a guide moves (useBoardView.ts) ---------------------------------------------------------------------
+
+/** How far inside the field a guide keeps the box it shows: room for its bubble beside or under it, on every side. */
+export const frameMargin = (field: Rect) => ({
+  x: Math.round(Math.min(160, field.w * 0.14)),
+  y: Math.round(Math.min(120, field.h * 0.16)),
+})
+/**
+ * WHERE A GUIDE'S STEP IS SHOWN: the scale stays yours, and the map moves only when the box (a large one: its start,
+ * where its name is) is not already comfortably inside the field, and then by the least that brings it there. A step
+ * already in sight moves nothing.
+ */
+export function frameOf(v: View, r: Rect, field: Rect): View {
+  const m = frameMargin(field)
+  const head = { x: r.x, y: r.y, w: Math.min(r.w, 420 / v.k), h: Math.min(r.h, 120 / v.k) }
+  const axis = (t: number, r0: number, rw: number, f0: number, fw: number, pad: number) => {
+    const a = r0 * v.k + t,
+      size = rw * v.k,
+      lo = f0 + pad,
+      hi = f0 + fw - pad
+    if (size > hi - lo || a < lo) return t + (lo - a)
+    if (a + size > hi) return t - (a + size - hi)
+    return t
+  }
+  return {
+    k: v.k,
+    x: Math.round(axis(v.x, head.x, head.w, field.x, field.w, m.x)),
+    y: Math.round(axis(v.y, head.y, head.h, field.y, field.h, m.y)),
+  }
+}
+
+/** A view as a camera: the point of the map at the field's middle, and the scale. A zoom about the middle changes only
+ *  `k`, a pan only the point, so a camera moved by those three numbers never swings round a corner. */
+export type Cam = { cx: number; cy: number; k: number }
+const mid = (field: Rect): Point => ({ x: field.x + field.w / 2, y: field.y + field.h / 2 })
+export function camOf(v: View, field: Rect): Cam {
+  const c = toMap(v, mid(field))
+  return { cx: c.x, cy: c.y, k: v.k }
+}
+export function viewOfCam(c: Cam, field: Rect): View {
+  const m = mid(field)
+  return { k: c.k, x: m.x - c.cx * c.k, y: m.y - c.cy * c.k }
+}
+/**
+ * A FAR TRIP ZOOMS OUT, TRAVELS, ZOOMS IN. The scale a camera on its way wants: `to.k` once what is left of the way
+ * (in the field's pixels, at the scale it ends at) is under a field's width or so, smaller the farther it still is, so
+ * where it left and where it goes are in one picture on the way. Never under `min`, never under 45% of the end's
+ * scale (the boxes stay readable). Continuous in the way left: the camera follows it without a step.
+ */
+export function tripScale(at: Cam, to: Cam, field: Rect, min = K_MIN): number {
+  const left = Math.hypot(to.cx - at.cx, to.cy - at.cy) * to.k,
+    span = Math.min(field.w, field.h) * 0.9
+  if (left <= span) return to.k
+  return Math.max(Math.min(min, to.k), to.k * 0.45, (to.k * span) / left)
+}

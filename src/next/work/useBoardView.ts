@@ -7,18 +7,23 @@
 // on the map's own layer (`.xb-view`: a box that is scaled, so text is drawn sharp at every size, never a bitmap) and
 // three properties on the Board for its dotted ground, which moves and scales with it. A gesture writes them straight
 // to the elements, a frame at a time; React hears of the view when it comes to rest.
-// What goes somewhere by itself (the fit, a box brought into view, the agent's next place) travels at the Board's one
-// length and easing (FLIP_MS, --ease-out), and does not take away a pan or zoom you made a moment ago.
+// What goes somewhere by itself (the fit, a box brought into view, the agent's next place, a guide's step) is ONE
+// camera: a follower (cursor/follow.ts) on the map point at the field's middle and the scale. A new place while it is
+// under way bends it from where it is and how fast it goes, never a restart from rest; a far trip zooms out, travels
+// and zooms in (view.ts tripScale); your own hand on the map stops it at once and is told to whoever was moving it
+// (`onTake`). It does not take away a pan or zoom you made a moment ago.
 import { select } from 'd3-selection'
 import { zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior, type ZoomTransform } from 'd3-zoom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { onMac } from '../../design/keys.ts'
 import { calm, param } from '../../lib.ts'
+import { coast, follow, follower, paceOf, type Follower } from '../cursor/follow.ts'
 import type { Rect } from './board.ts'
 import {
-  between,
+  camOf,
   clampView,
   fitOf,
+  frameOf,
   GIVE_WAY_MS,
   HOME,
   inView,
@@ -29,6 +34,8 @@ import {
   rectToMap,
   revealOf,
   sameView,
+  tripScale,
+  viewOfCam,
   viewOfParam,
   zoomAt,
   type View,
@@ -68,7 +75,22 @@ export type BoardView = {
   home: (o?: { agent?: boolean }) => void
   /** A rectangle of the page (`getBoundingClientRect`) in the map's own coordinates. */
   pageToMap: (r: { left: number; top: number; width: number; height: number }) => Rect
+  /** A guide's step: the box brought comfortably inside the field (view.ts frameOf), `foot` pixels of the field's end
+   *  being under something (the chat box). Called again while under way, the camera bends to the new place. */
+  frame: (r: Rect, o?: { foot?: number }) => void
+  /** Where a rectangle of the page will be once the camera is at rest (itself, when the camera is). */
+  ahead: (r: PageRect) => PageRect
+  /** Whoever moved the camera lets it go: it comes to rest a little ahead of where it is, without turning back. */
+  settle: () => void
+  moving: () => boolean
+  /** The pace of the move under way (a guide's pointer and the camera go as one). */
+  pace: (p: number) => void
 }
+type PageRect = { left: number; top: number; width: number; height: number }
+/** The scale as the camera follows it: its logarithm (a zoom reads evenly), in units a pixel's nearness fits. */
+const Z = 400
+/** The pace of your own controls (+, -, the arrows, Fit): there in a third of a second. */
+const OWN = 24
 
 export function useBoardView({
   stage,
@@ -81,9 +103,8 @@ export function useBoardView({
   pad,
   resetKey,
   ready,
-  ms,
-  ease,
   onView,
+  onTake,
   measure,
 }: {
   stage: RefObject<HTMLDivElement | null> // the field: takes the gestures, clips the map
@@ -96,9 +117,8 @@ export function useBoardView({
   pad: number
   resetKey: string // another item, or a step into a part of the map: the map opens anew
   ready: boolean // the map is drawn
-  ms: number
-  ease: () => string
   onView: (v: View) => void // every frame of a move: what is drawn in the field's own pixels follows (the pointer)
+  onTake?: () => void // your own hand moved or scaled the map (a drag, the wheel, a pinch, its controls)
   measure: () => DOMRect | undefined // the field on the page, read by the Board when a gesture or a conversion needs it
 }): BoardView {
   const cur = useRef<View>(HOME)
@@ -118,8 +138,10 @@ export function useBoardView({
   const moved = useRef(false) // you panned or zoomed it since it opened (Fit gives it back)
   const fitted = fitOf(bounds, field, pad)
   const min = minScale(fitted)
-  const live = useRef({ bounds, field, laid, top, pad, min, onView, ms, ease, measure })
-  live.current = { bounds, field, laid, top, pad, min, onView, ms, ease, measure }
+  const live = useRef({ bounds, field, laid, top, pad, min, onView, onTake, measure })
+  live.current = { bounds, field, laid, top, pad, min, onView, onTake, measure }
+  // the camera under way: what it follows with, where it ends, and whether it may zoom out on the way
+  const flight = useRef<{ f: Follower; to: View; pace: number; far: boolean; last: number }>(undefined)
 
   // the page may be drawn larger or smaller than its pixels (Settings → Interface size): the pointer is in the
   // screen's pixels, the view in the page's. The Board measures its own field (`measure`), as it does for its layout
@@ -160,33 +182,46 @@ export function useBoardView({
   const stop = () => {
     cancelAnimationFrame(raf.current)
     raf.current = 0
+    flight.current = undefined
   }
   const clamp = (v: View) => clampView(v, live.current.bounds, live.current.field, live.current.min)
-  const go = (to0: View, travel = true) => {
-    stop()
+  const fly = (now: number) => {
+    const c = flight.current
+    if (!c) return void (raf.current = 0)
+    const { field, min } = live.current
+    const to = camOf(c.to, field),
+      at = { cx: c.f.x[0], cy: c.f.x[1], k: Math.exp(c.f.x[2] / Z) }
+    const k = c.far ? tripScale(at, to, field, min) : to.k
+    const on = follow(c.f, [to.cx, to.cy, Math.log(k) * Z], c.pace, now - c.last)
+    c.last = now
+    if (!on) {
+      raf.current = 0
+      flight.current = undefined
+      return set(c.to)
+    }
+    set(viewOfCam({ cx: c.f.x[0], cy: c.f.x[1], k: Math.exp(c.f.x[2] / Z) }, field), false)
+    raf.current = requestAnimationFrame(fly)
+  }
+  const go = (to0: View, travel = true, o: { far?: boolean; pace?: number } = {}) => {
     const to = isHome(to0) ? HOME : clamp(to0),
-      from = cur.current
-    if (!travel || calm() || sameView(from, to)) return set(to)
-    // the Board's one length and easing: the browser's own timing of the token's curve, read a frame at a time
-    let timing: Animation | undefined
-    try {
-      timing = new Animation(new KeyframeEffect(null, null, { duration: live.current.ms, easing: live.current.ease() }))
-      timing.play()
-    } catch {
-      timing = undefined // (no such curve here: the move is made at once)
+      from = cur.current,
+      was = flight.current
+    if (!travel || calm() || (!was && sameView(from, to))) {
+      stop()
+      return set(to)
     }
-    if (!timing) return set(to)
-    const frame = () => {
-      const p = timing.effect?.getComputedTiming().progress
-      if (p == null || p >= 1) {
-        raf.current = 0
-        timing.cancel()
-        return set(to)
-      }
-      set(between(from, to, p), false)
-      raf.current = requestAnimationFrame(frame)
-    }
-    raf.current = requestAnimationFrame(frame)
+    const { field } = live.current
+    const a = camOf(from, field),
+      b = camOf(to, field)
+    // (under way already: the same follower, so its place and its speed carry on)
+    const f = was?.f ?? follower([a.cx, a.cy, Math.log(a.k) * Z])
+    const way = Math.hypot(b.cx - f.x[0], b.cy - f.x[1]) * b.k + (Math.abs(Math.log(b.k) * Z - f.x[2]) / Z) * field.w
+    flight.current = { f, to, pace: o.pace ?? paceOf(way), far: !!o.far, last: was?.last ?? performance.now() }
+    if (!raf.current) raf.current = requestAnimationFrame(fly)
+  }
+  const took = () => {
+    touched.current = Date.now()
+    live.current.onTake?.()
   }
 
   // --- the gestures ------------------------------------------------------------------------------------------------
@@ -223,6 +258,7 @@ export function useBoardView({
       })
       .on('start', (e: D3ZoomEvent<HTMLDivElement, unknown>) => {
         stop()
+        if (e.sourceEvent) took()
         if (e.sourceEvent?.type === 'mousedown') s.dataset.panning = ''
       })
       .on('zoom', (e: D3ZoomEvent<HTMLDivElement, unknown>) => {
@@ -250,7 +286,7 @@ export function useBoardView({
       // (shift turns a wheel that only goes up and down sideways, as it does everywhere)
       const dx = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit,
         dy = (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * unit
-      touched.current = Date.now()
+      took()
       moved.current = true
       const v = cur.current
       set(clamp({ k: v.k, x: v.x - dx, y: v.y - dy }), false)
@@ -261,9 +297,9 @@ export function useBoardView({
     const dbl = (e: MouseEvent) => {
       if (!onGround(e.target)) return
       e.preventDefault()
-      touched.current = Date.now()
+      took()
       moved.current = false
-      go(fitOf(live.current.bounds, live.current.field, live.current.pad))
+      go(fitOf(live.current.bounds, live.current.field, live.current.pad), true, { pace: OWN })
     }
     s.addEventListener('wheel', wheel, { passive: false })
     s.addEventListener('dblclick', dbl)
@@ -331,21 +367,23 @@ export function useBoardView({
     now: () => cur.current,
     rest,
     min,
+    // (your own controls: from where the camera is going when it is under way, so two presses add up)
     zoomBy: (f) => {
-      touched.current = Date.now()
+      took()
       moved.current = true
-      go(zoomAt(cur.current, cur.current.k * f, centre(), live.current.min))
+      const v = flight.current?.to ?? cur.current
+      go(zoomAt(v, v.k * f, centre(), live.current.min), true, { pace: OWN })
     },
     panBy: (dx, dy) => {
-      touched.current = Date.now()
+      took()
       moved.current = true
-      const v = cur.current
-      go({ k: v.k, x: v.x + dx, y: v.y + dy })
+      const v = flight.current?.to ?? cur.current
+      go({ k: v.k, x: v.x + dx, y: v.y + dy }, true, { pace: OWN })
     },
     fit: () => {
-      touched.current = Date.now()
+      took()
       moved.current = false
-      go(fitOf(live.current.bounds, live.current.field, live.current.pad))
+      go(fitOf(live.current.bounds, live.current.field, live.current.pad), true, { pace: OWN })
     },
     reveal,
     home: (o) => {
@@ -354,6 +392,42 @@ export function useBoardView({
       go(opens())
     },
     pageToMap,
+    frame: (r, o) => {
+      const f = live.current.field,
+        room = { ...f, h: Math.max(120, f.h - (o?.foot ?? 0)) }
+      // (from where it is, at the scale it is going to: a trip under way may be zoomed out for the way)
+      const end = flight.current?.to.k ?? cur.current.k
+      const v = viewOfCam({ ...camOf(cur.current, f), k: end }, f)
+      const to = frameOf(v, r, room)
+      if (!flight.current && sameView(to, cur.current)) return
+      moved.current = true
+      go(to, true, { far: true })
+    },
+    ahead: (r) => {
+      const to = flight.current?.to
+      if (!to) return r
+      const a = live.current.measure(),
+        z = scaleOf(),
+        m = pageToMap(r)
+      if (!a) return r
+      return {
+        left: a.left + (m.x * to.k + to.x) * z,
+        top: a.top + (m.y * to.k + to.y) * z,
+        width: m.w * to.k * z,
+        height: m.h * to.k * z,
+      }
+    },
+    settle: () => {
+      const c = flight.current
+      if (!c) return
+      const [cx, cy, z] = coast(c.f, c.pace)
+      c.to = clamp(viewOfCam({ cx, cy, k: Math.exp(z / Z) }, live.current.field))
+      c.far = false
+    },
+    moving: () => !!flight.current,
+    pace: (p) => {
+      if (flight.current) flight.current.pace = p
+    },
   }
 }
 

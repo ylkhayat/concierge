@@ -4,8 +4,11 @@ import { wantsFocus } from './paneFocus.ts'
 import {
   between,
   boundsOf,
+  camOf,
   clampView,
   fitOf,
+  frameMargin,
+  frameOf,
   HOME,
   inView,
   isHome,
@@ -19,6 +22,8 @@ import {
   toMap,
   viewOfParam,
   zoomAt,
+  tripScale,
+  viewOfCam,
 } from './view.ts'
 
 const field = { x: 0, y: 36, w: 1000, h: 564 } // a stage of 1000 × 600 under a 36px head
@@ -154,4 +159,58 @@ test('the Board asks for the room, a reading pane does not; a choice made for a 
   assert.equal(wantsFocus('activity', 'on'), true)
   assert.equal(wantsFocus('board', 'off', 'on'), true) // (a link says it for the visit)
   assert.equal(wantsFocus('board', null, 'off'), false)
+})
+
+// --- the camera a guide moves ------------------------------------------------------------------------------------------
+
+test('frameOf: a step comfortably in sight moves nothing', () => {
+  const field = { x: 0, y: 40, w: 1200, h: 700 }
+  const v = { x: 0, y: 0, k: 1 }
+  assert.deepEqual(frameOf(v, { x: 400, y: 300, w: 240, h: 48 }, field), v)
+})
+test('frameOf: a step out of the field comes inside its margin, by the least move, at your scale', () => {
+  const field = { x: 0, y: 40, w: 1200, h: 700 },
+    m = frameMargin(field)
+  const v = { x: -300, y: -200, k: 1.6 }
+  const r = { x: 1100, y: 500, w: 240, h: 48 }
+  const to = frameOf(v, r, field)
+  assert.equal(to.k, 1.6)
+  // its right and bottom edges stand exactly on the margin
+  assert.equal(Math.round((r.x + r.w) * to.k + to.x), field.x + field.w - m.x)
+  assert.equal(Math.round((r.y + r.h) * to.k + to.y), field.y + field.h - m.y)
+  // one that is out to the left and above: its start on the margin
+  const to2 = frameOf(v, { x: 0, y: 0, w: 240, h: 48 }, field)
+  assert.deepEqual([to2.x, to2.y], [m.x, field.y + m.y])
+})
+test('frameOf: a section larger than the field shows its start, where its name is', () => {
+  const field = { x: 0, y: 0, w: 900, h: 600 },
+    m = frameMargin(field)
+  const to = frameOf({ x: -2000, y: -900, k: 1 }, { x: 100, y: 100, w: 3000, h: 2000 }, field)
+  assert.deepEqual([100 + to.x, 100 + to.y], [m.x, m.y])
+})
+test('a view and its camera are the same thing, both ways', () => {
+  const field = { x: 0, y: 40, w: 1200, h: 700 }
+  const v = { x: -340, y: 120, k: 1.5 }
+  const back = viewOfCam(camOf(v, field), field)
+  assert.ok(Math.abs(back.x - v.x) < 1e-9 && Math.abs(back.y - v.y) < 1e-9 && back.k === v.k)
+  // a zoom about the middle changes only k
+  const c = camOf(v, field)
+  assert.deepEqual(
+    [camOf(zoomAt(v, 2, { x: 600, y: 390 }), field).cx, c.cy].map(Math.round),
+    [c.cx, c.cy].map(Math.round),
+  )
+})
+test('tripScale: near, the end’s scale; far, smaller the farther, never unreadable, and without a step', () => {
+  const field = { x: 0, y: 0, w: 1200, h: 800 }
+  const to = { cx: 4000, cy: 0, k: 1 }
+  assert.equal(tripScale({ cx: 3500, cy: 0, k: 1 }, to, field), 1)
+  const far = tripScale({ cx: 2500, cy: 0, k: 1 }, to, field)
+  assert.ok(far < 1 && far > 0.45)
+  assert.ok(tripScale({ cx: 0, cy: 0, k: 1 }, to, field) >= 0.45)
+  let was = tripScale({ cx: 0, cy: 0, k: 1 }, to, field)
+  for (let x = 0; x <= 4000; x += 10) {
+    const k = tripScale({ cx: x, cy: 0, k: 1 }, to, field)
+    assert.ok(k >= was - 1e-9 && k - was < 0.02, 'it only grows as the camera nears, a little at a time')
+    was = k
+  }
 })
