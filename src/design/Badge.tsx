@@ -2,10 +2,13 @@
 // from what it means (tone.ts), never from a colour's name. `soft` has a wash (it asks for the eye: waiting on you,
 // failed); `plain` is words and an icon only (most states of most rows, so a list isn't a wall of pills). Two sizes,
 // each a fixed height, so a badge that changes its word never changes its row; never wider than the box it is in.
+// In a line that does not wrap (Cluster `wrap={false}`) a badge with long words gives way once the title beside it
+// has none left to give: down to its icon and about three characters (layout/give.ts).
 // A Badge only says; one that opens something is a Chip (components/Chip.tsx), one that explains itself on hover or
 // focus is a StateBadge.
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { GIVES, GIVES_WORDS, isLong } from './layout/give.ts'
 import { Spinner } from './Spinner.tsx'
 import { TONE, toneOf, type AnyTone } from './tone.ts'
 
@@ -34,10 +37,11 @@ export function Badge({
   className?: string
 } & Omit<React.HTMLAttributes<HTMLSpanElement>, 'children' | 'className'>) {
   const t = TONE[toneOf(tone)]
+  const long = typeof children === 'string' && isLong(children)
   return (
     <span
       {...rest}
-      className={`inline-flex max-w-full shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium tabular-nums transition-colors duration-150 ${SIZE[size]} ${form === 'soft' ? t.soft : `${t.text} px-0`} ${className}`}
+      className={`inline-flex max-w-full shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium tabular-nums transition-colors duration-150 ${SIZE[size]} ${form === 'soft' ? t.soft : `${t.text} px-0`} ${long ? GIVES : ''} ${className}`}
     >
       {busy ? (
         <Spinner size="xs" />
@@ -47,7 +51,11 @@ export function Badge({
         <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${t.dot}`} />
       ) : null}
       {/* plain words are cut with an ellipsis when the badge has no more room (a node is its caller's to cut) */}
-      {typeof children === 'string' ? <span className="min-w-0 truncate">{children}</span> : children}
+      {typeof children === 'string' ? (
+        <span className={`min-w-0 truncate ${long ? GIVES_WORDS : ''}`}>{children}</span>
+      ) : (
+        children
+      )}
     </span>
   )
 }
