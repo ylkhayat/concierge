@@ -1336,11 +1336,13 @@ http
     if (p.startsWith('/conductors') && (await conductors(p, req, res))) return
     // the Intent and Understanding cards of every PR (MOCK_CARDS=bare: written, no explanation behind them yet)
     // a review's findings (the Check sheet): #104 has five, the rest none; Keep / Drop flips one
-    if (/^\/prs\/[^/]+\/findings$/.test(p))
-      return json(
-        res,
-        decodeURIComponent(p).includes('#104/') ? { own: true, findings: FOUND } : { own: false, findings: [] },
-      )
+    // (a page opened with ?mock=check: #102 has them too, the PR whose agent asks and offers ways forward, so the
+    // Check pane is seen with the next-moves panel)
+    if (/^\/prs\/[^/]+\/findings$/.test(p)) {
+      const id = decodeURIComponent(p)
+      const has = id.includes('#104/') || (id.includes('#102/') && /[?&]mock=check\b/.test(req.headers.referer ?? ''))
+      return json(res, has ? { own: true, findings: FOUND } : { own: false, findings: [] })
+    }
     if (/^\/prs\/[^/]+\/findings\/[^/]+$/.test(p) && req.method === 'POST') {
       const b = await bodyOf(req),
         f = FOUND.find((x) => x.id === p.split('/').pop())

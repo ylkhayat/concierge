@@ -169,7 +169,9 @@ export function NextPrThread(given: PrThreadProps) {
 
   const [place, setPlaceState] = useState<Place>(() => {
     const v = param('pane') ?? param('tab')
-    return v ? placeOf(v, PANES) : (last[role] ?? { slide: 'activity' })
+    // (?under=board: the pane a link opens lies over the Board, as it does when its tab is pressed there; a capture's)
+    const at = v ? placeOf(v, PANES) : (last[role] ?? { slide: 'activity' })
+    return at.pane && param('under') === 'board' ? { ...at, slide: 'board' } : at
   })
   const setPlace = (p: Place) => {
     last[role] = p

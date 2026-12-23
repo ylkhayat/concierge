@@ -88,7 +88,7 @@ import { Btn, Button } from '../../design/Button.tsx'
 import { Menu } from '../../design/Menu.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { useBasic } from '../../level.ts'
-import { calm, useNow, type Activity } from '../../lib.ts'
+import { calm, param, useNow, type Activity } from '../../lib.ts'
 import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
 import {
@@ -1858,9 +1858,10 @@ export function Board({
   }, [docked, loading])
   // --- the lane under the map: folded to one line (default), or open; remembered per kind (a PR, a ticket) ---------------
   const kind = /#\d+$/.test(subject) ? 'pr' : 'ticket'
+  // (?lane=open on a link says it for that visit: a capture of the open lane; nothing is kept)
   const [laneOpen, setLaneOpen] = useState(() => {
     try {
-      return localStorage.getItem(`board:lane:${kind}`) === 'open'
+      return param('lane') === 'open' || localStorage.getItem(`board:lane:${kind}`) === 'open'
     } catch {
       return false
     }

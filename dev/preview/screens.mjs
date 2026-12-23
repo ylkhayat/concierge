@@ -32,6 +32,23 @@ export const SCREENS = [
   ['work-more', 'pr-111-explain', '/review?pane=explain#acme/app%23111', 'developer'],
   ['work-more', 'pr-107-ticket', '/review?pane=ticket#acme/app%23107', 'developer'],
   ['work-more', 'pr-107-turns', '/review?pane=turns#acme/app%23107', 'developer'],
+  // Check with a finding open on the PR whose agent offers ways forward (?mock=check: the mock gives #102 the review's
+  // findings too), opened by its link, and opened over the Board with the Board's lane open (?under=board&lane=open:
+  // the next-moves panel), beside the list and in focus: a pane covers the whole Board, its lane too
+  ['work-more', 'pr-102-check', '/review?pane=check&mock=check#acme/app%23102', 'developer'],
+  [
+    'work-more',
+    'pr-102-check-on-board',
+    '/review?pane=check&under=board&lane=open&mock=check#acme/app%23102',
+    'developer',
+  ],
+  [
+    'work-more',
+    'pr-102-check-on-board-focus',
+    '/review?pane=check&under=board&lane=open&panefocus=on&mock=check#acme/app%23102',
+    'developer',
+  ],
+  ['work-more', 'pr-107-stack-on-board', '/review?pane=stack&under=board&lane=open#acme/app%23107', 'developer'],
   // the chat frame in every mode (one box, same place and size; only its tint, label and controls change): the panes of the same page
   ['frame', 'pr-104-activity', '/review#acme/app%23104', 'developer'],
   ['frame', 'pr-104-check', '/review?pane=check#acme/app%23104', 'developer'],

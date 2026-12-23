@@ -39,6 +39,8 @@ export function sticksOut(box: HTMLElement): string | undefined {
 
 type Rect = { left: number; top: number; right: number; bottom: number }
 type Leaf = Rect & { el: Element; node: Node; what: string }
+/** Words that are cut with nothing to say so: `side`: at the clip's right or left edge (the rest: under or over it). */
+type Cut = { say: string; side: boolean; by: Element }
 const cut = (a: Rect, b: Rect): Rect => ({
   left: Math.max(a.left, b.left),
   top: Math.max(a.top, b.top),
@@ -49,9 +51,9 @@ const SLACK = 2 // px: a glyph's own box is a little taller than its line, and a
 
 /** The words and pictures of a box as they are seen (each cut to what clips it), and the first text that is cut with
  *  nothing to say so. */
-function leavesOf(box: HTMLElement): { leaves: Leaf[]; cutText?: string } {
+function leavesOf(box: HTMLElement): { leaves: Leaf[]; cuts: Cut[] } {
   const leaves: Leaf[] = []
-  let cutText: string | undefined
+  const cuts: Cut[] = []
   const styles = new Map<Element, CSSStyleDeclaration>()
   const style = (el: Element) => styles.get(el) ?? (styles.set(el, getComputedStyle(el)), styles.get(el)!)
   const rects = new Map<Element, DOMRect>()
@@ -59,6 +61,7 @@ function leavesOf(box: HTMLElement): { leaves: Leaf[]; cutText?: string } {
   /** The rect as seen, or undefined when nothing of it is; `words`: it is text, so a cut with no ellipsis is said. */
   const seen = (from: Element, r: Rect, words?: string): Rect | undefined => {
     let out: Rect = r
+    let said: Cut | undefined // (kept only when something of the words is seen: what is wholly hidden is not there)
     let inline = true // so far every box between the words and this one is part of the line (an ellipsis can stand for them)
     for (let el: Element | null = from; el && box.contains(el); el = el.parentElement) {
       const s = style(el)
@@ -68,15 +71,19 @@ function leavesOf(box: HTMLElement): { leaves: Leaf[]; cutText?: string } {
         clipsY = s.overflowY !== 'visible'
       if (clipsX || clipsY) {
         const c = rectOf(el)
-        if (words !== undefined && !cutText && !scrolls) {
+        if (words !== undefined && !scrolls) {
           const lineBox = el === from ? !/flex|grid/.test(s.display) : inline && !/flex|grid/.test(s.display)
           // (what is left of the words after the clips inside this one: a title its own box already cut is not cut twice)
           const overX = clipsX && (out.right > c.right + SLACK || out.left < c.left - SLACK)
           const overY = clipsY && (out.bottom > c.bottom + SLACK + 1 || out.top < c.top - SLACK - 1)
           if (overX && !(s.textOverflow === 'ellipsis' && lineBox))
-            cutText = `"${words.trim().slice(0, 24)}" is cut by ${nameOf(el)} with no ellipsis`
+            said ??= {
+              say: `"${words.trim().slice(0, 24)}" is cut by ${nameOf(el)} with no ellipsis`,
+              side: true,
+              by: el,
+            }
           else if (overY && s.webkitLineClamp === 'none' && !overX)
-            cutText = `"${words.trim().slice(0, 24)}" is cut off under ${nameOf(el)}`
+            said ??= { say: `"${words.trim().slice(0, 24)}" is cut off under ${nameOf(el)}`, side: false, by: el }
         }
         out = cut(out, {
           left: clipsX ? c.left : -Infinity,
@@ -89,6 +96,7 @@ function leavesOf(box: HTMLElement): { leaves: Leaf[]; cutText?: string } {
       if (el === box) break
       if (!/^inline|contents/.test(s.display)) inline = false
     }
+    if (said) cuts.push(said)
     return out
   }
   const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
@@ -120,7 +128,15 @@ function leavesOf(box: HTMLElement): { leaves: Leaf[]; cutText?: string } {
     const v = seen(el, rect)
     if (v) leaves.push({ ...v, el, node: el, what: nameOf(el) })
   }
-  return { leaves, cutText }
+  return { leaves, cuts }
+}
+
+/** The words of a box that are cut at a side with no ellipsis to say so, one line per box that cuts them (the screens'
+ *  `clip` invariant: dev/preview/invariants.mjs asks it of the page's own area). */
+export function cutWords(box: HTMLElement): string[] {
+  const by = new Map<Element, string>()
+  for (const c of leavesOf(box).cuts) if (c.side && !by.has(c.by)) by.set(c.by, c.say)
+  return [...by.values()]
 }
 
 /** The first two things of a box that lie on each other. */
@@ -143,8 +159,8 @@ export function faultsOf(box: HTMLElement): string[] {
   const out: string[] = []
   const wide = sticksOut(box)
   if (wide) out.push(`wider than its box: ${wide}`)
-  const { leaves, cutText } = leavesOf(box)
-  if (cutText) out.push(cutText)
+  const { leaves, cuts } = leavesOf(box)
+  if (cuts[0]) out.push(cuts[0].say)
   const over = overlapIn(leaves)
   if (over) out.push(`overlap: ${over}`)
   return out
