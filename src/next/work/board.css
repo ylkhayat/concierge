@@ -1105,12 +1105,6 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-/* (a narrow page puts the conversation's button on this head's first 40px: the head starts after it) */
-@container work (max-width: 819.98px) {
-  .xb-maphead {
-    padding-left: calc(var(--s-2) + var(--ctl-sm) + var(--s-3));
-  }
-}
 /* the board's pages (the map, each picture): the head's first thing, a switch; many pictures scroll inside it */
 .xb-pages {
   flex: 0 1 auto;

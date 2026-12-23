@@ -70,7 +70,7 @@ html {
   }
 }
 /* iOS zooms into any field under 16px when you tap it: on a phone fields are 16px */
-@media (max-width: 767px) {
+@media (max-width: 699.98px) {
   input,
   textarea,
   select {
@@ -91,7 +91,7 @@ body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
-@media (max-width: 767px) {
+@media (max-width: 699.98px) {
   /* a pane that scrolls keeps its pull to itself and glides on (momentum) */
   .overflow-y-auto,
   .overflow-auto {
