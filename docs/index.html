@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://ylkhayat.github.io/concierge/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Concierge: every decision, yours. Free, open-source AI code review and coding agents, on your own machine.">
+<meta property="og:image:alt" content="Concierge">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Concierge: free, open-source AI code review and agent orchestrator">
 <meta name="twitter:description" content="Agents review your pull requests, ship tickets as stacked PRs and plan projects with you, on your own machine. Watch the live demo.">
@@ -99,8 +99,7 @@ nav { position: sticky; top: 0; z-index: 20; backdrop-filter: saturate(1.6) blur
 nav.scrolled { border-color: var(--line); }
 nav .wrap { display: flex; align-items: center; height: 60px; gap: 24px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.01em; }
-.logo { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px -4px var(--glow); }
-.logo svg { width: 16px; height: 16px; }
+.logo { width: 28px; height: 28px; flex: none; }
 nav .links { margin-left: auto; display: flex; gap: 22px; font-size: 13px; color: var(--fg3); align-items: center; }
 nav .links a:hover { color: var(--fg1); }
 @media (max-width: 640px) { nav .links a.hide-sm { display: none; } }
@@ -650,7 +649,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 
 <nav id="nav">
   <div class="wrap">
-    <a class="brand" href="#"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></svg></span>Concierge</a>
+    <a class="brand" href="#"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><!-- brand:mark --><defs><linearGradient id="brand-ember" x1="39" y1="25" x2="46.5" y2="39" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FB923C"/><stop offset="0.5" stop-color="#F43F5E"/><stop offset="1" stop-color="#9F1239"/></linearGradient></defs><path fill="currentColor" fill-rule="evenodd" d="M5 42a27 27 0 0 1 54 0v0a7 7 0 0 1 -7 7H12a7 7 0 0 1 -7 -7zM39 28.75a3.75 3.75 0 0 1 7.5 0v6.5a3.75 3.75 0 0 1 -7.5 0z"/><path fill="url(#brand-ember)" d="M39 28.75a3.75 3.75 0 0 1 7.5 0v6.5a3.75 3.75 0 0 1 -7.5 0z"/><!-- /brand:mark --></svg>Concierge</a>
     <div class="links">
       <a class="hide-sm" href="#demo">Demo</a>
       <a class="hide-sm" href="#features">What it does</a>

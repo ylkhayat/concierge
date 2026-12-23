@@ -44,6 +44,7 @@ import { NearbyMachines } from './NearbyMachines.tsx'
 import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { Shell } from '../settings/Shell.tsx'
+import { Logo } from '../design/Logo.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 
 type Suggestion = { repo: string; prs: number; paths: string[]; watched: boolean }
@@ -384,9 +385,7 @@ export function Onboarding({
         {/* step rail */}
         <aside className="flex shrink-0 flex-col gap-6 border-b border-line bg-fill/60 p-6 md:w-64 md:border-b-0 md:border-r">
           <div className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-ctl bg-accent text-white shadow-md shadow-accent/30">
-              <GitPullRequestArrow className="size-5" />
-            </span>
+            <Logo size={36} className="shrink-0" />
             <div>
               <div className="font-semibold tracking-tight">Concierge</div>
               {!onClose && <div className="text-meta text-fg-3">Let’s get you set up</div>}
