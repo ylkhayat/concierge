@@ -114,6 +114,10 @@
   .set-col {
     max-width: 960px;
   }
+  /* (the column widens for its tables; its running text keeps the reading column's width) */
+  .set-col p {
+    max-width: var(--dock-w);
+  }
 }
 
 /* a boxed list (a ring around rows: the keys, their addresses, the repositories to add) is a section on the ground too:

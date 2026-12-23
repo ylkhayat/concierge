@@ -351,7 +351,8 @@
   inset: 0;
   padding: 0;
 }
-.sk-node :is(a, button:not(.sk-node-hit)) {
+/* (and what says more on hover, a Tip's own box: under the hit it never heard the pointer) */
+.sk-node :is(a, button:not(.sk-node-hit), [tabindex='0']) {
   position: relative;
   z-index: 1;
 }

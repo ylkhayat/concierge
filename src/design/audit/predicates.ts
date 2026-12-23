@@ -1,15 +1,28 @@
-// What must hold of a page that has drawn, as functions over the DOM as it stands: the predicates of the screen check
-// (dev/preview/invariants.mjs), so the same code answers in the preview, in the kit's gallery and in the owner's own
-// browser (src/next/audit/live.ts). Each rule answers with faults: the rule, a line that names the boxes by tag and
-// class (never the page's words), the boxes' selectors and one rectangle.
+// What must hold of any screen of the app, as pure functions over the DOM: no test runner's types, nothing but the
+// page itself, so the same code runs in the screen check (dev/preview/invariants.mjs, sizes.mjs), in the kit's stress
+// gallery (src/dev/stressCheck.ts) and in the owner's own browser (src/next/audit/live.ts). Each rule answers with faults: the rule, a line
+// that names the boxes by tag and class (never the page's words), the boxes' selectors and one rectangle.
 //   over     the page is wider than its window
 //   overlap  one pane or card lies on a part of another (REGIONS says which boxes are panes and cards)
 //   clip     words are cut at a side with no ellipsis to say so (the kit's own check, src/dev/stressCheck.ts)
-// Lengths are the window's pixels (getBoundingClientRect).
+//   gap      two panes stand side by side and a band of nothing lies between what is in them, wider than GAP_TOKEN,
+//            because what is in one of them stops at a fixed width and is pushed to its far side. What is centred in
+//            its pane is not a gap (the room is shared on both sides), and neither is the room past the last pane
+//   cover    a control that can be pressed, or a block of words, is not the top thing at its own centre: something
+//            else takes the press, or lies on the words.
+//            Not counted: what is inert, what the top layer covers (a menu, a dialog), a pane that is covered whole
+//            (put away), and what scrolls under a bar that does not span its scroller (it can be scrolled clear)
+//   measure  running text wider than the widest reading column of the kit (the larger of --measure and --dock-w), or
+//            a block of three lines or more under MEASURE_MIN_CH characters wide while the room beside it is empty
+//   dock     the last content of a region cannot be brought into sight: a scroll region under the chat box that does
+//            not end clear of it, or a pane that cuts what is under its foot and does not scroll (MOVED is exempt:
+//            a field that is panned, as the Board's map is)
+// Lengths are the window's pixels (getBoundingClientRect); a token's length is multiplied by the page's zoom.
 // Every export here is additive: a new rule is a new function and a new name in `Rule`, nothing else changes.
+
 import { cutBoxes } from '../../dev/stressCheck.ts'
 
-export type Rule = 'over' | 'overlap' | 'clip'
+export type Rule = 'over' | 'overlap' | 'clip' | 'gap' | 'cover' | 'measure' | 'dock'
 export type Fault = {
   rule: Rule
   /** One line, with no word of the page in it: tags, classes and pixels. */
@@ -35,19 +48,44 @@ export const REGIONS = [
   '.xb-dock[data-lane]', // the Board's lane: the next-moves panel
   '.work-box', // the chat box
 ].join(', ')
-/** A field that is moved to see the rest of it, as a scroller is scrolled: what it cuts is not cut (the Board's map). */
-export const MOVED = '.xb-stage'
+
+/** The band that is a gap: wider than four of a page's gutters. */
+export const GAP_TOKEN = '--page-pad'
+export const GAP_TIMES = 4
+/** A pane, for `gap`: a box at least this wide and tall (px at zoom 1). */
+const PANE_MIN = 200
+/** The widths the kit names: a box that stands at one of them has stopped growing. */
+const FIXED_WIDTHS = [
+  '--col',
+  '--dock-w',
+  '--list-w',
+  '--list-w-mid',
+  '--list-w-ultra',
+  '--side-pane-w',
+  '--context-w',
+  '--nav-w',
+]
+/** Running text of three lines or more is not narrower than this many characters while room is spare. */
+export const MEASURE_MIN_CH = 24
+const CONTROLS =
+  'a[href], button, input, select, textarea, summary, [role=button], [role=tab], [role=menuitem], [role=option], [role=link], [role=switch], [role=checkbox], [tabindex]:not([tabindex="-1"])'
+/** What is read: a block of words is covered as a control is. */
+const WORDS = 'p, li, h1, h2, h3, h4, dd, blockquote'
+const TOP_LAYER = ':popover-open, dialog[open]'
+/** A field that is moved to see the rest of it (panned, as a scroller is scrolled): what it cuts is not lost. */
+export const MOVED = '.xb-stage, .react-flow'
 
 type Box = { left: number; top: number; right: number; bottom: number }
 const doc = (root: ParentNode): Document => (root instanceof Document ? root : (root.ownerDocument ?? document))
 const win = (root: ParentNode): Window => doc(root).defaultView ?? window
 
-/** A box by its tag and first class: never its words. */
+/** A box by its tag and first class, and what a layout part says of itself: never its words. */
 export function nameOf(el: Element): string {
   const cls = String(el.getAttribute('class') ?? '')
     .split(/\s+/)
     .filter(Boolean)[0]
-  return el.tagName.toLowerCase() + (cls ? `.${cls}` : '')
+  const area = el.getAttribute('data-area') ?? el.getAttribute('data-pattern')
+  return el.tagName.toLowerCase() + (cls ? `.${cls}` : '') + (area ? `[${area}]` : '')
 }
 /** Where a box is: itself and the two named boxes it is in. */
 export function pathOf(el: Element): string {
@@ -64,18 +102,103 @@ const boxOf = (b: Box): Fault['box'] => [
 ]
 const seen = (el: Element) =>
   typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+const zoomOf = (root: ParentNode) => {
+  const z = parseFloat(String(win(root).getComputedStyle(doc(root).documentElement).zoom))
+  return z > 0 ? z : 1
+}
+/** A length a token names, in px at zoom 1: asked of the browser on a box of that width (0: the token is not there). */
+export function tokenPx(root: ParentNode, token: string, on?: Element): number {
+  const d = doc(root)
+  const host = on ?? d.body
+  if (!host) return 0
+  const probe = d.createElement('div')
+  probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;height:0;width:var(${token}, 0px)`
+  host.append(probe)
+  const w = parseFloat(win(root).getComputedStyle(probe).width)
+  probe.remove()
+  return w > 0 ? w : 0
+}
 const cut = (a: Box, b: Box): Box => ({
   left: Math.max(a.left, b.left),
   top: Math.max(a.top, b.top),
   right: Math.min(a.right, b.right),
   bottom: Math.min(a.bottom, b.bottom),
 })
+const some = (b: Box) => b.right - b.left > 0.5 && b.bottom - b.top > 0.5
 const view = (root: ParentNode): Box => ({
   left: 0,
   top: 0,
   right: win(root).innerWidth,
   bottom: win(root).innerHeight,
 })
+
+/** What is drawn in a box: its words and pictures (a field, a button's own box), each cut to what clips it. */
+function inkOf(el: Element, within: Box, skipped?: string): Box[] {
+  const d = doc(el)
+  const w = win(el)
+  const out: Box[] = []
+  const clips = new Map<Element, Box | null>()
+  /** what clips a box between it and `el`: the nearest ancestor that hides its overflow */
+  const clipOf = (from: Element | null): Box | null => {
+    if (!from || from === el || !el.contains(from)) return null
+    const had = clips.get(from)
+    if (had !== undefined) return had
+    const s = w.getComputedStyle(from)
+    const up = clipOf(from.parentElement)
+    let mine: Box | null = up
+    if (s.overflowX !== 'visible' || s.overflowY !== 'visible') {
+      const r = from.getBoundingClientRect()
+      const c = {
+        left: s.overflowX !== 'visible' ? r.left : -Infinity,
+        right: s.overflowX !== 'visible' ? r.right : Infinity,
+        top: s.overflowY !== 'visible' ? r.top : -Infinity,
+        bottom: s.overflowY !== 'visible' ? r.bottom : Infinity,
+      }
+      mine = up ? cut(c, up) : c
+    }
+    clips.set(from, mine)
+    return mine
+  }
+  const push = (r: Box, parent: Element | null) => {
+    const c = clipOf(parent)
+    const b = cut(c ? cut(r, c) : r, within)
+    if (some(b)) out.push(b)
+  }
+  const range = d.createRange()
+  const walk = d.createTreeWalker(el, 5 /* SHOW_ELEMENT | SHOW_TEXT */)
+  let skip: Element | null = null
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (skip && skip.contains(n)) continue
+    skip = null
+    if (n.nodeType === 3) {
+      if (!n.nodeValue?.trim()) continue
+      range.selectNodeContents(n)
+      const r = range.getBoundingClientRect()
+      if (r.width > 0.5 && r.height > 0.5) push(r, n.parentElement)
+      continue
+    }
+    const e = n as Element
+    if (!seen(e) || e.hasAttribute('inert') || (skipped && e.matches(skipped))) {
+      skip = e
+      continue
+    }
+    if (/^(svg|img|input|textarea|select|canvas|video|button)$/i.test(e.tagName)) {
+      const r = e.getBoundingClientRect()
+      if (r.width > 0.5 && r.height > 0.5) push(r, e.parentElement)
+      if (/^svg$/i.test(e.tagName)) skip = e
+    }
+  }
+  return out
+}
+const union = (bs: Box[]): Box | undefined =>
+  bs.length
+    ? bs.reduce((a, b) => ({
+        left: Math.min(a.left, b.left),
+        top: Math.min(a.top, b.top),
+        right: Math.max(a.right, b.right),
+        bottom: Math.max(a.bottom, b.bottom),
+      }))
+    : undefined
 
 /** The page is wider than its window. */
 export function over(root: ParentNode = document): Fault[] {
@@ -94,10 +217,10 @@ export function over(root: ParentNode = document): Fault[] {
 }
 
 /** One pane or card lies on a part of another. The order things are drawn in is read by hit-testing, so for the one
- *  measurement `inert` and `pointer-events: none` are lifted, and put back before it returns (nothing is painted in
- *  between). A point is a region's when the first element under it that is in any region is in that one. Two regions
- *  count when neither is inside the other, the upper one is drawn on the lower one over more than 4px each way, and
- *  the lower one is still seen beside it: a region wholly under another is put away, not overlapped. */
+ *  measurement `inert` and `pointer-events: none` are lifted, and put back before it returns. A point is a region's
+ *  when the first element under it that is in any region is in that one. Two regions count when neither is inside the
+ *  other, the upper one is drawn on the lower one over more than 4px each way, and the lower one is still seen beside
+ *  it: a region wholly under another is put away, not overlapped. */
 export function overlap(root: ParentNode = document, regions: string = REGIONS): Fault[] {
   const d = doc(root)
   const v = view(root)
@@ -109,11 +232,11 @@ export function overlap(root: ParentNode = document, regions: string = REGIONS):
   const inert = [...d.querySelectorAll('[inert]')]
   const lift = d.createElement('style')
   lift.textContent = '*, *::before, *::after { pointer-events: auto !important }'
+  d.head.append(lift)
+  for (const e of inert) e.removeAttribute('inert')
   type R = (typeof rs)[number]
   const pairs: { up: R; low: R; on: Box }[] = []
   try {
-    d.head.append(lift)
-    for (const e of inert) e.removeAttribute('inert')
     const upper = (x: number, y: number) => d.elementsFromPoint(x, y).find((e) => e.closest(regions))
     const is = (r: R, e: Element | undefined) => !!e && r.el.contains(e)
     const grid = (b: Box, n: number) => {
@@ -169,4 +292,420 @@ export function clip(root: ParentNode = document, moved: string = MOVED): Fault[
     at: [pathOf(by)],
     box: boxOf(by.getBoundingClientRect()),
   }))
+}
+
+/** The panes of a box that stand side by side: its children that are each at least a pane's size, left to right. */
+function panesOf(el: Element, least: number, v: Box): { el: Element; b: Box }[] {
+  const out: { el: Element; b: Box }[] = []
+  for (const c of el.children) {
+    if (!seen(c)) continue
+    const b = cut(c.getBoundingClientRect(), v)
+    if (b.right - b.left >= least && b.bottom - b.top >= least) out.push({ el: c, b })
+  }
+  return out.sort((a, b) => a.b.left - b.b.left)
+}
+
+/** Two panes side by side with a band of nothing between what is in them, while what is in one stops at a fixed
+ *  width. Any box that lays two or more pane-sized children in a row is read, whoever wrote it (a Pattern, a Split, a
+ *  Grid, or a page's own flex row: the fault this rule was written for was one of those). */
+export function gap(root: ParentNode = document): Fault[] {
+  const d = doc(root)
+  const w = win(root)
+  const z = zoomOf(root)
+  const v = view(root)
+  const least = PANE_MIN * z
+  const band = tokenPx(root, GAP_TOKEN) * GAP_TIMES * z || 96 * z
+  const slack = (tokenPx(root, '--s-3') || 12) * z // (a row's fill reaches past its pane's edge by less than this)
+  const fixed = FIXED_WIDTHS.map((t) => tokenPx(root, t)).filter(Boolean)
+  const out: Fault[] = []
+  /** it has stopped growing: at its max-width, or at one of the kit's named widths */
+  const capped = (el: Element) => {
+    const width = el.getBoundingClientRect().width / z
+    const max = parseFloat(w.getComputedStyle(el).maxWidth)
+    return (max > 0 && width >= max - 1) || fixed.some((f) => Math.abs(width - f) <= 1)
+  }
+  /** the box inside `pane` that holds all that is drawn in it and has stopped growing short of the pane's far edge */
+  const culprit = (pane: Element, ink: Box, far: 'right' | 'left', edge: number): Element | undefined => {
+    let at: Element = pane
+    for (let depth = 0; depth < 12; depth++) {
+      const next = [...at.children].find((c) => {
+        if (!seen(c)) return false
+        const r = c.getBoundingClientRect()
+        return r.left <= ink.left + slack && r.right >= ink.right - slack && r.bottom - r.top > 0.5
+      })
+      if (!next) return undefined
+      const r = next.getBoundingClientRect()
+      const room = far === 'right' ? edge - r.right : r.left - edge
+      if (room > band && capped(next)) return next
+      at = next
+    }
+    return undefined
+  }
+  const visit = (el: Element) => {
+    const panes = panesOf(el, least, v)
+    for (let i = 0; i + 1 < panes.length; i++) {
+      const a = panes[i],
+        b = panes[i + 1]
+      const high = Math.min(a.b.bottom, b.b.bottom) - Math.max(a.b.top, b.b.top)
+      if (high < least / 2 || b.b.left < a.b.right - 2) continue // not side by side
+      // (the two panes themselves stand apart, and one has stopped growing)
+      const apart = b.b.left - a.b.right
+      if (apart > band && (capped(a.el) || capped(b.el))) {
+        out.push({
+          rule: 'gap',
+          say: `${nameOf(a.el)} and ${nameOf(b.el)} stand ${Math.round(apart)}px apart in ${nameOf(el)}`,
+          at: [pathOf(a.el), pathOf(b.el)],
+          box: boxOf({
+            left: a.b.right,
+            right: b.b.left,
+            top: Math.max(a.b.top, b.b.top),
+            bottom: Math.min(a.b.bottom, b.b.bottom),
+          }),
+        })
+        continue
+      }
+      // (what is in the left pane stops short of the right pane, or what is in the right one starts late)
+      for (const [pane, other, far] of [
+        [a, b, 'right'],
+        [b, a, 'left'],
+      ] as const) {
+        const ink = union(inkOf(pane.el, pane.b))
+        if (!ink) continue
+        const empty = far === 'right' ? pane.b.right - ink.right : ink.left - pane.b.left
+        const behind = far === 'right' ? ink.left - pane.b.left : pane.b.right - ink.right
+        if (empty <= band || behind >= empty * 0.6) continue // (centred: the room is on both sides)
+        const who = culprit(pane.el, ink, far, far === 'right' ? pane.b.right : pane.b.left)
+        if (!who) continue
+        out.push({
+          rule: 'gap',
+          say: `${Math.round(empty)}px of nothing between ${nameOf(who)} in ${nameOf(pane.el)} and ${nameOf(other.el)}: ${nameOf(who)} stops at ${Math.round(who.getBoundingClientRect().width / z)}px`,
+          at: [pathOf(who), pathOf(pane.el), pathOf(other.el)],
+          box: boxOf(
+            far === 'right'
+              ? { left: ink.right, right: pane.b.right, top: pane.b.top, bottom: pane.b.bottom }
+              : { left: pane.b.left, right: ink.left, top: pane.b.top, bottom: pane.b.bottom },
+          ),
+        })
+      }
+    }
+    for (const c of el.children) {
+      if (!seen(c)) continue
+      const r = c.getBoundingClientRect()
+      if (r.width >= 2 * least && r.height >= least) visit(c)
+    }
+  }
+  if (d.body && (root === d || root === d.body)) visit(d.body)
+  else if (root instanceof Element) visit(root)
+  return out
+}
+
+/** The nearest box an element scrolls in, up or down, that has something to scroll. */
+function scrollerOf(el: Element, w: Window): Element | undefined {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (p.scrollHeight <= p.clientHeight + 1) continue
+    if (/auto|scroll/.test(w.getComputedStyle(p).overflowY)) return p
+  }
+  return undefined
+}
+/** Whether a point of a box is inside everything that clips it, and inside the window. */
+function shown(el: Element, x: number, y: number, w: Window, v: Box): boolean {
+  if (x < v.left || x >= v.right || y < v.top || y >= v.bottom) return false
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const s = w.getComputedStyle(p)
+    if (s.overflowX === 'visible' && s.overflowY === 'visible') continue
+    const r = p.getBoundingClientRect()
+    if (s.overflowX !== 'visible' && (x < r.left || x > r.right)) return false
+    if (s.overflowY !== 'visible' && (y < r.top || y > r.bottom)) return false
+  }
+  return true
+}
+
+/** Words beside words in one flow (a list item's marker, a neighbour in a row) are not a cover: both are in the box
+ *  that holds them, with nothing of another branch between. */
+const sameColumn = (a: Element, b: Element) => a.parentElement === b.parentElement || a.parentElement?.contains(b)
+
+/** A control that can be pressed, or a block of words, is not the top thing at its own centre. */
+function coverIn(root: ParentNode, inert: Set<Element>): Fault[] {
+  const d = doc(root)
+  const w = win(root)
+  const v = view(root)
+  const out: Fault[] = []
+  const said = new Set<string>()
+  for (const el of root.querySelectorAll(`${CONTROLS}, ${WORDS}`)) {
+    if (!seen(el) || [...inert].some((i) => i.contains(el)) || (el as HTMLButtonElement).disabled) continue
+    // (words: a block that holds words of its own, not one that only holds other blocks)
+    if (!el.matches(CONTROLS) && ![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue?.trim())) continue
+    const r = el.getClientRects()[0] ?? el.getBoundingClientRect()
+    if (r.width < 4 || r.height < 4) continue
+    const s = w.getComputedStyle(el)
+    if (s.pointerEvents === 'none') continue
+    // a control at its centre; a block of words near each end of its first line too (a column lying on the end of
+    // a paragraph covers no centre)
+    const y = r.top + r.height / 2
+    let x = 0,
+      top: Element | null = null
+    for (const k of el.matches(CONTROLS) ? [0.5] : [0.5, 0.1, 0.9]) {
+      x = r.left + r.width * k
+      if (!shown(el, x, y, w, v)) continue // (scrolled out of what clips it)
+      const t = d.elementFromPoint(x, y)
+      if (!t || el.contains(t) || t.contains(el) || (!el.matches(CONTROLS) && t.closest(WORDS) && sameColumn(el, t)))
+        continue
+      top = t
+      break
+    }
+    if (!top) continue
+    const label = top.closest('label')
+    if (label && (label.contains(el) || (label as HTMLLabelElement).control === el)) continue
+    if (top.closest(TOP_LAYER) && !el.closest(TOP_LAYER)) continue // (the top layer is over the page on purpose)
+    // the two branches under the box that holds both: the control's side, and what covers it
+    let mine: Element = el,
+      theirs: Element = top
+    while (mine.parentElement && !mine.parentElement.contains(top)) mine = mine.parentElement
+    while (theirs.parentElement && !theirs.parentElement.contains(el)) theirs = theirs.parentElement
+    // (it scrolls under a bar that does not span its scroller: it can be scrolled clear; `dock` asks that of the end)
+    const sc = scrollerOf(el, w)
+    if (sc) {
+      const a = sc.getBoundingClientRect(),
+        b = theirs.getBoundingClientRect()
+      const spans = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= (a.bottom - a.top) * 0.9
+      if (!spans) continue
+    }
+    // (its whole side is covered: put away, as a page under a sheet is)
+    const m = cut(mine.getBoundingClientRect(), v)
+    let any = false
+    for (let i = 0; i < 4 && !any; i++)
+      for (let j = 0; j < 4 && !any; j++) {
+        const px = m.left + ((m.right - m.left) * (i + 0.5)) / 4,
+          py = m.top + ((m.bottom - m.top) * (j + 0.5)) / 4
+        const e = d.elementFromPoint(px, py)
+        if (e && mine.contains(e)) any = true
+      }
+    if (!any) continue
+    const key = `${nameOf(theirs)}>${nameOf(top)}|${nameOf(mine)}`
+    if (said.has(key)) continue // (one line per thing that covers, per side it covers)
+    said.add(key)
+    out.push({
+      rule: 'cover',
+      say: `${nameOf(el)} in ${nameOf(mine)} is under ${nameOf(top)} of ${nameOf(theirs)} at its centre`,
+      at: [pathOf(el), pathOf(top)],
+      box: boxOf(r),
+    })
+  }
+  return out
+}
+
+export function cover(root: ParentNode = document): Fault[] {
+  // (what is inert is not asked about, but it is still drawn: a layer that takes no press can lie on the words all
+  // the same, and the browser's hit test would look through it. So `inert` is lifted for the one measurement, and put
+  // back before this returns; what only decorates, with `pointer-events: none`, stays looked through)
+  const inert = [...doc(root).querySelectorAll('[inert]')]
+  for (const e of inert) e.removeAttribute('inert')
+  try {
+    return coverIn(root, new Set(inert))
+  } finally {
+    for (const e of inert) e.setAttribute('inert', '')
+  }
+}
+
+/** Running text too wide to read, or squeezed while the room beside it is empty. */
+export function measure(root: ParentNode = document): Fault[] {
+  const d = doc(root)
+  const w = win(root)
+  const z = zoomOf(root)
+  const v = view(root)
+  const out: Fault[] = []
+  const canvas = d.createElement('canvas').getContext('2d')
+  const range = d.createRange()
+  const widest = (el: Element) => Math.max(tokenPx(root, '--measure', el), tokenPx(root, '--dock-w', el)) * z
+  const said = new Set<Element>()
+  for (const el of root.querySelectorAll('p, li, dd, blockquote')) {
+    if (!seen(el) || el.closest('[inert]') || el.querySelector('p, li, dd, blockquote, pre, table')) continue
+    const r = el.getBoundingClientRect()
+    if (!some(cut(r, v))) continue
+    const s = w.getComputedStyle(el)
+    if (!/^(block|list-item|flow-root)$/.test(s.display)) continue // (a row of parts is not running text)
+    if (s.whiteSpace.startsWith('pre') || s.whiteSpace === 'nowrap' || s.overflowX !== 'visible') continue
+    // its running text: the words of the block itself and of what is in its lines (a link, a code word)
+    const lines = new Map<number, [number, number]>() // a line by its top: where it starts and ends
+    let chars = 0
+    const texts = d.createTreeWalker(el, 4 /* SHOW_TEXT */)
+    for (let n = texts.nextNode(); n; n = texts.nextNode()) {
+      const p = n.parentElement
+      if (!p || !n.nodeValue?.trim()) continue
+      if (p !== el && !w.getComputedStyle(p).display.startsWith('inline')) continue
+      chars += n.nodeValue.trim().length
+      range.selectNodeContents(n)
+      for (const q of range.getClientRects()) {
+        const left = Math.max(q.left, r.left),
+          right = Math.min(q.right, r.right)
+        if (right - left < 0.5) continue
+        const k = Math.round(q.top / 4)
+        const at = lines.get(k)
+        lines.set(k, at ? [Math.min(at[0], left), Math.max(at[1], right)] : [left, right])
+      }
+    }
+    if (chars < 120) continue
+    if (lines.size < 2) continue
+    const long = Math.max(...[...lines.values()].map(([a, b]) => b - a))
+    const most = widest(el)
+    if (most && long > most + 1) {
+      // (one line per column that is too wide, not one per paragraph in it)
+      const col = el.parentElement ?? el
+      if (!said.has(col)) {
+        said.add(col)
+        out.push({
+          rule: 'measure',
+          say: `a line of ${nameOf(el)} in ${nameOf(col)} is ${Math.round(long / z)}px long: the widest reading column is ${Math.round(most / z)}px`,
+          at: [pathOf(el)],
+          box: boxOf(r),
+        })
+      }
+      continue
+    }
+    if (lines.size < 3 || !canvas) continue
+    canvas.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`
+    const ch = canvas.measureText('0').width * z
+    if (!ch || r.width >= MEASURE_MIN_CH * ch) continue
+    // (room is spare: beside it, as far again as it should have been wide, there is nothing but the boxes it is in)
+    const y = r.top + Math.min(r.height, v.bottom - r.top) / 2
+    const free = (x: number) => {
+      if (x < v.left || x >= v.right) return false
+      const e = d.elementFromPoint(x, y)
+      return !!e && e !== el && e.contains(el)
+    }
+    const need = MEASURE_MIN_CH * ch
+    const right = [0.25, 0.6, 1].every((k) => free(r.right + need * k))
+    const left = [0.25, 0.6, 1].every((k) => free(r.left - need * k))
+    if (!right && !left) continue
+    const col = el.parentElement ?? el
+    if (said.has(col)) continue
+    said.add(col)
+    out.push({
+      rule: 'measure',
+      say: `${nameOf(el)} in ${nameOf(col)} is ${Math.round(r.width / z)}px wide over ${lines.size} lines (under ${MEASURE_MIN_CH} characters) with empty room beside it`,
+      at: [pathOf(el)],
+      box: boxOf(r),
+    })
+  }
+  return out
+}
+
+/** A pane that cuts what is under its foot and does not scroll: its last content cannot be reached. */
+function unreachable(root: ParentNode, moved: string): Fault[] {
+  const w = win(root)
+  const z = zoomOf(root)
+  const out: Fault[] = []
+  const all: Box = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }
+  for (const el of root.querySelectorAll('*')) {
+    if (el.clientHeight < PANE_MIN * z || el.clientWidth < PANE_MIN * z || el.scrollHeight <= el.clientHeight + 8)
+      continue
+    if (!seen(el) || el.closest('[inert]') || el.matches(moved) || el.closest(moved)) continue
+    const s = w.getComputedStyle(el)
+    if (!/hidden|clip/.test(s.overflowY) || s.maskImage !== 'none') continue
+    const r = el.getBoundingClientRect()
+    const ink = union(inkOf(el, all, moved))
+    const by = ink ? ink.bottom - r.bottom : 0
+    if (by <= 8) continue
+    // (its foot is on screen: a page under another, or a pane put away, cuts nothing anyone sees)
+    const d = doc(root)
+    const y = Math.min(r.bottom, w.innerHeight) - 4
+    if (![0.25, 0.5, 0.75].some((k) => el.contains(d.elementFromPoint(r.left + r.width * k, y)))) continue
+    out.push({
+      rule: 'dock',
+      say: `${Math.round(by)}px of what is in ${nameOf(el)} is cut under its foot and it does not scroll`,
+      at: [pathOf(el)],
+      box: boxOf({ left: r.left, right: r.right, top: r.bottom, bottom: r.bottom + by }),
+    })
+  }
+  return out
+}
+
+/** The last content of a region cannot be brought into sight. A scroll region under the chat box must end clear of
+ *  it (`box`: the chat box's selector; a card open over it, --dock-over, is part of what must be cleared); a pane that
+ *  cuts what is under its foot must scroll. */
+export function dock(root: ParentNode = document, box = '.work-box', moved: string = MOVED): Fault[] {
+  const d = doc(root)
+  const w = win(root)
+  const z = zoomOf(root)
+  const cutOff = unreachable(root, moved)
+  const chat = [...d.querySelectorAll(box)].find(seen)
+  if (!chat) return cutOff
+  const c = chat.getBoundingClientRect()
+  if (c.width < 8 || c.height < 8) return cutOff
+  const overIt = parseFloat(w.getComputedStyle(chat).getPropertyValue('--dock-over')) || 0
+  const top = c.top - overIt * z
+  const out: Fault[] = cutOff
+  const range = d.createRange()
+  for (const sc of root.querySelectorAll('*')) {
+    if (sc.clientHeight < 40 || sc.contains(chat) || !seen(sc) || sc.closest('[inert]')) continue
+    if (sc.closest(TOP_LAYER)) continue // (a menu or a panel is drawn over the chat box, not under it)
+    const whole = sc.getBoundingClientRect()
+    if (whole.bottom <= top + 1 || Math.min(whole.right, c.right) - Math.max(whole.left, c.left) < 8) continue
+    if (!/auto|scroll/.test(w.getComputedStyle(sc).overflowY)) continue
+    // (what of it is seen: a region cut by the pane it is in ends where the pane does)
+    let r: Box = whole
+    for (let p = sc.parentElement; p; p = p.parentElement) {
+      const s = w.getComputedStyle(p)
+      if (s.overflowY !== 'visible')
+        r = cut(r, { ...p.getBoundingClientRect().toJSON(), left: -Infinity, right: Infinity })
+    }
+    if (r.bottom <= top + 1) continue
+    if (scrollerOf(sc, w)) continue // (inside a region that scrolls: that one brings it clear)
+    // (it is under the chat box only if the chat box is what is drawn at its foot: a sheet over the page is not)
+    const fx = (Math.max(r.left, c.left) + Math.min(r.right, c.right)) / 2
+    const hit = d.elementFromPoint(fx, c.top + c.height / 2)
+    if (!hit || !(chat.contains(hit) || chat.parentElement?.contains(hit))) continue
+    // the last things drawn in it, where they would stand with the region scrolled to its end
+    const walk = d.createTreeWalker(sc, 5)
+    let n: Node | null = sc
+    while (n.lastChild) n = n.lastChild
+    walk.currentNode = n
+    let last = -Infinity,
+      who: Element | undefined,
+      read = 0
+    for (; n && n !== sc && read < 60; n = walk.previousNode()) {
+      const e = n.nodeType === 3 ? n.parentElement : (n as Element)
+      if (!e || !seen(e)) continue
+      let q: DOMRect | undefined
+      if (n.nodeType === 3) {
+        if (!n.nodeValue?.trim()) continue
+        range.selectNodeContents(n)
+        q = range.getBoundingClientRect()
+      } else if (/^(svg|img|input|textarea|select|canvas|video|button)$/i.test(e.tagName)) q = e.getBoundingClientRect()
+      if (!q || q.width < 0.5 || q.height < 0.5) continue
+      // (what is held in place does not scroll with it; what is in a scroller of its own inside this one stands
+      // where that scroller does)
+      let mine = true
+      for (let p: Element | null = e; p && p !== sc && mine; p = p.parentElement) {
+        const s = w.getComputedStyle(p)
+        if (s.position === 'fixed' || s.position === 'sticky') mine = false
+        else if (p !== e && /auto|scroll/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 1)
+          q = p.getBoundingClientRect()
+      }
+      if (!mine) continue
+      read++
+      if (Math.min(q.right, c.right) - Math.max(q.left, c.left) < 1) continue // (beside the chat box, not under it)
+      if (q.bottom > last) {
+        last = q.bottom
+        who = e
+      }
+    }
+    if (!who) continue
+    const left = Math.max(0, sc.scrollHeight - sc.clientHeight - sc.scrollTop) * z
+    const by = last - left - top
+    if (by > 1)
+      out.push({
+        rule: 'dock',
+        say: `the last of ${nameOf(sc)} (${nameOf(who)}) ends ${Math.round(by)}px under the chat box when scrolled to its end`,
+        at: [pathOf(sc), pathOf(who)],
+        box: boxOf({ left: Math.max(r.left, c.left), right: Math.min(r.right, c.right), top, bottom: top + by }),
+      })
+  }
+  return out
+}
+
+/** The four rules that need nothing but the page, in one call. (`overlap` lifts `inert` for its one measurement and
+ *  `clip` is the kit's own: stressCheck.ts cutWords. A caller that wants those asks for them.) */
+export function audit(root: ParentNode = document): Fault[] {
+  return [...over(root), ...gap(root), ...cover(root), ...measure(root), ...dock(root)]
 }

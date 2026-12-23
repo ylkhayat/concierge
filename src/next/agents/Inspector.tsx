@@ -91,7 +91,8 @@ export function Inspector({ sel, ctx, onClose }: { sel?: string; ctx: Ctx; onClo
   ) : (
     <ListPane key={n.id} n={n} ctx={ctx} close={close} />
   )
-  return <div className="flex h-full min-h-0 flex-col overflow-hidden">{body}</div>
+  // (it scrolls when a short window cannot hold its fixed parts: they were cut at its foot with no way to them)
+  return <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto">{body}</div>
 }
 
 const folded = (ctx: Ctx, key: string): GNode | undefined => {

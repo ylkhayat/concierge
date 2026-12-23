@@ -8,6 +8,9 @@
     },
     "media-feature-name-disallowed-list": {
       "count": 2
+    },
+    "design/no-position": {
+      "count": 2
     }
   },
   "src/mobile/ios.css": {
@@ -19,11 +22,20 @@
     },
     "declaration-property-value-disallowed-list": {
       "count": 16
+    },
+    "design/no-position": {
+      "count": 14
     }
   },
   "src/settings/settings.css": {
     "declaration-property-value-disallowed-list": {
       "count": 1
+    },
+    "design/no-position": {
+      "count": 1
+    },
+    "design/no-fixed-max-width": {
+      "count": 2
     }
   },
   "src/design/frame.css": {
@@ -42,6 +54,9 @@
   "src/plans/planboard.css": {
     "declaration-property-value-disallowed-list": {
       "count": 2
+    },
+    "design/no-position": {
+      "count": 6
     }
   },
   "src/next/conductor/conductor.css": {
@@ -55,11 +70,17 @@
     },
     "declaration-property-value-disallowed-list": {
       "count": 1
+    },
+    "design/no-position": {
+      "count": 1
     }
   },
   "src/next/shell/shell.css": {
     "declaration-property-value-disallowed-list": {
       "count": 10
+    },
+    "design/no-position": {
+      "count": 4
     }
   },
   "src/next/standup/standup.css": {
@@ -70,11 +91,23 @@
   "src/next/dock/dock.css": {
     "declaration-property-value-disallowed-list": {
       "count": 1
+    },
+    "design/no-position": {
+      "count": 7
+    },
+    "design/no-fixed-max-width": {
+      "count": 1
     }
   },
   "src/next/views/views.css": {
     "scale-unlimited/declaration-strict-value": {
       "count": 1
+    },
+    "design/no-position": {
+      "count": 6
+    },
+    "design/no-fixed-max-width": {
+      "count": 3
     }
   },
   "src/next/work/board.css": {
@@ -83,11 +116,31 @@
     },
     "declaration-property-value-disallowed-list": {
       "count": 39
+    },
+    "design/no-position": {
+      "count": 32
+    },
+    "design/no-fixed-max-width": {
+      "count": 1
     }
   },
   "src/next/work/work.css": {
     "declaration-property-value-disallowed-list": {
       "count": 5
+    },
+    "design/no-position": {
+      "count": 8
+    },
+    "design/no-fixed-max-width": {
+      "count": 2
+    }
+  },
+  "src/next/cursor/cursor.css": {
+    "design/no-position": {
+      "count": 2
+    },
+    "design/no-fixed-max-width": {
+      "count": 1
     }
   }
 }

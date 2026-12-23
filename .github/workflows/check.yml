@@ -42,6 +42,25 @@ jobs:
       - run: pnpm verify:ui
         env:
           CHROME: google-chrome
+  sweep:
+    # every generated state of the app (dev/preview/matrix.mjs: the registries crossed) at window sizes nobody chose
+    # (dev/preview/sizes.mjs): one pass with a fixed seed, one with a seed of the run's own, printed. A fault prints
+    # the command that shows it again
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify:sweep
+        env:
+          CHROME: google-chrome
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20

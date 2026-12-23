@@ -3,7 +3,10 @@
 //   sticksOut   something is wider than the box, or starts outside it
 //   cutText     words are cut with no ellipsis to say so (a clip with no `text-overflow`, or one that cannot draw it)
 //   overlaps    two things lie on each other (words on words, words on an icon or a field)
+//   cover, gap  the screens' rules, from the module they share (src/design/audit/predicates.ts)
 // What a scroller cuts is its own; what is unseen (`invisible`, a closed popover) is not there.
+
+import { cover, gap } from '../design/audit/predicates.ts'
 
 /** The widths a part is shown at: under the narrowest band, in it, and at each band's first pixel (700 / 1100 / 1700). */
 export const FIT = [320, 480, 700, 1100, 1700]
@@ -181,5 +184,8 @@ export function faultsOf(box: HTMLElement): string[] {
   if (cuts[0]) out.push(cuts[0].say)
   const over = overlapIn(leaves)
   if (over) out.push(`overlap: ${over}`)
+  // the screens' own rules, asked of the box (src/design/audit/predicates.ts: the same code `pnpm verify:ui` and the
+  // sweep run on a page): a control under something else, a band of nothing between two panes
+  for (const f of [...cover(box), ...gap(box)]) out.push(`${f.rule}: ${f.say}`)
   return out
 }

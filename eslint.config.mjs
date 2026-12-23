@@ -33,7 +33,7 @@ const inString = (rx, message) => [
   { selector: `TemplateElement[value.raw=/${rx}/]`, message },
 ]
 // a class, by the regex of the counter this replaces
-const cls = (pattern, message) => [{ pattern, message }]
+const cls = (pattern, message, more = {}) => [{ pattern, message, ...more }]
 const off = (rx, use) => cls(rx, `off the scale of src/design/tokens.css. Use ${use}.`)
 /** Each class of each string and of each fixed part of a template, against one pattern: reported where it stands. */
 const restrictedClass = {
@@ -42,7 +42,7 @@ const restrictedClass = {
     schema: [
       {
         type: 'object',
-        properties: { pattern: { type: 'string' }, message: { type: 'string' } },
+        properties: { pattern: { type: 'string' }, message: { type: 'string' }, wordsToo: { type: 'boolean' } },
         required: ['pattern', 'message'],
         additionalProperties: false,
       },
@@ -50,11 +50,13 @@ const restrictedClass = {
     messages: { no: '{{cls}}: {{message}}' },
   },
   create(context) {
-    const [{ pattern, message }] = context.options
+    const [{ pattern, message, wordsToo = true }] = context.options
     const rx = new RegExp(pattern)
     const src = context.sourceCode
     // (a node's text starts after its quote, backtick or brace)
     const each = (node, text) => {
+      // (a class that is also a word of English, `fixed`: a sentence is not a list of classes)
+      if (!wordsToo && /(?:^|\s)[A-Z]|[.,;!?…](?:\s|$)/.test(text)) return
       for (const m of text.matchAll(/\S+/g))
         if (rx.test(m[0])) {
           const at = node.range[0] + 1 + m.index
@@ -90,6 +92,9 @@ const MEASURES = [
   'src/components/PlanStream.tsx',
 ]
 
+// the kit: where a layer, a position and a cap are written, so the rest of the app has none of its own
+const KIT = ['src/design/**', 'src/next/kit/**']
+
 const rules = {
   'no-raw-palette': cls(
     '\\b(?:bg|text|ring|border|divide|from|to|via|fill|stroke|outline|decoration)-(?:zinc|gray|slate|neutral|stone|violet|indigo|purple|amber|orange|yellow|emerald|green|teal|sky|blue|cyan|red|rose|pink|fuchsia|lime)-\\d+',
@@ -118,6 +123,23 @@ const rules = {
   'no-min-h-number': cls(
     '(?<![\\w-])min-h-(?!0(?![\\d.]))\\d[\\d.]*(?![\\w-])',
     'a height held by hand (min-h-N). Use <Skeleton> (src/design/Skeleton.tsx) or the row heights of src/design/tokens.css, so a part keeps its place while it loads without a number of its own.',
+  ),
+  // --- the layout's own (the kit, src/design and src/next/kit, is where these are written: KIT below)
+  // z-10, z-[60]: a layer by its number, so what covers what is decided in the file that wrote it
+  'no-layer-class': cls(
+    '^(?:[\\w@-]+:)*-?z-(?:\\d+|\\[[^\\]]+\\])$',
+    'a layer written as a number. Use a name of the one ordered list of src/design/tokens.css, z-(--z-over) … z-(--z-sheet), or a layer part of the kit (Pop, Menu, Tip, Dialog: the top layer has no number).',
+  ),
+  // absolute, fixed: a box taken out of the flow can lie on another, and nothing in the layout knows
+  'no-position-class': cls(
+    '^(?:[\\w@-]+:)*(?:absolute|fixed)$',
+    "a box taken out of the flow. Give it a grid area of its pattern (kit/Pattern.tsx) or use a layer part of the kit (Pop, Menu, Tip, Dialog; .dock-row over a page's foot). What must overlap inside one component is a part of src/design or src/next/kit.",
+    { wordsToo: false },
+  ),
+  // max-w-md, max-w-96, max-w-[640px]: a cap by a number, on a box in a track that grows
+  'no-fixed-max-w-class': cls(
+    '^(?:[\\w@-]+:)*max-w-(?:\\[\\d[\\d.]*(?:px|rem)\\]|\\d[\\d.]*|xs|sm|md|lg|xl|[2-7]xl|prose)$',
+    'a cap written as a number. Use a width the kit names (max-w-(--col), max-w-(--measure), max-w-(--dock-w), .col, .dock-col) and let the last pane take the room that is left: a number here is what leaves a band of nothing on a wide window.',
   ),
   'no-script-measure': [
     {
@@ -240,6 +262,9 @@ export default [
         'no-value-in-class',
         'no-window-class',
         'no-min-h-number',
+        'no-layer-class',
+        'no-position-class',
+        'no-fixed-max-w-class',
         'no-script-measure',
         'no-confirm',
         'no-bare-button',
@@ -253,6 +278,10 @@ export default [
   },
   { files: OF_THE_WINDOW, rules: { 'design/no-window-class': 'off' } },
   { files: MEASURES, rules: { 'design/no-script-measure': 'off' } },
+  {
+    files: KIT,
+    rules: { 'design/no-layer-class': 'off', 'design/no-position-class': 'off', 'design/no-fixed-max-w-class': 'off' },
+  },
   // a page arranges with the layout parts; the kit and src/design are what the parts are made of
   { files: ['src/next/**/*.{ts,tsx}'], ignores: ['src/next/kit/**'], rules: on('warn', 'prefer-layout-parts') },
 ]

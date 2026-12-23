@@ -5,10 +5,12 @@
 //
 // Only these rules: no shared config, nothing about style (Prettier formats). tokens.css is where the numbers are
 // defined, so it is not read.
+import layout from './scripts/stylelint-layout.mjs'
+
 const SPACING = '/^(?:padding|margin|gap|row-gap|column-gap|inset)(?:-[a-z-]+)?$/'
 
 export default {
-  plugins: ['stylelint-declaration-strict-value'],
+  plugins: ['stylelint-declaration-strict-value', ...layout],
   ignoreDisables: true,
   ignoreFiles: ['src/design/tokens.css', 'src/dev/**'],
   rules: {
@@ -45,6 +47,9 @@ export default {
           "A rule that asks how wide the window is (@media width). Use @container with --container-mid / -wide / -ultra (700, 1100, 1700); the phone's own layout is the exception.",
       },
     ],
+    // position: absolute, max-width: 640px (scripts/stylelint-layout.mjs says each in its message)
+    'design/no-position': true,
+    'design/no-fixed-max-width': true,
     'comment-word-disallowed-list': [
       ['/^\\s*stylelint-(?:disable|enable)/'],
       {
@@ -53,4 +58,11 @@ export default {
       },
     ],
   },
+  // the kit is where a box may be taken out of the flow: its parts are the layers and the columns the rest uses
+  overrides: [
+    {
+      files: ['src/design/**/*.css', 'src/next/kit/**/*.css'],
+      rules: { 'design/no-position': null, 'design/no-fixed-max-width': null },
+    },
+  ],
 }

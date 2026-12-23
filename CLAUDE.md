@@ -112,12 +112,24 @@ Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/pu
 - **`pnpm verify` before every push** (`pnpm check`, then `pnpm verify:ui`). `pnpm verify:ui [groups or screens]`
   starts the preview itself and asserts, on every screen of `dev/preview/screens.mjs` at five widths (1920, 1440, 1100,
   820, and a very wide 2560): no page error, nothing wider than its window, nothing moving while it loads, the chat box
-  at one place, no pane or card lying on a part of another, no words cut with no ellipsis. A new page or state gets a
-  line in `screens.mjs`.
+  at one place, no pane or card lying on a part of another, no words cut with no ellipsis, and the four rules of the
+  sweep below. A named capture gets a line in `screens.mjs`.
+- **States and sizes are generated, not listed**: `pnpm verify:sweep` (in `pnpm verify`) shows every state of the
+  app, the cross product of its own registries (`dev/preview/matrix.mjs`: places, panes, where a pane was opened from,
+  the lane, focus, the agents panel, Basic and Advanced, dark and light), at window sizes drawn by fast-check from 360
+  to 3840 wide, 600 to 1600 high and zoom 0.8 to 1.25, and asserts the same rules plus four: no band of nothing
+  between two panes (`gap`), no control under something else (`cover`), running text on its measure (`measure`), the
+  last content of a region reachable and clear of the chat box (`dock`). The rules are one module,
+  `src/design/audit/predicates.ts`. A fault prints the command that shows it again
+  (`pnpm verify:sweep <state> <WxH@zoom> <level> <theme>`); nothing is accepted there: fix it. A new registry value
+  is covered the day it is written; a new parameter of a page gets an axis in `matrix.mjs`.
 - **What already fails is written down and only gets better**: `dev/preview/invariants.json` for the screens,
   `src/design/layout.test.ts` and `design.test.ts` for the code (counts with a cap). A fix lowers the cap or removes
   the line (`INV_UPDATE=1 pnpm verify:ui`); never raise a cap or add a line to make a change pass. Fix what the
   message names.
+- **A layer, a position and a cap are the kit's to write**: outside `src/design` and `src/next/kit`, lint refuses a
+  layer by number (`z-10`, `z-index: 3`), a box taken out of the flow (`absolute`, `fixed`) and a cap by number
+  (`max-w-md`, `max-width: 640px`). Use a grid area of the page's pattern, a layer part of the kit, a named width.
 - **A lint error is fixed as its message says, never suppressed**: `pnpm lint [files]` (in `pnpm check`) names the
   line and the repair. No `eslint-disable` or `stylelint-disable` (they do nothing), no new entry or higher count in
   `eslint-suppressions.json` / `stylelint-suppressions.json` (what was there before the rules); after fixing an old

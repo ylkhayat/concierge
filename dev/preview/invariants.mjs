@@ -8,7 +8,7 @@
 //   shift    things moved while it loaded (the browser's layout-shift score, counted from 200ms after the app's last font file is in:
 //            the swap from the fallback face re-wraps text by the machine's own fonts, so it differs from one to the next)
 //   box      the chat box is not at one place at that width (how many screens have it elsewhere)
-//   overlap  one pane or card lies on a part of another (how many pairs). The regions are REGIONS below; two of them
+//   overlap  one pane or card lies on a part of another (how many pairs). The regions are REGIONS of predicates.ts; two of them
 //            count when neither is inside the other, the upper one is drawn on the lower one over more than 4px each
 //            way, and the lower one is still seen beside it. A region wholly under another is put away, not overlapped
 //            (a pane open over the page covers the Activity and the Board). What is exempt, and why: a popover, a
@@ -17,6 +17,16 @@
 //   clip     words in the page are cut at a side with no ellipsis to say so (how many boxes cut them): the kit's own
 //            check (src/dev/stressCheck.ts `cutWords`, the same code the gallery's stress pages run), asked of the page.
 //            Not counted: what a scroller cuts, a box whose edge fades (a mask), and the Board's map, which is panned
+//   gap      two panes side by side with a band of nothing between what is in them, while what is in one stops at
+//            a fixed width on its far side (what is centred, and the room past the last pane, are not gaps)
+//   cover    a control that can be pressed is not the top thing at its own centre (not: what is inert, what the top
+//            layer covers, a pane covered whole, what scrolls under a bar and can be scrolled clear)
+//   measure  running text wider than the widest reading column, or squeezed while the room beside it is empty
+//   dock     the last content of a region cannot be brought into sight: its scroll ends under the chat box, or a
+//            pane cuts what is under its foot and does not scroll
+// (overlap, gap, cover, measure and dock are src/design/audit/predicates.ts, whose header says each in full.)
+// These are the screens someone named, at the widths someone chose. The states nobody named and the sizes nobody
+// chose are `pnpm verify:sweep` (matrix.mjs, sizes.mjs): the same rules.
 // What already fails is written in invariants.json and may only get better: a new failure, or a worse one, fails the
 // run. INV_UPDATE=1 rewrites that file from this run (after a fix, or to accept one with a reason in the commit).
 import { launch } from './chrome.mjs'
@@ -134,66 +144,18 @@ const size = (w) =>
   send('Emulation.setDeviceMetricsOverride', { width: w, height: H, deviceScaleFactor: 1, mobile: false })
 const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.width)].join(' w') }; return { box: r('.work-box'), over: document.documentElement.scrollWidth - innerWidth, shift: +(window.__cls ?? 0).toFixed(4) } })()`
 
-// the panes and cards of a page: what `overlap` compares (the header of this file says the rule)
-const REGIONS = [
-  '.shell-list', // the shell's list column
-  '.pattern-area', // a page pattern's list, main and side (kit/Pattern.tsx)
-  '.pane', // the older Panes of the same idea
-  '.work-read', // a work page: the Activity,
-  '.work-canvas', // the Board,
-  '.work-lane', // the Board's conversation,
-  '.work-panel', // a pane open over them,
-  '.work-aside', // and the Details beside them
-  '.work-check-list', // Check: the findings and the one that is open
-  '.work-check-side',
-  '.xb-dock[data-lane]', // the Board's lane: the next-moves panel
-  '.work-box', // the chat box
-].join(', ')
-// (asked in the page. The order things are drawn in is read by hit-testing, so for the one measurement `inert` and
-// `pointer-events: none` are lifted, and put back before it returns. A point is a region's when the first element
-// under it that is in any region is in that one: a layer over everything, the cursor's, is nobody's)
+// the rules of the layout, asked in the page: src/design/audit/predicates.ts (the same code the size sweep, the kit's
+// stress gallery and the app's own audit run) and the kit's `clip`
+const RULES = ['overlap', 'clip', 'gap', 'cover', 'measure', 'dock']
 const LAYOUT = `(async () => {
-  const out = { overlap: [], clip: [] }
-  const REGIONS = ${JSON.stringify(REGIONS)}
+  const out = {}
   try {
+    const m = await import('/src/design/audit/predicates.ts')
+    for (const r of ['overlap', 'gap', 'cover', 'measure', 'dock'])
+      try { out[r] = m[r](document).map((f) => f.say) } catch (e) { out[r] = ['the check did not run: ' + e] }
     const main = document.querySelector('.shell-main')
     if (main) out.clip = (await import('/src/dev/stressCheck.ts')).cutWords(main, '.xb-stage')
   } catch (e) { out.clip = ['the check did not run: ' + e] }
-  const name = (e) => e.tagName.toLowerCase() + '.' + String(e.getAttribute('class') ?? '').split(' ')[0]
-  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })
-  const rs = [...document.querySelectorAll(REGIONS)].filter(seen).map((el) => {
-    const b = el.getBoundingClientRect()
-    return { el, l: Math.max(0, b.left), t: Math.max(0, b.top), r: Math.min(innerWidth, b.right), b: Math.min(innerHeight, b.bottom) }
-  }).filter((x) => x.r - x.l > 8 && x.b - x.t > 8)
-  const inert = [...document.querySelectorAll('[inert]')]
-  const lift = document.createElement('style')
-  lift.textContent = '*, *::before, *::after { pointer-events: auto !important }'
-  document.head.append(lift)
-  for (const e of inert) e.removeAttribute('inert')
-  // the uppermost element at a point that is in a region
-  const upper = (x, y) => document.elementsFromPoint(x, y).find((e) => e.closest(REGIONS))
-  const is = (r, e) => !!e && r.el.contains(e)
-  const grid = (l, t, r, b, n) => { const ps = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) ps.push([l + ((r - l) * (i + 0.5)) / n, t + ((b - t) * (j + 0.5)) / n]); return ps }
-  const pairs = []
-  for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
-    const a = rs[i], b = rs[j]
-    if (a.el.contains(b.el) || b.el.contains(a.el)) continue
-    const l = Math.max(a.l, b.l), t = Math.max(a.t, b.t), r = Math.min(a.r, b.r), bt = Math.min(a.b, b.b)
-    if (r - l <= 4 || bt - t <= 4) continue
-    const at = grid(l, t, r, bt, 5).map(([x, y]) => upper(x, y))
-    for (const [up, low] of [[a, b], [b, a]]) {
-      if (!at.some((e) => is(up, e))) continue
-      // the lower one is still seen beside the part that is covered: it is overlapped, not put away
-      const beside = grid(low.l, low.t, low.r, low.b, 8).filter(([x, y]) => x < l || x > r || y < t || y > bt)
-      if (beside.some(([x, y]) => is(low, upper(x, y)))) pairs.push({ up, low, w: Math.round(r - l), h: Math.round(bt - t) })
-    }
-  }
-  lift.remove()
-  for (const e of inert) e.setAttribute('inert', '')
-  // one line per defect: the innermost region that lies on another, and the outermost it lies on
-  const inner = pairs.filter((p) => !pairs.some((q) => q.up.el !== p.up.el && p.up.el.contains(q.up.el)))
-  out.overlap = inner.filter((p) => !inner.some((q) => q.up.el === p.up.el && q.low.el !== p.low.el && q.low.el.contains(p.low.el)))
-    .map((p) => name(p.up.el) + ' lies on ' + name(p.low.el) + ' (' + p.w + '×' + p.h + ')')
   return out
 })()`
 
@@ -235,7 +197,7 @@ try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.ha
         () => undefined,
       )
     )?.result?.value
-    for (const k of ['overlap', 'clip']) {
+    for (const k of RULES) {
       if (!lay?.[k]?.length) continue
       found[`${k} ${name} @${w}`] = lay[k].length
       console.log(`${k} ${name} @${w}: ${lay[k].slice(0, 3).join('; ')}${lay[k].length > 3 ? '; …' : ''}`)
@@ -281,6 +243,6 @@ console.log(
 )
 if (bad.length)
   console.log(
-    'over: something is wider than its pane (min-w-0, truncate, or a container query). shift: reserve the place while it loads (Skeleton, a fixed height). box: the page must not place the chat box. overlap: a pane or card lies on a part of another: give each its own grid area, or let the upper one cover the lower one whole. clip: words are cut with no ellipsis: let them wrap, or cut them with `truncate`. error: read the line above.',
+    'over: something is wider than its pane (min-w-0, truncate, or a container query). shift: reserve the place while it loads (Skeleton, a fixed height). box: the page must not place the chat box. overlap: a pane or card lies on a part of another: give each its own grid area, or let the upper one cover the lower one whole. clip: words are cut with no ellipsis: let them wrap, or cut them with `truncate`. gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). error: read the line above.',
   )
 process.exit(bad.length ? 1 : 0)

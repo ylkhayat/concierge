@@ -105,7 +105,16 @@ export function useFrame(): [RefObject<HTMLDivElement | null>, Size] {
     read()
     const o = new ResizeObserver(read)
     o.observe(el)
-    return () => o.disconnect()
+    // (--focus-lead is the shell's, and changes with its arrangement and its focus while this box keeps its width: a
+    // window resized from a narrow arrangement to a very wide one, in focus, was read with the lead of the narrow one
+    // and the page stood in the wrong arrangement, the conversation a 180px strip)
+    const shell = el.closest('.shell')
+    const m = shell && new MutationObserver(read)
+    if (shell) m!.observe(shell, { attributes: true, attributeFilter: ['data-arr', 'data-focus'] })
+    return () => {
+      o.disconnect()
+      m?.disconnect()
+    }
   }, [])
   return [ref, size]
 }

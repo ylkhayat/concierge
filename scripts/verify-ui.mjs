@@ -1,5 +1,6 @@
 // pnpm verify:ui [groups or screens]: starts the preview (the made-up API and vite) on ports of its own, runs the
 // invariants of every screen (dev/preview/invariants.mjs), and stops what it started. Other arguments and INV_* pass through.
+// pnpm verify:sweep [state size level theme]: the same preview, and dev/preview/sizes.mjs in place of the invariants.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 
@@ -33,5 +34,8 @@ if (!up) {
   console.error('the preview did not start')
   process.exit(1)
 }
-const run = spawn('node', ['dev/preview/invariants.mjs', ...process.argv.slice(2)], { env, stdio: 'inherit' })
+// (pnpm verify:sweep is this script with --sweep: the generated states at swept sizes, dev/preview/sizes.mjs)
+const args = process.argv.slice(2)
+const script = args[0] === '--sweep' ? 'dev/preview/sizes.mjs' : 'dev/preview/invariants.mjs'
+const run = spawn('node', [script, ...args.filter((a) => a !== '--sweep')], { env, stdio: 'inherit' })
 run.on('exit', (code) => process.exit(code ?? 1))

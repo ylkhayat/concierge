@@ -191,7 +191,8 @@ export function Inbox({
       </header>
       <div className="relative min-h-0 flex-1" {...bind}>
         <div className="list-scroll">
-          <div className="lcol h-full">
+          {/* (rows are as tall as they are, so the scroll ends clear of the agents strip; a state takes the list's height) */}
+          <div className={`lcol ${live && (held.rows.length || plans?.length) ? '' : 'h-full'}`}>
             {!live ? (
               lost ? (
                 <div role="alert" className="state-line">

@@ -756,7 +756,8 @@
   min-height: 0;
   align-items: flex-start;
   justify-content: center;
-  overflow: hidden;
+  /* (it fits a window of any usual height; in a very short one it scrolls, where its last lines were cut) */
+  overflow: hidden auto;
   padding: clamp(var(--s-6), 18vh, 200px) var(--page-pad, 24px) var(--s-6);
 }
 .home-block {

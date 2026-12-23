@@ -138,7 +138,9 @@ export function NextTicketThread(given: TicketThreadProps) {
 
   const [place, setPlaceState] = useState<Place>(() => {
     const v = param('tpane') ?? param('tab')
-    return v ? placeOf(v, PANES) : (last ?? { slide: 'activity' })
+    const at = v ? placeOf(v, PANES) : (last ?? { slide: 'activity' })
+    // (?under=board: the pane was opened from the Board, as on a pull request's page)
+    return at.pane && param('under') === 'board' ? { ...at, slide: 'board' } : at
   })
   const setPlace = (p: Place) => {
     last = p

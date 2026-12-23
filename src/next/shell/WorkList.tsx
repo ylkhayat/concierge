@@ -299,7 +299,9 @@ export function WorkList({
           aria-label={kind === 'pr' ? 'Pull requests' : 'Tickets'}
           className={`list-scroll ${selecting ? 'pb-16' : ''}`}
         >
-          <div className="lcol h-full">
+          {/* (the rows are as tall as they are: a box of the list's own height let them run over its foot, under the
+              agents strip, with the scroll's clear room not counted) */}
+          <div className={`lcol ${listState === 'ready' ? '' : 'h-full'}`}>
             {/* reading, nothing here, or the rows: one box (the reading and the empty states take the list's height) */}
             <Slot
               hold={false}

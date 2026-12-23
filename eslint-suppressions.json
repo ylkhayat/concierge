@@ -10,8 +10,19 @@
     }
   },
   "src/arm.tsx": {
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 1
+    },
     "design/no-value-in-class": {
       "count": 3
+    }
+  },
+  "src/components/AccountMachines.tsx": {
+    "design/no-position-class": {
+      "count": 1
     }
   },
   "src/components/AccountSecurity.tsx": {
@@ -20,6 +31,15 @@
     }
   },
   "src/components/ActivityFeed.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 2
+    },
+    "design/no-layer-class": {
+      "count": 4
+    },
+    "design/no-position-class": {
+      "count": 2
+    },
     "design/no-shadow-off-scale": {
       "count": 1
     },
@@ -32,6 +52,9 @@
   },
   "src/components/Background.tsx": {
     "design/no-bare-button": {
+      "count": 1
+    },
+    "design/no-position-class": {
       "count": 1
     },
     "design/no-raw-palette": {
@@ -51,7 +74,21 @@
     "design/no-eslint-disable": {
       "count": 3
     },
+    "design/no-fixed-max-w-class": {
+      "count": 4
+    },
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 1
+    },
     "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/components/CommandPalette.tsx": {
+    "design/no-fixed-max-w-class": {
       "count": 1
     }
   },
@@ -67,6 +104,9 @@
     "design/no-bare-button": {
       "count": 16
     },
+    "design/no-fixed-max-w-class": {
+      "count": 3
+    },
     "design/no-min-h-number": {
       "count": 3
     },
@@ -81,6 +121,9 @@
     }
   },
   "src/components/DetailHeader.tsx": {
+    "design/no-position-class": {
+      "count": 1
+    },
     "design/no-shadow-off-scale": {
       "count": 1
     },
@@ -95,6 +138,9 @@
     "design/no-bare-button": {
       "count": 1
     },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
     "design/no-min-h-number": {
       "count": 1
     },
@@ -106,6 +152,12 @@
     }
   },
   "src/components/ExecList.tsx": {
+    "design/no-layer-class": {
+      "count": 2
+    },
+    "design/no-position-class": {
+      "count": 6
+    },
     "design/no-raw-palette": {
       "count": 34
     },
@@ -125,6 +177,15 @@
   "src/components/Explain.tsx": {
     "design/no-bare-button": {
       "count": 23
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 7
+    },
+    "design/no-layer-class": {
+      "count": 4
+    },
+    "design/no-position-class": {
+      "count": 10
     },
     "design/no-raw-palette": {
       "count": 11
@@ -150,6 +211,12 @@
       "count": 4
     },
     "design/no-corner-off-scale": {
+      "count": 1
+    },
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
       "count": 1
     },
     "design/no-shadow-off-scale": {
@@ -189,6 +256,9 @@
   "src/components/Load.tsx": {
     "design/no-bare-button": {
       "count": 6
+    },
+    "design/no-position-class": {
+      "count": 3
     },
     "design/no-raw-palette": {
       "count": 1
@@ -255,7 +325,13 @@
     "design/no-eslint-disable": {
       "count": 2
     },
+    "design/no-layer-class": {
+      "count": 1
+    },
     "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-position-class": {
       "count": 1
     },
     "design/no-set-interval": {
@@ -278,8 +354,16 @@
     "design/no-eslint-disable": {
       "count": 1
     },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
     "design/no-value-in-class": {
       "count": 1
+    }
+  },
+  "src/components/NotHere.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 2
     }
   },
   "src/components/Onboarding.tsx": {
@@ -288,6 +372,15 @@
     },
     "design/no-eslint-disable": {
       "count": 4
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 4
+    },
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 5
     },
     "design/no-set-interval": {
       "count": 2
@@ -308,6 +401,12 @@
     "design/no-bare-button": {
       "count": 3
     },
+    "design/no-layer-class": {
+      "count": 3
+    },
+    "design/no-position-class": {
+      "count": 2
+    },
     "design/no-title": {
       "count": 1
     },
@@ -324,6 +423,15 @@
     "design/no-bare-button": {
       "count": 9
     },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 1
+    },
     "design/no-raw-palette": {
       "count": 1
     },
@@ -338,6 +446,15 @@
     }
   },
   "src/components/PrList.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 6
+    },
     "design/no-raw-palette": {
       "count": 7
     },
@@ -352,6 +469,9 @@
     }
   },
   "src/components/PrStack.tsx": {
+    "design/no-position-class": {
+      "count": 2
+    },
     "design/no-raw-palette": {
       "count": 4
     },
@@ -359,9 +479,23 @@
       "count": 2
     }
   },
+  "src/components/Read.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    }
+  },
   "src/components/Running.tsx": {
     "design/no-eslint-disable": {
       "count": 2
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
+    "design/no-layer-class": {
+      "count": 7
+    },
+    "design/no-position-class": {
+      "count": 1
     },
     "design/no-refetch-interval": {
       "count": 1
@@ -389,8 +523,17 @@
     "design/no-eslint-disable": {
       "count": 1
     },
+    "design/no-fixed-max-w-class": {
+      "count": 3
+    },
+    "design/no-layer-class": {
+      "count": 3
+    },
     "design/no-min-h-number": {
       "count": 2
+    },
+    "design/no-position-class": {
+      "count": 4
     },
     "design/no-value-in-class": {
       "count": 7
@@ -406,6 +549,9 @@
   },
   "src/components/SkillsWorkspace.tsx": {
     "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-position-class": {
       "count": 1
     },
     "design/no-refetch-interval": {
@@ -436,6 +582,9 @@
     "design/no-eslint-disable": {
       "count": 1
     },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
     "design/no-set-interval": {
       "count": 1
     },
@@ -463,6 +612,12 @@
     },
     "design/no-eslint-disable": {
       "count": 1
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 5
+    },
+    "design/no-position-class": {
+      "count": 3
     },
     "design/no-raw-palette": {
       "count": 4
@@ -499,6 +654,9 @@
     }
   },
   "src/components/skillHealth/DiffReview.tsx": {
+    "design/no-layer-class": {
+      "count": 1
+    },
     "design/no-script-measure": {
       "count": 1
     },
@@ -511,6 +669,16 @@
       "count": 1
     },
     "tailwind/no-unknown-classes": {
+      "count": 1
+    }
+  },
+  "src/components/skillHealth/Radar.tsx": {
+    "design/no-position-class": {
+      "count": 2
+    }
+  },
+  "src/components/skillHealth/SkillPanel.tsx": {
+    "design/no-position-class": {
       "count": 1
     }
   },
@@ -567,6 +735,12 @@
     "design/no-eslint-disable": {
       "count": 2
     },
+    "design/no-layer-class": {
+      "count": 6
+    },
+    "design/no-position-class": {
+      "count": 19
+    },
     "design/no-title": {
       "count": 1
     },
@@ -591,6 +765,12 @@
     "design/no-corner-off-scale": {
       "count": 1
     },
+    "design/no-fixed-max-w-class": {
+      "count": 6
+    },
+    "design/no-position-class": {
+      "count": 1
+    },
     "design/no-value-in-class": {
       "count": 1
     }
@@ -602,6 +782,9 @@
     "design/no-eslint-disable": {
       "count": 1
     },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
     "design/no-min-h-number": {
       "count": 1
     }
@@ -609,6 +792,15 @@
   "src/designmode/Review.tsx": {
     "design/no-bare-button": {
       "count": 6
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
+    "design/no-layer-class": {
+      "count": 2
+    },
+    "design/no-position-class": {
+      "count": 4
     },
     "design/no-title": {
       "count": 2
@@ -619,6 +811,12 @@
   },
   "src/designmode/Tokens.tsx": {
     "design/no-bare-button": {
+      "count": 2
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
       "count": 2
     },
     "design/no-title": {
@@ -660,6 +858,11 @@
       "count": 1
     }
   },
+  "src/mobile/MobileApp.tsx": {
+    "design/no-position-class": {
+      "count": 1
+    }
+  },
   "src/mobile/Sheet.tsx": {
     "design/no-eslint-disable": {
       "count": 1
@@ -682,13 +885,35 @@
     "design/no-eslint-disable": {
       "count": 1
     },
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 4
+    },
     "design/no-script-measure": {
       "count": 1
+    }
+  },
+  "src/next/agents/Graph.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 3
+    },
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 2
     }
   },
   "src/next/agents/Inspector.tsx": {
     "design/no-min-h-number": {
       "count": 3
+    }
+  },
+  "src/next/agents/Machines.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 1
     }
   },
   "src/next/conductor/data.ts": {
@@ -737,6 +962,11 @@
       "count": 1
     }
   },
+  "src/next/inbox/SkillPlans.tsx": {
+    "design/no-position-class": {
+      "count": 1
+    }
+  },
   "src/next/inbox/useHeldList.ts": {
     "design/no-eslint-disable": {
       "count": 1
@@ -752,6 +982,11 @@
       "count": 1
     }
   },
+  "src/next/live.tsx": {
+    "design/no-layer-class": {
+      "count": 1
+    }
+  },
   "src/next/shell/Alerts.tsx": {
     "design/no-bare-button": {
       "count": 1
@@ -761,6 +996,9 @@
     }
   },
   "src/next/shell/Open.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
     "design/no-min-h-number": {
       "count": 1
     }
@@ -773,6 +1011,12 @@
   "src/next/shell/WorkList.tsx": {
     "design/no-eslint-disable": {
       "count": 1
+    },
+    "design/no-layer-class": {
+      "count": 2
+    },
+    "design/no-position-class": {
+      "count": 3
     }
   },
   "src/next/shell/notify.ts": {
@@ -789,6 +1033,9 @@
     "design/no-eslint-disable": {
       "count": 1
     },
+    "design/no-position-class": {
+      "count": 1
+    },
     "design/no-script-measure": {
       "count": 1
     }
@@ -799,6 +1046,9 @@
     },
     "design/no-eslint-disable": {
       "count": 24
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 1
     }
   },
   "src/next/work/Chat.tsx": {
@@ -834,6 +1084,14 @@
       "count": 1
     }
   },
+  "src/plans/TicketTable.tsx": {
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 4
+    }
+  },
   "src/plans/bar.tsx": {
     "design/no-bare-button": {
       "count": 4
@@ -853,6 +1111,9 @@
   "src/plans/history.tsx": {
     "design/no-bare-button": {
       "count": 5
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 2
     }
   },
   "src/plans/idea.tsx": {
@@ -861,6 +1122,9 @@
     }
   },
   "src/plans/inspect.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
     "tailwind/no-unknown-classes": {
       "count": 2
     }
@@ -892,6 +1156,12 @@
     "design/no-bare-button": {
       "count": 3
     },
+    "design/no-layer-class": {
+      "count": 4
+    },
+    "design/no-position-class": {
+      "count": 2
+    },
     "design/no-value-in-class": {
       "count": 1
     }
@@ -922,6 +1192,12 @@
   "src/settings/About.tsx": {
     "design/no-bare-button": {
       "count": 3
+    },
+    "design/no-layer-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 1
     },
     "design/no-value-in-class": {
       "count": 1
@@ -968,6 +1244,9 @@
   "src/settings/Limits.tsx": {
     "design/no-bare-button": {
       "count": 1
+    },
+    "design/no-position-class": {
+      "count": 3
     },
     "design/no-title": {
       "count": 2
@@ -1026,6 +1305,12 @@
     }
   },
   "src/thread/CardPage.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
+    "design/no-position-class": {
+      "count": 1
+    },
     "design/no-title": {
       "count": 4
     },
@@ -1036,6 +1321,9 @@
   "src/thread/Circuit.tsx": {
     "design/no-min-h-number": {
       "count": 1
+    },
+    "design/no-position-class": {
+      "count": 2
     },
     "design/no-refetch-interval": {
       "count": 1
@@ -1075,6 +1363,9 @@
   "src/thread/DomainView.tsx": {
     "design/no-corner-off-scale": {
       "count": 1
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 2
     },
     "design/no-raw-palette": {
       "count": 4
@@ -1117,8 +1408,14 @@
     }
   },
   "src/thread/Remarks.tsx": {
+    "design/no-layer-class": {
+      "count": 2
+    },
     "design/no-min-h-number": {
       "count": 1
+    },
+    "design/no-position-class": {
+      "count": 2
     },
     "design/no-script-measure": {
       "count": 2
@@ -1142,6 +1439,9 @@
     "design/no-bare-button": {
       "count": 8
     },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
     "design/no-refetch-interval": {
       "count": 2
     },
@@ -1158,8 +1458,17 @@
     }
   },
   "src/thread/Vitals.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
+    "design/no-layer-class": {
+      "count": 3
+    },
     "design/no-min-h-number": {
       "count": 1
+    },
+    "design/no-position-class": {
+      "count": 2
     },
     "design/no-script-measure": {
       "count": 3
@@ -1172,6 +1481,9 @@
     }
   },
   "src/ui/Caught.tsx": {
+    "design/no-fixed-max-w-class": {
+      "count": 2
+    },
     "design/no-min-h-number": {
       "count": 1
     }
@@ -1185,6 +1497,9 @@
     }
   },
   "src/ui/Settled.tsx": {
+    "design/no-position-class": {
+      "count": 1
+    },
     "design/no-value-in-class": {
       "count": 1
     }
@@ -1200,6 +1515,15 @@
   "src/ui/Thread.tsx": {
     "design/no-eslint-disable": {
       "count": 2
+    },
+    "design/no-fixed-max-w-class": {
+      "count": 1
+    },
+    "design/no-layer-class": {
+      "count": 6
+    },
+    "design/no-position-class": {
+      "count": 3
     },
     "design/no-script-measure": {
       "count": 4
@@ -1219,6 +1543,9 @@
       "count": 1
     },
     "design/no-corner-off-scale": {
+      "count": 1
+    },
+    "design/no-position-class": {
       "count": 1
     },
     "design/no-shadow-off-scale": {
