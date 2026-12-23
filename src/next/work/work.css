@@ -209,10 +209,13 @@
 }
 /* the conversation's region is its column and the two gutters, from the page's left edge: the header's, the tabs', the
    rows' and the chat box's (which stands on this region) are one edge */
+/* the conversation is centred in the page, over the chat box (which stands at one place on every page: dock/place.ts
+   standOf); the context pane, where there is one, is beside it and never under it (asideOf leaves the column its room) */
 .work-read {
-  --read-w: calc(var(--dock-w) + 2 * var(--page-pad));
-  right: auto;
-  width: min(calc(100% - var(--aside)), var(--read-w));
+  left: var(--aside);
+}
+.work-panel:not([data-fill]) {
+  padding-left: var(--aside);
 }
 .work-canvas {
   container: pic / inline-size;
@@ -276,22 +279,6 @@
     display: flex;
   }
 }
-/* ultra: the live Board stands beside the column on Activity as it does on the Board tab (one arrangement, the
-   conversation's width the only difference), and a pane that is only a column leaves it in sight */
-@container stage (min-width: 1700px) {
-  .work-canvas {
-    left: calc(var(--dock-w) + 2 * var(--page-pad));
-    visibility: visible;
-  }
-  .work[data-slide='board'] .work-canvas {
-    left: var(--lane);
-  }
-  .work-panel:not([data-fill]) {
-    right: auto;
-    width: calc(var(--dock-w) + 2 * var(--page-pad));
-    box-shadow: inset -1px 0 0 var(--line);
-  }
-}
 .work-aside > .section-label:not(:first-child) {
   margin-top: var(--s-4);
 }
@@ -346,7 +333,8 @@
 
 /* --- the conversation (ui/Thread.tsx `Transcript col`): one scroll region, its lines on the chat box's column */
 .work-scroll {
-  scrollbar-gutter: stable;
+  /* (both edges: the column stays on the page's centre, where the chat box is, with or without a scrollbar) */
+  scrollbar-gutter: stable both-edges;
   scroll-padding-top: var(--s-4);
   /* the chat box stands under the page today, in the flow: a shell that floats it over the page sets
      --work-dock-clear to its height (--dock-h) and the last line still ends clear of it */
@@ -433,7 +421,7 @@
 /* --- a pane's body (Check, Stack, the description…): the chat box's column, so its left edge is the conversation's */
 .work-pane {
   width: min(100% - 2 * var(--page-pad), var(--dock-w));
-  margin-inline: var(--page-pad) auto;
+  margin-inline: auto;
 }
 .work-pane-pad {
   padding-block: var(--s-4) var(--s-6);

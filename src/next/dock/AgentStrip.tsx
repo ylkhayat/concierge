@@ -4,6 +4,7 @@
 // works, and is amber and still when it waits for the person. Seats hold still (desk.ts seat): an agent arriving or ending
 // moves no other, and past the third they are a count. After them, the speedometer: tokens a minute over every agent, a
 // press away from one line per agent (its own rate in Advanced, its clock, Stop) and the messages held at the front desk.
+// Before them the front desk's own seat (its cursor in the accent): filled when no agent has the focus, a press (or Esc) away.
 //   1 agent    ● #102                               ◔ 3.1k ⌄
 //   4 agents   ● #110  ● #102  ● AC-200  +1          ◔ 12k ⌄
 //   12 agents  ● #110  ● #102  ● AC-200  +9          ◔ 31k ⌄
@@ -17,7 +18,7 @@ import { short } from '../../time.ts'
 import { Pop } from '../kit/Pop.tsx'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
 import { hueStyle } from '../cursor/hue.ts'
-import { costOf, pageOf, rateOf, SEATS, shortOf, wordsOf, type Journey, type Routed } from './desk.ts'
+import { costOf, DESK, pageOf, rateOf, SEATS, shortOf, wordsOf, type Focus, type Journey, type Routed } from './desk.ts'
 import { placeItems } from './parts.tsx'
 import type { Desk } from './useDesk.ts'
 import { clockOf } from './watch.ts'
@@ -42,8 +43,8 @@ export function AgentStrip({
 }: {
   desk: Desk
   advanced: boolean
-  /** the person focuses an agent: its item opens */
-  open: (j: Journey) => void
+  /** the person focuses an agent (its item opens) or the front desk (the open item closes) */
+  open: (j: Journey | Focus) => void
 }) {
   const now = useNow(1000)
   const { armed, arm } = useArm()
@@ -55,7 +56,25 @@ export function AgentStrip({
   const cost = costOf(desk.rate?.usdPerHour)
   return (
     <div className="desk-strip" data-desk-strip>
-      <div className="desk-seats" role="group" aria-label="Agents at work">
+      <div className="desk-seats" role="group" aria-label="Who the chat box talks to">
+        {/* the front desk's own seat, always first: where the focus is when no agent has it, and the way back (Esc) */}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="desk-seat desk-home"
+          data-on={desk.focus.at === 'desk' ? '' : undefined}
+          aria-pressed={desk.focus.at === 'desk'}
+          label="Front desk: your words are routed to the right agent"
+          tip="Front desk · routes your words · Esc"
+          tipSide="top"
+          onClick={() => open(DESK)}
+        >
+          <span className="desk-cur" aria-hidden>
+            <svg viewBox="0 0 20 22">
+              <path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" />
+            </svg>
+          </span>
+        </Button>
         {desk.seats.slice(0, SEATS).map((k, i) => {
           const j = k ? by.get(k) : undefined
           // (an agent ended: its seat stays, empty, so no other moves)
@@ -70,7 +89,7 @@ export function AgentStrip({
               data-state={j.state}
               aria-pressed={on === j.key}
               label={`${j.label}: ${wordsOf(j)}`}
-              tip={`${j.label} · ${wordsOf(j)}`}
+              tip={`${j.label} · ${wordsOf(j)}${on === j.key ? ' · talking to it' : ' · Tab'}`}
               tipSide="top"
               onClick={() => open(j)}
             >

@@ -185,6 +185,7 @@ for (let i = 0; i < 60; i++) {
   if (r?.result?.value) break
 }
 
+const probes = []
 let bad = 0,
   broken = 0 // captures that hung or came back blank: the run fails on these
 for (const theme of themes)
@@ -203,6 +204,14 @@ for (const theme of themes)
       const shot = await send('Page.captureScreenshot', { format: 'png' }).catch((e) => {
         logs.push('HUNG ' + e.message)
       })
+      // SWEEP_PROBE: where the chat box is on every screen, and whether the page is wider than its window (boxes.json)
+      if (process.env.SWEEP_PROBE) {
+        const pr = await send('Runtime.evaluate', {
+          returnByValue: true,
+          expression: `(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round) }; return { box: r('.work-box'), strip: r('.desk-strip'), over: document.documentElement.scrollWidth - innerWidth, scrollY: document.documentElement.scrollHeight - innerHeight } })()`,
+        }).catch(() => undefined)
+        probes.push({ name, w, theme, ...(pr?.result?.value ?? {}) })
+      }
       const f = join(out, `${name}-${w}-${theme}.png`)
       const png = Buffer.from(shot?.data ?? '', 'base64')
       // a real screen is hundreds of KB; a blank frame a few
@@ -230,4 +239,5 @@ for (const theme of themes)
 if (level && levelWas) await config(JSON.stringify({ level: levelWas }))
 console.log(bad ? `${bad} captures had page errors` : 'no page errors')
 chrome.kill()
+if (process.env.SWEEP_PROBE) writeFileSync(join(out, 'boxes.json'), JSON.stringify(probes))
 process.exit(broken ? 1 : 0)

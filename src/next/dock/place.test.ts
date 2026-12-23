@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AGENTS_ROOM, boxOf, placeOf } from './place.ts'
+import { AGENTS_ROOM, boxOf, placeOf, standOf } from './place.ts'
 
 test('no pane: the row is the pane, nothing beside it', () => {
   assert.deepEqual(placeOf({ left: 56, width: 764 }, undefined), {
@@ -75,4 +75,15 @@ test('a side pane that belongs to the stage (data-dock-with) does not move the b
   const row = { left: 56, width: 1384 }
   const p = placeOf(row, { left: 56, width: 1384 })
   assert.deepEqual(boxOf(p, { left: 56, width: 1384 }, row), boxOf(p, { left: 56, width: 1024 + 360 }, row))
+})
+
+test('the box has ONE place in a window: the same with a list beside the row as with none', () => {
+  // 1440 wide, a 56px rail: a list page's row starts after the 360px list, a page with no list at the rail
+  const listed = standOf(1440 - 56 - 360)
+  const bare = standOf(1440 - 56, 360)
+  assert.deepEqual(listed, { x: 112, w: 800 })
+  assert.deepEqual(bare, { x: 360 + 112, w: 800 }) // (the same place on screen: 56 + 360 + 112)
+  // a narrow window has no list column: centred in the row, less its gutters
+  assert.deepEqual(standOf(764), { x: 24, w: 716 })
+  assert.deepEqual(standOf(300, 360), { x: 360, w: 0 })
 })

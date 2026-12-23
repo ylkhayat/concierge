@@ -63,9 +63,9 @@ import './work.css'
 export type Size = Band
 
 /** The context pane's width for a page `w` wide: none under ultra (1700), then three tenths of the page between 352 and
- *  640px, so a very wide page gives it room and the conversation's region stays the wider one. */
+ *  640px, and never so wide that it reaches the conversation: that column is centred on the page, over the chat box. */
 export const asideOf = (w: number): number =>
-  bandOf(w) === 'ultra' ? Math.min(640, Math.max(352, Math.round(w * 0.3))) : 0
+  bandOf(w) === 'ultra' ? Math.min(640, Math.max(352, Math.round(w * 0.3)), Math.floor((w - 848) / 2)) : 0
 
 /** The page's own width as one of its four arrangements, known before the first paint (so nothing is drawn in one and
  *  redrawn in another). The stylesheet reads the same thresholds as container queries; this is for what a stylesheet

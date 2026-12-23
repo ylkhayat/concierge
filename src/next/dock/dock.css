@@ -489,10 +489,17 @@
   padding-inline: 6px;
   container-type: inline-size;
 }
-.dock-row[data-free]:not([data-aside]) > .dock-watch[data-watch][data-desk] {
+.dock-row[data-free]:not([data-aside]):not([data-lead]) > .dock-watch[data-watch][data-desk] {
   display: flex;
   left: calc(var(--dock-x, 0px) + 8px);
   width: min(359px, calc(var(--dock-bx, 0px) - var(--dock-x, 0px) - 16px));
+}
+/* a page with no list: the strip is where the list's foot is on the pages that have one (place.ts standOf) */
+.dock-row[data-lead]:not([data-aside]) > .dock-watch[data-watch][data-desk] {
+  display: flex;
+  left: 0;
+  width: calc(var(--dock-lead, 0px) - 1px);
+  max-width: none;
 }
 .dock-row[data-aside] > .dock-watch[data-watch][data-desk] {
   display: flex;
@@ -522,7 +529,7 @@
   box-sizing: border-box;
   display: inline-flex;
   flex: none;
-  width: 82px;
+  width: 74px;
   height: var(--ctl-sm);
   justify-content: flex-start;
   gap: 3px;
@@ -537,6 +544,13 @@
   border-radius: var(--radius-ctl);
   background: var(--fill-strong);
   color: var(--fg-1);
+}
+/* the front desk's own seat: its cursor alone, in the accent */
+.desk-seat.desk-home {
+  width: var(--ctl-sm);
+  justify-content: center;
+  margin-right: 2px;
+  padding-inline: 0;
 }
 .desk-seat[data-state='asks'] {
   color: var(--fg-1);

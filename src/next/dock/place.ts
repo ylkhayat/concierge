@@ -64,6 +64,18 @@ export function boxOf(
   return { x: Math.round(left + (right - left - w) / 2), w }
 }
 
+/**
+ * THE BOX'S ONE PLACE. The box stands at the same place on every page of a window: centred in the room right of the list
+ * column, whether or not the page on screen has a list (`lead` is that column's width where the page has none beside the
+ * row, 0 where the list already stands left of the row or the window is too narrow for one). Pages put what is read with
+ * the box (the conversation, a reading pane) on the same centre. Moving between pages moves nothing down here.
+ */
+export function standOf(rowW: number, lead = 0, gutter = 24, dockW = DOCK_W): { x: number; w: number } {
+  const room = Math.max(0, rowW - lead)
+  const w = Math.round(Math.max(0, Math.min(room - 2 * gutter, dockW)))
+  return { x: Math.round(lead + (room - w) / 2), w }
+}
+
 // (on screen: laid out, and not in a part of the page that is put aside (`inert`: a tab not shown, a pane closed). A page
 // drawn but not yet shown while it is read (`invisible`) is on screen for this: its stage is where it will be)
 const visible = (el: HTMLElement) => !!el.offsetWidth && el.getClientRects().length > 0 && !el.closest('[inert]')
@@ -158,7 +170,15 @@ export function bind(row: HTMLElement) {
       if (!el.parentElement?.closest('[data-dock-stage]')) outer = el
     const region = pane && regionOf(pane)
     const p = placeOf(rowSpan, scaled(outer ? restOf(outer) : region), pad)
-    const bx = boxOf(p, scaled(region), rowSpan, pane?.getAttribute('data-dock-stage') === 'col' ? 0 : pad)
+    // a list column left of the row (the shell's: it runs to the window's foot beside the box)
+    const shell = row.closest<HTMLElement>('.shell')
+    const aside = row.closest('.shell-main')?.previousElementSibling
+    const aw = aside instanceof HTMLElement && aside.matches('.shell-list') ? aside.offsetWidth : 0
+    // where the page has no list beside the row, the box keeps the place it has on the pages that do (standOf)
+    const arr = shell?.getAttribute('data-arr')
+    const token = arr === 'ultra' ? '--list-w-ultra' : arr === 'wide' ? '--list-w' : ''
+    const lead = aw || !token || !shell ? 0 : parseFloat(getComputedStyle(shell).getPropertyValue(token)) || 0
+    const bx = shell ? standOf(rowSpan.width, lead, pad) : boxOf(p, scaled(region), rowSpan, pad)
     // the same stage resized (a side pane, the window): the box is where the stage is in this very frame, no easing of
     // its own; another stage: it eases there (dock.css reads data-snap)
     const key = `${bx.x}:${bx.w}`
@@ -189,12 +209,12 @@ export function bind(row: HTMLElement) {
     const lane = pane?.querySelector<HTMLElement>('.xb-dock[data-lane]')
     flag('data-strip', !!lane && lane.getClientRects().length > 0 && lane.offsetWidth > 8)
     flag('data-free', bx.x >= AGENTS_ROOM)
-    // a list column left of the row (the shell's: it runs to the window's foot beside the box): the agents strip of a
-    // server with a front desk stands at its foot, on the box's line (dock.css reads --dock-aside)
-    const aside = row.closest('.shell-main')?.previousElementSibling
-    const aw = aside instanceof HTMLElement && aside.matches('.shell-list') ? aside.offsetWidth : 0
+    // the agents strip of a server with a front desk stands at the list column's foot, on the box's line, and in the
+    // same place on a page with no list (dock.css reads --dock-aside and --dock-lead)
     set(row, '--dock-aside', `${aw}px`)
     flag('data-aside', aw >= AGENTS_ROOM)
+    set(row, '--dock-lead', `${lead}px`)
+    flag('data-lead', lead >= AGENTS_ROOM)
     // a card open over the box: the page's scroll ends clear of it (.dock-clear reads --dock-over)
     const card = row.querySelector<HTMLElement>('.dock-card-in')
     if (pane) set(pane, '--dock-over', card ? `${card.offsetHeight + 8}px` : undefined)
