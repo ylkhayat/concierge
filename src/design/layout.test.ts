@@ -54,7 +54,7 @@ for (const [what, n, most, use] of [
   [
     'widths a layout changes at, other than 700 / 1100 / 1700',
     sheets.reduce((k, [, t]) => k + turns(t).length, 0),
-    10,
+    11,
     '@container with --container-mid / -wide / -ultra (700, 1100, 1700): a fourth number is a fourth layout to check on every page',
   ],
   [

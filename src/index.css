@@ -69,8 +69,9 @@ html {
     opacity: 0;
   }
 }
-/* iOS zooms into any field under 16px when you tap it: on a phone fields are 16px */
-@media (max-width: 699.98px) {
+/* iOS zooms into any field under 16px when you tap it: on a phone and a small tablet in portrait (an iPad mini is
+   744 wide, and gets the desktop app) fields are 16px. A device's width, so asked of the window */
+@media (max-width: 767px) {
   input,
   textarea,
   select {
