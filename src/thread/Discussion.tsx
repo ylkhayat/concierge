@@ -47,6 +47,7 @@ export function useDiscussions(target: string | undefined, member?: string) {
   const q = useApi<Discussions>(path)
   return {
     d: q.data,
+    wait: q.isLoading, // the first read is on its way: what the cards say is not known yet (not "nothing written")
     set: (v: Discussions | undefined) => {
       if (path) remember(path, v)
     },

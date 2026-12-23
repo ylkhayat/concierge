@@ -959,6 +959,7 @@ export function NextTicketThread(given: TicketThreadProps) {
               working={working}
               since={now.since ?? run?.startedAt}
               subject={t.id}
+              loading={talks.wait || feedLoading}
               onAbout={setAbout}
               onGo={(ch) => {
                 setSlide('activity')

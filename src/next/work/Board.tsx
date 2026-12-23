@@ -373,7 +373,9 @@ export function Board({
   restKey,
   map,
   looking = true,
+  loading = false,
 }: {
+  loading?: boolean // the page's reads have not all landed: the board's frame stands, no box is drawn (and none moves when they do)
   looking?: boolean // this Board is the pane on screen (the page says): only then may the agent's changes be played at you
   map?: { lens: Lens; setLens: (l: Lens) => void } // the nodes are a map of terms (mindmap.ts): its layout, its way back, its lens
   rest?: ReactNode // the map's lane when nothing is picked: the Next panel (Next.tsx); Esc and Close come back to it
@@ -447,7 +449,13 @@ export function Board({
   const sig = lastTalk ? `${subject}|${lastTalk.key}|${lastTalk.reply ? 1 : 0}|${lastTalk.ops?.length ?? 0}` : subject
   // held in the render itself (no frame of the new layout before the beat): the board as it was until the beat ends
   const [shownSig, setShownSig] = useState(sig)
-  const arriving = sig !== shownSig && !!lastTalk?.reply && shownSig.startsWith(`${subject}|`)
+  // (what a page that was still loading read in is not an answer that has just come: nothing is played for it)
+  const wasLoading = useRef(loading)
+  useLayoutEffect(() => {
+    wasLoading.current = loading
+  })
+  const arriving =
+    !loading && !wasLoading.current && sig !== shownSig && !!lastTalk?.reply && shownSig.startsWith(`${subject}|`)
   const held = useRef(events)
   if (!arriving) held.current = events
   // the agent's changes played one after another (choreo.ts): `base` is the board as it was, `ch` the sequence being played or just played
@@ -1812,7 +1820,7 @@ export function Board({
     o.observe(el)
     setBoxH(el.offsetHeight)
     return () => o.disconnect()
-  }, [docked])
+  }, [docked, loading])
   // --- the lane under the map: folded to one line (default), or open; remembered per kind (a PR, a ticket) ---------------
   const kind = /#\d+$/.test(subject) ? 'pr' : 'ticket'
   const [laneOpen, setLaneOpen] = useState(() => {
@@ -2824,108 +2832,112 @@ export function Board({
       >
         {area.w > 0 && (
           <>
-            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-              {laid.wires
-                .filter((w) => !cardIds.has(w.id))
-                .map((w) => (
-                  <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />
-                ))}
-            </svg>
-            {laid.items
-              .filter((p) => !isVis(p) && (p.type === 'region' || p.type === 'line' || p.type === 'text'))
-              .map(item)}
-            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-              {laid.wires
-                .filter((w) => cardIds.has(w.id))
-                .map((w) => (
-                  <path
-                    key={w.id}
-                    d={w.d}
-                    data-k={w.kind}
-                    data-dim={w.dim ? '' : undefined}
-                    data-on={
-                      w.id === `wire:${over}` ||
-                      (!!over &&
-                        !!tree.nodes.get(w.id.slice(5))?.parent &&
-                        (tree.nodes.get(w.id.slice(5))!.parent === over ||
-                          tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) ||
-                      w.id === `wire:${cur}` ||
-                      (pick?.at === 'node' && w.id === `wire:${pick.key}`)
-                        ? ''
-                        : undefined
-                    }
-                    markerStart={w.kind === 'red' ? 'url(#xb-dot-red)' : undefined}
-                    markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined}
-                  />
-                ))}
-            </svg>
-            {laid.items.filter((p) => !isVis(p) && p.type === 'card').map(item)}
-            {/* (the visuals in a group of their own: a frame that changes from a line to a card is never mounted again, so it
+            {!loading && (
+              <>
+                <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+                  {laid.wires
+                    .filter((w) => !cardIds.has(w.id))
+                    .map((w) => (
+                      <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />
+                    ))}
+                </svg>
+                {laid.items
+                  .filter((p) => !isVis(p) && (p.type === 'region' || p.type === 'line' || p.type === 'text'))
+                  .map(item)}
+                <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+                  {laid.wires
+                    .filter((w) => cardIds.has(w.id))
+                    .map((w) => (
+                      <path
+                        key={w.id}
+                        d={w.d}
+                        data-k={w.kind}
+                        data-dim={w.dim ? '' : undefined}
+                        data-on={
+                          w.id === `wire:${over}` ||
+                          (!!over &&
+                            !!tree.nodes.get(w.id.slice(5))?.parent &&
+                            (tree.nodes.get(w.id.slice(5))!.parent === over ||
+                              tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) ||
+                          w.id === `wire:${cur}` ||
+                          (pick?.at === 'node' && w.id === `wire:${pick.key}`)
+                            ? ''
+                            : undefined
+                        }
+                        markerStart={w.kind === 'red' ? 'url(#xb-dot-red)' : undefined}
+                        markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined}
+                      />
+                    ))}
+                </svg>
+                {laid.items.filter((p) => !isVis(p) && p.type === 'card').map(item)}
+                {/* (the visuals in a group of their own: a frame that changes from a line to a card is never mounted again, so it
                 never reloads) */}
-            {laid.items.filter(isVis).map(item)}
-            {laid.items
-              .filter((p) => !isVis(p) && (p.type === 'row' || p.type === 'note' || p.type === 'more'))
-              .map(item)}
-            {maker && <Maker x={maker.x} y={maker.y} />}
-            {ghosts.map((g) => (
-              <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />
-            ))}
-            <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-              <defs>
-                <marker
-                  id="xb-arrow"
-                  viewBox="0 0 8 8"
-                  refX="7"
-                  refY="4"
-                  markerWidth="7"
-                  markerHeight="7"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" />
-                </marker>
-                <marker
-                  id="xb-arrow-red"
-                  viewBox="0 0 8 8"
-                  refX="7"
-                  refY="4"
-                  markerWidth="7"
-                  markerHeight="7"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" />
-                </marker>
-                <marker id="xb-dot-red" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5">
-                  <circle cx="3" cy="3" r="3" className="xb-arrowhead-red" />
-                </marker>
-              </defs>
-              {routed.map(({ l, r }) => (
-                <path
-                  key={l.id}
-                  d={r.d}
-                  data-temp={l.keep ? undefined : ''}
-                  data-on={view.at === l.from || view.at === l.to ? '' : undefined}
-                  markerEnd="url(#xb-arrow)"
-                />
-              ))}
-            </svg>
-            {routed.map(({ l, r }) =>
-              !l.label ? null : r.label ? (
-                <span
-                  key={`label:${l.id}`}
-                  className="xb-link-label"
-                  data-temp={l.keep ? undefined : ''}
-                  style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}
-                >
-                  {l.label}
-                </span>
-              ) : (
-                <Tip key={`label:${l.id}`} text={l.label}>
-                  <span
-                    className="xb-link-hit"
-                    style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }}
-                  />
-                </Tip>
-              ),
+                {laid.items.filter(isVis).map(item)}
+                {laid.items
+                  .filter((p) => !isVis(p) && (p.type === 'row' || p.type === 'note' || p.type === 'more'))
+                  .map(item)}
+                {maker && <Maker x={maker.x} y={maker.y} />}
+                {ghosts.map((g) => (
+                  <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />
+                ))}
+                <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+                  <defs>
+                    <marker
+                      id="xb-arrow"
+                      viewBox="0 0 8 8"
+                      refX="7"
+                      refY="4"
+                      markerWidth="7"
+                      markerHeight="7"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" />
+                    </marker>
+                    <marker
+                      id="xb-arrow-red"
+                      viewBox="0 0 8 8"
+                      refX="7"
+                      refY="4"
+                      markerWidth="7"
+                      markerHeight="7"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" />
+                    </marker>
+                    <marker id="xb-dot-red" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5">
+                      <circle cx="3" cy="3" r="3" className="xb-arrowhead-red" />
+                    </marker>
+                  </defs>
+                  {routed.map(({ l, r }) => (
+                    <path
+                      key={l.id}
+                      d={r.d}
+                      data-temp={l.keep ? undefined : ''}
+                      data-on={view.at === l.from || view.at === l.to ? '' : undefined}
+                      markerEnd="url(#xb-arrow)"
+                    />
+                  ))}
+                </svg>
+                {routed.map(({ l, r }) =>
+                  !l.label ? null : r.label ? (
+                    <span
+                      key={`label:${l.id}`}
+                      className="xb-link-label"
+                      data-temp={l.keep ? undefined : ''}
+                      style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}
+                    >
+                      {l.label}
+                    </span>
+                  ) : (
+                    <Tip key={`label:${l.id}`} text={l.label}>
+                      <span
+                        className="xb-link-hit"
+                        style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }}
+                      />
+                    </Tip>
+                  ),
+                )}
+              </>
             )}
             {map &&
               (() => {
@@ -3032,7 +3044,7 @@ export function Board({
                 {zoomed.parent ? `Up to ${tree.nodes.get(zoomed.parent)?.title}` : 'All of it'}
               </Button>
             )}
-            {!docked && (
+            {!docked && !loading && (
               <section
                 ref={boxRef}
                 className="xb-box"

@@ -1194,6 +1194,7 @@ export function NextPrThread(given: PrThreadProps) {
         since={now.since ?? job?.startedAt}
         subject={pr.id}
         looking={slide === 'board'}
+        loading={talks.wait || feedLoading || (lens === 'business' && dom.isLoading)}
         onAbout={setAbout}
         onCompose={compose}
         rest={nextPanel}
