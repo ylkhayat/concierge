@@ -112,6 +112,7 @@ For an agent putting a page together. One rule a line; each names where it lives
 - An overview screen **must not** scroll the page: it fits its window, and only a pane scrolls inside it.
 - A new page, pane or state **must** get a line in `dev/preview/screens.mjs` (`dev/preview/screens.test.ts` fails on one without), and `pnpm verify:ui` **must** end with nothing new or worse.
 - A shared part that takes words or a list **should** stand in the kit under awkward content (`src/dev/KitStress.tsx`): it fits any box before a page relies on it.
+- The app checks its own layout where it is really used (`src/next/audit/live.ts`): left alone for two seconds, the open page asks itself the screen check's predicates (`src/design/audit/predicates.ts`) once per state and window size, and tells the server what failed. Read it with `pnpm ui:faults [host]` (`GET /api/ui/faults`; kept in the state folder's `ui-faults.json`): the rule, where the app was (`route/view/open/slide/pane/layer/arrangement/level/theme`), the window and zoom, and the parts at fault as `tag.class` with their boxes. It holds no word of a page, so it can be pasted anywhere. Nothing of it shows in the app. A fault read there **should** become a screen in `dev/preview/screens.mjs` at that size before it is fixed.
 
 ## Elevation & Depth
 

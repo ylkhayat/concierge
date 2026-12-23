@@ -155,6 +155,10 @@ function firstRoute(): Route {
 
 export function NextApp() {
   useEffect(startUsage, [])
+  // the app looks at its own layout when it is left alone (audit/live.ts); loaded apart from the app, after it
+  useEffect(() => {
+    void import('./audit/live.ts').then((m) => m.startLiveAudit()).catch(() => {})
+  }, [])
   const [root, setRoot] = useState<HTMLDivElement | null>(null) // the app's own box: its width picks the arrangement
   const arr = useArrangement(root)
   const paneFocus = usePaneFocus() // the kind of pane an item page shows asks for the room (work/paneFocus.ts)
