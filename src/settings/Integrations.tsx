@@ -1,6 +1,7 @@
 // Integrations, each on a page of its own: what it does, whether it is connected, its setup in order, and what it may
 // write. GitHub and Linear are the two Concierge works with; the tools the agents themselves reach (MCP servers and
 // connectors) are the third page. One page shows at a time, chosen on top.
+import { Stack } from '../design/layout/Stack.tsx'
 import { ArrowLeftRight, Radio, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { HooksView } from '../../server/routes/hooks.ts'
@@ -136,21 +137,21 @@ export function Integrations({
 }) {
   const basic = useBasic()
   return (
-    <div className="space-y-4">
-      <section aria-label="GitHub" className="space-y-2">
+    <Stack gap={4}>
+      <Stack as="section" gap={2} aria-label="GitHub">
         <SectionLabel className="!px-0">GitHub</SectionLabel>
         <GitHub go={go} />
-      </section>
-      <section aria-label="Linear" className="space-y-2">
+      </Stack>
+      <Stack as="section" gap={2} aria-label="Linear">
         <SectionLabel className="!px-0">Linear</SectionLabel>
         <Linear setup={setup} saveConfig={saveConfig} />
-      </section>
+      </Stack>
       {!basic && (
-        <section aria-label="Agent tools" className="space-y-2">
+        <Stack as="section" gap={2} aria-label="Agent tools">
           <SectionLabel className="!px-0">Agent tools</SectionLabel>
           <Connections toast={toast} />
-        </section>
+        </Stack>
       )}
-    </div>
+    </Stack>
   )
 }

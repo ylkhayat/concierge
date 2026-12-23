@@ -2,6 +2,8 @@
 // its CPU, memory and disk (the whole machine, and the share Concierge's agents take), its agents, and what you can do
 // from here (work machine, log, restart). Then the keys every machine shares, which fill themselves from the machines'
 // own .env files.
+import { Stack } from '../design/layout/Stack.tsx'
+import { Cluster } from '../design/layout/Cluster.tsx'
 import { Swap } from '../design/Swap.tsx'
 import { Alignment, NearbyMachines } from './NearbyMachines.tsx'
 import { HardDrive, Laptop, Cpu, MemoryStick, Bot, Server, ShieldCheck, Pencil } from 'lucide-react'
@@ -350,7 +352,7 @@ export function MachinesSettings() {
         </>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <Cluster gap={2}>
             <Name id={m.name} />
             {m.control && <Badge tone="accent">control plane</Badge>}
             {m.role && ROLE[m.role] && <Badge>{ROLE[m.role]}</Badge>}
@@ -377,11 +379,11 @@ export function MachinesSettings() {
                 Restart
               </ActBtn>
             </span>
-          </div>
+          </Cluster>
           <Aside>
             <Tiles m={m} />
           </Aside>
-          <div className="flex flex-wrap items-center gap-3 rounded-ctl px-3.5 py-2.5 ring-1 ring-line">
+          <Cluster gap={3} className="rounded-ctl px-3.5 py-2.5 ring-1 ring-line">
             <Laptop className="size-4 text-fg-3" />
             <div className="min-w-0 flex-1">
               <div className="text-small font-medium text-fg-1">Work machine</div>
@@ -419,7 +421,7 @@ export function MachinesSettings() {
                 Make it my work machine
               </ActBtn>
             )}
-          </div>
+          </Cluster>
           {log?.name === m.name && (
             <pre className="max-h-80 overflow-auto rounded-ctl bg-zinc-950 p-3 font-mono text-micro leading-relaxed text-zinc-200">
               {log.error ??
@@ -469,7 +471,7 @@ export function SharedKeys({
   const v = all?.filter((k) => !only || only(k.name))
   if (!v?.length) return null
   return (
-    <div data-set-group className="space-y-2">
+    <Stack gap={2} data-set-group>
       <header>
         <h3 className="text-small font-semibold text-fg-1">{heading}</h3>
         <p className="text-meta text-fg-3">
@@ -481,7 +483,7 @@ export function SharedKeys({
       </header>
       <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
         {v.map((k) => (
-          <li key={k.name} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
+          <Cluster as="li" gap={3} key={k.name} className="px-3.5 py-2.5">
             <ShieldCheck className={`size-4 ${k.shared ? 'text-ok-text' : 'text-fg-4'}`} />
             <div className="min-w-0 flex-1">
               <div className="text-small font-medium text-fg-1">{k.label}</div>
@@ -555,10 +557,10 @@ export function SharedKeys({
                 </Button>
               </span>
             )}
-          </li>
+          </Cluster>
         ))}
       </ul>
-    </div>
+    </Stack>
   )
 }
 

@@ -1,6 +1,7 @@
 // What a page of settings is made of: a titled group of rows, a row with its control, a labelled setting, the switch,
 // and the few button and field looks the pages share. Settings, the setup and the status bar's chips all take them
 // from here, so none of them has to import a 2,000-line page to draw a switch.
+import { Stack } from '../design/layout/Stack.tsx'
 import { Check, Info, type LucideIcon } from 'lucide-react'
 import { createContext, useContext, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button } from '../design/Button.tsx'
@@ -28,13 +29,13 @@ function useFlip() {
 
 export function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <section data-set-group className="space-y-2">
+    <Stack as="section" gap={2} data-set-group>
       <header>
         <h3 className="text-small font-semibold text-fg-1 ">{title}</h3>
         {hint && <p className="text-meta text-fg-3">{hint}</p>}
       </header>
       <div className="divide-y divide-line overflow-hidden card ">{children}</div>
-    </section>
+    </Stack>
   )
 }
 

@@ -1,3 +1,4 @@
+import { Stack } from '../design/layout/Stack.tsx'
 import {
   Check,
   ChevronRight,
@@ -238,12 +239,12 @@ export function WorkflowCards({
       : []),
   ]
   return (
-    <div className="space-y-3">
+    <Stack gap={3}>
       {notFound(missing)}
       {cards.map((c) => (
         <WorkflowCard key={c.work} {...c} go={go} onFound={seen} />
       ))}
-    </div>
+    </Stack>
   )
 }
 
@@ -433,7 +434,7 @@ export function WorkflowCard({
         </div>
       )}
       {editing && (
-        <div className="space-y-3 border-t border-line px-4 py-3.5">
+        <Stack gap={3} className="border-t border-line px-4 py-3.5">
           <div>
             <p className="label mb-1.5 text-fg-4">Command</p>
             <div className="flex items-center gap-2">
@@ -523,7 +524,7 @@ export function WorkflowCard({
               {all && !shown.length && <li className="px-2 py-1.5 text-small text-fg-3">No skill matches.</li>}
             </ul>
           </div>
-        </div>
+        </Stack>
       )}
     </section>
   )
@@ -676,7 +677,7 @@ export function RoleSlots({
   )
   const unset = SLOTS.filter(([k]) => !has(k))
   return (
-    <section className="space-y-2">
+    <Stack as="section" gap={2}>
       <header>
         <h3 className="text-small font-semibold text-fg-1">{ROLES[role].label}: what it runs</h3>
         <p className="text-meta text-fg-3">
@@ -688,7 +689,7 @@ export function RoleSlots({
           {err}
         </p>
       )}
-      <div className="space-y-3">
+      <Stack gap={3}>
         {notFound(Object.values(found).filter((f) => f === false).length)}
         {SLOTS.filter(([k]) => has(k)).map(card)}
         {unset.length > 0 && (
@@ -697,10 +698,12 @@ export function RoleSlots({
               <ChevronRight className="size-3.5 transition-transform group-open/unset:rotate-90" />
               Not set: {unset.map(([, label]) => label).join(', ')}
             </summary>
-            <div className="mt-2 space-y-3">{unset.map(card)}</div>
+            <Stack gap={3} className="mt-2">
+              {unset.map(card)}
+            </Stack>
           </details>
         )}
-      </div>
-    </section>
+      </Stack>
+    </Stack>
   )
 }

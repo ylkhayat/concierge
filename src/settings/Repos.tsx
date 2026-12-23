@@ -1,3 +1,5 @@
+import { Stack } from '../design/layout/Stack.tsx'
+import { Cluster } from '../design/layout/Cluster.tsx'
 import {
   Image as ImageIcon,
   ChevronRight,
@@ -22,6 +24,7 @@ import { api, type Health } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { useArm } from '../arm.tsx'
 import { Skeleton } from '../components/Connections.tsx'
+import { Slot } from '../design/Slot.tsx'
 import { Checks, input, Row, Select, Setting, Toggle } from '../ui/settings.tsx'
 import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
@@ -321,7 +324,7 @@ export function Repositories({
         <SectionLabel className="!px-0">Add a workspace</SectionLabel>
         <AddWorkspace onAdded={changed} toast={toast} />
         {offers.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 py-2">
+          <Cluster gap={2} className="py-2">
             <span className="text-meta text-fg-3">From your recent PRs</span>
             {offers.slice(0, 6).map((s) => (
               <Chip
@@ -335,7 +338,7 @@ export function Repositories({
                 {s.prs > 0 && <span className="font-sans text-micro text-fg-3">{s.prs} PRs</span>}
               </Chip>
             ))}
-          </div>
+          </Cluster>
         )}
         <AddRow
           icon={FolderGit2}
@@ -392,7 +395,7 @@ export function WorkspaceHead({
       return onRemoved()
     })
   return (
-    <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+    <Cluster as="header" gap={2} className="border-b border-line px-4 py-3">
       <h3 data-set-name className="font-mono text-body font-semibold text-fg-1">
         {owner}
       </h3>
@@ -414,7 +417,7 @@ export function WorkspaceHead({
           Remove workspace
         </ActBtn>
       </span>
-    </header>
+    </Cluster>
   )
 }
 
@@ -452,7 +455,7 @@ export function OwnerRepos({
       </div>
     )
   return (
-    <div className="space-y-2 px-4 py-3">
+    <Stack gap={2} className="px-4 py-3">
       <div className="flex items-center gap-2">
         <input
           value={find}
@@ -469,13 +472,14 @@ export function OwnerRepos({
           Done
         </Button>
       </div>
-      {q.isLoading ? (
-        <Skeleton rows={3} />
-      ) : q.error ? (
-        <p className="text-small text-fail-text">{(q.error as Error).message}</p>
-      ) : !list.length ? (
-        <p className="text-small text-fg-3">{find ? 'None matches.' : 'Every repository here is watched.'}</p>
-      ) : (
+      {/* (opened by a press: only the state shown takes room) */}
+      <Slot
+        hold={false}
+        state={q.isLoading ? 'loading' : q.error ? 'failed' : !list.length ? 'empty' : 'ready'}
+        loading={<Skeleton rows={3} />}
+        failed={<p className="text-small text-fail-text">{(q.error as Error | null)?.message}</p>}
+        empty={<p className="text-small text-fg-3">{find ? 'None matches.' : 'Every repository here is watched.'}</p>}
+      >
         <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-ctl ring-1 ring-line">
           {list.slice(0, 100).map((r) => (
             <li key={r.repo} className="flex items-center gap-2 px-3 py-2">
@@ -499,8 +503,8 @@ export function OwnerRepos({
             </li>
           ))}
         </ul>
-      )}
-    </div>
+      </Slot>
+    </Stack>
   )
 }
 
@@ -526,7 +530,7 @@ export function AddWorkspace({ onAdded, toast }: { onAdded: () => unknown; toast
   return (
     <>
       {(q.data ?? []).length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 py-2">
+        <Cluster gap={2} className="py-2">
           {(q.data ?? []).map((o) => (
             <ActBtn
               variant="ghost"
@@ -542,7 +546,7 @@ export function AddWorkspace({ onAdded, toast }: { onAdded: () => unknown; toast
               {o.personal && <span className="font-sans text-micro text-fg-3">you</span>}
             </ActBtn>
           ))}
-        </div>
+        </Cluster>
       )}
       <AddRow
         icon={Plus}

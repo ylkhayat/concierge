@@ -1,3 +1,4 @@
+import { Cluster } from '../design/layout/Cluster.tsx'
 import { Check, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { Tabs } from '../components/Tabs.tsx'
 import { SearchField } from '../design/SearchField.tsx'
@@ -468,7 +469,7 @@ export function ComplianceSettings({
             </Button>
           </div>
         ))}
-        <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
+        <Cluster gap={2} className="px-3.5 py-2.5">
           <SearchField
             className="w-44"
             icon={Plus}
@@ -490,7 +491,7 @@ export function ComplianceSettings({
               </Chip>
             ))}
           </div>
-        </div>
+        </Cluster>
       </Group>
     </>
   )

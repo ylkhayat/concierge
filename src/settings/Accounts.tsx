@@ -1,3 +1,5 @@
+import { Stack } from '../design/layout/Stack.tsx'
+import { Cluster } from '../design/layout/Cluster.tsx'
 import {
   ArrowLeft,
   ChevronRight,
@@ -267,7 +269,7 @@ export function Agents({
         and enter <b className="font-mono">{signing.code}</b>
       </p>
     ) : (
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-small">
+      <Cluster gap={2} className="mt-2 text-small">
         <span className="text-fg-2">
           {signing.kind === 'gemini'
             ? 'Sign in with Google in the tab that opened'
@@ -303,7 +305,7 @@ export function Agents({
         >
           Send
         </ActBtn>
-      </div>
+      </Cluster>
     ))
   const byId = new Map(v.accounts.map((a) => [a.id, a]))
   const openA = !compact && open ? byId.get(open) : undefined
@@ -520,7 +522,7 @@ export function Agents({
             )
           })()}
           {!basic && (
-            <section className="space-y-2">
+            <Stack as="section" gap={2}>
               <header>
                 <h3 className="text-small font-semibold text-fg-1">Who does what</h3>
                 <p className="text-meta text-fg-3">
@@ -596,7 +598,7 @@ export function Agents({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </Stack>
           )}
         </>
       )}
@@ -775,7 +777,7 @@ export function Agents({
             ),
           )}
           {adding ? (
-            <div className="card flex flex-wrap items-center gap-2 col-span-2 px-3.5 py-3">
+            <Cluster gap={2} className="card col-span-2 px-3.5 py-3">
               <Tabs
                 size="sm"
                 label="Kind"
@@ -822,7 +824,7 @@ export function Agents({
               <Button variant="outline" onClick={() => setAdding(undefined)} className="shrink-0">
                 Cancel
               </Button>
-            </div>
+            </Cluster>
           ) : compact ? (
             <Button
               variant="bare"
@@ -940,7 +942,7 @@ export function Agents({
               )
             })}
             {v.accounts.some((a) => !v.fallback.includes(a.id)) && (
-              <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5 text-small">
+              <Cluster gap={2} className="px-3.5 py-2.5 text-small">
                 <span className="text-fg-3">{v.fallback.length ? 'Add another' : 'Add a fallback'}</span>
                 {v.accounts
                   .filter((a) => !v.fallback.includes(a.id))
@@ -957,7 +959,7 @@ export function Agents({
                       {a.label}
                     </Button>
                   ))}
-              </div>
+              </Cluster>
             )}
           </Group>
         </>
@@ -1235,7 +1237,7 @@ export function LlamaModels({ a, set }: { a: AccountView; set: (b: object, m: st
         const now = a.models[size] ?? ''
         const opts = (cloud: boolean) => [...new Set([now, ...all].filter((m) => m && isCloud(m) === cloud))]
         return (
-          <div key={size} className="flex flex-wrap items-center gap-2">
+          <Cluster gap={2} key={size}>
             <span className="w-20 shrink-0 font-medium text-fg-2 ">{title}</span>
             <Pick
               className="min-w-0 flex-1"
@@ -1259,10 +1261,10 @@ export function LlamaModels({ a, set }: { a: AccountView; set: (b: object, m: st
               Check speed
             </Button>
             <Checked r={checks[now]} />
-          </div>
+          </Cluster>
         )
       })}
-      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2 ">
+      <Cluster gap={2} className="border-t border-line pt-2">
         <span className="w-20 shrink-0 font-medium text-fg-2 ">Try a model</span>
         <input
           value={other}
@@ -1302,7 +1304,7 @@ export function LlamaModels({ a, set }: { a: AccountView; set: (b: object, m: st
           Ollama Cloud models
           <ExternalLink className="size-3" />
         </a>
-      </div>
+      </Cluster>
     </div>
   )
 }
@@ -1394,10 +1396,10 @@ export function AccountUsage() {
             · local models have no plan limits
           </p>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <Cluster gap={2} align="stretch">
             {bar(a.kind === 'claude' ? 'Session (5 hours)' : 'Session (5 hours)', a.windows?.five)}
             {bar('Week (7 days)', a.windows?.seven)}
-          </div>
+          </Cluster>
         )}
         <div className="grid grid-cols-4 gap-x-4">
           {stat('Today', `${tokensShort(today.input + today.output)} tokens`)}

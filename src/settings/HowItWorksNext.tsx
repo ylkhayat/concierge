@@ -2,6 +2,7 @@
 // leave here), what the role sees, the commands it runs (its own, else the developer's), the skill each of its features
 // runs, and the account each kind of work goes to. Roles and Skills' Features tab were the same story told three
 // times; they live here now, and Skills keeps where the skills come from.
+import { Cluster } from '../design/layout/Cluster.tsx'
 import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../design/Button.tsx'
@@ -65,7 +66,7 @@ export function HowItWorksNext({ saveConfig, go }: { saveConfig: SaveConfig; go:
   const on = (w: string) => routing.find((r) => r.work === w)?.label
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
+      <Cluster gap={2}>
         <Tabs
           label="Role"
           value={role}
@@ -108,7 +109,7 @@ export function HowItWorksNext({ saveConfig, go }: { saveConfig: SaveConfig; go:
             </Button>
           )}
         </span>
-      </div>
+      </Cluster>
       {err && (
         <p role="alert" className="rounded-ctl bg-fail/10 px-3 py-2 text-small text-fail-text">
           {err}

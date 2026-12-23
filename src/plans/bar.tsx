@@ -326,7 +326,7 @@ export function PlanBar({
   const target = Date.parse(pr?.targetDate ?? '') || undefined
   const pct = f.total ? Math.round((100 * f.done) / f.total) : 0
   // (one line each, the name at its start and the control at its end, all the controls one width)
-  const line = 'flex min-h-8 w-full items-center justify-between gap-3 text-fg-2'
+  const line = 'flex min-h-row-sm w-full items-center justify-between gap-3 text-fg-2'
   const stepper = (v: number, on: (n: number) => void, label: string, unit: string) => (
     <span className={line}>
       {label}

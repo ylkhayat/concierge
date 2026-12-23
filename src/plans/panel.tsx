@@ -45,7 +45,7 @@ export function Row({
 }) {
   return (
     <div className="py-0.5 text-small">
-      <div className="flex min-h-8 w-full items-center justify-between gap-3">
+      <div className="flex min-h-row-sm w-full items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-2 text-fg-2">
           {lead}
           <span className="min-w-0 truncate">{label}</span>
