@@ -9,6 +9,8 @@
 //   the desk     the routed messages: one the rules (or, under SURE, one small model call) settle waits GRACE_MS and
 //                is sent; one nobody is sure of is held with where it could go, for the person to redirect.
 // The agent grabs the wheel as much as it can: held is only for what neither the rules nor the model can place.
+// frontDesk.rules.ts is the spec of the desk and the ledger, one sentence a rule, proven over generated sequences of
+// everything that can happen (`pnpm prove desk`).
 import { randomUUID } from 'node:crypto'
 import {
   GRACE_MS,
