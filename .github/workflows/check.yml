@@ -21,6 +21,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm typecheck
+  ui:
+    # every screen of the preview at four widths: no page error, nothing wider than its window, nothing moving while
+    # it loads, the chat box at one place (dev/preview/invariants.mjs; what already fails is in invariants.json)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify:ui
+        env:
+          CHROME: google-chrome
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20

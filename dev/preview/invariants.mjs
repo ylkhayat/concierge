@@ -1,0 +1,199 @@
+// What must hold on every screen at every width, asserted (the sweep only captures):
+//   node dev/preview/invariants.mjs [groups or screen names, comma separated; default all]
+// Needs the preview running (PREVIEW_PORT, default 5199); `pnpm verify:ui` starts one and runs this.
+// On each screen of screens.mjs, loaded once and then resized through INV_WIDTHS (default 1920,1440,1100,820):
+//   error  the page threw or logged an error
+//   over   the page is wider than its window (px)
+//   shift  things moved while it loaded (the browser's layout-shift score)
+//   box    the chat box is not at one place at that width (how many screens have it elsewhere)
+// What already fails is written in invariants.json and may only get better: a new failure, or a worse one, fails the
+// run. INV_UPDATE=1 rewrites that file from this run (after a fix, or to accept one with a reason in the commit).
+import { launch } from './chrome.mjs'
+import { SCREENS } from './screens.mjs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const KNOWN = new URL('./invariants.json', import.meta.url).pathname
+const want = process.argv[2]?.split(',')
+const screens = SCREENS.filter(([g, n]) => !want || want.includes(g) || want.includes(n))
+const widths = (process.env.INV_WIDTHS ?? '1920,1440,1100,820').split(',').map(Number)
+const base = `http://localhost:${process.env.PREVIEW_PORT ?? 5199}`
+const cdp = process.env.CDP_PORT ?? 9336
+const H = 1000
+const SHIFT_MIN = 0.01 // under this nothing is seen to move, and the score is not the same from one run to the next
+
+if (
+  !(await fetch(base)
+    .then((r) => r.ok)
+    .catch(() => false))
+) {
+  console.error(`no preview at ${base}: run pnpm verify:ui, or start the mock and vite first`)
+  process.exit(1)
+}
+const chrome = launch(
+  process.env.CHROME ??
+    (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome'),
+  [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-sandbox',
+    '--hide-scrollbars',
+    `--window-size=${widths[0]},${H}`,
+    `--remote-debugging-port=${cdp}`,
+    `--user-data-dir=${mkdtempSync(join(tmpdir(), 'rd-inv-'))}`,
+    'about:blank',
+  ],
+  { stdio: 'ignore' },
+)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let tabs
+for (let i = 0; i < 60 && !tabs; i++) {
+  await sleep(250)
+  tabs = await fetch(`http://127.0.0.1:${cdp}/json`)
+    .then((r) => r.json())
+    .catch(() => undefined)
+}
+if (!tabs) {
+  console.error('Chrome did not start (CHROME=path to it)')
+  process.exit(1)
+}
+const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl)
+await new Promise((r) => ws.addEventListener('open', r))
+let id = 0,
+  logs = []
+const wait4 = new Map()
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data)
+  if (m.id && wait4.has(m.id)) {
+    wait4.get(m.id)(m.result)
+    wait4.delete(m.id)
+  } else if (m.method === 'Runtime.exceptionThrown')
+    logs.push(String(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 160))
+  else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error')
+    logs.push(
+      m.params.args
+        .map((a) => a.value ?? a.description)
+        .join(' ')
+        .slice(0, 160),
+    )
+})
+const send = (method, params = {}) =>
+  new Promise((r, no) => {
+    const i = ++id
+    const t = setTimeout(() => {
+      wait4.delete(i)
+      no(new Error(`${method} did not answer in 30s`))
+    }, 30000)
+    wait4.set(i, (v) => {
+      clearTimeout(t)
+      r(v)
+    })
+    ws.send(JSON.stringify({ id: i, method, params }))
+  })
+const js = async (expression) =>
+  (await send('Runtime.evaluate', { expression, returnByValue: true }).catch(() => undefined))?.result?.value
+await send('Runtime.enable')
+await send('Page.enable')
+
+// every page of the app is there in Advanced (Basic sends some to the Inbox); the mock's level is put back after
+const config = (body) =>
+  fetch(`${base}/api/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => {})
+const levelWas = (
+  await fetch(`${base}/api/level`)
+    .then((r) => r.json())
+    .catch(() => undefined)
+)?.level
+await config(JSON.stringify({ level: 'advanced' }))
+
+// settled: the page has drawn, and its shape (how many elements, how wide, where the chat box is) held for half a second
+const SHAPE = `(() => { const b = document.querySelector('.work-box')?.getBoundingClientRect(); return document.getElementById('root')?.childElementCount ? [document.querySelectorAll('*').length, document.documentElement.scrollWidth, b ? Math.round(b.x) : -1].join() : '' })()`
+const settle = async (least, most) => {
+  await sleep(least)
+  let last = '',
+    same = 0
+  for (let t = least; t < most && same < 5; t += 100) {
+    const now = await js(SHAPE)
+    same = now && now === last ? same + 1 : 0
+    last = now
+    await sleep(100)
+  }
+}
+const size = (w) =>
+  send('Emulation.setDeviceMetricsOverride', { width: w, height: H, deviceScaleFactor: 1, mobile: false })
+const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.width)].join(' w') }; return { box: r('.work-box'), over: document.documentElement.scrollWidth - innerWidth, shift: +(window.__cls ?? 0).toFixed(4) } })()`
+
+// warm the page: the first one from a cold vite compiles for seconds
+await send('Page.navigate', { url: base + '/' })
+await settle(500, 40000)
+
+const found = {} // key → how bad
+const boxes = {} // width → place → the screens with the chat box there
+for (const [, name, path, role] of screens) {
+  logs = []
+  await size(widths[0])
+  await send('Page.navigate', { url: 'about:blank' })
+  const s = await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); localStorage.setItem('theme', 'dark') } catch {}
+window.__cls = 0; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value }).observe({ type: 'layout-shift', buffered: true }) } catch {}`,
+  })
+  await send('Page.navigate', { url: base + path })
+  await settle(400, 8000)
+  const first = await js(PROBE)
+  if (first?.shift >= SHIFT_MIN) found[`shift ${name}`] = first.shift
+  for (const w of widths) {
+    if (w !== widths[0]) {
+      await size(w)
+      await settle(250, 3000)
+    }
+    const p = w === widths[0] ? first : await js(PROBE)
+    if (!p) {
+      found[`error ${name}`] = 1
+      logs.push(`no answer at ${w}`)
+      continue
+    }
+    if (p.over > 0) found[`over ${name} @${w}`] = p.over
+    if (p.box) ((boxes[w] ??= {})[p.box] ??= []).push(name)
+  }
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.identifier }).catch(() => {})
+  if (logs.length) {
+    found[`error ${name}`] = 1
+    console.log(`error ${name}: ${[...new Set(logs)].slice(0, 2).join(' | ')}`)
+  }
+}
+// the chat box stands at one place per width: the place most screens have it is the place, the others are counted
+for (const [w, by] of Object.entries(boxes)) {
+  const places = Object.entries(by).sort((a, b) => b[1].length - a[1].length)
+  const off = places.slice(1).flatMap(([, names]) => names)
+  if (!off.length) continue
+  found[`box @${w}`] = off.length
+  console.log(
+    `box @${w}: ${places.map(([place, names]) => `x${place} on ${names.length} (${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''})`).join('; ')}`,
+  )
+}
+await config(JSON.stringify({ level: levelWas ?? 'basic' }))
+chrome.kill()
+
+const known = existsSync(KNOWN) ? JSON.parse(readFileSync(KNOWN, 'utf8')) : {}
+const worse = (k, v) => !(k in known) || v > known[k] + (k.startsWith('shift') ? SHIFT_MIN : 0)
+const bad = Object.entries(found).filter(([k, v]) => worse(k, v))
+// a part of the screens was asked for: only their lines of the file are this run's to judge
+const mine = (k) => !want || screens.some(([, n]) => k.split(' ')[1] === n) // (a part of the screens can't judge `box`)
+const fixed = Object.keys(known).filter((k) => mine(k) && !(k in found))
+if (process.env.INV_UPDATE) {
+  const keep = Object.fromEntries(Object.entries(known).filter(([k]) => !mine(k)))
+  const next = Object.fromEntries(Object.entries({ ...keep, ...found }).sort(([a], [b]) => a.localeCompare(b)))
+  writeFileSync(KNOWN, JSON.stringify(next, null, 2) + '\n')
+  console.log(`invariants.json rewritten: ${Object.keys(next).length} known failures`)
+  process.exit(0)
+}
+for (const k of fixed) console.log(`fixed ${k}: take it out of dev/preview/invariants.json (INV_UPDATE=1)`)
+for (const [k, v] of bad) console.log(`FAIL ${k}: ${v}${k in known ? ` (was ${known[k]})` : ''}`)
+console.log(
+  `${screens.length} screens × ${widths.length} widths: ${bad.length} new or worse, ${Object.keys(found).length - bad.length} known, ${fixed.length} fixed`,
+)
+if (bad.length)
+  console.log(
+    'over: something is wider than its pane (min-w-0, truncate, or a container query). shift: reserve the place while it loads (Skeleton, a fixed height). box: the page must not place the chat box. error: read the line above.',
+  )
+process.exit(bad.length ? 1 : 0)

@@ -1,0 +1,79 @@
+// A component fits wherever it is put when it measures its own box and takes its sizes from the tokens. What still
+// goes around that is counted here, in the stylesheets and the components, and each count only goes down: lower it
+// when you clean some. (The same rules, asserted in a browser on every screen: pnpm verify:ui.)
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+const src = new URL('..', import.meta.url).pathname
+const all = (readdirSync(src, { recursive: true }) as string[]).filter((f) => !f.startsWith('dev/'))
+const read = (f: string) => readFileSync(join(src, f), 'utf8')
+// a stylesheet without its comments, and without the tokens file's own definitions
+const sheets = all
+  .filter((f) => /\.css$/.test(f) && f !== 'design/tokens.css')
+  .map((f) => [f, read(f).replace(/\/\*[\s\S]*?\*\//g, '')] as const)
+const parts = all.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f)).map((f) => [f, read(f)] as const)
+const count = (texts: readonly (readonly [string, string])[], rx: RegExp) =>
+  texts.reduce((n, [, t]) => n + (t.match(rx) ?? []).length, 0)
+
+// the widths a layout may change at: the three of tokens.css (--container-mid / -wide / -ultra)
+const BANDS = new Set(['700', '1100', '1700', '699', '1099', '1699'])
+const turns = (t: string) =>
+  [...t.matchAll(/@(?:media|container)[^{]*?\(\s*(?:min-|max-)?(?:inline-size|width)\s*[:<>=]+\s*(\d+)px/g)]
+    .map((m) => m[1])
+    .filter((n) => !BANDS.has(n))
+
+for (const [what, n, most, use] of [
+  [
+    'spacing written as a number in a stylesheet (padding, margin, gap, inset)',
+    count(sheets, /^\s*(?:padding|margin|gap|row-gap|column-gap|inset)(?:-[a-z-]+)?:[^;]*\b\d*\.?\d+(?:px|rem)/gm),
+    406,
+    'var(--s-1) … var(--s-8), --page-pad (src/design/tokens.css). A size the scale lacks is a new token, named for its role',
+  ],
+  [
+    'layers written as a number (z-index)',
+    count(sheets, /^\s*z-index:\s*-?\d+/gm),
+    30,
+    'var(--z-ground) … var(--z-sheet) (src/design/tokens.css), so what covers what is decided in one place',
+  ],
+  [
+    'durations written as a number',
+    count(sheets, /\b\d+ms\b/g),
+    124,
+    'var(--dur-fast), var(--dur) or var(--dur-slow) (src/design/tokens.css)',
+  ],
+  [
+    'widths a layout changes at, other than 700 / 1100 / 1700',
+    sheets.reduce((k, [, t]) => k + turns(t).length, 0),
+    12,
+    '@container with --container-mid / -wide / -ultra (700, 1100, 1700): a fourth number is a fourth layout to check on every page',
+  ],
+  [
+    'rules that ask how wide the window is (@media width)',
+    count(sheets, /@media[^{]*\b(?:min-|max-)?width\b/g),
+    5,
+    "@container: a component measures the box it is in, so it fits in a pane as it does on a page (the phone's own layout is the exception)",
+  ],
+  [
+    'classes that ask how wide the window is (sm: md: lg: xl:)',
+    count(parts, /(?<![\w@-])(?:max-)?(?:sm|md|lg|xl|2xl):[a-z-]/g),
+    127,
+    '@mid: @wide: @ultra: (the box the component is in), never the window',
+  ],
+  [
+    'places measured by script (ResizeObserver, getBoundingClientRect)',
+    count(parts, /\bnew ResizeObserver\(|\.getBoundingClientRect\(\)/g),
+    75,
+    'the layout itself: a grid area, a container query, position: sticky, anchor positioning. A script that measures runs a frame late, and is what moved the chat box from page to page',
+  ],
+  [
+    'heights held by hand (min-h-N)',
+    count(parts, /(?<![\w-])min-h-\d[\d.]*(?![\w-])/g),
+    179,
+    '<Skeleton> or the row heights of tokens.css, so a part keeps its place while it loads without a number of its own',
+  ],
+] as const)
+  test(`${what}: no more than there are`, () => {
+    assert.ok(n <= most, `${n} × ${what} (at most ${most}). Use ${use}.`)
+  })

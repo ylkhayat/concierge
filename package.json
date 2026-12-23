@@ -11,6 +11,8 @@
     "format": "prettier --write --log-level warn \"**/*.{ts,tsx,mjs,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,mjs,css}\"",
     "check": "pnpm format:check && pnpm typecheck && pnpm test",
+    "verify:ui": "node scripts/verify-ui.mjs",
+    "verify": "pnpm check && pnpm verify:ui",
     "test:shard": "node scripts/shard.mjs",
     "test:profile": "node scripts/shard.mjs profile",
     "test:affected": "node scripts/affected.mjs",

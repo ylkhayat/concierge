@@ -107,6 +107,21 @@ Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/pu
 `server/app/` (the parts of the server; `server/index.ts` puts them together); the step for one item in `driveStepOf` (`server/side.ts`); the stack page in
 `src/thread/StackPage.tsx`. Tickets (Ship runs) are next to move onto it.
 
+## Layout is verified by a command, not by looking
+
+- **`pnpm verify` before every push** (`pnpm check`, then `pnpm verify:ui`). `pnpm verify:ui [groups or screens]`
+  starts the preview itself and asserts, on every screen of `dev/preview/screens.mjs` at four widths: no page error,
+  nothing wider than its window, nothing moving while it loads, the chat box at one place. A new page or state gets a
+  line in `screens.mjs`.
+- **What already fails is written down and only gets better**: `dev/preview/invariants.json` for the screens,
+  `src/design/layout.test.ts` and `design.test.ts` for the code (counts with a cap). A fix lowers the cap or removes
+  the line (`INV_UPDATE=1 pnpm verify:ui`); never raise a cap or add a line to make a change pass. Fix what the
+  message names.
+- **A component fits where it is put**: it measures its own box (`@mid:` `@wide:` `@ultra:`, never the window), takes
+  every size from `src/design/tokens.css`, sets no outer margin or position of its own, and keeps its place while it
+  loads. The shell places what is global (the rail, the list, the chat box); a page never does, and no script measures
+  where things are.
+
 ## One answer, one poster, once
 
 **The closing block is the whole answer.** An agent ends with one `deck-next` block: its directions, where the run ends
