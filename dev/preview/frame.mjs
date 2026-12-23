@@ -78,8 +78,9 @@ const measure = `(() => {
   const box = (el) => { const r = el?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null }
   const row = document.querySelector('.dock-row[data-dock]')
   const f = row?.querySelector('.work-box')
-  // the row's own columns are the shell's list and main columns (subgrid): the first is the list column's width, 0 where there is none
-  const lead = parseFloat(/(-?[\\d.]+)px/.exec(getComputedStyle(row).gridTemplateColumns)?.[1] ?? '0')
+  // the row takes the shell's list and main columns (subgrid, whose computed value names no size): the list column's
+  // width is read off the shell's own grid, 0 where there is none
+  const lead = parseFloat(/list-start\\]\\s*(-?[\\d.]+)px/.exec(getComputedStyle(document.querySelector('.shell')).gridTemplateColumns)?.[1] ?? '0')
   const wt = row?.querySelector('.dock-watch')
   return { frame: box(f), watch: wt && getComputedStyle(wt).display !== 'none' ? box(wt) : null, row: box(row), lead,
     mode: row?.querySelector('.dock')?.dataset.mode, chip: row?.querySelector('.work-mode')?.textContent, owner: row?.dataset.owner,
