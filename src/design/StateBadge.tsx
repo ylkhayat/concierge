@@ -2,7 +2,8 @@
 // whatever happens to it (a step that failed is the same row with "failed" on it), and the detail (why it failed, what
 // was published, when) is an overlay over the page, never lines pushed in under the row.
 // The overlay is laid out, not dumped: a heading that says what and when, then one line per thing that happened, the
-// files and commands in them set apart, and identical lines said once.
+// files and commands in them set apart, and identical lines said once. In the heading the title keeps its room: a
+// long `at` has at most half of the line and is cut with an ellipsis.
 // The pill is the kit's Badge and the overlay its HoverCard (Tip.tsx): in the top layer, so no panel that scrolls cuts it.
 import type { ReactNode } from 'react'
 import { Badge } from './Badge.tsx'
@@ -53,7 +54,7 @@ export function StateBadge({
           <span className="flex items-center gap-2 border-b border-line px-3 py-2">
             <span className={`size-1.5 shrink-0 rounded-full ${TONE[tone].dot}`} />
             <span className="min-w-0 flex-1 truncate text-meta font-medium text-fg-1">{title ?? label}</span>
-            {at && <span className="shrink-0 font-mono text-micro text-fg-4">{at}</span>}
+            {at && <span className="max-w-1/2 shrink-0 truncate font-mono text-micro text-fg-4">{at}</span>}
           </span>
           {lines.length > 0 && (
             <span className="block space-y-2 px-3 py-2.5">
