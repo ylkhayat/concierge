@@ -9,6 +9,8 @@ import { ExternalLink } from 'lucide-react'
 import { SectionLabel } from '../../next/kit/Row.tsx'
 import { Button } from '../../design/Button.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Slot } from '../../design/Slot.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { useApi } from '../../query.ts'
 import type { HealthDetail, VersionText } from '../../../server/skillHealthRun.ts'
 import type { Version, ProposalEvent } from '../../../server/skillVersions.ts'
@@ -53,10 +55,10 @@ export function useVersionPick(d?: HealthDetail) {
 export function Versions({ d }: { d: HealthDetail }) {
   const v = useVersionPick(d)
   return (
-    <div className="space-y-3">
+    <Stack gap={3}>
       <Timeline d={d} pick={v.pick} onPick={v.on} />
       {v.pick && <Compare d={d} pick={v.pick} />}
-    </div>
+    </Stack>
   )
 }
 
@@ -114,7 +116,7 @@ function Spark({ vs, pick }: { vs: Version[]; pick?: Pick }) {
   const first = vs[0],
     last = vs[vs.length - 1]
   return (
-    <div className="space-y-1">
+    <Stack gap={1}>
       <div className="flex h-5 items-center gap-3 text-meta text-fg-3">
         <span className="nums inline-flex items-center gap-1.5">
           <span className="sk-key" data-k="score" />
@@ -166,7 +168,27 @@ function Spark({ vs, pick }: { vs: Version[]; pick?: Pick }) {
           ) : null,
         )}
       </svg>
-    </div>
+    </Stack>
+  )
+}
+
+/**
+ * The timeline's room while the skill is read: the sparkline's (its legend line and its picture, when there is more
+ * than one version) and a node a version, in the timeline's own shape, so the answer lands on it.
+ */
+export function TimelineRoom({ versions }: { versions: number }) {
+  return (
+    <Stack gap={2} aria-busy="true" aria-label="Loading">
+      {versions > 1 && (
+        <Stack gap={1}>
+          <div className="flex h-5 items-center">
+            <span className="skel-bar w-2/5" />
+          </div>
+          <div className="sk-spark" />
+        </Stack>
+      )}
+      <SkeletonRows rows={Math.max(1, versions)} size="2" />
+    </Stack>
   )
 }
 
@@ -185,7 +207,7 @@ export function Timeline({
   if (!vs.length) return <p className="text-small text-fg-3">No versions yet: the next check keeps the first.</p>
   const all = [...vs].reverse()
   return (
-    <div className="space-y-2">
+    <Stack gap={2}>
       {vs.length > 1 && <Spark vs={vs} pick={pick} />}
       <ol className="sk-tl">
         {d.coming && <ComingNode c={d.coming} prev={vs[vs.length - 1]} />}
@@ -203,7 +225,7 @@ export function Timeline({
           )
         })}
       </ol>
-    </div>
+    </Stack>
   )
 }
 
@@ -353,7 +375,7 @@ export function Compare({ d, pick }: { d: HealthDetail; pick: Pick }) {
       },
     ]
   return (
-    <div className="space-y-3">
+    <Stack gap={3}>
       {/* each number's move between the two, in as many columns as the room holds: no second radar (the page's one radar
           is the skill now, and with the change being reviewed) */}
       <dl className="sk-moves nums text-small" aria-label={`v${a.n} against v${b.n}`}>
@@ -369,28 +391,33 @@ export function Compare({ d, pick }: { d: HealthDetail; pick: Pick }) {
           </div>
         ))}
       </dl>
-      {!ta || !tb ? (
-        qa.error || qb.error ? (
-          <p className="text-small text-fg-3">The text of one of these versions was not kept.</p>
-        ) : (
-          <SkeletonRows rows={6} size="sm" />
-        )
-      ) : (
-        paths.map((p) => (
-          <WholeFile
-            key={`${p}:${a.hash}:${b.hash}`}
-            skill={d.key.split('/').pop()}
-            f={{
-              path: p,
-              before: ta.find((f) => f.path === p)?.text ?? '',
-              after: tb.find((f) => f.path === p)?.text ?? '',
-            }}
-            names={[`v${a.n}`, `v${b.n}`]}
-            findings={findings}
-          />
-        ))
-      )}
-    </div>
+      {/* (only the state shown takes room: a version's text may be three lines or three hundred) */}
+      <Slot
+        hold={false}
+        state={ta && tb ? 'ready' : qa.error || qb.error ? 'failed' : 'loading'}
+        rows={6}
+        size="sm"
+        failed={<p className="text-small text-fg-3">The text of one of these versions was not kept.</p>}
+      >
+        <Stack gap={3}>
+          {ta &&
+            tb &&
+            paths.map((p) => (
+              <WholeFile
+                key={`${p}:${a.hash}:${b.hash}`}
+                skill={d.key.split('/').pop()}
+                f={{
+                  path: p,
+                  before: ta.find((f) => f.path === p)?.text ?? '',
+                  after: tb.find((f) => f.path === p)?.text ?? '',
+                }}
+                names={[`v${a.n}`, `v${b.n}`]}
+                findings={findings}
+              />
+            ))}
+        </Stack>
+      </Slot>
+    </Stack>
   )
 }
 

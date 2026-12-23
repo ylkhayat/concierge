@@ -14,7 +14,8 @@ import { RotateCcw } from 'lucide-react'
 import { SectionLabel } from '../../next/kit/Row.tsx'
 import { Button, Why } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
-import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Slot } from '../../design/Slot.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { useApi } from '../../query.ts'
 import type { HealthDetail } from '../../../server/skillHealthRun.ts'
 import { useHealthAct } from './SkillHealth.tsx'
@@ -23,6 +24,7 @@ import {
   Copies,
   copiesShown,
   Findings as FindingRows,
+  FindingsRoom,
   Proposal,
   Scores,
   ScoresKey,
@@ -31,7 +33,7 @@ import {
 import { Plan } from './Plan.tsx'
 import { DiffReview } from './DiffReview.tsx'
 import { Levers, MoneySection } from './Cost.tsx'
-import { CompareSection, Timeline, useVersionPick } from './Versions.tsx'
+import { CompareSection, Timeline, TimelineRoom, useVersionPick } from './Versions.tsx'
 
 export const useSkillHealth = (key?: string) =>
   useApi<HealthDetail>(key ? `/skills/health/skill?key=${encodeURIComponent(key)}` : undefined)
@@ -57,18 +59,21 @@ export function SkillColumns({
   usage,
   improve,
   versions = 1,
+  findings = 0,
 }: {
   d?: HealthDetail
   health: boolean
   /** how many versions the list says it has: their room is kept while the page loads */
   versions?: number
+  /** how many findings the list says it has: their room too */
+  findings?: number
   removed?: boolean
   usage: ReactNode
   improve?: ReactNode
 }) {
   const v = useVersionPick(d)
   return (
-    <div className="sk-cols col-span-full" data-loading={d ? undefined : ''}>
+    <div className="sk-cols" data-loading={d ? undefined : ''}>
       <div className="sk-col" data-col="info">
         {health && <ScoresSection d={d} />}
         {usage}
@@ -83,16 +88,16 @@ export function SkillColumns({
         <div className="sk-col" data-col="rail">
           <section className="card" data-late="rail">
             <SectionLabel count={d?.versions?.length}>Versions</SectionLabel>
-            {d ? (
-              <Timeline d={d} pick={v.pick} onPick={v.on} />
-            ) : (
-              // the sparkline (68px with its legend) and a 52px node a version
-              <div aria-busy style={{ height: (versions > 1 ? 68 : 0) + Math.max(1, versions) * 52 }} />
-            )}
+            {/* its room is the timeline's own shape for the versions the list counted: the answer lands on it */}
+            <Slot state={d ? 'ready' : 'loading'} loading={<TimelineRoom versions={versions} />}>
+              {d && <Timeline d={d} pick={v.pick} onPick={v.on} />}
+            </Slot>
           </section>
           <section className="card" data-late="">
             <SectionLabel count={d?.findings?.length}>Findings</SectionLabel>
-            {d ? <FindingRows d={d} /> : <SkeletonRows rows={3} size="sm" />}
+            <Slot state={d ? 'ready' : 'loading'} loading={<FindingsRoom n={findings} />}>
+              {d && <FindingRows d={d} />}
+            </Slot>
           </section>
         </div>
       )}
@@ -105,38 +110,39 @@ export function SkillColumns({
  * actions, then its plan, its levers or its edits), or why there is none.
  */
 function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) {
-  if (!d)
-    return (
-      <section className="card" data-late="main" data-sk-change="">
-        <SectionLabel end={<AnalyseButton />}>Change</SectionLabel>
-        <SkeletonRows rows={3} size="sm" />
-      </section>
-    )
-  const p = d.proposal
+  const p = d?.proposal
   const reviewable = !!p && p.status === 'pending' && !p.stale && p.hunks.some((h) => h.tag !== 'keep')
   return (
-    <section className="card space-y-2" data-sk-change="">
+    <Stack as="section" gap={2} className="card" data-late={d ? undefined : 'main'} data-sk-change="">
       <SectionLabel end={<AnalyseButton d={d} />}>Change</SectionLabel>
-      {removed && <Restore name={d.name} />}
-      {d.held && (
-        <p className="flex items-center gap-2 text-small text-fg-2">
-          <Dot tone="fail" />
-          Held: no run uses it until you allow it. {d.held.why.join('; ')}.
-        </p>
-      )}
-      {copiesShown(d) && <Copies name={d.name} copies={d.copies} settle={d.settle} />}
-      <Proposal d={d} owned={d.owned} head />
-      {p?.stale && <Stale d={d} />}
-      {reviewable ? (
-        p.plan ? (
-          <Plan key={d.key} d={d} />
-        ) : p.levers?.length ? (
-          <Levers key={d.key} d={d} />
-        ) : (
-          <DiffReview key={d.key} d={d} />
-        )
-      ) : null}
-    </section>
+      {/* (only the state shown takes room: a change may be one line or a whole review, and views.css draws this part
+          when it is read wherever something stands under it) */}
+      <Slot hold={false} state={d ? 'ready' : 'loading'} rows={3} size="sm">
+        {d && (
+          <Stack gap={2}>
+            {removed && <Restore name={d.name} />}
+            {d.held && (
+              <p className="flex items-center gap-2 text-small text-fg-2">
+                <Dot tone="fail" />
+                Held: no run uses it until you allow it. {d.held.why.join('; ')}.
+              </p>
+            )}
+            {copiesShown(d) && <Copies name={d.name} copies={d.copies} settle={d.settle} />}
+            <Proposal d={d} owned={d.owned} head />
+            {p?.stale && <Stale d={d} />}
+            {reviewable ? (
+              p.plan ? (
+                <Plan key={d.key} d={d} />
+              ) : p.levers?.length ? (
+                <Levers key={d.key} d={d} />
+              ) : (
+                <DiffReview key={d.key} d={d} />
+              )
+            ) : null}
+          </Stack>
+        )}
+      </Slot>
+    </Stack>
   )
 }
 

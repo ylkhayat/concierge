@@ -9,7 +9,7 @@ import { Badge } from '../../design/Badge.tsx'
 import { Button, IconButton, Why } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
-import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Slot, slotState } from '../../design/Slot.tsx'
 import { useAct } from '../../act.ts'
 import { api } from '../../lib.ts'
 import { refresh, useApi } from '../../query.ts'
@@ -116,15 +116,20 @@ export function SkillHealth() {
           ))}
         </div>
       ) : null}
-      <div className="card divide-y divide-line">
-        {!v ? (
-          <SkeletonRows rows={6} />
-        ) : !rows.length ? (
+      {/* (only the state shown takes room: how many skills a scope has is not known before the answer) */}
+      <Slot
+        hold={false}
+        className="card"
+        state={slotState(q, () => !rows.length)}
+        rows={6}
+        empty={
           <p className="flex h-row-md items-center px-pane-pad text-small text-fg-3">
             {scope === 'ours' ? 'No skill source of yours yet' : 'No skills here'}
           </p>
-        ) : (
-          rows.map((r) => (
+        }
+      >
+        <div className="divide-y divide-line">
+          {rows.map((r) => (
             <div key={r.key}>
               <Line
                 lead={<Dot tone={toneOf(r)} label={`${r.counts.high} high, ${r.counts.medium} medium`} />}
@@ -136,14 +141,14 @@ export function SkillHealth() {
                   { w: 72, node: <Counts r={r} /> },
                   { w: 56, node: <span className="nums text-fg-3">{kTok(r.tokens)}</span> },
                   { w: 64, node: <Score r={r} /> },
-                  { w: 120, node: <State r={r} analysing={v.analysing.includes(r.key)} /> },
+                  { w: 120, node: <State r={r} analysing={!!v?.analysing.includes(r.key)} /> },
                 ]}
               />
               {open === r.key && <SkillPanel skillKey={r.key} owned={scope === 'ours'} />}
             </div>
-          ))
-        )}
-      </div>
+          ))}
+        </div>
+      </Slot>
       <Why>{check.error ?? v?.error}</Why>
       {v && v.removed.length > 0 && <Removed names={v.removed} />}
     </section>

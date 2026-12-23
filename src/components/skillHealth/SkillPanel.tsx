@@ -8,7 +8,9 @@ import { Button, Why } from '../../design/Button.tsx'
 import { Confirm } from '../../design/Confirm.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
-import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Slot, slotState } from '../../design/Slot.tsx'
+import { Cluster } from '../../design/layout/Cluster.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { useApi } from '../../query.ts'
 import type { HealthDetail, HealthView } from '../../../server/skillHealthRun.ts'
@@ -33,11 +35,10 @@ export function SkillPanel({ skillKey, owned }: { skillKey: string; owned: boole
   return (
     <div className="space-y-3 bg-surface-2 px-pane-pad py-3">
       <Scores d={d} />
-      {!d ? (
-        <SkeletonRows rows={3} size="sm" />
-      ) : (
-        <Body d={d} owned={owned} skillKey={skillKey} reviewable={reviewable} shown={shown} setTab={setTab} />
-      )}
+      {/* (only the state shown takes room: what the skill has to show, only its read knows) */}
+      <Slot hold={false} state={slotState(q)} rows={3} size="sm">
+        {d && <Body d={d} owned={owned} skillKey={skillKey} reviewable={reviewable} shown={shown} setTab={setTab} />}
+      </Slot>
     </div>
   )
 }
@@ -169,7 +170,7 @@ function Body({
 }) {
   const p = d.proposal
   return (
-    <>
+    <div className="space-y-3">
       {d.held && (
         <p className="text-small text-fail-text">Held: no run uses it until you allow it. {d.held.why.join('; ')}.</p>
       )}
@@ -196,14 +197,34 @@ function Body({
       ) : (
         <Versions d={d} />
       )}
-    </>
+    </div>
   )
 }
 
 /** What the checks found: the rule (its why on hover), the lines, why it costs and the edit that fixes it. */
+/** The findings' room while the skill is read: a line a finding the list counted, in the findings' own shape. */
+export function FindingsRoom({ n }: { n: number }) {
+  return (
+    <Stack as="ul" gap={1} aria-busy="true" aria-label="Loading">
+      {Array.from({ length: n }, (_, i) => (
+        <li key={i} className="flex h-ctl-sm items-center gap-2">
+          <span className="skel-bar size-2 shrink-0" />
+          <span className={`skel-bar ${['w-3/5', 'w-2/5', 'w-1/2'][i % 3]}`} />
+        </li>
+      ))}
+      {/* (none counted: the one line that says so) */}
+      {!n && (
+        <li className="text-small">
+          <span className="skel-bar inline-block w-2/5 align-middle" />
+        </li>
+      )}
+    </Stack>
+  )
+}
+
 export function Findings({ d }: { d: HealthDetail }) {
   return (
-    <ul className="space-y-1">
+    <Stack as="ul" gap={1}>
       {d.findings.map((f, i) => (
         <li key={i} className="flex h-ctl-sm items-center gap-2 text-small">
           <Dot tone={SEV[f.severity]} />
@@ -234,7 +255,7 @@ export function Findings({ d }: { d: HealthDetail }) {
       {!d.findings.length && !(d.coming ?? d.landed)?.fixed.length && (
         <li className="text-small text-fg-3">Nothing found.</li>
       )}
-    </ul>
+    </Stack>
   )
 }
 
@@ -316,7 +337,7 @@ export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; 
   const taken = live.filter((h) => h.decision !== 'reject').length
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-2">
+      <Cluster gap={2}>
         {running ? (
           <Analysing name={d.name} since={run.since} />
         ) : // (no change yet: said on the line the analysis takes while it runs, so pressing Analyse moves nothing)
@@ -377,7 +398,7 @@ export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; 
           {!owned && d.findings.length > 0 && <Tell skillKey={key} />}
           {p?.status === 'pending' && <Button variant="ghost" size="sm" icon={X} act={skip} label="Skip this change" />}
         </span>
-      </div>
+      </Cluster>
       {!owned && d.shadowed && (
         <p className="max-w-col-w text-small text-fg-3">
           Shadowed: {d.shadowed} is read first, so a local patch changes nothing that runs. Tidy it, or fork this skill

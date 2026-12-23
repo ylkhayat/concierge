@@ -23,7 +23,7 @@ import { Why } from '../../design/Button.tsx'
 import { Confirm } from '../../design/Confirm.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Empty } from '../../design/Empty.tsx'
-import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import type { HealthDetail, HealthView } from '../../../server/skillHealthRun.ts'
@@ -70,7 +70,7 @@ const SIGNAL: Record<CostProfile['signals'][number]['id'], { name: string; icon:
 export function MoneySection({ d, loading }: { d?: HealthDetail; loading?: boolean }) {
   const pr = d?.proposal?.profile
   return (
-    <section className="card col-span-full space-y-2">
+    <Stack as="section" gap={2} className="card">
       <SectionLabel
         end={
           pr && (
@@ -82,14 +82,18 @@ export function MoneySection({ d, loading }: { d?: HealthDetail; loading?: boole
       >
         Where the money goes
       </SectionLabel>
-      {pr ? (
-        <Profile p={pr} />
-      ) : loading || !d ? (
-        <SkeletonRows rows={2} size="sm" />
-      ) : (
-        <p className="text-small text-fg-3">Analyse reads its runs and shows what each run pays for.</p>
-      )}
-    </section>
+      {/* (only the state shown takes room: views.css draws this part when the skill is read, wherever something stands
+          under it, and what a profile has to say only the answer knows) */}
+      <Slot
+        hold={false}
+        state={pr ? 'ready' : loading || !d ? 'loading' : 'empty'}
+        rows={2}
+        size="sm"
+        empty={<p className="text-small text-fg-3">Analyse reads its runs and shows what each run pays for.</p>}
+      >
+        {pr && <Profile p={pr} />}
+      </Slot>
+    </Stack>
   )
 }
 
@@ -98,7 +102,7 @@ function Profile({ p }: { p: CostProfile }) {
   const own = p.parts.filter((x) => OWN[x.id])
   const ownShare = own.reduce((t, x) => t + x.share, 0) / all
   return (
-    <>
+    <Stack gap={2}>
       <span className="flex h-2 overflow-hidden rounded-full bg-fill" aria-hidden>
         {p.parts.map((x) => (
           <span
@@ -156,7 +160,7 @@ function Profile({ p }: { p: CostProfile }) {
           })}
         </div>
       )}
-    </>
+    </Stack>
   )
 }
 
