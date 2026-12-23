@@ -1,25 +1,17 @@
-// The design system stays in one place: components use the tokens (tokens.css), not Tailwind's raw palette or their own
-// colours. What is left of the old markup is counted here, and the count only goes down: lower LEFT when you clean some.
+// The design system stays in one place: components use the tokens (tokens.css) and the recipes, not a look of their
+// own. A rule that can be said of one line is a lint rule, with the repair as its message (pnpm lint, eslint.config.mjs):
+// the raw palette, sizes, corners and shadows off the scale, a value written into a class, title=, variant="bare",
+// confirm(), refetchInterval, setInterval(. What needs more than a line to tell is here: asserted, or counted with a
+// count that only goes down (lower it when you clean some).
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-const LEFT = 72
 const src = new URL('..', import.meta.url).pathname
 const files = (readdirSync(src, { recursive: true }) as string[]).filter(
   (f) => /\.tsx$/.test(f) && !f.startsWith('dev/'),
 )
-const RAW =
-  /\b(?:bg|text|ring|border|divide|from|to|via|fill|stroke|outline|decoration)-(?:zinc|gray|slate|neutral|stone|violet|indigo|purple|amber|orange|yellow|emerald|green|teal|sky|blue|cyan|red|rose|pink|fuchsia|lime)-\d+/g
-
-test('components colour themselves with the design tokens, not the raw palette', () => {
-  const found = files.flatMap((f) => (readFileSync(join(src, f), 'utf8').match(RAW) ?? []).map((c) => `${f}: ${c}`))
-  assert.ok(
-    found.length <= LEFT,
-    `${found.length} raw palette classes (at most ${LEFT}). Use a token from src/design/tokens.css instead, e.g. text-fg-3, bg-fill, text-ok-text, bg-accent/10. New ones:\n${found.slice(0, 12).join('\n')}`,
-  )
-})
 
 test('a screen takes its buttons from the recipes (btn-*), not from a look of its own', () => {
   // a named button look (const primary / quiet / ghost / secondary / mini = '…') is a recipe plus layout, nothing else
@@ -58,54 +50,6 @@ test('a page of Settings is named through copy.ts (inSettings), so a renamed pag
   )
   assert.deepEqual(said, [], "Write inSettings('repos') (src/copy.ts) instead of the page's name")
 })
-
-// What still goes around the tokens, counted: each number only goes down (lower it when you clean some), so the scale
-// of sizes, corners and shadows in tokens.css stays the whole scale, and buttons come from the recipes.
-const count = (rx: RegExp) => files.reduce((n, f) => n + (readFileSync(join(src, f), 'utf8').match(rx) ?? []).length, 0)
-for (const [what, rx, most, use] of [
-  [
-    'text sizes off the scale',
-    /(?<![\w-])text-(?:\[\d[\d.]*px\]|xs|sm|base|lg|xl|[2-9]xl)(?![\w-])/g,
-    0,
-    'text-micro, -meta, -small, -body, -reading, -title or -display',
-  ],
-  [
-    'corners off the scale',
-    /(?<![\w-])rounded(?:-(?:[trbl]|tl|tr|bl|br))?-(?:sm|md|lg|xl|2xl|3xl|\[[^\]]+\])(?![\w-])/g,
-    5,
-    'rounded-chip, -ctl, -card or -panel',
-  ],
-  ['shadows off the scale', /(?<![\w-])shadow-(?:sm|md|lg|xl|2xl|\[[^\]]+\])(?![\w-])/g, 45, 'shadow-e1, -e2 or -e3'],
-  // a value written into a class (w-[380px], animate-[rise-in_360ms…], ring-[color-mix(…)]): each is a size, a curve or
-  // a colour the scale doesn't know about. A layout's own measure is sometimes right; a colour or a duration never is
-  [
-    'values written into a class (-[…])',
-    /-\[[^\]\s]+\]/g,
-    271,
-    'a token (a size of the scale, dur-fast / dur / dur-slow, ease-out, a colour of tokens.css); a new shape goes in recipes.css',
-  ],
-  // a title= is a tooltip only a mouse at rest ever sees: not a keyboard, not a finger, not a screen reader (reliably).
-  // Still right for one thing: the full text of a line that is cut short (truncate), saying the same words
-  [
-    'title= tooltips',
-    /\btitle=/g,
-    390,
-    '<Tip> or <Button label> (src/design/Tip.tsx, Button.tsx): shown on focus too. title= only repeats a truncated line in full',
-  ],
-  // a kit button that brings its own look (variant="bare") slips past the button count below: counted here
-  [
-    'kit buttons with a look of their own (variant="bare")',
-    /\bvariant="bare"/g,
-    210,
-    'variant primary, outline, quiet or ghost (src/design/Button.tsx)',
-  ],
-  ['confirm() dialogs', /(?<![\w.])confirm\(/g, 5, '<Confirm> (src/design/Confirm.tsx): asks on the control itself'],
-] as const) {
-  test(`${what}: no more than there are`, () => {
-    const n = count(rx)
-    assert.ok(n <= most, `${n} ${what} (at most ${most}). Use ${use} (src/design/tokens.css).`)
-  })
-}
 
 test('buttons with a look of their own: no more than there are', () => {
   const MOST = 117 // a button's opening tag, its arrow functions included (=> is not the tag's end)
@@ -206,23 +150,6 @@ test('writes outside useAct: no more than there are', () => {
     `${found.length} writes by hand (at most ${MOST}). Run it through useAct (src/act.ts) and show it with Btn or ActBtn (src/design/Btn.tsx), so the click answers on its control. Among them:\n${found.slice(-8).join('\n')}`,
   )
 })
-
-// One live channel: the page hears about changes over /api/events, it doesn't ask on a timer. The polls and timers
-// left are counted, and the count only goes down.
-for (const [what, rx, most, use] of [
-  [
-    'refetchInterval (a read on a timer)',
-    /\brefetchInterval\b/g,
-    14, // (+1: the conductor's list, read every 2.5s only while one is live: the stream does not name /conductors yet; src/next/conductor/data.ts)
-    'the live stream marks reads stale (query.ts staleNow, useLive)',
-  ],
-  ['setInterval(', /\bsetInterval\(/g, 24, 'an event, or useLive (query.ts) for a read that must follow changes'],
-] as const) {
-  test(`${what}: no more than there are`, () => {
-    const n = code.reduce((k, f) => k + (readFileSync(join(src, f), 'utf8').match(rx) ?? []).length, 0)
-    assert.ok(n <= most, `${n} × ${what} (at most ${most}). Use ${use}.`)
-  })
-}
 
 // A section of a list and a slot of the dock keep their place when they have nothing to show (a quiet line, a
 // skeleton): one that returns null makes everything under it jump when it comes back. Counted in the files that
