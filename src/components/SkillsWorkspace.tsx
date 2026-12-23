@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source } from '../../server/skills.ts'
-import { api } from '../lib.ts'
+import { api, param } from '../lib.ts'
 import type { Say } from '../toast.ts'
 import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
@@ -399,14 +399,15 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const [tab, setTab] = useState<Tab>('yours')
   const [opened, setOpened] = useState<Set<string>>(new Set()) // Other's groups you opened (closed at first)
   const [sort, setSort] = useState<Sort>('used')
-  const [sel, setSelState] = useState<string>()
+  // a skill or a change named by the link (?skill=, ?change=) is open from the first frame
+  const [sel, setSelState] = useState<string | undefined>(() => param('skill'))
   // the list is its own pane when the view is too narrow to hold it beside the skill
   const root = useRef<HTMLDivElement>(null)
   const width = useBoxWidth(root)
   const beside = width >= BESIDE
   // under 1280px of the view the list gives its room to the names (no sparkline), so two names never end alike
   const compact = width < 1280
-  const [pane, setPane] = useState<'list' | 'detail'>('list')
+  const [pane, setPane] = useState<'list' | 'detail'>(() => (param('skill') || param('change') ? 'detail' : 'list'))
   // the period belongs to what the charts show, so it sits in the open page's head; the list's own head holds it only when the list is alone
   const period = (
     <Tabs
@@ -435,7 +436,10 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     <Button variant="ghost" size="sm" icon={ArrowLeft} label="All skills" onClick={() => setPane('list')} />
   ) : undefined
   // a change across skills open in the main pane (skillHealth/Change.tsx); one is started from the chat box (chat.ts)
-  const [change, setChangeState] = useState<{ id: string }>()
+  const [change, setChangeState] = useState<{ id: string } | undefined>(() => {
+    const id = param('change')
+    return id ? { id } : undefined
+  })
   const setSel = (n?: string) => {
     setSelState(n)
     setSource(undefined)
@@ -514,6 +518,14 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const counts = { yours: 0, org: 0, other: 0 } as Record<Tab, number>
   for (const r of listed.all) counts[placed.get(r.name)!.tab]++
   const rows = (listed.byTab ?? []).filter((r) => placed.get(r.name)!.tab === tab)
+  // the skill the link names stands under another tab: that tab, once the list is read
+  const linked = useRef(param('skill'))
+  useEffect(() => {
+    const at = linked.current && placed.get(linked.current)?.tab
+    if (!at) return
+    linked.current = undefined
+    setTab(at)
+  }, [placed])
   // the Overview's totals and what waits on you: your skills (and your organization's with a change waiting)
   const counted = useMemo(() => {
     const names = new Set(

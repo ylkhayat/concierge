@@ -52,6 +52,12 @@ export const SCREENS = [
   ['views', 'agents-many', '/running?mock=many', 'developer'], // the mock answers ~25 runs on ~20 worktrees to a page opened with ?mock=many
   ['views', 'standup', '/standup', 'developer'],
   ['views', 'skills', '/skills', 'developer'],
+  // Skills, page by page (the mock's skills by name, its change by id): one skill, one under review (a change waits
+  // on it), an organization's (no health: usage and the model's suggestions), a change across skills
+  ['views', 'skills-skill', '/skills?skill=review-pr', 'developer'],
+  ['views', 'skills-review', '/skills?skill=ship-tickets', 'developer'],
+  ['views', 'skills-org', '/skills?skill=release-notes', 'developer'],
+  ['views', 'skills-change', '/skills?change=crit1', 'developer'],
   ['views', 'codebase', '/codebase', 'developer'],
   ['views', 'plans', '/plans', 'product'],
   ['views', 'design', '/design', 'design'],
