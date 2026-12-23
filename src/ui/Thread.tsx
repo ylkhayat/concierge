@@ -196,7 +196,7 @@ export function ThreadLayout<Id extends string>({
       {vitals && <div className="relative z-30 shrink-0 border-b border-line @[1100px]/thread:hidden">{vitals}</div>}
       <div ref={tabsAt} aria-hidden />
       <div
-        className={`shrink-0 border-b border-line px-3 @[1100px]/thread:hidden sm:px-5 ${phone ? 'sticky top-0 z-20 bg-bg-app' : ''}`}
+        className={`shrink-0 border-b border-line px-3 @mid/thread:px-5 @[1100px]/thread:hidden ${phone ? 'sticky top-0 z-20 bg-bg-app' : ''}`}
       >
         <TabBar
           tabs={tabs}
@@ -242,7 +242,7 @@ export function ThreadLayout<Id extends string>({
               screen) under the dock, whose line parts them there; a phone keeps it at the bottom while the chat shows */}
           {box && (
             <div
-              className={`order-3 flex min-h-0 shrink-0 flex-col justify-end border-line bg-bg-app px-3 pb-3 pt-2 sm:px-5 sm:pb-4 @[1100px]/thread:max-h-[min(46vh,560px)] @[1100px]/thread:border-t ${under ? '' : 'border-t'} ${!phone ? 'max-h-[min(55%,560px)]' : open ? '' : 'sticky bottom-0 z-20'}`}
+              className={`order-3 flex min-h-0 shrink-0 flex-col justify-end border-line bg-bg-app px-3 pb-3 pt-2 @mid/thread:px-5 @mid/thread:pb-4 @[1100px]/thread:max-h-[min(46vh,560px)] @[1100px]/thread:border-t ${under ? '' : 'border-t'} ${!phone ? 'max-h-[min(55%,560px)]' : open ? '' : 'sticky bottom-0 z-20'}`}
             >
               {box}
             </div>
@@ -281,7 +281,7 @@ export function ThreadLayout<Id extends string>({
             Dock.tsx) until opened, then at most three fifths of the height, scrolling inside */}
         {under && (
           <div
-            className={`order-2 flex min-h-0 shrink-0 flex-col overflow-y-auto border-t border-line bg-bg-app px-3 pb-3 pt-2 sm:px-4 sm:pb-4 ${phone ? (open ? 'hidden' : '') : 'max-h-[min(60%,560px)]'} @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-2 @[1100px]/thread:max-h-[min(46vh,560px)]`}
+            className={`order-2 flex min-h-0 shrink-0 flex-col overflow-y-auto border-t border-line bg-bg-app px-3 pb-3 pt-2 @mid/thread:px-4 @mid/thread:pb-4 ${phone ? (open ? 'hidden' : '') : 'max-h-[min(60%,560px)]'} @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-2 @[1100px]/thread:max-h-[min(46vh,560px)]`}
           >
             <div className="mt-auto">{under}</div>
           </div>
@@ -510,7 +510,7 @@ export function Transcript({
         className={
           col
             ? `dock-col work-thread mt-auto ${shown ? '' : 'invisible'}`
-            : `mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-4 px-3 py-5 sm:px-5 ${outer ? '' : 'mt-auto'} ${shown ? '' : 'invisible'}`
+            : `mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-4 px-3 py-5 @mid/thread:px-5 ${outer ? '' : 'mt-auto'} ${shown ? '' : 'invisible'}`
         }
       >
         {children}
@@ -559,7 +559,7 @@ export function ThreadHeader({
   return (
     // two rows that hold still: the crumb and the title (one line; the whole title under the pointer), then where it
     // stands, its chips and its links on one line. Neither wraps: a chip arriving used to push the whole thread down
-    <header className="space-y-1.5 px-3 pb-2 pt-2 sm:px-5 lg:px-7">
+    <header className="space-y-1.5 px-3 pb-2 pt-2 @mid/thread:px-5 @wide/thread:px-7">
       {back}
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -572,7 +572,7 @@ export function ThreadHeader({
       </div>
       {/* a phone keeps the wrap: three groups don't fit its width, and there the header scrolls with the page */}
       {(status || meta || links || nav) && (
-        <div className="flex min-w-0 items-center gap-x-2.5 gap-y-1 max-sm:flex-wrap">
+        <div className="flex min-w-0 items-center gap-x-2.5 gap-y-1 @max-mid/thread:flex-wrap">
           {status && <div className="flex shrink-0 items-center gap-x-2.5">{status}</div>}
           {meta ? <div className="flex min-w-0 flex-1 items-center">{meta}</div> : <span className="flex-1" />}
           {(links || nav) && (

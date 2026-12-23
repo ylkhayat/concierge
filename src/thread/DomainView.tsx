@@ -200,7 +200,7 @@ export function DomainView({ path, focus }: { path: string; focus: 'product' | '
   )
   const glossary = !!d.glossary.length && (
     <Section title="Words it uses" hint="what each one means here">
-      <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-[max-content_1fr]">
+      <dl className="grid gap-x-4 gap-y-1.5 grid-cols-[max-content_1fr]">
         {d.glossary.map((g) => (
           <div key={g.term} className="contents">
             <dt className="text-small font-semibold text-fg-1">{g.term}</dt>

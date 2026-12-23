@@ -1191,12 +1191,12 @@ function Canvas({
                 tip="Open every box that has changes inside"
               >
                 <Maximize2 className="size-3" />
-                <span className="hidden xl:inline">Open all changes</span>
+                <span className="hidden @wide:inline">Open all changes</span>
               </Button>
               {anyOpen && (
                 <Button variant="bare" onClick={() => setOpen(new Set())} className={ghost} tip="Close every box">
                   <Minimize2 className="size-3" />
-                  <span className="hidden xl:inline">Close all</span>
+                  <span className="hidden @wide:inline">Close all</span>
                 </Button>
               )}
               <Button
@@ -1207,7 +1207,7 @@ function Canvas({
                 title="Show unchanged files inside open boxes"
               >
                 {allFiles ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-                <span className="hidden xl:inline">{allFiles ? 'Hide' : 'Show'} unchanged files</span>
+                <span className="hidden @wide:inline">{allFiles ? 'Hide' : 'Show'} unchanged files</span>
               </Button>
             </>
           )}
@@ -1962,18 +1962,18 @@ function CodeView({
           </a>
         </div>
         {t && (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 @mid:grid-cols-2">
             {t.before && (
               <div className="card p-4 ">
                 <h4 className="mb-1.5 text-meta font-semibold text-fg-3">Before</h4>
                 <p className="text-body leading-relaxed text-fg-2 ">{t.before}</p>
               </div>
             )}
-            <div className={`rounded-card bg-accent/5 p-4 ring-1 ring-accent/20 ${t.before ? '' : 'md:col-span-2'}`}>
+            <div className={`rounded-card bg-accent/5 p-4 ring-1 ring-accent/20 ${t.before ? '' : '@mid:col-span-2'}`}>
               <h4 className="mb-1.5 text-meta font-semibold text-accent-text">After · {t.change}</h4>
               <p className="text-body leading-relaxed text-fg-1 ">{t.after}</p>
             </div>
-            <p className="text-small text-fg-2 md:col-span-2">
+            <p className="text-small text-fg-2 @mid:col-span-2">
               <span className="font-semibold text-fg-1 ">Why. </span>
               {t.why}
             </p>
@@ -1995,7 +1995,7 @@ function CodeView({
               <Workflow className="size-4 text-accent" />
               {f.title}
             </h4>
-            <div className={`grid gap-3 ${f.before ? 'lg:grid-cols-2' : ''}`}>
+            <div className={`grid gap-3 ${f.before ? '@wide:grid-cols-2' : ''}`}>
               {f.before && (
                 <div>
                   <p className="mb-1 text-meta font-semibold text-fg-3">Before</p>
@@ -2030,7 +2030,7 @@ function Legend({ business }: { business?: boolean }) {
         <span className="size-2 rounded-full bg-fill-strong" />
         context
       </span>
-      <span className="hidden min-w-0 truncate 2xl:inline">
+      <span className="hidden min-w-0 truncate @ultra:inline">
         {business
           ? 'click a box for its role · double-click for the technical view'
           : 'double-click a box to open it in place · again to close'}

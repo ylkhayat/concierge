@@ -997,7 +997,7 @@ export function Focus({
       </header>
       <div
         ref={area}
-        className="flex min-h-0 flex-1 items-center justify-center px-3 pb-3 sm:px-5 sm:pb-5"
+        className="flex min-h-0 flex-1 items-center justify-center px-5 pb-5"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose()
         }}
@@ -1256,7 +1256,7 @@ export function Blueprint({
       <aside
         aria-label="Components"
         inert={!!open}
-        className="flex w-56 shrink-0 flex-col border-r border-line max-lg:hidden"
+        className="flex w-56 shrink-0 flex-col border-r border-line @max-wide/design:hidden"
       >
         <SearchField
           look="ghost"

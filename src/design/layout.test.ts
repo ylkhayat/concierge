@@ -32,6 +32,14 @@ const turns = (t: string) =>
     .map((m) => m[2])
     .filter((n) => !BANDS.has(n))
 
+// the files whose box is the window itself, so they keep the window's classes: each with why
+const OF_THE_WINDOW: Record<string, string> = {
+  'components/Tour.tsx': "the phone app's guided tour (mobile/parts.tsx), full screen",
+  'thread/Vitals.tsx': "the phone app's PR and ticket pages (mobile/PrPage.tsx, mobile/TicketPage.tsx)",
+  'components/Onboarding.tsx': 'a layer over the whole window (fixed inset-0)',
+  'components/Settings.tsx': 'only in its layer over the whole window (not embedded); the page in the shell has none',
+}
+
 for (const [what, n, most, use] of [
   [
     'spacing written as a number in a stylesheet (padding, margin, gap, inset)',
@@ -65,8 +73,11 @@ for (const [what, n, most, use] of [
   ],
   [
     'classes that ask how wide the window is (sm: md: lg: xl:)',
-    count(parts, /(?<![\w@-])(?:max-)?(?:sm|md|lg|xl|2xl):[a-z-]/g),
-    127,
+    count(
+      parts.filter(([f]) => !(f in OF_THE_WINDOW)),
+      /(?<![\w@-])(?:max-)?(?:sm|md|lg|xl|2xl):[a-z-]/g,
+    ),
+    11,
     '@mid: @wide: @ultra: (the box the component is in), never the window',
   ],
   [

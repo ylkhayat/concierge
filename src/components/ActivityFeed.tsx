@@ -80,7 +80,7 @@ const TINT = {
 } as const
 /** Every row's time: in its own column on the right, always shown. */
 const Time = ({ at, seconds }: { at: string; seconds?: boolean }) => (
-  <Stamp at={at} seconds={seconds} className="hidden shrink-0 pt-[3px] sm:block" />
+  <Stamp at={at} seconds={seconds} className="block shrink-0 pt-[3px]" />
 )
 
 /** A time as a clock, its full date and time in the kit's tip (shown on focus too, unlike a title). */
@@ -1204,7 +1204,7 @@ function TurnImpl({
                 <span className="text-fg-3">${cost.toFixed(2)}</span>
               </>
             )}
-            {account && <span className="hidden max-w-[12rem] truncate md:inline">· {account}</span>}
+            {account && <span className="max-w-[12rem] truncate">· {account}</span>}
           </span>
           <ChevronRight className={`size-3 shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
         </button>

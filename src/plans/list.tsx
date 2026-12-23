@@ -316,7 +316,7 @@ export function ProjectList({
   // (the app keeps the column: it came while the form was drawn and went when its reads ended, and the form moved with it)
 
   return (
-    <aside aria-label="Your Linear projects" className="hidden w-90 shrink-0 flex-col border-l border-line lg:flex">
+    <aside aria-label="Your Linear projects" className="hidden w-90 shrink-0 flex-col border-l border-line @wide:flex">
       <div className="space-y-2 px-4 pb-2 pt-5">
         <h3 className="text-body font-semibold text-fg-1">Or plan into a project</h3>
         {(orgsQ.data?.length ?? 0) > 1 && o && (

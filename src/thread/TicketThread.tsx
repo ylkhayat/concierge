@@ -304,7 +304,13 @@ export function TicketThread(given: TicketThreadProps) {
         <ThreadHeader
           back={
             props.onBack && (
-              <Button variant="ghost" size="sm" icon={ArrowLeft} className="-ml-2 lg:hidden" onClick={props.onBack}>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={ArrowLeft}
+                className="-ml-2 @wide/thread:hidden"
+                onClick={props.onBack}
+              >
                 All tickets
               </Button>
             )

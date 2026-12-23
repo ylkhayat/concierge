@@ -480,7 +480,7 @@ export function useTicketThread({
           why="none"
           onClick={() => void resuming.elsewhere(toast)()}
         >
-          <span className="hidden sm:inline">Resume in terminal</span>
+          <span className="hidden @mid:inline">Resume in terminal</span>
         </Btn>
       )}
       {prs.length === 1 && !t.closedPrs.length && (
@@ -492,7 +492,7 @@ export function useTicketThread({
           title={`#${prs[0].number} on GitHub: ${prs[0].title}`}
         >
           <GitPullRequest className="size-3.5" />
-          <span className="hidden sm:inline">GitHub</span>
+          <span className="hidden @mid:inline">GitHub</span>
           {dot(prs[0])}
         </a>
       )}

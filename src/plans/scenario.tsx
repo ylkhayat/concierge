@@ -179,7 +179,7 @@ export function ScenarioBar({
           </>
         )}
         {first && !line && (
-          <span className={line ? 'min-w-0 truncate text-fg-2' : 'basis-full text-fg-2 sm:basis-auto'}>
+          <span className={line ? 'min-w-0 truncate text-fg-2' : 'basis-full text-fg-2 @mid:basis-auto'}>
             {line
               ? 'A first draft: Apply puts it in the plan'
               : 'A first draft. Two steps from here: Apply puts it in the plan, then Create in Linear sends it there. Ask below for changes first if you like.'}
@@ -287,7 +287,7 @@ export function ScenarioBar({
       )}
       {open && !line && (
         <div
-          className={`absolute inset-x-0 top-full grid gap-3 border-b border-line bg-surface-2 px-4 py-3 text-meta shadow-e2 ${line ? '' : 'md:grid-cols-3'}`}
+          className={`absolute inset-x-0 top-full grid gap-3 border-b border-line bg-surface-2 px-4 py-3 text-meta shadow-e2 ${line ? '' : '@mid:grid-cols-3'}`}
         >
           <div>
             <p className="label mb-1 text-fg-4">Finishing later</p>

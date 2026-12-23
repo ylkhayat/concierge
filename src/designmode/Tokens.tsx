@@ -146,7 +146,7 @@ export function Aspect({
         toast={toast}
       />
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="space-y-3 p-4 max-lg:pb-16">
+        <div className="space-y-3 p-4">
           <header className="card px-4 py-3.5">
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">

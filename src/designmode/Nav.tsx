@@ -96,7 +96,7 @@ export function DesignWorkspace({
     `${block ? 'block' : 'flex gap-2'} px-5 py-2 text-left ${on ? 'bg-accent-soft/50' : 'hover:bg-hover'}`
   useRowKeys(root, !beside && !listing && current ? () => setListing(true) : undefined)
   return (
-    <div ref={root} className="flex h-full min-h-0">
+    <div ref={root} className="@container/design flex h-full min-h-0">
       <nav
         aria-label="Design"
         style={beside ? LIST_W : undefined}

@@ -175,7 +175,7 @@ function Tiles({
   const stack = useInAside()
   return (
     <div
-      className={`grid gap-x-4 gap-y-3 border-y border-line py-3 ${stack ? 'grid-cols-1' : 'grid-cols-2 lg:grid-cols-4'}`}
+      className={`grid gap-x-4 gap-y-3 border-y border-line py-3 ${stack ? 'grid-cols-1' : 'grid-cols-2 @mid:grid-cols-4'}`}
     >
       <Meter
         icon={Cpu}
@@ -257,7 +257,7 @@ export function MachinesSettings() {
         Couldn&apos;t read the machines: {fail}
       </p>
     ) : (
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-busy="true" aria-label="Loading">
+      <div className="grid grid-cols-2 gap-2 @mid:grid-cols-4" aria-busy="true" aria-label="Loading">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="h-[86px] animate-pulse card" style={{ animationDelay: `${i * 90}ms` }} />
         ))}

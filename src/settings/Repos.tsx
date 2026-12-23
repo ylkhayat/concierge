@@ -758,7 +758,7 @@ export function RepoCard({
         </span>
         {/* the facts that matter at a glance, quiet: what it runs on, its account, Design, its map */}
         {!basic && (
-          <span className="hidden shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 md:flex">
+          <span className="hidden shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 @mid:flex">
             {machines.length > 1 &&
               route &&
               (route.order.length ? (

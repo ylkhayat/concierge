@@ -876,7 +876,7 @@ export function usePrThread({
       {url && (
         <a href={url} target="_blank" rel="noreferrer" title="Open crit (o)" className={mini}>
           <MessagesSquare className="size-3.5" />
-          <span className="hidden sm:inline">crit</span>
+          <span className="hidden @mid:inline">crit</span>
         </a>
       )}
       {resumeCmd && (
@@ -886,12 +886,12 @@ export function usePrThread({
           title="Open the agent session in Terminal (r)"
         >
           <SquareTerminal className="size-3.5" />
-          <span className="hidden sm:inline">Resume</span>
+          <span className="hidden @mid:inline">Resume</span>
         </button>
       )}
       <a href={pr.url} target="_blank" rel="noreferrer" className={mini} title="Open on GitHub (g h)">
         <GitPullRequest className="size-3.5" />
-        <span className="hidden sm:inline">GitHub</span>
+        <span className="hidden @mid:inline">GitHub</span>
       </a>
       <button
         className={`${mini} px-1.5`}

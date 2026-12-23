@@ -163,7 +163,7 @@ export const quiet = 'inline-flex shrink-0 items-center gap-1.5 btn-outline'
 /** One setting of a list: its name on the left, its control beside it, a line on what it does under the control. */
 export function Setting({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="grid gap-x-6 gap-y-1 py-2.5 sm:grid-cols-[8.5rem_1fr] sm:items-start">
+    <div className="grid gap-x-6 gap-y-1 grid-cols-[8.5rem_1fr] items-start py-2.5">
       <span className="pt-1 text-small font-medium text-fg-2">{label}</span>
       <div className="min-w-0 space-y-1">
         {children}

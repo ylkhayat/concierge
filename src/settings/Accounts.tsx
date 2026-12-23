@@ -775,7 +775,7 @@ export function Agents({
             ),
           )}
           {adding ? (
-            <div className="card flex flex-wrap items-center gap-2 px-3.5 py-3 md:col-span-2">
+            <div className="card flex flex-wrap items-center gap-2 col-span-2 px-3.5 py-3">
               <Tabs
                 size="sm"
                 label="Kind"

@@ -353,7 +353,7 @@ export function ShotPair({
 }) {
   return (
     <div
-      className={`grid min-w-0 overflow-hidden rounded-ctl ${shot.before && shot.after ? 'sm:grid-cols-2 sm:divide-x sm:divide-line' : ''}`}
+      className={`grid min-w-0 overflow-hidden rounded-ctl ${shot.before && shot.after ? 'grid-cols-2 divide-x divide-line' : ''}`}
     >
       {(['before', 'after'] as const).map((side) =>
         shot[side] ? (

@@ -420,7 +420,7 @@ export function HowItWorks({
               <f.icon className="size-4 text-accent-text" />
               {f.name}
             </h3>
-            <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))]">
+            <ol className="grid gap-2 @mid:grid-cols-2 @wide:grid-cols-[repeat(4,minmax(0,1fr))]">
               {f.steps.map((x, i) => (
                 <li key={x.k} className="relative">
                   <Button
@@ -439,7 +439,7 @@ export function HowItWorks({
                   {i < f.steps.length - 1 && (
                     <ArrowRight
                       aria-hidden
-                      className="absolute -right-2 top-1/2 z-10 hidden size-3 -translate-y-1/2 text-fg-4 xl:block"
+                      className="absolute -right-2 top-1/2 z-10 hidden size-3 -translate-y-1/2 text-fg-4 @wide:block"
                     />
                   )}
                 </li>

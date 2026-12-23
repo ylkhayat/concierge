@@ -517,7 +517,7 @@ export function PrThread(given: PrThreadProps) {
               )
             }
             back={
-              <button onClick={onBack} className={`${ghost} -ml-2.5 lg:hidden`}>
+              <button onClick={onBack} className={`${ghost} -ml-2.5 @wide/thread:hidden`}>
                 <ArrowLeft className="size-4" />
                 All reviews
               </button>
