@@ -44,7 +44,7 @@ for (const [what, n, most, use] of [
   [
     'spacing written as a number in a stylesheet (padding, margin, gap, inset)',
     count(sheets, /^\s*(?:padding|margin|gap|row-gap|column-gap|inset)(?:-[a-z-]+)?:[^;]*\b\d*\.?\d+(?:px|rem)/gm),
-    236,
+    234,
     'var(--s-05) … var(--s-8), --page-pad (src/design/tokens.css; node scripts/tokenize.mjs --write <file> places the exact matches). A size the scale lacks is a new token, named for its role',
   ],
   [
@@ -56,7 +56,7 @@ for (const [what, n, most, use] of [
   [
     'durations written as a number',
     count(sheets, /\b\d+ms\b/g),
-    84,
+    83,
     'var(--dur-fast), var(--dur) or var(--dur-slow) (src/design/tokens.css)',
   ],
   [
@@ -89,7 +89,7 @@ for (const [what, n, most, use] of [
   [
     'heights held by hand (min-h-N)',
     count(parts, /(?<![\w-])min-h-\d[\d.]*(?![\w-])/g),
-    178,
+    176,
     '<Skeleton> or the row heights of tokens.css, so a part keeps its place while it loads without a number of its own',
   ],
 ] as const)
