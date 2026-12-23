@@ -647,6 +647,25 @@
     animation: none;
   }
 }
+/* a window with a rail and no list column (a tablet, a small laptop): no room for seats beside the box, so the strip is
+   its meter alone at the rail's foot, over the bell: one press shows every agent, the focus and the front desk */
+.shell[data-arr='mid']
+  .dock-row:not([data-aside]):not([data-lead]):not([data-free])
+  > .dock-watch[data-watch][data-desk] {
+  display: flex;
+  bottom: 88px;
+  left: calc(var(--rail-w) * -1);
+  width: var(--rail-w);
+  padding-inline: 0;
+}
+.shell[data-arr='mid'] .dock-row:not([data-aside]):not([data-lead]):not([data-free]) .desk-meter {
+  margin-inline: auto;
+}
+@container (max-width: 80px) {
+  .desk-meter > button .desk-rate {
+    display: none;
+  }
+}
 /* too little room for the seats (the room left of the box on a narrow page): the rate alone, its popover has every agent */
 @container (max-width: 343px) {
   .desk-seats {
