@@ -9,6 +9,11 @@ import { used as logUse } from '../kit/usage.ts'
 // name (whiteboard.ts autoOps). Every exchange is a pin on its box; many on one box are one pill with a count.
 // Keys on the board: a click opens or closes a box, a double click or f focuses it, Esc steps back out, 0 fits all,
 // the arrows move between boxes and Enter opens the exchange on the one you are on.
+// The board is moved and scaled like any map (useBoardView.ts, view.ts): drag the empty field or scroll to pan, pinch
+// or ctrl/cmd + wheel to zoom toward the pointer, + and - step the scale, Shift + an arrow pans, 0 or a double click on
+// the empty field fits; the same three (out, in, fit) are in the board's head. Everything laid out in the map's own
+// coordinates is in ONE layer (.xb-view) that carries the view; the agent's pointer and what it says stand over the
+// board's head, outside that layer, and are given the same place and scale on every frame, so they go where the map goes.
 // Under the map (a PR) is its lane: ONE line folded (the default: what is picked, or where the work stands and the one next
 // action), open on `d` or its chevron to what the map does not already say (a picked box open on the map with its Given /
 // Does / Gives: its threads, proof, links, iterations; with none of those the toggle is off). The choice is remembered per
@@ -63,6 +68,9 @@ import {
   SquareDashed,
   SquareKanban,
   Target,
+  ZoomIn,
+  ZoomOut,
+  Scan,
   type LucideIcon,
 } from 'lucide-react'
 import {
@@ -162,6 +170,8 @@ import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
+import { boundsOf, HOME, K_MAX, K_STEP, PAN_STEP, toField, type View as MapView } from './view.ts'
+import { useBoardView } from './useBoardView.ts'
 import './board.css'
 
 const SIDE_W = 320, // the lane as a panel on the board's right
@@ -394,13 +404,19 @@ export function Board({
 }) {
   const root = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState({ w: 0, h: 0 })
+  // where the field's left edge is on the page, read with its size: when the field itself was moved (the pane took or
+  // gave back the list's room) the boxes are laid out anew where they stand, not slid from places measured off the old edge
+  const edge = useRef(0),
+    edgeWas = useRef(0)
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
-    const read = () =>
+    const read = () => {
+      edge.current = Math.round(el.getBoundingClientRect().left)
       setArea((a) =>
         a.w === el.clientWidth && a.h === el.clientHeight ? a : { w: el.clientWidth, h: el.clientHeight },
       )
+    }
     read()
     const o = new ResizeObserver(read)
     o.observe(el)
@@ -833,7 +849,8 @@ export function Board({
         map.setLens(need)
         return
       }
-      const to = { x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height },
+      // (the switch is in the head, in the field's pixels: the pointer goes there in the map's own)
+      const to = pan.pageToMap(r),
         was = tvNow.current ?? { open: [], at: tree.roots[0] },
         here = laidNow.current?.rectOf(was.at)
       setLensR(to)
@@ -1326,15 +1343,25 @@ export function Board({
         'up' | 'down' | 'left' | 'right'
       >
     )[e.key]
-    if (dir) {
+    if (dir && e.shiftKey) {
+      // Shift + an arrow: the map goes that way (you look further that way)
+      e.preventDefault()
+      e.stopPropagation()
+      pan.panBy(
+        dir === 'left' ? PAN_STEP : dir === 'right' ? -PAN_STEP : 0,
+        dir === 'up' ? PAN_STEP : dir === 'down' ? -PAN_STEP : 0,
+      )
+    } else if (dir) {
       e.preventDefault()
       e.stopPropagation()
       const to = from ? nearest(from, placed, dir) : placed[0]?.node
       if (to) {
         setCur(to)
-        requestAnimationFrame(() =>
-          root.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(to)}"] > .xb-hit`)?.focus(),
-        )
+        requestAnimationFrame(() => {
+          const hit = root.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(to)}"] > .xb-hit`)
+          hit?.focus({ preventScroll: true })
+          if (hit) pan.reveal(pan.pageToMap(hit.getBoundingClientRect())) // (a box the keys reach out of view comes into it)
+        })
       }
     } else if (e.key === 'f' && (cur ?? on)) {
       e.preventDefault()
@@ -1350,6 +1377,13 @@ export function Board({
     } else if (e.key === '0') {
       e.preventDefault()
       fitAll()
+      pan.fit()
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault()
+      pan.zoomBy(K_STEP)
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault()
+      pan.zoomBy(1 / K_STEP)
     } else if (e.key === 'd' && laneMode && canOpen) {
       e.preventDefault()
       setLane(!laneOpen)
@@ -1971,6 +2005,34 @@ export function Board({
     stack.setHeight(laneMode && dockH ? dockH : 0)
     return () => stack.setHeight(0)
   }, [laneMode, dockH])
+  // (the pointer and what it says are drawn over the field, outside the map's layer (the pointer reaches the head's
+  // lens switch): the view gives them their place and scale on every frame of a pan or a zoom)
+  const viewNow = useRef<MapView>(HOME),
+    rePut = useRef(() => {})
+  // --- the view: the map moved and scaled (useBoardView.ts). Its field ends above the lane where the lane lies over the
+  // map's foot, so a box picked or toured under it is brought up into view
+  const layer = useRef<HTMLDivElement>(null)
+  const bounds = useMemo(() => boundsOf(laid.items), [laid])
+  const laneOver = laneMode && !side && dockH !== undefined ? Math.max(0, dockH - FOLD_H) : 0
+  const pan = useBoardView({
+    stage: root,
+    layer,
+    ground: outer,
+    bounds,
+    size: { w: area.w, h: Math.max(0, area.h - laneOver) },
+    laid: { w: fieldW, h: boardH },
+    top: map ? MAP_HEAD : 0,
+    pad: PAD,
+    resetKey: `${subject}|${laid.zoom ?? ''}`,
+    ready: area.w > 0 && !loading,
+    ms: FLIP_MS,
+    ease: easeOut,
+    onView: (v) => {
+      viewNow.current = v
+      rePut.current()
+    },
+    measure: () => root.current?.getBoundingClientRect(),
+  })
   const h = Math.min(boxH, BOX_MAX, boardH - 24)
   const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
@@ -2119,8 +2181,6 @@ export function Board({
     }
     const ro = new ResizeObserver(() => read())
     const read = () => {
-      const a = st.getBoundingClientRect(),
-        z = st.clientWidth ? a.width / st.clientWidth : 1
       const list = els()
       ro.disconnect()
       ro.observe(st)
@@ -2128,12 +2188,9 @@ export function Board({
       const rs = list
         .map((e) => e.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.height > 0)
-        .map((r) => ({
-          x: Math.round((r.left - a.left) / z),
-          y: Math.round((r.top - a.top) / z),
-          w: Math.round(r.width / z),
-          h: Math.round(r.height / z),
-        }))
+        // (in the map's own coordinates: the page's zoom and the board's view are both taken out)
+        .map((r) => pan.pageToMap(r))
+        .map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) }))
       setObst((o) => (JSON.stringify(o) === JSON.stringify(rs) ? o : rs))
     }
     read()
@@ -2145,7 +2202,7 @@ export function Board({
       mo.disconnect()
       window.removeEventListener('resize', read)
     }
-  }, [!!tour, area.w, area.h, dockH]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!tour, area.w, area.h, dockH, pan.rest]) // eslint-disable-line react-hooks/exhaustive-deps
   // the pointer's tip and the bubble from the node's ONE rectangle, in one call (tourPlayer.ts anchorOf): they cannot part
   const anchor =
     tour && map && onRect && restT !== undefined
@@ -2194,10 +2251,28 @@ export function Board({
     tripOn = useRef(false)
   const put = (p: { x: number; y: number }) => {
     drawn.current = p
-    const t = `translate3d(${p.x}px, ${p.y}px, 0)`
+    const v = viewNow.current,
+      s = toField(v, p)
+    // (at the map's own scale: what the pointer says was placed among the boxes in the map's coordinates)
+    const t = `translate3d(${s.x}px, ${s.y}px, 0)${v.k === 1 ? '' : ` scale(${v.k})`}`
     if (ptrEl.current) ptrEl.current.style.transform = t
     if (followEl.current) followEl.current.style.transform = t
   }
+  rePut.current = () => {
+    if (drawn.current) put(drawn.current)
+  }
+  // the box the agent is on (a tour's step, the exchange it turned to, a change it plays), or the one you picked: out
+  // of view, the view travels to it. The agent's move leaves a pan or zoom of yours made a moment ago where it is
+  const agentOn = !!tour || pick?.at === 'talk' || playing
+  useEffect(() => {
+    if (!r || loading || !area.w) return
+    if (agentOn) pan.reveal(r, { agent: true })
+    else if (pick?.at === 'node') pan.reveal(r)
+  }, [on, agentOn, pick?.at, pick?.key, r?.x, r?.y, r?.w, r?.h, area.w, area.h, laneOver, loading])
+  // a tour is laid out for the map as it opens (its bubble's room is the field's): it starts from there
+  useEffect(() => {
+    if (tour) pan.home({ agent: true })
+  }, [tour?.key])
   useLayoutEffect(() => {
     if (!tripOn.current) put(goal.current)
   })
@@ -2268,7 +2343,9 @@ export function Board({
     const stage = root.current
     if (!stage || !area.w) return
     const now = new Map(laid.items.map((i) => [i.id, i]))
-    if (!first.current && !calm()) {
+    const fieldMoved = edgeWas.current !== edge.current
+    edgeWas.current = edge.current
+    if (!first.current && !calm() && !fieldMoved) {
       let k = 0,
         moved = false
       for (const el of stage.querySelectorAll<HTMLElement>('[data-id]')) {
@@ -2786,6 +2863,32 @@ export function Board({
   const pages = map ? [...tree.nodes.values()].filter((n) => n.kind === 'visual') : []
   const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined,
     zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
+  // the view's three controls, in the board's head: out, in, the whole map (their keys in their tips)
+  const viewCtl = (
+    <div className="xb-zoom" role="group" aria-label="Zoom">
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={ZoomOut}
+        label="Zoom out"
+        keys="-"
+        tipSide="bottom"
+        disabled={pan.rest.k <= pan.min + 0.001}
+        onClick={() => pan.zoomBy(1 / K_STEP)}
+      />
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={ZoomIn}
+        label="Zoom in"
+        keys="+"
+        tipSide="bottom"
+        disabled={pan.rest.k >= K_MAX - 0.001}
+        onClick={() => pan.zoomBy(K_STEP)}
+      />
+      <Button variant="ghost" size="sm" icon={Scan} label="Fit" keys="0" tipSide="bottom" onClick={() => pan.fit()} />
+    </div>
+  )
   return (
     <div
       ref={outer}
@@ -2802,6 +2905,7 @@ export function Board({
           <div className="xb-crumbs">
             <span className="xb-maphead-name">Board</span>
           </div>
+          {viewCtl}
         </div>
       )}
       <div
@@ -2822,113 +2926,144 @@ export function Board({
       >
         {area.w > 0 && (
           <>
-            {!loading && (
-              <>
-                <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-                  {laid.wires
-                    .filter((w) => !cardIds.has(w.id))
-                    .map((w) => (
-                      <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />
-                    ))}
-                </svg>
-                {laid.items
-                  .filter((p) => !isVis(p) && (p.type === 'region' || p.type === 'line' || p.type === 'text'))
-                  .map(item)}
-                <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-                  {laid.wires
-                    .filter((w) => cardIds.has(w.id))
-                    .map((w) => (
-                      <path
-                        key={w.id}
-                        d={w.d}
-                        data-k={w.kind}
-                        data-dim={w.dim ? '' : undefined}
-                        data-on={
-                          w.id === `wire:${over}` ||
-                          (!!over &&
-                            !!tree.nodes.get(w.id.slice(5))?.parent &&
-                            (tree.nodes.get(w.id.slice(5))!.parent === over ||
-                              tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) ||
-                          w.id === `wire:${cur}` ||
-                          (pick?.at === 'node' && w.id === `wire:${pick.key}`)
-                            ? ''
-                            : undefined
-                        }
-                        markerStart={w.kind === 'red' ? 'url(#xb-dot-red)' : undefined}
-                        markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined}
-                      />
-                    ))}
-                </svg>
-                {laid.items.filter((p) => !isVis(p) && p.type === 'card').map(item)}
-                {/* (the visuals in a group of their own: a frame that changes from a line to a card is never mounted again, so it
-                never reloads) */}
-                {laid.items.filter(isVis).map(item)}
-                {laid.items
-                  .filter((p) => !isVis(p) && (p.type === 'row' || p.type === 'note' || p.type === 'more'))
-                  .map(item)}
-                {maker && <Maker x={maker.x} y={maker.y} />}
-                {ghosts.map((g) => (
-                  <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />
-                ))}
-                <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-                  <defs>
-                    <marker
-                      id="xb-arrow"
-                      viewBox="0 0 8 8"
-                      refX="7"
-                      refY="4"
-                      markerWidth="7"
-                      markerHeight="7"
-                      orient="auto-start-reverse"
-                    >
-                      <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" />
-                    </marker>
-                    <marker
-                      id="xb-arrow-red"
-                      viewBox="0 0 8 8"
-                      refX="7"
-                      refY="4"
-                      markerWidth="7"
-                      markerHeight="7"
-                      orient="auto-start-reverse"
-                    >
-                      <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" />
-                    </marker>
-                    <marker id="xb-dot-red" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5">
-                      <circle cx="3" cy="3" r="3" className="xb-arrowhead-red" />
-                    </marker>
-                  </defs>
-                  {routed.map(({ l, r }) => (
-                    <path
-                      key={l.id}
-                      d={r.d}
-                      data-temp={l.keep ? undefined : ''}
-                      data-on={view.at === l.from || view.at === l.to ? '' : undefined}
-                      markerEnd="url(#xb-arrow)"
-                    />
+            {/* the map's own layer: everything laid out in its coordinates, moved and scaled as one (the view) */}
+            <div ref={layer} className="xb-view">
+              {!loading && (
+                <>
+                  <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+                    {laid.wires
+                      .filter((w) => !cardIds.has(w.id))
+                      .map((w) => (
+                        <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />
+                      ))}
+                  </svg>
+                  {laid.items
+                    .filter((p) => !isVis(p) && (p.type === 'region' || p.type === 'line' || p.type === 'text'))
+                    .map(item)}
+                  <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+                    {laid.wires
+                      .filter((w) => cardIds.has(w.id))
+                      .map((w) => (
+                        <path
+                          key={w.id}
+                          d={w.d}
+                          data-k={w.kind}
+                          data-dim={w.dim ? '' : undefined}
+                          data-on={
+                            w.id === `wire:${over}` ||
+                            (!!over &&
+                              !!tree.nodes.get(w.id.slice(5))?.parent &&
+                              (tree.nodes.get(w.id.slice(5))!.parent === over ||
+                                tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) ||
+                            w.id === `wire:${cur}` ||
+                            (pick?.at === 'node' && w.id === `wire:${pick.key}`)
+                              ? ''
+                              : undefined
+                          }
+                          markerStart={w.kind === 'red' ? 'url(#xb-dot-red)' : undefined}
+                          markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined}
+                        />
+                      ))}
+                  </svg>
+                  {laid.items.filter((p) => !isVis(p) && p.type === 'card').map(item)}
+                  {/* (the visuals in a group of their own: a frame that changes from a line to a card is never mounted again, so it
+                  never reloads) */}
+                  {laid.items.filter(isVis).map(item)}
+                  {laid.items
+                    .filter((p) => !isVis(p) && (p.type === 'row' || p.type === 'note' || p.type === 'more'))
+                    .map(item)}
+                  {maker && <Maker x={maker.x} y={maker.y} />}
+                  {ghosts.map((g) => (
+                    <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />
                   ))}
-                </svg>
-                {routed.map(({ l, r }) =>
-                  !l.label ? null : r.label ? (
-                    <span
-                      key={`label:${l.id}`}
-                      className="xb-link-label"
-                      data-temp={l.keep ? undefined : ''}
-                      style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}
-                    >
-                      {l.label}
-                    </span>
-                  ) : (
-                    <Tip key={`label:${l.id}`} text={l.label}>
-                      <span
-                        className="xb-link-hit"
-                        style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }}
+                  <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+                    <defs>
+                      <marker
+                        id="xb-arrow"
+                        viewBox="0 0 8 8"
+                        refX="7"
+                        refY="4"
+                        markerWidth="7"
+                        markerHeight="7"
+                        orient="auto-start-reverse"
+                      >
+                        <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" />
+                      </marker>
+                      <marker
+                        id="xb-arrow-red"
+                        viewBox="0 0 8 8"
+                        refX="7"
+                        refY="4"
+                        markerWidth="7"
+                        markerHeight="7"
+                        orient="auto-start-reverse"
+                      >
+                        <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" />
+                      </marker>
+                      <marker id="xb-dot-red" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5">
+                        <circle cx="3" cy="3" r="3" className="xb-arrowhead-red" />
+                      </marker>
+                    </defs>
+                    {routed.map(({ l, r }) => (
+                      <path
+                        key={l.id}
+                        d={r.d}
+                        data-temp={l.keep ? undefined : ''}
+                        data-on={view.at === l.from || view.at === l.to ? '' : undefined}
+                        markerEnd="url(#xb-arrow)"
                       />
-                    </Tip>
-                  ),
-                )}
-              </>
-            )}
+                    ))}
+                  </svg>
+                  {routed.map(({ l, r }) =>
+                    !l.label ? null : r.label ? (
+                      <span
+                        key={`label:${l.id}`}
+                        className="xb-link-label"
+                        data-temp={l.keep ? undefined : ''}
+                        style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}
+                      >
+                        {l.label}
+                      </span>
+                    ) : (
+                      <Tip key={`label:${l.id}`} text={l.label}>
+                        <span
+                          className="xb-link-hit"
+                          style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }}
+                        />
+                      </Tip>
+                    ),
+                  )}
+                </>
+              )}
+              {zoomed && zr && !map && zoomed.kind !== 'visual' && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  keys={K.boardOut}
+                  tip="Back out: the whole board"
+                  className="xb-back"
+                  style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }}
+                  onClick={back}
+                >
+                  {zoomed.parent ? `Up to ${tree.nodes.get(zoomed.parent)?.title}` : 'All of it'}
+                </Button>
+              )}
+              {!docked && !loading && (
+                <section
+                  ref={boxRef}
+                  className="xb-box"
+                  aria-label="The agent"
+                  aria-live="polite"
+                  style={{
+                    width: bw,
+                    maxHeight: Math.min(BOX_MAX, boardH - 24),
+                    transform: `translate(${placed?.x ?? fieldW}px, ${placed?.y ?? 12}px)`,
+                  }}
+                >
+                  {box}
+                </section>
+              )}
+            </div>
             {map &&
               (() => {
                 // the way back: the whole work › the term in view › the part opened in it, each a click back to it
@@ -3007,6 +3142,7 @@ export function Board({
                             ))
                           })()}
                       </nav>
+                      {viewCtl}
                       <Tabs
                         size="sm"
                         label="Lens"
@@ -3021,34 +3157,6 @@ export function Board({
                   </>
                 )
               })()}
-            {zoomed && zr && !map && zoomed.kind !== 'visual' && (
-              <Button
-                variant="ghost"
-                size="sm"
-                keys={K.boardOut}
-                tip="Back out: the whole board"
-                className="xb-back"
-                style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }}
-                onClick={back}
-              >
-                {zoomed.parent ? `Up to ${tree.nodes.get(zoomed.parent)?.title}` : 'All of it'}
-              </Button>
-            )}
-            {!docked && !loading && (
-              <section
-                ref={boxRef}
-                className="xb-box"
-                aria-label="The agent"
-                aria-live="polite"
-                style={{
-                  width: bw,
-                  maxHeight: Math.min(BOX_MAX, boardH - 24),
-                  transform: `translate(${placed?.x ?? fieldW}px, ${placed?.y ?? 12}px)`,
-                }}
-              >
-                {box}
-              </section>
-            )}
             <div
               className="xb-pointer"
               data-away={ptr.mode === 'idle' && !tour ? '' : undefined}

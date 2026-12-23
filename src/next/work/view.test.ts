@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { wantsFocus } from './paneFocus.ts'
+import {
+  between,
+  boundsOf,
+  clampView,
+  fitOf,
+  HOME,
+  inView,
+  isHome,
+  K_MAX,
+  K_MIN,
+  KEEP,
+  minScale,
+  rectToMap,
+  revealOf,
+  toField,
+  toMap,
+  viewOfParam,
+  zoomAt,
+} from './view.ts'
+
+const field = { x: 0, y: 36, w: 1000, h: 564 } // a stage of 1000 × 600 under a 36px head
+
+test('the bounds are the box round everything drawn', () => {
+  assert.equal(boundsOf([]), undefined)
+  assert.deepEqual(
+    boundsOf([
+      { x: 20, y: 50, w: 100, h: 30 },
+      { x: 400, y: 10, w: 50, h: 500 },
+    ]),
+    { x: 20, y: 10, w: 430, h: 500 },
+  )
+})
+
+test('a map that lies in the field opens as it is laid out: 100%, nothing moved', () => {
+  assert.deepEqual(fitOf({ x: 14, y: 50, w: 972, h: 500 }, field, 14), HOME)
+  assert.deepEqual(fitOf(undefined, field), HOME)
+  assert.ok(isHome(fitOf({ x: 0, y: 36, w: 1000, h: 564 }, field, 14))) // (edge to edge still lies in it)
+})
+
+test('a map larger than the field opens fitted and centred, never enlarged', () => {
+  // twice as tall as the room: half the scale, centred across
+  const v = fitOf({ x: 0, y: 36, w: 1000, h: 1128 }, field)
+  assert.equal(v.k, 0.5)
+  assert.equal(v.x, 250) // (1000 − 500) / 2
+  assert.equal(v.y, 36 + 0 - 36 * 0.5) // its top on the field's top
+  // every corner is inside the field
+  const b = { x: 0, y: 36, w: 1000, h: 1128 }
+  assert.ok(inView(v, b, field))
+  // a small map in a large field is not blown up
+  assert.equal(fitOf({ x: 100, y: 100, w: 50, h: 50 }, field).k, 1)
+  // one that only sticks out is scaled as far as needed, its padding kept
+  const w = fitOf({ x: 0, y: 36, w: 1200, h: 300 }, field, 20)
+  assert.equal(w.k, 0.8)
+  assert.ok(inView(w, { x: 0, y: 36, w: 1200, h: 300 }, field, 19))
+  assert.equal(minScale(w), K_MIN)
+  assert.equal(minScale({ x: 0, y: 0, k: 0.3 }), 0.3)
+})
+
+test('a scale keeps what is under the pointer under it', () => {
+  const p = { x: 640, y: 300 }
+  for (const from of [HOME, { x: -120, y: 40, k: 0.8 }]) {
+    const before = toMap(from, p)
+    const v = zoomAt(from, from.k * 1.25, p)
+    const after = toMap(v, p)
+    assert.ok(Math.abs(before.x - after.x) < 1e-9 && Math.abs(before.y - after.y) < 1e-9)
+    assert.deepEqual(toField(v, after), p)
+  }
+  // the scale is held between its ends
+  assert.equal(zoomAt(HOME, 9, p).k, K_MAX)
+  assert.equal(zoomAt(HOME, 0.01, p).k, K_MIN)
+  assert.equal(zoomAt(HOME, 0.01, p, 0.3).k, 0.3)
+})
+
+test('the map cannot be lost: a part of it stays in the field whatever the pan', () => {
+  const b = { x: 14, y: 50, w: 972, h: 500 }
+  for (const k of [0.5, 1, 2])
+    for (const [x, y] of [
+      [1e6, 1e6],
+      [-1e6, -1e6],
+      [1e6, -1e6],
+      [0, 0],
+    ]) {
+      const v = clampView({ x, y, k }, b, field)
+      const left = b.x * v.k + v.x,
+        top = b.y * v.k + v.y,
+        right = left + b.w * v.k,
+        bottom = top + b.h * v.k
+      // at least KEEP px of it inside on each axis
+      assert.ok(Math.min(right, field.x + field.w) - Math.max(left, field.x) >= KEEP - 0.001, `x at ${k}`)
+      assert.ok(Math.min(bottom, field.y + field.h) - Math.max(top, field.y) >= KEEP - 0.001, `y at ${k}`)
+    }
+  // a view inside its limits is left alone
+  assert.deepEqual(clampView({ x: 30, y: -20, k: 1.5 }, b, field), { x: 30, y: -20, k: 1.5 })
+  assert.deepEqual(clampView(HOME, b, field), HOME)
+  // a map smaller than what is kept stays whole in the field
+  const small = { x: 0, y: 0, w: 40, h: 40 }
+  const v = clampView({ x: 5000, y: 5000, k: 1 }, small, field)
+  assert.ok(inView(v, small, field))
+  assert.equal(clampView({ x: 0, y: 0, k: 7 }, b, field).k, K_MAX)
+  assert.equal(clampView({ x: 0, y: 0, k: 0.01 }, b, field, 0.4).k, 0.4)
+})
+
+test('a box out of view is brought in by the least move, at the same scale', () => {
+  const v = { x: 0, y: 0, k: 1 }
+  // in view: nothing moves
+  assert.deepEqual(revealOf(v, { x: 100, y: 100, w: 200, h: 60 }, field), v)
+  // under the field's foot: up by what is hidden and the margin, not sideways
+  const r = { x: 100, y: 580, w: 200, h: 60 }
+  const up = revealOf(v, r, field, 16)
+  assert.deepEqual(up, { x: 0, y: -(580 + 60 - (600 - 16)), k: 1 })
+  assert.ok(inView(up, r, field, 16))
+  // left of it, zoomed: right by what is hidden
+  const z = { x: -400, y: 0, k: 2 }
+  const lr = { x: 50, y: 100, w: 100, h: 40 }
+  const right = revealOf(z, lr, field, 16)
+  assert.equal(right.k, 2)
+  assert.equal(right.y, 0)
+  assert.ok(inView(right, lr, field, 16))
+  // larger than the field: its top left is shown
+  const big = revealOf(v, { x: -300, y: -300, w: 3000, h: 3000 }, field, 16)
+  assert.deepEqual(toField(big, { x: -300, y: -300 }), { x: 16, y: 36 + 16 })
+})
+
+test('a rectangle of the field is read in the map’s coordinates, and back', () => {
+  const v = { x: 100, y: -50, k: 2 }
+  assert.deepEqual(rectToMap(v, { x: 300, y: 150, w: 80, h: 40 }), { x: 100, y: 100, w: 40, h: 20 })
+  assert.deepEqual(rectToMap(HOME, { x: 3, y: 4, w: 5, h: 6 }), { x: 3, y: 4, w: 5, h: 6 })
+})
+
+test('a view in a link is three numbers, or nothing', () => {
+  assert.deepEqual(viewOfParam('1.5,-240,-120'), { k: 1.5, x: -240, y: -120 })
+  assert.equal(viewOfParam(undefined), undefined)
+  assert.equal(viewOfParam('big'), undefined)
+  assert.equal(viewOfParam('0,1,2'), undefined)
+  assert.equal(viewOfParam('1,2'), undefined)
+})
+
+test('the travel’s frames run from one view to the other', () => {
+  const a = HOME,
+    b = { x: -200, y: 100, k: 2 }
+  assert.deepEqual(between(a, b, 0), a)
+  assert.deepEqual(between(a, b, 1), b)
+  assert.deepEqual(between(a, b, 0.5), { x: -100, y: 50, k: 1.5 })
+})
+
+test('the Board asks for the room, a reading pane does not; a choice made for a kind of pane wins', () => {
+  assert.equal(wantsFocus('board'), true)
+  assert.equal(wantsFocus('activity'), false)
+  assert.equal(wantsFocus('check'), false)
+  assert.equal(wantsFocus('board', 'off'), false) // (the list kept beside the Board)
+  assert.equal(wantsFocus('activity', 'on'), true)
+  assert.equal(wantsFocus('board', 'off', 'on'), true) // (a link says it for the visit)
+  assert.equal(wantsFocus('board', null, 'off'), false)
+})

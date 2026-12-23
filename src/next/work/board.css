@@ -10,17 +10,52 @@
   /* the dotted ground, the pane's whole floor (the lane lies on it): its first dot half a pitch inside the pane, so no
      dot is cut by the pane's hairline */
   background-image: radial-gradient(circle, color-mix(in oklch, var(--fg-4) 28%, transparent) 1px, transparent 1px);
-  background-size: 20px 20px;
-  background-position: 10px 10px;
+  /* the ground goes with the map: its pitch is scaled and its first dot moved by the view (--view-k, --view-x and
+     --view-y, written by useBoardView.ts while the map is moved or scaled; at rest as laid out there are none) */
+  background-size: calc(20px * var(--view-k, 1)) calc(20px * var(--view-k, 1));
+  background-position: calc(10px * var(--view-k, 1) + var(--view-x, 0px))
+    calc(10px * var(--view-k, 1) + var(--view-y, 0px));
 }
 .xb-stage:focus {
   outline: none;
 }
+/* the field: it takes the gestures (useBoardView.ts) and cuts the map at its edges. `clip`, not `hidden`: a field
+   that cannot be scrolled, so a box given the focus out of view never shifts what is in it (the view brings it in) */
 .xb-stage {
   position: relative;
   min-height: 0;
   flex: 1 1 0;
-  overflow: hidden;
+  overflow: clip;
+  /* (two fingers on a touch screen are the map's own: they pinch and move it, never the page) */
+  touch-action: pan-x pan-y;
+}
+.xb-stage[data-panning] {
+  cursor: grabbing;
+  user-select: none;
+}
+/* the map's own layer: every box, line and note is placed in it by its own coordinates, and the view moves and
+   scales the whole of it from its top left corner. A box that is scaled (not a picture of one): its text is drawn
+   sharp at every size. A layer of its own under the head and the pointer, which keep their size */
+.xb-view {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-ground);
+  transform-origin: 0 0;
+}
+/* the agent's pointer and what it says stand outside that layer (over the head) and take the view's place and scale
+   from their top left corner; scaled, they are drawn anew at that size like the boxes, not stretched from a kept picture */
+.xb-pointer,
+.xb-tourfollow {
+  transform-origin: 0 0;
+}
+.xb[data-scaled] :is(.xb-pointer, .xb-tourfollow, .xb-box) {
+  will-change: auto;
+}
+/* out, in, the whole map: three quiet buttons in the board's head */
+.xb-zoom {
+  display: flex;
+  flex: none;
+  align-items: center;
 }
 /* a board that is not the map (a ticket's): its block is capped and centred in a wide pane, as the map's is; the ground
    is the pane's, so nothing shows where the block ends */
@@ -1116,6 +1151,8 @@
 .xb-crumbs {
   display: flex;
   min-width: 0;
+  /* (as tall as a crumb whether it holds the pane's name or the way back: when the way back arrives nothing shifts) */
+  height: var(--ctl-sm);
   flex: 1 1 0;
   align-items: center;
   overflow: hidden;
