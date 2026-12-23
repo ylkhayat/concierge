@@ -15,7 +15,8 @@
 //            menu, a tip, a dialog and a sheet are not regions (the top layer is over the page on purpose); the
 //            Board's lane is inside the Board, so on the Board it is the Board's own, and over anything else it counts
 //   clip     words in the page are cut at a side with no ellipsis to say so (how many boxes cut them): the kit's own
-//            check (src/dev/stressCheck.ts `cutWords`, the same code the gallery's stress pages run), asked of the page
+//            check (src/dev/stressCheck.ts `cutWords`, the same code the gallery's stress pages run), asked of the page.
+//            Not counted: what a scroller cuts, a box whose edge fades (a mask), and the Board's map, which is panned
 // What already fails is written in invariants.json and may only get better: a new failure, or a worse one, fails the
 // run. INV_UPDATE=1 rewrites that file from this run (after a fix, or to accept one with a reason in the commit).
 import { launch } from './chrome.mjs'
@@ -156,7 +157,7 @@ const LAYOUT = `(async () => {
   const REGIONS = ${JSON.stringify(REGIONS)}
   try {
     const main = document.querySelector('.shell-main')
-    if (main) out.clip = (await import('/src/dev/stressCheck.ts')).cutWords(main)
+    if (main) out.clip = (await import('/src/dev/stressCheck.ts')).cutWords(main, '.xb-stage')
   } catch (e) { out.clip = ['the check did not run: ' + e] }
   const name = (e) => e.tagName.toLowerCase() + '.' + String(e.getAttribute('class') ?? '').split(' ')[0]
   const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })

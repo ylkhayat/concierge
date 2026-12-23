@@ -132,10 +132,16 @@ function leavesOf(box: HTMLElement): { leaves: Leaf[]; cuts: Cut[] } {
 }
 
 /** The words of a box that are cut at a side with no ellipsis to say so, one line per box that cuts them (the screens'
- *  `clip` invariant: dev/preview/invariants.mjs asks it of the page's own area). */
-export function cutWords(box: HTMLElement): string[] {
+ *  `clip` invariant: dev/preview/invariants.mjs asks it of the page's own area). Two clips say it another way and are
+ *  not counted: one whose edge fades (a `mask-image`: the fade is the sign), and a field that is moved to see the
+ *  rest (`moved`, a selector: the Board's map is panned as a scroller is scrolled). */
+export function cutWords(box: HTMLElement, moved?: string): string[] {
   const by = new Map<Element, string>()
-  for (const c of leavesOf(box).cuts) if (c.side && !by.has(c.by)) by.set(c.by, c.say)
+  for (const c of leavesOf(box).cuts) {
+    if (!c.side || by.has(c.by) || (moved && c.by.matches(moved))) continue
+    if (getComputedStyle(c.by).maskImage !== 'none') continue
+    by.set(c.by, c.say)
+  }
   return [...by.values()]
 }
 
