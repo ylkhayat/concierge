@@ -1,26 +1,36 @@
-// The agents strip: the agent watch of a server that has a front desk (desk.ts), in the same reserved slot and the same quiet
-// look. Each agent at work is a seat (a dot and a few characters: "#102", "AC-200"): a press focuses it, which opens its item as
-// a line of the watch always did; Tab in the chat box walks them. The focused one is filled; a dot breathes while its agent
-// works, and is amber and still when it waits for the person. Seats hold still (desk.ts seat): an agent arriving or ending
-// moves no other, and past the third they are a count. After them, the speedometer: tokens a minute over every agent, a
-// press away from one line per agent (its own rate in Advanced, its clock, Stop) and the messages held at the front desk.
-// Before them the front desk's own seat (its cursor in the accent): filled when no agent has the focus, a press (or Esc) away.
-//   1 agent    ● #102                               ◔ 3.1k ⌄
-//   4 agents   ● #110  ● #102  ● AC-200  +1          ◔ 12k ⌄
-//   12 agents  ● #110  ● #102  ● AC-200  +9          ◔ 31k ⌄
+// The agents strip: who the chat box talks to, in one cell of the shell's grid (the dock row of the list column; the rail's
+// foot where the window has no list column). The cell gives the place and the width; everything here reads the cell
+// (a container query), never the window, so it is the same strip wherever the shell puts it.
+//   in the cell   one line (Cluster), the cell's inset the list rows' own, small controls, on the line of the chat box's bar
+//   left          the seats: the front desk first, then an agent each (its cursor in its colour, a short name; the focused
+//                 one filled; amber when it waits for you). Seats that do not fit are "+N", which opens the panel
+//   right         the rate, one quiet button (gauge + tokens a minute): it opens the panel
+//   a narrow cell the button alone (gauge + how many agents): the panel has every seat
+//   the panel     the kit's menu surface over the strip, as wide as the cell less its insets: the rate, what is held at the
+//                 front desk, then a row per agent (arrows walk them, Enter talks to it, Esc closes)
+// Every part has its width (tabular figures, reserved): an agent arriving or ending, or a number changing, moves nothing.
+// The keys between agents are design/shortcuts.ts (Alt+↓ / ↑, with Shift the ones that wait on you): the seat they go to
+// says its name for a moment over the strip, and the seats beside the focused one show their key in their tip.
+//   1 agent    ▸ ● #102                              ◔ 3.1k
+//   4 agents   ▸ ● #110  ● #102  ● AC-200  +1         ◔ 12k
+//   rail       ◔ 4
 import { Gauge, Square } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useArm } from '../../arm.tsx'
 import { Button } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
+import { Kbd } from '../../design/Kbd.tsx'
+import { Cluster } from '../../design/layout/Cluster.tsx'
+import { move, navKey } from '../../design/listNav.ts'
 import { Menu } from '../../design/Menu.tsx'
+import { anchorTo, fitInWindow, hide, placeNow, showAt } from '../../design/pop.ts'
+import { K } from '../../design/shortcuts.ts'
 import { useNow } from '../../lib.ts'
 import { short } from '../../time.ts'
-import { Pop } from '../kit/Pop.tsx'
-import { ListRow, SectionLabel } from '../kit/Row.tsx'
 import { hueStyle } from '../cursor/hue.ts'
 import { costOf, DESK, pageOf, rateOf, SEATS, shortOf, wordsOf, type Focus, type Journey, type Routed } from './desk.ts'
 import { placeItems } from './parts.tsx'
-import type { Desk } from './useDesk.ts'
+import { useAnnounced, type Desk } from './useDesk.ts'
 import { clockOf } from './watch.ts'
 
 /** An agent's own cursor, small, in its colour (cursor/hue.ts: the colour its cursor has on the page when it is focused). It
@@ -29,12 +39,16 @@ function Cur({ j }: { j: Journey }) {
   return (
     <span className="desk-cur" data-state={j.state} style={hueStyle(pageOf(j)?.id ?? j.id)} aria-hidden>
       <svg viewBox="0 0 20 22">
-        <path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" />
+        <path d={ARROW} />
       </svg>
       {j.state === 'asks' && <Dot tone="wait" />}
     </span>
   )
 }
+
+/** The seats a cell of each width has room for (dock.css hides the rest by the same numbers): its "+N" counts them. */
+const FITS = [3, 2, 1, 0] as const
+const SAY_MS = 1600
 
 export function AgentStrip({
   desk,
@@ -48,159 +62,308 @@ export function AgentStrip({
 }) {
   const now = useNow(1000)
   const { armed, arm } = useArm()
+  const id = 'desk' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const strip = useRef<HTMLDivElement>(null),
+    pop = useRef<HTMLDivElement>(null),
+    say = useRef<HTMLSpanElement>(null)
+  const [shown, setShown] = useState(false)
   const by = new Map(desk.ledger.map((j) => [j.key, j]))
   const seated = desk.seats.filter((k): k is string => !!k).map((k) => by.get(k)!)
-  if (!seated.length && !desk.held.length) return null
   const on = desk.focus.at === 'agent' ? desk.focus.key : undefined
-  const more = Math.max(0, desk.seats.slice(SEATS).length)
+  const any = seated.length > 0 || desk.held.length > 0
+
+  // the keys of the seats beside the focused one (the ring of desk.ts step: the front desk, then the seats in order)
+  const ring = ['desk', ...desk.order]
+  const at = on ? ring.indexOf(on) : 0
+  const nextKey = ring.length > 1 ? ring[(Math.max(at, 0) + 1) % ring.length] : undefined
+  const prevKey = ring.length > 2 ? ring[(Math.max(at, 0) + ring.length - 1) % ring.length] : undefined
+  const keyOf = (k: string) => (k === nextKey ? K.agentNext : k === prevKey ? K.agentPrev : undefined)
+
+  // the panel: the kit's menu surface, tied to the strip (as wide as it: dock.css), opened by a press
+  useLayoutEffect(() => {
+    if (pop.current && strip.current) anchorTo(pop.current, strip.current, PLACE)
+  })
+  const rows = () => [...(pop.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
+  const close = () => hide(pop.current)
+  const show = () => {
+    const p = pop.current,
+      a = strip.current
+    if (!p || !a) return
+    // (where the browser cannot size it from its anchor: the strip's width, read once)
+    p.style.setProperty('--desk-w', `${Math.round(a.getBoundingClientRect().width)}px`)
+    try {
+      if (!p.matches(':popover-open')) p.showPopover()
+    } catch {
+      return
+    }
+    placeNow(p, a, PLACE)
+    fitInWindow(p)
+    const all = rows()
+    ;(all.find((r) => r.getAttribute('aria-current') === 'true') ?? all[0])?.focus({ preventScroll: true })
+  }
+  const toggle = () => (pop.current?.matches(':popover-open') ? close() : show())
+  const onKey = (e: KeyboardEvent) => {
+    const nav = navKey(e.key)
+    if (!nav) return
+    const all = rows()
+    e.preventDefault()
+    all[move(nav, all.indexOf(document.activeElement as HTMLElement), all.length)]?.focus()
+  }
+  // (the preview's screens open it by the address: ?agents=open)
+  const asked = useRef(typeof location !== 'undefined' && new URLSearchParams(location.search).get('agents') === 'open')
+  useEffect(() => {
+    if (asked.current && any) {
+      asked.current = false
+      show()
+    }
+  }) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a switch made with the keys: the seat's name and what its agent does, over the strip, for a moment
+  const told = useAnnounced(SAY_MS)
+  const toldJ = told && told !== 'desk' ? by.get(told) : undefined
+  useEffect(() => {
+    const p = say.current,
+      root = strip.current
+    if (!p || !root) return
+    if (!told) return hide(p)
+    const seat = [...root.querySelectorAll<HTMLElement>('[data-seat]')].find(
+      (el) => el.dataset.seat === told && el.offsetParent,
+    )
+    showAt(p, seat ?? root.querySelector<HTMLElement>('[data-desk-meter]') ?? root, PLACE)
+  }, [told])
+
+  if (!any) return null
   const cost = costOf(desk.rate?.usdPerHour)
+  const talk = (to: Journey | Focus) => {
+    close()
+    open(to)
+  }
+  const meterName = `Agents: ${seated.length} at work${desk.held.length ? `, ${desk.held.length} held at the front desk` : ''}`
   return (
-    <div className="desk-strip" data-desk-strip>
-      <div className="desk-seats" role="group" aria-label="Who the chat box talks to">
-        {/* the front desk's own seat, always first: where the focus is when no agent has it, and the way back (Esc) */}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="desk-seat desk-home"
-          data-on={desk.focus.at === 'desk' ? '' : undefined}
-          aria-pressed={desk.focus.at === 'desk'}
-          label="Front desk: your words are routed to the right agent"
-          tip="Front desk · routes your words · Esc"
-          tipSide="top"
-          onClick={() => open(DESK)}
-        >
-          <span className="desk-cur" aria-hidden>
-            <svg viewBox="0 0 20 22">
-              <path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" />
-            </svg>
-          </span>
-        </Button>
-        {desk.seats.slice(0, SEATS).map((k, i) => {
-          const j = k ? by.get(k) : undefined
-          // (an agent ended: its seat stays, empty, so no other moves)
-          if (!j) return <span key={i} className="desk-seat" data-empty="" />
-          return (
+    <div className="desk-cell">
+      {/* (the cell less its insets: the panel is tied to this box, and is as wide) */}
+      <div ref={strip} className="desk-line">
+        <Cluster wrap={false} gap={0.5} className="desk-strip" data-desk-strip>
+          <div className="desk-seats" role="group" aria-label="Who the chat box talks to">
+            {/* the front desk's own seat, always first: where the focus is when no agent has it, and the way back (Esc) */}
             <Button
-              key={i}
               variant="ghost"
               size="sm"
-              className="desk-seat"
-              data-on={on === j.key ? '' : undefined}
-              data-state={j.state}
-              aria-pressed={on === j.key}
-              label={`${j.label}: ${wordsOf(j)}`}
-              tip={`${j.label} · ${wordsOf(j)}${on === j.key ? ' · talking to it' : ' · Tab'}`}
+              className="desk-seat desk-home"
+              data-seat="desk"
+              data-on={desk.focus.at === 'desk' ? '' : undefined}
+              aria-pressed={desk.focus.at === 'desk'}
+              label="Front desk: your words are routed to the right agent"
+              tip="Front desk · routes your words"
+              keys={desk.focus.at === 'desk' ? undefined : (keyOf('desk') ?? K.chatOut)}
               tipSide="top"
-              onClick={() => open(j)}
+              onClick={() => open(DESK)}
             >
-              <Cur j={j} />
-              <span className="desk-seat-name">{shortOf(j)}</span>
-            </Button>
-          )
-        })}
-        {/* (the focused agent sits past the seats: the count is the filled one) */}
-        <span className="desk-more nums" data-on={on && !desk.seats.slice(0, SEATS).includes(on) ? '' : undefined}>
-          {more > 0 && `+${more}`}
-        </span>
-      </div>
-      <span className="desk-meter">
-        <Pop
-          wide
-          name="Agents and the front desk"
-          place={{ side: 'top', align: 'end' }}
-          label={
-            <>
-              {/* (one 14px place: the gauge, or the amber dot while a message is held at the front desk) */}
-              <span className="desk-ico">
-                {desk.held.length ? <Dot tone="wait" /> : <Gauge aria-hidden className="size-3.5 text-fg-3" />}
+              <span className="desk-cur" aria-hidden>
+                <svg viewBox="0 0 20 22">
+                  <path d={ARROW} />
+                </svg>
               </span>
-              <span className="desk-rate nums">{rateOf(desk.rate?.tokensPerMin)}</span>
-            </>
-          }
-        >
-          <p className="desk-head">
-            <span className="desk-rate nums text-fg-1">{rateOf(desk.rate?.tokensPerMin)}</span> tokens a minute
-            {cost && <span className="nums"> · {cost}</span>}
-          </p>
-          {desk.held.length > 0 && (
-            <>
-              <SectionLabel count={desk.held.length} className="px-pane-pad">
-                Held at the front desk
-              </SectionLabel>
-              {desk.held.map((r) => (
-                <HeldRow key={r.id} r={r} desk={desk} />
-              ))}
-            </>
-          )}
-          {seated.length > 0 && (
-            <SectionLabel count={seated.length} className="px-pane-pad">
-              Agents
-            </SectionLabel>
-          )}
-          {seated.map((j) => (
-            <ListRow
-              key={j.key}
-              size="sm"
-              current={on === j.key}
-              lead={<Cur j={j} />}
-              // (the row's name and what its agent is doing, on one line)
-              {...{ title: j.label, hint: wordsOf(j) }}
-              slots={[
-                // (an agent's own rate is Advanced; the clock is for both)
-                ...(advanced
-                  ? [{ w: 40, node: <span className="nums">{j.tokensPerMin ? rateOf(j.tokensPerMin) : ''}</span> }]
-                  : []),
-                {
-                  w: 52,
-                  node: (
-                    <time className="nums">
-                      {!j.since ? '' : j.state === 'asks' ? short(j.since, now) : clockOf(now - Date.parse(j.since))}
-                    </time>
-                  ),
-                },
-              ]}
-              actions={
-                // (an icon: the row keeps its words; a second press confirms, as Stop on the Agents page does)
+            </Button>
+            {desk.seats.slice(0, SEATS).map((k, i) => {
+              const j = k ? by.get(k) : undefined
+              // (an agent ended: its seat stays, empty, so no other moves)
+              if (!j) return <span key={i} className="desk-seat" data-empty="" data-nth={i + 1} />
+              return (
                 <Button
+                  key={i}
                   variant="ghost"
                   size="sm"
-                  tone="danger"
-                  icon={Square}
-                  label={armed === j.key ? `Press again to stop ${j.label}` : `Stop ${j.label}`}
-                  tip={armed === j.key ? 'Press again to stop it' : 'Stop'}
+                  className="desk-seat"
+                  data-nth={i + 1}
+                  data-seat={j.key}
+                  data-on={on === j.key ? '' : undefined}
+                  data-state={j.state}
+                  aria-pressed={on === j.key}
+                  label={`${j.label}: ${wordsOf(j)}`}
+                  tip={`${j.label} · ${wordsOf(j)}`}
+                  keys={on === j.key ? undefined : keyOf(j.key)}
                   tipSide="top"
-                  busy={desk.stopping === j.key}
-                  armed={armed === j.key}
-                  onClick={() => arm(j.key, () => desk.stop(j))}
-                />
-              }
-              onClick={() => open(j)}
-            />
-          ))}
-        </Pop>
+                  onClick={() => open(j)}
+                >
+                  <Cur j={j} />
+                  <span className="desk-seat-name">{shortOf(j)}</span>
+                </Button>
+              )
+            })}
+            {/* the seats this cell has no room for, as a count that opens the panel: one per width, the cell shows its own
+              (the focused agent sits past the seats: the count is the filled one) */}
+            <span className="desk-more">
+              {FITS.map((fit) => {
+                const past = desk.seats.slice(fit).filter((k): k is string => !!k)
+                return past.length ? (
+                  <Button
+                    key={fit}
+                    variant="ghost"
+                    size="sm"
+                    className="desk-more-n nums"
+                    data-fit={fit}
+                    data-on={on && past.includes(on) ? '' : undefined}
+                    label={`${past.length} more: every agent`}
+                    onClick={toggle}
+                  >
+                    +{past.length}
+                  </Button>
+                ) : null
+              })}
+            </span>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="desk-meter"
+            data-desk-meter
+            data-on={shown ? '' : undefined}
+            aria-haspopup="menu"
+            aria-expanded={shown}
+            aria-controls={id}
+            label={meterName}
+            tip={shown ? undefined : `${rateOf(desk.rate?.tokensPerMin)} tokens a minute · ${seated.length} agents`}
+            tipSide="top"
+            onClick={toggle}
+          >
+            {/* (one 14px place: the gauge, or the amber dot while a message is held at the front desk) */}
+            <span className="desk-ico">
+              {desk.held.length ? <Dot tone="wait" /> : <Gauge aria-hidden className="size-3.5 text-fg-3" />}
+            </span>
+            <span className="desk-rate nums">{rateOf(desk.rate?.tokensPerMin)}</span>
+            <span className="desk-count nums">{seated.length}</span>
+          </Button>
+        </Cluster>
+      </div>
+      <div
+        ref={pop}
+        id={id}
+        popover="auto"
+        role="menu"
+        aria-label="Agents and the front desk"
+        data-noshift
+        className="pop menu-pop desk-panel"
+        onKeyDown={onKey}
+        onToggle={(e) => setShown((e.nativeEvent as ToggleEvent).newState === 'open')}
+      >
+        <p role="presentation" className="label desk-head">
+          <span className="min-w-0 truncate">
+            <span className="nums text-fg-1">{rateOf(desk.rate?.tokensPerMin)}</span> tokens a minute
+            {cost && <span className="nums"> · {cost}</span>}
+          </span>
+        </p>
+        {desk.held.length > 0 && (
+          <>
+            <Heading n={desk.held.length}>Held at the front desk</Heading>
+            {desk.held.map((r) => (
+              <HeldRow key={r.id} r={r} desk={desk} />
+            ))}
+          </>
+        )}
+        <Heading n={seated.length} keys={ring.length > 1 ? `${K.agentNext} / ${K.agentPrev}` : undefined}>
+          Agents
+        </Heading>
+        <div className="desk-row">
+          <button
+            type="button"
+            role="menuitem"
+            data-row
+            aria-current={desk.focus.at === 'desk' ? 'true' : undefined}
+            className="menu-item"
+            onClick={() => talk(DESK)}
+          >
+            <span className="desk-cur" aria-hidden>
+              <svg viewBox="0 0 20 22">
+                <path d={ARROW} />
+              </svg>
+            </span>
+            <span className="min-w-0 truncate">Front desk</span>
+            <span className="menu-hint flex-1">routes your words</span>
+          </button>
+        </div>
+        {seated.map((j) => (
+          <div key={j.key} className="desk-row reveal-host">
+            <button
+              type="button"
+              role="menuitem"
+              data-row
+              aria-current={on === j.key ? 'true' : undefined}
+              className="menu-item"
+              onClick={() => talk(j)}
+            >
+              <Cur j={j} />
+              <span className="desk-name">{j.label}</span>
+              <span className="menu-hint flex-1">{wordsOf(j)}</span>
+              {/* (an agent's own rate is Advanced; the clock is for both) */}
+              {advanced && <span className="desk-num nums">{j.tokensPerMin ? rateOf(j.tokensPerMin) : ''}</span>}
+              <time className="desk-age nums">
+                {!j.since ? '' : j.state === 'asks' ? short(j.since, now) : clockOf(now - Date.parse(j.since))}
+              </time>
+            </button>
+            {/* (beside the row, not in it: a second press confirms, as Stop on the Agents page does) */}
+            <span className="reveal desk-stop">
+              <Button
+                variant="ghost"
+                size="sm"
+                tone="danger"
+                icon={Square}
+                label={armed === j.key ? `Press again to stop ${j.label}` : `Stop ${j.label}`}
+                tip={armed === j.key ? 'Press again to stop it' : 'Stop'}
+                tipSide="top"
+                busy={desk.stopping === j.key}
+                armed={armed === j.key}
+                onClick={() => arm(j.key, () => desk.stop(j))}
+              />
+            </span>
+          </div>
+        ))}
+      </div>
+      {/* where the keys just went: the tip's own material, over the seat, and gone again. It lies over the page: nothing moves */}
+      <span
+        ref={say}
+        popover="manual"
+        role="status"
+        data-side="top"
+        data-noshift
+        className="pop tip pointer-events-none"
+      >
+        <span className="tip-row">
+          <span className="tip-text">
+            {told === 'desk' ? 'Front desk' : toldJ ? `${toldJ.label} · ${wordsOf(toldJ)}` : ''}
+          </span>
+        </span>
       </span>
     </div>
   )
 }
+const PLACE = { side: 'top', align: 'start' } as const
+const ARROW = 'M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z'
 
-/** A message held at the front desk, in the popover: its words, and where it could go one menu away. */
+/** A group's name in the panel, as a menu says its groups, with how many it holds. */
+function Heading({ n, keys, children }: { n: number; keys?: string; children: string }) {
+  return (
+    <div role="presentation" className="label">
+      <span className="min-w-0 truncate">{children}</span>
+      <span className="nums">{n}</span>
+      {keys && <Kbd keys={keys} />}
+    </div>
+  )
+}
+
+/** A message held at the front desk, in the panel: its words, and where it could go one menu away. */
 function HeldRow({ r, desk }: { r: Routed; desk: Desk }) {
   return (
-    <ListRow
-      size="sm"
-      lead={<Dot tone="wait" />}
-      // (the row's name: its words)
-      {...{ title: `“${r.text}”` }}
-      slots={[
-        {
-          w: 84,
-          node: (
-            <Menu variant="ghost" size="sm" side="top" align="end" busy={desk.busy} items={placeItems(r, desk)}>
-              Send to
-            </Menu>
-          ),
-        },
-      ]}
-    />
+    <div className="desk-row" data-held="">
+      <span className="desk-held">
+        <span className="desk-ico">
+          <Dot tone="wait" />
+        </span>
+        <span className="min-w-0 truncate">“{r.text}”</span>
+      </span>
+      <Menu variant="ghost" size="sm" side="top" align="end" busy={desk.busy} items={placeItems(r, desk)}>
+        Send to
+      </Menu>
+    </div>
   )
 }

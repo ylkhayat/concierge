@@ -34,7 +34,7 @@ import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
 import { AgentStrip } from './AgentStrip.tsx'
 import { AgentWatch } from './AgentWatch.tsx'
-import { DESK, escOf, pageOf, sendOf, step, type Focus, type Journey } from './desk.ts'
+import { DESK, escOf, pageOf, sendOf, step, stepAsks, type Focus, type Journey } from './desk.ts'
 import { hereOf, watchOf } from './watch.ts'
 import './dock.css'
 import { useApi, useLive } from '../../query.ts'
@@ -44,7 +44,7 @@ import { stack, useStackShown } from './stack.ts'
 import { changeOf, escAction, keyAction, liftOf } from './focus.ts'
 import { DockHooksContext, type DockHooks, type Submit } from './hooks.ts'
 import { DeskNote, HeldNote, placeItems } from './parts.tsx'
-import { useDesk } from './useDesk.ts'
+import { announce, useDesk } from './useDesk.ts'
 import { movedTo, parseNav, routeCtxOf, toAction, type NavAction, type NavCtx } from './nav.ts'
 import { decide, newRouteId, once } from './route.ts'
 import { dock, useDockSnapshot } from './store.ts'
@@ -356,26 +356,53 @@ export function ChatDock({ shell }: { shell: Shell }) {
     else shell.goTicket(page.id)
     return true
   }).current
+  /** The keys between agents (design/shortcuts.ts: Alt+↓ / ↑ anywhere, Tab / Shift+Tab in the box): the next seat in the
+   *  order of the strip, the front desk at the ring's ends. `asks`: only the agents that wait on the person (no front desk
+   *  in that ring). False when there is nowhere to go: the key is then the browser's, and nothing is said. */
+  const walk = useRef((back: boolean, asks = false): boolean => {
+    const { desk, nav, general } = live.current
+    if (!desk.on) return false
+    // (only what can be gone to is walked: an agent whose item is not in the lists is its seat's press and its hint,
+    // and the front desk only where the open item can be closed)
+    const by = new Map(desk.ledger.map((j) => [j.key, j]))
+    const order = desk.order.filter((k) => {
+      const p = by.get(k) && pageOf(by.get(k)!)
+      return !!p && (p.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === p.id)
+    })
+    let to = asks
+      ? stepAsks(order, (k) => by.get(k)?.state === 'asks', desk.focus, back)
+      : step(order, desk.focus, back)
+    if (to?.at === 'desk' && desk.focus.at !== 'desk' && !general) to = step(order, DESK, back)
+    if (!to || (to.at === 'agent' && desk.focus.at === 'agent' && to.key === desk.focus.key)) return false
+    if (!focusOn(to)) return false
+    // (said beside the strip, briefly: AgentStrip.tsx)
+    announce(to.at === 'agent' ? to.key : 'desk')
+    return true
+  }).current
+  // Alt+↓ / ↑ (with Shift: the agents that wait on you), from anywhere, a field included. Heard last (the window, after the
+  // page): a control that takes the combination itself (an account's place in Settings) keeps it. Not under a dialog, and
+  // not in a native select (Alt+↓ opens its list on Windows).
+  const kept = useRef(0)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!e.altKey || e.metaKey || e.ctrlKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
+      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
+      if ((e.target as HTMLElement | null)?.closest?.('select')) return
+      const inBox = document.activeElement === composer()
+      if (!walk(e.key === 'ArrowUp', e.shiftKey)) return
+      e.preventDefault()
+      // the focus stays where it was: the page that opens does not take it into the box (in the box, it stays there)
+      if (!inBox) kept.current = performance.now() + 600
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [walk])
   const deskBack = `app:${shell.dest}`
   const hooks: DockHooks = {
     desk: desk.on
       ? {
           // Tab in the text field: the next agent, at the end the front desk (no agents: the key is the browser's)
-          tab: (back) => {
-            const { desk, nav, general } = live.current
-            // (only what can be gone to is walked: an agent whose item is not in the lists is its seat's press and its hint,
-            // and the front desk only where the open item can be closed)
-            const by = new Map(desk.ledger.map((j) => [j.key, pageOf(j)]))
-            const order = desk.order.filter((k) => {
-              const p = by.get(k)
-              return !!p && (p.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === p.id)
-            })
-            let to = step(order, desk.focus, back)
-            if (to?.at === 'desk' && desk.focus.at !== 'desk' && !general) to = step(order, DESK, back)
-            if (!to) return false
-            focusOn(to)
-            return true
-          },
+          tab: (back) => walk(back),
           receipt: desk.pending && (
             <DeskNote
               key={desk.pending.id}
@@ -415,7 +442,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
   useEffect(() => {
     const why = changeOf(was.current, now)
     was.current = now
-    if (why) focusDock(why)
+    if (why && performance.now() > kept.current) focusDock(why)
   })
   useEffect(() => {
     watch(now.key, ctx?.id, subject.label)
@@ -461,7 +488,8 @@ export function ChatDock({ shell }: { shell: Shell }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector(':popover-open')) return
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector(':popover-open:not([popover=manual])'))
+        return
       // the cursor first, wherever the focus is (its card goes with it)
       if (cursor.close()) {
         assistant.close()

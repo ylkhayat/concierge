@@ -86,6 +86,28 @@ export function step(order: readonly string[], focus: Focus, back = false): Focu
   return ring[(i + (back ? ring.length - 1 : 1)) % ring.length]
 }
 
+/**
+ * Alt+Shift+↓ / ↑: the next (or, `back`, the previous) agent that waits on the person, in the order of the seats, round and
+ * round; the front desk is not in this ring. From the front desk or an item nobody works on: the first (the last). Nobody
+ * waits, or only the one already focused: `undefined`, and nothing happens.
+ */
+export function stepAsks(
+  order: readonly string[],
+  asks: (key: string) => boolean,
+  focus: Focus,
+  back = false,
+): Focus | undefined {
+  const n = order.length
+  if (!n) return undefined
+  const at = focus.at === 'agent' ? order.indexOf(focus.key) : -1
+  for (let i = 1; i <= n; i++) {
+    // (from nowhere in the order: the first going on, the last going back)
+    const k = order[((((at < 0 ? (back ? n : -1) : at) + (back ? -i : i)) % n) + n) % n]
+    if (asks(k)) return focus.at === 'agent' && k === focus.key ? undefined : { at: 'agent', key: k }
+  }
+  return undefined
+}
+
 /** Esc in the box, after its menus, the card and a move's Back: from an agent, the front desk. Elsewhere it is not the desk's. */
 export const escOf = (focus: Focus): 'desk' | undefined => (focus.at === 'agent' ? 'desk' : undefined)
 

@@ -98,7 +98,7 @@ const say = async (t) => {
 }
 const state = () =>
   ev(`(() => { const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') }; const t = document.querySelector('textarea[data-composer]')
-  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.dock-to'), send: q('.work-sendslot'), strip: q('.desk-strip'), meter: q('.desk-meter'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: (document.querySelector('.desk-home[data-on]') ? '(front desk)' : (document.querySelector('.desk-seat[data-on], .desk-more[data-on]')?.textContent ?? '(none)')), seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: document.querySelector('.desk-more')?.textContent, note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
+  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.dock-to'), send: q('.work-sendslot'), strip: q('.desk-strip'), meter: q('.desk-meter'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: (document.querySelector('.desk-home[data-on]') ? '(front desk)' : ([...document.querySelectorAll('.desk-seat[data-on], .desk-more-n[data-on]')].find((e) => e.offsetParent)?.textContent ?? '(none)')), seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: [...document.querySelectorAll('.desk-more-n')].find((e) => e.offsetParent)?.textContent ?? '', note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
 const shot = async (name) => {
   const r = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(join(OUT, `${name}-${W}-${theme}.png`), Buffer.from(r.data, 'base64'))
@@ -214,24 +214,24 @@ check('and is still there 5 s later', /Held · /.test((await state()).note), (aw
 // the popover
 // (a real pointer: the panel, closed, must not be in the way of its own button)
 const mt = await ev(
-  `(() => { const r = document.querySelector('.desk-meter button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height - 4] })()`,
+  `(() => { const r = document.querySelector('.desk-meter').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height - 4] })()`,
 )
 for (const type of ['mousePressed', 'mouseReleased'])
   await send('Input.dispatchMouseEvent', { type, x: mt[0], y: mt[1], button: 'left', clickCount: 1 })
 await sleep(700)
 check(
   'a press on the speedometer opens its panel',
-  await ev(`document.querySelector('.desk-meter [popover]').matches(':popover-open')`),
+  await ev(`document.querySelector('.desk-panel').matches(':popover-open')`),
 )
 await shot('5-popover')
 log(
   'popover',
   await ev(
-    `(() => { const p = document.querySelector('.desk-meter [popover]'); const r = p.getBoundingClientRect(); return { open: p.matches(':popover-open'), rect: [r.x, r.y, r.width, r.height].map(Math.round).join(','), text: p.textContent.slice(0, 400) } })()`,
+    `(() => { const p = document.querySelector('.desk-panel'); const r = p.getBoundingClientRect(); return { open: p.matches(':popover-open'), rect: [r.x, r.y, r.width, r.height].map(Math.round).join(','), text: p.textContent.slice(0, 400) } })()`,
   ),
 )
 // pick a place for the held one from the popover's menu
-await ev(`document.querySelector('.desk-meter [popover]').hidePopover()`)
+await ev(`document.querySelector('.desk-panel').hidePopover()`)
 await sleep(300)
 await ev(
   `[...document.querySelectorAll('.work-slot button')].find((b) => b.textContent.startsWith('Send to'))?.click()`,
@@ -258,7 +258,7 @@ for (const n of [1, 12]) {
   log(`strip ${n}`, { seats: s.seats, more: s.more, strip: s.strip, meter: s.meter, box: s.box })
   await shot(`8-strip${n}`)
 }
-await ev(`document.querySelector('.desk-meter button').click()`)
+await ev(`document.querySelector('.desk-meter').click()`)
 await sleep(700)
 await shot('9-popover12')
 console.log(errors.length ? errors.slice(0, 3) : 'no page errors')

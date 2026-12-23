@@ -21,6 +21,7 @@ import {
   sendOf,
   shortOf,
   step,
+  stepAsks,
   stopPath,
   wordsOf,
   type Journey,
@@ -244,4 +245,26 @@ test('a seat’s few characters, an agent’s plain words, and where it is stopp
   assert.equal(wordsOf(j('pr:a/b#1')), 'working')
   assert.equal(stopPath('acme/app#102'), '/prs/acme%2Fapp%23102/cancel')
   assert.equal(stopPath('exec:run-7'), '/exec/run-7/cancel')
+})
+
+test('Alt+Shift+↓ / ↑ walk only the agents that wait on you, round and round', () => {
+  const order = ['x', 'y', 'z', 'w']
+  const asks = (k: string) => k === 'y' || k === 'w'
+  assert.deepEqual(stepAsks(order, asks, DESK), { at: 'agent', key: 'y' })
+  assert.deepEqual(stepAsks(order, asks, DESK, true), { at: 'agent', key: 'w' })
+  assert.deepEqual(stepAsks(order, asks, { at: 'item' }), { at: 'agent', key: 'y' })
+  assert.deepEqual(stepAsks(order, asks, { at: 'agent', key: 'y' }), { at: 'agent', key: 'w' })
+  assert.deepEqual(stepAsks(order, asks, { at: 'agent', key: 'w' }), { at: 'agent', key: 'y' })
+  assert.deepEqual(stepAsks(order, asks, { at: 'agent', key: 'x' }, true), { at: 'agent', key: 'w' })
+  assert.deepEqual(stepAsks(order, asks, { at: 'agent', key: 'z' }, true), { at: 'agent', key: 'y' })
+  // nobody waits, or only the one you are on: nothing
+  assert.equal(
+    stepAsks(order, () => false, DESK),
+    undefined,
+  )
+  assert.equal(
+    stepAsks(order, (k) => k === 'y', { at: 'agent', key: 'y' }),
+    undefined,
+  )
+  assert.equal(stepAsks([], asks, DESK), undefined)
 })

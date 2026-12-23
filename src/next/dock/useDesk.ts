@@ -2,7 +2,7 @@
 // the cadence the dock already reads /running with, and the three writes (a message, the person's say on one, Stop for an
 // agent). The rules are desk.ts; this keeps the seats still between reads and says what became of a message in the box's
 // note line. An older server answers 404: `on` is false, nothing is asked again, and the dock is exactly what it was.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAct } from '../../act.ts'
 import { draftOf, setDraft } from '../../draft.ts'
 import { api, type ApiError } from '../../lib.ts'
@@ -25,6 +25,34 @@ import {
 import { dock } from './store.ts'
 
 const PATH = '/frontdesk'
+
+// A switch made with the keys is said once beside the strip (AgentStrip.tsx): which seat, and when. A press on a seat says
+// nothing (the pointer is on it).
+let said: { key: string; at: number } | undefined
+const hearers = new Set<() => void>()
+/** The keys went to this seat (an agent's key, or 'desk'). */
+export function announce(key: string) {
+  said = { key, at: Date.now() }
+  for (const h of hearers) h()
+}
+/** The seat the keys last went to, for as long as it is said (`ms`). */
+export function useAnnounced(ms = 1600): string | undefined {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined
+    const h = () => {
+      clearTimeout(t)
+      tick((n) => n + 1)
+      t = setTimeout(() => tick((n) => n + 1), ms + 20)
+    }
+    hearers.add(h)
+    return () => {
+      hearers.delete(h)
+      clearTimeout(t)
+    }
+  }, [ms])
+  return said && Date.now() - said.at < ms ? said.key : undefined
+}
 
 /** A routed message as the server just answered it, put in the read at once (nothing waits for the next one). */
 const put = (r: Routed) =>
