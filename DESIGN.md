@@ -95,6 +95,24 @@ In the phone app (the window under `--container-mid`; `src/main.tsx` picks) ever
 - **Layers:** every `z-index` is a `--z-*` name from the one ordered list in `tokens.css`, bottom to top in four groups: inside one part (`--z-under`, `--z-ground`, `--z-over`, `--z-acts`), on the board's stage (`--z-wires`, `--z-boxes`, `--z-trail`, `--z-links`, `--z-labels`, `--z-head`, `--z-maker`, `--z-pointer`, `--z-bubble`), in a page (`--z-lane`, `--z-dock`, `--z-sheet`), over the whole window (`--z-cursor`, `--z-film`). A new layer is a new name in that list, at its place. Popovers, menus, tips and dialogs are the browser's top layer and take no number.
 - **Stable slots:** what loads keeps its height (`Skeleton`), and a slot never appears, vanishes or moves with its content. Hover-revealed controls keep their place while hidden (`reveal`: opacity, never display) and are always shown where there is no hover.
 
+## Composing a page
+
+For an agent putting a page together. One rule a line; each names where it lives and repeats no value.
+
+- A page **must** pick one of the named patterns (`src/next/kit/Pattern.tsx`; drawn by `.pattern` in `src/design/frame.css`) and fill its areas; it **must not** write columns of its own.
+- A page **must** have one emphasis: one primary `Button` (the `primary` of `PageHead`, `src/next/kit/PageHead.tsx`); every other action is quiet, ghost, or in its `more` menu.
+- Arrangement **must** come from `Stack`, `Cluster`, `Split` and `Grid` (`src/design/layout/`); the gap is theirs, and what stands in them **must not** set an outer margin or a position of its own.
+- Every size **must** be a token of `src/design/tokens.css`; a size the scale lacks is a new token, named for its role.
+- Loading, empty and failed **must** share the ready state's box: `Slot` (`src/design/Slot.tsx`), with `Skeleton`, `Empty` and `ErrorState` inside it.
+- A component **must** read its container (`@mid:` `@wide:` `@ultra:`, `@container`), never the window (`src/design/layout.test.ts` counts what still does).
+- The shell places the rail, the list and the chat box (`src/next/NextApp.tsx`, `src/next/shell/`, `src/next/dock/`); a page **must not** place, size or measure any of them.
+- What is on a page **must not** move on load, on press or on hover: a button keeps its width while it works (`src/design/Button.tsx`), a control shown on hover keeps its place while hidden (`reveal`).
+- A border **must not** be coloured or nested: structure is a tonal step or one hairline (Elevation & Depth).
+- A page **should** say it in few words: an icon over a sentence, a row on one line (`ListRow`, `src/next/kit/Row.tsx`).
+- An overview screen **must not** scroll the page: it fits its window, and only a pane scrolls inside it.
+- A new page, pane or state **must** get a line in `dev/preview/screens.mjs` (`dev/preview/screens.test.ts` fails on one without), and `pnpm verify:ui` **must** end with nothing new or worse.
+- A shared part that takes words or a list **should** stand in the kit under awkward content (`src/dev/KitStress.tsx`): it fits any box before a page relies on it.
+
 ## Elevation & Depth
 
 Hairline and still. Structure comes from tonal steps (ground → surface 1 → surface 2 → fill) and 1px hairlines; shadow is reserved for what floats above the page.
