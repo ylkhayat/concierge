@@ -68,7 +68,7 @@ for (const [what, n, most, use] of [
   [
     'rules that ask how wide the window is (@media width)',
     count(sheets, /@media[^{]*\b(?:min-|max-)?width\b/g),
-    5,
+    2,
     "@container: a component measures the box it is in, so it fits in a pane as it does on a page (the phone's own layout is the exception)",
   ],
   [
@@ -83,7 +83,7 @@ for (const [what, n, most, use] of [
   [
     'places measured by script (ResizeObserver, getBoundingClientRect)',
     count(parts, /\bnew ResizeObserver\(|\.getBoundingClientRect\(\)/g),
-    75,
+    66,
     'the layout itself: a grid area, a container query, position: sticky, anchor positioning. A script that measures runs a frame late, and is what moved the chat box from page to page',
   ],
   [

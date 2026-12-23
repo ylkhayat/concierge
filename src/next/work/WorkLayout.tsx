@@ -8,8 +8,8 @@
 //          Board     the board; from wide the conversation is a lane at its left, under it a sheet over the board
 //          a pane    one layer over the main region (Check, Stack, the description…), on the same column
 //          ultra     the context pane at the right on every tab: the quiet details, and where the Board stands
-//   The chat box is the shell's (the dock): the page registers what it is for it. The main region is what the context
-//   pane leaves; the page says its width as --aside-w on the document, so the box can stand under the conversation.
+//   The chat box is the shell's (the dock, at one place on every page): the page registers what it is for it, and
+//   centres its conversation over it. The main region is what the context pane leaves.
 // Every bar has its height whatever it holds; a tab changes which pane shows (visibility and opacity) and nothing moves.
 // It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx, StackLayout.tsx).
 import {
@@ -57,42 +57,38 @@ import { newSince, nextSlide, type Slide } from './slides.ts'
 import { useBasic } from '../../level.ts'
 import { PUBLISH_KEY } from '../../components/PublishSwitch.tsx'
 import { DetailList, type MetaItem } from './Meta.tsx'
+import { DOCK_GUTTER, DOCK_W } from '../dock/place.ts'
 import '../kit/kit.css'
 import './work.css'
 
 export type Size = Band
+/** The conversation's column and its two gutters: the chat box's measure (dock/place.ts). */
+const READ_W = DOCK_W + 2 * DOCK_GUTTER
 
 /** The context pane's width for a page `w` wide: none under ultra (1700), then three tenths of the page between 352 and
  *  640px, and never so wide that it reaches the conversation: that column is centred on the page, over the chat box. */
 export const asideOf = (w: number): number =>
-  bandOf(w) === 'ultra' ? Math.min(640, Math.max(352, Math.round(w * 0.3)), Math.floor((w - 848) / 2)) : 0
+  bandOf(w) === 'ultra' ? Math.min(640, Math.max(352, Math.round(w * 0.3)), Math.floor((w - READ_W) / 2)) : 0
 
 /** The page's own width as one of its four arrangements, known before the first paint (so nothing is drawn in one and
  *  redrawn in another). The stylesheet reads the same thresholds as container queries; this is for what a stylesheet
- *  can't decide: what the menu lists. It also says the context pane's width: to the page (--work-aside) and, while the
- *  page is shown, to the document (--aside-w), where the chat box reads what the main region is. */
+ *  can't decide: what the menu lists. It also says the context pane's width to the page (--work-aside). */
 export function useFrame(): [RefObject<HTMLDivElement | null>, Size] {
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<Size>('mid')
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const root = document.documentElement
     const read = () => {
       const w = el.clientWidth
-      if (!w) return root.style.removeProperty('--aside-w') // (not shown: the list stands in its place)
-      const aside = `${asideOf(w)}px`
-      el.style.setProperty('--work-aside', aside)
-      root.style.setProperty('--aside-w', aside)
+      if (!w) return // (not shown: the list stands in its place)
+      el.style.setProperty('--work-aside', `${asideOf(w)}px`)
       setSize(bandOf(w))
     }
     read()
     const o = new ResizeObserver(read)
     o.observe(el)
-    return () => {
-      o.disconnect()
-      root.style.removeProperty('--aside-w')
-    }
+    return () => o.disconnect()
   }, [])
   return [ref, size]
 }
@@ -634,7 +630,6 @@ export function WorkLayout({
           role="tabpanel"
           aria-label="Board"
           className="work-canvas"
-          data-dock-stage={slide === 'board' && !open ? '' : undefined}
           inert={beside ? !!open?.fill : !onPicture || !!open}
         >
           <Quotable onAsk={onAsk} fill once={`${subject}:picture`}>
@@ -675,7 +670,6 @@ export function WorkLayout({
           aria-label={open?.title ?? open?.label}
           className="work-panel"
           data-on={open ? '' : undefined}
-          data-dock-stage={open ? '' : undefined}
           data-fill={kept?.fill ? '' : undefined}
           inert={!open}
         >

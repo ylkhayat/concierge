@@ -61,13 +61,8 @@
   flex: none;
   margin-left: calc(var(--s-1) * -1);
 }
-/* the list is beside the page from 1100px (the shell's own arrangement), so the way back to it is not needed there;
-   a shell that knows better says so on an ancestor: data-work-back="show" or "hide" */
-@media (min-width: 1100px) {
-  .work-back {
-    display: none;
-  }
-}
+/* the way back to the list: not needed where the list is beside the page. The page cannot know (it is the shell's
+   arrangement, not the page's width), so the shell says it on an ancestor: data-work-back="show" or "hide" */
 [data-work-back='show'] .work-back {
   display: inline-flex;
 }

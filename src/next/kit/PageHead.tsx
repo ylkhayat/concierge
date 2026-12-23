@@ -9,6 +9,7 @@
 import { ChevronRight, CircleHelp, Ellipsis } from 'lucide-react'
 import './kit.css'
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { BANDS } from '../../design/bands.ts'
 import { hide, showAt } from '../../design/pop.ts'
 import { Button } from '../../design/Button.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
@@ -214,7 +215,8 @@ export function useBoxWidth(box: { current: HTMLElement | null }) {
   return w
 }
 
-/** The width at which a view's list sits beside its item (the shell's 1100px, less its 80px rail). Under it the list is a pane of its own. */
-export const BESIDE = 1020
+/** The width of a view's own box from which its list sits beside its item: the `wide` band (design/bands.ts), as the
+ *  kit's Panes and the shell's own list. Under it the list is a pane of its own. */
+export const BESIDE = BANDS.wide
 /** The list column's width, as the inbox's. */
 export const LIST_W = { width: 'clamp(320px, 28%, 400px)' }
