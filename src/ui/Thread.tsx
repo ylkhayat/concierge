@@ -491,7 +491,6 @@ export function Transcript({
     <div
       ref={ref}
       className={outer ? '' : `flex min-h-0 flex-1 flex-col overflow-y-auto ${col ? 'work-scroll' : ''}`}
-      data-dock-stage={col && stage && !outer ? '' : undefined}
       aria-busy={!shown || undefined}
     >
       {/* read for a while: said, in place (it takes no room, so nothing moves when the conversation is shown) */}

@@ -27,6 +27,7 @@ import { PageHead, useRowKeys } from '../kit/PageHead.tsx'
 import { Panes, PaneScroll } from '../kit/Panes.tsx'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
 import { useInbox } from '../inbox/useInbox.ts'
+import { DOCK_ROOM } from '../dock/place.ts' // (the chat box's row and the gap above it: the graph is laid out above it)
 import { useDockVerbs, type Subject } from '../dock/verbs.ts'
 import {
   arrange,
@@ -54,7 +55,6 @@ import './agents.css'
 type Data = { runs: Run[]; slots: Held[]; jobs?: { on: string; hosts: Host[] } }
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 type View = 'list' | 'graph'
-const DOCK_ROOM = 116 // the chat box's height and the gap above it: the graph is laid out above it, and scrolls to clear it
 const READ_MS = 4000 // how long the Inbox's word is waited for before the agents are drawn without it
 const VIEW_KEY = 'agents.view'
 const DENSE = { comfortable: 0, compact: 1, dots: 2 } as const // how much a density folds: less is roomier

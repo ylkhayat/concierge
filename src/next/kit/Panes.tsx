@@ -33,15 +33,8 @@ export function Panes({
     <div className="stage flex flex-1">
       <div data-list={list ? '' : undefined} data-open={open ? '' : undefined} className={`panes ${className}`}>
         {list && <div className="pane pane-list">{list}</div>}
-        {/* the chat box's stage (dock/place.ts): the main pane, and the side pane with it, so opening it moves nothing */}
-        <div className="pane pane-main" data-dock-stage="">
-          {children}
-        </div>
-        {side && (
-          <aside className="pane pane-side" data-dock-with="">
-            {side}
-          </aside>
-        )}
+        <div className="pane pane-main">{children}</div>
+        {side && <aside className="pane pane-side">{side}</aside>}
         {context && <aside className="pane pane-context">{context}</aside>}
       </div>
     </div>

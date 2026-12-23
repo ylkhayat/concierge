@@ -10,7 +10,7 @@
 // PR, ticket or stack page words still go to the agent, and the assistant is reached with `?` or `/ask`. Its answer is the card
 // above the box (AssistantCard.tsx). A plan is an agent target too (its words go to the planner), and so is what is open in
 // Design (its words go to the designer). Its look is dock.css.
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useLists } from '../../live.ts'
 import { useHeldRows } from '../inbox/heldStore.ts'
 import { useInbox } from '../inbox/useInbox.ts'
@@ -35,7 +35,6 @@ import { isDesignKey } from '../design/dock.ts'
 import { AgentStrip } from './AgentStrip.tsx'
 import { AgentWatch } from './AgentWatch.tsx'
 import { DESK, escOf, pageOf, sendOf, step, type Focus, type Journey } from './desk.ts'
-import { bind } from './place.ts'
 import { hereOf, watchOf } from './watch.ts'
 import './dock.css'
 import { useApi, useLive } from '../../query.ts'
@@ -132,7 +131,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
   // the front desk (desk.ts), on a server that has one: the journeys and their seats, the focus (the item the box is bound
   // to), the messages routed and held. An older server: `desk.on` is false and everything below is as it was
   const desk = useDesk(hereKey)
-  // the Board's lane height; whether the lane is on screen is the placement's to say (place.ts: data-strip on the row)
+  // the Board's lane height (whether its page is the one on screen is the stylesheet's to say: dock.css)
   const stripH = useSyncExternalStore(stack.subscribe, stack.getHeight, stack.getHeight)
   const model = useModelChoice(ctx?.key ?? `app:${shell.dest}`) // (the same pick the box's switcher shows: Advanced only, else Auto)
   const cond = useConductorTarget(ctx?.key ?? `app:${shell.dest}`) // (Send to: Conductor, per page: src/next/conductor)
@@ -501,34 +500,38 @@ export function ChatDock({ shell }: { shell: Shell }) {
     return () => removeEventListener('keydown', on, true)
   }, [])
   const root = useRef<HTMLDivElement>(null)
-  // the box stands on the pane on screen (place.ts): placed before the first paint, again after every commit of the dock (a page
-  // registering, a card opening) and whenever the row, the pane or the pages under the stage change
-  const placed = useRef<ReturnType<typeof bind>>(undefined)
-  useLayoutEffect(() => {
-    if (!root.current) return
-    const b = (placed.current = bind(root.current))
-    return () => b.stop()
-  }, [])
-  useLayoutEffect(() => placed.current?.place())
-  // a tall draft grows the box upward over the page: the layers above it (the card, the Board's ask strip) ride up with it, so the
-  // stack stays one (box, strip, card, in that order) and nothing is under anything. --dock-grow, on the root: both read it
+  // Where the box stands is the stylesheet's (the shell's `dock` area, dock.css): nothing here places it. What is read is
+  // only what the dock's own content decides, written on the document for the page to read:
+  //   --dock-grow  how far a tall draft has grown the box over its rest height: the layers above it (the card, the Board's
+  //                ask strip) ride up with it, so the stack stays one (box, strip, card) and nothing is under anything
+  //   --dock-over  how tall the card open over the box is (the assistant's or the conductor's), and its 8px gap: a page's
+  //                scroll region ends clear of it (.dock-clear). Its one writer.
   useEffect(() => {
     const row = root.current
     if (!row) return
-    let box: HTMLElement | null = null
+    const doc = document.documentElement.style
+    const put = (name: string, px: number) => {
+      const v = `${px}px`
+      if (px <= 0) doc.removeProperty(name)
+      else if (doc.getPropertyValue(name) !== v) doc.setProperty(name, v)
+    }
+    let box: HTMLElement | null = null,
+      card: HTMLElement | null = null
     const read = () => {
-      const grow = box ? Math.max(0, Math.round(box.offsetHeight - BOX_REST)) : 0
-      const s = document.documentElement.style
-      if (s.getPropertyValue('--dock-grow') !== `${grow}px`) s.setProperty('--dock-grow', `${grow}px`)
+      put('--dock-grow', box ? Math.max(0, Math.round(box.offsetHeight - BOX_REST)) : 0)
+      put('--dock-over', card ? card.offsetHeight + 8 : 0)
     }
     const size = new ResizeObserver(read)
-    // (the box is mounted by the page's frame, maybe after the row: find it again when the row's children change)
+    // (the box is mounted by the page's frame, maybe after the row, and a card comes and goes: found again when the row's
+    // children change)
     const find = () => {
-      const now = row.querySelector<HTMLElement>('.work-box')
-      if (now === box) return
-      if (box) size.unobserve(box)
-      box = now
-      if (box) size.observe(box)
+      const b = row.querySelector<HTMLElement>('.work-box'),
+        c = row.querySelector<HTMLElement>('.dock-card > *')
+      if (b === box && c === card) return
+      for (const el of [box, card]) if (el) size.unobserve(el)
+      box = b
+      card = c
+      for (const el of [box, card]) if (el) size.observe(el)
       read()
     }
     const watch = new MutationObserver(find)
@@ -537,7 +540,8 @@ export function ChatDock({ shell }: { shell: Shell }) {
     return () => {
       watch.disconnect()
       size.disconnect()
-      document.documentElement.style.removeProperty('--dock-grow')
+      doc.removeProperty('--dock-grow')
+      doc.removeProperty('--dock-over')
     }
   }, [])
   // a phone: the dock rides above the keyboard
@@ -567,7 +571,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
       data-note={note ? '' : undefined}
       style={{ ['--strip-h' as string]: `${stripH}px` }}
     >
-      {/* the agents at work elsewhere: the foot of the list pane, or the free room left of the box (dock.css shows it where there is room) */}
+      {/* the agents at work elsewhere: the foot of the list column (dock.css shows it where the window has one) */}
       <div
         className="dock-watch"
         data-desk={desk.on && !ctx?.watch ? '' : undefined}
@@ -593,7 +597,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
             />
           ))}
       </div>
-      {/* the pane the box serves: the card over it, and the box, on one column (.dock-col) */}
+      {/* the box's column, in the shell's `dock` area: the card over it, and the box (.dock-col) */}
       <div className="dock-pane">
         {card?.key === now.key && !waiting ? (
           <AssistantCard

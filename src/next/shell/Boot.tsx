@@ -60,7 +60,7 @@ export function ShellBoot() {
     <div
       data-arr={arr}
       aria-busy="true"
-      className={`shell flex bg-bg-app text-fg-1 antialiased ${narrow ? 'flex-col' : ''}`}
+      className="shell bg-bg-app text-fg-1 antialiased"
       style={{ height: 'calc(100dvh / var(--z, 1))' }}
     >
       {!narrow && (
@@ -94,7 +94,9 @@ export function ShellBoot() {
         </nav>
       )}
       {listed && beside && <aside className="shell-list">{list}</aside>}
-      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">{listed && !beside && !selected && list}</main>
+      <main className="shell-main relative flex min-h-0 min-w-0 flex-col">
+        {listed && !beside && !selected && list}
+      </main>
     </div>
   )
 }

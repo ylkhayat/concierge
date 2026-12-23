@@ -14,10 +14,8 @@
   font-size: var(--text-small);
   font-weight: 500;
 }
-@media (max-width: 699.98px) {
-  [data-detail][data-work-back='show'] .work-back {
-    min-height: 2.75rem;
-  }
+.shell[data-arr='narrow'] [data-detail][data-work-back='show'] .work-back {
+  min-height: 2.75rem;
 }
 /* a finger: the rows of every menu are at least 32px (28 with a pointer) */
 @media (pointer: coarse) {
@@ -38,10 +36,13 @@
 .set-row {
   min-height: 2.5rem;
 }
-@media (pointer: coarse), (max-width: 699.98px) {
+@media (pointer: coarse) {
   .set-row {
     min-height: 2.75rem;
   }
+}
+.shell[data-arr='narrow'] .set-row {
+  min-height: 2.75rem;
 }
 /* a row of the alerts panel: the pointer and the keyboard's place light it the same way, with the popover's row wash */
 .row-wash:hover,
@@ -50,29 +51,108 @@
   background: var(--overlay-row);
 }
 
-/* ── The shell's frame ────────────────────────────────────────────────────────────────────────────────────────────
-   rail or sidebar | list column | main column (the page, and the one chat box under it). The list column runs to the
-   foot of the window; the chat box belongs to the pane it speaks about. Widths are the frame's tokens. */
+/* ── The shell's frame: ONE grid ──────────────────────────────────────────────────────────────────────────────────
+     rail | list | main        the page (a page with no list of the shell's takes `list` and `main` together)
+     rail | list | dock        the one chat box, centred in `dock`; the agents strip at the foot of `list`
+     bar    bar    bar         a narrow window: the bottom bar, and no rail
+   The columns are the frame's tokens, chosen by the arrangement (data-arr: narrow / mid / wide / ultra, design/bands.ts):
+   --shell-rail and --shell-list. The list track is there from wide whether or not the page on screen fills it, so the
+   `dock` area, and the box in it, is at one place per window width on every page: nothing is measured (dock/place.ts
+   states the rule and holds the stylesheet to it). `.shell-col` and `.shell-body` pass the columns down (subgrid). */
+.shell {
+  --shell-rail: var(--rail-w);
+  --shell-list: 0px;
+  /* what a page leaves free at its foot where the chat box lies over it: the box's row and the gap above it */
+  --dock-room: calc(var(--dock-h) + var(--s-4));
+  display: grid;
+  grid-template-columns:
+    [rail-start] var(--shell-rail) [rail-end list-start] var(--shell-list)
+    [list-end main-start] minmax(0, 1fr) [main-end];
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'rail list main'
+    'bar  bar  bar';
+}
+.shell[data-arr='narrow'] {
+  --shell-rail: 0px;
+}
+.shell[data-arr='wide'] {
+  --shell-list: var(--list-w);
+}
+.shell[data-arr='ultra'] {
+  --shell-rail: var(--side-w);
+  --shell-list: var(--list-w-ultra);
+}
+.shell > .rail {
+  grid-area: rail;
+}
+.shell > .bottom-bar {
+  grid-area: bar;
+}
+/* the banners (a newer version, the budget), then the body: the page over the chat box */
+.shell-col {
+  grid-area: 1 / list-start / 2 / main-end;
+  position: relative;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.shell-col > * {
+  grid-column: 1 / -1;
+}
+.shell-body {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'list main'
+    'list dock';
+  min-width: 0;
+  min-height: 0;
+}
 .shell-list {
+  grid-area: list;
   display: flex;
-  flex: none;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  width: var(--list-w);
   box-shadow: inset -1px 0 0 var(--line);
   --pane-pad: 16px;
 }
-.shell[data-arr='ultra'] .shell-list {
-  width: var(--list-w-ultra);
+/* a list of the page's own, inside `main` (the repositories beside the map): the same column */
+.shell-main .shell-list {
+  flex: none;
+  width: var(--shell-list);
 }
 /* behind Settings the list stays mounted (its rows where they were) but is not drawn: Settings takes the content area
    (`hidden` alone loses to the display above, which is unlayered) */
 .shell-list.hidden {
   display: none;
 }
+.shell-main {
+  grid-area: 1 / list-start / 2 / main-end;
+}
+/* the shell's list is beside it (not put away behind Settings) */
+.shell-list:not(.hidden) + .shell-main {
+  grid-area: main;
+}
+/* the chat box's row (dock/dock.css): across `list` and `dock`, so the agents strip has the list's foot and the box
+   the `dock` area. It lies over the list's last 100px and takes no click there itself */
+.shell-body > .dock-row {
+  grid-area: 2 / list-start / 3 / main-end;
+}
+/* Settings' own list of pages: as wide as the list column where the window has one */
+.shell-settings {
+  --settings-nav: var(--nav-w);
+}
+.shell:is([data-arr='wide'], [data-arr='ultra']) .shell-settings {
+  --settings-nav: var(--list-w);
+}
 /* a list page says the agents at work once, in the list's foot: the dock's mono lines leave it */
-.shell-main[data-listed] .dock-watch {
+.shell-body[data-listed] > .dock-row > .dock-watch {
   display: none;
 }
 /* with a front desk the agents strip stands at the list column's foot (dock.css): the list ends its scroll clear of it,
@@ -80,7 +160,7 @@
 .shell:has(.dock-watch[data-desk]) .shell-list .list-scroll {
   padding-bottom: 60px;
 }
-.shell:has(.shell-list .level-note) .dock-row[data-aside] > .dock-watch[data-watch][data-desk] {
+.shell:has(.shell-list .level-note) .shell-list:not(.hidden) ~ .dock-row > .dock-watch[data-watch][data-desk] {
   bottom: var(--pane-head-h);
 }
 

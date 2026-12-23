@@ -101,7 +101,7 @@ export function ChangePage({ id, lead, onPick }: { id: string; lead?: ReactNode;
         />
       </div>
       <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        <div data-dock-stage="" className="sk-page px-pane-pad pb-6">
+        <div className="sk-page px-pane-pad pb-6">
           {!c ? <SkeletonRows rows={6} size="sm" /> : <Body c={c} onPick={onPick} />}
         </div>
       </div>

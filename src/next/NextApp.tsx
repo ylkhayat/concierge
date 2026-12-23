@@ -86,7 +86,6 @@ import { Home } from './inbox/Home.tsx'
 import { Calm, Inbox } from './inbox/Inbox.tsx'
 import { inboxFrom, needsOf } from './inbox/useInbox.ts'
 import type { Item } from './inbox/waiting.ts'
-import { OWN_BACK } from './pages.ts'
 import { Open, type Opened } from './shell/Open.tsx'
 import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
 import { ShellBoot } from './shell/Boot.tsx'
@@ -827,7 +826,6 @@ export function NextApp() {
   const openAlert = useStable((a: Alert) =>
     a.kind === 'pr' ? goPr(a.target) : a.kind === 'ticket' ? goTicket(a.target) : undefined,
   )
-  const wideWindow = useMedia('(min-width: 1024px)')
   // a finger has no keyboard: the menus drop their shortcut hints there (their rows are taller in shell.css)
   const coarse = useMedia('(pointer: coarse)')
   const plain = (items: MenuItem[]): MenuItem[] =>
@@ -902,7 +900,7 @@ export function NextApp() {
     <div
       ref={setRoot}
       data-arr={arr}
-      className={`shell flex bg-bg-app text-fg-1 antialiased ${narrow ? 'flex-col' : ''}`}
+      className="shell bg-bg-app text-fg-1 antialiased"
       style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}
     >
       {!narrow && (
@@ -971,7 +969,7 @@ export function NextApp() {
           tab={workList.current.tab}
         />
       )}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="shell-col">
         {newer !== undefined && (
           <div className="flex shrink-0 items-center gap-2.5 border-b border-accent/20 bg-accent/10 px-4 py-1.5 text-body text-accent-text">
             <RefreshCw aria-hidden className="size-4 shrink-0" />
@@ -984,20 +982,16 @@ export function NextApp() {
           </div>
         )}
         <BudgetBanner onAdjust={() => setSettingsOpen('limits')} />
-        <div className="flex min-h-0 min-w-0 flex-1">
+        {/* the frame's areas (shell.css): list | main over list | dock. The list column runs to the window's foot; the chat
+            box is in the shell's own `dock` area, the same place on every page */}
+        <div className="shell-body" data-listed={listed ? '' : undefined}>
           {beside && listed && !awayFocus && (
             <aside className={`shell-list ${settingsOpen ? 'hidden' : ''}`}>{list}</aside>
           )}
-          <div
-            data-listed={listed ? '' : undefined}
-            className="shell-main relative flex min-h-0 min-w-0 flex-1 flex-col"
-          >
+          <div className="shell-main relative flex min-h-0 min-w-0 flex-col">
             {/* Settings fills the content area with the rail still there; what was open stays mounted behind it, as it was */}
             {settingsOpen && (
-              <div
-                className="relative flex min-h-0 min-w-0 flex-1 flex-col"
-                style={{ '--settings-nav': beside ? 'var(--list-w)' : 'var(--nav-w)' } as React.CSSProperties}
-              >
+              <div className="shell-page shell-settings relative flex min-h-0 min-w-0 flex-1 flex-col">
                 <Suspense fallback={null}>
                   <SettingsLive
                     embedded
@@ -1021,7 +1015,7 @@ export function NextApp() {
                 </Suspense>
               </div>
             )}
-            <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${settingsOpen ? 'hidden' : ''}`}>
+            <div className={`shell-page relative flex min-h-0 min-w-0 flex-1 flex-col ${settingsOpen ? 'hidden' : ''}`}>
               <Caught key={dest} what={NAMES[dest]}>
                 <Suspense fallback={<Waiting />}>
                   {awayFocus ? (
@@ -1034,7 +1028,6 @@ export function NextApp() {
                       )}
                       <main
                         data-detail
-                        data-dock-stage=""
                         data-work-back={beside ? 'hide' : 'show'}
                         style={{ '--back-label': `"${backLabel}"` } as React.CSSProperties}
                         className={`min-h-0 min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}
@@ -1060,7 +1053,7 @@ export function NextApp() {
                               )
                             ) : null
                           }
-                          back={!beside && (!!open.stack || (OWN_BACK === 'lg' && wideWindow))}
+                          back={!beside && !!open.stack}
                           backLabel={backLabel}
                           onBack={() => select(undefined)}
                           onPr={goPr}
@@ -1101,7 +1094,7 @@ export function NextApp() {
                           </div>
                         </aside>
                       )}
-                      <main className="min-w-0 flex-1 overflow-hidden" data-dock-stage="">
+                      <main className="min-w-0 flex-1 overflow-hidden">
                         <CodebaseLive
                           repo={codebaseRepo}
                           repos={repos}
@@ -1125,47 +1118,47 @@ export function NextApp() {
             </div>
             {/* the one cursor of the app: it answers on the page itself (src/next/cursor) */}
             <Cursor />
-            {/* the one chat box of the app, under the whole stage: the list and the open item alike (src/next/dock) */}
-            <ChatDock
-              shell={{
-                dest,
-                basic,
-                toast,
-                hasList: !!selected && listed,
-                openPr: shell.pr?.id,
-                openTicket: shell.ticket,
-                dests: [
-                  { id: 'inbox', label: NAMES.inbox },
-                  { id: 'work', label: NAMES.work },
-                  ...(basic ? [] : [{ id: 'agents', label: NAMES.agents }]),
-                  { id: 'standup', label: NAMES.standup },
-                  ...(basic ? [] : [{ id: 'skills', label: NAMES.skills }]),
-                  { id: 'plans', label: NAMES.plans },
-                  ...designDests({ role, basic }),
-                  ...(basic || !repos.length ? [] : [{ id: 'codebase', label: NAMES.codebase }]),
-                ],
-                goPr,
-                goTicket,
-                goDest: (d, arg) => {
-                  const v = designViewOfDest(d) // (/design, /components, /tokens: Design, on that view)
-                  if (v) go('design', undefined, v)
-                  else if (d === 'codebase') goCodebase(arg)
-                  else go(d as Dest)
-                },
-                openSettings: (page) => (page ? setSettingsOpen(page as SettingsTab) : openSettings()),
-                toList: () => select(undefined),
-                // the way back to where you are now, made before a move (Esc or "Back" in the note)
-                here: () => {
-                  const r = route,
-                    was = settingsOpen
-                  return () => {
-                    write(r, 'push')
-                    setSettingsOpen(was)
-                  }
-                },
-              }}
-            />
           </div>
+          {/* the one chat box of the app, under the whole stage: the list and the open item alike (src/next/dock) */}
+          <ChatDock
+            shell={{
+              dest,
+              basic,
+              toast,
+              hasList: !!selected && listed,
+              openPr: shell.pr?.id,
+              openTicket: shell.ticket,
+              dests: [
+                { id: 'inbox', label: NAMES.inbox },
+                { id: 'work', label: NAMES.work },
+                ...(basic ? [] : [{ id: 'agents', label: NAMES.agents }]),
+                { id: 'standup', label: NAMES.standup },
+                ...(basic ? [] : [{ id: 'skills', label: NAMES.skills }]),
+                { id: 'plans', label: NAMES.plans },
+                ...designDests({ role, basic }),
+                ...(basic || !repos.length ? [] : [{ id: 'codebase', label: NAMES.codebase }]),
+              ],
+              goPr,
+              goTicket,
+              goDest: (d, arg) => {
+                const v = designViewOfDest(d) // (/design, /components, /tokens: Design, on that view)
+                if (v) go('design', undefined, v)
+                else if (d === 'codebase') goCodebase(arg)
+                else go(d as Dest)
+              },
+              openSettings: (page) => (page ? setSettingsOpen(page as SettingsTab) : openSettings()),
+              toList: () => select(undefined),
+              // the way back to where you are now, made before a move (Esc or "Back" in the note)
+              here: () => {
+                const r = route,
+                  was = settingsOpen
+                return () => {
+                  write(r, 'push')
+                  setSettingsOpen(was)
+                }
+              },
+            }}
+          />
         </div>
       </div>
       {narrow && (
@@ -1253,7 +1246,7 @@ export function NextApp() {
       {beside ? (
         <Toaster
           position="bottom-left"
-          offset={{ bottom: 48, left: (sidebar ? 232 : 56) + 12 }}
+          offset={{ bottom: 48, left: 'calc(var(--shell-rail) + 12px)' }}
           style={{ '--width': '296px' } as React.CSSProperties}
           theme={theme}
           {...TOASTER}

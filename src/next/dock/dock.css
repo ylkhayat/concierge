@@ -1,6 +1,6 @@
-/* The chat box (the dock). One row under the whole stage (ChatDock.tsx); in it, the pane the box
-   serves (place.ts sets --dock-x, --dock-pane and --page-pad from the page's main pane), and on that pane ONE column
-   (.dock-col: the edges the board lane, the reading column and any card over the box share):
+/* The chat box (the dock). One row in the shell's grid under the page (shell.css: it spans the `list` and `dock`
+   areas and takes their columns as its own), and in the `dock` area ONE column (.dock-pane: the edges the board lane,
+   the reading column and any card over the box share):
 
      [ a card over the box: the assistant's answer, the conductor's plan            ]   overlay material
      [ your words, growing upward over the page                                     ]   the field
@@ -13,41 +13,34 @@
 .dock-row {
   position: relative;
   z-index: var(--z-dock);
-  flex: none;
+  display: grid;
+  grid-template-columns: subgrid;
   height: var(--dock-h);
   transform: translateY(calc(var(--dock-lift, 0px) * -1));
+  /* (the row lies over the foot of the list column: only what is in it takes the pointer) */
+  pointer-events: none;
+}
+.dock-row > * {
+  pointer-events: auto;
 }
 .dock-row[data-hidden] {
   height: 0;
   overflow: hidden;
 }
-/* the column the box serves (place.ts: the page's stage, its data-dock-stage): it travels by transform and eases to a new
-   stage in the time a page's slide takes; the first placing is no move (data-placed comes after it), and a stage that
-   resizes is followed in the same frame (data-snap: the page's own motion carries it) */
+/* THE BOX'S ONE PLACE (place.ts states it, place.test.ts holds these lines to it): centred in the room right of the
+   list column, a gutter off each side, at most --dock-w wide. The room is the shell's `dock` area, the same on every
+   page of a window, so no page places the box and nothing is measured. The gutter is a page's own (--page-pad: 24, and
+   16 in a room under 700px, as design/frame.css has it for a stage), so a conversation column over the box shares
+   its edges. (The left edge is rounded to a whole pixel: a box on a half pixel is drawn soft.) */
 .dock-pane {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: var(--dock-bw, var(--dock-pane, 100%));
-  transform: translateX(var(--dock-bx, var(--dock-x, 0px)));
-}
-.dock-row[data-placed]:not([data-snap]) .dock-pane {
-  transition:
-    transform var(--dur-slow) var(--ease-inout),
-    width var(--dur-slow) var(--ease-inout);
-}
-/* a list beside the pane keeps its hairline down to the window's foot (a context pane or a peek after it ends above the
-   row: the row is the main pane's floor, so it draws no line there) */
-.dock-row[data-list]::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--dock-x, 0px) - 1px);
-  width: 1px;
-  background: var(--line);
-  pointer-events: none;
+  --page-pad: 0px; /* what stands in the pane (the box's column, a card) takes its edges */
+  --dock-gutter: clamp(var(--s-4), (100% - 699.98px) * 9999, var(--s-6));
+  --dock-box: min(100% - 2 * var(--dock-gutter), var(--dock-w));
+  grid-column: 2;
+  position: relative;
+  width: var(--dock-box);
+  margin-inline: auto;
+  margin-inline-start: round(calc((100% - var(--dock-box)) / 2), 1px);
 }
 .dock {
   box-sizing: border-box;
@@ -348,19 +341,19 @@
 /* --- a card over the box (AssistantCard.tsx; the conductor's is conductor.css) ---------------------------------------
    An overlay on the pane (absolute, above the box): it takes no room, so it coming, streaming or going moves nothing.
    One size always: two lines of answer (the rest scrolls inside) and one line below for chips, the quiet words and
-   the cost (Advanced). The page under it ends its scroll clear of it (place.ts sets --dock-over on the pane). */
+   the cost (Advanced). The page under it ends its scroll clear of it (ChatDock.tsx says the card's height: --dock-over). */
 .dock-card {
   --card-line: 20px;
   position: absolute;
   left: var(--page-pad);
   right: var(--page-pad);
-  /* (8px above the box at rest; above the Board's ask strip while it is on screen (data-strip; its height the Board tells as --strip-h), and above
+  /* (8px above the box at rest; above the Board's ask strip while its page is the one on screen (its height the Board tells as --strip-h), and above
      what a tall draft has grown the box by, --dock-grow: the layers never overlap) */
   bottom: calc(100% - 4px + var(--dock-grow, 0px));
   pointer-events: none;
 }
 /* (the strip stands on the row's top edge, the box 12px under it: the card keeps 8px above the strip) */
-.dock-row[data-strip] .dock-card {
+.shell-body:has(.shell-page:not(.hidden) .xb-dock[data-lane]) > .dock-row .dock-card {
   bottom: calc(100% + 8px + var(--strip-h, 0px) + var(--dock-grow, 0px));
 }
 .dock-card-in {
@@ -458,10 +451,11 @@
   margin-block: -2px;
 }
 
-/* --- the agents at work elsewhere (AgentWatch.tsx): one quiet row at the foot of the list pane, on the box's own
-   line (a list, not a 44px rail: data-shelf); else in the room left of the box when there is room, and nowhere when not.
-   Absolutely placed: runs arriving or ending move nothing ------------------------------------------------------------ */
+/* --- the agents at work elsewhere (AgentWatch.tsx): one quiet row at the foot of the list column, on the box's own
+   line: the row's first track (the shell's `list`), so it is at one place on every page of a window. A window with no
+   list column (mid) has no room for it. Absolutely placed in that track: runs arriving or ending move nothing ------- */
 .dock-watch {
+  grid-column: 1 / 2; /* (its containing block is the list track: both lines are said) */
   position: absolute;
   left: 0;
   bottom: 12px;
@@ -472,42 +466,27 @@
   align-items: center;
   padding-inline: 12px;
 }
-.dock-row[data-shelf] > .dock-watch[data-watch] {
+.shell:is([data-arr='wide'], [data-arr='ultra']) .dock-row > .dock-watch[data-watch] {
   display: flex;
-  width: var(--dock-x, 0px);
-}
-.dock-row[data-free]:not([data-shelf]) > .dock-watch[data-watch] {
-  display: flex;
-  left: calc(var(--dock-x, 0px) + 8px);
+  width: 100%;
 }
 
-/* --- the agents strip (AgentStrip.tsx): the watch of a server with a front desk, in the same slot. Where a list column
-   stands left of the row (the shell's, which runs to the window's foot: place.ts data-aside) it is that column's foot, on
-   the box's own line, over a band of the page's ground so the list's last rows end under it; else the room left of the
-   box. Every part has its width: a seat, the count after them, the rate. Nothing in it moves when an agent comes or goes -- */
+/* --- the agents strip (AgentStrip.tsx): the watch of a server with a front desk, in the same slot: the foot of the
+   list column. Where the shell's list fills that column it lies over a band of the page's ground, so the list's last
+   rows end under it. Every part has its width: a seat, the count after them, the rate. Nothing in it moves when an
+   agent comes or goes ------------------------------------------------------------------------------------------------ */
 .dock-watch[data-desk] {
   padding-inline: 6px;
   container-type: inline-size;
 }
-.dock-row[data-free]:not([data-aside]):not([data-lead]) > .dock-watch[data-watch][data-desk] {
+/* (less the column's own hairline at its right) */
+.shell:is([data-arr='wide'], [data-arr='ultra']) .dock-row > .dock-watch[data-watch][data-desk] {
   display: flex;
-  left: calc(var(--dock-x, 0px) + 8px);
-  width: min(359px, calc(var(--dock-bx, 0px) - var(--dock-x, 0px) - 16px));
-}
-/* a page with no list: the strip is where the list's foot is on the pages that have one (place.ts standOf) */
-.dock-row[data-lead]:not([data-aside]) > .dock-watch[data-watch][data-desk] {
-  display: flex;
-  left: 0;
-  width: calc(var(--dock-lead, 0px) - 1px);
+  width: calc(100% - 1px);
   max-width: none;
 }
-.dock-row[data-aside] > .dock-watch[data-watch][data-desk] {
-  display: flex;
+.shell-list:not(.hidden) ~ .dock-row > .dock-watch[data-watch][data-desk] {
   bottom: 0;
-  left: calc(var(--dock-aside, 0px) * -1);
-  /* (less the column's own hairline at its right) */
-  width: calc(var(--dock-aside, 0px) - 1px);
-  max-width: none;
   height: 60px;
   align-items: flex-end;
   padding-bottom: 12px;
@@ -649,16 +628,15 @@
 }
 /* a window with a rail and no list column (a tablet, a small laptop): no room for seats beside the box, so the strip is
    its meter alone at the rail's foot, over the bell: one press shows every agent, the focus and the front desk */
-.shell[data-arr='mid']
-  .dock-row:not([data-aside]):not([data-lead]):not([data-free])
-  > .dock-watch[data-watch][data-desk] {
+.shell[data-arr='mid'] .dock-row > .dock-watch[data-watch][data-desk] {
   display: flex;
   bottom: 88px;
   left: calc(var(--rail-w) * -1);
   width: var(--rail-w);
+  max-width: none; /* (its track has no width here: the rail's is said) */
   padding-inline: 0;
 }
-.shell[data-arr='mid'] .dock-row:not([data-aside]):not([data-lead]):not([data-free]) .desk-meter {
+.shell[data-arr='mid'] .dock-row .desk-meter {
   margin-inline: auto;
 }
 @container (max-width: 80px) {
@@ -725,8 +703,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .work-box,
-  .dock-help,
-  .dock-row[data-placed] .dock-pane {
+  .dock-help {
     transition: none;
   }
 }
@@ -776,20 +753,6 @@
 .work-sendslot button[aria-label^='Stop'] svg {
   color: var(--fg-1);
   fill: currentColor;
-}
-
-/* the Board's aside beside the reading column runs on through the row: its ground and its hairline, so the aside has
-   no floor line at the box's top (place.ts: --dock-peek-x, in the row's pixels) */
-.dock-row[data-peek]::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: var(--dock-peek-x, 100%);
-  background: color-mix(in oklch, var(--surface-2) 45%, var(--bg-app));
-  box-shadow: inset 1px 0 0 var(--line);
-  pointer-events: none;
 }
 
 /* a held box (nothing can be sent): the Board's lane does not offer what the box could not do */

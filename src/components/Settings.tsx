@@ -648,11 +648,7 @@ export function SettingsDialog({
                 {/* the page's measure (settings.css .set-stage): the form column, the chat box on its edges, and at
                     ultra the context pane beside it; words and rows start on the column's own edge (flush-col) */}
                 <div className="set-stage flex items-start gap-8 px-page-pad pb-6 pt-2">
-                  <div
-                    data-settings-page
-                    data-dock-stage="col"
-                    className="set-col flush-col min-w-0 flex-1 animate-[fade-in_120ms]"
-                  >
+                  <div data-settings-page className="set-col flush-col min-w-0 flex-1 animate-[fade-in_120ms]">
                     <AsideNode.Provider value={ultra ? asideNode : null}>{pageBody}</AsideNode.Provider>
                   </div>
                   {ultra && (

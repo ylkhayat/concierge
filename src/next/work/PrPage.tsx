@@ -1276,7 +1276,7 @@ export function NextPrThread(given: PrThreadProps) {
                 }
               : {}),
             body: (
-              <div className="work-pane work-pane-pad space-y-3" data-dock-stage="col">
+              <div className="work-pane work-pane-pad space-y-3">
                 {stackNext}
                 <StackRows items={items} current={pr.id} onOpen={openItem} />
               </div>
@@ -1302,7 +1302,7 @@ export function NextPrThread(given: PrThreadProps) {
       title: 'The author’s description',
       icon: FileText,
       body: (
-        <div className="work-pane work-pane-pad" data-dock-stage="col">
+        <div className="work-pane work-pane-pad">
           {pr.hasBody ? (
             <Description pr={pr} flush />
           ) : (
@@ -1319,7 +1319,7 @@ export function NextPrThread(given: PrThreadProps) {
             title: `${props.ticket.id} · ${props.ticket.title}`,
             icon: SquareKanban,
             body: (
-              <div className="work-pane work-pane-pad space-y-3" data-dock-stage="col">
+              <div className="work-pane work-pane-pad space-y-3">
                 {props.ticket.description.trim() ? (
                   <Md text={props.ticket.description} />
                 ) : (
@@ -1338,7 +1338,7 @@ export function NextPrThread(given: PrThreadProps) {
       label: 'How it changed direction',
       icon: History,
       body: (
-        <div className="work-pane work-pane-pad" data-dock-stage="col">
+        <div className="work-pane work-pane-pad">
           <Turns pr={pr} />
         </div>
       ),

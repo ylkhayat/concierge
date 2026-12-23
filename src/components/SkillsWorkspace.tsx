@@ -709,10 +709,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
           )}
         </div>
       </aside>
-      <main
-        data-dock-stage={''}
-        className={`min-w-0 flex-1 overflow-hidden ${!beside && pane === 'list' ? 'hidden' : ''}`}
-      >
+      <main className={`min-w-0 flex-1 overflow-hidden ${!beside && pane === 'list' ? 'hidden' : ''}`}>
         <div className="h-full">
           {!beside && pane === 'list' ? null : !v ? (
             q.isError ? (
@@ -855,9 +852,7 @@ function Page({
       <div className="sk-head flex-none">{head}</div>
       <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         {/* one column; two from wide (a stat row or a long card takes both) */}
-        <div data-dock-stage="" className={`sk-page grid grid-cols-1 gap-4 px-pane-pad *:min-w-0 ${cols}`}>
-          {children}
-        </div>
+        <div className={`sk-page grid grid-cols-1 gap-4 px-pane-pad *:min-w-0 ${cols}`}>{children}</div>
       </div>
     </div>
   )

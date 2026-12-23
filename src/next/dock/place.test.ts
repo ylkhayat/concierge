@@ -1,89 +1,81 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { AGENTS_ROOM, boxOf, placeOf, standOf } from './place.ts'
+import { BANDS } from '../../design/bands.ts'
+import { DOCK_GUTTER, DOCK_GUTTER_NARROW, DOCK_ROOM, DOCK_W, standOf } from './place.ts'
 
-test('no pane: the row is the pane, nothing beside it', () => {
-  assert.deepEqual(placeOf({ left: 56, width: 764 }, undefined), {
-    x: 0,
-    w: 764,
-    list: false,
-    side: false,
-    shelf: false,
-    free: 24,
-  })
-  assert.deepEqual(placeOf({ left: 56, width: 764 }, { left: 0, width: 0 }).w, 764) // (a hidden pane has no width)
-})
-
-test('a list beside the pane: the box is centred on the pane, never under the list', () => {
-  // 1440: rail 80, list 380, main 460..1440
-  const p = placeOf({ left: 80, width: 1360 }, { left: 460, width: 980 })
-  assert.deepEqual(p, { x: 380, w: 980, list: true, side: false, shelf: true, free: 470 })
-  // the box is 800 wide and starts at 380 + (980 - 800) / 2 = 470 in the row: 550 on screen
-  assert.ok(p.free >= AGENTS_ROOM)
-  // 1100: main 700 wide, the box is the pane less its two gutters
-  assert.deepEqual(placeOf({ left: 80, width: 1020 }, { left: 400, width: 700 }), {
-    x: 320,
-    w: 700,
-    list: true,
-    side: false,
-    shelf: true,
-    free: 344,
-  })
-})
-
-test('a side pane after the main one is seen, and the pane never reaches past the row', () => {
-  const p = placeOf({ left: 56, width: 2504 }, { left: 476, width: 1800 })
-  assert.equal(p.side, true)
-  assert.equal(p.x, 420)
-  const q = placeOf({ left: 0, width: 1000 }, { left: 600, width: 900 })
-  assert.equal(q.x + q.w, 1000)
-  assert.equal(q.side, false)
-})
-
-test('the gutter is the pane’s own: a narrow page’s 16', () => {
-  assert.equal(placeOf({ left: 0, width: 600 }, undefined, 16).free, 16)
-  assert.equal(placeOf({ left: 0, width: 600 }, undefined, 24).free, 24)
-})
-
-test('a 44px rail beside the pane (the Board’s folded conversation at 820) is no shelf for the agents row, and leaves no room', () => {
-  // 820: rail 80, the folded lane 80..124, the map 124..820
-  const p = placeOf({ left: 80, width: 740 }, { left: 124, width: 696 })
-  assert.equal(p.list, true) // its hairline still runs down
-  assert.equal(p.shelf, false)
-  assert.ok(p.free < AGENTS_ROOM)
-})
-
-test('the box stands on its stage: the region less the gutter, at most --dock-w, centred (the .dock-col rule)', () => {
-  const row = { left: 0, width: 1440 }
-  const p = placeOf(row, { left: 380, width: 720 })
-  // a pane stage: its gutters off each side
-  assert.deepEqual(boxOf(p, { left: 380, width: 720 }, row), { x: 404, w: 672 })
-  // a reading region 848 wide (a 11px scrollbar inside: its client box is 837): the box is the column's 789
-  assert.deepEqual(boxOf(p, { left: 416, width: 837 }, row), { x: 440, w: 789 })
-  // a column stage: no gutter, its edges
-  assert.deepEqual(boxOf(p, { left: 440, width: 800 }, row, 0), { x: 440, w: 800 })
-  // a wide region is capped at the box's measure and the box centred on it
-  assert.deepEqual(boxOf(p, { left: 56, width: 1384 }, row), { x: 348, w: 800 })
-  // no region: the served pane, with its gutters
-  assert.deepEqual(boxOf(p, undefined, row), { x: 404, w: 672 })
-  // a region reaching out of the row is clipped to it
-  assert.deepEqual(boxOf(p, { left: 1000, width: 2000 }, row, 0, 3000), { x: 1000, w: 440 })
-})
-
-test('a side pane that belongs to the stage (data-dock-with) does not move the box: the region is the same', () => {
-  // Agents at 1440: the list 56..1440; with the inspector the list is 56..1080 and the inspector 1080..1440, one region
-  const row = { left: 56, width: 1384 }
-  const p = placeOf(row, { left: 56, width: 1384 })
-  assert.deepEqual(boxOf(p, { left: 56, width: 1384 }, row), boxOf(p, { left: 56, width: 1024 + 360 }, row))
-})
+const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
+const bare = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
+const tokens = read('../../design/tokens.css'),
+  shell = bare(read('../shell/shell.css')),
+  dock = bare(read('./dock.css'))
+const px = (name: string) => Number(tokens.match(new RegExp(`${name}:\\s*([\\d.]+)px`))?.[1])
+const rule = (css: string, sel: string) =>
+  css.match(new RegExp(`(?:^|})\\s*${sel.replace(/[.[\]'=*>:(),-]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
 
 test('the box has ONE place in a window: the same with a list beside the row as with none', () => {
-  // 1440 wide, a 56px rail: a list page's row starts after the 360px list, a page with no list at the rail
-  const listed = standOf(1440 - 56 - 360)
-  const bare = standOf(1440 - 56, 360)
-  assert.deepEqual(listed, { x: 112, w: 800 })
-  assert.deepEqual(bare, { x: 360 + 112, w: 800 }) // (the same place on screen: 56 + 360 + 112)
-  // a narrow window has no list column: centred in the row, less its gutters
+  // 1440 wide, a 56px rail, the 360px list column: the box is centred in what is right of the list on every page
+  assert.deepEqual(standOf(1440 - 56, 360), { x: 360 + 112, w: 800 }) // (on screen: 56 + 360 + 112 = 528)
+  // a window with no list column: centred in the row, less its gutters
   assert.deepEqual(standOf(764), { x: 24, w: 716 })
   assert.deepEqual(standOf(300, 360), { x: 360, w: 0 })
+  // a room under 700 (1100 wide: 1044 less the 360px list): a narrow page's gutter, 16
+  assert.deepEqual(standOf(1044, 360), { x: 376, w: 652 })
+  assert.deepEqual(standOf(699), { x: 16, w: 667 })
+  assert.deepEqual(standOf(700), { x: 24, w: 652 })
+})
+
+test('the place per window width, from the tokens: what `pnpm verify:ui` finds on every screen', () => {
+  const rail = px('--rail-w'),
+    side = px('--side-w'),
+    list = px('--list-w'),
+    listUltra = px('--list-w-ultra')
+  const at = (w: number) => {
+    const r = w >= BANDS.ultra ? side : rail,
+      l = w >= BANDS.ultra ? listUltra : w >= BANDS.wide ? list : 0
+    return r + standOf(w - r, l).x
+  }
+  assert.deepEqual([2560, 1920, 1440, 1280, 1100, 1024, 820].map(at), [1206, 886, 528, 448, 432, 140, 80])
+  assert.equal(standOf(820 - rail).w, 716)
+})
+
+test('the numbers here are the tokens', () => {
+  assert.equal(DOCK_W, px('--dock-w'))
+  assert.equal(DOCK_GUTTER, px('--s-6'))
+  assert.equal(DOCK_GUTTER_NARROW, px('--s-4'))
+  assert.equal(DOCK_ROOM, px('--dock-h') + px('--s-4'))
+  assert.match(rule(shell, '.shell'), /--dock-room:\s*calc\(var\(--dock-h\) \+ var\(--s-4\)\)/)
+})
+
+test('the stylesheet is the rule: the shell is a grid with a list column, the box is centred in its dock area', () => {
+  // the columns: rail | list | main, from the tokens by the arrangement
+  const grid = rule(shell, '.shell')
+  assert.match(grid, /display:\s*grid/)
+  assert.match(
+    grid.replace(/\s+/g, ' '),
+    /grid-template-columns: \[rail-start\] var\(--shell-rail\) \[rail-end list-start\] var\(--shell-list\) \[list-end main-start\] minmax\(0, 1fr\) \[main-end\]/,
+  )
+  assert.match(grid, /--shell-rail:\s*var\(--rail-w\)/)
+  assert.match(grid, /--shell-list:\s*0px/) // (mid: no list column)
+  assert.match(rule(shell, ".shell[data-arr='wide']"), /--shell-list:\s*var\(--list-w\)/)
+  const ultra = rule(shell, ".shell[data-arr='ultra']")
+  assert.match(ultra, /--shell-rail:\s*var\(--side-w\)/)
+  assert.match(ultra, /--shell-list:\s*var\(--list-w-ultra\)/)
+  // the row spans list and dock and takes their columns; the box's column is the second (the dock area)
+  assert.match(rule(shell, '.shell-body > .dock-row'), /grid-area:\s*2 \/ list-start \/ 3 \/ main-end/)
+  assert.match(rule(dock, '.dock-row'), /grid-template-columns:\s*subgrid/)
+  const pane = rule(dock, '.dock-pane')
+  assert.match(pane, /grid-column:\s*2/)
+  // (16 in a room under 700, else 24: the frame's own rule for --page-pad)
+  assert.match(pane, /--dock-gutter:\s*clamp\(var\(--s-4\), \(100% - 699\.98px\) \* 9999, var\(--s-6\)\)/)
+  assert.match(read('../../design/frame.css'), /@container stage \(max-width: 699\.98px\) \{[^}]*--page-pad: 16px/)
+  assert.match(pane, /--dock-box:\s*min\(100% - 2 \* var\(--dock-gutter\), var\(--dock-w\)\)/)
+  assert.match(pane, /width:\s*var\(--dock-box\)/)
+  assert.match(pane, /margin-inline:\s*auto/)
+})
+
+test('nothing places the box by script: no stage marker in a page, no placement variable in a stylesheet', () => {
+  assert.doesNotMatch(dock + shell, /--dock-(?:x|bx|bw|pane|lead|aside|peek-x)\b/)
+  assert.doesNotMatch(dock + shell, /data-(?:shelf|free|aside|lead|peek|snap|placed|strip)\b/)
+  assert.doesNotMatch(read('./ChatDock.tsx'), /getBoundingClientRect|data-dock-stage/)
 })

@@ -235,10 +235,12 @@
     width: min(100% - 2 * var(--page-pad), var(--dock-w));
     margin-inline: auto;
   }
-  /* a scroll region the chat box floats over ends clear of it (and of a card open over it: --dock-over) */
+  /* a scroll region the chat box floats over ends clear of it (and of a card open over it: --dock-over). The room is
+     the shell's one variable (--dock-room, shell.css: the box's row and the gap above it); outside the shell it is the
+     same sum of the tokens */
   .dock-clear {
-    padding-bottom: calc(var(--dock-h) + var(--dock-over) + 16px);
-    scroll-padding-bottom: calc(var(--dock-h) + var(--dock-over) + 16px);
+    padding-bottom: calc(var(--dock-room, calc(var(--dock-h) + var(--s-4))) + var(--dock-over));
+    scroll-padding-bottom: calc(var(--dock-room, calc(var(--dock-h) + var(--s-4))) + var(--dock-over));
   }
 
   /* --- rows: one line, one height, slots that keep their width whether or not they hold anything.
