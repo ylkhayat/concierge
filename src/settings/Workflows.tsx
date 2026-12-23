@@ -1,3 +1,4 @@
+import { Cluster } from '../design/layout/Cluster.tsx'
 import { Stack } from '../design/layout/Stack.tsx'
 import {
   Check,
@@ -472,7 +473,7 @@ export function WorkflowCard({
                 Cancel
               </Button>
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-meta text-fg-3">
+            <Cluster gap={1.5} className="mt-2 text-meta text-fg-3">
               <span>Fills in</span>
               {(TOKENS[work] ?? []).map((t) => (
                 <Button
@@ -490,7 +491,7 @@ export function WorkflowCard({
                   runs {preview(text)}
                 </span>
               )}
-            </div>
+            </Cluster>
           </div>
           <div>
             <div className="mb-1.5 flex items-center gap-2">

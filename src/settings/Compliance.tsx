@@ -1,3 +1,4 @@
+import { Stack } from '../design/layout/Stack.tsx'
 import { Cluster } from '../design/layout/Cluster.tsx'
 import { Check, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { Tabs } from '../components/Tabs.tsx'
@@ -133,7 +134,7 @@ export function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: S
           {(['regions', 'certifications', 'data', 'reviews'] as const).map(
             (k) =>
               newIds(k).length > 0 && (
-                <div key={k} className="flex flex-wrap items-center gap-1.5">
+                <Cluster gap={1.5} key={k}>
                   <span className="label w-28 shrink-0 text-fg-4">{k}</span>
                   {newIds(k).map((e) => (
                     <Button
@@ -152,11 +153,11 @@ export function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: S
                       </span>
                     </Button>
                   ))}
-                </div>
+                </Cluster>
               ),
           )}
           {(newPeople.length > 0 || updates.length > 0) && (
-            <div className="space-y-1.5">
+            <Stack gap={1.5}>
               <p className="label text-fg-4">
                 People {newPeople.length > 0 && `· ${newPeople.length} new`}
                 {updates.length > 0 && ` · ${updates.length} to update`}
@@ -181,7 +182,7 @@ export function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: S
                   </li>
                 ))}
               </ul>
-            </div>
+            </Stack>
           )}
           {total ? (
             <div className="flex items-center gap-2 border-t border-line pt-3">
@@ -271,13 +272,13 @@ export function ComplianceSettings({
     list: [string, string][],
   ) => (
     <Group title={title} hint={hint}>
-      <div className="flex flex-wrap gap-1.5 px-3.5 py-3">
+      <Cluster gap={1.5} align="stretch" className="px-3.5 py-3">
         {list.map(([id, label]) => (
           <Chip key={id} on={(c[k] ?? []).includes(id)} onClick={() => toggle(k, id, label)}>
             {label}
           </Chip>
         ))}
-      </div>
+      </Cluster>
     </Group>
   )
   const teamKeys = teamsQ.data?.teams.map((t) => t.key) ?? [...new Set(team.flatMap((m) => m.teams ?? []))]
@@ -375,7 +376,7 @@ export function ComplianceSettings({
                 .toUpperCase()}
             </span>
             <span className="min-w-0 flex-1 basis-28 truncate text-small font-medium text-fg-1">{m.name}</span>
-            <div className="flex flex-wrap gap-1.5">
+            <Cluster gap={1.5} align="stretch">
               {TEAM_ROLES.map(([id, label]) => (
                 <Chip
                   key={id}
@@ -391,9 +392,9 @@ export function ComplianceSettings({
                   {label}
                 </Chip>
               ))}
-            </div>
+            </Cluster>
             {teamKeys.length > 0 && (
-              <div className="flex basis-full flex-wrap items-center gap-1.5 pl-10" aria-label={`${m.name}: teams`}>
+              <Cluster gap={1.5} className="basis-full pl-10" aria-label={`${m.name}: teams`}>
                 <span className="text-meta text-fg-4">Teams</span>
                 {teamKeys.map((k) => {
                   const on = !!m.teams?.includes(k)
@@ -417,7 +418,7 @@ export function ComplianceSettings({
                     </Chip>
                   )
                 })}
-              </div>
+              </Cluster>
             )}
             <span
               className="inline-flex items-center gap-1 rounded-ctl bg-fill text-small"
@@ -484,13 +485,13 @@ export function ComplianceSettings({
           <Button variant="outline" size="md" onClick={add} disabled={!name.trim()} className="shrink-0">
             Add
           </Button>
-          <div className="flex flex-wrap gap-1.5">
+          <Cluster gap={1.5} align="stretch">
             {TEAM_ROLES.map(([id, label]) => (
               <Chip key={id} on={role === id} onClick={() => setRole(id)}>
                 {label}
               </Chip>
             ))}
-          </div>
+          </Cluster>
         </Cluster>
       </Group>
     </>

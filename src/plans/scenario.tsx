@@ -1,3 +1,4 @@
+import { Stack } from '../design/layout/Stack.tsx'
 import { Part, Row } from './panel.tsx'
 import { Swap } from '../design/Swap.tsx'
 import { Check, Sparkles } from 'lucide-react'
@@ -292,14 +293,14 @@ export function ScenarioBar({
           <div>
             <p className="label mb-1 text-fg-4">Finishing later</p>
             {i.later.length ? (
-              <ul className="space-y-0.5">
+              <Stack as="ul" gap={0.5}>
                 {i.later.slice(0, 8).map((x) => (
                   <li key={x.id} className="text-fg-2">
                     <b className="font-medium text-fg-1">{x.title}</b> +{x.days}d
                     {x.because && <span className="text-fg-3"> · waits for {x.because}</span>}
                   </li>
                 ))}
-              </ul>
+              </Stack>
             ) : (
               <p className="text-fg-3">Nothing</p>
             )}
@@ -307,7 +308,7 @@ export function ScenarioBar({
           <div>
             <p className="label mb-1 text-fg-4">Cut and back</p>
             {i.cut.length || i.back.length ? (
-              <ul className="space-y-0.5">
+              <Stack as="ul" gap={0.5}>
                 {i.cut.map((x) => (
                   <li key={x.id} className="text-fg-2">
                     − {x.title} <span className="text-fg-4">{x.points} pt</span>
@@ -318,7 +319,7 @@ export function ScenarioBar({
                     + {x.title} <span className="text-fg-4">{x.points} pt</span>
                   </li>
                 ))}
-              </ul>
+              </Stack>
             ) : (
               <p className="text-fg-3">Nothing</p>
             )}
@@ -326,13 +327,13 @@ export function ScenarioBar({
           <div>
             <p className="label mb-1 text-fg-4">{gh ? 'On GitHub' : 'In Linear'}, on Apply</p>
             {i.writes.length ? (
-              <ul className="space-y-0.5">
+              <Stack as="ul" gap={0.5}>
                 {i.writes.map((x) => (
                   <li key={x.id} className="text-fg-2">
                     <span className="font-mono text-fg-1">{x.identifier}</span> {x.changes.join(', ')}
                   </li>
                 ))}
-              </ul>
+              </Stack>
             ) : (
               <p className="text-fg-3">
                 {p.pending

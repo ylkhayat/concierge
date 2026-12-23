@@ -1,3 +1,4 @@
+import { Cluster } from '../design/layout/Cluster.tsx'
 import { GitPullRequestArrow, Plus, RefreshCw, Sparkles, Wallet, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
@@ -49,7 +50,7 @@ export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: Sav
                     .replace(/_/g, ' ')
                 : t
           return (
-            <div key={group} className="flex flex-wrap items-center gap-1.5 px-3.5 py-2.5">
+            <Cluster gap={1.5} key={group} className="px-3.5 py-2.5">
               <span className="w-24 shrink-0 text-small font-medium text-fg-3">{group}</span>
               {list.map((t) => (
                 <span
@@ -68,7 +69,7 @@ export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: Sav
                   </Button>
                 </span>
               ))}
-            </div>
+            </Cluster>
           )
         })}
         <div className="flex items-center gap-1.5 px-3.5 py-2.5">

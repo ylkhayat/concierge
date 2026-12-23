@@ -1,6 +1,7 @@
 // One plan, open: its header (name, undo, where it stands, create), the board with its bars and the Inspector, and under
 // it the chat. The writes are made here (acts.ts, useAct) and handed down; the plan itself is read from the cache the
 // live stream keeps fresh.
+import { Cluster } from '../design/layout/Cluster.tsx'
 import { TicketTable } from './TicketTable.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
 import type { Attach } from '../thread/Vitals.tsx'
@@ -240,8 +241,9 @@ export function PlanView({
     ? {
         count: picked.length,
         chips: (
-          <div
-            className="flex flex-wrap gap-1.5"
+          <Cluster
+            gap={1.5}
+            align="stretch"
             aria-label="Your answers: pick another to change it, press one to take it out"
           >
             {asksNow.flatMap((a, i) =>
@@ -267,7 +269,7 @@ export function PlanView({
                     </Button>,
                   ],
             )}
-          </div>
+          </Cluster>
         ),
         words: () => saidWith(asksNow, picks, ''),
         merge: (words) => saidWith(asksNow, picks, words),

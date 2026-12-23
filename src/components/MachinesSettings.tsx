@@ -360,7 +360,7 @@ export function MachinesSettings() {
               {m.cores} cores · {gb(m.mb)}
             </span>
             <Version m={m} latest={v.latest} />
-            <span className="ml-auto flex flex-wrap items-center gap-1.5">
+            <Cluster as="span" gap={1.5} className="ml-auto">
               <Button variant="outline" size="sm" onClick={() => showLog(m.name)} className="shrink-0">
                 {log?.name === m.name ? 'Hide log' : 'Log'}
               </Button>
@@ -378,7 +378,7 @@ export function MachinesSettings() {
               >
                 Restart
               </ActBtn>
-            </span>
+            </Cluster>
           </Cluster>
           <Aside>
             <Tiles m={m} />

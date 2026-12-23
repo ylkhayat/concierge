@@ -267,7 +267,7 @@ export function Readiness({
               </Button>
             </p>
           ) : open === 'resources' ? (
-            <div className="space-y-1.5 text-small text-fg-2">
+            <Stack gap={1.5} className="text-small text-fg-2">
               <p>
                 In scope: <b className="text-fg-1">{res.demand} pt</b>. The team finishes about{' '}
                 <b className="text-fg-1">{res.weekly} pt a week</b>
@@ -303,7 +303,7 @@ export function Readiness({
                   The work needs {res.missing.join(', ')}, and nobody on the team has that role or review.
                 </p>
               )}
-            </div>
+            </Stack>
           ) : open === 'risks' ? (
             risks.length ? (
               <Stack as="ul" gap={1}>

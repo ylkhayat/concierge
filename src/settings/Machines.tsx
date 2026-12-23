@@ -1,3 +1,4 @@
+import { Stack } from '../design/layout/Stack.tsx'
 import { Network, CircleAlert, Plus, Download, PlugZap, Server, ShieldAlert, Trash2, UsersRound } from 'lucide-react'
 import { label, sha, VERSION } from '../version.ts'
 import { useEffect, useState } from 'react'
@@ -274,7 +275,7 @@ export function Upstream({
       {!!up.commits.length && (
         <details className="mt-1.5 text-meta">
           <summary className="cursor-pointer text-fg-3">What's new</summary>
-          <ul className="mt-1 space-y-0.5">
+          <Stack as="ul" gap={0.5} className="mt-1">
             {up.commits.map((c) => (
               <li key={c.sha} className="truncate text-fg-2">
                 <a href={`${up.url}/commit/${c.sha}`} target="_blank" rel="noreferrer" className="font-mono text-fg-4">
@@ -283,7 +284,7 @@ export function Upstream({
                 {c.subject}
               </li>
             ))}
-          </ul>
+          </Stack>
           {up.behind > up.commits.length && <p className="mt-1 text-fg-4">and {up.behind - up.commits.length} more</p>}
         </details>
       )}

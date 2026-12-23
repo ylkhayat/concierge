@@ -1015,7 +1015,7 @@ export function AccountConnections({ a, first, onMore }: { a: AccountView; first
       ? []
       : firstList.filter((c) => c.status === 'connected' && !ok.has(bare(c.name))).map((c) => bare(c.name))
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+    <Cluster gap={1.5} className="min-w-0">
       <PlugZap className="size-3.5 text-fg-4" />
       {list ? (
         <Button
@@ -1049,7 +1049,7 @@ export function AccountConnections({ a, first, onMore }: { a: AccountView; first
       >
         <RotateCcw className={`size-3 ${busy ? 'animate-spin' : ''}`} />
       </Button>
-    </div>
+    </Cluster>
   )
 }
 
@@ -1227,7 +1227,7 @@ export function LlamaModels({ a, set }: { a: AccountView; set: (b: object, m: st
   const tried = other.trim() ? checks[other.trim()] : undefined
   const triedOk = !!tried && tried !== 'checking' && !tried.error
   return (
-    <div className="basis-full space-y-1.5 rounded-ctl bg-fill/60 px-3 py-2.5 text-small ">
+    <Stack gap={1.5} className="basis-full rounded-ctl bg-fill/60 px-3 py-2.5 text-small">
       {(
         [
           ['large', 'Agents'],
@@ -1305,7 +1305,7 @@ export function LlamaModels({ a, set }: { a: AccountView; set: (b: object, m: st
           <ExternalLink className="size-3" />
         </a>
       </Cluster>
-    </div>
+    </Stack>
   )
 }
 

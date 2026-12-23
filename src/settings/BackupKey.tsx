@@ -1,3 +1,4 @@
+import { Cluster } from '../design/layout/Cluster.tsx'
 import { ArchiveRestore, Copy, Download, Lock, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { api, roleHeader } from '../lib.ts'
@@ -252,11 +253,11 @@ function RestoreDialog({ open, files, onClose }: { open: boolean; files: Files['
 }
 
 const KeyNames = ({ names }: { names: string[] }) => (
-  <ul className="flex flex-wrap gap-1.5">
+  <Cluster as="ul" gap={1.5} align="stretch">
     {names.map((n) => (
       <li key={n} className="rounded-ctl bg-fill px-2 py-0.5 font-mono text-meta">
         {n}
       </li>
     ))}
-  </ul>
+  </Cluster>
 )
