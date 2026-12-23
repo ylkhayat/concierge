@@ -399,7 +399,7 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
       }
     >
       <div ref={stage} className="min-h-0 flex-1">
-        <div ref={board} className="sd-board" data-band={band} data-dock-stage="">
+        <div ref={board} className="sd-board" data-dock-stage="">
           {PARTS.map((p, i) => (
             <Panel
               key={p.id}

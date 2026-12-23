@@ -22,7 +22,8 @@
   mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 
-/* The board: the day's columns side by side on the page's own ground, parted by hairlines (no cards). */
+/* The board: the day's columns side by side on the page's own ground, parted by hairlines (no cards). How many stand
+   is asked of the stage (the page): one under wide, three from wide, and the summary beside them at ultra. */
 .sd-board {
   display: grid;
   height: 100%;
@@ -31,36 +32,42 @@
   grid-template-rows: minmax(0, 1fr);
 }
 .sd-col {
-  padding-inline: calc(var(--pane-pad) - 8px);
+  padding-inline: calc(var(--pane-pad) - var(--s-2));
 }
 .sd-col:first-child {
-  padding-left: calc(var(--page-pad) - 16px);
+  padding-left: calc(var(--page-pad) - var(--s-4));
 }
 .sd-col .pane-head {
-  padding-inline: 16px 4px;
-}
-.sd-board:not([data-band='wide'], [data-band='ultra']) .sd-title {
-  display: none;
+  padding-inline: var(--s-4) var(--s-1);
 }
 .sd-col + .sd-col {
   border-left: 1px solid var(--line);
 }
-.sd-board[data-band='wide'] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+@container stage (max-width: 1099.98px) {
+  .sd-title {
+    display: none;
+  }
+  /* narrow: the tab bar adds a line, so a column has no heading of its own (its Add is the bar's) */
+  .sd-col:not(.sd-summary) > .pane-head {
+    display: none;
+  }
+  .sd-col .standup-in {
+    padding-top: var(--s-2);
+  }
+}
+@container stage (min-width: 1100px) {
+  .sd-board {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    /* with no tab bar over it the board is parted from the head by a hairline of its own */
+    box-shadow: inset 0 1px 0 var(--line);
+  }
 }
 /* ultra: a column is read, so it stops at 600px (a title and its reference stay together); the summary beside them is 420 */
-.sd-board[data-band='ultra'] {
-  grid-template-columns: repeat(3, minmax(0, 600px)) var(--list-w-ultra);
-  justify-content: start;
-}
-/* with no tab bar over it the board is parted from the head by a hairline of its own */
-.sd-board[data-band='wide'],
-.sd-board[data-band='ultra'] {
-  box-shadow: inset 0 1px 0 var(--line);
-}
-/* narrow: the tab bar adds a line, so a column has no heading of its own (its Add is the bar's) */
-.sd-board:not([data-band='wide'], [data-band='ultra']) .sd-col:not(.sd-summary) > .pane-head {
-  display: none;
+@container stage (min-width: 1700px) {
+  .sd-board {
+    grid-template-columns: repeat(3, minmax(0, 600px)) var(--list-w-ultra);
+    justify-content: start;
+  }
 }
 .sd-summary {
   display: flex;
@@ -70,9 +77,8 @@
 .sd-summary .pane-head {
   padding-inline: var(--pane-pad);
 }
-.sd-board:not([data-band='ultra']) > .sd-summary {
-  border-left: 0;
-}
-.sd-board:not([data-band='wide'], [data-band='ultra']) .sd-col .standup-in {
-  padding-top: var(--s-2);
+@container stage (max-width: 1699.98px) {
+  .sd-board > .sd-summary {
+    border-left: 0;
+  }
 }

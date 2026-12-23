@@ -32,6 +32,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { dayOf } from '../../components/Standup.tsx'
 import { Button, IconButton } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { PaneHead } from '../kit/Panes.tsx'
 import { hide } from '../../design/pop.ts'
@@ -398,14 +399,23 @@ export function SummaryBody({
   const lines = (w?.text ?? '').split('\n').filter((x) => x.trim())
   const when = w && new Date(w.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   return (
-    <div className="min-h-20">
-      {reading || writing ? (
+    // (one box for the three: being read or written, written, not written. It is as tall as the lines on their way)
+    <Slot
+      state={reading || writing ? 'loading' : w ? 'ready' : 'empty'}
+      loading={
         <div aria-busy="true" aria-label={writing ? 'Writing' : 'Reading'} className="space-y-2.5 pt-1">
           {[92, 78, 86, 64, 80, 70].map((x, i) => (
             <span key={i} className="block h-3.5 rounded-chip bg-fill" style={{ width: `${x}%` }} />
           ))}
         </div>
-      ) : w ? (
+      }
+      empty={
+        <p className="text-small text-fg-3">
+          {past ? 'Not written for this day' : 'Not written yet. It writes itself at 07:00.'}
+        </p>
+      }
+    >
+      {w && (
         <>
           <p className="h-5 truncate text-meta leading-5 text-fg-4">
             {w.stale ? 'Out of date' : `${when} · ${ago(w.at, Date.now())}`}
@@ -417,12 +427,8 @@ export function SummaryBody({
             ))}
           </div>
         </>
-      ) : (
-        <p className="text-small text-fg-3">
-          {past ? 'Not written for this day' : 'Not written yet. It writes itself at 07:00.'}
-        </p>
       )}
-    </div>
+    </Slot>
   )
 }
 
