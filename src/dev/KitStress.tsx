@@ -44,6 +44,8 @@ type Case = {
   steady?: [string, string]
   /** its box is as tall once its answer has arrived as it was on its way */
   holds?: boolean
+  /** [edge, selector]: what the selector finds stands at that edge of the case's box (a row that says `align`) */
+  edge?: ['top' | 'bottom', string]
 }
 type Section = { id: string; title: string; promise: string; cases: (c: Content) => Case[] }
 
@@ -929,6 +931,21 @@ const SECTIONS: Section[] = [
           ),
         },
       ]),
+      ...(['start', 'end'] as const).flatMap((align) =>
+        [true, false].map((wrap) => ({
+          name: `lined up at the ${align}${wrap ? '' : ', one line'}`,
+          edge: [align === 'start' ? 'top' : 'bottom', '.chip, [data-short]'] as ['top' | 'bottom', string],
+          node: (
+            <Cluster gap={2} align={align} wrap={wrap}>
+              <div className="h-ctl-lg w-8 shrink-0 rounded-ctl bg-fill" />
+              <Chip>Ready</Chip>
+              <Badge tone="ok" data-short="">
+                ok
+              </Badge>
+            </Cluster>
+          ),
+        })),
+      ),
       {
         name: 'one line, every chip long',
         line: true,
@@ -1121,6 +1138,15 @@ function faultsIn(root: HTMLElement, part: string): string[] {
   const boxes = boxesOf(root)
   for (const b of boxes) {
     for (const f of faultsOf(b)) out.push(`${at(b)}: ${f}`)
+    // one edge: what a row lines up at the top or the bottom of its line stands there
+    if (b.dataset.edge) {
+      const o = b.getBoundingClientRect()
+      for (const e of b.querySelectorAll(b.dataset.edgeProbe!)) {
+        const r = e.getBoundingClientRect()
+        const off = b.dataset.edge === 'top' ? r.top - o.top : o.bottom - r.bottom
+        if (Math.abs(off) > 1) out.push(`${at(b)}: ${Math.round(off)}px from the ${b.dataset.edge} of its line`)
+      }
+    }
     // its lists, tips and cards live in the top layer: each is opened, measured and closed in this one turn
     for (const p of b.querySelectorAll<HTMLElement>('[popover]')) {
       try {
@@ -1247,6 +1273,8 @@ function StressSection({ s, content }: { s: Section; content: Content }) {
                       data-holds={k.holds ? '' : undefined}
                       data-steady={k.steady?.[0]}
                       data-probe={k.steady?.[1]}
+                      data-edge={k.edge?.[0]}
+                      data-edge-probe={k.edge?.[1]}
                       className="@container min-w-0"
                     >
                       {typeof k.node === 'function' ? k.node(arrived) : k.node}

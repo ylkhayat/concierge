@@ -85,6 +85,10 @@
   .l-cluster {
     display: flex;
     flex-wrap: wrap;
+  }
+  /* (centred on its line unless it says otherwise: the rules of data-align above weigh nothing, so a centre said
+     here for every Cluster would win over them) */
+  .l-cluster:not([data-align]) {
     align-items: center;
   }
   .l-cluster[data-wrap='no'] {
