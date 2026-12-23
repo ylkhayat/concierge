@@ -1,0 +1,233 @@
+/* Layout (src/design/layout): the four parts that own arrangement, and the slot that holds a place while it loads.
+   A gap is written here and nowhere else: a step of the scale (tokens.css --s-1 … --s-8), asked by name
+   (data-gap), never a number. Each part measures the box it is in (the nearest container: a page's stage, a pane, a
+   card that says `@container`), never the window, at the three widths of tokens.css (700 / 1100 / 1700). None sets
+   a margin or a position of its own: where it stands is its parent's to say. In the components layer, so a utility
+   on the element still wins. */
+@layer components {
+  :where(.l-stack, .l-cluster, .l-split, .l-grid) {
+    --l-gap: 0px;
+    min-width: 0;
+    gap: var(--l-gap);
+  }
+  :where(.l-stack, .l-cluster, .l-split, .l-grid) {
+    &[data-gap='1'] {
+      --l-gap: var(--s-1);
+    }
+    &[data-gap='2'] {
+      --l-gap: var(--s-2);
+    }
+    &[data-gap='3'] {
+      --l-gap: var(--s-3);
+    }
+    &[data-gap='4'] {
+      --l-gap: var(--s-4);
+    }
+    &[data-gap='6'] {
+      --l-gap: var(--s-6);
+    }
+    &[data-gap='8'] {
+      --l-gap: var(--s-8);
+    }
+    &[data-align='start'] {
+      align-items: start;
+    }
+    &[data-align='center'] {
+      align-items: center;
+    }
+    &[data-align='end'] {
+      align-items: end;
+    }
+    &[data-align='baseline'] {
+      align-items: baseline;
+    }
+    &[data-align='stretch'] {
+      align-items: stretch;
+    }
+    &[data-justify='start'] {
+      justify-content: start;
+    }
+    &[data-justify='center'] {
+      justify-content: center;
+    }
+    &[data-justify='end'] {
+      justify-content: end;
+    }
+    &[data-justify='between'] {
+      justify-content: space-between;
+    }
+    /* what is put in a layout part may shrink: its own text cuts or wraps, the part never grows past its box */
+    & > * {
+      min-width: 0;
+    }
+  }
+
+  /* --- Stack: one under the other */
+  .l-stack {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* --- Cluster: a row that wraps (data-wrap='no': one line, and what is in it gives way) */
+  .l-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .l-cluster[data-wrap='no'] {
+    flex-wrap: nowrap;
+  }
+
+  /* --- Split: two parts. One under the other until the box is `data-at` wide, then side by side: both fluid, or
+     the first (data-side='start') or the last (data-side='end') at a named width and the other taking the rest */
+  .l-split {
+    --l-side: var(--side-pane-w);
+    --l-cols: minmax(0, 1fr) minmax(0, 1fr);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .l-split[data-width='list'] {
+    --l-side: var(--list-w);
+  }
+  .l-split[data-width='context'] {
+    --l-side: var(--context-w);
+  }
+  .l-split[data-side='start'] {
+    --l-cols: var(--l-side) minmax(0, 1fr);
+  }
+  .l-split[data-side='end'] {
+    --l-cols: minmax(0, 1fr) var(--l-side);
+  }
+  .l-split:not([data-at]) {
+    grid-template-columns: var(--l-cols);
+  }
+  @container (min-width: 700px) {
+    .l-split[data-at='mid'] {
+      grid-template-columns: var(--l-cols);
+    }
+  }
+  @container (min-width: 1100px) {
+    .l-split[data-at='wide'] {
+      grid-template-columns: var(--l-cols);
+    }
+  }
+  @container (min-width: 1700px) {
+    .l-split[data-at='ultra'] {
+      grid-template-columns: var(--l-cols);
+    }
+  }
+
+  /* --- Grid: equal tracks. By default as many as fit at the named least width (auto-fit: nothing is asked of any
+     box); data-cols for a count, which may change at the three widths of the box it is in. data-rows: each child
+     is a card of that many rows which line up across the cards of a line (subgrid) */
+  .l-grid {
+    --l-min: var(--list-w-mid);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(var(--l-min), 100%), 1fr));
+  }
+  .l-grid[data-min='list'] {
+    --l-min: var(--list-w);
+  }
+  .l-grid[data-min='col'] {
+    --l-min: var(--col);
+  }
+  .l-grid[data-cols] {
+    grid-template-columns: repeat(var(--l-n, 1), minmax(0, 1fr));
+  }
+  .l-grid[data-cols='2'] {
+    --l-n: 2;
+  }
+  .l-grid[data-cols='3'] {
+    --l-n: 3;
+  }
+  .l-grid[data-cols='4'] {
+    --l-n: 4;
+  }
+  @container (min-width: 700px) {
+    .l-grid[data-mid='2'] {
+      --l-n: 2;
+    }
+    .l-grid[data-mid='3'] {
+      --l-n: 3;
+    }
+    .l-grid[data-mid='4'] {
+      --l-n: 4;
+    }
+  }
+  @container (min-width: 1100px) {
+    .l-grid[data-wide='2'] {
+      --l-n: 2;
+    }
+    .l-grid[data-wide='3'] {
+      --l-n: 3;
+    }
+    .l-grid[data-wide='4'] {
+      --l-n: 4;
+    }
+  }
+  @container (min-width: 1700px) {
+    .l-grid[data-ultra='2'] {
+      --l-n: 2;
+    }
+    .l-grid[data-ultra='3'] {
+      --l-n: 3;
+    }
+    .l-grid[data-ultra='4'] {
+      --l-n: 4;
+    }
+  }
+  .l-grid[data-rows] > * {
+    display: grid;
+    grid-row: span var(--l-rows);
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .l-grid[data-rows='2'] {
+    --l-rows: 2;
+  }
+  .l-grid[data-rows='3'] {
+    --l-rows: 3;
+  }
+  .l-grid[data-rows='4'] {
+    --l-rows: 4;
+  }
+
+  /* --- Slot: one box for a part on its way, empty, failed or there. Every state lies in the same cell, the ones
+     not shown still taking their room (unseen, out of reach), so the box is as tall as the tallest and what arrives
+     moves nothing. data-rows: at least that many rows of the list it holds, from the row heights of tokens.css.
+     data-fill: the height is its parent's to give (a pane, a grid cell): it takes it and the states fill it */
+  .slot {
+    --slot-row: var(--row-h);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    min-height: calc(var(--slot-rows, 0) * var(--slot-row));
+  }
+  .slot[data-size='sm'] {
+    --slot-row: var(--row-h-sm);
+  }
+  .slot[data-size='2'] {
+    --slot-row: var(--row-h-2);
+  }
+  .slot[data-fill] {
+    flex: 1 1 0;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .slot > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .slot[data-fill] > * {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .slot > [data-held] {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .slot[data-fill] > [data-held] {
+    overflow: hidden;
+  }
+}

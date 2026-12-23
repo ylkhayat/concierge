@@ -57,11 +57,22 @@ export const SCREENS = [
   ['views', 'design', '/design', 'design'],
   // Plans, screen by screen (the mock's plans by id)
   ...['p1', 'p2', 'p3', 'i1', 'new', 'idea', 'map'].map((p) => ['plans', `plans-${p}`, `/plans?plan=${p}`, 'product']),
-  // the kit's gallery, a section per capture (src/dev/NextKit.tsx)
-  ...['tokens', 'button', 'choice', 'small', 'rows', 'states', 'head', 'frame'].map((s) => [
-    'kit',
-    `kit-${s}`,
-    `/?gallery=kit&only=${s}`,
-    'developer',
-  ]),
+  // the kit's gallery, a section per capture (src/dev/NextKit.tsx). The layout parts (stack … pattern) stand in boxes
+  // of fixed widths there, and the page logs an error when one overflows its box or a Slot moves: `error kit-…` here
+  ...[
+    'tokens',
+    'button',
+    'choice',
+    'small',
+    'rows',
+    'states',
+    'head',
+    'frame',
+    'stack',
+    'cluster',
+    'split',
+    'grid',
+    'slot',
+    'pattern',
+  ].map((s) => ['kit', `kit-${s}`, `/?gallery=kit&only=${s}`, 'developer']),
 ]

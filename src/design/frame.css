@@ -796,3 +796,91 @@
     transform: scale(1);
   }
 }
+
+/* --- page patterns: the few arrangements a page's body is picked from (src/next/kit/Pattern.tsx). Each is a grid
+   with named areas (list, main, side); a page says which pattern and fills its areas, and writes no column of its
+   own. Which areas stand is asked of the stage (700 / 1100 / 1700), as for .panes: nothing is measured, nothing is
+   drawn twice, and an area that does not stand is not laid out. The widths are tokens.
+     single            main                          one column (what is read goes on a Col inside it)
+     list-detail       list | main                   one of the two under wide (the list, or main when data-open)
+     detail-side       main | side                   the side beside main from mid; under it, the page's sheet
+     list-detail-side  list | main | side            the two above together: side from mid, the list beside from wide
+     dashboard         main                          cards in equal tracks, as many as fit; the one that scrolls */
+@layer components {
+  .pattern {
+    --pattern-list: var(--list-w);
+    display: grid;
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    grid-template: 'main' minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .pattern-area {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .pattern-area[data-area='list'] {
+    grid-area: list;
+  }
+  .pattern-area[data-area='main'] {
+    grid-area: main;
+  }
+  .pattern-area[data-area='side'] {
+    grid-area: side;
+  }
+  /* the side stands from mid; under it the page offers it as a sheet */
+  .pattern-area[data-area='side'] {
+    display: none;
+  }
+  /* under wide a list and its item take turns: the list, or (data-open) the item, and the side with the item */
+  @container stage (max-width: 1099.98px) {
+    .pattern:is([data-pattern='list-detail'], [data-pattern='list-detail-side']):not([data-open]) {
+      grid-template-areas: 'list';
+    }
+    .pattern[data-open] > .pattern-area[data-area='list'],
+    .pattern:not([data-open]) > .pattern-area:is([data-area='main'], [data-area='side']) {
+      display: none;
+    }
+  }
+  @container stage (min-width: 700px) {
+    .pattern[data-pattern='detail-side'],
+    .pattern[data-pattern='list-detail-side'][data-open] {
+      grid-template: 'main side' minmax(0, 1fr) / minmax(0, 1fr) var(--side-pane-w);
+    }
+    .pattern > .pattern-area[data-area='side'] {
+      display: flex;
+      box-shadow: inset 1px 0 0 var(--line);
+    }
+  }
+  @container stage (min-width: 1100px) {
+    .pattern[data-pattern='list-detail'] {
+      grid-template: 'list main' minmax(0, 1fr) / var(--pattern-list) minmax(0, 1fr);
+    }
+    .pattern[data-pattern='list-detail-side'],
+    .pattern[data-pattern='list-detail-side'][data-open] {
+      grid-template: 'list main side' minmax(0, 1fr) / var(--pattern-list) minmax(0, 1fr) var(--side-pane-w);
+    }
+    .pattern:is([data-pattern='list-detail'], [data-pattern='list-detail-side']) > .pattern-area[data-area='main'] {
+      box-shadow: inset 1px 0 0 var(--line);
+    }
+  }
+  @container stage (min-width: 1700px) {
+    .pattern {
+      --pattern-list: var(--list-w-ultra);
+    }
+  }
+  /* dashboard: its main area is the grid, and the page's one scroll region */
+  .pattern[data-pattern='dashboard'] > .pattern-area[data-area='main'] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(var(--list-w-mid), 100%), 1fr));
+    align-content: start;
+    gap: var(--s-4);
+    padding: var(--s-4) var(--page-pad);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
