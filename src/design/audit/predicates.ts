@@ -1,25 +1,23 @@
-// What must hold of a page that has drawn, asked of the DOM as it stands: the predicates of the screen check
-// (dev/preview/invariants.mjs) as functions, so the same code answers in the preview, in the kit's gallery and in the
-// owner's own browser (src/next/audit/live.ts). Each returns its faults as the elements at fault: the words of a
-// page never leave this module in anything but `say`, which is for a console and is never sent anywhere.
+// What must hold of a page that has drawn, as functions over the DOM as it stands: the predicates of the screen check
+// (dev/preview/invariants.mjs), so the same code answers in the preview, in the kit's gallery and in the owner's own
+// browser (src/next/audit/live.ts). Each rule answers with faults: the rule, a line that names the boxes by tag and
+// class (never the page's words), the boxes' selectors and one rectangle.
 //   over     the page is wider than its window
-//   overlap  one pane or card lies on a part of another
-//   clip     words are cut at a side with no ellipsis to say so
-// Every export here is additive: a new predicate is a new function and a new rule name, nothing else changes.
+//   overlap  one pane or card lies on a part of another (REGIONS says which boxes are panes and cards)
+//   clip     words are cut at a side with no ellipsis to say so (the kit's own check, src/dev/stressCheck.ts)
+// Lengths are the window's pixels (getBoundingClientRect).
+// Every export here is additive: a new rule is a new function and a new name in `Rule`, nothing else changes.
 import { cutBoxes } from '../../dev/stressCheck.ts'
 
-/** One thing wrong: the rule, the elements at fault (the first is the one to repair), how bad in px where a rule has a
- *  measure, and a line for a person (it may hold class names, never the page's words). */
-export type Fault = { rule: string; parts: Element[]; px?: number; say: string }
-
-const nameOf = (e: Element) => `${e.tagName.toLowerCase()}.${String(e.getAttribute('class') ?? '').split(' ')[0]}`
-
-/** The page is wider than its window, by how much. */
-export function over(): Fault[] {
-  const root = document.documentElement
-  // (a page scaled by Settings → Interface size lays out in its own pixels: the root's box is the window in those)
-  const px = Math.round(root.scrollWidth - root.clientWidth)
-  return px > 0 ? [{ rule: 'over', parts: [root], px, say: `the page is ${px}px wider than its window` }] : []
+export type Rule = 'over' | 'overlap' | 'clip'
+export type Fault = {
+  rule: Rule
+  /** One line, with no word of the page in it: tags, classes and pixels. */
+  say: string
+  /** The boxes it is about, outermost reason first. */
+  at: string[]
+  /** x, y, width, height of the fault, in the window's pixels. */
+  box: [number, number, number, number]
 }
 
 /** The panes and cards of a page: what `overlap` compares. */
@@ -37,48 +35,92 @@ export const REGIONS = [
   '.xb-dock[data-lane]', // the Board's lane: the next-moves panel
   '.work-box', // the chat box
 ].join(', ')
+/** A field that is moved to see the rest of it, as a scroller is scrolled: what it cuts is not cut (the Board's map). */
+export const MOVED = '.xb-stage'
 
-/**
- * One region lies on a part of another. Two regions count when neither is inside the other, the upper one is drawn on
- * the lower one over more than 4px each way, and the lower one is still seen beside it (a region wholly under another
- * is put away, not overlapped). The order things are drawn in is read by hit-testing, so for the one measurement
- * `inert` and `pointer-events: none` are lifted, and put back before it returns: nothing is painted in between.
- */
-export function overlap(regions: string = REGIONS): Fault[] {
-  const seen = (e: Element) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })
-  // (hit-testing asks in the window's pixels; a scaled page's boxes are in its own)
-  const w = document.documentElement.getBoundingClientRect().width
-  const k =
-    w > 0 && Math.abs(innerWidth / w - 1) > 0.01 && document.documentElement.scrollWidth <= w + 1 ? innerWidth / w : 1
-  type R = { el: Element; l: number; t: number; r: number; b: number }
-  const rs: R[] = [...document.querySelectorAll(regions)]
+type Box = { left: number; top: number; right: number; bottom: number }
+const doc = (root: ParentNode): Document => (root instanceof Document ? root : (root.ownerDocument ?? document))
+const win = (root: ParentNode): Window => doc(root).defaultView ?? window
+
+/** A box by its tag and first class: never its words. */
+export function nameOf(el: Element): string {
+  const cls = String(el.getAttribute('class') ?? '')
+    .split(/\s+/)
+    .filter(Boolean)[0]
+  return el.tagName.toLowerCase() + (cls ? `.${cls}` : '')
+}
+/** Where a box is: itself and the two named boxes it is in. */
+export function pathOf(el: Element): string {
+  const out = [nameOf(el)]
+  for (let p = el.parentElement; p && out.length < 3; p = p.parentElement)
+    if (p.getAttribute('class')) out.unshift(nameOf(p))
+  return out.join(' > ')
+}
+const boxOf = (b: Box): Fault['box'] => [
+  Math.round(b.left),
+  Math.round(b.top),
+  Math.round(b.right - b.left),
+  Math.round(b.bottom - b.top),
+]
+const seen = (el: Element) =>
+  typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+const cut = (a: Box, b: Box): Box => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+})
+const view = (root: ParentNode): Box => ({
+  left: 0,
+  top: 0,
+  right: win(root).innerWidth,
+  bottom: win(root).innerHeight,
+})
+
+/** The page is wider than its window. */
+export function over(root: ParentNode = document): Fault[] {
+  const d = doc(root)
+  const by = d.documentElement.scrollWidth - win(root).innerWidth
+  return by > 0
+    ? [
+        {
+          rule: 'over',
+          say: `the page is ${by}px wider than its window`,
+          at: ['html'],
+          box: [0, 0, win(root).innerWidth + by, 0],
+        },
+      ]
+    : []
+}
+
+/** One pane or card lies on a part of another. The order things are drawn in is read by hit-testing, so for the one
+ *  measurement `inert` and `pointer-events: none` are lifted, and put back before it returns (nothing is painted in
+ *  between). A point is a region's when the first element under it that is in any region is in that one. Two regions
+ *  count when neither is inside the other, the upper one is drawn on the lower one over more than 4px each way, and
+ *  the lower one is still seen beside it: a region wholly under another is put away, not overlapped. */
+export function overlap(root: ParentNode = document, regions: string = REGIONS): Fault[] {
+  const d = doc(root)
+  const v = view(root)
+  const rs = [...root.querySelectorAll(regions)]
     .filter(seen)
-    .map((el) => {
-      const b = el.getBoundingClientRect()
-      return {
-        el,
-        l: Math.max(0, b.left * k),
-        t: Math.max(0, b.top * k),
-        r: Math.min(innerWidth, b.right * k),
-        b: Math.min(innerHeight, b.bottom * k),
-      }
-    })
-    .filter((x) => x.r - x.l > 8 && x.b - x.t > 8)
+    .map((el) => ({ el, ...cut(el.getBoundingClientRect(), v) }))
+    .filter((x) => x.right - x.left > 8 && x.bottom - x.top > 8)
   if (rs.length < 2) return []
-  const inert = [...document.querySelectorAll('[inert]')]
-  const lift = document.createElement('style')
+  const inert = [...d.querySelectorAll('[inert]')]
+  const lift = d.createElement('style')
   lift.textContent = '*, *::before, *::after { pointer-events: auto !important }'
-  const pairs: { up: R; low: R; w: number; h: number }[] = []
+  type R = (typeof rs)[number]
+  const pairs: { up: R; low: R; on: Box }[] = []
   try {
-    document.head.append(lift)
+    d.head.append(lift)
     for (const e of inert) e.removeAttribute('inert')
-    // the uppermost element at a point that is in a region
-    const upper = (x: number, y: number) => document.elementsFromPoint(x, y).find((e) => e.closest(regions))
-    const is = (r: R, e?: Element) => !!e && r.el.contains(e)
-    const grid = (l: number, t: number, r: number, b: number, n: number) => {
+    const upper = (x: number, y: number) => d.elementsFromPoint(x, y).find((e) => e.closest(regions))
+    const is = (r: R, e: Element | undefined) => !!e && r.el.contains(e)
+    const grid = (b: Box, n: number) => {
       const ps: [number, number][] = []
       for (let i = 0; i < n; i++)
-        for (let j = 0; j < n; j++) ps.push([l + ((r - l) * (i + 0.5)) / n, t + ((b - t) * (j + 0.5)) / n])
+        for (let j = 0; j < n; j++)
+          ps.push([b.left + ((b.right - b.left) * (i + 0.5)) / n, b.top + ((b.bottom - b.top) * (j + 0.5)) / n])
       return ps
     }
     for (let i = 0; i < rs.length; i++)
@@ -86,21 +128,17 @@ export function overlap(regions: string = REGIONS): Fault[] {
         const a = rs[i],
           b = rs[j]
         if (a.el.contains(b.el) || b.el.contains(a.el)) continue
-        const l = Math.max(a.l, b.l),
-          t = Math.max(a.t, b.t),
-          r = Math.min(a.r, b.r),
-          bt = Math.min(a.b, b.b)
-        if (r - l <= 4 || bt - t <= 4) continue
-        const at = grid(l, t, r, bt, 5).map(([x, y]) => upper(x, y))
+        const on = cut(a, b)
+        if (on.right - on.left <= 4 || on.bottom - on.top <= 4) continue
+        const at = grid(on, 5).map(([x, y]) => upper(x, y))
         for (const [up, low] of [
           [a, b],
           [b, a],
         ]) {
           if (!at.some((e) => is(up, e))) continue
           // the lower one is still seen beside the part that is covered: it is overlapped, not put away
-          const beside = grid(low.l, low.t, low.r, low.b, 8).filter(([x, y]) => x < l || x > r || y < t || y > bt)
-          if (beside.some(([x, y]) => is(low, upper(x, y))))
-            pairs.push({ up, low, w: Math.round((r - l) / k), h: Math.round((bt - t) / k) })
+          const beside = grid(low, 8).filter(([x, y]) => x < on.left || x > on.right || y < on.top || y > on.bottom)
+          if (beside.some(([x, y]) => is(low, upper(x, y)))) pairs.push({ up, low, on })
         }
       }
   } finally {
@@ -112,25 +150,23 @@ export function overlap(regions: string = REGIONS): Fault[] {
   return inner
     .filter((p) => !inner.some((q) => q.up.el === p.up.el && q.low.el !== p.low.el && q.low.el.contains(p.low.el)))
     .map((p) => ({
-      rule: 'overlap',
-      parts: [p.up.el, p.low.el],
-      px: Math.min(p.w, p.h),
-      say: `${nameOf(p.up.el)} lies on ${nameOf(p.low.el)} (${p.w}×${p.h})`,
+      rule: 'overlap' as const,
+      say: `${nameOf(p.up.el)} lies on ${nameOf(p.low.el)} (${Math.round(p.on.right - p.on.left)}×${Math.round(p.on.bottom - p.on.top)})`,
+      at: [pathOf(p.up.el), pathOf(p.low.el)],
+      box: boxOf(p.on),
     }))
 }
 
-/** Words of the page's own area are cut at a side with no ellipsis: one fault per box that cuts them. Not counted:
- *  what a scroller cuts, a box whose edge fades, and a field that is moved to see the rest (`moved`: the Board's map). */
-export function clip(root: Element | null = document.querySelector('.shell-main'), moved = '.xb-stage'): Fault[] {
-  if (!(root instanceof HTMLElement)) return []
-  return cutBoxes(root, moved).map((by) => ({ rule: 'clip', parts: [by], say: `words are cut by ${nameOf(by)}` }))
+/** Words of the page's own area are cut at a side with no ellipsis: one fault per box that cuts them (the kit's own
+ *  check, stressCheck.ts, as the boxes and none of the words). Not counted: what a scroller cuts, a box whose edge
+ *  fades, and a field that is moved to see the rest (`moved`). */
+export function clip(root: ParentNode = document, moved: string = MOVED): Fault[] {
+  const main = root.querySelector('.shell-main')
+  if (!(main instanceof HTMLElement)) return []
+  return cutBoxes(main, moved).map((by) => ({
+    rule: 'clip' as const,
+    say: `words are cut by ${nameOf(by)} with no ellipsis`,
+    at: [pathOf(by)],
+    box: boxOf(by.getBoundingClientRect()),
+  }))
 }
-
-/** An element's box as a report carries it: x, y, width, height in the page's own pixels. */
-export const boxOf = (el: Element): readonly [number, number, number, number] => {
-  const b = el.getBoundingClientRect()
-  return [b.x, b.y, b.width, b.height]
-}
-
-/** The predicates by name, in the order they are asked (the cheapest first). */
-export const PREDICATES: Record<string, () => Fault[]> = { over, overlap, clip }

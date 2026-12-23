@@ -10,10 +10,13 @@
 // same task, before a frame). The predicates are loaded when the first look is due, not with the app.
 // What is sent: selectors and boxes (report.ts). Never the page's words.
 import { VERSION } from '../../version.ts'
-import { lookKey, memory, reportOf, stateOf, type BoxOf, type FaultLike, type Probe, type Size } from './report.ts'
+import { lookKey, memory, reportOf, stateOf, type FaultLike, type Probe, type Size } from './report.ts'
 import { scheduler } from './schedule.ts'
 import type { UiFaultReportBody } from '../../../shared/uiFaults.ts'
 
+// the rules asked of the live page, the cheapest first. A rule added to predicates.ts is asked here once its cost on a
+// real page has been measured (what these three cost is in the commit that added this file)
+const RULES = ['over', 'overlap', 'clip'] as const
 const SENDS = 20 // reports a tab may send in its life: a page that is broken everywhere says so twenty times, not for ever
 
 const probe: Probe = {
@@ -113,7 +116,7 @@ export function startLiveAudit(send: (r: UiFaultReportBody) => void = post) {
           ms += performance.now() - t
         }
       return [
-        ...Object.entries(rules.PREDICATES).map(timed),
+        ...RULES.map((name): [string, () => FaultLike[]] => [name, rules![name]]).map(timed),
         () => {
           // every predicate has answered and no key came in between: this state at this size is looked at
           seen.add(key)
@@ -122,7 +125,7 @@ export function startLiveAudit(send: (r: UiFaultReportBody) => void = post) {
           tally.at.push(Math.round(began))
           tally.cost = cost
           if (tally.ms.length > 50) (tally.ms.shift(), tally.at.shift())
-          const report = reportOf(found, state, size, ms, VERSION, rules!.boxOf as BoxOf)
+          const report = reportOf(found, state, size, ms, VERSION)
           if (!report) return
           tally.last = report
           if (tally.sent >= SENDS) return

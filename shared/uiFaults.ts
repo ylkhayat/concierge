@@ -34,14 +34,10 @@ export const UiState = v.strictObject({
 })
 export type UiStateBody = v.InferOutput<typeof UiState>
 
-export const UiPart = v.strictObject({
-  sel: v.pipe(v.string(), v.regex(SELECTOR)),
-  box: v.tuple([px, px, px, px]), // x, y, width, height in the page's own pixels
-})
 export const UiFault = v.strictObject({
   rule: v.pipe(v.string(), v.regex(/^[a-z]{1,16}$/)),
-  px: v.optional(px),
-  parts: v.pipe(v.array(UiPart), v.maxLength(4)),
+  at: v.pipe(v.array(v.pipe(v.string(), v.regex(SELECTOR))), v.maxLength(4)), // the boxes it is about
+  box: v.tuple([px, px, px, px]), // x, y, width, height of the fault, in the window's pixels
 })
 /** POST /ui/faults: what one look at one state at one window size found. */
 export const UiFaultReport = v.strictObject({

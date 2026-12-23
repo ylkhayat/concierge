@@ -2,29 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as v from 'valibot'
 import { UiFaultReport } from '../../../shared/uiFaults.ts'
-import { lookKey, memory, openOf, reportOf, selectorOf, stateOf, type ElLike, type Probe } from './report.ts'
+import { lookKey, memory, openOf, reportOf, selectorOf, stateOf, type Probe } from './report.ts'
 
-// an element as the page has it: with everything a careless report could pick up (its words, its title, its id, its link)
-const boxes = new Map<ElLike, number[]>()
-const boxOf = (e: ElLike) => (boxes.get(e) ?? [0, 0, 0, 0]) as [number, number, number, number]
-const el = (tag: string, cls: string, parent: ElLike | null = null, box = [10.4, 20.6, 300.2, 40]): ElLike => {
-  const attrs: Record<string, string> = {
-    class: cls,
-    id: 'acme-app-12',
-    title: 'Fix the login page',
-    href: '/review#acme/app#12',
-    'aria-label': 'Open acme/app#12',
-  }
-  const e = {
-    tagName: tag.toUpperCase(),
-    getAttribute: (n: string) => attrs[n] ?? null,
-    parentElement: parent,
-    textContent: 'Fix the login page for Jane Doe',
-    innerText: 'Fix the login page for Jane Doe',
-  }
-  boxes.set(e, box)
-  return e
-}
 const SECRETS = ['acme', 'login', 'Jane', 'Doe', 'Fix', '#12', 'AC-7']
 
 const probe = (over: Partial<Record<string, string>> = {}, seen: string[] = []): Probe => {
@@ -46,17 +25,22 @@ const probe = (over: Partial<Record<string, string>> = {}, seen: string[] = []):
   }
 }
 
-test('a part is named by its tag and the class the design names it with, under its named ancestors', () => {
-  const work = el('div', 'work page'),
-    wrap = el('div', 'flex min-w-0 @mid:grid w-[380px]', work),
-    lane = el('aside', 'min-h-0 work-lane flex', wrap)
-  assert.equal(selectorOf(lane), 'div.work > aside.work-lane')
-  assert.equal(selectorOf(el('span', 'w-[380px] @mid:flex text-small')), 'span')
-  assert.equal(selectorOf(el('my-part', '')), 'my-part')
-  // deep: the three nearest named ancestors, no more
-  let deep: ElLike = el('div', 'shell')
-  for (const c of ['shell-main', 'work', 'work-panel', 'work-check-list']) deep = el('div', c, deep)
-  assert.equal(selectorOf(deep), 'div.shell-main > div.work > div.work-panel > div.work-check-list')
+test('a part keeps its tag and the class the design names it with, and nothing else of its path', () => {
+  assert.equal(selectorOf('div.work > aside.work-lane'), 'div.work > aside.work-lane')
+  // a utility with a value or a variant is not a name: the tag alone
+  assert.equal(selectorOf('div.w-[380px] > span.@mid:flex'), 'div > span')
+  assert.equal(selectorOf('div.pattern-area[main] > p'), 'div.pattern-area > p')
+  // the last four of a long path
+  assert.equal(
+    selectorOf('div.shell > div.shell-main > div.work > div.work-panel > div.work-check-list'),
+    'div.shell-main > div.work > div.work-panel > div.work-check-list',
+  )
+  // what is not a path of tags and classes carries nothing over
+  assert.equal(selectorOf('"Fix the login page" is cut by h1.title'), 'x')
+  assert.equal(selectorOf('a[href="/review#acme/app#12"]'), 'a')
+  assert.equal(selectorOf('div#acme-app-12'), 'x')
+  assert.equal(selectorOf('div.Acme > h1.AC-7'), 'div > h1')
+  assert.equal(selectorOf(''), 'x')
 })
 
 test('the state is the kind of thing open and the app’s own words, never the thing', () => {
@@ -86,42 +70,49 @@ test('the state is the kind of thing open and the app’s own words, never the t
 })
 
 test('a report holds rules, sizes, selectors and boxes, and no word of the page', () => {
-  const work = el('div', 'work page'),
-    lane = el('aside', 'work-lane', work, [2100.4, 48, 420, 1100]),
-    panel = el('section', 'work-panel', work, [300, 48, 2690.6, 1100])
   const state = stateOf(probe())
   const r = reportOf(
     [
-      { rule: 'overlap', px: 420.3, parts: [lane, panel], say: '"Fix the login page" lies on acme/app#12' } as never,
-      { rule: 'clip', parts: [el('h1', 'Acme#12 title-of-AC-7 truncate', work)] },
-      { rule: 'Fix the login page', parts: [] },
+      {
+        rule: 'overlap',
+        say: '"Fix the login page" lies on acme/app#12',
+        at: ['div.work > aside.work-lane', 'div.work > section.work-panel'],
+        box: [2100.4, 48, 420.3, 1100],
+      },
+      // a predicate that named a box by a class made of the page's words, or by anything else it should not
+      {
+        rule: 'clip',
+        at: ['div.work > h1.Acme#12', 'h1.title-of-AC-7', 'span[title="Fix the login page"]'],
+        box: [0, 0, 60, 20],
+      },
+      {
+        rule: 'Fix the login page',
+        say: 'Jane Doe',
+        at: ['Fix the login page for Jane Doe'],
+        box: [NaN, 0, Infinity, 1],
+      },
     ],
     state,
     { win: [3440, 1322.4], zoom: 1.15, dpr: 2 },
     7.42,
     '812-1a2b3c4',
-    boxOf,
   )!
   assert.deepEqual(r.faults[0], {
     rule: 'overlap',
-    px: 420,
-    parts: [
-      { sel: 'div.work > aside.work-lane', box: [2100, 48, 420, 1100] },
-      { sel: 'div.work > section.work-panel', box: [300, 48, 2691, 1100] },
-    ],
+    at: ['div.work > aside.work-lane', 'div.work > section.work-panel'],
+    box: [2100, 48, 420, 1100],
   })
-  assert.equal(r.faults[2].rule, 'x')
+  assert.deepEqual(r.faults[1].at, ['div.work > h1', 'h1', 'span'])
+  assert.deepEqual(r.faults[2], { rule: 'x', at: ['x'], box: [0, 0, 0, 1] })
   assert.deepEqual(r.win, [3440, 1322])
   const sent = JSON.stringify(r)
   for (const s of SECRETS) assert.ok(!sent.includes(s), `"${s}" is in the report: ${sent}`)
   // and it is what the server takes (shared/uiFaults.ts): the shape that cannot carry a name
   assert.equal(v.safeParse(UiFaultReport, r).success, true)
   // a build named after a branch is not sent
-  assert.equal(
-    reportOf([{ rule: 'over', parts: [] }], state, { win: [1, 1], zoom: 1, dpr: 1 }, 0, 'feature/acme', boxOf)!.build,
-    '',
-  )
-  assert.equal(reportOf([], state, { win: [1, 1], zoom: 1, dpr: 1 }, 0, 'preview', boxOf), undefined)
+  const none = { win: [1, 1] as [number, number], zoom: 1, dpr: 1 }
+  assert.equal(reportOf([{ rule: 'over', at: ['html'], box: [0, 0, 1, 0] }], state, none, 0, 'feature/acme')!.build, '')
+  assert.equal(reportOf([], state, none, 0, 'preview'), undefined)
 })
 
 test('a state at a size is looked at once: another size, zoom or pane is another look', () => {

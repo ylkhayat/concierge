@@ -31,11 +31,8 @@ const report = (over: Partial<UiFaultReportBody> = {}): UiFaultReportBody => ({
   faults: [
     {
       rule: 'overlap',
-      px: 420,
-      parts: [
-        { sel: 'div.work > aside.work-lane', box: [2100, 48, 420, 1100] },
-        { sel: 'div.work > section.work-panel', box: [300, 48, 2690, 1100] },
-      ],
+      at: ['div.work > aside.work-lane', 'div.work > section.work-panel'],
+      box: [2100, 48, 420, 1100],
     },
   ],
   ...over,
@@ -65,7 +62,9 @@ test('a report is kept and read back, the newest first, and written to the state
   )
   assert.equal(faults[1].state, 'work/-/pr/board/check/-/ultra/advanced/dark+focus+chat')
   assert.equal(faults[1].rule, 'overlap')
-  assert.equal(faults[1].parts[0].sel, 'div.work > aside.work-lane')
+  assert.deepEqual(faults[1].found, [
+    { at: ['div.work > aside.work-lane', 'div.work > section.work-panel'], box: [2100, 48, 420, 1100] },
+  ])
   assert.equal((JSON.parse(readFileSync(file, 'utf8')) as unknown[]).length, 2)
   assert.equal((await get('?limit=1')).faults.length, 1)
 })
@@ -73,14 +72,25 @@ test('a report is kept and read back, the newest first, and written to the state
 test('the same rule in the same state at the same size is one line, counted', async () => {
   const { post, get } = fresh()
   await post(report())
-  await post(report({ ms: 9, faults: [{ rule: 'overlap', px: 400, parts: [] }] }))
+  await post(
+    report({
+      ms: 9,
+      faults: [
+        { rule: 'overlap', at: ['div.a'], box: [1, 2, 400, 4] },
+        { rule: 'overlap', at: ['div.b'], box: [5, 6, 7, 8] },
+      ],
+    }),
+  )
   await post(report({ zoom: 1 })) // another zoom is another line
-  await post(report({ faults: [{ rule: 'clip', parts: [] }] })) // and so is another rule
+  await post(report({ faults: [{ rule: 'clip', at: [], box: [0, 0, 1, 1] }] })) // and so is another rule
   const { faults } = await get()
   assert.equal(faults.length, 3)
   const twice = faults.find((f) => f.rule === 'overlap' && f.zoom === 1.15)!
   assert.equal(twice.count, 2)
-  assert.equal(twice.px, 400) // the latest boxes
+  assert.deepEqual(
+    twice.found.map((x) => x.at[0]),
+    ['div.a', 'div.b'],
+  ) // what the latest look found, each with its box
 })
 
 test('only the last lines are kept', () => {
@@ -100,22 +110,13 @@ test('a body that could carry a name or a word of the page is refused', async ()
     ['a field of the state', { ...r, state: { ...r.state, id: 'acme/app#12' } }],
     ['a state that is a name', { ...r, state: { ...r.state, pane: 'acme/app#12' } }],
     ['a state with a ticket in it', { ...r, state: { ...r.state, open: 'AC-12' } }],
-    [
-      'a selector with words',
-      { ...r, faults: [{ rule: 'clip', parts: [{ sel: 'div "Fix the login"', box: [0, 0, 1, 1] }] }] },
-    ],
-    [
-      'a selector with an id',
-      { ...r, faults: [{ rule: 'clip', parts: [{ sel: 'div#acme-app-12', box: [0, 0, 1, 1] }] }] },
-    ],
-    [
-      'a selector with an attribute',
-      { ...r, faults: [{ rule: 'clip', parts: [{ sel: 'a[href="/x"]', box: [0, 0, 1, 1] }] }] },
-    ],
-    ['a selector with capitals', { ...r, faults: [{ rule: 'clip', parts: [{ sel: 'div.Acme', box: [0, 0, 1, 1] }] }] }],
-    ['a rule with words', { ...r, faults: [{ rule: 'the title is cut', parts: [] }] }],
+    ['a selector with words', { ...r, faults: [{ rule: 'clip', at: ['div "Fix the login"'], box: [0, 0, 1, 1] }] }],
+    ['a selector with an id', { ...r, faults: [{ rule: 'clip', at: ['div#acme-app-12'], box: [0, 0, 1, 1] }] }],
+    ['a selector with an attribute', { ...r, faults: [{ rule: 'clip', at: ['a[href="/x"]'], box: [0, 0, 1, 1] }] }],
+    ['a selector with capitals', { ...r, faults: [{ rule: 'clip', at: ['div.Acme'], box: [0, 0, 1, 1] }] }],
+    ['a rule with words', { ...r, faults: [{ rule: 'the title is cut', at: [], box: [0, 0, 1, 1] }] }],
     ['a build that is a branch', { ...r, build: 'feature/secret-thing' }],
-    ['a box that is not numbers', { ...r, faults: [{ rule: 'clip', parts: [{ sel: 'div', box: ['a', 0, 1, 1] }] }] }],
+    ['a box that is not numbers', { ...r, faults: [{ rule: 'clip', at: ['div'], box: ['a', 0, 1, 1] }] }],
     ['no fault', { ...r, faults: [] }],
     ['too many faults', { ...r, faults: Array.from({ length: 13 }, () => r.faults[0]) }],
     ['another version', { ...r, v: 2 }],

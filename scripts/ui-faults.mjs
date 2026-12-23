@@ -1,7 +1,7 @@
 // pnpm ui:faults [host] [--json]: the layout faults the app found in itself in the browser it is really used in
 // (src/next/audit/live.ts; kept by the server, GET /api/ui/faults). `host`: where a Concierge answers
 // (default http://localhost:4747, or CONCIERGE_PORT; a name with no scheme gets http://). One line a fault, the newest first:
-//   rule  where the app was  @window zoom  the parts at fault with their boxes (x,y w×h)  how often, when, which build
+//   rule  where the app was  @window zoom  the fault's box (x,y w×h)  the parts it is about  how often, when, which build
 // Nothing in a line is a word of the page: it is safe to paste anywhere.
 const args = process.argv.slice(2)
 const json = args.includes('--json')
@@ -24,8 +24,10 @@ else {
   }
   for (const f of faults)
     console.log(
-      `${f.rule.padEnd(8)} ${f.state}  @${f.win.join('x')} zoom ${f.zoom} dpr ${f.dpr}${f.px === undefined ? '' : `  ${f.px}px`}\n` +
-        f.parts.map((p) => `           ${p.sel}  ${p.box[0]},${p.box[1]} ${p.box[2]}×${p.box[3]}`).join('\n') +
+      `${f.rule.padEnd(8)} ${f.state}  @${f.win.join('x')} zoom ${f.zoom} dpr ${f.dpr}\n` +
+        f.found
+          .map((x) => `           ${x.box[0]},${x.box[1]} ${x.box[2]}×${x.box[3]}  ${x.at.join('  |  ')}`)
+          .join('\n') +
         `\n           seen ${f.count}×, last ${ago(f.last)}, build ${f.build || '?'}, the look took ${f.ms}ms`,
     )
   console.log(`${faults.length} fault${faults.length === 1 ? '' : 's'} on ${host}`)

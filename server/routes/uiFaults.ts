@@ -27,8 +27,7 @@ export type UiFaultLine = {
   win: [number, number]
   zoom: number
   dpr: number
-  px?: number
-  parts: Fault['parts']
+  found: { at: string[]; box: Fault['box'] }[] // what the last look found of this rule: the parts each is about, and its box
   build: string
   ms: number
   first: string
@@ -41,7 +40,7 @@ export const faultKey = (r: UiFaultReportBody, f: Fault) =>
   `${f.rule} ${stateLine(r.state)} @${r.win[0]}x${r.win[1]} z${r.zoom}`
 
 /** A report's faults put into the lines there are: a known one is counted and refreshed, a new one is added, and the
- *  oldest are dropped past `keep`. Two faults of one rule in one report are one line (the first's boxes). */
+ *  oldest are dropped past `keep`. The faults of one rule in one report are one line, each with its box. */
 export function merge(lines: UiFaultLine[], r: UiFaultReportBody, at: string, keep = KEEP): UiFaultLine[] {
   const by = new Map(lines.map((l) => [l.key, l]))
   const done = new Set<string>()
@@ -58,8 +57,7 @@ export function merge(lines: UiFaultLine[], r: UiFaultReportBody, at: string, ke
       win: r.win,
       zoom: r.zoom,
       dpr: r.dpr,
-      ...(f.px !== undefined && { px: f.px }),
-      parts: f.parts,
+      found: r.faults.filter((x) => x.rule === f.rule).map((x) => ({ at: x.at, box: x.box })),
       build: r.build,
       ms: r.ms,
       first: was?.first ?? at,
