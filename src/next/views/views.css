@@ -82,7 +82,7 @@
 .sk-page .card {
   padding-inline: 0;
 }
-.sk-page .card.grid > :first-child {
+.sk-page .card.l-grid > :first-child {
   padding-left: 0;
 }
 /* its rows and their labels start on that edge too: a row's fill reaches 8px past it, as in a list pane */

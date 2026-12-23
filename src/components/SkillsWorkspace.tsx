@@ -25,8 +25,9 @@ import type { Say } from '../toast.ts'
 import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
-import { SkeletonBox } from '../design/Skeleton.tsx'
 import { Slot } from '../design/Slot.tsx'
+import { Cluster } from '../design/layout/Cluster.tsx'
+import { Stack } from '../design/layout/Stack.tsx'
 import { Tabs } from './Tabs.tsx'
 import { Btn, Button } from '../design/Button.tsx'
 import { Confirm } from '../design/Confirm.tsx'
@@ -229,13 +230,16 @@ function DayChart({
   height = 120,
   bare,
 }: {
-  perDay: Record<string, number>
+  /** not said: the days are on their way (the chart keeps its box: its lines and dates, no bar and no scale yet) */
+  perDay?: Record<string, number>
   days: number
   label: string
   height?: number
   /** inside a section of its own: no card around it */
   bare?: boolean
 }) {
+  const loading = !perDay
+  perDay ??= {}
   const ds = dayList(days),
     max = Math.max(1, ...ds.map((d) => perDay[d] ?? 0))
   const [at, setAt] = useState<number>()
@@ -245,7 +249,7 @@ function DayChart({
     bw = Math.max(1, W / ds.length - gap)
   const shown = at != null ? ds[at] : undefined
   return (
-    <figure className={bare ? 'pt-3' : 'card p-4'}>
+    <figure className={bare ? 'pt-3' : 'card p-4'} aria-busy={loading || undefined}>
       <figcaption className="mb-3 flex items-baseline gap-2">
         <span className="text-small font-medium text-fg-1">{label}</span>
         <span className="ml-auto text-meta tabular-nums text-fg-3">
@@ -265,9 +269,11 @@ function DayChart({
           aria-label={`${label}: at most ${max} a day`}
           onMouseLeave={() => setAt(undefined)}
         >
-          <text x={W} y="9" textAnchor="end" className="fill-fg-4 text-micro tabular-nums">
-            {max} a day
-          </text>
+          {!loading && (
+            <text x={W} y="9" textAnchor="end" className="fill-fg-4 text-micro tabular-nums">
+              {max} a day
+            </text>
+          )}
           <g transform="translate(0 14)">
             <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} stroke="var(--line)" />
             <line x1="0" x2={W} y1="0.5" y2="0.5" stroke="var(--line)" strokeDasharray="2 4" />
@@ -310,8 +316,8 @@ function DayChart({
 }
 
 /** Where the tokens go: what loading each skill cost over its runs, the biggest first, as a share of all of it. */
-function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string) => void; top?: number }) {
-  const by = rows
+function TokenShare({ rows, onPick }: { rows?: Row[]; onPick: (n: string) => void }) {
+  const by = (rows ?? [])
     .map((r) => ({ r, n: (r.tokens ?? 0) * r.runs }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n)
@@ -323,7 +329,11 @@ function TokenShare({ rows, onPick, top = 7 }: { rows: Row[]; onPick: (n: string
           <span>Where the tokens go</span>
         </Tip>
       </SectionLabel>
-      <Slot fill state={all ? 'ready' : 'empty'} empty={<Empty quiet title="No skill loaded in this period" />}>
+      <Slot
+        fill
+        state={!rows ? 'loading' : all ? 'ready' : 'empty'}
+        empty={<Empty quiet title="No skill loaded in this period" />}
+      >
         <More
           rows={by.map(({ r, n }) => (
             <ListRow
@@ -356,19 +366,28 @@ const Kpi = ({
   label,
   value,
   sub,
+  loading,
   children,
 }: {
   label: React.ReactNode
   value: React.ReactNode
   sub?: React.ReactNode
+  /** the number is on its way: a bar on its line, and the line under it kept */
+  loading?: boolean
   children?: React.ReactNode
 }) => (
-  <div className="flex min-w-0 flex-col gap-1 px-4 py-3">
+  <Stack gap={1} className="px-4 py-3" aria-busy={loading || undefined}>
     <span className="label text-fg-4">{label}</span>
-    <span className="text-display font-semibold tabular-nums tracking-tight text-fg-1">{value}</span>
-    {sub && <span className="text-meta text-fg-3">{sub}</span>}
+    <span className="text-display font-semibold tabular-nums tracking-tight text-fg-1">
+      {loading ? <span aria-hidden className="skel-bar inline-block w-12 align-middle" /> : value}
+    </span>
+    {loading ? (
+      <span className="text-meta">{'\u00a0'}</span>
+    ) : (
+      sub && <span className="text-meta text-fg-3">{sub}</span>
+    )}
     {children}
-  </div>
+  </Stack>
 )
 
 // whose a skill is: the role you work as sees its own and the shared ones, and changes only those; another role's skills
@@ -666,23 +685,29 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <span className="text-small font-medium text-fg-1">Overview</span>
             <span className="text-meta text-fg-3">totals and what to do</span>
           </Button>
-          <ChangeRows current={change?.id} onOpen={(id) => openChange({ id })} />
-          {!v ? (
-            q.isError ? (
+          {/* the changes and the skills are two reads: both drawn when both are there, so neither pushes the other down.
+              Only the state shown takes room (hold={false}): how many skills there are is not known before the answer,
+              and nothing stands under the list */}
+          <Slot
+            hold={false}
+            state={!v ? (q.isError ? 'failed' : 'loading') : changes.data || changes.isError ? 'ready' : 'loading'}
+            loading={
+              <p className="flex items-center gap-2 p-4 text-small text-fg-3">
+                <Spinner size="md" />
+                Reading the runs…
+              </p>
+            }
+            failed={
               <p role="alert" className="p-4 text-small text-fail-text">
                 Couldn’t read the runs.
                 <Button variant="quiet" onClick={() => void q.refetch()} className="ml-2">
                   Try again
                 </Button>
               </p>
-            ) : (
-              <p className="flex items-center gap-2 p-4 text-small text-fg-3">
-                <Spinner size="md" />
-                Reading the runs…
-              </p>
-            )
-          ) : (
-            rows.map((r, i) => (
+            }
+          >
+            <ChangeRows current={change?.id} onOpen={(id) => openChange({ id })} />
+            {rows.map((r, i) => (
               <Fragment key={r.name}>
                 {placed.get(r.name)!.group !== (i ? placed.get(rows[i - 1].name)!.group : undefined) && (
                   <GroupHead
@@ -717,28 +742,23 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
                   />
                 )}
               </Fragment>
-            ))
-          )}
+            ))}
+          </Slot>
         </div>
       </aside>
       <main className={`min-w-0 flex-1 overflow-hidden ${!beside && pane === 'list' ? 'hidden' : ''}`}>
         <div className="h-full">
-          {!beside && pane === 'list' ? null : !v ? (
-            q.isError ? (
-              <p className="px-5 pt-3 text-small text-fg-3">
-                The numbers did not load. Press Try again on the left; your skills are untouched.
-              </p>
-            ) : (
-              // being read: the overview's shape (its totals, then its parts), so what arrives lands on it
-              <div aria-hidden className="space-y-4 px-5 pt-5">
-                <SkeletonBox className="h-6 w-40" />
-                <SkeletonBox className="h-20 w-full max-w-4xl" delay={80} />
-                <SkeletonBox className="h-40 w-full max-w-4xl" delay={160} />
-                <SkeletonBox className="h-28 w-full max-w-4xl" delay={240} />
-              </div>
-            )
+          {!beside && pane === 'list' ? null : !v && q.isError ? (
+            <p className="px-5 pt-3 text-small text-fg-3">
+              The numbers did not load. Press Try again on the left; your skills are untouched.
+            </p>
           ) : change ? (
             <ChangePage key={change.id} id={change.id} lead={back} onPick={setSel} />
+          ) : !v && sel ? (
+            // a skill opened by its link, the list still being read: its page, each part on its way in its place
+            <Page skill head={<PageHead fit lead={back} name={<h1 className="type-title truncate">{sel}</h1>} />}>
+              <SkillColumns health usage={<Usage />} />
+            </Page>
           ) : cur ? (
             <Detail
               onChange={openChange}
@@ -761,11 +781,11 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <Overview
               lead={back}
               tools={beside ? period : undefined}
-              v={counted.v!}
+              v={counted.v}
+              days={days}
               rows={listed.all.filter((r) => counted.health.has(r.name) || placed.get(r.name)?.tab === 'yours')}
-              hv={counted.hv}
+              hv={v ? counted.hv : undefined}
               health={counted.health}
-              feature={feature}
               onPick={setSel}
               toast={toast}
             />
@@ -851,22 +871,25 @@ function NextRow({
 function Page({
   head,
   children,
-  cols = '@wide:grid-cols-2',
+  rows = '',
   skill,
 }: {
   head: ReactNode
   children: ReactNode
-  cols?: string
+  /** the page's own rows (the Overview's fill the window: views.css .sk-over) */
+  rows?: string
   skill?: boolean
 }) {
   return (
-    <div className="flex h-full min-h-0 flex-col" data-skill-page={skill ? '' : undefined}>
+    <Stack className="h-full min-h-0" data-skill-page={skill ? '' : undefined}>
       <div className="sk-head flex-none">{head}</div>
       <div className="stage dock-clear min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        {/* one column; two from wide (a stat row or a long card takes both) */}
-        <div className={`sk-page grid grid-cols-1 gap-4 px-pane-pad *:min-w-0 ${cols}`}>{children}</div>
+        {/* one column, its parts a step of the scale apart */}
+        <Grid cols={1} gap={4} className={`sk-page px-pane-pad ${rows}`}>
+          {children}
+        </Grid>
       </div>
-    </div>
+    </Stack>
   )
 }
 
@@ -875,20 +898,22 @@ function Overview({
   lead,
   tools,
   v,
+  days,
   rows,
   hv,
   health,
-  feature,
   onPick,
   toast,
 }: {
   lead?: ReactNode
   tools?: ReactNode
-  v: View
+  /** the runs of the period; not there yet: every part of the page stands in its place, on its way */
+  v?: View
+  /** the period asked for */
+  days: number
   rows: Row[]
   hv?: HealthView
   health: Map<string, HealthRow>
-  feature: Map<string, string>
   onPick: (n: string) => void
   toast: Toast
 }) {
@@ -899,7 +924,7 @@ function Overview({
   useEffect(() => {
     if (kept.data?.error) toast(kept.data.error, 'error')
   }, [kept.data?.error])
-  const suggest = useAct(() => api('/skills/suggest', { days: v.days }), { onDone: () => refresh('/skills/advice') })
+  const suggest = useAct(() => api('/skills/suggest', { days: v?.days }), { onDone: () => refresh('/skills/advice') })
 
   // one health number: the mean of the skills' six-score overall (join.ts healthOf), over every skill checked
   const checked = [...health.values()].filter((h) => h.score && !h.removed)
@@ -907,7 +932,7 @@ function Overview({
   const bands = (['ok', 'wait', 'fail'] as const).map(
     (k) => [k, checked.filter((h) => band(h.score!.overall) === k).length] as const,
   )
-  const tokens = tokensNowAndAfter(v.skills, health)
+  const tokens = tokensNowAndAfter(v?.skills ?? [], health)
   return (
     <Page
       head={
@@ -922,11 +947,16 @@ function Overview({
           name="Overview"
         />
       }
-      cols="sk-over h-full"
+      rows="sk-over h-full"
     >
-      <div className="card col-span-full grid grid-cols-3 divide-x divide-line">
-        <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.skills.length} of ${rows.length} skills ran`} />
-        <Kpi label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : '\u00a0'}>
+      <Grid cols={3} gap={0} className="card divide-x divide-line">
+        <Kpi
+          loading={!v}
+          label="Runs"
+          value={v?.runs}
+          sub={v && `${v.days} days · ${v.skills.length} of ${rows.length} skills ran`}
+        />
+        <Kpi loading={!hv} label="Health" value={score ?? '–'} sub={hv ? `${checked.length} skills checked` : '\u00a0'}>
           <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">
             {bands.map(
               ([k, n]) =>
@@ -942,6 +972,7 @@ function Overview({
           </span>
         </Kpi>
         <Kpi
+          loading={!v}
           label={
             <Tip text={`Tokens a load × runs, over the period. ${TOKENS_A_LOAD}`}>
               <span>Tokens loading skills</span>
@@ -952,13 +983,13 @@ function Overview({
             tokens.after < tokens.now ? `${tok(tokens.after)} with the waiting changes` : 'their files, on every run'
           }
         />
-      </div>
-      {/* the three lists take the room the window leaves (data-fit): each shows the rows that fit, "N more" the rest */}
-      <Grid data-fit="" gap={4} mid={2} ultra={4} className="sk-lists col-span-full min-h-0">
+      </Grid>
+      {/* the four lists take the room the window leaves (data-fit): each shows the rows that fit, "N more" the rest */}
+      <Grid data-fit="" gap={4} mid={2} ultra={4} className="sk-lists min-h-0">
         <WaitsOnYou
           hv={hv}
           health={health}
-          advice={v.advice}
+          advice={v?.advice ?? []}
           drafted={ai?.suggestions}
           onPick={onPick}
           draft={
@@ -977,13 +1008,84 @@ function Overview({
           }
         />
         <Weakest hv={hv} health={health} onPick={onPick} />
-        <TokenShare rows={v.skills} onPick={onPick} top={5} />
+        <TokenShare rows={v?.skills} onPick={onPick} />
         <BiggestSavings hv={hv} health={health} onPick={onPick} />
       </Grid>
-      <div className="col-span-full">
-        <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" height={96} />
-      </div>
+      <DayChart perDay={v?.perDay} days={v?.days ?? days} label="Runs with a skill, per day" height={96} />
     </Page>
+  )
+}
+
+/**
+ * A skill's use over the period: its runs, cost and tokens a load, how its runs went, its days. `r` not there yet (the
+ * skill was opened by its link and the list is still being read): its rows on their way.
+ */
+function Usage({ r, h, days = 30 }: { r?: Row; h?: HealthRow; days?: number }) {
+  const [early, late] = r ? halves(r.perDay, days) : [0, 0]
+  return (
+    <section className="card">
+      <SectionLabel>Usage</SectionLabel>
+      {/* (only the state shown takes room: how tall the answer is, its bars and its chart, only the answer knows) */}
+      <Slot hold={false} state={r ? 'ready' : 'loading'} rows={3} size="sm">
+        {r && (
+          <>
+            <Grid cols={3} gap={0} className="divide-x divide-line">
+              <Kpi
+                label="Runs"
+                value={r.runs}
+                sub={
+                  <span className="flex flex-wrap items-center gap-x-1.5">
+                    <span className="whitespace-nowrap">
+                      {early} → {late}
+                    </span>
+                    <Trend now={late} before={early} />
+                  </span>
+                }
+              />
+              <Kpi
+                label="Cost"
+                value={`$${r.costUsd.toFixed(2)}`}
+                sub={r.runs ? `$${(r.costUsd / r.runs).toFixed(2)} a run` : 'no runs'}
+              />
+              <Kpi
+                label={
+                  <Tip text={TOKENS_A_LOAD}>
+                    <span>Tokens a load</span>
+                  </Tip>
+                }
+                value={tok(h?.tokens ?? r.tokens)}
+                sub={
+                  waits(h)
+                    ? `→ ${tok(h!.proposal!.tokensAfter)} with the change`
+                    : r.tokens && r.runs
+                      ? `${tok(r.tokens * r.runs)} over its runs`
+                      : ' '
+                }
+              />
+            </Grid>
+            {r.runs > 0 && (
+              <Stack as="ul" gap={1} className="pt-2">
+                {parts(r).map((p) => (
+                  <li key={p.label} className="sk-part grid h-ctl-sm items-center gap-3 text-small">
+                    <span className="truncate text-fg-2">{p.label}</span>
+                    <span className="relative h-1.5 rounded-full bg-fill">
+                      <span
+                        className={`absolute inset-y-0 left-0 rounded-full ${p.v >= 0.85 ? 'bg-ok' : p.v >= 0.7 ? 'bg-wait' : 'bg-fail'}`}
+                        style={{ width: `${Math.max(2, p.v * 100)}%` }}
+                      />
+                    </span>
+                    <Tip text={p.note} className="justify-self-end">
+                      <span className="nums text-right text-fg-1">{pct(p.v)}</span>
+                    </Tip>
+                  </li>
+                ))}
+              </Stack>
+            )}
+            {r.runs > 0 && <DayChart bare perDay={r.perDay} days={days} label="Runs per day" height={64} />}
+          </>
+        )}
+      </Slot>
+    </section>
   )
 }
 
@@ -1051,15 +1153,14 @@ function Detail({
     )
   }
   const canRemove = mine && r.source !== 'plugin' && r.mode !== 'off'
-  const [early, late] = halves(r.perDay, days)
   const removeNx = canRemove ? (
     <Confirm variant="ghost" icon={Trash2} confirm="Confirm" onConfirm={remove} className="data-armed:text-fail-text">
       {r.source === 'company' ? 'Turn off here' : 'Remove'}
     </Confirm>
   ) : undefined
   const improveCard = (
-    <div className="card col-span-full p-4">
-      <div className="flex flex-wrap items-center gap-3">
+    <Stack gap={3} className="card p-4">
+      <Cluster gap={3}>
         <div className="min-w-60 flex-1">
           <p className="text-body font-medium text-fg-1">What to change</p>
           <p className="text-small text-fg-3">
@@ -1077,9 +1178,9 @@ function Detail({
         >
           {asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}
         </Btn>
-      </div>
+      </Cluster>
       {imp && (
-        <div className="mt-3 space-y-3 border-t border-line pt-3">
+        <Stack gap={3} className="border-t border-line pt-3">
           <p className="text-small text-fg-1">
             <b className="font-semibold">
               {imp.verdict === 'keep' ? 'Keep it' : imp.verdict === 'change' ? 'Change it' : 'Remove it'}.
@@ -1110,7 +1211,7 @@ function Detail({
           {imp.rewrite && (
             // the new look of the skill, whole: copy it and paste it over the old file
             <div className="rounded-ctl ring-1 ring-line">
-              <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <Cluster gap={2} className="px-3 py-2">
                 <span className="min-w-0 flex-1 text-small">
                   <b className="font-semibold text-fg-1">The new skill</b>{' '}
                   <span className="text-fg-3">
@@ -1129,7 +1230,7 @@ function Detail({
                 >
                   Copy the new skill
                 </Button>
-              </div>
+              </Cluster>
               <details className="group/rw border-t border-line">
                 <summary className="cursor-pointer list-none px-3 py-2 text-small text-fg-3 hover:text-fg-1">
                   Show it
@@ -1143,7 +1244,7 @@ function Detail({
           {imp.newSkills?.map((n) => (
             // a part the rewrite moves out: its whole file, to save next to the others before using the rewrite
             <div key={n.name} className="rounded-ctl ring-1 ring-line">
-              <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <Cluster gap={2} className="px-3 py-2">
                 <span className="min-w-0 flex-1 text-small">
                   <b className="font-semibold text-fg-1">
                     New skill <span className="">{n.name}</span>
@@ -1165,7 +1266,7 @@ function Detail({
                 >
                   Copy {n.name}
                 </Button>
-              </div>
+              </Cluster>
               <details className="border-t border-line">
                 <summary className="cursor-pointer list-none px-3 py-2 text-small text-fg-3 hover:text-fg-1">
                   Show it
@@ -1179,9 +1280,9 @@ function Detail({
           <p className="text-meta text-fg-4">
             Written {ago(imp.at)} over {imp.days} days · from {imp.from} of your messages · ${imp.costUsd.toFixed(3)}
           </p>
-        </div>
+        </Stack>
       )}
-    </div>
+    </Stack>
   )
   // one page for the skill. Health (radar and reasons) beside its use, then the change waiting, the
   // findings and the versions; a skill no check reads (an organization's) keeps the model's suggestions instead
@@ -1197,68 +1298,10 @@ function Detail({
   // where it really comes from: the source the health check read it in (its repository, as renamed), else its kind
   const hvq = useApi<HealthView>(h ? '/skills/health' : undefined)
   const where = hvq.data?.places.find((p) => p.key === h?.place)?.label
-  const usage = (
-    <section className="card">
-      <SectionLabel>Usage</SectionLabel>
-      <div className="grid grid-cols-3 divide-x divide-line">
-        <Kpi
-          label="Runs"
-          value={r.runs}
-          sub={
-            <span className="flex flex-wrap items-center gap-x-1.5">
-              <span className="whitespace-nowrap">
-                {early} → {late}
-              </span>
-              <Trend now={late} before={early} />
-            </span>
-          }
-        />
-        <Kpi
-          label="Cost"
-          value={`$${r.costUsd.toFixed(2)}`}
-          sub={r.runs ? `$${(r.costUsd / r.runs).toFixed(2)} a run` : 'no runs'}
-        />
-        <Kpi
-          label={
-            <Tip text={TOKENS_A_LOAD}>
-              <span>Tokens a load</span>
-            </Tip>
-          }
-          value={tok(h?.tokens ?? r.tokens)}
-          sub={
-            waits(h)
-              ? `→ ${tok(h!.proposal!.tokensAfter)} with the change`
-              : r.tokens && r.runs
-                ? `${tok(r.tokens * r.runs)} over its runs`
-                : ' '
-          }
-        />
-      </div>
-      {r.runs > 0 && (
-        <ul className="space-y-1 pt-2">
-          {parts(r).map((p) => (
-            <li key={p.label} className="sk-part grid h-ctl-sm items-center gap-3 text-small">
-              <span className="truncate text-fg-2">{p.label}</span>
-              <span className="relative h-1.5 rounded-full bg-fill">
-                <span
-                  className={`absolute inset-y-0 left-0 rounded-full ${p.v >= 0.85 ? 'bg-ok' : p.v >= 0.7 ? 'bg-wait' : 'bg-fail'}`}
-                  style={{ width: `${Math.max(2, p.v * 100)}%` }}
-                />
-              </span>
-              <Tip text={p.note} className="justify-self-end">
-                <span className="nums text-right text-fg-1">{pct(p.v)}</span>
-              </Tip>
-            </li>
-          ))}
-        </ul>
-      )}
-      {r.runs > 0 && <DayChart bare perDay={r.perDay} days={days} label="Runs per day" height={64} />}
-    </section>
-  )
   const nextBody = (
     <>
       {!mine && (
-        <p className="col-span-full text-small text-fg-3">
+        <p className="text-small text-fg-3">
           {OWNER_LABEL(owner)}'s skill: change it as {OWNER_LABEL(owner)}.
         </p>
       )}
@@ -1267,7 +1310,8 @@ function Detail({
         health={!!h}
         removed={h?.removed}
         versions={h?.versions}
-        usage={usage}
+        findings={h && h.counts.high + h.counts.medium + h.counts.low}
+        usage={<Usage r={r} h={h} days={days} />}
         improve={!h && improveCard}
       />
     </>
@@ -1275,7 +1319,6 @@ function Detail({
   return (
     <Page
       skill
-      cols=""
       head={
         <PageHead
           fit
