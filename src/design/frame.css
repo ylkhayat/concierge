@@ -86,7 +86,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 12px;
+    gap: var(--s-3);
     height: var(--head-h);
     min-width: 0;
     padding-inline: var(--pane-pad);
@@ -102,7 +102,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 6px;
+    gap: var(--s-15);
     color: var(--fg-3);
     font-size: var(--fs-small);
     white-space: nowrap;
@@ -112,13 +112,13 @@
     min-width: 0;
     flex: 1 1 0;
     align-items: center;
-    gap: 8px;
+    gap: var(--s-2);
   }
   .page-head-acts {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 4px;
+    gap: var(--s-1);
     margin-left: auto;
   }
   /* the bar under a header or over a list: tabs, a filter, a view switch. One height, a hairline under it */
@@ -126,7 +126,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    gap: var(--s-2);
     height: var(--bar-h);
     min-width: 0;
     padding-inline: var(--pane-pad);
@@ -136,7 +136,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 4px;
+    gap: var(--s-1);
     margin-left: auto;
   }
   .page-body {
@@ -217,7 +217,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    gap: var(--s-2);
     height: var(--pane-head-h);
     min-width: 0;
     padding-inline: var(--pane-pad);
@@ -253,8 +253,8 @@
      belongs to what holds the row (its li, a wrapper), never to the row: on the row it would hang out with the fill. */
   .row,
   .row-inset {
-    margin-inline: calc(var(--pane-pad) - 8px);
-    padding-inline: 8px;
+    margin-inline: calc(var(--pane-pad) - var(--s-2));
+    padding-inline: var(--s-2);
     border-radius: var(--radius-ctl);
   }
   /* (a button or a table's line does not stretch by itself: it takes the room its margins give it) */
@@ -267,7 +267,7 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--s-2);
     height: var(--row-h);
     min-width: 0;
     color: var(--fg-2);
@@ -275,7 +275,7 @@
     line-height: var(--lh-small);
     text-align: left;
     outline-offset: -2px;
-    transition: background-color 150ms var(--ease-state);
+    transition: background-color var(--dur) var(--ease-state);
   }
   .row[data-size='sm'] {
     height: var(--row-h-sm);
@@ -298,7 +298,7 @@
   /* a row that holds controls of its own: the row is a box, this is the part of it that is pressed (the rest of the
      row's width), and the controls sit after it */
   .row[data-hit] {
-    padding-inline: 0 4px;
+    padding-inline: 0 var(--s-1);
   }
   @media (any-hover: hover) {
     .row[data-hit]:hover {
@@ -309,10 +309,10 @@
     display: flex;
     flex: 1 1 0;
     align-items: center;
-    gap: 8px;
+    gap: var(--s-2);
     height: 100%;
     min-width: 0;
-    padding-inline: 8px 4px;
+    padding-inline: var(--s-2) var(--s-1);
     border-radius: inherit;
     color: inherit;
     text-align: left;
@@ -370,7 +370,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 6px;
+    gap: var(--s-15);
     height: var(--row-h-sm);
     min-width: 0;
     padding-inline: var(--pane-pad);
@@ -388,7 +388,7 @@
   .prop {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--s-2);
     min-height: var(--row-h-sm);
     min-width: 0;
     padding-inline: var(--pane-pad);
@@ -408,7 +408,7 @@
     min-width: 0;
     flex: 1 1 0;
     align-items: center;
-    gap: 6px;
+    gap: var(--s-15);
     color: var(--fg-1);
   }
 
@@ -444,10 +444,10 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 6px;
+    gap: var(--s-15);
     max-width: 100%;
     height: var(--ctl-sm);
-    padding: 0 8px;
+    padding: 0 var(--s-2);
     border-radius: var(--radius-ctl);
     background: var(--fill);
     color: var(--fg-2);
@@ -456,8 +456,8 @@
     line-height: var(--lh-meta);
     white-space: nowrap;
     transition:
-      background-color 150ms var(--ease-state),
-      color 150ms var(--ease-state);
+      background-color var(--dur) var(--ease-state),
+      color var(--dur) var(--ease-state);
   }
   .chip[data-size='md'] {
     height: var(--ctl-md);
@@ -499,7 +499,7 @@
     display: inline-flex;
     flex: none;
     height: var(--ctl-md);
-    padding: 2px;
+    padding: var(--s-05);
     border-radius: var(--radius-ctl);
     background: var(--fill);
   }
@@ -512,7 +512,7 @@
   }
   .seg-thumb {
     position: absolute;
-    inset-block: 2px;
+    inset-block: var(--s-05);
     left: 0;
     border-radius: calc(var(--radius-ctl) - 2px);
     background: var(--fill-strong); /* a fill, no ring */
@@ -529,7 +529,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--s-15);
     padding: 0 10px;
     border-radius: calc(var(--radius-ctl) - 2px);
     color: var(--fg-3);
@@ -537,7 +537,7 @@
     font-weight: var(--font-weight-medium);
     line-height: var(--lh-meta);
     white-space: nowrap;
-    transition: color 150ms var(--ease-state);
+    transition: color var(--dur) var(--ease-state);
   }
   .seg[data-full] > .seg-opt {
     flex: 1 1 0;
@@ -551,17 +551,17 @@
     display: flex;
     align-self: stretch;
     align-items: stretch;
-    gap: 4px;
+    gap: var(--s-1);
     min-width: 0;
-    margin-left: -8px;
+    margin-left: calc(var(--s-2) * -1);
   }
   .tab {
     position: relative;
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 6px;
-    padding: 0 8px;
+    gap: var(--s-15);
+    padding: 0 var(--s-2);
     color: var(--fg-3);
     font-size: var(--fs-small);
     font-weight: var(--font-weight-medium);
@@ -569,7 +569,7 @@
     white-space: nowrap;
     outline-offset: -2px;
     border-radius: var(--radius-ctl);
-    transition: color 150ms var(--ease-state);
+    transition: color var(--dur) var(--ease-state);
   }
   .tab:hover {
     color: var(--fg-1);
@@ -580,7 +580,7 @@
   .tab[aria-selected='true']::after {
     content: '';
     position: absolute;
-    inset-inline: 8px;
+    inset-inline: var(--s-2);
     bottom: 0;
     height: 2px;
     border-radius: 2px 2px 0 0;
@@ -597,7 +597,7 @@
   .tab-icon > .dot {
     position: absolute;
     top: -1px;
-    right: -2px;
+    right: calc(var(--s-05) * -1);
     box-shadow: 0 0 0 2px var(--bg-app);
   }
   .tab-count {
@@ -605,7 +605,7 @@
     place-items: center;
     min-width: 16px;
     height: 16px;
-    padding: 0 4px;
+    padding: 0 var(--s-1);
     border-radius: 9999px;
     background: var(--fill);
     color: var(--fg-3);
@@ -628,7 +628,7 @@
   }
   .search > svg {
     position: absolute;
-    left: 8px;
+    left: var(--s-2);
     width: 14px;
     height: 14px;
     color: var(--fg-4);
@@ -645,7 +645,7 @@
     font-size: var(--fs-small);
     outline: none;
     box-shadow: inset 0 0 0 1px var(--line);
-    transition: box-shadow 150ms var(--ease-state);
+    transition: box-shadow var(--dur) var(--ease-state);
   }
   .search > input::placeholder {
     color: var(--fg-4);
@@ -698,20 +698,20 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: var(--s-1);
     min-width: 0;
-    padding: 32px 24px;
+    padding: var(--s-8) var(--s-6);
     text-align: center;
   }
   .state[data-align='start'] {
     align-items: flex-start;
-    padding: 16px var(--pane-pad);
+    padding: var(--s-4) var(--pane-pad);
     text-align: left;
   }
   .state > svg {
     width: 20px;
     height: 20px;
-    margin-bottom: 8px;
+    margin-bottom: var(--s-2);
     color: var(--fg-4);
   }
   .state-title {
@@ -727,13 +727,13 @@
     line-height: var(--lh-small);
   }
   .state-act {
-    margin-top: 12px;
+    margin-top: var(--s-3);
   }
   /* one quiet line, a row tall: a section of a list with nothing in it, a pane that failed */
   .state-line {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--s-2);
     height: var(--row-h);
     min-width: 0;
     padding-inline: var(--pane-pad);
@@ -759,7 +759,7 @@
   .skel-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--s-2);
     height: var(--row-h);
     padding-inline: var(--pane-pad);
   }

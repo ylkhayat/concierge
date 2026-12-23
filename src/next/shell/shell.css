@@ -5,9 +5,9 @@
   width: auto;
   min-width: 0;
   min-height: 2.25rem;
-  padding-inline: 0.5rem 0.75rem;
-  gap: 0.25rem;
-  margin-left: -0.5rem;
+  padding-inline: var(--s-2) var(--s-3);
+  gap: var(--s-1);
+  margin-left: calc(var(--s-2) * -1);
 }
 [data-detail][data-work-back='show'] .work-back::after {
   content: var(--back-label);
@@ -170,9 +170,9 @@
   flex: none;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: var(--s-1);
   width: var(--rail-w);
-  padding: 6px 0 8px; /* the first tile is centred on y=24, the line of the list's and the page's headings */
+  padding: var(--s-15) 0 var(--s-2); /* the first tile is centred on y=24, the line of the list's and the page's headings */
   background: var(--bg-rail);
   box-shadow: inset -1px 0 0 var(--line);
 }
@@ -182,7 +182,7 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--s-2);
   width: 36px;
   height: 36px;
   padding: 0;
@@ -194,8 +194,8 @@
   cursor: default;
   outline-offset: -2px;
   transition:
-    background-color 150ms var(--ease-state),
-    color 150ms var(--ease-state);
+    background-color var(--dur) var(--ease-state),
+    color var(--dur) var(--ease-state);
 }
 .nav-item > svg,
 .nav-item .nav-icon > svg {
@@ -229,10 +229,10 @@
 .nav-badge {
   position: absolute;
   top: -9px;
-  left: 12px; /* beside the glyph, not on it (the bar's) */
+  left: var(--s-3); /* beside the glyph, not on it (the bar's) */
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 var(--s-1);
   border-radius: 9999px;
   background: var(--accent);
   color: var(--on-accent);
@@ -255,7 +255,7 @@
 .nav-dot {
   position: absolute;
   top: -1px;
-  right: -2px;
+  right: calc(var(--s-05) * -1);
   width: 6px;
   height: 6px;
   border-radius: 9999px;
@@ -279,7 +279,7 @@
   }
   .rail .nav-item {
     flex-direction: column;
-    gap: 2px;
+    gap: var(--s-05);
     width: 56px;
     height: 48px;
   }
@@ -307,13 +307,13 @@
   align-items: stretch;
   gap: 1px;
   width: var(--side-w);
-  padding: 10px 8px 8px; /* its first row is centred on y=24: the list's and the page's first lines */
+  padding: 10px var(--s-2) var(--s-2); /* its first row is centred on y=24: the list's and the page's first lines */
 }
 .rail[data-side] .nav-item {
   justify-content: flex-start;
   width: 100%;
   height: var(--ctl-md);
-  padding: 0 8px;
+  padding: 0 var(--s-2);
 }
 .rail[data-side] .nav-item > svg,
 .rail[data-side] .nav-icon,
@@ -364,7 +364,7 @@
   display: flex;
   flex: none;
   opacity: 0;
-  transition: opacity 150ms var(--ease-state);
+  transition: opacity var(--dur) var(--ease-state);
 }
 .rail[data-side] .nav-item:is(:hover, :focus-visible) .nav-keys {
   opacity: 1;
@@ -384,15 +384,15 @@
   flex: none;
   align-items: center;
   height: 32px;
-  margin-bottom: 4px;
+  margin-bottom: var(--s-1);
 }
 
 /* ── The bar along the bottom (narrow) ───────────────────────────────────────────────────────────────────────────── */
 .bottom-bar {
   display: flex;
   flex: none;
-  gap: 4px;
-  padding: 4px 8px max(4px, env(safe-area-inset-bottom));
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-2) max(var(--s-1), env(safe-area-inset-bottom));
   background: var(--bg-rail);
   box-shadow: inset 0 1px 0 var(--line);
 }
@@ -402,7 +402,7 @@
 }
 .bottom-bar .nav-item {
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-05);
   width: 100%;
   height: 48px;
 }
@@ -445,7 +445,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   height: var(--head-h);
   min-width: 0;
   padding-inline: var(--pane-pad);
@@ -454,16 +454,16 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   height: var(--bar-h);
   min-width: 0;
-  padding-inline: calc(var(--pane-pad) - 4px) var(--pane-pad);
+  padding-inline: calc(var(--pane-pad) - var(--s-1)) var(--pane-pad);
 }
 .list-foot {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   height: var(--pane-head-h);
   min-width: 0;
   padding-inline: var(--pane-pad);
@@ -473,8 +473,8 @@
   box-shadow: inset 0 1px 0 var(--line);
   outline-offset: -2px;
   transition:
-    background-color 150ms var(--ease-state),
-    color 150ms var(--ease-state);
+    background-color var(--dur) var(--ease-state),
+    color var(--dur) var(--ease-state);
 }
 @media (any-hover: hover) {
   a.list-foot:hover {
@@ -487,12 +487,12 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding-bottom: 12px;
+  padding-bottom: var(--s-3);
 }
 .lsection {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-head);
   background: var(--bg-app);
 }
 .lrow {
@@ -500,20 +500,20 @@
   grid-template-columns: 16px minmax(0, 1fr) auto;
   grid-template-rows: 20px 16px;
   grid-template-areas: 'lead title age' '. meta meta';
-  column-gap: 8px;
+  column-gap: var(--s-2);
   align-content: center;
   align-items: center;
   height: var(--row-h-2);
   min-width: 0;
-  margin-inline: calc(var(--pane-pad) - 8px);
-  padding-inline: 8px;
+  margin-inline: calc(var(--pane-pad) - var(--s-2));
+  padding-inline: var(--s-2);
   border-radius: var(--radius-ctl);
   color: var(--fg-3);
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
   cursor: default;
   outline-offset: -2px;
-  transition: background-color 150ms var(--ease-state);
+  transition: background-color var(--dur) var(--ease-state);
 }
 @media (any-hover: hover) {
   a.lrow[href]:hover:not(.sel-row) {
@@ -556,7 +556,7 @@
 }
 .lrow-age {
   grid-area: age;
-  padding-left: 8px;
+  padding-left: var(--s-2);
   color: var(--fg-4);
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -566,7 +566,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-15);
 }
 .lrow-kind {
   flex: none;
@@ -603,11 +603,11 @@
 .lstack-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   height: var(--row-h-sm);
   min-width: 0;
-  margin-inline: calc(var(--pane-pad) - 8px);
-  padding-inline: 8px;
+  margin-inline: calc(var(--pane-pad) - var(--s-2));
+  padding-inline: var(--s-2);
   border-radius: var(--radius-ctl);
   color: var(--fg-3);
   font-size: var(--fs-meta);
@@ -616,12 +616,12 @@
   cursor: default;
   outline-offset: -2px;
   transition:
-    background-color 150ms var(--ease-state),
-    color 150ms var(--ease-state);
+    background-color var(--dur) var(--ease-state),
+    color var(--dur) var(--ease-state);
 }
 .lstack-head > .lstack-go {
   opacity: 0;
-  transition: opacity 150ms var(--ease-state);
+  transition: opacity var(--dur) var(--ease-state);
 }
 .lstack-head:is(:hover, :focus-visible, .sel-row) > .lstack-go {
   opacity: 1;
@@ -643,7 +643,7 @@
 }
 .lstack-rows {
   margin-left: calc(var(--pane-pad) + 7px);
-  margin-right: 4px; /* the rows inside inset 4px less than the list's: their age ends where the others' ends */
+  margin-right: var(--s-1); /* the rows inside inset 4px less than the list's: their age ends where the others' ends */
   box-shadow: inset 1px 0 0 var(--line);
   --pane-pad: 12px;
 }
@@ -652,7 +652,7 @@
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) 24px;
   grid-template-rows: 20px 16px;
-  column-gap: 8px;
+  column-gap: var(--s-2);
   align-content: center;
   align-items: center;
   height: var(--row-h-2);
@@ -719,7 +719,7 @@
   align-items: flex-start;
   justify-content: center;
   overflow: hidden;
-  padding: clamp(24px, 18vh, 200px) var(--page-pad, 24px) 24px;
+  padding: clamp(var(--s-6), 18vh, 200px) var(--page-pad, 24px) var(--s-6);
 }
 .home-block {
   /* the chat box's own width, so the block and the box share their left and right edges */
@@ -735,7 +735,7 @@
 .home-keys {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--s-4);
   height: var(--row-h-sm);
   color: var(--fg-4);
   font-size: var(--fs-meta);
@@ -743,7 +743,7 @@
 .home-keys > span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-15);
 }
 @container home (min-width: 1300px) {
   .home-block {
@@ -772,7 +772,7 @@
 .level-note > div {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--s-1);
   height: var(--pane-head-h);
 }
 /* ⌘K (src/components/CommandPalette.tsx): 640px at 12vh, the overlay material, a dim with no blur (recipes.css); a 48px
@@ -850,7 +850,7 @@ dialog.cmdk[open] {
 .cmdk-key {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-15);
 }
 /* the alerts lane (Alerts.tsx): 480px (its words column keeps about 220), as tall as what it holds (160 at least, for its empty line), never more than
    576 or the window's room; it opens bottom-aligned with the bell and grows upward. Every row is one grid: tone 16 | who 88 |
@@ -865,7 +865,7 @@ dialog.cmdk[open] {
   display: grid;
   grid-template-columns: 16px 88px minmax(0, 1fr) 56px 32px;
   align-items: center;
-  column-gap: 8px;
+  column-gap: var(--s-2);
   min-width: 0;
 }
 .arow-title {
@@ -881,13 +881,13 @@ dialog.cmdk[open] {
   bottom: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 4px 0 8px;
+  gap: var(--s-1);
+  padding: 0 var(--s-1) 0 var(--s-2);
   border-radius: var(--r-ctl);
   /* opaque over the text it covers, in the row's own hover wash */
   background: linear-gradient(var(--overlay-row), var(--overlay-row)), var(--overlay);
   opacity: 0;
-  transition: opacity 150ms var(--ease-state);
+  transition: opacity var(--dur) var(--ease-state);
 }
 .arow-wrap:is(:hover, :focus-within) > .arow-act {
   opacity: 1;

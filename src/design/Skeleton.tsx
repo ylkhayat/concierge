@@ -62,7 +62,7 @@ export const SkeletonBox = ({ className = '', delay = 0 }: { className?: string;
 export function ThreadSkeleton() {
   return (
     <div aria-busy="true" aria-label="Opening" className="@container/thread flex h-full min-h-0 flex-col">
-      <div className="shrink-0 space-y-1.5 border-b border-line px-3 pb-2 pt-2 sm:px-5 lg:px-7">
+      <div className="shrink-0 space-y-1.5 border-b border-line px-3 pb-2 pt-2 @mid/thread:px-5 @wide/thread:px-7">
         <Skeleton lines={1} size="meta" className="w-40" />
         <div className="flex h-[1.375em] items-center text-reading">
           <SkeletonBox className="h-[0.8em] w-2/3" />
@@ -77,16 +77,16 @@ export function ThreadSkeleton() {
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="mx-auto mt-auto w-full max-w-[760px] space-y-4 px-3 py-5 sm:px-5">
+          <div className="mx-auto mt-auto w-full max-w-[760px] space-y-4 px-3 py-5 @mid/thread:px-5">
             <Skeleton lines={3} size="body" />
             <Skeleton lines={2} size="body" />
             <Skeleton lines={4} size="body" />
           </div>
-          <div className="shrink-0 border-t border-line px-3 pb-3 pt-2 sm:px-5 sm:pb-4">
+          <div className="shrink-0 border-t border-line px-3 pb-3 pt-2 @mid/thread:px-5 @mid/thread:pb-4">
             <SkeletonBox className="h-20" />
           </div>
         </div>
-        <div className="hidden w-[42%] shrink-0 border-l border-line @[1100px]/thread:block">
+        <div className="hidden w-[42%] shrink-0 border-l border-line @wide/thread:block">
           <div className="border-b border-line px-4 py-2.5">
             <Skeleton lines={1} className="w-48" />
           </div>

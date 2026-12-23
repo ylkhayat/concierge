@@ -57,7 +57,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 12px;
+  bottom: var(--s-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--surface-1);
@@ -87,7 +87,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  padding: 12px 12px 4px;
+  padding: var(--s-3) var(--s-3) var(--s-1);
   font-size: var(--fs-body);
   line-height: 22px;
   color: var(--fg-1);
@@ -106,7 +106,7 @@
 /* what is attached to the words (picked suggestions): a line above the box, over the page */
 .work-chips {
   position: absolute;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + var(--s-2));
   left: 0;
   right: 0;
 }
@@ -117,15 +117,15 @@
   height: 36px;
   min-width: 0;
   align-items: flex-start;
-  gap: 8px;
-  padding: 0 8px 8px;
+  gap: var(--s-2);
+  padding: 0 var(--s-2) var(--s-2);
 }
 .work-controls {
   display: flex;
   min-width: 0;
   flex: 0 1 auto;
   align-items: center;
-  gap: 4px;
+  gap: var(--s-1);
 }
 .work-controls > [data-control] {
   display: inline-flex;
@@ -196,7 +196,7 @@
   flex: 1 1 0;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: var(--s-3);
   overflow: hidden;
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
@@ -212,7 +212,7 @@
   flex: 1 1 0;
   justify-content: flex-end;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   overflow: hidden;
   white-space: nowrap;
 }
@@ -257,7 +257,7 @@
   justify-content: center;
   border-radius: var(--radius-ctl);
   color: var(--fg-3);
-  transition: background-color 150ms var(--ease-state);
+  transition: background-color var(--dur) var(--ease-state);
 }
 .dock-help > svg {
   width: 16px;
@@ -272,13 +272,13 @@
 .dock-keys {
   display: grid;
   min-width: 208px;
-  gap: 4px;
+  gap: var(--s-1);
 }
 .dock-keys > span {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--s-4);
 }
 .work-sendslot {
   display: flex;
@@ -349,12 +349,12 @@
   right: var(--page-pad);
   /* (8px above the box at rest; above the Board's ask strip while its page is the one on screen (its height the Board tells as --strip-h), and above
      what a tall draft has grown the box by, --dock-grow: the layers never overlap) */
-  bottom: calc(100% - 4px + var(--dock-grow, 0px));
+  bottom: calc(100% - var(--s-1) + var(--dock-grow, 0px));
   pointer-events: none;
 }
 /* (the strip stands on the row's top edge, the box 12px under it: the card keeps 8px above the strip) */
 .shell-body:has(.shell-page:not(.hidden) .xb-dock[data-lane]) > .dock-row .dock-card {
-  bottom: calc(100% + 8px + var(--strip-h, 0px) + var(--dock-grow, 0px));
+  bottom: calc(100% + var(--s-2) + var(--strip-h, 0px) + var(--dock-grow, 0px));
 }
 .dock-card-in {
   pointer-events: auto;
@@ -365,8 +365,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: calc(var(--card-line) * 2) var(--ctl-md);
-  gap: 4px 8px;
-  padding: 12px 8px 8px 12px;
+  gap: var(--s-1) var(--s-2);
+  padding: var(--s-3) var(--s-2) var(--s-2) var(--s-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--overlay);
@@ -395,21 +395,21 @@
 .dock-card-think {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   color: var(--fg-3);
 }
 .dock-card-keys {
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--s-1);
   min-width: 52px;
 }
 .dock-card-foot {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--s-1);
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -428,7 +428,7 @@
 }
 .dock-card-note:not(:last-child) {
   text-align: left;
-  padding-left: 4px;
+  padding-left: var(--s-1);
 }
 .dock-card-cost {
   flex: none;
@@ -437,7 +437,7 @@
 .dock-card[data-line] .dock-card-in {
   height: calc(var(--card-line) + 18px);
   grid-template-rows: var(--card-line);
-  padding-block: 8px;
+  padding-block: var(--s-2);
 }
 .dock-card[data-line] .dock-card-text {
   overflow: hidden;
@@ -448,7 +448,7 @@
   display: none;
 }
 .dock-card[data-line] .dock-card-keys > * {
-  margin-block: -2px;
+  margin-block: calc(var(--s-05) * -1);
 }
 
 /* --- the agents at work elsewhere (AgentWatch.tsx): one quiet row at the foot of the list column, on the box's own
@@ -458,13 +458,13 @@
   grid-column: 1 / 2; /* (its containing block is the list track: both lines are said) */
   position: absolute;
   left: 0;
-  bottom: 12px;
+  bottom: var(--s-3);
   display: none;
   box-sizing: border-box;
   height: var(--row-h-sm);
   max-width: 100%;
   align-items: center;
-  padding-inline: 12px;
+  padding-inline: var(--s-3);
 }
 .shell:is([data-arr='wide'], [data-arr='ultra']) .dock-row > .dock-watch[data-watch] {
   display: flex;
@@ -476,7 +476,7 @@
    rows end under it. Every part has its width: a seat, the count after them, the rate. Nothing in it moves when an
    agent comes or goes ------------------------------------------------------------------------------------------------ */
 .dock-watch[data-desk] {
-  padding-inline: 6px;
+  padding-inline: var(--s-15);
   container-type: inline-size;
 }
 /* (less the column's own hairline at its right) */
@@ -489,7 +489,7 @@
   bottom: 0;
   height: 60px;
   align-items: flex-end;
-  padding-bottom: 12px;
+  padding-bottom: var(--s-3);
   background: linear-gradient(to bottom, transparent, var(--bg-app) 14px);
 }
 .desk-strip {
@@ -513,7 +513,7 @@
   justify-content: flex-start;
   gap: 3px;
   overflow: hidden;
-  padding-inline: 4px;
+  padding-inline: var(--s-1);
   font-size: var(--fs-micro);
   font-variant-numeric: tabular-nums;
   color: var(--fg-3);
@@ -528,7 +528,7 @@
 .desk-seat.desk-home {
   width: var(--ctl-sm);
   justify-content: center;
-  margin-right: 2px;
+  margin-right: var(--s-05);
   padding-inline: 0;
 }
 .desk-seat[data-state='asks'] {
@@ -556,8 +556,8 @@
   margin-left: auto;
 }
 .desk-meter > button {
-  gap: 4px;
-  padding-inline: 4px;
+  gap: var(--s-1);
+  padding-inline: var(--s-1);
 }
 .desk-ico {
   display: grid;
@@ -572,7 +572,7 @@
   text-align: right;
 }
 .desk-head {
-  padding: 6px var(--pane-pad, 12px) 2px;
+  padding: var(--s-15) var(--pane-pad, 12px) var(--s-05);
   color: var(--fg-3);
 }
 .desk-head .desk-rate {
@@ -613,7 +613,7 @@
 .desk-cur > :not(svg) {
   position: absolute;
   right: -3px;
-  bottom: -2px;
+  bottom: calc(var(--s-05) * -1);
   transform: scale(0.7);
 }
 @keyframes desk-breathe {
@@ -654,7 +654,7 @@
 /* --- the command and mention lists (ui/Slash.tsx) over the box: the menu's material, as wide as the box --------------- */
 .slash-list {
   max-height: min(320px, 45vh);
-  padding: 4px;
+  padding: var(--s-1);
   /* a list that scrolls fades at its foot (its last row is lit again at the end of the scroll: the fade is 8px) */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
   border-radius: var(--radius-card);
@@ -664,7 +664,7 @@
     var(--e2);
 }
 .slash-list .slash-head {
-  padding: 8px 8px 4px;
+  padding: var(--s-2) var(--s-2) var(--s-1);
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
   font-weight: var(--font-weight-medium);
@@ -676,8 +676,8 @@
   height: var(--row-h-sm);
   min-height: 0;
   align-items: center;
-  gap: 12px;
-  padding: 0 8px;
+  gap: var(--s-3);
+  padding: 0 var(--s-2);
   border-radius: calc(var(--radius-card) - 4px);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
@@ -696,7 +696,7 @@
   color: var(--fg-3);
 }
 .slash-list .slash-none {
-  padding: 8px;
+  padding: var(--s-2);
   font-size: var(--fs-small);
   color: var(--fg-3);
 }
@@ -727,8 +727,8 @@
   line-height: var(--lh-small);
 }
 .xb-dock[data-lane]:not([data-side]) .xb-dock-acts {
-  top: 4px;
-  right: 4px;
+  top: var(--s-1);
+  right: var(--s-1);
 }
 .nx-fold-go :is(.btn-primary, .btn-outline) {
   border: 0;

@@ -76,7 +76,7 @@
   line-height: var(--lh-meta);
   color: var(--fg-3);
   border-radius: var(--radius-ctl);
-  transition: color 150ms var(--ease-state);
+  transition: color var(--dur) var(--ease-state);
 }
 .work-crumb:hover {
   color: var(--fg-1);
@@ -116,12 +116,12 @@
 .work-why {
   position: absolute;
   right: 0;
-  top: calc(100% + 2px);
-  z-index: 5;
+  top: calc(100% + var(--s-05));
+  z-index: var(--z-head);
   max-width: 352px;
   border-radius: var(--radius-ctl);
   background: var(--overlay);
-  padding: 2px 6px;
+  padding: var(--s-05) var(--s-15);
   box-shadow: var(--e2);
 }
 .work-skel {
@@ -139,7 +139,7 @@
   .work-primary button::after {
     content: '';
     position: absolute;
-    inset: -8px 0;
+    inset: calc(var(--s-2) * -1) 0;
   }
 }
 /* how the work stands, said once: the chip, then one sentence cut with an ellipsis (its tip holds the whole) */
@@ -228,7 +228,7 @@
 /* the Board's conversation: under 1100px a sheet over the board, opened from its corner; from 1100px a lane at its left */
 .work-lane {
   --pane-pad: var(--s-4);
-  z-index: 3;
+  z-index: var(--z-lane);
   background: var(--bg-app);
 }
 .work[data-slide='board'] .work-lane[data-open] {
@@ -237,7 +237,7 @@
 }
 .work-chat-toggle {
   position: absolute;
-  z-index: 4;
+  z-index: calc(var(--z-lane) + 1); /* (the lane's own button, just over it) */
   top: var(--s-2);
   left: var(--s-2);
 }
@@ -370,7 +370,7 @@
 .work-read::before {
   content: '';
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-over);
   top: 0;
   left: 0;
   right: 0;
@@ -473,7 +473,7 @@
 
 /* --- a pane: the body of a mode, one layer over the main region. Closing it, or any other tab, shows what was under it */
 .work-panel {
-  z-index: 5;
+  z-index: var(--z-sheet);
   overflow: hidden;
   background: var(--bg-app);
   opacity: 0;
@@ -734,7 +734,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-05);
 }
 .chat-msg[data-who='you'] {
   align-items: flex-end;
@@ -744,7 +744,7 @@
   height: 20px;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-15);
   font-size: var(--fs-micro);
   color: var(--fg-4);
 }
@@ -766,7 +766,7 @@
   min-height: 0;
   margin-left: auto;
   opacity: 0;
-  transition: opacity 150ms var(--ease-state);
+  transition: opacity var(--dur) var(--ease-state);
 }
 .chat-msg:hover .chat-show,
 .chat-show:focus-visible {
@@ -776,7 +776,7 @@
   max-width: 92%;
   border-radius: var(--radius-card);
   background: var(--fill);
-  padding: 6px var(--s-3);
+  padding: var(--s-15) var(--s-3);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   color: var(--fg-1);
@@ -793,7 +793,7 @@
   font-size: inherit;
 }
 .chat-text .xb-md > * + * {
-  margin-top: 6px;
+  margin-top: var(--s-15);
 }
 .chat-text[data-long]:not([data-open]) {
   display: -webkit-box;
@@ -809,7 +809,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1);
-  padding-top: 2px;
+  padding-top: var(--s-05);
 }
 .chat-chip {
   max-width: 100%;
@@ -843,7 +843,7 @@
   height: 1.25rem;
   min-width: 0;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--s-15);
   font-size: var(--text-micro);
   color: var(--fg-4);
 }
