@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { BANDS } from '../../design/bands.ts'
+import { BANDS, RAIL_W, SHELL_WIDE } from '../../design/bands.ts'
 import { DOCK_GUTTER, DOCK_GUTTER_NARROW, DOCK_ROOM, DOCK_W, standOf } from './place.ts'
 
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
@@ -41,6 +41,8 @@ test('the place per window width, from the tokens: what `pnpm verify:ui` finds o
 
 test('the numbers here are the tokens', () => {
   assert.equal(DOCK_W, px('--dock-w'))
+  assert.equal(RAIL_W, px('--rail-w'))
+  assert.equal(SHELL_WIDE, px('--container-wide') - px('--rail-w'))
   assert.equal(DOCK_GUTTER, px('--s-6'))
   assert.equal(DOCK_GUTTER_NARROW, px('--s-4'))
   assert.equal(DOCK_ROOM, px('--dock-h') + px('--s-4'))

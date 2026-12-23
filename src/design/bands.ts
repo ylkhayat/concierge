@@ -10,6 +10,12 @@ import { useLayoutEffect, useState } from 'react'
 export const BANDS = { mid: 700, wide: 1100, ultra: 1700 } as const
 export type Band = 'narrow' | 'mid' | 'wide' | 'ultra'
 export const BAND_ORDER: Band[] = ['narrow', 'mid', 'wide', 'ultra']
+/** The shell's icon rail (--rail-w, tokens.css; next/dock/place.test.ts holds the two together): what a page under
+ *  the shell has less than the window at mid and wide. */
+export const RAIL_W = 56
+/** The width of a page's own box from which the SHELL is at `wide` (its list column is there): the wide band less the
+ *  rail. For a view that must flip with the shell and can only measure itself. */
+export const SHELL_WIDE = BANDS.wide - RAIL_W
 
 export const bandOf = (width: number): Band =>
   width < BANDS.mid ? 'narrow' : width < BANDS.wide ? 'mid' : width < BANDS.ultra ? 'wide' : 'ultra'
