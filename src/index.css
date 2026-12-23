@@ -286,7 +286,7 @@ body {
   text-decoration: underline;
   text-decoration-color: color-mix(in oklch, currentColor 30%, transparent);
   text-underline-offset: 2px;
-  transition: text-decoration-color 150ms;
+  transition: text-decoration-color var(--dur);
 }
 .prose a:hover {
   text-decoration-color: currentColor;
@@ -396,10 +396,10 @@ body {
 }
 /* a workspace switch: the page crossfades, the rail does not move */
 ::view-transition-old(root) {
-  animation: 120ms var(--ease-in) both fade-out;
+  animation: var(--dur-fast) var(--ease-in) both fade-out;
 }
 ::view-transition-new(root) {
-  animation: 180ms var(--ease-out) both fade-in;
+  animation: var(--dur) var(--ease-out) both fade-in;
 }
 ::view-transition-group(rail),
 ::view-transition-old(rail),
@@ -420,7 +420,7 @@ dialog.palette:not([open]) {
   opacity: 0;
   translate: 0 -8px;
   scale: 0.98;
-  transition-duration: 120ms;
+  transition-duration: var(--dur-fast);
 }
 @starting-style {
   dialog.palette[open] {
@@ -431,9 +431,9 @@ dialog.palette:not([open]) {
 }
 dialog.palette::backdrop {
   transition:
-    opacity 150ms,
-    display 150ms allow-discrete,
-    overlay 150ms allow-discrete;
+    opacity var(--dur),
+    display var(--dur) allow-discrete,
+    overlay var(--dur) allow-discrete;
 }
 @starting-style {
   dialog.palette[open]::backdrop {
@@ -462,8 +462,8 @@ dialog.palette::backdrop {
    the rows' corners concentric with the group's */
 .stack-group {
   border-radius: calc(var(--radius-ctl) + 0.25rem);
-  padding: 0.25rem;
-  margin: 0 -0.25rem;
+  padding: var(--s-1);
+  margin: 0 calc(var(--s-1) * -1);
 }
 .stack-group[data-open] {
   background: color-mix(in oklab, var(--accent) 9%, var(--surface-1));
@@ -498,7 +498,7 @@ dialog.palette::backdrop {
   background: var(--surface-1);
 }
 .hov {
-  transition: background-color 150ms var(--ease-state);
+  transition: background-color var(--dur) var(--ease-state);
 }
 .hov:hover {
   background: var(--surface-hover);
@@ -530,7 +530,7 @@ dialog.palette::backdrop {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 2147483000;
+  z-index: var(--z-film);
 }
 .tex-tile {
   position: relative;
@@ -538,7 +538,7 @@ dialog.palette::backdrop {
 }
 .tex-tile::after {
   position: absolute;
-  z-index: 1;
+  z-index: var(--z-over);
 }
 :root[data-texture='grain'] body::after,
 .tex-tile[data-t='grain']::after {
@@ -615,7 +615,7 @@ html [data-sonner-toaster][data-sonner-theme] {
 }
 html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] {
   box-shadow: var(--e2);
-  padding: 12px 36px 12px 14px;
+  padding: var(--s-3) 36px var(--s-3) 14px;
   font-size: 12.5px;
   line-height: 1.45;
   align-items: flex-start;
@@ -631,7 +631,7 @@ html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='err
 }
 html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button] {
   left: auto;
-  right: 8px;
+  right: var(--s-2);
   top: 9px;
   transform: none;
   border: 0;

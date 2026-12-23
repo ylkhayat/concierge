@@ -25,9 +25,9 @@
   background: var(--accent);
   color: var(--on-accent);
   transition:
-    background-color 150ms,
-    scale 150ms,
-    opacity 150ms;
+    background-color var(--dur),
+    scale var(--dur),
+    opacity var(--dur);
   &:hover:not(:disabled) {
     background: var(--accent-hover);
   }
@@ -43,10 +43,10 @@
   background: var(--fill);
   color: var(--fg-2);
   transition:
-    background-color 150ms,
-    color 150ms,
-    scale 150ms,
-    opacity 150ms;
+    background-color var(--dur),
+    color var(--dur),
+    scale var(--dur),
+    opacity var(--dur);
   &:hover:not(:disabled) {
     background: var(--fill-strong);
     color: var(--fg-1);
@@ -64,10 +64,10 @@
   color: var(--fg-3);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   transition:
-    color 150ms,
-    box-shadow 150ms,
-    scale 150ms,
-    opacity 150ms;
+    color var(--dur),
+    box-shadow var(--dur),
+    scale var(--dur),
+    opacity var(--dur);
   &:hover:not(:disabled) {
     color: var(--fg-1);
   }
@@ -94,9 +94,9 @@
   font-weight: var(--btn-fw, 500);
   color: var(--fg-3);
   transition:
-    background-color 150ms,
-    color 150ms,
-    opacity 150ms;
+    background-color var(--dur),
+    color var(--dur),
+    opacity var(--dur);
   &:hover:not(:disabled) {
     background: var(--surface-hover);
     color: var(--fg-1);
@@ -115,8 +115,8 @@
   background: color-mix(in oklch, var(--fill) 60%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
-    box-shadow 150ms,
-    background-color 150ms;
+    box-shadow var(--dur),
+    background-color var(--dur);
   &::placeholder {
     color: var(--fg-3);
   }
@@ -175,7 +175,7 @@
    (--lane) and its name over it. It fades in only the first time it is shown (lane-new, given by useOnce): the
    animation used to be on the lane itself and replayed on every mount, so a tab switched back to "arrived" again */
 @utility lane {
-  padding: 0.125rem 0 0.125rem 0.75rem;
+  padding: var(--s-05) 0 var(--s-05) var(--s-3);
   box-shadow: inset 2px 0 0 color-mix(in oklch, var(--lane) 70%, transparent);
 }
 @utility lane-new {
@@ -202,7 +202,7 @@
   overflow: hidden;
   outline: none;
   border-radius: var(--radius-ctl);
-  padding: 0.5rem 0.625rem 0.5rem;
+  padding: var(--s-2) 0.625rem var(--s-2);
   background: linear-gradient(
       105deg,
       color-mix(in oklch, var(--lane) 9%, transparent),
@@ -271,9 +271,9 @@
 @utility now-line {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s-2);
   min-height: 2.25rem;
-  padding: 0.375rem 0.75rem;
+  padding: var(--s-15) var(--s-3);
   font-size: var(--text-small);
 }
 @utility now-dot {
@@ -297,7 +297,7 @@
 @utility next-note {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--s-15);
   min-height: 1.75rem;
   font-size: var(--text-small);
   line-height: 1.35;
@@ -352,7 +352,7 @@
 /* --- the kit's floating parts (pop.ts places them; index.css fades every [popover] in and out) -------------------- */
 /* any popover of the kit: no browser frame, a gap from its control */
 @utility pop {
-  margin: 6px;
+  margin: var(--s-15);
   border: 0;
   padding: 0;
   overflow: visible;
@@ -362,7 +362,7 @@
 @utility tip {
   max-width: min(280px, 90vw);
   border-radius: var(--radius-chip);
-  padding: 0.25rem 0.5rem;
+  padding: var(--s-1) var(--s-2);
   background: var(--fg-1);
   color: var(--bg-app);
   font-size: var(--text-meta);
@@ -377,19 +377,19 @@
 .kbd-group {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--s-15);
   flex: none;
   white-space: nowrap;
 }
 .kbd-seq {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--s-1);
 }
 .kbd-chord {
   display: inline-flex;
   align-items: center;
-  gap: 0.125rem;
+  gap: var(--s-05);
 }
 .kbd-or {
   color: var(--fg-4);
@@ -420,7 +420,7 @@
 .pop.tip {
   --tip-from: 0 3px;
   max-width: min(300px, 90vw);
-  padding: 0.375rem 0.5rem 0.375rem 0.625rem;
+  padding: var(--s-15) var(--s-2) var(--s-15) 0.625rem;
   border-radius: var(--radius-ctl);
   background: var(--surface-2);
   color: var(--fg-1);
@@ -471,7 +471,7 @@
 .tip-row {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--s-3);
 }
 .tip-text {
   min-width: 0;
@@ -526,9 +526,9 @@ html .key-hints[popover] {
 .key-legend {
   position: absolute;
   display: grid;
-  gap: 0.125rem;
+  gap: var(--s-05);
   margin: 0;
-  padding: 0.3125rem 0.375rem 0.3125rem 0.5rem;
+  padding: 0.3125rem var(--s-15) 0.3125rem var(--s-2);
   list-style: none;
   border-radius: var(--radius-ctl);
   background: var(--surface-2);
@@ -540,7 +540,7 @@ html .key-hints[popover] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--s-3);
   white-space: nowrap;
 }
 .key-legend .kbd-group {
@@ -587,7 +587,7 @@ html .key-hints[popover] {
   max-height: min(24rem, 70vh);
   overflow-y: auto;
   border-radius: var(--radius-ctl);
-  padding: 0.25rem;
+  padding: var(--s-1);
   background: var(--surface-2);
   box-shadow: var(--e2);
 }
@@ -596,10 +596,10 @@ html .key-hints[popover] {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s-2);
   min-height: 1.75rem;
   border-radius: var(--radius-chip);
-  padding: 0.25rem 0.5rem;
+  padding: var(--s-1) var(--s-2);
   font-size: var(--text-small);
   color: var(--fg-2);
   text-align: left;
@@ -751,7 +751,7 @@ dialog.modal[data-edge='right']:not([open]) {
 @utility arm-drain {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--z-under);
   pointer-events: none;
   transform-origin: right;
   background: currentColor;
@@ -816,10 +816,10 @@ dialog.palette::backdrop {
   scale: none;
   translate: 0 0;
   transition:
-    opacity 110ms var(--ease-out),
-    translate 110ms var(--ease-out),
-    display 110ms allow-discrete,
-    overlay 110ms allow-discrete;
+    opacity var(--dur-fast) var(--ease-out),
+    translate var(--dur-fast) var(--ease-out),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
 }
 [popover]:not(.tip, .key-hints, :popover-open) {
   opacity: 0;
@@ -849,7 +849,7 @@ dialog.palette::backdrop {
 /* a dialog's footer sits on the same glass: no rule above it, the body's last line and its buttons kept apart by air */
 dialog.modal footer.border-t {
   border-top-color: transparent;
-  padding-top: 0.25rem;
+  padding-top: var(--s-1);
   padding-bottom: 1.25rem;
 }
 
@@ -906,7 +906,7 @@ dialog.modal footer.border-t {
 .kbd {
   height: 18px;
   min-width: 18px;
-  padding: 0 4px;
+  padding: 0 var(--s-1);
   border: 0;
   border-radius: calc(var(--radius-ctl) - 2px);
   background: var(--kbd-bg);
@@ -917,27 +917,27 @@ dialog.modal footer.border-t {
 }
 .kbd-group,
 .kbd-seq {
-  gap: 6px;
+  gap: var(--s-15);
 }
 .kbd-chord {
-  gap: 2px;
+  gap: var(--s-05);
 }
 /* the tooltip: a label and its keys, 12px; a tip of several lines keeps its breaks */
 .pop.tip {
-  padding: 5px 6px 5px 8px;
+  padding: 5px var(--s-15) 5px var(--s-2);
   font-size: var(--fs-meta);
   font-weight: var(--font-weight-medium);
   line-height: var(--lh-meta);
 }
 .pop.tip:not(:has(.kbd)) {
-  padding-right: 8px;
+  padding-right: var(--s-2);
 }
 .tip-text {
   white-space: pre-line;
   text-wrap: pretty;
 }
 .tip-row {
-  gap: 8px;
+  gap: var(--s-2);
 }
 /* menus and popovers: the card's corner, 32px rows on one line each, group names as the lists' section labels */
 :is(.menu-pop, .hover-card) {
@@ -950,12 +950,12 @@ dialog.modal footer.border-t {
 }
 .menu-item {
   min-height: var(--row-h-sm);
-  gap: 8px;
-  padding: 0 8px;
+  gap: var(--s-2);
+  padding: 0 var(--s-2);
   border-radius: calc(var(--radius-card) - 4px);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
-  transition: background-color 150ms var(--ease-state);
+  transition: background-color var(--dur) var(--ease-state);
 }
 .menu-item[aria-selected='true'],
 .menu-item[aria-checked='true'] {
@@ -973,16 +973,16 @@ dialog.modal footer.border-t {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--s-4);
   min-height: var(--row-h-sm);
-  padding: 0 4px 0 8px;
+  padding: 0 var(--s-1) 0 var(--s-2);
   font-size: var(--fs-small);
   color: var(--fg-2);
 }
 /* a menu row's keys sit at its right edge, so the chips of every row line up */
 .menu-item > .kbd-group {
   margin-left: auto;
-  padding-left: 12px;
+  padding-left: var(--s-3);
 }
 /* every segmented row of a menu is one width, its options equal: their left edges line up */
 .menu-seg .seg {
@@ -990,13 +990,13 @@ dialog.modal footer.border-t {
 }
 .menu-seg .seg > .seg-opt {
   flex: 1 1 0;
-  padding-inline: 6px;
+  padding-inline: var(--s-15);
 }
 .menu-pop .label {
   display: flex;
   align-items: center;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 var(--s-2);
   color: var(--fg-4);
 }
 dialog.modal,

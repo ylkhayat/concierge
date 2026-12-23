@@ -32,7 +32,7 @@
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  padding: 0 1rem;
+  padding: 0 var(--s-4);
 }
 .pb-name {
   min-width: 0;
@@ -56,7 +56,7 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 2px;
+  gap: var(--s-05);
   padding: 0 var(--s-3);
   text-align: left;
   border-radius: var(--radius-ctl, 8px);
@@ -103,8 +103,8 @@
   display: flex;
   height: 30px;
   align-items: center;
-  gap: 0.25rem;
-  padding: 4px 4px 0 4px;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-1) 0 var(--s-1);
 }
 .pb-stream-name {
   min-width: 0;
@@ -117,8 +117,8 @@
   display: flex;
   height: 22px;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0 0.75rem;
+  gap: var(--s-2);
+  padding: 0 var(--s-3);
 }
 .pb-bar {
   position: relative;
@@ -137,7 +137,7 @@
   background: var(--ok, var(--accent));
 }
 .pb-stream > ul {
-  padding: 4px 4px 0 4px;
+  padding: var(--s-1) var(--s-1) 0 var(--s-1);
 }
 .pb-stream li {
   height: 26px;
@@ -146,20 +146,20 @@
   height: 100%;
   min-height: 0;
   align-items: flex-start;
-  padding-block: 4px;
+  padding-block: var(--s-1);
   line-height: 18px;
 }
 .pb-stream .pb-stream-name {
   height: 100%;
   min-height: 0;
   align-items: flex-start;
-  padding-block: 6px;
+  padding-block: var(--s-15);
   line-height: 18px;
 }
 .pb-ticket {
   width: 100%;
   justify-content: flex-start;
-  gap: 0.5rem;
+  gap: var(--s-2);
   font-weight: 400;
   color: var(--fg-2);
 }
@@ -178,14 +178,14 @@
 .pb-more {
   display: flex;
   align-items: center;
-  padding: 0 0.5rem;
+  padding: 0 var(--s-2);
 }
 .pb-plan {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 0.125rem;
+  gap: var(--s-05);
   padding: 0 0.875rem;
   text-align: left;
 }
@@ -333,7 +333,7 @@
   field-sizing: content; /* the whole name, on as many lines as it needs */
   resize: none;
   overflow: hidden;
-  padding-block: 4px;
+  padding-block: var(--s-1);
   margin-inline: calc(-1 * var(--s-2));
   padding-inline: var(--s-2);
   border-radius: var(--r-ctl);
@@ -404,7 +404,7 @@
 }
 .plan-root[data-band='mid'] .page-head,
 .plan-root[data-band='narrow'] .page-head {
-  gap: 6px;
+  gap: var(--s-15);
 }
 
 /* the quick-answer icon shows when the card is pointed at or has focus (five identical icons were noise) */

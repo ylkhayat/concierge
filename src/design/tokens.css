@@ -11,6 +11,8 @@
    - type                     --font-sans, --font-mono, the seven --text-* sizes    @theme, @theme inline
    - buttons, cards, labels   their shapes, built from these tokens                 recipes.css, beside this file
    - motion                   the --ease-* curves, the three --dur-* lengths         @theme, :root (rule below)
+   - spacing                  --s-05 … --s-8: 2 / 4 / 6 / 8 / 12 / 16 / 24 / 32       :root
+   - layers                   --z-under … --z-film, one ordered list                 :root
    - lanes                    Ship, Intent, Understanding: --vital-* and their -text  :root, :root.dark; lane.ts, recipes.css
 
    Motion says something or it isn't there. It signals status (working, armed, just arrived) or continuity (where a
@@ -177,8 +179,13 @@
   --btn-sq-sm: var(--ctl-sm);
   --btn-sq-lg: var(--ctl-lg);
   --btn-fs-lg: var(--fs-small);
-  /* --- spacing for CSS files (in markup the same steps are p-1, 2, 3, 4, 6, 8) */
+  /* --- spacing: eight steps, 2 / 4 / 6 / 8 / 12 / 16 / 24 / 32. The number in a name is the Tailwind step, so in
+     markup the same steps are p-0.5, 1, 1.5, 2, 3, 4, 6, 8 (--s-05 is p-0.5, --s-15 is p-1.5). 2 and 6 are the small
+     ones inside a control or a chip (an icon and its label, a mark and its word); a gap between parts starts at 4.
+     A stylesheet writes var(--s-…), never the number: scripts/tokenize.mjs does it for the exact matches */
+  --s-05: 2px;
   --s-1: 4px;
+  --s-15: 6px;
   --s-2: 8px;
   --s-3: 12px;
   --s-4: 16px;
@@ -206,16 +213,31 @@
   --dock-w: 800px; /* the chat box, and everything that lines up with it (.dock-col) */
   --dock-h: 100px;
   --dock-over: 0px; /* the height of a card open over the chat box: a page pads its scroll by it (.dock-clear) */
-  /* --- stacking inside a page (popovers, menus, tips and dialogs are the browser's top layer: no number) */
+  /* --- layers: the one ordered list, bottom to top. A z-index anywhere is one of these names, so what covers what is
+     decided here. Each group is its own stacking context, so a number only orders the names of its group. (Popovers,
+     menus, tips and dialogs are the browser's top layer: no number.) */
+  /* inside one part (a button, a card, a line of the lane) */
+  --z-under: -1; /* a wash behind the part's own content: an armed button draining */
   --z-ground: 0;
+  --z-over: 1; /* a mark lying on the part: a fold's handle, a texture's film */
+  --z-acts: 2; /* the part's own controls, over its marks: a box's pins, the lane's buttons */
+  /* on the board's stage */
   --z-wires: 1;
   --z-boxes: 2;
-  --z-head: 5;
+  --z-trail: 2; /* the step trail on the stage's foot, level with the boxes */
+  --z-links: 3; /* the links the agent draws, over the boxes they join */
+  --z-labels: 4; /* a link's label and its hit area */
+  --z-head: 5; /* a pane's head and the way back, over the ground that scrolls under them */
+  --z-maker: 5; /* the maker's cursor on the visual it makes */
+  --z-pointer: 6; /* the agent's pointer and its box */
+  --z-bubble: 7; /* what the agent says from its pointer: the bubble, a tour's card */
+  /* in a page */
   --z-lane: 10;
   --z-dock: 20;
-  --z-pointer: 30;
-  --z-bubble: 31;
   --z-sheet: 40;
+  /* over the whole window */
+  --z-cursor: 60; /* the Concierge cursor's layer (it takes no clicks) */
+  --z-film: 2147483000; /* a texture over everything, under nothing */
   /* --- motion: 120 leaving and hovers, 160 a state changing, 280 something travelling (200 to 350) */
   --dur-fast: 120ms;
   --dur: 160ms;

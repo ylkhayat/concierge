@@ -73,8 +73,8 @@
    them on each side (frame.css .row-inset), while its hairline stays on the column's edges */
 [data-settings-page] :is(button, a).card:not(.card .card) {
   width: calc(100% + 16px);
-  margin-inline: -8px;
-  padding-inline: 8px;
+  margin-inline: calc(var(--s-2) * -1);
+  padding-inline: var(--s-2);
   border-top: 0;
   border-radius: var(--radius-ctl);
   background: linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 1px no-repeat;

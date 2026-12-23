@@ -3,7 +3,7 @@
 .cur {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--z-cursor);
   overflow: hidden;
   pointer-events: none;
 }
@@ -17,7 +17,7 @@
 }
 .cur-light[data-on] {
   opacity: 1;
-  transition: opacity 180ms var(--ease-out);
+  transition: opacity var(--dur) var(--ease-out);
 }
 .cur-say {
   max-width: 340px;
@@ -28,7 +28,7 @@
   opacity: 0;
 }
 .cur-say:not([data-wait]) {
-  transition: opacity 140ms var(--ease-out);
+  transition: opacity var(--dur) var(--ease-out);
 }
 .cur-foot {
   display: flex;
@@ -42,7 +42,7 @@
 .cur[data-phase='thinking'] .cur-say {
   flex-direction: row;
   align-items: center;
-  padding: 4px 6px 4px var(--s-3);
+  padding: var(--s-1) var(--s-15) var(--s-1) var(--s-3);
 }
 @media (prefers-reduced-motion: reduce) {
   .cur-light[data-on],
@@ -64,7 +64,7 @@
 }
 .cur-count {
   align-self: center;
-  margin-left: 6px;
+  margin-left: var(--s-15);
   font-size: var(--fs-micro);
   font-variant-numeric: tabular-nums;
   opacity: 0.8;
