@@ -75,6 +75,29 @@ export const SCREENS = [
   // the agents strip's panel open (?agents=open: AgentStrip.tsx), where the cell is the list column and where it is the rail
   ['frame', 'agents-panel', '/review?agents=open#acme/app%23102', 'developer'],
   ['frame', 'agents-panel-skills', '/skills?agents=open', 'developer'],
+  // a guide walking the page beside an agent that waits for an answer (?desk=2: two agents, the open one asks): the guide
+  // has a seat of its own, marked (?guide=<words>:
+  // ChatDock.tsx starts it and holds it at its first step), and its panel
+  [
+    'frame',
+    'guide-beside-agent',
+    '/review?desk=2&guide=guide%20me%20through%20this%20pull%20request#acme/app%23102',
+    'developer',
+  ],
+  [
+    'frame',
+    'guide-beside-agent-panel',
+    '/review?desk=2&agents=open&guide=guide%20me%20through%20this%20pull%20request#acme/app%23102',
+    'developer',
+  ],
+  // words for other work typed with an item open: the front desk's receipt in the note line, the page where it was
+  // (?routed=<words>: the mock keeps them decided and not yet sent)
+  [
+    'frame',
+    'routed-item-open',
+    '/review?routed=rebase%20PR%20104%20and%20fix%20the%20test#acme/app%23102',
+    'developer',
+  ],
   ['views', 'agents', '/running', 'developer'],
   ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
   ['views', 'agents-many', '/running?mock=many', 'developer'], // the mock answers ~25 runs on ~20 worktrees to a page opened with ?mock=many

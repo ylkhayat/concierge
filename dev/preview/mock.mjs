@@ -1775,25 +1775,45 @@ http
                 /inside/.test(t) ? 'It is this one: opening it.' : 'Your skills are here: opening them.',
                 true,
               ])
-            : /holds|weak|why is/.test(t)
-              ? walk(
-                  [
-                    by(/^radar/),
-                    'The shape is pulled in on two sides: `Lean` and `Room` are far below the rest, and the weakest score pulls the overall down.',
-                  ],
-                  [
-                    by(/^score:lean/),
-                    'This is the main brake: about 5,200 tokens are loaded on every run, most of them recipes a capable model follows anyway.',
-                  ],
-                  [by(/row: Lean/), 'These edits raise it: they cut the recipes and the repeated warnings.', true],
-                  [by(/section: Findings/), 'What the checks found is listed here, worst first.'],
+            : /guide me|walk me/.test(t)
+              ? // a guide of three steps over the open page: its first words, and the two places after them
+                walk(
+                  ...places
+                    .slice(
+                      Math.max(
+                        0,
+                        places.findIndex((x) => /^(?:section|property|text)/.test(x.what)),
+                      ),
+                    )
+                    .slice(0, 3)
+                    .map((x, i) => [
+                      x,
+                      [
+                        'Start here: this is what waits on you.',
+                        'Then this: it is what the agent changed last.',
+                        'Last, the checks: all of them must pass before it can merge.',
+                      ][i],
+                    ]),
                 )
-              : places.length && !/red|setting|long|slow|take me|offline/.test(t)
-                ? walk([
-                    places.find((x) => /^row/.test(x.what)),
-                    'Start with this one: it waits on you and blocks what is under it.',
-                  ])
-                : []
+              : /holds|weak|why is/.test(t)
+                ? walk(
+                    [
+                      by(/^radar/),
+                      'The shape is pulled in on two sides: `Lean` and `Room` are far below the rest, and the weakest score pulls the overall down.',
+                    ],
+                    [
+                      by(/^score:lean/),
+                      'This is the main brake: about 5,200 tokens are loaded on every run, most of them recipes a capable model follows anyway.',
+                    ],
+                    [by(/row: Lean/), 'These edits raise it: they cut the recipes and the repeated warnings.', true],
+                    [by(/section: Findings/), 'What the checks found is listed here, worst first.'],
+                  )
+                : places.length && !/red|setting|long|slow|take me|offline/.test(t)
+                  ? walk([
+                      places.find((x) => /^row/.test(x.what)),
+                      'Start with this one: it waits on you and blocks what is under it.',
+                    ])
+                  : []
       const out0 = /offline|sign/.test(t)
         ? {
             ok: false,
@@ -3932,6 +3952,11 @@ function deskDecide(text, ledger) {
     const t = { key: `ticket:${ticket}`, kind: 'ticket', id: ticket, label: ticket }
     return { verdict: 'start', target: t, by: 'rule', why: `${ticket} is named`, intent: 'implement' }
   }
+  // (a PR that is named and has no agent: one starts on it)
+  if (pr && !named) {
+    const t = { key: `pr:acme/app#${pr}`, kind: 'pr', id: `acme/app#${pr}`, label: `PR #${pr}` }
+    return { verdict: 'start', target: t, by: 'rule', why: `PR #${pr} is named, no agent on it`, intent: 'revise' }
+  }
   const j = named ?? live[0]
   return j.run && j.state !== 'idle'
     ? {
@@ -3960,10 +3985,20 @@ async function deskMock(req, res, p) {
   deskState.routed = deskState.routed.filter((r) => !r.settled || nowMs - r.settled < 60_000)
   const out = ({ settled: _, ...r }) => r
   if (req.method === 'GET' && p === '/frontdesk') {
+    // a page opened with ?routed=<words>: those words are at the front desk, decided and about to be sent, for as long as the
+    // page is looked at (the receipt with an item open: wheel.ts)
+    const words = /[?&]routed=([^&#]+)/.exec(req.headers.referer ?? '')?.[1]
+    const still = words && {
+      id: 'preview',
+      text: decodeURIComponent(words),
+      at: new Date(deskState.born).toISOString(),
+      ...deskDecide(decodeURIComponent(words), ledger),
+      sendAt: new Date(Date.now() + DESK_GRACE).toISOString(),
+    }
     const tokensPerMin = ledger.reduce((n, j) => n + (j.tokensPerMin ?? 0), 0)
     json(res, {
       ledger,
-      routed: deskState.routed.map(out),
+      routed: [...(still ? [still] : []), ...deskState.routed.map(out)],
       rate: { tokensPerMin, usdPerHour: +((tokensPerMin * 60 * 9) / 1e6).toFixed(2) },
     })
     return true
@@ -3990,7 +4025,11 @@ async function deskMock(req, res, p) {
       json(res, { error: 'Say what to do' }, 400)
       return true
     }
-    const d = deskDecide(text, ledger)
+    // (`to`: the person chose the journey, Change on the page's own guess)
+    const picked = body.to && ledger.find((j) => j.key === body.to)
+    const d = picked
+      ? { verdict: 'steer', target: deskTarget(picked), run: picked.run, by: 'you', why: 'you picked it' }
+      : deskDecide(text, ledger)
     const r = {
       id: `m${++deskState.n}`,
       text,
