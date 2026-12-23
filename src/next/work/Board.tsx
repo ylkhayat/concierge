@@ -1853,18 +1853,8 @@ export function Board({
         return
       }
       const host = el.offsetParent as HTMLElement | null,
-        pane = host?.getBoundingClientRect(),
-        row = box.closest<HTMLElement>('.dock-row')
-      // (where the box comes to rest, from the row's placement (dock/place.ts), not where its easing is now: a transform
-      // is seen by no observer)
-      const rr = row?.getBoundingClientRect(),
-        kr = rr && row!.offsetWidth ? rr.width / row!.offsetWidth : 1,
-        bx = parseFloat(row?.style.getPropertyValue('--dock-bx') ?? ''),
-        bw = parseFloat(row?.style.getPropertyValue('--dock-bw') ?? '')
-      const b =
-        rr && Number.isFinite(bx) && Number.isFinite(bw)
-          ? { left: rr.left + bx * kr, right: rr.left + (bx + bw) * kr, width: bw * kr }
-          : box.getBoundingClientRect()
+        pane = host?.getBoundingClientRect()
+      const b = box.getBoundingClientRect()
       if (!host || !pane?.width || !b.width) return
       // (a wide window draws the page larger: what is measured is in the screen's px, what is set is in the page's)
       const k = host.offsetWidth / pane.width

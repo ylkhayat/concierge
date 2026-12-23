@@ -884,7 +884,7 @@ function Lanes() {
         <>
           Ship, Intent and Understanding each have one colour wherever they show (<code>design/lane.ts</code>; tokens{' '}
           <code>--vital-*</code>, light and dark): the tile, the chip over the composer, the turn in the chat. Motion:
-          three lengths (<code>--dur-fast</code> 120, <code>--dur</code> 180, <code>--dur-slow</code> 320 ms); it
+          three lengths (<code>--dur-fast</code> 120, <code>--dur</code> 160, <code>--dur-slow</code> 280 ms); it
           signals status or continuity, never decoration, and stops for reduced motion.
         </>
       }

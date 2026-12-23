@@ -414,7 +414,6 @@ export function Transcript({
   outer,
   loading,
   col,
-  stage,
 }: {
   children: ReactNode
   follow?: unknown
@@ -424,8 +423,6 @@ export function Transcript({
   /** work page: its lines stand on the chat box's column (.dock-col), and while it is read still
    *  bars stand in at the heights its lines will have */
   col?: boolean
-  /** the chat box's stage (place.ts): the box stands on this scroll region's column while it is the page's */
-  stage?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   // what scrolls: the conversation itself, or (outer, a phone) the whole thread it reads in

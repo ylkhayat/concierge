@@ -11,7 +11,7 @@ frame recipes `src/design/frame.css`, kit components `src/design/*.tsx`, page pa
 
 - Use a token or a kit part. If a value is not here, use the nearest; do not write a one-off.
 - No `-[...]` values, no `title=`, no raw `<button>`, no `variant="bare"`: the ratchets in `design.test.ts` are at their caps.
-- Hover changes fill only. It arrives at once and leaves in 150ms (built into the recipes).
+- Hover changes fill only. It arrives at once and leaves in `--dur` (built into the recipes).
 - Selection is a fill: `.sel` (neutral, a chosen nav item) or `.sel-row` (accent wash, the open item). No ring, no shadow.
 - Colour means status and shows only in a `Dot`, an icon or a `Badge`. Borders are `--line` or `--line-strong` only.
 - Status is said once per page: `PageHead status` or `StatusLine` at the right of the bar.
@@ -68,7 +68,7 @@ Tailwind names in brackets. CSS files use the `var(--…)` form.
 | Elevation | `--e1`, `--e2`, `--e3` [`shadow-e1..3`] | | card; popover; dialog |
 | Motion | `--dur-fast`, `--dur`, `--dur-slow` | 120, 160, 280ms | leaving and hover; state; travel |
 | | `--ease-state`, `--ease-out`, `--ease-inout` | | state in place; arriving; travelling |
-| Layers | `--z-ground, wires, boxes, head, lane, dock, pointer, bubble, sheet` | 0 to 40 | inside a page; overlays use the top layer |
+| Layers | `--z-under` to `--z-film` | the one ordered list in `tokens.css` | a `z-index` is one of its names; overlays use the top layer |
 
 Status colours are unchanged: `run`, `wait`, `ok`, `fail`, `idle` through `tone.ts`.
 Dark and light are both tuned; `tokens.test.ts` holds the contrast floors.
@@ -172,15 +172,11 @@ Recipes behind them, for a CSS file or a one-off element (all in `frame.css`, co
 - Anything that must share its edges (the board lane, a card over it, the transcript) is a `.dock-col` (`<Col dock>`) in the same pane. No measuring.
 - A scroll region under it is a `.dock-clear` (`<PaneScroll dock>`): bottom padding of `--dock-h + --dock-over + 16px`.
 - A card open over the box sets `--dock-over` to its height on the pane.
-- Mounting the box inside the main pane is the shell and dock builders' work; this contract is what they and every page share.
-- **Where the box stands: the page's stage** (`src/next/dock/place.ts`). A page marks the element the box belongs to with
-  `data-dock-stage`: the box is centred on its client box (inside borders and scrollbar) less `--page-pad` each side, at
-  most `--dock-w`: the `.dock-col` rule, so a `.dock-col` in it shares the box's edges. `data-dock-stage="col"`: the
-  element is the column itself (no gutter). `data-dock-with` on a side pane after it (the Agents inspector): part of the
-  region, so opening it moves nothing. The innermost stage on screen (not `inert`) wins. A stage that resizes is followed
-  in the same frame; a move between stages side by side eases; a page arriving inside the stage that stood for it settles
-  at once. Marked: the shell's detail pane (Inbox, Work), the work page's conversation, Board, open pane and its column,
-  the kit's main pane (Agents), Plans (root, then its board), Skills, Standup, Codebase.
+- **Where the box stands: the shell's `dock` area** (`src/next/shell/shell.css` is the grid, `src/next/dock/dock.css`
+  the box's rule, `src/next/dock/place.ts` the same rule as arithmetic). The shell's grid has a list column from wide
+  whether or not the page on screen fills it, and the box is centred in the room right of it, a gutter off each side,
+  at most `--dock-w` wide: one place per window width on every page. No page marks a stage and no script measures one;
+  a page puts what is read with the box (the conversation, a reading pane) on the same centre.
 
 ## 7. Do and do not
 

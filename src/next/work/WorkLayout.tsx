@@ -621,7 +621,7 @@ export function WorkLayout({
           className="work-read"
           inert={slide !== 'activity' || !!open}
         >
-          <Transcript col stage={slide === 'activity' && !open} follow={follow} subject={subject} loading={loading}>
+          <Transcript col follow={follow} subject={subject} loading={loading}>
             {children}
           </Transcript>
         </section>
