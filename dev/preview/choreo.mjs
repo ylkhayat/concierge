@@ -97,8 +97,10 @@ const key = async (k) => {
     code: k === 'Escape' ? 'Escape' : `Key${k.toUpperCase()}`,
   })
 }
+// (the pane's focus pinned off: the Board would take the list's room on the script's click, and that intended move of
+// the page would be counted as a layout shift of the sequences measured here, which are about the conversation)
 const go = async (path, wait = 5000) => {
-  await send('Page.navigate', { url: `http://localhost:${port}${path}` })
+  await send('Page.navigate', { url: `http://localhost:${port}${path.replace('?', '?panefocus=off&')}` })
   await sleep(wait)
 }
 const edit = (q) => fetch(`http://127.0.0.1:${mock}/mock/agent-edit?${q}`).then((r) => r.json())
