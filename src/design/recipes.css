@@ -503,20 +503,45 @@ html .key-hints[popover] {
   border-radius: var(--radius-chip);
   background: var(--surface-2);
 }
-/* while held, a key is one small tag, not a row of caps: the letters to press, close together, on the accent */
-/* (the chips inside keep the .kbd look below, and its gaps) */
+/* while held, a key is one small tag, not a row of caps: the letters to press on the accent, in the accent's own ink.
+   The caps inside lose their own fill and edge (a grey cap on the accent could not be read), and the tag is 16px tall:
+   it covers little of its control and of what stands beside it */
 .key-hints .kbd-group {
-  padding: 0.0625rem 0.3125rem;
+  box-sizing: border-box;
+  height: 16px;
+  gap: 3px;
+  padding: 0 4px;
   border-radius: var(--radius-chip);
   background: var(--accent);
   box-shadow: var(--e1);
 }
+.key-hints .kbd-seq,
+.key-hints .kbd-chord {
+  gap: 3px;
+}
 .key-hints .kbd {
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-accent);
+  font-size: var(--fs-micro);
+  font-weight: var(--font-weight-semibold, 600);
+  line-height: 1;
   text-transform: lowercase;
 }
 .key-hints .kbd-or {
   color: var(--on-accent);
   opacity: 0.6;
+}
+/* the sidebar says each place's keys in its own row (shell.css shows them under the pointer): while the modifier is held,
+   all of them, as under the pointer. Nothing moves: their room is always kept */
+html[data-keys-held] .rail[data-side] .nav-keys {
+  opacity: 1;
+}
+html[data-keys-held] .rail[data-side] .nav-count[data-yields] {
+  display: none;
 }
 /* the name under a badge steps back while the key shows, so the two are never read through each other */
 [data-keyed] > span:last-child {

@@ -27,42 +27,74 @@ export const registered = () => [...entries]
 type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number }
 export type Spot = { left: number; top: number; keys: string; centred?: boolean; rows?: [string, string][] }
 
-/** How wide the badge is, about: a cap is 20px, the gaps between them 2–6. Enough to keep it on screen. */
+/** How wide the badge is, about: its letters at 7px each, 3px between the keys, 4px at each end. Enough to keep it on
+ *  screen and off its neighbours. */
 export const badgeWidth = (keys: string) =>
   parseAlternatives(keys).reduce(
-    (w, a) =>
+    (w, a, i) =>
       w +
-      parseKeys(a, true).reduce(
-        (n, c) => n + c.reduce((m, k) => m + Math.max(20, 8 * k.label.length + 8) + 2, 0) + 4,
-        0,
-      ) +
-      8,
-    0,
+      (i ? 10 : 0) +
+      parseKeys(a, true)
+        .flat()
+        .reduce((n, k, j) => n + (j ? 3 : 0) + Math.max(8, 7 * k.label.length), 0),
+    8,
   )
+export const BADGE_H = 16
 
 /** Where a control's badge goes, or null when it should have none: nothing to see (no size, or less than half of it
- *  inside the window). The badge straddles the control's bottom-right corner (the top-left is where counts and dots sit), kept inside the window. Pure. */
+ *  inside the window). `left` is the badge's right edge and `top` its middle (`centred`: `left` is its middle too). The
+ *  badge is a small tag that covers as little of its control, and of what stands beside it, as it can:
+ *    a rail item (icon over its word)   in the word's place, centred
+ *    an icon button                     centred on its bottom edge, so the icon stays in view
+ *    a row (wide and low)               inside it, at its right end, on its middle
+ *    a button, a tab                    on its bottom-right corner, no wider than the control
+ *  and always wholly inside the window. Pure. */
 export function badgeSpot(r: Rect, win: { width: number; height: number }, keys: string): Spot | null {
   if (r.width < 1 || r.height < 1) return null
   const w = Math.max(0, Math.min(r.right, win.width) - Math.max(r.left, 0)),
     h = Math.max(0, Math.min(r.bottom, win.height) - Math.max(r.top, 0))
   if (w * h < (r.width * r.height) / 2) return null
-  const bw = badgeWidth(keys)
-  // a tall, narrow control (a rail item: icon over its word): the badge takes the word's place, centred, so it covers
-  // neither the icon nor the item under it
+  const bw = badgeWidth(keys),
+    half = BADGE_H / 2
+  const y = (v: number) => Math.round(Math.max(half + 2, Math.min(v, win.height - half - 2)))
+  const mid = (v: number) => Math.round(Math.max(bw / 2 + 2, Math.min(v, win.width - bw / 2 - 2)))
+  const end = (v: number) => Math.round(Math.max(bw + 2, Math.min(v, win.width - 2)))
   if (r.height >= 44 && r.width <= 96)
-    return {
-      keys,
-      centred: true,
-      left: Math.round(r.left + r.width / 2),
-      top: Math.round(Math.min(r.bottom - 13, win.height - 12)),
+    return { keys, centred: true, left: mid(r.left + r.width / 2), top: y(r.bottom - 13) }
+  if (r.width <= 40) return { keys, centred: true, left: mid(r.left + r.width / 2), top: y(r.bottom - 2) }
+  if (r.width >= 160 && r.height <= 40) return { keys, left: end(r.right - 6), top: y(r.top + r.height / 2) }
+  return { keys, left: end(r.right), top: y(r.bottom - 2) }
+}
+
+/** The box a badge takes on screen. */
+export const boxOf = (s: Spot) => {
+  const bw = badgeWidth(s.keys)
+  const left = s.centred ? s.left - bw / 2 : s.left - bw
+  return { left, right: left + bw, top: s.top - BADGE_H / 2, bottom: s.top + BADGE_H / 2 }
+}
+/** Badges never lie over each other: one that would is moved up clear of the one already placed, and left out where that
+ *  takes it off the window. In the order given (the order the controls registered). Pure. */
+export function apart(spots: Spot[]): Spot[] {
+  const out: Spot[] = []
+  for (const s of spots) {
+    if (s.rows) {
+      out.push(s)
+      continue
     }
-  // the badge's right edge sits a little past the control's, its middle on the control's bottom edge
-  return {
-    keys,
-    left: Math.round(Math.max(bw + 2, Math.min(r.right + 2, win.width - 2))),
-    top: Math.round(Math.max(12, Math.min(r.bottom - 2, win.height - 12))),
+    let at = s
+    for (let n = 0; n < 4; n++) {
+      const b = boxOf(at)
+      const hit = out.find((o) => {
+        if (o.rows) return false
+        const x = boxOf(o)
+        return b.left < x.right + 2 && x.left < b.right + 2 && b.top < x.bottom + 2 && x.top < b.bottom + 2
+      })
+      if (!hit) break
+      at = { ...at, top: boxOf(hit).top - 2 - BADGE_H / 2 }
+    }
+    if (boxOf(at).top >= 2) out.push(at)
   }
+  return out
 }
 
 /** Is this key event the modifier of the platform pressed alone? (⌘ on a Mac, Ctrl elsewhere.) */
