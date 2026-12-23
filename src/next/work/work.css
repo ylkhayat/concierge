@@ -59,21 +59,22 @@
   width: var(--side-pane-w);
   max-width: 100%;
 }
-@container stage (min-width: 1100px) {
-  .work-chrome {
-    grid-template-areas: 'head head' 'tabs status';
-  }
-  .work-status {
-    height: var(--bar-h);
-    justify-content: flex-end;
-    padding-left: var(--s-4);
-  }
-  .work-status-slot > div {
-    justify-content: flex-end;
-  }
-  .work-bar {
-    padding-right: 0;
-  }
+/* (from 1100px of the page's MAIN region: `data-main`, the page's width less what a pane in focus gained at its left
+   (WorkLayout `useFrame`, before the first paint). A container query would ask the page's whole width, and the header
+   would re-arrange under the pointer when a pane takes the list's room; so it is the same header in focus and out) */
+.work:is([data-main='wide'], [data-main='ultra']) .work-chrome {
+  grid-template-areas: 'head head' 'tabs status';
+}
+.work:is([data-main='wide'], [data-main='ultra']) .work-status {
+  height: var(--bar-h);
+  justify-content: flex-end;
+  padding-left: var(--s-4);
+}
+.work:is([data-main='wide'], [data-main='ultra']) .work-status-slot > div {
+  justify-content: flex-end;
+}
+.work:is([data-main='wide'], [data-main='ultra']) .work-bar {
+  padding-right: 0;
 }
 .work-back {
   flex: none;
@@ -224,11 +225,19 @@
    rows' and the chat box's (which stands on this region) are one edge */
 /* the conversation is centred in the page, over the chat box (which stands at one place on every page: dock/place.ts
    standOf); the context pane, where there is one, is beside it and never under it (asideOf leaves the column its room) */
+/* (in focus the page starts further left than the chat box's room does: --focus-lead, the shell's, is what it gained;
+   a length that is nothing where no shell says it. What is read with the box keeps to the box's room; a pane that
+   fills, the Board, takes all of it) */
+@property --focus-lead {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 .work-read {
-  left: var(--aside);
+  left: calc(var(--aside) + var(--focus-lead));
 }
 .work-panel:not([data-fill]) {
-  padding-left: var(--aside);
+  padding-left: calc(var(--aside) + var(--focus-lead));
 }
 .work-canvas {
   container: pic / inline-size;
@@ -276,6 +285,65 @@
   }
   .work-chat-toggle {
     display: none;
+  }
+}
+/* ── Focus on the Board (paneFocus.ts): the Board is the page. From 1100px, where the conversation is a lane beside
+   it, the lane folds to a strip at the Board's left: its button, and how many lines are new. A press opens the lane
+   over the Board's edge (the Board does not move) and another closes it. The context pane is not drawn. Out of
+   focus everything is where it was. */
+.work-strip-new {
+  display: none;
+}
+@container stage (min-width: 1100px) {
+  .work[data-focus] .work-body {
+    --lane-strip: calc(var(--ctl-md) + 2 * var(--s-2));
+  }
+  .work[data-focus][data-slide='board']:not([data-pane]) .work-body {
+    --aside: 0px;
+  }
+  .work[data-focus][data-slide='board']:not([data-pane]) .work-aside {
+    display: none;
+  }
+  .work[data-focus] .work-canvas {
+    left: var(--lane-strip);
+  }
+  .work[data-focus] .work-lane {
+    width: var(--lane-strip);
+  }
+  /* (open, it lies over the Board's edge: over the map's head and the agent's pointer, its button over it) */
+  .work[data-focus] .work-lane[data-open] {
+    z-index: var(--z-lane);
+    width: var(--lane);
+  }
+  /* (folded, the conversation is kept as it was, not drawn; the strip's first 36px are a pane head like the map's) */
+  .work[data-focus] .work-lane:not([data-open]) > .chat {
+    visibility: hidden;
+  }
+  .work[data-focus] .work-lane:not([data-open])::before {
+    content: '';
+    position: absolute;
+    top: calc(var(--pane-head-h) - 1px);
+    right: 0;
+    left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .work[data-focus] .chat > .pane-head {
+    padding-left: var(--lane-strip);
+  }
+  .work[data-focus] .work-chat-toggle {
+    z-index: calc(var(--z-lane) + 1);
+    display: inline-flex;
+    top: calc((var(--pane-head-h) - var(--ctl-md)) / 2);
+    left: var(--s-2);
+  }
+  .work[data-focus] .work-strip-new {
+    position: absolute;
+    z-index: var(--z-labels);
+    top: calc(var(--pane-head-h) + var(--s-2));
+    left: 0;
+    display: block;
+    width: var(--lane-strip);
+    text-align: center;
   }
 }
 /* the context pane: the quiet details as names and values, then where the Board stands */

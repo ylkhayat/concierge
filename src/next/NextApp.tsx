@@ -94,6 +94,7 @@ import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './s
 import { AlertsButton, AlertsPopover } from './shell/Alerts.tsx'
 import { fixOf, StatusSlot, useTroubles, useUpdate } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
+import { usePaneFocus } from './work/paneFocus.ts'
 import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
 import './shell/shell.css'
 import { KEYS } from '../shortcuts.ts'
@@ -156,6 +157,7 @@ export function NextApp() {
   useEffect(startUsage, [])
   const [root, setRoot] = useState<HTMLDivElement | null>(null) // the app's own box: its width picks the arrangement
   const arr = useArrangement(root)
+  const paneFocus = usePaneFocus() // the kind of pane an item page shows asks for the room (work/paneFocus.ts)
   const [route, setRoute] = useState<Route>(firstRoute)
   const { dest, selected, design: designView } = route
   const listed = dest === 'inbox' || dest === 'work'
@@ -854,9 +856,13 @@ export function NextApp() {
     )
   }
 
-  const narrow = arr === 'narrow',
-    sidebar = arr === 'ultra' // the labelled sidebar stands in the rail's place
   const beside = atLeast(arr, 'wide') // the list and the open item side by side
+  // focus: an item's pane has the room. The list is put away (mounted, its rows where they were) and the sidebar falls
+  // back to the icon rail; the grid's tracks, and so the chat box and the agents strip, stay where they are (shell.css)
+  const focused = paneFocus && beside && listed && !!selected && !settingsOpen
+  const narrow = arr === 'narrow',
+    ultra = arr === 'ultra',
+    sidebar = ultra && !focused // the labelled sidebar stands in the rail's place
   const listShown = beside || !selected,
     itemShown = beside || !!selected
   const backLabel = dest === 'inbox' ? 'Inbox' : 'Work' // where the way back goes: the list's own name
@@ -884,7 +890,7 @@ export function NextApp() {
       kind={kind}
       kinds={kinds}
       onKind={setWorkKind}
-      sidebar={sidebar}
+      sidebar={ultra}
       beside={beside}
       focus={focus}
       selected={selected}
@@ -903,6 +909,7 @@ export function NextApp() {
     <div
       ref={setRoot}
       data-arr={arr}
+      data-focus={focused ? 'main' : undefined}
       className="shell bg-bg-app text-fg-1 antialiased"
       style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}
     >
@@ -989,7 +996,7 @@ export function NextApp() {
             box is in the shell's own `dock` area, the same place on every page */}
         <div className="shell-body" data-listed={listed ? '' : undefined}>
           {beside && listed && !awayFocus && (
-            <aside className={`shell-list ${settingsOpen ? 'hidden' : ''}`}>{list}</aside>
+            <aside className={`shell-list ${settingsOpen || focused ? 'hidden' : ''}`}>{list}</aside>
           )}
           <div className="shell-main relative flex min-h-0 min-w-0 flex-col">
             {/* Settings fills the content area with the rail still there; what was open stays mounted behind it, as it was */}

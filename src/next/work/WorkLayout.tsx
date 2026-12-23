@@ -20,6 +20,8 @@ import {
   ChevronDown,
   LayoutDashboard,
   ListChecks,
+  Maximize2,
+  Minimize2,
   MessageSquareText,
   MoreHorizontal,
   X,
@@ -35,11 +37,12 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
   type ReactNode,
   type RefObject,
 } from 'react'
-import { atLeast, bandOf, useBand, type Band } from '../../design/bands.ts'
+import { atLeast, bandOf, type Band } from '../../design/bands.ts'
 import { Button, IconButton } from '../../design/Button.tsx'
 import { Chip } from '../../design/Chip.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
@@ -60,6 +63,7 @@ import { useBasic } from '../../level.ts'
 import { PUBLISH_KEY } from '../../components/PublishSwitch.tsx'
 import { DetailList, type MetaItem } from './Meta.tsx'
 import { DOCK_GUTTER, DOCK_W } from '../dock/place.ts'
+import { FOCUS_KEY, paneFocus, usePaneFocus } from './paneFocus.ts'
 import '../kit/kit.css'
 import './work.css'
 
@@ -72,9 +76,15 @@ const READ_W = DOCK_W + 2 * DOCK_GUTTER
 export const asideOf = (w: number): number =>
   bandOf(w) === 'ultra' ? Math.min(640, Math.max(352, Math.round(w * 0.3)), Math.floor((w - READ_W) / 2)) : 0
 
-/** The page's own width as one of its four arrangements, known before the first paint (so nothing is drawn in one and
- *  redrawn in another). The stylesheet reads the same thresholds as container queries; this is for what a stylesheet
- *  can't decide: what the menu lists. It also says the context pane's width to the page (--work-aside). */
+/** The width of the page's main region: the page's own, less what a pane in focus gained at its left (the shell's
+ *  --focus-lead, a registered length: shell.css). What is read with the chat box, and the context pane beside it, are
+ *  arranged for this width in focus and out of it, so giving a pane the room re-arranges nothing else. */
+const mainWidth = (el: HTMLElement) =>
+  Math.max(0, el.clientWidth - (parseFloat(getComputedStyle(el).getPropertyValue('--focus-lead')) || 0))
+
+/** The page's main region as one of its four arrangements, known before the first paint (so nothing is drawn in one
+ *  and redrawn in another). The stylesheet reads the same thresholds as container queries; this is for what a
+ *  stylesheet can't decide: what the menu lists. It also says the context pane's width to the page (--work-aside). */
 export function useFrame(): [RefObject<HTMLDivElement | null>, Size] {
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<Size>('mid')
@@ -82,10 +92,15 @@ export function useFrame(): [RefObject<HTMLDivElement | null>, Size] {
     const el = ref.current
     if (!el) return
     const read = () => {
-      const w = el.clientWidth
-      if (!w) return // (not shown: the list stands in its place)
+      if (!el.clientWidth) return // (not shown: the list stands in its place)
+      const w = mainWidth(el)
       el.style.setProperty('--work-aside', `${asideOf(w)}px`)
+      el.dataset.main = bandOf(w) // (the header's arrangement: work.css)
       setSize(bandOf(w))
+      if (sizes.get(el) !== bandOf(w)) {
+        sizes.set(el, bandOf(w))
+        sizeSubs.forEach((f) => f())
+      }
     }
     read()
     const o = new ResizeObserver(read)
@@ -94,6 +109,18 @@ export function useFrame(): [RefObject<HTMLDivElement | null>, Size] {
   }, [])
   return [ref, size]
 }
+/** The same answer for the layout itself, which is handed the page's box and not its size: read from the one
+ *  observer above (no second measure of the same box). */
+const sizes = new WeakMap<HTMLElement, Size>(),
+  sizeSubs = new Set<() => void>()
+const onSize = (f: () => void) => {
+  sizeSubs.add(f)
+  return () => {
+    sizeSubs.delete(f)
+  }
+}
+const useMainSize = (frame: RefObject<HTMLElement | null>): Size | undefined =>
+  useSyncExternalStore(onSize, () => (frame.current ? sizes.get(frame.current) : undefined))
 
 /** A look at something the user was sent to once: its border pulses (box-shadow and opacity only; the stylesheet stills it
  *  for those who asked for less motion), then goes back to rest. */
@@ -129,7 +156,8 @@ const slideOf = (key: string, at: Slide): Slide | undefined =>
           ? nextSlide(at, 1)
           : undefined
 /** The page's own keys, said in the controls' tips (a kbd) and in the ? sheet (src/shortcuts.ts): 1 and 2, ← and →, [ and ]
- *  go to a slide; a pane's key opens it (k Check, s Stack; again: back to the slide); c writes in the box, . opens the "more" menu, Enter presses
+ *  go to a slide; a pane's key opens it (k Check, s Stack; again: back to the slide); c writes in the box, z gives the
+ *  pane the room or gives it back (focus: paneFocus.ts), . opens the "more" menu, Enter presses
  *  the one button of the header (only where nothing has the focus: a focused control keeps its own Enter). Not while
  *  typing, with a modifier, with a dialog or anything else open over the page, or right after "g" (the chord's second key,
  *  "g c", is the codebase's). The slide keys are taken before anything else hears them ([ and ] stepped a stack before). */
@@ -207,6 +235,12 @@ function usePageKeys(
           e.preventDefault()
           sw.focus()
           sw.click()
+        }
+      } else if (e.key === FOCUS_KEY) {
+        // the pane has the room, or gives it back (only where the control is drawn: a window with a list column)
+        if (root.querySelector<HTMLElement>('.work-focus')?.checkVisibility()) {
+          e.preventDefault()
+          paneFocus.toggle()
         }
       } else if (e.key === '.') {
         const more = root.querySelector<HTMLElement>('.work-row1 [aria-label="More actions"]')
@@ -441,8 +475,8 @@ export function WorkLayout({
   const ids = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const onPicture = slide === 'board'
   // ultra: the Board stands beside the column on Activity too (work.css), live unless a pane that fills the page is over it
-  const band = useBand(frame),
-    beside = !!band && atLeast(band, 'ultra')
+  const main = useMainSize(frame),
+    beside = !!main && atLeast(main, 'ultra')
   // what arrived while you were on the picture: counted from what was there when you left the activity
   const lines = live.feed.filter((a) => a.kind !== 'section').length
   // (opened on the picture: from when its activity was first read)
@@ -463,7 +497,7 @@ export function WorkLayout({
   const [landed, setLanded] = useState<string>()
   if (!statusWait && landed !== subject) setLanded(subject)
   const waiting = !!statusWait && landed !== subject
-  const [chatOpen, setChatOpen] = useState(false) // under 1100px: the conversation as a sheet over the board
+  const [chatOpen, setChatOpen] = useState(false) // under 1100px, and in focus: the conversation as a sheet over the board
   const open = panes.find((s) => s.id === pane)
   const mode = modeOf(slide, pane)
   // the strip: the slides, then the panes that have a tab; a pane opened from a menu or a link is the last, while it is open
@@ -476,6 +510,10 @@ export function WorkLayout({
     ...(temp ? [{ id: temp.id, go: () => onPane(temp.id) }] : []),
   ]
   const here = pane ?? slide
+  // focus: the kind of pane on screen is said to the shell, which gives it the list's room when that kind asks for it
+  // (the Board does by default) or was given it with the control below. Said before the paint: nothing is drawn twice
+  useLayoutEffect(() => paneFocus.show(here), [here])
+  const focused = usePaneFocus()
   // a mark on a tab: its count after the word, its state a dot on the icon (the tab keeps its width when a dot arrives)
   // (a count's room is kept on every tab that can have one: the read that brings it moves nothing; Activity has none, its
   // news is its dot and its tip)
@@ -546,6 +584,7 @@ export function WorkLayout({
       data-slide={slide}
       data-pane={open ? open.id : undefined}
       data-chat={chatOpen ? '' : undefined}
+      data-focus={focused ? '' : undefined}
     >
       <div className="work-chrome">
         <header className="page-head work-row1">
@@ -568,6 +607,16 @@ export function WorkLayout({
           <div className="work-primary">
             {primaryWait ? <span aria-hidden className="work-skel" /> : withKey(primary)}
           </div>
+          <IconButton
+            variant="ghost"
+            icon={focused ? Minimize2 : Maximize2}
+            label={focused ? 'Leave focus' : 'Focus'}
+            keys={FOCUS_KEY}
+            tipSide="bottom"
+            aria-pressed={focused}
+            className="work-focus"
+            onClick={() => paneFocus.toggle()}
+          />
           <Menu
             variant="ghost"
             icon={MoreHorizontal}
@@ -676,11 +725,17 @@ export function WorkLayout({
           <IconButton
             variant="quiet"
             icon={chatOpen ? X : MessageSquareText}
-            label={chatOpen ? 'Close the conversation' : 'The conversation'}
+            label={chatOpen ? 'Close the conversation' : fresh ? `The conversation: ${fresh} new` : 'The conversation'}
             tipSide="right"
             className="work-chat-toggle"
             onClick={() => setChatOpen(!chatOpen)}
           />
+        )}
+        {/* (in focus the lane is a strip: how many lines are new stays in sight under its button) */}
+        {onPicture && !open && !chatOpen && fresh > 0 && (
+          <span aria-hidden className="work-new work-strip-new">
+            {fresh}
+          </span>
         )}
         {/* a pane: the body of its mode, one layer over the main region, kept while it fades out; what is under it is inert */}
         <section

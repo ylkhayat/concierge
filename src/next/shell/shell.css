@@ -135,9 +135,27 @@
 .shell-main {
   grid-area: 1 / list-start / 2 / main-end;
 }
-/* the shell's list is beside it (not put away behind Settings) */
+/* the shell's list is beside it (not put away behind Settings, or by a pane in focus) */
 .shell-list:not(.hidden) + .shell-main {
   grid-area: main;
+}
+/* ── Focus: the pane of the open item has the room (work/paneFocus.ts says when; the page sets nothing here) ───────
+   `data-focus="main"` on the shell. The grid's TRACKS do not change, so the `dock` area, the chat box in it and the
+   agents strip at the list track's foot are where they were. What changes is who is drawn in the tracks:
+     - the list is put away (as behind Settings: mounted, not drawn), so the page takes `list` and `main` together;
+     - from 1700px the labelled sidebar is the icon rail (NextApp draws it so), and the page starts at the rail's edge:
+       it reaches back over the part of the `rail` track the strip leaves free.
+   --focus-lead is what the page gained at its left: a page keeps what is read with the chat box (the conversation,
+   a reading pane) that far in, over the box, and gives the rest to a pane that fills (work/work.css). */
+.shell[data-focus='main'] {
+  --focus-lead: calc(var(--shell-list) + var(--shell-rail) - var(--rail-w));
+}
+.shell[data-focus='main'] .shell-main {
+  margin-left: calc(var(--rail-w) - var(--shell-rail));
+}
+/* the control that gives a pane the room (WorkLayout) is drawn where there is a list column to give */
+.shell:is([data-arr='narrow'], [data-arr='mid']) .work-focus {
+  display: none;
 }
 /* the chat box's row (dock/dock.css): across `list` and `dock`, so the agents strip has the list's foot and the box
    the `dock` area. It lies over the list's last 100px and takes no click there itself */
@@ -160,7 +178,10 @@
 .shell:has(.dock-watch[data-desk]) .shell-list .list-scroll {
   padding-bottom: 60px;
 }
-.shell:has(.shell-list .level-note) .shell-list:not(.hidden) ~ .dock-row > .dock-watch[data-watch][data-desk] {
+.shell:has(.shell-list .level-note)
+  :is(.shell-list:not(.hidden), .shell[data-focus='main'] .shell-list)
+  ~ .dock-row
+  > .dock-watch[data-watch][data-desk] {
   bottom: var(--pane-head-h);
 }
 

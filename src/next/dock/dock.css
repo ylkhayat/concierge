@@ -489,8 +489,9 @@
   max-width: none;
 }
 /* the list fills the column: the strip lies over a band of the page's ground, and the list's last rows end under it. The
-   band is as tall as the box's bar is from the window's foot, so the strip's line is the bar's line */
-.shell-list:not(.hidden) ~ .dock-row > .dock-watch[data-watch][data-desk] {
+   band is as tall as the box's bar is from the window's foot, so the strip's line is the bar's line. (A pane in focus
+   puts the list away and leaves this cell as it is: the strip is the same box at the same place) */
+:is(.shell-list:not(.hidden), .shell[data-focus='main'] .shell-list) ~ .dock-row > .dock-watch[data-watch][data-desk] {
   bottom: 0;
   height: 60px;
   align-items: flex-end;
