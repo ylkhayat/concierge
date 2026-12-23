@@ -42,49 +42,110 @@ export function SkillPanel({ skillKey, owned }: { skillKey: string; owned: boole
   )
 }
 
-/** The radar and the six axes beside it (its words), each with where the pending change takes it. */
+/** A change waiting on the skill that can be reviewed: pending, and made against the text as it is now. */
+export const reviewing = (d?: Pick<HealthDetail, 'proposal'>) =>
+  d?.proposal?.status === 'pending' && !d.proposal.stale ? d.proposal : undefined
+
+/** The key of the one radar while a change is reviewed: the filled shape is the skill now, the outline is it with the change. */
+export function ScoresKey({ d }: { d?: HealthDetail }) {
+  if (!reviewing(d)?.after) return null
+  return (
+    <span className="flex items-center gap-3 text-meta text-fg-3">
+      <span className="inline-flex items-center gap-1.5">
+        <span className="sk-key" data-k="to" />
+        Now
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="sk-key" data-k="from" />
+        With the change
+      </span>
+    </span>
+  )
+}
+
+/** How far the change moves a score, coloured by whether that is better; nothing when it stays. */
+function Move({ n }: { n: number }) {
+  if (!n) return null
+  return (
+    <span className={n > 0 ? 'font-medium text-ok-text' : 'text-fail-text'}>
+      {n > 0 ? '+' : '−'}
+      {Math.abs(n)}
+    </span>
+  )
+}
+
+/**
+ * The skill's ONE radar and its six axes beside it, each with its reason. While a change is reviewed the same radar says
+ * both: the filled shape is the skill now, the outline is it with the change; every line reads now → with the change and
+ * how far that moves it (what a load weighs with the change is in Usage, what it saves in the Change: said once).
+ * The block is one height loading and loaded, reviewed or not: nothing under it moves.
+ */
 export function Scores({ d }: { d?: HealthDetail }) {
   const s = d?.score
-  const after = d?.proposal?.status === 'pending' && !d.proposal.stale ? d.proposal.after : undefined
+  const p = reviewing(d)
+  const after = p?.after
   const axes = s?.axes.map((a) => ({ ...a, why: `${AXES.find((x) => x.id === a.id)?.means}. ${a.why}` }))
+  const line = 'flex h-ctl-sm items-center gap-2 text-small'
+  // (where the change takes a score: said only when it moves it, so the eye lands on what the change does)
+  const to = (v: number | undefined, same: boolean) =>
+    after && (
+      <span className="nums w-12 shrink-0 text-fg-1">
+        {!same && (
+          <>
+            <span className="text-fg-4">→</span> {v}
+          </>
+        )}
+      </span>
+    )
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <Radar label={`${d?.name ?? 'Skill'} scores`} axes={axes} after={after?.axes.map((a) => a.score)} />
+      <Radar
+        label={`${d?.name ?? 'Skill'} scores`}
+        axes={axes}
+        after={after?.axes.map((a) => a.score)}
+        afterLabel="with the change"
+      />
       <ul className="min-w-64 flex-1 space-y-0.5">
         {AXES.map((x, i) => {
           const a = s?.axes[i],
-            to = after?.axes[i]?.score
+            t = after?.axes[i]?.score
           return (
             <li
               key={x.id}
-              className="flex h-ctl-sm items-center gap-2 text-small"
+              className={line}
               data-place={a && `score:${x.id}`}
               data-place-kind="score"
               data-place-what={
                 a &&
-                `${x.label} ${a.score}${to !== undefined && to !== a.score ? ` → ${to} with the change` : ''}, ${x.means}: ${a.why}`
+                `${x.label} ${a.score}${t !== undefined && t !== a.score ? ` → ${t} with the change` : ''}, ${x.means}: ${a.why}`
               }
             >
               <Tip focusable text={x.means} className="w-12 shrink-0">
                 <span className="text-fg-2">{x.label}</span>
               </Tip>
-              <span className="nums w-16 shrink-0 text-fg-1">
-                {a ? a.score : ''}
-                {a && to !== undefined && to !== a.score && <span className="text-fg-3"> → {to}</span>}
-              </span>
-              <span className="min-w-0 truncate text-fg-3">{a?.why}</span>
+              <span className={`nums w-7 shrink-0 text-right ${after ? 'text-fg-2' : 'text-fg-1'}`}>{a?.score}</span>
+              {a && to(t, t === a.score)}
+              {a && after && (
+                <span className="nums w-9 shrink-0 text-right">
+                  <Move n={(t ?? a.score) - a.score} />
+                </span>
+              )}
+              <span className="min-w-0 flex-1 truncate text-fg-3">{a?.why}</span>
             </li>
           )
         })}
-        <li className="flex h-ctl-sm items-center gap-2 text-small">
-          <span className="w-12 font-medium text-fg-1">Overall</span>
-          <span className="nums w-16 shrink-0 font-medium text-fg-1">
-            {s?.overall ?? ''}
-            {s && after && after.overall !== s.overall && (
-              <span className="font-normal text-fg-3"> → {after.overall}</span>
-            )}
+        <li className={`${line} font-medium`}>
+          <span className="w-12 shrink-0 text-fg-1">Overall</span>
+          <span className={`nums w-7 shrink-0 text-right ${after ? 'text-fg-2' : 'text-fg-1'}`}>{s?.overall}</span>
+          {s && to(after?.overall, after?.overall === s.overall)}
+          {s && after && (
+            <span className="nums w-9 shrink-0 text-right">
+              <Move n={after.overall - s.overall} />
+            </span>
+          )}
+          <span className="min-w-0 flex-1 truncate font-normal text-fg-3">
+            {s ? 'the mean, pulled toward the weakest' : ''}
           </span>
-          <span className="min-w-0 truncate text-fg-3">{s ? 'the mean, pulled toward the weakest' : ''}</span>
         </li>
       </ul>
     </div>
@@ -258,17 +319,18 @@ export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; 
       <div className="flex flex-wrap items-center gap-2">
         {running ? (
           <Analysing name={d.name} since={run.since} />
+        ) : // (no change yet: said on the line the analysis takes while it runs, so pressing Analyse moves nothing)
+        !p ? (
+          head && <span className="text-small text-fg-3">No change proposed. Analyse asks a model for one.</span>
         ) : (
-          p && (
-            <span className="nums text-small text-fg-2">
-              {p.origin === 'model' ? 'Analysed' : p.origin === 'copies' ? 'Newest copy' : 'Rules'} · {taken} of{' '}
-              {live.length} edits · {kTok(p.tokensBefore)} → {kTok(p.tokensAfter)} tokens
-              {p.costUsd ? ` · $${p.costUsd.toFixed(2)}` : ''}
-              {p.origin === 'rules' && p.tokensBefore > 3000 && p.tokensBefore - p.tokensAfter < p.tokensBefore / 10
-                ? ' · rules alone barely slim it: Analyse for the real cuts'
-                : ''}
-            </span>
-          )
+          <span className="nums text-small text-fg-2">
+            {p.origin === 'model' ? 'Analysed' : p.origin === 'copies' ? 'Newest copy' : 'Rules'} · {taken} of{' '}
+            {live.length} edits · {kTok(p.tokensBefore)} → {kTok(p.tokensAfter)} tokens
+            {p.costUsd ? ` · $${p.costUsd.toFixed(2)}` : ''}
+            {p.origin === 'rules' && p.tokensBefore > 3000 && p.tokensBefore - p.tokensAfter < p.tokensBefore / 10
+              ? ' · rules alone barely slim it: Analyse for the real cuts'
+              : ''}
+          </span>
         )}
         <span className="ml-auto flex flex-wrap items-center gap-1">
           {!head && (d.analyse?.ok ?? (!p || p.status === 'pending')) && (
@@ -449,12 +511,12 @@ export function Copies({
   const tidy = useHealthAct('copies', { name, action: 'tidy', confirm: true })
   const pr = settle?.pr?.match(/\/pull\/(\d+)/)?.[1]
   return (
-    <div className="flex flex-wrap items-center gap-2 text-small text-fg-2">
+    <div className="flex items-center gap-2 text-small text-fg-2">
       <Dot
         tone={!settle ? 'wait' : settle.fate === 'blocked' ? 'fail' : settle.fate === 'pr' ? 'wait' : 'ok'}
         hollow={settle?.fate === 'pr'}
       />
-      <span>
+      <span className="min-w-0 flex-1">
         {!settle ? (
           <>
             Newest in {copies?.newest.where}; older in {copies?.stale.map((s) => s.where).join(', ')}
@@ -476,14 +538,14 @@ export function Copies({
         )}
       </span>
       {settle?.fate === 'blocked' ? (
-        <span className="ml-auto">
+        <span className="shrink-0">
           <Button variant="ghost" size="sm" act={retry}>
             Retry
           </Button>
         </span>
       ) : (
         !settle && (
-          <span className="ml-auto">
+          <span className="shrink-0">
             <Confirm
               variant="ghost"
               size="sm"

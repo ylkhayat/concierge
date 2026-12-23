@@ -5,6 +5,10 @@
 // The page is three columns where the window has room (views.css .sk-cols): what it is and costs (Health, Usage, where
 // the money goes), what to do (the Change, then Compare), and its history (the Versions, the Findings). Two columns
 // under 1700px of the stage (the history under what it is), one under 900px, in reading order.
+//
+// While the skill is read (`data-loading`) each part shows in the shape it will have. A part that stands under one whose
+// height only the answer knows (`data-late`: where the money goes, the change) is not drawn until then, so it appears
+// in its place and never moves (views.css says which parts that is at each width).
 import type { ReactNode } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { SectionLabel } from '../../next/kit/Row.tsx'
@@ -21,8 +25,8 @@ import {
   Findings as FindingRows,
   Proposal,
   Scores,
+  ScoresKey,
   Stale,
-  useAnalysis,
 } from './SkillPanel.tsx'
 import { Plan } from './Plan.tsx'
 import { DiffReview } from './DiffReview.tsx'
@@ -36,7 +40,7 @@ export const useSkillHealth = (key?: string) =>
 export function ScoresSection({ d }: { d?: HealthDetail }) {
   return (
     <section className="card">
-      <SectionLabel>Health</SectionLabel>
+      <SectionLabel end={<ScoresKey d={d} />}>Health</SectionLabel>
       <Scores d={d} />
     </section>
   )
@@ -64,7 +68,7 @@ export function SkillColumns({
 }) {
   const v = useVersionPick(d)
   return (
-    <div className="sk-cols col-span-full">
+    <div className="sk-cols col-span-full" data-loading={d ? undefined : ''}>
       <div className="sk-col" data-col="info">
         {health && <ScoresSection d={d} />}
         {usage}
@@ -77,7 +81,7 @@ export function SkillColumns({
       </div>
       {health && (
         <div className="sk-col" data-col="rail">
-          <section className="card">
+          <section className="card" data-late="rail">
             <SectionLabel count={d?.versions?.length}>Versions</SectionLabel>
             {d ? (
               <Timeline d={d} pick={v.pick} onPick={v.on} />
@@ -86,7 +90,7 @@ export function SkillColumns({
               <div aria-busy style={{ height: (versions > 1 ? 68 : 0) + Math.max(1, versions) * 52 }} />
             )}
           </section>
-          <section className="card">
+          <section className="card" data-late="">
             <SectionLabel count={d?.findings?.length}>Findings</SectionLabel>
             {d ? <FindingRows d={d} /> : <SkeletonRows rows={3} size="sm" />}
           </section>
@@ -103,7 +107,7 @@ export function SkillColumns({
 function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) {
   if (!d)
     return (
-      <section className="card">
+      <section className="card" data-late="main" data-sk-change="">
         <SectionLabel end={<AnalyseButton />}>Change</SectionLabel>
         <SkeletonRows rows={3} size="sm" />
       </section>
@@ -111,7 +115,7 @@ function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) 
   const p = d.proposal
   const reviewable = !!p && p.status === 'pending' && !p.stale && p.hunks.some((h) => h.tag !== 'keep')
   return (
-    <section className="card space-y-2">
+    <section className="card space-y-2" data-sk-change="">
       <SectionLabel end={<AnalyseButton d={d} />}>Change</SectionLabel>
       {removed && <Restore name={d.name} />}
       {d.held && (
@@ -131,24 +135,8 @@ function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) 
         ) : (
           <DiffReview key={d.key} d={d} />
         )
-      ) : (
-        <NoChange d={d} none={!p} />
-      )}
+      ) : null}
     </section>
-  )
-}
-
-/** No change at all: one line, the same line while an analysis runs (so pressing Analyse moves nothing), or nothing. A
- *  change already there stays as it is while it runs (the Analysing line takes its summary's place). */
-function NoChange({ d, none }: { d: HealthDetail; none: boolean }) {
-  const run = useAnalysis(d)
-  if (!none) return null
-  return (
-    <p className="text-small text-fg-3">
-      {run.running
-        ? 'Its change shows here when the analysis is done.'
-        : 'No change proposed. Analyse asks a model for one.'}
-    </p>
   )
 }
 

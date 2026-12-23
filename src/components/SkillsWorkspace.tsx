@@ -1182,6 +1182,14 @@ function Detail({
   // one page for the skill. Health (radar and reasons) beside its use, then the change waiting, the
   // findings and the versions; a skill no check reads (an organization's) keeps the model's suggestions instead
   const hd = useSkillHealth(h?.key)
+  // the change across skills it is part of: the skill's own answer once it is read, the list of changes until then (so the
+  // head is whole from the first frame)
+  const changes = useChanges()
+  const part = hd.data
+    ? hd.data.change
+    : changes.data?.changes.find(
+        (c) => c.status !== 'drafting' && !!h && c.sources.includes(h.place) && c.skills.some((s) => s.name === r.name),
+      )
   // where it really comes from: the source the health check read it in (its repository, as renamed), else its kind
   const hvq = useApi<HealthView>(h ? '/skills/health' : undefined)
   const where = hvq.data?.places.find((p) => p.key === h?.place)?.label
@@ -1193,8 +1201,11 @@ function Detail({
           label="Runs"
           value={r.runs}
           sub={
-            <span className="inline-flex items-center gap-1.5">
-              {early} → {late} <Trend now={late} before={early} />
+            <span className="flex flex-wrap items-center gap-x-1.5">
+              <span className="whitespace-nowrap">
+                {early} → {late}
+              </span>
+              <Trend now={late} before={early} />
             </span>
           }
         />
@@ -1212,7 +1223,7 @@ function Detail({
           value={tok(h?.tokens ?? r.tokens)}
           sub={
             waits(h)
-              ? `${tok(h!.proposal!.tokensAfter)} with the change`
+              ? `→ ${tok(h!.proposal!.tokensAfter)} with the change`
               : r.tokens && r.runs
                 ? `${tok(r.tokens * r.runs)} over its runs`
                 : ' '
@@ -1278,14 +1289,30 @@ function Detail({
           }
           tools={
             <>
-              {hd.data?.change && onChange && (
+              {/* ONE chip says what is being reviewed, there from the first frame (the list knows both): the change across
+                  skills this one is part of, else the change Concierge prepared for it alone */}
+              {part && onChange ? (
                 <Chip
-                  dot={hd.data.change.stale ? 'wait' : 'accent'}
-                  onClick={() => onChange({ id: hd.data!.change!.id })}
-                  tip={hd.data.change.note}
+                  dot={part.stale ? 'wait' : 'accent'}
+                  onClick={() => onChange({ id: part.id })}
+                  tip={hd.data?.change?.note ?? 'Open the change'}
                 >
-                  Part of change: {hd.data.change.title}
+                  Part of change: {part.title}
                 </Chip>
+              ) : (
+                waits(h) && (
+                  <Chip
+                    dot="accent"
+                    tip="Concierge prepared a change to this skill. Health shows it now and with the change"
+                    onClick={() =>
+                      document
+                        .querySelector('[data-sk-change]')
+                        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+                    }
+                  >
+                    Reviewing a change
+                  </Chip>
+                )
               )}
               {h?.local && <MoveInto name={r.name} skillKey={h.key} toast={toast} />}
               {mine && (

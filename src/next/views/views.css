@@ -149,6 +149,23 @@
 .sk-col[data-col='rail'] > :last-child {
   order: 5;
 }
+/* the skill being read: a part under one whose height only the answer knows is drawn when it is read, in its place.
+   One column: all of them. Two: the change heads its column. Three: the versions head theirs too. */
+.sk-cols[data-loading] [data-late],
+.sk-cols[data-loading] .sk-col[data-col='rail'] {
+  visibility: hidden;
+}
+@container stage (min-width: 900px) {
+  .sk-cols[data-loading] [data-late='main'] {
+    visibility: visible;
+  }
+}
+@container stage (min-width: 1700px) {
+  .sk-cols[data-loading] .sk-col[data-col='rail'],
+  .sk-cols[data-loading] [data-late='rail'] {
+    visibility: visible;
+  }
+}
 @container stage (min-width: 900px) {
   .sk-cols {
     display: grid;
@@ -375,32 +392,31 @@
   background: color-mix(in oklab, var(--accent) 16%, transparent);
 }
 
-/* --- Compare: the radars at the left, each axis's move beside them */
-.sk-cmp {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-6);
+/* --- Compare: each number's move between two versions, in as many columns as the room holds */
+.sk-moves {
+  /* read down, then across: the six axes in their order, then the sums */
+  columns: 14.5rem;
+  column-gap: var(--s-6);
 }
-.sk-deltas {
-  border-collapse: collapse;
-}
-.sk-deltas th {
-  padding-right: var(--s-4);
-  color: var(--fg-2);
-  font-weight: 400;
-  text-align: left;
-}
-.sk-deltas td {
+.sk-moves > div {
+  display: grid;
+  break-inside: avoid;
   height: 24px;
-  padding-inline: 4px;
+  grid-template-columns: minmax(0, 1fr) 2.5rem 0.75rem 2.5rem 3rem;
+  align-items: center;
+  column-gap: 4px;
+}
+.sk-moves dt {
+  overflow: hidden;
+  color: var(--fg-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sk-moves dd {
   text-align: right;
 }
-.sk-deltas td:last-child {
-  min-width: 4rem;
-}
-.sk-deltas tr[data-sum] > * {
-  padding-top: var(--s-2);
+.sk-moves > div[data-sum] > dt,
+.sk-moves > div[data-sum] > dd:nth-of-type(3) {
   color: var(--fg-1);
   font-weight: var(--font-weight-medium);
 }

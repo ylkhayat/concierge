@@ -13,7 +13,6 @@ import { useApi } from '../../query.ts'
 import type { HealthDetail, VersionText } from '../../../server/skillHealthRun.ts'
 import type { Version, ProposalEvent } from '../../../server/skillVersions.ts'
 import { AXES } from '../../../server/skillScore.ts'
-import { Radar } from './Radar.tsx'
 import { WholeFile } from './DiffReview.tsx'
 import { EffectLine, usd } from './Cost.tsx'
 import { kTok } from './SkillHealth.tsx'
@@ -39,7 +38,6 @@ const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { mont
 const linkOf = (c?: { sha: string; pr?: string; repo?: string }) =>
   c && (c.pr ?? (c.repo ? `https://github.com/${c.repo}/commit/${c.sha}` : undefined))
 const prOf = (c?: { pr?: string }) => c?.pr && `PR #${c.pr.split('/').pop()}`
-const scores = (v: Version) => AXES.map((a) => v.axes[a.id] ?? 0)
 const effectsOf = (d: HealthDetail) => (d.measured.length ? d.measured : (d.proposal?.measured ?? []))
 
 /** The two versions compared: the newest two until a click picks others (a version that lands is shown by itself). */
@@ -309,7 +307,7 @@ function Events({ events }: { events: ProposalEvent[] }) {
   )
 }
 
-/** The two picked versions side by side: radars over each other, each axis's move, tokens and cost, the text. */
+/** The two picked versions side by side: each axis's move, tokens and cost, then the text. */
 export function Compare({ d, pick }: { d: HealthDetail; pick: Pick }) {
   const a = d.versions.find((v) => v.hash === pick.from)!,
     b = d.versions.find((v) => v.hash === pick.to)!
@@ -356,40 +354,21 @@ export function Compare({ d, pick }: { d: HealthDetail; pick: Pick }) {
     ]
   return (
     <div className="space-y-3">
-      <div className="sk-cmp">
-        <Radar
-          label={`v${b.n} against v${a.n}`}
-          axes={AXES.map((x) => ({ id: x.id, label: x.label, score: b.axes[x.id] ?? 0, why: x.means }))}
-          after={scores(a)}
-          afterLabel={`in v${a.n}`}
-          size={232}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex h-ctl-sm items-center gap-4 text-meta text-fg-3">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="sk-key" data-k="from" />v{a.n}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="sk-key" data-k="to" />v{b.n}
-            </span>
+      {/* each number's move between the two, in as many columns as the room holds: no second radar (the page's one radar
+          is the skill now, and with the change being reviewed) */}
+      <dl className="sk-moves nums text-small" aria-label={`v${a.n} against v${b.n}`}>
+        {rows.map((r) => (
+          <div key={r.label} data-sum={r.label === 'Overall' ? '' : undefined}>
+            <dt>{r.label}</dt>
+            <dd className="text-fg-3">{r.from}</dd>
+            <dd className="text-fg-4">→</dd>
+            <dd className="text-fg-1">{r.to}</dd>
+            <dd>
+              <Delta n={r.delta} up={r.up} fmt={r.fmt} />
+            </dd>
           </div>
-          <table className="sk-deltas nums text-small">
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.label} data-sum={r.label === 'Overall' ? '' : undefined}>
-                  <th scope="row">{r.label}</th>
-                  <td className="text-fg-3">{r.from}</td>
-                  <td className="text-fg-4">→</td>
-                  <td className="text-fg-1">{r.to}</td>
-                  <td>
-                    <Delta n={r.delta} up={r.up} fmt={r.fmt} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        ))}
+      </dl>
       {!ta || !tb ? (
         qa.error || qb.error ? (
           <p className="text-small text-fg-3">The text of one of these versions was not kept.</p>

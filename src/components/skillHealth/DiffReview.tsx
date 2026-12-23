@@ -410,7 +410,8 @@ function Line({
 }
 
 /**
- * The rows of a diff, drawn twice and shown once by the box's own width: unified under 768px, side by side from there.
+ * The rows of a diff, drawn twice and shown once by the box's own width: unified under 768px, side by side from there
+ * (a diff whose lines are all on one side stays unified).
  * `labels`: what each changed block touches, by its first op; `onUnfold` opens a fold.
  */
 function Rows({
@@ -437,9 +438,11 @@ function Rows({
       </div>
     ) : null
   }
+  // a new file, or one removed: every line is on one side, so side by side would be half empty. One column, at any width
+  const oneSide = rows.length > 0 && (rows.every((r) => r.kind === 'add') || rows.every((r) => r.kind === 'del'))
   return (
     <div className="font-mono text-meta">
-      <div className="@3xl:hidden">
+      <div className={oneSide ? undefined : '@3xl:hidden'}>
         {wordRows(rows).map((r, k) =>
           r.kind === 'fold' ? (
             <Fold key={k} f={r} head={headOf?.(r)} onOpen={onUnfold} />
@@ -451,7 +454,7 @@ function Rows({
           ),
         )}
       </div>
-      <div className="hidden @3xl:block">
+      <div className={oneSide ? 'hidden' : 'hidden @3xl:block'}>
         {splitRows(rows).map((r, k) =>
           r.fold ? (
             <Fold key={k} f={r.fold} head={headOf?.(r.fold)} onOpen={onUnfold} />
