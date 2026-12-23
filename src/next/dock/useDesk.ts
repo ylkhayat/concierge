@@ -103,6 +103,7 @@ export function useDesk(hereKey: string | undefined): Desk {
       api(`${PATH}/${encodeURIComponent(r.id)}`, body) as Promise<Routed>,
     { onDone: put, onError: (e) => (dock.say(e.message, undefined, 'hint'), void read()) },
   )
+  const line = useRef<Promise<void>>(Promise.resolve())
   const stopped = useRef<string>(undefined)
   const stop = useAct((j: Journey) => api(stopPath(j.run!), {}), {
     onDone: () => void read(),
@@ -119,10 +120,15 @@ export function useDesk(hereKey: string | undefined): Desk {
     pending,
     held: heldOf(routed),
     // (an act never throws: no answer is "not sent", and the words go back into the box they were typed in)
-    send: (text, back) =>
-      void send.run(text).then((r) => {
-        if (!r) restore(back, text)
-      }),
+    // (one after the other: a second message typed while the first is still being routed waits its turn, and both go; the
+    // server may take seconds over one when it asks the small model)
+    send: (text, back) => {
+      line.current = line.current.then(() =>
+        send.run(text).then((r) => {
+          if (!r) restore(back, text)
+        }),
+      )
+    },
     undo: (r, back) =>
       void say.run(r, { cancel: true }).then((x) => {
         if (x?.verdict === 'cancelled') restore(back, r.text)

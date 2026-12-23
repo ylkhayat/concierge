@@ -22,6 +22,8 @@ export function debugRoutes(app: App) {
   app.get('/debug/timers', (c) => c.json(timers()))
   // the small-model gateway (ask.ts): how many questions were asked, answered from memory, shared, started ahead, and how long they took
   app.get('/debug/ask', (c) => c.json(askStats()))
+  // what the front desk decided for the last messages sent to it, and how each ended (app/frontDesk.ts), newest last
+  app.get('/debug/desk', async (c) => c.json((await import('../app/frontDesk.ts')).deskLogNow()))
   // how long starts take here: the recent ones, stage by stage, and their medians per kind (startTimes.ts): ?limit=100
   app.get('/debug/starts', (c) => c.json(starts(Math.min(500, Number(c.req.query('limit')) || 100))))
   // how long this machine takes to reach the model's API: a name lookup per address family, then a connection.

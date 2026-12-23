@@ -622,6 +622,8 @@ export type DeskDeps = {
   /** call back after ms (the grace): setTimeout, or a test's own clock */
   later?: (fn: () => void, ms: number) => void
   changed?: () => void
+  /** what was decided, and how it ended: one line each, for looking back at a message that went wrong (GET /debug/desk) */
+  logged?: (what: 'routed' | 'sent' | 'failed' | 'cancelled' | 'moved', r: Routed) => void
 }
 export type Refusal = { error: string; code: string; status: 400 | 404 | 409 }
 const FAILED_MS = 3600_000 // a failed one keeps the person's words an hour, to send them elsewhere
@@ -708,6 +710,7 @@ export class Desk {
     }
     this.all.push({ r, ...(here && { here }), ...(choice !== undefined && { choice }) })
     this.saved()
+    this.d.logged?.('routed', r)
     if (pending(r))
       (this.d.later ?? ((fn, ms) => void setTimeout(fn, ms).unref()))(() => void this.due(), GRACE_MS + 20)
     return r
@@ -737,6 +740,7 @@ export class Desk {
     }
     e.settledAt = this.d.now()
     this.saved()
+    this.d.logged?.(res.ok ? 'sent' : 'failed', e.r)
   }
 
   /** The person's say: send it there (`to`, at once), cancel it, or send it now. */
@@ -759,6 +763,7 @@ export class Desk {
       delete r.options
       e.settledAt = this.d.now()
       this.saved()
+      this.d.logged?.('cancelled', r)
       return r
     }
     if (o.to) {

@@ -12,22 +12,28 @@ import { useArm } from '../../arm.tsx'
 import { Button } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Menu } from '../../design/Menu.tsx'
-import type { Tone } from '../../design/tone.ts'
 import { useNow } from '../../lib.ts'
 import { short } from '../../time.ts'
 import { Pop } from '../kit/Pop.tsx'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
-import { costOf, rateOf, SEATS, shortOf, wordsOf, type Journey, type Routed } from './desk.ts'
+import { hueStyle } from '../cursor/hue.ts'
+import { costOf, pageOf, rateOf, SEATS, shortOf, wordsOf, type Journey, type Routed } from './desk.ts'
 import { placeItems } from './parts.tsx'
 import type { Desk } from './useDesk.ts'
 import { clockOf } from './watch.ts'
 
-const mark = (j: Journey): { tone: Tone; live?: boolean; hollow?: boolean } =>
-  j.state === 'asks'
-    ? { tone: 'wait' }
-    : j.state === 'queued'
-      ? { tone: 'idle', hollow: true }
-      : { tone: 'run', live: true }
+/** An agent's own cursor, small, in its colour (cursor/hue.ts: the colour its cursor has on the page when it is focused). It
+ *  breathes while the agent works, is an outline while it waits for a machine, and carries an amber dot when it waits for you. */
+function Cur({ j }: { j: Journey }) {
+  return (
+    <span className="desk-cur" data-state={j.state} style={hueStyle(pageOf(j)?.id ?? j.id)} aria-hidden>
+      <svg viewBox="0 0 20 22">
+        <path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" />
+      </svg>
+      {j.state === 'asks' && <Dot tone="wait" />}
+    </span>
+  )
+}
 
 export function AgentStrip({
   desk,
@@ -68,7 +74,7 @@ export function AgentStrip({
               tipSide="top"
               onClick={() => open(j)}
             >
-              <Dot {...mark(j)} />
+              <Cur j={j} />
               <span className="desk-seat-name">{shortOf(j)}</span>
             </Button>
           )
@@ -117,7 +123,7 @@ export function AgentStrip({
               key={j.key}
               size="sm"
               current={on === j.key}
-              lead={<Dot {...mark(j)} />}
+              lead={<Cur j={j} />}
               // (the row's name and what its agent is doing, on one line)
               {...{ title: j.label, hint: wordsOf(j) }}
               slots={[

@@ -118,6 +118,7 @@ import {
 } from './whiteboard.ts'
 import { ROLE_WORD } from './stackRoles.ts'
 import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
+import { hueStyle } from '../cursor/hue.ts'
 import { mayMove } from '../dock/desk.ts'
 import { dock } from '../dock/store.ts'
 import { stack, useStackShown } from '../dock/stack.ts'
@@ -2791,6 +2792,8 @@ export function Board({
     <div
       ref={outer}
       className="xb xb-talk"
+      // (this item's agent has a cursor colour of its own: cursor/hue.ts)
+      style={hueStyle(subject)}
       data-docked={docked ? '' : undefined}
       data-touring={tour ? '' : undefined}
       data-map={map ? '' : undefined}
@@ -3204,6 +3207,9 @@ export function Board({
                         <i />
                       </Button>
                     ))}
+                    <span className="cur-count">
+                      {tour.i + 1} / {tour.steps.length}
+                    </span>
                   </span>
                 )}
                 <Button

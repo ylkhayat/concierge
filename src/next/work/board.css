@@ -518,7 +518,7 @@
   flex: none;
 }
 .xb-cursor path {
-  fill: var(--accent);
+  fill: var(--cur);
   stroke: var(--surface-1);
   stroke-width: 1.5;
   stroke-linejoin: round;
@@ -2158,9 +2158,10 @@
   gap: var(--s-2);
   padding: 10px var(--s-3);
   border-radius: var(--say-tip) var(--say-r) var(--say-r) var(--say-r);
-  background: var(--overlay);
+  /* the cursor's own colour (cursor.css --cur): what it says is told from the page's text at a glance */
+  background: var(--cur);
   box-shadow: var(--e2);
-  color: var(--fg-1);
+  color: var(--on-accent);
 }
 .xb-say[data-side='bl'] {
   border-radius: var(--say-r) var(--say-tip) var(--say-r) var(--say-r);
@@ -2188,7 +2189,7 @@
   margin: 0;
   font-size: var(--fs-small);
   line-height: 18px;
-  color: var(--fg-1);
+  color: inherit;
   overflow-wrap: anywhere;
 }
 .xb-say-lead {
@@ -2235,12 +2236,13 @@
   height: 4px;
   margin: auto;
   border-radius: 9999px;
-  background: var(--fg-4);
+  background: currentColor;
+  opacity: 0.45;
 }
 .xb-say-step[aria-current] > i {
   width: 6px;
   height: 6px;
-  background: var(--accent);
+  opacity: 1;
 }
 /* --- a card of the level you are looking at (r32): its head, then what it says by its kind; a few lines, never cut mid-card --- */
 .xb-line[data-tile] > .xb-hit {
@@ -2613,6 +2615,7 @@
 .xb-say.xb-say-mine,
 .dark .xb-say.xb-say-mine {
   background: var(--overlay);
+  color: var(--fg-1);
 }
 .xb-say-mine[data-up] {
   top: auto;

@@ -281,6 +281,12 @@ function Drawn({ s }: { s: Exclude<State, { phase: 'off' }> }) {
                 ))}
               </span>
             )}
+            {/* (how far along, in numbers too: the dots alone do not say how many are left) */}
+            {tour && n > 1 && (
+              <span className="cur-count">
+                {tour.i + 1} / {n}
+              </span>
+            )}
             <span className="cur-keys">
               {tour?.mode === 'done' && n > 1 && (
                 <Button

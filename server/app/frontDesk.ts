@@ -205,6 +205,33 @@ export async function send(r: Routed, choice?: unknown): Promise<Sent> {
   return done(await driveStack(p, r.text), r.run)
 }
 
+// what the front desk decided lately, newest last (GET /debug/desk): a message that went somewhere odd can be looked up after
+// its receipt is gone. In memory: a restart starts it empty; the console has the same lines
+const LOG_MAX = 100
+const deskLog: Record<string, unknown>[] = []
+export const deskLogNow = () => [...deskLog]
+function logged(what: string, r: Routed) {
+  const line = {
+    at: new Date().toISOString(),
+    what,
+    id: r.id,
+    verdict: r.verdict,
+    by: r.by,
+    why: r.why,
+    ...(r.intent && { intent: r.intent }),
+    ...(r.target && { to: r.target.key + (r.target.part ? ` (${r.target.part})` : '') }),
+    ...(r.run && { run: r.run }),
+    ...(r.error && { error: r.error }),
+    ...(r.options && { options: r.options.map((o) => o.key) }),
+    text: r.text.slice(0, 200),
+  }
+  deskLog.push(line)
+  if (deskLog.length > LOG_MAX) deskLog.shift()
+  console.log(
+    `front desk: ${what} ${r.id} ${line.verdict} by ${r.by}${line.to ? ` to ${line.to}` : ''}${r.error ? `: ${r.error}` : ''} (${r.why})`,
+  )
+}
+
 export const desk = new Desk({
   now: () => Date.now(),
   ledger: () => ledgerNow(),
@@ -218,6 +245,7 @@ export const desk = new Desk({
     save('desk')
   },
   changed: () => bus.emit('change'),
+  logged,
 })
 
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */

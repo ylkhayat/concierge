@@ -592,6 +592,47 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* an agent's own cursor in its seat: its colour (cursor.css --cur), breathing while it works */
+.desk-cur {
+  position: relative;
+  display: inline-grid;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  place-items: center;
+}
+.desk-cur > svg {
+  width: 11px;
+  height: 12px;
+}
+.desk-cur path {
+  fill: var(--cur);
+  stroke: var(--cur);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.desk-cur[data-state='queued'] path {
+  fill: transparent;
+}
+.desk-cur[data-state='running'] > svg {
+  animation: desk-breathe 1.6s var(--ease-inout) infinite;
+}
+.desk-cur > :not(svg) {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  transform: scale(0.7);
+}
+@keyframes desk-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-cur[data-state='running'] > svg {
+    animation: none;
+  }
+}
 /* too little room for the seats (the room left of the box on a narrow page): the rate alone, its popover has every agent */
 @container (max-width: 343px) {
   .desk-seats {

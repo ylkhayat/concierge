@@ -50,3 +50,22 @@
     transition: none;
   }
 }
+
+/* --- the cursor's colour: the theme's accent, or (an agent's own, hue.ts --cur-h on its board) the accent turned to its hue.
+   The pointer, its bubble and the bubble's controls all take it, so a cursor and its words read as one thing ------------- */
+:root {
+  --cur: var(--accent);
+}
+[style*='--cur-h'] {
+  --cur: oklch(from var(--accent) l c var(--cur-h));
+}
+.xb-say :is(button, .xb-say-wait, .xb-tourline-n, code) {
+  color: inherit;
+}
+.cur-count {
+  align-self: center;
+  margin-left: 6px;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}

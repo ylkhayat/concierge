@@ -304,9 +304,15 @@ export function ChatDock({ shell }: { shell: Shell }) {
     const act = d.target ? toAction(d.target) : undefined
     const move = () => guard(id) && act && perform(act)
     if (d.action === 'navigate' && act) return { kind: 'consume', clear: true, run: move }
-    // (no agent has the box here: a move with words after it is just the move)
-    if (d.action === 'both' && act)
-      return ctx ? { kind: 'both', run: move } : { kind: 'consume', clear: true, run: move }
+    // (no agent has the box here: a move with words after it is just the move; at the front desk the words are an instruction
+    // that names its target, "rebase PR 104 and fix the test", so the server routes them and nothing moves)
+    if (d.action === 'both' && act) {
+      if (ctx) return { kind: 'both', run: move }
+      const { desk } = live.current
+      if (sendOf({ on: desk.on, focus: desk.focus, text }) === 'route')
+        return { kind: 'consume', clear: true, run: () => live.current.desk.send(text, `app:${shell.dest}`) }
+      return { kind: 'consume', clear: true, run: move }
+    }
     // the page's own words when they are an instruction (Skills: a change); what is asked is left to the cursor
     const mine = verbs?.words?.(text)
     if (mine) return mine
