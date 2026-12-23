@@ -492,7 +492,7 @@
 .lsection {
   position: sticky;
   top: 0;
-  z-index: var(--z-head);
+  z-index: var(--z-over);
   background: var(--bg-app);
 }
 .lrow {

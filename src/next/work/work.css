@@ -246,7 +246,9 @@
 /* the Board's conversation: under 1100px a sheet over the board, opened from its corner; from 1100px a lane at its left */
 .work-lane {
   --pane-pad: var(--s-4);
-  z-index: var(--z-lane);
+  /* (the page's layers share the Board's stage, so they are levels of its list: the lane over the links, its button
+     over the lane, an open pane with the heads) */
+  z-index: var(--z-links);
   background: var(--bg-app);
 }
 .work[data-slide='board'] .work-lane[data-open] {
@@ -255,7 +257,7 @@
 }
 .work-chat-toggle {
   position: absolute;
-  z-index: calc(var(--z-lane) + 1); /* (the lane's own button, just over it) */
+  z-index: var(--z-labels);
   top: var(--s-2);
   left: var(--s-2);
 }
@@ -389,7 +391,7 @@
 .work-read::before {
   content: '';
   position: absolute;
-  z-index: var(--z-over);
+  z-index: var(--z-acts);
   top: 0;
   left: 0;
   right: 0;
@@ -482,7 +484,7 @@
 
 /* --- a pane: the body of a mode, one layer over the main region. Closing it, or any other tab, shows what was under it */
 .work-panel {
-  z-index: var(--z-sheet);
+  z-index: var(--z-head);
   overflow: hidden;
   background: var(--bg-app);
   opacity: 0;
