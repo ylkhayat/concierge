@@ -4,7 +4,7 @@
 // On each screen of screens.mjs, loaded once and then resized through INV_WIDTHS (default 1920,1440,1100,820):
 //   error  the page threw or logged an error
 //   over   the page is wider than its window (px)
-//   shift  things moved while it loaded (the browser's layout-shift score, counted from when the app's font is in:
+//   shift  things moved while it loaded (the browser's layout-shift score, counted from 200ms after the app's last font file is in:
 //          the swap from the fallback face re-wraps text by the machine's own fonts, so it differs from one to the next)
 //   box    the chat box is not at one place at that width (how many screens have it elsewhere)
 // What already fails is written in invariants.json and may only get better: a new failure, or a worse one, fails the
@@ -136,7 +136,10 @@ for (const [, name, path, role] of screens) {
   await send('Page.navigate', { url: 'about:blank' })
   const s = await send('Page.addScriptToEvaluateOnNewDocument', {
     source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); localStorage.setItem('theme', 'dark') } catch {}
-window.__cls = 0; try { document.fonts.ready.then(() => { window.__cls = 0 }) } catch {}; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value }).observe({ type: 'layout-shift', buffered: true }) } catch {}`,
+window.__sh = []; window.__fontT = 0
+try { const f = () => { window.__fontT = performance.now() }; document.fonts.addEventListener('loadingdone', f); document.fonts.ready.then(f) } catch {}
+try { Object.defineProperty(window, '__cls', { get: () => window.__sh.reduce((n, e) => n + (e.t > window.__fontT + 200 ? e.v : 0), 0) }) } catch {}
+try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__sh.push({ t: e.startTime, v: e.value }) }).observe({ type: 'layout-shift', buffered: true }) } catch {}`,
   })
   await send('Page.navigate', { url: base + path })
   await settle(400, 8000)
