@@ -307,7 +307,9 @@ export function routeTo(
   if (!j && t.kind === 'ticket') j = ledger.find((x) => x.kind === 'ticket' && x.label.split(', ').includes(t.id))
   let to: Target = j ? { ...t, key: j.key, id: j.id, label: j.label } : t
   if (!j && t.kind === 'pr') {
-    const home = ledger.find((x) => x.kind !== 'pr' && live(x) && x.members?.includes(t.id))
+    // (at work, as the ledger has it: beside a ticket whose agent only waits for an answer a PR stands alone, whether
+    // an old run of its own is still listed or not)
+    const home = ledger.find((x) => x.kind !== 'pr' && on(x.state) && x.members?.includes(t.id))
     if (home) {
       j = home
       to = { key: home.key, kind: home.kind, id: home.id, label: home.label, part: t.id }
@@ -502,6 +504,24 @@ export function readAnswer(out: unknown, ledger: Journey[], known: Known): Decis
   return t.part && d.target ? { ...d, target: { ...d.target, part: t.part } } : d
 }
 
+/**
+ * Whether the model may send the words there. Words that name no work may go anywhere that exists; words that name a
+ * PR or a ticket go to that work, to a PR of the ticket they name, or to the journey it is part of, and nowhere else:
+ * the rules were unsure WHICH of what is named, never whether it is something else.
+ */
+export function mayGo(text: string, t: Target, ledger: Journey[], known: Known): boolean {
+  const n = namesIn(text, known)
+  if (!n.prs.length && !n.tickets.length) return true
+  const of = (ticket: string) => known.tickets.find((x) => x.id === ticket)?.prs ?? []
+  const prs = new Set([...n.prs.flat(), ...n.tickets.flatMap(of)])
+  if (t.part) return prs.has(t.part)
+  if (t.kind === 'pr') return prs.has(t.id)
+  const j = ledger.find((x) => x.key === t.key)
+  if (t.kind === 'ticket' && (j?.label.split(', ') ?? [t.id]).some((id) => n.tickets.includes(id))) return true
+  const members = j?.members ?? (t.kind === 'stack' ? known.stacks.find((x) => x.id === t.id)?.prs : of(t.id)) ?? []
+  return members.some((m) => prs.has(m))
+}
+
 /** One small model call, as the gateway takes it (server/ask.ts `ask`); a test passes its own. */
 export type Asker = (q: {
   prompt: string
@@ -530,7 +550,7 @@ export const modelStep =
 
 // ── the desk: the routed messages ───────────────────────────────────────────────────────────────────────────────────
 export type Sent = { ok: true; run?: string } | { ok: false; error: string }
-/** What is kept across a restart: the messages not yet sent (pending, held or failed), with the page and model pick they came with. */
+/** What is kept across a restart: the messages not yet sent (pending, held or failed) and, for a few seconds, the ones just sent, with the page and model pick they came with. */
 export type Kept = { r: Routed; here?: string; choice?: unknown }
 export type DeskDeps = {
   now: () => number
@@ -571,13 +591,18 @@ export class Desk {
       }
       if (r.verdict === 'held') this.all.push({ ...k, r })
       else if (r.verdict === 'failed') this.all.push({ ...k, r, settledAt: d.now() })
+      // sent a moment ago: remembered, so the same words again (a retry across the restart) are not sent twice
+      else if (r.verdict === 'sent' && d.now() - Date.parse(r.at) < TWICE_MS)
+        this.all.push({ ...k, r, settledAt: d.now() })
     }
   }
   private iso = (ms = this.d.now()) => new Date(ms).toISOString()
   private saved() {
+    // (what was sent is kept only while the same words again would still be the same message)
+    const now = this.d.now()
     this.d.keep?.(
       this.all
-        .filter((e) => e.r.verdict !== 'sent' && e.r.verdict !== 'cancelled')
+        .filter((e) => e.r.verdict !== 'cancelled' && (e.r.verdict !== 'sent' || now - Date.parse(e.r.at) < TWICE_MS))
         .map(({ r, here, choice }) => ({ r, here, choice })),
     )
     this.d.changed?.()
@@ -602,9 +627,26 @@ export class Desk {
     if (!text) return { error: 'Write what it should do first', code: 'empty', status: 400 }
     const now = this.d.now()
     const twice = this.all.find(
-      (e) => e.r.text === text && e.here === here && !e.settledAt && now - Date.parse(e.r.at) < TWICE_MS,
+      // (one that was sent meanwhile is still that message: only what was taken back or failed is said anew)
+      (e) =>
+        e.r.text === text &&
+        e.here === here &&
+        e.r.verdict !== 'cancelled' &&
+        e.r.verdict !== 'failed' &&
+        now - Date.parse(e.r.at) < TWICE_MS,
     )
     if (twice) return twice.r
+    // the same words while the first are still being read (the model is asked): one message, and one model call
+    const key = JSON.stringify([text, here ?? '', to ?? ''])
+    const arriving = this.arriving.get(key)
+    if (arriving) return arriving
+    const routed = this.route(text, here, choice, to).finally(() => this.arriving.delete(key))
+    this.arriving.set(key, routed)
+    return routed
+  }
+  private arriving = new Map<string, Promise<Routed | Refusal>>()
+  private async route(text: string, here?: string, choice?: unknown, to?: string): Promise<Routed | Refusal> {
+    const now = this.d.now()
     const ledger = this.d.ledger(),
       known = this.d.known()
     const picked = to ? targetOfKey(to, ledger, known) : undefined
@@ -614,7 +656,11 @@ export class Desk {
         : decide(text, here, ledger, known),
       by: Routed['by'] = picked ? 'you' : 'rule'
     if (d.confidence < SURE) {
-      const m = await this.d.model?.(text, here, ledger, known).catch(() => undefined)
+      // the small model, where there is something it could say: with no PR, ticket or agent at all there is not
+      const somewhere = ledger.length + known.prs.length + known.tickets.length > 0
+      const said = somewhere ? await this.d.model?.(text, here, ledger, known).catch(() => undefined) : undefined
+      // (its answer is taken only where the rules allow it: mayGo)
+      const m = said?.target && mayGo(text, said.target, ledger, known) ? said : undefined
       if (m?.target && m.verdict !== 'held' && m.confidence >= MODEL_SURE) {
         d = m
         by = 'model'

@@ -535,7 +535,18 @@ test('the desk: a restart keeps what was held, and holds what was about to be se
   )
   assert.equal(list[1].options![0].key, 'ticket:AC-200')
   assert.equal(list[1].why, 'Concierge restarted before it was sent')
-  // sent ones are not kept
+  // sent ones are kept only while the same words again would still be the same message (frontDesk.rules.ts)
+  const late = routed(await again.desk.say('PR 111: and the header row'))
+  await again.pass(GRACE_MS + 50)
+  assert.deepEqual(
+    again.kept().map((k) => [k.r.id, k.r.verdict]),
+    [
+      [held.id, 'held'],
+      [due.id, 'held'],
+      [late.id, 'sent'],
+    ],
+  )
+  await again.pass(9000)
   const m = routed(await again.desk.move(due.id, { to: 'ticket:AC-200' }))
   assert.equal(m.verdict, 'sent')
   assert.deepEqual(
