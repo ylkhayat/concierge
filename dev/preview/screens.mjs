@@ -50,6 +50,9 @@ export const SCREENS = [
     [107, 'failed-kept'],
     [101, 'none'],
   ].map(([n, what]) => ['pair', `pair-${what}`, `/review?pane=board#acme/app%23${n}`, 'developer']),
+  // the agents strip's panel open (?agents=open: AgentStrip.tsx), where the cell is the list column and where it is the rail
+  ['frame', 'agents-panel', '/review?agents=open#acme/app%23102', 'developer'],
+  ['frame', 'agents-panel-skills', '/skills?agents=open', 'developer'],
   ['views', 'agents', '/running', 'developer'],
   ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
   ['views', 'agents-many', '/running?mock=many', 'developer'], // the mock answers ~25 runs on ~20 worktrees to a page opened with ?mock=many
@@ -101,6 +104,11 @@ export const SCREENS = [
     'grid',
     'slot',
     'pattern',
+    // the shortcuts' registry, the badges while ⌘ / Ctrl is held (forced on), the agents strip and its panel
+    'keys',
+    'hints',
+    'strip',
+    'strip-panel',
     // each shared part under awkward content (src/dev/KitStress.tsx: nothing, one character, a word with nowhere to
     // break, right-to-left, CJK, 200 items …, from one seed): the page says which part, case and width fails
     'stress-button',

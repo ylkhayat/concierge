@@ -91,7 +91,7 @@ const DEFS = {
   goAlerts: d('g a', 'Alerts', 'go', 'everywhere'),
   goSettings: d('g ,', 'Settings', 'go', 'everywhere'),
   goRepoAll: d('g 0', 'Every repository', 'go', 'everywhere'),
-  goRepo: d('g 1 / g 2 / g 3 / g 4 / g 5 / g 6 / g 7 / g 8 / g 9', 'The nth repository', 'go', 'everywhere'),
+  goRepo: d('g 1 / g 2 / g 3 / g 4 / g 5 / g 6 / g 7 / g 8 / g 9', 'The first … ninth repository', 'go', 'everywhere'),
   // between agents (the strip at the bottom left): from anywhere, a field included
   agentNext: d('alt+down', 'The next agent', 'move', 'everywhere', TYPING),
   agentPrev: d('alt+up', 'The previous agent', 'move', 'everywhere', TYPING),

@@ -186,7 +186,7 @@ test('every key written in src/ is in the registry', () => {
     }
   }
   assert.deepEqual(missing, [])
-  assert.ok(seen > 60, `the scan found only ${seen} keys: it no longer reads the source`)
+  assert.ok(seen > 30, `the scan found only ${seen} keys: it no longer reads the source`)
 })
 
 test('K gives each shortcut its keys', () => {

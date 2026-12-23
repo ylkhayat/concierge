@@ -14,7 +14,7 @@ const rect = (left: number, top: number, width: number, height: number) => ({
 
 test('a control in view gets a badge at its bottom-right corner', () => {
   const s = badgeSpot(rect(100, 200, 80, 32), win, 'g 1')
-  assert.ok(s && s.left === 180 && s.top === 230)
+  assert.ok(s && s.left === 188 && s.top === 230)
 })
 test('a control with no size, or mostly out of the window, gets none', () => {
   assert.equal(badgeSpot(rect(100, 200, 0, 0), win, 'g 1'), null)

@@ -509,15 +509,15 @@ html .key-hints[popover] {
 .key-hints .kbd-group {
   box-sizing: border-box;
   height: 16px;
-  gap: 3px;
-  padding: 0 4px;
+  gap: var(--s-05);
+  padding: 0 var(--s-1);
   border-radius: var(--radius-chip);
   background: var(--accent);
   box-shadow: var(--e1);
 }
 .key-hints .kbd-seq,
 .key-hints .kbd-chord {
-  gap: 3px;
+  gap: var(--s-05);
 }
 .key-hints .kbd {
   height: auto;

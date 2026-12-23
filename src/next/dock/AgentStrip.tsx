@@ -3,11 +3,12 @@
 // (a container query), never the window, so it is the same strip wherever the shell puts it.
 //   in the cell   one line (Cluster), the cell's inset the list rows' own, small controls, on the line of the chat box's bar
 //   left          the seats: the front desk first, then an agent each (its cursor in its colour, a short name; the focused
-//                 one filled; amber when it waits for you). Seats that do not fit are "+N", which opens the panel
+//                 one filled; amber when it waits for you). Past the third, or in a cell too narrow for three, they are
+//                 "+N", which opens the panel
 //   right         the rate, one quiet button (gauge + tokens a minute): it opens the panel
 //   a narrow cell the button alone (gauge + how many agents): the panel has every seat
 //   the panel     the kit's menu surface over the strip, as wide as the cell less its insets: the rate, what is held at the
-//                 front desk, then a row per agent (arrows walk them, Enter talks to it, Esc closes)
+//                 front desk, then a kit Row per agent (arrows walk them, Enter talks to it, Esc closes)
 // Every part has its width (tabular figures, reserved): an agent arriving or ending, or a number changing, moves nothing.
 // The keys between agents are design/shortcuts.ts (Alt+↓ / ↑, with Shift the ones that wait on you): the seat they go to
 // says its name for a moment over the strip, and the seats beside the focused one show their key in their tip.
@@ -28,10 +29,12 @@ import { K } from '../../design/shortcuts.ts'
 import { useNow } from '../../lib.ts'
 import { short } from '../../time.ts'
 import { hueStyle } from '../cursor/hue.ts'
+import { ListRow } from '../kit/Row.tsx'
 import { costOf, DESK, pageOf, rateOf, SEATS, shortOf, wordsOf, type Focus, type Journey, type Routed } from './desk.ts'
 import { placeItems } from './parts.tsx'
 import { useAnnounced, type Desk } from './useDesk.ts'
 import { clockOf } from './watch.ts'
+import './dock.css'
 
 /** An agent's own cursor, small, in its colour (cursor/hue.ts: the colour its cursor has on the page when it is focused). It
  *  breathes while the agent works, is an outline while it waits for a machine, and carries an amber dot when it waits for you. */
@@ -47,16 +50,19 @@ function Cur({ j }: { j: Journey }) {
 }
 
 /** The seats a cell of each width has room for (dock.css hides the rest by the same numbers): its "+N" counts them. */
-const FITS = [3, 2, 1, 0] as const
+const FITS = [SEATS, 0] as const
 const SAY_MS = 1600
 
 export function AgentStrip({
   desk,
   advanced,
   open,
+  panel,
 }: {
   desk: Desk
   advanced: boolean
+  /** the kit's gallery: the panel drawn open, in the page (several stand side by side there; a popover is one at a time) */
+  panel?: 'shown'
   /** the person focuses an agent (its item opens) or the front desk (the open item closes) */
   open: (j: Journey | Focus) => void
 }) {
@@ -81,16 +87,14 @@ export function AgentStrip({
 
   // the panel: the kit's menu surface, tied to the strip (as wide as it: dock.css), opened by a press
   useLayoutEffect(() => {
-    if (pop.current && strip.current) anchorTo(pop.current, strip.current, PLACE)
+    if (pop.current && strip.current && !panel) anchorTo(pop.current, strip.current, PLACE)
   })
-  const rows = () => [...(pop.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
+  const rows = () => [...(pop.current?.querySelectorAll<HTMLElement>('.row > [data-nav]') ?? [])]
   const close = () => hide(pop.current)
   const show = () => {
     const p = pop.current,
       a = strip.current
     if (!p || !a) return
-    // (where the browser cannot size it from its anchor: the strip's width, read once)
-    p.style.setProperty('--desk-w', `${Math.round(a.getBoundingClientRect().width)}px`)
     try {
       if (!p.matches(':popover-open')) p.showPopover()
     } catch {
@@ -99,7 +103,9 @@ export function AgentStrip({
     placeNow(p, a, PLACE)
     fitInWindow(p)
     const all = rows()
-    ;(all.find((r) => r.getAttribute('aria-current') === 'true') ?? all[0])?.focus({ preventScroll: true })
+    ;(all.find((r) => r.parentElement?.getAttribute('aria-current') === 'true') ?? all[0])?.focus({
+      preventScroll: true,
+    })
   }
   const toggle = () => (pop.current?.matches(':popover-open') ? close() : show())
   const onKey = (e: KeyboardEvent) => {
@@ -116,7 +122,7 @@ export function AgentStrip({
       asked.current = false
       show()
     }
-  }) // eslint-disable-line react-hooks/exhaustive-deps
+  })
 
   // a switch made with the keys: the seat's name and what its agent does, over the strip, for a moment
   const told = useAnnounced(SAY_MS)
@@ -239,10 +245,11 @@ export function AgentStrip({
       <div
         ref={pop}
         id={id}
-        popover="auto"
+        popover={panel ? undefined : 'auto'}
         role="menu"
         aria-label="Agents and the front desk"
         data-noshift
+        data-shown={panel ? '' : undefined}
         className="pop menu-pop desk-panel"
         onKeyDown={onKey}
         onToggle={(e) => setShown((e.nativeEvent as ToggleEvent).newState === 'open')}
@@ -264,45 +271,44 @@ export function AgentStrip({
         <Heading n={seated.length} keys={ring.length > 1 ? `${K.agentNext} / ${K.agentPrev}` : undefined}>
           Agents
         </Heading>
-        <div className="desk-row">
-          <button
-            type="button"
-            role="menuitem"
-            data-row
-            aria-current={desk.focus.at === 'desk' ? 'true' : undefined}
-            className="menu-item"
-            onClick={() => talk(DESK)}
-          >
+        <ListRow
+          size="sm"
+          current={desk.focus.at === 'desk'}
+          lead={
             <span className="desk-cur" aria-hidden>
               <svg viewBox="0 0 20 22">
                 <path d={ARROW} />
               </svg>
             </span>
-            <span className="min-w-0 truncate">Front desk</span>
-            <span className="menu-hint flex-1">routes your words</span>
-          </button>
-        </div>
+          }
+          // (the row's name and what it is, on one line)
+          {...{ title: 'Front desk', hint: 'routes your words' }}
+          onClick={() => talk(DESK)}
+        />
         {seated.map((j) => (
-          <div key={j.key} className="desk-row reveal-host">
-            <button
-              type="button"
-              role="menuitem"
-              data-row
-              aria-current={on === j.key ? 'true' : undefined}
-              className="menu-item"
-              onClick={() => talk(j)}
-            >
-              <Cur j={j} />
-              <span className="desk-name">{j.label}</span>
-              <span className="menu-hint flex-1">{wordsOf(j)}</span>
-              {/* (an agent's own rate is Advanced; the clock is for both) */}
-              {advanced && <span className="desk-num nums">{j.tokensPerMin ? rateOf(j.tokensPerMin) : ''}</span>}
-              <time className="desk-age nums">
-                {!j.since ? '' : j.state === 'asks' ? short(j.since, now) : clockOf(now - Date.parse(j.since))}
-              </time>
-            </button>
-            {/* (beside the row, not in it: a second press confirms, as Stop on the Agents page does) */}
-            <span className="reveal desk-stop">
+          <ListRow
+            key={j.key}
+            size="sm"
+            current={on === j.key}
+            lead={<Cur j={j} />}
+            // (the row's name and what its agent is doing, on one line)
+            {...{ title: j.label, hint: wordsOf(j) }}
+            slots={[
+              // (an agent's own rate is Advanced; the clock is for both)
+              ...(advanced
+                ? [{ w: 36, node: <span className="nums">{j.tokensPerMin ? rateOf(j.tokensPerMin) : ''}</span> }]
+                : []),
+              {
+                w: 52,
+                node: (
+                  <time className="nums">
+                    {!j.since ? '' : j.state === 'asks' ? short(j.since, now) : clockOf(now - Date.parse(j.since))}
+                  </time>
+                ),
+              },
+            ]}
+            actions={
+              // (an icon: the row keeps its words; a second press confirms, as Stop on the Agents page does)
               <Button
                 variant="ghost"
                 size="sm"
@@ -315,8 +321,9 @@ export function AgentStrip({
                 armed={armed === j.key}
                 onClick={() => arm(j.key, () => desk.stop(j))}
               />
-            </span>
-          </div>
+            }
+            onClick={() => talk(j)}
+          />
         ))}
       </div>
       {/* where the keys just went: the tip's own material, over the seat, and gone again. It lies over the page: nothing moves */}

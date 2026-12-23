@@ -153,6 +153,9 @@ The dock at the foot of a thread: one sentence of who has the move (a dot in its
 ### Menus, Popovers, Tooltips
 Menus are surface-2 panels with e2 at the ctl radius; rows are whole-row targets where the keyboard's place looks like hover, plus an inset accent ring on focus-visible. Tooltips invert: the page's ink as ground, words in the ground colour, so they read as a label and not another card. Every popover grows in from its anchor (`--dur`) and fades out faster (`--dur-fast`).
 
+### Shortcuts
+Every shortcut is one line in `src/design/shortcuts.ts` (keys, what it does, its verb, its context: everywhere ⊃ list ⊃ item ⊃ board, beside them chat and dialog). To add one: add the line, handle the key where it acts, and give the control `keys={K.id}`; `shortcuts.test.ts` fails on a key shared by two shortcuts that can be live together, on a second verb for a key, on a combination the browser or the system owns, and on a key string written in `src/` that is not in the registry. While ⌘ / Ctrl is held every control shows its key as a small accent tag (`KeyHints.tsx`): an overlay, so nothing moves. The agents strip (`AgentStrip.tsx`) is the content of one grid cell (the dock row of the list column; the rail's foot where there is none) and reads only that cell's width; Alt+↓ / ↑ walk its seats from anywhere, with Shift the agents that wait on you.
+
 ### Dialogs and Sheets
 The browser's modal `<dialog>`, at the panel radius with e3, over `--backdrop`. Dialogs rise 6px and scale from 0.98; bottom sheets slide up (full width on phones, a centred column wider up); right sheets slide in 24px and fill the window's height.
 

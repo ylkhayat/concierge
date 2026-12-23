@@ -36,7 +36,7 @@
       "count": 4
     },
     "declaration-property-value-disallowed-list": {
-      "count": 14
+      "count": 13
     }
   },
   "src/plans/planboard.css": {
@@ -69,7 +69,7 @@
   },
   "src/next/dock/dock.css": {
     "declaration-property-value-disallowed-list": {
-      "count": 3
+      "count": 1
     }
   },
   "src/next/views/views.css": {

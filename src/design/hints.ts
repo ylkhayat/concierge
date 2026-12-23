@@ -27,7 +27,7 @@ export const registered = () => [...entries]
 type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number }
 export type Spot = { left: number; top: number; keys: string; centred?: boolean; rows?: [string, string][] }
 
-/** How wide the badge is, about: its letters at 7px each, 3px between the keys, 4px at each end. Enough to keep it on
+/** How wide the badge is, about: its letters at 7px each, 2px between the keys, 4px at each end. Enough to keep it on
  *  screen and off its neighbours. */
 export const badgeWidth = (keys: string) =>
   parseAlternatives(keys).reduce(
@@ -36,7 +36,7 @@ export const badgeWidth = (keys: string) =>
       (i ? 10 : 0) +
       parseKeys(a, true)
         .flat()
-        .reduce((n, k, j) => n + (j ? 3 : 0) + Math.max(8, 7 * k.label.length), 0),
+        .reduce((n, k, j) => n + (j ? 2 : 0) + Math.max(8, 7 * k.label.length), 0),
     8,
   )
 export const BADGE_H = 16
@@ -47,7 +47,7 @@ export const BADGE_H = 16
  *    a rail item (icon over its word)   in the word's place, centred
  *    an icon button                     centred on its bottom edge, so the icon stays in view
  *    a row (wide and low)               inside it, at its right end, on its middle
- *    a button, a tab                    on its bottom-right corner, no wider than the control
+ *    a button, a tab                    on its bottom-right corner, at most 8px past it
  *  and always wholly inside the window. Pure. */
 export function badgeSpot(r: Rect, win: { width: number; height: number }, keys: string): Spot | null {
   if (r.width < 1 || r.height < 1) return null
@@ -61,9 +61,12 @@ export function badgeSpot(r: Rect, win: { width: number; height: number }, keys:
   const end = (v: number) => Math.round(Math.max(bw + 2, Math.min(v, win.width - 2)))
   if (r.height >= 44 && r.width <= 96)
     return { keys, centred: true, left: mid(r.left + r.width / 2), top: y(r.bottom - 13) }
-  if (r.width <= 40) return { keys, centred: true, left: mid(r.left + r.width / 2), top: y(r.bottom - 2) }
+  // (a low control's words reach nearer its foot: the badge hangs a little lower there, clear of them)
+  const foot = r.height >= 28 ? r.bottom - 2 : r.bottom + 2
+  if (r.width <= 40) return { keys, centred: true, left: mid(r.left + r.width / 2), top: y(foot) }
   if (r.width >= 160 && r.height <= 40) return { keys, left: end(r.right - 6), top: y(r.top + r.height / 2) }
-  return { keys, left: end(r.right), top: y(r.bottom - 2) }
+  // (half over the corner, at most 8px past it: off the control's last letters, and short of what stands beside it)
+  return { keys, left: end(r.right + Math.min(bw / 2, 8)), top: y(foot) }
 }
 
 /** The box a badge takes on screen. */

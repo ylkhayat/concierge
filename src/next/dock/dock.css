@@ -611,14 +611,28 @@
    wide as it, so it starts and ends where the cell's content does and never crosses the column's hairline */
 .pop.desk-panel {
   box-sizing: border-box;
-  width: var(--desk-w, 20rem);
+  /* (a browser that cannot size it from its anchor: a menu's width, which the cell holds) */
+  width: 20rem;
   max-width: calc(100vw - var(--s-4));
   /* (its edges are the line's: the gap a popover keeps is above the strip only) */
   margin-inline: 0;
   padding: var(--s-1);
 }
+/* (the kit's gallery draws it open in the page, over its strip: the same surface, in flow) */
+.desk-cell[data-panel] {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--s-15);
+}
+.pop.desk-panel[data-shown] {
+  position: static;
+  width: 100%;
+  max-width: 20rem;
+  margin: 0;
+  box-shadow: var(--e2);
+}
 @supports (width: anchor-size(width)) {
-  .pop.desk-panel {
+  .pop.desk-panel:not([data-shown]) {
     width: anchor-size(width);
   }
 }
@@ -628,50 +642,20 @@
 .desk-panel .label {
   gap: var(--s-15);
 }
+/* its rows are the kit's (Row.tsx, 32px): they take the panel's inset, not a pane's */
+.desk-panel .row {
+  --pane-pad: var(--s-2);
+  border-radius: calc(var(--radius-card) - 4px);
+}
 .desk-row {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--s-05);
 }
-.desk-row > .menu-item {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  text-align: left;
-}
-.desk-row > .menu-item[aria-current='true'] {
-  background: var(--overlay-row);
-}
-/* the row's figures: each in a place of its own width, at the right, tabular */
-.desk-num,
-.desk-age {
-  flex: none;
-  text-align: right;
-  font-size: var(--fs-meta);
-  color: var(--fg-3);
-}
-.desk-num {
-  width: 4ch;
-}
-.desk-age {
-  width: 7ch;
-}
-.desk-row .desk-name {
-  flex: none;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* the keys that walk the agents, once, at the end of their group's name */
 .desk-panel .label > .kbd-group {
   margin-left: auto;
-}
-.desk-stop {
-  display: flex;
-  flex: none;
 }
 .desk-held {
   display: flex;
@@ -704,8 +688,8 @@
   height: 12px;
 }
 .desk-cur path {
-  fill: var(--cur);
-  stroke: var(--cur);
+  fill: var(--cur, var(--accent));
+  stroke: var(--cur, var(--accent));
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
@@ -741,37 +725,14 @@
   max-width: none; /* (its track has no width here: the rail's is said) */
 }
 
-/* --- the strip by the width of its cell. The line needs, at 2px between its parts and 8px of inset each side:
-     front desk 24 + n seats of 72 + "+N" 28 + the rate 56   →   3 seats from 336, 2 from 262, 1 from 188, none from 114
-   (the width asked is the cell's less its insets: 343 in the list column, 403 in the wider one)
-   A seat that does not fit is not drawn and is counted in "+N" ------------------------------------------------------- */
+/* --- the strip by the width of its cell. The line needs, at 2px between its parts:
+     front desk 24 + three seats of 72 + "+N" 28 + the rate 56   →   336, less than the list column gives (343; 403 the wider)
+   A cell with less has no seats: the front desk, "+N" for every agent, the rate ------------------------------------ */
 @container desk (max-width: 335.98px) {
-  .desk-seat[data-nth='3'] {
+  .desk-seat[data-nth] {
     display: none;
   }
   .desk-more-n[data-fit='3'] {
-    display: none;
-  }
-  .desk-more-n[data-fit='2'] {
-    display: inline-flex;
-  }
-}
-@container desk (max-width: 261.98px) {
-  .desk-seat[data-nth='2'] {
-    display: none;
-  }
-  .desk-more-n[data-fit='2'] {
-    display: none;
-  }
-  .desk-more-n[data-fit='1'] {
-    display: inline-flex;
-  }
-}
-@container desk (max-width: 187.98px) {
-  .desk-seat[data-nth='1'] {
-    display: none;
-  }
-  .desk-more-n[data-fit='1'] {
     display: none;
   }
   .desk-more-n[data-fit='0'] {
@@ -794,9 +755,14 @@
   .desk-count {
     display: inline-block;
   }
-  .pop.desk-panel {
+  .pop.desk-panel:not([data-shown]) {
     width: 20rem;
     margin-inline: var(--s-2);
+  }
+  .pop.desk-panel[data-shown] {
+    width: 19rem;
+    max-width: none;
+    margin: 0;
   }
 }
 /* (the rail's own inset is its controls': the cell's is not added to it) */

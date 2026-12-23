@@ -3,7 +3,7 @@
 // pointer-events none, placed by measuring the controls once when they show: nothing on the page moves. They go when the
 // modifier is released, on any other key, a press, a scroll, a resize, and whenever the release may not be heard: the
 // window loses the focus (⌘ Tab), the page is hidden, or the pointer moves with the modifier no longer down. Purely visual:
-// no key is taken, so the browser's own ⌘ combos still work. `KEY_HINTS_ON` (the kit): shown at once and kept.
+// no key is taken, so the browser's own ⌘ combos still work. `demo` (the kit's gallery): shown at once and kept.
 import { useEffect, useRef, useState } from 'react'
 import { Kbd } from './Kbd.tsx'
 import { onMac } from './keys.ts'
@@ -31,7 +31,12 @@ function clipped(el: HTMLElement): Box | null {
   return { left, top, right, bottom, width, height }
 }
 
-export function KeyHints() {
+export function KeyHints({
+  demo,
+}: {
+  /** the kit's gallery: the badges of the controls inside this selector, shown at once and kept (no key is held there) */
+  demo?: string
+} = {}) {
   const box = useRef<HTMLDivElement>(null)
   const [spots, setSpots] = useState<Spot[]>([])
   useEffect(() => {
@@ -41,11 +46,12 @@ export function KeyHints() {
       on = false
     const keyed: HTMLElement[] = []
     const show = () => {
-      if (!document.hasFocus() || document.hidden) return
+      if (!demo && (!document.hasFocus() || document.hidden)) return
       const win = { width: innerWidth, height: innerHeight }
       const seen: Spot[] = []
       for (const { el, keys, rows } of registered()) {
         if (!el.isConnected || el.closest('[inert]') || (el as HTMLButtonElement).disabled) continue
+        if (demo && !el.closest(demo)) continue
         // (not drawn: hidden by a rule, by its pane, or in a popover that is closed)
         if (!el.checkVisibility?.({ visibilityProperty: true, opacityProperty: true })) continue
         const r = clipped(el)
@@ -129,6 +135,20 @@ export function KeyHints() {
     const gone = () => {
       if (document.hidden) hide()
     }
+    if (demo) {
+      // (drawn once the page has settled, and again when the window changes)
+      const t = setTimeout(show, 300)
+      const again = () => {
+        hide()
+        setTimeout(show, 300)
+      }
+      addEventListener('resize', again)
+      return () => {
+        clearTimeout(t)
+        removeEventListener('resize', again)
+        hide()
+      }
+    }
     const ends: [EventTarget, string, EventListener, boolean?][] = [
       [window, 'keydown', down as EventListener, true],
       [window, 'keyup', up as EventListener, true],
@@ -148,7 +168,7 @@ export function KeyHints() {
       clearTimeout(clear)
       for (const [t, name, fn, capture] of ends) t.removeEventListener(name, fn, { capture })
     }
-  }, [])
+  }, [demo])
   return (
     <div ref={box} popover="manual" aria-hidden data-noshift className="key-hints">
       {spots.map((s, i) =>
