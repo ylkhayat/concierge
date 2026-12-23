@@ -1,6 +1,7 @@
 // Kit on one page (dev server only: /?gallery=kit): every token, and every part of src/design and
 // src/next/kit in every state and at each size, on the theme you are in. In the address: &theme=dark|light,
-// &only=<section id> for one section, &open=menu|dialog to capture an overlay. The contract these parts keep is
+// &only=<section id> for one section, &open=menu|dialog to capture an overlay. &only=stress-<part> (or &only=stress):
+// a part under awkward content, checked by the page itself (KitStress.tsx). The contract these parts keep is
 // dev/overhaul/v3/foundation.md. The older sheet of the shared primitives stays at /?gallery=design.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -54,6 +55,8 @@ import { PaneHead, Panes, PaneScroll } from '../next/kit/Panes.tsx'
 import { Pattern, type PatternName } from '../next/kit/Pattern.tsx'
 import { ListRow, Properties, Property, SectionLabel } from '../next/kit/Row.tsx'
 import { StatusLine } from '../next/kit/StatusLine.tsx'
+import { KitStress } from './KitStress.tsx'
+import { FIT, sticksOut } from './stressCheck.ts'
 
 const q = new URLSearchParams(location.search)
 const only = q.get('only')
@@ -773,7 +776,7 @@ function Arrangements() {
 // which `pnpm verify:ui` reads as an error of the screen (kit-stack, kit-slot, …):
 //   nothing in a box is wider than the box, or starts outside it
 //   a Slot's box and what stands under it are where they were once its answer has arrived
-const FIT = [320, 480, 700, 1100, 1700]
+// (the widths and the measure are stressCheck.ts's, shared with the stress sections)
 const LONG = 'A title long enough that it cannot stand on one line of a narrow card and has to be cut or wrapped'
 const WORD = 'packages/billing/src/proration/skipPausedSeatsWhenTheCycleRestarts.integration.test.ts'
 
@@ -797,31 +800,6 @@ function Fits({ id, tall, children }: { id: string; tall?: boolean; children: (w
       ))}
     </div>
   )
-}
-/** What sticks out of its box, if anything: the first element found past an edge (what a scroller clips is its own). */
-function sticksOut(box: HTMLElement): string | undefined {
-  const b = box.getBoundingClientRect()
-  const walk = (el: Element): string | undefined => {
-    for (const c of el.children) {
-      const r = c.getBoundingClientRect()
-      if (r.width && r.height && (r.right > b.right + 0.5 || r.left < b.left - 0.5))
-        return `${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').split(' ')[0]} by ${Math.round(Math.max(r.right - b.right, b.left - r.left))}px`
-      const o = getComputedStyle(c)
-      // (its own words, running past its edge: no element is out, the text is)
-      if (
-        o.overflowX === 'visible' &&
-        c.clientWidth &&
-        c.scrollWidth > c.clientWidth + 1 &&
-        r.left + c.scrollWidth > b.right
-      )
-        return `the text of ${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').split(' ')[0]} by ${Math.round(r.left + c.scrollWidth - b.right)}px`
-      if (o.overflowX === 'visible' && o.visibility !== 'hidden') {
-        const deeper = walk(c)
-        if (deeper) return deeper
-      }
-    }
-  }
-  return walk(box)
 }
 function useFitCheck() {
   useEffect(() => {
@@ -1169,6 +1147,7 @@ export function NextKit() {
         <Grids />
         <Slots />
         <Patterns />
+        <KitStress only={only} />
       </div>
     </div>
   )

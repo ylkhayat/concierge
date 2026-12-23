@@ -16,6 +16,7 @@ const patterns = [
   'src/plans/*.test.ts',
   'src/settings/*/*.test.ts',
   'src/components/*/*.test.ts',
+  'dev/preview/*.test.ts',
 ]
 export const testFiles = () => patterns.flatMap((p) => globSync(p, { cwd: root })).sort()
 

@@ -1,5 +1,6 @@
 // Every screen the preview can show, by group: the sweep captures them (sweep.mjs), the invariants assert on them
-// (invariants.mjs). A new page or state of a page gets a line here, and both cover it.
+// (invariants.mjs). A new page or state of a page gets a line here, and both cover it: screens.test.ts reads the
+// app's places, panes, Settings pages and the kit's sections from where the app defines them and fails on one with no line.
 const pr = (n) => `/review#acme/app%23${n}`
 export const SCREENS = [
   // group, name, path, role
@@ -24,6 +25,8 @@ export const SCREENS = [
   ['work-more', 'pr-107-explain', '/review?pane=explain#acme/app%23107', 'developer'],
   ['work-more', 'pr-111-board', '/review?pane=board#acme/app%23111', 'developer'],
   ['work-more', 'pr-111-explain', '/review?pane=explain#acme/app%23111', 'developer'],
+  ['work-more', 'pr-107-ticket', '/review?pane=ticket#acme/app%23107', 'developer'],
+  ['work-more', 'pr-107-turns', '/review?pane=turns#acme/app%23107', 'developer'],
   // the chat frame in every mode (one box, same place and size; only its tint, label and controls change): the panes of the same page
   ['frame', 'pr-104-activity', '/review#acme/app%23104', 'developer'],
   ['frame', 'pr-104-check', '/review?pane=check#acme/app%23104', 'developer'],
@@ -61,6 +64,8 @@ export const SCREENS = [
   ['views', 'codebase', '/codebase', 'developer'],
   ['views', 'plans', '/plans', 'product'],
   ['views', 'design', '/design', 'design'],
+  ['views', 'design-components', '/design/components', 'design'],
+  ['views', 'design-tokens', '/design/tokens', 'design'],
   // Plans, screen by screen (the mock's plans by id)
   ...['p1', 'p2', 'p3', 'i1', 'new', 'idea', 'map'].map((p) => ['plans', `plans-${p}`, `/plans?plan=${p}`, 'product']),
   // Settings, page by page (src/settings; the keys of ?settings=)
@@ -96,5 +101,26 @@ export const SCREENS = [
     'grid',
     'slot',
     'pattern',
+    // each shared part under awkward content (src/dev/KitStress.tsx: nothing, one character, a word with nowhere to
+    // break, right-to-left, CJK, 200 items …, from one seed): the page says which part, case and width fails
+    'stress-button',
+    'stress-chip',
+    'stress-badge',
+    'stress-statebadge',
+    'stress-row',
+    'stress-pagehead',
+    'stress-tabbar',
+    'stress-segmented',
+    'stress-menu',
+    'stress-empty',
+    'stress-slot',
+    'stress-oneline',
+    'stress-tip',
+    'stress-search',
+    'stress-meter',
+    'stress-stack',
+    'stress-cluster',
+    'stress-split',
+    'stress-grid',
   ].map((s) => ['kit', `kit-${s}`, `/?gallery=kit&only=${s}`, 'developer']),
 ]
