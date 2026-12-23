@@ -128,7 +128,9 @@ const levelWas = (
 await config(JSON.stringify({ level: 'advanced' }))
 
 // settled: the page has drawn, and its shape (how many elements, how wide, where the chat box is) held for half a second
-const SHAPE = `(() => { const b = document.querySelector('.work-box')?.getBoundingClientRect(); return document.getElementById('root')?.childElementCount ? [document.querySelectorAll('*').length, document.documentElement.scrollWidth, b ? Math.round(b.x) : -1].join() : '' })()`
+// (and nothing is under way: the Board's boxes are where they were and no finite animation runs. A box measured while the
+// map lays itself out lies on its neighbour for a frame: cover failed pair-none @2560 one CI run in two for that)
+const SHAPE = `(() => { const b = document.querySelector('.work-box')?.getBoundingClientRect(); return document.getElementById('root')?.childElementCount ? [document.querySelectorAll('*').length, document.documentElement.scrollWidth, b ? Math.round(b.x) : -1, [...document.querySelectorAll('.xb-region')].reduce((s, e) => { const r = e.getBoundingClientRect(); return s + Math.round(r.x) + Math.round(r.y) * 7 }, 0), document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)).length].join() : '' })()`
 const settle = async (least, most) => {
   await sleep(least)
   let last = '',
