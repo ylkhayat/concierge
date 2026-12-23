@@ -362,7 +362,8 @@
   padding-block: var(--s-4) var(--s-6);
 }
 /* the feed's own side padding is not the conversation's: its words start on the column's edge, like every pane's */
-.work-thread > .px-4 {
+.work-thread > .px-4,
+.work-thread > .slot > div > .px-4 {
   padding-inline: 0;
 }
 /* a turn of Intent or Understanding sits on the same edge and in the same flow as every other line: its lane is its name's
@@ -415,16 +416,6 @@
   overflow: hidden;
   padding-block: var(--s-4) var(--s-6);
   pointer-events: none;
-}
-.work-thread-skel > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-6);
-}
-.work-thread-skel > div > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
 }
 .work-thread-skel .skel-bar {
   display: block;
@@ -736,11 +727,6 @@
   gap: var(--s-3);
   padding-bottom: var(--s-4);
 }
-.chat-turn > ol {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
 /* nothing said yet, or still being read: rows on the lane's own edge (the lane has the side padding) */
 .chat-none .skel-row {
   padding-inline: 0;
@@ -829,9 +815,6 @@
   color: var(--fg-3);
 }
 .chat-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1);
   padding-top: var(--s-05);
 }
 .chat-chip {

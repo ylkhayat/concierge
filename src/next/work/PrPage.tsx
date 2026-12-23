@@ -59,6 +59,8 @@ import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { Empty } from '../../design/Empty.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
@@ -1276,10 +1278,10 @@ export function NextPrThread(given: PrThreadProps) {
                 }
               : {}),
             body: (
-              <div className="work-pane work-pane-pad space-y-3">
+              <Stack gap={3} className="work-pane work-pane-pad">
                 {stackNext}
                 <StackRows items={items} current={pr.id} onOpen={openItem} />
-              </div>
+              </Stack>
             ),
           },
         ]
@@ -1319,7 +1321,7 @@ export function NextPrThread(given: PrThreadProps) {
             title: `${props.ticket.id} · ${props.ticket.title}`,
             icon: SquareKanban,
             body: (
-              <div className="work-pane work-pane-pad space-y-3">
+              <div className="work-pane work-pane-pad">
                 {props.ticket.description.trim() ? (
                   <Md text={props.ticket.description} />
                 ) : (
@@ -1419,7 +1421,15 @@ export function NextPrThread(given: PrThreadProps) {
           )}
           {count > 0 && <FeedMode />}
         </div>
-        {count > 0 ? (
+        {/* (while it is read the conversation's own still bars stand over the page: ui/Thread.tsx) */}
+        <Slot
+          hold={false}
+          state={count > 0 ? 'ready' : feedLoading ? 'loading' : 'empty'}
+          loading={<span hidden />}
+          empty={
+            <Empty {...{ title: pr.mine ? 'Nothing has run on this PR yet' : 'No agent has looked at this PR yet' }} />
+          }
+        >
           <ActivityFeed
             after={movesUnder(all)}
             here={`pr:${pr.id}`}
@@ -1431,9 +1441,7 @@ export function NextPrThread(given: PrThreadProps) {
             bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }}
             toast={toast}
           />
-        ) : feedLoading ? null : (
-          <Empty {...{ title: pr.mine ? 'Nothing has run on this PR yet' : 'No agent has looked at this PR yet' }} />
-        )}
+        </Slot>
       </WorkLayout>
       <Dialog {...named('Ways forward', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
         {dlg === 'ways' && <div className="h-72">{nextPanel}</div>}

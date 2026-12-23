@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useAct } from '../../act.ts'
 import { Button } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { useDraft } from '../../draft.ts'
 import { api, enc, type PrView } from '../../lib.ts'
 import { named } from './parts.tsx'
@@ -136,7 +137,7 @@ export function PostDialog({
         </>
       }
     >
-      <div className="space-y-3">
+      <Stack gap={3}>
         <label className="block space-y-1.5">
           <span className="text-small font-medium text-fg-2">
             Your note <span className="font-normal text-fg-3">(optional, opens the review body)</span>
@@ -169,7 +170,7 @@ export function PostDialog({
             {send.error}
           </p>
         )}
-      </div>
+      </Stack>
     </Dialog>
   )
 }

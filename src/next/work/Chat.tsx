@@ -20,6 +20,8 @@ import {
 } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
 import { Empty } from '../../design/Empty.tsx'
+import { Cluster } from '../../design/layout/Cluster.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import { Md } from '../../components/Md.tsx'
 import { type Activity } from '../../lib.ts'
@@ -118,11 +120,11 @@ function Message({ m, turn, chips, last }: { m: Msg; turn: string; chips: Chip[]
         />
       )}
       {chips.length > 0 && (
-        <div className="chat-chips" role="group" aria-label="What it changed on the board">
+        <Cluster gap={1} className="chat-chips" role="group" aria-label="What it changed on the board">
           {chips.map((c) => (
             <ChipButton key={c.key} c={c} />
           ))}
-        </div>
+        </Cluster>
       )}
     </li>
   )
@@ -213,7 +215,7 @@ export function Chat({
                   <li className="chat-day">{dayLabel(r.turn.at)}</li>
                 )}
                 <li className="chat-turn">
-                  <ol>
+                  <Stack as="ol" gap={3}>
                     {r.turn.msgs.map((m) => (
                       <Message
                         key={m.key}
@@ -223,7 +225,7 @@ export function Chat({
                         last={r.turn.key === lastKey}
                       />
                     ))}
-                  </ol>
+                  </Stack>
                 </li>
               </Fragment>
             ),

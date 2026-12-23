@@ -9,6 +9,7 @@ import { createContext, useEffect, useLayoutEffect, useRef, useState, type React
 import { usePhone } from '../components/NextPanel.tsx'
 import { useOnce } from '../once.ts'
 import { Badge } from '../design/Badge.tsx'
+import { Stack } from '../design/layout/Stack.tsx'
 
 export type Tone = 'ok' | 'wait' | 'fail' | 'run' | 'quiet'
 
@@ -520,15 +521,15 @@ export function Transcript({
 const SKEL = ['88%', '72%', '94%', '61%', '80%', '90%', '68%', '84%', '76%']
 const TranscriptSkeleton = () => (
   <div aria-hidden className="work-thread-skel">
-    <div className="dock-col">
+    <Stack gap={6} className="dock-col">
       {SKEL.map((w, i) => (
-        <div key={i}>
+        <Stack key={i} gap={3}>
           <span className="skel-bar w-40" />
           <span className="skel-bar" style={{ width: w }} />
           <span className="skel-bar" style={{ width: SKEL[(i + 2) % SKEL.length] }} />
-        </div>
+        </Stack>
       ))}
-    </div>
+    </Stack>
   </div>
 )
 

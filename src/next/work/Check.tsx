@@ -13,6 +13,8 @@ import { atLeast, useBand } from '../../design/bands.ts'
 import { Btn, Button, IconButton } from '../../design/Button.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { Empty } from '../../design/Empty.tsx'
+import { Stack } from '../../design/layout/Stack.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import type { Tone } from '../../design/tone.ts'
 import { api, enc, isTyping } from '../../lib.ts'
 import { useApi } from '../../query.ts'
@@ -212,18 +214,24 @@ export function Check({ id, list, onBoard }: { id: string; list: CheckItem[]; on
       onKeyDown={walk}
     >
       <div className="work-check-list">
-        <div className="work-pane work-pane-pad">
+        <Stack gap={4} className="work-pane work-pane-pad">
           <section>
             <SectionLabel>Check first</SectionLabel>
-            {first.length ? rows(first) : <Empty quiet {...{ title: 'Nothing is left to post' }} />}
+            <Slot
+              hold={false}
+              state={first.length ? 'ready' : 'empty'}
+              empty={<Empty quiet {...{ title: 'Nothing is left to post' }} />}
+            >
+              {rows(first)}
+            </Slot>
           </section>
           {rest.length > 0 && (
-            <section className="mt-4">
+            <section>
               <SectionLabel count={rest.length}>The rest</SectionLabel>
               {rows(rest)}
             </section>
           )}
-        </div>
+        </Stack>
       </div>
       {split && (
         <div className="work-check-side">

@@ -49,6 +49,7 @@ import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { Empty } from '../../design/Empty.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import { Md } from '../../components/Md.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
@@ -1007,7 +1008,13 @@ export function NextTicketThread(given: TicketThreadProps) {
             too.
           </p>
         )}
-        {run || all.length ? (
+        {/* (while it is read the conversation's own still bars stand over the page: ui/Thread.tsx) */}
+        <Slot
+          hold={false}
+          state={run || all.length ? 'ready' : feedLoading ? 'loading' : 'empty'}
+          loading={<span hidden />}
+          empty={<Empty {...{ title: 'No run yet' }} hint={`Run starts an agent on ${t.id}, unattended.`} />}
+        >
           <ActivityFeed
             after={movesUnder(all)}
             here={`ticket:${t.id}`}
@@ -1019,9 +1026,7 @@ export function NextTicketThread(given: TicketThreadProps) {
             bg={run && { base: `/exec/${run.id}`, count: t.background }}
             toast={toast}
           />
-        ) : feedLoading ? null : (
-          <Empty {...{ title: 'No run yet' }} hint={`Run starts an agent on ${t.id}, unattended.`} />
-        )}
+        </Slot>
       </WorkLayout>
       <Dialog {...named('Next', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
         {dlg === 'ways' && (
