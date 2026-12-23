@@ -243,7 +243,7 @@
 }
 .sk-dv-map {
   position: relative;
-  margin: 2px 2px 2px 0;
+  margin: var(--s-05) var(--s-05) var(--s-05) 0;
   border-radius: var(--radius-chip);
   background: var(--fill);
   cursor: default;
@@ -263,7 +263,7 @@
 }
 .sk-dv-head {
   position: absolute;
-  inset-inline: 2px;
+  inset-inline: var(--s-05);
   height: 1px;
   background: var(--fg-4);
 }
@@ -285,7 +285,7 @@
   margin-inline: calc(-1 * var(--s-2));
   padding-inline: var(--s-2);
   border-radius: var(--radius-ctl);
-  transition: background-color 150ms var(--ease-state);
+  transition: background-color var(--dur) var(--ease-state);
 }
 .sk-node::before {
   content: '';
