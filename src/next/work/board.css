@@ -114,8 +114,9 @@
   outline: none;
   transition: background 150ms var(--ease-out);
 }
+/* (pointed at: the kit's one hover tint, the same a row of Check or of a list takes; nothing else answers a hover) */
 .xb-hit:hover {
-  background: color-mix(in oklch, var(--fg-1) 4%, transparent);
+  background: var(--surface-hover);
 }
 .xb-hit:focus-visible {
   box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent);
@@ -356,7 +357,7 @@
 }
 .xb-line[data-map] > .xb-hit:hover,
 .xb-region[data-map] > .xb-hit:hover {
-  background: color-mix(in oklch, var(--fg-1) 4%, transparent);
+  background: var(--surface-hover);
 }
 .xb-card > .xb-side {
   top: 0.5rem;

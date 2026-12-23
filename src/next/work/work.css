@@ -521,6 +521,11 @@
     padding-left: 0;
   }
 }
+/* the chosen finding (the one the pane beside is about): the selection's wash, as the open item's row in the list and
+   the lit box on the Board; a row only pointed at takes the hover tint, so the two are never mistaken */
+.work-check-split[data-split] .work-check > .row[data-on] {
+  background: var(--sel-wash);
+}
 /* one scroll region under 1100px; from there the rows and the chosen finding side by side, each its own pane */
 .work-check-split {
   display: flex;

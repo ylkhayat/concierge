@@ -1180,7 +1180,9 @@ export function Board({
     return out
   }, [touch, pulse, laid, tree])
 
-  const [revHot, setRevHot] = useState<string>() // a review row under the pointer or the focus (the lane): the pointer goes to its box
+  // a review row that holds the focus (the lane): the pointer goes to its box. A row only pointed at moves nothing: it
+  // is a tint under the mouse, and a press picks it (hovering down the list used to send the pointer across the board)
+  const [revHot, setRevHot] = useState<string>()
   const on = (map && revHot) || view.at || view.focus || tree.roots[0]
   const onFile = (() => {
     const k = cur ?? (pick?.at === 'node' ? pick.key : undefined),
@@ -1705,7 +1707,7 @@ export function Board({
 
   // --- where the pointer and the box go ---------------------------------------------------------------------------------
   // --- the review threads as rows in the lane (Next.tsx, between the path and the ways): the most urgent that fit, the rest
-  // folded beside the settled count; a row under the pointer or the focus sends the pointer to the box it is about
+  // folded beside the settled count; a row that holds the keyboard's focus sends the pointer to the box it is about
   const [litRows, setLitRows] = useState<Set<string>>()
   const revs = useMemo(() => {
     if (!map || !rest) return undefined
@@ -1748,9 +1750,7 @@ export function Board({
                         size="sm"
                         className="nx-rev-hit"
                         aria-label={`${n.sev ? `${n.sev}: ` : ''}${summaryOf(n.said ?? n.title)}${n.state ? `, ${WORD[n.state]}` : ''}, ${rounds} round${rounds === 1 ? '' : 's'}`}
-                        onPointerEnter={() => setRevHot(n.key)}
-                        onPointerLeave={() => setRevHot((h) => (h === n.key ? undefined : h))}
-                        onFocus={() => setRevHot(n.key)}
+                        onFocus={(e) => e.currentTarget.matches(':focus-visible') && setRevHot(n.key)}
                         onBlur={() => setRevHot((h) => (h === n.key ? undefined : h))}
                         onClick={() => {
                           setRevHot(undefined)

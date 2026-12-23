@@ -82,19 +82,23 @@ function Item({
             {f.where}
           </span>
         </Button>
-        {/* (every row the same: its controls show when it is pointed at, holds the focus or is the chosen one; a dropped
-            row says it is left out by its dimmed words, and "Keep" is there when you reach for it) */}
-        <span className={`flex shrink-0 items-center gap-0.5 ${split && chosen ? '' : 'reveal'}`}>
-          <span className="grid size-6 place-items-center">
-            {f.path && (
-              <IconButton
-                size="sm"
-                icon={LocateFixed}
-                label="Show its file on the Board"
-                onClick={() => onBoard(f.path!)}
-              />
-            )}
-          </span>
+        {/* (every row the same: its control shows when it is pointed at or holds the focus, and only then, so one row
+            answers the mouse; a dropped row says it is left out by its dimmed words, and "Keep" is there when you reach
+            for it. Beside the chosen finding's own pane the row keeps Drop alone: "Show on the Board" is said there, in
+            words, once) */}
+        <span className="reveal flex shrink-0 items-center gap-0.5">
+          {!split && (
+            <span className="grid size-6 place-items-center">
+              {f.path && (
+                <IconButton
+                  size="sm"
+                  icon={LocateFixed}
+                  label="Show its file on the Board"
+                  onClick={() => onBoard(f.path!)}
+                />
+              )}
+            </span>
+          )}
           <Btn
             variant="ghost"
             size="sm"
