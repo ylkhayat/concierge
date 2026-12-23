@@ -127,13 +127,20 @@ for (const [f, rules] of Object.entries(accepted('stylelint-suppressions.json'))
 const found = [...js.found, ...css.found]
 const errors = found.filter((m) => m.error)
 const warnings = found.filter((m) => !m.error)
-const say = (m) => console.log(`  ${m.file}:${m.line}:${m.col}  ${m.text}  (${m.rule})`)
+// (a rule of a package says what is wrong; what to do about it is added here)
+const REPAIR = {
+  'tailwind/no-unknown-classes':
+    'No stylesheet defines it: a typo, or a class whose rule is gone. Use a class of Tailwind, of src/design/recipes.css or of the stylesheet beside the component.',
+}
+const say = (m) =>
+  console.log(`  ${m.file}:${m.line}:${m.col}  ${m.text}${REPAIR[m.rule] ? `. ${REPAIR[m.rule]}` : ''}  (${m.rule})`)
 
 for (const broke of [js.broke, css.broke]) if (broke) console.log(broke)
-const groups = Map.groupBy(errors, (m) => `${m.file}\n${m.rule}`)
-for (const [key, all] of groups) {
+let fresh = 0
+for (const [key, all] of Map.groupBy(errors, (m) => `${m.file}\n${m.rule}`)) {
   const [file, rule] = key.split('\n')
   const before = lists[file]?.[rule]?.count ?? 0
+  fresh += all.length - before
   if (!before) {
     all.forEach(say)
     continue
@@ -160,9 +167,10 @@ if (stale.length)
   )
 const failed = errors.length || stale.length || js.broke || css.broke
 const took = ((Date.now() - began) / 1000).toFixed(1)
-console.log(
-  failed
-    ? `lint: ${errors.length} errors. Fix what each message names; do not suppress (${took}s)`
-    : `lint: clean${prune ? ', counts lowered where errors were fixed' : ''} (${took}s)`,
-)
+const verdict = !failed
+  ? `clean${prune ? ', counts lowered where errors were fixed' : ''}`
+  : fresh
+    ? `${fresh} new ${fresh === 1 ? 'error' : 'errors'}. Fix what each message names; never suppress one`
+    : 'no new error, but it did not pass: see above'
+console.log(`lint: ${verdict} (${took}s)`)
 process.exit(failed ? 1 : 0)

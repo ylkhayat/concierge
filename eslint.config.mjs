@@ -91,6 +91,10 @@ const MEASURES = [
 ]
 
 const rules = {
+  'no-raw-palette': cls(
+    '\\b(?:bg|text|ring|border|divide|from|to|via|fill|stroke|outline|decoration)-(?:zinc|gray|slate|neutral|stone|violet|indigo|purple|amber|orange|yellow|emerald|green|teal|sky|blue|cyan|red|rose|pink|fuchsia|lime)-\\d+',
+    "a class of Tailwind's raw palette. Use a token of src/design/tokens.css, e.g. text-fg-3, bg-fill, text-ok-text, bg-accent/10.",
+  ),
   'no-text-size-off-scale': off(
     '(?<![\\w-])text-(?:\\[\\d[\\d.]*px\\]|xs|sm|base|lg|xl|[2-9]xl)(?![\\w-])',
     'text-micro, -meta, -small, -body, -reading, -title or -display',
@@ -127,6 +131,14 @@ const rules = {
       selector:
         "CallExpression[callee.name='confirm'], CallExpression[callee.object.name='window'][callee.property.name='confirm']",
       message: 'A confirm() dialog. Use <Confirm> (src/design/Confirm.tsx): it asks on the control itself.',
+    },
+  ],
+  // a kit button that brings its own look
+  'no-bare-button': [
+    {
+      selector: "JSXAttribute[name.name='variant'][value.value='bare']",
+      message:
+        'A kit button with a look of its own (variant="bare"). Use variant primary, outline, quiet or ghost (src/design/Button.tsx).',
     },
   ],
   // a title= is a tooltip only a mouse at rest ever sees: not a keyboard, not a finger, not a screen reader (reliably)
@@ -220,6 +232,7 @@ export default [
     rules: {
       ...on(
         'error',
+        'no-raw-palette',
         'no-text-size-off-scale',
         'no-corner-off-scale',
         'no-shadow-off-scale',
@@ -228,6 +241,7 @@ export default [
         'no-min-h-number',
         'no-script-measure',
         'no-confirm',
+        'no-bare-button',
         'no-title',
         'no-refetch-interval',
         'no-set-interval',
