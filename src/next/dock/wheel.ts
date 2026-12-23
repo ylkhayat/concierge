@@ -9,7 +9,6 @@
 //   desk     the server's front desk, with the open item as `here`: it steers the agent that has that work or starts one
 // `sure: false` is where the rules guessed: the note line then offers the other doors (`or`) under "Change".
 import { fits, imperative, intentOf, namesIn, opensWithWork, type Names } from '../../../shared/deskWords.ts'
-import { normalise } from '../../../shared/words.ts'
 import { instructs } from '../cursor/pick.ts'
 import { isQuestion } from './desk.ts'
 
@@ -20,12 +19,8 @@ export type Wheel = { to: Door; sure: boolean; why: string; or: Door[] }
  *  agent does (a journey's intent), none when nobody works on it. */
 export type Open = { kind: 'pr' | 'ticket' | 'stack' | 'other'; ids: readonly string[]; work?: string }
 
-// "guide me through…", "walk me through…", "show me around", "führ mich durch…": asked of the guide, whatever is open
-const GUIDE =
-  /^(?:guide me|walk me through|take me through|show me around|show me (?:how|where|what|why)|give me (?:a|the) (?:tour|walk ?through)|tour (?:me|of|through)\b|führe? mich|zeige? mir (?:wie|wo|was|warum)|erkläre? mir)/
-/** Words that ask to be walked through something. */
-export const guides = (text: string): boolean =>
-  GUIDE.test(normalise(text).replace(/^(?:hey|ok|okay|so|now)[\s,]+/, ''))
+export { guides } from '../../../shared/deskWords.ts'
+import { guides } from '../../../shared/deskWords.ts'
 /** Words that tell an agent to do something: an order by its first word, "can you…" and "let's…" too. */
 export const tells = (text: string): boolean =>
   !/\?\s*$/.test(text) && (imperative(text) || instructs(text) || opensWithWork(text))

@@ -538,3 +538,10 @@ test('the places a page sends are bounded, clipped and scrubbed; steps are held 
   assert.equal(r.more, true)
   assert.equal(stepsOf([{ at: 'score:lean', say: 'x' }], true, places).more, false)
 })
+
+test('a guide is walked, never read as a move', async () => {
+  const { guides } = await import('../shared/deskWords.ts')
+  const s = "guide me through the most important work for the agent that's open to review"
+  assert.equal(guides(s), true)
+  assert.equal(isStartHere(s), false)
+})

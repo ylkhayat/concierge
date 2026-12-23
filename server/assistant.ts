@@ -8,6 +8,7 @@ import * as v from 'valibot'
 import { ask, type Asked } from './ask.ts'
 import { buildSnapshot, datum, type Dests, type Page, type Source } from './assistantSnapshot.ts'
 import type { ProviderId } from './providers.ts'
+import { guides } from '../shared/deskWords.ts'
 import { scrub } from './scrub.ts'
 
 // --- the limits (a daily one the person may change in Advanced: config assistantCapUsd, level.ts)
@@ -648,7 +649,7 @@ export async function answer(req: Request, d: Deps, onPartial?: (answerSoFar: st
     use.usd[dayOf(d.now())] = (use.usd[dayOf(d.now())] ?? 0) + got.costUsd
   }
   d.saved()
-  const out = validate(got.out, snap.dests, { nav: wantsNav(text) })
+  const out = validate(got.out, snap.dests, { nav: wantsNav(text) && !guides(text) })
   const raw = (got.out ?? {}) as { steps?: unknown; more?: unknown }
   const walk = stepsOf(raw.steps, raw.more, places)
   if (!out.answer && !out.intents.length && !walk.steps.length)

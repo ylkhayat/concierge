@@ -96,3 +96,10 @@ export function opensWithWork(text: string): boolean {
   const n = normalise(text).replace(LEAD, '')
   return INTENT_WORDS.some(([intent, re]) => intent !== 'explain' && re.exec(n)?.index === 0)
 }
+
+// "guide me through…", "walk me through…", "show me around", "führ mich durch…": asked of the guide, whatever is open
+const GUIDE =
+  /^(?:guide me|walk me through|take me through|show me around|show me (?:how|where|what|why)|give me (?:a|the) (?:tour|walk ?through)|tour (?:me|of|through)\b|führe? mich|zeige? mir (?:wie|wo|was|warum)|erkläre? mir)/
+/** Words that ask to be walked through something. */
+export const guides = (text: string): boolean =>
+  GUIDE.test(normalise(text).replace(/^(?:hey|ok|okay|so|now)[\s,]+/, ''))
