@@ -1,7 +1,3 @@
 {
-  "box @1100": 21,
-  "shift pr-110-board": 0.0449,
-  "shift pr-111-board": 0.0491,
-  "shift pr-111-explain": 0.0491,
-  "shift ticket-200-board": 0.0449
+  "box @1100": 21
 }
