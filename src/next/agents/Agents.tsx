@@ -20,6 +20,7 @@ import type { MenuItem } from '../../design/Menu.tsx'
 import { SearchField } from '../../design/SearchField.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
+import { Slot } from '../../design/Slot.tsx'
 import type { Tone } from '../../design/tone.ts'
 import { Bar, Page } from '../kit/Page.tsx'
 import { PageHead, useRowKeys } from '../kit/PageHead.tsx'
@@ -485,18 +486,23 @@ export function Agents({
         <MachineStrip machines={machines} sel={sel} onPick={(id) => choose(id === sel ? undefined : id)} />
       )}
       <PaneScroll dock className="ag-list">
-        {!d && q.isError ? (
-          <ErrorState
-            quiet
-            align="start"
-            {...{ title: 'Concierge could not read the agents' }}
-            retry={() => void q.refetch()}
-          />
-        ) : !rows ? (
-          <SkeletonRows rows={8} label />
-        ) : (
+        {/* (the pane holds the place: only the state shown takes room) */}
+        <Slot
+          hold={false}
+          state={rows ? 'ready' : !d && q.isError ? 'failed' : 'loading'}
+          rows={8}
+          label
+          failed={
+            <ErrorState
+              quiet
+              align="start"
+              {...{ title: 'Concierge could not read the agents' }}
+              retry={() => void q.refetch()}
+            />
+          }
+        >
           <AgentList
-            rows={rows}
+            rows={rows ?? []}
             sel={sel}
             now={now}
             basic={basic}
@@ -510,7 +516,7 @@ export function Agents({
               setPinned(undefined)
             }}
           />
-        )}
+        </Slot>
       </PaneScroll>
     </div>
   )
