@@ -1,0 +1,1197 @@
+{
+  "src/act.ts": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/arm.tsx": {
+    "design/no-value-in-class": {
+      "count": 3
+    }
+  },
+  "src/components/AccountSecurity.tsx": {
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/components/ActivityFeed.tsx": {
+    "design/no-shadow-off-scale": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 3
+    },
+    "design/no-value-in-class": {
+      "count": 16
+    }
+  },
+  "src/components/Background.tsx": {
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/components/Codebase.tsx": {
+    "design/no-eslint-disable": {
+      "count": 3
+    },
+    "design/no-min-h-number": {
+      "count": 6
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/components/ConnectCard.tsx": {
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 1
+    }
+  },
+  "src/components/Connections.tsx": {
+    "design/no-min-h-number": {
+      "count": 3
+    },
+    "design/no-set-interval": {
+      "count": 3
+    },
+    "design/no-shadow-off-scale": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 10
+    }
+  },
+  "src/components/DetailHeader.tsx": {
+    "design/no-shadow-off-scale": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/components/ExecDetail.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 8
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/components/ExecList.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-script-measure": {
+      "count": 2
+    },
+    "design/no-shadow-off-scale": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 18
+    },
+    "design/no-value-in-class": {
+      "count": 7
+    }
+  },
+  "src/components/Explain.tsx": {
+    "design/no-min-h-number": {
+      "count": 6
+    },
+    "design/no-shadow-off-scale": {
+      "count": 11
+    },
+    "design/no-title": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 22
+    },
+    "tailwind/no-unknown-classes": {
+      "count": 3
+    }
+  },
+  "src/components/Focus.tsx": {
+    "design/no-confirm": {
+      "count": 4
+    },
+    "design/no-corner-off-scale": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-shadow-off-scale": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/components/Handed.tsx": {
+    "design/no-title": {
+      "count": 1
+    }
+  },
+  "src/components/Linked.tsx": {
+    "design/no-title": {
+      "count": 2
+    }
+  },
+  "src/components/LiveUpdates.tsx": {
+    "design/no-corner-off-scale": {
+      "count": 1
+    },
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/components/Load.tsx": {
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-shadow-off-scale": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 5
+    },
+    "design/no-value-in-class": {
+      "count": 5
+    }
+  },
+  "src/components/MachinesSettings.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-set-interval": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 3
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/components/Moves.tsx": {
+    "design/no-eslint-disable": {
+      "count": 3
+    },
+    "design/no-min-h-number": {
+      "count": 4
+    },
+    "design/no-refetch-interval": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 18
+    },
+    "design/no-value-in-class": {
+      "count": 5
+    }
+  },
+  "src/components/NearbyMachines.tsx": {
+    "design/no-title": {
+      "count": 1
+    }
+  },
+  "src/components/NextSteps.tsx": {
+    "design/no-eslint-disable": {
+      "count": 2
+    },
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 4
+    },
+    "design/no-window-class": {
+      "count": 1
+    },
+    "tailwind/no-unknown-classes": {
+      "count": 2
+    }
+  },
+  "src/components/Norms.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/components/NotHere.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/components/Onboarding.tsx": {
+    "design/no-eslint-disable": {
+      "count": 4
+    },
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-set-interval": {
+      "count": 2
+    },
+    "design/no-shadow-off-scale": {
+      "count": 3
+    },
+    "design/no-value-in-class": {
+      "count": 5
+    }
+  },
+  "src/components/PinButton.tsx": {
+    "design/no-title": {
+      "count": 1
+    }
+  },
+  "src/components/PlanStream.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 6
+    }
+  },
+  "src/components/PlansWorkspace.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    }
+  },
+  "src/components/PrDetail.tsx": {
+    "design/no-shadow-off-scale": {
+      "count": 3
+    },
+    "design/no-title": {
+      "count": 14
+    },
+    "design/no-value-in-class": {
+      "count": 5
+    }
+  },
+  "src/components/PrList.tsx": {
+    "design/no-shadow-off-scale": {
+      "count": 3
+    },
+    "design/no-title": {
+      "count": 15
+    },
+    "design/no-value-in-class": {
+      "count": 15
+    }
+  },
+  "src/components/PrStack.tsx": {
+    "design/no-title": {
+      "count": 2
+    }
+  },
+  "src/components/Read.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    }
+  },
+  "src/components/Running.tsx": {
+    "design/no-eslint-disable": {
+      "count": 2
+    },
+    "design/no-min-h-number": {
+      "count": 4
+    },
+    "design/no-refetch-interval": {
+      "count": 1
+    },
+    "design/no-script-measure": {
+      "count": 2
+    },
+    "design/no-set-interval": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 9
+    },
+    "design/no-value-in-class": {
+      "count": 11
+    },
+    "design/no-window-class": {
+      "count": 2
+    }
+  },
+  "src/components/Settings.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 10
+    },
+    "design/no-value-in-class": {
+      "count": 7
+    },
+    "tailwind/no-unknown-classes": {
+      "count": 1
+    }
+  },
+  "src/components/ShortcutSheet.tsx": {
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/components/SkillsWorkspace.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 5
+    },
+    "design/no-refetch-interval": {
+      "count": 2
+    },
+    "design/no-script-measure": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/components/StackNav.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 9
+    },
+    "design/no-value-in-class": {
+      "count": 3
+    }
+  },
+  "src/components/Standup.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    },
+    "design/no-window-class": {
+      "count": 3
+    }
+  },
+  "src/components/StandupFlow.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 3
+    }
+  },
+  "src/components/Tour.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 12
+    },
+    "design/no-shadow-off-scale": {
+      "count": 9
+    },
+    "design/no-title": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 32
+    }
+  },
+  "src/components/Working.tsx": {
+    "design/no-title": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/components/skillHealth/AutoBudget.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/components/skillHealth/Change.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 1
+    }
+  },
+  "src/components/skillHealth/DiffReview.tsx": {
+    "design/no-script-measure": {
+      "count": 1
+    },
+    "tailwind/no-unknown-classes": {
+      "count": 1
+    }
+  },
+  "src/components/skillHealth/Overview.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-script-measure": {
+      "count": 1
+    },
+    "tailwind/no-unknown-classes": {
+      "count": 1
+    }
+  },
+  "src/design/Button.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 1
+    }
+  },
+  "src/design/Dialog.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/design/OneLine.tsx": {
+    "design/no-title": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/design/Skeleton.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 6
+    },
+    "design/no-window-class": {
+      "count": 5
+    }
+  },
+  "src/design/Spinner.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/design/StateBadge.tsx": {
+    "design/no-title": {
+      "count": 1
+    }
+  },
+  "src/design/Tip.tsx": {
+    "design/no-eslint-disable": {
+      "count": 2
+    }
+  },
+  "src/designmode/Board.tsx": {
+    "design/no-eslint-disable": {
+      "count": 2
+    },
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 4
+    }
+  },
+  "src/designmode/Conversation.tsx": {
+    "design/no-min-h-number": {
+      "count": 3
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/designmode/Maps.tsx": {
+    "design/no-corner-off-scale": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 4
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/designmode/Nav.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 4
+    }
+  },
+  "src/designmode/Review.tsx": {
+    "design/no-min-h-number": {
+      "count": 3
+    },
+    "design/no-title": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 5
+    }
+  },
+  "src/designmode/Tokens.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/designmode/common.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/fresh.ts": {
+    "design/no-set-interval": {
+      "count": 1
+    }
+  },
+  "src/lib.ts": {
+    "design/no-eslint-disable": {
+      "count": 4
+    },
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-shadow-off-scale": {
+      "count": 1
+    }
+  },
+  "src/mobile/AgentsTab.tsx": {
+    "design/no-set-interval": {
+      "count": 1
+    }
+  },
+  "src/mobile/Sheet.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/mobile/parts.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/next/NextApp.tsx": {
+    "design/no-eslint-disable": {
+      "count": 5
+    },
+    "design/no-min-h-number": {
+      "count": 8
+    }
+  },
+  "src/next/agents/Agents.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 4
+    },
+    "design/no-script-measure": {
+      "count": 1
+    }
+  },
+  "src/next/agents/Inspector.tsx": {
+    "design/no-min-h-number": {
+      "count": 8
+    }
+  },
+  "src/next/conductor/data.ts": {
+    "design/no-refetch-interval": {
+      "count": 1
+    }
+  },
+  "src/next/cursor/Cursor.tsx": {
+    "design/no-eslint-disable": {
+      "count": 2
+    },
+    "design/no-script-measure": {
+      "count": 2
+    }
+  },
+  "src/next/cursor/places.ts": {
+    "design/no-script-measure": {
+      "count": 1
+    }
+  },
+  "src/next/dock/ChatDock.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-script-measure": {
+      "count": 1
+    }
+  },
+  "src/next/dock/parts.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "tailwind/no-unknown-classes": {
+      "count": 1
+    }
+  },
+  "src/next/dock/useDesk.ts": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/next/inbox/Home.tsx": {
+    "tailwind/no-unknown-classes": {
+      "count": 1
+    }
+  },
+  "src/next/inbox/Inbox.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/next/inbox/useHeldList.ts": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/next/inbox/useInbox.ts": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/next/kit/PageHead.tsx": {
+    "design/no-script-measure": {
+      "count": 1
+    }
+  },
+  "src/next/shell/Alerts.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    }
+  },
+  "src/next/shell/Boot.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    }
+  },
+  "src/next/shell/Open.tsx": {
+    "design/no-min-h-number": {
+      "count": 3
+    }
+  },
+  "src/next/shell/Rail.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/next/shell/Work.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/next/shell/WorkList.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 2
+    }
+  },
+  "src/next/shell/notify.ts": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/next/shell/useArrangement.ts": {
+    "design/no-script-measure": {
+      "count": 1
+    }
+  },
+  "src/next/standup/Parts.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-script-measure": {
+      "count": 1
+    }
+  },
+  "src/next/standup/Standup.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/next/work/Board.tsx": {
+    "design/no-eslint-disable": {
+      "count": 24
+    },
+    "tailwind/no-unknown-classes": {
+      "count": 2
+    }
+  },
+  "src/next/work/Chat.tsx": {
+    "design/no-script-measure": {
+      "count": 1
+    }
+  },
+  "src/next/work/Picture.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/next/work/PrPage.tsx": {
+    "design/no-eslint-disable": {
+      "count": 2
+    }
+  },
+  "src/next/work/StackLayout.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    }
+  },
+  "src/next/work/TicketPage.tsx": {
+    "design/no-eslint-disable": {
+      "count": 2
+    }
+  },
+  "src/next/work/WorkLayout.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-script-measure": {
+      "count": 1
+    }
+  },
+  "src/plans/PlansMap.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/plans/TicketTable.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/plans/bar.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/plans/chat.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-script-measure": {
+      "count": 1
+    }
+  },
+  "src/plans/idea.tsx": {
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/plans/inspect.tsx": {
+    "tailwind/no-unknown-classes": {
+      "count": 2
+    }
+  },
+  "src/plans/list.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/plans/panel.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    }
+  },
+  "src/plans/scenario.tsx": {
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/plans/shared.tsx": {
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/plans/strip.tsx": {
+    "tailwind/no-unknown-classes": {
+      "count": 1
+    }
+  },
+  "src/plans/view.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 4
+    }
+  },
+  "src/query.ts": {
+    "design/no-set-interval": {
+      "count": 1
+    }
+  },
+  "src/settings/About.tsx": {
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/settings/Accounts.tsx": {
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-shadow-off-scale": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/settings/BackupKey.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/settings/Compliance.tsx": {
+    "design/no-title": {
+      "count": 2
+    }
+  },
+  "src/settings/Kept.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/settings/Limits.tsx": {
+    "design/no-title": {
+      "count": 2
+    }
+  },
+  "src/settings/Machines.tsx": {
+    "design/no-refetch-interval": {
+      "count": 1
+    },
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/settings/Repos.tsx": {
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/settings/Skills.tsx": {
+    "design/no-title": {
+      "count": 8
+    }
+  },
+  "src/settings/Workflows.tsx": {
+    "design/no-shadow-off-scale": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 2
+    }
+  },
+  "src/slowUi.ts": {
+    "design/no-set-interval": {
+      "count": 1
+    }
+  },
+  "src/thread/CardPage.tsx": {
+    "design/no-title": {
+      "count": 4
+    },
+    "design/no-value-in-class": {
+      "count": 3
+    }
+  },
+  "src/thread/Circuit.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-refetch-interval": {
+      "count": 1
+    },
+    "design/no-set-interval": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 4
+    },
+    "design/no-value-in-class": {
+      "count": 3
+    }
+  },
+  "src/thread/Discussion.tsx": {
+    "design/no-refetch-interval": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/thread/Dock.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 5
+    },
+    "design/no-value-in-class": {
+      "count": 3
+    }
+  },
+  "src/thread/DomainView.tsx": {
+    "design/no-corner-off-scale": {
+      "count": 1
+    },
+    "design/no-refetch-interval": {
+      "count": 1
+    },
+    "design/no-shadow-off-scale": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 6
+    }
+  },
+  "src/thread/Helpers.tsx": {
+    "design/no-refetch-interval": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 2
+    }
+  },
+  "src/thread/Overview.tsx": {
+    "design/no-min-h-number": {
+      "count": 5
+    },
+    "design/no-title": {
+      "count": 3
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/thread/PrThread.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 1
+    }
+  },
+  "src/thread/Remarks.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-script-measure": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 4
+    }
+  },
+  "src/thread/StackNext.tsx": {
+    "design/no-eslint-disable": {
+      "count": 1
+    },
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 11
+    },
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/thread/StackPage.tsx": {
+    "design/no-min-h-number": {
+      "count": 3
+    },
+    "design/no-refetch-interval": {
+      "count": 2
+    },
+    "design/no-title": {
+      "count": 5
+    },
+    "design/no-value-in-class": {
+      "count": 3
+    }
+  },
+  "src/thread/Termed.tsx": {
+    "design/no-value-in-class": {
+      "count": 2
+    }
+  },
+  "src/thread/Vitals.tsx": {
+    "design/no-min-h-number": {
+      "count": 4
+    },
+    "design/no-script-measure": {
+      "count": 3
+    },
+    "design/no-title": {
+      "count": 5
+    },
+    "design/no-value-in-class": {
+      "count": 18
+    }
+  },
+  "src/ui/Caught.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/ui/Pick.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    }
+  },
+  "src/ui/Settled.tsx": {
+    "design/no-min-h-number": {
+      "count": 2
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/ui/Slash.tsx": {
+    "design/no-min-h-number": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 1
+    }
+  },
+  "src/ui/Thread.tsx": {
+    "design/no-eslint-disable": {
+      "count": 2
+    },
+    "design/no-min-h-number": {
+      "count": 10
+    },
+    "design/no-script-measure": {
+      "count": 4
+    },
+    "design/no-shadow-off-scale": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 4
+    },
+    "design/no-value-in-class": {
+      "count": 12
+    }
+  },
+  "src/ui/settings.tsx": {
+    "design/no-corner-off-scale": {
+      "count": 1
+    },
+    "design/no-shadow-off-scale": {
+      "count": 1
+    },
+    "design/no-title": {
+      "count": 1
+    },
+    "design/no-value-in-class": {
+      "count": 8
+    }
+  }
+}

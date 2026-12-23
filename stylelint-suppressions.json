@@ -1,0 +1,117 @@
+{
+  "src/index.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 12
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 2
+    },
+    "media-feature-name-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/mobile/ios.css": {
+    "scale-unlimited/declaration-strict-value": {
+      "count": 7
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 16
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 44
+    }
+  },
+  "src/settings/settings.css": {
+    "declaration-property-value-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/design/frame.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 37
+    }
+  },
+  "src/design/recipes.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 14
+    }
+  },
+  "src/plans/planboard.css": {
+    "declaration-property-value-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/next/conductor/conductor.css": {
+    "declaration-property-value-disallowed-list": {
+      "count": 5
+    }
+  },
+  "src/next/agents/agents.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 11
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/next/shell/shell.css": {
+    "scale-unlimited/declaration-strict-value": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 45
+    }
+  },
+  "src/next/standup/standup.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/next/dock/dock.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 31
+    }
+  },
+  "src/next/views/views.css": {
+    "scale-unlimited/declaration-strict-value": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/next/work/board.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 20
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 39
+    }
+  },
+  "src/next/work/work.css": {
+    "scale-unlimited/declaration-strict-value": {
+      "count": 5
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 13
+    }
+  }
+}

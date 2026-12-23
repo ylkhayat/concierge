@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write --log-level warn \"**/*.{ts,tsx,mjs,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,mjs,css}\"",
-    "check": "pnpm format:check && pnpm typecheck && pnpm test",
+    "lint": "node scripts/lint.mjs",
+    "check": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test",
     "verify:ui": "node scripts/verify-ui.mjs",
     "verify": "pnpm check && pnpm verify:ui",
     "test:shard": "node scripts/shard.mjs",
@@ -41,12 +42,18 @@
     "valibot": "1.5.0"
   },
   "devDependencies": {
+    "@babel/core": "8.1.9",
+    "@babel/eslint-parser": "8.1.8",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-better-tailwindcss": "4.12.0",
     "prettier": "^3.10.3",
+    "stylelint": "18.2.0",
+    "stylelint-declaration-strict-value": "1.13.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.4"
