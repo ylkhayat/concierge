@@ -2861,3 +2861,22 @@
     transition: none;
   }
 }
+
+/* --- the map's three parts read by colour, without a legend: what was wrong is warm, how it is solved is cool, what it gives is
+   green. Only the mark before a box's name takes it (its words stay the page's), at the strength of secondary text in both
+   themes (the lightness is --fg-2's own), far quieter than a status dot or a guide's cursor, so neither is mistaken for it.
+   A thread keeps its state's colour. dev/preview/guide.mjs holds each mark to 3:1 on its box, dark and light. ------------ */
+.xb {
+  --part-problem: oklch(from var(--fg-2) l 0.1 50);
+  --part-solution: oklch(from var(--fg-2) l 0.1 250);
+  --part-outcome: oklch(from var(--fg-2) l 0.1 155);
+}
+.xb-stage [data-node^='problem']:not([data-state]) > .xb-hit .xb-top > svg:first-of-type {
+  color: var(--part-problem);
+}
+.xb-stage [data-node^='solution']:not([data-state]) > .xb-hit .xb-top > svg:first-of-type {
+  color: var(--part-solution);
+}
+.xb-stage [data-node^='outcome']:not([data-state]) > .xb-hit .xb-top > svg:first-of-type {
+  color: var(--part-outcome);
+}
