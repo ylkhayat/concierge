@@ -3,6 +3,7 @@
 // the "2 new" pill waits), why it waits and the one button; under a hairline, the next three as one-line rows. Every
 // part has its height whatever it holds (a two-line title's room, three rows' room), so the block never grows, shrinks
 // or moves as the list is read. The Inbox and Work both draw theirs from `HomePane`.
+import { K } from '../../design/shortcuts.ts'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -64,7 +65,7 @@ export function HomePane<T extends Shown>({
                   <span className="min-w-0 truncate text-fg-2">{top.why}</span>
                 </p>
                 <div className="mt-4">
-                  <Button variant="primary" size="lg" keys="enter" onClick={() => onOpen(top)}>
+                  <Button variant="primary" size="lg" keys={K.listOpen} onClick={() => onOpen(top)}>
                     Open
                   </Button>
                 </div>
@@ -116,11 +117,11 @@ export function HomePane<T extends Shown>({
                 Move
               </span>
               <span>
-                <Kbd keys="enter" />
+                <Kbd keys={K.listOpen} />
                 Open
               </span>
               <span>
-                <Kbd keys="/" />
+                <Kbd keys={K.listFilter} />
                 Filter
               </span>
             </>

@@ -1,6 +1,7 @@
 // The list of plans, as list pane: one head, two kinds of group (ideas, plans; one group per repository
 // when the plans are for more than one), one-line rows with a mark of their standing at the end. Beside the plan from
 // wide; below it the list is a pane of its own and these same rows are all it holds.
+import { K } from '../design/shortcuts.ts'
 import { CircleCheck, FilePlus, Lightbulb, PencilLine, Plus, Target, Waypoints } from 'lucide-react'
 import { useMemo } from 'react'
 import { Button } from '../design/Button.tsx'
@@ -156,8 +157,8 @@ export function PlanList({
             side="bottom"
             align="end"
             items={[
-              { id: 'plan', label: 'New plan', icon: FilePlus, keys: 'n', onSelect: () => onNew('plan') },
-              { id: 'idea', label: 'New idea', icon: Lightbulb, keys: 'i', onSelect: () => onNew('idea') },
+              { id: 'plan', label: 'New plan', icon: FilePlus, keys: K.planNew, onSelect: () => onNew('plan') },
+              { id: 'idea', label: 'New idea', icon: Lightbulb, keys: K.planIdea, onSelect: () => onNew('idea') },
               { id: 'initiative', label: 'New initiative', icon: Target, onSelect: () => onNew('initiative') },
             ]}
           />

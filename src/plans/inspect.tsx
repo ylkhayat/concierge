@@ -1,6 +1,7 @@
 // A box on the plan, changed by hand: a pane (the context pane at ultra, the conversation's track at wide) or
 // a sheet over the board (mid, narrow); never a card floating over the box it edits. Title first, then 32px name/value rows, the
 // words, what it waits on. One scroll. A ticket's moves are tried in the draft first (the second group of rows says so).
+import { K } from '../design/shortcuts.ts'
 import { Swap } from '../design/Swap.tsx'
 import { ExternalLink, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -76,7 +77,7 @@ export function InspectorPane({ p, id, onOps, onMove, onClose }: Props) {
                 <ExternalLink aria-hidden className="size-3" />
               </a>
             )}
-            <IconButton size="sm" icon={X} label="Close" keys="esc" onClick={onClose} />
+            <IconButton size="sm" icon={X} label="Close" keys={K.itemOut} onClick={onClose} />
           </>
         }
       >

@@ -2,6 +2,7 @@
 // words:  [ where the words go ▾ ] [ model ▾ ] [ publish ]    one line of status    [ ? ] [ Send ]
 // Every control is 28px (--ctl-md) and quiet; the status line is the only place the box says what happened to your words
 // (sent, moved, being placed, held, failed) and what the agent of this page is doing. Colour is a 6px dot, never a border.
+import { K } from '../../design/shortcuts.ts'
 import {
   ArrowUp,
   BookOpen,
@@ -517,7 +518,7 @@ export function SendButton({
       onClick={onClick}
       label={label}
       tipSide="top"
-      keys="Enter"
+      keys={K.chatSend}
     />
   )
 }

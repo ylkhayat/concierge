@@ -1,6 +1,7 @@
 // The PR page in the next design: everything the current one knows and can do (usePrThread), said once. One status
 // chip and one sentence in the header, one action chosen by the flow's next step, the rest behind "more"; the
 // conversation in the page's one scroll, the box on the floor.
+import { K } from '../../design/shortcuts.ts'
 import {
   ArrowUpRight,
   Bookmark,
@@ -696,7 +697,7 @@ export function NextPrThread(given: PrThreadProps) {
           id: 'crit',
           label: found && !pr.mine ? 'Go through them in crit first' : 'Open crit',
           icon: MessagesSquare,
-          keys: 'o',
+          keys: K.itemCrit,
           onSelect: () => out(url),
         }
       : undefined,
@@ -815,7 +816,7 @@ export function NextPrThread(given: PrThreadProps) {
     [
       'Open elsewhere',
       [
-        { id: 'github', label: 'Open on GitHub', icon: ArrowUpRight, keys: 'g h', onSelect: () => out(pr.url) },
+        { id: 'github', label: 'Open on GitHub', icon: ArrowUpRight, keys: K.itemGithub, onSelect: () => out(pr.url) },
         ...(url && !moves.some((m) => m.id === 'crit') && chosen.id !== 'crit' ? [MOVE.crit!] : []),
         ...(pr.linked ?? []).flatMap((l) => [
           {
@@ -856,7 +857,7 @@ export function NextPrThread(given: PrThreadProps) {
                 id: 'resume',
                 label: 'Resume in terminal',
                 icon: SquareTerminal,
-                keys: 'r',
+                keys: K.itemResume,
                 hint: 'Opens the agent’s session in Terminal',
                 onSelect: () => void act('resume-terminal', 'Opened the session in Terminal'),
                 ...off,
@@ -1226,7 +1227,7 @@ export function NextPrThread(given: PrThreadProps) {
             label: 'Check',
             title: `What to check, ${checks.length} ${checks.length === 1 ? 'finding' : 'findings'}`,
             icon: ListChecks,
-            keys: 'k',
+            keys: K.paneCheck,
             counts: true,
             button: true,
             tip: 'The review’s findings, the gravest first',
@@ -1263,7 +1264,7 @@ export function NextPrThread(given: PrThreadProps) {
             label: 'Stack',
             title: `The stack, ${items.length} PRs`,
             icon: Layers,
-            keys: 's',
+            keys: K.paneStack,
             counts: true,
             button: true,
             tip: 'Its PRs, bottom to top',

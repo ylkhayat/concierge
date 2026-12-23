@@ -2,6 +2,7 @@
 // in groups under 28px headings (Recent, Go to, Pull requests, Tickets, Commands), rows of 36px with the place's OWN
 // icon, its name, a quiet hint and its keys as chips; the row you are on is a fill. A 32px foot says the keys. The
 // input keeps the focus (a combobox): the rows are options, walked with the arrows. Look: shell.css (.cmdk*).
+import { K } from '../design/shortcuts.ts'
 import { CircleDot, Clock, GitPullRequest, Search, Zap, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Kbd } from '../design/Kbd.tsx'
@@ -152,7 +153,7 @@ export function CommandPalette({
             }}
             className="min-w-0 flex-1 bg-transparent text-body text-fg-1 outline-none placeholder:text-fg-4"
           />
-          <Kbd keys="Esc" className="shrink-0" />
+          <Kbd keys={K.dialogOut} className="shrink-0" />
         </label>
         <div id="cmdk-list" role="listbox" aria-label="Results" className="cmdk-list">
           {hits.map((e, i) => (
@@ -200,13 +201,13 @@ export function CommandPalette({
         </div>
         <footer className="cmdk-foot">
           <span className="cmdk-key">
-            <Kbd keys="Up / Down" /> Move
+            <Kbd keys={K.dialogMove} /> Move
           </span>
           <span className="cmdk-key">
-            <Kbd keys="Enter" /> Open
+            <Kbd keys={K.dialogOpen} /> Open
           </span>
           <span className="cmdk-key">
-            <Kbd keys="?" /> Shortcuts
+            <Kbd keys={K.help} /> Shortcuts
           </span>
         </footer>
       </dialog>

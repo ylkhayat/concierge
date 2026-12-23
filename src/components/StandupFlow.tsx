@@ -1,6 +1,7 @@
 // The standup as a pipeline: three stages left to right (what I did → what blocks me
 // → what I'll do), one lane per project in its own colour (side quests last, grey), and in each lane a box per stage
 // with its tickets as rows. A project's boxes are wired across the stages, so its day reads as one line.
+import { K } from '../design/shortcuts.ts'
 import { Crosshair, Plus, X } from 'lucide-react'
 import { Button } from '../design/Button.tsx'
 import { isTyping } from '../lib.ts'
@@ -239,7 +240,7 @@ export function StandupFlow({
             <>
               <span className="font-medium text-fg-1">Focusing on {picked}</span>
               <span className="text-fg-3">· the rest is dimmed</span>
-              <Button variant="ghost" size="sm" icon={X} onClick={focus.clear} keys="Escape" className="ml-auto">
+              <Button variant="ghost" size="sm" icon={X} onClick={focus.clear} keys={K.listOut} className="ml-auto">
                 Clear
               </Button>
             </>

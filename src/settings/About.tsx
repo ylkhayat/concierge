@@ -1,3 +1,4 @@
+import { K } from '../design/shortcuts.ts'
 import {
   ArrowRight,
   Palette,
@@ -64,7 +65,7 @@ export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => vo
         : [[k, d]],
     )
     .map(([k, d]) => [k, d.replace('(Review, Ship)', '(Inbox, Work)')])
-    .filter(([k]) => k !== '?' && k !== '⌘K')
+    .filter(([k]) => k !== K.help && k !== K.palette)
   return (
     <>
       <Group title="Setup">

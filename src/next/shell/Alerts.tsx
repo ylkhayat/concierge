@@ -2,6 +2,7 @@
 // structured: what (an icon in its tone), who (an avatar or a kind's icon and a name), the action in two or three
 // words, its gist, the item's reference and its age. Hover changes a fill and nothing else. What ends or needs you also
 // reaches you outside the panel (notify.ts).
+import { K } from '../../design/shortcuts.ts'
 import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, Ellipsis, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type RefObject } from 'react'
 import { CATEGORIES } from '../../../shared/alerts.ts'
@@ -45,7 +46,7 @@ export function AlertsButton({ pop, side }: { pop: RefObject<HTMLDivElement | nu
       label="Alerts"
       tip={side ? undefined : tip}
       tipSide="right"
-      keys={side ? undefined : 'g a'}
+      keys={side ? undefined : K.goAlerts}
       data-alerts-button
       aria-haspopup="dialog"
       onClick={(e) => {
@@ -56,7 +57,13 @@ export function AlertsButton({ pop, side }: { pop: RefObject<HTMLDivElement | nu
       }}
       className={`nav-item ${held ? 'opacity-40' : ''}`}
     >
-      <NavParts icon={Bell} label="Alerts" badge={needs || undefined} dot={needs === 0 && other > 0} keys="g a" />
+      <NavParts
+        icon={Bell}
+        label="Alerts"
+        badge={needs || undefined}
+        dot={needs === 0 && other > 0}
+        keys={K.goAlerts}
+      />
     </Button>
   )
 }

@@ -12,6 +12,7 @@
 //   centres its conversation over it. The main region is what the context pane leaves.
 // Every bar has its height whatever it holds; a tab changes which pane shows (visibility and opacity) and nothing moves.
 // It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx, StackLayout.tsx).
+import { K } from '../../design/shortcuts.ts'
 import {
   Activity as ActivityIcon,
   ArrowLeft,
@@ -233,7 +234,7 @@ function usePageKeys(
 function withKey(n: ReactNode): ReactNode {
   if (!isValidElement(n)) return n
   const el = n as ReactElement<{ variant?: string; tone?: string; children?: ReactNode; keys?: string }>
-  if (el.props.variant) return el.props.tone === 'danger' ? n : cloneElement(el, { keys: '↵' })
+  if (el.props.variant) return el.props.tone === 'danger' ? n : cloneElement(el, { keys: K.itemPrimary })
   if (el.type === Fragment || el.type === 'fieldset')
     return cloneElement(el, undefined, ...Children.toArray(el.props.children).map(withKey))
   return n
@@ -488,7 +489,7 @@ export function WorkLayout({
       id: 'activity',
       label: 'Activity',
       icon: ActivityIcon,
-      keys: '1',
+      keys: K.paneActivity,
       tip: fresh ? `${fresh} new since you left it` : 'What happened and is happening',
       ...marked(activityMark, false),
     },
@@ -496,7 +497,7 @@ export function WorkLayout({
       id: 'board',
       label: 'Board',
       icon: LayoutDashboard,
-      keys: '2',
+      keys: K.paneBoard,
       tip: pictureMark?.tip ?? 'Talk with the agent on a board',
       ...marked(pictureMark, boardCounts),
     },
@@ -571,7 +572,7 @@ export function WorkLayout({
             variant="ghost"
             icon={MoreHorizontal}
             label="More actions"
-            keys="."
+            keys={K.itemMenu}
             tipSide="bottom"
             align="end"
             items={more}
@@ -713,7 +714,7 @@ export function WorkLayout({
                     size="sm"
                     icon={ArrowUpRight}
                     label="Open the Board"
-                    keys="2"
+                    keys={K.paneBoard}
                     tipSide="left"
                     onClick={() => goSlide('board')}
                   />

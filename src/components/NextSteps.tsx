@@ -1,3 +1,4 @@
+import { K } from '../design/shortcuts.ts'
 import { ChevronDown, GitPullRequest, Layers, Send, Split, Workflow } from 'lucide-react'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Direction } from '../../server/moves.ts'
@@ -465,7 +466,7 @@ export function NextSteps({
         moved={snap.note.tone === 'move'}
         action={
           snap.note.back && (
-            <Button variant="ghost" size="sm" keys="Escape" onClick={() => dock.undo()}>
+            <Button variant="ghost" size="sm" keys={K.chatOut} onClick={() => dock.undo()}>
               Back
             </Button>
           )

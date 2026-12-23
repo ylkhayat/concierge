@@ -4,6 +4,7 @@
 //   under 1100px  one column: a row opens in place to its full words
 //   from 1100px   the rows at the left, the chosen finding's words in a detail pane at the right; ↑ ↓ on a row walk
 //                 the rows (the detail follows the focus; j / k stay the list's, the next PR), x drops or keeps the chosen one
+import { K } from '../../design/shortcuts.ts'
 import { Swap } from '../../design/Swap.tsx'
 import { LocateFixed } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKey } from 'react'
@@ -107,7 +108,7 @@ function Item({
             act={drop}
             why="above"
             className="w-14"
-            keys={split && chosen ? 'x' : undefined}
+            keys={split && chosen ? K.checkDrop : undefined}
           >
             <Swap on={f.dropped} alt="Keep">
               Drop
@@ -154,7 +155,7 @@ function Detail({ f, id, onBoard }: { f: CheckItem; id: string; onBoard: (path: 
             Show on the Board
           </Button>
         )}
-        <Btn variant="ghost" size="sm" act={drop} why="beside" keys="x">
+        <Btn variant="ghost" size="sm" act={drop} why="beside" keys={K.checkDrop}>
           <Swap on={f.dropped} alt="Keep it">
             Drop it
           </Swap>

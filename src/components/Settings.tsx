@@ -1,3 +1,4 @@
+import { K } from '../design/shortcuts.ts'
 import { useBasic, type Custom, type Level } from '../level.ts'
 import { Swap } from '../design/Swap.tsx'
 import { useApi } from '../query.ts'
@@ -539,7 +540,7 @@ export function SettingsDialog({
               if (e.key === 'Enter' && hits[0]) find(hits[0])
             }}
           />
-          {!q && <Kbd keys="/" className="pointer-events-none absolute right-6 top-1" />}
+          {!q && <Kbd keys={K.dialogFilter} className="pointer-events-none absolute right-6 top-1" />}
           {words.length > 0 && (
             // the result list is an overlay: opaque (--overlay), over the Kept row and the nav, never under them
             <ul

@@ -1,3 +1,4 @@
+import { K } from '../design/shortcuts.ts'
 import { adopt, adv, useBasic } from '../level.ts'
 import { ChatDock } from './dock/ChatDock.tsx'
 import { Cursor } from './cursor/Cursor.tsx'
@@ -660,14 +661,14 @@ export function NextApp() {
       id: 'repo:',
       label: 'Every repository',
       icon: focus ? LayoutGrid : Check,
-      keys: 'g 0',
+      keys: K.goRepoAll,
       onSelect: () => pickRepo(undefined),
     },
     ...focusRepos.map((r, i) => ({
       id: `repo:${r}`,
       label: r,
       icon: r === focus ? Check : undefined,
-      keys: i < 9 ? `g ${i + 1}` : undefined,
+      keys: i < 9 ? KEYS.go(String(i + 1)) : undefined,
       hint: away.has(r) ? 'Not on this machine' : held[r] ? 'No machine can work on it now' : undefined,
       onSelect: () => pickRepo(r),
     })),
@@ -739,7 +740,7 @@ export function NextApp() {
           },
         ]
       : []),
-    { id: 'settings', label: 'Settings', icon: Settings2, keys: 'g ,', onSelect: openSettings },
+    { id: 'settings', label: 'Settings', icon: Settings2, keys: K.goSettings, onSelect: openSettings },
     // only when there is something to do: a row for "check" would be a control that mostly says nothing
     ...(update.behind
       ? [
@@ -770,9 +771,9 @@ export function NextApp() {
         ...moreItems
           .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i && !!i.keys)
           .map((i) => [i.keys!, i.label] as [string, string]),
-        ['g a', 'Alerts'],
-        ['g ,', 'Settings'],
-        ['mod+k', 'Jump anywhere, run a command'],
+        [K.goAlerts, 'Alerts'],
+        [K.goSettings, 'Settings'],
+        [K.palette, 'Jump anywhere, run a command'],
       ],
     },
     {
@@ -780,34 +781,36 @@ export function NextApp() {
       rows:
         listed || dest === 'codebase'
           ? [
-              ['j / k', 'Walk the list'],
-              ['enter', 'Open the row you are on'],
-              ...(dest === 'work' || dest === 'codebase' ? ([['/', 'Filter the list']] as [string, string][]) : []),
-              ['esc', 'Back to the list, clear the filter'],
+              [K.listMove, 'Walk the list'],
+              [K.listOpen, 'Open the row you are on'],
+              ...(dest === 'work' || dest === 'codebase'
+                ? ([[K.listFilter, 'Filter the list']] as [string, string][])
+                : []),
+              [K.listOut, 'Back to the list, clear the filter'],
             ]
-          : [['esc', 'Close']],
+          : [[K.dialogOut, 'Close']],
     },
     {
       title: 'Open item',
       rows:
         listed && selected
           ? [
-              ['1 / 2', 'Activity or board'],
-              ['s', 'The stack'],
-              ['c', 'Write in the box'],
-              ['.', 'The more menu'],
-              ['o', 'Open crit'],
-              ['r', 'Resume the session in a terminal'],
-              ['g h', 'Open on GitHub'],
+              [`${K.paneActivity} / ${K.paneBoard}`, 'Activity or board'],
+              [K.paneStack, 'The stack'],
+              [K.itemWrite, 'Write in the box'],
+              [K.itemMenu, 'The more menu'],
+              [K.itemCrit, 'Open crit'],
+              [K.itemResume, 'Resume the session in a terminal'],
+              [K.itemGithub, 'Open on GitHub'],
             ]
           : [],
     },
     {
       title: 'Chat box',
       rows: [
-        ['enter', 'Send'],
-        ['shift+enter', 'A new line'],
-        ['/', 'Places to go (in the box)'],
+        [K.chatSend, 'Send'],
+        [K.chatLine, 'A new line'],
+        [K.chatSlash, 'Places to go (in the box)'],
       ],
     },
   ]
@@ -1218,7 +1221,7 @@ export function NextApp() {
             group: 'Go to' as const,
             run: p.go,
           })),
-          { id: 'alerts', label: 'Alerts', icon: Bell, keys: 'g a', group: 'Go to' as const, run: chords.a },
+          { id: 'alerts', label: 'Alerts', icon: Bell, keys: K.goAlerts, group: 'Go to' as const, run: chords.a },
           ...(basic ? [] : repos).map((r) => ({
             id: `map:${r}`,
             label: `Codebase: ${r}`,
@@ -1234,7 +1237,7 @@ export function NextApp() {
             icon: Server,
             run: () => go('agents'),
           }),
-          { id: 'settings', label: 'Settings', icon: Settings2, keys: 'g ,', run: openSettings },
+          { id: 'settings', label: 'Settings', icon: Settings2, keys: K.goSettings, run: openSettings },
           {
             id: 'theme',
             label: `Switch to ${dark ? 'light' : 'dark'} theme`,

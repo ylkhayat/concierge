@@ -1,3 +1,4 @@
+import { K } from '../../design/shortcuts.ts'
 import { used as logUse } from '../kit/usage.ts'
 // The Board slide's middle: the chat with the agent, drawn on the work. The board always holds the same few components
 // (the change and its folders and files, its checks, its review, the open questions; a ticket and its agent), each a
@@ -2764,7 +2765,7 @@ export function Board({
           {toneOn && <i className="xb-tone" aria-hidden />}
           {isDrawn(n) && !basic && keepMenu(n)}
           {vis && laid.zoom === n.key && (
-            <Button variant="ghost" size="sm" icon={Minimize2} label="Step out" keys="Esc" onClick={back} />
+            <Button variant="ghost" size="sm" icon={Minimize2} label="Step out" keys={K.boardOut} onClick={back} />
           )}
           {n.open && p.type !== 'row' && (
             <Button
@@ -3024,7 +3025,7 @@ export function Board({
               <Button
                 variant="ghost"
                 size="sm"
-                keys="Esc"
+                keys={K.boardOut}
                 tip="Back out: the whole board"
                 className="xb-back"
                 style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }}
@@ -3222,7 +3223,7 @@ export function Board({
                   label={
                     tour.mode === 'playing' ? 'Pause the tour' : tour.mode === 'done' ? 'Replay the tour' : 'Play on'
                   }
-                  keys="Space"
+                  keys={K.boardPlay}
                   onClick={() => act({ do: 'toggle' })}
                 />
                 {onGo && (
@@ -3241,7 +3242,7 @@ export function Board({
                   variant="ghost"
                   size="sm"
                   label="Leave the tour"
-                  keys="Esc"
+                  keys={K.boardOut}
                   icon={X}
                   onClick={() => setTour(undefined)}
                 />
@@ -3389,7 +3390,7 @@ export function Board({
                   variant="ghost"
                   size="sm"
                   label={rest ? 'Back to Next' : 'Close'}
-                  keys="Esc"
+                  keys={K.boardOut}
                   icon={X}
                   onClick={() => setPick(undefined)}
                 />
@@ -3399,7 +3400,7 @@ export function Board({
                 size="sm"
                 icon={open ? ChevronDown : ChevronUp}
                 label={open ? 'Hide details' : 'Show details'}
-                keys="d"
+                keys={K.boardDiff}
                 tip={canOpen ? undefined : 'Nothing here the map does not already show'}
                 disabled={!canOpen}
                 aria-expanded={open}

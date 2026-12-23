@@ -1,6 +1,7 @@
 // One plan, open: its header (name, undo, where it stands, create), the board with its bars and the Inspector, and under
 // it the chat. The writes are made here (acts.ts, useAct) and handed down; the plan itself is read from the cache the
 // live stream keeps fresh.
+import { K } from '../design/shortcuts.ts'
 import { Cluster } from '../design/layout/Cluster.tsx'
 import { TicketTable } from './TicketTable.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
@@ -584,7 +585,7 @@ export function PlanView({
       id: 'undo',
       label: 'Undo',
       icon: Undo2,
-      keys: '⌘Z',
+      keys: K.planUndo,
       disabled: !p.undo || p.busy || p.creating,
       onSelect: () => void back.elsewhere(toast)(true),
     },
@@ -592,7 +593,7 @@ export function PlanView({
       id: 'redo',
       label: 'Redo',
       icon: Redo2,
-      keys: '⇧⌘Z',
+      keys: K.planRedo,
       disabled: !p.redo || p.busy || p.creating,
       onSelect: () => void back.elsewhere(toast)(false),
     },

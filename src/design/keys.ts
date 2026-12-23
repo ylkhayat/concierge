@@ -56,6 +56,10 @@ const named = (k: string, mac: boolean): Cap => {
     case 'down':
     case '↓':
       return { label: '↓', name: 'Down' }
+    case 'home':
+      return { label: 'Home', name: 'Home' }
+    case 'end':
+      return { label: 'End', name: 'End' }
   }
   const one = k.length === 1 ? k.toUpperCase() : k
   return { label: one, name: one }

@@ -6,6 +6,7 @@
 // The rule for switching lists (pull requests / tickets, To review / Mine): the switch, the filter row and the first
 // heading keep their place, to the pixel; the body under them is another list, so it is replaced in place. The filter row has a fixed shape for both: a filter, a slot of one width (the To review / Mine
 // choice, or what this list holds), and the Select button.
+import { K } from '../../design/shortcuts.ts'
 import { startRun } from '../../planHold.ts'
 import { ListChecks, RotateCw, SearchX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -242,7 +243,7 @@ export function WorkList({
               label={`Filter ${what}`}
               placeholder="Filter"
             />
-            {!query && <Kbd keys="/" className="pointer-events-none absolute right-1.5" />}
+            {!query && <Kbd keys={K.listFilter} className="pointer-events-none absolute right-1.5" />}
           </span>
           <div className="flex w-36 shrink-0 items-center justify-end">
             {kind === 'pr' ? (
