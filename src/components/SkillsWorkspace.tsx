@@ -619,7 +619,8 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     <div ref={root} className="flex h-full min-h-0 flat">
       <aside
         style={beside ? LIST_W : undefined}
-        className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}
+        data-beside={beside ? '' : undefined}
+        className={`sk-aside flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}
       >
         <PageHead
           name="Skills"
@@ -1025,8 +1026,19 @@ function Usage({ r, h, days = 30 }: { r?: Row; h?: HealthRow; days?: number }) {
   return (
     <section className="card">
       <SectionLabel>Usage</SectionLabel>
-      {/* (only the state shown takes room: how tall the answer is, its bars and its chart, only the answer knows) */}
-      <Slot hold={false} state={r ? 'ready' : 'loading'} rows={3} size="sm">
+      {/* its three numbers on their way, in their own shape (only the state shown takes room: whether bars and a chart
+          come under them, only the answer knows) */}
+      <Slot
+        hold={false}
+        state={r ? 'ready' : 'loading'}
+        loading={
+          <Grid cols={3} gap={0} className="divide-x divide-line">
+            {['Runs', 'Cost', 'Tokens a load'].map((l) => (
+              <Kpi key={l} loading label={l} value="" />
+            ))}
+          </Grid>
+        }
+      >
         {r && (
           <>
             <Grid cols={3} gap={0} className="divide-x divide-line">
