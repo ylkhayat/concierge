@@ -1,6 +1,7 @@
 /* The Concierge cursor over the whole app (Cursor.tsx): a layer that takes no room and no clicks but on its bubble. The pointer and
    the bubble are the Board's (work/board.css); here only the layer, the light on what is pointed at, and the bubble's foot. */
 .cur {
+  display: grid;
   position: fixed;
   inset: 0;
   z-index: var(--z-cursor);
@@ -10,9 +11,10 @@
 /* what is drawn on the page itself (the ring on the step's box, the marks on the boxes already shown, the way it came) lives in
    the field that shows it: a Board's map clips it as it clips its boxes, so none of it is ever over the page's head */
 .cur-field {
-  position: absolute;
-  top: 0;
-  left: 0;
+  /* (one cell of the layer, from its corner; what is in it is stacked in one cell of its own and put by its transform) */
+  display: grid;
+  grid-area: 1 / 1;
+  place-self: start;
   overflow: hidden;
   contain: strict;
 }
@@ -32,9 +34,8 @@
 }
 /* a box it has shown keeps a dot of its colour on its corner, ringed by the ground so it reads on any box */
 .cur-seen {
-  position: absolute;
-  top: 0;
-  left: 0;
+  grid-area: 1 / 1;
+  place-self: start;
   width: 7px;
   height: 7px;
   border-radius: 9999px;
@@ -48,8 +49,7 @@
 }
 /* the way it came, from the box it left to the one it shows: drawn as far as the pointer has gone, then it fades */
 .cur-ways {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -81,11 +81,22 @@
   transition: opacity var(--dur) var(--ease-out);
 }
 /* your hand took the map: the way back to the guide, a pill of its colour hung under its bubble */
-.cur-say > .cur-back {
-  position: absolute;
-  top: calc(100% + var(--s-15));
-  right: 0;
+/* (it takes no room in the bubble: a foot of no size at the bubble's end, the pill hangs out of it) */
+.cur-under {
+  display: flex;
+  width: 0;
+  height: 0;
+  margin-top: calc(-1 * var(--s-2));
+  align-self: flex-end;
+  justify-content: flex-end;
+  align-items: flex-start;
+}
+.cur-under > .cur-back {
+  flex: none;
+  margin-top: calc(var(--s-3) + var(--s-15));
+  margin-right: calc(-1 * var(--s-3));
   width: max-content;
+  max-width: none;
   border-radius: 9999px;
   background: var(--cur);
   box-shadow: var(--e2);
@@ -130,7 +141,7 @@
   .cur-seen,
   .cur-way,
   .cur[data-leaving],
-  .cur-say > .cur-back,
+  .cur-under > .cur-back,
   .cur-new,
   .cur-say .xb-say-text :is(span, code) {
     transition: none;

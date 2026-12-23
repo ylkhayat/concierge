@@ -584,19 +584,21 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
           </span>
           {/* your hand took the map: the way back, hung under the bubble (it takes no room in it, nothing in it moves) */}
           {tour && away && !leaving && (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={LocateFixed}
-              className="cur-back"
-              data-back
-              onClick={() => {
-                back.current()
-                if (wasPlaying.current) cursor.act({ do: 'resume' })
-              }}
-            >
-              Back to the guide
-            </Button>
+            <span className="cur-under">
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={LocateFixed}
+                className="cur-back"
+                data-back
+                onClick={() => {
+                  back.current()
+                  if (wasPlaying.current) cursor.act({ do: 'resume' })
+                }}
+              >
+                Back to the guide
+              </Button>
+            </span>
           )}
         </section>
       </div>
