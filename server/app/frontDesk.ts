@@ -267,7 +267,14 @@ export function startFrontDesk() {
   app.post('/frontdesk', async (c) => {
     const b = await bodyOf(c, DeskSay)
     if (!b.ok) return b.res
-    const r = await desk.say(b.body.text ?? '', b.body.here || undefined, b.body.model)
+    // (`to`: the person chose the journey themselves, Change on the page's own guess: src/next/dock/wheel.ts)
+    const to = (b.body as { to?: unknown }).to
+    const r = await desk.say(
+      b.body.text ?? '',
+      b.body.here || undefined,
+      b.body.model,
+      typeof to === 'string' && to ? to : undefined,
+    )
     return 'status' in r ? c.json({ error: r.error, code: r.code }, r.status) : c.json(r)
   })
   app.post('/frontdesk/:id', async (c) => {

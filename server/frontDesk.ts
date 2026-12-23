@@ -21,6 +21,8 @@ import {
 } from '../shared/frontDesk.ts'
 import MiniSearch from 'minisearch'
 import { normalise } from '../shared/words.ts'
+import { INTENT_WORDS, fits, imperative, intentOf, namesIn } from '../shared/deskWords.ts'
+export { imperative, intentOf, namesIn }
 import { datum } from './assistantSnapshot.ts'
 
 // ── the ledger ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -193,59 +195,6 @@ export type Decision = {
   options?: Target[]
 }
 
-// what the words ask for, by the first word that says so (English, a little German)
-const INTENT_WORDS: [Intent, RegExp][] = [
-  ['review', /\b(?:re-?review|review|look (?:at|over)|check)\b/],
-  ['explain', /\b(?:explain|why|what|how|walk me through|tour|erklär\w*|warum|wieso)\b/],
-  ['plan', /\b(?:plan|break (?:it |this )?down|scope)\b/],
-  ['ship', /\b(?:ship|merge|land|publish|release)\b/],
-  ['implement', /\b(?:implement|build|start(?: on)?|work on|pick up|begin|baue?|setze? um)\b/],
-  [
-    'revise',
-    /\b(?:fix|address|change|rename|update|revise|refactor|rebase|resolve|remove|delete|drop|add|handle|use|make|replace|revert|split|simplify|bump|squash|ändere|entferne|füge)\b/,
-  ],
-]
-/** What the words ask for: the kind of work, by the earliest word that names one; 'other' when none does. */
-export function intentOf(text: string): Intent {
-  const n = normalise(text)
-  let best: { at: number; intent: Intent } | undefined
-  for (const [intent, re] of INTENT_WORDS) {
-    const m = re.exec(n)
-    if (m && (!best || m.index < best.at)) best = { at: m.index, intent }
-  }
-  return best?.intent ?? 'other'
-}
-// reading and working are different agents' tasks; plain words ('other') go to whoever is there
-const GROUP: Partial<Record<Intent, string>> = {
-  review: 'read',
-  explain: 'read',
-  revise: 'work',
-  implement: 'work',
-  ship: 'work',
-  plan: 'plan',
-}
-const fits = (said: Intent, doing: string | undefined) =>
-  said === 'other' || !doing || doing === 'other' || GROUP[said] === GROUP[doing as Intent]
-
-const LEAD = /^(?:(?:and|also|then|now|ok|okay|hey|so|just|und|dann|jetzt)\s+)+/
-const VERBS = new Set(
-  (
-    'fix add change rename update remove delete drop review rereview rebase merge ship land implement build make use run ' +
-    'rerun write explain check stop continue go proceed try revert split move refactor address resolve reply answer push ' +
-    'publish approve start finish test bump clean simplify keep do dont apply create squash retry handle include exclude ' +
-    'replace set yes no lgtm tell ask skip wait cover support ensure show hide enable disable allow mention note document ' +
-    'log wrap extract inline convert migrate rework tweak adjust align restack undo reuse prefer avoid limit cap round ' +
-    'escape sort group cache validate verify look give put take turn switch leave hold close comment post ' +
-    'mach ändere füge entferne benutze nimm'
-  ).split(' '),
-)
-/** Words that tell an agent to do something: they open with a verb and are not a question. */
-export function imperative(text: string): boolean {
-  if (/\?\s*$/.test(text)) return false
-  const first = normalise(text).replace(LEAD, '').replace(/['’]/g, '').split(' ')[0]
-  return VERBS.has(first)
-}
-
 const FILLER = new Set(
   'the this that it its now on of my our a an for to again pr prs pull request ticket stack agent one and with up at'.split(
     ' ',
@@ -262,32 +211,6 @@ export function bare(text: string): boolean {
     .split(/[^\p{L}]+/u)
     .filter(Boolean)
     .every((w) => FILLER.has(w))
-}
-
-/** What the words name: each PR mention with the PRs it could be, the tickets, and whether they say "stack". */
-export function namesIn(text: string, known: Known): { prs: string[][]; tickets: string[]; stack: boolean } {
-  const low = text.toLowerCase()
-  const prs: string[][] = []
-  const seen = new Set<string>()
-  const take = (hits: string[]) => {
-    const k = hits.join('|')
-    if (hits.length && !seen.has(k)) {
-      seen.add(k)
-      prs.push(hits)
-    }
-  }
-  // owner/repo#12 names one; "PR 12", "pull request #12", "#12" name every open PR with that number
-  for (const m of low.matchAll(/([\w.-]+\/[\w.-]+)#(\d{1,7})\b/g))
-    take(known.prs.filter((p) => p.id.toLowerCase() === `${m[1]}#${m[2]}`).map((p) => p.id))
-  const rest = low.replace(/[\w.-]+\/[\w.-]+#\d{1,7}\b/g, ' ')
-  for (const m of rest.matchAll(/(?:\b(?:pr|pull request|pull)\s*#?\s*|(?:^|[\s(,])#)(\d{1,7})\b/g))
-    take(known.prs.filter((p) => numOf(p.id) === m[1]).map((p) => p.id))
-  const tickets: string[] = []
-  for (const m of low.matchAll(/\b([a-z][a-z0-9]{1,9})[- ]?(\d{1,6})\b/g)) {
-    const hit = known.tickets.find((t) => t.id.toLowerCase() === `${m[1]}-${m[2]}`)
-    if (hit && !tickets.includes(hit.id)) tickets.push(hit.id)
-  }
-  return { prs, tickets, stack: /\b(?:stack|stapel)\b/.test(low) }
 }
 
 // --- titles: a search index (MiniSearch) over the open PRs' and tickets' titles. Names and numbers are never searched:
@@ -671,8 +594,10 @@ export class Desk {
     return this.all.find((e) => e.r.id === id)?.r
   }
 
-  /** Route new words: the rules, then the small model when they are unsure, then held. A steer or a start waits GRACE_MS. */
-  async say(raw: string, here?: string, choice?: unknown): Promise<Routed | Refusal> {
+  /** Route new words: the rules, then the small model when they are unsure, then held. A steer or a start waits GRACE_MS.
+   *  `to`: the person already chose that journey (the page guessed another door and they changed it): nothing is decided
+   *  and no model is asked, it goes there after the same grace. */
+  async say(raw: string, here?: string, choice?: unknown, to?: string): Promise<Routed | Refusal> {
     const text = raw.trim().slice(0, MAX_TEXT)
     if (!text) return { error: 'Write what it should do first', code: 'empty', status: 400 }
     const now = this.d.now()
@@ -682,8 +607,12 @@ export class Desk {
     if (twice) return twice.r
     const ledger = this.d.ledger(),
       known = this.d.known()
-    let d = decide(text, here, ledger, known),
-      by: Routed['by'] = 'rule'
+    const picked = to ? targetOfKey(to, ledger, known) : undefined
+    if (to && !picked) return { error: 'That is not a PR, ticket or stack here', code: 'target', status: 400 }
+    let d = picked
+        ? routeTo(picked, intentOf(text), ledger, 1, 'you picked it', true)
+        : decide(text, here, ledger, known),
+      by: Routed['by'] = picked ? 'you' : 'rule'
     if (d.confidence < SURE) {
       const m = await this.d.model?.(text, here, ledger, known).catch(() => undefined)
       if (m?.target && m.verdict !== 'held' && m.confidence >= MODEL_SURE) {

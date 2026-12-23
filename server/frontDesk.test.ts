@@ -444,6 +444,27 @@ test('the desk: unsure rules ask the model once; a sure model acts, an unsure or
   assert.equal(routed(await down.desk.say('make it faster')).verdict, 'held')
   assert.equal(routed(await harness().desk.say('make it faster')).verdict, 'held') // no model at all
 })
+test('the desk: words that come with the journey the person chose go there, with no model asked and the same grace', async () => {
+  let calls = 0
+  const h = harness({
+    model: async () => {
+      calls++
+      return undefined
+    },
+  })
+  // a question typed on PR 102, first taken for the guide's, then sent to its agent with Change
+  const r = routed(await h.desk.say('why did the check fail?', 'pr:acme/app#102', undefined, 'pr:acme/app#102'))
+  assert.deepEqual([r.verdict, r.by, r.target?.key, calls], ['steer', 'you', 'pr:acme/app#102', 0])
+  assert.ok(r.sendAt)
+  await h.pass(GRACE_MS + 50)
+  assert.deepEqual(
+    h.sent.map((x) => x.text),
+    ['why did the check fail?'],
+  )
+  const no = await h.desk.say('do it', undefined, undefined, 'pr:evil/repo#1')
+  assert.deepEqual(['status' in no && no.status, 'code' in no && no.code], [400, 'target'])
+})
+
 test('the desk: the person redirects a held message: sent at once, by you', async () => {
   const h = harness()
   const r = routed(await h.desk.say('make it faster'))
