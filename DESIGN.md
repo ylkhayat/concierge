@@ -163,6 +163,9 @@ The browser's modal `<dialog>`, at the panel radius with e3, over `--backdrop`. 
 ### Navigation
 The rail: icons at `--rail-w`, a labelled sidebar at ultra. In the phone app it is the bottom bar. Switching views crossfades the page (`--dur-fast` out, `--dur` in) while the rail stays still.
 
+### Agents
+An agent is named by its task and its domain, with a dot for how it stands; never by a number or a cursor of its own. No surface that is always on screen lists the agents: it says how many need you and counts the rest in one line, at the same height for four agents or four hundred. The full list is a page; looking over them from where you are is a switcher over the page. What an agent is doing is said as facts and counts (the skill it follows, the round, its plan), not as its prose. A change of agent happens in place, with a fade; nothing travels across the screen. The cursor is a pointing device for a tour or guidance only (`dev/overhaul/presence.md`).
+
 ### Loading and Working
 One spinner: a ring with a gap, 0.7s a turn (1.6s under reduced motion, never stopped, because a stopped spinner looks stuck). Skeletons breathe at the content's own height and stand still under reduced motion. A verb that is happening now can carry a slow shimmer.
 

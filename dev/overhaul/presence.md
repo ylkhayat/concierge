@@ -14,10 +14,10 @@ seconds before it sends (`dev/overhaul/front-desk.md`), keys between agents (`sr
 missing is the grammar that makes them one thing: the same event gives the same response on every page, so it is
 learnt once.
 
-## What the first version got wrong (the owner, 2026-12-24)
+## What a strip of seats gets wrong
 
-The first lab drew a strip of seats at the foot of the page, a small cursor and a number in each, and flew a cursor
-from its seat to the page. Three things were wrong, and this version is built on their opposites.
+A strip of seats at the foot of the page, a small cursor and a number in each, with a cursor that flies from its seat
+to the page, fails in three ways. The design is built on their opposites.
 
 - **A number and a cursor say nothing.** With four agents running, `#102` does not tell you which one to check. An
   agent is named by its **domain and its task**, and nothing else.
