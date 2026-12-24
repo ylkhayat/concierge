@@ -141,6 +141,8 @@ export const SCREENS = [
     'appearance',
     'about',
   ].map((s) => ['settings', `set-${s}`, `/?settings=${s}`, 'developer']),
+  // Settings → Machines → Sync: a fleet with a mailbox (the settings across machines that are off), one setting with two values
+  ['settings', 'set-machines-sync', '/?settings=machines&sub=sync', 'developer'],
   // the kit's gallery, a section per capture (src/dev/NextKit.tsx). The layout parts (stack … pattern) stand in boxes
   // of fixed widths there, and the page logs an error when one overflows its box or a Slot moves: `error kit-…` here
   ...[

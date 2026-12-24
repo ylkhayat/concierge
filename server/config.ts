@@ -282,6 +282,8 @@ export type UserConfig = Partial<Omit<Config, 'agent' | 'exec'>> & { exec?: Part
     review?: Partial<Config['agent']['review']>
     revise?: Partial<Config['agent']['revise']>
   }
+  // two values for one setting, from machines that had not seen each other's change (settingsLog.ts): yours to choose
+  syncConflicts?: Record<string, import('./settingsLog.ts').Conflict>
 }
 
 // Saved by the onboarding / Settings in the app; nobody needs to edit it by hand.
@@ -484,7 +486,20 @@ if (
     }),
   )
 
+/** Told of every change to the settings made on this machine (settingsSync.ts takes them to the other machines). */
+export const onSave = new Set<(before: UserConfig, after: UserConfig) => void>()
+/** The settings replaced as a whole: as the log of changes has them (kept on disk here whichever machine runs
+ *  Concierge: the log is the same on all), or, `told`, a change made here that the other machines must hear of. */
+export function replaceUser(next: UserConfig, told = false) {
+  const before = user
+  user = next
+  if (!told || !fleet.elsewhere()) write(user)
+  Object.assign(config, resolve(user))
+  if (told) for (const f of onSave) f(before, user)
+}
+
 export function saveConfig(patch: UserConfig) {
+  const before = user
   user = {
     ...user,
     ...patch,
@@ -495,6 +510,7 @@ export function saveConfig(patch: UserConfig) {
   // writing it at once would leave conflict copies. The control plane writes the same change
   if (!fleet.elsewhere()) write(user)
   Object.assign(config, resolve(user))
+  for (const f of onSave) f(before, user)
 }
 
 /** Fill {placeholders}; unknown ones are left as-is. */

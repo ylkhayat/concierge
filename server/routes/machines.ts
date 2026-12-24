@@ -7,6 +7,7 @@ import { inControl, infraView } from '../infra.ts'
 import { randomBytes } from 'node:crypto'
 import { freemem } from 'node:os'
 import { fleet } from '../fleet.ts'
+import { onMoved, settingsSync } from '../settingsSync.ts'
 import { behind, latestHeads } from '../versions.ts'
 import {
   capped,
@@ -33,6 +34,66 @@ import type { Hono as App } from 'hono'
 type Deps = Pick<typeof import('../index.ts'), 'signinHere' | 'forgetMachine'>
 
 export function machinesRoutes(app: App, { signinHere, forgetMachine }: Deps) {
+  // --- the settings across machines that are off (settingsSync.ts): only a fleet with a mailbox has any of this
+  const syncView = () => {
+    const at = fleet.mailbox?.where()
+    return {
+      available: !!fleet.mailbox,
+      connected: !!at,
+      url: at?.url,
+      canInvite: !!at?.canInvite,
+      machine: fleet.machine,
+      ...settingsSync.status(),
+    }
+  }
+  onMoved.add(() => stale('/fleet/sync'))
+  app.get('/fleet/sync', (c) => c.json(syncView()))
+  const said = (e: unknown) => ({ error: (e as Error).message })
+  app.post('/fleet/sync/connect', async (c) => {
+    if (!fleet.mailbox) return c.json({ error: 'This Concierge has no fleet' }, 404)
+    const b = await c.req.json<{ url?: string; code?: string; fleetKey?: string }>().catch(() => ({}) as never)
+    const url = String(b.url ?? '').trim()
+    if (!/^https:\/\/[\w.-]+(:\d+)?\/?$/.test(url))
+      return c.json({ error: 'Give the mailbox address, like https://name.workers.dev' }, 400)
+    if (!b.code?.trim() && !b.fleetKey?.trim())
+      return c.json({ error: 'Give the code another machine made, or the fleet key' }, 400)
+    try {
+      await fleet.mailbox.connect({ url, code: b.code?.trim() || undefined, fleetKey: b.fleetKey?.trim() || undefined })
+    } catch (e) {
+      return c.json(said(e), 400)
+    }
+    settingsSync.forget()
+    await settingsSync.tick()
+    return c.json(syncView())
+  })
+  app.post('/fleet/sync/invite', async (c) => {
+    const { name } = await c.req.json<{ name?: string }>().catch(() => ({ name: undefined }))
+    if (!fleet.mailbox?.where()?.canInvite)
+      return c.json({ error: 'This machine cannot let another in: it has no fleet key' }, 400)
+    if (!/^[a-z0-9-]{1,30}$/.test(name ?? ''))
+      return c.json({ error: "The machine's name: lower case letters, digits and dashes" }, 400)
+    try {
+      return c.json({ code: await fleet.mailbox.invite(name!) })
+    } catch (e) {
+      return c.json(said(e), 400)
+    }
+  })
+  app.post('/fleet/sync/disconnect', async (c) => {
+    await fleet.mailbox?.disconnect()
+    settingsSync.forget()
+    return c.json(syncView())
+  })
+  app.post('/fleet/sync/now', async (c) => {
+    await settingsSync.tick()
+    return c.json(syncView())
+  })
+  app.post('/fleet/sync/conflicts/:id', async (c) => {
+    const { take } = await c.req.json<{ take?: string }>().catch(() => ({ take: undefined }))
+    if (take !== 'theirs' && take !== 'ours') return c.json({ error: 'Which value?' }, 400)
+    if (!settingsSync.choose(c.req.param('id'), take)) return c.json({ error: 'That one is settled already' }, 404)
+    void settingsSync.tick()
+    return c.json(syncView())
+  })
   // the machines that run agents (several machines: machines.ts): this one, every one that beats, how full each is, and
   // which one you work on. Settings → Machines
   app.get('/machines', async (c) => {

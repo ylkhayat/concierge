@@ -12,6 +12,10 @@
   line-height: 16px;
   color: var(--fg-3);
 }
+/* a group about several machines kept in step (Group fleet): told from this machine's own by the accent */
+[data-set-group][data-fleet] > header h3 {
+  color: var(--color-accent-text);
+}
 [data-set-group] > header p {
   color: var(--fg-4);
 }

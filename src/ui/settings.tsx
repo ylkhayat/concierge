@@ -27,9 +27,20 @@ function useFlip() {
   return [mine, flip] as const
 }
 
-export function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+/** `fleet`: a group about several machines kept in step (its title in the accent colour, to tell it from this machine's own). */
+export function Group({
+  title,
+  hint,
+  fleet,
+  children,
+}: {
+  title: string
+  hint?: string
+  fleet?: boolean
+  children: ReactNode
+}) {
   return (
-    <Stack as="section" gap={2} data-set-group>
+    <Stack as="section" gap={2} data-set-group data-fleet={fleet ? '' : undefined}>
       <header>
         <h3 className="text-small font-semibold text-fg-1 ">{title}</h3>
         {hint && <p className="text-meta text-fg-3">{hint}</p>}

@@ -40,6 +40,7 @@ import { startStream } from './app/stream.ts'
 import { startAlign } from './app/align.ts'
 import { startFrontDesk } from './app/frontDesk.ts'
 import { sweepStale } from './proc.ts'
+import { startSettingsSync } from './settingsSync.ts'
 
 // children a server that died without cleaning up left running (proc.ts): before anything starts new ones
 sweepStale().then(
@@ -65,3 +66,4 @@ startStackMoves()
 startFrontDesk()
 startStream()
 startAlign()
+startSettingsSync()

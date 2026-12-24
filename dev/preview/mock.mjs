@@ -204,6 +204,7 @@ const EVENT_SEQ = { n: 1 } // the stream's ids, as the server numbers its patche
 const nextId = () => `mock:${++EVENT_SEQ.n}`
 let startedAtMock
 const RENAMED = {} // accounts renamed in this run: id → name
+let SYNC_CHOSEN = false // the Sync page's one conflict, once a value is picked
 const LIVE = process.env.MOCK_LIVE
 // without MOCK_LIVE: #104 is reviewed with findings (2 blocking), #110 is being reviewed, #106 has a very long title
 {
@@ -1031,6 +1032,10 @@ http
       if (!String(label ?? '').trim()) return json(res, { error: 'Give it a name, like Claude (personal)' }, 400)
       RENAMED[decodeURIComponent(renames[1])] = String(label).trim().slice(0, 40)
       return json(res, { ok: true })
+    }
+    if (req.method === 'POST' && p.startsWith('/fleet/sync/')) {
+      if (p.startsWith('/fleet/sync/conflicts/')) SYNC_CHOSEN = true
+      return json(res, p.endsWith('/invite') ? { code: 'a1b2c3d4e5f6a7b8c9d0e1f2.' + 'ab'.repeat(32) } : { ok: true })
     }
     if (req.method === 'POST' && p === '/skills/set/review') {
       const b = await bodyOf(req)
@@ -3714,6 +3719,34 @@ http
       if (p === '/access')
         return json(res, { logins: ['me@acme.com', 'sam@acme.com'], you: 'me@acme.com', proxied: true, fromEnv: [] })
       if (p === '/machines/joins') return json(res, { joins: [] })
+      // Settings → Machines → Sync: a fleet with a mailbox, in step, and one setting with two values
+      if (p === '/fleet/sync')
+        return json(res, {
+          available: true,
+          connected: process.env.MOCK_SYNC !== 'off',
+          url: 'https://concierge-mailbox.example.workers.dev',
+          canInvite: true,
+          machine: 'mac',
+          inStep: true,
+          writes: true,
+          entry: 42,
+          waiting: 0,
+          at: Date.now() - 8000,
+          conflicts: SYNC_CHOSEN
+            ? []
+            : [
+                {
+                  id: 'c1',
+                  key: 'accounts/gem',
+                  shape: 'item',
+                  ours: { label: 'Google' },
+                  theirs: { label: 'Gemini (work)' },
+                  fields: ['label'],
+                  from: 'windows',
+                  at: Date.now() - 3 * 3600e3,
+                },
+              ],
+        })
       if (p === '/tailnet')
         return json(res, {
           available: true,

@@ -30,6 +30,7 @@ import { dirname, join } from 'node:path'
 import { CLAUDE_HOME, sessionDir } from './agentHome.ts'
 import { reloadConfig } from './config.ts'
 import { signInFile } from './signinRules.ts'
+import { settingsSync } from './settingsSync.ts'
 import { fleet } from './fleet.ts'
 import { token } from './machines.ts'
 import { CONFIG_DIR, STATE_DIR } from './paths.ts'
@@ -362,6 +363,9 @@ export function takes(
   holder = fleet.mayWrite(),
 ) {
   if (!k.startsWith('config:')) return newer(there, here)
+  // the settings themselves come as a log of changes once this machine is in step with one (settingsSync.ts): a
+  // whole file from the machine running Concierge would put back what an entry already changed here
+  if (k === 'config:config.json' && settingsSync.carries()) return false
   return !holder && !!peer.active && (!here || here.size !== there.size || here.mtimeMs !== there.mtimeMs)
 }
 
