@@ -753,19 +753,24 @@ export function NextApp() {
         ]
       : []),
     { id: 'settings', label: 'Settings', icon: Settings2, keys: K.goSettings, onSelect: openSettings },
-    // only when there is something to do: a row for "check" would be a control that mostly says nothing
-    ...(update.behind
-      ? [
-          {
-            id: 'update',
-            label: 'Update Concierge',
-            icon: ArrowUpCircle,
-            hint: 'A newer version is out',
-            disabled: update.busy,
-            onSelect: update.run,
-          },
-        ]
-      : []),
+    // always there: one press looks for a newer version and takes it (Settings → Machines → Updates has the steps and
+    // the other machines; this is the short way). Its hint says what it found
+    {
+      id: 'update',
+      label: update.busy ? 'Updating Concierge…' : 'Update Concierge',
+      icon: ArrowUpCircle,
+      hint: update.error
+        ? update.error
+        : update.busy
+          ? (update.says ?? 'Getting the newest version')
+          : update.behind
+            ? 'A newer version is out'
+            : update.current
+              ? 'Already the newest'
+              : 'Look for a newer version and take it',
+      disabled: update.busy,
+      onSelect: update.run,
+    },
   ]
   // switching to another repository closes what is open from the one you leave, so the new one's list is what shows
   const pickRepo = (r?: string) => {
