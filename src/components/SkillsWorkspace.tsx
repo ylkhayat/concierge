@@ -11,6 +11,8 @@ import {
   ArrowUpRight,
   ChevronRight,
   Copy,
+  FolderGit2,
+  Layers,
   Minus,
   RefreshCw,
   Sparkles,
@@ -18,7 +20,7 @@ import {
   Wand,
   Workflow,
 } from 'lucide-react'
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source } from '../../server/skills.ts'
 import { api, param } from '../lib.ts'
 import type { Say } from '../toast.ts'
@@ -708,42 +710,46 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             }
           >
             <ChangeRows current={change?.id} onOpen={(id) => openChange({ id })} />
-            {rows.map((r, i) => (
-              <Fragment key={r.name}>
-                {placed.get(r.name)!.group !== (i ? placed.get(rows[i - 1].name)!.group : undefined) && (
+            {groupsOf(rows, (r) => placed.get(r.name)!.group).map(({ group, items }) => {
+              const shut = tab === 'other' && !opened.has(group)
+              return (
+                <section key={group} className="[--pane-pad:1.25rem]">
                   <GroupHead
-                    place={hv?.places.find((p) => p.kind === 'source' && p.label === placed.get(r.name)!.group)}
+                    place={hv?.places.find((p) => p.kind === 'source' && p.label === group)}
                     selected={source}
                     onSelect={pickSource}
-                    name={placed.get(r.name)!.group}
-                    n={rows.filter((x) => placed.get(x.name)!.group === placed.get(r.name)!.group).length}
-                    fold={tab === 'other' ? !opened.has(placed.get(r.name)!.group) : undefined}
+                    name={group}
+                    n={items.length}
+                    fold={tab === 'other' ? shut : undefined}
                     onFold={() =>
                       setOpened((o) => {
-                        const g = placed.get(r.name)!.group
                         const n = new Set(o)
-                        if (n.has(g)) n.delete(g)
-                        else n.add(g)
+                        if (n.has(group)) n.delete(group)
+                        else n.add(group)
                         return n
                       })
                     }
                   />
-                )}
-                {(tab !== 'other' || opened.has(placed.get(r.name)!.group)) && (
-                  <NextRow
-                    key={r.name}
-                    r={r}
-                    h={health.get(r.name)}
-                    days={days}
-                    feature={feature.get(r.name)}
-                    analysing={!!hv?.analysing.includes(health.get(r.name)?.key ?? '')}
-                    compact={compact}
-                    current={sel === r.name && beside}
-                    onClick={() => setSel(r.name)}
-                  />
-                )}
-              </Fragment>
-            ))}
+                  {!shut && (
+                    <div className="lstack-rows">
+                      {items.map((r) => (
+                        <NextRow
+                          key={r.name}
+                          r={r}
+                          h={health.get(r.name)}
+                          days={days}
+                          feature={feature.get(r.name)}
+                          analysing={!!hv?.analysing.includes(health.get(r.name)?.key ?? '')}
+                          compact={compact}
+                          current={sel === r.name && beside}
+                          onClick={() => setSel(r.name)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )
+            })}
           </Slot>
         </div>
       </aside>
@@ -1490,52 +1496,57 @@ function GroupHead({
         />
       </div>
     )
-  if (url && place)
-    return (
-      <div className={`flex h-ctl-sm items-center justify-between gap-2 px-5 pt-2 ${on ? 'sel-row' : ''}`}>
-        <Tip
-          text={
-            on
-              ? 'The chat box talks to this source. Click again to name it (Personal, Work)'
-              : 'Talk to this source in the chat box: a change across its skills, a sync'
-          }
-        >
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-current={on || undefined}
-            onClick={() => (on ? setNaming(true) : onSelect({ key: place.key, name }))}
-            className="!px-0 label text-fg-3"
-          >
-            {name}
-          </Button>
-        </Tip>
-        <span className="nums text-meta text-fg-4">{n}</span>
-      </div>
-    )
-  const body = (
+  // one line like a stack's in the lists (shell.css lstack-head): its mark, its name, how many, and the arrow that says
+  // it opens; its skills sit under it on the same hairline rail
+  const body = (Icon: typeof FolderGit2) => (
     <>
-      <span className="flex min-w-0 items-center gap-1.5 truncate label text-fg-3">
-        {fold !== undefined && (
-          <ChevronRight className={`size-3 shrink-0 transition-transform ${fold ? '' : 'rotate-90'}`} aria-hidden />
-        )}
-        {name}
-      </span>
-      <span className="nums text-meta text-fg-4">{n}</span>
+      <Icon aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <span className="nums text-fg-4">{n}</span>
+      {fold !== undefined ? (
+        <ChevronRight aria-hidden className={`text-fg-4 transition-transform ${fold ? '' : 'rotate-90'}`} />
+      ) : (
+        place && <ChevronRight aria-hidden className="lstack-go text-fg-4" />
+      )}
     </>
   )
+  if (url && place)
+    return (
+      <Tip
+        text={
+          on
+            ? 'The chat box talks to this source. Click again to name it (Personal, Work)'
+            : 'Talk to this source in the chat box: a change across its skills, a sync'
+        }
+      >
+        <Button
+          variant="hit"
+          aria-current={on || undefined}
+          onClick={() => (on ? setNaming(true) : onSelect({ key: place.key, name }))}
+          className={`lstack-head ${on ? 'sel-row' : ''}`}
+        >
+          {body(FolderGit2)}
+        </Button>
+      </Tip>
+    )
   return fold === undefined ? (
-    <div className="flex h-ctl-sm items-center justify-between gap-2 px-5 pt-2">{body}</div>
+    <div className="lstack-head">{body(Layers)}</div>
   ) : (
-    <Button
-      variant="ghost"
-      onClick={onFold}
-      aria-expanded={!fold}
-      className="flex h-ctl-sm w-full !justify-between gap-2 rounded-none !px-5 text-left"
-    >
-      {body}
+    <Button variant="hit" onClick={onFold} aria-expanded={!fold} className="lstack-head">
+      {body(Layers)}
     </Button>
   )
+}
+
+/** Rows in runs of the same group, in the order they come. */
+function groupsOf<T>(rows: T[], of: (r: T) => string): { group: string; items: T[] }[] {
+  const out: { group: string; items: T[] }[] = []
+  for (const r of rows) {
+    const g = of(r)
+    if (out.at(-1)?.group === g) out.at(-1)!.items.push(r)
+    else out.push({ group: g, items: [r] })
+  }
+  return out
 }
 
 /**

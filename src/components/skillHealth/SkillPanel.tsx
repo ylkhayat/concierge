@@ -354,7 +354,7 @@ function Tested({ d, act }: { d: HealthDetail; act: ReturnType<typeof useHealthA
             act={act}
             tip="Replays up to three of its finished runs twice, without the change and with it"
           >
-            {now ? 'Test again' : 'Test'}
+            Test
           </Button>
         )}
       </Cluster>

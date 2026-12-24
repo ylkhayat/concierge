@@ -657,6 +657,11 @@
     background-color var(--dur) var(--ease-state),
     color var(--dur) var(--ease-state);
 }
+/* the same line as a button (a group of the skills list): a button takes its content's width unless told */
+button.lstack-head {
+  width: calc(100% - 2 * (var(--pane-pad) - var(--s-2)));
+  text-align: start;
+}
 .lstack-head > .lstack-go {
   opacity: 0;
   transition: opacity var(--dur) var(--ease-state);
