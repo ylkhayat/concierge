@@ -800,13 +800,14 @@ export async function analyse(key: string, s: Store = healthStore(), wish = '') 
     const p = s.places.find((x) => x.key === sk?.place)
     if (!sk || !p) throw new Error(`No skill ${key}: check again`)
     const read = await readOf(p, sk)
-    const files = read.filter((f) => /\.md$/i.test(f.path))
+    const A = await import('./skillAnalyse.ts')
+    // (the skill's text, and each script a finding is in: an edit can only be written for what is read)
+    const files = A.analysisFiles(read, sk.findings)
     const contracts = CONTRACTS.map(
       (c) =>
         `- ${c.label}: ${c.format}${c.skillOwned ? ' (the skill must keep it: its own script writes it)' : ` (Concierge states it in ${c.stated}: a copy here may go)`}`,
     ).join('\n')
     const { haiku } = await import('./ask.ts')
-    const A = await import('./skillAnalyse.ts')
     const findings = A.findingsText(sk.findings)
     // the findings the rules have no edit for: a pass that leaves one without an edit (or a why) gets a second
     const need = sk.findings.flatMap((f, i) => (f.hunks?.length ? [] : [i + 1]))

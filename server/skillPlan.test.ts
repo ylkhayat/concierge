@@ -6,7 +6,7 @@ import { applyHunks, type Finding, type Hunk } from './skillHealth.ts'
 import { scoreSkill } from './skillScore.ts'
 import type { CostProfile } from './skillCost.ts'
 import type { Lever } from './skillAnalyse.ts'
-import { addsShout, planOf, weakestOf } from './skillPlan.ts'
+import { addsShout, LIFT, planOf, weakestOf } from './skillPlan.ts'
 
 const LINES = [
   '---', // 1
@@ -208,4 +208,26 @@ test("a finding with only words takes the model's edit from the same pass; witho
   // a finding the model said nothing about still says why it has no edit
   const eight = p.steps.find((s) => s.where === 'SKILL.md:8')!
   assert.ok(eight.none)
+})
+
+test('what lifts the overall leads the plan, before any saving: the score is held down by its weakest axis', () => {
+  const p = planOf({
+    doc,
+    findings,
+    score,
+    hunks: proposal,
+    levers: [lever('wording', 40, 0.9, ['model:SKILL.md:8'])],
+    profile: { ...profile, parts: profile.parts.map((x) => (x.id === 'base' ? { ...x, share: 0.1 } : x)) },
+    apply,
+  })
+  const own = p.steps.filter((s) => s.kind !== 'pointer')
+  // the first step is one that raises the overall by itself, though it saves nothing a month
+  assert.ok((own[0].lift ?? 0) >= LIFT, JSON.stringify(own.map((s) => [s.id, s.lift])))
+  assert.equal(own[0].axis, 'fit')
+  // a step under that stays where its saving puts it: after every step that lifts
+  const lifts = own.map((s) => ((s.lift ?? 0) >= LIFT ? s.lift! : 0))
+  assert.deepEqual(
+    lifts,
+    [...lifts].sort((a, b) => b - a),
+  )
 })

@@ -2,7 +2,8 @@
 // a run pays that the skill's text does not decide (Concierge's own start prompt and side checks), each one step of one
 // line with its figure and the axis it raises. Steps with edits are taken or skipped in place (their hunks are the
 // proposal's); a step about Concierge's own cost points at the setting that moves it, with the measured spend, never a
-// made-up saving. Ranked by saving a month × confidence. Pure: no I/O (the page reads its types).
+// made-up saving. What lifts the overall leads (LIFT points or more), then saving a month × confidence. Pure: no I/O
+// (the page reads its types).
 import { savingOf, stepsOf, type CostProfile, type Saving } from './skillCost.ts'
 import { RULES, tokensOf, type Finding, type Hunk, type SkillDoc } from './skillHealth.ts'
 import {
@@ -26,6 +27,7 @@ export type PlanStep = {
   where?: string // file:line, a finding's
   wheres?: string[] // a step merged from the same fix in several places: every one of them
   axis?: AxisId // the axis it raises most (estimated by the score's own functions)
+  lift?: number // points it adds to the overall, taken alone (the score re-read with it in)
   gain?: number // points it adds to that axis
   raises?: { axis: AxisId; gain: number }[] // the weak axes it raises, weakest first
   saving?: Saving // edit and finding: what it saves a month
@@ -115,6 +117,8 @@ const OWN: Record<string, { title: string; go: PlanStep['go'] }> = {
     go: { page: 'spend', label: 'Spend' },
   },
 }
+/** A step that adds this many points to the overall by itself leads the plan, before any saving. */
+export const LIFT = 3
 const OWN_PARTS = new Set(['base', 'side', 'messages'])
 const SURE: Record<Finding['severity'], number> = { high: 0.9, medium: 0.7, low: 0.5 }
 
@@ -134,9 +138,15 @@ function aimOf(before: SkillScore | undefined, after: SkillScore, weakest: AxisI
   // (a weak axis it barely moves does not hide the one it lifts: the one it lifts most then)
   const most = [...up].sort((a, b) => b.d - a.d)[0]
   const best = weak[0] && weak[0].d * 2 >= (most?.d ?? 0) ? weak[0] : most
-  return best
-    ? { axis: best.id, gain: best.d, ...(weak.length && { raises: weak.map((x) => ({ axis: x.id, gain: x.d })) }) }
-    : {}
+  const lift = after.overall - before.overall
+  return {
+    ...(best && {
+      axis: best.id,
+      gain: best.d,
+      ...(weak.length && { raises: weak.map((x) => ({ axis: x.id, gain: x.d })) }),
+    }),
+    ...(lift > 0 && { lift }),
+  }
 }
 
 export function planOf(o: {
@@ -224,7 +234,11 @@ export function planOf(o: {
   // saving a month × confidence; ties (nothing measurable): the one that raises a weak axis most first
   const value = (s: PlanStep) => (s.saving?.monthlyUsd ?? 0) * s.confidence
   const weak = (s: PlanStep) => (s.axis && weakest.includes(s.axis) ? (s.gain ?? 0) : 0)
-  const steps = merged.sort((a, b) => value(b) - value(a) || weak(b) - weak(a))
+  // what lifts the overall goes first, most first (LIFT points or more: under it a step is a saving, ranked by its
+  // money): the overall is held down by its weakest axis, so a plan led by cents of wording hid the one step that
+  // moves the number
+  const lift = (s: PlanStep) => ((s.lift ?? 0) >= LIFT ? s.lift! : 0)
+  const steps = merged.sort((a, b) => lift(b) - lift(a) || value(b) - value(a) || weak(b) - weak(a))
   // a weak axis nothing above raises: the move that would
   for (const a of weakest)
     if (!steps.some((s) => s.raises?.some((r) => r.axis === a)))

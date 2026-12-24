@@ -2,7 +2,17 @@
 // lever is priced from the runs and ranked by saving × confidence. The model call is a stand-in.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ANALYSE_SYSTEM, DEEP, analyseSkill, analysisOf, leversOf, summaryOf, type ModelOut } from './skillAnalyse.ts'
+import {
+  ANALYSE_SYSTEM,
+  DEEP,
+  SCRIPT_MAX,
+  analyseSkill,
+  analysisFiles,
+  analysisOf,
+  leversOf,
+  summaryOf,
+  type ModelOut,
+} from './skillAnalyse.ts'
 import type { CostProfile } from './skillCost.ts'
 import { guardHunks } from './skillHealth.ts'
 
@@ -145,4 +155,27 @@ test('levers without runs: only the text can be judged, at no price', () => {
   const r = leversOf(out, guardHunks([]), files, undefined)
   assert.ok(r.every((l) => l.saving.perRunUsd === 0))
   assert.ok(ANALYSE_SYSTEM.length < 2500, 'the instructions stay short')
+})
+
+test('the analysis reads the scripts its findings are in: an edit can only be written for what is read', () => {
+  const read = [
+    { path: 'SKILL.md', text: '# s' },
+    { path: 'references/a.md', text: 'a' },
+    { path: 'scripts/post.sh', text: 'gh pr comment 1 -b hi' },
+    { path: 'scripts/clean.sh', text: 'echo ok' },
+    { path: 'scripts/huge.sh', text: 'x'.repeat(SCRIPT_MAX + 1) },
+    { path: 'assets/logo.png', text: 'a\0b' },
+  ]
+  const at = (file: string) => ({ file })
+  // no finding in a script: the text only, as before
+  assert.deepEqual(
+    analysisFiles(read, []).map((f) => f.path),
+    ['SKILL.md', 'references/a.md'],
+  )
+  // a finding in one: that script too, and no other; one too long or not text is left out
+  assert.deepEqual(
+    analysisFiles(read, [at('scripts/post.sh'), at('scripts/huge.sh'), at('assets/logo.png')]).map((f) => f.path),
+    ['SKILL.md', 'references/a.md', 'scripts/post.sh'],
+  )
+  assert.match(ANALYSE_SYSTEM, /script the skill runs/)
 })

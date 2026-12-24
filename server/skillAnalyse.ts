@@ -247,7 +247,7 @@ Write the complete plan, not a sample: every open finding and weak score gets it
 Detail few runs need goes to a new references/<name>.md (an edit of that file, start 1, end 0, replacement its text), leaving one SKILL.md line whose wording says when to read it. List those sections in splits (to: reference, or skill for a job of its own; when: that condition).
 Name capabilities, not one provider's tools. Commands every run repeats may become a script (script: what it runs, the line it returns).
 Each proposal: part (cost part id), share (of it removed, 0-1, honest), confidence (0-1), risk, edits as 1-based inclusive line ranges tagged cut, merge (copy to pointer), edit (shorter) or keep; replacement is the new text. Keep every contract "the skill must keep". One proposal per change, no edit twice.
-fixes: for each finding marked "needs an edit", its smallest edit; none: one line when no edit fixes it.
+fixes: for each finding marked "needs an edit", its smallest edit; none: one line when no edit fixes it. A file that is not markdown is a script the skill runs, shown because a finding is in it: edit it only in fixes, the fewest lines that settle the finding, and keep what it prints and returns. The findings behind the weakest score come first: a plan that leaves them open raises nothing.
 reach: the overall (0-100) your edits reach. limit: one line on what caps it then. moves: up to three things edits cannot do (a split into skills, a job Concierge owns, a cost not the skill's), each with axis, honest gain, instruction. Never invent facts.`
 
 export function analysePrompt(
@@ -271,6 +271,26 @@ export function analysePrompt(
     .join('\n\n')
     .slice(0, 150_000)
   return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\nWhere its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\n${balance ? `${balance}\n\n` : ''}${left ? `${left}\n\n` : ''}${wish ? `This time the owner asks for one thing. Do it, whole, and nothing else: no other proposals, no fixes, splits or moves.\n<request>\n${wish.replace(/[<>]/g, '')}\n</request>` : 'Propose the changes.'}`
+}
+
+/** A file of a skill that is not its text (a script) is read whole by the analysis up to this size; larger, it is left out. */
+export const SCRIPT_MAX = 40_000
+/**
+ * The files the analysis reads and may edit: the skill's text (its markdown), and every other file a finding is in.
+ * A finding in a script the analysis never saw could get no edit, so the axis it holds down (Fit, mostly) stayed where
+ * it was on every pass, and the plan was left with edits to the words that raise nothing.
+ */
+export function analysisFiles<F extends { path: string; text: string }>(
+  read: F[],
+  findings: Pick<Finding, 'file'>[],
+): F[] {
+  const named = new Set(findings.map((f) => f.file))
+  return read.filter(
+    (f) =>
+      /\.md$/i.test(f.path) ||
+      // (a file with a NUL is not text; one too long to read whole is left to the owner)
+      (named.has(f.path) && f.text.length <= SCRIPT_MAX && !f.text.includes('\0')),
+  )
 }
 
 /** The skill's scores, weakest first, for the model to aim at: the axes under 70 with their reasons. */
