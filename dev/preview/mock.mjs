@@ -24,6 +24,12 @@ const SET_REVIEW = {
     "revise and review-exchange loaded together in 12 runs (100% of the rarer one's)",
     'explain-change and explain-codebase have descriptions sharing 75% of their words',
   ],
+  found: {
+    overlap: [{ a: 'review-pr', b: 'revise', tokens: 310 }],
+    together: [{ a: 'revise', b: 'review-exchange', runs: 12, share: 1 }],
+    alike: [{ a: 'explain-change', b: 'explain-codebase', share: 0.75 }],
+    unused: ['draw-blueprint', 'plan-stacks'],
+  },
   proposals: [
     {
       id: 'share:review-exchange+review-pr+revise',

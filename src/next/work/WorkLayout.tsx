@@ -5,7 +5,7 @@
 //                statement of how the work stands: a chip and a sentence. Under 1100px that statement has its own row
 //   body   panes side by side, by the page's own width (a container: narrow, mid, wide from 1100, ultra from 1700):
 //          Activity  the conversation on the chat box's column (.dock-col), centred in the main region
-//          Board     the board; from wide the conversation is a lane at its left, under it a sheet over the board
+//          Board     the board; the conversation is opened over it from its button (a strip at its left from wide)
 //          a pane    one layer over the main region (Check, Stack, the description…), on the same column
 //          ultra     the context pane at the right on every tab: the quiet details, and where the Board stands
 //   The chat box is the shell's (the dock, at one place on every page): the page registers what it is for it, and
@@ -748,8 +748,8 @@ export function WorkLayout({
             {picture}
           </Quotable>
         </section>
-        {/* the Board's conversation: a lane at its left from 1100px; under it there is no room beside the map, and the
-            same conversation is a sheet over it, opened from the board's corner */}
+        {/* the Board's conversation: not drawn until asked for. Its button (the board's corner; from 1100px a strip at
+            its left) opens it over the board, and closes it */}
         <section
           aria-label="Conversation"
           className="work-lane"
@@ -776,7 +776,7 @@ export function WorkLayout({
             onClick={() => setChatOpen(!chatOpen)}
           />
         )}
-        {/* (in focus the lane is a strip: how many lines are new stays in sight under its button) */}
+        {/* (the lane is a strip: how many lines are new stays in sight under its button) */}
         {onPicture && !open && !chatOpen && fresh > 0 && (
           <span aria-hidden className="work-new work-strip-new">
             {fresh}

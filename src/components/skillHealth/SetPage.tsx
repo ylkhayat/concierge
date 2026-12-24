@@ -1,12 +1,16 @@
 // A source's skills as one set (server/skillSet.ts): what the set shows by rule, the structure a model proposes from
 // it, and the button that starts a proposal as a change across skills. Opened by the source's row in the list, as a
 // stack's row opens its stack. Nothing is changed from here: a proposal becomes a change, drafted and reviewed there.
-import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { Archive, GitMerge, Link2, PenLine, Split, type LucideIcon } from 'lucide-react'
-import { ListRow, SectionLabel } from '../../next/kit/Row.tsx'
+import { SectionLabel } from '../../next/kit/Row.tsx'
+import { Badge } from '../../design/Badge.tsx'
 import { Button, Why } from '../../design/Button.tsx'
+import { Chip } from '../../design/Chip.tsx'
 import { Empty } from '../../design/Empty.tsx'
 import { Slot } from '../../design/Slot.tsx'
+import { Cluster } from '../../design/layout/Cluster.tsx'
+import { Grid } from '../../design/layout/Grid.tsx'
 import { Stack } from '../../design/layout/Stack.tsx'
 import { useAct } from '../../act.ts'
 import { api, ago } from '../../lib.ts'
@@ -15,6 +19,7 @@ import type { SetsView } from '../../../server/skillSetRun.ts'
 import type { SetKind } from '../../../server/skillSet.ts'
 
 export type SetOf = SetsView[number]
+type Proposal = NonNullable<SetOf['review']>['proposals'][number]
 const KIND: Record<SetKind, { icon: LucideIcon; word: string }> = {
   merge: { icon: GitMerge, word: 'Merge' },
   split: { icon: Split, word: 'Split' },
@@ -33,30 +38,110 @@ export function useSetReview(place?: string) {
   )
 }
 
-export function SetBody({ set, onChange }: { set?: SetOf; onChange: (c: { id: string }) => void }) {
-  const [open, setOpen] = useState<string>()
-  const review = useSetReview(set?.place)
-  const draft = useAct((id: string) =>
-    api('/skills/set/draft', { key: set?.place, id }).then((r: { error?: string; result?: { id: string } }) => {
+/** Skills as names to open, on one wrapping line. */
+function Names({ names, onPick }: { names: string[]; onPick: (n: string) => void }) {
+  return (
+    <Cluster gap={1}>
+      {names.map((n) => (
+        <Chip key={n} tip={`Open ${n}`} onClick={() => onPick(n)}>
+          {n}
+        </Chip>
+      ))}
+    </Cluster>
+  )
+}
+
+/** One kind of fact: what it is, how many, and its rows (two skills and the number that ties them). */
+function Fact({ label, hint, children, n }: { label: string; hint: string; n: number; children: ReactNode }) {
+  if (!n) return null
+  return (
+    <Stack gap={1} className="px-pane-pad pb-3">
+      <p className="text-small text-fg-1">
+        {label} <span className="text-fg-3">· {hint}</span>
+      </p>
+      {children}
+    </Stack>
+  )
+}
+function Pair({ a, b, say, onPick }: { a: string; b: string; say: string; onPick: (n: string) => void }) {
+  return (
+    <Cluster gap={2} wrap={false} className="text-small">
+      <Names names={[a, b]} onPick={onPick} />
+      <span className="nums text-fg-3">{say}</span>
+    </Cluster>
+  )
+}
+
+function ProposalCard({
+  p,
+  place,
+  onChange,
+  onPick,
+}: {
+  p: Proposal
+  place: string
+  onChange: (c: { id: string }) => void
+  onPick: (n: string) => void
+}) {
+  const draft = useAct(() =>
+    api('/skills/set/draft', { key: place, id: p.id }).then((r: { error?: string; result?: { id: string } }) => {
       if (r?.error) throw new Error(r.error)
       refresh('/skills/sets')
       refresh('/skills/changes')
       if (r.result) onChange(r.result)
     }),
   )
+  const K = KIND[p.kind]
+  return (
+    <Stack as="article" gap={2} className="px-pane-pad py-3 text-small">
+      <Cluster gap={2} wrap={false}>
+        <Badge icon={K.icon}>{K.word}</Badge>
+        <h3 className="min-w-0 truncate text-body text-fg-1">{p.title}</h3>
+      </Cluster>
+      <Names names={p.skills} onPick={onPick} />
+      <p className="max-w-col-w text-fg-2">{p.why}</p>
+      {p.risk && (
+        <p className="max-w-col-w text-fg-3">
+          <span className="text-fg-2">Could get worse.</span> {p.risk}
+        </p>
+      )}
+      <Cluster gap={2}>
+        {p.change ? (
+          <Button variant="outline" size="sm" onClick={() => onChange({ id: p.change! })}>
+            Open the change
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            act={draft}
+            busyText="Starting"
+            tip="An agent drafts it across the skills; you review every edit before anything lands"
+          >
+            Draft this change
+          </Button>
+        )}
+        <Why>{draft.error}</Why>
+      </Cluster>
+    </Stack>
+  )
+}
+
+export function SetBody({
+  set,
+  onChange,
+  onPick,
+}: {
+  set?: SetOf
+  onChange: (c: { id: string }) => void
+  onPick: (n: string) => void
+}) {
+  const review = useSetReview(set?.place)
   const r = set?.review
   const going = !!set?.reviewing || review.pending
-  return (
-    <Stack gap={4}>
-      {r ? (
-        <Stack gap={1}>
-          <p className="max-w-col-w text-body text-fg-1">{r.verdict || 'The set was read.'}</p>
-          <p className="nums text-small text-fg-3">
-            {r.skills} skills read {ago(r.at)} · ${r.costUsd.toFixed(2)}
-            {r.stale ? ' · the skills changed since: review again' : ''}
-          </p>
-        </Stack>
-      ) : (
+  if (!r)
+    return (
+      <Stack gap={2}>
         <Slot
           state={!set ? 'loading' : 'empty'}
           empty={
@@ -76,79 +161,71 @@ export function SetBody({ set, onChange }: { set?: SetOf; onChange: (c: { id: st
             />
           }
         />
-      )}
-      <Why>{review.error ?? draft.error ?? set?.error}</Why>
-      {r && (
+        <Why>{review.error ?? set?.error}</Why>
+      </Stack>
+    )
+  const f = r.found
+  const pct = (n: number) => `${Math.round(n * 100)}%`
+  const facts = f ? f.overlap.length + f.together.length + f.alike.length + (f.unused.length ? 1 : 0) : r.facts.length
+  return (
+    <Stack gap={4}>
+      <Stack gap={1}>
+        <p className="max-w-col-w text-body text-fg-1">{r.verdict || 'The set was read.'}</p>
+        <p className="nums text-small text-fg-3">
+          {r.skills} skills read {ago(r.at)} · ${r.costUsd.toFixed(2)}
+          {r.stale ? ' · the skills changed since: review again' : ''}
+        </p>
+        <Why>{review.error ?? set?.error}</Why>
+      </Stack>
+      <Grid gap={4} mid={2} align="start">
         <section className="card sk-list">
           <SectionLabel count={r.proposals.length}>Proposed structure</SectionLabel>
-          <Slot
-            state={r.proposals.length ? 'ready' : 'empty'}
-            empty={<Empty quiet title="No change to the structure proposed" />}
-          >
-            {r.proposals.map((p) => {
-              const K = KIND[p.kind]
-              return (
-                <div key={p.id}>
-                  <ListRow
-                    lead={<K.icon className="size-3.5 text-fg-3" aria-hidden />}
-                    title={p.title}
-                    hint={
-                      <span className="text-fg-3">
-                        {K.word} · {p.skills.join(', ')}
-                      </span>
-                    }
-                    current={open === p.id}
-                    onClick={() => setOpen(open === p.id ? undefined : p.id)}
-                  />
-                  {open === p.id && (
-                    <Stack gap={2} className="px-pane-pad pb-3 text-small">
-                      <p className="max-w-col-w text-fg-2">{p.why}</p>
-                      {p.evidence.length > 0 && (
-                        <ul className="max-w-col-w text-fg-3">
-                          {p.evidence.map((e) => (
-                            <li key={e}>{e}</li>
-                          ))}
-                        </ul>
-                      )}
-                      {p.risk && <p className="max-w-col-w text-fg-3">Could get worse: {p.risk}</p>}
-                      <div>
-                        {p.change ? (
-                          <Button variant="outline" size="sm" onClick={() => onChange({ id: p.change! })}>
-                            Open the change
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            act={draft}
-                            onClick={() => void draft.run(p.id)}
-                            busyText="Starting"
-                            tip="An agent drafts it across the skills; you review every edit before anything lands"
-                          >
-                            Draft this change
-                          </Button>
-                        )}
-                      </div>
-                    </Stack>
-                  )}
-                </div>
-              )
-            })}
-          </Slot>
+          {r.proposals.length ? (
+            <div className="divide-y divide-line">
+              {r.proposals.map((p) => (
+                <ProposalCard key={p.id} p={p} place={r.place} onChange={onChange} onPick={onPick} />
+              ))}
+            </div>
+          ) : (
+            <Empty quiet title="No change to the structure proposed" hint="The set fits as it is." />
+          )}
         </section>
-      )}
-      {r && r.facts.length > 0 && (
         <section className="card sk-list">
-          <SectionLabel count={r.facts.length}>What the set shows</SectionLabel>
-          <ul className="px-pane-pad pb-3 text-small text-fg-2">
-            {r.facts.map((f) => (
-              <li key={f} className="max-w-col-w py-0.5">
-                {f}
-              </li>
-            ))}
-          </ul>
+          <SectionLabel count={facts}>What the set shows</SectionLabel>
+          {!facts ? (
+            <Empty quiet title="Nothing repeats, collides or goes unused" />
+          ) : f ? (
+            <>
+              <Fact label="Repeats" hint="the same passages in both" n={f.overlap.length}>
+                {f.overlap.map((x) => (
+                  <Pair key={x.a + x.b} a={x.a} b={x.b} say={`${x.tokens} tokens`} onPick={onPick} />
+                ))}
+              </Fact>
+              <Fact label="Loads together" hint="in the same runs" n={f.together.length}>
+                {f.together.map((x) => (
+                  <Pair key={x.a + x.b} a={x.a} b={x.b} say={`${x.runs} runs · ${pct(x.share)}`} onPick={onPick} />
+                ))}
+              </Fact>
+              <Fact label="Hard to tell apart" hint="descriptions sharing most of their words" n={f.alike.length}>
+                {f.alike.map((x) => (
+                  <Pair key={x.a + x.b} a={x.a} b={x.b} say={pct(x.share)} onPick={onPick} />
+                ))}
+              </Fact>
+              <Fact label="Unused" hint="no run in 30 days, and no skill names them" n={f.unused.length}>
+                <Names names={f.unused} onPick={onPick} />
+              </Fact>
+            </>
+          ) : (
+            <ul className="px-pane-pad pb-3 text-small text-fg-2">
+              {r.facts.map((x) => (
+                <li key={x} className="max-w-col-w py-0.5">
+                  {x}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
-      )}
+      </Grid>
     </Stack>
   )
 }

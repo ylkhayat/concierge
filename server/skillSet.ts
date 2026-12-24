@@ -214,7 +214,7 @@ export function setPrompt(source: string, skills: SetSkill[], f: Facts): string 
         .join('\n'),
     ),
     `# The facts\n${lines.length ? lines.map((l) => `- ${l}`).join('\n') : '(none found by rule)'}`,
-    'Propose the structure changes this set needs, if any, and one sentence of verdict on how well it fits as it is.',
+    'Propose the structure changes this set needs, if any. `verdict`: how well the set fits as it is, in one plain sentence of at most 25 words.',
   ].join('\n\n')
 }
 
@@ -262,7 +262,18 @@ export type SetReview = {
   hash: string // of the set as it was read: another state of the source is another set
   skills: number
   facts: string[]
+  found?: Facts // the same facts as records: the page draws them as rows, each skill a name to open
   verdict: string
   proposals: (SetProposal & { change?: string })[] // change: the change across skills it was started as
   costUsd: number
+}
+
+/** A verdict on one or two lines: whole sentences up to `max` characters, never cut inside a word. */
+export function verdictOf(text: string | undefined, max = 220): string {
+  const t = (text ?? '').replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max)
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '), cut.lastIndexOf(': '))
+  if (end > 60) return `${cut.slice(0, end).replace(/[;:]$/, '')}.`.replace(/\.\.$/, '.')
+  return `${cut.slice(0, cut.lastIndexOf(' '))}…`
 }

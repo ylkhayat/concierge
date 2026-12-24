@@ -771,7 +771,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <ChangePage key={change.id} id={change.id} lead={back} onPick={setSel} />
           ) : source ? (
             // a source's row opens its skills as one set, as a stack's row opens its stack (skillHealth/SetPage.tsx)
-            <SetOfSource source={source} lead={back} onChange={openChange} />
+            <SetOfSource source={source} lead={back} onChange={openChange} onPick={setSel} />
           ) : !v && sel ? (
             // a skill opened by its link, the list still being read: its page, each part on its way in its place
             <Page skill head={<PageHead fit lead={back} name={<h1 className="type-title truncate">{sel}</h1>} />}>
@@ -916,10 +916,12 @@ function SetOfSource({
   source,
   lead,
   onChange,
+  onPick,
 }: {
   source: { key: string; name: string }
   lead?: ReactNode
   onChange: (c: { id: string }) => void
+  onPick: (n: string) => void
 }) {
   // (the server marks it stale as a review starts and ends: live.ts)
   const sets = useApi<{ sets: SetOf[] }>('/skills/sets')
@@ -950,7 +952,7 @@ function SetOfSource({
         />
       }
     >
-      <SetBody set={set} onChange={onChange} />
+      <SetBody set={set} onChange={onChange} onPick={onPick} />
     </Page>
   )
 }

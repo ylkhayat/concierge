@@ -2,7 +2,16 @@
 // started as a change across skills.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alikeness, descriptionOf, factLines, factsOf, proposalsOf, setPrompt, setSkill } from './skillSet.ts'
+import {
+  alikeness,
+  descriptionOf,
+  factLines,
+  factsOf,
+  proposalsOf,
+  setPrompt,
+  setSkill,
+  verdictOf,
+} from './skillSet.ts'
 
 const SHARED = [
   'Every reply to a review thread starts with the badge of its kind, then the claim in one sentence, then the evidence with a permalink to the line it is about, and never a thank-you or a summary of the diff.',
@@ -121,4 +130,18 @@ test("the model's proposals are held to the set: known skills, a merge of two, n
       ['retire:old-notes', ['old-notes']],
     ],
   )
+})
+
+test('a verdict is whole sentences, never cut inside a word', () => {
+  assert.equal(verdictOf(' The set  fits. '), 'The set fits.')
+  const long =
+    'The set fits well: each skill has one distinct job and the shared review rules already live in one place. ' +
+    'The 220 tokens two skills repeat are too few to justify an extra read in each run, and the other unused skills are fine.'
+  assert.equal(
+    verdictOf(long),
+    'The set fits well: each skill has one distinct job and the shared review rules already live in one place.',
+  )
+  const one = `${'word '.repeat(60)}end`
+  assert.match(verdictOf(one), /^(word )+word…$/)
+  assert.ok(verdictOf(one).length <= 221)
 })

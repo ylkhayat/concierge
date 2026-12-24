@@ -82,7 +82,8 @@ export async function reviewSet(
       hash: hashNow(place, s),
       skills: skills.length,
       facts: S.factLines(facts),
-      verdict: (r.out.verdict ?? '').trim().slice(0, 300),
+      found: facts,
+      verdict: S.verdictOf(r.out.verdict),
       // a proposal already started as a change keeps its change
       proposals: S.proposalsOf(r.out, skills).map((x) => {
         const change = was?.proposals.find((y) => y.id === x.id)?.change

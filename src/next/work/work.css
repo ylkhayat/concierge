@@ -5,7 +5,7 @@
    ultra from 1700. The panes are placed, never moved: a tab changes which is seen (visibility, a short fade).
      the column    the conversation and every reading pane are ONE column: --dock-w wide (the chat box's), on the header's own
                    left edge (--page-pad), in a region (.work-read) that is that column and its two gutters, no wider
-     --lane        the Board's conversation lane, at its left from wide
+     --lane        the Board's conversation lane, opened over its left edge
      --aside       the context pane at the right from wide (WorkLayout.tsx `asideOf`, said to the page as --work-aside); at
                    ultra the live Board stands between the column and it, on Activity as on the Board tab */
 .work {
@@ -282,7 +282,9 @@
   translate: 0 0;
   transition-delay: 0s;
 }
-/* the Board's conversation: under 1100px a sheet over the board, opened from its corner; from 1100px a lane at its left */
+/* the Board's conversation is not drawn until it is asked for: the Board is the map. Under 1100px it is a sheet over
+   the board, opened from its corner; from 1100px a strip at the Board's left holds its button and how many lines are
+   new, and a press opens the lane over the Board's edge (the Board does not move); another closes it. */
 .work-lane {
   --pane-pad: var(--s-4);
   /* (the page's layers share the Board's stage, so they are levels of its list: the lane over the links, its button
@@ -301,13 +303,19 @@
   top: var(--s-2);
   left: var(--s-2);
 }
+.work-strip-new {
+  display: none;
+}
 @container stage (min-width: 1100px) {
+  .work-body {
+    --lane-strip: calc(var(--ctl-md) + 2 * var(--s-2));
+  }
   .work-canvas {
-    left: var(--lane);
+    left: var(--lane-strip);
   }
   .work-lane {
     right: auto;
-    width: var(--lane);
+    width: var(--lane-strip);
     box-shadow: inset -1px 0 0 var(--line);
   }
   .work[data-slide='board'] .work-lane {
@@ -315,43 +323,16 @@
     opacity: 1;
     transition-delay: 0s;
   }
-  .work-chat-toggle {
-    display: none;
-  }
-}
-/* ── Focus on the Board (paneFocus.ts): the Board is the page. From 1100px, where the conversation is a lane beside
-   it, the lane folds to a strip at the Board's left: its button, and how many lines are new. A press opens the lane
-   over the Board's edge (the Board does not move) and another closes it. The context pane is not drawn. Out of
-   focus everything is where it was. */
-.work-strip-new {
-  display: none;
-}
-@container stage (min-width: 1100px) {
-  .work[data-focus] .work-body {
-    --lane-strip: calc(var(--ctl-md) + 2 * var(--s-2));
-  }
-  .work[data-focus][data-slide='board']:not([data-pane]) .work-body {
-    --aside: 0px;
-  }
-  .work[data-focus][data-slide='board']:not([data-pane]) .work-aside {
-    display: none;
-  }
-  .work[data-focus] .work-canvas {
-    left: var(--lane-strip);
-  }
-  .work[data-focus] .work-lane {
-    width: var(--lane-strip);
-  }
   /* (open, it lies over the Board's edge: over the map's head and the agent's pointer, its button over it) */
-  .work[data-focus] .work-lane[data-open] {
+  .work-lane[data-open] {
     z-index: var(--z-lane);
     width: var(--lane);
   }
   /* (folded, the conversation is kept as it was, not drawn; the strip's first 36px are a pane head like the map's) */
-  .work[data-focus] .work-lane:not([data-open]) > .chat {
+  .work-lane:not([data-open]) > .chat {
     visibility: hidden;
   }
-  .work[data-focus] .work-lane:not([data-open])::before {
+  .work-lane:not([data-open])::before {
     content: '';
     position: absolute;
     top: calc(var(--pane-head-h) - 1px);
@@ -359,16 +340,15 @@
     left: 0;
     border-top: 1px solid var(--line);
   }
-  .work[data-focus] .chat > .pane-head {
+  .work-lane .chat > .pane-head {
     padding-left: var(--lane-strip);
   }
-  .work[data-focus] .work-chat-toggle {
+  .work-chat-toggle {
     z-index: calc(var(--z-lane) + 1);
-    display: inline-flex;
     top: calc((var(--pane-head-h) - var(--ctl-md)) / 2);
     left: var(--s-2);
   }
-  .work[data-focus] .work-strip-new {
+  .work-strip-new {
     position: absolute;
     z-index: var(--z-labels);
     top: calc(var(--pane-head-h) + var(--s-2));
@@ -376,6 +356,14 @@
     display: block;
     width: var(--lane-strip);
     text-align: center;
+  }
+  /* ── Focus on the Board (paneFocus.ts): the Board is the page, and the context pane is not drawn. Out of focus
+     everything is where it was. */
+  .work[data-focus][data-slide='board']:not([data-pane]) .work-body {
+    --aside: 0px;
+  }
+  .work[data-focus][data-slide='board']:not([data-pane]) .work-aside {
+    display: none;
   }
 }
 /* the context pane: the quiet details as names and values, then where the Board stands */
