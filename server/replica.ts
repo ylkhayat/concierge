@@ -29,6 +29,7 @@ import {
 import { dirname, join } from 'node:path'
 import { CLAUDE_HOME, sessionDir } from './agentHome.ts'
 import { reloadConfig } from './config.ts'
+import { signInFile } from './signinRules.ts'
 import { fleet } from './fleet.ts'
 import { token } from './machines.ts'
 import { CONFIG_DIR, STATE_DIR } from './paths.ts'
@@ -242,15 +243,12 @@ const SKIP_DIR = new Set([
 // in an account's folder: what is a link on each machine (to your files and to this machine's plugins), never a copy from another
 const LINKED =
   /^accounts\/[^/]+\/(claude|codex)\/(settings\.json|CLAUDE\.md|config\.toml|skills|commands|agents|plugins)(\/|$)/
-// A Google account's sign-in (accounts/<id>/gemini/.gemini/oauth_creds.json) is not in this list: it travels, so one
-// sign-in serves every machine. Google's refresh token is not replaced when a machine uses it, so the machines don't
-// undo each other's; Claude's and Codex's are, so each machine keeps its own.
-const LOGINS = [/^accounts\/[^/]+\/claude\/\.credentials\.json$/, /^accounts\/[^/]+\/codex\/auth\.json$/]
+// a sign-in travels or stays as its kind says (signinRules.ts): Claude's and Codex's stay, Google's is sent
 // mcp.env: your values for the bank's connections, on this machine alone (localEnv.ts)
 const skipFile = (root: string, rel: string) =>
   (root === 'config' && rel === 'mcp.env') ||
   /\.tmp$|\.sync-conflict-|\.bak-|(^|\/)\.st(folder|ignore|versions)/.test(rel) ||
-  (root === 'config' && (LOGINS.some((r) => r.test(rel)) || LINKED.test(rel)))
+  (root === 'config' && (signInFile(rel) === 'machine' || LINKED.test(rel)))
 const MAX = 512 * 1024 * 1024 // a file bigger than this is someone's mistake, not state
 /** The mode a pulled file is written with: the settings folder holds keys and sign-ins, so only you read it. */
 const privateOf = (k: string) => (k.startsWith('config:') ? 0o600 : 0o644)

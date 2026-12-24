@@ -81,6 +81,7 @@ import { shq } from '../shell.ts'
 import { connectionsRoutes } from '../routes/connections.ts'
 import { codebaseRoutes } from '../routes/codebase.ts'
 import { syncStatuses } from '../linearSync.ts'
+import { SIGN_IN } from '../signinRules.ts'
 import { every } from '../every.ts'
 import { bodyOf } from '../routes/validate.ts'
 import { StartRun, TicketAction, Words } from '../../shared/api.ts'
@@ -1285,9 +1286,21 @@ export function startTicketBoard() {
   keepClaudeAuth()
   every('login notice', () => loginNotice(), 60_000)
   // every account's folder has its links on this machine too (they are made where the account was added, and don't travel)
-  for (const a of accounts())
-    if (a.home && (a.kind === 'claude' || a.kind === 'openai'))
-      void prepareHome(a.home, a.kind).catch((e) => console.warn(`accounts: ${a.label}: ${(e as Error).message}`))
+  // and an account added on another machine since: its folder is made here within a minute, not at the next restart
+  const prepared = new Set<string>()
+  const prepareHomes = () => {
+    for (const a of accounts()) {
+      if (!a.home || prepared.has(a.home) || !SIGN_IN[a.kind].folder) continue
+      prepared.add(a.home)
+      const home = a.home
+      void prepareHome(home, a.kind as 'claude' | 'openai' | 'gemini').catch((e) => {
+        prepared.delete(home)
+        console.warn(`accounts: ${a.label}: ${(e as Error).message}`)
+      })
+    }
+  }
+  prepareHomes()
+  every('account folders', prepareHomes, 60_000)
   void syncSkills()
   every('org skills', () => syncSkills(), 10 * 60_000)
   // what a skill says, for the feed's preview: the company's (mirrored) first, then your own skills and commands

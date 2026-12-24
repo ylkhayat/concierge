@@ -32,11 +32,12 @@ import {
   type Activity,
 } from '../runner.ts'
 import { ownUsage } from '../load.ts'
-import { claudeAuth, keepAccountLogins, onFallbackToken } from '../claudeLogin.ts'
+import { keepAccountLogins, onFallbackToken } from '../claudeLogin.ts'
+import { signedIn } from '../signin.ts'
 import { SECRETS_FILE } from '../scrub.ts'
 import { applyConnectors } from '../connections.ts'
 import { poolHere } from '../pool.ts'
-import { accountOf, accounts, identityOf, ollamaState, openaiAuth, geminiSignedIn } from '../providers.ts'
+import { accountOf, accounts, identityOf } from '../providers.ts'
 import { drain as drainFixes } from '../fixes.ts'
 import { jobText, runCheck, startJob, type Watch } from '../watch.ts'
 import { ask as joinAsk, hello as joinHello, status as joinStatus } from '../join.ts'
@@ -234,11 +235,7 @@ export async function securityHere(account: string) {
 export async function signedInHere(account = 'claude') {
   const a = accounts().find((x) => x.id === account)
   if (!a) return false
-  if (a.kind === 'openai') return openaiAuth(a.id) !== 'none'
-  if (a.kind === 'llama') return (await ollamaState(a.id)).up
-  if (a.kind === 'gemini') return geminiSignedIn(a.id) // its Google sign-in: made on one machine, sent to the others (replica.ts)
-  if (a.keyEverywhere && accountToken(a.id)) return true // its one key, shared with every machine: nothing to sign in here
-  return (await claudeAuth(a.home)).loggedIn
+  return signedIn(a)
 }
 
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */

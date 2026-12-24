@@ -23,21 +23,12 @@ import {
   type SharedKey,
 } from '../sharedEnv.ts'
 import { routing, bus, pump, shutdown, drained } from '../runner.ts'
-import { claudeLoginState, finishClaudeLogin, onFallbackToken, startClaudeLogin } from '../claudeLogin.ts'
+import { onFallbackToken } from '../claudeLogin.ts'
+import { finishSignIn, signInState, startSignIn } from '../signin.ts'
 import { saveSecrets, SECRETS_FILE } from '../scrub.ts'
 import { connections, accountConnections } from '../connections.ts'
 import { reloadConfig } from '../config.ts'
-import {
-  accountOf,
-  accounts,
-  identityOf,
-  loginText,
-  envOf as accountEnv,
-  openaiLoginState,
-  startOpenaiLogin,
-  startGeminiLogin,
-  finishGeminiLogin,
-} from '../providers.ts'
+import { accountOf, accounts, identityOf, loginText, envOf as accountEnv } from '../providers.ts'
 import { refuse, whoFrom } from '../access.ts'
 import {
   brokenSkillLinks,
@@ -215,23 +206,14 @@ export const alignLater = (only?: string) => {
 /** Sign an account in on this machine: start (an address to approve), finish (the code it showed), state. */
 export async function signinHere(b: { account?: string; step?: string; input?: string }) {
   const a = accounts().find((x) => x.id === (b.account ?? 'claude'))
-  if (!a || a.kind === 'llama') throw new Error('Nothing to sign in to')
-  // a Google account: its own sign-in (a code Google shows, pasted back), never Claude's under its name
-  if (a.kind === 'gemini') {
-    if (b.step === 'start') return startGeminiLogin(a.id)
-    if (b.step === 'finish') {
-      await finishGeminiLogin(a.id, String(b.input ?? ''))
-      return { ok: true }
-    }
-    return { state: null, signedIn: await signedInHere(a.id) }
-  }
-  if (b.step === 'start') return a.kind === 'openai' ? startOpenaiLogin(a.id) : { url: await startClaudeLogin(a.home) }
+  if (!a) throw new Error('Nothing to sign in to')
+  if (b.step === 'start') return startSignIn(a)
   if (b.step === 'finish') {
-    finishClaudeLogin(String(b.input ?? ''))
+    await finishSignIn(a, String(b.input ?? ''))
     return { ok: true }
   }
   return {
-    state: (a.kind === 'openai' ? openaiLoginState() : claudeLoginState()) ?? null,
+    state: signInState(a),
     signedIn: await signedInHere(a.id),
   }
 }

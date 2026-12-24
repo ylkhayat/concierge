@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { accountToken, applyShared } from '../sharedEnv.ts'
 import { routing, windowsFor, reroute, probePlan } from '../runner.ts'
-import { startClaudeLogin } from '../claudeLogin.ts'
+import { finishSignIn, startSignIn } from '../signin.ts'
+import { homeRel } from '../signinRules.ts'
 import { readSecrets, saveSecrets } from '../scrub.ts'
 import { accountConnections } from '../connections.ts'
 import { saveConfig, userConfig } from '../config.ts'
@@ -20,9 +21,6 @@ import {
   prepareHome,
   PROVIDERS,
   readOpenaiAuth,
-  startOpenaiLogin,
-  startGeminiLogin,
-  finishGeminiLogin,
 } from '../providers.ts'
 import { config, state } from '../store.ts'
 import { CONFIG_DIR } from '../paths.ts'
@@ -239,10 +237,8 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
         .replace(/^-|-$/g, '') || b.kind
     let id = base
     for (let n = 2; isAccount(id); n++) id = `${base}-${n}`
-    const home =
-      b.kind === 'llama'
-        ? undefined
-        : join(CONFIG_DIR, 'accounts', id, b.kind === 'claude' ? 'claude' : b.kind === 'gemini' ? 'gemini' : 'codex')
+    const rel = homeRel(id, b.kind)
+    const home = rel && join(CONFIG_DIR, rel)
     if (home) await prepareHome(home, b.kind as 'claude' | 'openai' | 'gemini')
     saveConfig({
       accounts: [
@@ -272,15 +268,9 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
   })
   app.post('/accounts/:id/login', async (c) => {
     const a = accounts().find((x) => x.id === c.req.param('id'))
-    if (!a || a.kind === 'llama') return c.json({ error: 'Nothing to sign in to' }, 400)
+    if (!a) return c.json({ error: 'Nothing to sign in to' }, 400)
     try {
-      return c.json(
-        a.kind === 'openai'
-          ? await startOpenaiLogin(a.id)
-          : a.kind === 'gemini'
-            ? await startGeminiLogin(a.id)
-            : { url: await startClaudeLogin(a.home) },
-      )
+      return c.json(await startSignIn(a))
     } catch (e) {
       return c.json({ error: (e as Error).message }, 400)
     }
@@ -292,7 +282,7 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
     const { code } = await c.req.json<{ code?: string }>().catch(() => ({}) as { code?: string })
     if (!code?.trim()) return c.json({ error: 'Paste the code Google showed' }, 400)
     try {
-      await finishGeminiLogin(a.id, code)
+      await finishSignIn(a, code)
       return c.json(await providersView())
     } catch (e) {
       return c.json({ error: (e as Error).message }, 400)

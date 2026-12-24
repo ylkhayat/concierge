@@ -35,6 +35,8 @@ import { orgSkills } from './orgSkills.ts'
 import { onFallbackToken } from './claudeLogin.ts'
 import { agentNameOfKind } from './agentName.ts'
 import { accountToken } from './sharedEnv.ts'
+import { CONFIG_DIR } from './paths.ts'
+import { homeRel } from './signinRules.ts'
 
 export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
 /** An account's id. The first three are their kinds (one of each, as before accounts existed); more can be added. */
@@ -64,8 +66,17 @@ const BUILT_IN: Account[] = [
   { id: 'llama', label: 'Llama', kind: 'llama' },
   { id: 'copilot', label: 'Copilot', kind: 'copilot' },
 ]
+/**
+ * An added account's folder on this machine. The settings every machine shares hold the path as the machine that added
+ * the account wrote it; a machine whose settings folder is elsewhere (another user name, a native install) reads it as
+ * its own `accounts/<id>/<folder>`. A path someone set by hand to anywhere else is left as it is.
+ */
+export const homeHere = (a: Account, configDir = CONFIG_DIR): Account => {
+  const rel = a.home && homeRel(a.id, a.kind)
+  return rel && a.home!.replace(/\/+$/, '').endsWith(`/${rel}`) ? { ...a, home: join(configDir, rel) } : a
+}
 export const accounts = (): Account[] => {
-  const mine = config.accounts ?? []
+  const mine = (config.accounts ?? []).map((a) => homeHere(a))
   return [
     ...BUILT_IN.map((b) => ({ ...b, ...mine.find((a) => a.id === b.id) })),
     ...mine.filter((a) => !BUILT_IN.some((b) => b.id === a.id)),

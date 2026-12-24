@@ -70,6 +70,8 @@ test('one agent run end to end: its log, its result, the feed, and how it ended'
     .trim()
     .split('\n')
     .map((l) => JSON.parse(l))
+    // the run's own first line, the task it started with (skillEval.ts), is not the agent's
+    .filter((l) => l.type !== 'concierge-task')
   assert.equal(log.length, 4)
   assert.ok(log.every((l) => l.timestamp))
   // the feed: the failed connector, the tool, the refusal where it happened, the result
