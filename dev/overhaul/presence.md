@@ -49,6 +49,13 @@ from its seat to the page. Three things were wrong, and this version is built on
    until you stay, for the one grace of the app: three seconds, the same draining wash as Confirm and routed words
    (`GRACE_MS`).
 
+## The cursor is a pointing device
+
+The cursor stays, with one job: **to point**. It appears when the person is being shown something, a tour of the
+Board, a guide through a page, an answer that names a place, and it leaves when that is over (`src/next/cursor/`,
+unchanged by this spec). It is never an agent's badge: a cursor that only says "an agent exists" is decoration, and a
+row already says it in words. So an agent at work has no cursor; a guide walking you through something does.
+
 ## Words
 
 - **row**: an agent's line in the list of agents. Home.
@@ -122,7 +129,8 @@ count on the driver's row (`+1`). The list counts pieces of work, so it stays re
 
 - Everything arrives the same way: it fades up three pixels over `--dur`, where it will stay. Leaving is a fade over
   `--dur-fast`; a row that leaves also closes its height over `--dur-slow`.
-- The page's mark is an edge and a tint that change over `--dur-slow`. There is no pointer on the page.
+- The page's mark is an edge and a tint that change over `--dur-slow`. An agent at work has no pointer on the page; a
+  tour or a guide does (above).
 - Reduced motion: nothing fades or breathes; the wash stands still while its time still passes.
 
 ## What changes in the app
