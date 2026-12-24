@@ -120,6 +120,23 @@ An agent that already stood somewhere when the page opened does not animate: not
   named`), the wash drains for the grace, Undo puts the words back in the box, Send now skips the wait. Then the row
   they reach answers once. Words that start an agent become a new row.
 
+## Many agents: no place that is always on screen lists them
+
+A place that is always on screen (the sidebar, the foot of the list) is never an inventory: it would be wrong at
+fifteen agents and useless at a hundred. Three things take its place (`src/next/presence/agentRows.ts`,
+`AgentSwitch.tsx`):
+
+- **The pulse**: one quiet line where the strip was, `2 need you · 91 working · 4 queued`. It says agents are at work
+  and is the way in. The Agents place of the sidebar wears the count of those that wait for you, as the Inbox wears its
+  own. The sidebar lists no agent.
+- **The switcher** (Alt+A, or a press on the pulse): a dialog over the page you are on. The agents are rows (the task,
+  its domain, what it is doing now), the ones that need you first. The arrows walk them, and the pane beside shows what
+  that agent last said and did, live: a look over its shoulder. Typing filters. **Esc: you are where you were, nothing
+  went anywhere. Enter: you go to that agent.**
+- **The Agents page** holds every agent, for browsing.
+
+Still to come: **watching** an agent, so the ones you follow are first in the switcher.
+
 ## A second agent on the same work
 
 One piece of work has one driver (CLAUDE.md). A second agent on it (a side job, a handover) is not a row: it is a
@@ -137,7 +154,7 @@ count on the driver's row (`+1`). The list counts pieces of work, so it stays re
 
 | today | with presence |
 | --- | --- |
-| a strip of three seats and "+N", each a cursor and a number | a list of agents, each its domain and its task, the ones that need you first |
+| a strip of three seats and "+N", each a cursor and a number | one line of counts, and a switcher that looks over every agent from the page you are on |
 | an agent ends and its seat stays empty | its row closes |
 | the agent's cursor travels on the page | the spot it works on is marked in place |
 | focusing an agent opens its item, and what is there is read at once | focus at once; reading waits for the dwell |
@@ -158,11 +175,13 @@ Open `/?gallery=presence` at your own window size. For each, say keep, change or
 
 ## Rollout
 
-Behind `localStorage presence = on`, one surface at a time, each with its screens in `dev/preview/screens.mjs` and its
-states in `dev/preview/matrix.mjs`:
+Behind `localStorage presence = on` (or `?presence=on`), one surface at a time, each with its screens in
+`dev/preview/screens.mjs`:
 
-1. A source for the domain and the task of a run.
-2. The list of agents reads `LOOK`, orders by need, and keeps done and failed rows.
-3. The dwell: `attend` / `settle` in `useDesk`, the wash on the row, what a settled look opens.
-4. The page's mark in place of the travelling cursor (the guide's own tour keeps its pointer).
-5. Routed words: the drain on the receipt, the row that answers.
+1. Done: the pulse and the switcher with its live pane; the count on the Agents place.
+2. A source for the domain of a run (today: the server's word if it gives one, else the repository or the team).
+3. Watching an agent.
+4. The dwell: `attend` / `settle` in `useDesk`, what a settled look opens.
+5. The page's mark in place of the travelling cursor (the guide's own tour keeps its pointer).
+6. Routed words: the drain on the receipt, the row that answers.
+7. The sweep: presence as an axis of `dev/preview/matrix.mjs`, before the flag goes.

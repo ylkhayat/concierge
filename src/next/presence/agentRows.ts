@@ -74,3 +74,54 @@ export function restOf(s: Pick<ReturnType<typeof summaryOf>, 'working' | 'queued
   const parts = [s.working ? `${s.working} working` : '', s.queued ? `${s.queued} queued` : ''].filter(Boolean)
   return parts.length ? parts.join(' · ') : undefined
 }
+
+/** "1 needs you · 91 working · 4 queued": everything a place that is always on screen says of the agents, in one line. */
+export function pulseOf(s: ReturnType<typeof summaryOf>): string | undefined {
+  const parts = [s.needs ? `${s.needs} need${s.needs === 1 ? 's' : ''} you` : '', restOf(s) ?? ''].filter(Boolean)
+  return parts.length ? parts.join(' · ') : undefined
+}
+
+/** The rows a few typed letters keep: every word typed is in the task, the domain or what it is doing (case ignored). */
+export function findRows(rows: readonly AgentRow[], typed: string): AgentRow[] {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return [...rows]
+  return rows.filter((r) => {
+    const hay = `${r.task} ${r.domain} ${r.words} ${r.journey.doing ?? ''} ${r.journey.label}`.toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+}
+
+/** The live feed a journey's agent writes to (live.ts useFeed): a pull request's by its id, anything else by its run. */
+export const feedOf = (j: Pick<Journey, 'kind' | 'id' | 'run'>): string | undefined =>
+  j.kind === 'pr' ? j.id : (j.run ?? (j.kind === 'ticket' ? `ticket:${j.id}` : undefined))
+
+export type PeekLine = { at: string; kind: 'said' | 'did' | 'you' | 'ended' | 'failed'; text: string }
+const KIND: Record<string, PeekLine['kind'] | undefined> = {
+  text: 'said',
+  tool: 'did',
+  you: 'you',
+  event: 'did',
+  result: 'ended',
+  error: 'failed',
+  denied: 'failed',
+}
+
+/** The last few things an agent said or did, one line each, the newest last: what a look over its shoulder shows. */
+export function peekOf(
+  feed: readonly { at: string; kind: string; text: string; tool?: string }[],
+  max = 12,
+): PeekLine[] {
+  const out: PeekLine[] = []
+  for (let i = feed.length - 1; i >= 0 && out.length < max; i--) {
+    const a = feed[i]
+    const kind = KIND[a.kind]
+    // (the words, without what marks them up: a heading's #, **bold**, `code`)
+    const text = (a.text || a.tool || '')
+      .replace(/^\s*#+\s*/gm, '')
+      .replace(/\*\*|`/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (kind && text) out.push({ at: a.at, kind, text })
+  }
+  return out.reverse()
+}

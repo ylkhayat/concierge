@@ -1,0 +1,108 @@
+/* Presence in the app (AgentSwitch.tsx): the one line that says agents are at work, and the switcher's two panes. */
+.agent-pulse {
+  min-width: 0;
+  color: var(--fg-3);
+}
+.agent-pulse > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- the switcher: the field, then the agents beside what the one you are on is doing ---- */
+.asw {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--s-3);
+  min-height: 0;
+}
+.asw-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--s-3);
+  height: 26rem;
+  min-height: 0;
+}
+.asw-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.asw-list > * {
+  flex: none;
+}
+.asw-peek {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--fill);
+}
+.asw-peek-head {
+  display: grid;
+  gap: var(--s-05);
+  min-width: 0;
+}
+.asw-peek-task {
+  overflow: hidden;
+  color: var(--fg-1);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asw-peek-meta {
+  overflow: hidden;
+  color: var(--fg-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asw-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-15);
+  min-height: 0;
+  overflow-y: auto;
+}
+.asw-line {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  color: var(--fg-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* what it did is quieter than what it said; an ending and a failure take their tone */
+.asw-line[data-kind='did'] {
+  color: var(--fg-4);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+}
+.asw-line[data-kind='you'] {
+  color: var(--fg-3);
+}
+.asw-line[data-kind='ended'] {
+  color: var(--st-ok-text);
+}
+.asw-line[data-kind='failed'] {
+  color: var(--st-fail-text);
+}
+.asw-none {
+  padding: var(--s-2);
+  color: var(--fg-4);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}

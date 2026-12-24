@@ -88,8 +88,7 @@ import { Calm, Inbox } from './inbox/Inbox.tsx'
 import { inboxFrom, needsOf } from './inbox/useInbox.ts'
 import type { Item } from './inbox/waiting.ts'
 import { Open, type Opened } from './shell/Open.tsx'
-import { pageOf } from './dock/desk.ts'
-import { AgentList } from './shell/AgentList.tsx'
+import { presenceOn, useAgentsNeed } from './presence/useAgents.ts'
 import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
 import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
@@ -174,15 +173,10 @@ export function NextApp() {
   const basic = useBasic()
   const levelSwitch = useLevelSwitch()
 
-  // presence (dev/overhaul/presence.md): the agents by domain and task in the sidebar. Off unless asked for, in the
-  // address (?presence=on) or kept (localStorage presence = on)
-  const [presence] = useState(() => {
-    try {
-      return (param('presence') ?? localStorage.getItem('presence')) === 'on'
-    } catch {
-      return param('presence') === 'on'
-    }
-  })
+  // presence (dev/overhaul/presence.md): off unless asked for (presence/useAgents.ts). The sidebar never lists agents:
+  // the Agents place wears how many wait for you, and the switcher (dock/ChatDock.tsx) looks over them from any page
+  const presence = presenceOn()
+  const agentsNeed = useAgentsNeed()
   // ── the setup ───────────────────────────────────────────────────────────────────────────────────────────────────
   const [configured, setConfigured] = useState<boolean | undefined>(() => {
     try {
@@ -599,7 +593,7 @@ export function NextApp() {
             ]
           : undefined,
     }),
-    ...adv(basic, place('agents', Pulse, KEYS.go('u'))), // Basic: the agents are Concierge's business
+    ...adv(basic, place('agents', Pulse, KEYS.go('u'), { badge: agentsNeed || undefined })), // Basic: the agents are Concierge's business
   ]
   // Plans is in every role's rail: planning a project is not one role's work
   const own: Place[] = [
@@ -935,19 +929,6 @@ export function NextApp() {
           places={[...main, ...own]}
           more={more}
           hidden={coarse ? [] : [['g ,', 'Settings']]}
-          agents={
-            presence && (
-              <AgentList
-                onAll={basic ? undefined : () => go('agents')}
-                here={shell.pr?.id ?? shell.ticket}
-                onOpen={(j) => {
-                  const to = pageOf(j)
-                  if (to?.go === 'pr') goPr(to.id)
-                  else if (to) goTicket(to.id)
-                }}
-              />
-            )
-          }
           head={
             focusRepos.length > 1 && (
               <Menu

@@ -99,6 +99,7 @@ const DEFS = {
   agentPrev: d('alt+up', 'The previous agent', 'move', 'everywhere', TYPING),
   agentAsksNext: d('alt+shift+down', 'The next agent waiting on you', 'move', 'everywhere', TYPING),
   agentAsksPrev: d('alt+shift+up', 'The previous agent waiting on you', 'move', 'everywhere', TYPING),
+  agentSwitch: d('alt+a', 'Look over the agents, without leaving the page', 'open', 'everywhere', TYPING),
 
   // ── a list (the inbox, Work, and the pages that are a list) ───────────────────────────────────────────────────────
   listMove: d('j / k', 'Walk the list', 'move', 'list'),

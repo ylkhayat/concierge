@@ -37,6 +37,9 @@ import type { ShellNav } from './context.ts'
 import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
 import { AgentStrip } from './AgentStrip.tsx'
+import { AgentPulse, AgentSwitch } from '../presence/AgentSwitch.tsx'
+import { param } from '../../lib.ts'
+import { presenceOn } from '../presence/useAgents.ts'
 import { AgentWatch } from './AgentWatch.tsx'
 import { DESK, escOf, isGuide, pageOf, step, stepAsks, type Focus, type Seated } from './desk.ts'
 import { DOOR, SAID, stepOf, wheelOf, type Door, type Open } from './wheel.ts'
@@ -522,6 +525,18 @@ export function ChatDock({ shell }: { shell: Shell }) {
   // Alt+↓ / ↑ (with Shift: the agents that wait on you), from anywhere, a field included. Heard last (the window, after the
   // page): a control that takes the combination itself (an account's place in Settings) keeps it. Not under a dialog, and
   // not in a native select (Alt+↓ opens its list on Windows).
+  // Alt+A: the look over the agents (presence: AgentSwitch.tsx), from anywhere, a field included; again closes it
+  const [switching, setSwitching] = useState(() => presenceOn() && param('switch') === 'open')
+  useEffect(() => {
+    if (!presenceOn()) return
+    const on = (e: KeyboardEvent) => {
+      if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.code !== 'KeyA' || e.isComposing) return
+      e.preventDefault()
+      setSwitching((v) => !v)
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [])
   const kept = useRef(0)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -781,8 +796,15 @@ export function ChatDock({ shell }: { shell: Shell }) {
       >
         {ctx?.watch ??
           (desk.on ? (
-            // a server with a front desk: every agent has a seat, the focused one marked (AgentStrip.tsx)
-            <AgentStrip desk={desk} advanced={!shell.basic} open={focusOn} />
+            presenceOn() ? (
+              // presence: no seats. One line says agents are at work, and opens the look over them (AgentSwitch.tsx)
+              <div className="desk-cell">
+                <AgentPulse ledger={desk.ledger} onOpen={() => setSwitching(true)} />
+              </div>
+            ) : (
+              // a server with a front desk: every agent has a seat, the focused one marked (AgentStrip.tsx)
+              <AgentStrip desk={desk} advanced={!shell.basic} open={focusOn} />
+            )
           ) : !desk.read ? null : (
             <AgentWatch
               lines={watched.lines}
@@ -834,6 +856,15 @@ export function ChatDock({ shell }: { shell: Shell }) {
           />
         </DockHooksContext.Provider>
       </div>
+      {presenceOn() && (
+        <AgentSwitch
+          open={switching}
+          onClose={() => setSwitching(false)}
+          ledger={desk.ledger}
+          here={desk.focus.at === 'agent' ? desk.focus.key : undefined}
+          onGo={(j) => void focusOn(j)}
+        />
+      )}
     </div>
   )
 }

@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Journey } from '../../../shared/frontDesk.ts'
-import { domainOf, NEED_ROWS, phaseOf, restOf, rowsOf, summaryOf, taskOf } from './agentRows.ts'
+import {
+  domainOf,
+  feedOf,
+  findRows,
+  NEED_ROWS,
+  peekOf,
+  phaseOf,
+  pulseOf,
+  restOf,
+  rowsOf,
+  summaryOf,
+  taskOf,
+} from './agentRows.ts'
 
 const j = (o: Partial<Journey> & Pick<Journey, 'key'>): Journey => ({
   kind: 'pr',
@@ -71,4 +83,48 @@ test('a hundred agents take the room of four: the few that need you, a count of 
   assert.deepEqual([calm.need.length, calm.more, calm.needs], [0, 0, 0])
   assert.equal(restOf(calm), '100 working')
   assert.equal(restOf(summaryOf([])), undefined)
+})
+
+test('one line says it all: who needs you, then the rest', () => {
+  const one = rowsOf([j({ key: 'pr:a#1', state: 'asks' }), j({ key: 'pr:a#2' })])
+  assert.equal(pulseOf(summaryOf(one)), '1 needs you · 1 working')
+  assert.equal(pulseOf(summaryOf(rowsOf([j({ key: 'pr:a#2' })]))), '1 working')
+  assert.equal(pulseOf(summaryOf([])), undefined)
+})
+
+test('typing keeps the rows that have every word, in the task, the domain or what it is doing', () => {
+  const rows = rowsOf([
+    j({ key: 'pr:a#1', title: 'Pause a seat', domain: 'Seats', doing: 'Running tests' }),
+    j({ key: 'pr:a#2', title: 'Proration path', domain: 'Billing' }),
+    j({ key: 'pr:a#3', title: 'Billing emails', domain: 'Emails', state: 'asks' }),
+  ])
+  const keys = (q: string) => findRows(rows, q).map((r) => r.key)
+  assert.deepEqual(keys(''), ['pr:a#3', 'pr:a#1', 'pr:a#2'])
+  assert.deepEqual(keys('billing'), ['pr:a#3', 'pr:a#2'])
+  assert.deepEqual(keys('BILLING path'), ['pr:a#2'])
+  assert.deepEqual(keys('tests'), ['pr:a#1'])
+  assert.deepEqual(keys('waiting'), ['pr:a#3'])
+  assert.deepEqual(keys('nothing here'), [])
+})
+
+test("a look over an agent's shoulder: its last lines, one line each, the newest last", () => {
+  assert.equal(feedOf(j({ key: 'pr:acme/app#110' })), 'acme/app#110')
+  assert.equal(feedOf(j({ key: 'ticket:AC-200', kind: 'ticket', run: 'exec:run-200' })), 'exec:run-200')
+  assert.equal(feedOf(j({ key: 'ticket:AC-200', kind: 'ticket', run: undefined })), 'ticket:AC-200')
+  const feed = [
+    { at: '1', kind: 'section', text: 'Run 3' },
+    { at: '2', kind: 'text', text: '## **Reading**\n  the `land`.' },
+    { at: '3', kind: 'tool', text: '', tool: 'Bash' },
+    { at: '4', kind: 'todo', text: '' },
+    { at: '5', kind: 'error', text: 'push refused' },
+  ]
+  assert.deepEqual(peekOf(feed), [
+    { at: '2', kind: 'said', text: 'Reading the land.' },
+    { at: '3', kind: 'did', text: 'Bash' },
+    { at: '5', kind: 'failed', text: 'push refused' },
+  ])
+  assert.deepEqual(
+    peekOf(feed, 1).map((l) => l.at),
+    ['5'],
+  )
 })
