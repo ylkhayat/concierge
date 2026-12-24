@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Journey } from '../../../shared/frontDesk.ts'
-import { domainOf, phaseOf, rowsOf, taskOf } from './agentRows.ts'
+import { domainOf, NEED_ROWS, phaseOf, restOf, rowsOf, summaryOf, taskOf } from './agentRows.ts'
 
 const j = (o: Partial<Journey> & Pick<Journey, 'key'>): Journey => ({
   kind: 'pr',
@@ -48,4 +48,27 @@ test('the ones that need you are first; the rest in the order they came; no agen
     ['waiting for you', 'waiting for a machine', 'working'],
   )
   assert.equal(phaseOf({ state: 'idle' }), 'gone')
+})
+
+test('a hundred agents take the room of four: the few that need you, a count of the others, the rest as two numbers', () => {
+  const ledger = Array.from({ length: 100 }, (_, i) =>
+    j({
+      key: `pr:a#${i}`,
+      since: `2026-01-01T10:${String(i % 60).padStart(2, '0')}:00Z`,
+      state: i % 10 === 0 ? 'asks' : i % 25 === 3 ? 'queued' : 'running',
+    }),
+  )
+  const s = summaryOf(rowsOf(ledger))
+  assert.equal(s.need.length, NEED_ROWS)
+  assert.equal(s.needs, 10)
+  assert.equal(s.more, 7)
+  assert.equal(s.queued, 4)
+  assert.equal(s.working, 86)
+  assert.equal(restOf(s), '86 working · 4 queued')
+  assert.ok(s.need.every((r) => r.phase === 'asks'))
+  // nobody needs you: no rows at all, only the counts
+  const calm = summaryOf(rowsOf(ledger.map((x) => ({ ...x, state: 'running' as const }))))
+  assert.deepEqual([calm.need.length, calm.more, calm.needs], [0, 0, 0])
+  assert.equal(restOf(calm), '100 working')
+  assert.equal(restOf(summaryOf([])), undefined)
 })

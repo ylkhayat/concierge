@@ -3918,7 +3918,9 @@ function deskLedger(count) {
   const live = [...base, ...more]
     .slice(0, count + deskState.extra)
     .map((j, i) => {
-      const state = i === 1 ? 'asks' : i === 3 ? 'queued' : 'running'
+      // (past the first few, now and then one more asks or waits for a machine: a crowd of agents is not all at work)
+      const state =
+        i === 1 || (i > 8 && i % 23 === 0) ? 'asks' : i === 3 || (i > 8 && i % 31 === 0) ? 'queued' : 'running'
       return {
         ...j,
         title: `${['Pause a seat', 'Proration path', 'Billing emails', 'Seat table'][i % 4]} (${j.label})`,

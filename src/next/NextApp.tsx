@@ -938,6 +938,7 @@ export function NextApp() {
           agents={
             presence && (
               <AgentList
+                onAll={basic ? undefined : () => go('agents')}
                 here={shell.pr?.id ?? shell.ticket}
                 onOpen={(j) => {
                   const to = pageOf(j)

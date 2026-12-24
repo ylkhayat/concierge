@@ -49,3 +49,28 @@ export function rowsOf(ledger: readonly Journey[]): AgentRow[] {
       journey: j,
     }))
 }
+
+/** How many rows a place that is always on screen may hold: it shows who needs you, never every agent. */
+export const NEED_ROWS = 3
+
+/**
+ * What a place that is always on screen says of the agents, at the same height for four agents or four hundred: the
+ * few that need you (a question, a failure, an ending to read), how many more need you, and the rest as two counts.
+ */
+export function summaryOf(rows: readonly AgentRow[], cap = NEED_ROWS) {
+  const need = rows.filter((r) => RANK[r.phase] !== undefined)
+  const queued = rows.filter((r) => r.phase === 'queued').length
+  return {
+    need: need.slice(0, cap),
+    more: Math.max(0, need.length - cap),
+    needs: need.length,
+    working: rows.length - need.length - queued,
+    queued,
+  }
+}
+
+/** The rest in a few words: "97 working · 2 queued" (nothing at work and nothing queued: none). */
+export function restOf(s: Pick<ReturnType<typeof summaryOf>, 'working' | 'queued'>): string | undefined {
+  const parts = [s.working ? `${s.working} working` : '', s.queued ? `${s.queued} queued` : ''].filter(Boolean)
+  return parts.length ? parts.join(' · ') : undefined
+}

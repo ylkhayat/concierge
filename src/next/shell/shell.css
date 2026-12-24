@@ -376,9 +376,9 @@
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
 }
-/* one that waits for a machine is not yet anyone's concern */
-.agent-row[data-phase='queued']:not([aria-current]) {
-  opacity: 0.6;
+/* everyone else, as counts: quieter than a row that needs you */
+.agent-rest .row-title {
+  color: var(--fg-3);
 }
 /* the agents are named in the sidebar: the strip beside the chat box keeps its rate and what is held, not its seats */
 .shell[data-presence][data-arr='ultra'] :is(.desk-seats, .desk-more) {
