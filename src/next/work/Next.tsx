@@ -98,7 +98,9 @@ export function Path({ stops }: { stops: Stop[] }) {
   )
 }
 
-/** One way forward: its name, its steps as icons with a word each, who offered it, its Go (or, when it runs, each step's state). */
+/** One way forward, a card of three rows: its name (and whether it is the recommended one); its steps, each a chip of
+ *  one height with its icon in a square; its foot, who offered it at the left and its Go at the right (or, when it runs,
+ *  how far it is). */
 function Way({
   d,
   go,
@@ -134,7 +136,6 @@ function Way({
       <p className="nx-way-head">
         <span className="nx-way-name">{d.title}</span>
         {d.recommended && <span className="nx-rec">Recommended</span>}
-        <span className="nx-by">{d.by === 'concierge' ? 'Concierge' : 'the agent'}</span>
       </p>
       {settles && (
         <span className="nx-settles">
@@ -148,7 +149,9 @@ function Way({
             S = st && STEP_MARK[st]
           const step = (
             <>
-              <A.icon aria-hidden className="size-3" />
+              <span className="nx-step-ico" aria-hidden>
+                <A.icon className="size-3" />
+              </span>
               {A.label}
               {S && (
                 <S
@@ -172,6 +175,8 @@ function Way({
         })}
       </ol>
       <span className="nx-go">
+        {/* who offered it, at the foot's left: the head is the way's name alone */}
+        <span className="nx-by">by {d.by === 'concierge' ? 'Concierge' : 'the agent'}</span>
         {publishes && publishOff && !mine && (
           <Tip text="Your Go is the approval for this: it publishes, though publishing is off" focusable>
             <Lock aria-label="Publishes" className="size-3 text-fg-3" />

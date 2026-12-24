@@ -1624,16 +1624,20 @@
   gap: var(--s-2);
   overflow-y: auto;
 }
+/* a way forward: a card of three rows (its name, its steps, its foot), every one of them the same card: one edge, one
+   radius, one inset. The recommended one has the selection's wash and its edge; nothing else tells them apart */
 .nx-way {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--s-15);
-  padding: var(--s-2);
-  border-radius: var(--r-ctl);
-  /* (a row of the lane, not a card in it: no edge, no shadow; the recommended one is the selection's wash) */
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--fill);
 }
 .nx-way[data-rec] {
+  border-color: color-mix(in oklch, var(--accent) 35%, var(--line));
   background: var(--sel-wash);
 }
 .nx-way-head {
@@ -1641,36 +1645,42 @@
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-05) var(--s-15);
-  font-size: var(--text-meta);
+  gap: var(--s-1) var(--s-2);
+  font-size: var(--text-small);
 }
 .nx-way-name {
   min-width: 0;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: var(--lh-small);
   color: var(--fg-1);
 }
 .nx-rec {
   flex: none;
+  height: var(--s-4);
   border-radius: var(--radius-chip);
-  padding: 0 0.3125rem;
+  padding: 0 var(--s-15);
   font-size: var(--text-micro);
+  line-height: var(--s-4);
   color: var(--accent-text);
   background: color-mix(in oklch, var(--accent) 14%, transparent);
 }
 .nx-by {
-  margin-left: auto;
-  flex: none;
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--text-micro);
   color: var(--fg-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+/* its steps: chips of one height, each an icon in a square and one word; a decision is the same chip in the wait tone */
 .nx-steps {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-1) 0.625rem;
+  gap: var(--s-1);
   font-size: var(--text-micro);
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 .nx-step {
   display: inline-flex;
@@ -1679,14 +1689,24 @@
 .nx-step-in,
 .nx-decide {
   display: inline-flex;
+  height: var(--lh-small);
   align-items: center;
   gap: var(--s-1);
+  padding: 0 var(--s-15) 0 var(--s-05);
+  border-radius: var(--radius-chip);
+  background: var(--fill-strong);
+  font-size: var(--text-micro);
+}
+.nx-step-ico {
+  display: grid;
+  flex: none;
+  width: var(--s-4);
+  height: var(--s-4);
+  place-items: center;
 }
 .nx-decide {
-  height: auto;
-  padding: 0 var(--s-05);
-  font-size: var(--text-micro);
   color: var(--st-wait-text, var(--fg-2));
+  background: color-mix(in oklch, var(--st-wait) 14%, transparent);
 }
 .nx-step[data-state='done'] {
   color: var(--st-ok-text, var(--fg-2));
@@ -1699,6 +1719,7 @@
 }
 .nx-go {
   display: flex;
+  min-width: 0;
   align-items: center;
   justify-content: flex-end;
   gap: var(--s-2);
@@ -1739,21 +1760,26 @@
     align-items: center;
     gap: var(--s-1);
   }
+  /* a stop is a square with its icon at the centre; the one you are at is the same square, with the wash */
   .nx-in .nx-stop {
-    grid-template-columns: auto auto;
-    padding: 0.1875rem var(--s-15);
-  }
-  .nx-in .nx-stop:not([aria-current]) .nx-stop-name {
-    display: none;
-  }
-  .nx-in .nx-stop:not([aria-current]) {
+    box-sizing: border-box;
+    min-width: var(--ctl-sm);
+    height: var(--ctl-sm);
     grid-template-columns: auto;
+    place-content: center;
+    padding: 0;
   }
-  .nx-in .nx-stop[aria-current] {
-    grid-template-columns: auto auto;
-  }
-  .nx-in .nx-stop[aria-current] .nx-stop-name {
+  .nx-in .nx-stop .nx-stop-name {
     display: none;
+  }
+  /* (no room here for what to do in words: the ways under the path say it, and the stop's tip names it) */
+  .nx-in .nx-stop .nx-todo {
+    display: none;
+  }
+  /* (the one you are at included: it may give way in the column, never in this row) */
+  .nx-in .nx-path > .nx-stop[aria-current] {
+    flex: none;
+    min-width: var(--ctl-sm);
   }
   .nx-in .nx-stop[aria-current] .nx-todo {
     grid-column: auto;
@@ -2038,6 +2064,22 @@
   }
   .nx[data-reviews] .nx-stop:not([aria-current]) {
     grid-template-columns: auto;
+  }
+  /* (each a square, as in the lane with no reviews: the icon at its centre) */
+  .nx[data-reviews] .nx-stop {
+    box-sizing: border-box;
+    min-width: var(--ctl-sm);
+    height: var(--ctl-sm);
+    place-content: center;
+    padding: 0;
+  }
+  .nx[data-reviews] .nx-stop .nx-stop-name,
+  .nx[data-reviews] .nx-stop .nx-todo {
+    display: none;
+  }
+  .nx[data-reviews] .nx-path > .nx-stop[aria-current] {
+    flex: none;
+    min-width: var(--ctl-sm);
   }
   .nx[data-reviews] .nx-in {
     grid-template-columns: minmax(0, 1fr);
