@@ -75,9 +75,14 @@ export function restOf(s: Pick<ReturnType<typeof summaryOf>, 'working' | 'queued
   return parts.length ? parts.join(' · ') : undefined
 }
 
-/** "1 needs you · 91 working · 4 queued": everything a place that is always on screen says of the agents, in one line. */
-export function pulseOf(s: ReturnType<typeof summaryOf>): string | undefined {
-  const parts = [s.needs ? `${s.needs} need${s.needs === 1 ? 's' : ''} you` : '', restOf(s) ?? ''].filter(Boolean)
+/** "1 held · 1 needs you · 91 working · 4 queued": everything a place that is always on screen says of the agents, in
+ *  one line. `held`: your words waiting at the front desk for you to say where they go. */
+export function pulseOf(s: ReturnType<typeof summaryOf>, held = 0): string | undefined {
+  const parts = [
+    held ? `${held} held` : '',
+    s.needs ? `${s.needs} need${s.needs === 1 ? 's' : ''} you` : '',
+    restOf(s) ?? '',
+  ].filter(Boolean)
   return parts.length ? parts.join(' · ') : undefined
 }
 
@@ -158,13 +163,3 @@ export function gaugeOf(feed: readonly FeedLine[]): Gauge {
   g.skills = [...times].map(([name, n]) => ({ name, times: n })).sort((a, b) => b.times - a.times)
   return g
 }
-
-/** Where a journey's agent is stopped (POST): its pull request's run, or its own; none when nothing of it is at work. */
-export const stopOf = (j: Pick<Journey, 'kind' | 'id' | 'run' | 'state'>): string | undefined =>
-  !j.run || j.state === 'idle'
-    ? undefined
-    : j.run.startsWith('exec:')
-      ? `/exec/${j.run.slice(5)}/cancel`
-      : j.kind === 'pr'
-        ? `/prs/${encodeURIComponent(j.id)}/cancel`
-        : undefined

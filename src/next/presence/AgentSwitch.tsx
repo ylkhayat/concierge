@@ -1,36 +1,46 @@
 // Looking over the agents without leaving the page (dev/overhaul/presence.md). Two parts:
-//   AgentPulse    one quiet line where the strip was ("2 need you · 91 working"): that agents are at work, and the way in
+//   AgentPulse    one quiet line at the foot of the list ("1 held · 2 need you · 91 working"): that agents are at work,
+//                 and the way in. A switch made with the keys (Alt+↓ / ↑) says where it went there, for a moment.
 //   AgentSwitch   a dialog over the page: the agents as rows (the task, its domain and what it is doing now), the ones
 //                 that need you first; the arrows walk them and the pane beside says what that agent is doing as
-//                 facts and counts, live (the skill it follows or its own way, the round, its steps, its plan). Typing filters, so a hundred agents are a few letters away. Esc: you are where you were,
-//                 nothing went anywhere. Enter: you go to that agent. "End this agent" stops its run, on a
-//                 second press.
-// The rows, the filter and the lines are presence/agentRows.ts (pure, tested); this draws them with the kit's parts.
-import { BookOpen, Bot, Square } from 'lucide-react'
+//                 facts and counts, live (the skill it follows or its own way, the round, its steps, its plan).
+//                 Typing filters, so a hundred agents are a few letters away. Esc: you are where you were, nothing
+//                 went anywhere. Enter: you go to that agent. "End this agent" stops its run, on a second press.
+//                 Over the rows: your words held at the front desk, each one menu from where it goes.
+// The rows, the filter and the counts are presence/agentRows.ts (pure, tested); this draws them with the kit's parts.
+import { ArrowLeft, BookOpen, Bot, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useArm } from '../../arm.tsx'
 import { Badge } from '../../design/Badge.tsx'
-import { StepMeter } from '../../design/Meter.tsx'
 import { Button } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { move, navKey } from '../../design/listNav.ts'
+import { Menu } from '../../design/Menu.tsx'
+import { StepMeter } from '../../design/Meter.tsx'
 import { SearchField } from '../../design/SearchField.tsx'
 import { K } from '../../design/shortcuts.ts'
-import { useAct } from '../../act.ts'
-import { useArm } from '../../arm.tsx'
-import { api, useNow } from '../../lib.ts'
+import { useNow } from '../../lib.ts'
 import { useFeed } from '../../live.ts'
-import { wordsOf, type Journey } from '../dock/desk.ts'
+import { costOf, DESK, rateOf, wordsOf, type Focus, type Journey, type Routed } from '../dock/desk.ts'
+import { placeItems } from '../dock/parts.tsx'
+import { useAnnounced, type Desk } from '../dock/useDesk.ts'
 import { clockOf } from '../dock/watch.ts'
 import { ListRow } from '../kit/Row.tsx'
-import { feedOf, findRows, gaugeOf, pulseOf, rowsOf, stopOf, summaryOf, type AgentRow } from './agentRows.ts'
+import { feedOf, findRows, gaugeOf, pulseOf, rowsOf, summaryOf, type AgentRow } from './agentRows.ts'
 import { LOOK } from './presence.ts'
 import './presence.css'
 
-export function AgentPulse({ ledger, onOpen }: { ledger: readonly Journey[]; onOpen: () => void }) {
-  const s = summaryOf(rowsOf(ledger))
-  const words = pulseOf(s)
+export function AgentPulse({ desk, onOpen }: { desk: Desk; onOpen: () => void }) {
+  const rows = rowsOf(desk.ledger)
+  const s = summaryOf(rows)
+  const words = pulseOf(s, desk.held.length)
+  // where the keys just went, for a moment, in the line's own place (nothing moves)
+  const told = useAnnounced()
+  const toldRow = told && told !== 'desk' ? rows.find((r) => r.key === told) : undefined
+  const said = told === 'desk' ? 'Front desk' : toldRow && `${toldRow.task} · ${toldRow.domain}`
   if (!words) return null
+  const waits = s.needs > 0 || desk.held.length > 0
   return (
     <Button
       variant="ghost"
@@ -42,8 +52,10 @@ export function AgentPulse({ ledger, onOpen }: { ledger: readonly Journey[]; onO
       keys={K.agentSwitch}
       onClick={onOpen}
     >
-      <Dot tone={s.needs ? 'wait' : 'run'} live={!s.needs && s.working > 0} />
-      <span className="nums">{words}</span>
+      <Dot tone={waits ? 'wait' : 'run'} live={!waits && s.working > 0} />
+      <span className="nums" role={said ? 'status' : undefined}>
+        {said ?? words}
+      </span>
     </Button>
   )
 }
@@ -51,21 +63,19 @@ export function AgentPulse({ ledger, onOpen }: { ledger: readonly Journey[]; onO
 export function AgentSwitch({
   open,
   onClose,
-  ledger,
-  here,
+  desk,
   onGo,
 }: {
   open: boolean
   onClose: () => void
-  ledger: readonly Journey[]
-  /** the agent you are on (its journey's key): the look starts on the next one */
-  here?: string
-  /** go to that agent: its item opens */
-  onGo: (j: Journey) => void
+  desk: Desk
+  /** go to that agent (its item opens), or back to the front desk */
+  onGo: (to: Journey | Focus) => void
 }) {
   const [typed, setTyped] = useState('')
   const [sel, setSel] = useState<string>()
-  const all = rowsOf(ledger)
+  const here = desk.focus.at === 'agent' ? desk.focus.key : undefined
+  const all = rowsOf(desk.ledger)
   const rows = findRows(all, typed)
   // where the keys are: the row chosen, else the first agent that is not the one you are already on
   const chosen = rows.findIndex((r) => r.key === sel)
@@ -89,36 +99,47 @@ export function AgentSwitch({
   useEffect(() => {
     list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [cur?.key])
-  const go = (r: AgentRow | undefined) => {
-    if (!r) return
+  const go = (to: Journey | Focus | undefined) => {
+    if (!to) return
     onClose()
-    onGo(r.journey)
+    onGo(to)
   }
   // ending an agent asks twice (the arm): the first press arms the button for a moment, the second stops the run
   const { armed, arm } = useArm()
-  const stopUrl = cur && stopOf(cur.journey)
-  const stop = useAct(() => api(stopUrl!, {}))
+  const cost = costOf(desk.rate?.usdPerHour)
+  const says = [
+    pulseOf(summaryOf(all), desk.held.length) ?? 'No agent is at work',
+    desk.rate ? `${rateOf(desk.rate.tokensPerMin)} tokens a minute` : '',
+    cost ?? '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <Dialog
       open={open}
       onClose={onClose}
       size="lg"
       title="Agents"
-      description={pulseOf(summaryOf(all)) ?? 'No agent is at work.'}
+      description={says}
       footer={
         <>
+          {here && (
+            <Button variant="ghost" icon={ArrowLeft} keys={K.chatOut} onClick={() => go(DESK)}>
+              Front desk
+            </Button>
+          )}
           <Button
             variant="ghost"
             tone="danger"
             icon={Square}
-            disabled={!stopUrl}
-            act={stop}
+            disabled={!cur?.journey.run}
+            busy={!!cur && desk.stopping === cur.key}
             armed={armed === cur?.key}
-            onClick={() => cur && arm(cur.key, () => void stop.run())}
+            onClick={() => cur && arm(cur.key, () => desk.stop(cur.journey))}
           >
             {armed === cur?.key ? 'Confirm' : 'End this agent'}
           </Button>
-          <Button variant="primary" disabled={!cur} keys={K.listOpen} onClick={() => go(cur)}>
+          <Button variant="primary" disabled={!cur} keys={K.listOpen} onClick={() => go(cur?.journey)}>
             Go to it
           </Button>
         </>
@@ -128,16 +149,24 @@ export function AgentSwitch({
         className="asw"
         onKeyDown={(e) => {
           const nav = navKey(e.key)
+          if ((e.target as HTMLElement).closest('.asw-held')) return
           if (nav && rows.length) {
             e.preventDefault()
             setSel(rows[move(nav, at, rows.length)].key)
           } else if (e.key === 'Enter' && !(e.target as HTMLElement).closest('button')) {
             e.preventDefault()
-            go(cur)
+            go(cur?.journey)
           }
         }}
       >
         <SearchField value={typed} onChange={setTyped} label="Find an agent" data-autofocus />
+        {desk.held.length > 0 && (
+          <div className="asw-held" role="group" aria-label="Held at the front desk">
+            {desk.held.map((r) => (
+              <HeldRow key={r.id} r={r} desk={desk} />
+            ))}
+          </div>
+        )}
         <div className="asw-body">
           <div ref={list} className="asw-list" role="group" aria-label="Agents">
             {rows.map((r) => (
@@ -155,10 +184,12 @@ export function AgentSwitch({
                 title={r.task}
                 sub={`${r.domain} · ${wordsOf(r.journey)}`}
                 label={`${r.task}, ${r.domain}: ${wordsOf(r.journey)}`}
-                onClick={() => (r.key === cur?.key ? go(r) : setSel(r.key))}
+                onClick={() => (r.key === cur?.key ? go(r.journey) : setSel(r.key))}
               />
             ))}
-            {!rows.length && <p className="asw-none">No agent matches “{typed}”.</p>}
+            {!rows.length && (
+              <p className="asw-none">{typed ? `No agent matches “${typed}”.` : 'No agent is at work.'}</p>
+            )}
           </div>
           <div className="asw-peek" aria-live="off">
             {cur && <Peek key={cur.key} r={cur} />}
@@ -166,6 +197,19 @@ export function AgentSwitch({
         </div>
       </div>
     </Dialog>
+  )
+}
+
+/** Your words held at the front desk: what you said, and where they could go one menu away. */
+function HeldRow({ r, desk }: { r: Routed; desk: Desk }) {
+  return (
+    <div className="asw-held-row">
+      <Dot tone="wait" />
+      <span className="asw-held-text">“{r.text}”</span>
+      <Menu variant="ghost" size="sm" side="bottom" align="end" busy={desk.busy} items={placeItems(r, desk)}>
+        Send to
+      </Menu>
+    </div>
   )
 }
 

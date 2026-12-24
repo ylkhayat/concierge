@@ -29,7 +29,7 @@ import { dock } from './store.ts'
 
 const PATH = '/frontdesk'
 
-// A switch made with the keys is said once beside the strip (AgentStrip.tsx): which seat, and when. A press on a seat says
+// A switch made with the keys is said once in the agents' line (presence/AgentSwitch.tsx AgentPulse): which agent, and when. A press on a seat says
 // nothing (the pointer is on it).
 let said: { key: string; at: number } | undefined
 const hearers = new Set<() => void>()

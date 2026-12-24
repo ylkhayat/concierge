@@ -88,7 +88,8 @@ import { Calm, Inbox } from './inbox/Inbox.tsx'
 import { inboxFrom, needsOf } from './inbox/useInbox.ts'
 import type { Item } from './inbox/waiting.ts'
 import { Open, type Opened } from './shell/Open.tsx'
-import { presenceOn, useAgentsNeed } from './presence/useAgents.ts'
+import { rowsOf, summaryOf } from './presence/agentRows.ts'
+import type { FrontDesk } from '../../shared/frontDesk.ts'
 import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
 import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
@@ -173,10 +174,10 @@ export function NextApp() {
   const basic = useBasic()
   const levelSwitch = useLevelSwitch()
 
-  // presence (dev/overhaul/presence.md): off unless asked for (presence/useAgents.ts). The sidebar never lists agents:
-  // the Agents place wears how many wait for you, and the switcher (dock/ChatDock.tsx) looks over them from any page
-  const presence = presenceOn()
-  const agentsNeed = useAgentsNeed()
+  // the agents (dev/overhaul/presence.md): the sidebar lists none. The Agents place wears how many wait for you, read
+  // from the front desk's ledger the chat box keeps fresh; the switcher (dock/ChatDock.tsx) looks over them from any page
+  const frontDesk = useApi<FrontDesk>('/frontdesk', { retry: false })
+  const agentsNeed = Array.isArray(frontDesk.data?.ledger) ? summaryOf(rowsOf(frontDesk.data.ledger)).needs : 0
   // ── the setup ───────────────────────────────────────────────────────────────────────────────────────────────────
   const [configured, setConfigured] = useState<boolean | undefined>(() => {
     try {
@@ -919,7 +920,6 @@ export function NextApp() {
       ref={setRoot}
       data-arr={arr}
       data-focus={focused ? 'main' : undefined}
-      data-presence={presence ? '' : undefined}
       className="shell bg-bg-app text-fg-1 antialiased"
       style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}
     >

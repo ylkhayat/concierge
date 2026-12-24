@@ -98,7 +98,7 @@ const say = async (t) => {
 }
 const state = () =>
   ev(`(() => { const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') }; const t = document.querySelector('textarea[data-composer]')
-  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.dock-to'), send: q('.work-sendslot'), strip: q('.desk-strip'), meter: q('.desk-meter'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: (document.querySelector('.desk-home[data-on]') ? '(front desk)' : ([...document.querySelectorAll('.desk-seat[data-on], .desk-more-n[data-on]')].find((e) => e.offsetParent)?.textContent ?? '(none)')), seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: [...document.querySelectorAll('.desk-more-n')].find((e) => e.offsetParent)?.textContent ?? '', note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
+  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.dock-to'), send: q('.work-sendslot'), strip: q('.agent-pulse'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: (document.querySelector('.desk-home[data-on]') ? '(front desk)' : ([...document.querySelectorAll('.desk-seat[data-on], .desk-more-n[data-on]')].find((e) => e.offsetParent)?.textContent ?? '(none)')), seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: [...document.querySelectorAll('.desk-more-n')].find((e) => e.offsetParent)?.textContent ?? '', note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
 const shot = async (name) => {
   const r = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(join(OUT, `${name}-${W}-${theme}.png`), Buffer.from(r.data, 'base64'))
@@ -211,28 +211,22 @@ check('a held message stays in the note line', /Held · /.test(s.note) && /Send 
 check('the box did not move for it', s.box === s0.box && s.slot === s0.slot, s)
 await sleep(5000)
 check('and is still there 5 s later', /Held · /.test((await state()).note), (await state()).note)
-// the popover
-// (a real pointer: the panel, closed, must not be in the way of its own button)
+// the look over the agents
+// (a real pointer: the line at the foot of the list opens it, and the held words are in it)
 const mt = await ev(
-  `(() => { const r = document.querySelector('.desk-meter').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height - 4] })()`,
+  `(() => { const r = document.querySelector('.agent-pulse').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height - 4] })()`,
 )
 for (const type of ['mousePressed', 'mouseReleased'])
   await send('Input.dispatchMouseEvent', { type, x: mt[0], y: mt[1], button: 'left', clickCount: 1 })
 await sleep(700)
 check(
-  'a press on the speedometer opens its panel',
-  await ev(`document.querySelector('.desk-panel').matches(':popover-open')`),
+  "a press on the agents' line opens the look over them, with the held words",
+  await ev(`!!document.querySelector('dialog[open] .asw') && !!document.querySelector('dialog[open] .asw-held-row')`),
 )
-await shot('5-popover')
-log(
-  'popover',
-  await ev(
-    `(() => { const p = document.querySelector('.desk-panel'); const r = p.getBoundingClientRect(); return { open: p.matches(':popover-open'), rect: [r.x, r.y, r.width, r.height].map(Math.round).join(','), text: p.textContent.slice(0, 400) } })()`,
-  ),
-)
-// pick a place for the held one from the popover's menu
-await ev(`document.querySelector('.desk-panel').hidePopover()`)
-await sleep(300)
+await shot('5-switch')
+await esc()
+await sleep(400)
+// pick a place for the held one from the note line's menu
 await ev(
   `[...document.querySelectorAll('.work-slot button')].find((b) => b.textContent.startsWith('Send to'))?.click()`,
 )
@@ -242,11 +236,19 @@ await ev(`[...document.querySelectorAll('[role=menuitem]')].find((b) => /PR #102
 await sleep(900)
 s = await state()
 check('picked: sent there, nothing held', /Sent → PR #102/.test(s.note), s.note)
-// a click focuses
-await ev(`[...document.querySelectorAll('button.desk-seat')].find((b) => b.textContent === 'AC-200')?.click()`)
+// the switcher focuses: its row, then Go to it
+await ev(`document.querySelector('.agent-pulse').click()`)
+await sleep(600)
+await ev(
+  `[...document.querySelectorAll('dialog[open] .asw-list .row [data-nav], dialog[open] .asw-list button')].find((b) => /AC-200/.test(b.getAttribute('aria-label') ?? b.textContent))?.click()`,
+)
+await sleep(300)
+await ev(
+  `[...document.querySelectorAll('dialog[open] footer button')].find((b) => b.textContent.includes('Go to it'))?.click()`,
+)
 await sleep(1500)
 s = await state()
-check('a click on a seat focuses it and opens its item', s.on === 'AC-200' && /AC-200/.test(s.hash + s.path), s)
+check('the switcher goes to an agent and opens its item', s.on === 'AC-200' && /AC-200/.test(s.hash + s.path), s)
 log('ticket focused', s)
 await shot('7-ticket-focused')
 // with an agent focused words are not routed
@@ -255,12 +257,12 @@ await sleep(1000)
 for (const n of [1, 12]) {
   await go(`/review?desk=${n}`)
   s = await state()
-  log(`strip ${n}`, { seats: s.seats, more: s.more, strip: s.strip, meter: s.meter, box: s.box })
+  log(`line ${n}`, { strip: s.strip, box: s.box })
   await shot(`8-strip${n}`)
 }
-await ev(`document.querySelector('.desk-meter').click()`)
+await ev(`document.querySelector('.agent-pulse').click()`)
 await sleep(700)
-await shot('9-popover12')
+await shot('9-switch12')
 console.log(errors.length ? errors.slice(0, 3) : 'no page errors')
 console.log(bad ? `${bad} FAILED` : 'all ok')
 chrome.kill()

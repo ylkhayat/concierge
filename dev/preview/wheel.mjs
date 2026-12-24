@@ -100,7 +100,7 @@ const say = async (t) => {
 }
 const state = () =>
   ev(`(() => { const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') }; const t = document.querySelector('textarea[data-composer]')
-  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.dock-to'), send: q('.work-sendslot'), strip: q('.desk-strip'), meter: q('.desk-meter'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: (document.querySelector('.desk-home[data-on]') ? '(front desk)' : ([...document.querySelectorAll('.desk-seat[data-on], .desk-more-n[data-on]')].find((e) => e.offsetParent)?.textContent ?? '(none)')), seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: [...document.querySelectorAll('.desk-more-n')].find((e) => e.offsetParent)?.textContent ?? '', note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
+  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.dock-to'), send: q('.work-sendslot'), strip: q('.agent-pulse'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: (document.querySelector('.desk-home[data-on]') ? '(front desk)' : ([...document.querySelectorAll('.desk-seat[data-on], .desk-more-n[data-on]')].find((e) => e.offsetParent)?.textContent ?? '(none)')), seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: [...document.querySelectorAll('.desk-more-n')].find((e) => e.offsetParent)?.textContent ?? '', note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
 const shot = async (name) => {
   const r = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(join(OUT, `${name}-${W}-${theme}.png`), Buffer.from(r.data, 'base64'))
@@ -126,8 +126,8 @@ ws.addEventListener('message', (e) => {
 await send('Network.enable')
 const told = (re) => posts.filter((p) => re.test(decodeURIComponent(p.url)))
 const alt = (k) => key(k, { code: k, vk: k === 'ArrowUp' ? 38 : 40, mod: 1 })
-// (the box and its parts, and the strip's meter: a seat arriving or leaving moves none of them)
-const rects = (s) => [s.box, s.bar, s.slot, s.send, s.strip, s.meter].join(' | ')
+// (the box and its parts, and the agents' line: an agent arriving or leaving moves none of them)
+const rects = (s) => [s.box, s.bar, s.slot, s.send, s.strip].join(' | ')
 const guideSeat = (s) => /Guide|\d\/\d/.test(s.seats)
 
 await go('/review?desk=2#acme/app%23102')

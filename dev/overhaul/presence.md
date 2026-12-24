@@ -183,10 +183,11 @@ Open `/?gallery=presence` at your own window size. For each, say keep, change or
 
 ## Rollout
 
-Behind `localStorage presence = on` (or `?presence=on`), one surface at a time, each with its screens in
+On for everyone, with no flag: the strip of seats is gone. One surface at a time, each with its screens in
 `dev/preview/screens.mjs`:
 
-1. Done: the pulse and the switcher with its live pane; the count on the Agents place.
+1. Done: the pulse and the switcher with its live pane; the count on the Agents place; held words, the token rate,
+   the way back to the front desk and ending an agent, all in the switcher.
 2. A source for the domain of a run (today: the server's word if it gives one, else the repository or the team).
 3. Watching an agent.
 4. The dwell: `attend` / `settle` in `useDesk`, what a settled look opens.

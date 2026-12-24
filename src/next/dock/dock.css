@@ -471,14 +471,12 @@
   width: 100%;
 }
 
-/* --- the agents strip (AgentStrip.tsx): who the chat box talks to, in ONE CELL of the shell's grid. The cell is the dock
-   row's first track (the shell's `list` column), so the strip is at one place on every page of a window; where the window
-   has no list column (mid) the cell is the rail's foot, over the bell. The cell says where and how wide; the strip reads
-   only the cell (`@container desk`), so it follows whatever the shell gives that track (a list column put away, a focus
-   mode). Every part has its width: an agent arriving or ending, or a number changing, moves nothing.
+/* --- the agents' line (presence/AgentSwitch.tsx AgentPulse): that agents are at work, in ONE CELL of the shell's grid.
+   The cell is the dock row's first track (the shell's `list` column), so the line is at one place on every page of a
+   window; where the window has no list column (mid) the cell is the rail's foot, over the bell. The cell says where and
+   how wide; the line reads only the cell (`@container desk`).
      the cell      .dock-watch[data-desk]   placed by the rules just below
-     its content   .desk-cell               the inset of the list's rows (8px: a row's fill starts there), the container
-     the line      .desk-strip              a Cluster of small controls (24px), on the line of the chat box's own bar ---- */
+     its content   .desk-cell               the inset of the list's rows (8px: a row's fill starts there), the container ---- */
 .dock-watch[data-desk] {
   padding-inline: 0;
 }
@@ -512,162 +510,6 @@
   padding-inline: var(--s-2);
   container: desk / inline-size;
 }
-.desk-line {
-  min-width: 0;
-}
-.desk-strip {
-  height: var(--ctl-md);
-}
-.desk-seats {
-  display: flex;
-  min-width: 0;
-  flex: none;
-  align-items: center;
-  gap: var(--s-05);
-}
-/* a seat: the kit's small button, at one width whatever it names (a longer id is cut: its whole name is the tip's) */
-.desk-seat {
-  box-sizing: border-box;
-  display: inline-flex;
-  flex: none;
-  width: 72px;
-  height: var(--ctl-sm);
-  justify-content: flex-start;
-  gap: var(--s-1);
-  overflow: hidden;
-  padding-inline: var(--s-15);
-  font-size: var(--fs-micro);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-3);
-}
-.desk-seat[data-on],
-.desk-more-n[data-on],
-.desk-meter[data-on] {
-  background: var(--fill-strong);
-  color: var(--fg-1);
-}
-/* the front desk's own seat: its cursor alone, in the accent */
-.desk-seat.desk-home {
-  width: var(--ctl-sm);
-  justify-content: center;
-  padding-inline: 0;
-}
-.desk-seat[data-state='asks'] {
-  color: var(--fg-1);
-}
-.desk-seat-name {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
-}
-/* the count of the seats past the last one drawn: one place, always there; one button per number of seats that fit, and
-   the cell shows its own (the rules at the foot) */
-.desk-more {
-  display: flex;
-  width: 28px;
-  height: var(--ctl-sm);
-  flex: none;
-}
-.desk-more-n {
-  display: none;
-  width: 28px;
-  padding-inline: 0;
-  font-size: var(--fs-micro);
-  color: var(--fg-3);
-}
-.desk-more-n[data-fit='3'] {
-  display: inline-flex;
-}
-/* the rate: one quiet button at the cell's end; its figures have their room (4 of them), so a number changing moves nothing */
-.desk-meter {
-  flex: none;
-  gap: var(--s-1);
-  margin-left: auto;
-  padding-inline: var(--s-15);
-  color: var(--fg-2);
-}
-.desk-ico {
-  display: grid;
-  width: 14px;
-  height: 14px;
-  flex: none;
-  place-items: center;
-}
-.desk-rate {
-  display: inline-block;
-  width: 4ch;
-  text-align: right;
-}
-/* (how many agents: only where the cell has room for nothing else) */
-.desk-count {
-  display: none;
-  width: 2ch;
-  text-align: left;
-}
-
-/* the panel: the kit's menu surface (.menu-pop: its corner, its ground, its 32px rows), tied to the strip's line and as
-   wide as it, so it starts and ends where the cell's content does and never crosses the column's hairline */
-.pop.desk-panel {
-  box-sizing: border-box;
-  /* (a browser that cannot size it from its anchor: a menu's width, which the cell holds) */
-  width: 20rem;
-  max-width: calc(100vw - var(--s-4));
-  /* (its edges are the line's: the gap a popover keeps is above the strip only) */
-  margin-inline: 0;
-  padding: var(--s-1);
-}
-/* (the kit's gallery draws it open in the page, over its strip: the same surface, in flow) */
-.desk-cell[data-panel] {
-  display: flex;
-  flex-direction: column-reverse;
-  gap: var(--s-15);
-}
-.pop.desk-panel[data-shown] {
-  position: static;
-  width: 100%;
-  max-width: 20rem;
-  margin: 0;
-  box-shadow: var(--e2);
-}
-@supports (width: anchor-size(width)) {
-  .pop.desk-panel:not([data-shown]) {
-    width: anchor-size(width);
-  }
-}
-.desk-panel .desk-head {
-  color: var(--fg-3);
-}
-.desk-panel .label {
-  gap: var(--s-15);
-}
-/* its rows are the kit's (Row.tsx, 32px): they take the panel's inset, not a pane's */
-.desk-panel .row {
-  --pane-pad: var(--s-2);
-  border-radius: calc(var(--radius-card) - 4px);
-}
-.desk-row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--s-05);
-}
-/* the keys that walk the agents, once, at the end of their group's name */
-.desk-panel .label > .kbd-group {
-  margin-left: auto;
-}
-.desk-held {
-  display: flex;
-  min-width: 0;
-  min-height: var(--row-h-sm);
-  flex: 1;
-  align-items: center;
-  gap: var(--s-2);
-  padding-inline: var(--s-2);
-  font-size: var(--fs-small);
-}
 /* the receipt's words in the status slot: cut with an ellipsis where the slot is short (the place comes first) */
 .desk-say {
   min-width: 0;
@@ -675,49 +517,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* an agent's own cursor in its seat: its colour (cursor.css --cur), breathing while it works */
-.desk-cur {
-  position: relative;
-  display: inline-grid;
-  width: 12px;
-  height: 12px;
-  flex: none;
-  place-items: center;
-}
-.desk-cur > svg {
-  width: 11px;
-  height: 12px;
-}
-.desk-cur path {
-  fill: var(--cur, var(--accent));
-  stroke: var(--cur, var(--accent));
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-.desk-cur[data-state='queued'] path {
-  fill: transparent;
-}
-.desk-cur[data-state='running'] > svg {
-  animation: desk-breathe 1.6s var(--ease-inout) infinite;
-}
-.desk-cur > :not(svg) {
-  position: absolute;
-  right: -3px;
-  bottom: calc(var(--s-05) * -1);
-  transform: scale(0.7);
-}
-@keyframes desk-breathe {
-  50% {
-    opacity: 0.45;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .desk-cur[data-state='running'] > svg {
-    animation: none;
-  }
-}
 /* a window with a rail and no list column (a tablet, a small laptop): the cell is the rail's foot, over the bell. One
-   button there (the narrow cell below); one press shows every agent, the focus and the front desk */
+   control there (the narrow cell below); one press opens the look over every agent */
 .shell[data-arr='mid'] .dock-row > .dock-watch[data-watch][data-desk] {
   display: flex;
   bottom: 88px;
@@ -726,44 +527,15 @@
   max-width: none; /* (its track has no width here: the rail's is said) */
 }
 
-/* --- the strip by the width of its cell. The line needs, at 2px between its parts:
-     front desk 24 + three seats of 72 + "+N" 28 + the rate 56   →   336, less than the list column gives (343; 403 the wider)
-   A cell with less has no seats: the front desk, "+N" for every agent, the rate ------------------------------------ */
-@container desk (max-width: 335.98px) {
-  .desk-seat[data-nth] {
-    display: none;
-  }
-  .desk-more-n[data-fit='3'] {
-    display: none;
-  }
-  .desk-more-n[data-fit='0'] {
-    display: inline-flex;
-  }
-}
-/* a cell with room for one control (the rail): the button alone, the gauge and how many agents; the panel at the menu's
-   own width beside it */
+/* a cell with room for one control (the rail): the line's dot alone; its words are its name and its tip */
 @container desk (max-width: 113.98px) {
-  .desk-seats {
-    display: none;
-  }
-  .desk-meter {
+  .agent-pulse {
+    display: flex;
+    width: fit-content;
     margin-inline: auto;
-    padding-inline: var(--s-1);
   }
-  .desk-rate {
+  .agent-pulse > .nums {
     display: none;
-  }
-  .desk-count {
-    display: inline-block;
-  }
-  .pop.desk-panel:not([data-shown]) {
-    width: 20rem;
-    margin-inline: var(--s-2);
-  }
-  .pop.desk-panel[data-shown] {
-    width: 19rem;
-    max-width: none;
-    margin: 0;
   }
 }
 /* (the rail's own inset is its controls': the cell's is not added to it) */

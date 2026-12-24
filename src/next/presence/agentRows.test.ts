@@ -11,7 +11,6 @@ import {
   pulseOf,
   restOf,
   rowsOf,
-  stopOf,
   summaryOf,
   taskOf,
 } from './agentRows.ts'
@@ -91,6 +90,8 @@ test('one line says it all: who needs you, then the rest', () => {
   assert.equal(pulseOf(summaryOf(one)), '1 needs you · 1 working')
   assert.equal(pulseOf(summaryOf(rowsOf([j({ key: 'pr:a#2' })]))), '1 working')
   assert.equal(pulseOf(summaryOf([])), undefined)
+  assert.equal(pulseOf(summaryOf(one), 2), '2 held · 1 needs you · 1 working')
+  assert.equal(pulseOf(summaryOf([]), 1), '1 held')
 })
 
 test('typing keeps the rows that have every word, in the task, the domain or what it is doing', () => {
@@ -160,12 +161,4 @@ test('what an agent is doing, as counts: its job, the round, the skill it follow
   )
   assert.equal(gaugeOf([{ kind: 'tool', tool: 'Read', text: 'x' }]).rounds, 1)
   assert.equal(gaugeOf([]).rounds, 0)
-})
-
-test("where an agent is stopped: its pull request's run or its own, and nowhere when nothing of it is at work", () => {
-  assert.equal(stopOf(j({ key: 'pr:acme/app#110' })), '/prs/acme%2Fapp%23110/cancel')
-  assert.equal(stopOf(j({ key: 'ticket:AC-200', kind: 'ticket', run: 'exec:run-200' })), '/exec/run-200/cancel')
-  assert.equal(stopOf(j({ key: 'pr:acme/app#110', state: 'asks' })), '/prs/acme%2Fapp%23110/cancel')
-  assert.equal(stopOf(j({ key: 'pr:acme/app#110', state: 'idle' })), undefined)
-  assert.equal(stopOf(j({ key: 'pr:acme/app#110', run: undefined })), undefined)
 })

@@ -4,7 +4,7 @@
 // person's own actions move the focus (a click, Tab, Esc; never what is typed). The focus is not kept anywhere: it IS the item
 // the box is bound to, so opening a PR whose agent runs focuses that agent, and closing it is the front desk again.
 // Pure rules (desk.test.ts): the seats, the Tab order, what Esc and a message do, the words of a receipt and of the
-// speedometer. AgentStrip.tsx draws it, useDesk.ts reads and writes it, ChatDock.tsx binds it.
+// speedometer. presence/AgentSwitch.tsx draws it, useDesk.ts reads and writes it, ChatDock.tsx binds it.
 
 // ── the contract (dev/overhaul/front-desk.md): the server's own types ──
 import { afterMove, opened, plain } from '../../../shared/deskWords.ts'

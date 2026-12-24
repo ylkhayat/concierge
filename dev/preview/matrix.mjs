@@ -40,7 +40,7 @@ export const REG = {
   roles: quoted(found(read('src/role.ts'), /export type Role = ([^\n]+)/, 'Role')),
   themes: quoted(found(read('src/lib.ts'), /export type Theme = ([^\n]+)/, 'Theme')).filter((t) => t !== 'system'),
   // what a link can say of a work page (PrPage.tsx / TicketPage.tsx ?under=, Board.tsx ?lane=, paneFocus.ts
-  // ?panefocus=, dock/AgentStrip.tsx ?agents=): matrix.test.ts fails when one of them is no longer read there
+  // ?panefocus=, dock/ChatDock.tsx ?switch=): matrix.test.ts fails when one of them is no longer read there
   under: ['activity', 'board'],
   lane: ['closed', 'open'],
   focus: ['on', 'off'],
@@ -88,7 +88,7 @@ function workStates() {
                 pane && board && 'under=board',
                 lane === 'open' && 'lane=open',
                 `panefocus=${focus}`,
-                agents === 'open' && 'agents=open',
+                agents === 'open' && 'switch=open',
                 c.mock && `mock=${c.mock}`,
               ].filter(Boolean)
               out.push({
@@ -123,7 +123,7 @@ function placeStates() {
     if (
       g !== 'kit' &&
       !Object.values(KINDS).some((k) => p.startsWith(k.path)) &&
-      !paramOf(p, 'agents') &&
+      !paramOf(p, 'switch') &&
       !paths.has(p)
     )
       paths.set(p, role)
@@ -134,7 +134,7 @@ function placeStates() {
         name: ['place', p.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'home', agents === 'open' ? 'agents' : '']
           .filter(Boolean)
           .join('.'),
-        path: agents === 'open' ? p.replace(/(#|$)/, `${p.includes('?') ? '&' : '?'}agents=open$1`) : p,
+        path: agents === 'open' ? p.replace(/(#|$)/, `${p.includes('?') ? '&' : '?'}switch=open$1`) : p,
         role,
         axes: { place: p, agents },
       })

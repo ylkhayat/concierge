@@ -12,8 +12,8 @@
 
 /* --- the switcher: the field, then the agents beside what the one you are on is doing ---- */
 .asw {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--s-3);
   min-height: 0;
 }
@@ -23,6 +23,30 @@
   gap: var(--s-3);
   height: 26rem;
   min-height: 0;
+}
+/* your words held at the front desk, over the agents: one line each, cut short, its menu at the end */
+.asw-held {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.asw-held-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  padding-inline: var(--s-2);
+}
+.asw-held-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .asw-list {
   display: flex;

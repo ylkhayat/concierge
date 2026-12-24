@@ -72,23 +72,17 @@ export const SCREENS = [
     [107, 'failed-kept'],
     [101, 'none'],
   ].map(([n, what]) => ['pair', `pair-${what}`, `/review?pane=board#acme/app%23${n}`, 'developer']),
-  // the agents strip's panel open (?agents=open: AgentStrip.tsx), where the cell is the list column and where it is the rail
+  // the agents (presence/AgentSwitch.tsx): the one line at the foot of the list, with a hundred agents, and the look over
+  // them open (?switch=open), on a work page and on a page with no list column
+  ['frame', 'presence-pulse', '/review?desk=100#acme/app%23102', 'developer'],
+  ['frame', 'presence-switch', '/review?desk=100&switch=open#acme/app%23102', 'developer'],
+  ['frame', 'agents-switch', '/review?switch=open#acme/app%23102', 'developer'],
+  ['frame', 'agents-switch-skills', '/skills?switch=open', 'developer'],
   // the presence lab (src/dev/PresenceLab.tsx, dev/overhaul/presence.md): at the front desk, and on an agent that asks
-  // presence in the app (?presence=on: presence/AgentSwitch.tsx): the one line where the strip was, with a hundred agents,
-  // and the look over them open (&switch=open)
-  ['frame', 'presence-pulse', '/review?presence=on&desk=100#acme/app%23102', 'developer'],
-  ['frame', 'presence-switch', '/review?presence=on&desk=100&switch=open#acme/app%23102', 'developer'],
-  // the presence lab (src/dev/PresenceLab.tsx, dev/overhaul/presence.md): at the front desk, and on an agent that asks
-  // the agents by domain and task in the sidebar (?presence=on: shell/AgentList.tsx), on a pull request whose agent asks
-  ['frame', 'presence-agents', '/review?presence=on#acme/app%23102', 'developer'],
-  ['frame', 'presence-agents-100', '/review?presence=on&desk=100#acme/app%23102', 'developer'],
   ['frame', 'presence-lab', '/?gallery=presence', 'developer'],
   ['frame', 'presence-lab-on', '/?gallery=presence&on=Billing', 'developer'],
-  ['frame', 'agents-panel', '/review?agents=open#acme/app%23102', 'developer'],
-  ['frame', 'agents-panel-skills', '/skills?agents=open', 'developer'],
-  // a guide walking the page beside an agent that waits for an answer (?desk=2: two agents, the open one asks): the guide
-  // has a seat of its own, marked (?guide=<words>:
-  // ChatDock.tsx starts it and holds it at its first step), and its panel
+  // a guide walking the page beside an agent that waits for an answer (?desk=2: two agents, the open one asks;
+  // ?guide=<words>: ChatDock.tsx starts it and holds it at its first step), and the look over the agents open on it
   [
     'frame',
     'guide-beside-agent',
@@ -97,8 +91,8 @@ export const SCREENS = [
   ],
   [
     'frame',
-    'guide-beside-agent-panel',
-    '/review?desk=2&agents=open&guide=guide%20me%20through%20this%20pull%20request#acme/app%23102',
+    'guide-beside-agent-switch',
+    '/review?desk=2&switch=open&guide=guide%20me%20through%20this%20pull%20request#acme/app%23102',
     'developer',
   ],
   // words for other work typed with an item open: the front desk's receipt in the note line, the page where it was
@@ -160,11 +154,9 @@ export const SCREENS = [
     'grid',
     'slot',
     'pattern',
-    // the shortcuts' registry, the badges while ⌘ / Ctrl is held (forced on), the agents strip and its panel
+    // the shortcuts' registry, the badges while ⌘ / Ctrl is held (forced on)
     'keys',
     'hints',
-    'strip',
-    'strip-panel',
     // each shared part under awkward content (src/dev/KitStress.tsx: nothing, one character, a word with nowhere to
     // break, right-to-left, CJK, 200 items …, from one seed): the page says which part, case and width fails
     'stress-button',

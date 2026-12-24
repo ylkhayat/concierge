@@ -51,9 +51,6 @@ import { Spinner } from '../design/Spinner.tsx'
 import { TabBar } from '../design/TabBar.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { TONES } from '../design/tone.ts'
-import { AgentStrip } from '../next/dock/AgentStrip.tsx'
-import { orderOf, seat, type Journey, type Routed } from '../next/dock/desk.ts'
-import type { Desk } from '../next/dock/useDesk.ts'
 import { Bar, Col, Page } from '../next/kit/Page.tsx'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import { PaneHead, Panes, PaneScroll } from '../next/kit/Panes.tsx'
@@ -1224,140 +1221,6 @@ function Hints() {
   )
 }
 
-const AGO = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
-const journey = (n: number, more: Partial<Journey> = {}): Journey => ({
-  key: `pr:${n}`,
-  kind: 'pr',
-  id: `acme/app#${n}`,
-  label: `PR #${n}`,
-  run: `r${n}`,
-  state: 'running',
-  intent: 'review',
-  doing: 'reviewing',
-  since: AGO(40 + n),
-  tokensPerMin: 1200 + n * 37,
-  ...more,
-})
-const STRIPS: [string, Journey[], Routed[]][] = [
-  ['Nobody at work, one message held', [], [HELD()]],
-  ['One agent', [journey(102, { state: 'asks', doing: undefined })], []],
-  [
-    'Three, each state',
-    [
-      journey(110),
-      journey(102, { state: 'asks', doing: undefined }),
-      journey(104, { state: 'queued', doing: undefined, tokensPerMin: 0 }),
-    ],
-    [],
-  ],
-  ['Twelve', Array.from({ length: 12 }, (_, i) => journey(200 + i, i % 4 === 1 ? { state: 'asks' } : {})), []],
-  [
-    'Long names',
-    [
-      journey(123456, { label: 'PR #123456', doing: 'reading every file the proration path touches, twice' }),
-      {
-        ...journey(7),
-        key: 'ticket:LONGTEAM-10234',
-        kind: 'ticket',
-        id: 'LONGTEAM-10234',
-        label: 'LONGTEAM-10234',
-        intent: 'implement',
-        doing: WORD_LONG(),
-      },
-      { ...journey(8), key: 'stack:s', kind: 'stack', id: 'acme/app#103', label: 'Stack app#103', state: 'asks' },
-    ],
-    [],
-  ],
-]
-function HELD(): Routed {
-  return {
-    id: 'h1',
-    text: 'should a paused seat keep its add-ons, or drop them at the next invoice?',
-    at: AGO(3),
-    verdict: 'held',
-    by: 'rule',
-    why: 'two agents could take it',
-    options: [],
-  }
-}
-function WORD_LONG() {
-  return 'implementing-the-whole-thing-without-a-single-space-to-break-at'
-}
-const deskOf = (ledger: Journey[], held: Routed[], on?: string): Desk => {
-  const seats = seat([], ledger)
-  return {
-    on: true,
-    read: true,
-    ledger,
-    seats,
-    order: orderOf(seats, ledger),
-    focus: on ? { at: 'agent', key: on } : { at: 'desk' },
-    rate: { tokensPerMin: ledger.reduce((n, j) => n + (j.tokensPerMin ?? 0), 0), usdPerHour: ledger.length * 0.93 },
-    held,
-    send: () => {},
-    undo: () => {},
-    move: () => {},
-    cancel: () => {},
-    now: () => {},
-    stop: () => {},
-    busy: false,
-  }
-}
-function Strips({ panel }: { panel?: boolean }) {
-  const id = panel ? 'strip-panel' : 'strip'
-  const body = (
-    <>
-      {STRIPS.map(([name, ledger, held], i) => (
-        <div key={name} className="flex flex-col gap-2">
-          <span className="type-meta text-fg-4">{name}</span>
-          <Fits id={`${id} ${name}`}>
-            {(w) => (
-              // (the cells the app has: the rail's 56 stands in for the narrowest box)
-              <div style={{ width: w === FIT[0] ? 56 : '100%' }} className="py-2">
-                <AgentStrip
-                  desk={deskOf(ledger, held, i === 2 ? ledger[1]?.key : i === 3 ? ledger[5]?.key : undefined)}
-                  advanced={i !== 1}
-                  open={() => {}}
-                  panel={panel ? 'shown' : undefined}
-                />
-              </div>
-            )}
-          </Fits>
-        </div>
-      ))}
-      <Fits id={`${id} widths between`}>
-        {(w) => (
-          <div style={{ width: [120, 200, 300, 359, 419][FIT.indexOf(w)] }} className="py-2">
-            <AgentStrip
-              desk={deskOf(STRIPS[3][1], [], STRIPS[3][1][1].key)}
-              advanced
-              open={() => {}}
-              panel={panel ? 'shown' : undefined}
-            />
-          </div>
-        )}
-      </Fits>
-    </>
-  )
-  return panel ? (
-    <Part
-      id="strip-panel"
-      title="Agents strip, its panel"
-      use="The panel over the strip: the menu surface, as wide as the cell less its insets (never wider than a menu where the cell is wide). The rate, what is held at the front desk, then a row per agent: its cursor, name, what it does, its rate (Advanced) and its clock, each figure in a place of its own. Drawn open here; in the app a press opens it."
-    >
-      {body}
-    </Part>
-  ) : (
-    <Part
-      id="strip"
-      title="Agents strip"
-      use="Who the chat box talks to, in one cell of the shell’s grid. It reads the width of its cell: three seats, two, one, none, then the button alone (the rail). A seat that does not fit is counted in “+N”, which opens the panel. Every part has its width: a number changing moves nothing."
-    >
-      {body}
-    </Part>
-  )
-}
-
 export function NextKit() {
   useFitCheck()
   return (
@@ -1383,8 +1246,6 @@ export function NextKit() {
         <Patterns />
         <Keys />
         <Hints />
-        <Strips />
-        <Strips panel />
         <KitStress only={only} />
       </div>
     </div>

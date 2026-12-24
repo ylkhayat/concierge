@@ -43,9 +43,9 @@ test('the parameters the states are built with are still read by the app', () =>
       `${file} no longer reads ?${param}=: the states built with it show nothing`,
     )
   assert.match(
-    read('src/next/dock/AgentStrip.tsx'),
-    /get\('agents'\) === 'open'/,
-    'AgentStrip.tsx no longer reads ?agents=open',
+    read('src/next/dock/ChatDock.tsx'),
+    /param\('switch'\) === 'open'/,
+    'ChatDock.tsx no longer reads ?switch=open',
   )
   assert.match(read('src/next/NextApp.tsx'), /param\('settings'\)/, 'NextApp.tsx no longer reads ?settings=')
 })
