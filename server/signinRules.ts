@@ -2,11 +2,12 @@
 // send each other, what a removed account leaves behind, what the page says) reads it here; a new kind has to answer
 // every question before it compiles.
 //
-//   machine   each machine signs in itself. The tool replaces the sign-in each time it uses it, so one copy on two
-//             machines undoes itself (Claude's full login: Anthropic's docs say to sign in again on each machine after a
-//             copy; Codex: OpenAI's docs say never to share auth.json across machines)
-//   shared    signed in once, sent to every machine over the machines' own link. Google does not replace the sign-in
-//             when a machine uses it as far as the Gemini CLI's code shows; copying it is not documented either way
+//   machine   each machine signs in itself, with the tool's own sign-in. Claude's full login: Anthropic's docs say to
+//             sign in again on each machine after a copy. Codex: it replaces the sign-in each time it uses it, and
+//             OpenAI's docs say never to share auth.json across machines. Google: nothing documents copying it, and
+//             its terms for the Gemini CLI allow only the CLI itself to use its sign-in, so each machine's CLI makes
+//             its own
+//   shared    signed in once, sent to every machine over the machines' own link. No kind is, today
 //   none      nothing of its own to sign in: an Ollama address, or a key every machine already has (Copilot runs on the
 //             GitHub token, a shared key)
 //
@@ -25,7 +26,7 @@ export type SignInRule = {
 export const SIGN_IN: Record<Kind, SignInRule> = {
   claude: { travels: 'machine', folder: 'claude', files: ['.credentials.json'] },
   openai: { travels: 'machine', folder: 'codex', files: ['auth.json'] },
-  gemini: { travels: 'shared', folder: 'gemini', files: ['.gemini/oauth_creds.json'] },
+  gemini: { travels: 'machine', folder: 'gemini', files: ['.gemini/oauth_creds.json'] },
   copilot: { travels: 'none', files: [] },
   llama: { travels: 'none', files: [] },
 }

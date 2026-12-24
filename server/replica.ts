@@ -243,7 +243,7 @@ const SKIP_DIR = new Set([
 // in an account's folder: what is a link on each machine (to your files and to this machine's plugins), never a copy from another
 const LINKED =
   /^accounts\/[^/]+\/(claude|codex)\/(settings\.json|CLAUDE\.md|config\.toml|skills|commands|agents|plugins)(\/|$)/
-// a sign-in travels or stays as its kind says (signinRules.ts): Claude's and Codex's stay, Google's is sent
+// a sign-in travels or stays as its kind says (signinRules.ts): today every kind's stays
 // mcp.env: your values for the bank's connections, on this machine alone (localEnv.ts)
 const skipFile = (root: string, rel: string) =>
   (root === 'config' && rel === 'mcp.env') ||

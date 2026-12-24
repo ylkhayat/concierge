@@ -10,6 +10,7 @@ import {
   geminiWho,
   setIdentity,
   finishGeminiLogin,
+  geminiLoginState,
   geminiSignedIn,
   ollamaState,
   openaiAuth,
@@ -72,6 +73,7 @@ export const DRIVERS: Record<Kind, Driver> = {
     who: (a) => geminiWho(a.id),
     start: (a) => startGeminiLogin(a.id),
     finish: (a, input) => finishGeminiLogin(a.id, input),
+    state: (a) => geminiLoginState(a.id) ?? null,
   },
   // its CLI runs on the GitHub token every machine has
   copilot: { signedIn: () => copilotReady(), who: () => undefined },

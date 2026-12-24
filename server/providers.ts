@@ -15,7 +15,7 @@ import { acpProcess } from './acp.ts'
 import { acquireWarm, withoutRunEnv } from './warm.ts'
 import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
 import { codexBank } from './bank.ts'
 import {
@@ -807,93 +807,88 @@ export function geminiWho(p: ProviderId): string | undefined {
   }
 }
 
-// signing a Google account in from the page: Google's sign-in with the Gemini CLI's own app (the "enter the code" kind:
-// Google shows a code, it is pasted on the page), then the tokens go where the CLI keeps them. The app's id is read
-// from the installed CLI, never kept here. One sign-in per account at a time
-const gsigns = new Map<ProviderId, { verifier: string; client: { id: string; secret: string } }>()
-const GEMINI_REDIRECT = 'https://codeassist.google.com/authcode'
-async function geminiClient(): Promise<{ id: string; secret: string }> {
-  const { realpath, readdir, readFile } = await import('node:fs/promises')
-  const which = await new Promise<string>((res, rej) =>
-    execFile('which', ['gemini'], (e, out) =>
-      e
-        ? rej(new Error("The Gemini CLI isn't installed here: rebuild the image (bin/update --force)"))
-        : res(out.trim()),
-    ),
-  )
-  const dir = join(await realpath(which), '..')
-  for (const f of (await readdir(dir)).filter((x) => x.endsWith('.js'))) {
-    const t = await readFile(join(dir, f), 'utf8')
-    const id = t.match(/var OAUTH_CLIENT_ID = "([^"]+)"/)?.[1],
-      secret = t.match(/var OAUTH_CLIENT_SECRET = "([^"]+)"/)?.[1]
-    if (id && secret) return { id, secret }
-  }
-  throw new Error("Couldn't read the Gemini CLI's sign-in app: its version may have changed how it signs in")
-}
-export async function startGeminiLogin(p: ProviderId): Promise<{ url: string }> {
-  const client = await geminiClient()
-  const verifier = randomBytes(48).toString('base64url')
-  const challenge = createHash('sha256').update(verifier).digest('base64url')
-  gsigns.set(p, { verifier, client })
-  const q = new URLSearchParams({
-    client_id: client.id,
-    redirect_uri: GEMINI_REDIRECT,
-    response_type: 'code',
-    access_type: 'offline',
-    prompt: 'consent',
-    scope:
-      'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
-    code_challenge: challenge,
-    code_challenge_method: 'S256',
-    state: randomBytes(16).toString('hex'),
+// signing a Google account in from the page: the Gemini CLI's own sign-in, driven in a terminal of its own. The CLI
+// asks Google, shows the address to approve and takes the code Google gives; Concierge only passes the two along and
+// never talks to Google's sign-in itself, nor reads the CLI's app out of its files. (Google's terms for the CLI forbid
+// third-party software using its sign-in: the CLI signing itself in is the CLI.) One sign-in per account at a time
+type Gsign = { child: ChildProcess; out: string; url?: string; done?: boolean; ok?: boolean }
+const gsigns = new Map<ProviderId, Gsign>()
+const plainOf = (s: string) =>
+  s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ' ')
+/** The address the CLI's sign-in printed, once it is whole (the prompt for the code comes after it). */
+export const geminiSignInUrl = (out: string): string | undefined =>
+  /Enter the authorization code/i.test(plainOf(out))
+    ? plainOf(out)
+        .match(/https:\/\/accounts\.google\.com\/o\/oauth2\/\S+/g)
+        ?.pop()
+    : undefined
+/** The CLI is at its "how would you like to authenticate" choice, where Enter takes the first: Sign in with Google. */
+export const geminiAtChoice = (out: string) => /How would you like to authenticate/i.test(plainOf(out).slice(-4000))
+export function startGeminiLogin(p: ProviderId): Promise<{ url: string }> {
+  gsigns.get(p)?.child.kill()
+  // a terminal for it (script), wide enough that the address is not cut into a box; NO_BROWSER: it prints the address
+  const child = spawn('script', ['-qfec', 'stty cols 300; gemini', '/dev/null'], {
+    cwd: '/tmp',
+    env: { ...envOf(p), NO_BROWSER: 'true', GEMINI_CLI_TRUST_WORKSPACE: 'true', TERM: 'xterm-256color' },
+    stdio: ['pipe', 'pipe', 'pipe'],
   })
-  return { url: `https://accounts.google.com/o/oauth2/v2/auth?${q}` }
+  const s: Gsign = { child, out: '' }
+  gsigns.set(p, s)
+  const stop = setTimeout(() => child.kill(), 10 * 60_000)
+  child.on('close', () => {
+    clearTimeout(stop)
+    s.done = true
+    s.ok = geminiSignedIn(p)
+  })
+  return new Promise((resolve, reject) => {
+    const give = setTimeout(() => {
+      child.kill()
+      reject(new Error("The Gemini CLI didn't show a sign-in address: is it installed here? (bin/update --force)"))
+    }, 60_000)
+    let chose = 0
+    const read = (c: Buffer) => {
+      s.out = (s.out + c).slice(-40_000)
+      if (s.url) return
+      const url = geminiSignInUrl(s.out)
+      if (url) {
+        s.url = url
+        clearTimeout(give)
+        resolve({ url })
+      } else if (geminiAtChoice(s.out) && Date.now() - chose > 5_000) {
+        chose = Date.now()
+        child.stdin!.write('\r') // Sign in with Google, the first choice (the CLI restarts itself, then asks)
+      }
+    }
+    child.stdout!.on('data', read)
+    child.stderr!.on('data', read)
+    child.on('error', (e) => {
+      clearTimeout(give)
+      reject(new Error(`The sign-in couldn't start: ${e.message}`))
+    })
+  })
 }
+/** Give the CLI the code Google showed; it is over when the CLI has written its sign-in (or said no). */
 export async function finishGeminiLogin(p: ProviderId, code: string) {
-  const gsign = gsigns.get(p)
-  if (!gsign) throw new Error('Start the sign-in again: this one is gone')
-  const r = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    body: new URLSearchParams({
-      code: code.trim(),
-      client_id: gsign.client.id,
-      client_secret: gsign.client.secret,
-      redirect_uri: GEMINI_REDIRECT,
-      grant_type: 'authorization_code',
-      code_verifier: gsign.verifier,
-    }),
-  })
-  const t = (await r.json()) as {
-    access_token?: string
-    refresh_token?: string
-    expires_in?: number
-    scope?: string
-    token_type?: string
-    id_token?: string
-    error_description?: string
-    error?: string
-  }
-  if (!r.ok || !t.refresh_token)
-    throw new Error(`Google refused the code: ${t.error_description ?? t.error ?? r.status}`)
-  const { mkdir, writeFile } = await import('node:fs/promises')
-  await mkdir(join(geminiHome(p), '.gemini'), { recursive: true })
-  await writeFile(
-    geminiCreds(p),
-    JSON.stringify(
-      {
-        access_token: t.access_token,
-        refresh_token: t.refresh_token,
-        scope: t.scope,
-        token_type: t.token_type,
-        id_token: t.id_token,
-        expiry_date: Date.now() + (t.expires_in ?? 3600) * 1000,
-      },
-      null,
-      2,
-    ),
-    { mode: 0o600 },
-  )
+  const s = gsigns.get(p)
+  if (!s || s.done || !s.url) throw new Error('Start the sign-in again: this one is gone')
+  const from = s.out.length
+  s.child.stdin!.write(code.trim() + '\r')
+  for (let i = 0; i < 60 && !s.done && !geminiSignedIn(p); i++) await new Promise((r) => setTimeout(r, 500))
+  const ok = geminiSignedIn(p)
+  setTimeout(() => s.child.kill(), ok ? 1500 : 0) // signed in: a moment for it to finish writing, then its terminal ends
   gsigns.delete(p)
+  if (!ok) {
+    const said = plainOf(s.out.slice(from))
+      .split('\n')
+      .map((l) => l.replace(/[│╭╮╰╯─]/g, '').trim())
+      .filter((l) => /fail|error|invalid|denied|expired/i.test(l))
+      .pop()
+    throw new Error(`Google refused the code${said ? `: ${said.slice(0, 200)}` : ''}. Start the sign-in again`)
+  }
+}
+export const geminiLoginState = (p: ProviderId) => {
+  const s = gsigns.get(p)
+  return s && { done: !!s.done, ok: !!s.ok }
 }
 
 // --- Llama: Claude Code on Ollama (its Anthropic-compatible API), with Claude's model names swapped for Ollama's

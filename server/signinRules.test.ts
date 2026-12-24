@@ -8,7 +8,7 @@ import { homeRel, SIGN_IN, signInFile } from './signinRules.ts'
 test('a sign-in file travels or stays as its kind says, and nothing else is taken for one', () => {
   assert.equal(signInFile('accounts/work/claude/.credentials.json'), 'machine')
   assert.equal(signInFile('accounts/work/codex/auth.json'), 'machine')
-  assert.equal(signInFile('accounts/g/gemini/.gemini/oauth_creds.json'), 'shared')
+  assert.equal(signInFile('accounts/g/gemini/.gemini/oauth_creds.json'), 'machine')
   assert.equal(signInFile('accounts/work/claude/projects/x.jsonl'), undefined)
   assert.equal(
     signInFile('accounts/work/gemini/.credentials.json'),
@@ -125,4 +125,24 @@ test('a sign-in that was working and fails two checks is lapsed here; one never 
     DRIVERS.openai = was
     resetSignInsForTest()
   }
+})
+
+test("the Gemini CLI's own sign-in screen is read: Enter at its choice, then the address once it asks for the code", async () => {
+  const { geminiAtChoice, geminiSignInUrl } = await import('./providers.ts')
+  const choice = '\x1b[2K│ How would you like to authenticate for this project? │\n│ ● 1. Sign in with Google │'
+  assert.ok(geminiAtChoice(choice))
+  assert.equal(geminiSignInUrl(choice), undefined)
+  const url =
+    'https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fcodeassist.google.com%2Fauthcode&state=abc'
+  assert.equal(
+    geminiSignInUrl(`Logging in with Google...\n${url}`),
+    undefined,
+    'not before it asks for the code: it may be half printed',
+  )
+  assert.equal(geminiSignInUrl(`${choice}\n\x1b[1m${url}\x1b[0m\n Enter the authorization code: `), url)
+})
+
+test("Concierge never does Google's sign-in itself: no token endpoint, no app id read out of the CLI", () => {
+  const src = readFileSync(new URL('./providers.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(src, /oauth2\.googleapis\.com|OAUTH_CLIENT_(ID|SECRET)|code_verifier/)
 })

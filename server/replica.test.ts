@@ -2,7 +2,7 @@
 // the holder's state (changes and deletions), its files (whole, and a log that grew), and never a sign-in.
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -139,11 +139,10 @@ test("the follower takes the holder's state and files over the machines' link", 
       'a sign-in stays on its machine',
     )
     assert.ok(!existsSync(join(mac.state, 'revise', '9', 'checkout', 'big.ts')), 'a checkout stays on its machine')
-    // a Google account's sign-in is the one that travels: signed in once, every machine has it, readable by you alone
-    const google = join(mac.config, 'accounts', 'g', 'gemini', '.gemini', 'oauth_creds.json')
-    await until(async () => existsSync(google))
-    assert.equal(readFileSync(google, 'utf8'), '{"refresh_token":"r"}')
-    assert.equal(statSync(google).mode & 0o777, 0o600)
+    assert.ok(
+      !existsSync(join(mac.config, 'accounts', 'g', 'gemini', '.gemini', 'oauth_creds.json')),
+      "a Google sign-in stays on its machine too: each machine's CLI makes its own",
+    )
     assert.ok(
       !existsSync(join(mac.config, 'accounts', 'x', 'claude', 'skills')),
       'a linked folder stays on its machine',
