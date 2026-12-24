@@ -2,13 +2,13 @@
 // (dev/overhaul/presence.md is the spec; the lab that plays it is /?gallery=presence, src/dev/PresenceLab.tsx).
 //   a phase     how the agent stands: arriving, queued, thinking, working, asks, done, failed, gone
 //   an event    what moves it from one phase to the next; an event a phase has no line for changes nothing
-//   a place     where its cursor is: the chat box it was born in, its seat (home), or the spot on the page it works on
+//   a place     where it shows: its row in the list of agents (home), and the spot on the page it works on
 //   a look      focus is at once; what a look DOES (a mark read, a question opened) waits until you stay (the dwell)
 // Pure (presence.test.ts). Nothing here draws: the strip, the cursor and the chat box read it.
 
 export type Phase = 'arriving' | 'queued' | 'thinking' | 'working' | 'asks' | 'done' | 'failed' | 'gone'
 export type Event =
-  | 'seated' // its cursor reached its seat, and a machine has it
+  | 'seated' // a machine has it
   | 'queue' // no machine is free
   | 'think' // it reads, plans, or a machine took it from the queue
   | 'work' // it acts on something that has a place on the page
@@ -40,13 +40,13 @@ export const next = (p: Phase, e: Event): Phase => NEXT[p][e] ?? p
 
 /** The tone of a phase (design/tone.ts): one meaning a colour, the same as everywhere else in the app. */
 export type Tone = 'run' | 'wait' | 'ok' | 'fail' | 'idle'
-/** How its cursor moves while it stands in a phase. `breathe` is the only loop, and only while work goes on. */
-export type Motion = 'travel' | 'breathe' | 'still' | 'none'
+/** How its mark moves while it stands in a phase. `breathe` is the only loop, and only while work goes on. */
+export type Motion = 'breathe' | 'still' | 'none'
 export type Look = { tone: Tone; motion: Motion; words: string; leaves: string }
 
 /** How each phase reads. The words are the seat's tip and the row's hint: what it is doing, plainly. */
 export const LOOK: Record<Phase, Look> = {
-  arriving: { tone: 'run', motion: 'travel', words: 'starting', leaves: 'it reaches its seat' },
+  arriving: { tone: 'run', motion: 'breathe', words: 'starting', leaves: 'a machine has it' },
   queued: { tone: 'idle', motion: 'still', words: 'waiting for a machine', leaves: 'a machine is free' },
   thinking: { tone: 'run', motion: 'breathe', words: 'thinking', leaves: 'it acts, asks or ends' },
   working: { tone: 'run', motion: 'breathe', words: 'working', leaves: 'it thinks, asks or ends' },
@@ -56,22 +56,29 @@ export const LOOK: Record<Phase, Look> = {
   gone: { tone: 'idle', motion: 'none', words: 'gone', leaves: '' },
 }
 
-/** Where a cursor is: the chat box (where the words that made it were sent), its seat in the strip, a spot on the page. */
-export type Place = 'box' | 'seat' | 'spot' | 'nowhere'
+/** Where an agent shows: its row in the list of agents (home), or also a spot on the page it works on. */
+export type Place = 'row' | 'spot' | 'nowhere'
 
 /**
- * Where an agent's cursor is. Its seat is home. Only the agent you are on leaves its seat for the page, and only for
- * something that has a place there: what it works on, or what it asks about. Every other agent stays in its seat and
- * says how it stands there, so two cursors never move the page at once.
+ * Where an agent shows. Its row is home, and says in words what it works on and how it stands. Only the agent you are
+ * on is also marked on the page, and only at something that has a place there: what it works on, or what it asks
+ * about. So one thing at most is marked on the page, and nothing travels across it.
  */
 export function placeOf(p: Phase, focused: boolean, hasSpot = true): Place {
   if (p === 'gone') return 'nowhere'
-  if (p === 'arriving') return 'box'
-  return focused && hasSpot && (p === 'working' || p === 'asks') ? 'spot' : 'seat'
+  return focused && hasSpot && (p === 'working' || p === 'asks') ? 'spot' : 'row'
 }
 
-/** What the screen does when an agent's place or phase changes: one move at most, and one mark at most. */
-export type Cue = { move?: 'born' | 'out' | 'home' | 'on' | 'leave'; mark?: 'call' | 'ok' | 'fail' }
+/**
+ * What the screen does when an agent's place or phase changes: one change in place at most, and one mark at most.
+ * Nothing flies: a row appears where it will stay, the page's mark fades out where it was and in where it is.
+ *   appear   its row comes in, in the list
+ *   show     the page marks its spot (you went to it, or it began work that has a place)
+ *   hide     the page's mark goes (you left it, or it ended)
+ *   shift    the mark fades from one spot to the next
+ *   leave    its row goes
+ */
+export type Cue = { move?: 'appear' | 'show' | 'hide' | 'shift' | 'leave'; mark?: 'call' | 'ok' | 'fail' }
 
 export function cueOf(
   was: { phase: Phase; focused: boolean; hasSpot?: boolean } | undefined,
@@ -83,11 +90,11 @@ export function cueOf(
   if (to === 'nowhere') {
     if (from !== 'nowhere') cue.move = 'leave'
   } else if (from === 'nowhere') {
-    // (it is simply there: in the box it was sent from, or, on a page just opened, where it already stood)
-  } else if (from === 'box') cue.move = 'born'
-  else if (from === 'seat' && to === 'spot') cue.move = 'out'
-  else if (from === 'spot' && to === 'seat') cue.move = 'home'
-  else if (from === 'spot' && to === 'spot' && was?.phase !== now.phase) cue.move = 'on'
+    // (an agent that already stood there when the page opened is simply there: nothing plays on load)
+    if (now.phase === 'arriving') cue.move = 'appear'
+  } else if (from === 'row' && to === 'spot') cue.move = 'show'
+  else if (from === 'spot' && to === 'row') cue.move = 'hide'
+  else if (from === 'spot' && to === 'spot' && was?.phase !== now.phase) cue.move = 'shift'
   // a mark is said once, when the phase is entered
   if (was?.phase !== now.phase) {
     if (now.phase === 'asks') cue.mark = 'call'
@@ -119,7 +126,7 @@ export const dwellLeft = (a: Attention, now: number, dwell = GRACE_MS): number =
 /**
  * What a settled look does to the agent it rests on. Passing over an agent on the way to another does none of it.
  *   asks     its question opens in the chat box
- *   done     it has been seen: it leaves its seat
+ *   done     it has been seen: its row goes
  *   failed   its reason opens, with the remedy
  */
 export type Settled = { open: 'question' | 'reason' } | { event: 'seen' } | undefined

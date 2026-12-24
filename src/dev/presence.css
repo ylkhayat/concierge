@@ -1,5 +1,5 @@
-/* The presence lab (PresenceLab.tsx): a made-up page, its strip and its chat box, and the cursors over them. Dev only.
-   Every colour, size and length is a token; an agent's own colour is cursor.css's --cur (hue.ts --cur-h). */
+/* The presence lab (PresenceLab.tsx): a list of agents, a made-up page and its chat box. Dev only.
+   Every colour, size and length is a token. Nothing travels: a change fades in where it is. */
 .pl {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -29,18 +29,158 @@
   min-height: 0;
 }
 
-/* --- the stage: the page over the strip and the chat box, the cursors' layer over all of it ---- */
+/* --- the stage: the agents beside the page, the chat box under the page ---- */
 .pl-stage {
-  position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: var(--s-4);
+  grid-template-columns: 20rem minmax(0, 1fr);
   min-height: 0;
-  padding: var(--s-4);
+  overflow: hidden;
   border-radius: var(--r-panel);
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+.pl-work {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--s-4);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--s-4);
+}
+
+/* --- the agents: a row each, its domain and its task ---- */
+.pl-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-height: 0;
+  padding: var(--s-3) var(--s-2);
+  background: var(--bg-rail);
+  box-shadow: inset -1px 0 0 var(--line);
+}
+.pl-list-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 var(--s-2);
+  color: var(--fg-4);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+.pl-rows {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.pl-row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--s-2) minmax(0, 1fr) auto;
+  grid-template-areas:
+    'dot domain kids'
+    'dot task   kids';
+  align-items: center;
+  column-gap: var(--s-2);
+  height: var(--row-h-2);
+  padding: 0 var(--s-2);
+  overflow: hidden;
+  border-radius: var(--r-ctl);
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-in),
+    height var(--dur-slow) var(--ease-inout);
+  animation: pl-in var(--dur) var(--ease-out);
+}
+.pl-row:hover {
+  background: var(--surface-hover);
+}
+.pl-row[data-on] {
+  background: var(--sel-wash);
+}
+/* it ended: its row fades and closes, and the rows under it move up in one soft step (no gap is left, nothing jumps) */
+.pl-row[data-leaving] {
+  height: 0;
+  opacity: 0;
+}
+.pl-row > .dot {
+  grid-area: dot;
+  justify-self: center;
+}
+.pl-row-domain {
+  grid-area: domain;
+  align-self: end;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-row-task {
+  grid-area: task;
+  align-self: start;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-row[data-on] .pl-row-task,
+.pl-row[data-phase='asks'] .pl-row-task,
+.pl-row[data-phase='failed'] .pl-row-task {
+  color: var(--fg-1);
+}
+/* an agent that waits for a machine is not yet anyone's concern */
+.pl-row[data-phase='queued']:not([data-on]) {
+  opacity: 0.6;
+}
+.pl-row-kids {
+  grid-area: kids;
+  color: var(--fg-4);
+  font-size: var(--fs-meta);
+}
+/* your words reached it, or it just came: the row answers once, in place */
+.pl-hit {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-under);
+  background: var(--sel-wash);
+  opacity: 0;
+  animation: pl-hit calc(var(--dur-slow) * 3) var(--ease-out);
+  pointer-events: none;
+}
+@keyframes pl-hit {
+  from {
+    opacity: 1;
+  }
+}
+
+/* --- the one grace: a wash that drains while a look lasts, or while routed words wait ---- */
+.pl-drain {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-under);
+  transform-origin: right;
+  background: color-mix(in oklch, var(--accent) 16%, transparent);
+  animation: pl-drain var(--dwell) linear forwards;
+  pointer-events: none;
+}
+.pl-drain[data-grace] {
+  animation-duration: 3s;
+}
+@keyframes pl-drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* --- the page ---- */
 .pl-page {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -59,16 +199,39 @@
   background: var(--fill);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
-    box-shadow var(--dur) var(--ease-out),
-    background-color var(--dur) var(--ease-out);
+    box-shadow var(--dur-slow) var(--ease-out),
+    background-color var(--dur-slow) var(--ease-out);
 }
-/* the spot the agent you are on works on: its edge and a breath of its colour */
+/* the spot of the agent you are on: its edge, and a breath of the accent. It comes and goes where it is */
 .pl-spot[data-here] {
-  background: color-mix(in oklch, var(--cur) 7%, var(--fill));
-  box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--cur) 70%, transparent);
+  background: color-mix(in oklch, var(--accent) 6%, var(--fill));
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--accent) 65%, transparent);
 }
 .pl-spot[data-here='asks'] {
   box-shadow: inset 0 0 0 1.5px var(--st-wait);
+}
+.pl-spot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-width: 0;
+  height: var(--ctl-sm);
+}
+.pl-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-15);
+  min-width: 0;
+  padding: 0 var(--s-2);
+  height: var(--ctl-sm);
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--fg-1);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  animation: pl-in var(--dur-slow) var(--ease-out);
 }
 .pl-lines {
   flex: 1;
@@ -79,114 +242,7 @@
   mask-image: linear-gradient(to right, black 55%, transparent);
 }
 
-.pl-foot {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: end;
-  gap: var(--s-4);
-}
-
-/* --- the strip: a seat is home ---- */
-.pl-strip {
-  display: flex;
-  align-items: center;
-  gap: var(--s-05);
-  height: var(--ctl-md);
-}
-.pl-seat {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s-15);
-  height: var(--ctl-sm);
-  min-width: var(--ctl-sm);
-  padding: 0 var(--s-15);
-  overflow: hidden;
-  border-radius: var(--r-ctl);
-  color: var(--fg-3);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-/* (a seat keeps its width: an agent arriving, ending or changing its mark moves no other) */
-.pl-seat:not(:first-child) {
-  width: 6.25rem;
-}
-.pl-seat[data-empty] {
-  box-shadow: inset 0 0 0 1px var(--line);
-  opacity: 0.5;
-}
-button.pl-seat:hover {
-  background: var(--surface-hover);
-}
-.pl-seat[data-on] {
-  background: color-mix(in oklch, var(--cur) 14%, transparent);
-  color: var(--fg-1);
-}
-.pl-seat-name {
-  min-width: 0;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.pl-seat-mark {
-  display: inline-grid;
-  width: var(--s-2);
-  flex: none;
-  place-items: center;
-}
-.pl-kids {
-  flex: none;
-  color: var(--fg-4);
-}
-.pl-glyph {
-  display: inline-grid;
-  width: 12px;
-  height: 13px;
-  flex: none;
-  place-items: center;
-}
-.pl-glyph svg {
-  width: 11px;
-  height: 12px;
-}
-.pl-glyph path {
-  fill: var(--cur, var(--accent));
-  stroke: var(--cur, var(--accent));
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-/* its place at home, kept while it is away: a faint outline the cursor comes back to */
-.pl-glyph svg[data-hollow] path {
-  fill: transparent;
-  stroke: color-mix(in oklch, var(--cur) 45%, transparent);
-}
-
-/* --- the one grace: a wash that drains while a look lasts, or while routed words wait ---- */
-.pl-drain {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-under);
-  transform-origin: right;
-  background: color-mix(in oklch, var(--cur, var(--accent)) 22%, transparent);
-  animation: pl-drain var(--dwell) linear forwards;
-  pointer-events: none;
-}
-.pl-drain[data-grace] {
-  animation-duration: 3s;
-}
-@keyframes pl-drain {
-  to {
-    transform: scaleX(0);
-  }
-}
-
-/* --- the chat box: who your words go to, in that agent's colour on one edge ---- */
+/* --- the chat box: who your words go to, said in words ---- */
 .pl-box {
   display: grid;
   gap: var(--s-2);
@@ -197,19 +253,24 @@ button.pl-seat:hover {
   box-shadow:
     inset 0 0 0 1px var(--line-strong),
     var(--e1);
-  transition: box-shadow var(--dur) var(--ease-out);
-}
-.pl-box[data-agent] {
-  box-shadow:
-    inset 2px 0 0 0 var(--cur),
-    inset 0 0 0 1px var(--line-strong),
-    var(--e1);
 }
 .pl-to {
   display: flex;
   align-items: center;
-  gap: var(--s-15);
+  justify-content: space-between;
+  gap: var(--s-2);
   min-width: 0;
+  height: var(--ctl-sm);
+}
+.pl-to-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  white-space: nowrap;
+  animation: pl-in var(--dur) var(--ease-out);
 }
 .pl-slot {
   height: var(--ctl-lg);
@@ -229,16 +290,21 @@ button.pl-seat:hover {
   background: var(--fill);
   animation: pl-in var(--dur) var(--ease-out);
 }
-.pl-card > :first-child:not(.dot) {
+.pl-card-words {
+  min-width: 0;
   flex: 1;
+  overflow: hidden;
+  color: var(--fg-1);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.pl-card > .dot + span {
-  flex: 1;
-}
+/* how everything here arrives: it fades up a few pixels, where it will stay */
 @keyframes pl-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
 }
 .pl-say {
@@ -264,86 +330,6 @@ button.pl-seat:hover {
 }
 .pl-input::placeholder {
   color: var(--fg-3);
-}
-
-/* --- the cursors: one layer over the stage ---- */
-.pl-layer {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-}
-.pl-cur {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  align-items: start;
-  transform-origin: 0 0;
-  transition:
-    transform var(--dur-slow) var(--ease-inout),
-    opacity var(--dur-fast) var(--ease-in);
-}
-.pl-cur > svg {
-  width: 18px;
-  height: 20px;
-  flex: none;
-  filter: drop-shadow(0 1px 1.5px oklch(0 0 0 / 0.22));
-}
-.pl-cur path {
-  fill: var(--cur);
-  stroke: var(--surface-1);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-.pl-cur[data-phase='queued'] path {
-  fill: var(--surface-1);
-  stroke: var(--cur);
-}
-.pl-cur[data-motion='breathe'] > svg {
-  animation: pl-breathe 1.6s var(--ease-inout) infinite;
-}
-.pl-cur[data-leaving] {
-  opacity: 0;
-}
-@keyframes pl-breathe {
-  50% {
-    opacity: 0.5;
-  }
-}
-/* its name beside it, on the page only: who is here, said where you are looking */
-.pl-tag {
-  margin: 14px 0 0 2px;
-  padding: 1px var(--s-15);
-  border-radius: var(--r-chip);
-  background: var(--cur);
-  color: var(--on-accent, white);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
-  white-space: nowrap;
-  opacity: 0;
-  transition: opacity var(--dur) var(--ease-out);
-}
-.pl-cur[data-place='spot'] .pl-tag {
-  opacity: 1;
-}
-/* your words on their way to an agent */
-.pl-fly {
-  position: absolute;
-  top: 3px;
-  left: 2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--accent);
-  opacity: 1;
-  transition:
-    transform var(--dur-slow) var(--ease-inout),
-    opacity var(--dur-slow) var(--ease-in);
-}
-.pl-fly[data-go] {
-  opacity: 0.2;
 }
 
 /* --- the side: what to cause, and the table ---- */
@@ -385,33 +371,38 @@ button.pl-seat:hover {
   background: var(--sel-fill);
 }
 
-/* a box too narrow for the stage beside the side: the side goes under it, and the strip over the chat box */
+/* a box too narrow for the stage beside the side: the side goes under it, the agents over the page */
 @container (width < 1100px) {
   .pl-main {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(34rem, 1fr) auto;
+    grid-template-rows: auto auto;
     overflow-y: auto;
+  }
+  .pl-stage {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+  }
+  .pl-list {
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .pl-page {
+    grid-auto-rows: 9rem;
   }
   .pl-side {
     overflow-y: visible;
   }
-  .pl-foot {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pl-strip {
-    overflow-x: auto;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pl-cur,
-  .pl-fly,
-  .pl-tag {
-    transition: none;
-  }
-  .pl-cur[data-motion='breathe'] > svg,
-  .pl-card {
+  .pl-row,
+  .pl-tag,
+  .pl-to-name,
+  .pl-card,
+  .pl-hit {
     animation: none;
+  }
+  .pl-spot {
+    transition: none;
   }
   /* the wash stands still: the time still passes, nothing moves */
   .pl-drain {

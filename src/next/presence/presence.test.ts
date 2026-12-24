@@ -51,41 +51,38 @@ test('an event a phase has no line for changes nothing', () => {
 test('only work loops: a phase that waits on you, or ended, stands still', () => {
   for (const p of PHASES) {
     const { tone, motion } = LOOK[p]
-    if (motion === 'breathe' || motion === 'travel') assert.equal(tone, 'run', `${p} moves without working`)
+    if (motion === 'breathe') assert.equal(tone, 'run', `${p} moves without working`)
   }
   assert.equal(LOOK.asks.motion, 'still')
   assert.equal(LOOK.asks.tone, 'wait')
 })
 
-test('the seat is home: only the agent you are on leaves it, and only for a place on the page', () => {
-  for (const p of PHASES) {
-    const away = placeOf(p, false)
-    assert.ok(away !== 'spot', `${p}, not focused, is on the page`)
-  }
+test('the row is home: only the agent you are on is marked on the page, and only at a place it has', () => {
+  for (const p of PHASES) assert.ok(placeOf(p, false) !== 'spot', `${p}, not focused, is on the page`)
   assert.equal(placeOf('working', true), 'spot')
   assert.equal(placeOf('asks', true), 'spot')
-  assert.equal(placeOf('working', true, false), 'seat') // nothing on this page is what it works on
-  assert.equal(placeOf('thinking', true), 'seat')
-  assert.equal(placeOf('arriving', false), 'box')
+  assert.equal(placeOf('working', true, false), 'row') // nothing on this page is what it works on
+  assert.equal(placeOf('thinking', true), 'row')
+  assert.equal(placeOf('arriving', false), 'row')
   assert.equal(placeOf('gone', true), 'nowhere')
 })
 
-test('a change is one move and one mark at most', () => {
-  assert.deepEqual(cueOf(undefined, { phase: 'arriving', focused: false }), {})
-  assert.deepEqual(cueOf({ phase: 'arriving', focused: false }, { phase: 'thinking', focused: false }), {
-    move: 'born',
-  })
-  // you go to an agent at work: its cursor comes out; you leave it: it goes home
-  assert.deepEqual(cueOf({ phase: 'working', focused: false }, { phase: 'working', focused: true }), { move: 'out' })
-  assert.deepEqual(cueOf({ phase: 'working', focused: true }, { phase: 'working', focused: false }), { move: 'home' })
-  // it asks while you are elsewhere: the mark, and no move
+test('a change is one change in place and one mark at most', () => {
+  assert.deepEqual(cueOf(undefined, { phase: 'arriving', focused: false }), { move: 'appear' })
+  // (it already stood there when the page opened: nothing plays)
+  assert.deepEqual(cueOf(undefined, { phase: 'working', focused: false }), {})
+  assert.deepEqual(cueOf({ phase: 'arriving', focused: false }, { phase: 'thinking', focused: false }), {})
+  // you go to an agent at work: the page marks its spot; you leave it: the mark goes
+  assert.deepEqual(cueOf({ phase: 'working', focused: false }, { phase: 'working', focused: true }), { move: 'show' })
+  assert.deepEqual(cueOf({ phase: 'working', focused: true }, { phase: 'working', focused: false }), { move: 'hide' })
+  // it asks while you are elsewhere: the mark, and nothing on the page
   assert.deepEqual(cueOf({ phase: 'working', focused: false }, { phase: 'asks', focused: false }), { mark: 'call' })
   assert.deepEqual(cueOf({ phase: 'working', focused: true }, { phase: 'asks', focused: true }), {
-    move: 'on',
+    move: 'shift',
     mark: 'call',
   })
   assert.deepEqual(cueOf({ phase: 'working', focused: true }, { phase: 'done', focused: true }), {
-    move: 'home',
+    move: 'hide',
     mark: 'ok',
   })
   assert.deepEqual(cueOf({ phase: 'done', focused: true }, { phase: 'gone', focused: true }), { move: 'leave' })

@@ -75,7 +75,7 @@ export const SCREENS = [
   // the agents strip's panel open (?agents=open: AgentStrip.tsx), where the cell is the list column and where it is the rail
   // the presence lab (src/dev/PresenceLab.tsx, dev/overhaul/presence.md): at the front desk, and on an agent that asks
   ['frame', 'presence-lab', '/?gallery=presence', 'developer'],
-  ['frame', 'presence-lab-on', '/?gallery=presence&on=AC-200', 'developer'],
+  ['frame', 'presence-lab-on', '/?gallery=presence&on=Billing', 'developer'],
   ['frame', 'agents-panel', '/review?agents=open#acme/app%23102', 'developer'],
   ['frame', 'agents-panel-skills', '/skills?agents=open', 'developer'],
   // a guide walking the page beside an agent that waits for an answer (?desk=2: two agents, the open one asks): the guide
