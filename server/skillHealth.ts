@@ -121,6 +121,31 @@ export const RULES: { id: string; label: string; severity: Severity; why: string
     severity: 'medium',
     why: 'Without a name and a short description the agent cannot tell when to load it.',
   },
+  // (the four below are the published authoring guide's own checklist, and what the open skill linters all test)
+  {
+    id: 'discovery',
+    label: 'Hard to pick',
+    severity: 'low',
+    why: 'An agent picks a skill by its name and description alone: they must say what it does and when to use it.',
+  },
+  {
+    id: 'nested-ref',
+    label: 'Reference behind a reference',
+    severity: 'low',
+    why: 'A file reached only through another reference is often read in part: every reference is named in SKILL.md.',
+  },
+  {
+    id: 'ref-contents',
+    label: 'Long reference without contents',
+    severity: 'low',
+    why: 'An agent may read only the top of a long file: a list of its sections there shows what the rest holds.',
+  },
+  {
+    id: 'dated',
+    label: 'Goes out of date',
+    severity: 'low',
+    why: 'An instruction tied to a date turns wrong by itself; say the current way, and keep the old one apart.',
+  },
   {
     id: 'provider-specific',
     label: 'Assumes one agent',
@@ -851,6 +876,129 @@ function frontmatter(doc: SkillDoc): Finding[] {
   return out
 }
 
+// --- the authoring guide's checklist (platform.claude.com, agentskills.io): what an agent needs to pick a skill and
+//     to read all of it. Each is a low finding with its place; none carries an edit of the rules' (the words are the
+//     owner's or the analysis's to write)
+const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+// what tells an agent when: "Use when…", "when the user…", "for reviewing…", "if a PR…", "before/after…"
+const WHEN =
+  /\b(use (?:it |this )?(?:when|for|to|if|before|after)|when(?:ever)?\b|if (?:the|a|an|you|your)\b|for (?:\w+ing|a|an|the|your|someone)\b|before\b|after\b|not for\b|\buses? it\b)/i
+const FIRST = /\b(I can|I will|I help|I'll|we can|we will|you can use|lets you|helps you)\b/i
+function discovery(doc: SkillDoc): Finding[] {
+  const main = doc.files[0]
+  if (!main || main.path !== 'SKILL.md') return []
+  const fm = main.text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1]
+  if (!fm) return [] // (no frontmatter at all is the frontmatter rule's)
+  const at = (key: string) => Math.max(1, main.text.split('\n').findIndex((l) => l.startsWith(`${key}:`)) + 1)
+  const strip = (v = '') => v.trim().replace(/^(['"])(.*)\1$/, '$2')
+  const name = strip(fm.match(/^name:\s*(.*)$/m)?.[1])
+  // a description may run over several lines (a folded or indented value): all of it
+  const m = /^description:[ \t]*(.*(?:\r?\n[ \t]+.*)*)/m.exec(fm)
+  const desc = strip((m?.[1] ?? '').replace(/^[>|][+-]?\s*/, '').replace(/\s+/g, ' '))
+  const out: Finding[] = []
+  const add = (line: number, why: string, edit: string) =>
+    out.push({ rule: 'discovery', severity: 'low', file: main.path, lines: [line, line], why, edit })
+  if (name && (name.length > 64 || !NAME.test(name)))
+    add(
+      at('name'),
+      `Its name "${name.slice(0, 40)}" is not lowercase letters, digits and single hyphens (64 at most).`,
+      'Name it in lowercase words joined by hyphens.',
+    )
+  if (desc) {
+    if (!WHEN.test(desc))
+      add(
+        at('description'),
+        'Its description says what it does, not when to use it.',
+        'Add when to use it: "Use when …".',
+      )
+    if (FIRST.test(desc))
+      add(
+        at('description'),
+        "Its description speaks as I or you; it is read inside the agent's own prompt.",
+        'Write it in the third person: "Reviews …", "Use when …".',
+      )
+  }
+  return out
+}
+
+const REF_LINK = /(?:\]\(|`|\s|^)((?:\.\.?\/)?(?:[\w.-]+\/)*[\w.-]+\.md)\b/g
+/** A reference named only by another reference, never by SKILL.md. */
+function nestedRef(doc: SkillDoc): Finding[] {
+  const main = doc.files[0]
+  if (!main || main.path !== 'SKILL.md') return []
+  const base = (p: string) => p.split('/').pop()!
+  const refs = doc.files.filter((f) => f !== main && isMd(f))
+  const named = new Set(refs.filter((f) => main.text.includes(base(f.path))).map((f) => f.path))
+  const out: Finding[] = []
+  const seen = new Set<string>()
+  for (const f of refs)
+    for (const l of linesOf(f.text))
+      for (const x of l.text.matchAll(REF_LINK)) {
+        const to = refs.find((r) => r !== f && base(r.path) === base(x[1]))
+        if (!to || named.has(to.path) || seen.has(to.path)) continue
+        seen.add(to.path)
+        out.push({
+          rule: 'nested-ref',
+          severity: 'low',
+          file: f.path,
+          lines: [l.n, l.n],
+          other: to.path,
+          why: `${to.path} is named here only, not in SKILL.md: an agent that reaches it this way may read part of it.`,
+          edit: `Name ${to.path} in SKILL.md, with when to read it.`,
+        })
+      }
+  return out
+}
+
+const LONG_REF = 100
+/** A reference over a hundred lines with no list of its sections in its first lines. */
+function refContents(doc: SkillDoc): Finding[] {
+  return doc.files
+    .slice(1)
+    .filter(isMd)
+    .flatMap((f) => {
+      const ls = f.text.split('\n')
+      if (ls.length <= LONG_REF) return []
+      const top = ls.slice(0, 20).join('\n')
+      // a "Contents" heading, or three list items that link or name sections, near the top
+      if (/^#{1,4}\s*(table of )?contents\b/im.test(top) || (top.match(/^\s*[-*]\s+\[[^\]]+\]\(#/gm)?.length ?? 0) >= 3)
+        return []
+      return [
+        {
+          rule: 'ref-contents',
+          severity: 'low' as const,
+          file: f.path,
+          lines: [1, 1] as [number, number],
+          why: `${ls.length} lines with no list of its sections at the top.`,
+          edit: 'Start it with a short "Contents" list of its sections.',
+        },
+      ]
+    })
+}
+
+const MONTH =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+const DATED = new RegExp(
+  `\\b(?:before|after|until|starting|as of|from|since)\\s+(?:${MONTH}\\s+)?(?:\\d{1,2},?\\s+)?20\\d\\d\\b`,
+  'i',
+)
+/** An instruction tied to a date ("before August 2025 use…"): it turns wrong by itself. */
+function dated(f: SkillFile, ls: Line[]): Finding[] {
+  return ls
+    .filter(
+      (l) =>
+        !l.code && DATED.test(prose(l.text)) && !/\b(deprecated|legacy|old pattern|changelog|history)\b/i.test(l.text),
+    )
+    .map((l) => ({
+      rule: 'dated',
+      severity: 'low' as const,
+      file: f.path,
+      lines: [l.n, l.n] as [number, number],
+      why: 'It names a date the instruction depends on.',
+      edit: 'Say the current way; move what was true before under an "Old patterns" note.',
+    }))
+}
+
 function contractRestated(f: SkillFile, ls: Line[], contracts: Contract[]): Finding[] {
   const out: Finding[] = []
   for (const l of ls) {
@@ -982,13 +1130,13 @@ function providerSpecific(f: SkillFile, ls: Line[]): Finding[] {
 /** Every finding for one skill, given the set it is installed with. */
 export function checkSkill(doc: SkillDoc, ctx: Ctx): Finding[] {
   const contracts = ctx.contracts ?? CONTRACTS
-  const out: Finding[] = [...frontmatter(doc), ...size(doc)]
+  const out: Finding[] = [...frontmatter(doc), ...size(doc), ...discovery(doc), ...nestedRef(doc), ...refContents(doc)]
   for (const f of doc.files) {
     const ls = linesOf(f.text)
     if (isMd(f)) {
       out.push(...emphasis(f, ls), ...standingVerify(f, ls), ...standingFanout(f, ls), ...modelDefault(f, ls))
       out.push(...recipe(f, ls), ...dupWithin(f, ls), ...missingRef(doc, f, ls, ctx.installed), ...cutOff(f, ls))
-      out.push(...contractRestated(f, ls, contracts), ...providerSpecific(f, ls))
+      out.push(...contractRestated(f, ls, contracts), ...providerSpecific(f, ls), ...dated(f, ls))
     }
     out.push(...conciergeConflict(f, ls))
   }

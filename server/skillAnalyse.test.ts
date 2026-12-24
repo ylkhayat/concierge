@@ -9,6 +9,7 @@ import {
   analyseSkill,
   analysisFiles,
   analysisOf,
+  holdBack,
   leversOf,
   summaryOf,
   type ModelOut,
@@ -178,4 +179,39 @@ test('the analysis reads the scripts its findings are in: an edit can only be wr
     ['SKILL.md', 'references/a.md', 'scripts/post.sh'],
   )
   assert.match(ANALYSE_SYSTEM, /script the skill runs/)
+})
+
+test("an edit may not weaken a script's stop or cut an example, whatever it saves", () => {
+  const sh = ['#!/bin/sh', '[ -d "$wt" ] || { echo "moved" >&2; exit 1; }', 'echo done']
+  const md = [
+    '# s',
+    'Render it:',
+    '```markdown',
+    '**Claim** in bold',
+    '',
+    'Fix: `x`',
+    'Repro: `y` → red',
+    'Why: z',
+    '```',
+    'End.',
+  ]
+  const files = [
+    { path: 'scripts/ctx.sh', text: sh.join('\n') },
+    { path: 'SKILL.md', text: md.join('\n') },
+  ]
+  const h = (id: string, file: string, start: number, old: string[], nw: string[]) =>
+    ({ id, file, start, old, new: nw, tag: 'edit', rule: 'model', why: '' }) as const
+  const weak = h('a', 'scripts/ctx.sh', 2, [sh[1]], ['[ -d "$wt" ] || echo "moved" >&2'])
+  const fine = h('b', 'scripts/ctx.sh', 3, [sh[2]], ['echo ok'])
+  const cut = h('c', 'SKILL.md', 3, md.slice(2, 9), ['The claim in bold, then Fix, Repro and Why.'])
+  const out = holdBack([weak, fine, cut], files)
+  assert.deepEqual(
+    out.map((x) => x.tag),
+    ['keep', 'edit', 'keep'],
+  )
+  assert.deepEqual(out[0].new, weak.old) // (kept as it is)
+  assert.match(out[2].why, /example/)
+  // the same example moved whole to a reference of the same change: the cut may go
+  const to = { ...h('d', 'references/shape.md', 1, [], md.slice(2, 9)), tag: 'edit' as const }
+  assert.equal(holdBack([cut, to], files)[0].tag, 'edit')
 })

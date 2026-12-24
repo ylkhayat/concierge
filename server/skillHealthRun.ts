@@ -852,7 +852,7 @@ export async function analyse(key: string, s: Store = healthStore(), wish = '') 
     const was = s.proposals[key]
     const joined = wish && was?.status === 'pending' && was.skillHash === sk.hash ? was : undefined
     if (joined) {
-      const mine = guardHunks(A.dedupe(model))
+      const mine = A.holdBack(guardHunks(A.dedupe(model)), files)
       const all = [...mine, ...joined.hunks.filter((h) => !mine.some((m) => m.id === h.id || meets(m, h)))]
       const live = new Set(all.map((h) => h.id))
       const steps = (joined.plan?.steps ?? [])
@@ -891,7 +891,8 @@ export async function analyse(key: string, s: Store = healthStore(), wish = '') 
       analysing.delete(key)
       return
     }
-    const all = guardHunks(A.dedupe([...model, ...(wish ? [] : kept), ...(wish ? [] : fixed)]))
+    // (what no edit may take away: a script's stop, an example: held back, shown as kept)
+    const all = A.holdBack(guardHunks(A.dedupe([...model, ...(wish ? [] : kept), ...(wish ? [] : fixed)])), files)
     const fixes = Object.fromEntries(
       (out.fixes ?? []).map((fx) => [
         fx.finding - 1,

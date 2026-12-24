@@ -247,7 +247,7 @@ Write the complete plan, not a sample: every open finding and weak score gets it
 Detail few runs need goes to a new references/<name>.md (an edit of that file, start 1, end 0, replacement its text), leaving one SKILL.md line whose wording says when to read it. List those sections in splits (to: reference, or skill for a job of its own; when: that condition).
 Name capabilities, not one provider's tools. Commands every run repeats may become a script (script: what it runs, the line it returns).
 Each proposal: part (cost part id), share (of it removed, 0-1, honest), confidence (0-1), risk, edits as 1-based inclusive line ranges tagged cut, merge (copy to pointer), edit (shorter) or keep; replacement is the new text. Keep every contract "the skill must keep". One proposal per change, no edit twice.
-fixes: for each finding marked "needs an edit", its smallest edit; none: one line when no edit fixes it. A file that is not markdown is a script the skill runs, shown because a finding is in it: edit it only in fixes, the fewest lines that settle the finding, and keep what it prints and returns. The findings behind the weakest score come first: a plan that leaves them open raises nothing.
+fixes: for each finding marked "needs an edit", its smallest edit; none: one line when no edit fixes it. A file that is not markdown is a script the skill runs, shown because a finding is in it: edit it only in fixes, the fewest lines that settle the finding, and keep what it prints and returns. The findings behind the weakest score come first: a plan that leaves them open raises nothing. Never take away what stops a script when something is wrong (an exit, a raise), and never cut a fenced example unless you move it whole to a reference: such edits are dropped.
 reach: the overall (0-100) your edits reach. limit: one line on what caps it then. moves: up to three things edits cannot do (a split into skills, a job Concierge owns, a cost not the skill's), each with axis, honest gain, instruction. Never invent facts.`
 
 export function analysePrompt(
@@ -291,6 +291,53 @@ export function analysisFiles<F extends { path: string; text: string }>(
       // (a file with a NUL is not text; one too long to read whole is left to the owner)
       (named.has(f.path) && f.text.length <= SCRIPT_MAX && !f.text.includes('\0')),
   )
+}
+
+// what stops a script when something is wrong: taken out, the script carries on with the wrong thing
+const STOPS =
+  /\b(exit\s+[1-9]\d*|return\s+[1-9]\d*|set\s+-[a-z]*e|raise\b|throw\b|sys\.exit\(|process\.exit\(|die\b|abort\b)/g
+const stops = (lines: string[]) => lines.join('\n').match(STOPS)?.length ?? 0
+const EXAMPLE_MIN = 4 // lines of a fenced block: under it a cut is a trim, not an example lost
+/**
+ * What an edit may not take away, whatever it saves (the authoring guide: a script handles its errors and keeps its
+ * checks; an example the output depends on stays). An edit that weakens a script's stop (an `exit 1` turned into a
+ * message), or cuts a fenced example without moving it to another file of the same change, is kept as it is: tagged
+ * `keep` with why, so the page shows it was held back. Pure.
+ */
+export function holdBack(hunks: Hunk[], files: SkillFile[]): Hunk[] {
+  const keep = (h: Hunk, why: string): Hunk => ({ ...h, tag: 'keep', new: h.old, why })
+  const moved = (line: string, but: Hunk) =>
+    hunks.some(
+      (x) => x !== but && x.tag !== 'keep' && x.file !== but.file && x.new.some((l) => l.trim() === line.trim()),
+    )
+  return hunks.map((h) => {
+    if (h.tag === 'keep' || !h.old.length) return h
+    if (!/\.md$/i.test(h.file))
+      return stops(h.new) < stops(h.old) ? keep(h, 'Keeps the script stopping when something is wrong') : h
+    const text = files.find((f) => f.path === h.file)?.text
+    if (!text) return h
+    // the lines of the edit that sit inside a fenced block (the fences themselves are not the example)
+    const code = new Set(
+      linesOfCode(text)
+        .filter((n) => n >= h.start && n < h.start + h.old.length)
+        .map((n) => text.split('\n')[n - 1]?.trim())
+        .filter((l) => l && !/^(```|~~~)/.test(l)),
+    )
+    if (code.size < EXAMPLE_MIN) return h
+    const left = [...code].filter((l) => h.new.some((x) => x.trim() === l) || moved(l!, h)).length
+    return left * 2 < code.size ? keep(h, 'Keeps the example: output is shaped by seeing one') : h
+  })
+}
+/** The 1-based numbers of the lines inside fenced code blocks. */
+function linesOfCode(text: string): number[] {
+  const out: number[] = []
+  let code = false
+  text.split('\n').forEach((t, i) => {
+    const fence = /^\s*(```|~~~)/.test(t)
+    if (fence) code = !code
+    else if (code) out.push(i + 1)
+  })
+  return out
 }
 
 /** The skill's scores, weakest first, for the model to aim at: the axes under 70 with their reasons. */

@@ -318,3 +318,44 @@ test("the marker rules read any agent's marker: last is flagged for Codex's too,
     ),
   )
 })
+
+test('the authoring checklist: a description that says when, references named in SKILL.md, contents on a long one, no dates', () => {
+  const long = Array.from({ length: 120 }, (_, i) => `line ${i}`).join('\n')
+  const doc = (
+    desc: string,
+    extra: { path: string; text: string }[] = [],
+    body = 'Read `references/a.md` when it is large.',
+  ) => ({
+    name: 'x',
+    source: 's',
+    files: [{ path: 'SKILL.md', text: `---\nname: x\ndescription: ${desc}\n---\n# X\n${body}\n` }, ...extra],
+  })
+  const rules = (d: ReturnType<typeof doc>) =>
+    checkSkill(d, { all: [d], installed: new Set(['x']) })
+      .map((f) => f.rule)
+      .filter((r) => ['discovery', 'nested-ref', 'ref-contents', 'dated'].includes(r))
+  const a = { path: 'references/a.md', text: 'See `references/b.md` for the rest.' }
+  const b = { path: 'references/b.md', text: 'The rest.' }
+  // what it does and when, both references named: nothing
+  assert.deepEqual(
+    rules(
+      doc('Reviews a PR. Use when asked to review one.', [a, b], 'Read `references/a.md`, then `references/b.md`.'),
+    ),
+    [],
+  )
+  // no when; first person
+  assert.deepEqual(rules(doc('Reviews a pull request into a findings file.', [a, b], 'a.md b.md')), ['discovery'])
+  assert.deepEqual(rules(doc('I can help you review a PR when asked.', [a, b], 'a.md b.md')), ['discovery'])
+  // b.md is reached only through a.md
+  assert.deepEqual(rules(doc('Reviews a PR. Use when asked.', [a, b])), ['nested-ref'])
+  // a long reference with no contents; with one, nothing
+  assert.deepEqual(rules(doc('Reviews a PR. Use when asked.', [{ path: 'references/a.md', text: long }])), [
+    'ref-contents',
+  ])
+  assert.deepEqual(
+    rules(doc('Reviews a PR. Use when asked.', [{ path: 'references/a.md', text: `## Contents\n- one\n${long}` }])),
+    [],
+  )
+  // an instruction tied to a date
+  assert.deepEqual(rules(doc('Reviews a PR. Use when asked.', [], 'Before August 2025 use the old API.')), ['dated'])
+})

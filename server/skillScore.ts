@@ -144,11 +144,18 @@ export function scoreSkill(doc: SkillDoc, findings: Finding[]): SkillScore {
     12 * n(findings, 'missing-ref') +
     15 * n(findings, 'contradiction') +
     25 * n(findings, 'frontmatter') +
-    8 * n(findings, 'diverged-copy')
+    8 * n(findings, 'diverged-copy') +
+    // (the authoring checklist: small each, and capped, so form never outweighs what is broken)
+    Math.min(
+      24,
+      8 * n(findings, 'discovery') +
+        5 * n(findings, 'nested-ref') +
+        3 * n(findings, 'ref-contents') +
+        4 * n(findings, 'dated'),
+    )
   const sound = clamp(100 - soundCost)
   const soundWhy = soundCost
-    ? (['cut-off', 'missing-ref', 'contradiction', 'frontmatter', 'diverged-copy'] as const)
-        .filter((r) => n(findings, r))
+    ? SOUND_RULES.filter((r) => n(findings, r))
         .map((r) => `${n(findings, r)} ${SOUND_WORD[r]}`)
         .join(', ')
     : 'Complete and consistent'
@@ -188,7 +195,7 @@ export function scoreSkill(doc: SkillDoc, findings: Finding[]): SkillScore {
       label: 'Sound',
       score: sound,
       why: soundWhy,
-      rules: by(['cut-off', 'missing-ref', 'contradiction', 'frontmatter', 'diverged-copy']),
+      rules: by([...SOUND_RULES]),
     },
     {
       id: 'fit',
@@ -200,12 +207,27 @@ export function scoreSkill(doc: SkillDoc, findings: Finding[]): SkillScore {
   ]
   return { overall: overallOf(axes), axes }
 }
+const SOUND_RULES = [
+  'cut-off',
+  'missing-ref',
+  'contradiction',
+  'frontmatter',
+  'diverged-copy',
+  'discovery',
+  'nested-ref',
+  'ref-contents',
+  'dated',
+] as const
 const SOUND_WORD = {
   'cut-off': 'cut off',
   'missing-ref': 'missing references',
   contradiction: 'contradictions',
   frontmatter: 'frontmatter problems',
   'diverged-copy': 'diverged copies',
+  discovery: 'name or description gaps',
+  'nested-ref': 'references behind a reference',
+  'ref-contents': 'long references without contents',
+  dated: 'dated instructions',
 } as const
 
 /** The mean, pulled toward the weakest axis: one bad axis is a bad skill. */
