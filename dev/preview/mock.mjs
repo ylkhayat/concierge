@@ -3922,6 +3922,7 @@ function deskLedger(count) {
       return {
         ...j,
         title: `${['Pause a seat', 'Proration path', 'Billing emails', 'Seat table'][i % 4]} (${j.label})`,
+        domain: ['Seats', 'Billing', 'Emails', 'Seats'][i % 4],
         state,
         doing: state === 'running' ? doing[i % doing.length] : undefined,
         since: iso(Math.max(2, 74 - i * 9) + (i > 7 ? 8 - i : 0) / 10),

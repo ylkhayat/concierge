@@ -356,6 +356,34 @@
   width: 1px;
   background: var(--line);
 }
+/* ── The agents, under the places (presence: AgentList.tsx): a row each, its task over its domain ──────────────────── */
+.agents {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: var(--s-4);
+  overflow-y: auto;
+}
+.agents-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--ctl-sm);
+  padding: 0 var(--s-2);
+  color: var(--fg-4);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+/* one that waits for a machine is not yet anyone's concern */
+.agent-row[data-phase='queued']:not([aria-current]) {
+  opacity: 0.6;
+}
+/* the agents are named in the sidebar: the strip beside the chat box keeps its rate and what is held, not its seats */
+.shell[data-presence][data-arr='ultra'] :is(.desk-seats, .desk-more) {
+  display: none;
+}
 /* you: the disc on the icons' own 16px box */
 .rail[data-side] .nav-item .avatar {
   width: 16px;

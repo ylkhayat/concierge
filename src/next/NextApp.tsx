@@ -88,6 +88,8 @@ import { Calm, Inbox } from './inbox/Inbox.tsx'
 import { inboxFrom, needsOf } from './inbox/useInbox.ts'
 import type { Item } from './inbox/waiting.ts'
 import { Open, type Opened } from './shell/Open.tsx'
+import { pageOf } from './dock/desk.ts'
+import { AgentList } from './shell/AgentList.tsx'
 import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
 import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
@@ -172,6 +174,15 @@ export function NextApp() {
   const basic = useBasic()
   const levelSwitch = useLevelSwitch()
 
+  // presence (dev/overhaul/presence.md): the agents by domain and task in the sidebar. Off unless asked for, in the
+  // address (?presence=on) or kept (localStorage presence = on)
+  const [presence] = useState(() => {
+    try {
+      return (param('presence') ?? localStorage.getItem('presence')) === 'on'
+    } catch {
+      return param('presence') === 'on'
+    }
+  })
   // ── the setup ───────────────────────────────────────────────────────────────────────────────────────────────────
   const [configured, setConfigured] = useState<boolean | undefined>(() => {
     try {
@@ -914,6 +925,7 @@ export function NextApp() {
       ref={setRoot}
       data-arr={arr}
       data-focus={focused ? 'main' : undefined}
+      data-presence={presence ? '' : undefined}
       className="shell bg-bg-app text-fg-1 antialiased"
       style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}
     >
@@ -923,6 +935,18 @@ export function NextApp() {
           places={[...main, ...own]}
           more={more}
           hidden={coarse ? [] : [['g ,', 'Settings']]}
+          agents={
+            presence && (
+              <AgentList
+                here={shell.pr?.id ?? shell.ticket}
+                onOpen={(j) => {
+                  const to = pageOf(j)
+                  if (to?.go === 'pr') goPr(to.id)
+                  else if (to) goTicket(to.id)
+                }}
+              />
+            )
+          }
           head={
             focusRepos.length > 1 && (
               <Menu

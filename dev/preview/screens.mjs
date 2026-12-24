@@ -74,6 +74,8 @@ export const SCREENS = [
   ].map(([n, what]) => ['pair', `pair-${what}`, `/review?pane=board#acme/app%23${n}`, 'developer']),
   // the agents strip's panel open (?agents=open: AgentStrip.tsx), where the cell is the list column and where it is the rail
   // the presence lab (src/dev/PresenceLab.tsx, dev/overhaul/presence.md): at the front desk, and on an agent that asks
+  // the agents by domain and task in the sidebar (?presence=on: shell/AgentList.tsx), on a pull request whose agent asks
+  ['frame', 'presence-agents', '/review?presence=on#acme/app%23102', 'developer'],
   ['frame', 'presence-lab', '/?gallery=presence', 'developer'],
   ['frame', 'presence-lab-on', '/?gallery=presence&on=Billing', 'developer'],
   ['frame', 'agents-panel', '/review?agents=open#acme/app%23102', 'developer'],

@@ -123,6 +123,7 @@ export function Rail({
   more,
   moreHead = [],
   head,
+  agents,
   foot,
   hidden,
 }: {
@@ -133,6 +134,8 @@ export function Rail({
   /** rows that lead More's menu (Design's views) */
   moreHead?: MenuItem[]
   head?: ReactNode
+  /** the agents at work, under the places (the sidebar only: shell/AgentList.tsx) */
+  agents?: ReactNode
   foot: ReactNode
   /** keys of places that have no control of their own on the rail (Settings): listed with More's */
   hidden?: [string, string][]
@@ -180,6 +183,7 @@ export function Rail({
       ) : (
         more.map((p) => <PlaceLink key={p.key} p={p} form={form} />)
       )}
+      {side && agents}
       <span className="flex-1" />
       {foot}
     </nav>

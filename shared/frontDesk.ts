@@ -17,6 +17,7 @@ export type Journey = {
   id: string // the PR id, ticket id or stack key (its bottom PR's id)
   label: string // "PR #102", "AC-200", "Stack app#103"
   title?: string
+  domain?: string // the part of the product it works in ("Billing"); none until a source gives one
   run?: string // the live run's key (none: nothing runs, the journey is only a known target)
   state: 'running' | 'queued' | 'asks' | 'idle'
   intent?: string // review | revise | implement | explain | ship | plan | other
