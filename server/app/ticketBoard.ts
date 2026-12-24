@@ -25,7 +25,6 @@ import { sentryEnv, sentryRef, textEnv, type Env } from '../envOf.ts'
 import { activeHandover, mainOf, type TicketHandover } from '../handover.ts'
 import { condition } from '../alerts.ts'
 import { pins } from '../pins.ts'
-import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { fleet } from '../fleet.ts'
 import { machines, hosted } from '../machines.ts'
@@ -58,7 +57,8 @@ import { cleanWorktrees, worktrees } from '../worktrees.ts'
 import { poolAll } from '../pool.ts'
 import { phaseDoing } from '../../src/phases.ts'
 import { planStacks, valid, validPrep, type Prep } from '../plan.ts'
-import { fill, saveConfig } from '../config.ts'
+import { fill, saveConfig, userConfig } from '../config.ts'
+import { settingsFresh } from '../replica.ts'
 import {
   accountOf,
   accounts,
@@ -82,6 +82,7 @@ import { connectionsRoutes } from '../routes/connections.ts'
 import { codebaseRoutes } from '../routes/codebase.ts'
 import { syncStatuses } from '../linearSync.ts'
 import { SIGN_IN } from '../signinRules.ts'
+import { claudeWho, forgetRemoved, lapsedSignIns } from '../signin.ts'
 import { every } from '../every.ts'
 import { bodyOf } from '../routes/validate.ts'
 import { StartRun, TicketAction, Words } from '../../shared/api.ts'
@@ -781,7 +782,7 @@ export async function loginNotice() {
   const add = (m: string, ids: string[] = []) => {
     for (const id of ids) where.set(id, [...(where.get(id) ?? []), m])
   }
-  add(fleet.machine ?? 'this machine', lapsedLogins())
+  add(fleet.machine ?? 'this machine', [...lapsedLogins(), ...lapsedSignIns()])
   for (const m of machines.values()) add(m.name, m.status?.lapsed)
   // only the accounts that have work (picked for some, in the order, or a repository's): an idle one is no news
   const used = new Set(
@@ -795,11 +796,17 @@ export async function loginNotice() {
     .filter(([id]) => used.has(id))
     .map(
       ([id, ms]) =>
-        `${accountOf(id).label} isn't signed in on ${ms.join(' and ')}: ${accountToken(id) ? 'its runs there use its fallback token, without its claude.ai connectors' : 'that machine takes none of its work (add a fallback token so it never stops)'}`,
+        `${accountOf(id).label} isn't signed in on ${ms.join(' and ')}: ${
+          accountToken(id)
+            ? 'its runs there use its fallback token, without its claude.ai connectors'
+            : accountOf(id).kind === 'claude'
+              ? 'that machine takes none of its work (add a fallback token so it never stops)'
+              : 'that machine takes none of its work'
+        }`,
     )
   condition(
     'login-lapsed',
-    'Claude accounts',
+    'Accounts',
     lines.length
       ? `${lines.join('; ')}. Sign in again: Settings → Accounts → the account → Sign in on the machine.`
       : undefined,
@@ -874,16 +881,8 @@ export const ownerIn = () => {
 export async function whoOf(a: { id: string; home?: string }) {
   const auth = await claudeAuth(a.home)
   const token = !a.home && !auth.usingLogin ? sharedNow().CLAUDE_CODE_OAUTH_TOKEN : undefined
-  if (auth.loggedIn)
-    setIdentity(
-      a.id,
-      a.home || auth.usingLogin
-        ? `login:${auth.email ?? '?'}|${auth.org ?? '?'}`
-        : `token:${createHash('sha256')
-            .update(process.env.CLAUDE_CODE_OAUTH_TOKEN ?? '')
-            .digest('hex')
-            .slice(0, 12)}`,
-    )
+  const who = claudeWho(a, auth)
+  if (who) setIdentity(a.id, who)
   return {
     signedIn: auth.loggedIn,
     email: auth.email,
@@ -1299,8 +1298,17 @@ export function startTicketBoard() {
       })
     }
   }
-  prepareHomes()
-  every('account folders', prepareHomes, 60_000)
+  const folders = () => {
+    prepareHomes()
+    // only on settings this machine knows are current: an old copy could name an account that is one again
+    if (settingsFresh())
+      void forgetRemoved(
+        userConfig().removedAccounts,
+        accounts().map((a) => a.id),
+      )
+  }
+  folders()
+  every('account folders', folders, 60_000)
   void syncSkills()
   every('org skills', () => syncSkills(), 10 * 60_000)
   // what a skill says, for the feed's preview: the company's (mirrored) first, then your own skills and commands

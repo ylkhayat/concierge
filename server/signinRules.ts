@@ -43,3 +43,14 @@ export function signInFile(rel: string): Travels | undefined {
   for (const r of Object.values(SIGN_IN)) if (r.folder === m[1] && r.files.includes(m[2])) return r.travels
   return undefined
 }
+
+/** An account that was removed: kept in the settings so every machine, one that was off included, deletes its sign-in. */
+export type Removed = { id: string; kind: Kind; at: string }
+/** The sign-in files a removed account leaves in the settings folder (its sessions and notes are not sign-ins: they stay). */
+export const signInFilesOf = (id: string, kind: Kind): string[] => {
+  const home = homeRel(id, kind)
+  return home ? SIGN_IN[kind].files.map((f) => `${home}/${f}`) : []
+}
+/** What to delete here now: the sign-in files of every removed account that isn't an account again. */
+export const toForget = (removed: Removed[] = [], live: string[] = []): string[] =>
+  removed.filter((r) => !live.includes(r.id)).flatMap((r) => signInFilesOf(r.id, r.kind))

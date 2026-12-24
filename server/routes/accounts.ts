@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { accountToken, applyShared } from '../sharedEnv.ts'
 import { routing, windowsFor, reroute, probePlan } from '../runner.ts'
-import { finishSignIn, startSignIn } from '../signin.ts'
+import { finishSignIn, forgetRemoved, startSignIn } from '../signin.ts'
 import { homeRel } from '../signinRules.ts'
 import { readSecrets, saveSecrets } from '../scrub.ts'
 import { accountConnections } from '../connections.ts'
@@ -241,6 +241,7 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
     const home = rel && join(CONFIG_DIR, rel)
     if (home) await prepareHome(home, b.kind as 'claude' | 'openai' | 'gemini')
     saveConfig({
+      removedAccounts: (userConfig().removedAccounts ?? []).filter((r) => r.id !== id), // an account again
       accounts: [
         ...(userConfig().accounts ?? []),
         { id, label, kind: b.kind, ...(home && { home }), ...(b.host && { host: b.host.replace(/\/$/, '') }) },
@@ -255,8 +256,15 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
     if (['claude', 'openai', 'llama'].includes(id) || !isAccount(id))
       return c.json({ error: 'Only an account you added can go' }, 400)
     const prev = userConfig().providers ?? {}
-    // its work goes back to Claude; its folder (and sign-in) stays on disk
+    // its work goes back to Claude; its folder (sessions, notes) stays on disk, its sign-in does not
+    // its sign-in goes on every machine (each reads this from the settings), and its key with it
+    const gone = accountOf(id)
+    if (readSecrets().accountTokens?.[id]) keepAccountToken(id, null)
     saveConfig({
+      removedAccounts: [
+        ...(userConfig().removedAccounts ?? []).filter((r) => r.id !== id),
+        { id, kind: gone.kind, at: new Date().toISOString() },
+      ].slice(-50),
       accounts: (userConfig().accounts ?? []).filter((a) => a.id !== id),
       providers: {
         ...prev,
@@ -264,6 +272,7 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
         fallback: (prev.fallback ?? []).filter((p) => p !== id),
       },
     })
+    await forgetRemoved(userConfig().removedAccounts, PROVIDERS())
     return c.json(await providersView())
   })
   app.post('/accounts/:id/login', async (c) => {

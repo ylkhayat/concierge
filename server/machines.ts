@@ -22,6 +22,7 @@ import { UNTRUSTED_ARGS, untrustedEnv } from './untrusted.ts'
 import { sideOnlyEnv } from './gate.ts'
 import { critElsewhere, liveCrit } from './crit.ts'
 import { lapsedLogins } from './claudeLogin.ts'
+import { lapsedSignIns } from './signin.ts'
 import { fleetMachines } from './perMachine.ts'
 import { call, serveWorker, tokenIn, type WorkerStatus } from './worker.ts'
 import { runningHere, type Running } from './versions.ts'
@@ -441,7 +442,7 @@ export function serve(
         ),
         crit: liveCrit(),
         takes: ['review', 'publish-gate'],
-        lapsed: lapsedLogins(),
+        lapsed: [...lapsedLogins(), ...lapsedSignIns()],
       }
     },
     busy: busyUnder,

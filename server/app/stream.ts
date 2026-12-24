@@ -33,7 +33,7 @@ import {
 } from '../runner.ts'
 import { ownUsage } from '../load.ts'
 import { keepAccountLogins, onFallbackToken } from '../claudeLogin.ts'
-import { signedIn } from '../signin.ts'
+import { checkSignIns, lapsedSignIns, signedIn } from '../signin.ts'
 import { SECRETS_FILE } from '../scrub.ts'
 import { applyConnectors } from '../connections.ts'
 import { poolHere } from '../pool.ts'
@@ -201,7 +201,9 @@ export let canHere: string[] = []
 export const readCan = async () => {
   if (!fleet.elsewhere()) return // only a worker is asked
   const out: string[] = []
-  for (const a of accounts()) if (onFallbackToken(a.id) || (await signedInHere(a.id).catch(() => false))) out.push(a.id)
+  const down = new Set(lapsedSignIns()) // a sign-in that stopped working here: none of its work, whatever its file says
+  for (const a of accounts())
+    if (!down.has(a.id) && (onFallbackToken(a.id) || (await signedInHere(a.id).catch(() => false)))) out.push(a.id)
   canHere = out
 }
 /** Whether an account works on this machine, and how: its sign-in here, or its shared key (an added Claude account's). */
@@ -630,4 +632,11 @@ export function startStream() {
       void loginNotice()
     },
   )
+  // every account's identity and every other kind's sign-in, on each machine (signin.ts)
+  const heard = () => {
+    void readCan()
+    void loginNotice()
+  }
+  void checkSignIns(heard)
+  every('sign-ins', () => checkSignIns(heard), 2 * 60_000)
 }

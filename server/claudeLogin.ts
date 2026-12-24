@@ -60,11 +60,14 @@ function useLogin(on: boolean) {
   save()
 }
 
-let pending: { child: ReturnType<typeof spawn>; url?: string; done?: boolean; ok?: boolean; out: string } | undefined
+// one sign-in per account at a time (by its folder; '' is the first account): starting one account's never ends another's
+type Pending = { child: ReturnType<typeof spawn>; url?: string; done?: boolean; ok?: boolean; out: string }
+const pendings = new Map<string, Pending>()
+let latest: Pending | undefined // the one started last: what a caller that names no account means
 
 /** Start the claude.ai sign-in; returns the address to approve. Its callback (localhost) reaches the container. */
 export function startClaudeLogin(home?: string): Promise<string> {
-  pending?.child.kill()
+  pendings.get(home ?? '')?.child.kill()
   const env = { ...process.env }
   delete env.CLAUDE_CODE_OAUTH_TOKEN // so it signs in for real instead of reporting the token
   if (home) env.CLAUDE_CONFIG_DIR = home // another account: signed in into its own folder
@@ -73,8 +76,9 @@ export function startClaudeLogin(home?: string): Promise<string> {
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
   })
-  const p: NonNullable<typeof pending> = { child, out: '' }
-  pending = p
+  const p: Pending = { child, out: '' }
+  pendings.set(home ?? '', p)
+  latest = p
   const stop = setTimeout(() => child.kill(), 10 * 60_000)
   child.on('close', async () => {
     clearTimeout(stop)
@@ -126,11 +130,16 @@ export const refusedIn = (out: string) =>
     .trim()
 
 /** From another device: paste the code or address the sign-in page shows. */
-export function finishClaudeLogin(input: string) {
+export function finishClaudeLogin(input: string, home?: string) {
+  const pending = pendings.get(home ?? '')
   if (!pending || pending.done) throw new Error('The sign-in is not waiting anymore; start it again')
   pending.child.stdin!.write(input.trim() + ENTER)
 }
-export const claudeLoginState = () => (pending ? { done: !!pending.done, ok: !!pending.ok } : undefined)
+/** A sign-in's state: the named account's (`home`, '' for the first), or with no name the one started last. */
+export const claudeLoginState = (home?: string) => {
+  const p = home === undefined ? latest : pendings.get(home)
+  return p ? { done: !!p.done, ok: !!p.ok } : undefined
+}
 
 /** Go back to the model-only token (the login stays on disk, unused). */
 export const stopUsingLogin = () => useLogin(false)

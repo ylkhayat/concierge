@@ -366,7 +366,7 @@ function signInEnv(p: ProviderId, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 const auths = new Map<ProviderId, 'chatgpt' | 'api-key' | 'none'>()
 export const openaiAuth = (p: ProviderId = 'openai') => auths.get(p) ?? 'none'
 /** Who Codex is signed in as: the ChatGPT login's email (its id token says), or which API key (a hash, never the key). */
-function codexLogin(env: NodeJS.ProcessEnv): string | undefined {
+export function codexLogin(env: NodeJS.ProcessEnv): string | undefined {
   try {
     const j = JSON.parse(readFileSync(join(env.CODEX_HOME ?? CODEX_HOME, 'auth.json'), 'utf8')) as {
       OPENAI_API_KEY?: string | null
@@ -792,10 +792,25 @@ export const geminiSignedIn = (p: ProviderId) => {
   }
 }
 
+/** Who a Google account is signed in as: the email its sign-in names. */
+export function geminiWho(p: ProviderId): string | undefined {
+  try {
+    const t = JSON.parse(readFileSync(geminiCreds(p), 'utf8')) as { refresh_token?: string; id_token?: string }
+    if (!t.refresh_token) return undefined
+    const email = t.id_token
+      ? (JSON.parse(Buffer.from(t.id_token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { email?: string })
+          .email
+      : undefined
+    return email ? `login:${email}|?` : undefined
+  } catch {
+    return undefined
+  }
+}
+
 // signing a Google account in from the page: Google's sign-in with the Gemini CLI's own app (the "enter the code" kind:
 // Google shows a code, it is pasted on the page), then the tokens go where the CLI keeps them. The app's id is read
-// from the installed CLI, never kept here. One sign-in at a time
-let gsign: { p: ProviderId; verifier: string; client: { id: string; secret: string } } | undefined
+// from the installed CLI, never kept here. One sign-in per account at a time
+const gsigns = new Map<ProviderId, { verifier: string; client: { id: string; secret: string } }>()
 const GEMINI_REDIRECT = 'https://codeassist.google.com/authcode'
 async function geminiClient(): Promise<{ id: string; secret: string }> {
   const { realpath, readdir, readFile } = await import('node:fs/promises')
@@ -819,7 +834,7 @@ export async function startGeminiLogin(p: ProviderId): Promise<{ url: string }> 
   const client = await geminiClient()
   const verifier = randomBytes(48).toString('base64url')
   const challenge = createHash('sha256').update(verifier).digest('base64url')
-  gsign = { p, verifier, client }
+  gsigns.set(p, { verifier, client })
   const q = new URLSearchParams({
     client_id: client.id,
     redirect_uri: GEMINI_REDIRECT,
@@ -835,7 +850,8 @@ export async function startGeminiLogin(p: ProviderId): Promise<{ url: string }> 
   return { url: `https://accounts.google.com/o/oauth2/v2/auth?${q}` }
 }
 export async function finishGeminiLogin(p: ProviderId, code: string) {
-  if (!gsign || gsign.p !== p) throw new Error('Start the sign-in again: this one is gone')
+  const gsign = gsigns.get(p)
+  if (!gsign) throw new Error('Start the sign-in again: this one is gone')
   const r = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     body: new URLSearchParams({
@@ -877,7 +893,7 @@ export async function finishGeminiLogin(p: ProviderId, code: string) {
     ),
     { mode: 0o600 },
   )
-  gsign = undefined
+  gsigns.delete(p)
 }
 
 // --- Llama: Claude Code on Ollama (its Anthropic-compatible API), with Claude's model names swapped for Ollama's
@@ -1216,11 +1232,15 @@ function translated(child: ChildProcess, t: { line: (raw: string) => string[]; e
 
 // --- signing in to OpenAI from the page: Codex's device sign-in (a link and a one-time code), so it works from any
 // browser, the machine running Concierge included or not
-let signin: { child: ChildProcess; url?: string; code?: string; done?: boolean; ok?: boolean } | undefined
+// one sign-in per account at a time: starting one account's never ends another's
+type Signin = { child: ChildProcess; url?: string; code?: string; done?: boolean; ok?: boolean }
+const signins = new Map<ProviderId, Signin>()
+let signin: Signin | undefined // the one started last
 export function startOpenaiLogin(p: ProviderId = 'openai'): Promise<{ url: string; code: string }> {
-  signin?.child.kill()
+  signins.get(p)?.child.kill()
   const child = spawn('codex', ['login', '--device-auth'], { stdio: ['ignore', 'pipe', 'pipe'], env: envOf(p) })
-  const s: NonNullable<typeof signin> = { child }
+  const s: Signin = { child }
+  signins.set(p, s)
   signin = s
   const stop = setTimeout(() => child.kill(), 15 * 60_000) // the code expires in 15 minutes
   child.on('close', async () => {
@@ -1247,7 +1267,11 @@ export function startOpenaiLogin(p: ProviderId = 'openai'): Promise<{ url: strin
     child.stderr!.on('data', read)
   })
 }
-export const openaiLoginState = () => signin && { done: !!signin.done, ok: !!signin.ok }
+/** A sign-in's state: the named account's, or with no name the one started last. */
+export const openaiLoginState = (p?: ProviderId) => {
+  const s = p ? signins.get(p) : signin
+  return s && { done: !!s.done, ok: !!s.ok }
+}
 
 /** Ollama on this machine: up, and the models it has (Llama's agents run on one of them). */
 export async function ollamaState(p: ProviderId = 'llama'): Promise<{ up: boolean; models: string[] }> {

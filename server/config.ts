@@ -70,6 +70,8 @@ export type Config = {
   }
   // accounts beyond the built-in Claude, OpenAI and Llama (or settings for those): each with its own sign-in (providers.ts)
   accounts?: import('./providers.ts').Account[]
+  // accounts you removed: every machine deletes their sign-in when it reads this, one that was off included (signin.ts)
+  removedAccounts?: import('./signinRules.ts').Removed[]
   skillAutoBudgetUsd?: number // what Analyse may spend a month on its own, on the costliest skills of yours (skillAuto.ts); unset: $10
   skillsRepo?: string | string[] // git checkouts of your skills (e.g. ~/.claude, ~/.claude/private): pulled every hour, so a second machine keeps up
   // Basic (unset) or Advanced: how much of Concierge to tune (level.ts); the same on every machine and browser
