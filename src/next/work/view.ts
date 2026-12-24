@@ -103,6 +103,21 @@ export function zoomAt(v: View, k: number, p: Point, min = K_MIN): View {
   return { k: to, x: p.x - m.x * to, y: p.y - m.y * to }
 }
 
+/**
+ * Where the zoom buttons zoom about: the middle of the part of the map you can see. The field's own middle is empty
+ * when the map is small and stands at the top, and a zoom about nothing sends the map out of the field.
+ */
+export function zoomPoint(v: View, bounds: Rect | undefined, field: Rect): Point {
+  const mid = { x: field.x + field.w / 2, y: field.y + field.h / 2 }
+  if (!bounds) return mid
+  const a = toField(v, bounds)
+  const x0 = Math.max(field.x, a.x),
+    x1 = Math.min(field.x + field.w, a.x + bounds.w * v.k),
+    y0 = Math.max(field.y, a.y),
+    y1 = Math.min(field.y + field.h, a.y + bounds.h * v.k)
+  return x1 > x0 && y1 > y0 ? { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } : mid
+}
+
 /** Whether a box of the map lies inside the field as the view shows it now. */
 export function inView(v: View, r: Rect, field: Rect, margin = 0): boolean {
   const a = toField(v, r),

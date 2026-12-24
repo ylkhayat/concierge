@@ -66,11 +66,16 @@
   align-items: center;
 }
 /* a board that is not the map (a ticket's): its block is capped and centred in a wide pane, as the map's is; the ground
-   is the pane's, so nothing shows where the block ends */
+   is the pane's, so nothing shows where the block ends. Zoomed or moved, the map is cut at the pane's edges, never at
+   the block's: the pane clips, the block does not (it was cut by a box nobody could see) */
+.xb:not([data-map]) {
+  overflow: clip;
+}
 .xb:not([data-map]) > .xb-stage {
   width: 100%;
   max-width: 1248px;
   align-self: center;
+  overflow: visible;
 }
 .xb-edges path {
   fill: none;

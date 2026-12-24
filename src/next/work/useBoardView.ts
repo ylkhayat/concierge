@@ -38,6 +38,7 @@ import {
   viewOfCam,
   viewOfParam,
   zoomAt,
+  zoomPoint,
   type View,
 } from './view.ts'
 
@@ -343,7 +344,6 @@ export function useBoardView({
   useEffect(() => stop, [])
 
   const yours = () => Date.now() - touched.current < GIVE_WAY_MS
-  const centre = () => ({ x: live.current.field.w / 2, y: live.current.field.y + live.current.field.h / 2 })
   const reveal: BoardView['reveal'] = (r, o) => {
     if (o?.agent && yours()) return
     const v = cur.current,
@@ -372,7 +372,9 @@ export function useBoardView({
       took()
       moved.current = true
       const v = flight.current?.to ?? cur.current
-      go(zoomAt(v, v.k * f, centre(), live.current.min), true, { pace: OWN })
+      go(zoomAt(v, v.k * f, zoomPoint(v, live.current.bounds, live.current.field), live.current.min), true, {
+        pace: OWN,
+      })
     },
     panBy: (dx, dy) => {
       took()

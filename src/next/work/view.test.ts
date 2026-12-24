@@ -24,6 +24,7 @@ import {
   zoomAt,
   tripScale,
   viewOfCam,
+  zoomPoint,
 } from './view.ts'
 
 const field = { x: 0, y: 36, w: 1000, h: 564 } // a stage of 1000 × 600 under a 36px head
@@ -212,4 +213,15 @@ test('tripScale: near, the end’s scale; far, smaller the farther, never unread
     assert.ok(k >= was - 1e-9 && k - was < 0.02, 'it only grows as the camera nears, a little at a time')
     was = k
   }
+})
+
+test('the zoom buttons zoom about the part of the map on screen, not about an empty middle', () => {
+  const field = { x: 0, y: 0, w: 1000, h: 800 }
+  // a small map at the top of a tall field: its own middle
+  assert.deepEqual(zoomPoint({ k: 1, x: 0, y: 0 }, { x: 300, y: 20, w: 400, h: 100 }, field), { x: 500, y: 70 })
+  // a map larger than the field: the field's middle
+  assert.deepEqual(zoomPoint({ k: 2, x: -500, y: -500 }, { x: 0, y: 0, w: 2000, h: 2000 }, field), { x: 500, y: 400 })
+  // nothing of it on screen, or no map: the field's middle
+  assert.deepEqual(zoomPoint({ k: 1, x: 5000, y: 0 }, { x: 0, y: 0, w: 100, h: 100 }, field), { x: 500, y: 400 })
+  assert.deepEqual(zoomPoint({ k: 1, x: 0, y: 0 }, undefined, field), { x: 500, y: 400 })
 })
