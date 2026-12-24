@@ -203,6 +203,7 @@ const DROPPED = { at: 0 } // MOCK_EVENTS_DROP: when the streams were cut (-1: ar
 const EVENT_SEQ = { n: 1 } // the stream's ids, as the server numbers its patches
 const nextId = () => `mock:${++EVENT_SEQ.n}`
 let startedAtMock
+const RENAMED = {} // accounts renamed in this run: id → name
 const LIVE = process.env.MOCK_LIVE
 // without MOCK_LIVE: #104 is reviewed with findings (2 blocking), #110 is being reviewed, #106 has a very long title
 {
@@ -1023,6 +1024,14 @@ http
       return json(res, { ok: true, result: null })
     }
     // the batch writes of the lists (Work's "Run together"): accepted, nothing runs
+    // an account renamed (Settings → Accounts): kept for this run of the mock
+    const renames = /^\/accounts\/([^/]+)\/label$/.exec(p)
+    if (req.method === 'POST' && renames) {
+      const { label } = (await bodyOf(req)) ?? {}
+      if (!String(label ?? '').trim()) return json(res, { error: 'Give it a name, like Claude (personal)' }, 400)
+      RENAMED[decodeURIComponent(renames[1])] = String(label).trim().slice(0, 40)
+      return json(res, { ok: true })
+    }
     if (req.method === 'POST' && p === '/skills/set/review') {
       const b = await bodyOf(req)
       const set = setsMock.find((x) => x.place === b.key)
@@ -3538,6 +3547,7 @@ http
           today: { usd: 0, input: 0, output: 0, runs: 0 },
         },
       ]
+      for (const a of accounts) if (RENAMED[a.id]) a.label = RENAMED[a.id]
       if (p === '/providers')
         return json(res, {
           use: { review: 'claude', revise: 'claude', exec: 'claude-2', small: 'claude' },

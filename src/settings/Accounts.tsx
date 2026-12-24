@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
   Zap,
+  Pencil,
 } from 'lucide-react'
 import { Tabs } from '../components/Tabs.tsx'
 import { Pick } from '../ui/Pick.tsx'
@@ -26,6 +27,7 @@ import { AccountMachinesFor, notReadyOn, useAccountMachines } from '../component
 import { AccountSecurity } from '../components/AccountSecurity.tsx'
 import { inSettings } from '../copy.ts'
 import { useBasic } from '../level.ts'
+import { useAct } from '../act.ts'
 import { Group, input, More, Row } from '../ui/settings.tsx'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -351,7 +353,7 @@ export function Agents({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
-              <h3 className="truncate text-body font-semibold text-fg-1">{a.label}</h3>
+              <AccountName a={a} onSaved={read} />
               <StatusPill a={a} notReadyOn={notReady[a.id]} />
             </div>
             <p className="truncate text-meta text-fg-3">{accountLine(a)}</p>
@@ -1533,5 +1535,59 @@ export function AccountModels({
       </summary>
       {open && <div className="mt-2 divide-y divide-line rounded-ctl ">{rows}</div>}
     </details>
+  )
+}
+
+/** An account's name, and renaming it in place: the name alone changes, never what the account is or signs in as. */
+function AccountName({ a, onSaved }: { a: AccountView; onSaved: () => void }) {
+  const [name, setName] = useState<string>()
+  const save = useAct((label: string) =>
+    api(`/accounts/${encodeURIComponent(a.id)}/label`, { label }).then(() => {
+      onSaved()
+      setName(undefined)
+    }),
+  )
+  if (name === undefined)
+    return (
+      <>
+        <h3 className="truncate text-body font-semibold text-fg-1">{a.label}</h3>
+        <Button variant="ghost" size="sm" icon={Pencil} label="Rename" onClick={() => setName(a.label)} />
+      </>
+    )
+  const next = name.trim(),
+    ok = !!next && next !== a.label
+  return (
+    <>
+      <input
+        autoFocus
+        value={name}
+        maxLength={40}
+        onChange={(e) => setName(e.target.value)}
+        onFocus={(e) => e.target.select()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && ok) void save.run(next)
+          if (e.key === 'Escape') {
+            e.stopPropagation()
+            save.reset()
+            setName(undefined)
+          }
+        }}
+        className={`${input} w-52`}
+        aria-label="Account name"
+      />
+      <Button variant="primary" size="sm" act={save} onClick={() => void save.run(next)} disabled={!ok}>
+        Save
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          save.reset()
+          setName(undefined)
+        }}
+      >
+        Cancel
+      </Button>
+    </>
   )
 }

@@ -251,6 +251,25 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
     alignLater() // a new account: which machines have it signed in
     return c.json(await providersView())
   })
+  // rename an account: its name alone. Its id, its folder, its sign-in and its key stay as they are, so nothing that
+  // names it (who does what, the order, a repository's account) changes
+  app.post('/accounts/:id/label', async (c) => {
+    const id = c.req.param('id')
+    if (!isAccount(id)) return c.json({ error: 'No such account' }, 404)
+    const b = await c.req.json<{ label?: unknown }>().catch(() => ({ label: undefined }))
+    const label = typeof b.label === 'string' ? b.label.trim().slice(0, 40) : ''
+    if (!label) return c.json({ error: 'Give it a name, like Claude (personal)' }, 400)
+    if (accounts().some((a) => a.id !== id && a.label.toLowerCase() === label.toLowerCase()))
+      return c.json({ error: `Another account is already called ${label}` }, 400)
+    const mine = userConfig().accounts ?? [],
+      a = accountOf(id)
+    saveConfig({
+      accounts: mine.some((x) => x.id === id)
+        ? mine.map((x) => (x.id === id ? { ...x, label } : x))
+        : [...mine, { id, label, kind: a.kind }], // one of the first four: only what differs is kept
+    })
+    return c.json(await providersView())
+  })
   app.delete('/accounts/:id', async (c) => {
     const id = c.req.param('id')
     if (['claude', 'openai', 'llama'].includes(id) || !isAccount(id))
