@@ -21,10 +21,10 @@ export const SCREENS = [
   ['work-more', 'pr-102-board', '/review?pane=board#acme/app%23102', 'developer'],
   ['work-more', 'pr-102-explain', '/review?pane=explain#acme/app%23102', 'developer'],
   ['work-more', 'pr-107-board', '/review?pane=board#acme/app%23107', 'developer'],
-  // the pane in focus (the Board's default: the list put away, the lane a strip), out of it, and the map zoomed and panned
-  ['work-more', 'pr-107-board-beside', '/review?pane=board&panefocus=off#acme/app%23107', 'developer'],
+  // the Board in focus (your choice: the list put away, the lane a strip), and the map zoomed and panned
+  ['work-more', 'pr-107-board-focus', '/review?pane=board&panefocus=on#acme/app%23107', 'developer'],
   ['work-more', 'pr-107-board-zoomed', '/review?pane=board&view=1.5,-420,-160#acme/app%23107', 'developer'],
-  ['work-more', 'ticket-200-board-beside', '/ship?tpane=board&panefocus=off#AC-200', 'developer'],
+  ['work-more', 'ticket-200-board-focus', '/ship?tpane=board&panefocus=on#AC-200', 'developer'],
   ['work-more', 'pr-107-activity-focus', '/review?pane=activity&panefocus=on#acme/app%23107', 'developer'],
   ['work-more', 'pr-110-board', '/review?pane=board#acme/app%23110', 'developer'], // a run at work: the pointer's working state
   ['work-more', 'pr-107-explain', '/review?pane=explain#acme/app%23107', 'developer'],

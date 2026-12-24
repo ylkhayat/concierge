@@ -151,14 +151,13 @@ test('the travel’s frames run from one view to the other', () => {
   assert.deepEqual(between(a, b, 0.5), { x: -100, y: 50, k: 1.5 })
 })
 
-test('the Board asks for the room, a reading pane does not; a choice made for a kind of pane wins', () => {
-  assert.equal(wantsFocus('board'), true)
-  assert.equal(wantsFocus('activity'), false)
-  assert.equal(wantsFocus('check'), false)
-  assert.equal(wantsFocus('board', 'off'), false) // (the list kept beside the Board)
-  assert.equal(wantsFocus('activity', 'on'), true)
-  assert.equal(wantsFocus('board', 'off', 'on'), true) // (a link says it for the visit)
-  assert.equal(wantsFocus('board', null, 'off'), false)
+test('focus is one choice for the work page: off until you turn it on, whatever pane is on screen', () => {
+  assert.equal(wantsFocus(), false)
+  assert.equal(wantsFocus(null), false)
+  assert.equal(wantsFocus('on'), true)
+  assert.equal(wantsFocus('off'), false)
+  assert.equal(wantsFocus('off', 'on'), true) // (a link says it for the visit)
+  assert.equal(wantsFocus('on', 'off'), false)
 })
 
 // --- the camera a guide moves ------------------------------------------------------------------------------------------

@@ -557,7 +557,6 @@ export function WorkLayout({
   const here = pane ?? slide
   // focus: the kind of pane on screen is said to the shell, which gives it the list's room when that kind asks for it
   // (the Board does by default) or was given it with the control below. Said before the paint: nothing is drawn twice
-  useLayoutEffect(() => paneFocus.show(here), [here])
   const focused = usePaneFocus()
   // a mark on a tab: its count after the word, its state a dot on the icon (the tab keeps its width when a dot arrives)
   // (a count's room is kept on every tab that can have one: the read that brings it moves nothing; Activity has none, its
