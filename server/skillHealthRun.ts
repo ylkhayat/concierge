@@ -247,6 +247,16 @@ const dirOf = (p: Place, sk: { name: string; rel?: string }) => join(p.dir, sk.r
 const readOf = (p: Place, sk: { name: string; rel?: string; file?: string }) =>
   sk.file ? commandFiles(dirOf(p, sk), sk.file) : readSkill(dirOf(p, sk))
 
+/** Every skill of a place, read whole: the set review reads them together (skillSetRun.ts). */
+export async function setDocs(place: string, s: Store = healthStore()): Promise<SkillDoc[]> {
+  const p = s.places.find((x) => x.key === place)
+  if (!p) return []
+  const out: SkillDoc[] = []
+  for (const sk of Object.values(s.skills).filter((k) => k.place === place))
+    out.push({ name: sk.name, source: place, files: await readOf(p, sk).catch(() => []) })
+  return out.filter((d) => d.files.length).sort((a, b) => a.name.localeCompare(b.name))
+}
+
 // --- the check -----------------------------------------------------------------------------------------------------
 
 let running: Promise<void> | undefined

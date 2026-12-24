@@ -52,6 +52,7 @@ import {
   type Tab,
 } from './skillHealth/join.ts'
 import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
+import { SetBody, useSetReview, type SetOf } from './skillHealth/SetPage.tsx'
 import { SkillColumns, useSkillHealth } from './skillHealth/SkillSections.tsx'
 import { BiggestSavings } from './skillHealth/Cost.tsx'
 import { useHealthAct } from './skillHealth/SkillHealth.tsx'
@@ -428,7 +429,9 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const beside = width >= BESIDE
   // under 1280px of the view the list gives its room to the names (no sparkline), so two names never end alike
   const compact = width < 1280
-  const [pane, setPane] = useState<'list' | 'detail'>(() => (param('skill') || param('change') ? 'detail' : 'list'))
+  const [pane, setPane] = useState<'list' | 'detail'>(() =>
+    param('skill') || param('change') || param('source') ? 'detail' : 'list',
+  )
   // the period belongs to what the charts show, so it sits in the open page's head; the list's own head holds it only when the list is alone
   const period = (
     <Tabs
@@ -440,7 +443,11 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     />
   )
   // a skill source selected (its name in the list, clicked): the chat box talks to it (skillHealth/chat.ts)
-  const [source, setSource] = useState<{ key: string; name: string }>()
+  // (named by the link, ?source=<its key>: its set is open from the first frame)
+  const [source, setSource] = useState<{ key: string; name: string } | undefined>(() => {
+    const key = param('source')
+    return key ? { key, name: key } : undefined
+  })
   const esc = escapeOf({ beside, pane, skill: sel, source })
   useRowKeys(
     root,
@@ -591,6 +598,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     setSelState(undefined)
     setChangeState(undefined)
     setSource(s)
+    setPane('detail')
   }
   const clearAll = () => {
     setSelState(undefined)
@@ -761,6 +769,9 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             </p>
           ) : change ? (
             <ChangePage key={change.id} id={change.id} lead={back} onPick={setSel} />
+          ) : source ? (
+            // a source's row opens its skills as one set, as a stack's row opens its stack (skillHealth/SetPage.tsx)
+            <SetOfSource source={source} lead={back} onChange={openChange} />
           ) : !v && sel ? (
             // a skill opened by its link, the list still being read: its page, each part on its way in its place
             <Page skill head={<PageHead fit lead={back} name={<h1 className="type-title truncate">{sel}</h1>} />}>
@@ -897,6 +908,50 @@ function Page({
         </Grid>
       </div>
     </Stack>
+  )
+}
+
+/** A source's page: its skills read as one set, and the structure proposed for them. */
+function SetOfSource({
+  source,
+  lead,
+  onChange,
+}: {
+  source: { key: string; name: string }
+  lead?: ReactNode
+  onChange: (c: { id: string }) => void
+}) {
+  // (the server marks it stale as a review starts and ends: live.ts)
+  const sets = useApi<{ sets: SetOf[] }>('/skills/sets')
+  const set = sets.data?.sets.find((x) => x.place === source.key)
+  const review = useSetReview(source.key)
+  return (
+    <Page
+      head={
+        <PageHead
+          fit
+          lead={lead}
+          name={<h1 className="type-title truncate">{set?.label ?? source.name}</h1>}
+          sub={set ? `${set.skills} skills, read as one set` : undefined}
+          tools={
+            set?.review && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={RefreshCw}
+                act={review}
+                busy={set.reviewing || review.pending}
+                busyText="Reviewing"
+              >
+                Review again
+              </Button>
+            )
+          }
+        />
+      }
+    >
+      <SetBody set={set} onChange={onChange} />
+    </Page>
   )
 }
 

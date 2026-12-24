@@ -30,6 +30,7 @@ import { autoAnalyse, autoBudget, autoState, readyPlans } from '../skillAuto.ts'
 import { stale } from '../live.ts'
 import { evaluate, whenEvalsChange } from '../skillEvalRun.ts'
 import { healthStore } from '../skillHealthStore.ts'
+import { draftProposal, reviewSet, setsView, whenSetsChange } from '../skillSetRun.ts'
 import { allowHeld, removeOverride, restoreSkill, useDefaultInstead } from '../skillOverride.ts'
 
 /** Try a pending change on the skill's past runs, when it has an edit to try. */
@@ -60,6 +61,9 @@ export function skillHealthRoutes(app: App) {
     stale('/skills/ready')
   })
   whenEvalsChange(() => stale('/skills/health')) // a test's progress and its verdict
+  // a source's skills read as one set (skillSet.ts): the review runs in the background, a proposal starts as a change
+  whenSetsChange(() => stale('/skills/sets'))
+  app.get('/skills/sets', (c) => c.json({ sets: setsView() }))
   // after every check: the costliest skills of yours analysed on their own, within the month's budget (skillAuto.ts)
   whenChecked(() => void autoAnalyse().catch((e: Error) => console.warn('skill auto-analyse:', e.message)))
   // the Inbox's line per skill whose plan is ready, and what Analyse spent on its own this month
@@ -120,6 +124,10 @@ export function skillHealthRoutes(app: App) {
       .then(() => testChange(String(b.key)))
       .catch(() => {})
   })
+  act('/skills/set/review', (b) => {
+    void reviewSet(String(b.key)).catch(() => {})
+  })
+  act('/skills/set/draft', (b) => draftProposal(String(b.key), String(b.id)))
   // Test now: the pending change replayed on past runs (after an automatic analysis, or once you took other edits)
   act('/skills/health/test', (b) => {
     void testChange(String(b.key)).catch(() => {})

@@ -15,6 +15,54 @@ import { fixRef } from '../../server/skillChangeCheck.ts'
 const changes =
   process.env.MOCK_CHANGE === 'none' ? [] : [changeMock(process.env.MOCK_CHANGE === 'drafting' ? 'drafting' : 'ready')]
 const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))
+const SET_REVIEW = {
+  hash: 's1',
+  skills: 26,
+  verdict: 'The set fits, but for one passage three review skills repeat and two skills an agent cannot tell apart.',
+  facts: [
+    'review-pr and revise share about 310 tokens of the same passages',
+    "revise and review-exchange loaded together in 12 runs (100% of the rarer one's)",
+    'explain-change and explain-codebase have descriptions sharing 75% of their words',
+  ],
+  proposals: [
+    {
+      id: 'share:review-exchange+review-pr+revise',
+      kind: 'share',
+      title: 'Keep the reply shape once, in review-exchange',
+      skills: ['review-pr', 'revise', 'review-exchange'],
+      why: 'review-pr and revise both carry the reply shape that review-exchange already holds. Every review and every revise run loads it twice.',
+      evidence: [
+        'review-pr and revise share about 310 tokens of the same passages',
+        'revise and review-exchange loaded together in 12 runs',
+      ],
+      risk: 'A review run that never loads review-exchange would lose the shape.',
+      instruction:
+        'Move the reply shape out of review-pr and revise into review-exchange, and have both name it where they used it. Change nothing else.',
+    },
+    {
+      id: 'rename:explain-change+explain-codebase',
+      kind: 'rename',
+      title: 'Tell explain-change from explain-codebase by their descriptions',
+      skills: ['explain-change', 'explain-codebase'],
+      why: 'Both descriptions say "explain how the code works". An agent picking by description takes either.',
+      evidence: ['explain-change and explain-codebase have descriptions sharing 75% of their words'],
+      risk: 'A run that asked for one by its old wording may pick neither.',
+      instruction:
+        'Rewrite the two descriptions so each says what it explains and when to use it: one pull request, or the codebase as it stands. Keep the names.',
+    },
+  ],
+  costUsd: 0.86,
+}
+const setsMock = healthMock.view.places
+  .filter((p) => p.kind === 'source')
+  .map((p, i) => ({
+    place: p.key,
+    label: p.label,
+    owned: !!p.owned,
+    skills: healthMock.view.skills.filter((k) => k.place === p.key).length,
+    reviewing: false,
+    ...(i === 0 && { review: { ...SET_REVIEW, place: p.key, at: new Date(Date.now() - 2 * 3600_000).toISOString() } }),
+  }))
 // the change waiting on ship-tickets was tried on three of its past runs, and one came out worse (server/skillEval.ts)
 {
   const d = healthMock.details['ylkhayat-skills/ship-tickets']
@@ -945,6 +993,30 @@ http
       return json(res, { ok: true, result: null })
     }
     // the batch writes of the lists (Work's "Run together"): accepted, nothing runs
+    if (req.method === 'POST' && p === '/skills/set/review') {
+      const b = await bodyOf(req)
+      const set = setsMock.find((x) => x.place === b.key)
+      if (set) {
+        set.reviewing = true
+        stale('/skills/sets')
+        setTimeout(
+          () => {
+            set.reviewing = false
+            set.review = { ...SET_REVIEW, place: set.place, at: new Date().toISOString() }
+            stale('/skills/sets')
+          },
+          Number(process.env.MOCK_SET_MS ?? 4000),
+        )
+      }
+      return json(res, { ok: true, result: null })
+    }
+    if (req.method === 'POST' && p === '/skills/set/draft') {
+      const b = await bodyOf(req)
+      const x = setsMock.find((s) => s.place === b.key)?.review?.proposals.find((q) => q.id === b.id)
+      if (x) x.change = changes[0]?.id
+      stale('/skills/sets')
+      return json(res, { ok: true, result: x?.change ? { id: x.change } : null })
+    }
     if (req.method === 'POST' && p.startsWith('/skills/health/')) {
       const b = await bodyOf(req)
       const d = healthMock.details[b.key]
@@ -3266,6 +3338,9 @@ http
       const files = healthMock.versions?.[q.get('hash')]
       return v && files ? json(res, { ...v, files }) : json(res, { error: 'No such version of this skill' }, 404)
     }
+    // a source's skills read as one set (server/skillSet.ts): Personal is reviewed, with two proposals; Review again
+    // runs for MOCK_SET_MS (default 4s)
+    if (p === '/skills/sets') return json(res, { sets: setsMock })
     if (p === '/skills/health/skill') {
       const k = new URL(req.url, 'http://x').searchParams.get('key')
       // (the server always says what it measured: an empty list when nothing yet)

@@ -116,6 +116,8 @@ export const SCREENS = [
   ['views', 'skills-review', '/skills?skill=ship-tickets', 'developer'],
   ['views', 'skills-org', '/skills?skill=release-notes', 'developer'],
   ['views', 'skills-change', '/skills?change=crit1', 'developer'],
+  // a source's skills read as one set: the structure proposed (its row in the list opens it)
+  ['views', 'skills-set', '/skills?source=ylkhayat-skills', 'developer'],
   ['views', 'codebase', '/codebase', 'developer'],
   ['views', 'plans', '/plans', 'product'],
   ['views', 'design', '/design', 'design'],

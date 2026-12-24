@@ -12,6 +12,7 @@ import type { Plan } from './skillPlan.ts'
 import type { Version } from './skillVersions.ts'
 import type { Change } from './skillChangeCheck.ts'
 import type { Tested } from './skillEval.ts'
+import type { SetReview } from './skillSet.ts'
 
 export const HEALTH_DIR = join(STATE_DIR, 'skill-health')
 const FILE = join(HEALTH_DIR, 'store.json')
@@ -120,6 +121,7 @@ export type Store = {
   gone: Record<string, { name: string; place: string; at: string }> // skills no source has now: their history, kept 90 days
   changes: Record<string, Change> // changes across skills (skillChange.ts), by id: kept apart from the per-skill proposals
   copySettle: Record<string, CopySettle> // by `<source>/<name>` (skillCopies.ts)
+  sets?: Record<string, SetReview> // by source: its skills read as one set, and the structure proposed (skillSet.ts)
   // Analyse on its own (skillAuto.ts): this month's spend, and the version of each skill it last read (once a version)
   auto?: { month: string; spentUsd: number; done: Record<string, string> }
   baselined?: string // when the first check ran: what it found then is flagged, not held
