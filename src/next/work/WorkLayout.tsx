@@ -26,6 +26,7 @@ import {
   MoreHorizontal,
   X,
   type LucideIcon,
+  Users,
 } from 'lucide-react'
 import {
   Children,
@@ -51,7 +52,9 @@ import { anchorTo, hide, placeNow } from '../../design/pop.ts'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { TabBar, type TabItem } from '../../design/TabBar.tsx'
 import { Tip } from '../../design/Tip.tsx'
-import { SectionLabel } from '../kit/Row.tsx'
+import { ListRow, SectionLabel } from '../kit/Row.tsx'
+import { Dot } from '../../design/Dot.tsx'
+import { useApi } from '../../query.ts'
 import { isTyping, type Activity } from '../../lib.ts'
 import { Quotable, StopAbove, Transcript } from '../../ui/Thread.tsx'
 import { Chat } from './Chat.tsx'
@@ -362,6 +365,39 @@ export function Pop({
   )
 }
 
+type Mate = { key: string; label: string; title: string; state: 'running' | 'queued'; here: boolean }
+/** Who is at work on this piece of work, when it is two agents or more: they work together (each was told of the
+ *  other, server/work.ts teamNote), and this says so and lists them. One agent alone is the status beside it. */
+function Team({ on }: { on: string }) {
+  const q = useApi<{ team: Mate[] }>(`/works/team?on=${encodeURIComponent(on)}`, { retry: false })
+  const team = q.data && Array.isArray(q.data.team) ? q.data.team : []
+  if (team.length < 2) return null
+  return (
+    <span className="work-team">
+      <Pop label={`${team.length} agents together`} icon={Users} tip="The agents at work on this piece of work">
+        <div className="work-team-list">
+          <p className="work-team-say">Each knows of the others and keeps to its own part.</p>
+          {team.map((m) => (
+            <ListRow
+              key={m.key}
+              size="2"
+              lead={
+                <Dot
+                  tone={m.state === 'running' ? 'run' : 'idle'}
+                  live={m.state === 'running'}
+                  hollow={m.state === 'queued'}
+                />
+              }
+              title={[m.label, m.title].filter(Boolean).join(' · ')}
+              sub={`${m.state === 'running' ? 'Working' : 'Waiting for a machine'}${m.here ? ' · this page' : ''}`}
+            />
+          ))}
+        </div>
+      </Pop>
+    </span>
+  )
+}
+
 export type Live = {
   feed: Activity[]
   working: boolean
@@ -653,6 +689,7 @@ export function WorkLayout({
                 </Pop>
               </StopAbove.Provider>
             )}
+            <Team on={subject} />
             <Chip dot={chip.tone} live={live.working}>
               {chip.label}
             </Chip>

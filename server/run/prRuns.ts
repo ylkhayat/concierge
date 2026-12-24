@@ -1003,6 +1003,20 @@ export function tell(key: string, text: string, then: (text: string) => void, sh
   return afterward.has(key) ? 'after' : 'now'
 }
 
+/**
+ * A fact from Concierge for an agent at work, read between its steps. Only then: one that is wrapping up, queued or
+ * gone is not told (true: it was), and nothing is started or kept for later. The feed says it as Concierge's, not yours.
+ */
+export function tellNow(key: string, text: string, said: string): boolean {
+  const child = children.get(key)
+  if (!child?.stdin?.writable || resultIn.has(key)) return false
+  child.stdin.write(userLine(text))
+  note(key, { at: new Date().toISOString(), kind: 'event', text: said })
+  bus.emit('change')
+  bus.emit('exec')
+  return true
+}
+
 /** Fresh work: no session of its own to continue yet (a reply or a resume has one, and stays on its provider). */
 export const fresh = (t: {
   provider?: ProviderId

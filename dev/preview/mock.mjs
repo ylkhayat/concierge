@@ -2773,6 +2773,14 @@ http
     // ~20 worktrees, for the Agents graph's density; MOCK_SKILLS=fail: the read fails)
     if (req.method === 'POST' && /^\/(prs|exec)\/.+\/(background\/stop|cancel|dismiss|resume-terminal)$/.test(p)) {
       const what = p.split('/').pop()
+      // a stopped run's agent leaves the front desk's list (the switcher's "End this agent")
+      if (what === 'cancel') {
+        const m = /^\/(prs|exec)\/(.+)\/cancel$/.exec(decodeURIComponent(p))
+        if (m)
+          deskState.ended.add(
+            m[1] === 'prs' ? `pr:${m[2]}` : m[2] === 'run-200' ? 'ticket:AC-200' : `ticket:AC-${m[2].slice(4)}`,
+          )
+      }
       return json(
         res,
         what === 'stop'
@@ -3801,6 +3809,30 @@ http
           { name: 'sentry', status: 'connected' },
         ])
     }
+    // who is at work on a piece of work (WorkLayout.tsx Team): #102 has two agents together, the rest one or none
+    if (p === '/works/team')
+      return json(res, {
+        team: (new URL(req.url, 'http://x').searchParams.get('on') ?? '').endsWith('#102')
+          ? [
+              {
+                key: 'acme/app#102',
+                member: 'pr:acme/app#102',
+                label: '#102',
+                title: 'Proration path',
+                state: 'running',
+                here: true,
+              },
+              {
+                key: 'exec:run-200',
+                member: 'ticket:AC-200',
+                label: 'AC-200',
+                title: 'Pause a seat',
+                state: 'running',
+                here: false,
+              },
+            ]
+          : [],
+      })
     // the front desk, the chat box's half (deskMock, at the foot of this file)
     if (p.startsWith('/frontdesk') && (await deskMock(req, res, p))) return
     json(res, { error: 'mock' }, 404)

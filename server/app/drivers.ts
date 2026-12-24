@@ -1,7 +1,7 @@
 // --- one driver per Work (work.ts driverOf): a ticket's run and each of its PRs kept their own next steps, session and
 import { gitAsk, stackWordHolds } from '../side.ts'
 import { type Context } from 'hono'
-import { asRun, driverOf, liveOther, type WorkRun } from '../work.ts'
+import { asRun, driverOf, liveOther, teamNote, teamOf, type WorkRun } from '../work.ts'
 import { ops } from '../actions.ts'
 import { decisionsOnly, noPublish, stepHash, type NextSteps } from '../next.ts'
 import { stackChoices } from '../reply.ts'
@@ -9,7 +9,7 @@ import { fleet } from '../fleet.ts'
 import { machines, token as machineToken } from '../machines.ts'
 import { call } from '../worker.ts'
 import { runRight } from '../runner.ts'
-import { tell, bus, note, ticketBusy, enqueue } from '../runner.ts'
+import { tell, tellNow, bus, note, ticketBusy, enqueue } from '../runner.ts'
 import { steersOf } from '../discussions.ts'
 import type { Offered } from '../contract.ts'
 import { draftsFor } from '../replies.ts'
@@ -25,8 +25,9 @@ import { decide, due, replanPrompt, spend } from '../replan.ts'
 import { MOVES_REMINDER, withDirections } from '../moves.ts'
 import { save, state, type ExecRun, type Pr } from '../store.ts'
 import { every } from '../every.ts'
+import { stale } from '../live.ts'
 import { gateOn, publishOn } from '../publish.ts'
-import { checkWatches, goWith, jobTail, liveGo, settleGo, startWait } from './alertsFeed.ts'
+import { checkWatches, goWith, jobTail, liveGo, once, settleGo, startWait } from './alertsFeed.ts'
 import { ASK, type Offer, REPLY_NOTE, continueExec, factsOn, stepsFor, stepsKnown } from './answers.ts'
 import { answered, driveKey, driveOf, holdWords } from './handoff.ts'
 import { pr } from './scopeView.ts'
@@ -722,3 +723,39 @@ export function startDrivers() {
   app.get('/prs/:id/next', prNext(false))
   app.post('/prs/:id/next', prNext(true))
 }
+
+// ── Working together: the runs at work on one Work know of each other, and its pages say who they are ────────────────
+/** The agents at work on the Work a page shows (a PR's id, a ticket's id or its key): who, on which part, how each stands. */
+export function teamFor(on: string) {
+  const member = memberOf(on) ?? (state.prs[on] ? `pr:${on}` : on.includes(':') ? on : `ticket:${on}`)
+  const { members } = workOfMember(member)
+  const of = (k: string) => members.find((m) => m.key === k)
+  return teamOf(workRuns(member)).map((r) => ({
+    key: r.key,
+    member: r.member,
+    label: r.stack ? 'the stack' : (of(r.member)?.label ?? r.member.replace(/^\w+:/, '')),
+    title: r.stack ? '' : (of(r.member)?.title ?? ''),
+    state: r.state as 'running' | 'queued',
+    since: r.at,
+    here: r.member === member,
+  }))
+}
+app.get('/works/team', (c) => c.json({ team: teamFor(c.req.query('on') ?? '') }))
+/** A run started (`key`: a PR's id or exec:<run>): each other agent at work on its Work is told, between its steps, once a day for the two of them. */
+function joined(key: string) {
+  const member = memberOf(key)
+  if (!member) return
+  const team = teamFor(member)
+  const me = team.find((r) => r.key === key)
+  if (!me || team.length < 2) return
+  for (const r of team) {
+    if (r.key === key || r.state !== 'running') continue
+    const others = [me, ...team.filter((x) => x.key !== key && x.key !== r.key)]
+    if (!once(`team:${key}>${r.key}`)) continue
+    tellNow(r.key, teamNote(r.label, others), `Told that an agent started on ${me.label}: they work together on this.`)
+  }
+  stale('/works/team')
+}
+bus.on('started', (id: string) => joined(id))
+bus.on('exec-started', (run: ExecRun) => joined(`exec:${run.id}`))
+bus.on('finished', () => stale('/works/team'))

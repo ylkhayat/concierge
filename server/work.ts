@@ -205,3 +205,23 @@ export function shippedByMerge(
     .at(-1)!
   return !last || run.queuedAt <= last // (a merge whose time isn't known: the run is taken as the one that shipped it)
 }
+
+/** The runs at work on a Work now (working or waiting to), the oldest first: one works alone, two or more work together. */
+export const teamOf = (runs: WorkRun[]): WorkRun[] => runs.filter(live).sort((a, b) => a.at.localeCompare(b.at))
+
+/**
+ * What an agent at work is told the moment another starts on the same piece of work, so both know they work together:
+ * who it is, on which part, and what that asks of it. `others`: every part with an agent at work, the newcomer first.
+ */
+export function teamNote(self: string, others: { label: string; title?: string }[]): string {
+  if (!others.length) return ''
+  const name = (o: { label: string; title?: string }) => (o.title ? `${o.label} "${o.title}"` : o.label)
+  const [first, ...rest] = others
+  return [
+    `Concierge: another agent just started on ${name(first)}, a part of the same piece of work as yours (${self}). You are working together now.`,
+    ...(rest.length ? [`Also at work on it: ${rest.map(name).join('; ')}.`] : []),
+    'Each of you keeps to its own part and its own branch: never push to its branch, never reply on its threads, never redo what it is doing.',
+    'What the developer decides on any part holds for all of you. If your work needs something of its part, say so in your closing block (a handover) instead of doing it yourself.',
+    'Carry on with what you were doing.',
+  ].join('\n')
+}

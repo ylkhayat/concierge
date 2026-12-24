@@ -137,6 +137,12 @@ fifteen agents and useless at a hundred. Three things take its place (`src/next/
   went anywhere. Enter: you go to that agent.**
 - **The Agents page** holds every agent, for browsing.
 
+**Ending an agent** is in the switcher: "End this agent" stops the run of the row you are on, on a second press.
+
+**Working together.** A piece of work can have two agents or more at work on its parts. Its page says so beside the
+status ("2 agents together", with who and on which part), and they know it: the one that starts reads it in its prompt,
+and each one already at work is told between its steps (`server/work.ts` `teamNote`, `server/app/drivers.ts` `joined`).
+
 Still to come: **watching** an agent, so the ones you follow are first in the switcher.
 
 ## A second agent on the same work

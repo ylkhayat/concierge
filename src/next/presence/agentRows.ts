@@ -158,3 +158,13 @@ export function gaugeOf(feed: readonly FeedLine[]): Gauge {
   g.skills = [...times].map(([name, n]) => ({ name, times: n })).sort((a, b) => b.times - a.times)
   return g
 }
+
+/** Where a journey's agent is stopped (POST): its pull request's run, or its own; none when nothing of it is at work. */
+export const stopOf = (j: Pick<Journey, 'kind' | 'id' | 'run' | 'state'>): string | undefined =>
+  !j.run || j.state === 'idle'
+    ? undefined
+    : j.run.startsWith('exec:')
+      ? `/exec/${j.run.slice(5)}/cancel`
+      : j.kind === 'pr'
+        ? `/prs/${encodeURIComponent(j.id)}/cancel`
+        : undefined

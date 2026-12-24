@@ -197,7 +197,12 @@ export function workNow(members: { key: string; label: string }[], here: string)
       return `- ${id}: ${!r ? 'no run yet' : r.state === 'running' || r.state === 'queued' ? `its agent is ${r.state === 'running' ? 'WORKING now' : 'queued'}${r.label ? ` (${r.label})` : ''}` : `its last run ${r.state}`}${o?.branch ? `, building on branch ${o.branch}${o.sha ? ` at ${o.sha.slice(0, 9)}` : ''}` : ''}${r?.prs.length ? `, PRs ${r.prs.map((p) => `#${p.number}`).join(', ')}` : ''}`
     })
     .filter(Boolean)
-  return lines.length ? `\n\nWhere the other parts stand now (Concierge, live):\n${lines.join('\n')}` : ''
+  if (!lines.length) return ''
+  // (an agent at work on another part: said outright, so the two know they work together: work.ts teamNote tells the other)
+  const together = lines.some((l) => /working now|WORKING now/.test(l))
+    ? "\nWhere an agent is working now, you work together with it: each keeps to its own part and branch, never pushes to the other's branch or replies on its threads, and says in its closing block what it leaves for the other."
+    : ''
+  return `\n\nWhere the other parts stand now (Concierge, live):\n${lines.join('\n')}${together}`
 }
 
 export const app = new Hono().basePath('/api')

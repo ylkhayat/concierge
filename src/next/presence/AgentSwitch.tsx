@@ -3,9 +3,10 @@
 //   AgentSwitch   a dialog over the page: the agents as rows (the task, its domain and what it is doing now), the ones
 //                 that need you first; the arrows walk them and the pane beside says what that agent is doing as
 //                 facts and counts, live (the skill it follows or its own way, the round, its steps, its plan). Typing filters, so a hundred agents are a few letters away. Esc: you are where you were,
-//                 nothing went anywhere. Enter: you go to that agent.
+//                 nothing went anywhere. Enter: you go to that agent. "End this agent" stops its run, on a
+//                 second press.
 // The rows, the filter and the lines are presence/agentRows.ts (pure, tested); this draws them with the kit's parts.
-import { BookOpen, Bot } from 'lucide-react'
+import { BookOpen, Bot, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Badge } from '../../design/Badge.tsx'
 import { StepMeter } from '../../design/Meter.tsx'
@@ -15,12 +16,14 @@ import { Dot } from '../../design/Dot.tsx'
 import { move, navKey } from '../../design/listNav.ts'
 import { SearchField } from '../../design/SearchField.tsx'
 import { K } from '../../design/shortcuts.ts'
-import { useNow } from '../../lib.ts'
+import { useAct } from '../../act.ts'
+import { useArm } from '../../arm.tsx'
+import { api, useNow } from '../../lib.ts'
 import { useFeed } from '../../live.ts'
 import { wordsOf, type Journey } from '../dock/desk.ts'
 import { clockOf } from '../dock/watch.ts'
 import { ListRow } from '../kit/Row.tsx'
-import { feedOf, findRows, gaugeOf, pulseOf, rowsOf, summaryOf, type AgentRow } from './agentRows.ts'
+import { feedOf, findRows, gaugeOf, pulseOf, rowsOf, stopOf, summaryOf, type AgentRow } from './agentRows.ts'
 import { LOOK } from './presence.ts'
 import './presence.css'
 
@@ -91,6 +94,10 @@ export function AgentSwitch({
     onClose()
     onGo(r.journey)
   }
+  // ending an agent asks twice (the arm): the first press arms the button for a moment, the second stops the run
+  const { armed, arm } = useArm()
+  const stopUrl = cur && stopOf(cur.journey)
+  const stop = useAct(() => api(stopUrl!, {}))
   return (
     <Dialog
       open={open}
@@ -99,9 +106,22 @@ export function AgentSwitch({
       title="Agents"
       description={pulseOf(summaryOf(all)) ?? 'No agent is at work.'}
       footer={
-        <Button variant="primary" disabled={!cur} keys={K.listOpen} onClick={() => go(cur)}>
-          Go to it
-        </Button>
+        <>
+          <Button
+            variant="ghost"
+            tone="danger"
+            icon={Square}
+            disabled={!stopUrl}
+            act={stop}
+            armed={armed === cur?.key}
+            onClick={() => cur && arm(cur.key, () => void stop.run())}
+          >
+            {armed === cur?.key ? 'Confirm' : 'End this agent'}
+          </Button>
+          <Button variant="primary" disabled={!cur} keys={K.listOpen} onClick={() => go(cur)}>
+            Go to it
+          </Button>
+        </>
       }
     >
       <div

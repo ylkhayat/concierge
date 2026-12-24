@@ -54,6 +54,25 @@
   align-items: center;
   gap: var(--s-2);
 }
+/* who is at work on it with this one (two or more agents): at the row's far end from the status, so when it comes the
+   chip and the sentence stay where they are (the row starts at the left, and ends at the right from wide) */
+.work-team {
+  order: 1;
+}
+.work:is([data-main='wide'], [data-main='ultra']) .work-team {
+  order: -1;
+}
+.work-team-list {
+  display: flex;
+  flex-direction: column;
+  min-width: var(--side-pane-w);
+}
+.work-team-say {
+  padding: var(--s-2) var(--s-3);
+  color: var(--fg-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
 .work-status-skel {
   display: block;
   width: var(--side-pane-w);
@@ -216,10 +235,24 @@
   left: 0;
   right: var(--aside);
 }
+/* one of them is shown, and the change is a crossfade: the one that leaves fades out while the one that comes fades in,
+   each a few pixels along the way the tabs go (Activity at the left, the Board at the right). A transition, not an
+   animation: nothing plays when the page is first drawn. The one not shown stays out of reach (visibility) once gone. */
 .work-read,
 .work-canvas,
 .work-lane {
   visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur-slow) var(--ease-out),
+    translate var(--dur-slow) var(--ease-out),
+    visibility 0s linear var(--dur-slow);
+}
+.work-read {
+  translate: calc(var(--s-3) * -1) 0;
+}
+.work-canvas {
+  translate: var(--s-3) 0;
 }
 /* the conversation's region is its column and the two gutters, from the page's left edge: the header's, the tabs', the
    rows' and the chat box's (which stands on this region) are one edge */
@@ -245,12 +278,9 @@
 .work[data-slide='activity'] .work-read,
 .work[data-slide='board'] .work-canvas {
   visibility: visible;
-  animation: work-in var(--dur) var(--ease-out);
-}
-@keyframes work-in {
-  from {
-    opacity: 0;
-  }
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 0s;
 }
 /* the Board's conversation: under 1100px a sheet over the board, opened from its corner; from 1100px a lane at its left */
 .work-lane {
@@ -262,7 +292,8 @@
 }
 .work[data-slide='board'] .work-lane[data-open] {
   visibility: visible;
-  animation: work-in var(--dur) var(--ease-out);
+  opacity: 1;
+  transition-delay: 0s;
 }
 .work-chat-toggle {
   position: absolute;
@@ -281,7 +312,8 @@
   }
   .work[data-slide='board'] .work-lane {
     visibility: visible;
-    animation: work-in var(--dur) var(--ease-out);
+    opacity: 1;
+    transition-delay: 0s;
   }
   .work-chat-toggle {
     display: none;
@@ -784,6 +816,11 @@
   .chat > .pane-head {
     height: var(--bar-h);
     padding-left: calc(var(--s-2) + var(--ctl-md) + var(--s-2));
+  }
+}
+@keyframes work-in {
+  from {
+    opacity: 0;
   }
 }
 .work-new {

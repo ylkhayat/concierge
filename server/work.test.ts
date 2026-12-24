@@ -12,6 +12,8 @@ import {
   twoDrivers,
   workFor,
   type WorkStore,
+  teamNote,
+  teamOf,
 } from './work.ts'
 
 const edges: Record<string, string[]> = {
@@ -287,4 +289,25 @@ test('status follows the Work: every PR merged ships the ticket, unless a run wo
     true,
   ) // the last merge counts
   assert.equal(shippedByMerge([m()], run('done', '2026-01-03T00:00:00Z')), true) // merge time unknown
+})
+
+test('who is at work on a Work: the live runs, the oldest first, and what one is told when another joins', () => {
+  const run = (key: string, state: 'running' | 'queued' | 'done', at: string) => ({
+    key,
+    member: `pr:${key}`,
+    state,
+    at,
+  })
+  const runs = [run('b', 'running', '2'), run('c', 'done', '3'), run('a', 'queued', '1')]
+  assert.deepEqual(
+    teamOf(runs).map((r) => r.key),
+    ['a', 'b'],
+  )
+  assert.deepEqual(teamOf([run('c', 'done', '3')]), [])
+  const note = teamNote('#12', [{ label: '#13', title: 'Seat table' }, { label: 'AC-200' }])
+  assert.match(note, /another agent just started on #13 "Seat table"/)
+  assert.match(note, /yours \(#12\)/)
+  assert.match(note, /Also at work on it: AC-200\./)
+  assert.match(note, /never push to its branch/)
+  assert.equal(teamNote('#12', []), '')
 })
