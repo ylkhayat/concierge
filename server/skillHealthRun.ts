@@ -51,6 +51,7 @@ import { applySwitches, carryChanges, changeFor, changeProposals, settleChanges,
 import { settleProposal, type Probe } from './skillLanding.ts'
 import { noteOf } from './skillChangeCheck.ts'
 import { settleOwnCopies } from './skillCopies.ts'
+import { mayPublish as mayPublishTested } from './skillEval.ts'
 
 const SOURCES_DIR = join(STATE_DIR, 'skill-sources')
 const EDITS_DIR = join(STATE_DIR, 'skill-edits')
@@ -1040,20 +1041,32 @@ const editsOf = (p: Proposal) =>
  * Approve a proposal. A source we own: one commit for the skill on a branch of its own, opened as
  * a pull request (`pr`: its only way to main). One we don't: a local override (`override`), applied whenever the skill is loaded.
  */
-export async function approve(key: string, how: 'pr' | 'override', s: Store = healthStore()) {
+/**
+ * A pending proposal's two versions of its skill: as it reads now (`live`), and with the edits taken in (`made`), whose
+ * hash names the version the change makes (`result`). An evaluation replays both (skillEvalRun.ts); approve lands `made`.
+ */
+export async function versionsOf(key: string, s: Store = healthStore()) {
   const p = need(key, s)
   if (p.status !== 'pending') throw new Error(`This proposal is ${p.status}`)
   if (p.stale) throw new Error(`${p.name} changed since this was proposed: check again`)
   const place = s.places.find((x) => x.key === p.place)
   if (!place) throw new Error(`${p.place} is no longer a skill source`)
-  // the text the skill will read once this lands: names the version it makes when a check sees it
-  const now = await readOf(place, s.skills[key] ?? p)
+  const live = await readOf(place, s.skills[key] ?? p)
   const edits = new Map(editsOf(p).map((e) => [e.file, e.edit]))
   const made = [
-    ...now.map((f) => (edits.has(f.path) ? { ...f, text: edits.get(f.path)!(f.text) } : f)),
-    ...[...edits].filter(([f]) => !now.some((x) => x.path === f)).map(([path, edit]) => ({ path, text: edit('') })),
+    ...live.map((f) => (edits.has(f.path) ? { ...f, text: edits.get(f.path)!(f.text) } : f)),
+    ...[...edits].filter(([f]) => !live.some((x) => x.path === f)).map(([path, edit]) => ({ path, text: edit('') })),
   ].sort((a, b) => (a.path === 'SKILL.md' ? -1 : b.path === 'SKILL.md' ? 1 : a.path.localeCompare(b.path)))
-  p.resultHash = skillHashOf(made)
+  return { name: p.name, p, place, live, made, result: skillHashOf(made) }
+}
+
+/** `force`: publish a change its test on past runs found worse (the owner read why and goes on). */
+export async function approve(key: string, how: 'pr' | 'override', s: Store = healthStore(), force = false) {
+  // the text the skill will read once this lands: names the version it makes when a check sees it
+  const { p, place, result } = await versionsOf(key, s)
+  p.resultHash = result
+  const may = mayPublishTested(p.tested, result)
+  if (!may.ok && !force) throw new Error(may.why)
   if (how === 'override') {
     const by = shadowOf(p.name, place)
     if (by)
@@ -1567,6 +1580,16 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
         ? { since: analysedSince.get(key) ?? new Date().toISOString() }
         : undefined,
     analyseError: analysing.get(key),
+    // its test on past runs (skillEvalRun.ts): one under way, the last one's error, and whether the verdict kept is
+    // for the edits taken now (another choice of edits is untested)
+    testing: await import('./skillEvalRun.ts').then((R) => R.evalState(key)),
+    testedNow:
+      !!p?.tested &&
+      p.status === 'pending' &&
+      (await versionsOf(key, s).then(
+        (v) => v.result === p.tested!.result,
+        () => false,
+      )),
     ...changeState(sk, committedOf(key, s), s.versions[key] ?? []),
     // Analyse: offered on the text as it reads now, whatever became of the last change (but an open PR's)
     analyse: canAnalyse(p, sk.hash),

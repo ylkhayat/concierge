@@ -8,13 +8,21 @@ import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
-import { analyseReviewPr, REVIEW_KEY } from './mock/reviewPr.mjs'
+import { analyseReviewPr, REVIEW_KEY, TESTED } from './mock/reviewPr.mjs'
 import { addBliroExec, analyseBliroExec, BLIRO_KEY } from './mock/bliroExec.mjs'
 import { fixRef } from '../../server/skillChangeCheck.ts'
 // a change across skills (MOCK_CHANGE=none: none yet; =drafting: drafting since the mock started)
 const changes =
   process.env.MOCK_CHANGE === 'none' ? [] : [changeMock(process.env.MOCK_CHANGE === 'drafting' ? 'drafting' : 'ready')]
 const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))
+// the change waiting on ship-tickets was tried on three of its past runs, and one came out worse (server/skillEval.ts)
+{
+  const d = healthMock.details['ylkhayat-skills/ship-tickets']
+  if (d?.proposal?.status === 'pending') {
+    d.proposal.tested = TESTED
+    d.testedNow = true
+  }
+}
 // a landed skill like the owner's bliro-exec: Analyse on it makes a plan with the server's own functions
 addBliroExec(healthMock)
 // MOCK_PLAN=ready: Analyse already ran on its own, its plan waits (the Inbox's line for it); =long: a plan of many steps
@@ -944,6 +952,20 @@ http
       // after MOCK_ANALYSE_MS (default 8s); MOCK_ANALYSE=fail ends it with an error
       // Check for updates: running for MOCK_UPDATE_MS (default 4s), then one skill moved on (or MOCK_UPDATE=none: nothing)
       // Open PR: committed on a branch and opened (the version it makes is coming), landed after MOCK_LAND_MS (default 6s)
+      // Test: replays for MOCK_TEST_MS (default 5s), then the same verdict again
+      if (p === '/skills/health/test' && d?.proposal) {
+        d.testing = { done: 0, total: 6 }
+        stale('/skills/health')
+        const step = Number(process.env.MOCK_TEST_MS ?? 5000) / 6
+        const tick = () => {
+          if (!d.testing) return
+          if (++d.testing.done >= 6) delete d.testing
+          stale('/skills/health')
+          if (d.testing) setTimeout(tick, step)
+        }
+        setTimeout(tick, step)
+        return json(res, { ok: true, result: null })
+      }
       if (p === '/skills/health/approve' && d?.proposal) {
         const pr = 'https://github.com/ylkhayat/skills/pull/42' // (a write to a skill repository is always a PR)
         const vs = d.versions ?? []

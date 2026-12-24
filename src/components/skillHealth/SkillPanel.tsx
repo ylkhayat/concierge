@@ -321,6 +321,56 @@ export function AnalyseButton({ d }: { d?: HealthDetail }) {
   )
 }
 
+const TESTED_TONE = { better: 'ok', same: 'ok', worse: 'fail', none: 'idle' } as const
+/**
+ * A change tried on the skill's own past runs (server/skillEval.ts): each run replayed without the change and with it,
+ * judged blind. One line: under way with how far, the verdict with what it cost, or that it is not tested (other edits
+ * were taken since, or no test ran yet), with the button that runs it.
+ */
+function Tested({ d, act }: { d: HealthDetail; act: ReturnType<typeof useHealthAct> }) {
+  const t = d.proposal?.tested
+  const going = d.testing && !d.testing.error ? d.testing : undefined
+  const now = d.testedNow && t ? t : undefined
+  const usd = (n: number) => `$${n.toFixed(2)}`
+  return (
+    <Stack gap={1}>
+      <Cluster gap={2}>
+        <Dot tone={going ? 'run' : now ? TESTED_TONE[now.verdict] : 'idle'} live={!!going} />
+        <span className="min-w-0 text-small text-fg-2">
+          {going
+            ? going.total
+              ? `Testing on past runs · replay ${Math.min(going.done + 1, going.total)} of ${going.total}`
+              : 'Testing on past runs · finding runs to replay'
+            : now
+              ? `${now.why}${now.perRun ? ` · ${usd(now.perRun.before)} → ${usd(now.perRun.after)} a run` : ''}${now.costUsd ? ` · the test cost ${usd(now.costUsd)}` : ''}`
+              : t
+                ? 'Tested with other edits than the ones taken now'
+                : 'Not tested on past runs'}
+        </span>
+        {!going && (
+          <Button
+            variant="ghost"
+            size="sm"
+            act={act}
+            tip="Replays up to three of its finished runs twice, without the change and with it"
+          >
+            {now ? 'Test again' : 'Test'}
+          </Button>
+        )}
+      </Cluster>
+      {now?.cases
+        .filter((c) => c.verdict === 'worse')
+        .map((c) => (
+          <p key={c.id} className="max-w-col-w text-small text-fg-3">
+            {c.item}: {c.why.replace(/\.$/, '')}.
+            {c.after.missing?.length ? ` Missing: ${c.after.missing.join('; ')}.` : ''}
+          </p>
+        ))}
+      {d.testing?.error && <Why>{`The test failed: ${d.testing.error}`}</Why>}
+    </Stack>
+  )
+}
+
 /** `head`: Analyse is in the section's header (AnalyseButton), not on this line. */
 export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; head?: boolean }) {
   const p = d.proposal
@@ -333,6 +383,11 @@ export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; 
   const skip = useHealthAct('reject', { key })
   const fork = useHealthAct('fork', { key, confirm: true })
   const unpatch = useHealthAct('unpatch', { name: d.name })
+  const test = useHealthAct('test', { key })
+  const anyway = useHealthAct('approve', { key, how: 'pr', confirm: true, force: true })
+  // its test on past runs, when it is for the edits taken now; found worse, publishing asks once more
+  const tested = d.testedNow ? p?.tested : undefined
+  const worse = tested?.verdict === 'worse'
   const live = p?.hunks.filter((h) => h.tag !== 'keep') ?? []
   const taken = live.filter((h) => h.decision !== 'reject').length
   return (
@@ -372,11 +427,11 @@ export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; 
               variant="outline"
               size="sm"
               icon={GitPullRequest}
-              confirm="Open PR?"
-              detail="One commit, opened as a pull request"
-              onConfirm={() => void pr.run()}
+              confirm={worse ? 'Open PR anyway?' : 'Open PR?'}
+              detail={worse ? 'Its test on past runs found it worse' : 'One commit, opened as a pull request'}
+              onConfirm={() => void (worse ? anyway : pr).run()}
             >
-              Open PR
+              {worse ? 'Open PR anyway' : 'Open PR'}
             </Confirm>
           )}
           {p?.status === 'pending' && !p.stale && taken > 0 && !owned && !d.shadowed && (
@@ -405,6 +460,7 @@ export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; 
           into one of yours.
         </p>
       )}
+      {p?.status === 'pending' && !p.stale && taken > 0 && <Tested d={d} act={test} />}
       {p?.summary && !p.levers?.length && <Summary text={p.summary} />}
       {p?.status === 'committed' && p.commit && <Committed skillKey={key} c={p.commit} d={d} />}
       {d.patched && (
@@ -421,6 +477,8 @@ export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; 
           analyse.error ??
           (run.error && `Analyse failed: ${run.error}`) ??
           pr.error ??
+          anyway.error ??
+          test.error ??
           patch.error ??
           fork.error ??
           unpatch.error}

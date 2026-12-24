@@ -11,6 +11,7 @@ import type { SkillScore } from './skillScore.ts'
 import type { Plan } from './skillPlan.ts'
 import type { Version } from './skillVersions.ts'
 import type { Change } from './skillChangeCheck.ts'
+import type { Tested } from './skillEval.ts'
 
 export const HEALTH_DIR = join(STATE_DIR, 'skill-health')
 const FILE = join(HEALTH_DIR, 'store.json')
@@ -71,6 +72,7 @@ export type Proposal = {
   levers?: Lever[]
   analysis?: Analysis
   measured?: Effect[]
+  tested?: Tested // the change tried on the skill's own past runs (skillEval.ts): the verdict, for the edits taken then
   plan?: Plan // what to change, step by step (skillPlan.ts): the levers, the open findings, the weak axes, Concierge's own cost
 }
 export type Override = {

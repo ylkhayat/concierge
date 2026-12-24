@@ -7,6 +7,42 @@ import { costProfile, stepsOf } from '../../../server/skillCost.ts'
 import { analysisOf, hunksOf, leversOf, summaryOf } from '../../../server/skillAnalyse.ts'
 import { planOf } from '../../../server/skillPlan.ts'
 
+/** A change's test as the server keeps it: the verdict, each case, what the replays cost. */
+export const TESTED = {
+  at: new Date().toISOString(),
+  result: 'r1',
+  verdict: 'worse',
+  why: 'Worse on 1 of 3 past runs: It posted no reproduction for the finding it marked blocking',
+  cases: [
+    {
+      id: 'acme/app#118@1',
+      item: 'acme/app#118',
+      verdict: 'worse',
+      why: 'It posted no reproduction for the finding it marked blocking',
+      before: { done: true, costUsd: 0.94, turns: 31 },
+      after: { done: false, costUsd: 0.71, turns: 22, missing: ['the reproduction command', 'the closing block'] },
+    },
+    {
+      id: 'acme/app#107@1',
+      item: 'acme/app#107',
+      verdict: 'same',
+      why: 'Both list the same three findings',
+      before: { done: true, costUsd: 0.88, turns: 27 },
+      after: { done: true, costUsd: 0.74, turns: 24 },
+    },
+    {
+      id: 'acme/api#52@1',
+      item: 'acme/api#52',
+      verdict: 'better',
+      why: 'It names the line of each finding',
+      before: { done: true, costUsd: 0.91, turns: 29 },
+      after: { done: true, costUsd: 0.7, turns: 21 },
+    },
+  ],
+  costUsd: 4.93,
+  perRun: { before: 0.91, after: 0.72 },
+}
+
 export const REVIEW_KEY = 'ylkhayat-skills/review-pr'
 const apply = (t, hs) => applyHunks(t, hs).text
 const para = (w, n) =>
@@ -227,7 +263,10 @@ export function analyseReviewPr(m) {
     analysis,
     plan,
     diff: [],
+    // its test on past runs (server/skillEval.ts): three runs replayed twice, one came out worse
+    tested: TESTED,
   }
+  d.testedNow = true
   const row = m.view.skills.find((r) => r.key === REVIEW_KEY)
   row.score = { overall: score.overall, axes: score.axes.map((a) => a.score) }
   row.proposal = {

@@ -79,6 +79,7 @@ import { sideOnlyEnv, WT_NOTE } from '../gate.ts'
 import { gateOn, mayPublish, noGrant, OFF_NOTE, ON_NOTE, publishOn } from '../publish.ts'
 import * as times from '../startTimes.ts'
 import { nowStopping } from './base.ts'
+import { taskLine } from '../skillEval.ts'
 import {
   ENDS,
   REVIEW_NOTE,
@@ -733,6 +734,19 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   // a start that nobody timed from its queue (a capture, a setup) is timed from here
   if (!times.timing(o.key)) times.placed(o.key, o.label.split(' ')[0].toLowerCase(), Date.now(), o.on)
   times.asked(o.key)
+  // the task it starts with, kept in its log: a skill's change is later tried on it (skillEval.ts). Not a run that
+  // continues a session (its words alone are not its task)
+  const task = taskLine({
+    at: new Date().toISOString(),
+    cwd: o.cwd,
+    prompt: o.args[o.args.indexOf('-p') + 1] ?? '',
+    args: o.args,
+    provider,
+    ...(o.kind && { kind: o.kind }),
+    ...(o.repo && { repo: o.repo }),
+    ...(o.untrusted && { untrusted: true as const }),
+  })
+  if (task) append(logFile(o.key), task)
   let child
   if (isClaudeCode(provider)) {
     // Claude Code, on a Claude account or on Ollama

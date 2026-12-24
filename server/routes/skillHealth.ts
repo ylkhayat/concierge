@@ -28,7 +28,16 @@ import {
 } from '../skillHealthRun.ts'
 import { autoAnalyse, autoBudget, autoState, readyPlans } from '../skillAuto.ts'
 import { stale } from '../live.ts'
+import { evaluate, whenEvalsChange } from '../skillEvalRun.ts'
+import { healthStore } from '../skillHealthStore.ts'
 import { allowHeld, removeOverride, restoreSkill, useDefaultInstead } from '../skillOverride.ts'
+
+/** Try a pending change on the skill's past runs, when it has an edit to try. */
+const testChange = async (key: string) => {
+  const p = healthStore().proposals[key]
+  if (!p || p.status !== 'pending' || !p.hunks.some((h) => h.tag !== 'keep' && h.decision !== 'reject')) return
+  await evaluate(key)
+}
 
 type Body = {
   key?: string
@@ -50,6 +59,7 @@ export function skillHealthRoutes(app: App) {
     stale('/skills/health') // the page reads it again (live.ts)
     stale('/skills/ready')
   })
+  whenEvalsChange(() => stale('/skills/health')) // a test's progress and its verdict
   // after every check: the costliest skills of yours analysed on their own, within the month's budget (skillAuto.ts)
   whenChecked(() => void autoAnalyse().catch((e: Error) => console.warn('skill auto-analyse:', e.message)))
   // the Inbox's line per skill whose plan is ready, and what Analyse spent on its own this month
@@ -98,13 +108,21 @@ export function skillHealthRoutes(app: App) {
     // a minute or two: in the background, the page reads `analysing` and the proposal once it is in
     if (b.wish) mayWish(String(b.key))
     // `wish`: the owner's words for this one skill, from the chat box
+    // then its change is tried on the skill's own past runs (skillEvalRun.ts), when it has edits and runs to replay.
+    // Only an analysis you started is tested by itself: the automatic pass (skillAuto.ts) keeps to its own budget
     void analyse(
       String(b.key),
       undefined,
       String(b.wish ?? '')
         .trim()
         .slice(0, 2000),
-    ).catch(() => {})
+    )
+      .then(() => testChange(String(b.key)))
+      .catch(() => {})
+  })
+  // Test now: the pending change replayed on past runs (after an automatic analysis, or once you took other edits)
+  act('/skills/health/test', (b) => {
+    void testChange(String(b.key)).catch(() => {})
   })
   act('/skills/health/hunk', (b) =>
     decide(
@@ -117,7 +135,7 @@ export function skillHealthRoutes(app: App) {
     const how = b.how === 'override' ? 'override' : 'pr'
     if (how !== 'override' && b.confirm !== true)
       throw new Error('Confirm first: this opens a pull request on the source')
-    return approve(String(b.key), how)
+    return approve(String(b.key), how, undefined, b.force === true)
   })
   act('/skills/health/reject', (b) => reject(String(b.key)))
   // a plan's step that applied itself (the start prompt's trim): what it took out goes back
