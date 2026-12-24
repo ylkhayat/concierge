@@ -377,7 +377,8 @@
 @container (width < 1100px) {
   .pl-main {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    /* (each as tall as what it holds: an `auto` row gives way under a short window, and the stage ran over the side) */
+    grid-template-rows: max-content max-content;
     overflow-y: auto;
   }
   .pl-stage {
