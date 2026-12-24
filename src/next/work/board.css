@@ -1710,6 +1710,7 @@
   place-items: center;
 }
 .nx-decide {
+  padding-left: var(--s-1); /* (it is pressed: a button keeps its words and icon off its own edge) */
   color: var(--st-wait-text, var(--fg-2));
   background: color-mix(in oklch, var(--st-wait) 14%, transparent);
 }

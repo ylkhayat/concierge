@@ -63,7 +63,8 @@
   border-top: 1px solid var(--line);
   padding-inline: 0;
 }
-[data-settings-page] .card:not(.card .card) > :is(header, div, p, a, button) {
+/* its rows, not its controls: a kit button (btn-*) keeps the padding its size gives it */
+[data-settings-page] .card:not(.card .card) > :is(header, div, p, a, button):not([class*='btn-']) {
   padding-inline: 0;
 }
 [data-settings-page] .card:not(.card .card) :is(th, td):first-child {

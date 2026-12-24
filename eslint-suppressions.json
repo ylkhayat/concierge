@@ -1205,7 +1205,7 @@
   },
   "src/settings/Accounts.tsx": {
     "design/no-bare-button": {
-      "count": 7
+      "count": 3
     },
     "design/no-set-interval": {
       "count": 1

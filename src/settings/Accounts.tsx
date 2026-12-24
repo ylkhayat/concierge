@@ -334,11 +334,12 @@ export function Agents({
     return (
       <div className="space-y-3">
         <Button
-          variant="bare"
+          variant="ghost"
+          size="sm"
+          icon={ArrowLeft}
           onClick={() => setOpen(undefined)}
-          className="inline-flex items-center gap-1 text-meta font-medium text-fg-3 hover:text-fg-1"
+          className="justify-self-start"
         >
-          <ArrowLeft className="size-3.5" />
           All accounts
         </Button>
         <header className="card flex items-start gap-3 px-4 py-3.5">
@@ -827,21 +828,21 @@ export function Agents({
             </Cluster>
           ) : compact ? (
             <Button
-              variant="bare"
+              variant="ghost"
+              icon={Plus}
               onClick={() => setAdding({ kind: 'claude', label: '', host: '' })}
-              className="inline-flex items-center gap-1.5 justify-self-start rounded-chip px-1 py-1 text-small font-medium text-fg-3 transition-colors hover:text-fg-1"
+              className="justify-self-start"
             >
-              <Plus className="size-3.5" />
               Add another account
             </Button>
           ) : (
             <div className="border-t border-line">
               <Button
-                variant="bare"
+                variant="ghost"
+                icon={Plus}
                 onClick={() => setAdding({ kind: 'claude', label: '', host: '' })}
-                className="row-inset flex h-11 items-center gap-2 text-small font-medium text-accent-text transition-colors hover:bg-hover"
+                className="mt-2"
               >
-                <Plus className="size-4" />
                 Add an account
               </Button>
             </div>
@@ -1040,15 +1041,13 @@ export function AccountConnections({ a, first, onMore }: { a: AccountView; first
         </span>
       )}
       <Button
-        variant="bare"
+        variant="ghost"
+        size="sm"
+        icon={RotateCcw}
+        label="Check the connectors again"
+        busy={busy}
         onClick={() => void read(true)}
-        disabled={busy}
-        tip="Refresh"
-        aria-label="Check the connectors again"
-        className="rounded p-0.5 text-fg-4 hover:text-fg-1 disabled:opacity-40"
-      >
-        <RotateCcw className={`size-3 ${busy ? 'animate-spin' : ''}`} />
-      </Button>
+      />
     </Cluster>
   )
 }

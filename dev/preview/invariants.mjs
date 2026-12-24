@@ -24,7 +24,9 @@
 //   measure  running text wider than the widest reading column, or squeezed while the room beside it is empty
 //   dock     the last content of a region cannot be brought into sight: its scroll ends under the chat box, or a
 //            pane cuts what is under its foot and does not scroll
-// (overlap, gap, cover, measure and dock are src/design/audit/predicates.ts, whose header says each in full.)
+//   pad      a worded button of the kit has less than 4px between its words and its own edge: a page's rule took
+//            the padding its size gives it
+// (overlap, gap, cover, measure, dock and pad are src/design/audit/predicates.ts, whose header says each in full.)
 // These are the screens someone named, at the widths someone chose. The states nobody named and the sizes nobody
 // chose are `pnpm verify:sweep` (matrix.mjs, sizes.mjs): the same rules.
 // What already fails is written in invariants.json and may only get better: a new failure, or a worse one, fails the
@@ -148,12 +150,12 @@ const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); 
 
 // the rules of the layout, asked in the page: src/design/audit/predicates.ts (the same code the size sweep, the kit's
 // stress gallery and the app's own audit run) and the kit's `clip`
-const RULES = ['overlap', 'clip', 'gap', 'cover', 'measure', 'dock']
+const RULES = ['overlap', 'clip', 'gap', 'cover', 'measure', 'dock', 'pad']
 const LAYOUT = `(async () => {
   const out = {}
   try {
     const m = await import('/src/design/audit/predicates.ts')
-    for (const r of ['overlap', 'gap', 'cover', 'measure', 'dock'])
+    for (const r of ['overlap', 'gap', 'cover', 'measure', 'dock', 'pad'])
       try { out[r] = m[r](document).map((f) => f.say) } catch (e) { out[r] = ['the check did not run: ' + e] }
     const main = document.querySelector('.shell-main')
     if (main) out.clip = (await import('/src/dev/stressCheck.ts')).cutWords(main, '.xb-stage')

@@ -22,7 +22,7 @@
 
 import { cutBoxes } from '../../dev/stressCheck.ts'
 
-export type Rule = 'over' | 'overlap' | 'clip' | 'gap' | 'cover' | 'measure' | 'dock'
+export type Rule = 'over' | 'overlap' | 'clip' | 'gap' | 'cover' | 'measure' | 'dock' | 'pad'
 export type Fault = {
   rule: Rule
   /** One line, with no word of the page in it: tags, classes and pixels. */
@@ -704,8 +704,59 @@ export function dock(root: ParentNode = document, box = '.work-box', moved: stri
   return out
 }
 
+/** Whether `el` shows words: a text of its own drawn inside its box (words kept for a screen reader alone are not). */
+function wordsSeen(el: Element, r: DOMRect): boolean {
+  const d = el.ownerDocument
+  const walk = d.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.textContent?.trim()) continue
+    // (words in a box cut to a pixel are a screen reader's: the box is the size, whatever its text would take)
+    let cut = false
+    for (let p = n.parentElement; p && p !== el && !cut; p = p.parentElement) {
+      const b = p.getBoundingClientRect()
+      cut = b.width <= 2 || b.height <= 2
+    }
+    if (cut) continue
+    const range = d.createRange()
+    range.selectNodeContents(n)
+    const t = range.getBoundingClientRect()
+    if (t.width > 2 && t.height > 2 && t.right > r.left && t.left < r.right && t.bottom > r.top && t.top < r.bottom)
+      return true
+  }
+  return false
+}
+/** The least room a worded kit button keeps between its words and its own edge, on each side. */
+export const BTN_PAD_MIN = 4
+/**
+ * A worded button of the kit (btn-primary, btn-quiet, btn-outline, btn-ghost) whose words touch its edge: its size
+ * gives it padding on both sides, so less than BTN_PAD_MIN on either means a rule of some page took it away. A button
+ * that is only an icon (btn-icon) is a square and has none to keep.
+ */
+export function pad(root: ParentNode = document): Fault[] {
+  const out: Fault[] = []
+  const w = doc(root).defaultView
+  if (!w) return out
+  for (const el of root.querySelectorAll('.btn-primary, .btn-quiet, .btn-outline, .btn-ghost')) {
+    // (an icon alone is a square; the rail's item is its own recipe, an icon when the rail is folded)
+    if (el.classList.contains('btn-icon') || el.classList.contains('nav-item') || !el.textContent?.trim()) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1 || !wordsSeen(el, r)) continue
+    const cs = w.getComputedStyle(el)
+    const left = parseFloat(cs.paddingLeft) || 0,
+      right = parseFloat(cs.paddingRight) || 0
+    if (left >= BTN_PAD_MIN && right >= BTN_PAD_MIN) continue
+    out.push({
+      rule: 'pad',
+      say: `${nameOf(el)}${el.parentElement ? ` in ${nameOf(el.parentElement)}` : ''} has ${Math.round(left)}px and ${Math.round(right)}px beside its words (a kit button keeps at least ${BTN_PAD_MIN}px)`,
+      at: [pathOf(el)],
+      box: boxOf(r),
+    })
+  }
+  return out
+}
+
 /** The four rules that need nothing but the page, in one call. (`overlap` lifts `inert` for its one measurement and
  *  `clip` is the kit's own: stressCheck.ts cutWords. A caller that wants those asks for them.) */
 export function audit(root: ParentNode = document): Fault[] {
-  return [...over(root), ...gap(root), ...cover(root), ...measure(root), ...dock(root)]
+  return [...over(root), ...gap(root), ...cover(root), ...measure(root), ...dock(root), ...pad(root)]
 }
