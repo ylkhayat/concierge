@@ -52,7 +52,7 @@ import {
   type Tab,
 } from './skillHealth/join.ts'
 import { More, ScoreCell, Weakest, WaitsOnYou } from './skillHealth/Overview.tsx'
-import { SetBody, useSetReview, type SetOf } from './skillHealth/SetPage.tsx'
+import { SetBody, SetPrimary, useSetReview, type SetOf } from './skillHealth/SetPage.tsx'
 import { SkillColumns, useSkillHealth } from './skillHealth/SkillSections.tsx'
 import { BiggestSavings } from './skillHealth/Cost.tsx'
 import { useHealthAct } from './skillHealth/SkillHealth.tsx'
@@ -935,6 +935,7 @@ function SetOfSource({
           lead={lead}
           name={<h1 className="type-title truncate">{set?.label ?? source.name}</h1>}
           sub={set ? `${set.skills} skills, read as one set` : undefined}
+          primary={<SetPrimary set={set} />}
           tools={
             set?.review && (
               <Button

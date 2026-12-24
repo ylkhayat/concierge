@@ -151,6 +151,7 @@ export type SetProposal = {
   evidence: string[] // the facts it stands on, in words
   risk: string // what could get worse: the test on past runs is where it shows
   instruction: string // the words that start it as a change across skills
+  by?: 'rule' // written by rule from a fact no proposal of the model's took up; none: the model's
 }
 export const SET_SYSTEM = [
   'You review a set of agent skills as one structure. Each skill is instructions a coding agent loads for one kind of work; its name and description are all the agent sees when it picks one, its SKILL.md loads when it is picked, its references are read on demand.',
@@ -276,4 +277,61 @@ export function verdictOf(text: string | undefined, max = 220): string {
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '), cut.lastIndexOf(': '))
   if (end > 60) return `${cut.slice(0, end).replace(/[;:]$/, '')}.`.replace(/\.\.$/, '.')
   return `${cut.slice(0, cut.lastIndexOf(' '))}…`
+}
+
+const covers = (ps: SetProposal[], names: string[]) => ps.some((p) => names.every((n) => p.skills.includes(n)))
+/**
+ * A move for every fact the model's proposals left alone, written by rule: nothing the set shows is only a line to
+ * read. The same shape as a proposal, so it starts as a change the same way. After the model's, strongest fact first.
+ */
+export function ruleMoves(f: Facts, taken: SetProposal[]): SetProposal[] {
+  const out: Omit<SetProposal, 'id'>[] = []
+  for (const p of f.overlap)
+    out.push({
+      kind: 'share',
+      title: `Keep what ${p.a} and ${p.b} repeat once`,
+      skills: [p.a, p.b],
+      why: `Both carry about ${p.tokens} tokens of the same passages. A run that loads both reads them twice, and an edit to one copy leaves the other behind.`,
+      evidence: [`${p.a} and ${p.b} share about ${p.tokens} tokens of the same passages`],
+      risk: 'A run that loads only one of the two must still find the passage.',
+      instruction: `Find the passages ${p.a} and ${p.b} both carry word for word (about ${p.tokens} tokens). Keep each once, in the skill it belongs to or in a reference file of that skill, and have the other skill name it where it used it. A run that loads only one of the two must still be told where the passage is. Change nothing else.`,
+    })
+  for (const p of f.together)
+    out.push({
+      kind: 'merge',
+      title: `Merge ${p.a} and ${p.b}, or say why they are two`,
+      skills: [p.a, p.b],
+      why: `They loaded together in ${p.runs} runs, ${pct(p.share)} of the rarer one's. Two skills that never load apart cost two picks and two loads for one job.`,
+      evidence: [`${p.a} and ${p.b} loaded together in ${p.runs} runs (${pct(p.share)} of the rarer one's)`],
+      risk: 'A kind of run that needs only one of them would load the other half too.',
+      instruction: `${p.a} and ${p.b} loaded together in ${p.runs} of the last 30 days' runs (${pct(p.share)} of the rarer one's). Read both. If they do one job, merge the rarer into the other: keep every instruction and every contract line, drop what repeats, and leave the old name as a one-line pointer. If they do two jobs, change only their descriptions so each says when it alone is used.`,
+    })
+  for (const p of f.alike)
+    out.push({
+      kind: 'rename',
+      title: `Tell ${p.a} from ${p.b} by their descriptions`,
+      skills: [p.a, p.b],
+      why: `Their descriptions share ${pct(p.share)} of their words. An agent picks a skill by its description alone, so it may take either.`,
+      evidence: [`${p.a} and ${p.b} have descriptions sharing ${pct(p.share)} of their words`],
+      risk: 'A request worded as the old description was may match neither.',
+      instruction: `Rewrite the descriptions of ${p.a} and ${p.b} so an agent can tell them apart: each says what it does and when to use it, in the third person, and names the case that belongs to the other. Keep both names and change nothing else.`,
+    })
+  if (f.unused.length)
+    out.push({
+      kind: 'retire',
+      title:
+        f.unused.length === 1
+          ? `Retire ${f.unused[0]}, which nothing uses`
+          : `Retire ${f.unused.length} skills nothing uses`,
+      skills: f.unused,
+      why: `No run loaded ${f.unused.length === 1 ? 'it' : 'them'} in 30 days and no other skill names ${f.unused.length === 1 ? 'it' : 'them'}. Each still costs a line of every run's skill list.`,
+      evidence: [`No run loaded and no skill names: ${f.unused.join(', ')}`],
+      risk: 'A skill you run by hand, or rarely, would be gone. Reject its removal in the change to keep it.',
+      instruction: `Remove these skills, each in its own edit so one can be kept: ${f.unused.join(', ')}. No run loaded them in 30 days and no other skill names them. Change nothing else.`,
+    })
+  const seen = new Set(taken.map((p) => p.id))
+  return out
+    .filter((m) => !(m.kind === 'retire' ? m.skills.every((n) => covers(taken, [n])) : covers(taken, m.skills)))
+    .map((m) => ({ id: `rule-${idOf(m)}`, ...m, by: 'rule' as const }))
+    .filter((m) => !seen.has(m.id))
 }

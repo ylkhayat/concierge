@@ -8,6 +8,7 @@ import {
   factLines,
   factsOf,
   proposalsOf,
+  ruleMoves,
   setPrompt,
   setSkill,
   verdictOf,
@@ -144,4 +145,39 @@ test('a verdict is whole sentences, never cut inside a word', () => {
   const one = `${'word '.repeat(60)}end`
   assert.match(verdictOf(one), /^(word )+word…$/)
   assert.ok(verdictOf(one).length <= 221)
+})
+
+test('every fact the model left alone is a move by rule, so nothing found is only a line to read', () => {
+  const f = factsOf(docs, skills, loads)
+  const all = ruleMoves(f, [])
+  assert.deepEqual(
+    all.map((m) => [m.kind, m.skills, m.by]),
+    [
+      ['share', ['review-pr', 'revise'], 'rule'],
+      ['merge', ['review-exchange', 'revise'], 'rule'],
+      ['rename', ['review-pr', 'check-pr'], 'rule'],
+      ['retire', ['old-notes'], 'rule'],
+    ],
+  )
+  assert.equal(all[3].title, 'Retire old-notes, which nothing uses')
+  assert.match(all[0].instruction, /review-pr and revise both carry word for word.*Change nothing else\.$/)
+  // a proposal of the model's that touches the same skills takes the fact
+  const taken = proposalsOf(
+    {
+      proposals: [
+        {
+          kind: 'share',
+          title: 'Once',
+          skills: ['review-pr', 'revise', 'review-exchange'],
+          instruction: 'Do it.',
+        },
+        { kind: 'retire', title: 'Gone', skills: ['old-notes'], instruction: 'Remove it.' },
+      ],
+    },
+    skills,
+  )
+  assert.deepEqual(
+    ruleMoves(f, taken).map((m) => m.kind),
+    ['rename'],
+  )
 })

@@ -69,7 +69,11 @@ test('a source is reviewed as a set, and a proposal is started as one change', a
   const r = await reviewSet(place, s, undefined, loads)
   assert.match(asked, /The set: 2 skills of /)
   assert.match(asked, /- alpha and beta share about \d+ tokens of the same passages/)
-  assert.equal(r.proposals.length, 1)
+  // the model's proposal took the one fact (the repeat): no move by rule beside it
+  assert.deepEqual(
+    r.proposals.map((x) => [x.id, x.by]),
+    [['share:alpha+beta', undefined]],
+  )
   assert.equal(r.costUsd, 0.41)
   const v = setsView(s).find((x) => x.place === place)!
   assert.equal(v.reviewing, false)

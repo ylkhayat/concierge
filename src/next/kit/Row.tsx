@@ -19,6 +19,7 @@ export function ListRow({
   sub,
   slots = [],
   actions,
+  shown,
   size = 'md',
   current,
   onClick,
@@ -35,6 +36,8 @@ export function ListRow({
   sub?: ReactNode
   slots?: RowSlot[]
   actions?: ReactNode
+  /** the actions are the row's point (the one thing to do with it): in sight, not only when pointed at */
+  shown?: boolean
   size?: 'sm' | 'md' | '2'
   current?: boolean
   onClick?: () => void
@@ -64,7 +67,9 @@ export function ListRow({
       ))}
     </>
   )
-  const acts = actions !== undefined && <span className="reveal flex shrink-0 items-center gap-0.5">{actions}</span>
+  const acts = actions !== undefined && (
+    <span className={`${shown ? '' : 'reveal '}flex shrink-0 items-center gap-0.5`}>{actions}</span>
+  )
   const cur = current ? 'true' : undefined
   if (!onClick && !href)
     return (

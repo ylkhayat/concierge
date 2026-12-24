@@ -45,6 +45,8 @@ const hashNow = (place: string, s: Store) =>
       .sort()
       .join('\n'),
   )
+// the model's proposals, then a move by rule for every fact they left alone
+const withRules = (ps: S.SetProposal[], f: S.Facts) => [...ps, ...S.ruleMoves(f, ps)]
 const running = new Map<string, string | undefined>() // place → its error once failed
 
 /**
@@ -85,7 +87,7 @@ export async function reviewSet(
       found: facts,
       verdict: S.verdictOf(r.out.verdict),
       // a proposal already started as a change keeps its change
-      proposals: S.proposalsOf(r.out, skills).map((x) => {
+      proposals: withRules(S.proposalsOf(r.out, skills), facts).map((x) => {
         const change = was?.proposals.find((y) => y.id === x.id)?.change
         return change && s.changes[change] ? { ...x, change } : x
       }),
@@ -115,6 +117,13 @@ export async function draftProposal(place: string, id: string, s: Store = health
   saveHealth()
   onChange()
   return { id: c.id }
+}
+
+/** Start every proposal of a source that has no change yet; says how many it started. */
+export async function draftAll(place: string, s: Store = healthStore()) {
+  const todo = (s.sets?.[place]?.proposals ?? []).filter((x) => !(x.change && s.changes[x.change]))
+  for (const x of todo) await draftProposal(place, x.id, s)
+  return { started: todo.length }
 }
 
 /** Every source with its set review: one under way, the last one's error, and whether it is for the skills as they are. */

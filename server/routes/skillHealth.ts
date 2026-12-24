@@ -30,7 +30,7 @@ import { autoAnalyse, autoBudget, autoState, readyPlans } from '../skillAuto.ts'
 import { stale } from '../live.ts'
 import { evaluate, whenEvalsChange } from '../skillEvalRun.ts'
 import { healthStore } from '../skillHealthStore.ts'
-import { draftProposal, reviewSet, setsView, whenSetsChange } from '../skillSetRun.ts'
+import { draftAll, draftProposal, reviewSet, setsView, whenSetsChange } from '../skillSetRun.ts'
 import { allowHeld, removeOverride, restoreSkill, useDefaultInstead } from '../skillOverride.ts'
 
 /** Try a pending change on the skill's past runs, when it has an edit to try. */
@@ -128,6 +128,7 @@ export function skillHealthRoutes(app: App) {
     void reviewSet(String(b.key)).catch(() => {})
   })
   act('/skills/set/draft', (b) => draftProposal(String(b.key), String(b.id)))
+  act('/skills/set/draft-all', (b) => draftAll(String(b.key)))
   // Test now: the pending change replayed on past runs (after an automatic analysis, or once you took other edits)
   act('/skills/health/test', (b) => {
     void testChange(String(b.key)).catch(() => {})

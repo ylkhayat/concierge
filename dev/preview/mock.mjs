@@ -59,6 +59,30 @@ const SET_REVIEW = {
   ],
   costUsd: 0.86,
 }
+SET_REVIEW.proposals.push(
+  {
+    id: 'rule-merge:review-exchange+revise',
+    kind: 'merge',
+    by: 'rule',
+    title: 'Merge revise and review-exchange, or say why they are two',
+    skills: ['revise', 'review-exchange'],
+    why: "They loaded together in 12 runs, 100% of the rarer one's. Two skills that never load apart cost two picks and two loads for one job.",
+    evidence: ["revise and review-exchange loaded together in 12 runs (100% of the rarer one's)"],
+    risk: 'A kind of run that needs only one of them would load the other half too.',
+    instruction: 'Read both. If they do one job, merge the rarer into the other.',
+  },
+  {
+    id: 'rule-retire:draw-blueprint+plan-stacks',
+    kind: 'retire',
+    by: 'rule',
+    title: 'Retire 2 skills nothing uses',
+    skills: ['draw-blueprint', 'plan-stacks'],
+    why: "No run loaded them in 30 days and no other skill names them. Each still costs a line of every run's skill list.",
+    evidence: ['No run loaded and no skill names: draw-blueprint, plan-stacks'],
+    risk: 'A skill you run by hand, or rarely, would be gone. Reject its removal in the change to keep it.',
+    instruction: 'Remove these skills, each in its own edit so one can be kept: draw-blueprint, plan-stacks.',
+  },
+)
 const setsMock = healthMock.view.places
   .filter((p) => p.kind === 'source')
   .map((p, i) => ({
@@ -1016,10 +1040,20 @@ http
       }
       return json(res, { ok: true, result: null })
     }
+    if (req.method === 'POST' && p === '/skills/set/draft-all') {
+      const b = await bodyOf(req)
+      for (const x of setsMock.find((s) => s.place === b.key)?.review?.proposals ?? [])
+        if (!x.change) Object.assign(x, { change: 'crit1', changeStatus: 'drafting' })
+      stale('/skills/sets')
+      return json(res, { ok: true, result: null })
+    }
     if (req.method === 'POST' && p === '/skills/set/draft') {
       const b = await bodyOf(req)
       const x = setsMock.find((s) => s.place === b.key)?.review?.proposals.find((q) => q.id === b.id)
-      if (x) x.change = changes[0]?.id
+      if (x) {
+        x.change = 'crit1'
+        x.changeStatus = 'drafting'
+      }
       stale('/skills/sets')
       return json(res, { ok: true, result: x?.change ? { id: x.change } : null })
     }
