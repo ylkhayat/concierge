@@ -242,6 +242,9 @@ const SKIP_DIR = new Set([
 // in an account's folder: what is a link on each machine (to your files and to this machine's plugins), never a copy from another
 const LINKED =
   /^accounts\/[^/]+\/(claude|codex)\/(settings\.json|CLAUDE\.md|config\.toml|skills|commands|agents|plugins)(\/|$)/
+// A Google account's sign-in (accounts/<id>/gemini/.gemini/oauth_creds.json) is not in this list: it travels, so one
+// sign-in serves every machine. Google's refresh token is not replaced when a machine uses it, so the machines don't
+// undo each other's; Claude's and Codex's are, so each machine keeps its own.
 const LOGINS = [/^accounts\/[^/]+\/claude\/\.credentials\.json$/, /^accounts\/[^/]+\/codex\/auth\.json$/]
 // mcp.env: your values for the bank's connections, on this machine alone (localEnv.ts)
 const skipFile = (root: string, rel: string) =>

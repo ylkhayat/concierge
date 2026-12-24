@@ -35,6 +35,8 @@ import {
   envOf as accountEnv,
   openaiLoginState,
   startOpenaiLogin,
+  startGeminiLogin,
+  finishGeminiLogin,
 } from '../providers.ts'
 import { refuse, whoFrom } from '../access.ts'
 import {
@@ -214,6 +216,15 @@ export const alignLater = (only?: string) => {
 export async function signinHere(b: { account?: string; step?: string; input?: string }) {
   const a = accounts().find((x) => x.id === (b.account ?? 'claude'))
   if (!a || a.kind === 'llama') throw new Error('Nothing to sign in to')
+  // a Google account: its own sign-in (a code Google shows, pasted back), never Claude's under its name
+  if (a.kind === 'gemini') {
+    if (b.step === 'start') return startGeminiLogin(a.id)
+    if (b.step === 'finish') {
+      await finishGeminiLogin(a.id, String(b.input ?? ''))
+      return { ok: true }
+    }
+    return { state: null, signedIn: await signedInHere(a.id) }
+  }
   if (b.step === 'start') return a.kind === 'openai' ? startOpenaiLogin(a.id) : { url: await startClaudeLogin(a.home) }
   if (b.step === 'finish') {
     finishClaudeLogin(String(b.input ?? ''))

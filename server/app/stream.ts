@@ -236,7 +236,7 @@ export async function signedInHere(account = 'claude') {
   if (!a) return false
   if (a.kind === 'openai') return openaiAuth(a.id) !== 'none'
   if (a.kind === 'llama') return (await ollamaState(a.id)).up
-  if (a.kind === 'gemini') return geminiSignedIn(a.id) // its Google sign-in is on the machine it was made on
+  if (a.kind === 'gemini') return geminiSignedIn(a.id) // its Google sign-in: made on one machine, sent to the others (replica.ts)
   if (a.keyEverywhere && accountToken(a.id)) return true // its one key, shared with every machine: nothing to sign in here
   return (await claudeAuth(a.home)).loggedIn
 }
