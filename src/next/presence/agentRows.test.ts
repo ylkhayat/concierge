@@ -5,8 +5,8 @@ import {
   domainOf,
   feedOf,
   findRows,
+  gaugeOf,
   NEED_ROWS,
-  peekOf,
   phaseOf,
   pulseOf,
   restOf,
@@ -107,24 +107,56 @@ test('typing keeps the rows that have every word, in the task, the domain or wha
   assert.deepEqual(keys('nothing here'), [])
 })
 
-test("a look over an agent's shoulder: its last lines, one line each, the newest last", () => {
+test('the feed an agent writes to: a pull request by its id, anything else by its run', () => {
   assert.equal(feedOf(j({ key: 'pr:acme/app#110' })), 'acme/app#110')
   assert.equal(feedOf(j({ key: 'ticket:AC-200', kind: 'ticket', run: 'exec:run-200' })), 'exec:run-200')
   assert.equal(feedOf(j({ key: 'ticket:AC-200', kind: 'ticket', run: undefined })), 'ticket:AC-200')
+})
+
+test('what an agent is doing, as counts: its job, the round, the skill it follows, its steps and its plan', () => {
   const feed = [
-    { at: '1', kind: 'section', text: 'Run 3' },
-    { at: '2', kind: 'text', text: '## **Reading**\n  the `land`.' },
-    { at: '3', kind: 'tool', text: '', tool: 'Bash' },
-    { at: '4', kind: 'todo', text: '' },
-    { at: '5', kind: 'error', text: 'push refused' },
+    { kind: 'section', text: 'Review', earlier: 40 },
+    { kind: 'tool', tool: 'Skill', text: 'review-pr' },
+    { kind: 'tool', tool: 'Read', text: 'a.ts' },
+    { kind: 'result', text: 'done' },
+    { kind: 'section', text: 'Revise' },
+    { kind: 'tool', tool: 'Skill', text: '/drive-stack now' },
+    { kind: 'event', text: 'Loaded the company skill house-style', skill: 'house-style' },
+    { kind: 'tool', tool: 'Edit', text: 'a.ts' },
+    { kind: 'tool', tool: 'Bash', text: 'pnpm test' },
+    { kind: 'denied', text: 'git push' },
+    { kind: 'you', text: 'keep the flag' },
+    {
+      kind: 'tool',
+      tool: 'TodoWrite',
+      text: 'Plan',
+      todos: [
+        { text: 'Read', state: 'completed' },
+        { text: 'Fix', state: 'in_progress' },
+        { text: 'Test', state: 'pending' },
+      ],
+    },
   ]
-  assert.deepEqual(peekOf(feed), [
-    { at: '2', kind: 'said', text: 'Reading the land.' },
-    { at: '3', kind: 'did', text: 'Bash' },
-    { at: '5', kind: 'failed', text: 'push refused' },
-  ])
+  const g = gaugeOf(feed)
   assert.deepEqual(
-    peekOf(feed, 1).map((l) => l.at),
-    ['5'],
+    {
+      job: g.job,
+      rounds: g.rounds,
+      more: g.more,
+      skill: g.skill,
+      steps: g.steps,
+      refused: g.refused,
+      steers: g.steers,
+    },
+    { job: 'Revise', rounds: 2, more: true, skill: 'house-style', steps: 2, refused: 1, steers: 1 },
   )
+  assert.deepEqual(g.plan, { done: 1, of: 3, on: 'Fix' })
+  assert.deepEqual(g.skills.map((x) => x.name).sort(), ['drive-stack', 'house-style', 'review-pr'])
+  // no skill this round: it works on its own; a feed with no heading is one round; an empty one is none
+  assert.equal(
+    gaugeOf([...feed, { kind: 'section', text: 'Revise' }, { kind: 'tool', tool: 'Read', text: 'x' }]).skill,
+    undefined,
+  )
+  assert.equal(gaugeOf([{ kind: 'tool', tool: 'Read', text: 'x' }]).rounds, 1)
+  assert.equal(gaugeOf([]).rounds, 0)
 })

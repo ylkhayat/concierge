@@ -1,11 +1,14 @@
 // Looking over the agents without leaving the page (dev/overhaul/presence.md). Two parts:
 //   AgentPulse    one quiet line where the strip was ("2 need you · 91 working"): that agents are at work, and the way in
 //   AgentSwitch   a dialog over the page: the agents as rows (the task, its domain and what it is doing now), the ones
-//                 that need you first; the arrows walk them and the pane beside shows what that agent last said and
-//                 did, live. Typing filters, so a hundred agents are a few letters away. Esc: you are where you were,
+//                 that need you first; the arrows walk them and the pane beside says what that agent is doing as
+//                 facts and counts, live (the skill it follows or its own way, the round, its steps, its plan). Typing filters, so a hundred agents are a few letters away. Esc: you are where you were,
 //                 nothing went anywhere. Enter: you go to that agent.
 // The rows, the filter and the lines are presence/agentRows.ts (pure, tested); this draws them with the kit's parts.
-import { useEffect, useRef, useState } from 'react'
+import { BookOpen, Bot } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Badge } from '../../design/Badge.tsx'
+import { StepMeter } from '../../design/Meter.tsx'
 import { Button } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import { Dot } from '../../design/Dot.tsx'
@@ -17,7 +20,7 @@ import { useFeed } from '../../live.ts'
 import { wordsOf, type Journey } from '../dock/desk.ts'
 import { clockOf } from '../dock/watch.ts'
 import { ListRow } from '../kit/Row.tsx'
-import { feedOf, findRows, peekOf, pulseOf, rowsOf, summaryOf, type AgentRow } from './agentRows.ts'
+import { feedOf, findRows, gaugeOf, pulseOf, rowsOf, summaryOf, type AgentRow } from './agentRows.ts'
 import { LOOK } from './presence.ts'
 import './presence.css'
 
@@ -146,36 +149,91 @@ export function AgentSwitch({
   )
 }
 
-/** What that agent last said and did, live: a look over its shoulder. */
+/** What that agent is doing, as facts and counts, live: whether it waits for you, follows a skill or works on its own,
+ *  which round it is in, how far its plan is. No prose of its own: the conversation is one Enter away. */
 function Peek({ r }: { r: AgentRow }) {
   const now = useNow(1000)
-  const feed = useFeed(feedOf(r.journey))
-  const lines = peekOf(feed)
+  const g = gaugeOf(useFeed(feedOf(r.journey)))
   const j = r.journey
-  const end = useRef<HTMLDivElement>(null)
-  // the newest line is the one in view
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'nearest' })
-  }, [lines.length])
+  const look = LOOK[r.phase]
   return (
     <>
       <div className="asw-peek-head">
         <span className="asw-peek-task">{r.task}</span>
         <span className="asw-peek-meta">
-          {[r.domain, wordsOf(j), j.since ? clockOf(now - Date.parse(j.since)) : '', j.machine ? `on ${j.machine}` : '']
+          {[r.domain, j.since ? clockOf(now - Date.parse(j.since)) : '', j.machine ? `on ${j.machine}` : '']
             .filter(Boolean)
             .join(' · ')}
         </span>
       </div>
-      <div className="asw-lines">
-        {lines.map((l, i) => (
-          <p key={`${l.at}:${i}`} className="asw-line" data-kind={l.kind}>
-            {l.text}
-          </p>
-        ))}
-        {!lines.length && <p className="asw-none">It has said nothing yet.</p>}
-        <div ref={end} />
-      </div>
+      <dl className="asw-facts">
+        <Fact name="Now">
+          <Badge tone={look.tone} dot form={r.phase === 'asks' ? 'soft' : 'plain'}>
+            {r.phase === 'asks' ? 'Waiting for your input' : capital(wordsOf(j))}
+          </Badge>
+        </Fact>
+        <Fact name="Following">
+          {g.skill ? (
+            <Badge tone="accent" icon={BookOpen}>
+              {g.skill}
+            </Badge>
+          ) : (
+            <Badge tone="idle" form="plain" icon={Bot}>
+              Its own way
+            </Badge>
+          )}
+        </Fact>
+        <Fact name="Round">
+          <span className="asw-num">{g.rounds ? `${g.rounds}${g.more ? '+' : ''}` : '–'}</span>
+          {g.job && <span className="asw-unit">{g.job}</span>}
+        </Fact>
+        <Fact name="Steps this round">
+          <span className="asw-num">{g.steps}</span>
+          {g.refused > 0 && <span className="asw-unit">{g.refused} refused</span>}
+          {g.steers > 0 && <span className="asw-unit">you spoke {g.steers}×</span>}
+        </Fact>
+        <Fact name="Plan" wide>
+          {g.plan ? (
+            <>
+              <StepMeter
+                className="asw-meter"
+                label="Plan"
+                value={g.plan.done + (g.plan.on ? 1 : 0)}
+                steps={g.plan.of}
+                busy={!!g.plan.on && look.motion === 'breathe'}
+                valueText={`${g.plan.done} of ${g.plan.of} done`}
+              />
+              <span className="asw-unit">
+                {g.plan.done} of {g.plan.of}
+                {g.plan.on ? ` · ${g.plan.on}` : ''}
+              </span>
+            </>
+          ) : (
+            <span className="asw-unit">None written</span>
+          )}
+        </Fact>
+        <Fact name="Skills used" wide>
+          {g.skills.length ? (
+            g.skills.map((x) => (
+              <Badge key={x.name} tone="idle" icon={BookOpen}>
+                {x.name}
+                {x.times > 1 ? ` ×${x.times}` : ''}
+              </Badge>
+            ))
+          ) : (
+            <span className="asw-unit">None</span>
+          )}
+        </Fact>
+      </dl>
     </>
+  )
+}
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+function Fact({ name, wide, children }: { name: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <div className="asw-fact" data-wide={wide ? '' : undefined}>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
   )
 }

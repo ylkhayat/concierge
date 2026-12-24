@@ -444,35 +444,74 @@ const sayTo_ = (key, a) => {
   saidTo.set(key, [...(saidTo.get(key) ?? []), a])
   for (const r of pages) r.write(`event: activity\ndata: ${JSON.stringify({ id: key, a })}\n\n`)
 }
+// A crowd's agents (the front desk's, past the lists' own items: PR #111 and up) follow skills and keep a plan: after
+// each round's heading the skill it loaded, and in the last round its plan as it stands (presence/AgentSwitch.tsx)
+const SKILLS = ['review-pr', 'drive-stack', 'revise-pr']
+const skilled = (seed, feed) => {
+  const n = +(/#(\d+)\//.exec(decodeURIComponent(seed))?.[1] ?? 0)
+  if (n < 111 || n % 4 === 0) return feed
+  const last = feed.findLastIndex((a) => a.kind === 'section')
+  return feed.flatMap((a, i) =>
+    a.kind !== 'section'
+      ? [a]
+      : [
+          a,
+          { at: a.at, kind: 'tool', tool: 'Skill', text: SKILLS[(n + (i === last ? 0 : 1)) % SKILLS.length] },
+          ...(i === last
+            ? [
+                {
+                  at: a.at,
+                  kind: 'tool',
+                  tool: 'TodoWrite',
+                  text: 'Plan',
+                  todos: [
+                    'Read the comments',
+                    'Fix the rounding',
+                    'Run the tests',
+                    'Draft the replies',
+                    'Mark the fix',
+                  ].map((text, k) => ({
+                    text,
+                    state: k < n % 4 ? 'completed' : k === n % 4 ? 'in_progress' : 'pending',
+                  })),
+                },
+              ]
+            : []),
+        ],
+  )
+}
 const feedJson = (res, seed) =>
   setTimeout(
     () =>
-      json(res, [
-        ...(LONG_ON && decodeURIComponent(seed).includes(LONG_PR)
-          ? longFeed()
-          : LONG_ON && decodeURIComponent(seed).includes(`/${LONG_TICKET}/`)
-            ? ticketLongFeed()
-            : feedOf(seed)),
-        ...(saidTo.get(feedKeyOf(seed)) ?? []),
-        ...(seed.includes('AC-207')
-          ? [
-              {
-                at: new Date(now - 300e3).toISOString(),
-                kind: 'error',
-                text: 'pnpm test failed: 2 tests in server/billing.test.ts',
-              },
-            ]
-          : []),
-        ...(LIVE === 'talking'
-          ? [
-              {
-                at: new Date(Date.now() - 4000).toISOString(),
-                kind: 'text',
-                text: 'Reading how the proration path handles a paused seat next.',
-              },
-            ]
-          : []),
-      ]),
+      json(
+        res,
+        skilled(seed, [
+          ...(LONG_ON && decodeURIComponent(seed).includes(LONG_PR)
+            ? longFeed()
+            : LONG_ON && decodeURIComponent(seed).includes(`/${LONG_TICKET}/`)
+              ? ticketLongFeed()
+              : feedOf(seed)),
+          ...(saidTo.get(feedKeyOf(seed)) ?? []),
+          ...(seed.includes('AC-207')
+            ? [
+                {
+                  at: new Date(now - 300e3).toISOString(),
+                  kind: 'error',
+                  text: 'pnpm test failed: 2 tests in server/billing.test.ts',
+                },
+              ]
+            : []),
+          ...(LIVE === 'talking'
+            ? [
+                {
+                  at: new Date(Date.now() - 4000).toISOString(),
+                  kind: 'text',
+                  text: 'Reading how the proration path handles a paused seat next.',
+                },
+              ]
+            : []),
+        ]),
+      ),
     FEED_MS,
   )
 const explained = new Set()

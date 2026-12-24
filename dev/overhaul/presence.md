@@ -130,8 +130,10 @@ fifteen agents and useless at a hundred. Three things take its place (`src/next/
   and is the way in. The Agents place of the sidebar wears the count of those that wait for you, as the Inbox wears its
   own. The sidebar lists no agent.
 - **The switcher** (Alt+A, or a press on the pulse): a dialog over the page you are on. The agents are rows (the task,
-  its domain, what it is doing now), the ones that need you first. The arrows walk them, and the pane beside shows what
-  that agent last said and did, live: a look over its shoulder. Typing filters. **Esc: you are where you were, nothing
+  its domain, what it is doing now), the ones that need you first. The arrows walk them, and the pane beside says what
+  that agent is doing as facts and counts, never its prose: whether it waits for your input, the skill it follows or
+  its own way, the round it is in, its steps this round, how far its plan is, the skills it used and how many times
+  (`gaugeOf`, read from its feed). Typing filters. **Esc: you are where you were, nothing
   went anywhere. Enter: you go to that agent.**
 - **The Agents page** holds every agent, for browsing.
 

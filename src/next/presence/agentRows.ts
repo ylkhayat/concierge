@@ -95,33 +95,66 @@ export function findRows(rows: readonly AgentRow[], typed: string): AgentRow[] {
 export const feedOf = (j: Pick<Journey, 'kind' | 'id' | 'run'>): string | undefined =>
   j.kind === 'pr' ? j.id : (j.run ?? (j.kind === 'ticket' ? `ticket:${j.id}` : undefined))
 
-export type PeekLine = { at: string; kind: 'said' | 'did' | 'you' | 'ended' | 'failed'; text: string }
-const KIND: Record<string, PeekLine['kind'] | undefined> = {
-  text: 'said',
-  tool: 'did',
-  you: 'you',
-  event: 'did',
-  result: 'ended',
-  error: 'failed',
-  denied: 'failed',
+/** What an agent is doing, as facts and counts (no prose): read from its feed, the newest part the page holds. */
+export type Gauge = {
+  /** the job of the round it is in, as the feed heads it: "Revise", "Review" */
+  job?: string
+  /** how many rounds it has gone, this one included (of the feed's part the page holds: `more` says there are older) */
+  rounds: number
+  more: boolean
+  /** the skill it follows now (the last one it loaded this round); none: it works on its own */
+  skill?: string
+  /** every skill it loaded, with how many times, the most used first */
+  skills: { name: string; times: number }[]
+  /** this round: the steps it took (tool calls), and how many of them were refused */
+  steps: number
+  refused: number
+  /** this round: how many times you spoke to it */
+  steers: number
+  /** its own plan as it stands: steps done of all, and the one it is on */
+  plan?: { done: number; of: number; on?: string }
 }
+type FeedLine = {
+  kind: string
+  text: string
+  tool?: string
+  skill?: string
+  earlier?: number
+  todos?: { text: string; state: string }[]
+}
+const skillIn = (a: FeedLine): string | undefined =>
+  a.skill ||
+  (a.kind === 'tool' && a.tool === 'Skill' ? a.text.trim().replace(/^\//, '').split(/\s/)[0] : undefined) ||
+  undefined
 
-/** The last few things an agent said or did, one line each, the newest last: what a look over its shoulder shows. */
-export function peekOf(
-  feed: readonly { at: string; kind: string; text: string; tool?: string }[],
-  max = 12,
-): PeekLine[] {
-  const out: PeekLine[] = []
-  for (let i = feed.length - 1; i >= 0 && out.length < max; i--) {
-    const a = feed[i]
-    const kind = KIND[a.kind]
-    // (the words, without what marks them up: a heading's #, **bold**, `code`)
-    const text = (a.text || a.tool || '')
-      .replace(/^\s*#+\s*/gm, '')
-      .replace(/\*\*|`/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-    if (kind && text) out.push({ at: a.at, kind, text })
+export function gaugeOf(feed: readonly FeedLine[]): Gauge {
+  const g: Gauge = { rounds: 0, more: false, skills: [], steps: 0, refused: 0, steers: 0 }
+  const times = new Map<string, number>()
+  for (const a of feed) {
+    if (a.earlier) g.more = true
+    if (a.kind === 'section') {
+      // a new round: what is counted by round starts again
+      g.rounds++
+      g.job = a.text
+      g.skill = undefined
+      g.plan = undefined
+      g.steps = g.refused = g.steers = 0
+      continue
+    }
+    const sk = skillIn(a)
+    if (sk) {
+      g.skill = sk
+      times.set(sk, (times.get(sk) ?? 0) + 1)
+    }
+    if (a.todos?.length) {
+      const on = a.todos.find((t) => t.state === 'in_progress')?.text
+      g.plan = { done: a.todos.filter((t) => t.state === 'completed').length, of: a.todos.length, on }
+    } else if (a.kind === 'tool' && !sk) g.steps++
+    else if (a.kind === 'denied') g.refused++
+    else if (a.kind === 'you') g.steers++
   }
-  return out.reverse()
+  // (a feed that starts mid-round has no heading for it: that round counts)
+  if (!g.rounds && feed.length) g.rounds = 1
+  g.skills = [...times].map(([name, n]) => ({ name, times: n })).sort((a, b) => b.times - a.times)
+  return g
 }

@@ -67,38 +67,55 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.asw-lines {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-15);
+/* what it is doing, as facts: a name over its value, two to a row, the long ones a row of their own */
+.asw-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--s-4) var(--s-3);
   min-height: 0;
   overflow-y: auto;
 }
-.asw-line {
-  display: -webkit-box;
-  flex: none;
+.asw-fact {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.asw-fact[data-wide] {
+  grid-column: 1 / -1;
+}
+.asw-fact > dt {
+  color: var(--fg-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+.asw-fact > dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-15) var(--s-2);
+  min-width: 0;
+  min-height: var(--lh-body);
+}
+.asw-num {
+  color: var(--fg-1);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.asw-unit {
+  min-width: 0;
   overflow: hidden;
-  color: var(--fg-2);
+  color: var(--fg-3);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-/* what it did is quieter than what it said; an ending and a failure take their tone */
-.asw-line[data-kind='did'] {
-  color: var(--fg-4);
-  font-family: var(--font-mono);
-  font-size: var(--fs-meta);
-}
-.asw-line[data-kind='you'] {
-  color: var(--fg-3);
-}
-.asw-line[data-kind='ended'] {
-  color: var(--st-ok-text);
-}
-.asw-line[data-kind='failed'] {
-  color: var(--st-fail-text);
+.asw-meter {
+  flex: none;
+  width: 100%;
 }
 .asw-none {
   padding: var(--s-2);
