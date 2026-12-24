@@ -1015,7 +1015,35 @@ export function NextTicketThread(given: TicketThreadProps) {
           hold={false}
           state={run || all.length ? 'ready' : feedLoading ? 'loading' : 'empty'}
           loading={<span hidden />}
-          empty={<Empty {...{ title: 'No run yet' }} hint={`Run starts an agent on ${t.id}, unattended.`} />}
+          empty={
+            // nothing has run: what starts it is here, in the middle of the page, with the two ways to read first
+            <Empty
+              icon={Play}
+              {...{ title: 'No run yet' }}
+              hint={
+                canRun
+                  ? `Run starts an agent on ${t.id}, unattended. It opens a pull request and comments on the ticket.`
+                  : missing.length
+                    ? missingTitle(missing)
+                    : 'No repository is mapped for this team, so nothing can run on it yet.'
+              }
+              action={
+                <span className="work-start">
+                  {next === 'run' && !t.busy && (
+                    <Btn variant="primary" icon={Play} iconClass="fill-current" act={running} disabled={!canRun}>
+                      Run
+                    </Btn>
+                  )}
+                  <Button variant="ghost" icon={FileText} onClick={() => setOpen('ticket')}>
+                    Read {t.id}
+                  </Button>
+                  <Button variant="ghost" icon={Shapes} onClick={() => setSlide('board')}>
+                    See the Board
+                  </Button>
+                </span>
+              }
+            />
+          }
         >
           <ActivityFeed
             after={movesUnder(all)}

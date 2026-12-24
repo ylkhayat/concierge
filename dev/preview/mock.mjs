@@ -1388,6 +1388,7 @@ http
       if (f) f.dropped = !!b.dropped
       return json(res, { ok: true })
     }
+    if (p === '/discussions' && /[?&]mock=norun\b/.test(req.headers.referer ?? '')) return json(res, [])
     if (LIST && p === '/discussions')
       return json(res, cardsView(new URL(req.url, 'http://x').searchParams.get('target') ?? ''))
     if (LIST && p.startsWith('/discussions/') && req.method === 'POST') {
@@ -1620,6 +1621,9 @@ http
         said: [],
       })
     }
+    // (a page opened with ?mock=norun: a ticket nothing has run on yet, so its Activity is the empty start)
+    if (/^\/exec\/tickets\/[^/]+\/activity$/.test(p) && /[?&]mock=norun\b/.test(req.headers.referer ?? ''))
+      return json(res, [])
     if (LIST && /^\/(prs\/[^/]+|exec\/tickets\/[^/]+)\/activity$/.test(p)) return feedJson(res, p)
     // the next design's work page: a PR whose agent asks (#102: two ways, one with a decision), and one whose review is at work (#110)
     // #107: the agent asks, two ways forward (one recommended that publishes and watches, one with a decision); its Go runs

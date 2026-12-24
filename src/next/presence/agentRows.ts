@@ -163,3 +163,19 @@ export function gaugeOf(feed: readonly FeedLine[]): Gauge {
   g.skills = [...times].map(([name, n]) => ({ name, times: n })).sort((a, b) => b.times - a.times)
   return g
 }
+
+/**
+ * How long an agent has been as it is, in words that say which: a waiting agent has not "run" for hours, it has waited
+ * for you that long (its time is counted from when its run ended). Coarse on purpose: a count of seconds beside a
+ * waiting agent reads as a clock that runs.
+ */
+export function spanOf(phase: Phase, ms: number): string {
+  const m = Math.max(0, Math.floor(ms / 60_000)),
+    h = Math.floor(m / 60),
+    d = Math.floor(h / 24)
+  const t = d ? `${d}d ${h % 24}h` : h ? `${h}h ${m % 60}m` : m ? `${m}m` : 'just now'
+  const lead =
+    phase === 'asks' ? 'waiting for you' : phase === 'queued' ? 'queued' : phase === 'working' ? 'working' : ''
+  if (!lead) return ''
+  return t === 'just now' ? (phase === 'working' ? 'just started' : `${lead}, just now`) : `${lead} ${t}`
+}

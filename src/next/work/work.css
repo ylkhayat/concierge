@@ -456,6 +456,18 @@
   padding-bottom: calc(var(--work-dock-clear, 0px) + var(--dock-over));
   scroll-timeline: --work-scroll block;
 }
+/* nothing has run yet: what there is to say, and what starts it, stand in the middle of the page (a conversation sits
+   on the box; an empty one has no newest line to sit there) */
+.work-thread:has(> .slot[data-state='empty']) {
+  margin-block: auto;
+}
+.work-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+}
 .work-thread {
   display: flex;
   flex: none;

@@ -25,9 +25,8 @@ import { useFeed } from '../../live.ts'
 import { costOf, DESK, rateOf, wordsOf, type Focus, type Journey, type Routed } from '../dock/desk.ts'
 import { placeItems } from '../dock/parts.tsx'
 import { useAnnounced, type Desk } from '../dock/useDesk.ts'
-import { clockOf } from '../dock/watch.ts'
 import { ListRow } from '../kit/Row.tsx'
-import { feedOf, findRows, gaugeOf, pulseOf, rowsOf, summaryOf, type AgentRow } from './agentRows.ts'
+import { feedOf, findRows, gaugeOf, pulseOf, rowsOf, spanOf, summaryOf, type AgentRow } from './agentRows.ts'
 import { LOOK } from './presence.ts'
 import './presence.css'
 
@@ -225,7 +224,7 @@ function Peek({ r }: { r: AgentRow }) {
       <div className="asw-peek-head">
         <span className="asw-peek-task">{r.task}</span>
         <span className="asw-peek-meta">
-          {[r.domain, j.since ? clockOf(now - Date.parse(j.since)) : '', j.machine ? `on ${j.machine}` : '']
+          {[r.domain, j.since ? spanOf(r.phase, now - Date.parse(j.since)) : '', j.machine ? `on ${j.machine}` : '']
             .filter(Boolean)
             .join(' · ')}
         </span>

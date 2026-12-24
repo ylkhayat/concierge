@@ -10,6 +10,8 @@ export const SCREENS = [
   ['work', 'ticket-200', '/ship#AC-200', 'developer'],
   ['work', 'ticket-202', '/ship#AC-202', 'developer'],
   ['work', 'ticket-207', '/ship#AC-207', 'developer'],
+  // a ticket nothing has run on: what starts it stands in the middle of the page
+  ['work', 'ticket-203-no-run', '/ship?mock=norun#AC-203', 'developer'],
   ['work', 'pr-100', pr(100), 'developer'],
   ['work', 'pr-102', pr(102), 'developer'],
   ['work', 'pr-107', pr(107), 'developer'],

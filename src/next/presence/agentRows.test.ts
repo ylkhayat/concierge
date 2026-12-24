@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Journey } from '../../../shared/frontDesk.ts'
 import {
+  spanOf,
   domainOf,
   feedOf,
   findRows,
@@ -161,4 +162,13 @@ test('what an agent is doing, as counts: its job, the round, the skill it follow
   )
   assert.equal(gaugeOf([{ kind: 'tool', tool: 'Read', text: 'x' }]).rounds, 1)
   assert.equal(gaugeOf([]).rounds, 0)
+})
+
+test('the time beside an agent says what it measures: a waiting agent waits, it does not run', () => {
+  assert.equal(spanOf('asks', (6 * 60 + 25) * 60_000), 'waiting for you 6h 25m')
+  assert.equal(spanOf('working', 12 * 60_000), 'working 12m')
+  assert.equal(spanOf('queued', 26 * 3_600_000), 'queued 1d 2h')
+  assert.equal(spanOf('working', 20_000), 'just started')
+  assert.equal(spanOf('asks', 0), 'waiting for you, just now')
+  assert.equal(spanOf('gone', 60_000), '')
 })
