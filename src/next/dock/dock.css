@@ -75,7 +75,7 @@
   position: relative;
   min-width: 0;
 }
-.work-ta > textarea {
+.work-ta > .work-ta-in {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -94,11 +94,11 @@
   box-shadow: none;
   white-space: pre-wrap;
 }
-.work-ta > textarea::placeholder {
+.work-ta > .work-ta-in::placeholder {
   color: var(--fg-4);
 }
 /* the placeholder is one line, ended by an ellipsis, never wrapped and clipped */
-.work-ta > textarea:placeholder-shown {
+.work-ta > .work-ta-in:placeholder-shown {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

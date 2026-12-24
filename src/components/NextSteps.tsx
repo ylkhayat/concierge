@@ -512,6 +512,7 @@ export function NextSteps({
           <textarea
             ref={box}
             data-composer
+            className="work-ta-in"
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={1}

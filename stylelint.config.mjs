@@ -50,6 +50,8 @@ export default {
     // position: absolute, max-width: 640px (scripts/stylelint-layout.mjs says each in its message)
     'design/no-position': true,
     'design/no-fixed-max-width': true,
+    // .my-pane button { padding: 0 }: a page places a part of the kit, it never restyles one
+    'design/no-restyle': true,
     'comment-word-disallowed-list': [
       ['/^\\s*stylelint-(?:disable|enable)/'],
       {
