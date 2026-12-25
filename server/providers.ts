@@ -785,9 +785,13 @@ const copilotWorked = () => {
 setTimeout(checkCopilot, 3_000).unref() // at start, not only when something asks
 
 // --- opencode: whether its CLI is on this machine (asked at first, then now and then, like Copilot's), and its folder
-const cli = new Map<string, { there: boolean; at: number; checking: boolean }>()
+const cli = new Map<string, { there: boolean; at: number; checking: boolean; asked?: boolean }>()
 export const cliReady = (file: string) => {
-  const c = cli.get(file) ?? { there: false, at: 0, checking: false }
+  const c: { there: boolean; at: number; checking: boolean; asked?: boolean } = cli.get(file) ?? {
+    there: false,
+    at: 0,
+    checking: false,
+  }
   cli.set(file, c)
   if (!c.there && !c.checking && Date.now() - c.at > 5 * 60_000) {
     c.at = Date.now()
@@ -795,9 +799,18 @@ export const cliReady = (file: string) => {
     execFile(file, ['--version'], { timeout: 60_000 }, (e) => {
       c.checking = false
       c.there = !e
+      c.asked = true
+      // the first answer came after the page was told "checking": tell it again
+      void import('./live.ts').then((m) => m.stale('/providers')).catch(() => {})
     })
   }
   return c.there
+}
+/** Why a CLI can't run here, in a few words: still being asked, or not there. Nothing when it is. */
+export const cliProblem = (file: string): string | undefined => {
+  if (cliReady(file)) return undefined
+  const c = cli.get(file)
+  return !c?.asked || c.checking ? 'checking its CLI' : `the ${file} CLI is not on this machine`
 }
 export const opencodeHome = (p: ProviderId) => accountOf(p).home ?? join(homedir(), '.concierge-opencode', p)
 

@@ -166,8 +166,8 @@ test('what Concierge holds for the PRD is merged into the document as it is when
   // held: the code part and one new decision, made from an older copy of the document
   let held = withCode('Pause', live, '**There**\n- one route file (`server/accounts.ts`)')
   held = withDecision(held, '- 2026-12-25: a flag on the account (planner)')
-  assert.deepEqual(heldOf(live, held), { code: true, decisions: 1 })
-  assert.deepEqual(heldOf(live, undefined), { code: false, decisions: 0 })
+  assert.deepEqual(heldOf(live, held), { product: false, code: true, decisions: 1 })
+  assert.deepEqual(heldOf(live, undefined), { product: false, code: false, decisions: 0 })
   // meanwhile someone edited Product's part and added a decision in the document itself
   const now = compose(
     'Pause',
@@ -182,5 +182,11 @@ test('what Concierge holds for the PRD is merged into the document as it is when
     '- 2026-12-01: keep data (dev)\n- 2026-12-20: no email (dev)\n- 2026-12-25: a flag on the account (planner)',
   )
   // once published nothing is held
-  assert.deepEqual(heldOf(mergeHeld('Pause', now, held), held), { code: false, decisions: 0 })
+  assert.deepEqual(heldOf(mergeHeld('Pause', now, held), held), { product: false, code: false, decisions: 0 })
+  // Product's part rewritten here (a draft you applied) is held too, and is the one published
+  const { withProduct } = await import('./prd.ts')
+  const mine = withProduct('Pause', held, 'Only owners can pause.')
+  assert.equal(heldOf(now, mine, true).product, true)
+  assert.equal(partsOf(mergeHeld('Pause', now, mine, true)).product, 'Only owners can pause.')
+  assert.equal(partsOf(mergeHeld('Pause', now, mine)).product, 'Admins and owners can pause.')
 })

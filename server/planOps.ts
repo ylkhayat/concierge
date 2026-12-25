@@ -107,7 +107,7 @@ export type Plan = {
   // its agreement (prd.ts): the PRD document's text as last read or written, and where it lives in Linear
   prd?: { id?: string; url?: string; text: string; at: string }
   // the PRD as it will be once published: what Concierge added since (where the code stands, decisions), held here
-  prdHeld?: { text: string; at: string }
+  prdHeld?: { text: string; at: string; product?: boolean } // product: Product's part was rewritten here
   vision?: string // a new vision the agent proposes (only for a project you lead), for you to apply
   // what the agent needs from you, each with options and its pick (answered with a click), and what you could do next:
   // both from its last reply

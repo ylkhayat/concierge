@@ -77,21 +77,28 @@ export async function readPrd(p: Plan): Promise<Prd | undefined> {
 
 /**
  * What Concierge holds for the PRD and has not published: where the code stands and engineering decisions are kept
- * with the plan (`prdHeld`) and reach the document only when you publish. `mergeHeld` is the document as it will be:
+ * with the plan (`prdHeld`), and so is a rewrite of Product's part from a draft you applied; they reach the document
+ * only when you publish. `mergeHeld` is the document as it will be:
  * Product's part as the document has it now (someone may have edited it there), the held code part, and the
  * document's decisions followed by the held ones it does not have. `heldOf` says what is waiting.
  */
-export function mergeHeld(title: string, live: string, held: string): string {
+export function mergeHeld(title: string, live: string, held: string, product = false): string {
   const a = partsOf(live),
     b = partsOf(held)
   const more = b.eng.split('\n').filter((l) => l.trim() && !a.eng.includes(l.trim()))
-  return compose(title, a.product, [a.eng, ...more].filter(Boolean).join('\n'), b.code || a.code)
+  // (Product's part is the held one only when it was rewritten here, by a draft you applied)
+  return compose(title, product ? b.product : a.product, [a.eng, ...more].filter(Boolean).join('\n'), b.code || a.code)
 }
-export function heldOf(live: string, held?: string): { code: boolean; decisions: number } {
-  if (!held) return { code: false, decisions: 0 }
+export function heldOf(
+  live: string,
+  held?: string,
+  product = false,
+): { product: boolean; code: boolean; decisions: number } {
+  if (!held) return { product: false, code: false, decisions: 0 }
   const a = partsOf(live),
     b = partsOf(held)
   return {
+    product: product && b.product !== a.product,
     code: !!b.code && b.code !== a.code,
     decisions: b.eng.split('\n').filter((l) => l.trim() && !a.eng.includes(l.trim())).length,
   }

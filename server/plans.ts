@@ -83,13 +83,14 @@ const git = (dir: string, ...args: string[]) =>
   promisify(execFile)('git', args, { cwd: dir, timeout: 10_000, maxBuffer: 4 << 20 }).then((r) => r.stdout.trim())
 /** The PRD as Concierge has it: what is held for it (not published yet), else the document as last read. */
 const prdText = (p: Plan) => p.prdHeld?.text || p.prd?.text || ''
-const hold = (p: Plan, text: string) => {
-  p.prdHeld = { text, at: new Date().toISOString() }
+const hold = (p: Plan, text: string, product = false) => {
+  p.prdHeld = { text, at: new Date().toISOString(), ...((product || p.prdHeld?.product) && { product: true }) }
   save()
 }
 /**
  * Where the code stands, put in the plan's PRD (its own part) after any change to it or to the direction: held in
- * Concierge. Nothing is written to the tracker until you publish (publishPrd, or applying the draft).
+ * Concierge. Nothing is written to the tracker until you publish (publishPrd: the Agreement's Publish, or the plan's
+ * Create / Write).
  */
 const writeGround = (id: string) => {
   const p = planOf(id)
@@ -97,7 +98,7 @@ const writeGround = (id: string) => {
 }
 /**
  * Publish what is held for the PRD: the document is read as it is now, the held parts are put in it (mergeHeld), and
- * it is written. Only ever from a press of yours (the Agreement's Publish, or Apply on the draft).
+ * it is written. Only ever from a press of yours (the Agreement's Publish, or the plan's Create / Write).
  */
 export async function publishPrd(id: string) {
   const p = planOf(id)
@@ -105,7 +106,7 @@ export async function publishPrd(id: string) {
   if (!p.prdHeld) return p
   await queued(id, async () => {
     await readPrd(p)
-    await writePrd(p, mergeHeld(p.title, p.prd?.text || compose(p.title, ''), p.prdHeld!.text))
+    await writePrd(p, mergeHeld(p.title, p.prd?.text || compose(p.title, ''), p.prdHeld!.text, p.prdHeld!.product))
     p.prdHeld = undefined
     save()
   })
@@ -151,7 +152,7 @@ export async function prdView(id: string) {
     repo: repoOf(p),
     reads,
     // what is shown is what Concierge has; `held` says what of it the document does not have yet
-    held: heldOf(p.prd?.text ?? '', p.prdHeld?.text),
+    held: heldOf(p.prd?.text ?? '', p.prdHeld?.text, p.prdHeld?.product),
     ...partsOf(prdText(p)),
   }
 }
@@ -545,29 +546,12 @@ export async function applyScenario(id: string) {
   if (!p) throw new Error('No such plan')
   if (!p.scenario?.ops.length) throw new Error('No moves to apply')
   const results: { identifier?: string; ok: boolean; error?: string }[] = []
-  // Product's part of the PRD, rewritten (the last one drafted)
+  // Product's part of the PRD, rewritten (the last one drafted): held with the plan like the rest of it, published
+  // when you publish. Applying a draft sends nothing anywhere
   const prd = [...p.scenario.ops].reverse().find((o) => o.op === 'prd')
   if (prd?.op === 'prd') {
-    try {
-      await queued(id, async () => {
-        await readPrd(p)
-        await writePrd(p, withProduct(p.title, p.prd?.text ?? '', prd.product))
-      })
-      // (the held text takes the new Product part too, so the page shows what was just written)
-      if (p.prdHeld) p.prdHeld.text = withProduct(p.title, p.prdHeld.text, prd.product)
-      results.push({ identifier: "PRD: Product's part", ok: true })
-    } catch (e) {
-      results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) })
-    }
-  }
-  // what Concierge held for the PRD meanwhile (where the code stands, decisions) is published with the draft
-  if (p.prdHeld && p.project) {
-    try {
-      await publishPrd(id)
-      results.push({ identifier: 'PRD: the code and decisions', ok: true })
-    } catch (e) {
-      results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) })
-    }
+    hold(p, withProduct(p.title, prdText(p) || compose(p.title, ''), prd.product), true)
+    results.push({ identifier: "PRD: Product's part (held until you publish)", ok: true })
   }
   for (const o of p.scenario.ops) {
     apply(p, o, o.turn ? 'agent' : 'you')
@@ -1321,6 +1305,8 @@ export async function create(id: string) {
       }
       // then what changed on the items Linear already had, the plan's ties, and the planner's other writes
       const failed = await writeLinear(p)
+      // the plan's PRD as Concierge holds it (Product's part, where the code stands, decisions) goes with it
+      if (p.prdHeld && p.project) await publishPrd(p.id).catch((e: Error) => failed.push(`the PRD (${e.message})`))
       if (failed.length) p.error = `Linear refused ${failed.slice(0, 3).join('; ')}`.slice(0, 300)
     } catch (e) {
       p.error = (e as Error).message.slice(0, 300)

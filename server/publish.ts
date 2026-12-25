@@ -215,7 +215,8 @@ export const CLICKS: [RegExp, string][] = [
   [/^\/api\/stacks\/(publish|[^/]+\/go)$/, 'your Publish'],
   [/^\/api\/exec\/([^/]+\/go|action|tickets\/[^/]+\/actions)$/, 'your click'],
   [/^\/api\/handover\/new$/, 'your handover'],
-  [/^\/api\/plans\/[^/]+\/(create|vision|scenario\/apply|github-project|sync)$/, 'your plan in Linear or GitHub'],
+  // (applying a plan's draft is not one: it changes the plan here and sends nothing)
+  [/^\/api\/plans\/[^/]+\/(create|vision|github-project|sync|prd\/publish)$/, 'your plan in Linear or GitHub'],
   [/^\/api\/hooks\/(connect|disconnect|test|off)$/, 'your webhooks setting'],
 ]
 export function clickGrants(app: Hono<any, any, any>) {

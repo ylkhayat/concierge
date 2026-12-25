@@ -23,7 +23,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
     eng: string
     repo?: string
     reads?: string
-    held?: { code: boolean; decisions: number }
+    held?: { product: boolean; code: boolean; decisions: number }
   }>(`/plans/${p.id}/prd?v=${encodeURIComponent(p.at)}`, { staleTime: 30_000 })
   const d = q.data
   const drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
@@ -63,16 +63,17 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
               </a>
             )}
           </div>
-          {d?.linear && (d.held?.code || !!d.held?.decisions) && (
+          {d?.linear && (d.held?.product || d.held?.code || !!d.held?.decisions) && (
             <p className="flex flex-wrap items-center gap-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">
               <span className="min-w-0 flex-1">
                 Held in Concierge, not in Linear yet:{' '}
                 {[
+                  d.held.product && 'Product’s part',
                   d.held.code && 'where the code stands',
                   d.held.decisions && `${d.held.decisions} decision${d.held.decisions === 1 ? '' : 's'}`,
                 ]
                   .filter(Boolean)
-                  .join(' and ')}
+                  .join(', ')}
                 . Nothing is written until you publish.
               </span>
               <ActBtn
@@ -91,7 +92,8 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
             </p>
             {drafted?.op === 'prd' && (
               <p className="mb-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">
-                A rewrite is in the draft{drafted.why ? `: ${drafted.why}` : ''}. Apply writes it.
+                A rewrite is in the draft{drafted.why ? `: ${drafted.why}` : ''}. Apply puts it in the plan; it reaches
+                Linear when you publish.
               </p>
             )}
             {d?.product ? (

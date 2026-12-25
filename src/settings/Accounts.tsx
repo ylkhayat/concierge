@@ -217,6 +217,8 @@ export function Agents({
     api('/providers').then(setV, setFailed)
   }
   useEffect(read, [])
+  // an account's standing that changed on the server (a CLI found, a sign-in finished elsewhere) shows without a reload
+  useLive(['/providers'], read)
   // signing in: check until it is done
   useEffect(() => {
     if (!signing) return

@@ -1,5 +1,5 @@
 // --- the orchestrator: when a better account can take work again (the one set for it, or one higher in the fallback
-import { copilotProblem, geminiSignedIn } from '../providers.ts'
+import { cliProblem, copilotProblem, geminiSignedIn } from '../providers.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { freemem, tmpdir } from 'node:os'
@@ -411,7 +411,7 @@ export function whyNot(p: ProviderId): { why: string; until?: number } | undefin
   if (a.kind === 'openai' && openaiAuth(p) === 'none') return { why: 'not signed in' }
   if (a.kind === 'copilot' && copilotProblem()) return { why: copilotProblem()! }
   if (a.kind === 'gemini' && !geminiSignedIn(p)) return { why: 'not signed in with Google' }
-  if (a.kind === 'opencode') return { why: 'the opencode CLI is not on this machine' }
+  if (a.kind === 'opencode') return { why: cliProblem('opencode') ?? 'checking its CLI' }
   if (a.kind === 'llama') {
     const pulling = llamaPulling(p)
     return {
