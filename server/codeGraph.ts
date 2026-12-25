@@ -350,6 +350,29 @@ export function shapeOf(repo: string, branch?: string): GraphShape | undefined {
   }
 }
 
+/** The names of code a question asks about: what is between backticks first, then words shaped like a name
+ *  (`planStack`, `PageHead`, `fix_ref`, `save()`), at most three. Pure. */
+export function namesIn(text: string): string[] {
+  const ticked = [...text.matchAll(/`([^`\s]{2,80})`/g)].map((m) => m[1])
+  const shaped = text.match(/\b(?:[a-z]+[A-Z]\w*|[A-Z][a-z0-9]+[A-Z]\w*|[A-Za-z]+_\w+|\w+(?=\(\)))\b/g) ?? []
+  const clean = [...ticked, ...shaped].map((n) => n.replace(/\(\)$/, '')).filter((n) => /^[\w.$/:-]+$/.test(n))
+  return [...new Set(clean)].slice(0, 3)
+}
+/** What the graph says of the names a question asks about (where each is defined, who calls it), for an answer written
+ *  without tools of its own: text to put before the question, or nothing (no graph, no name, a name it does not know). */
+export async function graphNotes(repo: string, text: string): Promise<string> {
+  const m = graphOn(repo) ? metaAt(repo) : undefined
+  const names = m ? namesIn(text) : []
+  if (!m || !names.length) return ''
+  const parts: string[] = []
+  for (const n of names)
+    for (const what of ['def', 'callers'] as const) {
+      const out = (await ask(repo, what, n))?.trim()
+      if (out) parts.push(`$ concierge-code ${what} ${n}\n${out.slice(0, 1800)}`)
+    }
+  return parts.length ? `The code graph (of ${m.branch} at ${m.head.slice(0, 9)}) says:\n${parts.join('\n\n')}` : ''
+}
+
 /** The one fact a run is told (the method is the skill's, read-code): the graphs there are, the head each is of, how to
  *  ask. One repository (a pull request's, a plan's) or several (a ticket run may touch any); none built: nothing.
  *  `base`: the branch this run's work sits on (a pull request's base): its graph is the one to ask, once it is there. */

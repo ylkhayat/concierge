@@ -354,6 +354,8 @@ export type Deps = {
   source: () => Promise<Source>
   /** a mapped repository, for the guide on its map: where it is on disk and the map's places; none when it is not mapped */
   codebase?: (repo: string) => Promise<{ path: string; places: Place[] } | undefined>
+  /** what the repository's code graph says of the names in a question (codeGraph.ts graphNotes); nothing when it has none */
+  graph?: (repo: string, text: string) => Promise<string>
   /** today's whole budget is reached (store.ts overBudget) */
   overBudget: () => boolean
   use: () => Use
@@ -524,7 +526,7 @@ export function tourOf(raw: unknown, places: Place[]): TourStep[] {
 }
 async function guide(
   text: string,
-  cb: { path: string; places: Place[] },
+  cb: { path: string; places: Place[]; known?: string },
   routed: { provider?: string; model?: string },
   d: Deps,
   history: Turn[] = [],
@@ -537,6 +539,10 @@ async function guide(
     '```',
     ...(history.length
       ? ['Asked before:', '```', ...history.map((h) => `Q: ${datum(h.q, 200)}\nA: ${datum(h.a, 300)}`), '```']
+      : []),
+    // looked up for it, before it reads: where the names it was asked about are defined and who calls them
+    ...(cb.known
+      ? ['Already looked up for you (start from these files, then read them):', '```', cb.known.slice(0, 8000), '```']
       : []),
     'The question:',
     '```',
@@ -600,7 +606,10 @@ export async function answer(req: Request, d: Deps, onPartial?: (answerSoFar: st
   if (d.overBudget()) return no('budget')
   // on the Codebase map of a mapped repository the question is the guide's: it reads the code (its own cap, by the question)
   const cb = req.page?.view === 'codebase' && req.page.target ? await d.codebase?.(req.page.target) : undefined
-  if (cb) return guide(text, cb, routed, d, req.history, onPartial)
+  if (cb) {
+    const known = (await d.graph?.(req.page!.target!, text).catch(() => '')) ?? ''
+    return guide(text, { ...cb, known }, routed, d, req.history, onPartial)
+  }
   const { spent, asks, use } = usedNow(d)
   const left = d.capUsd() - spent
   if (left <= 0.0001) return no('cap')

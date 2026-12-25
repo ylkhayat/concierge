@@ -21,6 +21,15 @@ test('the regression: an agent waits for an answer and a guide is asked for: the
   assert.equal(at(GUIDE).to, 'guide') // (nothing open: it was routed as an instruction before)
 })
 
+test('the regression: an order typed on the Codebase map is about that repository: the guide, never held with nowhere to go', () => {
+  const ask = 'Before opening any file, ask the code graph where planStack is defined and who calls it'
+  assert.equal(at(ask).to, 'desk') // (anywhere else it is an instruction to route)
+  const on = (text: string) => wheelOf({ text, desk: true, answering: false, names, about: true })
+  assert.deepEqual([on(ask).to, on(ask).sure], ['guide', true])
+  assert.equal(on('what calls planStack?').to, 'guide')
+  assert.equal(on('start on AC-200').to, 'desk') // other work, by name: still routed
+})
+
 test('the regression: an item is open and the words name other work: the front desk', () => {
   for (const answering of [false, true]) {
     const w = at('rebase PR 104 and fix the test', { open: pr('revise'), answering })

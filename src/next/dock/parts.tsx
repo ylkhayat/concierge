@@ -384,9 +384,22 @@ export function placeItems(
   desk: { ledger: Journey[]; move: (r: Desked, to: Place) => void; cancel: (r: Desked) => void },
 ): MenuItem[] {
   const at = new Set(desk.ledger.filter(live).map((j) => j.key))
+  const places = placesFor(r, desk.ledger)
   return [
     { heading: 'Send it to' },
-    ...placesFor(r, desk.ledger).map((t) => ({
+    // nowhere to send it is said, never an empty list: what to do is the only thing left to read
+    ...(places.length
+      ? []
+      : [
+          {
+            id: 'nowhere',
+            label: 'No work matches these words',
+            hint: 'Open a plan, pull request or ticket and say it there',
+            disabled: true,
+            onSelect: () => {},
+          },
+        ]),
+    ...places.map((t) => ({
       id: `${t.key}|${t.part ?? ''}`,
       label: t.part ? `PR #${t.part.split('#').pop()} of ${t.label}` : t.label,
       icon: KIND_ICON[t.kind],

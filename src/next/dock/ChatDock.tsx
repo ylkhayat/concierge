@@ -365,6 +365,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
       open,
       answering: o.answering,
       names: { prs: nav.shell.prs, tickets: nav.shell.tickets },
+      about: nav.shell.dest === 'codebase' && !!codebaseGuide.repo,
     })
     const toDesk = (): Submit => ({
       kind: 'consume',

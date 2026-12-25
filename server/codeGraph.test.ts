@@ -228,6 +228,19 @@ test('the picture: the biggest folders, the names most used in each, and what cr
   assert.equal(shape.more, 0)
 })
 
+test('a question about names is answered with what the graph says of them', async () => {
+  assert.deepEqual(
+    cg.namesIn('where is `planStack` defined, and who calls PageHead or fix_ref and save()? Not Concierge.'),
+    ['planStack', 'PageHead', 'fix_ref'],
+  )
+  assert.deepEqual(cg.namesIn('how does billing work?'), [])
+  const notes = await cg.graphNotes(REPO, 'who calls `aa`?')
+  assert.match(notes, /^The code graph \(of main at [0-9a-f]{9}\) says:\n\$ concierge-code def aa\nanswer: def aa/)
+  assert.match(notes, /\$ concierge-code callers aa\nanswer: callers aa/)
+  assert.equal(await cg.graphNotes(REPO, 'how does billing work?'), '')
+  assert.equal(await cg.graphNotes('acme/none', 'who calls `aa`?'), '')
+})
+
 test('the tool is started with no key, token or secret', () => {
   const e = cg.quietEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'a', GH_TOKEN: 'b', X_SECRET: 'c', HOME: '/h' })
   assert.deepEqual(Object.keys(e).sort(), ['HOME', 'PATH'])

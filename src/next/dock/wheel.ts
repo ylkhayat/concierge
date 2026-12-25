@@ -56,12 +56,18 @@ export function wheelOf(o: {
   /** the box is the answer to the question the open item's agent asked */
   answering: boolean
   names: Names
+  /** the page shows one thing to ask about and has no agent of its own (the Codebase map of a repository): what is
+   *  typed there is about it, said as a question or as an order ("show me who calls X") */
+  about?: boolean
 }): Wheel {
   const { text, open } = o
   const mine: Door = o.answering ? 'answer' : 'agent'
   const or = (...ds: (Door | false | undefined)[]) => ds.filter((d): d is Door => !!d && (d !== 'desk' || o.desk))
   // nothing is open: a question or a guide is the assistant's, an instruction is routed
   if (!open) {
+    // (other work named there, "fix AC-200", is still the front desk's)
+    if (o.about && !othersIn(text, o.names, { kind: 'other', ids: [] }).length)
+      return { to: 'guide', sure: true, why: 'said about what this page shows', or: [] }
     if (!o.desk || guides(text) || isQuestion(text))
       return { to: 'guide', sure: true, why: guides(text) ? 'a guide is asked for' : 'a question', or: [] }
     return { to: 'desk', sure: true, why: 'an instruction, nothing is open', or: [] }
