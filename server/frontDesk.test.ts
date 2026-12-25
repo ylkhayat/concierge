@@ -247,6 +247,16 @@ test('rules: the page with an imperative, a running journey’s title, and what 
   const q = decide('is this still going?', 'ticket:AC-200', l, known)
   assert.ok(q.confidence < SURE)
   assert.equal(q.options?.[0].key, 'ticket:AC-200')
+  // words that are no order and no question, on the page of an agent at work: its (a remark, a change said plainly)
+  const remark = decide('actually the header row is wrong', 'ticket:AC-200', l, known)
+  assert.deepEqual([remark.verdict, remark.target?.key, remark.confidence >= SURE], ['steer', 'ticket:AC-200', true])
+  // an agent that waits for an answer takes whatever is said on its page, a question too
+  const answer = decide('B', 'pr:acme/app#120', l, known)
+  assert.deepEqual([answer.verdict, answer.target?.key, answer.confidence >= SURE], ['steer', 'pr:acme/app#120', true])
+  assert.equal(decide('which one is cheaper?', 'pr:acme/app#120', l, known).verdict, 'steer')
+  // a bare number right after the work asked for names that PR, and wins over the page; a count never does
+  assert.equal(decide('review 120 too', 'ticket:AC-200', l, known).target?.key, 'pr:acme/app#120')
+  assert.equal(decide('fix 120 bugs', 'ticket:AC-200', l, known).target?.key, 'ticket:AC-200')
   // one number in two repositories: asked, unless the page says which
   const two = decide('review PR 102', undefined, l, known)
   assert.ok(two.confidence < SURE)

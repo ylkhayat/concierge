@@ -441,6 +441,16 @@ export function decide(text: string, here: string | undefined, ledger: Journey[]
       hits.map((h) => h.target),
       at,
     )
+  // the page, with words that name and match nothing else, and an agent at work on it or waiting for an answer: they
+  // are for that agent, when it does that kind of work (an answer to its question, a remark, a change said without a
+  // verb; a question for a reader beside an agent that writes stays unsure). Telling an agent that is there costs a
+  // line; holding it cost a model call and, as often, a second press
+  if (at) {
+    const d = routeTo(at, intent, ledger, 0.9, `said on ${at.label}`)
+    const waits = ledger.find((j) => j.key === d.target?.key)?.state === 'asks'
+    // (a question put to an agent in the middle of its work stays unsure: it may be for a reader, or for nobody yet)
+    if (d.verdict === 'steer' && (waits || !/\?\s*$/.test(text))) return d
+  }
   // the page with words that are not an order (a question, a remark): likely its, not sure
   if (at) return unsure(`said on ${at.label}, but not clearly for it`, 0.6, liveOptions(ledger), at)
   return unsure('it names no PR, ticket or agent', 0, liveOptions(ledger))

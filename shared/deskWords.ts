@@ -137,6 +137,14 @@ export function namesIn(text: string, known: Names): { prs: string[][]; tickets:
     byNumber(m[2])
     if (m[1]) for (const more of m[3].matchAll(/\d+/g)) byNumber(more[0])
   }
+  // a bare number right after the work asked for, with nothing it could count behind it ("review 110", "merge 110 and
+  // 111 too"): the open PRs with that number. Two digits at least, and never before a noun ("fix 2 bugs", "bump 14 deps")
+  for (const m of rest.matchAll(
+    /\b(?:re-?review|review|merge|ship|land|rebase|revise|check|look (?:at|over)|address|open|run|start(?: on)?|pick up|work on)\s+(\d{2,7})\b((?:\s*(?:,|and|und|&|\+)\s*#?\d{2,7}\b)*)(?=\s*(?:$|[.,;!?)]|(?:too|also|as well|please|now|again|next|first|then|auch|bitte)\b))/g,
+  )) {
+    byNumber(m[1])
+    for (const more of m[2].matchAll(/\d+/g)) byNumber(more[0])
+  }
   // a ticket by its id, as it is written: AC-200, ac 200, AC200 (each known id is looked for: a key may end in a digit)
   const found: { id: string; at: number }[] = []
   for (const t of known.tickets) {
