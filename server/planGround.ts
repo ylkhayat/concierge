@@ -35,13 +35,15 @@ export const pathOf = (v: unknown): string | undefined => {
 /**
  * The planner's assessment as Concierge keeps it. A finding stays only when at least one file it names is in the
  * repository (`has`): a claim about the code with nothing in the code behind it is refused, with why. At least one
- * finding and two directions, or there is no assessment.
+ * finding, or there is no assessment; fewer than two directions and the findings are kept while they are asked again
+ * (`prev`: what was kept before, for an answer that sends only the one or the other).
  */
 export function groundOf(
   raw: { findings?: unknown; directions?: unknown },
   has: (path: string) => boolean,
   sha: string,
   at: string,
+  prev?: Ground,
 ): { ground?: Ground; refused: string[] } {
   const refused: string[] = [],
     findings: Finding[] = [],
@@ -60,24 +62,36 @@ export function groundOf(
     else findings.push({ id, kind: KINDS.includes(f?.kind) ? f.kind : 'exists', text: said, files })
   }
   for (const [i, d] of (Array.isArray(raw.directions) ? raw.directions : []).slice(0, 4).entries()) {
-    const id = text(d?.id, 12) || `d${i + 1}`,
-      title = text(d?.title, 80),
-      how = text(d?.how, 400)
-    if (!title || !how) refused.push(`direction ${id}: it needs a title and how it goes`)
+    // (read generously: a planner that names the fields its own way still gave a direction)
+    const o = typeof d === 'string' ? { title: d } : (d ?? {})
+    const id = text(o.id, 12) || `d${i + 1}`,
+      title = text(o.title ?? o.name ?? o.label, 80),
+      how = text(o.how ?? o.summary ?? o.description ?? o.what ?? o.text, 400)
+    if (!title) refused.push(`direction ${id}: it needs a "title" (and "how": what is built first)`)
     else if (!directions.some((x) => x.id === id))
-      directions.push({ id, title, how, cost: text(d?.cost, 200), leaves: text(d?.leaves, 300) })
+      directions.push({ id, title, how, cost: text(o.cost, 200), leaves: text(o.leaves ?? o.risk, 300) })
   }
+  // only directions sent: the findings already kept stay
+  const given = Array.isArray(raw.findings) && raw.findings.length > 0
+  if (!given && prev) findings.push(...prev.findings)
   if (!findings.length)
     return {
       refused: [...refused, 'ground: no finding rests on a file of the repository, so there is no assessment yet'],
     }
-  if (directions.length < 2)
+  // the findings are kept whatever the directions: what was read is never thrown away for the ways to go
+  if (directions.length < 2) {
+    const keep = prev && prev.directions.length >= 2 && !directions.length ? prev.directions : directions
     return {
-      refused: [
-        ...refused,
-        'ground: give at least two directions to choose between (the shortest, and one that keeps more control)',
-      ],
+      ground: { sha, at, findings, directions: keep },
+      refused:
+        keep.length >= 2
+          ? refused
+          : [
+              ...refused,
+              'ground: the findings are kept. Give at least two directions to choose between (the shortest, and one that keeps more control): send op ground again with only "directions", each {"id","title","how","cost","leaves"}',
+            ],
     }
+  }
   return { ground: { sha, at, findings, directions }, refused }
 }
 
@@ -161,6 +175,6 @@ export function groundNote(g: Ground | undefined, readable: boolean, before: boo
 
 /** The lines of the planner's protocol for all this (plans.ts PROTOCOL): the format Concierge reads back, no method. */
 export const GROUND_PROTOCOL = [
-  '  ground: {"op":"ground","findings":[{"id":"f1","kind":"exists|missing|blocks","text":"one sentence","files":["server/x.ts"]}],"directions":[{"id":"d1","title":"Shortest: …","how":"what is built first and on what","cost":"about how much","leaves":"what stays open or hard to change"},{"id":"d2","title":"With seams: …","how":"…","cost":"…","leaves":"…"}]} where the code stands for this brief, the whole of it each time: every finding rests on files that are in the repository (paths from its root), and there are two or three directions, the shortest first. It goes in the PRD.',
+  '  ground: {"op":"ground","findings":[{"id":"f1","kind":"exists|missing|blocks","text":"one sentence, names from the code in `backticks`","files":["server/x.ts"]}],"directions":[{"id":"d1","title":"Shortest: …","how":"what is built first and on what","cost":"about how much","leaves":"what stays open or hard to change"},{"id":"d2","title":"With seams: …","how":"…","cost":"…","leaves":"…"}]} where the code stands for this brief, the whole of it each time: every finding rests on files that are in the repository (paths from its root), and there are two or three directions, the shortest first. It goes in the PRD.',
   '  tickets, once a direction is chosen: add "from":"f2" (the finding it comes from) and "touches":["server/x.ts"] (the files it changes or adds) to each add.',
 ].join('\n')

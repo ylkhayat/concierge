@@ -2793,14 +2793,18 @@ http
           {
             id: 'f1',
             kind: 'exists',
-            text: 'Seats are counted in one place, when an invoice is drawn',
+            text: 'Seats are counted in one place, `countSeats`, when an invoice is drawn. Paused members are not known to billing_run.py.',
             files: ['server/seats/billing.ts'],
           },
           {
             id: 'f2',
             kind: 'missing',
             text: 'A member has no state between active and removed',
-            files: ['server/seats/member.ts', 'server/seats/routes.ts'],
+            files: [
+              'server/seats/member.ts',
+              'server/seats/routes.ts',
+              'apps/web-app/src/components/Settings/Team/MembersTable.tsx',
+            ],
           },
           {
             id: 'f3',

@@ -82,9 +82,28 @@ test('a finding with nothing in the repository behind it is refused, and said wh
     groundOf({ findings: [{ text: 'x', files: ['nope.ts'] }], directions: RAW.directions }, has, 'a', 'n').ground,
     undefined,
   )
+  // one way only: what was read is kept, and the directions are asked again
   const one = groundOf({ ...RAW, directions: [RAW.directions[0]] }, has, 'a', 'n')
-  assert.equal(one.ground, undefined)
-  assert.match(one.refused.at(-1)!, /at least two directions/)
+  assert.equal(one.ground!.findings.length > 0, true)
+  assert.equal(one.ground!.directions.length, 1)
+  assert.match(one.refused.at(-1)!, /findings are kept.*at least two directions/)
+  // then only the directions come, named the planner's own way: the findings stay
+  const two = groundOf(
+    { directions: [{ name: 'Shortest', summary: 'a flag' }, 'More control: a table'] },
+    has,
+    'a',
+    'n',
+    one.ground,
+  )
+  assert.deepEqual(two.ground!.findings, one.ground!.findings)
+  assert.deepEqual(
+    two.ground!.directions.map((d) => [d.title, d.how]),
+    [
+      ['Shortest', 'a flag'],
+      ['More control: a table', ''],
+    ],
+  )
+  assert.deepEqual(two.refused, [])
 })
 
 test('a path never leaves the repository', () => {

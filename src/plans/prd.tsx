@@ -1,9 +1,14 @@
-import { ExternalLink } from 'lucide-react'
+import { Check, ExternalLink } from 'lucide-react'
 import { useAct } from '../act.ts'
 import { api } from '../lib.ts'
 import { refresh } from '../query.ts'
 import type { Plan } from '../../server/plans.ts'
 import { Md } from '../components/Md.tsx'
+import { Inline } from '../components/ActivityFeed.tsx'
+import { Badge } from '../design/Badge.tsx'
+import { Grid } from '../design/layout/Grid.tsx'
+import { Tip } from '../design/Tip.tsx'
+import { TONE } from '../design/tone.ts'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Stack } from '../design/layout/Stack.tsx'
 import { Skeleton, SkeletonBox } from '../design/Skeleton.tsx'
@@ -122,7 +127,55 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
   )
 }
 
-const KIND = { exists: 'There', missing: 'Missing', blocks: 'In the way' } as const
+const KIND = {
+  exists: { label: 'Already there', tone: 'ok' },
+  missing: { label: 'Missing', tone: 'wait' },
+  blocks: { label: 'In the way', tone: 'fail' },
+} as const
+// a name from the code written bare in a sentence (a file, a path, a snake_case name) reads as code
+const CODEISH =
+  /(?<![`\w/.-])((?:[\w.-]+\/)+[\w.-]+|[\w-]+\.(?:py|tsx?|jsx?|mjs|md|json|ya?ml|sql|go|rs|rb|java|kt|swift|css|html|sh|toml)|[a-z]+(?:_[a-z0-9]+)+)(?![`\w/-])/g
+const coded = (t: string) =>
+  t
+    .split(/(`[^`\n]+`)/)
+    .map((part) => (part.startsWith('`') ? part : part.replace(CODEISH, '`$1`')))
+    .join('')
+
+/** A file a finding rests on: its folder and name (the whole path on hover), a link to it on GitHub as it was read. */
+function FileRef({ path, repo, sha }: { path: string; repo?: string; sha: string }) {
+  const parts = path.split('/'),
+    name = parts.pop()!,
+    dir = parts.at(-1)
+  const inside = (
+    <>
+      {dir && (
+        <span className="text-fg-4">
+          {parts.length > 1 ? '…/' : ''}
+          {dir}/
+        </span>
+      )}
+      {name}
+    </>
+  )
+  const cls = 'rounded bg-fill px-1.5 py-0.5 font-mono text-micro text-fg-2'
+  return (
+    <Tip text={path}>
+      {repo && /^[\w.-]+\/[\w.-]+$/.test(repo) ? (
+        <a
+          href={`https://github.com/${repo}/blob/${sha}/${path}`}
+          target="_blank"
+          rel="noreferrer"
+          className={`${cls} transition-colors hover:bg-fill-strong hover:text-fg-1`}
+        >
+          {inside}
+        </a>
+      ) : (
+        <span className={cls}>{inside}</span>
+      )}
+    </Tip>
+  )
+}
+
 /**
  * Where the code stands for this plan (server: planGround.ts): what the planner read before any ticket, each finding
  * with its files and the tickets that came from it, then the directions. Choosing one is what lets tickets be drafted.
@@ -135,20 +188,27 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
   const first = useAct(
     async () => void (await say('Read the repository for this brief and write where the code stands.')),
   )
+  const ways = useAct(
+    async () =>
+      void (await say(
+        'Give the directions to choose between for what you found in the code: the shortest, and one that keeps more control.',
+      )),
+  )
   if (!g)
     return (
       <section className="card px-3.5 py-3">
         <p className="mb-1.5 label text-fg-4">Where the code stands</p>
         {reads ? (
-          <p className="flex flex-wrap items-center gap-2 text-small text-fg-3">
-            <span className="min-w-0">
-              Not read yet. The planner reads <span className="font-mono text-fg-2">{reads}</span>; another repository
-              is set in the plan&apos;s properties.
-            </span>
-            <Button variant="outline" size="sm" act={first} disabled={p.busy}>
+          <Stack gap={2} align="start">
+            <p className="text-small text-fg-3">
+              {p.busy ? 'The planner is working. ' : 'Not read yet. '}The planner reads{' '}
+              <code className="rounded bg-fill px-1 py-px font-mono text-meta text-fg-2">{reads}</code> and writes what
+              is there, what is missing and the ways to go. Another repository is set in the plan&apos;s properties.
+            </p>
+            <Button variant="primary" size="sm" act={first} disabled={p.busy}>
               Read the code
             </Button>
-          </p>
+          </Stack>
         ) : (
           <p className="text-small text-fg-3">
             {repo
@@ -159,82 +219,134 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
       </section>
     )
   const tickets = (f: string) => p.nodes.filter((n) => n.from === f)
+  const files = new Set(g.findings.flatMap((f) => f.files)).size
+  const where = reads ?? repo
   return (
     <section className="card px-3.5 py-3">
-      <p className="mb-1.5 label text-fg-4">
-        Where the code stands{' '}
-        <span className="ml-1 font-mono normal-case tracking-normal text-fg-4">· read at {g.sha.slice(0, 9)}</span>
+      <p className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="label text-fg-4">Where the code stands</span>
+        <span className="text-meta text-fg-4">
+          {g.findings.length} finding{g.findings.length === 1 ? '' : 's'} in {files} file{files === 1 ? '' : 's'}, read
+          at <code className="font-mono">{g.sha.slice(0, 9)}</code>
+        </span>
       </p>
       {!!g.moved?.length && (
         <p className="mb-2 flex flex-wrap items-center gap-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">
-          <span className="min-w-0 flex-1">
-            Changed since: <span className="font-mono">{g.moved.slice(0, 4).join(', ')}</span>
-            {g.moved.length > 4 ? ` and ${g.moved.length - 4} more` : ''}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            Changed since:
+            {g.moved.slice(0, 4).map((f) => (
+              <FileRef key={f} path={f} repo={where} sha="HEAD" />
+            ))}
+            {g.moved.length > 4 ? `and ${g.moved.length - 4} more` : ''}
           </span>
           <Button variant="outline" size="sm" act={reread}>
             Read again
           </Button>
         </p>
       )}
-      <Stack gap={3}>
+      <Stack gap={4}>
         {(['exists', 'missing', 'blocks'] as const)
           .filter((k) => g.findings.some((f) => f.kind === k))
-          .map((k) => (
-            <div key={k}>
-              <p className="mb-1 text-meta font-medium text-fg-3">{KIND[k]}</p>
-              <ul className="flex flex-col gap-1.5">
-                {g.findings
-                  .filter((f) => f.kind === k)
-                  .map((f) => (
-                    <li key={f.id} className="text-small text-fg-2">
-                      {f.text}
-                      <span className="block font-mono text-meta break-all text-fg-4">{f.files.join(' · ')}</span>
-                      {!!tickets(f.id).length && (
-                        <span className="block text-meta text-fg-3">
-                          Tickets:{' '}
-                          {tickets(f.id)
-                            .map((n) => n.short ?? n.title)
-                            .join(' · ')}
-                        </span>
-                      )}
+          .map((k) => {
+            const list = g.findings.filter((f) => f.kind === k)
+            return (
+              <div key={k}>
+                <p className="mb-1 flex items-center gap-1.5 text-meta font-medium text-fg-2">
+                  <span aria-hidden className={`size-1.5 rounded-full ${TONE[KIND[k].tone].dot}`} />
+                  {KIND[k].label}
+                  <span className="font-normal text-fg-4">{list.length}</span>
+                </p>
+                <ul className="flex flex-col divide-y divide-line">
+                  {list.map((f) => (
+                    <li key={f.id} className="flex flex-col gap-1.5 py-2">
+                      <p className="type-reading text-small text-fg-1">
+                        <Inline text={coded(f.text)} />
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {f.files.map((x) => (
+                          <FileRef key={x} path={x} repo={where} sha={g.sha} />
+                        ))}
+                        {tickets(f.id).map((n) => (
+                          <Badge key={n.id} tone="accent">
+                            {n.short ?? n.title}
+                          </Badge>
+                        ))}
+                      </div>
                     </li>
                   ))}
-              </ul>
-            </div>
-          ))}
+                </ul>
+              </div>
+            )
+          })}
         <div>
-          <p className="mb-1 text-meta font-medium text-fg-3">
-            {g.chosen ? 'Direction' : 'Choose a direction: tickets are drafted for it'}
+          <p className="text-small font-semibold text-fg-1">{g.chosen ? 'Direction' : 'Choose a direction'}</p>
+          <p className="mb-2 text-meta text-fg-3">
+            {g.chosen
+              ? 'Tickets are drafted for the one you chose.'
+              : 'No ticket is drafted until you choose one. You can switch later.'}
           </p>
-          <ul className="flex flex-col divide-y divide-line">
-            {g.directions.map((d) => (
-              <li key={d.id} className="flex flex-col items-start gap-1.5 py-2">
-                <div className="min-w-0">
-                  <p className="text-small font-medium text-fg-1">
-                    {d.title}
-                    {d.id === g.chosen && <span className="ml-2 text-meta font-medium text-accent-text">Chosen</span>}
-                  </p>
-                  <p className="text-meta text-fg-3">{d.how}</p>
-                  {(d.cost || d.leaves) && (
-                    <p className="text-meta text-fg-4">
-                      {d.cost && `Cost: ${d.cost}`}
-                      {d.cost && d.leaves ? ' · ' : ''}
-                      {d.leaves && `Leaves: ${d.leaves}`}
-                    </p>
-                  )}
-                </div>
-                {d.id !== g.chosen && (
-                  <ActBtn
-                    variant={g.chosen ? 'ghost' : 'outline'}
-                    run={() => api(`/plans/${p.id}/direction`, { direction: d.id }).then(() => refresh('/plans'))}
-                    disabled={p.busy}
+          {g.directions.length ? (
+            <Grid gap={2} min="side">
+              {g.directions.map((d) => {
+                const on = d.id === g.chosen
+                return (
+                  <div
+                    key={d.id}
+                    className={`flex flex-col items-start gap-2 rounded-ctl px-3 py-2.5 ring-1 ${on ? 'bg-accent-soft/40 ring-accent/50' : 'ring-line'}`}
                   >
-                    {g.chosen ? 'Switch to this' : 'Choose'}
-                  </ActBtn>
-                )}
-              </li>
-            ))}
-          </ul>
+                    <p className="flex flex-wrap items-center gap-2 text-small font-medium text-fg-1">
+                      <Inline text={d.title} />
+                      {on && (
+                        <Badge tone="accent" icon={Check}>
+                          Chosen
+                        </Badge>
+                      )}
+                    </p>
+                    {d.how && (
+                      <p className="text-meta text-fg-2">
+                        <Inline text={coded(d.how)} />
+                      </p>
+                    )}
+                    {(d.cost || d.leaves) && (
+                      <dl className="flex flex-col gap-1 text-meta">
+                        {d.cost && (
+                          <div className="flex gap-2">
+                            <dt className="shrink-0 text-fg-4">Cost</dt>
+                            <dd className="text-fg-3">
+                              <Inline text={coded(d.cost)} />
+                            </dd>
+                          </div>
+                        )}
+                        {d.leaves && (
+                          <div className="flex gap-2">
+                            <dt className="shrink-0 text-fg-4">Leaves</dt>
+                            <dd className="text-fg-3">
+                              <Inline text={coded(d.leaves)} />
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                    )}
+                    {!on && (
+                      <ActBtn
+                        variant={g.chosen ? 'outline' : 'primary'}
+                        size="sm"
+                        run={() => api(`/plans/${p.id}/direction`, { direction: d.id }).then(() => refresh('/plans'))}
+                        disabled={p.busy}
+                        className="mt-auto"
+                      >
+                        {g.chosen ? 'Switch to this' : 'Choose this direction'}
+                      </ActBtn>
+                    )}
+                  </div>
+                )
+              })}
+            </Grid>
+          ) : (
+            <Button variant="primary" size="sm" act={ways} disabled={p.busy}>
+              Ask for directions
+            </Button>
+          )}
         </div>
       </Stack>
     </section>

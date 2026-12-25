@@ -1045,7 +1045,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       // where the code stands: each finding checked against the checkout, kept at once (not a draft), then in the PRD
       if (!here || !sha) refused.push('ground: this plan has no repository checked out here to read')
       else {
-        const g = groundOf(o, (f) => existsSync(join(here.dir, f)), sha, new Date().toISOString())
+        const g = groundOf(o, (f) => existsSync(join(here.dir, f)), sha, new Date().toISOString(), p.ground)
         refused.push(...g.refused)
         if (g.ground) {
           // the direction chosen stays while it is still one of them
