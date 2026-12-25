@@ -1,3 +1,4 @@
+import { Outdated } from '../kit/Rests.tsx'
 import { K } from '../../design/shortcuts.ts'
 import { used as logUse } from '../kit/usage.ts'
 // The Board slide's middle: the chat with the agent, drawn on the work. The board always holds the same few components
@@ -3197,6 +3198,8 @@ export function Board({
                             ))
                           })()}
                       </nav>
+                      {/* written from things that have since moved: said here, with the way to write it again (kit/Rests.tsx) */}
+                      <Outdated />
                       {viewCtl}
                       <Tabs
                         size="sm"

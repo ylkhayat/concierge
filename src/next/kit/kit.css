@@ -6,3 +6,68 @@
   border-radius: 0;
   border-top: 1px solid var(--line);
 }
+
+/* --- Split.tsx: one bar shared between a few parts, a handle between two neighbours --------------------------------
+   The bar and each handle (a range input) take the same cell. A handle is wider than the bar by its own thumb, so the
+   thumb's middle is exactly where the two shares meet, from 0 to 100. Only the thumb takes the pointer. */
+.split {
+  --split-thumb: 0.875rem;
+
+  display: grid;
+  align-items: stretch;
+}
+.split > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.split-handle {
+  appearance: none;
+  width: calc(100% + var(--split-thumb));
+  height: 100%;
+  margin: 0 calc(var(--split-thumb) / -2);
+  background: none;
+  pointer-events: none;
+  outline: none;
+}
+.split-handle::-webkit-slider-runnable-track {
+  height: 100%;
+  background: none;
+}
+.split-handle::-moz-range-track {
+  height: 100%;
+  background: none;
+}
+/* the thumb: a gap in the bar with a grip in it, brighter under the pointer and with the keyboard on it */
+.split-handle::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--split-thumb);
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--split-grip, var(--fg-3)), var(--split-grip, var(--fg-3))) center / 2px 50% no-repeat,
+    var(--surface-1);
+  cursor: col-resize;
+  pointer-events: auto;
+}
+.split-handle::-moz-range-thumb {
+  width: var(--split-thumb);
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--split-grip, var(--fg-3)), var(--split-grip, var(--fg-3))) center / 2px 50% no-repeat,
+    var(--surface-1);
+  cursor: col-resize;
+  pointer-events: auto;
+}
+.split-handle:hover,
+.split-handle:active {
+  --split-grip: var(--fg-1);
+}
+.split-handle:focus-visible {
+  --split-grip: var(--accent);
+}
+.split-handle:disabled::-webkit-slider-thumb {
+  cursor: default;
+}

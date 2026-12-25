@@ -265,7 +265,7 @@ test('the files of a finding are read however the planner named them, or from th
   assert.match(g.refused[0], /finding d: .*not in the repository/)
 })
 
-test('directions are not exclusive: a mix is a step for each, the heaviest is the chosen one, and the planner is told the proportion', async () => {
+test('directions are not exclusive: a mix is a share of one whole for each, the heaviest is the chosen one, and the planner is told the proportion', async () => {
   const { mixOf, mixWords, groundNote, groundMd } = await import('./planGround.ts')
   const g = groundOf(
     {
@@ -279,17 +279,23 @@ test('directions are not exclusive: a mix is a step for each, the heaviest is th
     'abc',
     'n',
   ).ground!
-  // the planner's lean, on the steps
+  // the planner's lean, as it said it
   assert.deepEqual(
     g.directions.map((d) => d.lean),
-    [75, 25],
+    [80, 20],
   )
   assert.equal(g.directions[0].serves, '[[Knows me]]')
   assert.equal(mixOf(g, { d1: 0, d2: 0 }), undefined)
   const m = mixOf(g, { d1: 100, d2: 30, nope: 100 })!
-  assert.deepEqual(m, { mix: { d1: 100, d2: 25 }, chosen: 'd1' })
+  // shares of one whole: they add to 100
+  assert.deepEqual(m, { mix: { d1: 77, d2: 23 }, chosen: 'd1' })
+  const { shares } = await import('./planGround.ts')
+  assert.deepEqual(shares([1, 1, 1]), [34, 33, 33])
+  assert.deepEqual(shares([0, 0]), [0, 0])
   const mixed = { ...g, ...m }
-  assert.equal(mixWords(mixed), 'all of "Shortest", a little of "With seams"')
-  assert.match(groundNote(mixed, true, false), /directions are mixed: all of "Shortest", a little of "With seams"/)
-  assert.match(groundMd(mixed), /\*\*a little: With seams\*\*/)
+  assert.equal(mixWords(mixed), '77% "Shortest", 23% "With seams"')
+  assert.match(groundNote(mixed, true, false), /shares of the effort now: 77% "Shortest", 23% "With seams"/)
+  assert.match(groundMd(mixed), /\*\*23%: With seams\*\*/)
+  // one kept on the old steps (all of one, a little of another) reads as shares
+  assert.equal(mixWords({ ...g, mix: { d1: 100, d2: 25 }, chosen: 'd1' }), '80% "Shortest", 20% "With seams"')
 })

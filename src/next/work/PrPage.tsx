@@ -1,7 +1,7 @@
 // The PR page in the next design: everything the current one knows and can do (usePrThread), said once. One status
 // chip and one sentence in the header, one action chosen by the flow's next step, the rest behind "more"; the
 // conversation in the page's one scroll, the box on the floor.
-import type { Rest } from '../kit/Rests.tsx'
+import { RestsScope, type Rest } from '../kit/Rests.tsx'
 import { K } from '../../design/shortcuts.ts'
 import {
   ArrowUpRight,
@@ -1004,15 +1004,9 @@ export function NextPrThread(given: PrThreadProps) {
     placeholderData: keepSame(`/prs/${enc(pr.id)}/explain`),
   })
   const biz = ex.data?.overlay?.business
-  // the map was written from things that have since changed (server: deps.ts): said on its root, with the way to
-  // write it again
+  // the map was written from things that have since changed (server: deps.ts): the Board says so in its head, with the
+  // way to write it again (kit/Rests.tsx)
   const remap = useAct(() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => ex.refetch()))
-  const movedMap = ex.data?.stale
-    ? (ex.data.rests ?? [])
-        .filter((r) => r.state !== 'same')
-        .map((r) => r.label)
-        .join(', ')
-    : ''
   const facts = prFacts(pr)
   // what it is in one minute: said by the map's root, first (none until it is explained)
   const minute = biz && [biz.headline, biz.what].filter(Boolean).join('. ') + (biz.risk ? ` · ${biz.risk} risk` : '')
@@ -1114,21 +1108,8 @@ export function NextPrThread(given: PrThreadProps) {
         : n.key === 'work'
           ? {
               ...n,
-              ...((minute || movedMap) && {
-                body: [
-                  movedMap && `_Out of date: ${movedMap} changed since this was written._`,
-                  minute && `**In one minute** ${minute}`,
-                  n.body,
-                ]
-                  .filter(Boolean)
-                  .join('\n\n'),
-              }),
-              ...(again
-                ? { open: again }
-                : movedMap &&
-                  !remap.pending && {
-                    open: { label: 'Write the map again', go: () => void remap.run(), icon: 'run' as const },
-                  }),
+              ...(minute && { body: [`**In one minute** ${minute}`, n.body].filter(Boolean).join('\n\n') }),
+              ...(again && { open: again }),
             }
           : n,
     )
@@ -1152,8 +1133,6 @@ export function NextPrThread(given: PrThreadProps) {
     pr.avatars,
     talks.d,
     minute,
-    movedMap,
-    remap.pending,
   ]) // eslint-disable-line react-hooks/exhaustive-deps
   // words put in the composer, focused, not sent: a thread's Accept / Push back, a way's decision
   const compose = (t: string) => {
@@ -1215,33 +1194,41 @@ export function NextPrThread(given: PrThreadProps) {
   )
   const picture = (
     <div className="work-board">
-      <Board
-        nodes={nodes}
-        map={{ lens, setLens }}
-        known={known}
-        feed={all}
-        working={working}
-        since={now.since ?? job?.startedAt}
-        subject={pr.id}
-        looking={slide === 'board'}
-        loading={talks.wait || feedLoading || (lens === 'business' && dom.isLoading)}
-        onAbout={setAbout}
-        onCompose={compose}
-        rest={nextPanel}
-        restKey="outcome/next"
-        onAddress={(n) =>
-          steerMain(
-            `Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`,
-          ).then(
-            () => toast('Sent to the agent'),
-            (e: Error) => toast(e.message, 'error'),
-          )
-        }
-        onGo={(ch) => {
-          setSlide('activity')
-          goToChapter(frame, ch)
-        }}
-      />
+      <RestsScope
+        rests={ex.data?.rests ?? []}
+        stale={!!ex.data?.stale}
+        what="map"
+        busy={remap.pending}
+        update={async () => void (await remap.run())}
+      >
+        <Board
+          nodes={nodes}
+          map={{ lens, setLens }}
+          known={known}
+          feed={all}
+          working={working}
+          since={now.since ?? job?.startedAt}
+          subject={pr.id}
+          looking={slide === 'board'}
+          loading={talks.wait || feedLoading || (lens === 'business' && dom.isLoading)}
+          onAbout={setAbout}
+          onCompose={compose}
+          rest={nextPanel}
+          restKey="outcome/next"
+          onAddress={(n) =>
+            steerMain(
+              `Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`,
+            ).then(
+              () => toast('Sent to the agent'),
+              (e: Error) => toast(e.message, 'error'),
+            )
+          }
+          onGo={(ch) => {
+            setSlide('activity')
+            goToChapter(frame, ch)
+          }}
+        />
+      </RestsScope>
     </div>
   )
 

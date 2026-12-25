@@ -9,7 +9,8 @@
 // The list is recorded, never written by hand: code that makes something says `uses(kind, id)` where it reads, inside
 // `tracking()` (the rest of this call) or `tracked(fn)`, and what it read is the thing's dependencies. The thing keeps a
 // snapshot (reference → sig). Its API response carries `restsOn(snapshot)`: each as it stands, and `stale`. The page
-// draws that with one part (src/design/RestsOn.tsx).
+// draws that with one part (src/next/kit/Rests.tsx). A response that names its path is watched: when something it
+// rests on moves, the open pages showing it are told at once (`watchRests`), so nobody reads what is known to be old.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 
@@ -102,13 +103,19 @@ export type Rest = Omit<Stand, 'sig'>
  * moved. `also`: what would be read if it were written now, so a new one shows as new. One that is gone has changed.
  * A reference of no known source is left out. No snapshot: nothing is known, nothing is stale.
  */
-export async function restsOn(snap?: Snapshot, also: string[] = []): Promise<{ rests: Rest[]; stale: boolean }> {
+export async function restsOn(
+  snap?: Snapshot,
+  also: string[] = [],
+  path?: string,
+): Promise<{ rests: Rest[]; stale: boolean }> {
   if (!snap) return { rests: [], stale: false }
-  const rests: Rest[] = []
+  const rests: Rest[] = [],
+    seen = new Map<string, string>()
   for (const ref of new Set([...Object.keys(snap), ...also])) {
     const { kind } = cut(ref)
     if (!sources.has(kind)) continue
     const d = await depOf(ref)
+    seen.set(ref, d?.sig ?? '')
     if (!d) {
       if (ref in snap) rests.push({ id: ref, kind, label: ref, value: 'gone', state: 'changed' })
       continue
@@ -116,5 +123,60 @@ export async function restsOn(snap?: Snapshot, also: string[] = []): Promise<{ r
     const { sig, ...shown } = d
     rests.push({ ...shown, state: !(ref in snap) ? 'new' : snap[ref] === sig ? 'same' : 'changed' })
   }
+  // (the page that asked is told when one of these moves next: below)
+  if (path) shown.set(path, { seen, at: Date.now() })
   return { rests, stale: rests.some((r) => r.state !== 'same') }
+}
+
+// --- told at once: a page showing a written thing reads it again when something it rests on moves
+// What each response rested on when it was last served (path → reference → sig then). Kept while pages may still show
+// it; a path not asked for in a while is forgotten.
+const shown = new Map<string, { seen: Map<string, string>; at: number }>()
+const SHOWN_FOR = 30 * 60_000
+/**
+ * Look at everything pages were shown: each reference is read once (whatever number of things rest on it), and the
+ * paths whose content rests on one that moved are returned, to be said stale. Their next read says what moved.
+ */
+export async function movedPaths(now = Date.now()): Promise<string[]> {
+  const byRef = new Map<string, string[]>() // the reverse index: a reference → the paths that rest on it
+  for (const [path, s] of shown) {
+    if (now - s.at > SHOWN_FOR) shown.delete(path)
+    else for (const ref of s.seen.keys()) byRef.set(ref, [...(byRef.get(ref) ?? []), path])
+  }
+  const moved = new Set<string>()
+  for (const [ref, paths] of byRef) {
+    const sig = (await depOf(ref).catch(() => undefined))?.sig ?? ''
+    for (const path of paths) {
+      const s = shown.get(path)
+      if (s && s.seen.get(ref) !== sig) {
+        s.seen.set(ref, sig) // said once: the page reads it again and is shown as it stands
+        moved.add(path)
+      }
+    }
+  }
+  return [...moved]
+}
+/**
+ * Watch for the server: after each change it hears of (`onChange`, a little later, once for a burst) and now and then
+ * for what changes with no word (a file on disk), the pages whose content rests on something that moved are told.
+ */
+export function watchRests(tell: (...paths: string[]) => void, onChange: (f: () => void) => void, every = 20_000) {
+  let soon: NodeJS.Timeout | undefined,
+    busy = false
+  const look = async () => {
+    if (busy || !shown.size) return
+    busy = true
+    try {
+      const paths = await movedPaths()
+      if (paths.length) tell(...paths)
+    } finally {
+      busy = false
+    }
+  }
+  onChange(() => {
+    clearTimeout(soon)
+    soon = setTimeout(() => void look(), 400)
+    soon.unref?.()
+  })
+  setInterval(() => void look(), every).unref()
 }

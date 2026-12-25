@@ -32,13 +32,23 @@ export type Direction = {
   lean?: number
   serves?: string
 }
-/** How much of a direction is done now: none, a little, half, most, all. */
-export const STEPS = [0, 25, 50, 75, 100] as const
+/** A weight as it was said: a number, "40%", or a part of one (0.4). */
 const step = (v: unknown): number | undefined => {
   const n = typeof v === 'string' ? Number(v.replace('%', '')) : Number(v)
   if (v === undefined || v === null || v === '' || !Number.isFinite(n)) return undefined
-  const pct = n > 0 && n <= 1 ? n * 100 : n
-  return STEPS.reduce((best, x) => (Math.abs(x - pct) < Math.abs(best - pct) ? x : best), 0 as number)
+  return Math.max(0, Math.min(100, n > 0 && n <= 1 ? n * 100 : n))
+}
+/**
+ * Weights as shares of one whole: whole numbers that add to 100 (the largest takes what rounding leaves). The effort
+ * now is one thing, split between the directions. All none: all none.
+ */
+export function shares(weights: number[]): number[] {
+  const sum = weights.reduce((a, b) => a + Math.max(0, b), 0)
+  if (!sum) return weights.map(() => 0)
+  const out = weights.map((w) => Math.round((Math.max(0, w) / sum) * 100))
+  const top = out.indexOf(Math.max(...out))
+  out[top] += 100 - out.reduce((a, b) => a + b, 0)
+  return out
 }
 export type Ground = {
   sha: string // the commit that was read
@@ -162,15 +172,20 @@ export function groundOf(
  */
 export function mixOf(g: Ground, raw: unknown): { mix: Record<string, number>; chosen: string } | undefined {
   const mix: Record<string, number> = {}
-  for (const d of g.directions) mix[d.id] = step((raw as Record<string, unknown> | undefined)?.[d.id]) ?? 0
+  const each = shares(g.directions.map((d) => step((raw as Record<string, unknown> | undefined)?.[d.id]) ?? 0))
+  g.directions.forEach((d, i) => (mix[d.id] = each[i]))
   const top = g.directions.reduce((a, d) => (mix[d.id] > mix[a.id] ? d : a), g.directions[0])
   return top && mix[top.id] > 0 ? { mix, chosen: top.id } : undefined
 }
-const HOW_MUCH: Record<number, string> = { 0: 'none', 25: 'a little', 50: 'half', 75: 'most', 100: 'all' }
-/** The mix in words: "all of Shortest, a little of With seams". One direction alone needs no mix. */
+/** The mix in words, largest first: `70% "Shortest", 30% "With seams"` (of the effort now). */
 export function mixWords(g: Ground): string {
-  const on = g.directions.filter((d) => (g.mix?.[d.id] ?? (d.id === g.chosen ? 100 : 0)) > 0)
-  return on.map((d) => `${HOW_MUCH[g.mix?.[d.id] ?? 100]} of "${d.title}"`).join(', ')
+  const each = shares(g.directions.map((d) => g.mix?.[d.id] ?? (d.id === g.chosen ? 100 : 0)))
+  return g.directions
+    .map((d, i) => ({ d, v: each[i] }))
+    .filter((x) => x.v > 0)
+    .sort((a, b) => b.v - a.v)
+    .map((x) => `${x.v}% "${x.d.title}"`)
+    .join(', ')
 }
 
 /** Whether the plan had tickets before it was ever assessed: such a plan goes on as it was (nothing is held back). */
@@ -224,7 +239,7 @@ export function groundMd(g: Ground): string {
   const dirs = g.directions
     .map(
       (d) =>
-        `- ${g.mix ? `**${HOW_MUCH[g.mix[d.id] ?? 0]}: ` : d.id === g.chosen ? '**Chosen: ' : '**'}${d.title}**: ${d.how}${d.cost ? ` Cost: ${d.cost}.` : ''}${d.leaves ? ` Leaves: ${d.leaves}` : ''}${d.serves ? ` Prepares for: ${d.serves}` : ''}`,
+        `- ${g.mix ? `**${g.mix[d.id] ?? 0}%: ` : d.id === g.chosen ? '**Chosen: ' : '**'}${d.title}**: ${d.how}${d.cost ? ` Cost: ${d.cost}.` : ''}${d.leaves ? ` Leaves: ${d.leaves}` : ''}${d.serves ? ` Prepares for: ${d.serves}` : ''}`,
     )
     .join('\n')
   return [
@@ -252,7 +267,7 @@ export function groundNote(g: Ground | undefined, readable: boolean, before: boo
   const dirs = g.directions
     .map(
       (d) =>
-        `- ${d.id}: ${d.title}${g.mix ? ` (${HOW_MUCH[g.mix[d.id] ?? 0].toUpperCase()})` : d.id === g.chosen ? ' (CHOSEN)' : ''}`,
+        `- ${d.id}: ${d.title}${g.mix ? ` (${g.mix[d.id] ?? 0}% OF THE EFFORT NOW)` : d.id === g.chosen ? ' (CHOSEN)' : ''}`,
     )
     .join('\n')
   const moved = g.moved?.length
@@ -260,7 +275,7 @@ export function groundNote(g: Ground | undefined, readable: boolean, before: boo
     : ''
   const mixed = g.mix && Object.values(g.mix).filter((v) => v > 0).length > 1
   const next = mixed
-    ? `The directions are mixed: ${mixWords(g)}. Draft tickets in that proportion, each with "from" and "touches": a direction at "all" in full; at "most" or "half" its increments in the order that delivers first; at "a little" only the cheapest increment that prepares for it (a seam, a field, a record), so the rest can follow later without rework. Nothing for a direction at none. Say in each ticket's description which direction it serves.`
+    ? `The directions are mixed, as shares of the effort now: ${mixWords(g)}. Draft tickets in that proportion, each with "from" and "touches": the largest share in full or nearly; a smaller one its increments in the order that delivers most first, as far as its share goes; a small one (under a quarter) only the cheapest increment that prepares for it (a seam, a field, a record), so the rest can follow without rework. Nothing for a direction at 0. Say in each ticket's description which direction it serves.`
     : g.chosen
       ? 'Draft tickets for the chosen direction only, each with "from" (its finding) and "touches" (the files it changes or adds).'
       : 'No direction is chosen yet: ask which one (op ask, the directions as options, your recommendation as pick). Tickets wait for the answer.'
@@ -271,6 +286,6 @@ export function groundNote(g: Ground | undefined, readable: boolean, before: boo
 export const GROUND_PROTOCOL = [
   '  ground: {"op":"ground","findings":[{"id":"f1","kind":"exists|changes|missing|blocks","text":"the code today, one sentence, names from the code in `backticks`","plan":"what this plan does with it, one sentence","files":["server/x.ts"]}],"directions":[{"id":"d1","title":"Shortest: …","how":"what is built first and on what","cost":"about how much","leaves":"what stays open or hard to change","lean":75,"serves":"what else it prepares for"},{"id":"d2","title":"With seams: …","how":"…","cost":"…","leaves":"…"}]} where the code stands for this brief, the whole of it each time: every finding rests on files that are in the repository (paths from its root), and there are two or three directions, the shortest first. It goes in the PRD.',
   '    kind is how the plan stands to the code: exists = the plan builds on it as it is; changes = the code goes another way today and the plan changes that (a change of direction: say it, never file it under exists); missing = the brief needs it and it is not there; blocks = it must be dealt with before the rest. Something not found is missing, never exists.',
-  '    directions are not exclusive: the person sets how much of each is done now. "lean" is your own answer to that (0, 25, 50, 75 or 100 for each), weighing what ships this plan against what prepares the other plans and products you were told of; "serves" names those it prepares for.',
+  '    directions are not exclusive: the effort now is one whole, and the person splits it between them. "lean" is your own split: a share in percent for each, adding to 100, weighing what ships this plan against what prepares the other plans and products you were told of; "serves" names those it prepares for.',
   '  tickets, once a direction is chosen: add "from":"f2" (the finding it comes from) and "touches":["server/x.ts"] (the files it changes or adds) to each add.',
 ].join('\n')

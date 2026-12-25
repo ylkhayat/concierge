@@ -80,3 +80,26 @@ test('a source is registered once; what is read while something is made is its d
   )
   assert.equal('sig' in r.rests[0], false)
 })
+
+test('a page shown a written thing is told when something it rests on moves: once, and only the pages that rest on it', async () => {
+  const { movedPaths, restsOn, snapshotOf, source } = await import('./deps.ts')
+  const world: Record<string, number> = { a: 1, b: 2 }
+  let reads = 0
+  source('w', (id) => (reads++, { label: id, sig: sigOf(world[id]) }))
+  const one = await snapshotOf(['w:a']),
+    both = await snapshotOf(['w:a', 'w:b'])
+  await restsOn(one, [], '/x/one')
+  await restsOn(both, [], '/x/both')
+  await restsOn(both) // (no path: not watched)
+  assert.deepEqual(await movedPaths(), [])
+  world.b = 3
+  reads = 0
+  assert.deepEqual(await movedPaths(), ['/x/both'])
+  assert.equal(reads, 2) // each reference read once, whatever rests on it
+  assert.deepEqual(await movedPaths(), []) // said once
+  world.a = 9
+  assert.deepEqual((await movedPaths()).sort(), ['/x/both', '/x/one'])
+  // a path nobody asked for in a while is forgotten
+  world.a = 10
+  assert.deepEqual(await movedPaths(Date.now() + 31 * 60_000), [])
+})

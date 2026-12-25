@@ -11,7 +11,8 @@ import { fleet } from '../fleet.ts'
 import { heldWhy } from '../machines.ts'
 import { bus, note, cancelExec, cancelExplain, enqueueExplain, explainAfterBase } from '../runner.ts'
 import { loadBase, loadNodes, loadOverlay, loadSkeleton } from '../explain.ts'
-import { restsOn, sigOf, source } from '../deps.ts'
+import { restsOn, sigOf, source, watchRests } from '../deps.ts'
+import { stale } from '../live.ts'
 import { git } from '../atlas.ts'
 import { audit, type Facts as AuditFacts } from '../audit.ts'
 import { busyNow } from '../load.ts'
@@ -372,6 +373,8 @@ export function startSelfCheck() {
     return c.json({ ok: true })
   })
   // The PR overlay plus only the slice of the repo map it references.
+  // pages showing something written are told when what it rests on moves (deps.ts)
+  watchRests(stale, (f) => bus.on('change', f))
   source('pr-head', (id) => {
     const x = pr(id)
     return (
@@ -413,7 +416,11 @@ export function startSelfCheck() {
       skeleton: loadSkeleton(p.repo),
       nodes,
       // what it was written from, each as it stands now (deps.ts): one written before that was kept knows its head
-      ...(await restsOn(overlay && (overlay.rests ?? { [`pr-head:${p.id}`]: sigOf(overlay.headSha) }))),
+      ...(await restsOn(
+        overlay && (overlay.rests ?? { [`pr-head:${p.id}`]: sigOf(overlay.headSha) }),
+        [],
+        `/prs/${encodeURIComponent(p.id)}/explain`,
+      )),
       base: { meta: loadBase(p.repo), waiting: !!p.explainAfterBase },
     })
   })

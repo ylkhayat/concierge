@@ -269,7 +269,7 @@ async function agreementRests(p: Plan) {
     p.ground.deps = await snapshotOf(now)
     save()
   }
-  return restsOn(p.ground.deps, now)
+  return restsOn(p.ground.deps, now, `/plans/${p.id}/prd`)
 }
 /** Ask the planner to bring the agreement up to what it rests on now, naming what moved. */
 export async function refreshAgreement(id: string) {

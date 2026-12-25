@@ -1,17 +1,4 @@
-import {
-  ArrowRight,
-  Ban,
-  Check,
-  CircleHelp,
-  Clock,
-  ExternalLink,
-  Link2,
-  Lock,
-  PencilLine,
-  Target,
-  Users,
-  type LucideIcon,
-} from 'lucide-react'
+import { Ban, Check, CircleHelp, Clock, ExternalLink, Link2, Lock, Target, Users, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useAct } from '../act.ts'
 import { api } from '../lib.ts'
@@ -22,10 +9,10 @@ import { Inline } from '../components/ActivityFeed.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Grid } from '../design/layout/Grid.tsx'
 import { Outdated, RestsOn, RestsScope, useRests, type Rest } from '../next/kit/Rests.tsx'
-import { Segmented } from '../design/Segmented.tsx'
+import { Split, SPLIT_TONES } from '../next/kit/Split.tsx'
+import { TONE } from '../design/tone.ts'
 import { Tip } from '../design/Tip.tsx'
 import { openPlan } from './ties.tsx'
-import { TONE } from '../design/tone.ts'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Stack } from '../design/layout/Stack.tsx'
 import { Skeleton, SkeletonBox } from '../design/Skeleton.tsx'
@@ -194,12 +181,14 @@ const MARK = /\[\[([^\]\n]{1,120})\]\]/g
 /** The text as read: a marked name is its name, in bold. */
 const plain = (t: string) => t.replace(MARK, '**$1**')
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+const LINK = '#project:'
 /**
- * The projects a text names, each as one button: open it when it is a plan here; bring it in when it is a project of
- * the tracker (a plan here tied to it, nothing changed there: it may not be yours); draft it when it exists nowhere.
- * Making one sends nothing anywhere.
+ * Text that may name other projects: each name is a link where it stands in the sentence, never a button on a line of
+ * its own. It opens the plan when there is one here; else it says what a click does ("draft", or "bring in" for a
+ * project of the tracker) and makes a plan here for it: tied to the tracker's when it has one, nothing changed there
+ * (it may not be yours), nothing sent anywhere.
  */
-function Projects({ text, p }: { text: string; p: Plan }) {
+function Named({ text, p, className }: { text: string; p: Plan; className?: string }) {
   const all = useApi<{ plans: { id: string; title: string }[] }>('/plans', { staleTime: 30_000 }).data?.plans ?? []
   const marked = [...text.matchAll(MARK)].map((m) => m[1].trim())
   const here = all.filter(
@@ -209,51 +198,46 @@ function Projects({ text, p }: { text: string; p: Plan }) {
     .map((n) => [...marked, ...here.map((x) => x.title)].find((x) => x.toLowerCase() === n)!)
     .filter((n) => !same(n, p.title))
     .slice(0, 6)
-  const unknown = names.filter((n) => !all.some((x) => same(x.title, n)))
+  const planOf = (n: string) => all.find((x) => same(x.title, n) && x.id !== p.id)
+  const unknown = names.filter((n) => !planOf(n))
   const tracker = useApi<{ source: string; projects: { id: string; name: string }[] }>(
     unknown.length ? `/plans/projects${p.org ? `?org=${encodeURIComponent(p.org)}` : ''}` : undefined,
     { staleTime: 5 * 60_000 },
   ).data
-  if (!names.length) return null
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-      {names.map((n) => {
-        const plan = all.find((x) => same(x.title, n) && x.id !== p.id)
-        const ext = tracker?.projects.find((x) => same(x.name, n))
-        return plan ? (
-          <Button key={n} variant="outline" size="sm" icon={ArrowRight} onClick={() => openPlan(plan.id)}>
-            Open {n}
-          </Button>
-        ) : (
-          <MakePlan key={n} name={n} p={p} project={ext?.id} source={tracker?.source} />
-        )
-      })}
-    </div>
-  )
-}
-/** The button that makes a plan here for a project named in the agreement: tied to the tracker's when it has one. */
-function MakePlan({ name, p, project, source }: { name: string; p: Plan; project?: string; source?: string }) {
-  const about = { title: name, brief: `Named in the agreement of “${p.title}”.`, org: p.org, repo: p.repo }
-  const make = useAct(async () => {
+  const extOf = (n: string) => tracker?.projects.find((x) => same(x.name, n))?.id
+  const make = useAct(async (name: string) => {
+    const about = { title: name, brief: `Named in the agreement of “${p.title}”.`, org: p.org, repo: p.repo }
     const made = (await api('/plans', about)) as Plan
+    const project = extOf(name)
     if (project) await api(`/plans/${made.id}/project`, { project }).catch(() => {})
     await refresh('/plans')
     openPlan(made.id)
   })
+  if (!names.length) return <Md text={plain(text)} className={className} />
+  // each name, where it stands (marked first, then bare), becomes a link the click below reads
+  const linkOf = (n: string) =>
+    `[${n}${planOf(n) ? '' : extOf(n) ? ' · bring in' : ' · draft'}](${LINK}${encodeURIComponent(n)})`
+  const esc = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  let out = text.replace(MARK, (_, n: string) => (names.some((x) => same(x, n)) ? linkOf(n.trim()) : `**${n}**`))
+  for (const n of names)
+    out = out.replace(new RegExp(`(?<![\\[\\w])${esc(n)}(?![\\w\\]]|[^\\[\\]]*\\]\\()`, 'i'), () => linkOf(n))
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      icon={project ? Link2 : PencilLine}
-      tip={
-        project
-          ? `A project in ${source === 'github' ? 'GitHub' : 'Linear'}. Makes a plan here tied to it; nothing is changed there.`
-          : 'No such project yet. Makes a plan here to draft it; nothing is sent anywhere.'
-      }
-      act={make}
+    <div
+      aria-busy={make.pending}
+      onClick={(e) => {
+        const a = (e.target as HTMLElement).closest('a')
+        const at = a?.getAttribute('href')?.indexOf(LINK) ?? -1
+        if (!a || at < 0) return
+        e.preventDefault()
+        const name = decodeURIComponent(a.getAttribute('href')!.slice(at + LINK.length))
+        const plan = planOf(name)
+        if (plan) openPlan(plan.id)
+        else if (!make.pending) void make.run(name)
+      }}
     >
-      {project ? 'Bring in' : 'Draft'} {name}
-    </Button>
+      <Md text={out} className={className} />
+      {make.error && <p className="text-meta text-fail-text">{make.error}</p>}
+    </div>
   )
 }
 
@@ -292,7 +276,7 @@ function Product({ text, p }: { text: string; p: Plan }) {
   const first = /^(goal|problem|outcome|why)\b/i.test(parts[0].title) ? parts[0] : undefined
   const cards = first ? parts.slice(1) : parts
   return (
-    <Stack gap={3}>
+    <Stack gap={2}>
       {lead && <Md text={plain(lead)} />}
       {first && (
         <div>
@@ -301,20 +285,19 @@ function Product({ text, p }: { text: string; p: Plan }) {
             {first.title}
           </p>
           <div className="type-reading text-fg-1">
-            <Md text={plain(first.body)} />
-            <Projects text={first.body} p={p} />
+            <Named text={first.body} p={p} />
           </div>
         </div>
       )}
       {!!cards.length && (
-        <Grid gap={2} min="side">
+        <div className="columns-xs gap-2">
           {cards.map((c, i) => {
             const look = LOOKS.find(([re]) => re.test(c.title))?.[1] ?? {}
             const Icon = look.icon
             return (
               <div
                 key={`${c.title}${i}`}
-                className={`min-w-0 rounded-ctl px-3 py-2.5 ring-1 ${look.tone ? TINT[look.tone] : 'ring-line'} ${c.body.length > 700 ? 'col-span-full' : ''}`}
+                className={`mb-2 min-w-0 break-inside-avoid rounded-ctl px-2.5 py-2 ring-1 ${look.tone ? TINT[look.tone] : 'ring-line'}`}
               >
                 <p
                   className={`mb-1 flex items-center gap-1.5 text-meta font-semibold ${look.tone ? TONE[look.tone].text : 'text-fg-2'}`}
@@ -323,13 +306,12 @@ function Product({ text, p }: { text: string; p: Plan }) {
                   {c.title}
                 </p>
                 <div className="text-meta text-fg-2">
-                  <Md text={plain(c.body) || '_Nothing yet._'} />
+                  <Named text={c.body || '_Nothing yet._'} p={p} />
                 </div>
-                <Projects text={c.body} p={p} />
               </div>
             )
           })}
-        </Grid>
+        </div>
       )}
     </Stack>
   )
@@ -510,27 +492,35 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
   )
 }
 
-const HOW_MUCH = [
-  { id: '0', label: 'None' },
-  { id: '25', label: 'A little' },
-  { id: '50', label: 'Half' },
-  { id: '75', label: 'Most' },
-  { id: '100', label: 'All' },
-]
-const wordOf = (v: number) => HOW_MUCH.find((x) => x.id === String(v))?.label ?? 'None'
+/** Weights as shares of one whole: whole numbers adding to 100, on fives (the largest takes what rounding leaves). */
+function sharesOf(weights: number[]): number[] {
+  const sum = weights.reduce((a, b) => a + Math.max(0, b), 0)
+  if (!sum) return weights.map((_, i) => (i === 0 ? 100 : 0))
+  const out = weights.map((w) => Math.round((Math.max(0, w) / sum) * 20) * 5)
+  out[out.indexOf(Math.max(...out))] += 100 - out.reduce((a, b) => a + b, 0)
+  return out
+}
 /**
- * The ways to go, which are not exclusive: how much of each is done now, starting from what you set, else from the
- * planner's own lean, else all of the first. One button drafts the tickets for the mix as it stands.
+ * The ways to go, which are not exclusive: the effort now is one whole, split between them on one bar (kit Split).
+ * It starts from what you set, else from the planner's own split, else all on the first. Each card carries the
+ * colour of its share. One button drafts the tickets for the split as it stands.
  */
 function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; ways: ReturnType<typeof useAct> }) {
-  const leans = g.directions.some((d) => d.lean !== undefined)
-  const kept = (id: string, i: number) =>
-    g.mix?.[id] ?? (g.chosen ? (id === g.chosen ? 100 : 0) : leans ? (g.directions[i].lean ?? 0) : i === 0 ? 100 : 0)
-  const start = Object.fromEntries(g.directions.map((d, i) => [d.id, kept(d.id, i)]))
+  const ds = g.directions.slice(0, SPLIT_TONES.length) // (more ways than this is a planner that has not chosen)
+  const leans = ds.some((d) => d.lean !== undefined)
+  const byId = (v: number[]) => Object.fromEntries(ds.map((d, i) => [d.id, v[i]]))
+  const lean = byId(sharesOf(ds.map((d) => d.lean ?? 0)))
+  const start = g.mix
+    ? byId(sharesOf(ds.map((d) => g.mix![d.id] ?? 0)))
+    : g.chosen
+      ? byId(ds.map((d) => (d.id === g.chosen ? 100 : 0)))
+      : leans
+        ? lean
+        : byId(ds.map((_, i) => (i === 0 ? 100 : 0)))
   const [mix, setMix] = useState<Record<string, number>>(start)
-  const moved = g.directions.some((d) => (mix[d.id] ?? 0) !== start[d.id])
-  const any = g.directions.some((d) => (mix[d.id] ?? 0) > 0)
-  if (!g.directions.length)
+  const moved = ds.some((d) => (mix[d.id] ?? 0) !== start[d.id])
+  const offLean = leans && ds.some((d) => (mix[d.id] ?? 0) !== lean[d.id])
+  if (!ds.length)
     return (
       <Stack gap={2} align="start">
         <p className="text-small font-semibold text-fg-1">No directions yet</p>
@@ -543,23 +533,65 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
     <div>
       <p className="text-small font-semibold text-fg-1">{g.chosen ? 'Direction' : 'Choose the direction'}</p>
       <p className="mb-2 text-meta text-fg-3">
-        The ways are not exclusive: set how much of each is done now.{' '}
+        {ds.length > 1 ? 'Drag the bar to split the effort between the ways. ' : ''}
         {g.chosen
-          ? 'Tickets are drafted for the mix you set.'
+          ? 'Tickets are drafted for the split you set.'
           : leans
             ? 'It starts at what the planner would do. No ticket is drafted until you confirm.'
             : 'No ticket is drafted until you confirm.'}
       </p>
+      {ds.length > 1 && (
+        <div className="mb-2 flex flex-col gap-1">
+          <Split
+            label="Effort between the directions"
+            parts={ds.map((d, i) => ({ id: d.id, label: d.title, tone: SPLIT_TONES[i] }))}
+            value={mix}
+            onChange={setMix}
+            disabled={p.busy}
+          />
+          {leans && (
+            <p className="flex flex-wrap items-center gap-2 text-meta text-fg-4">
+              <span>
+                The planner would do{' '}
+                {ds
+                  .filter((d) => lean[d.id] > 0)
+                  .map((d) => `${lean[d.id]}% ${d.title}`)
+                  .join(', ')}
+              </span>
+              {offLean && (
+                <Button variant="ghost" size="sm" onClick={() => setMix(lean)}>
+                  Use the planner’s split
+                </Button>
+              )}
+            </p>
+          )}
+        </div>
+      )}
       <Grid gap={2} min="side">
-        {g.directions.map((d) => {
+        {ds.map((d, i) => {
           const v = mix[d.id] ?? 0
           return (
             <div
               key={d.id}
-              className={`flex min-w-0 flex-col items-start gap-2 rounded-ctl px-3 py-2.5 ring-1 ${v > 0 ? 'bg-accent-soft/40 ring-accent/50' : 'ring-line'}`}
+              className={`flex min-w-0 flex-col items-start gap-1.5 rounded-ctl px-2.5 py-2 ring-1 ring-line transition-opacity ${v > 0 ? '' : 'opacity-60'}`}
             >
-              <p className="text-small font-medium text-fg-1">
-                <Inline text={d.title} />
+              <p className="flex w-full items-baseline gap-2 text-small font-medium text-fg-1">
+                <span aria-hidden className={`size-2 shrink-0 self-center rounded-full ${TONE[SPLIT_TONES[i]].dot}`} />
+                <span className="min-w-0 flex-1">
+                  <Inline text={d.title} />
+                </span>
+                {ds.length > 1 && v < 100 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={p.busy}
+                    tip="Put all the effort on this way"
+                    onClick={() => setMix(byId(ds.map((x) => (x.id === d.id ? 100 : 0))))}
+                  >
+                    Only this
+                  </Button>
+                )}
+                {ds.length > 1 && <span className="w-9 shrink-0 text-right tabular-nums text-fg-2">{v}%</span>}
               </p>
               {d.how && (
                 <p className="text-meta text-fg-2">
@@ -572,33 +604,24 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
                     [
                       ['Cost', d.cost],
                       ['Leaves', d.leaves],
-                      ['Prepares', d.serves && plain(d.serves)],
+                      ['Prepares', d.serves],
                     ] as const
                   )
                     .filter(([, t]) => t)
                     .map(([k, t]) => (
                       <div key={k} className="flex gap-2">
                         <dt className="shrink-0 text-fg-4">{k}</dt>
-                        <dd className="text-fg-3">
-                          <Inline text={coded(t!)} />
+                        <dd className="min-w-0 text-fg-3">
+                          {k === 'Prepares' ? (
+                            <Named text={t!} p={p} className="text-meta" />
+                          ) : (
+                            <Inline text={coded(t!)} />
+                          )}
                         </dd>
                       </div>
                     ))}
                 </dl>
               )}
-              {d.serves && <Projects text={d.serves} p={p} />}
-              <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-                <Segmented
-                  size="sm"
-                  label={`How much of ${d.title}`}
-                  value={String(v)}
-                  options={HOW_MUCH}
-                  onChange={(x) => setMix((m) => ({ ...m, [d.id]: Number(x) }))}
-                />
-                {d.lean !== undefined && (
-                  <span className="text-meta text-fg-4">The planner would do {wordOf(d.lean).toLowerCase()}</span>
-                )}
-              </div>
             </div>
           )
         })}
@@ -609,11 +632,10 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
             variant="primary"
             size="sm"
             icon={Check}
-            disabled={p.busy || !any}
-            tip={!any ? 'Set at least one direction above None' : undefined}
+            disabled={p.busy}
             run={() => api(`/plans/${p.id}/direction`, { mix }).then(() => refresh('/plans'))}
           >
-            {g.chosen ? 'Draft tickets for the new mix' : 'Draft tickets for this mix'}
+            {g.chosen ? 'Draft tickets for the new split' : 'Draft tickets for this split'}
           </ActBtn>
           {moved && (
             <Button variant="ghost" size="sm" onClick={() => setMix(start)}>

@@ -1718,9 +1718,30 @@ http
           ? {}
           : {
               overlay: { ...overlayMock, headSha: headOf() },
+              // MOCK_MAP=stale: the map was written from things that have since moved (server: deps.ts restsOn)
+              ...(process.env.MOCK_MAP === 'stale' && {
+                stale: true,
+                rests: [
+                  {
+                    id: 'pr-head:x',
+                    kind: 'pr-head',
+                    label: 'The pull request’s code',
+                    value: '4402f541c',
+                    state: 'changed',
+                  },
+                  { id: 'pr-text:x', kind: 'pr-text', label: 'Its title and description', state: 'same' },
+                  {
+                    id: 'skill:explain-change',
+                    kind: 'skill',
+                    label: 'Skill',
+                    value: 'explain-change',
+                    state: 'changed',
+                  },
+                ],
+              }),
               nodes: explainNodes,
               skeleton: explainSkeleton,
-              stale: false,
+              stale: process.env.MOCK_MAP === 'stale',
             },
       )
     // MOCK_MACHINE=<name>: the page is served by a named machine, read from another device (the Status popover's machine block)
