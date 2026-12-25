@@ -37,6 +37,7 @@ import type { ShellNav } from './context.ts'
 import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
 import { AgentPulse, AgentSwitch } from '../presence/AgentSwitch.tsx'
+import { useListWidth } from './listWidth.ts'
 import { param } from '../../lib.ts'
 import { AgentWatch } from './AgentWatch.tsx'
 import { DESK, escOf, isGuide, pageOf, step, stepAsks, type Focus, type Seated } from './desk.ts'
@@ -524,6 +525,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
   // not in a native select (Alt+↓ opens its list on Windows).
   // Alt+A: the look over the agents (AgentSwitch.tsx), from anywhere, a field included; again closes it
   const [switching, setSwitching] = useState(() => param('switch') === 'open')
+  const listW = useListWidth()
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.code !== 'KeyA' || e.isComposing) return
@@ -783,6 +785,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
       {/* the agents at work elsewhere: the foot of the list column (dock.css shows it where the window has one) */}
       <div
         className="dock-watch"
+        style={listW ? { ['--desk-w' as string]: `${listW}px` } : undefined}
         data-desk={desk.on && !ctx?.watch ? '' : undefined}
         data-watch={
           ctx?.watch || (desk.on ? desk.seats.length || desk.held.length : desk.read && watched.lines.length)

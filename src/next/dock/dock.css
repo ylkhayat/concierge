@@ -483,7 +483,8 @@
 /* (less the column's own hairline at its right) */
 .shell:is([data-arr='wide'], [data-arr='ultra']) .dock-row > .dock-watch[data-watch][data-desk] {
   display: flex;
-  width: calc(100% - 1px);
+  /* (a page with a narrower list of its own says its width, listWidth.ts: the line ends where that list does) */
+  width: calc(var(--desk-w, 100%) - 1px);
   max-width: none;
 }
 /* the list fills the column: the strip lies over a band of the page's ground, and the list's last rows end under it. The

@@ -17,6 +17,7 @@ import { PlanSkeleton, PlanView } from '../plans/view.tsx'
 import { OPEN_PLAN } from '../plans/ties.tsx'
 import { PlanList } from '../plans/PlanList.tsx'
 import { listBeside, tracksOf } from '../plans/tracks.ts'
+import { useSayListWidth } from '../next/dock/listWidth.ts'
 import '../plans/planboard.css'
 
 export function PlansWorkspace({ toast }: { toast: Toast }) {
@@ -39,6 +40,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   // the page's layout by its own width (plans/tracks.ts): the list's column, the conversation's lane, the board beside it or a segment of it
   const tracks = tracksOf(width)
   const beside = listBeside(tracks)
+  useSayListWidth(beside ? tracks.list : undefined)
   const [newKind, setNewKind] = useState<'project' | 'initiative'>('project')
   const [pane, setPane] = useState<'list' | 'detail'>(() =>
     new URLSearchParams(location.search).get('plan') ? 'detail' : 'list',
