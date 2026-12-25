@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { gql, hasKey } from './linear.ts'
 import { kindOf, providerFor, spawnAgent } from './providers.ts'
 import { agentNameOfKind, MARK_TEXT, textMark } from './agentName.ts'
+import { graphFact } from './codeGraph.ts'
 import { slot } from './roles.ts'
 import { save as persist, state } from './store.ts'
 import { stale } from './live.ts'
@@ -1133,7 +1134,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const readable = !!here && !!sha && !p.idea
   // (a plan drafted before the code was read is not held back, but it can still be read: it knows how, when asked)
   const groundSkill = readable ? await skillBody(skillFor('ground')).catch(() => '') : ''
-  const groundTold = [groundNote(p.ground, readable, plannedBefore(seenBefore(p))), othersNote(p)]
+  const groundTold = [
+    groundNote(p.ground, readable, plannedBefore(seenBefore(p))),
+    readable ? graphFact(repoOf(p)) : '',
+    othersNote(p),
+  ]
     .filter(Boolean)
     .join('\n\n')
   const repoNote = here
@@ -1174,7 +1179,9 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
         repo: ws,
         tools: code ? ['Read', 'Grep', 'Glob', 'Bash'] : [],
         allowed: [
-          ...(code ? ['Read', 'Grep', 'Glob', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(ls:*)'] : []),
+          ...(code
+            ? ['Read', 'Grep', 'Glob', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(ls:*)', 'Bash(concierge-code:*)']
+            : []),
           ...config.agent.allowedTools.filter((t) => t.startsWith('mcp__')),
         ],
       }),

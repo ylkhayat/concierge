@@ -179,14 +179,19 @@ export async function ask(repo: string, what: Ask, ...args: string[]): Promise<s
   return r.stdout
 }
 
-/** The one fact a run is told (the method is the skill's, read-code): the graph, the head it is of, how to ask. */
-export function graphFact(repo: string | undefined): string {
-  const m = repo && graphOn(repo) ? metaFor(repo) : undefined
-  if (!m) return ''
+/** The one fact a run is told (the method is the skill's, read-code): the graphs there are, the head each is of, how to
+ *  ask. One repository (a pull request's, a plan's) or several (a ticket run may touch any); none built: nothing. */
+export function graphFact(repos: string | string[] | undefined): string {
+  const ms = [repos ?? []]
+    .flat()
+    .map((r) => (graphOn(r) ? metaFor(r) : undefined))
+    .filter((m) => !!m)
+  if (!ms.length) return ''
+  const of = ms.map((m) => `${m.repo} (${m.branch} at ${m.head.slice(0, 9)}, ${m.nodes} symbols)`).join(', ')
   return [
-    `\n\nCode graph: ${repo} has one, of ${m.branch} at ${m.head.slice(0, 9)} (${m.nodes} symbols, ${m.edges} links). Ask it before reading file after file:`,
+    `\n\nCode graph: there is one for ${of}. Ask it before reading file after file, from inside that repository's folder:`,
     '`concierge-code def NAME` (where it is defined), `concierge-code callers NAME` (every call site), `concierge-code affected NAME` (what a change to it reaches), `concierge-code explain NAME` (it and its neighbours), `concierge-code path A B` (how two things connect).',
-    `It is of ${m.branch}, not of your branch: for what your branch changed, read the diff. A name it does not know is not proof that nothing uses it.`,
+    'It is of the default branch, not of a branch you work on: for what a branch changed, read its diff. A name it does not know is not proof that nothing uses it.',
   ].join('\n')
 }
 

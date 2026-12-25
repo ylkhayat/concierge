@@ -1,5 +1,6 @@
 import { levelNote } from '../level.ts'
 // --- visuals: a PR's screens, before and after (visuals.ts) ------------------------------------------------------------
+import { graphFact } from '../codeGraph.ts'
 import { slot } from '../roles.ts'
 import { knownNow, reach } from '../launch.ts'
 import { allowedFor, askWatch, kindOfJob, type RunKind } from '../connectorSets.ts'
@@ -1282,6 +1283,7 @@ export function start(pr: Pr, on?: string) {
           normsNote(pr.repo) +
           (pr.mine ? WATCH_NOTE : '') +
           WT_NOTE +
+          graphFact(pr.repo) +
           contractNote(pr.mine ? 'revise' : 'review', { crit: reviewIn() !== 'concierge' }) +
           DECIDE_NOTE +
           keptMethod('everyRun') +

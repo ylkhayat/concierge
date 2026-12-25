@@ -33,6 +33,7 @@ import {
 import { cancelled, paused, remember, sameProvider, sessionOf } from './sessions.ts'
 import { accountNote, handoffNote, runAgent, settle, userLine } from './prRuns.ts'
 
+import { graphFact } from '../codeGraph.ts'
 import { currentRole, slot } from '../roles.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -404,6 +405,7 @@ export function execNotes(
       linkNote({ ticketIds: run.ids }) +
       planNote(run.plan) +
       accountNote(run.provider, key) +
+      graphFact(Object.keys(config.repos)) +
       devlogs,
   }
 }
