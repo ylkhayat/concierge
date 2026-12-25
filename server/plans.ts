@@ -242,6 +242,8 @@ function planReads(p: Plan, org?: string) {
   uses('skill', skillFor('ground'))
   uses('plan-product', p.id)
   if (p.ground) uses('plan-code', p.id)
+  // read with the code graph (codeGraph.ts): a graph of a newer head says the reading is of older code
+  if (p.ground && repoOf(p)) uses('code-graph', repoOf(p)!)
 }
 /** What would be read if the agreement were written now. */
 const readsNow = async (p: Plan) =>
