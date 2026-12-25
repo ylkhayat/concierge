@@ -263,8 +263,53 @@ test('a question that names a symbol is answered from the graph alone: where it 
     { at: 'server/app', say: '2 call sites here: drive.ts, selfCheck.ts.' },
     { at: 'server', say: '1 call site here: pipeline.test.ts.' },
   ])
-  assert.match(cg.quickFrom('lonely', 'src/a.ts:1  const lonely = 1', [''])!.answer, /no call site for it/)
+  assert.match(cg.quickFrom('lonely', 'src/a.ts:1  const lonely = 1', [''])!.answer, /No call site was found for it/)
   assert.equal(cg.quickFrom('nope', "not found: no symbol matching 'nope'", ['']), undefined)
+})
+
+test('where a name is defined is read from the graph once, and who calls it from one search: no tool is started', () => {
+  const n = (label: string, file: string, loc: string) => ({
+    id: label + file,
+    label,
+    file_type: 'code',
+    source_file: file,
+    source_location: loc,
+  })
+  const defs = cg.defsFrom({
+    nodes: [
+      n('planStack()', 'server/pipeline.ts', 'L48'),
+      n('planStack()', 'server/stackPlan.ts', 'L197'),
+      n('.info()', 'server/log.ts', 'L9'),
+      n('Classed', 'server/errors.ts', 'L148'),
+      n('pipeline.ts', 'server/pipeline.ts', 'L1'), // the file's own node
+      { id: 'd', label: 'planStack', file_type: 'document', source_file: 'docs/x.md', source_location: 'L3' },
+    ],
+    links: [],
+  })
+  assert.deepEqual(defs.get('planStack'), [
+    { file: 'server/pipeline.ts', line: 48 },
+    { file: 'server/stackPlan.ts', line: 197 },
+  ])
+  assert.deepEqual([defs.get('info')?.length, defs.get('Classed')?.[0].line, defs.has('pipeline.ts')], [1, 148, false])
+  const calls = cg.callsIn(
+    'planStack',
+    [
+      './server/pipeline.ts:48:export function planStack(ms: Member[]): Plan {', // declared here: not a call
+      './server/app/drive.ts:77:  const p = planStack(members)',
+      './server/pipeline.test.ts:17:  const p = planStack([',
+      'not a match line',
+    ].join('\n'),
+  )
+  assert.deepEqual(calls, [
+    { file: 'server/app/drive.ts', line: 77 },
+    { file: 'server/pipeline.test.ts', line: 17 },
+  ])
+  const q = cg.quickOf('planStack', defs.get('planStack')!, calls)!
+  assert.match(
+    q.answer,
+    /^`planStack` is defined in server\/pipeline.ts:48 and server\/stackPlan.ts:197\. 2 call sites in 2 files/,
+  )
+  assert.match(q.answer, /1 of them is a test/)
 })
 
 test('the tool is started with no key, token or secret', () => {

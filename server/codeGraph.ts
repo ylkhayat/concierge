@@ -158,6 +158,7 @@ async function make(repo: string, fetch: boolean, of?: string): Promise<GraphMet
     edges: Number(said?.[2] ?? 0),
   }
   writeFileSync(metaOf(repo, branch), JSON.stringify(meta))
+  if (!branch) warm(repo) // (read into memory now: the first question about it does not wait for that)
   return meta
 }
 
@@ -277,7 +278,7 @@ const USES = new Set(['calls', 'imports', 'imports_from', 'references', 'method'
 /** The folder a file counts under: its first two folders (`server/app`), or the one it has. */
 export const areaOf = (file: string) => file.split('/').slice(0, -1).slice(0, 2).join('/') || '.'
 type RawGraph = {
-  nodes: { id: string; label?: string; file_type?: string; source_file?: string }[]
+  nodes: { id: string; label?: string; file_type?: string; source_file?: string; source_location?: string }[]
   links: { source: string; target: string; relation?: string }[]
 }
 /** A graph as a picture can show it: its biggest folders and what crosses between them. Pure, for the test. */
@@ -331,24 +332,48 @@ export function shapeFrom(g: RawGraph): Pick<GraphShape, 'areas' | 'links' | 'mo
     more: Math.max(0, all.length - AREAS),
   }
 }
-const shapes = new Map<string, GraphShape>() // by graph, of the head it was read at
-/** The picture of a repository's graph (the Codebase page draws it): read from the graph's own file, once per head. */
-export function shapeOf(repo: string, branch?: string): GraphShape | undefined {
+export type Site = { file: string; line: number; code?: string }
+/** A name as it is asked for: `save()` and `.info()` are `save` and `info`. */
+const bare = (label: string) => label.replace(/^\./, '').replace(/\(\)$/, '')
+/** Where each name of a graph is defined: by its name, the files and lines. Pure, for the test. */
+export function defsFrom(g: RawGraph): Map<string, Site[]> {
+  const out = new Map<string, Site[]>()
+  for (const n of g.nodes) {
+    const line = Number(/^L(\d+)/.exec(n.source_location ?? '')?.[1])
+    // (a file's own node has no line of its own that is a definition: it is named like the file)
+    if (n.file_type !== 'code' || !n.source_file || !n.label || !line || n.label === n.source_file) continue
+    if (n.source_file.endsWith(`/${n.label}`)) continue
+    const name = bare(n.label)
+    const at = out.get(name) ?? []
+    if (!at.some((d) => d.file === n.source_file && d.line === line)) at.push({ file: n.source_file, line })
+    out.set(name, at)
+  }
+  return out
+}
+// a graph read once per head and kept: its picture and where every name is defined. The tool itself reads the whole file
+// again on every ask (seconds on a big repository); what the app answers from is this
+type Loaded = { head: string; shape: GraphShape; defs: Map<string, Site[]> }
+const loadedGraphs = new Map<string, Loaded>()
+function loaded(repo: string, branch?: string): Loaded | undefined {
   const m = graphOn(repo) ? metaFor(repo, branch) : undefined
   if (!m) return undefined
   const key = keyOf(repo, m.branch)
-  const had = shapes.get(key)
+  const had = loadedGraphs.get(key)
   if (had?.head === m.head) return had
   try {
     const of = metaAt(repo)?.branch === m.branch ? undefined : m.branch
     const raw = JSON.parse(readFileSync(join(srcOf(repo, of), 'graphify-out', 'graph.json'), 'utf8')) as RawGraph
-    const shape = { branch: m.branch, head: m.head, ...shapeFrom(raw) }
-    shapes.set(key, shape)
-    return shape
+    const got = { head: m.head, shape: { branch: m.branch, head: m.head, ...shapeFrom(raw) }, defs: defsFrom(raw) }
+    loadedGraphs.set(key, got)
+    return got
   } catch {
     return undefined
   }
 }
+/** The picture of a repository's graph (the Codebase page draws it): read from the graph's own file, once per head. */
+export const shapeOf = (repo: string, branch?: string): GraphShape | undefined => loaded(repo, branch)?.shape
+/** Read a repository's graph into memory now, off the request that will need it (after a build, when its page opens). */
+export const warm = (repo: string) => void setImmediate(() => loaded(repo))
 
 /** The names of code a question asks about: what is between backticks first, then words shaped like a name
  *  (`planStack`, `PageHead`, `fix_ref`, `save()`), at most three. Pure. */
@@ -374,13 +399,12 @@ const isTest = (file: string) => /\.(test|spec)\.|(^|\/)(__tests__|tests?|e2e)\/
 const DECLARES = /\b(function|class|const|let|var|def|interface|type|enum|fn|func|struct|trait)\b/
 export type Quick = { answer: string; steps: { at: string; say: string }[] }
 /** The answer the graph alone gives, at once and with no model: where the name a question asks about is defined, how
- *  many places call it and where most of them are, as a sentence and the folders to walk. Pure, from the two answers. */
-export function quickFrom(name: string, defOut: string, callerOuts: string[]): Quick | undefined {
-  const all = sitesIn(defOut)
-  const defs = (all.some((s) => DECLARES.test(s.code)) ? all.filter((s) => DECLARES.test(s.code)) : all).slice(0, 3)
+ *  many places call it and where most of them are, as a sentence and the folders to walk. Pure. */
+export function quickOf(name: string, found: Site[], sites: Site[]): Quick | undefined {
+  const defs = found.slice(0, 3)
   if (!defs.length) return undefined
   const at = new Set(defs.map((d) => `${d.file}:${d.line}`))
-  const calls = sitesIn(callerOuts.join('\n')).filter((s) => !at.has(`${s.file}:${s.line}`))
+  const calls = sites.filter((s) => !at.has(`${s.file}:${s.line}`))
   const files = new Set(calls.map((c) => c.file))
   const by = new Map<string, string[]>()
   for (const c of calls) by.set(folderOf(c.file), [...new Set([...(by.get(folderOf(c.file)) ?? []), baseOf(c.file)])])
@@ -389,13 +413,13 @@ export function quickFrom(name: string, defOut: string, callerOuts: string[]): Q
   const tests = calls.filter((c) => isTest(c.file)).length
   const where = defs.map((d) => `${d.file}:${d.line}`).join(' and ')
   const answer = [
-    `\`${name}\` is defined in ${where}.`,
+    `\`${name}\` is defined in ${where}${found.length > defs.length ? ` and ${found.length - defs.length} more` : ''}.`,
     calls.length
-      ? `${calls.length} call site${calls.length === 1 ? '' : 's'} in ${files.size} file${files.size === 1 ? '' : 's'} reach it` +
+      ? `${calls.length}${calls.length >= MAX_SITES ? '+' : ''} call site${calls.length === 1 ? '' : 's'} in ${files.size} file${files.size === 1 ? '' : 's'} reach it` +
         `, most in ${top.map((f) => `${f || 'the top level'} (${count(f)})`).join(', ')}.` +
         (tests ? ` ${tests} of them ${tests === 1 ? 'is a test' : 'are tests'}.` : ' None of them is a test.') +
         ' A change to it reaches those files.'
-      : 'The graph has no call site for it: search for its name as text before you call it unused.',
+      : 'No call site was found for it: search for its name as text before you call it unused.',
   ].join(' ')
   return {
     answer,
@@ -411,19 +435,74 @@ export function quickFrom(name: string, defOut: string, callerOuts: string[]): Q
     ].filter((s) => s.at),
   }
 }
-/** The graph's own answer to a question that names a symbol (quickFrom): two lookups, under a second, no model. Nothing
- *  when the repository has no graph, the question names nothing, or the graph does not know the name. */
+/** The same answer from the tool's own two answers (its `def` and `callers`), where no text search is at hand. Pure. */
+export function quickFrom(name: string, defOut: string, callerOuts: string[]): Quick | undefined {
+  const all = sitesIn(defOut)
+  const defs = all.some((s) => DECLARES.test(s.code)) ? all.filter((s) => DECLARES.test(s.code)) : all
+  return quickOf(name, defs, sitesIn(callerOuts.join('\n')))
+}
+const MAX_SITES = 400
+/** The lines of a search's `file:line:text` answer where the name is called or used as a tag, not where it is declared.
+ *  Pure. */
+export function callsIn(name: string, out: string): Site[] {
+  const declared = new RegExp(
+    `\\b(function|class|def|interface|type|enum|fn|func|struct|trait)\\s+${escapeRe(name)}\\b`,
+  )
+  return out
+    .split('\n')
+    .map((l) => /^([^:]+):(\d+):(.*)$/.exec(l))
+    .filter((m) => !!m && !declared.test(m[3]))
+    .slice(0, MAX_SITES)
+    .map((m) => ({ file: m![1].replace(/^\.\//, ''), line: Number(m![2]) }))
+}
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** Every place a name is called, by one text search over the graph's own copy of the files (ripgrep: a fraction of a
+ *  second on a big repository). Undefined when there is no ripgrep here: the tool's `callers` is asked instead. */
+async function callSites(repo: string, name: string): Promise<Site[] | undefined> {
+  const n = escapeRe(name)
+  try {
+    const r = await capture(
+      'rg',
+      [
+        '-n',
+        '--no-heading',
+        '--color',
+        'never',
+        '--max-count',
+        '40',
+        '-g',
+        '!graphify-out',
+        '-e',
+        `\\b${n}\\s*\\(|<${n}[\\s/>]`,
+        '.',
+      ],
+      { cwd: srcOf(repo), timeout: 8000, maxBuffer: 16 * 1024 * 1024 },
+    )
+    return callsIn(name, r.stdout)
+  } catch (e) {
+    const x = e as { code?: number | string; stdout?: string }
+    if (x.code === 1) return [] // (ripgrep's "nothing matched")
+    return x.code === 'ENOENT' ? undefined : callsIn(name, x.stdout ?? '')
+  }
+}
+/** The graph's own answer to a question that names a symbol: where it is defined from the graph held in memory, who
+ *  calls it from one text search. No model and no tool started: tens of milliseconds. Nothing when the repository has no
+ *  graph, the question names nothing, or the graph does not know the name. */
 export async function quickAnswer(repo: string, text: string): Promise<Quick | undefined> {
-  if (!graphOn(repo) || !metaAt(repo)) return undefined
+  const g = loaded(repo)
+  if (!g) return undefined
   for (const name of namesIn(text)) {
-    const defOut = (await ask(repo, 'def', name)) ?? ''
-    const defs = sitesIn(defOut)
-    if (!defs.length) continue
-    // (a name defined in several files is asked file by file: by the bare name the graph answers only that it is ambiguous)
-    const asks = defs.length > 1 ? defs.slice(0, 3).map((d) => `${d.file}:${name}`) : [name]
-    const outs = await Promise.all(asks.map((a) => ask(repo, 'callers', a).then((o) => o ?? '')))
-    const q = quickFrom(name, defOut, outs)
-    if (q) return q
+    const defs = g.defs.get(name)
+    if (!defs?.length) continue
+    const calls = await callSites(repo, name)
+    if (calls) return quickOf(name, defs, calls)
+    // (no ripgrep on this machine: the tool's own answer, slower)
+    const outs = await Promise.all(
+      (defs.length > 1 ? defs.slice(0, 3).map((d) => `${d.file}:${name}`) : [name]).map((a) =>
+        ask(repo, 'callers', a).then((o) => o ?? ''),
+      ),
+    )
+    return quickOf(name, defs, sitesIn(outs.join('\n')))
   }
   return undefined
 }

@@ -3,7 +3,7 @@ import { defaultBranch } from '../github.ts'
 import { cancelBase, enqueueBase } from '../runner.ts'
 import { basePlan, codebase, loadBase } from '../explain.ts'
 import { config, state } from '../store.ts'
-import { build, graphOn, shapeOf, viewOf } from '../codeGraph.ts'
+import { build, graphOn, shapeOf, viewOf, warm } from '../codeGraph.ts'
 import { saveConfig } from '../config.ts'
 import { stale } from '../live.ts'
 import type { Hono as App } from 'hono'
@@ -13,6 +13,7 @@ export function codebaseRoutes(app: App) {
   app.get('/codegraph', async (c) => {
     const repo = c.req.query('repo')
     if (repo && !config.repos[repo]) return c.json({ error: 'unknown repo' }, 404)
+    if (repo) warm(repo) // (its page is open: a question about it comes next)
     return c.json(await Promise.all((repo ? [repo] : Object.keys(config.repos)).map(viewOf)))
   })
   // the graph as a picture: its biggest folders and what crosses between them (of a branch's graph with `of`)
