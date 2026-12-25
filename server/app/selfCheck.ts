@@ -32,7 +32,7 @@ import { plansRoutes } from '../routes/plans.ts'
 import { boardVisualsRoutes } from '../routes/boardVisuals.ts'
 import { assistantRoutes } from '../routes/assistant.ts'
 import { conductorRoutes } from '../routes/conductor.ts'
-import { flowTick } from '../plans.ts'
+import { flowTick, planWorking, resumeCut } from '../plans.ts'
 import { every } from '../every.ts'
 import { publishWhenDone } from '../publish.ts'
 import { endWatch, once, prTarget } from './alertsFeed.ts'
@@ -65,6 +65,12 @@ export const auditFacts = (): AuditFacts => ({
   sides: Object.values(state.execs)
     .filter((r) => r.role === 'side')
     .map((r) => ({ id: r.id, parent: r.parent, state: r.state })),
+  // (only where the state is written: on a follower the planner is behind it on another machine)
+  plans: fleet.elsewhere()
+    ? []
+    : Object.values(state.plans ?? {})
+        .filter((p) => p.busy)
+        .map((p) => ({ id: p.id, title: p.title, working: planWorking(p.id) })),
   // per branch, not per whole Work: each of your open PRs with its tickets' runs and its stack's run. Tickets of one
   // stack built at the same time, each by its own run on its own branch, are one Work with several runs by design.
   // Only what is really running: a queued run has no session at work yet (a PR run queued behind its ticket's or its
@@ -86,6 +92,11 @@ export const auditFind = () =>
 export async function auditTick() {
   let changed = false
   for (const f of auditFind()) {
+    if (f.fix?.kind === 'resume-plan') {
+      resumeCut(f.fix.plan) // (it says so in the plan's own conversation, and saves)
+      console.log(`audit: ${f.what}; run again`)
+      continue
+    }
     const where = f.key.startsWith('exec:') ? f.key : `pr:${f.key}`
     // what can't be put right stays true at every check: said once (a week), not every five minutes
     if (!f.fix && !once(`audit:${f.rule}:${f.key}:${f.what}`, 7 * 86_400_000)) continue

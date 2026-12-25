@@ -1023,6 +1023,31 @@ function othersNote(p: Plan): string {
   return `Other plans here, going on beside this one:\n${rest.map(one).join('\n')}\nUse them: when a direction of this plan also prepares one of them, say so ("serves") and weigh it ("lean"). When the PRD or a direction names another project (out of scope here, depends on, later), write its name as [[Name]]: one of these, a project in the tracker, or a new one that does not exist yet. The person sees it as a button to open it or to draft it.`
 }
 
+// the plans a planner of THIS process is behind, from the moment one is marked busy to the moment it is not. A plan
+// that is busy in the state and not here was cut by a restart (audit.ts stuck-plan, resumeCut below)
+const working = new Set<string>()
+export const planWorking = (id: string) => working.has(id)
+/**
+ * A plan a restart cut mid-answer: it is said in its conversation and your last words are run again, once. Cut a
+ * second time on the same words, it stops there and says so: the way on is yours (say it again).
+ */
+export function resumeCut(id: string) {
+  const p = planOf(id)
+  if (!p?.busy || working.has(id)) return
+  const last = p.messages.findLast((m) => m.who === 'you' && !m.quick)
+  const again = !!last && p.cutAt !== last.at
+  Object.assign(p, { busy: false, live: undefined, cutAt: last?.at })
+  if (!again) {
+    p.error = 'A restart cut the planner off twice on this message. Send it again to go on.'
+    return save()
+  }
+  p.messages.push({ who: 'agent', text: '_A restart cut this off. Running it again._', at: new Date().toISOString() })
+  save()
+  void talk(id, last.text, true).catch((e: Error) => {
+    Object.assign(p, { busy: false, error: e.message })
+    save()
+  })
+}
 // plans whose assessment Concierge already asked for again by itself, since your last words (once each)
 const reground = new Set<string>()
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
@@ -1054,6 +1079,7 @@ export async function talk(id: string, text: string, again = false, quiet = fals
         .join('\n')}\n\n---\n\n`
     : ''
   // its last questions and suggestions are answered by this message: the reply brings new ones
+  working.add(id)
   Object.assign(p, {
     busy: true,
     live: '',
@@ -1068,6 +1094,7 @@ export async function talk(id: string, text: string, again = false, quiet = fals
   const skill = p.idea
     ? ''
     : await skillBody(p.skill || slot('plan')).catch((e: Error) => {
+        working.delete(id)
         Object.assign(p, { busy: false, error: e.message })
         save()
         throw e
@@ -1331,6 +1358,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
           .join('\n')}`
       : ''
     p.refused = refused.length ? [...new Set(refused)].slice(0, 20) : undefined
+    working.delete(id)
     const said = (reply.replace(/\n{3,}/g, '\n\n').trim() + notes).trim()
     if (said || drew) p.messages.push({ who: 'agent', text: said, at: new Date().toISOString(), ...(drew && { turn }) })
     Object.assign(p, {
@@ -1363,6 +1391,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     // its session is gone (resumed on a machine that never had it, or cleaned up): once, the same message in a new one
     if (code && !again && !reply.trim() && whyEnded('x', err) === 'session-gone') {
       done = true
+      working.delete(id)
       Object.assign(p, { busy: false, live: undefined, sessionId: undefined })
       save()
       void talk(id, text, true).catch((e: Error) => {

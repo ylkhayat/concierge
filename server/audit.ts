@@ -7,13 +7,22 @@ import type { Watch } from './watch.ts'
 import { twoDrivers, type WorkRun } from './work.ts'
 
 export type Finding = {
-  rule: 'stuck-step' | 'orphan-watch' | 'double-reply' | 'draft-on-closed' | 'orphan-side' | 'silent-ci' | 'two-drivers'
+  rule:
+    | 'stuck-step'
+    | 'orphan-watch'
+    | 'double-reply'
+    | 'draft-on-closed'
+    | 'orphan-side'
+    | 'silent-ci'
+    | 'two-drivers'
+    | 'stuck-plan'
   key: string
   what: string
   fix?:
     | { kind: 'fail-step'; go: string; step: number }
     | { kind: 'end-watch'; watch: string }
     | { kind: 'cancel-run'; run: string }
+    | { kind: 'resume-plan'; plan: string }
 }
 
 type Holder = { state: string; closed?: boolean }
@@ -28,6 +37,8 @@ export type Facts = {
   sides: { id: string; parent?: string; state: string }[]
   /** each Work's runs (a ticket's run, a PR's job, a stack's run; helpers left out), keyed as `holder` reads them */
   works?: WorkRun[][]
+  /** each plan that shows as working, and whether a planner of this process is behind it (plans.ts working) */
+  plans?: { id: string; title: string; working: boolean }[]
 }
 
 const LIVE = new Set(['running', 'queued'])
@@ -48,6 +59,16 @@ export function audit(f: Facts, now = Date.now()): Finding[] {
           fix: { kind: 'fail-step', go: key, step: st.i },
         })
     }
+  // a plan that shows as working with no planner behind it: a restart (an update taken mid-run) cut it. It read
+  // "Reading the plan…" for ever, and every action on it answered "Wait for it to finish"
+  for (const p of f.plans ?? [])
+    if (!p.working)
+      out.push({
+        rule: 'stuck-plan',
+        key: `plan:${p.id}`,
+        what: `The plan "${p.title}" shows as working, but its planner is gone`,
+        fix: { kind: 'resume-plan', plan: p.id },
+      })
   // a watch or job of a go whose holder is gone, closed or stopped: it would wake a run nobody waits for
   for (const w of Object.values(f.watches)) {
     const h = f.holder(w.key)

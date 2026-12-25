@@ -59,6 +59,7 @@ export type Plan = {
   messages: Said[]
   busy?: boolean
   live?: string // the reply as it streams
+  cutAt?: string // the message (its time) a restart cut the planner on, run again once (plans.ts resumeCut)
   creating?: boolean
   error?: string
   sessionId?: string

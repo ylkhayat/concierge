@@ -165,3 +165,18 @@ test('a Work with two runs at once is named, on the first of them; one run, or e
   )
   assert.deepEqual(audit(facts({ works: [[t, { ...p, state: 'done' }], []] })), [])
 })
+
+test('a plan shown as working with no planner behind it is found, with the way to run it again; one at work is left', () => {
+  const f = audit(
+    facts({
+      plans: [
+        { id: 'p1', title: 'Seats', working: false },
+        { id: 'p2', title: 'Calls', working: true },
+      ],
+    }),
+  )
+  assert.deepEqual(
+    f.map((x) => [x.rule, x.key, x.fix]),
+    [['stuck-plan', 'plan:p1', { kind: 'resume-plan', plan: 'p1' }]],
+  )
+})
