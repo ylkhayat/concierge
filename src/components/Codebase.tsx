@@ -18,12 +18,14 @@ import {
   Boxes,
   Briefcase,
   Check,
+  CircleOff,
   Cpu,
   Folder,
   Map as MapIcon,
   Minimize2,
   RefreshCw,
   UserRound,
+  Waypoints,
   X,
   ZoomIn,
 } from 'lucide-react'
@@ -43,6 +45,7 @@ import {
   type TNode,
 } from './Explain.tsx'
 import { ago } from '../time.ts'
+import { refresh, useApi } from '../query.ts'
 import { Spinner } from '../design/Spinner.tsx'
 import { Btn } from '../design/Btn.tsx'
 import { Button } from '../design/Button.tsx'
@@ -212,6 +215,37 @@ function businessTree(d: Data): { roots: TNode[]; links: Link[] } {
   }
 }
 
+/** How a repository's code graph stands on this machine (server/codeGraph.ts). */
+type GraphView = {
+  repo: string
+  state: 'off' | 'tool' | 'none' | 'building' | 'ready' | 'failed'
+  meta?: { branch: string; head: string; at: string; ms: number; nodes: number; edges: number }
+  behind?: string
+  error?: string
+}
+const graphWords = (g: GraphView) =>
+  g.state === 'building'
+    ? 'code graph: building'
+    : g.state === 'tool'
+      ? 'code graph: not on this machine yet'
+      : g.state === 'failed'
+        ? 'code graph: the last build failed'
+        : g.meta
+          ? `code graph: ${g.meta.nodes.toLocaleString('en')} symbols${g.behind ? ', out of date' : ''}`
+          : 'code graph: not built yet'
+const graphTip = (g: GraphView) =>
+  [
+    g.meta &&
+      `Built ${ago(g.meta.at)} from ${g.meta.branch} at ${g.meta.head.slice(0, 7)} in ${Math.max(1, Math.round(g.meta.ms / 1000))} s: ${g.meta.nodes.toLocaleString('en')} symbols, ${g.meta.edges.toLocaleString('en')} links.`,
+    g.behind && `The branch is at ${g.behind.slice(0, 7)} now: it is rebuilt by itself within minutes.`,
+    g.state === 'tool' && 'The tool that builds it comes with the next update of Concierge.',
+    g.state === 'failed' && (g.error ?? 'The build failed.'),
+    g.state === 'none' && 'It is built by itself within minutes of the first fetch.',
+    'Built on this machine, with no model; nothing leaves it.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
 const CODEBASE_HELP = {
   what: 'A map of what each folder of a repository does, in business terms or technical ones. Open a box to go deeper.',
   keys: [
@@ -295,6 +329,12 @@ function Map_({
   const mapAct = useAct((under?: string) => api('/base', { repo, action: 'start', ...(under && { under }) }))
   const startMap = (under?: string) =>
     void mapAct.elsewhere(toast, under ? `Mapping deeper into ${under}` : `Mapping ${repo}`)(under)
+  // the code graph agents ask (server/codeGraph.ts): how it stands here, with its switch and Rebuild in the page's menu
+  const graph = useApi<GraphView[]>(`/codegraph?repo=${encodeURIComponent(repo)}`).data?.[0]
+  const graphAct = useAct((action: 'rebuild' | 'on' | 'off') =>
+    api('/codegraph', { repo, action }).then(() => refresh('/codegraph')),
+  )
+  const graphDo = (action: 'rebuild' | 'on' | 'off', said: string) => void graphAct.elsewhere(toast, said)(action)
   const stopAct = useAct(() => api('/base', { repo, action: 'cancel' }))
   const stopMap = () => void stopAct.elsewhere(toast, 'Mapping stopped; finished folders are kept')()
 
@@ -648,10 +688,15 @@ function Map_({
                 {banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}
               </span>
             ) : null}
+            {graph && graph.state !== 'off' && (
+              <Tip text={graphTip(graph)}>
+                <span className="hidden @wide:inline"> · {graphWords(graph)}</span>
+              </Tip>
+            )}
           </>
         }
-        more={
-          repos.length > 1
+        more={[
+          ...(repos.length > 1
             ? [
                 { heading: 'Codebase of' },
                 ...repos.map((r) => ({
@@ -660,10 +705,38 @@ function Map_({
                   icon: r === repo ? Check : undefined,
                   onSelect: () => onRepo(r),
                 })),
+                { separator: true as const },
               ]
-            : undefined
-        }
-        moreLabel="Other repositories"
+            : []),
+          { heading: 'Code graph' },
+          ...(graph?.state === 'off'
+            ? [
+                {
+                  id: 'graph:on',
+                  label: 'Switch it on',
+                  hint: 'Agents ask it who calls what, instead of reading file after file',
+                  icon: Waypoints,
+                  onSelect: () => graphDo('on', `Building the code graph of ${repo}`),
+                },
+              ]
+            : [
+                {
+                  id: 'graph:rebuild',
+                  label: graph?.state === 'building' ? 'Building…' : 'Rebuild',
+                  hint: graph ? graphWords(graph) : undefined,
+                  icon: RefreshCw,
+                  disabled: !graph || graph.state === 'building' || graph.state === 'tool',
+                  onSelect: () => graphDo('rebuild', `Rebuilding the code graph of ${repo}`),
+                },
+                {
+                  id: 'graph:off',
+                  label: 'Switch it off for this repository',
+                  icon: CircleOff,
+                  onSelect: () => graphDo('off', `No code graph for ${repo}`),
+                },
+              ]),
+        ]}
+        moreLabel="Repositories and the code graph"
       />
       {/* heading, like a PR's: what you are looking at, and at which commit */}
 

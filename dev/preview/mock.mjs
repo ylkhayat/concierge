@@ -2633,6 +2633,27 @@ http
     }
     // MOCK_CODEBASE=1|running|failed: the codebase map of acme/app (none: not mapped yet); running/failed also say the task over health
     // the Codebase view's left column: one row per repository of the setup (several with MOCK_ORGS=1), the first one mapped
+    // the code graph of each repository (server/codeGraph.ts). MOCK_GRAPH: ready (default), building, off, tool, failed, none
+    if (p === '/codegraph') {
+      const st = process.env.MOCK_GRAPH ?? 'ready'
+      const meta = {
+        branch: 'main',
+        head: '4402f541c9a1',
+        at: new Date(Date.now() - 40 * 60_000).toISOString(),
+        ms: 11_600,
+        nodes: 14097,
+        edges: 43920,
+      }
+      const one = (repo) => ({
+        repo,
+        state: st,
+        ...(['ready', 'building', 'failed'].includes(st) && { meta: { repo, ...meta } }),
+        ...(st === 'failed' && { error: 'graphify wrote no graph' }),
+      })
+      if (req.method === 'POST') return json(res, one('acme/app'))
+      const r = new URL(req.url, 'http://x').searchParams.get('repo')
+      return json(res, r ? [one(r)] : ['acme/app', 'acme/web'].map(one))
+    }
     if (p === '/base')
       return json(
         res,
