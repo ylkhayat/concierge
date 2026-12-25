@@ -2883,7 +2883,7 @@ http
           },
           {
             id: 'appetite',
-            kind: 'setting',
+            kind: 'plan-set',
             label: 'Appetite',
             value: '2 weeks',
             state: 'changed',
@@ -2891,7 +2891,7 @@ http
           },
           {
             id: 'method',
-            kind: 'setting',
+            kind: 'plan-set',
             label: 'Method',
             value: 'agile',
             state: 'same',

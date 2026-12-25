@@ -7,67 +7,66 @@
   border-top: 1px solid var(--line);
 }
 
-/* --- Split.tsx: one bar shared between a few parts, a handle between two neighbours --------------------------------
-   The bar and each handle (a range input) take the same cell. A handle is wider than the bar by its own thumb, so the
-   thumb's middle is exactly where the two shares meet, from 0 to 100. Only the thumb takes the pointer. */
-.split {
-  --split-thumb: 0.875rem;
+/* --- Split.tsx: a bar of shares, and the slider that sets one weight ---------------------------------------------- */
+.split-part {
+  transition: flex-grow var(--dur) var(--ease-out, ease-out);
+}
+/* the slider takes its colour from the text colour it is given (a tone), and fills up to --slider-at */
+.slider {
+  --slider-thumb: 0.875rem;
 
-  display: grid;
-  align-items: stretch;
-}
-.split > * {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-.split-handle {
   appearance: none;
-  width: calc(100% + var(--split-thumb));
-  height: 100%;
-  margin: 0 calc(var(--split-thumb) / -2);
+  width: 100%;
+  height: var(--slider-thumb);
+  margin: 0;
   background: none;
-  pointer-events: none;
+  cursor: pointer;
   outline: none;
 }
-.split-handle::-webkit-slider-runnable-track {
-  height: 100%;
-  background: none;
+.slider::-webkit-slider-runnable-track {
+  height: var(--slider-thumb);
+  background: linear-gradient(
+      to right,
+      currentcolor var(--slider-at, 0%),
+      var(--fill-strong, var(--fill)) var(--slider-at, 0%)
+    )
+    center / 100% 0.25rem no-repeat;
 }
-.split-handle::-moz-range-track {
-  height: 100%;
-  background: none;
+.slider::-moz-range-track {
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--fill-strong, var(--fill));
 }
-/* the thumb: a gap in the bar with a grip in it, brighter under the pointer and with the keyboard on it */
-.split-handle::-webkit-slider-thumb {
+.slider::-moz-range-progress {
+  height: 0.25rem;
+  border-radius: 999px;
+  background: currentcolor;
+}
+.slider::-webkit-slider-thumb {
   appearance: none;
-  width: var(--split-thumb);
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  background:
-    linear-gradient(var(--split-grip, var(--fg-3)), var(--split-grip, var(--fg-3))) center / 2px 50% no-repeat,
-    var(--surface-1);
-  cursor: col-resize;
-  pointer-events: auto;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  border: 2px solid currentcolor;
+  border-radius: 999px;
+  background: var(--surface-1);
+  transition: scale var(--dur);
 }
-.split-handle::-moz-range-thumb {
-  width: var(--split-thumb);
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  background:
-    linear-gradient(var(--split-grip, var(--fg-3)), var(--split-grip, var(--fg-3))) center / 2px 50% no-repeat,
-    var(--surface-1);
-  cursor: col-resize;
-  pointer-events: auto;
+.slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  border: 2px solid currentcolor;
+  border-radius: 999px;
+  background: var(--surface-1);
 }
-.split-handle:hover,
-.split-handle:active {
-  --split-grip: var(--fg-1);
+.slider:hover::-webkit-slider-thumb,
+.slider:focus-visible::-webkit-slider-thumb {
+  scale: 1.15;
 }
-.split-handle:focus-visible {
-  --split-grip: var(--accent);
+.slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in oklab, currentcolor 30%, transparent);
 }
-.split-handle:disabled::-webkit-slider-thumb {
+.slider:disabled {
   cursor: default;
+  opacity: 0.5;
 }

@@ -54,6 +54,10 @@ function goTo(r: Rest, go?: (r: Rest) => void) {
   else if (w?.url) open(w.url, '_blank', 'noreferrer')
   else go?.(r)
 }
+/** One thing the content rests on, as a chip that leads to where it is changed (the scope knows how). */
+export function RestChip({ r }: { r: Rest }) {
+  return <One r={r} go={useContext(Ctx)?.go} />
+}
 function One({ r, go }: { r: Rest; go?: (r: Rest) => void }) {
   return (
     <Chip

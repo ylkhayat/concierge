@@ -8,8 +8,8 @@ import { Md } from '../components/Md.tsx'
 import { Inline } from '../components/ActivityFeed.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Grid } from '../design/layout/Grid.tsx'
-import { Outdated, RestsOn, RestsScope, useRests, type Rest } from '../next/kit/Rests.tsx'
-import { Split, SPLIT_TONES } from '../next/kit/Split.tsx'
+import { Outdated, RestChip, RestsOn, RestsScope, useRests, type Rest } from '../next/kit/Rests.tsx'
+import { sharesOf, Slider, Split, SPLIT_TONES } from '../next/kit/Split.tsx'
 import { TONE } from '../design/tone.ts'
 import { Tip } from '../design/Tip.tsx'
 import { openPlan } from './ties.tsx'
@@ -271,6 +271,8 @@ export function sectionsOf(md: string): { lead: string; parts: { title: string; 
 }
 function Product({ text, p }: { text: string; p: Plan }) {
   const { lead, parts } = sectionsOf(text)
+  // what limits the plan and is set somewhere: its own properties (appetite, method, repository) and the workspace's rules
+  const set = useRests().rests.filter((r) => r.kind === 'plan-set' || r.kind === 'rules')
   if (!parts.length) return <Md text={text} />
   // the goal (or the problem) leads, whole width and plain; the rest are cards, as many on a line as fit
   const first = /^(goal|problem|outcome|why)\b/i.test(parts[0].title) ? parts[0] : undefined
@@ -308,6 +310,14 @@ function Product({ text, p }: { text: string; p: Plan }) {
                 <div className="text-meta text-fg-2">
                   <Named text={c.body || '_Nothing yet._'} p={p} />
                 </div>
+                {/* the constraints that are settings: each a way to where it is changed */}
+                {/constraints?|rules|limits/i.test(c.title) && !!set.length && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {set.map((r) => (
+                      <RestChip key={r.id} r={r} />
+                    ))}
+                  </div>
+                )}
               </div>
             )
           })}
@@ -492,34 +502,31 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
   )
 }
 
-/** Weights as shares of one whole: whole numbers adding to 100, on fives (the largest takes what rounding leaves). */
-function sharesOf(weights: number[]): number[] {
-  const sum = weights.reduce((a, b) => a + Math.max(0, b), 0)
-  if (!sum) return weights.map((_, i) => (i === 0 ? 100 : 0))
-  const out = weights.map((w) => Math.round((Math.max(0, w) / sum) * 20) * 5)
-  out[out.indexOf(Math.max(...out))] += 100 - out.reduce((a, b) => a + b, 0)
-  return out
-}
 /**
- * The ways to go, which are not exclusive: the effort now is one whole, split between them on one bar (kit Split).
- * It starts from what you set, else from the planner's own split, else all on the first. Each card carries the
- * colour of its share. One button drafts the tickets for the split as it stands.
+ * The ways to go, which are not exclusive. Each has its own weight, set on its own slider: any of them moves freely,
+ * and the bar above shows what the weights come to as shares of the effort now. It starts from what you set, else
+ * from the planner's own split, else all on the first. One button drafts the tickets for the split as it stands.
  */
 function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; ways: ReturnType<typeof useAct> }) {
   const ds = g.directions.slice(0, SPLIT_TONES.length) // (more ways than this is a planner that has not chosen)
   const leans = ds.some((d) => d.lean !== undefined)
   const byId = (v: number[]) => Object.fromEntries(ds.map((d, i) => [d.id, v[i]]))
-  const lean = byId(sharesOf(ds.map((d) => d.lean ?? 0)))
+  const lean = byId(ds.map((d) => d.lean ?? 0))
   const start = g.mix
-    ? byId(sharesOf(ds.map((d) => g.mix![d.id] ?? 0)))
+    ? byId(ds.map((d) => g.mix![d.id] ?? 0))
     : g.chosen
       ? byId(ds.map((d) => (d.id === g.chosen ? 100 : 0)))
       : leans
         ? lean
         : byId(ds.map((_, i) => (i === 0 ? 100 : 0)))
-  const [mix, setMix] = useState<Record<string, number>>(start)
-  const moved = ds.some((d) => (mix[d.id] ?? 0) !== start[d.id])
-  const offLean = leans && ds.some((d) => (mix[d.id] ?? 0) !== lean[d.id])
+  const [weight, setWeight] = useState<Record<string, number>>(start)
+  const sharesIn = (w: Record<string, number>) => byId(sharesOf(ds.map((d) => w[d.id] ?? 0)))
+  const share = sharesIn(weight),
+    was = sharesIn(start),
+    would = sharesIn(lean)
+  const moved = ds.some((d) => share[d.id] !== was[d.id])
+  const offLean = leans && ds.some((d) => share[d.id] !== would[d.id])
+  const any = ds.some((d) => share[d.id] > 0)
   if (!ds.length)
     return (
       <Stack gap={2} align="start">
@@ -533,7 +540,7 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
     <div>
       <p className="text-small font-semibold text-fg-1">{g.chosen ? 'Direction' : 'Choose the direction'}</p>
       <p className="mb-2 text-meta text-fg-3">
-        {ds.length > 1 ? 'Drag the bar to split the effort between the ways. ' : ''}
+        {ds.length > 1 ? 'Give each way its weight; the bar shows how the effort is shared. ' : ''}
         {g.chosen
           ? 'Tickets are drafted for the split you set.'
           : leans
@@ -545,21 +552,19 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
           <Split
             label="Effort between the directions"
             parts={ds.map((d, i) => ({ id: d.id, label: d.title, tone: SPLIT_TONES[i] }))}
-            value={mix}
-            onChange={setMix}
-            disabled={p.busy}
+            value={share}
           />
           {leans && (
             <p className="flex flex-wrap items-center gap-2 text-meta text-fg-4">
               <span>
                 The planner would do{' '}
                 {ds
-                  .filter((d) => lean[d.id] > 0)
-                  .map((d) => `${lean[d.id]}% ${d.title}`)
+                  .filter((d) => would[d.id] > 0)
+                  .map((d) => `${would[d.id]}% ${d.title}`)
                   .join(', ')}
               </span>
               {offLean && (
-                <Button variant="ghost" size="sm" onClick={() => setMix(lean)}>
+                <Button variant="ghost" size="sm" onClick={() => setWeight(lean)}>
                   Use the planner’s split
                 </Button>
               )}
@@ -569,7 +574,7 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
       )}
       <Grid gap={2} min="side">
         {ds.map((d, i) => {
-          const v = mix[d.id] ?? 0
+          const v = share[d.id] ?? 0
           return (
             <div
               key={d.id}
@@ -580,17 +585,6 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
                 <span className="min-w-0 flex-1">
                   <Inline text={d.title} />
                 </span>
-                {ds.length > 1 && v < 100 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={p.busy}
-                    tip="Put all the effort on this way"
-                    onClick={() => setMix(byId(ds.map((x) => (x.id === d.id ? 100 : 0))))}
-                  >
-                    Only this
-                  </Button>
-                )}
                 {ds.length > 1 && <span className="w-9 shrink-0 text-right tabular-nums text-fg-2">{v}%</span>}
               </p>
               {d.how && (
@@ -622,6 +616,18 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
                     ))}
                 </dl>
               )}
+              {ds.length > 1 && (
+                <div className="mt-auto flex w-full items-center gap-2 pt-1">
+                  <span className="shrink-0 text-meta text-fg-4">Weight</span>
+                  <Slider
+                    label={`Weight of ${d.title}`}
+                    tone={SPLIT_TONES[i]}
+                    value={weight[d.id] ?? 0}
+                    disabled={p.busy}
+                    onChange={(x) => setWeight((w) => ({ ...w, [d.id]: x }))}
+                  />
+                </div>
+              )}
             </div>
           )
         })}
@@ -632,13 +638,14 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
             variant="primary"
             size="sm"
             icon={Check}
-            disabled={p.busy}
-            run={() => api(`/plans/${p.id}/direction`, { mix }).then(() => refresh('/plans'))}
+            disabled={p.busy || !any}
+            tip={!any ? 'Give at least one way some weight' : undefined}
+            run={() => api(`/plans/${p.id}/direction`, { mix: share }).then(() => refresh('/plans'))}
           >
             {g.chosen ? 'Draft tickets for the new split' : 'Draft tickets for this split'}
           </ActBtn>
           {moved && (
-            <Button variant="ghost" size="sm" onClick={() => setMix(start)}>
+            <Button variant="ghost" size="sm" onClick={() => setWeight(start)}>
               Reset
             </Button>
           )}
