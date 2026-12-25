@@ -560,6 +560,26 @@
     background: var(--surface-hover);
   }
 }
+.lrow-li {
+  display: grid;
+}
+.lrow-li > .lrow {
+  grid-area: 1 / 1;
+}
+/* the row's one step: in the row's own top line, at its end, over the age (which it stands for while it shows) */
+.lrow-act {
+  grid-area: 1 / 1;
+  justify-self: end;
+  align-self: start;
+  margin-block-start: var(--s-1);
+  margin-inline-end: var(--pane-pad);
+  padding-inline-start: var(--s-2);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+}
+.lrow-li:has(.lrow-act):is(:hover, :focus-within) .lrow-age {
+  visibility: hidden;
+}
 .lrow[data-picked] {
   background: var(--sel-wash);
 }

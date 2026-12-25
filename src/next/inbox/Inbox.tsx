@@ -1,6 +1,11 @@
 // The Inbox: home. One list of everything that waits on you, pull requests and tickets together, ranked (waiting.ts),
 // one row each, and one quiet line for the agents at work. It holds still while you read it (hold.ts): what the live
 // lists would add or move waits behind a pill at the top, out of the flow, until you press it or look away.
+import { useView } from '../live.tsx'
+import { useHeld } from '../../held.ts'
+import { missingTitle } from '../../components/Missing.tsx'
+import { RowAct } from '../work/RowAct.tsx'
+import { prRowDo, ticketRowDo } from '../work/rowAct.ts'
 import { Check, RotateCw, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../design/Button.tsx'
@@ -12,7 +17,7 @@ import { useLevelSwitch } from '../kit/LevelSwitch.tsx'
 import { usePublishHeld } from './heldStore.ts'
 import { useHeldList } from './useHeldList.ts'
 import { plainClick, Reading, Section } from './Rows.tsx'
-import { useInbox } from './useInbox.ts'
+import { RULES, useInbox } from './useInbox.ts'
 import { isNext, isReview, type Item } from './waiting.ts'
 import { SkillPlans, useReadyPlans } from './SkillPlans.tsx'
 
@@ -150,7 +155,25 @@ export function Inbox({
     const t = setTimeout(() => setLost(true), GIVE_UP)
     return () => clearTimeout(t)
   }, [!!live, connected]) // eslint-disable-line react-hooks/exhaustive-deps
-  const sec = { selected, hrefOf, now, onOpen: (i: { key: string }) => onOpen(held.rows.find((r) => r.key === i.key)!) }
+  // a row's one step, without opening it: the same as in Work's lists (work/rowAct.ts)
+  const { prs, tickets } = useView(selected, focus),
+    heldRepos = useHeld()
+  const actOf = (r: { kind: 'pr' | 'ticket'; id: string }) => {
+    const p = r.kind === 'pr' ? prs?.find((x) => x.id === r.id) : undefined,
+      t = r.kind === 'ticket' ? tickets.find((x) => x.id === r.id) : undefined
+    if ((p && heldRepos[p.repo]) || (t?.repo && heldRepos[t.repo])) return undefined
+    const d = p
+      ? prRowDo(p, p.missing.length ? missingTitle(p.missing) : undefined)
+      : t && ticketRowDo(t, RULES.ticketGroup(t))
+    return d && <RowAct d={d} />
+  }
+  const sec = {
+    selected,
+    hrefOf,
+    now,
+    actOf,
+    onOpen: (i: { key: string }) => onOpen(held.rows.find((r) => r.key === i.key)!),
+  }
   const owed = held.rows.filter((r) => !isNext(r) && !isReview(r)),
     asked = held.rows.filter(isReview)
   const later = useMemo(() => held.rows.filter(isNext).map((r) => ({ ...r, quiet: true })), [held.rows])

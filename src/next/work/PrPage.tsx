@@ -466,7 +466,16 @@ export function NextPrThread(given: PrThreadProps) {
   const why = flow.why || undefined
   const lacks = pr.missing.length ? missingTitle(pr.missing) : undefined
   const SHORT: Partial<Record<FlowAction, string>> = {
-    run: pr.mine ? (job ? 'Revise again' : 'Run revise') : job ? 'Review again' : 'Run review',
+    // (named by what it acts on, as its row in the list is: rowAct.ts)
+    run: pr.mine
+      ? job
+        ? 'Revise again'
+        : waiting
+          ? `Revise ${waiting === 1 ? '1 thread' : `${waiting} threads`}`
+          : 'Run revise'
+      : job
+        ? 'Review again'
+        : 'Run review',
     finalize: 'Finish comments',
     fix: waiting ? `Fix ${waiting === 1 ? 'the thread' : `${waiting} threads`}` : 'Do the work left',
     'fix-ci': 'Fix CI',
@@ -482,7 +491,8 @@ export function NextPrThread(given: PrThreadProps) {
   const foundWhy =
     !asked && now.who === 'you' && !busy && next === 'post' && found
       ? `${found} finding${found === 1 ? '' : 's'}${blocking ? `, ${blocking} blocking` : ', none blocking'}`
-      : !asked && now.who === 'you' && pr.mine && next === 'run' && waiting
+      : // (the threads that wait are counted on the button itself, when it is the first revise: said once)
+        !asked && now.who === 'you' && pr.mine && next === 'run' && waiting && job
         ? `${waiting} review thread${waiting === 1 ? '' : 's'} to answer`
         : undefined
   const said_ = asked

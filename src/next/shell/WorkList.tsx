@@ -12,7 +12,10 @@ import { ListChecks, RotateCw, SearchX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useView } from '../live.tsx'
 import { useAct } from '../../act.ts'
-import { groupedTickets } from '../../components/ExecList.tsx'
+import { groupedTickets, groupOf } from '../../components/ExecList.tsx'
+import { missingTitle } from '../../components/Missing.tsx'
+import { RowAct } from '../work/RowAct.tsx'
+import { prRowDo, ticketRowDo } from '../work/rowAct.ts'
 import { grouped, type Tab } from '../../components/PrList.tsx'
 import { Button, IconButton } from '../../design/Button.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -148,6 +151,19 @@ export function WorkList({
             : undefined
   }
   const runnable = (id: string) => !blocked(id)
+  // a row's one step, without opening it: the step its page's main button runs (work/rowAct.ts). Not while rows are
+  // being ticked, and not for a repository no machine can work on now
+  const actOf = selecting
+    ? undefined
+    : (r: Line) => {
+        const p = kind === 'pr' ? prOf(r.id) : undefined,
+          t = kind === 'pr' ? undefined : ticketOf(r.id)
+        if ((p && heldRepos[p.repo]) || (t?.repo && heldRepos[t.repo])) return undefined
+        const d = p
+          ? prRowDo(p, p.missing.length ? missingTitle(p.missing) : undefined)
+          : t && ticketRowDo(t, groupOf(t).id)
+        return d && <RowAct d={d} />
+      }
   const toggle = (id: string) => {
     const why = blocked(id)
     if (why) {
@@ -338,6 +354,7 @@ export function WorkList({
                     }
                   }}
                   pickOf={pickOf}
+                  actOf={actOf}
                   left={kind === 'pr' ? 'Merged or closed: leaving the list' : 'Done or handed over: leaving the list'}
                 />
               ))}

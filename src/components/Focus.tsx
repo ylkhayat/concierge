@@ -1,3 +1,4 @@
+import { FIX_ROUND as FIX } from '../next/work/rowAct.ts'
 import {
   ArrowUpRight,
   BookOpen,
@@ -47,9 +48,6 @@ const putOff = (k: string) => {
 }
 // what the explanation says in a line, fetched once per PR and push
 const headlines = new Map<string, { headline: string; risk: string; steps: number } | null>()
-
-const FIX =
-  'Apply the fixes for the threads you classed as fix, commit them locally, and draft a reply on every open thread (crit if it is running, otherwise in your final message). Do not push and do not post anything to GitHub: that waits for Push & reply.'
 
 /**
  * The phone's home: what needs you, one card at a time. Each card says what it is and why it waits, what its

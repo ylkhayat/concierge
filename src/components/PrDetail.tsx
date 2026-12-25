@@ -1,3 +1,4 @@
+import { FIX_ROUND } from '../next/work/rowAct.ts'
 import { basicNow } from '../level.ts'
 import { Swap } from '../design/Swap.tsx'
 import {
@@ -180,7 +181,7 @@ export function usePrThread({
     fix: useAct(
       () =>
         at('reply', {
-          text: 'Apply the fixes for the threads you classed as fix, commit them locally, and draft a reply on every open thread (crit if it is running, otherwise in your final message). Do not push and do not post anything to GitHub: that waits for Push & reply.',
+          text: FIX_ROUND,
         }),
       told('Fix round started'),
     ),

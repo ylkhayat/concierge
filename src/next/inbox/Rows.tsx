@@ -45,6 +45,7 @@ export function Row({
   onOpen,
   pick,
   left,
+  act,
 }: {
   item: Shown
   on: boolean
@@ -53,12 +54,15 @@ export function Row({
   onOpen: () => void
   pick?: Pick
   left?: string
+  /** the row's one step, as a button (work/RowAct.tsx): beside the link, never in it; seen when the row is pointed
+   *  at or focused, over the age, which it replaces. Not in select mode, not on a row that left the list */
+  act?: ReactNode
 }) {
   const Kind = item.kind === 'pr' ? GitPullRequest : CircleDot
   // it left this list and there is nothing to open (Work: merged or closed): the row says so and is not a link
   const dead = !!item.gone && !!left
   return (
-    <li>
+    <li className="lrow-li reveal-host">
       <a
         href={dead ? undefined : href}
         data-inbox-row={item.id}
@@ -104,6 +108,7 @@ export function Row({
           </span>
         </span>
       </a>
+      {act && !pick && !item.gone && <span className="lrow-act reveal">{act}</span>}
     </li>
   )
 }
@@ -120,6 +125,7 @@ export function Section({
   onOpen,
   pickOf,
   left,
+  actOf,
 }: {
   heading: string
   count?: number
@@ -129,6 +135,7 @@ export function Section({
   now: number
   onOpen: (item: Shown) => void
   pickOf?: (item: Shown) => Pick
+  actOf?: (item: Shown) => ReactNode // the row's one step, as a button (nothing: the step is on its page)
   left?: string // Work: what a row that left the list says in place of its words (it can't be opened any more)
 }) {
   // Work: a stack of two or more is one group: a line that opens the whole stack's page, then its pull requests under
@@ -146,6 +153,7 @@ export function Section({
         onOpen={() => onOpen(x)}
         pick={pickOf?.(x)}
         left={left}
+        act={actOf?.(x)}
       />
     )
     const group = i.stack && i.stack.n === 1 && i.stack.of > 1 && !pickOf ? rows.slice(at, at + i.stack.of) : undefined
