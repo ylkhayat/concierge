@@ -69,6 +69,9 @@ type Plan = {
   mapped: boolean
 }
 
+// the guide's camera: how close it comes to a box, and how long each part of a move takes (back out, travel, come in)
+const GUIDE_ZOOM = { min: 0.5, max: 0.8 }
+const GUIDE_MOVE = { back: 650, travel: 950, close: 650 }
 const MAX_KIDS = 12 // folders shown per open box, busiest first; the rest fold into "+N more"
 const MAX_EDGES = 12
 /** The most the map may be enlarged to fill its pane: a little more on an ultra-wide one. */
@@ -531,7 +534,7 @@ function Map_({
   // once the box is on the map: it is opened when the step says so, it wears the selection ring, and the map comes to
   // it: whole, in the middle, at a size that reads
   const cameTo = useRef('')
-  const comeT = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const comeT = useRef<ReturnType<typeof setTimeout>[]>([])
   const at = useMemo(() => {
     const byId = new Map(nodes.map((n) => [n.id, n]))
     let n = guided ? byId.get(guided) : undefined
@@ -554,13 +557,32 @@ function Map_({
     if (cameTo.current === key || !canvas.current) return
     cameTo.current = key
     const el = canvas.current
-    const zoom = Math.max(0.6, Math.min(1.1, (el.clientWidth - 160) / at.w, (el.clientHeight - 260) / at.h))
-    // (after the map's own move to what was opened, which this replaces; a little above the middle: the bubble is under it)
-    clearTimeout(comeT.current) // (only a newer move replaces it: the ring's own update of the boxes must not cancel it)
-    comeT.current = setTimeout(
-      () => void rf.setCenter(at.x + at.w / 2, at.y + at.h / 2 + 40 / zoom, { zoom, duration: calm() ? 0 : 420 }),
-      80,
-    )
+    // how close: a little closer than the whole map, never so close that the boxes around it are lost (it was up to 1.1,
+    // a wall of one box), and never closer than the box needs to be seen whole
+    const overview = viewportFor(nodes, el, { max: fitMax(el) }).zoom
+    const whole = Math.min((el.clientWidth - 160) / at.w, (el.clientHeight - 260) / at.h)
+    const zoom = Math.min(whole, Math.max(GUIDE_ZOOM.min, Math.min(GUIDE_ZOOM.max, overview * 2)))
+    const [tx, ty] = [at.x + at.w / 2, at.y + at.h / 2 + 40 / zoom] // (a little above the middle: the bubble is under it)
+    comeT.current.forEach(clearTimeout) // (only a newer move replaces it: the ring's own update of the boxes must not cancel it)
+    const later = (ms: number, f: () => void) => comeT.current.push(setTimeout(f, ms))
+    if (calm()) return void later(80, () => void rf.setCenter(tx, ty, { zoom, duration: 0 }))
+    later(80, () => {
+      // from where the camera is: back out calmly, travel at that distance, then come in a little. A step next door, or
+      // a camera already far out, skips the backing out
+      const v = rf.getViewport()
+      const [cx, cy] = [(el.clientWidth / 2 - v.x) / v.zoom, (el.clientHeight / 2 - v.y) / v.zoom]
+      const out = Math.max(overview, zoom * 0.6)
+      const far = Math.hypot(tx - cx, ty - cy) * v.zoom > Math.min(el.clientWidth, el.clientHeight) / 3
+      const { back, travel, close } = GUIDE_MOVE
+      if (far && v.zoom > out * 1.05) {
+        void rf.setCenter(cx, cy, { zoom: out, duration: back })
+        later(back + 60, () => void rf.setCenter(tx, ty, { zoom: out, duration: travel }))
+        later(back + travel + 120, () => void rf.setCenter(tx, ty, { zoom, duration: close }))
+      } else if (far) {
+        void rf.setCenter(tx, ty, { zoom: v.zoom, duration: travel })
+        later(travel + 60, () => void rf.setCenter(tx, ty, { zoom, duration: close }))
+      } else void rf.setCenter(tx, ty, { zoom, duration: travel })
+    })
   }, [step, guided, at, nodes, rf]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!step) cameTo.current = ''
