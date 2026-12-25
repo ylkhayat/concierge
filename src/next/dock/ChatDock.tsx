@@ -302,6 +302,8 @@ export function ChatDock({ shell }: { shell: Shell }) {
           steps,
           find,
           reveal: map?.reveal,
+          // (the Codebase map is walked by hand: each step waits, the map is big and every box is worth a look)
+          ...(map && { manual: true }),
           lost: () => g.card.unwalk(),
           ...(places && {
             open: (s) => {

@@ -18,6 +18,8 @@ export type Tour = {
   open?: (s: Step) => void
   /** none of the places left is on screen: the walk ended without them */
   lost?: () => void
+  /** it never goes on by itself: each step waits for the person (Next, Back, the arrows, a dot) */
+  manual?: boolean
   /** the last step has been read and its door opened: what comes next (ask again with what it shows) */
   then?: () => void
 }
@@ -42,11 +44,13 @@ export function createCursor() {
     },
     think: (o: { ask: string; stop?: () => void }) => set({ phase: 'thinking', ...o }),
     play(tour: Tour) {
-      if (tour.steps.length) set({ phase: 'tour', id: ++ids, tour, i: 0, mode: 'playing' })
+      if (tour.steps.length) set({ phase: 'tour', id: ++ids, tour, i: 0, mode: tour.manual ? 'paused' : 'playing' })
     },
     act(e: PlayEvent) {
       if (state.phase !== 'tour') return
-      const p = playOn({ i: state.i, n: state.tour.steps.length, mode: state.mode }, e)
+      const q = playOn({ i: state.i, n: state.tour.steps.length, mode: state.mode }, e)
+      // (a walk by hand never plays: asked to play again, it goes back to its first step and waits there)
+      const p = state.tour.manual && q.mode === 'playing' ? { ...q, mode: 'paused' as const } : q
       if (p.i !== state.i || p.mode !== state.mode) set({ ...state, i: p.i, mode: p.mode })
     },
     /** It leaves; what it was waiting for is stopped. True when it was there. */

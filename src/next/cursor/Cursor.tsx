@@ -12,7 +12,7 @@
 // ONE COLOUR (hue.ts): the pointer, the bubble, the ring, the way and the marks are all the guide's own hue, its seat's too.
 // ← → walk the steps, Esc or the cross ends it, any other key or a click elsewhere pauses it, and once it is done sends it away.
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { LocateFixed, RotateCcw, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LocateFixed, RotateCcw, X } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
 import { calm, smooth } from '../../lib.ts'
 import { wordMs, wordsOf } from '../work/tour.ts'
@@ -564,6 +564,27 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
               </span>
             )}
             <span className="cur-keys">
+              {/* a walk by hand: the two ways to move, always there (off at either end, so nothing shifts) */}
+              {tour?.tour.manual && n > 1 && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={ChevronLeft}
+                    label="Back (←)"
+                    disabled={tour.i === 0}
+                    onClick={() => cursor.act({ do: 'prev' })}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={ChevronRight}
+                    label="Next (→)"
+                    disabled={tour.i >= n - 1}
+                    onClick={() => cursor.act({ do: 'go', i: tour.i + 1 })}
+                  />
+                </>
+              )}
               {tour?.mode === 'done' && n > 1 && (
                 <Button
                   variant="ghost"

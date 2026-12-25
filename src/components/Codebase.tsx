@@ -56,6 +56,7 @@ import { SearchField } from '../design/SearchField.tsx'
 import { RepoList } from './RepoList.tsx'
 import { useAct } from '../act.ts'
 import { cursor } from '../next/cursor/cursor.ts'
+import { cameras, type Camera } from '../next/cursor/camera.ts'
 import { codebaseGuide, type TourStep } from '../next/dock/assistant.ts'
 import '../next/work/board.css' // (the guide is the Board's: its pointer, its bubble, its line)
 
@@ -534,6 +535,47 @@ function Map_({
   // once the box is on the map: it is opened when the step says so, it wears the selection ring, and the map comes to
   // it: whole, in the middle, at a size that reads
   const cameTo = useRef('')
+  // the map is the guide's camera (next/cursor/camera.ts): its field is this pane (the panel beside it is not the map's:
+  // the bubble and the line between two steps stay clear of it), and it says where a box will be once the move ends, so
+  // the pointer goes there and the two arrive together. Your own hand on the map: the guide gives way, and offers the way back
+  const goal = useRef<{ x: number; y: number; zoom: number; until: number }>(undefined)
+  const taken = useRef(false)
+  const [cameBack, comeAgain] = useState(0)
+  const cam = useRef<Camera>(undefined)
+  const mapShown = !!d || showGraph // (the pane the camera's field is exists only while a map is drawn)
+  useEffect(() => {
+    const el = canvas.current
+    if (!el) return
+    const c: Camera = {
+      root: el,
+      show: () => {
+        if (!taken.current) return // (it comes to each step by itself, below; this is the way back after your hand)
+        taken.current = false
+        cameTo.current = ''
+        comeAgain((n) => n + 1)
+      },
+      ahead: (r) => {
+        const g = goal.current
+        if (!g) return r
+        const b = el.getBoundingClientRect()
+        const v = rf.getViewport()
+        const [fx, fy] = [(r.left - b.left - v.x) / v.zoom, (r.top - b.top - v.y) / v.zoom]
+        const [vx, vy] = [el.clientWidth / 2 - g.x * g.zoom, el.clientHeight / 2 - g.y * g.zoom]
+        const k = g.zoom / v.zoom
+        return {
+          left: b.left + fx * g.zoom + vx,
+          top: b.top + fy * g.zoom + vy,
+          width: r.width * k,
+          height: r.height * k,
+        }
+      },
+      pace: () => {},
+      settle: () => {},
+      moving: () => !!goal.current && performance.now() < goal.current.until,
+    }
+    cam.current = c
+    return cameras.add(c)
+  }, [rf, repo, mapShown])
   const comeT = useRef<ReturnType<typeof setTimeout>[]>([])
   const at = useMemo(() => {
     const byId = new Map(nodes.map((n) => [n.id, n]))
@@ -574,6 +616,8 @@ function Map_({
       const out = Math.max(overview, zoom * 0.6)
       const far = Math.hypot(tx - cx, ty - cy) * v.zoom > Math.min(el.clientWidth, el.clientHeight) / 3
       const { back, travel, close } = GUIDE_MOVE
+      const takes = far ? (v.zoom > out * 1.05 ? back + travel + close + 120 : travel + close + 60) : travel
+      goal.current = { x: tx, y: ty, zoom, until: performance.now() + takes + 80 }
       if (far && v.zoom > out * 1.05) {
         void rf.setCenter(cx, cy, { zoom: out, duration: back })
         later(back + 60, () => void rf.setCenter(tx, ty, { zoom: out, duration: travel }))
@@ -583,7 +627,7 @@ function Map_({
         later(travel + 60, () => void rf.setCenter(tx, ty, { zoom, duration: close }))
       } else void rf.setCenter(tx, ty, { zoom, duration: travel })
     })
-  }, [step, guided, at, nodes, rf]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [step, guided, at, nodes, rf, cameBack]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!step) cameTo.current = ''
   }, [step])
@@ -1022,7 +1066,15 @@ function Map_({
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
                 onMoveStart={(e) => {
-                  if (e) moved.current = true
+                  if (!e) return
+                  moved.current = true
+                  // (your hand on the map while a guide has it: its own move stops, and it offers the way back)
+                  if (guidedNow.current && cam.current) {
+                    comeT.current.forEach(clearTimeout)
+                    goal.current = undefined
+                    taken.current = true
+                    cameras.took(cam.current)
+                  }
                 }}
                 onNodeClick={(_, n) => {
                   clearTimeout(clickTimer.current)
