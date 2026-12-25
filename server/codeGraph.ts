@@ -507,19 +507,94 @@ export async function quickAnswer(repo: string, text: string): Promise<Quick | u
   return undefined
 }
 
-/** What the graph says of the names a question asks about (where each is defined, who calls it), for an answer written
- *  without tools of its own: text to put before the question, or nothing (no graph, no name, a name it does not know). */
+const STOP = new Set(
+  'about after again also another antipattern antipatterns anti pattern patterns before being code codebase could does doing each every exist exists file files from have here into just language languages like live lives made make many more most much only other over place places repo repository should show some such tell than that their them then there these they thing things this those through used uses using what when where which while with within would your'.split(
+    ' ',
+  ),
+)
+/** The words of a question that say what it is about ("skills" → skill): at most three, small words and the words every
+ *  question has left out. Pure. */
+export function topicsIn(text: string): string[] {
+  const words = text.toLowerCase().match(/[a-z][a-z0-9-]{3,}/g) ?? []
+  const stems = words.filter((w) => !STOP.has(w)).map((w) => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w))
+  return [...new Set(stems)].slice(0, 3)
+}
+const extOf = (file: string) => (/\.[A-Za-z0-9]+$/.exec(baseOf(file))?.[0] ?? 'no extension').toLowerCase()
+/** Where a subject lives, from the files' paths and the names defined in them: the folders with the most matches, what
+ *  kinds of file they are, and the names that match. Text for a prompt; nothing when nothing matches. Pure. */
+export function topicNotes(topic: string, files: string[], defs: Map<string, Site[]>): string {
+  const hit = files.filter((f) => f.toLowerCase().includes(topic))
+  const names = [...defs].filter(([n]) => n.toLowerCase().includes(topic)).slice(0, 400)
+  if (!hit.length && !names.length) return ''
+  const folders = new Map<string, number>()
+  const kinds = new Map<string, number>()
+  for (const f of hit) {
+    // (the folder that carries the word, not every folder under it)
+    const parts = f.split('/')
+    const k = parts.findIndex((p) => p.toLowerCase().includes(topic))
+    const at = parts.slice(0, Math.min(k + 1, parts.length - 1)).join('/') || '.'
+    folders.set(at, (folders.get(at) ?? 0) + 1)
+    kinds.set(extOf(f), (kinds.get(extOf(f)) ?? 0) + 1)
+  }
+  const top = <K>(m: Map<K, number>, n: number) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n)
+  return [
+    `"${topic}": ${hit.length} file${hit.length === 1 ? '' : 's'} have it in their path` +
+      (hit.length
+        ? ` (by kind: ${top(kinds, 6)
+            .map(([k, n]) => `${k} ${n}`)
+            .join(', ')})`
+        : ''),
+    ...top(folders, 12).map(([f, n]) => `  ${f}/  ${n} file${n === 1 ? '' : 's'}`),
+    ...(names.length
+      ? [
+          `  names: ${names
+            .slice(0, 14)
+            .map(([n, at]) => `${n} (${at[0].file}:${at[0].line})`)
+            .join(', ')}${names.length > 14 ? `, and ${names.length - 14} more` : ''}`,
+        ]
+      : []),
+  ].join('\n')
+}
+const fileLists = new Map<string, { head: string; files: string[] }>()
+/** Every file of the graph's copy of the repository, listed once per head (ripgrep; none without it). */
+async function filesOf(repo: string, head: string): Promise<string[]> {
+  const had = fileLists.get(repo)
+  if (had?.head === head) return had.files
+  const out = await capture('rg', ['--files', '-g', '!graphify-out'], {
+    cwd: srcOf(repo),
+    timeout: 15_000,
+    maxBuffer: 64 * 1024 * 1024,
+  }).then(
+    (r) => r.stdout,
+    () => '',
+  )
+  const files = out.split('\n').filter(Boolean)
+  if (files.length) fileLists.set(repo, { head, files })
+  return files
+}
+/** What is known before anything is read, for an answer a model writes: where the names a question asks about are
+ *  defined, and where its subjects live (folders, kinds of file, names). From the graph in memory and the file list: no
+ *  tool is started. Nothing when the repository has no graph or nothing matches. */
 export async function graphNotes(repo: string, text: string): Promise<string> {
-  const m = graphOn(repo) ? metaAt(repo) : undefined
-  const names = m ? namesIn(text) : []
-  if (!m || !names.length) return ''
-  const parts: string[] = []
-  for (const n of names)
-    for (const what of ['def', 'callers'] as const) {
-      const out = (await ask(repo, what, n))?.trim()
-      if (out) parts.push(`$ concierge-code ${what} ${n}\n${out.slice(0, 1800)}`)
-    }
-  return parts.length ? `The code graph (of ${m.branch} at ${m.head.slice(0, 9)}) says:\n${parts.join('\n\n')}` : ''
+  const g = loaded(repo)
+  if (!g) return ''
+  const named = namesIn(text)
+    .map((n) => [n, g.defs.get(n)] as const)
+    .filter(([, at]) => at?.length)
+    .map(
+      ([n, at]) =>
+        `\`${n}\` is defined in ${at!
+          .slice(0, 4)
+          .map((d) => `${d.file}:${d.line}`)
+          .join(', ')}`,
+    )
+  const topics = topicsIn(text)
+  const files = topics.length ? await filesOf(repo, g.head) : []
+  const about = topics.map((t) => topicNotes(t, files, g.defs)).filter(Boolean)
+  const parts = [...named, ...about]
+  return parts.length
+    ? `From the code graph and the file list (of ${g.shape.branch} at ${g.head.slice(0, 9)}):\n${parts.join('\n')}`
+    : ''
 }
 
 /** The one fact a run is told (the method is the skill's, read-code): the graphs there are, the head each is of, how to

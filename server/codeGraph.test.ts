@@ -228,16 +228,35 @@ test('the picture: the biggest folders, the names most used in each, and what cr
   assert.equal(shape.more, 0)
 })
 
-test('a question about names is answered with what the graph says of them', async () => {
+test('a question is given what is known before anything is read: where its names are defined and where its subject lives', async () => {
   assert.deepEqual(
     cg.namesIn('where is `planStack` defined, and who calls PageHead or fix_ref and save()? Not Concierge.'),
     ['planStack', 'PageHead', 'fix_ref'],
   )
   assert.deepEqual(cg.namesIn('how does billing work?'), [])
-  const notes = await cg.graphNotes(REPO, 'who calls `aa`?')
-  assert.match(notes, /^The code graph \(of main at [0-9a-f]{9}\) says:\n\$ concierge-code def aa\nanswer: def aa/)
-  assert.match(notes, /\$ concierge-code callers aa\nanswer: callers aa/)
-  assert.equal(await cg.graphNotes(REPO, 'how does billing work?'), '')
+  assert.deepEqual(
+    cg.topicsIn('where does all skills exist and in which language are they? do we have any antipatterns?'),
+    ['skill'],
+  )
+  const defs = new Map([
+    ['loadSkill', [{ file: 'server/skills.ts', line: 12 }]],
+    ['other', [{ file: 'server/x.ts', line: 1 }]],
+  ])
+  const notes = cg.topicNotes(
+    'skill',
+    ['skills/review/SKILL.md', 'skills/plan/SKILL.md', 'skills/plan/run.py', 'server/skills.ts', 'server/x.ts'],
+    defs,
+  )
+  assert.equal(
+    notes,
+    [
+      '"skill": 4 files have it in their path (by kind: .md 2, .py 1, .ts 1)',
+      '  skills/  3 files',
+      '  server/  1 file',
+      '  names: loadSkill (server/skills.ts:12)',
+    ].join('\n'),
+  )
+  assert.equal(cg.topicNotes('billing', ['server/x.ts'], defs), '')
   assert.equal(await cg.graphNotes('acme/none', 'who calls `aa`?'), '')
 })
 

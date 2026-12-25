@@ -481,6 +481,9 @@ export function stepsOf(raw: unknown, more: unknown, places: Place[]): { steps: 
   }
   return { steps, more: more === true && !!steps.at(-1)?.open }
 }
+/** The guide's model unless one is picked in the box: the fast one. The person is waiting, and it starts from what the
+ *  code graph already found; a pick (Advanced) reads deeper, slower. */
+export const GUIDE_MODEL = 'haiku'
 export const GUIDE_CAP_USD = 0.6
 const GUIDE_SCHEMA = {
   type: 'object',
@@ -504,6 +507,8 @@ const GUIDE_SCHEMA = {
 const GUIDE_SYSTEM = [
   'You guide a developer through a codebase on a map of its folders. The repository is the current directory: read it (Read, Grep, Glob) to answer the question from the code itself, not from names.',
   'You read only. You change nothing.',
+  // the person waits on this answer: what was looked up for it is the start, and reading stops when it can be answered
+  'Be quick. Start from what was already looked up for you: it says where the subject lives. Open only the files you need to be sure, six at most, and never list or search what the lookup already gives. Stop reading as soon as you can answer.',
   'Answer with: answer, one or two short sentences that answer the question; and steps, 2 to 7 places to look at in the order that explains it best (where it starts, what it passes through, where it ends).',
   'Each step is a folder path (prefer one from the list of places; a deeper folder of the repository is fine) and one sentence, at most 160 characters, that says what this place does for the question and names the file or function to look at.',
   'Set open to true on a step when the person must see what is inside that folder (the next steps are folders inside it, or its parts are the point); leave it out to point at the folder closed.',
@@ -559,7 +564,7 @@ async function guide(
       system: GUIDE_SYSTEM,
       budget: GUIDE_CAP_USD,
       provider: routed.provider as ProviderId,
-      model: routed.model ?? 'sonnet',
+      model: routed.model ?? GUIDE_MODEL,
       bare: false, // it reads: Read, Grep, Glob (ask.ts takes every writing tool away)
       cwd: cb.path,
       purpose: 'assistant',
@@ -586,7 +591,7 @@ async function guide(
     cost: {
       usd: got.costUsd,
       provider: got.provider,
-      model: routed.model ?? 'sonnet',
+      model: routed.model ?? GUIDE_MODEL,
       ...(got.tokens && { tokens: got.tokens }),
       ...(got.cached && { cached: true as const }),
     },
