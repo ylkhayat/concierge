@@ -358,6 +358,76 @@ export function namesIn(text: string): string[] {
   const clean = [...ticked, ...shaped].map((n) => n.replace(/\(\)$/, '')).filter((n) => /^[\w.$/:-]+$/.test(n))
   return [...new Set(clean)].slice(0, 3)
 }
+const SITE = /^\s*([^\s:]+\.[\w.]+|[^\s:]+\/[^\s:]+):(\d+)\s{2,}(.*)$/
+/** The `file:line  code` lines of one of the graph's answers, each site once. Pure. */
+export function sitesIn(out: string): { file: string; line: number; code: string }[] {
+  const seen = new Set<string>()
+  return out
+    .split('\n')
+    .map((l) => SITE.exec(l))
+    .filter((m) => !!m && !seen.has(`${m[1]}:${m[2]}`) && !!seen.add(`${m[1]}:${m[2]}`))
+    .map((m) => ({ file: m![1], line: Number(m![2]), code: m![3].trim() }))
+}
+const folderOf = (file: string) => (file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '')
+const baseOf = (file: string) => file.slice(file.lastIndexOf('/') + 1)
+const isTest = (file: string) => /\.(test|spec)\.|(^|\/)(__tests__|tests?|e2e)\//.test(file)
+const DECLARES = /\b(function|class|const|let|var|def|interface|type|enum|fn|func|struct|trait)\b/
+export type Quick = { answer: string; steps: { at: string; say: string }[] }
+/** The answer the graph alone gives, at once and with no model: where the name a question asks about is defined, how
+ *  many places call it and where most of them are, as a sentence and the folders to walk. Pure, from the two answers. */
+export function quickFrom(name: string, defOut: string, callerOuts: string[]): Quick | undefined {
+  const all = sitesIn(defOut)
+  const defs = (all.some((s) => DECLARES.test(s.code)) ? all.filter((s) => DECLARES.test(s.code)) : all).slice(0, 3)
+  if (!defs.length) return undefined
+  const at = new Set(defs.map((d) => `${d.file}:${d.line}`))
+  const calls = sitesIn(callerOuts.join('\n')).filter((s) => !at.has(`${s.file}:${s.line}`))
+  const files = new Set(calls.map((c) => c.file))
+  const by = new Map<string, string[]>()
+  for (const c of calls) by.set(folderOf(c.file), [...new Set([...(by.get(folderOf(c.file)) ?? []), baseOf(c.file)])])
+  const count = (f: string) => calls.filter((c) => folderOf(c.file) === f).length
+  const top = [...by.keys()].sort((a, b) => count(b) - count(a)).slice(0, 3)
+  const tests = calls.filter((c) => isTest(c.file)).length
+  const where = defs.map((d) => `${d.file}:${d.line}`).join(' and ')
+  const answer = [
+    `\`${name}\` is defined in ${where}.`,
+    calls.length
+      ? `${calls.length} call site${calls.length === 1 ? '' : 's'} in ${files.size} file${files.size === 1 ? '' : 's'} reach it` +
+        `, most in ${top.map((f) => `${f || 'the top level'} (${count(f)})`).join(', ')}.` +
+        (tests ? ` ${tests} of them ${tests === 1 ? 'is a test' : 'are tests'}.` : ' None of them is a test.') +
+        ' A change to it reaches those files.'
+      : 'The graph has no call site for it: search for its name as text before you call it unused.',
+  ].join(' ')
+  return {
+    answer,
+    steps: [
+      ...defs.map((d) => ({
+        at: folderOf(d.file),
+        say: `\`${name}\` is defined here: ${baseOf(d.file)}, line ${d.line}.`,
+      })),
+      ...top.map((f) => ({
+        at: f,
+        say: `${count(f)} call site${count(f) === 1 ? '' : 's'} here: ${(by.get(f) ?? []).slice(0, 3).join(', ')}${(by.get(f)?.length ?? 0) > 3 ? '…' : ''}.`,
+      })),
+    ].filter((s) => s.at),
+  }
+}
+/** The graph's own answer to a question that names a symbol (quickFrom): two lookups, under a second, no model. Nothing
+ *  when the repository has no graph, the question names nothing, or the graph does not know the name. */
+export async function quickAnswer(repo: string, text: string): Promise<Quick | undefined> {
+  if (!graphOn(repo) || !metaAt(repo)) return undefined
+  for (const name of namesIn(text)) {
+    const defOut = (await ask(repo, 'def', name)) ?? ''
+    const defs = sitesIn(defOut)
+    if (!defs.length) continue
+    // (a name defined in several files is asked file by file: by the bare name the graph answers only that it is ambiguous)
+    const asks = defs.length > 1 ? defs.slice(0, 3).map((d) => `${d.file}:${name}`) : [name]
+    const outs = await Promise.all(asks.map((a) => ask(repo, 'callers', a).then((o) => o ?? '')))
+    const q = quickFrom(name, defOut, outs)
+    if (q) return q
+  }
+  return undefined
+}
+
 /** What the graph says of the names a question asks about (where each is defined, who calls it), for an answer written
  *  without tools of its own: text to put before the question, or nothing (no graph, no name, a name it does not know). */
 export async function graphNotes(repo: string, text: string): Promise<string> {

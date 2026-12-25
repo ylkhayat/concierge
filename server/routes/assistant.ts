@@ -11,7 +11,7 @@ import { stream } from 'hono/streaming'
 import { AssistantAsk } from '../../shared/api.ts'
 import { config, userConfig } from '../config.ts'
 import { codebase } from '../explain.ts'
-import { graphNotes } from '../codeGraph.ts'
+import { graphNotes, quickAnswer } from '../codeGraph.ts'
 import { ask } from '../ask.ts'
 import { answer, DAY_CAP_USD, say, type Deps, type Why } from '../assistant.ts'
 import { liveSource } from '../assistantSnapshot.ts'
@@ -54,6 +54,7 @@ export const realDeps: Deps = {
     return { path, places }
   },
   graph: graphNotes,
+  quick: quickAnswer,
   overBudget,
   use: () => (state.assistant ??= { usd: {}, asks: [] }),
   saved: () => save('assistant'),

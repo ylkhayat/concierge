@@ -241,6 +241,32 @@ test('a question about names is answered with what the graph says of them', asyn
   assert.equal(await cg.graphNotes('acme/none', 'who calls `aa`?'), '')
 })
 
+test('a question that names a symbol is answered from the graph alone: where it is, who calls it, where to look', () => {
+  const def = [
+    'server/pipeline.ts:48  export function planStack(ms: Member[]): Plan {',
+    'docs/notes.md:3  planStack',
+  ].join('\n')
+  const callers = [
+    'server/app/drive.ts:77  planOf()',
+    'rg found 3 call line(s) the graph has no edge for (graph-miss):',
+    '  server/app/selfCheck.ts:662  return planStack(items)',
+    '  server/pipeline.test.ts:17  const p = planStack([',
+    '  server/pipeline.ts:48  export function planStack(ms: Member[]): Plan {', // the definition itself: not a call
+  ].join('\n')
+  const q = cg.quickFrom('planStack', def, [callers])!
+  assert.equal(
+    q.answer,
+    '`planStack` is defined in server/pipeline.ts:48. 3 call sites in 3 files reach it, most in server/app (2), server (1). 1 of them is a test. A change to it reaches those files.',
+  )
+  assert.deepEqual(q.steps, [
+    { at: 'server', say: '`planStack` is defined here: pipeline.ts, line 48.' },
+    { at: 'server/app', say: '2 call sites here: drive.ts, selfCheck.ts.' },
+    { at: 'server', say: '1 call site here: pipeline.test.ts.' },
+  ])
+  assert.match(cg.quickFrom('lonely', 'src/a.ts:1  const lonely = 1', [''])!.answer, /no call site for it/)
+  assert.equal(cg.quickFrom('nope', "not found: no symbol matching 'nope'", ['']), undefined)
+})
+
 test('the tool is started with no key, token or secret', () => {
   const e = cg.quietEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'a', GH_TOKEN: 'b', X_SECRET: 'c', HOME: '/h' })
   assert.deepEqual(Object.keys(e).sort(), ['HOME', 'PATH'])

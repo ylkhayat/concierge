@@ -356,6 +356,8 @@ export type Deps = {
   codebase?: (repo: string) => Promise<{ path: string; places: Place[] } | undefined>
   /** what the repository's code graph says of the names in a question (codeGraph.ts graphNotes); nothing when it has none */
   graph?: (repo: string, text: string) => Promise<string>
+  /** the graph's own answer to a question that names a symbol, at once and with no model (codeGraph.ts quickAnswer) */
+  quick?: (repo: string, text: string) => Promise<{ answer: string; steps: { at: string; say: string }[] } | undefined>
   /** today's whole budget is reached (store.ts overBudget) */
   overBudget: () => boolean
   use: () => Use
@@ -600,12 +602,28 @@ export async function answer(req: Request, d: Deps, onPartial?: (answerSoFar: st
     const quick = startHere(text, req, await d.source())
     if (quick) return quick
   }
+  // on the Codebase map of a mapped repository, a question that names a symbol is answered by the code graph itself: at
+  // once, no model, no cost, whatever the budget or the account (the guide below reads the code for every other question)
+  const cb = req.page?.view === 'codebase' && req.page.target ? await d.codebase?.(req.page.target) : undefined
+  const quick = cb && (await d.quick?.(req.page!.target!, text).catch(() => undefined))
+  if (cb && quick) {
+    const tour = tourOf(quick.steps, cb.places)
+    return {
+      ok: true,
+      answer: datum(quick.answer, 600),
+      intents: [],
+      ...(tour.length && { tour }),
+      looked: 'the code graph',
+      cost: { usd: 0, provider: 'claude', model: 'code graph' },
+      dropped: 0,
+      truncated: false,
+    }
+  }
   // Basic always uses Auto: a pick sent anyway is ignored, not refused
   const routed = await d.route(d.advanced() ? req.model : undefined)
   if (!routed.ok) return no(routed.why, routed.message)
   if (d.overBudget()) return no('budget')
   // on the Codebase map of a mapped repository the question is the guide's: it reads the code (its own cap, by the question)
-  const cb = req.page?.view === 'codebase' && req.page.target ? await d.codebase?.(req.page.target) : undefined
   if (cb) {
     const known = (await d.graph?.(req.page!.target!, text).catch(() => '')) ?? ''
     return guide(text, { ...cb, known }, routed, d, req.history, onPartial)
