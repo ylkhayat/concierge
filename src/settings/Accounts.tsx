@@ -3,7 +3,6 @@ import { Cluster } from '../design/layout/Cluster.tsx'
 import {
   ArrowLeft,
   ChevronRight,
-  Check,
   GripVertical,
   ExternalLink,
   Info,
@@ -34,6 +33,11 @@ import { Spinner } from '../design/Spinner.tsx'
 import { type Toast, when } from './shared.ts'
 import { Tip } from '../design/Tip.tsx'
 import { Dot } from '../design/Dot.tsx'
+import { Select } from '../design/Menu.tsx'
+import { SearchField } from '../design/SearchField.tsx'
+import { Segmented } from '../design/Segmented.tsx'
+import { Grid } from '../design/layout/Grid.tsx'
+import { Fragment } from 'react'
 
 export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
 
@@ -140,6 +144,17 @@ export const SIGN_IN_HINT: Record<Kind, string> = {
   gemini: 'Your Google account (Gemini plan)',
 }
 
+/** How each kind signs in, in two words: what the catalog says under its name when you add an account. */
+export const SIGNS_IN: Record<Kind, string> = {
+  claude: 'Browser sign-in or a setup token',
+  openai: 'Browser sign-in or an API key',
+  llama: 'An Ollama address, no sign-in',
+  copilot: 'Its CLI on the machine',
+  gemini: 'Google sign-in, per machine',
+}
+/** Above this many accounts the list is grouped by provider and gets its search and filter. */
+const MANY = 6
+
 /** Whose plan a Claude account spends, in one line: the login's email and tier, or what is known of a setup token. */
 export function whoText(a: AccountView): string {
   const w = a.who
@@ -184,7 +199,10 @@ export function Agents({
   // one account's own page (Settings → Accounts → an account), and which part of it
   const [open, setOpen] = useState<string>()
   const [sub, setSub] = useState<'overview' | 'models' | 'machines' | 'security'>('overview')
-  const [adding, setAdding] = useState<{ kind: Kind; label: string; host: string }>()
+  // adding: first which provider (the catalog), then its name
+  const [adding, setAdding] = useState<{ kind?: Kind; label: string; host: string; find: string }>()
+  const [find, setFind] = useState('')
+  const [show, setShow] = useState<'all' | 'ready' | 'off'>('all')
   // "does it answer?": one tiny question through the path a run takes, and what came back, shown under the account
   const [tested, setTested] = useState<
     Record<string, { busy?: boolean; ok?: boolean; text?: string; error?: string; ms?: number }>
@@ -320,6 +338,19 @@ export function Agents({
       </Cluster>
     ))
   const byId = new Map(v.accounts.map((a) => [a.id, a]))
+  const kindName = (k: Kind) => KINDS.find(([x]) => x === k)![1]
+  // the accounts by provider, in the catalog's order: how every picker and a long list show them
+  const byKind = KINDS.flatMap(([k]) => v.accounts.filter((a) => a.kind === k))
+  const ready = (a: AccountView) => !signedOut(a) && !blocked(a)
+  const many = !compact && v.accounts.length > MANY
+  const q = find.trim().toLowerCase()
+  const listed = !many
+    ? v.accounts
+    : byKind.filter(
+        (a) =>
+          (show === 'all' || (show === 'ready') === ready(a)) &&
+          (!q || `${a.label} ${kindName(a.kind)} ${accountLine(a)}`.toLowerCase().includes(q)),
+      )
   const openA = !compact && open ? byId.get(open) : undefined
   if (openA) {
     const a = openA,
@@ -542,74 +573,36 @@ export function Agents({
                   The account each kind of work runs on. A continued session stays where it started.
                 </p>
               </header>
-              <div className="card overflow-x-auto">
-                <table className="w-full table-fixed border-collapse text-small">
-                  <thead>
-                    <tr className="border-b border-line">
-                      <th className="w-[34%] px-4 py-2.5 text-left font-normal text-fg-4" />
-                      {v.accounts.map((a) => (
-                        <th key={a.id} className="min-w-0 px-1 py-2.5 text-center font-medium text-fg-2">
-                          <span className="inline-flex max-w-full flex-col items-center gap-1">
-                            <span
-                              className={`flex size-6 items-center justify-center rounded-chip text-micro font-semibold ${KIND_TONE[a.kind]}`}
-                            >
-                              {KINDS.find(([k]) => k === a.kind)![1][0]}
-                            </span>
-                            <span className="max-w-full truncate text-meta" title={a.label}>
-                              {a.label}
-                            </span>
-                          </span>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {WORKS.map(([w, title, hint]) => {
-                      const chosen = v.use[w] ?? v.fallback[0] ?? 'claude',
-                        r = v.routing.find((x) => x.work === w)
-                      return (
-                        <tr key={w}>
-                          <td className="px-4 py-2.5">
-                            <div className="font-medium text-fg-1">{title}</div>
-                            <div className="text-meta text-fg-3">
-                              {r && r.using !== r.chosen ? (
-                                <span className="text-fg-3">Runs on {r.label} for now</span>
-                              ) : (
-                                hint
-                              )}
-                            </div>
-                          </td>
-                          {v.accounts.map((a) => {
-                            const on = chosen === a.id,
-                              off = a.kind === 'openai' && a.openai === 'none' && !on
-                            return (
-                              <td key={a.id} className="px-2 py-2.5 text-center">
-                                <Button
-                                  variant="bare"
-                                  role="radio"
-                                  aria-checked={on}
-                                  disabled={off}
-                                  aria-label={`${title} on ${a.label}`}
-                                  tip={
-                                    off
-                                      ? 'Sign it in first'
-                                      : on
-                                        ? `${title} runs on ${a.label}`
-                                        : `Run ${title.toLowerCase()} on ${a.label}`
-                                  }
-                                  onClick={() => !on && set({ use: { [w]: a.id } }, `${title}: ${a.label}`)}
-                                  className={`inline-flex size-5 items-center justify-center rounded-full transition-all disabled:opacity-25 ${on ? 'bg-accent text-on-accent shadow-[0_0_0_4px_var(--accent-soft)]' : 'ring-1 ring-line-strong hover:ring-accent/60'}`}
-                                >
-                                  {on && <Check className="size-3" />}
-                                </Button>
-                              </td>
-                            )
-                          })}
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+              <div className="card divide-y divide-line">
+                {WORKS.map(([w, title, hint]) => {
+                  const chosen = v.use[w] ?? v.fallback[0] ?? 'claude',
+                    r = v.routing.find((x) => x.work === w)
+                  return (
+                    <div key={w} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+                      <div className="min-w-0 flex-1 basis-64">
+                        <div className="text-small font-medium text-fg-1">{title}</div>
+                        <div className="text-meta text-fg-3">
+                          {r && r.using !== r.chosen ? `Runs on ${r.label} for now` : hint}
+                        </div>
+                      </div>
+                      <Select
+                        label={`${title} runs on`}
+                        value={chosen}
+                        align="end"
+                        onChange={(id) =>
+                          id !== chosen && void set({ use: { [w]: id } }, `${title}: ${byId.get(id)?.label}`)
+                        }
+                        options={byKind.map((a) => ({
+                          value: a.id,
+                          label: a.label,
+                          group: kindName(a.kind),
+                          aside: signedOut(a) ? 'Signed out' : blocked(a) ? "Can't run now" : undefined,
+                          disabled: signedOut(a) && a.id !== chosen,
+                        }))}
+                      />
+                    </div>
+                  )
+                })}
               </div>
             </Stack>
           )}
@@ -625,18 +618,43 @@ export function Agents({
             </p>
           </header>
         )}
-        <div className={`grid ${compact ? 'gap-2' : 'gap-2'}`}>
-          {v.accounts.map((a) =>
+        {many && (
+          <Cluster gap={2}>
+            <SearchField value={find} onChange={setFind} label="Find an account" className="min-w-0 flex-1" />
+            <Segmented
+              size="sm"
+              label="Show"
+              value={show}
+              onChange={setShow}
+              options={[
+                { id: 'all', label: `All ${v.accounts.length}` },
+                { id: 'ready', label: `Ready ${v.accounts.filter(ready).length}`, dot: 'ok' },
+                { id: 'off', label: `Can't run ${v.accounts.filter((a) => !ready(a)).length}`, dot: 'warn' },
+              ]}
+            />
+          </Cluster>
+        )}
+        <div className={`grid ${many ? 'gap-0.5' : 'gap-2'}`}>
+          {many && !listed.length && <p className="py-3 text-small text-fg-3">No account matches.</p>}
+          {listed.map((a, i) =>
             !compact ? (
-              <AccountRow
-                key={a.id}
-                a={a}
-                onOpen={() => {
-                  setOpen(a.id)
-                  setSub('overview')
-                }}
-                onNotReady={(ms) => setNotReady((x) => ({ ...x, [a.id]: ms }))}
-              />
+              <Fragment key={a.id}>
+                {many && listed[i - 1]?.kind !== a.kind && (
+                  <p className="label px-2 pt-3 text-fg-4">
+                    {kindName(a.kind)}{' '}
+                    <span className="tabular-nums">{listed.filter((x) => x.kind === a.kind).length}</span>
+                  </p>
+                )}
+                <AccountRow
+                  dense={many}
+                  a={a}
+                  onOpen={() => {
+                    setOpen(a.id)
+                    setSub('overview')
+                  }}
+                  onNotReady={(ms) => setNotReady((x) => ({ ...x, [a.id]: ms }))}
+                />
+              </Fragment>
             ) : (
               <div key={a.id} className={`card flex flex-col ${compact ? 'px-3.5 py-3' : 'px-4 py-3.5'}`}>
                 <div className={`flex gap-3 ${compact ? 'items-center' : 'items-start'}`}>
@@ -794,28 +812,69 @@ export function Agents({
               </div>
             ),
           )}
-          {adding ? (
+          {adding && !adding.kind ? (
+            <Stack gap={2} className="card px-3.5 py-3">
+              <Cluster gap={2}>
+                <p className="min-w-0 flex-1 text-small font-medium text-fg-1">Which provider?</p>
+                {KINDS.length > MANY && (
+                  <SearchField
+                    value={adding.find}
+                    onChange={(t) => setAdding({ ...adding, find: t })}
+                    label="Find a provider"
+                  />
+                )}
+                <Button variant="ghost" onClick={() => setAdding(undefined)}>
+                  Cancel
+                </Button>
+              </Cluster>
+              <Grid gap={2} min="side">
+                {KINDS.filter(([, l]) => l.toLowerCase().includes(adding.find.trim().toLowerCase())).map(([k, l]) => (
+                  <div key={k} className="flex items-center gap-3 rounded-ctl px-2.5 py-2 ring-1 ring-line">
+                    <span
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[k]}`}
+                      aria-hidden
+                    >
+                      {l[0]}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-small font-medium text-fg-1">
+                        {l}
+                        {v.accounts.some((a) => a.kind === k) && (
+                          <span className="ml-2 text-meta font-normal text-fg-4">
+                            {v.accounts.filter((a) => a.kind === k).length} added
+                          </span>
+                        )}
+                      </span>
+                      <span className="block truncate text-meta text-fg-3">{SIGN_IN_HINT[k]}</span>
+                      <span className="block truncate text-meta text-fg-4">{SIGNS_IN[k]}</span>
+                    </span>
+                    <Button
+                      variant="outline"
+                      icon={Plus}
+                      aria-label={`Add a ${l} account`}
+                      onClick={() => setAdding({ ...adding, kind: k })}
+                      className="shrink-0"
+                    >
+                      Add
+                    </Button>
+                  </div>
+                ))}
+              </Grid>
+            </Stack>
+          ) : adding ? (
             <Cluster gap={2} className="card col-span-2 px-3.5 py-3">
-              <Tabs
-                size="sm"
-                label="Kind"
-                value={adding.kind}
-                onChange={(k) => setAdding({ ...adding, kind: k })}
-                options={KINDS.map(([k, label]) => ({ id: k, label }))}
-              />
+              <Button
+                variant="outline"
+                onClick={() => setAdding({ ...adding, kind: undefined })}
+                tip="Choose another provider"
+              >
+                {kindName(adding.kind!)}
+              </Button>
               <input
                 autoFocus
                 value={adding.label}
                 onChange={(e) => setAdding({ ...adding, label: e.target.value })}
-                placeholder={
-                  adding.kind === 'claude'
-                    ? 'Claude (personal)'
-                    : adding.kind === 'openai'
-                      ? 'OpenAI (work)'
-                      : adding.kind === 'gemini'
-                        ? 'Gemini (Google account)'
-                        : 'Llama on the desktop'
-                }
+                placeholder={`${kindName(adding.kind!)} (${adding.kind === 'llama' ? 'on the desktop' : 'work'})`}
                 className={`${input} w-52`}
                 aria-label="Name"
               />
@@ -847,7 +906,7 @@ export function Agents({
             <Button
               variant="ghost"
               icon={Plus}
-              onClick={() => setAdding({ kind: 'claude', label: '', host: '' })}
+              onClick={() => setAdding({ label: '', host: '', find: '' })}
               className="justify-self-start"
             >
               Add another account
@@ -857,7 +916,7 @@ export function Agents({
               <Button
                 variant="ghost"
                 icon={Plus}
-                onClick={() => setAdding({ kind: 'claude', label: '', host: '' })}
+                onClick={() => setAdding({ label: '', host: '', find: '' })}
                 className="mt-2"
               >
                 Add an account
@@ -962,21 +1021,20 @@ export function Agents({
             {v.accounts.some((a) => !v.fallback.includes(a.id)) && (
               <Cluster gap={2} className="px-3.5 py-2.5 text-small">
                 <span className="text-fg-3">{v.fallback.length ? 'Add another' : 'Add a fallback'}</span>
-                {v.accounts
-                  .filter((a) => !v.fallback.includes(a.id))
-                  .map((a) => (
-                    <Button
-                      variant="outline"
-                      key={a.id}
-                      onClick={() =>
-                        set({ fallback: [...v.fallback, a.id] }, `${a.label} stands in when the chosen one can't`)
-                      }
-                      className="shrink-0"
-                    >
-                      <Plus className="size-3.5" />
-                      {a.label}
-                    </Button>
-                  ))}
+                <Select
+                  label="Add to the order"
+                  placeholder="Choose an account"
+                  value={undefined}
+                  onChange={(id) =>
+                    void set(
+                      { fallback: [...v.fallback, id] },
+                      `${byId.get(id)?.label} stands in when the chosen one can't`,
+                    )
+                  }
+                  options={byKind
+                    .filter((a) => !v.fallback.includes(a.id))
+                    .map((a) => ({ value: a.id, label: a.label, group: kindName(a.kind) }))}
+                />
               </Cluster>
             )}
           </Group>
@@ -1106,10 +1164,13 @@ export function AccountRow({
   a,
   onOpen,
   onNotReady,
+  dense,
 }: {
   a: AccountView
   onOpen: () => void
   onNotReady: (ms: string[]) => void
+  /** one line a row, for a long list: the name, how it stands, then its line as far as it fits */
+  dense?: boolean
 }) {
   const perMachine = a.kind === 'claude' || a.kind === 'openai'
   const [m] = useAccountMachines(perMachine ? a.id : '')
@@ -1118,6 +1179,21 @@ export function AccountRow({
   useEffect(() => {
     if (m) onNotReady(off)
   }, [key, !!m])
+  if (dense)
+    return (
+      <Button variant="row" onClick={onOpen} className="flex w-full items-center gap-2.5 px-2 text-left">
+        <span
+          className={`flex size-5 shrink-0 items-center justify-center rounded-chip text-micro font-semibold ${KIND_TONE[a.kind]}`}
+          aria-hidden
+        >
+          {KINDS.find(([k]) => k === a.kind)![1][0]}
+        </span>
+        <span className="shrink-0 truncate text-small font-medium text-fg-1">{a.label}</span>
+        <StatusPill a={a} notReadyOn={off} />
+        <span className="min-w-0 flex-1 truncate text-right text-meta text-fg-3">{accountLine(a)}</span>
+        <ChevronRight className="size-3.5 shrink-0 text-fg-4" />
+      </Button>
+    )
   return (
     <Button
       variant="bare"

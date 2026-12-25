@@ -3630,7 +3630,31 @@ http
             stuck: false,
             ...(work === 'exec' ? { why: 'At its limit until 18:40', until: now + 3600 } : {}),
           })),
-          accounts,
+          // MOCK_ACCOUNTS=many: a fleet's worth, to see the list grouped, searched and filtered
+          accounts:
+            process.env.MOCK_ACCOUNTS === 'many'
+              ? [
+                  ...accounts,
+                  ...['personal', 'client A', 'client B', 'team', 'nights'].map((n, i) => ({
+                    ...accounts[i % 2],
+                    id: `claude-m${i}`,
+                    label: `Claude (${n})`,
+                    builtIn: false,
+                  })),
+                  ...['work', 'API key'].map((n, i) => ({
+                    ...accounts.find((a) => a.kind === 'openai'),
+                    id: `openai-m${i}`,
+                    label: `OpenAI (${n})`,
+                    builtIn: false,
+                  })),
+                  ...['desktop', 'server'].map((n, i) => ({
+                    ...accounts.find((a) => a.kind === 'llama'),
+                    id: `llama-m${i}`,
+                    label: `Llama on the ${n}`,
+                    builtIn: false,
+                  })),
+                ]
+              : accounts,
         })
       if (p === '/usage/accounts')
         return json(

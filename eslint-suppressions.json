@@ -1205,19 +1205,13 @@
   },
   "src/settings/Accounts.tsx": {
     "design/no-bare-button": {
-      "count": 3
+      "count": 2
     },
     "design/no-set-interval": {
       "count": 1
     },
-    "design/no-shadow-off-scale": {
-      "count": 1
-    },
     "design/no-title": {
-      "count": 2
-    },
-    "design/no-value-in-class": {
-      "count": 2
+      "count": 1
     }
   },
   "src/settings/Appearance.tsx": {
