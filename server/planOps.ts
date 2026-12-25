@@ -1,5 +1,6 @@
 // A plan's shape and the changes made to it (op lines from the planner, your edits, the moves of a scenario): pure, no
 // node, so the page applies a scenario's moves to a copy for the what-if view exactly as the server applies them.
+import { tiesOf } from './planGround.ts'
 export type Kind = 'goal' | 'milestone' | 'epic' | 'ticket'
 export type PlanNode = {
   id: string
@@ -27,6 +28,9 @@ export type PlanNode = {
   horizon?: 'now' | 'next' | 'later'
   covers?: string[] // the obligations it covers (readiness.ts: dpia, security-review…)
   risk?: { likelihood: 1 | 2 | 3; impact: 1 | 2 | 3; note: string } // a risk it carries or mitigates, for the register
+  // where it comes from in the code (planGround.ts): the finding it answers, and the files it changes or adds
+  from?: string
+  touches?: string[]
 }
 // an angle the plan hasn't covered yet (compliance, security, constraints, the clients it touches…): drawn faint on the
 // map where it would go, for the product manager to explore with a click
@@ -98,6 +102,8 @@ export type Plan = {
     members: number
     syncedAt: string
   }
+  // where the code stands for its brief, and the direction you chose (planGround.ts): written before any ticket
+  ground?: import('./planGround.ts').Ground
   // its agreement (prd.ts): the PRD document's text as last read or written, and where it lives in Linear
   prd?: { id?: string; url?: string; text: string; at: string }
   vision?: string // a new vision the agent proposes (only for a project you lead), for you to apply
@@ -174,6 +180,8 @@ export type Op = { turn?: string; because?: Because[] } & (
   // the PRD (prd.ts): Product's part rewritten (in the draft, written on Apply), or an engineering decision (added at once)
   | { op: 'prd'; product: string; why?: string }
   | { op: 'decision'; text: string }
+  // where the code stands and the ways to go (planGround.ts): checked against the repository, kept on the plan and in the PRD
+  | { op: 'ground'; findings: unknown; directions: unknown }
   | import('./ideas.ts').IdeaOp // an idea's name, brief, size (ideas.ts)
 )
 export const LINEAR_STATES = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled'] as const
@@ -222,11 +230,14 @@ type Best = {
   horizon?: PlanNode['horizon']
   covers?: string[]
   risk?: PlanNode['risk']
+  from?: string
+  touches?: string[]
 }
 /** RICE: reach × impact × confidence over effort (the estimate; 1 when unsized). Higher is worth more. */
 export const riceOf = (n: PlanNode) =>
   n.rice ? (n.rice.reach * n.rice.impact * n.rice.confidence) / Math.max(1, n.estimate ?? 1) : undefined
-const best = (o: Best): Best => ({
+const best = (o: Best, g?: import('./planGround.ts').Ground): Best => ({
+  ...tiesOf(o, g),
   ...(typeof o.short === 'string' && o.short.trim() && { short: o.short.trim().replace(/\s+/g, ' ').slice(0, 40) }),
   ...(o.rice &&
     [o.rice.reach, o.rice.impact, o.rice.confidence].every((v) => Number.isFinite(Number(v))) && {
@@ -345,7 +356,7 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
         priority: o.priority,
         estimate: o.estimate,
         ...(o.refine && { refine: String(o.refine).slice(0, 200) }),
-        ...best(o),
+        ...best(o, p.ground),
         by,
       })
       return true
@@ -355,8 +366,21 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
       if (!n) return false
       // in its tracker already: it changes here all the same, and the change is written there at the next Write
       // (planSync.ts). Only its short label stays out: its name is its title, as its tracker shows it
-      const { op: _, id: __, parent, short: _s, rice: _r, moscow: _m, horizon: _h, covers: _c, risk: _k, ...rest } = o
-      const mine = n.created ? (({ short: _x, ...b }) => b)(best(o)) : best(o)
+      const {
+        op: _,
+        id: __,
+        parent,
+        short: _s,
+        rice: _r,
+        moscow: _m,
+        horizon: _h,
+        covers: _c,
+        risk: _k,
+        from: _f,
+        touches: _t,
+        ...rest
+      } = o
+      const mine = n.created ? (({ short: _x, ...b }) => b)(best(o, p.ground)) : best(o, p.ground)
       const fields = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
       if (n.created && !Object.keys(mine).length && !Object.keys(fields).length && parent === undefined) return false
       Object.assign(n, fields, mine, { by })

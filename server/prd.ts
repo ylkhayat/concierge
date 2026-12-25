@@ -1,5 +1,6 @@
 // A plan's agreement, its PRD: one document on the plan's Linear project ("PRD: <plan>"), kept with the plan until it
-// has a project. Two parts. Product's (what we agreed) wins over anything else: the planner proposes changes to it only
+// has a project. Between its two parts sits where the code stands (planGround.ts): what the planner read before any
+// ticket, and the direction chosen. Two parts. Product's (what we agreed) wins over anything else: the planner proposes changes to it only
 // through the draft, and agents follow it. Engineering decisions are the developer's: added as they are settled (a
 // planner's op decision, an agent's DECISION line), no approval, each with where it was settled.
 import { gql } from './linear.ts'
@@ -7,19 +8,32 @@ import type { Plan } from './planOps.ts'
 
 export const PRODUCT = '## Product: what we agreed'
 export const ENG = '## Engineering decisions'
+export const CODE = '## Where the code stands'
 export type Prd = NonNullable<Plan['prd']>
 
 const NONE = '_Nothing agreed yet. Product writes here, or the planner proposes it through the draft._'
-export const compose = (title: string, product: string, eng = '') =>
-  `# PRD: ${title}\n\n${PRODUCT}\n\n${product.trim() || NONE}\n\n${ENG}\n\n${eng.trim()}\n`
+export const compose = (title: string, product: string, eng = '', code = '') =>
+  `# PRD: ${title}\n\n${PRODUCT}\n\n${product.trim() || NONE}\n\n${code.trim() ? `${CODE}\n\n${code.trim()}\n\n` : ''}${ENG}\n\n${eng.trim()}\n`
 
 /** The two parts of a PRD's text; one written by hand without the headings is all Product's. */
-export function partsOf(text: string): { product: string; eng: string } {
+export function partsOf(text: string): { product: string; eng: string; code: string } {
   const e = text.indexOf(ENG),
-    head = e < 0 ? text : text.slice(0, e),
+    upTo = e < 0 ? text : text.slice(0, e),
+    c = upTo.indexOf(CODE),
+    head = c < 0 ? upTo : upTo.slice(0, c),
     p = head.indexOf(PRODUCT)
   const product = (p < 0 ? head.replace(/^# .*\n/, '') : head.slice(p + PRODUCT.length)).trim()
-  return { product: product === NONE ? '' : product, eng: e < 0 ? '' : text.slice(e + ENG.length).trim() }
+  return {
+    product: product === NONE ? '' : product,
+    eng: e < 0 ? '' : text.slice(e + ENG.length).trim(),
+    code: c < 0 ? '' : upTo.slice(c + CODE.length).trim(),
+  }
+}
+
+/** Its text with where the code stands replaced, the rest as it was. */
+export function withCode(title: string, text: string, code: string): string {
+  const x = partsOf(text)
+  return compose(title, x.product, x.eng, code)
 }
 
 /** Its text with one more decision, everything else as it was (a hand-written doc gets the heading at its end). */
@@ -31,8 +45,8 @@ export function withDecision(text: string, line: string): string {
 
 /** Its text with Product's part replaced, the decisions kept. */
 export function withProduct(title: string, text: string, product: string): string {
-  const e = text.indexOf(ENG)
-  return compose(title, product, e < 0 ? '' : text.slice(e + ENG.length))
+  const x = partsOf(text)
+  return compose(title, product, x.eng, x.code)
 }
 
 /** "DECISION: …" lines in an agent's words. */

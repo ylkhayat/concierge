@@ -110,6 +110,13 @@ export const FEATURES = {
     track: 'stacks',
     why: 'So tickets that touch the same code ship together as a stack, not in conflict',
   },
+  ground: {
+    skill: 'assess-codebase',
+    label: 'Plans: reading the code',
+    hint: 'Where the code stands for a brief, before any ticket',
+    track: 'plans',
+    why: 'So a plan starts from what the repository already has, and you choose the way to go',
+  },
   plan: {
     skill: 'plan-project',
     label: 'Plans',

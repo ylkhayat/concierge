@@ -1,0 +1,164 @@
+// A plan starts from the code: before any ticket, the planner reads the plan's repository and writes where it stands
+// for this brief (what is there, what is missing, what is in the way, each with the files it rests on), then offers
+// the ways to go, from the shortest to the one that keeps the most control. You choose one; only then are tickets
+// drafted, each from a finding. Pure: the shapes, what Concierge accepts, and the words that go in the PRD. How to read
+// a codebase is the skill's (features.ts `ground`); this is only the contract.
+import type { Op, Plan, PlanNode } from './planOps.ts'
+
+/** One thing the code says about the brief. `files`: what it rests on, paths from the repository's root. */
+export type Finding = { id: string; kind: 'exists' | 'missing' | 'blocks'; text: string; files: string[] }
+/** A way to go: what it does first, what it costs, and what it leaves open or hard to change later. */
+export type Direction = { id: string; title: string; how: string; cost: string; leaves: string }
+export type Ground = {
+  sha: string // the commit that was read
+  at: string
+  findings: Finding[]
+  directions: Direction[]
+  chosen?: string // the direction you picked
+  moved?: string[] // files a finding rests on that changed since that commit (plans.ts reads git)
+}
+const KINDS = ['exists', 'missing', 'blocks'] as const
+const text = (v: unknown, max: number) =>
+  String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+/** A path inside the repository, as written: no way out of it, no folder alone. */
+export const pathOf = (v: unknown): string | undefined => {
+  const p = String(v ?? '')
+    .trim()
+    .replace(/^\.\//, '')
+    .replace(/[:#]L?\d+(-L?\d+)?$/, '') // (a line number after it is fine)
+  return p && p.length < 300 && !p.startsWith('/') && !p.split('/').includes('..') && !p.endsWith('/') ? p : undefined
+}
+
+/**
+ * The planner's assessment as Concierge keeps it. A finding stays only when at least one file it names is in the
+ * repository (`has`): a claim about the code with nothing in the code behind it is refused, with why. At least one
+ * finding and two directions, or there is no assessment.
+ */
+export function groundOf(
+  raw: { findings?: unknown; directions?: unknown },
+  has: (path: string) => boolean,
+  sha: string,
+  at: string,
+): { ground?: Ground; refused: string[] } {
+  const refused: string[] = [],
+    findings: Finding[] = [],
+    directions: Direction[] = []
+  for (const [i, f] of (Array.isArray(raw.findings) ? raw.findings : []).slice(0, 40).entries()) {
+    const id = text(f?.id, 12) || `f${i + 1}`,
+      said = text(f?.text, 400),
+      named = (Array.isArray(f?.files) ? f.files : []).map(pathOf).filter((x: string | undefined): x is string => !!x)
+    const files = [...new Set<string>(named)].filter(has).slice(0, 8)
+    if (!said) refused.push(`finding ${id}: it says nothing`)
+    else if (!files.length)
+      refused.push(
+        `finding ${id}: ${named.length ? `${named.slice(0, 3).join(', ')} ${named.length > 1 ? 'are' : 'is'} not in the repository` : 'it names no file'}. Name the files it rests on (for something missing: where it would go, or what it would sit beside)`,
+      )
+    else if (findings.some((x) => x.id === id)) refused.push(`finding ${id}: that id is used twice`)
+    else findings.push({ id, kind: KINDS.includes(f?.kind) ? f.kind : 'exists', text: said, files })
+  }
+  for (const [i, d] of (Array.isArray(raw.directions) ? raw.directions : []).slice(0, 4).entries()) {
+    const id = text(d?.id, 12) || `d${i + 1}`,
+      title = text(d?.title, 80),
+      how = text(d?.how, 400)
+    if (!title || !how) refused.push(`direction ${id}: it needs a title and how it goes`)
+    else if (!directions.some((x) => x.id === id))
+      directions.push({ id, title, how, cost: text(d?.cost, 200), leaves: text(d?.leaves, 300) })
+  }
+  if (!findings.length)
+    return {
+      refused: [...refused, 'ground: no finding rests on a file of the repository, so there is no assessment yet'],
+    }
+  if (directions.length < 2)
+    return {
+      refused: [
+        ...refused,
+        'ground: give at least two directions to choose between (the shortest, and one that keeps more control)',
+      ],
+    }
+  return { ground: { sha, at, findings, directions }, refused }
+}
+
+/** Whether the plan had tickets before it was ever assessed: such a plan goes on as it was (nothing is held back). */
+export const plannedBefore = (p: Pick<Plan, 'nodes' | 'ground'>) =>
+  !p.ground && p.nodes.some((n) => n.kind === 'ticket')
+
+/**
+ * Why a change the planner drafts does not go in, as the code and your choice stand (none: it may). Only for a plan
+ * whose repository can be read here (`readable`), and that had no tickets before: a ticket waits for the assessment,
+ * then for the direction, and names the finding it comes from.
+ */
+export function held(p: Pick<Plan, 'nodes' | 'ground'>, o: Op, readable: boolean): string | undefined {
+  if (!readable || plannedBefore(p)) return undefined
+  const node = 'id' in o ? p.nodes.find((n) => n.id === o.id) : undefined
+  const ticket =
+    (o.op === 'add' && (o.kind ?? 'ticket') === 'ticket' && !node) || (o.op === 'update' && o.kind === 'ticket')
+  if (!ticket) return undefined
+  const id = (o as { id: string }).id
+  if (!p.ground) return `add ${id}: no ticket before the code is read. Write where it stands first (op ground)`
+  if (!p.ground.chosen)
+    return `add ${id}: no ticket before a direction is chosen (${p.ground.directions.map((d) => d.title).join(' / ')}). Ask which one (op ask) and wait`
+  const from = (o as { from?: unknown }).from
+  if (typeof from !== 'string' || !p.ground.findings.some((f) => f.id === from))
+    return `add ${id}: say which finding it comes from ("from":"${p.ground.findings[0].id}"…), one of ${p.ground.findings.map((f) => f.id).join(', ')}`
+  return undefined
+}
+
+/** A ticket's link back to the code, as kept on it. */
+export const tiesOf = (o: { from?: unknown; touches?: unknown }, g?: Ground): Pick<PlanNode, 'from' | 'touches'> => ({
+  ...(typeof o.from === 'string' && g?.findings.some((f) => f.id === o.from) && { from: o.from }),
+  ...(Array.isArray(o.touches) && {
+    touches: [...new Set(o.touches.map(pathOf).filter((x): x is string => !!x))].slice(0, 12),
+  }),
+})
+
+const LABEL = { exists: 'There', missing: 'Missing', blocks: 'In the way' } as const
+/** The assessment as the PRD's part "Where the code stands". */
+export function groundMd(g: Ground): string {
+  const by = (k: Finding['kind']) => g.findings.filter((f) => f.kind === k)
+  const part = (k: Finding['kind']) =>
+    by(k).length
+      ? `**${LABEL[k]}**\n${by(k)
+          .map((f) => `- ${f.text} (${f.files.map((x) => `\`${x}\``).join(', ')})`)
+          .join('\n')}`
+      : ''
+  const dirs = g.directions
+    .map(
+      (d) =>
+        `- ${d.id === g.chosen ? '**Chosen: ' : '**'}${d.title}**: ${d.how}${d.cost ? ` Cost: ${d.cost}.` : ''}${d.leaves ? ` Leaves: ${d.leaves}` : ''}`,
+    )
+    .join('\n')
+  return [
+    `_Read at commit ${g.sha.slice(0, 9)}._`,
+    part('exists'),
+    part('missing'),
+    part('blocks'),
+    `**Directions**\n${dirs}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/** What the planner is told of it each turn: the findings by id, the directions, and which one was chosen. */
+export function groundNote(g: Ground | undefined, readable: boolean, before: boolean): string {
+  if (!readable || before) return ''
+  if (!g)
+    return 'The code has not been read for this plan yet. Before any ticket: read the repository for this brief and write where it stands with one op ground. Tickets you add before that are refused.'
+  const list = g.findings.map((f) => `- ${f.id} (${f.kind}): ${f.text} [${f.files.join(', ')}]`).join('\n')
+  const dirs = g.directions.map((d) => `- ${d.id}: ${d.title}${d.id === g.chosen ? ' (CHOSEN)' : ''}`).join('\n')
+  const moved = g.moved?.length
+    ? `\nSince then these files changed: ${g.moved.join(', ')}. Read them again and write op ground again if a finding no longer holds.`
+    : ''
+  const next = g.chosen
+    ? 'Draft tickets for the chosen direction only, each with "from" (its finding) and "touches" (the files it changes or adds).'
+    : 'No direction is chosen yet: ask which one (op ask, the directions as options, your recommendation as pick). Tickets wait for the answer.'
+  return `Where the code stands (read at ${g.sha.slice(0, 9)}):\n${list}\nDirections:\n${dirs}${moved}\n${next}`
+}
+
+/** The lines of the planner's protocol for all this (plans.ts PROTOCOL): the format Concierge reads back, no method. */
+export const GROUND_PROTOCOL = [
+  '  ground: {"op":"ground","findings":[{"id":"f1","kind":"exists|missing|blocks","text":"one sentence","files":["server/x.ts"]}],"directions":[{"id":"d1","title":"Shortest: …","how":"what is built first and on what","cost":"about how much","leaves":"what stays open or hard to change"},{"id":"d2","title":"With seams: …","how":"…","cost":"…","leaves":"…"}]} where the code stands for this brief, the whole of it each time: every finding rests on files that are in the repository (paths from its root), and there are two or three directions, the shortest first. It goes in the PRD.',
+  '  tickets, once a direction is chosen: add "from":"f2" (the finding it comes from) and "touches":["server/x.ts"] (the files it changes or adds) to each add.',
+].join('\n')

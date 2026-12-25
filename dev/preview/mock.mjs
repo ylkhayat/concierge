@@ -2778,6 +2778,62 @@ http
     if (p === '/plans/i1') return json(res, mockIdea)
     if (p === '/plans/p4/split') return json(res, { made: [{ id: 'p5', title: 'Usage reports for admins' }] })
     if (p === '/plans/p4/initiative') return json(res, { url: '#', waiting: [] })
+    // where the code stands for the plan (planGround.ts): read before any ticket, a direction chosen, tickets tied to findings
+    if (!plan.ground) {
+      const tickets = plan.nodes.filter((n) => n.kind === 'ticket')
+      if (tickets[0])
+        Object.assign(tickets[0], { from: 'f2', touches: ['server/seats/pause.ts', 'src/team/Members.tsx'] })
+      if (tickets[1]) Object.assign(tickets[1], { from: 'f3', touches: ['src/team/Members.tsx'] })
+      plan.ground = {
+        sha: '4402f541c0ffee',
+        at: plan.at,
+        chosen: process.env.MOCK_GROUND === 'open' ? undefined : 'd1',
+        moved: ['server/seats/billing.ts'],
+        findings: [
+          {
+            id: 'f1',
+            kind: 'exists',
+            text: 'Seats are counted in one place, when an invoice is drawn',
+            files: ['server/seats/billing.ts'],
+          },
+          {
+            id: 'f2',
+            kind: 'missing',
+            text: 'A member has no state between active and removed',
+            files: ['server/seats/member.ts', 'server/seats/routes.ts'],
+          },
+          {
+            id: 'f3',
+            kind: 'blocks',
+            text: 'The team page is one 1,400 line component with no test',
+            files: ['src/team/Members.tsx'],
+          },
+        ],
+        directions: [
+          {
+            id: 'd1',
+            title: 'Shortest: a paused flag on the member',
+            how: 'One field, read where seats are counted and on the team page',
+            cost: 'about 3 days',
+            leaves: 'No history of who paused whom',
+          },
+          {
+            id: 'd2',
+            title: 'With seams: member states with their moves',
+            how: 'A small state machine first, then pause as one of its moves',
+            cost: 'about 6 days',
+            leaves: 'Nothing; resume and removal use the same moves',
+          },
+        ],
+      }
+    }
+    if (/^\/plans\/[^/]+\/prd$/.test(p) && req.method === 'GET')
+      return json(res, {
+        linear: true,
+        product: '## Goal\nAn admin pauses a member, and the seat is not billed while paused.',
+        eng: '- 2026-12-20: paused members keep their data (planner)',
+        code: '',
+      })
     if (p === '/plans' && process.env.MOCK_PLANS === 'none') return json(res, { plans: [] })
     if (p === '/plans')
       return json(res, {

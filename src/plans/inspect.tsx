@@ -101,6 +101,14 @@ export function InspectorPane({ p, id, onOps, onMove, onClose }: Props) {
                 : `In Linear${n.state ? ` · ${n.state.name}` : ''}${n.assignee ? ` · ${n.assignee}` : ''}. What you change here stays in the plan until you write it to Linear.`}
             </p>
           )}
+          {!!n.touches?.length && (
+            <p className="mt-1 text-meta text-fg-3">
+              Touches <span className="font-mono break-all text-fg-4">{n.touches.join(' · ')}</span>
+              {n.from && p.ground?.findings.find((f) => f.id === n.from) && (
+                <span className="block">Because: {p.ground.findings.find((f) => f.id === n.from)!.text}</span>
+              )}
+            </p>
+          )}
           {refineOf(n) && (
             <p className="mt-1 flex items-start gap-2 text-meta text-fg-2">
               <span className="min-w-0 flex-1">

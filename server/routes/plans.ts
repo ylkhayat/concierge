@@ -37,6 +37,7 @@ import {
   setPlan,
   repoOf,
   talk as talkPlan,
+  chooseDirection,
   undoRedo as undoRedoPlan,
   withHistory,
   type Op as PlanOp,
@@ -320,6 +321,16 @@ export function plansRoutes(app: App) {
     if (!a.ok) return a.res
     try {
       return c.json(withHistory(await quickAsk(c.req.param('id'), a.body.text ?? '', a.body.about)))
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
+  // the direction you chose after the code was read (planGround.ts): the planner then drafts its tickets
+  app.post('/plans/:id/direction', async (c) => {
+    const { direction } = await c.req.json<{ direction?: string }>().catch(() => ({ direction: undefined }))
+    try {
+      await chooseDirection(c.req.param('id'), String(direction ?? ''))
+      return c.json(withHistory(planOf(c.req.param('id'))))
     } catch (e) {
       return planErr(c, e)
     }

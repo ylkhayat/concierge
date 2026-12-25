@@ -1,4 +1,8 @@
 import { stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
 // Plans: a product manager's brief, broken down with an agent into a project of epics and tickets, drawn live as a map
 // while the agent works, edited by hand, then created in Linear with its parents, dependencies and priorities.
 // The agent changes the map with op lines in its reply ("@op {json}", one per line); each is applied the moment its
@@ -6,7 +10,8 @@ import { stat } from 'node:fs/promises'
 // How it breaks a brief down is a skill: the one picked in Settings → Skills (plan-project by default), or another per plan.
 import { mayAuto } from './publish.ts'
 import { allowedPriority, offRules, rulesFor, rulesNote, statusFor, withinRules } from './planRules.ts'
-import { skillBody } from './method.ts'
+import { skillBody, skillFor } from './method.ts'
+import { GROUND_PROTOCOL, groundMd, groundNote, groundOf, held, plannedBefore } from './planGround.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { gql, hasKey } from './linear.ts'
@@ -38,7 +43,17 @@ import { pendingOf, rawDesc, snapOf as syncedOf, takeTracker, type Synced } from
 import { haiku } from './ask.ts'
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
 import { reach, reachNote } from './launch.ts'
-import { compose, decisionsIn, partsOf, prdNote, readPrd, withDecision, withProduct, writePrd } from './prd.ts'
+import {
+  compose,
+  decisionsIn,
+  partsOf,
+  prdNote,
+  readPrd,
+  withCode,
+  withDecision,
+  withProduct,
+  writePrd,
+} from './prd.ts'
 import { config } from './config.ts'
 import { coverage, obligations } from './readiness.ts'
 import { complianceFor, orgs, planOrg, type Org } from './orgs.ts'
@@ -62,6 +77,28 @@ function queued<T>(id: string, f: () => Promise<T>): Promise<T> {
   )
   return r
 }
+const git = (dir: string, ...args: string[]) =>
+  promisify(execFile)('git', args, { cwd: dir, timeout: 10_000, maxBuffer: 4 << 20 }).then((r) => r.stdout.trim())
+/** Where the code stands, written into the plan's PRD (its own part), after any change to it or to the direction. */
+const writeGround = (id: string) =>
+  queued(id, async () => {
+    const p = planOf(id)
+    if (!p?.ground) return
+    await readPrd(p).catch(() => {})
+    await writePrd(p, withCode(p.title, p.prd?.text || compose(p.title, ''), groundMd(p.ground)))
+    save()
+  }).catch(() => {})
+/** The direction you chose for a plan (planGround.ts): kept, written to the PRD, and said to the planner, which then drafts its tickets. */
+export async function chooseDirection(id: string, direction: string) {
+  const p = planOf(id)
+  const d = p?.ground?.directions.find((x) => x.id === direction)
+  if (!p || !d) throw new Error('No such direction on this plan')
+  p.ground!.chosen = d.id
+  save()
+  void writeGround(id)
+  await talk(id, `Go with: ${d.title}. Draft the tickets for it, each from its finding.`)
+}
+
 /** An engineering decision, added to the plan's PRD at once (no approval: the developer's part), with where it came from. */
 export function addDecision(id: string, text: string, from?: string) {
   return queued(id, async () => {
@@ -355,6 +392,9 @@ export function undoRedo(id: string, back: boolean) {
   save()
   return p
 }
+
+/** The plan with its draft applied: what is on the map as the planner sees it (a ticket drafted counts as there). */
+const seenBefore = (p: Plan) => (p.scenario?.ops.length ? { ...applyAll(p, p.scenario.ops), ground: p.ground } : p)
 
 /**
  * One change the planner drafts: kept in the scenario (tried, not applied), with its turn and its evidence, when it
@@ -789,6 +829,12 @@ export async function talk(id: string, text: string, again = false, quiet = fals
   if (p.busy) throw new Error('It is still working')
   const first = !p.sessionId
   const quick = quickSince(p.messages)
+  // a direction answered in words (a click on the planner's question sends its title) is the choice, like the button
+  const said = !p.ground?.chosen && p.ground?.directions.find((d) => text.includes(d.title))
+  if (said) {
+    p.ground!.chosen = said.id
+    void writeGround(id)
+  }
   // (again: the same message, its session gone: it is already in the conversation and its step already taken)
   if (!again) {
     step(p) // the whole turn is one step back
@@ -873,6 +919,17 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     : ''
   p.refused = undefined
   const here = await checkoutOf(p)
+  // the commit it reads now, and what moved under an assessment made at an earlier one
+  const sha = here ? await git(here.dir, 'rev-parse', 'HEAD').catch(() => '') : ''
+  if (here && p.ground && sha && p.ground.sha !== sha) {
+    const files = [...new Set(p.ground.findings.flatMap((f) => f.files))]
+    const moved = await git(here.dir, 'diff', '--name-only', p.ground.sha, sha, '--', ...files).catch(() => '')
+    p.ground.moved = moved ? moved.split('\n').slice(0, 20) : undefined
+  }
+  const readable = !!here && !!sha && !p.idea
+  const groundSkill =
+    readable && !plannedBefore(seenBefore(p)) ? await skillBody(skillFor('ground')).catch(() => '') : ''
+  const groundTold = groundNote(p.ground, readable, plannedBefore(seenBefore(p)))
   const repoNote = here
     ? `This plan is for the repository ${here.repo}, checked out in your working directory. Read it before you shape or size work (its README and CLAUDE.md, how it is laid out, the code a ticket would touch) and let what is there decide the tickets: name the real modules and files, say what exists already, size by what you saw. You only read: nothing in it is changed.\n\n---\n\n`
     : repoOf(p)
@@ -886,7 +943,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const ideaPrompt = `${repoNote}${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans())}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
   const prompt = p.idea
     ? ideaPrompt
-    : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${repoNote}${told}${outNote}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+    : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${repoNote}${groundTold ? `${groundTold}\n\n---\n\n` : ''}${told}${outNote}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   // its repository, to read while it plans (never to change): in its checkout here, with the reading tools
   const code = await checkoutOf(p)
@@ -903,7 +960,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       '--append-system-prompt',
       p.idea
         ? IDEA_PROTOCOL
-        : `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}`,
+        : `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}${readable && !plannedBefore(seenBefore(p)) ? `\n\nThis plan starts from the code. More ops:\n${GROUND_PROTOCOL}${groundSkill ? `\nHow to read the repository for it:\n${groundSkill}` : ''}` : ''}`,
       // no tools of its own; the connectors you let into discussions and plans (a meeting's transcript, Linear, Sentry…)
       ...reach({
         purpose: 'planner',
@@ -954,8 +1011,23 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       else drew = true
     } else if (o && p.idea && BOARD.has(o.op)) {
       // an idea has no map: what it draws is left out
+    } else if (o?.op === 'ground') {
+      // where the code stands: each finding checked against the checkout, kept at once (not a draft), then in the PRD
+      if (!here || !sha) refused.push('ground: this plan has no repository checked out here to read')
+      else {
+        const g = groundOf(o, (f) => existsSync(join(here.dir, f)), sha, new Date().toISOString())
+        refused.push(...g.refused)
+        if (g.ground) {
+          // the direction chosen stays while it is still one of them
+          const kept =
+            p.ground?.chosen && g.ground.directions.some((d) => d.id === p.ground!.chosen) ? p.ground.chosen : undefined
+          p.ground = { ...g.ground, ...(kept && { chosen: kept }) }
+          void writeGround(p.id)
+          drew = true
+        }
+      }
     } else if (o && BOARD.has(o.op)) {
-      const no = draft(p, o, turn)
+      const no = held(seenBefore(p), o, readable) ?? draft(p, o, turn)
       if (no) refused.push(no)
       else drew = true
     } else if (o?.op === 'decision') void addDecision(p.id, o.text, 'planner').catch(() => {})

@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { groundMd, groundNote, groundOf, held, pathOf, tiesOf } from './planGround.ts'
+import type { Op, Plan } from './planOps.ts'
+
+const repo = new Set(['server/accounts.ts', 'server/signin.ts', 'src/settings/Accounts.tsx'])
+const has = (p: string) => repo.has(p)
+const RAW = {
+  findings: [
+    {
+      id: 'f1',
+      kind: 'exists',
+      text: 'Accounts are added and removed through one route file',
+      files: ['server/accounts.ts'],
+    },
+    {
+      id: 'f2',
+      kind: 'missing',
+      text: 'No account can be paused',
+      files: ['./server/signin.ts:42', 'server/pause.ts'],
+    },
+    { id: 'f3', kind: 'blocks', text: 'The page is one 1,500 line file', files: ['src/settings/Accounts.tsx#L10-L40'] },
+  ],
+  directions: [
+    {
+      id: 'd1',
+      title: 'Shortest: a paused flag',
+      how: 'One field on the account, read where runs are placed',
+      cost: '2 days',
+      leaves: 'No history of pauses',
+    },
+    {
+      id: 'd2',
+      title: 'With seams: an account state machine',
+      how: 'States with their moves, then the flag on it',
+      cost: '5 days',
+      leaves: 'Nothing',
+    },
+  ],
+}
+const plan = (over: Partial<Plan> = {}) => ({ nodes: [], ...over }) as unknown as Plan
+const add = (over: object = {}): Op =>
+  ({ op: 'add', id: 't1', kind: 'ticket', title: 'Pause an account', ...over }) as Op
+
+test('an assessment keeps each finding with the files that are really there, and needs directions to choose between', () => {
+  const { ground, refused } = groundOf(RAW, has, 'abc123def456', '2026-12-25T00:00:00Z')
+  assert.deepEqual(refused, [])
+  assert.deepEqual(
+    ground!.findings.map((f) => [f.id, f.kind, f.files]),
+    [
+      ['f1', 'exists', ['server/accounts.ts']],
+      ['f2', 'missing', ['server/signin.ts']], // the line number is dropped, the file that is not there too
+      ['f3', 'blocks', ['src/settings/Accounts.tsx']],
+    ],
+  )
+  assert.equal(ground!.sha, 'abc123def456')
+  assert.equal(ground!.chosen, undefined)
+})
+
+test('a finding with nothing in the repository behind it is refused, and said why', () => {
+  const r = groundOf(
+    {
+      ...RAW,
+      findings: [
+        ...RAW.findings,
+        { id: 'f4', text: 'Billing already handles it', files: ['server/billing.ts'] },
+        { id: 'f5', text: 'It is simple' },
+      ],
+    },
+    has,
+    'abc',
+    'now',
+  )
+  assert.deepEqual(
+    r.ground!.findings.map((f) => f.id),
+    ['f1', 'f2', 'f3'],
+  )
+  assert.match(r.refused[0], /finding f4: server\/billing\.ts is not in the repository/)
+  assert.match(r.refused[1], /finding f5: it names no file/)
+  // nothing real at all, or one way only: no assessment
+  assert.equal(
+    groundOf({ findings: [{ text: 'x', files: ['nope.ts'] }], directions: RAW.directions }, has, 'a', 'n').ground,
+    undefined,
+  )
+  const one = groundOf({ ...RAW, directions: [RAW.directions[0]] }, has, 'a', 'n')
+  assert.equal(one.ground, undefined)
+  assert.match(one.refused.at(-1)!, /at least two directions/)
+})
+
+test('a path never leaves the repository', () => {
+  assert.equal(pathOf('../../etc/passwd'), undefined)
+  assert.equal(pathOf('/etc/passwd'), undefined)
+  assert.equal(pathOf('server/'), undefined)
+  assert.equal(pathOf('./server/a.ts:12'), 'server/a.ts')
+})
+
+test('a ticket waits for the assessment, then for the direction, and names its finding', () => {
+  const g = groundOf(RAW, has, 'abc', 'now').ground!
+  assert.match(held(plan(), add(), true)!, /no ticket before the code is read/)
+  assert.match(
+    held(plan({ ground: g }), add(), true)!,
+    /no ticket before a direction is chosen \(Shortest: a paused flag \/ With seams/,
+  )
+  const chosen = plan({ ground: { ...g, chosen: 'd1' } })
+  assert.match(held(chosen, add(), true)!, /say which finding it comes from/)
+  assert.match(held(chosen, add({ from: 'f9' }), true)!, /one of f1, f2, f3/)
+  assert.equal(held(chosen, add({ from: 'f2' }), true), undefined)
+  // what is not a ticket is never held: the goal and the epics can be drawn while the code is read
+  assert.equal(held(plan(), add({ kind: 'epic', id: 'e1' }), true), undefined)
+  assert.equal(held(plan(), { op: 'ask', q: 'Which?', options: ['a', 'b'] }, true), undefined)
+})
+
+test('a plan with no repository to read, or with tickets from before, goes on as it was', () => {
+  assert.equal(held(plan(), add(), false), undefined)
+  const old = plan({ nodes: [{ id: 't0', kind: 'ticket', title: 'From before' }] } as Partial<Plan>)
+  assert.equal(held(old, add(), true), undefined)
+  assert.equal(groundNote(undefined, true, true), '')
+  assert.equal(groundNote(undefined, false, false), '')
+})
+
+test("a ticket keeps its finding and the files it touches; the PRD's part says what was read and what was chosen", () => {
+  const g = { ...groundOf(RAW, has, 'abc123def456', 'now').ground!, chosen: 'd2' }
+  assert.deepEqual(tiesOf({ from: 'f2', touches: ['server/pause.ts', '../x', 'server/pause.ts'] }, g), {
+    from: 'f2',
+    touches: ['server/pause.ts'],
+  })
+  assert.deepEqual(tiesOf({ from: 'nope' }, g), {})
+  const md = groundMd(g)
+  assert.match(md, /_Read at commit abc123def\._/)
+  assert.match(md, /\*\*Missing\*\*\n- No account can be paused \(`server\/signin\.ts`\)/)
+  assert.match(md, /\*\*Chosen: With seams: an account state machine\*\*/)
+  assert.match(groundNote(g, true, false), /d2: With seams: an account state machine \(CHOSEN\)/)
+  assert.match(
+    groundNote({ ...g, chosen: undefined, moved: ['server/signin.ts'] }, true, false),
+    /these files changed: server\/signin\.ts[\s\S]*No direction is chosen yet/,
+  )
+})
+
+test("the PRD keeps where the code stands between Product's part and the decisions, and each part survives the others changing", async () => {
+  const { compose, partsOf, withCode, withDecision, withProduct } = await import('./prd.ts')
+  let t = compose('Pause accounts', 'Admins can pause an account.')
+  t = withDecision(t, '- 2026-12-25: a flag on the account (planner)')
+  t = withCode('Pause accounts', t, '_Read at commit abc._\n\n**There**\n- one route file (`server/accounts.ts`)')
+  assert.deepEqual(partsOf(t), {
+    product: 'Admins can pause an account.',
+    code: '_Read at commit abc._\n\n**There**\n- one route file (`server/accounts.ts`)',
+    eng: '- 2026-12-25: a flag on the account (planner)',
+  })
+  t = withProduct('Pause accounts', t, 'Admins can pause and resume.')
+  t = withDecision(t, '- 2026-12-26: resume is the same route (planner)')
+  const x = partsOf(t)
+  assert.equal(x.product, 'Admins can pause and resume.')
+  assert.match(x.code, /one route file/)
+  assert.match(x.eng, /a flag on the account[\s\S]*resume is the same route/)
+  // a PRD from before has no such part, and reads as it did
+  assert.deepEqual(partsOf(compose('Old', 'Agreed.', '- a decision')), {
+    product: 'Agreed.',
+    eng: '- a decision',
+    code: '',
+  })
+})
