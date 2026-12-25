@@ -106,20 +106,24 @@ export function prRowDo(p: PrView, lacks?: string): RowDo | undefined {
 }
 
 /** A ticket's step from its row, by the group it sits in (ExecList groupOf): Run for one nobody started (todo,
- *  triage, backlog), Run again for one whose run failed. Nothing in any other group: an agent has it, it asks you,
- *  or its step is on its pull request (threads to answer, a review), which its page says. */
+ *  triage, backlog), Run again for one whose run failed, and for one gone quiet (in progress, untouched for a day)
+ *  with no pull request yet: Run, or Run again when an agent had it. Nothing in any other group: an agent has it, it
+ *  asks you, or its step is on its pull request (threads to answer, a review), which its page says. */
 const STARTS = new Set(['todo', 'triage', 'backlog'])
 export function ticketRowDo(t: TicketView, group: string): RowDo | undefined {
   if (t.busy || !t.repo || t.bucket === 'closed') return undefined
-  const again = group === 'failed'
-  if (!again && !STARTS.has(group)) return undefined
+  const quiet = group === 'stalled' && !t.pr
+  const again = group === 'failed' || (quiet && !!t.run)
+  if (!again && !quiet && !STARTS.has(group)) return undefined
   return {
     key: 'start',
     label: again ? 'Run again' : 'Run',
     short: again ? 'Again' : 'Run',
-    tip: again
-      ? `Its run failed. Starts an agent on ${t.id} again, unattended`
-      : `Starts an agent on ${t.id}, unattended. It opens a pull request and comments on the ticket`,
+    tip: quiet
+      ? `Nothing moved on it for a day. Starts an agent on ${t.id}${again ? ' again' : ''}, unattended`
+      : again
+        ? `Its run failed. Starts an agent on ${t.id} again, unattended`
+        : `Starts an agent on ${t.id}, unattended. It opens a pull request and comments on the ticket`,
     icon: again ? 'again' : 'play',
     path: '/exec',
     body: { ids: [t.id] },

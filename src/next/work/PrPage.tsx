@@ -1,6 +1,7 @@
 // The PR page in the next design: everything the current one knows and can do (usePrThread), said once. One status
 // chip and one sentence in the header, one action chosen by the flow's next step, the rest behind "more"; the
 // conversation in the page's one scroll, the box on the floor.
+import { Answers } from './Answers.tsx'
 import { RestsScope, type Rest } from '../kit/Rests.tsx'
 import { K } from '../../design/shortcuts.ts'
 import {
@@ -68,7 +69,7 @@ import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
-import { asksOf } from '../../now.ts'
+import { answersOf, asksOf } from '../../now.ts'
 import { explainPath, keepSame, refresh, useApi } from '../../query.ts'
 import type { Intent, Understanding } from '../../../server/card.ts'
 import type { Domain } from '../../../server/domain.ts'
@@ -612,7 +613,14 @@ export function NextPrThread(given: PrThreadProps) {
           why: 'above',
         })
       : undefined
-  const primary = stop ? undefined : chosen.node
+  // it asks one thing and listed its answers: they stand where the main button would
+  const answers = answersOf(nextQ.data)
+  const primary = stop
+    ? undefined
+    : (chosen.node ??
+      (answers.length ? (
+        <Answers answers={answers} send={steerMain} failed={(why) => toast(why, 'error')} />
+      ) : undefined))
 
   // --- everything else that is a button today, one click further ----------------------------------------------------
   const since = feed.findLastIndex((a) => a.kind === 'section')

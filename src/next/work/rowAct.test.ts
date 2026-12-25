@@ -49,7 +49,11 @@ test('a ticket: Run where nobody started it, Run again after a failed run, nothi
   for (const g of ['triage', 'backlog']) assert.equal(ticketRowDo(ticket({}), g)!.label, 'Run')
   assert.equal(ticketRowDo(ticket({ run: { id: 'r', state: 'failed' } }), 'failed')!.label, 'Run again')
   // its step is elsewhere: an agent has it, it asks you, its pull request has threads, it shipped
-  for (const g of ['running', 'needs-you', 'tend', 'stalled', 'in-progress', 'shipped', 'handed', 'closed'])
+  // gone quiet, no pull request: Run, or Run again when an agent had it; with a pull request its step is there
+  assert.equal(ticketRowDo(ticket({}), 'stalled')!.label, 'Run')
+  assert.equal(ticketRowDo(ticket({ run: { id: 'r', state: 'done' } }), 'stalled')!.label, 'Run again')
+  assert.equal(ticketRowDo(ticket({ pr: { repo: 'a/b', number: 1 } }), 'stalled'), undefined)
+  for (const g of ['running', 'needs-you', 'tend', 'in-progress', 'shipped', 'handed', 'closed'])
     assert.equal(ticketRowDo(ticket({}), g), undefined, g)
   assert.equal(ticketRowDo(ticket({ busy: true }), 'todo'), undefined)
   assert.equal(ticketRowDo(ticket({ repo: undefined }), 'todo'), undefined)

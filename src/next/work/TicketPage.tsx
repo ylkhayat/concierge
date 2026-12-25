@@ -1,6 +1,7 @@
 // The ticket page in the next design: everything the current one knows and can do (useTicketThread), said once. One
 // status chip and one sentence in the header, one action chosen by where the ticket stands, the rest behind "more";
 // the conversation in the page's one scroll, the box on the floor.
+import { Answers } from './Answers.tsx'
 import { Swap } from '../../design/Swap.tsx'
 import {
   ArrowUpRight,
@@ -57,7 +58,7 @@ import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
-import { asksOf } from '../../now.ts'
+import { answersOf, asksOf } from '../../now.ts'
 import { reads, useJoined } from '../../role.ts'
 import {
   sayTo,
@@ -244,6 +245,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const slideRef = useRef(slide)
   slideRef.current = slide // (said on the Board: the agent may draw its answer there)
   const asking_ = onLinear ? (t.lastComment ? [t.lastComment.body] : []) : asked ? asksOf(nextQ.data) : []
+  const answers = answersOf(nextQ.data)
   const box = (
     <NextSteps
       more={() =>
@@ -388,7 +390,12 @@ export function NextTicketThread(given: TicketThreadProps) {
         Open #{handed.main}
       </Button>
     )
-  ) : next === 'dock' && (onLinear || runAsks) ? undefined : next === 'tend' && tending ? ( // the box at the foot shows the question and holds the one Answer button
+  ) : next === 'dock' && (onLinear || runAsks) ? (
+    // (the answers it listed itself; the box at the foot holds the question and any other answer)
+    runAsks && answers.length ? (
+      <Answers answers={answers} send={steerMain} failed={(why) => toast(why, 'error')} />
+    ) : undefined
+  ) : next === 'tend' && tending ? ( // the box at the foot shows the question and holds the one Answer button
     <Button
       variant="primary"
       size="sm"

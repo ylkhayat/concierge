@@ -75,6 +75,22 @@ export const asksOf = (v: NextView | undefined): string[] => [
   ...new Set((v?.steps?.directions ?? []).flatMap((d) => d.steps.filter((x) => x.act === 'decide').map((x) => x.text))),
 ]
 
+/** The answers the agent itself listed for its question (its decide step's options, its own pick marked), when it asks
+ *  one thing: each can be given with one press. Two questions at once, or none, list nothing: those are answered in
+ *  words. Read from the step's fields, never from how its text is worded. */
+export type Answer = { label: string; say: string; recommended: boolean }
+export function answersOf(v: NextView | undefined): Answer[] {
+  const asked = new Map<string, Answer[]>()
+  for (const d of v?.steps?.directions ?? [])
+    for (const x of d.steps)
+      if (x.act === 'decide' && !asked.has(x.text))
+        asked.set(
+          x.text,
+          (x.options ?? []).map((o) => ({ label: o.label, say: o.reply ?? o.label, recommended: !!o.recommended })),
+        )
+  return asked.size === 1 ? [...asked.values()][0] : []
+}
+
 /** The Now line in two words, for the header's pill: the same reading, shorter. Undefined: the pill keeps its own. */
 export function shortNow(n: Now | undefined): string | undefined {
   if (!n?.line) return undefined
