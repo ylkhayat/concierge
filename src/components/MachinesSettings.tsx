@@ -569,9 +569,17 @@ export function SharedKeys({
  * with the two addresses below, its three keys pasted (the children: the keys' own rows), then installed from here.
  */
 export function LinearAgent({ children }: { children?: ReactNode }) {
-  const [v, setV] = useState<{ keys: boolean; installed: boolean; callback: string; webhook?: string; door: boolean }>()
+  const [v, setV] = useState<{
+    keys: boolean
+    installed: boolean
+    callback: string
+    webhook?: string
+    door: boolean
+    held?: { session: string; ticket: string; type: string; body: string }[]
+  }>()
+  const read = () => api('/linear/app').then(setV, () => {})
   useEffect(() => {
-    void api('/linear/app').then(setV, () => {})
+    void read()
   }, [])
   if (!v) return null
   const copy = (text: string) =>
@@ -612,6 +620,39 @@ export function LinearAgent({ children }: { children?: ReactNode }) {
         )}
       </ul>
       {children}
+      {!!v.held?.length && (
+        <div className="space-y-1.5">
+          <p className="text-meta text-fg-3">
+            Held here, not said in Linear: publishing is off, so nothing is sent until you press Send.
+          </p>
+          <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
+            {v.held.map((h) => (
+              <li key={h.session} className="flex items-start gap-3 px-3.5 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="text-small font-medium text-fg-1">{h.ticket || 'A ticket not on your list'}</div>
+                  <div className="line-clamp-3 text-meta whitespace-pre-wrap text-fg-3">{h.body}</div>
+                </div>
+                <ActBtn
+                  variant="ghost"
+                  size="sm"
+                  run={() => api(`/linear/app/sessions/${encodeURIComponent(h.session)}/drop`, {}).then(read)}
+                  className="shrink-0"
+                >
+                  Discard
+                </ActBtn>
+                <ActBtn
+                  variant="outline"
+                  size="sm"
+                  run={() => api(`/linear/app/sessions/${encodeURIComponent(h.session)}/send`, {}).then(read)}
+                  className="shrink-0"
+                >
+                  Send to Linear
+                </ActBtn>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
         <li className="flex items-center gap-3 px-3.5 py-2.5">
           <ShieldCheck className={`size-4 ${v.installed ? 'text-ok-text' : 'text-fg-4'}`} />

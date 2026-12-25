@@ -3853,6 +3853,16 @@ http
           callback: 'https://concierge.example.ts.net/api/linear/app/callback',
           webhook: 'https://concierge.example.ts.net:8443/hooks',
           door: true,
+          held: process.env.MOCK_LINEAR_HELD
+            ? [
+                {
+                  session: 's1',
+                  ticket: 'AC-204',
+                  type: 'response',
+                  body: 'Seats are paused from the admin page. One pull request is open.',
+                },
+              ]
+            : [],
         })
       if (p === '/shared-keys')
         return json(res, [

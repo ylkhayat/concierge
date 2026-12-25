@@ -15,9 +15,11 @@ import {
   installUrl,
   linkBack,
   readEvent,
-  say as sayInLinear,
+  say,
+  send,
+  type Content,
 } from '../linearAgent.ts'
-import { gateOn, publishOn } from '../publish.ts'
+import { mayPublish } from '../publish.ts'
 
 /** What these routes use from the rest of the server (server/index.ts hands them in). */
 type Deps = {
@@ -35,6 +37,10 @@ export function linearAppRoutes(app: App, { rememberSaid, replyRun, ticketViews 
   app.get('/linear/app', (c) => {
     return c.json({
       ...appStatus(),
+      // what Concierge would have said in Linear, kept here until you send it
+      held: Object.entries(state.linearSessions ?? {}).flatMap(([session, x]) =>
+        x.held ? [{ session, ticket: x.ticket, ...x.held }] : [],
+      ),
       callback: callbackOf(originOf(c)),
       webhook: state.hooks?.url,
       door: hooksListening(),
@@ -67,6 +73,38 @@ export function linearAppRoutes(app: App, { rememberSaid, replyRun, ticketViews 
       .filter((r) => r.ids.includes(id))
       .sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))[0]
   const ticketUrl = (id: string) => `${appOrigin() ?? ''}/work#${encodeURIComponent(id)}`
+  /**
+   * Say it in Linear, when publishing is on. Off: nothing is sent. The words are held with the session (the last ones
+   * win; "working on it" never replaces an answer) and go out when you press Send.
+   */
+  const sayInLinear = async (session: string, content: Content, ticket = '') => {
+    if (mayPublish()) return say(session, content)
+    const x = ((state.linearSessions ??= {})[session] ??= { ticket, at: new Date().toISOString() })
+    if (content.type !== 'thought' || !x.held) x.held = content
+    save()
+  }
+  app.post('/linear/app/sessions/:session/send', async (c) => {
+    const id = c.req.param('session'),
+      x = state.linearSessions?.[id]
+    if (!x?.held) return c.json({ error: 'Nothing is held for that session' }, 404)
+    try {
+      await send(id, x.held)
+    } catch (e) {
+      return c.json({ error: (e as Error).message.slice(0, 200) }, 502)
+    }
+    delete x.held
+    save()
+    if (x.ticket) void linkBack(id, ticketUrl(x.ticket))
+    return c.json({ ok: true })
+  })
+  app.post('/linear/app/sessions/:session/drop', (c) => {
+    const x = state.linearSessions?.[c.req.param('session')]
+    if (x?.held) {
+      delete x.held
+      save()
+    }
+    return c.json({ ok: true })
+  })
   async function onLinearSession(payload: Record<string, unknown>) {
     const ev = readEvent(payload)
     if (!ev) return
@@ -75,7 +113,7 @@ export function linearAppRoutes(app: App, { rememberSaid, replyRun, ticketViews 
     const t = ticket ? ticketViews().find((x) => x.id === ticket) : undefined
     if (ev.kind === 'created') {
       // within ten seconds, or Linear shows the session as unresponsive
-      await sayInLinear(ev.session, { type: 'thought', body: 'Starting an agent on it.' })
+      await sayInLinear(ev.session, { type: 'thought', body: 'Starting an agent on it.' }, ticket)
       if (!t || !ticket)
         return sayInLinear(ev.session, {
           type: 'error',
@@ -86,9 +124,9 @@ export function linearAppRoutes(app: App, { rememberSaid, replyRun, ticketViews 
           type: 'error',
           body: `No repository is set for ${t.team} tickets in Concierge.`,
         })
-      sessions[ev.session] = { ticket, at: new Date().toISOString() }
+      sessions[ev.session] = { ...sessions[ev.session], ticket, at: new Date().toISOString() }
       save()
-      void linkBack(ev.session, ticketUrl(ticket))
+      if (mayPublish()) void linkBack(ev.session, ticketUrl(ticket))
       if (ticketBusy(ticket))
         return sayInLinear(ev.session, {
           type: 'thought',
@@ -122,7 +160,7 @@ export function linearAppRoutes(app: App, { rememberSaid, replyRun, ticketViews 
     if (run) replyRun(run, words)
     else if (t.repo) enqueueExec([ticket], t.repo, false, { byYou: true, said: words })
   }
-  // what a session's run ended with is said in Linear, once (with publishing off: only that it ended)
+  // what a session's run ended with is said in Linear, once (with publishing off: held for your Send)
   let linearTellAt: NodeJS.Timeout | undefined
   bus.on('exec', () => {
     if (!state.linearSessions || !appStatus().installed || fleet.elsewhere()) return
@@ -145,7 +183,7 @@ export function linearAppRoutes(app: App, { rememberSaid, replyRun, ticketViews 
             asks: pendingOf(run.next) > 0 ? run.summary : undefined,
             prs: run.prs.map((p) => p.url),
           },
-          publishOn() || !gateOn(),
+          true, // the words themselves: sent when publishing is on, else held for your Send
           ticketUrl(s.ticket),
         )
         if (!words) continue

@@ -5,9 +5,10 @@
 // delegated to and mentioned. Its "agent session" webhooks come in through the one door the GitHub webhooks use
 // (hooks.ts: the same listener and path, told apart by Linear's signature header), signed with the app's webhook
 // secret. Only tickets on your own list are worked on: a session about any other ticket is answered with why not, so a
-// colleague delegating to the app can't start a run on your machine. What is written back while publishing is off is
-// only that it works or has finished, never the agent's words (publish.ts): those stay here until you publish.
+// colleague delegating to the app can't start a run on your machine. Nothing is written back while publishing is off
+// (publish.ts): what would have been said is held with the session, and sent when you press Send (routes/linearApp.ts).
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { assertMayPublish } from './publish.ts'
 import { readSecrets, saveSecrets } from './scrub.ts'
 
 export type AppSecrets = {
@@ -83,6 +84,7 @@ export async function finishInstall(code: string, state: string) {
 }
 /** A call to Linear as the app. Its token lasts a day: renewed with the refresh token when it is about to end. */
 export async function appGql<T>(query: string, variables: object = {}): Promise<T> {
+  if (/^\s*mutation\b/.test(query)) assertMayPublish('a reply in Linear') // the switch (publish.ts)
   let k = kept()
   if (!k.accessToken) throw new Error("The Linear app isn't installed")
   if (k.refreshToken && (k.expiresAt ?? 0) - Date.now() < 5 * 60_000) {
@@ -140,10 +142,13 @@ export function readEvent(p: Payload): SessionEvent | undefined {
       : { kind: 'prompted', session, ticket, text }
   return undefined
 }
-type Content = { type: 'thought' | 'response' | 'elicitation' | 'error'; body: string }
+export type Content = { type: 'thought' | 'response' | 'elicitation' | 'error'; body: string }
 const ACTIVITY = 'mutation($input: AgentActivityCreateInput!) { agentActivityCreate(input: $input) { success } }'
+/** Say it in Linear, or throw (a press of yours wants the reason). */
+export const send = (session: string, content: Content) =>
+  appGql(ACTIVITY, { input: { agentSessionId: session, content } }).then(() => {})
 export const say = (session: string, content: Content) =>
-  appGql(ACTIVITY, { input: { agentSessionId: session, content } }).then(
+  send(session, content).then(
     () => {},
     (e: Error) => console.warn(`linear agent: ${content.type} not sent (${e.message.split('\n')[0]})`),
   )
@@ -157,7 +162,7 @@ export const linkBack = (session: string, url: string) =>
   )
 
 export type RunEnd = { id: string; state: string; summary?: string; asks?: string; prs?: string[] }
-/** What a finished run says in Linear. With publishing off: only that it ended and where to read it. */
+/** What a finished run says in Linear (`open` false: only that it ended and where to read it). */
 export function endWords(r: RunEnd, open: boolean, url: string): Content | undefined {
   if (r.state === 'running' || r.state === 'queued') return undefined
   const where = `[Open it in Concierge](${url})`

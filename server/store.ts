@@ -337,7 +337,15 @@ type State = {
   designChats?: Record<string, VisualsTask & { prUrl?: string }> // "components:owner/repo", "tokens:owner/repo": Design's Components and Tokens views, each its own conversation (runner.ts enqueueChat)
   visualsSetup?: Record<string, VisualsTask & { prUrl?: string; board?: boolean }> // board: this run adds only the blueprint to a baseline that has its stories // "owner/repo" → its Storybook set up and first shot (Design)
   execs: Record<string, ExecRun>
-  linearSessions?: Record<string, { ticket: string; at: string; told?: string }> // Linear agent sessions (linearAgent.ts): the ticket each is about, and the run end already said there
+  linearSessions?: Record<
+    string,
+    {
+      ticket: string
+      at: string
+      told?: string
+      held?: { type: 'thought' | 'response' | 'elicitation' | 'error'; body: string }
+    }
+  > // Linear agent sessions (linearAgent.ts): the ticket each is about, and the run end already said there
   linearMoved?: Record<string, string> // ticket → the furthest stage its Linear status was brought to from here (linearSync.ts): each step once
   batches: Record<string, import('./exec.ts').Batch>
   stackDirections?: Record<string, import('./stackDirection.ts').Direction> // the direction each stack follows (stackDirection.ts)

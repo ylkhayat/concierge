@@ -36,3 +36,23 @@ test("with publishing off, Linear is told only that it ended, never the agent's 
   assert.equal(endWords({ id: 'r', state: 'failed' }, false, 'u')!.type, 'error')
   assert.equal(endWords({ id: 'r', state: 'running' }, true, 'u'), undefined)
 })
+
+test('with publishing off the app writes nothing to Linear: a mutation is refused before anything is sent', async () => {
+  const { appGql } = await import('./linearAgent.ts')
+  const { isPublishOff, withGrant } = await import('./publish.ts')
+  const { state } = await import('./store.ts')
+  const settings = state.settings as { publish?: unknown; publishGate?: unknown }
+  const was = { ...settings }
+  delete settings.publishGate
+  delete settings.publish
+  try {
+    await assert.rejects(appGql('mutation { agentActivityCreate { success } }'), isPublishOff)
+    // a press of yours (its grant) gets past the switch: here it stops at the app not being installed, not at the switch
+    await assert.rejects(
+      withGrant('your reply in Linear', () => appGql('mutation { agentActivityCreate { success } }')),
+      (e: Error) => !isPublishOff(e),
+    )
+  } finally {
+    Object.assign(settings, was)
+  }
+})
