@@ -414,9 +414,12 @@ function Map_({
       )
       requestAnimationFrame(() => {
         if (!canvas.current || !nodes.length) return
-        rf.setViewport(viewportFor(nodes, canvas.current, { focus: focus.current, max: fitMax(canvas.current) }), {
-          duration: first.current || calm() ? 0 : 420,
-        })
+        // (a guide has the camera: it comes to its box itself once these boxes are in. The map's own fit after it, when a
+        // big map took longer to lay out than the guide to move, showed everything again and left the guide behind)
+        if (!guidedNow.current || first.current)
+          rf.setViewport(viewportFor(nodes, canvas.current, { focus: focus.current, max: fitMax(canvas.current) }), {
+            duration: first.current || calm() ? 0 : 420,
+          })
         focus.current = undefined
         moved.current = false
         if (first.current) {
@@ -441,7 +444,7 @@ function Map_({
     const ro = new ResizeObserver(() => {
       clearTimeout(t)
       t = setTimeout(() => {
-        if (moved.current || !nodesNow.current.length) return
+        if (moved.current || guidedNow.current || !nodesNow.current.length) return // (a guide has the camera)
         void rf.setViewport(viewportFor(nodesNow.current, el, { max: fitMax(el) }), { duration: 0 })
       }, 120)
     })
@@ -528,7 +531,6 @@ function Map_({
   // once the box is on the map: it is opened when the step says so, it wears the selection ring, and the map comes to
   // it: whole, in the middle, at a size that reads
   const cameTo = useRef('')
-  const treeAt = useRef<unknown>(undefined)
   const comeT = useRef<ReturnType<typeof setTimeout>>(undefined)
   const at = useMemo(() => {
     const byId = new Map(nodes.map((n) => [n.id, n]))
@@ -547,19 +549,17 @@ function Map_({
     if (step.open && node?.data.expandPath && !open.has(guided)) return setOpen((p) => new Set([...p, guided]))
     if (nodes.some((n) => !!n.selected !== (n.id === guided)))
       setNodes((ns) => ns.map((n) => (!!n.selected === (n.id === guided) ? n : { ...n, selected: n.id === guided })))
-    const key = `${guided}:${at.w}x${at.h}`
+    // (where the box is counts too: a layout that ends later moves it, and the camera follows it there)
+    const key = `${guided}:${Math.round(at.x)},${Math.round(at.y)}:${at.w}x${at.h}`
     if (cameTo.current === key || !canvas.current) return
     cameTo.current = key
     const el = canvas.current
-    // (boxes were opened for this step: the map first moves by itself to show them, then this takes over)
-    const moved = treeAt.current !== tree
-    treeAt.current = tree
     const zoom = Math.max(0.6, Math.min(1.1, (el.clientWidth - 160) / at.w, (el.clientHeight - 260) / at.h))
     // (after the map's own move to what was opened, which this replaces; a little above the middle: the bubble is under it)
     clearTimeout(comeT.current) // (only a newer move replaces it: the ring's own update of the boxes must not cancel it)
     comeT.current = setTimeout(
       () => void rf.setCenter(at.x + at.w / 2, at.y + at.h / 2 + 40 / zoom, { zoom, duration: calm() ? 0 : 420 }),
-      moved ? 520 : 80,
+      80,
     )
   }, [step, guided, at, nodes, rf]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
