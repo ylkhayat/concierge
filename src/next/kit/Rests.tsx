@@ -149,6 +149,36 @@ export function RestsOn({
     </>
   )
 }
+/** The same as ONE control, for a page's head: how many things the content rests on (a dot when one moved); opened, each
+ *  is there with its way to where it is changed. It takes one place whatever their number: nothing scrolls sideways. */
+export function RestsPop() {
+  const s = useContext(Ctx)
+  if (!s?.rests.length) return null
+  const moved = s.rests.filter((r) => r.state !== 'same').length
+  return (
+    <Pop
+      name={`What the ${s.what} rests on`}
+      place={{ side: 'bottom', align: 'end' }}
+      label={
+        <span className="inline-flex items-center gap-1.5 text-meta text-fg-3">
+          {moved > 0 && <span aria-hidden className="size-1.5 rounded-full bg-outdated" />}
+          Rests on {s.rests.length}
+        </span>
+      }
+    >
+      <div className="flex flex-col gap-2 px-3 py-2">
+        <p className="text-meta text-fg-3">
+          What the {s.what} was written from. Each opens where it is changed{moved ? `; ${moved} moved since` : ''}.
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {s.rests.map((r) => (
+            <One key={r.id} r={r} go={s.go} what={s.what} />
+          ))}
+        </div>
+      </div>
+    </Pop>
+  )
+}
 /** A plain button form of the same, for a page that has no room for the list. */
 export function UpdateBtn() {
   const s = useContext(Ctx)

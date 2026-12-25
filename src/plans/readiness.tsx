@@ -452,28 +452,27 @@ export function RulesBar({
   }
   if (compact)
     return (
-      <span className="ml-auto flex min-w-0 items-center gap-1.5 whitespace-nowrap text-small">
-        <Tip
-          text={[
-            off.map((o) => `${o.id}: ${o.why} ${o.now} → ${o.want}`).join(' · '),
-            drafted ? `${drafted} fixed in the draft: Apply writes ${drafted === 1 ? 'it' : 'them'} to Linear` : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-          focusable
-          className="min-w-0 truncate font-medium text-wait-text"
-        >
-          {off.length ? `${tickets} off your rules` : `${drafted} rule fix${drafted === 1 ? '' : 'es'} drafted`}
-        </Tip>
-        {off.length > 0 && (
+      // (beside the pane's tabs, which keep their words: ONE short control. What is off and what the press does are on
+      // hover; with nothing left to fix it only says so)
+      <span className="ml-auto flex shrink-0 items-center whitespace-nowrap text-small">
+        {off.length > 0 ? (
           <ActBtn
             variant="quiet"
             size="sm"
+            tip={`${off.map((o) => `${o.id}: ${o.why} ${o.now} → ${o.want}`).join(' · ')}. Press to put the fixes in the draft.`}
             run={() => api(`/plans/${p.id}/rules/fix`, {}) as Promise<Fixed>}
             onDone={fix}
           >
-            Fix in the draft
+            <span className="text-wait-text">Fix {tickets} off rules</span>
           </ActBtn>
+        ) : (
+          <Tip
+            text={`${drafted} fixed in the draft: Apply writes ${drafted === 1 ? 'it' : 'them'} to Linear`}
+            focusable
+            className="font-medium text-wait-text"
+          >
+            {drafted} fix{drafted === 1 ? '' : 'es'} drafted
+          </Tip>
         )}
       </span>
     )
