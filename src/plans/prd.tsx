@@ -181,17 +181,6 @@ function Projects({ text, p }: { text: string; p: Plan }) {
     { staleTime: 5 * 60_000 },
   ).data
   if (!names.length) return null
-  const make = async (title: string, project?: string) => {
-    const made = (await api('/plans', {
-      title,
-      brief: `Named in the agreement of “${p.title}”.`,
-      ...(p.org && { org: p.org }),
-      ...(p.repo && { repo: p.repo }),
-    })) as Plan
-    if (project) await api(`/plans/${made.id}/project`, { project }).catch(() => {})
-    await refresh('/plans')
-    openPlan(made.id)
-  }
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5">
       {names.map((n) => {
@@ -201,31 +190,36 @@ function Projects({ text, p }: { text: string; p: Plan }) {
           <Button key={n} variant="outline" size="sm" icon={ArrowRight} onClick={() => openPlan(plan.id)}>
             Open {n}
           </Button>
-        ) : ext ? (
-          <ActBtn
-            key={n}
-            variant="outline"
-            size="sm"
-            icon={Link2}
-            tip={`A project in ${tracker?.source === 'github' ? 'GitHub' : 'Linear'}. Makes a plan here tied to it; nothing is changed there.`}
-            run={() => make(n, ext.id)}
-          >
-            Bring in {n}
-          </ActBtn>
         ) : (
-          <ActBtn
-            key={n}
-            variant="outline"
-            size="sm"
-            icon={PencilLine}
-            tip="No such project yet. Makes a plan here to draft it; nothing is sent anywhere."
-            run={() => make(n)}
-          >
-            Draft {n}
-          </ActBtn>
+          <MakePlan key={n} name={n} p={p} project={ext?.id} source={tracker?.source} />
         )
       })}
     </div>
+  )
+}
+/** The button that makes a plan here for a project named in the agreement: tied to the tracker's when it has one. */
+function MakePlan({ name, p, project, source }: { name: string; p: Plan; project?: string; source?: string }) {
+  const about = { title: name, brief: `Named in the agreement of “${p.title}”.`, org: p.org, repo: p.repo }
+  const make = useAct(async () => {
+    const made = (await api('/plans', about)) as Plan
+    if (project) await api(`/plans/${made.id}/project`, { project }).catch(() => {})
+    await refresh('/plans')
+    openPlan(made.id)
+  })
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      icon={project ? Link2 : PencilLine}
+      tip={
+        project
+          ? `A project in ${source === 'github' ? 'GitHub' : 'Linear'}. Makes a plan here tied to it; nothing is changed there.`
+          : 'No such project yet. Makes a plan here to draft it; nothing is sent anywhere.'
+      }
+      act={make}
+    >
+      {project ? 'Bring in' : 'Draft'} {name}
+    </Button>
   )
 }
 
@@ -492,15 +486,7 @@ const wordOf = (v: number) => HOW_MUCH.find((x) => x.id === String(v))?.label ??
  * The ways to go, which are not exclusive: how much of each is done now, starting from what you set, else from the
  * planner's own lean, else all of the first. One button drafts the tickets for the mix as it stands.
  */
-function Directions({
-  p,
-  g,
-  ways,
-}: {
-  p: Plan
-  g: NonNullable<Plan['ground']>
-  ways: ReturnType<typeof useAct>
-}) {
+function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; ways: ReturnType<typeof useAct> }) {
   const leans = g.directions.some((d) => d.lean !== undefined)
   const kept = (id: string, i: number) =>
     g.mix?.[id] ?? (g.chosen ? (id === g.chosen ? 100 : 0) : leans ? (g.directions[i].lean ?? 0) : i === 0 ? 100 : 0)
