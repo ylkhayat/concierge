@@ -2828,6 +2828,7 @@ http
             how: 'One field, read where seats are counted and on the team page',
             cost: 'about 3 days',
             leaves: 'No history of who paused whom',
+            lean: 100,
           },
           {
             id: 'd2',
@@ -2835,6 +2836,8 @@ http
             how: 'A small state machine first, then pause as one of its moves',
             cost: 'about 6 days',
             leaves: 'Nothing; resume and removal use the same moves',
+            lean: 25,
+            serves: '[[Seat pausing]] and [[Member lifecycle]] need the same states',
           },
         ],
       }
@@ -2843,7 +2846,7 @@ http
       return json(res, {
         linear: true,
         product:
-          '## Goal\nAn admin pauses a member, and the seat is not billed while paused.\n\n## First release\n- Pause and resume from the team page\n- Billing skips paused seats from the next invoice\n\n## Out of scope\n- Pausing a whole team\n- Refunds for the current period\n\n## Later\n- A history of who paused whom\n- Pausing on a schedule\n\n## Still open\n- Does a paused member keep read access?\n\n## Constraints\n- No change to `invoice_run` this quarter\n\n## Depends on\n- Seat counts move to the billing service',
+          '## Goal\nAn admin pauses a member, and the seat is not billed while paused.\n\n## First release\n- Pause and resume from the team page\n- Billing skips paused seats from the next invoice\n\n## Out of scope\n- Pausing a whole team: that is [[Team suspension]]\n- Refunds for the current period\n\n## Later\n- A history of who paused whom\n- Pausing on a schedule\n\n## Still open\n- Does a paused member keep read access?\n\n## Constraints\n- No change to `invoice_run` this quarter\n\n## Depends on\n- Seat counts move to the billing service',
         eng: '- 2026-12-20: paused members keep their data (planner)',
         code: '',
         held: { code: true, decisions: 1 },

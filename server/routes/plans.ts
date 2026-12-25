@@ -328,9 +328,11 @@ export function plansRoutes(app: App) {
   })
   // the direction you chose after the code was read (planGround.ts): the planner then drafts its tickets
   app.post('/plans/:id/direction', async (c) => {
-    const { direction } = await c.req.json<{ direction?: string }>().catch(() => ({ direction: undefined }))
+    const { direction, mix } = await c.req
+      .json<{ direction?: string; mix?: Record<string, number> }>()
+      .catch(() => ({ direction: undefined, mix: undefined }))
     try {
-      await chooseDirection(c.req.param('id'), String(direction ?? ''))
+      await chooseDirection(c.req.param('id'), String(direction ?? ''), mix)
       return c.json(withHistory(planOf(c.req.param('id'))))
     } catch (e) {
       return planErr(c, e)

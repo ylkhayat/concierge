@@ -11,7 +11,7 @@ import { promisify } from 'node:util'
 import { mayAuto } from './publish.ts'
 import { allowedPriority, offRules, rulesFor, rulesNote, statusFor, withinRules } from './planRules.ts'
 import { skillBody, skillFor } from './method.ts'
-import { GROUND_PROTOCOL, groundMd, groundNote, groundOf, held, plannedBefore } from './planGround.ts'
+import { GROUND_PROTOCOL, groundMd, groundNote, groundOf, held, mixOf, mixWords, plannedBefore } from './planGround.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { gql, hasKey } from './linear.ts'
@@ -106,18 +106,41 @@ export async function publishPrd(id: string) {
   if (!p.prdHeld) return p
   await queued(id, async () => {
     await readPrd(p)
-    await writePrd(p, mergeHeld(p.title, p.prd?.text || compose(p.title, ''), p.prdHeld!.text, p.prdHeld!.product))
+    // (a project named as [[Name]] is a button here; in the tracker it is its name)
+    const out = mergeHeld(p.title, p.prd?.text || compose(p.title, ''), p.prdHeld!.text, p.prdHeld!.product)
+    await writePrd(p, out.replace(/\[\[([^\]\n]{1,120})\]\]/g, '$1'))
     p.prdHeld = undefined
     save()
   })
   return p
 }
-/** The direction you chose for a plan (planGround.ts): kept, written to the PRD, and said to the planner, which then drafts its tickets. */
-export async function chooseDirection(id: string, direction: string) {
+/**
+ * The direction you chose for a plan (planGround.ts), or how much of each (`mix`): kept, held for the PRD, and said to
+ * the planner, which then drafts its tickets.
+ */
+export async function chooseDirection(id: string, direction: string, mix?: unknown) {
   const p = planOf(id)
-  const d = p?.ground?.directions.find((x) => x.id === direction)
-  if (!p || !d) throw new Error('No such direction on this plan')
-  p.ground!.chosen = d.id
+  if (!p?.ground) throw new Error('No such direction on this plan')
+  if (mix && typeof mix === 'object') {
+    const m = mixOf(p.ground, mix)
+    if (!m) throw new Error('Set at least one direction above none')
+    const many = Object.values(m.mix).filter((v) => v > 0).length > 1
+    p.ground.chosen = m.chosen
+    p.ground.mix = many ? m.mix : undefined
+    save()
+    writeGround(id)
+    const d = p.ground.directions.find((x) => x.id === m.chosen)!
+    return void (await talk(
+      id,
+      many
+        ? `Go with this mix: ${mixWords(p.ground)}. Draft the tickets in that proportion, each from its finding.`
+        : `Go with: ${d.title}. Draft the tickets for it, each from its finding.`,
+    ))
+  }
+  const d = p.ground.directions.find((x) => x.id === direction)
+  if (!d) throw new Error('No such direction on this plan')
+  p.ground.chosen = d.id
+  p.ground.mix = undefined
   save()
   writeGround(id)
   await talk(id, `Go with: ${d.title}. Draft the tickets for it, each from its finding.`)
@@ -852,6 +875,24 @@ export function quickSince(messages: Plan['messages']): string {
     .map((m) => `${m.who === 'you' ? 'Q' : 'A'}: ${m.text.replace(/\s+/g, ' ').slice(0, 600)}`)
     .join('\n')}`
 }
+/**
+ * The other plans of the same workspace, in a few words each: what the planner weighs a direction against (what ships
+ * this plan, what prepares those), and the names it may point at from the PRD.
+ */
+function othersNote(p: Plan): string {
+  const rest = plans()
+    .filter((x) => x.id !== p.id && (x.org ?? '') === (p.org ?? ''))
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 12)
+  if (!rest.length) return ''
+  const one = (x: Plan) => {
+    const goal = x.nodes.find((n) => n.kind === 'goal')?.title
+    const about = (x.brief || goal || '').replace(/\s+/g, ' ').trim().slice(0, 220)
+    return `- [[${x.title}]]${x.kind === 'initiative' ? ' (initiative)' : ''}${about ? `: ${about}` : ''}`
+  }
+  return `Other plans here, going on beside this one:\n${rest.map(one).join('\n')}\nUse them: when a direction of this plan also prepares one of them, say so ("serves") and weigh it ("lean"). When the PRD or a direction names another project (out of scope here, depends on, later), write its name as [[Name]]: one of these, a project in the tracker, or a new one that does not exist yet. The person sees it as a button to open it or to draft it.`
+}
+
 // plans whose assessment Concierge already asked for again by itself, since your last words (once each)
 const reground = new Set<string>()
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
@@ -962,7 +1003,9 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const readable = !!here && !!sha && !p.idea
   // (a plan drafted before the code was read is not held back, but it can still be read: it knows how, when asked)
   const groundSkill = readable ? await skillBody(skillFor('ground')).catch(() => '') : ''
-  const groundTold = groundNote(p.ground, readable, plannedBefore(seenBefore(p)))
+  const groundTold = [groundNote(p.ground, readable, plannedBefore(seenBefore(p))), othersNote(p)]
+    .filter(Boolean)
+    .join('\n\n')
   const repoNote = here
     ? `This plan is for the repository ${here.repo}, checked out in your working directory. Read it before you shape or size work (its README and CLAUDE.md, how it is laid out, the code a ticket would touch) and let what is there decide the tickets: name the real modules and files, say what exists already, size by what you saw. You only read: nothing in it is changed.\n\n---\n\n`
     : repoOf(p)
@@ -1056,7 +1099,8 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
           // the direction chosen stays while it is still one of them
           const kept =
             p.ground?.chosen && g.ground.directions.some((d) => d.id === p.ground!.chosen) ? p.ground.chosen : undefined
-          p.ground = { ...g.ground, ...(kept && { chosen: kept }) }
+          const mix = kept && p.ground?.mix ? mixOf(g.ground, p.ground.mix)?.mix : undefined
+          p.ground = { ...g.ground, ...(kept && { chosen: kept }), ...(mix && { mix }) }
           writeGround(p.id)
           drew = true
         }

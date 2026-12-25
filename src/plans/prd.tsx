@@ -1,4 +1,18 @@
-import { Ban, Check, CircleHelp, Clock, ExternalLink, Link2, Lock, Target, Users, type LucideIcon } from 'lucide-react'
+import {
+  ArrowRight,
+  Ban,
+  Check,
+  CircleHelp,
+  Clock,
+  ExternalLink,
+  Link2,
+  Lock,
+  PencilLine,
+  Target,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
+import { useState } from 'react'
 import { useAct } from '../act.ts'
 import { api } from '../lib.ts'
 import { refresh } from '../query.ts'
@@ -7,7 +21,9 @@ import { Md } from '../components/Md.tsx'
 import { Inline } from '../components/ActivityFeed.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Grid } from '../design/layout/Grid.tsx'
+import { Segmented } from '../design/Segmented.tsx'
 import { Tip } from '../design/Tip.tsx'
+import { openPlan } from './ties.tsx'
 import { TONE } from '../design/tone.ts'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Stack } from '../design/layout/Stack.tsx'
@@ -104,7 +120,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
                     publish.
                   </span>
                 </p>
-                <Product text={drafted.product} />
+                <Product text={drafted.product} p={p} />
                 {d?.product && (
                   <details className="mt-2 text-meta text-fg-3">
                     <summary className="cursor-pointer">As agreed before</summary>
@@ -113,7 +129,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
                 )}
               </>
             ) : d?.product ? (
-              <Product text={d.product} />
+              <Product text={d.product} p={p} />
             ) : (
               <Stack gap={2} align="start">
                 <p className="text-small text-fg-3">Nothing agreed yet.</p>
@@ -135,6 +151,80 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
           </section>
         </Stack>
       </Slot>
+    </div>
+  )
+}
+
+// --- another project named in the agreement ([[Name]], or the title of a plan here): a button to it
+const MARK = /\[\[([^\]\n]{1,120})\]\]/g
+/** The text as read: a marked name is its name, in bold. */
+const plain = (t: string) => t.replace(MARK, '**$1**')
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+/**
+ * The projects a text names, each as one button: open it when it is a plan here; bring it in when it is a project of
+ * the tracker (a plan here tied to it, nothing changed there: it may not be yours); draft it when it exists nowhere.
+ * Making one sends nothing anywhere.
+ */
+function Projects({ text, p }: { text: string; p: Plan }) {
+  const all = useApi<{ plans: { id: string; title: string }[] }>('/plans', { staleTime: 30_000 }).data?.plans ?? []
+  const marked = [...text.matchAll(MARK)].map((m) => m[1].trim())
+  const here = all.filter(
+    (x) => x.id !== p.id && x.title.length > 3 && text.toLowerCase().includes(x.title.toLowerCase()),
+  )
+  const names = [...new Set([...marked, ...here.map((x) => x.title)].map((n) => n.toLowerCase()))]
+    .map((n) => [...marked, ...here.map((x) => x.title)].find((x) => x.toLowerCase() === n)!)
+    .filter((n) => !same(n, p.title))
+    .slice(0, 6)
+  const unknown = names.filter((n) => !all.some((x) => same(x.title, n)))
+  const tracker = useApi<{ source: string; projects: { id: string; name: string }[] }>(
+    unknown.length ? `/plans/projects${p.org ? `?org=${encodeURIComponent(p.org)}` : ''}` : undefined,
+    { staleTime: 5 * 60_000 },
+  ).data
+  if (!names.length) return null
+  const make = async (title: string, project?: string) => {
+    const made = (await api('/plans', {
+      title,
+      brief: `Named in the agreement of “${p.title}”.`,
+      ...(p.org && { org: p.org }),
+      ...(p.repo && { repo: p.repo }),
+    })) as Plan
+    if (project) await api(`/plans/${made.id}/project`, { project }).catch(() => {})
+    await refresh('/plans')
+    openPlan(made.id)
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {names.map((n) => {
+        const plan = all.find((x) => same(x.title, n) && x.id !== p.id)
+        const ext = tracker?.projects.find((x) => same(x.name, n))
+        return plan ? (
+          <Button key={n} variant="outline" size="sm" icon={ArrowRight} onClick={() => openPlan(plan.id)}>
+            Open {n}
+          </Button>
+        ) : ext ? (
+          <ActBtn
+            key={n}
+            variant="outline"
+            size="sm"
+            icon={Link2}
+            tip={`A project in ${tracker?.source === 'github' ? 'GitHub' : 'Linear'}. Makes a plan here tied to it; nothing is changed there.`}
+            run={() => make(n, ext.id)}
+          >
+            Bring in {n}
+          </ActBtn>
+        ) : (
+          <ActBtn
+            key={n}
+            variant="outline"
+            size="sm"
+            icon={PencilLine}
+            tip="No such project yet. Makes a plan here to draft it; nothing is sent anywhere."
+            run={() => make(n)}
+          >
+            Draft {n}
+          </ActBtn>
+        )
+      })}
     </div>
   )
 }
@@ -167,7 +257,7 @@ export function sectionsOf(md: string): { lead: string; parts: { title: string; 
   for (let i = 1; i < cut.length; i += 2) parts.push({ title: cut[i].trim(), body: (cut[i + 1] ?? '').trim() })
   return { lead: cut[0].trim(), parts }
 }
-function Product({ text }: { text: string }) {
+function Product({ text, p }: { text: string; p: Plan }) {
   const { lead, parts } = sectionsOf(text)
   if (!parts.length) return <Md text={text} />
   // the goal (or the problem) leads, whole width and plain; the rest are cards, as many on a line as fit
@@ -175,7 +265,7 @@ function Product({ text }: { text: string }) {
   const cards = first ? parts.slice(1) : parts
   return (
     <Stack gap={3}>
-      {lead && <Md text={lead} />}
+      {lead && <Md text={plain(lead)} />}
       {first && (
         <div>
           <p className="mb-1 flex items-center gap-1.5 text-meta font-medium text-fg-3">
@@ -183,7 +273,8 @@ function Product({ text }: { text: string }) {
             {first.title}
           </p>
           <div className="type-reading text-fg-1">
-            <Md text={first.body} />
+            <Md text={plain(first.body)} />
+            <Projects text={first.body} p={p} />
           </div>
         </div>
       )}
@@ -204,8 +295,9 @@ function Product({ text }: { text: string }) {
                   {c.title}
                 </p>
                 <div className="text-meta text-fg-2">
-                  <Md text={c.body || '_Nothing yet._'} />
+                  <Md text={plain(c.body) || '_Nothing yet._'} />
                 </div>
+                <Projects text={c.body} p={p} />
               </div>
             )
           })}
@@ -336,76 +428,7 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
         </p>
       )}
       <Stack gap={4} className="@container">
-        <div>
-          <p className="text-small font-semibold text-fg-1">{g.chosen ? 'Direction' : 'Choose a direction'}</p>
-          <p className="mb-2 text-meta text-fg-3">
-            {g.chosen
-              ? 'Tickets are drafted for the one you chose.'
-              : 'No ticket is drafted until you choose one. You can switch later.'}
-          </p>
-          {g.directions.length ? (
-            <Grid gap={2} min="side">
-              {g.directions.map((d) => {
-                const on = d.id === g.chosen
-                return (
-                  <div
-                    key={d.id}
-                    className={`flex flex-col items-start gap-2 rounded-ctl px-3 py-2.5 ring-1 ${on ? 'bg-accent-soft/40 ring-accent/50' : 'ring-line'}`}
-                  >
-                    <p className="flex flex-wrap items-center gap-2 text-small font-medium text-fg-1">
-                      <Inline text={d.title} />
-                      {on && (
-                        <Badge tone="accent" icon={Check}>
-                          Chosen
-                        </Badge>
-                      )}
-                    </p>
-                    {d.how && (
-                      <p className="text-meta text-fg-2">
-                        <Inline text={coded(d.how)} />
-                      </p>
-                    )}
-                    {(d.cost || d.leaves) && (
-                      <dl className="flex flex-col gap-1 text-meta">
-                        {d.cost && (
-                          <div className="flex gap-2">
-                            <dt className="shrink-0 text-fg-4">Cost</dt>
-                            <dd className="text-fg-3">
-                              <Inline text={coded(d.cost)} />
-                            </dd>
-                          </div>
-                        )}
-                        {d.leaves && (
-                          <div className="flex gap-2">
-                            <dt className="shrink-0 text-fg-4">Leaves</dt>
-                            <dd className="text-fg-3">
-                              <Inline text={coded(d.leaves)} />
-                            </dd>
-                          </div>
-                        )}
-                      </dl>
-                    )}
-                    {!on && (
-                      <ActBtn
-                        variant={g.chosen ? 'outline' : 'primary'}
-                        size="sm"
-                        run={() => api(`/plans/${p.id}/direction`, { direction: d.id }).then(() => refresh('/plans'))}
-                        disabled={p.busy}
-                        className="mt-auto"
-                      >
-                        {g.chosen ? 'Switch to this' : 'Choose this direction'}
-                      </ActBtn>
-                    )}
-                  </div>
-                )
-              })}
-            </Grid>
-          ) : (
-            <Button variant="primary" size="sm" act={ways} disabled={p.busy}>
-              Ask for directions
-            </Button>
-          )}
-        </div>
+        <Directions p={p} g={g} ways={ways} />
         <div>
           <p className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-3">
             <span className="text-small font-semibold text-fg-1">The plan against the code</span>
@@ -454,5 +477,129 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
         </div>
       </Stack>
     </section>
+  )
+}
+
+const HOW_MUCH = [
+  { id: '0', label: 'None' },
+  { id: '25', label: 'A little' },
+  { id: '50', label: 'Half' },
+  { id: '75', label: 'Most' },
+  { id: '100', label: 'All' },
+]
+const wordOf = (v: number) => HOW_MUCH.find((x) => x.id === String(v))?.label ?? 'None'
+/**
+ * The ways to go, which are not exclusive: how much of each is done now, starting from what you set, else from the
+ * planner's own lean, else all of the first. One button drafts the tickets for the mix as it stands.
+ */
+function Directions({
+  p,
+  g,
+  ways,
+}: {
+  p: Plan
+  g: NonNullable<Plan['ground']>
+  ways: ReturnType<typeof useAct>
+}) {
+  const leans = g.directions.some((d) => d.lean !== undefined)
+  const kept = (id: string, i: number) =>
+    g.mix?.[id] ?? (g.chosen ? (id === g.chosen ? 100 : 0) : leans ? (g.directions[i].lean ?? 0) : i === 0 ? 100 : 0)
+  const start = Object.fromEntries(g.directions.map((d, i) => [d.id, kept(d.id, i)]))
+  const [mix, setMix] = useState<Record<string, number>>(start)
+  const moved = g.directions.some((d) => (mix[d.id] ?? 0) !== start[d.id])
+  const any = g.directions.some((d) => (mix[d.id] ?? 0) > 0)
+  if (!g.directions.length)
+    return (
+      <Stack gap={2} align="start">
+        <p className="text-small font-semibold text-fg-1">No directions yet</p>
+        <Button variant="primary" size="sm" act={ways} disabled={p.busy}>
+          Ask for directions
+        </Button>
+      </Stack>
+    )
+  return (
+    <div>
+      <p className="text-small font-semibold text-fg-1">{g.chosen ? 'Direction' : 'Choose the direction'}</p>
+      <p className="mb-2 text-meta text-fg-3">
+        The ways are not exclusive: set how much of each is done now.{' '}
+        {g.chosen
+          ? 'Tickets are drafted for the mix you set.'
+          : leans
+            ? 'It starts at what the planner would do. No ticket is drafted until you confirm.'
+            : 'No ticket is drafted until you confirm.'}
+      </p>
+      <Grid gap={2} min="side">
+        {g.directions.map((d) => {
+          const v = mix[d.id] ?? 0
+          return (
+            <div
+              key={d.id}
+              className={`flex min-w-0 flex-col items-start gap-2 rounded-ctl px-3 py-2.5 ring-1 ${v > 0 ? 'bg-accent-soft/40 ring-accent/50' : 'ring-line'}`}
+            >
+              <p className="text-small font-medium text-fg-1">
+                <Inline text={d.title} />
+              </p>
+              {d.how && (
+                <p className="text-meta text-fg-2">
+                  <Inline text={coded(d.how)} />
+                </p>
+              )}
+              {(d.cost || d.leaves || d.serves) && (
+                <dl className="flex flex-col gap-1 text-meta">
+                  {(
+                    [
+                      ['Cost', d.cost],
+                      ['Leaves', d.leaves],
+                      ['Prepares', d.serves && plain(d.serves)],
+                    ] as const
+                  )
+                    .filter(([, t]) => t)
+                    .map(([k, t]) => (
+                      <div key={k} className="flex gap-2">
+                        <dt className="shrink-0 text-fg-4">{k}</dt>
+                        <dd className="text-fg-3">
+                          <Inline text={coded(t!)} />
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+              )}
+              {d.serves && <Projects text={d.serves} p={p} />}
+              <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+                <Segmented
+                  size="sm"
+                  label={`How much of ${d.title}`}
+                  value={String(v)}
+                  options={HOW_MUCH}
+                  onChange={(x) => setMix((m) => ({ ...m, [d.id]: Number(x) }))}
+                />
+                {d.lean !== undefined && (
+                  <span className="text-meta text-fg-4">The planner would do {wordOf(d.lean).toLowerCase()}</span>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </Grid>
+      {(!g.chosen || moved) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <ActBtn
+            variant="primary"
+            size="sm"
+            icon={Check}
+            disabled={p.busy || !any}
+            tip={!any ? 'Set at least one direction above None' : undefined}
+            run={() => api(`/plans/${p.id}/direction`, { mix }).then(() => refresh('/plans'))}
+          >
+            {g.chosen ? 'Draft tickets for the new mix' : 'Draft tickets for this mix'}
+          </ActBtn>
+          {moved && (
+            <Button variant="ghost" size="sm" onClick={() => setMix(start)}>
+              Reset
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }

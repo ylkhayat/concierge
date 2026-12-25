@@ -18,14 +18,35 @@ export type Finding = {
   plan?: string
   files: string[]
 }
-/** A way to go: what it does first, what it costs, and what it leaves open or hard to change later. */
-export type Direction = { id: string; title: string; how: string; cost: string; leaves: string }
+/**
+ * A way to go: what it does first, what it costs, and what it leaves open or hard to change later. `lean`: how much of
+ * it the planner would do now (0 to 100; the ways are not exclusive). `serves`: what else it prepares for (another plan
+ * or product going the same way).
+ */
+export type Direction = {
+  id: string
+  title: string
+  how: string
+  cost: string
+  leaves: string
+  lean?: number
+  serves?: string
+}
+/** How much of a direction is done now: none, a little, half, most, all. */
+export const STEPS = [0, 25, 50, 75, 100] as const
+const step = (v: unknown): number | undefined => {
+  const n = typeof v === 'string' ? Number(v.replace('%', '')) : Number(v)
+  if (v === undefined || v === null || v === '' || !Number.isFinite(n)) return undefined
+  const pct = n > 0 && n <= 1 ? n * 100 : n
+  return STEPS.reduce((best, x) => (Math.abs(x - pct) < Math.abs(best - pct) ? x : best), 0 as number)
+}
 export type Ground = {
   sha: string // the commit that was read
   at: string
   findings: Finding[]
   directions: Direction[]
-  chosen?: string // the direction you picked
+  chosen?: string // the direction you picked (with a mix: the one that weighs the most)
+  mix?: Record<string, number> // how much of each direction is done now (STEPS), when you chose more than one way
   moved?: string[] // files a finding rests on that changed since that commit (plans.ts reads git)
 }
 const KINDS = ['exists', 'changes', 'missing', 'blocks'] as const
@@ -100,7 +121,15 @@ export function groundOf(
       how = text(o.how ?? o.summary ?? o.description ?? o.what ?? o.text, 400)
     if (!title) refused.push(`direction ${id}: it needs a "title" (and "how": what is built first)`)
     else if (!directions.some((x) => x.id === id))
-      directions.push({ id, title, how, cost: text(o.cost, 200), leaves: text(o.leaves ?? o.risk, 300) })
+      directions.push({
+        id,
+        title,
+        how,
+        cost: text(o.cost, 200),
+        leaves: text(o.leaves ?? o.risk, 300),
+        ...(step(o.lean ?? o.weight) !== undefined && { lean: step(o.lean ?? o.weight) }),
+        ...(text(o.serves ?? o.prepares, 240) && { serves: text(o.serves ?? o.prepares, 240) }),
+      })
   }
   // only directions sent: the findings already kept stay
   const given = Array.isArray(raw.findings) && raw.findings.length > 0
@@ -124,6 +153,23 @@ export function groundOf(
     }
   }
   return { ground: { sha, at, findings, directions }, refused }
+}
+
+/**
+ * The mix you set, as kept: a step for each direction that exists, at least one of them above none. The one that
+ * weighs the most is the chosen direction (the first of them on a tie).
+ */
+export function mixOf(g: Ground, raw: unknown): { mix: Record<string, number>; chosen: string } | undefined {
+  const mix: Record<string, number> = {}
+  for (const d of g.directions) mix[d.id] = step((raw as Record<string, unknown> | undefined)?.[d.id]) ?? 0
+  const top = g.directions.reduce((a, d) => (mix[d.id] > mix[a.id] ? d : a), g.directions[0])
+  return top && mix[top.id] > 0 ? { mix, chosen: top.id } : undefined
+}
+const HOW_MUCH: Record<number, string> = { 0: 'none', 25: 'a little', 50: 'half', 75: 'most', 100: 'all' }
+/** The mix in words: "all of Shortest, a little of With seams". One direction alone needs no mix. */
+export function mixWords(g: Ground): string {
+  const on = g.directions.filter((d) => (g.mix?.[d.id] ?? (d.id === g.chosen ? 100 : 0)) > 0)
+  return on.map((d) => `${HOW_MUCH[g.mix?.[d.id] ?? 100]} of "${d.title}"`).join(', ')
 }
 
 /** Whether the plan had tickets before it was ever assessed: such a plan goes on as it was (nothing is held back). */
@@ -177,7 +223,7 @@ export function groundMd(g: Ground): string {
   const dirs = g.directions
     .map(
       (d) =>
-        `- ${d.id === g.chosen ? '**Chosen: ' : '**'}${d.title}**: ${d.how}${d.cost ? ` Cost: ${d.cost}.` : ''}${d.leaves ? ` Leaves: ${d.leaves}` : ''}`,
+        `- ${g.mix ? `**${HOW_MUCH[g.mix[d.id] ?? 0]}: ` : d.id === g.chosen ? '**Chosen: ' : '**'}${d.title}**: ${d.how}${d.cost ? ` Cost: ${d.cost}.` : ''}${d.leaves ? ` Leaves: ${d.leaves}` : ''}${d.serves ? ` Prepares for: ${d.serves}` : ''}`,
     )
     .join('\n')
   return [
@@ -202,19 +248,28 @@ export function groundNote(g: Ground | undefined, readable: boolean, before: boo
   const list = g.findings
     .map((f) => `- ${f.id} (${f.kind}): ${f.text}${f.plan ? ` → plan: ${f.plan}` : ''} [${f.files.join(', ')}]`)
     .join('\n')
-  const dirs = g.directions.map((d) => `- ${d.id}: ${d.title}${d.id === g.chosen ? ' (CHOSEN)' : ''}`).join('\n')
+  const dirs = g.directions
+    .map(
+      (d) =>
+        `- ${d.id}: ${d.title}${g.mix ? ` (${HOW_MUCH[g.mix[d.id] ?? 0].toUpperCase()})` : d.id === g.chosen ? ' (CHOSEN)' : ''}`,
+    )
+    .join('\n')
   const moved = g.moved?.length
     ? `\nSince then these files changed: ${g.moved.join(', ')}. Read them again and write op ground again if a finding no longer holds.`
     : ''
-  const next = g.chosen
-    ? 'Draft tickets for the chosen direction only, each with "from" (its finding) and "touches" (the files it changes or adds).'
-    : 'No direction is chosen yet: ask which one (op ask, the directions as options, your recommendation as pick). Tickets wait for the answer.'
+  const mixed = g.mix && Object.values(g.mix).filter((v) => v > 0).length > 1
+  const next = mixed
+    ? `The directions are mixed: ${mixWords(g)}. Draft tickets in that proportion, each with "from" and "touches": a direction at "all" in full; at "most" or "half" its increments in the order that delivers first; at "a little" only the cheapest increment that prepares for it (a seam, a field, a record), so the rest can follow later without rework. Nothing for a direction at none. Say in each ticket's description which direction it serves.`
+    : g.chosen
+      ? 'Draft tickets for the chosen direction only, each with "from" (its finding) and "touches" (the files it changes or adds).'
+      : 'No direction is chosen yet: ask which one (op ask, the directions as options, your recommendation as pick). Tickets wait for the answer.'
   return `Where the code stands (read at ${g.sha.slice(0, 9)}):\n${list}\nDirections:\n${dirs}${moved}\n${next}`
 }
 
 /** The lines of the planner's protocol for all this (plans.ts PROTOCOL): the format Concierge reads back, no method. */
 export const GROUND_PROTOCOL = [
-  '  ground: {"op":"ground","findings":[{"id":"f1","kind":"exists|changes|missing|blocks","text":"the code today, one sentence, names from the code in `backticks`","plan":"what this plan does with it, one sentence","files":["server/x.ts"]}],"directions":[{"id":"d1","title":"Shortest: …","how":"what is built first and on what","cost":"about how much","leaves":"what stays open or hard to change"},{"id":"d2","title":"With seams: …","how":"…","cost":"…","leaves":"…"}]} where the code stands for this brief, the whole of it each time: every finding rests on files that are in the repository (paths from its root), and there are two or three directions, the shortest first. It goes in the PRD.',
+  '  ground: {"op":"ground","findings":[{"id":"f1","kind":"exists|changes|missing|blocks","text":"the code today, one sentence, names from the code in `backticks`","plan":"what this plan does with it, one sentence","files":["server/x.ts"]}],"directions":[{"id":"d1","title":"Shortest: …","how":"what is built first and on what","cost":"about how much","leaves":"what stays open or hard to change","lean":75,"serves":"what else it prepares for"},{"id":"d2","title":"With seams: …","how":"…","cost":"…","leaves":"…"}]} where the code stands for this brief, the whole of it each time: every finding rests on files that are in the repository (paths from its root), and there are two or three directions, the shortest first. It goes in the PRD.',
   '    kind is how the plan stands to the code: exists = the plan builds on it as it is; changes = the code goes another way today and the plan changes that (a change of direction: say it, never file it under exists); missing = the brief needs it and it is not there; blocks = it must be dealt with before the rest. Something not found is missing, never exists.',
+  '    directions are not exclusive: the person sets how much of each is done now. "lean" is your own answer to that (0, 25, 50, 75 or 100 for each), weighing what ships this plan against what prepares the other plans and products you were told of; "serves" names those it prepares for.',
   '  tickets, once a direction is chosen: add "from":"f2" (the finding it comes from) and "touches":["server/x.ts"] (the files it changes or adds) to each add.',
 ].join('\n')
