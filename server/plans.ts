@@ -46,6 +46,8 @@ import { reach, reachNote } from './launch.ts'
 import {
   compose,
   decisionsIn,
+  heldOf,
+  mergeHeld,
   partsOf,
   prdNote,
   readPrd,
@@ -79,15 +81,36 @@ function queued<T>(id: string, f: () => Promise<T>): Promise<T> {
 }
 const git = (dir: string, ...args: string[]) =>
   promisify(execFile)('git', args, { cwd: dir, timeout: 10_000, maxBuffer: 4 << 20 }).then((r) => r.stdout.trim())
-/** Where the code stands, written into the plan's PRD (its own part), after any change to it or to the direction. */
-const writeGround = (id: string) =>
-  queued(id, async () => {
-    const p = planOf(id)
-    if (!p?.ground) return
-    await readPrd(p).catch(() => {})
-    await writePrd(p, withCode(p.title, p.prd?.text || compose(p.title, ''), groundMd(p.ground)))
+/** The PRD as Concierge has it: what is held for it (not published yet), else the document as last read. */
+const prdText = (p: Plan) => p.prdHeld?.text || p.prd?.text || ''
+const hold = (p: Plan, text: string) => {
+  p.prdHeld = { text, at: new Date().toISOString() }
+  save()
+}
+/**
+ * Where the code stands, put in the plan's PRD (its own part) after any change to it or to the direction: held in
+ * Concierge. Nothing is written to the tracker until you publish (publishPrd, or applying the draft).
+ */
+const writeGround = (id: string) => {
+  const p = planOf(id)
+  if (p?.ground) hold(p, withCode(p.title, prdText(p) || compose(p.title, ''), groundMd(p.ground)))
+}
+/**
+ * Publish what is held for the PRD: the document is read as it is now, the held parts are put in it (mergeHeld), and
+ * it is written. Only ever from a press of yours (the Agreement's Publish, or Apply on the draft).
+ */
+export async function publishPrd(id: string) {
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
+  if (!p.prdHeld) return p
+  await queued(id, async () => {
+    await readPrd(p)
+    await writePrd(p, mergeHeld(p.title, p.prd?.text || compose(p.title, ''), p.prdHeld!.text))
+    p.prdHeld = undefined
     save()
-  }).catch(() => {})
+  })
+  return p
+}
 /** The direction you chose for a plan (planGround.ts): kept, written to the PRD, and said to the planner, which then drafts its tickets. */
 export async function chooseDirection(id: string, direction: string) {
   const p = planOf(id)
@@ -95,21 +118,22 @@ export async function chooseDirection(id: string, direction: string) {
   if (!p || !d) throw new Error('No such direction on this plan')
   p.ground!.chosen = d.id
   save()
-  void writeGround(id)
+  writeGround(id)
   await talk(id, `Go with: ${d.title}. Draft the tickets for it, each from its finding.`)
 }
 
-/** An engineering decision, added to the plan's PRD at once (no approval: the developer's part), with where it came from. */
+/**
+ * An engineering decision for the plan's PRD, with where it came from: held in Concierge with the plan at once (no
+ * approval: the developer's part), published with the rest when you publish.
+ */
 export function addDecision(id: string, text: string, from?: string) {
   return queued(id, async () => {
     const p = planOf(id)
     if (!p) return
-    await readPrd(p).catch(() => {})
     const said = text.trim().replace(/\s+/g, ' ').slice(0, 400)
-    if (partsOf(p.prd?.text ?? '').eng.includes(said.slice(0, 80))) return // said already
+    if (partsOf(prdText(p)).eng.includes(said.slice(0, 80))) return // said already
     const line = `- ${new Date().toISOString().slice(0, 10)}: ${said}${from ? ` (${from})` : ''}`
-    await writePrd(p, withDecision(p.prd?.text || compose(p.title, ''), line))
-    save()
+    hold(p, withDecision(prdText(p) || compose(p.title, ''), line))
   })
 }
 /** The plan's PRD as the page shows it: read fresh from Linear. */
@@ -120,7 +144,16 @@ export async function prdView(id: string) {
   save()
   // which repository its planner reads, and whether it is checked out here to be read
   const reads = (await checkoutOf(p))?.repo
-  return { url: p.prd?.url, at: p.prd?.at, linear: !!p.project, repo: repoOf(p), reads, ...partsOf(p.prd?.text ?? '') }
+  return {
+    url: p.prd?.url,
+    at: p.prd?.at,
+    linear: !!p.project,
+    repo: repoOf(p),
+    reads,
+    // what is shown is what Concierge has; `held` says what of it the document does not have yet
+    held: heldOf(p.prd?.text ?? '', p.prdHeld?.text),
+    ...partsOf(prdText(p)),
+  }
 }
 /** The plan a ticket in Linear belongs to (its identifier is its id on the map). */
 export const planOfTicket = (ids: string[]) => plans().find((p) => p.nodes.some((n) => n.created && ids.includes(n.id)))
@@ -520,7 +553,18 @@ export async function applyScenario(id: string) {
         await readPrd(p)
         await writePrd(p, withProduct(p.title, p.prd?.text ?? '', prd.product))
       })
+      // (the held text takes the new Product part too, so the page shows what was just written)
+      if (p.prdHeld) p.prdHeld.text = withProduct(p.title, p.prdHeld.text, prd.product)
       results.push({ identifier: "PRD: Product's part", ok: true })
+    } catch (e) {
+      results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) })
+    }
+  }
+  // what Concierge held for the PRD meanwhile (where the code stands, decisions) is published with the draft
+  if (p.prdHeld && p.project) {
+    try {
+      await publishPrd(id)
+      results.push({ identifier: 'PRD: the code and decisions', ok: true })
     } catch (e) {
       results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) })
     }
@@ -726,7 +770,7 @@ export const PROTOCOL = [
   '  linear: {"op":"linear","id":"AI-1640","title":"…","description":"…","state":"triage|backlog|unstarted|started|completed|canceled"} an item already in Linear (its id is its Linear identifier): its title, description or status there. Any of them; use it whenever the product manager asks to rename, normalize, move to Backlog/Todo, close or cancel what is in Linear. It goes into the draft like every change, and Apply writes it to Linear; never tell them you cannot change Linear.',
   '  linear-write: {"op":"linear-write","mutation":"customViewCreate","input":{…Linear\'s GraphQL input…},"target":"id for an update","why":"in a few words"} anything else in Linear: a custom view, a label, a relation between issues, a comment on an issue (commentCreate, input issueId and body), the project, a milestone, a project status post, a document, a cycle (customViewCreate/Update, issueLabelCreate/Update, issueCreate/Update, issueRelationCreate, commentCreate, projectUpdate, projectMilestoneCreate/Update, projectUpdateCreate, documentCreate/Update, cycleCreate/Update). Read Linear first for the ids it needs (team, project, labels, states). It goes into the draft; Apply makes it. Deleting and archiving are left to the product manager.',
   '  prd:    {"op":"prd","product":"## Goal\\n…the whole new Product part as markdown, newlines escaped as \\n, on this one line…","why":"in a few words"} (the field is "product") the PRD\'s Product part (what product and engineering agreed): rewrite it when the product manager agrees something new or asks you to write it down. It goes into the draft; Apply writes it.',
-  '  decision: {"op":"decision","text":"one sentence"} an engineering decision settled in this conversation (an approach chosen, a constraint found): added to the PRD\'s Engineering decisions at once.',
+  '  decision: {"op":"decision","text":"one sentence"} an engineering decision settled in this conversation (an approach chosen, a constraint found): added to the PRD\'s Engineering decisions, held with the plan until the product manager publishes.',
   '  move:   {"op":"move","id":"t3","rank":2.5,"parent":"e2","priority":1,"estimate":5,"cut":true} (its place in the order of work, under which epic, how urgent, how big, or cut to Later and back with cut:false; works on items in Linear too)',
   '  remove: {"op":"remove","id":"t3"} (its children go too)',
   '  spinoff: {"op":"spinoff","title":"Knows me","brief":"what the new plan is for, in a few sentences","ids":["e4"],"tie":"needs|parallel|feeds"} work that leaves this plan for a plan of its own (the product manager says "move it to another project", "split this out", "its own project", or picks such an answer): the new plan is made at once, local only (nothing in Linear), with those items and everything under them, tied to this one (tie as the new plan reads it: needs = it starts after this one; parallel = beside it; feeds = it comes first); it shows in the list of plans and its own planner starts shaping it by itself. The items leave this map with the draft. Do it yourself the moment it is decided, without asking again: use it instead of remove, never only a sentence in the PRD. Say in one line that the new plan exists and is being shaped, then carry on with this one. Items already in Linear cannot move this way: say so.',
@@ -835,7 +879,7 @@ export async function talk(id: string, text: string, again = false, quiet = fals
   const said = !p.ground?.chosen && p.ground?.directions.find((d) => text.includes(d.title))
   if (said) {
     p.ground!.chosen = said.id
-    void writeGround(id)
+    writeGround(id)
   }
   // (again: the same message, its session gone: it is already in the conversation and its step already taken)
   if (!again) {
@@ -910,9 +954,9 @@ What this plan must cover for it (id: title, and the ticket covering it):\n${cov
 Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in your gaps op (area compliance, security, rollout or research), most important first; add tickets for them when asked. Set "risk" on tickets that carry a real risk.`
     : ''
   if (!p.idea) await queued(id, () => readPrd(p)).catch(() => {})
-  const agreed = p.prd?.text?.trim()
+  const agreed = prdText(p).trim()
     ? (() => {
-        const x = partsOf(p.prd!.text)
+        const x = partsOf(prdText(p))
         return `The PRD (the agreement; Product's part wins):\n${'## Product: what we agreed'}\n${(x.product || '(nothing agreed yet)').slice(0, 8000)}\n## Engineering decisions\n${(x.eng || '(none yet)').slice(-3000)}`
       })()
     : 'There is no PRD yet: once something is agreed, write it down with op prd.'
@@ -1024,7 +1068,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
           const kept =
             p.ground?.chosen && g.ground.directions.some((d) => d.id === p.ground!.chosen) ? p.ground.chosen : undefined
           p.ground = { ...g.ground, ...(kept && { chosen: kept }) }
-          void writeGround(p.id)
+          writeGround(p.id)
           drew = true
         }
       }

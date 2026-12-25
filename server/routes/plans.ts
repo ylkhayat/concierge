@@ -38,6 +38,7 @@ import {
   repoOf,
   talk as talkPlan,
   chooseDirection,
+  publishPrd,
   undoRedo as undoRedoPlan,
   withHistory,
   type Op as PlanOp,
@@ -368,6 +369,14 @@ export function plansRoutes(app: App) {
       return c.json(await prdView(c.req.param('id')))
     } catch (e) {
       return c.json({ error: (e as Error).message }, 400)
+    }
+  })
+  // publish what Concierge holds for the PRD (where the code stands, decisions): only ever from this press
+  app.post('/plans/:id/prd/publish', async (c) => {
+    try {
+      return c.json(withHistory(await publishPrd(c.req.param('id'))))
+    } catch (e) {
+      return planErr(c, e)
     }
   })
   // a workspace's planning rules (Settings → Workspaces)

@@ -159,3 +159,28 @@ test("the PRD keeps where the code stands between Product's part and the decisio
     code: '',
   })
 })
+
+test('what Concierge holds for the PRD is merged into the document as it is when you publish, and counted until then', async () => {
+  const { compose, heldOf, mergeHeld, partsOf, withCode, withDecision } = await import('./prd.ts')
+  const live = compose('Pause', 'Admins can pause.', '- 2026-12-01: keep data (dev)')
+  // held: the code part and one new decision, made from an older copy of the document
+  let held = withCode('Pause', live, '**There**\n- one route file (`server/accounts.ts`)')
+  held = withDecision(held, '- 2026-12-25: a flag on the account (planner)')
+  assert.deepEqual(heldOf(live, held), { code: true, decisions: 1 })
+  assert.deepEqual(heldOf(live, undefined), { code: false, decisions: 0 })
+  // meanwhile someone edited Product's part and added a decision in the document itself
+  const now = compose(
+    'Pause',
+    'Admins and owners can pause.',
+    '- 2026-12-01: keep data (dev)\n- 2026-12-20: no email (dev)',
+  )
+  const out = partsOf(mergeHeld('Pause', now, held))
+  assert.equal(out.product, 'Admins and owners can pause.')
+  assert.match(out.code, /one route file/)
+  assert.equal(
+    out.eng,
+    '- 2026-12-01: keep data (dev)\n- 2026-12-20: no email (dev)\n- 2026-12-25: a flag on the account (planner)',
+  )
+  // once published nothing is held
+  assert.deepEqual(heldOf(mergeHeld('Pause', now, held), held), { code: false, decisions: 0 })
+})

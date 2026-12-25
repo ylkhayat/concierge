@@ -75,6 +75,28 @@ export async function readPrd(p: Plan): Promise<Prd | undefined> {
   return p.prd
 }
 
+/**
+ * What Concierge holds for the PRD and has not published: where the code stands and engineering decisions are kept
+ * with the plan (`prdHeld`) and reach the document only when you publish. `mergeHeld` is the document as it will be:
+ * Product's part as the document has it now (someone may have edited it there), the held code part, and the
+ * document's decisions followed by the held ones it does not have. `heldOf` says what is waiting.
+ */
+export function mergeHeld(title: string, live: string, held: string): string {
+  const a = partsOf(live),
+    b = partsOf(held)
+  const more = b.eng.split('\n').filter((l) => l.trim() && !a.eng.includes(l.trim()))
+  return compose(title, a.product, [a.eng, ...more].filter(Boolean).join('\n'), b.code || a.code)
+}
+export function heldOf(live: string, held?: string): { code: boolean; decisions: number } {
+  if (!held) return { code: false, decisions: 0 }
+  const a = partsOf(live),
+    b = partsOf(held)
+  return {
+    code: !!b.code && b.code !== a.code,
+    decisions: b.eng.split('\n').filter((l) => l.trim() && !a.eng.includes(l.trim())).length,
+  }
+}
+
 /** Writes its text (made on the project the first time); the caller saves. */
 export async function writePrd(p: Plan, text: string) {
   if (p.project) {

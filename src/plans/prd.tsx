@@ -23,6 +23,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
     eng: string
     repo?: string
     reads?: string
+    held?: { code: boolean; decisions: number }
   }>(`/plans/${p.id}/prd?v=${encodeURIComponent(p.at)}`, { staleTime: 30_000 })
   const d = q.data
   const drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
@@ -62,6 +63,28 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
               </a>
             )}
           </div>
+          {d?.linear && (d.held?.code || !!d.held?.decisions) && (
+            <p className="flex flex-wrap items-center gap-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">
+              <span className="min-w-0 flex-1">
+                Held in Concierge, not in Linear yet:{' '}
+                {[
+                  d.held.code && 'where the code stands',
+                  d.held.decisions && `${d.held.decisions} decision${d.held.decisions === 1 ? '' : 's'}`,
+                ]
+                  .filter(Boolean)
+                  .join(' and ')}
+                . Nothing is written until you publish.
+              </span>
+              <ActBtn
+                variant="outline"
+                size="sm"
+                run={() => api(`/plans/${p.id}/prd/publish`, {}).then(() => refresh('/plans'))}
+                className="shrink-0"
+              >
+                Publish to Linear
+              </ActBtn>
+            </p>
+          )}
           <section className="card px-3.5 py-3">
             <p className="mb-1.5 label text-fg-4">
               Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins</span>

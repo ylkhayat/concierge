@@ -2833,6 +2833,7 @@ http
         product: '## Goal\nAn admin pauses a member, and the seat is not billed while paused.',
         eng: '- 2026-12-20: paused members keep their data (planner)',
         code: '',
+        held: { code: true, decisions: 1 },
       })
     if (p === '/plans' && process.env.MOCK_PLANS === 'none') return json(res, { plans: [] })
     if (p === '/plans')
