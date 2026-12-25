@@ -44,7 +44,7 @@ import { DESK, escOf, isGuide, pageOf, step, stepAsks, type Focus, type Seated }
 import { DOOR, SAID, stepOf, wheelOf, type Door, type Open } from './wheel.ts'
 import { hereOf, watchOf } from './watch.ts'
 import './dock.css'
-import { useApi, useLive } from '../../query.ts'
+import { refresh, useApi, useLive } from '../../query.ts'
 import type { Run } from '../agents/agentRows.ts'
 import { composer, facts, focusDock } from './dom.ts'
 import { stack, useStackShown } from './stack.ts'
@@ -251,7 +251,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
    *  continues that guide. `leg`: the answer was behind a door the cursor opened (a tab, a group, another page): asked again
    *  there, twice at most. Only the guide that is shown moves the page: one that waits elsewhere keeps its answer for its seat. */
   const byCursor = useRef(false) // the page is changing because the cursor opened it
-  const askNow = useRef(async (q: string, leg = 0, on?: Guide): Promise<Guide | undefined> => {
+  const askNow = useRef(async (q: string, leg = 0, on?: Guide, kept?: string): Promise<Guide | undefined> => {
     const { ctx, shell, desk } = live.current
     const key = ctx?.key ?? `app:${shell.dest}`
     const was = on ?? guides.shown()
@@ -283,6 +283,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
           target: shell.dest === 'codebase' ? codebaseGuide.repo : (shell.openPr ?? shell.openTicket),
           mode: nav.page?.mode,
           ...(startItem && { start: startItem.key, startWhy: startItem.why }),
+          ...(kept && { kept }),
           ...(places?.sent.length && { places: places.sent }),
         },
         ...(model.body && { model: model.body.model }),
@@ -302,7 +303,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
           steps,
           find,
           reveal: map?.reveal,
-          // (the Codebase map is walked by hand: each step waits, the map is big and every box is worth a look)
+          // (the Codebase map is walked by hand, Back and Next: nothing is timed, the map is big and every box is worth a look)
           ...(map && { manual: true }),
           lost: () => g.card.unwalk(),
           ...(places && {
@@ -324,8 +325,14 @@ export function ChatDock({ shell }: { shell: Shell }) {
       },
     )
     if (g.cur.get() === mine) g.cur.rest()
+    // (an answer on the Codebase map is kept: its list of what was asked is read again)
+    if (map) refresh('/assistant/kept')
     return g
   }).current
+  useEffect(() => {
+    codebaseGuide.again = (q, kept) => void askNow(q, 0, undefined, kept)
+    return () => void (codebaseGuide.again = undefined)
+  }, [askNow])
 
   const submit = useRef((text: string, o: { answering: boolean }): Submit => {
     const { nav, ctx, shell, verbs, sendChange } = live.current

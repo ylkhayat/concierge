@@ -328,7 +328,46 @@ export function promptOf(text: string, snapshot: string, dests: Dests, history: 
 }
 
 // --- the caps, kept in state (store.ts `assistant`): dollars by day, and when each of the last hour's questions was asked
-export type Use = { usd: Record<string, number>; asks: number[] }
+/** An answer given on a repository's Codebase map, kept so it can be read and walked again with no model: the question,
+ *  what was said, the places it walked, what it was drawn from and what it cost. */
+export type Kept = {
+  id: string
+  at: number
+  repo: string
+  q: string
+  answer: string
+  tour?: TourStep[]
+  looked?: string
+  usd: number
+  model?: string
+}
+export const KEPT_DAYS = 30
+export const KEPT_MAX = 200
+export type Use = { usd: Record<string, number>; asks: number[]; kept?: Kept[] }
+/** The answers kept for a repository, the newest first; those past KEPT_DAYS are gone. */
+export function keptFor(u: Use, repo: string, now: number): Kept[] {
+  return (u.kept ?? []).filter((k) => k.repo === repo && now - k.at < KEPT_DAYS * 864e5).sort((a, b) => b.at - a.at)
+}
+function keep(d: Deps, repo: string, q: string, a: Answer) {
+  if (!a.ok) return
+  const u = d.use()
+  const now = d.now()
+  u.kept = [
+    ...(u.kept ?? []).filter((k) => now - k.at < KEPT_DAYS * 864e5),
+    {
+      id: `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      at: now,
+      repo,
+      q: datum(q, 600) ?? '',
+      answer: a.answer,
+      ...(a.tour?.length && { tour: a.tour }),
+      ...(a.looked && { looked: a.looked }),
+      usd: a.cost.usd,
+      ...(a.cost.model && { model: a.cost.model }),
+    },
+  ].slice(-KEPT_MAX)
+  d.saved()
+}
 export type Why = 'signin' | 'budget' | 'cap' | 'hourly' | 'question-cap' | 'model' | 'failed' | 'empty'
 export const say = (why: Why, more?: string): string =>
   ({
@@ -372,7 +411,12 @@ export type Request = {
   text?: string
   /** `start`: the Inbox's own top item ("pr:<id>" or "ticket:<id>", `startWhy` its one-line reason), read by the page from
    *  the list it shows, for the questions the server answers without a model. Checked against the data before use. */
-  page?: Page & { start?: string; startWhy?: string; places?: Place[] }
+  page?: Page & {
+    start?: string
+    startWhy?: string
+    places?: Place[]
+    /** a kept answer, asked for again by its id */ kept?: string
+  }
   model?: import('./modelChoice.ts').Choice
   history?: Turn[]
 }
@@ -610,10 +654,24 @@ export async function answer(req: Request, d: Deps, onPartial?: (answerSoFar: st
   // on the Codebase map of a mapped repository, a question that names a symbol is answered by the code graph itself: at
   // once, no model, no cost, whatever the budget or the account (the guide below reads the code for every other question)
   const cb = req.page?.view === 'codebase' && req.page.target ? await d.codebase?.(req.page.target) : undefined
+  // an answer kept from before, asked for again: as it was said then, nothing is asked of a model or of the graph
+  const was =
+    cb && req.page?.kept ? d.use().kept?.find((k) => k.id === req.page!.kept && k.repo === req.page!.target) : undefined
+  if (cb && was)
+    return {
+      ok: true,
+      answer: was.answer,
+      intents: [],
+      ...(was.tour?.length && { tour: tourOf(was.tour, cb.places) }),
+      looked: `the answer of ${new Date(was.at).toLocaleDateString('en-CA')}`,
+      cost: { usd: 0, provider: 'claude', model: 'kept' },
+      dropped: 0,
+      truncated: false,
+    }
   const quick = cb && (await d.quick?.(req.page!.target!, text).catch(() => undefined))
   if (cb && quick) {
     const tour = tourOf(quick.steps, cb.places)
-    return {
+    const said: Answer = {
       ok: true,
       answer: datum(quick.answer, 600),
       intents: [],
@@ -623,6 +681,8 @@ export async function answer(req: Request, d: Deps, onPartial?: (answerSoFar: st
       dropped: 0,
       truncated: false,
     }
+    keep(d, req.page!.target!, text, said)
+    return said
   }
   // Basic always uses Auto: a pick sent anyway is ignored, not refused
   const routed = await d.route(d.advanced() ? req.model : undefined)
@@ -631,7 +691,9 @@ export async function answer(req: Request, d: Deps, onPartial?: (answerSoFar: st
   // on the Codebase map of a mapped repository the question is the guide's: it reads the code (its own cap, by the question)
   if (cb) {
     const known = (await d.graph?.(req.page!.target!, text).catch(() => '')) ?? ''
-    return guide(text, { ...cb, known }, routed, d, req.history, onPartial)
+    const said = await guide(text, { ...cb, known }, routed, d, req.history, onPartial)
+    keep(d, req.page!.target!, text, said)
+    return said
   }
   const { spent, asks, use } = usedNow(d)
   const left = d.capUsd() - spent

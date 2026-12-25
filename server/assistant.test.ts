@@ -5,6 +5,8 @@ import {
   OFFER_ACTIONS,
   QUESTION_CAP_USD,
   answer,
+  keptFor,
+  KEPT_DAYS,
   partialAnswer,
   placesOf,
   stepsOf,
@@ -544,4 +546,38 @@ test('a guide is walked, never read as a move', async () => {
   const s = "guide me through the most important work for the agent that's open to review"
   assert.equal(guides(s), true)
   assert.equal(isStartHere(s), false)
+})
+
+test('an answer on a Codebase map is kept, listed newest first, and given again by its id with no model', async () => {
+  const places = [{ at: 'apps/api', what: 'the API' }]
+  let t = Date.parse('2026-12-17T10:00:00')
+  const { d, calls, use } = deps({
+    codebase: async () => ({ path: '/x', places }),
+    quick: async (_r, text) =>
+      /createSeat/.test(text) ? { answer: 'It is in apps/api.', steps: [{ at: 'apps/api', say: 'Here.' }] } : undefined,
+    now: () => t,
+  })
+  const page = { view: 'codebase', target: 'acme/app' }
+  const a = await answer({ text: 'where is `createSeat`', page }, d)
+  assert.ok(a.ok)
+  t += 60_000
+  await answer({ text: 'where is `createSeat` again', page }, d)
+  const kept = keptFor(use, 'acme/app', t)
+  assert.deepEqual(
+    kept.map((k) => k.q),
+    ['where is `createSeat` again', 'where is `createSeat`'],
+  )
+  assert.equal(kept[1].answer, 'It is in apps/api.')
+  assert.deepEqual(kept[1].tour, [{ at: 'apps/api', say: 'Here.' }])
+  assert.deepEqual(keptFor(use, 'other/repo', t), [])
+  // asked again by its id: the same words and walk, nothing asked of a model, and it is not kept a second time
+  const again = await answer({ text: kept[1].q, page: { ...page, kept: kept[1].id } }, d)
+  assert.ok(again.ok)
+  assert.equal(again.answer, 'It is in apps/api.')
+  assert.equal(again.tour?.[0].at, 'apps/api')
+  assert.equal(again.cost.usd, 0)
+  assert.equal(calls.length, 0)
+  assert.equal(keptFor(use, 'acme/app', t).length, 2)
+  // past its days it is gone
+  assert.deepEqual(keptFor(use, 'acme/app', t + (KEPT_DAYS + 1) * 864e5), [])
 })

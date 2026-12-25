@@ -376,7 +376,7 @@ type State = {
   discussions?: Record<string, import('./discussions.ts').Discussion> // "<target>|<topic>": the Intent and Understanding talks beside a PR or ticket
   // what each provider cost and used, per day: dollars where known, and tokens
   spendBy?: Record<string, Record<string, { usd: number; input: number; output: number; runs: number }>> // how often runs loaded each org skill
-  assistant?: { usd: Record<string, number>; asks: number[] } // what the assistant spent a day (its own cap) and when the last hour's questions were asked (assistant.ts)
+  assistant?: import('./assistant.ts').Use // what the assistant spent a day (its own cap) and when the last hour's questions were asked (assistant.ts)
   upstreamTold?: { at: string; behind: number } // a fork: when it was last told the original repo moved on (index.ts)
   alerts?: Record<string, import('./alerts.ts').Alert> // in-app alerts, one per PR or ticket (alerts.ts)
   connected?: string[] // connector fixes applied (e.g. Linear by API key), re-applied when the container is rebuilt

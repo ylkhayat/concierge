@@ -1948,6 +1948,30 @@ http
     // unavailable answer (no account signed in), "slow" streams for seconds (to Stop it), "red" points at a PR with a Fix CI
     // offer, "settings" names a Settings page, "long" an answer longer than three lines; any other is the short one with chips.
     // ?stream=1 sends { partial } lines, then { done }.
+    // what was asked on a repository's Codebase map before (server/assistant.ts Kept): two, one walked and one only said
+    if (p === '/assistant/kept')
+      return json(res, [
+        {
+          id: 'k1',
+          at: Date.now() - 40 * 60_000,
+          repo: 'acme/app',
+          q: 'Where is `createSeat` defined, and who calls it?',
+          answer: '`createSeat` is defined in apps/api/seats.ts:12. 4 call sites in 3 files reach it.',
+          tour: [{ at: 'apps/api', say: '`createSeat` is defined here: seats.ts, line 12.' }],
+          looked: 'the code graph',
+          usd: 0,
+        },
+        {
+          id: 'k2',
+          at: Date.now() - 26 * 3600_000,
+          repo: 'acme/app',
+          q: 'where do all the skills live and in which language are they?',
+          answer: 'Skills live in apps/api/skills as Markdown with TypeScript wrappers.',
+          looked: 'the repository',
+          usd: 0.021,
+          model: 'haiku',
+        },
+      ])
     if (p === '/assistant/ask' && req.method === 'POST') {
       const b = await bodyOf(req),
         t = String(b.text ?? '').toLowerCase()

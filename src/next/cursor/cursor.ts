@@ -18,7 +18,7 @@ export type Tour = {
   open?: (s: Step) => void
   /** none of the places left is on screen: the walk ended without them */
   lost?: () => void
-  /** it never goes on by itself: each step waits for the person (Next, Back, the arrows, a dot) */
+  /** nothing is timed: only the person moves it (Next, Back, the arrows, a dot) */
   manual?: boolean
   /** the last step has been read and its door opened: what comes next (ask again with what it shows) */
   then?: () => void

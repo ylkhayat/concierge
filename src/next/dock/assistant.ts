@@ -250,6 +250,8 @@ export type TourStep = { at: string; say: string; open?: true }
 export const codebaseGuide = {
   repo: undefined as string | undefined,
   host: undefined as Pick<Tour, 'find' | 'reveal'> | undefined,
+  /** an answer kept from before (GET /assistant/kept), read and walked again: set by the dock, called by the map */
+  again: undefined as ((q: string, kept: string) => void) | undefined,
 }
 export const historyOf = (c: Card | undefined, key: string): Turn[] =>
   c && c.key === key
@@ -258,7 +260,15 @@ export const historyOf = (c: Card | undefined, key: string): Turn[] =>
 
 export type AskReq = {
   text: string
-  page: { view: string; target?: string; mode?: string; start?: string; startWhy?: string; places?: Sent[] }
+  page: {
+    view: string
+    target?: string
+    mode?: string
+    start?: string
+    startWhy?: string
+    places?: Sent[]
+    kept?: string
+  }
   model?: { account: string; model?: string }
   history?: Turn[]
 }

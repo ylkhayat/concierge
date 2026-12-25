@@ -21,9 +21,12 @@ import {
   CircleOff,
   Cpu,
   Folder,
+  History,
   Map as MapIcon,
+  MessageSquareText,
   Minimize2,
   RefreshCw,
+  Route,
   UserRound,
   Waypoints,
   X,
@@ -32,6 +35,8 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Codebase as Data } from '../../server/explain.ts'
 import type { GraphShape } from '../../server/codeGraph.ts'
+import type { Kept } from '../../server/assistant.ts'
+import { Menu } from '../design/Menu.tsx'
 import { api, flowControls, useIsDark, type Health, calm } from '../lib.ts'
 import { Empty, ErrorState } from '../design/Empty.tsx'
 import { PageHead, useRowKeys } from '../next/kit/PageHead.tsx'
@@ -364,6 +369,8 @@ function Map_({
     api('/codegraph', { repo, action }).then(() => refresh('/codegraph')),
   )
   const graphDo = (action: 'rebuild' | 'on' | 'off', said: string) => void graphAct.elsewhere(toast, said)(action)
+  // what was asked on this repository's map before, kept on the server: read and walked again, no model
+  const kept = useApi<Kept[]>(`/assistant/kept?repo=${encodeURIComponent(repo)}`).data ?? []
   const hasGraph = !!graph?.meta && graph.state !== 'off'
   const shape = useApi<GraphShape>(
     hasGraph && graphLens ? `/codegraph/shape?repo=${encodeURIComponent(repo)}&at=${graph.meta?.head}` : undefined,
@@ -704,6 +711,29 @@ function Map_({
           onClick={() => setOpen(() => new Set())}
         />
       )}
+      <Tip
+        text={kept.length ? 'What was asked on this map, to read and walk again' : 'Nothing was asked on this map yet'}
+      >
+        <Menu
+          variant="ghost"
+          size="md"
+          icon={History}
+          label="Asked before"
+          disabled={!kept.length}
+          side="bottom"
+          align="end"
+          items={[
+            { heading: 'Asked before' },
+            ...kept.slice(0, 12).map((k) => ({
+              id: k.id,
+              label: k.q.length > 64 ? `${k.q.slice(0, 63)}…` : k.q,
+              hint: ago(new Date(k.at).toISOString()),
+              icon: k.tour?.length ? Route : MessageSquareText,
+              onSelect: () => codebaseGuide.again?.(k.q, k.id),
+            })),
+          ]}
+        />
+      </Tip>
       <div className="relative w-56 min-w-0 shrink">
         <SearchField
           data-filter

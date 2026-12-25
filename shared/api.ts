@@ -128,6 +128,7 @@ export const AssistantAsk = v.looseObject({
       mode: text,
       start: v.optional(text),
       startWhy: v.optional(text),
+      kept: v.optional(text), // a kept answer (GET /assistant/kept), asked for again
       // what is on the screen, for the cursor to point at (src/next/cursor/places.ts): the server clips and scrubs it
       places: v.optional(
         v.array(v.looseObject({ at: v.string(), what: v.optional(v.string()), open: v.optional(v.boolean()) })),

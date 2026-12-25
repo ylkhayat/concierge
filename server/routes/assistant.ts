@@ -13,7 +13,7 @@ import { config, userConfig } from '../config.ts'
 import { codebase } from '../explain.ts'
 import { graphNotes, quickAnswer } from '../codeGraph.ts'
 import { ask } from '../ask.ts'
-import { answer, DAY_CAP_USD, say, type Deps, type Why } from '../assistant.ts'
+import { answer, DAY_CAP_USD, keptFor, say, type Deps, type Why } from '../assistant.ts'
 import { liveSource } from '../assistantSnapshot.ts'
 import { levelOf } from '../level.ts'
 import { resolve } from '../modelChoice.ts'
@@ -68,6 +68,8 @@ export const realDeps: Deps = {
 }
 
 export function assistantRoutes(app: App, deps: Deps = realDeps) {
+  // the answers given on a repository's Codebase map, the newest first: read and walked again from the page, no model
+  app.get('/assistant/kept', (c) => c.json(keptFor(deps.use(), c.req.query('repo') ?? '', deps.now())))
   app.post('/assistant/ask', async (c) => {
     const b = await bodyOf(c, AssistantAsk)
     if (!b.ok) return b.res
@@ -80,6 +82,7 @@ export function assistantRoutes(app: App, deps: Deps = realDeps) {
         start: b.body.page.start,
         startWhy: b.body.page.startWhy,
         places: b.body.page.places,
+        kept: b.body.page.kept,
       },
       model: b.body.model,
       history: b.body.history,
