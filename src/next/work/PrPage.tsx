@@ -972,6 +972,7 @@ export function NextPrThread(given: PrThreadProps) {
             name: 'The work',
             node: (
               <WorkStrip
+                wrap
                 key="work"
                 work={work}
                 here={`pr:${pr.id}`}

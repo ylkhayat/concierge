@@ -113,9 +113,12 @@ export function WorkStrip({
   here,
   onOpen,
   toast,
+  wrap,
 }: {
   work?: WorkView
   here: string
+  /** in a pane's Details: the parts go on to the next line, as many as there are (nothing scrolls sideways) */
+  wrap?: boolean
   onOpen: (key: string) => void
   toast: Toast
 }) {
@@ -123,7 +126,11 @@ export function WorkStrip({
   const pair = (k: string) => work.links.find(([a, b]) => a === k || b === k)
   return (
     <div
-      className="flex min-w-0 flex-[1_1_0] items-center gap-1 overflow-x-auto whitespace-nowrap text-meta [scrollbar-width:none]"
+      className={
+        wrap
+          ? 'flex min-w-0 flex-wrap items-center gap-1 text-meta'
+          : 'flex min-w-0 flex-[1_1_0] items-center gap-1 overflow-x-auto whitespace-nowrap text-meta [scrollbar-width:none]'
+      }
       aria-label="This work's parts"
       title="One work: these share one memory, one pair of cards and one chat"
     >

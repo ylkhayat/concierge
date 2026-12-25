@@ -696,6 +696,7 @@ export function NextTicketThread(given: TicketThreadProps) {
             name: 'The work',
             node: (
               <WorkStrip
+                wrap
                 key="work"
                 work={work}
                 here={`ticket:${t.id}`}
