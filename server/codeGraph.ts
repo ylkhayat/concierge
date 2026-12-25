@@ -611,7 +611,7 @@ export function graphFact(repos: string | string[] | undefined, base?: string): 
   const own = other ? metaAt(main.repo, other) : undefined
   const of = ms.map((m) => `${m.repo} (${m.branch} at ${m.head.slice(0, 9)}, ${m.nodes} symbols)`).join(', ')
   return [
-    `\n\nCode graph: there is one for ${of}. Ask it before reading file after file, from inside that repository's folder:`,
+    `\n\nCode graph: there is one for ${of}. Ask it FIRST, before any search or file read, from inside that repository's folder, and open only the files its answers name; when you say what you read, say what you asked it:`,
     '`concierge-code def NAME` (where it is defined), `concierge-code callers NAME` (every call site), `concierge-code affected NAME` (what a change to it reaches), `concierge-code explain NAME` (it and its neighbours), `concierge-code path A B` (how two things connect).',
     other
       ? own

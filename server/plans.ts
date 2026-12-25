@@ -1182,7 +1182,20 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
         tools: code ? ['Read', 'Grep', 'Glob', 'Bash'] : [],
         allowed: [
           ...(code
-            ? ['Read', 'Grep', 'Glob', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(ls:*)', 'Bash(concierge-code:*)']
+            ? [
+                'Read',
+                'Grep',
+                'Glob',
+                'Bash(git log:*)',
+                'Bash(git show:*)',
+                'Bash(git diff:*)',
+                'Bash(git branch -r:*)',
+                'Bash(git branch -a:*)',
+                'Bash(git for-each-ref:*)',
+                'Bash(git ls-remote:*)',
+                'Bash(ls:*)',
+                'Bash(concierge-code:*)',
+              ]
             : []),
           ...config.agent.allowedTools.filter((t) => t.startsWith('mcp__')),
         ],
