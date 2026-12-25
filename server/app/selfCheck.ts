@@ -21,6 +21,7 @@ import { ciAsk } from '../ci.ts'
 import { domainOf, writeDomain, writingDomain } from '../domain.ts'
 import { pendingFor } from '../fixes.ts'
 import { draftsFor, postReplies } from '../replies.ts'
+import { tick as graphTick } from '../codeGraph.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, type Owner } from '../roles.ts'
 import { checkedOut } from '../setup.ts'
 import { config, save, state, type ExecRun, type StackRef, type Pr, addSpend } from '../store.ts'
@@ -334,6 +335,12 @@ export function treeChain(p: Pr): StackRef[] {
 export function startSelfCheck() {
   setTimeout(() => void auditTick().catch((e) => console.error('audit:', e.message)), 90_000)
   every('audit', () => auditTick().catch((e) => console.error('audit:', e.message)), 5 * 60_000)
+  // the code graphs follow the default branches (codeGraph.ts): a head a fetch moved is built, on every machine for itself
+  every(
+    'code graph',
+    () => graphTick(() => stale('/codegraph')).catch((e) => console.error('code graph:', e.message)),
+    3 * 60_000,
+  )
   app.get('/audit', (c) => c.json({ findings: auditFind() }))
   setAlignGate(async (chain) => planOf(chain[0]).plan.alignable)
   busyNow.push(() => publishing.size + posting.size)

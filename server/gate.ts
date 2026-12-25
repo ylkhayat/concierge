@@ -325,6 +325,27 @@ export const WT_NOTE =
   '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine.'
 
 /** Write the hooks folder (at start, on every machine). */
+// --- the code graph (codeGraph.ts builds and owns it): where the graphs are kept, the tool, and the agents' way in ---
+export const GRAPHS = join(STATE_DIR, 'graphs')
+/** The tool: graphify on the PATH (the image installs it); CONCIERGE_GRAPHIFY names another. */
+export const graphTool = () => process.env.CONCIERGE_GRAPHIFY || 'graphify'
+/** concierge-code, for agents (first on their PATH with the gate's other tools): the read commands on the graph of the
+ *  repository they stand in, and nothing else of graphify (its install and hooks write into an agent's own setup). Each
+ *  ask leaves a line in the graph's asks.log (when, the run, the command): what the saving is estimated from. */
+export const CODE_SCRIPT = (graphs: string, tool: string) => `#!/bin/sh
+# concierge-code <def|callers|affected|explain|path|query> <name>…: ask the code graph of this repository
+case "$1" in
+  def|callers|affected|explain|path|query) ;;
+  *) echo "usage: concierge-code def|callers|affected|explain NAME, concierge-code path A B, concierge-code query \\"words\\"" >&2; exit 2 ;;
+esac
+repo="$CONCIERGE_REPO"
+[ -n "$repo" ] || repo=$(git remote get-url origin 2>/dev/null | sed -E 's#\\.git$##; s#^.*[:/]([^/]+/[^/]+)$#\\1#')
+dir="${graphs}/$(printf %s "$repo" | sed 's#/#__#')"
+[ -n "$repo" ] && [ -f "$dir/src/graphify-out/graph.json" ] || { echo "concierge-code: no code graph for \${repo:-this folder} on this machine: read the code" >&2; exit 4; }
+echo "$(date +%s) \${CONCIERGE_RUN:-} $1" >> "$dir/asks.log" 2>/dev/null
+cd "$dir/src" && exec env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY "${tool}" "$@"
+`
+
 // gh for an agent (first on its PATH, gateEnv): everything but a comment or thread reply on a pull request. Those are
 // Concierge's to post, once, from the reply ledger (replies.ts): an agent that posted its own and listed them too put
 // each reply on the PR twice. A review (gh pr review, /reviews) is not a reply: the review flow submits its own.
@@ -465,6 +486,10 @@ export async function writeGate() {
   const g = join(HOOKS_DIR, 'bin', 'gh')
   await writeFile(g, GH_GATE)
   await chmod(g, 0o755)
+  // the code graph's way in for agents (codeGraph.ts): the read commands only
+  const cg = join(HOOKS_DIR, 'bin', 'concierge-code')
+  await writeFile(cg, CODE_SCRIPT(GRAPHS, graphTool()))
+  await chmod(cg, 0o755)
   // the read-only pair, first on the PATH of a run that may not publish (gateEnv)
   await mkdir(join(HOOKS_DIR, 'bin-ro'), { recursive: true })
   for (const [n, text] of [

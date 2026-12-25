@@ -70,6 +70,13 @@ RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium \
 # uv for Python repos (`uv sync` in a worktree); the Python it fetches lives where compose's UV_PYTHON_INSTALL_DIR says
 COPY --from=uv /uv /uvx /usr/local/bin/
 
+# graphify: the code graph agents ask instead of reading file after file (server/codeGraph.ts builds and owns it; agents
+# reach it through concierge-code, the read commands only). Its own Python, kept in the image and readable by any user
+ARG GRAPHIFY_VERSION=0.9.133
+RUN UV_PYTHON_INSTALL_DIR=/opt/graphify/python UV_TOOL_DIR=/opt/graphify/tools UV_TOOL_BIN_DIR=/usr/local/bin \
+      uv tool install --python 3.12 "graphifyy==${GRAPHIFY_VERSION}" \
+  && chmod -R a+rX /opt/graphify && rm -rf /root/.cache/uv
+
 # crit: the release binary for this architecture, checked against the release's checksums
 RUN arch=$(dpkg --print-architecture) \
   && cd /tmp \
