@@ -23,7 +23,7 @@ import { useHeld } from '../held.ts'
 import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip, type View } from './Discussion.tsx'
 import { lastUpdate, ShippingVital, useLaneActions, Vitals } from './Vitals.tsx'
 import { useToolCommands, type Command } from '../ui/Slash.tsx'
-import { useRole, type Role } from '../role.ts'
+import { reads, useJoined, type Role } from '../role.ts'
 import { DomainView } from './DomainView.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 
@@ -139,7 +139,9 @@ export function PrThread(given: PrThreadProps) {
   const feed = useMine(`pr:${pr.id}`, x.feed) // with your words still on their way: shown the moment you send them
   const feedLoading = useFeedLoading(pr.id)
   const held = useHeld()[pr.repo] // no machine can work on its application now: read only
-  const role = useRole(),
+  // what the roles you joined read here, as the one this page's panes were written for
+  const lens = reads(useJoined())
+  const role: Role = lens.code ? 'developer' : (lens.domain ?? 'developer'),
     panes = ROLE_PANES[role]
   const [paneState, setPaneState] = useState<Pane>(
     () => PANES.find((p) => p === param('pane')) ?? (props.ticket ? 'ticket' : (lastPane[role] ?? panes[0])),

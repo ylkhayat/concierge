@@ -20,7 +20,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, type Health } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
-import { ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
+import { ROLES, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import { Group, input, Row, Toggle } from '../ui/settings.tsx'
 import { useAct } from '../act.ts'
@@ -547,7 +547,7 @@ export const TOKENS: Record<string, string[]> = {
 }
 
 /**
- * The roles you work as. Each one is a setup of its own: its workspaces, its skills, and its slots (what it runs to
+ * The roles you joined. Each one is a setup of its own: its workspaces, its skills, and its slots (what it runs to
  * review, revise, execute and plan). A slot left empty runs the developer's (Workflows), so one skill can serve every
  * role while another differs: Execute can be a product skill for Product and yours for Developer.
  */
@@ -561,7 +561,6 @@ export const SLOTS = [
 export function RolesSettings() {
   const q = useApi<RolesView>('/roles')
   const v = q.data
-  const me = useRole()
   const [err, setErr] = useState<string>()
   const post = (body: object) => {
     setErr(undefined)
@@ -575,7 +574,7 @@ export function RolesSettings() {
     <>
       <Group
         {...{ title: 'Your roles' }}
-        hint="Join the roles you work as; the switch at the top of the rail moves between them. Each keeps its own views and skills."
+        hint="Join the roles you work in. Each adds its own places and skills, all at once: nothing to switch."
       >
         {(Object.keys(ROLES) as Role[]).map((r) => {
           const x = ROLES[r],
@@ -595,7 +594,6 @@ export function RolesSettings() {
                 <span className="rounded-full bg-fill px-2 py-0.5 text-meta font-medium text-fg-3">Coming soon</span>
               ) : on ? (
                 <span className="flex items-center gap-1.5">
-                  {me === r && <span className="text-meta text-fg-3">you work as this</span>}
                   {v.joined.length > 1 && (
                     <Button
                       variant="outline"
@@ -609,7 +607,7 @@ export function RolesSettings() {
               ) : (
                 <Button
                   variant="outline"
-                  onClick={() => post({ joined: [...v.joined, r] }).then(() => setRole(r))}
+                  onClick={() => post({ joined: [...v.joined, r] })}
                   className="shrink-0 !text-accent-text"
                 >
                   Join
@@ -626,7 +624,6 @@ export function RolesSettings() {
       </Group>
       {v.joined
         .filter((r) => r !== 'developer' && !ROLES[r].pending)
-        .sort((x, y) => Number(y === me) - Number(x === me))
         .map((r) => (
           <RoleSlots key={r} role={r} v={v} onSaved={(x) => remember('/roles', { ...v, ...x })} />
         ))}
@@ -682,7 +679,7 @@ export function RoleSlots({
       <header>
         <h3 className="text-small font-semibold text-fg-1">{ROLES[role].label}: what it runs</h3>
         <p className="text-meta text-fg-3">
-          Runs you start while working as this role use these; one left alone uses the developer’s.
+          Runs you start from this role’s place use these; one left alone uses the developer’s.
         </p>
       </header>
       {err && (

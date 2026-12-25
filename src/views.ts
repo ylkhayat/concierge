@@ -1,5 +1,5 @@
 // The views, said once: what the rail lists, what ⌘K offers, what g-then-a-key opens and what the tab is called all
-// come from here, for the role you work as. A view added here is on all four; none of them can list one the others don't.
+// come from here, for the roles you joined. A view added here is on all four; none of them can list one the others don't.
 import {
   Activity,
   ClipboardList,

@@ -1,6 +1,5 @@
 // The skillsAdvice routes, out of server/index.ts: mounted on the API there.
 import { forgetViews, improveSkill, removeSkill, skillsView, suggestSkills } from '../skills.ts'
-import { mustChange } from '../roles.ts'
 import { save, state } from '../store.ts'
 import type { Hono as App } from 'hono'
 
@@ -26,11 +25,6 @@ export function skillsAdviceRoutes(app: App) {
   })
   app.post('/skills/improve', async (c) => {
     const { name, days } = await c.req.json<{ name: string; days?: number }>()
-    try {
-      mustChange(String(name))
-    } catch (e) {
-      return c.json({ error: (e as Error).message }, 400)
-    }
     const k = `improve:${name}`
     if (advising.has(k) && advising.get(k) === undefined) return c.json({ busy: true })
     advising.set(k, undefined)
@@ -47,7 +41,6 @@ export function skillsAdviceRoutes(app: App) {
   app.post('/skills/remove', async (c) => {
     const { name } = await c.req.json<{ name: string }>()
     try {
-      mustChange(String(name))
       const said = await removeSkill(String(name))
       forgetViews() // the list no longer has it
       return c.json({ said })

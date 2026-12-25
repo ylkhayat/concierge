@@ -74,7 +74,7 @@ import type { Intent, Understanding } from '../../../server/card.ts'
 import type { Domain } from '../../../server/domain.ts'
 import { COST } from '../../thread/cards.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
-import { useRole, type Role } from '../../role.ts'
+import { reads, useJoined } from '../../role.ts'
 import {
   sayTo,
   useDiscussions,
@@ -113,7 +113,7 @@ type Pane = 'stack' | 'check' | 'domain' | 'description' | 'ticket' | 'turns'
 const PANES: Pane[] = ['stack', 'check', 'domain', 'description', 'ticket', 'turns']
 type Place = { slide: Slide; pane?: Pane }
 // the slide carries over to the next PR, per role (each role keeps its place), and sits in the URL (`pane`; an old `tab` link too)
-const last: Partial<Record<Role, Place>> = {}
+const last: { at?: Place } = {}
 const paramOf = (p: Place) => p.pane ?? (p.slide === 'board' ? 'board' : null)
 const out = (url: string) => {
   window.open(url, '_blank', 'noreferrer')
@@ -159,7 +159,7 @@ export function NextPrThread(given: PrThreadProps) {
   const feed = useMine(`pr:${pr.id}`, x.feed) // with your words still on their way: shown the moment you send them
   const feedLoading = useFeedLoading(pr.id)
   const held = useHeld()[pr.repo] // no machine can work on its application now: read only
-  const role = useRole()
+  const hats = reads(useJoined())
   const [frame, size] = useFrame()
   const ultra = size === 'ultra' // (the context pane stands beside the page: its details and where the Board stands are in sight)
 
@@ -171,11 +171,11 @@ export function NextPrThread(given: PrThreadProps) {
   const [place, setPlaceState] = useState<Place>(() => {
     const v = param('pane') ?? param('tab')
     // (?under=board: the pane a link opens lies over the Board, as it does when its tab is pressed there; a capture's)
-    const at = v ? placeOf(v, PANES) : (last[role] ?? { slide: 'activity' })
+    const at = v ? placeOf(v, PANES) : (last.at ?? { slide: 'activity' })
     return at.pane && param('under') === 'board' ? { ...at, slide: 'board' } : at
   })
   const setPlace = (p: Place) => {
-    last[role] = p
+    last.at = p
     setPlaceState(p)
     setParam('pane', paramOf(p))
     setParam('tab', null)
@@ -184,21 +184,11 @@ export function NextPrThread(given: PrThreadProps) {
   // a pane opens over the slide you are on, and closing it leaves you there
   const setPane = (s?: Pane) => setPlace({ slide: place.slide, pane: s })
   const setOpen = (s: Pane) => setPane(s)
-  // another role: back where that role was
-  const was = useRef(role)
-  useEffect(() => {
-    if (was.current !== role) {
-      was.current = role
-      const p = last[role] ?? { slide: 'activity' as const }
-      setPlaceState(p)
-      setParam('pane', paramOf(p))
-    }
-  }, [role])
   openTab.current = () => setSlide('board')
   // a pane this PR or this role doesn't have: none
   const has = (p?: Pane) =>
     p === 'domain'
-      ? role !== 'developer'
+      ? !!hats.domain
       : p === 'stack'
         ? !!stack
         : p === 'ticket'
@@ -1301,16 +1291,16 @@ export function NextPrThread(given: PrThreadProps) {
           },
         ]
       : []),
-    ...(role === 'developer'
+    ...(!hats.domain
       ? []
       : [
           {
             id: 'domain',
-            label: role === 'design' ? 'Experience' : 'Domain',
+            label: hats.domain === 'design' ? 'Experience' : 'Domain',
             icon: Shapes,
             button: true,
             fill: true,
-            body: <DomainView path={`/prs/${enc(pr.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />,
+            body: <DomainView path={`/prs/${enc(pr.id)}/domain`} focus={hats.domain} />,
           },
         ]),
     {

@@ -25,7 +25,7 @@ import { Composer, Off, ThreadHeader, ThreadLayout } from '../ui/Thread.tsx'
 import { useHeld } from '../held.ts'
 import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip } from './Discussion.tsx'
 import { lastUpdate, ShippingVital, useLaneActions, Vitals } from './Vitals.tsx'
-import { useRole } from '../role.ts'
+import { reads, useJoined, type Role } from '../role.ts'
 import { DomainView } from './DomainView.tsx'
 import { useToolCommands, type Command } from '../ui/Slash.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -92,7 +92,9 @@ export function TicketThread(given: TicketThreadProps) {
   const heldRepos = useHeld()
   const held = t.repo ? heldRepos[t.repo] : undefined // no machine can work on its application now: read only
   // product and design read the ticket's domain beside the ticket; the tools are a developer's
-  const role = useRole(),
+  // what the roles you joined read here, as the one this page's panes were written for
+  const lens = reads(useJoined())
+  const role: Role = lens.code ? 'developer' : (lens.domain ?? 'developer'),
     panes: Pane[] = role === 'developer' ? ['overview', 'ticket'] : ['overview', 'ticket', 'domain']
   const [paneState, setPaneState] = useState<Pane>(
     () => PANES.find((p) => p === param('tpane')) ?? lastPane ?? 'overview',

@@ -75,7 +75,8 @@ import { setMachineNames } from '../machineNames.ts'
 import { appColor } from '../appColor.ts'
 import { workspaceFor, type DesignFrom, type DesignView, type Visuals } from '../modes.ts'
 import { useApi } from '../query.ts'
-import { currentRole, ready, ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
+import { useJoined } from '../role.ts'
+import { sayPlaceRole } from '../lib.ts'
 import { scopeDefault, setScope, useScope } from '../scope.ts'
 import type { SheetGroup } from '../components/ShortcutSheet.tsx'
 import { toast, TOASTER } from '../toast.ts'
@@ -137,14 +138,9 @@ const keptKind = (): Kind => {
   }
 }
 
-/** Where the page opens: the address as it is, moved to the new shell's own paths, and the role a link belongs to. */
+/** Where the page opens: the address as it is, moved to the new shell's own paths. */
 function firstRoute(): Route {
   const r = routeOf(location.pathname, location.hash)
-  // a link to a view only another role has (Plans, Design) opens it and takes that role, so the rail shows where you are
-  const own = (Object.keys(ROLES) as Role[]).find(
-    (x) => !ROLES[x].pending && r.dest === (x === 'product' ? 'plans' : x === 'design' ? 'design' : ''),
-  )
-  if (own && currentRole() !== own) setRole(own)
   const u = new URL(location.href),
     [path, hash = ''] = pathOf(r.dest, r.selected, r.design).split('#')
   if (u.pathname !== path || u.hash.replace(/^#/, '') !== hash) {
@@ -170,7 +166,9 @@ export function NextApp() {
   useStream() // the one live connection (live.ts)
   const me = useMe()
   const [theme, setTheme] = useTheme()
-  const role = useRole()
+  const joined = useJoined()
+  // Design's places are there once you joined Design; nothing is switched
+  const designer = joined.includes('design')
   const basic = useBasic()
   const levelSwitch = useLevelSwitch()
 
@@ -259,13 +257,6 @@ export function NextApp() {
     addEventListener('click', open, true)
     return () => removeEventListener('click', open, true)
   }, [linearApp])
-  const roles = useApi<RolesView>('/roles', { staleTime: 60_000 })
-  const joined = ready(roles.data?.joined ?? ['developer']).length
-    ? ready(roles.data?.joined ?? ['developer'])
-    : (['developer'] as Role[])
-  useEffect(() => {
-    if (roles.data && !joined.includes(role)) setRole(joined[0])
-  }, [roles.data, role]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the focus: which repository you work on ─────────────────────────────────────────────────────────────────────
   const [focus, setFocusState] = useState<string | undefined>(() => {
@@ -429,10 +420,11 @@ export function NextApp() {
       removeEventListener('hashchange', read)
     }
   }, [])
-  // another role: its own place leaves the rail with it (Design is Design's; Plans is everyone's)
-  useLayoutEffect(() => {
-    if (dest === 'design' && role !== 'design') go('inbox')
-  }, [role]) // eslint-disable-line react-hooks/exhaustive-deps
+  // whose place this tab is on, for what a run started here uses (lib.ts): Plans is product's and Design is design's,
+  // once joined; anywhere else your base setup
+  sayPlaceRole(
+    dest === 'plans' && joined.includes('product') ? 'product' : dest === 'design' && designer ? 'design' : undefined,
+  )
   // Basic: a view only Advanced has leaves for the inbox (the switch says so in its toast)
   useLayoutEffect(() => {
     if (basic && (dest === 'agents' || dest === 'skills' || dest === 'codebase')) go('inbox')
@@ -607,7 +599,7 @@ export function NextApp() {
   // Plans is in every role's rail: planning a project is not one role's work
   const own: Place[] = [
     place('plans', Network, KEYS.go('p')),
-    ...(role === 'design'
+    ...(designer
       ? [
           place('design', MapIcon, KEYS.go('m'), {
             on: dest === 'design' && designView === 'map' && !settingsOpen,
@@ -628,7 +620,7 @@ export function NextApp() {
   // the places that are not on the strip: behind "More" from three up, on the rail itself under that, and listed in
   // place in the sidebar. Basic: how the skills fare and the codebase's map are Advanced's
   const more: Place[] = [
-    ...(role === 'design' && !basic
+    ...(designer && !basic
       ? [designPlace('components', 'Components', Component), designPlace('tokens', 'Tokens', SwatchBook, KEYS.go('t'))]
       : []),
     place('standup', ClipboardList, KEYS.go(chordOf('standup') ?? '')),
@@ -669,8 +661,8 @@ export function NextApp() {
     // what the rail's foot holds: the alerts, and Settings (in You)
     a: () => document.querySelector<HTMLElement>('[data-alerts-button]')?.click(),
     ',': () => openSettings(),
-    ...(role === 'design' && { m: () => go('design', undefined, 'map') }),
-    ...(role === 'design' && !basic && { t: () => go('design', undefined, 'tokens') }),
+    ...(designer && { m: () => go('design', undefined, 'map') }),
+    ...(designer && !basic && { t: () => go('design', undefined, 'tokens') }),
   }
   const dark = theme === 'dark' || (theme === 'system' && document.documentElement.classList.contains('dark'))
   // the repository switch: the rail's first control, and g 0 (every one) / g 1…9 (the nth) from anywhere
@@ -699,16 +691,6 @@ export function NextApp() {
   // You: who, then the three settings that are chosen in place (segmented rows: the menu stays open), then the ways out
   const youItems: MenuItem[] = [
     { heading: `${me?.name ?? me?.login ?? 'You'} · Concierge ${label(VERSION)}` },
-    ...(joined.length > 1
-      ? [
-          {
-            segmented: 'Work as',
-            value: role,
-            options: joined.map((r) => ({ id: r, label: ROLES[r].label })),
-            onChange: (r: string) => setRole(r as Role),
-          },
-        ]
-      : []),
     {
       segmented: 'Theme',
       value: theme,
@@ -1169,7 +1151,7 @@ export function NextApp() {
                 { id: 'standup', label: NAMES.standup },
                 ...(basic ? [] : [{ id: 'skills', label: NAMES.skills }]),
                 { id: 'plans', label: NAMES.plans },
-                ...designDests({ role, basic }),
+                ...designDests({ designer, basic }),
                 ...(basic || !repos.length ? [] : [{ id: 'codebase', label: NAMES.codebase }]),
               ],
               goPr,

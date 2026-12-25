@@ -3045,7 +3045,13 @@ http
     if (p === '/plan-rules') return json(res, { status: 'auto', priorities: [2, 3, 4], titleMax: 70, estimates: true })
     if (p === '/roles')
       return json(res, {
-        joined: ['developer', 'product', 'design'],
+        // (a page opened with ?roles=developer or ?roles=product,design has joined only those: a screen of the checks
+        // says whose eyes it is drawn for, screens.mjs)
+        joined: /[?&]roles=([a-z,]+)/.exec(req.headers.referer ?? '')?.[1].split(',') ?? [
+          'developer',
+          'product',
+          'design',
+        ],
         setups: {},
         base: { review: '/concierge-review {number}', revise: '', exec: '', plan: 'concierge-plan' },
         owners: {},

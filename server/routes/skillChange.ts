@@ -1,7 +1,6 @@
 // A change across skills (skillChange.ts): start one from an instruction, read it, take or skip its edits and skills,
 // redraft it with a note, discard it, land it (a pull request per source, `confirm` first).
 import type { Hono as App } from 'hono'
-import { mustChange } from '../roles.ts'
 import { stale } from '../live.ts'
 import {
   changeDetail,
@@ -50,7 +49,6 @@ export function skillChangeRoutes(app: App) {
     app.post(path, async (c) => {
       const b = await c.req.json<Body>().catch(() => ({}) as Body)
       try {
-        mustChange('skillSources')
         return c.json({ ok: true, result: (await f(b)) ?? null })
       } catch (e) {
         return c.json({ error: (e as Error).message }, 400)

@@ -58,7 +58,7 @@ import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
-import { useRole } from '../../role.ts'
+import { reads, useJoined } from '../../role.ts'
 import {
   sayTo,
   useDiscussions,
@@ -132,7 +132,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const feedLoading = useFeedLoading(`ticket:${t.id}`)
   const heldRepos = useHeld()
   const held = t.repo ? heldRepos[t.repo] : undefined // no machine can work on its application now: read only
-  const role = useRole()
+  const lens = reads(useJoined())
   const [frame, size] = useFrame()
   const ultra = size === 'ultra' // (the context pane, with the details, stands beside the page)
 
@@ -153,7 +153,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const setOpen = (s: Pane) => setPane(s)
   // a pane this role doesn't have: none
   const slide = place.slide,
-    pane = place.pane === 'domain' && role === 'developer' ? undefined : place.pane
+    pane = place.pane === 'domain' && !lens.domain ? undefined : place.pane
 
   // its PRs (and theirs, and their stack) are one Work with it: the same cards on every part
   const work = useWork(`ticket:${t.id}`)
@@ -894,21 +894,16 @@ export function NextTicketThread(given: TicketThreadProps) {
         </div>
       ),
     },
-    ...(role === 'developer'
+    ...(!lens.domain
       ? []
       : [
           {
             id: 'domain',
-            label: role === 'design' ? 'Experience' : 'Domain',
+            label: lens.domain === 'design' ? 'Experience' : 'Domain',
             icon: Shapes,
             button: true,
             fill: true,
-            body: (
-              <DomainView
-                path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`}
-                focus={role === 'design' ? 'design' : 'product'}
-              />
-            ),
+            body: <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={lens.domain} />,
           },
         ]),
   ]

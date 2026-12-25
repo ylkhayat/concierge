@@ -1,6 +1,6 @@
 // The product's words, said one way. A thing has one name everywhere, and a name means one thing:
 //
-//   Role          Developer, Product, Design: who you work as (never "mode")
+//   Role          Developer, Product, Design: what you joined, all at once (never "mode", never switched)
 //   View          a place on the rail: Review, Ship, Plans, Map… (never "workspace")
 //   Workspace     a GitHub organization Concierge works with
 //   Repository    one repo in it (never "workspace")

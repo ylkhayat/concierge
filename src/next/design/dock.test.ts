@@ -69,20 +69,20 @@ const nav = (dests: { id: string; label: string }[], dest = 'work'): NavCtx => (
 })
 
 test('Design adds its places to slash navigation only where the place offers them', () => {
-  assert.deepEqual(designDests({ role: 'engineer', basic: false }), [])
+  assert.deepEqual(designDests({ designer: false, basic: false }), [])
   assert.deepEqual(
-    designDests({ role: 'design', basic: true }).map((d) => d.id),
+    designDests({ designer: true, basic: true }).map((d) => d.id),
     ['design'],
   ) // (Components and Tokens are Advanced's: the menu hides them in Basic)
   assert.deepEqual(
-    designDests({ role: 'design', basic: false }).map((d) => d.id),
+    designDests({ designer: true, basic: false }).map((d) => d.id),
     ['design', 'components', 'tokens'],
   )
-  const adv = nav(designDests({ role: 'design', basic: false }))
+  const adv = nav(designDests({ designer: true, basic: false }))
   assert.deepEqual(parseNav('/design', adv), { action: { kind: 'dest', id: 'design' } })
   assert.deepEqual(parseNav('/components', adv), { action: { kind: 'dest', id: 'components' } })
   assert.deepEqual(parseNav('/tokens', adv), { action: { kind: 'dest', id: 'tokens' } })
-  const basic = nav(designDests({ role: 'design', basic: true }))
+  const basic = nav(designDests({ designer: true, basic: true }))
   assert.equal(parseNav('/tokens', basic), undefined)
   assert.equal(parseNav('/design', nav([])), undefined)
   assert.deepEqual(
@@ -91,7 +91,7 @@ test('Design adds its places to slash navigation only where the place offers the
   )
   assert.ok(navItems('/', adv).some((i) => i.label === 'Design'))
   assert.ok(
-    !navItems('/', nav(designDests({ role: 'design', basic: false }), 'design')).some((i) => i.label === 'Design'),
+    !navItems('/', nav(designDests({ designer: true, basic: false }), 'design')).some((i) => i.label === 'Design'),
   )
   assert.ok(routeCtxOf(adv, 'design').page === 'design')
 })

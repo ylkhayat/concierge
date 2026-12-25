@@ -7,15 +7,13 @@ import { reachable, reachableIn, serverHost, type Reach } from './hosts.ts'
 
 export type { Activity, ExecView, Health, Me, PrView, TicketView }
 
-// the role this page reads as (role.ts): what a request starts runs that role's commands
+// whose place this tab is on (Plans is product's, Design is design's; said by the shell, per tab): a run started there
+// uses that role's commands. Anywhere else nothing is said and the server takes your base setup.
+let placeRole: string | undefined
+export const sayPlaceRole = (r?: string) => void (placeRole = r)
 export const roleHeader = (): Record<string, string> => {
   const s = chosen() // this machine or the fleet, when picked in this tab (scope.ts); else the server's default
-  try {
-    const r = localStorage.getItem('role')
-    return { ...(r && { 'x-concierge-role': r }), ...(s && { 'x-concierge-scope': s }) }
-  } catch {
-    return s ? { 'x-concierge-scope': s } : {}
-  }
+  return { ...(placeRole && { 'x-concierge-role': placeRole }), ...(s && { 'x-concierge-scope': s }) }
 }
 // What every page reads as it starts (the setup in short, your roles, what is held): asked for in one request, and
 // each of those reads takes its answer from it the first time.

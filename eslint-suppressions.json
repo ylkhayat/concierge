@@ -875,7 +875,7 @@
   },
   "src/next/NextApp.tsx": {
     "design/no-eslint-disable": {
-      "count": 5
+      "count": 3
     },
     "design/no-min-h-number": {
       "count": 1

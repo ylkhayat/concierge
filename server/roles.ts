@@ -1,10 +1,10 @@
 // Roles: the hats one person wears (developer, product, design), each a setup of its own. You join the ones you need;
 // each keeps its workspaces and its slots (the skill or command it runs to review, revise, execute and plan), and
 // owns its skills. A slot a role doesn't set is the developer's (your base setup, Settings → Workflows), so a skill can
-// be shared as-is while Execute differs per role. A role can use any skill, but changes (improve, remove) only its own
-// or shared ones.
-// The role a request was made in comes with it (the page's x-concierge-role header): a run you start remembers it;
-// a run nothing started (an automatic review) is the developer's.
+// be shared as-is while Execute differs per role. Whose a skill is says where it shows and what uses it; it never stops
+// a change: you are every role you joined, at once, and nothing asks you to switch.
+// A request made from a role's own place (Plans is product's, Design is design's) says so (x-concierge-role): a run
+// started there uses that role's slots and remembers it; anything else is your base setup.
 import { skillFor } from './method.ts'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { config } from './config.ts'
@@ -48,18 +48,6 @@ export function ownerOf(name: string): Owner {
   )
   return used.length === 1 ? used[0] : name === skillFor('plan') ? 'product' : (r.joined[0] ?? 'developer')
 }
-export const canChange = (name: string, role: Role = currentRole()) => {
-  const o = ownerOf(name)
-  return o === 'shared' || o === role
-}
-export function mustChange(name: string) {
-  const o = ownerOf(name),
-    role = currentRole()
-  if (o !== 'shared' && o !== role)
-    throw new Error(
-      `${name} belongs to your ${o} setup: switch to ${o} to change it, or share it with every role there`,
-    )
-}
 
 export function setRoles(v: { joined?: Role[]; role?: Role; setup?: Setup }) {
   const r = roles()
@@ -85,9 +73,8 @@ export function setRoles(v: { joined?: Role[]; role?: Role; setup?: Setup }) {
   save()
   return r
 }
-/** Share a skill with every role, or give it to one: only the role it belongs to (or anyone, when shared) can. */
+/** Share a skill with every role, or give it to one. */
 export function setOwner(name: string, owner: Owner) {
-  mustChange(name)
   roles().skills[name] = owner
   save()
 }

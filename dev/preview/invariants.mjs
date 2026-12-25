@@ -180,7 +180,10 @@ try { const f = () => { window.__fontT = performance.now() }; document.fonts.add
 try { Object.defineProperty(window, '__cls', { get: () => window.__sh.reduce((n, e) => n + (e.t > window.__fontT + 200 ? e.v : 0), 0) }) } catch {}
 try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__sh.push({ t: e.startTime, v: e.value }) }).observe({ type: 'layout-shift', buffered: true }) } catch {}`,
   })
-  await send('Page.navigate', { url: base + path })
+  // (the screen's role is the roles joined there: the mock answers /roles from the address)
+  const [page, hash] = path.split('#')
+  const url = `${base}${page}${page.includes('?') ? '&' : '?'}roles=${role}${hash === undefined ? '' : `#${hash}`}`
+  await send('Page.navigate', { url })
   await settle(400, 8000)
   const first = await js(PROBE)
   if (first?.shift >= SHIFT_MIN) found[`shift ${name}`] = first.shift

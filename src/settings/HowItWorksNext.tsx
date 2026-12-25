@@ -12,7 +12,7 @@ import { Tabs } from '../components/Tabs.tsx'
 import { Skeleton } from '../components/Connections.tsx'
 import { api } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
-import { ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
+import { ROLES, type Role, type RolesView } from '../role.ts'
 import { type SaveConfig } from './shared.ts'
 import { type SettingsTab } from './shared.ts'
 import type { ProvidersView } from './Accounts.tsx'
@@ -46,13 +46,12 @@ const WORK: [string, string][] = [
 export function HowItWorksNext({ saveConfig, go }: { saveConfig: SaveConfig; go: (t: SettingsTab) => void }) {
   const q = useApi<RolesView>('/roles')
   const routing = useApi<ProvidersView>('/providers').data?.routing ?? []
-  const working = useRole()
-  const [shown, setShown] = useState<Role>(working)
+  const [shown, setShown] = useState<Role>()
   const [err, setErr] = useState<string>()
   const v = q.data
   if (!v) return <Skeleton error={q.error} retry={() => void q.refetch()} />
   const roles = (Object.keys(ROLES) as Role[]).filter((r) => !ROLES[r].pending)
-  const role = roles.includes(shown) ? shown : working
+  const role = shown && roles.includes(shown) ? shown : (v.joined.find((r) => roles.includes(r)) ?? 'developer')
   const joined = v.joined.includes(role)
   const post = (joined: Role[]) => {
     setErr(undefined)
@@ -80,18 +79,12 @@ export function HowItWorksNext({ saveConfig, go }: { saveConfig: SaveConfig; go:
         <span className="flex shrink-0 items-center gap-1">
           {joined ? (
             <>
-              {working === role ? (
-                <Tip text={`${x.hint}. Sees ${views.join(', ')}.`}>
-                  <span className="inline-flex items-center gap-1.5 px-2 text-meta text-fg-3">
-                    <Dot tone="ok" />
-                    You work as this
-                  </span>
-                </Tip>
-              ) : (
-                <Button variant="ghost" size="sm" onClick={() => setRole(role)}>
-                  Work as {x.label}
-                </Button>
-              )}
+              <Tip text={`${x.hint}. Adds ${views.join(', ')}.`}>
+                <span className="inline-flex items-center gap-1.5 px-2 text-meta text-fg-3">
+                  <Dot tone="ok" />
+                  Joined
+                </span>
+              </Tip>
               {v.joined.length > 1 && (
                 <Button variant="ghost" size="sm" onClick={() => void post(v.joined.filter((y) => y !== role))}>
                   Leave
@@ -99,12 +92,7 @@ export function HowItWorksNext({ saveConfig, go }: { saveConfig: SaveConfig; go:
               )}
             </>
           ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={x.icon}
-              onClick={() => void post([...v.joined, role]).then(() => setRole(role))}
-            >
+            <Button variant="primary" size="sm" icon={x.icon} onClick={() => void post([...v.joined, role])}>
               Join as {x.label}
             </Button>
           )}

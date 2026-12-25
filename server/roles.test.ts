@@ -6,7 +6,7 @@ import { test } from 'node:test'
 // its own state folder: what this test saves must never reach the real one
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-roles-'))
 const { config } = await import('./config.ts')
-const { canChange, ownerOf, setOwner, setRoles, slot, withRole } = await import('./roles.ts')
+const { ownerOf, setOwner, setRoles, slot, withRole } = await import('./roles.ts')
 const { state } = await import('./store.ts')
 
 test("each role runs its own slot, else the developer's; skills change only in the role that owns them", () => {
@@ -23,11 +23,10 @@ test("each role runs its own slot, else the developer's; skills change only in t
   assert.equal(ownerOf('plan-project'), 'product')
   assert.equal(ownerOf('pm-exec'), 'product')
   assert.equal(ownerOf('junior-comments'), 'developer')
-  withRole('product', () => {
-    assert.ok(!canChange('junior-comments'))
-    assert.throws(() => setOwner('junior-comments', 'shared'))
-  })
-  withRole('developer', () => setOwner('junior-comments', 'shared'))
-  withRole('product', () => assert.ok(canChange('junior-comments')))
+  // whose a skill is never stops a change: from any place, with nothing to switch
+  withRole('product', () => setOwner('junior-comments', 'shared'))
+  assert.equal(ownerOf('junior-comments'), 'shared')
+  withRole('product', () => setOwner('junior-comments', 'developer'))
+  assert.equal(ownerOf('junior-comments'), 'developer')
   assert.throws(() => setRoles({ joined: [] }))
 })

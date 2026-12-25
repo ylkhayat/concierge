@@ -26,7 +26,7 @@ import { api, param } from '../lib.ts'
 import type { Say } from '../toast.ts'
 import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
-import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
+import { ROLES, useJoined, type Role, type RolesView } from '../role.ts'
 import { Slot } from '../design/Slot.tsx'
 import { Cluster } from '../design/layout/Cluster.tsx'
 import { Stack } from '../design/layout/Stack.tsx'
@@ -393,11 +393,9 @@ const Kpi = ({
   </Stack>
 )
 
-// whose a skill is: the role you work as sees its own and the shared ones, and changes only those; another role's skills
-// it can use, and read here under "Others"
-const OWNER_LABEL = (o?: Owner) => (!o || o === 'shared' ? 'Shared' : ROLES[o].label)
+// whose a skill is: one of your roles' or shared with all of them. Whichever it is, you can change it from here
 export function SkillsWorkspace({ toast }: { toast: Toast }) {
-  const role = useRole()
+  const joined = useJoined()
   const roles = useApi<RolesView>('/roles', { staleTime: 60_000 })
   const owner = (name: string): Owner => roles.data?.owners[name] ?? 'developer'
   const [days, setDays] = useState(30)
@@ -787,7 +785,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               days={days}
               toast={toast}
               owner={owner(cur.name)}
-              role={role}
+              joined={joined}
               feature={feature.get(cur.name)}
               h={health.get(cur.name)}
               onRemoved={() => {
@@ -1174,7 +1172,7 @@ function Detail({
   toast,
   onRemoved,
   owner,
-  role,
+  joined,
   feature,
   h,
   onChange,
@@ -1188,13 +1186,11 @@ function Detail({
   toast: Toast
   onRemoved: () => void
   owner: Owner
-  role: Role
+  joined: Role[]
   feature?: string
   lead?: ReactNode
   tools?: ReactNode
 }) {
-  // another role's skill: used as it is, changed only from that role
-  const mine = owner === 'shared' || owner === role
   const own = (o: Owner, undo = true): Promise<void> =>
     api('/roles/skill', { name: r.name, owner: o }).then(
       () => {
@@ -1228,7 +1224,7 @@ function Detail({
       (e: Error) => toast(e.message, 'error'),
     )
   }
-  const canRemove = mine && r.source !== 'plugin' && r.mode !== 'off'
+  const canRemove = r.source !== 'plugin' && r.mode !== 'off'
   const removeNx = canRemove ? (
     <Confirm variant="ghost" icon={Trash2} confirm="Confirm" onConfirm={remove} className="data-armed:text-fail-text">
       {r.source === 'company' ? 'Turn off here' : 'Remove'}
@@ -1244,14 +1240,7 @@ function Detail({
             to spend fewer tokens.
           </p>
         </div>
-        <Btn
-          variant={imp ? 'quiet' : 'primary'}
-          act={improve}
-          busy={asking || improve.pending}
-          disabled={!mine}
-          tip={mine ? undefined : `Switch to ${OWNER_LABEL(owner)} to change it`}
-          icon={Wand}
-        >
+        <Btn variant={imp ? 'quiet' : 'primary'} act={improve} busy={asking || improve.pending} icon={Wand}>
           {asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}
         </Btn>
       </Cluster>
@@ -1376,11 +1365,6 @@ function Detail({
   const where = hvq.data?.places.find((p) => p.key === h?.place)?.label
   const nextBody = (
     <>
-      {!mine && (
-        <p className="text-small text-fg-3">
-          {OWNER_LABEL(owner)}'s skill: change it as {OWNER_LABEL(owner)}.
-        </p>
-      )}
       <SkillColumns
         d={hd.data}
         health={!!h}
@@ -1438,17 +1422,19 @@ function Detail({
                 )
               )}
               {h?.local && <MoveInto name={r.name} skillKey={h.key} toast={toast} />}
-              {mine && (
+              {joined.length > 1 && (
                 <Select<Owner>
                   size="sm"
                   label="Belongs to"
                   value={owner}
                   onChange={(o) => o !== owner && own(o)}
-                  options={([role, 'shared'] as Owner[]).map((o) => ({
-                    value: o,
-                    label: o === 'shared' ? 'Every role' : `${ROLES[role].label} only`,
-                    short: `Belongs to: ${o === 'shared' ? 'every role' : `${ROLES[role].label} only`}`,
-                  }))}
+                  options={([...new Set([...joined, owner]), 'shared'] as Owner[])
+                    .filter((o, i, a) => a.indexOf(o) === i)
+                    .map((o) => ({
+                      value: o,
+                      label: o === 'shared' ? 'Every role' : `${ROLES[o].label} only`,
+                      short: `Belongs to: ${o === 'shared' ? 'every role' : `${ROLES[o].label} only`}`,
+                    }))}
                 />
               )}
               {tools}

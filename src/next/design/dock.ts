@@ -25,9 +25,9 @@ const EMPTY: Record<DesignKind, string> = {
 /** What the empty box says. */
 export const placeholderOf = (kind: DesignKind) => EMPTY[kind]
 
-/** The places Design offers `/` and the router: the designer's role only, and the two views that are Advanced's. */
-export function designDests(o: { role: string; basic: boolean }): { id: string; label: string }[] {
-  if (o.role !== 'design') return []
+/** The places Design offers `/` and the router: once you joined Design, and the two views that are Advanced's. */
+export function designDests(o: { designer: boolean; basic: boolean }): { id: string; label: string }[] {
+  if (!o.designer) return []
   return [
     { id: 'design', label: 'Design' },
     ...(o.basic

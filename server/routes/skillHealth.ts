@@ -2,7 +2,6 @@
 // Nothing is committed, patched, relinked or told until the page sends the action; the ones that leave this machine or
 // touch your files (relink, tidy, tell the author) also need `confirm`.
 import type { Hono as App } from 'hono'
-import { mustChange } from '../roles.ts'
 import { fetchSourcesNow, installSourceSkills, skillSources, sourceSlug } from '../setup.ts'
 import {
   analyse,
@@ -91,7 +90,6 @@ export function skillHealthRoutes(app: App) {
     app.post(path, async (c) => {
       const b = await c.req.json<Body>().catch(() => ({}) as Body)
       try {
-        mustChange('skillSources')
         return c.json({ ok: true, result: (await f(b)) ?? null, view: healthView() })
       } catch (e) {
         return c.json({ error: (e as Error).message }, 400)

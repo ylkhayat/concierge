@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, type Health } from '../lib.ts'
 import { useApi } from '../query.ts'
-import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
+import { ROLES, useJoined, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import { inSettings } from '../copy.ts'
 import { shortcuts } from '../shortcuts.ts'
@@ -48,10 +48,12 @@ function placesOf(rail: string[]): string[] {
 }
 
 export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => void }) {
-  const role = useRole()
-  // places have their own chords (g i, g w, g u); the rest is the same sheet
+  const joined = useJoined()
+  // places have their own chords (g i, g w, g u); the rest is the same sheet, for every role you joined
   const keys = shortcuts(
-    viewsFor(role, ['review', 'exec']).filter((v) => !['review', 'exec', 'running'].includes(v.key)),
+    [...new Set(joined.flatMap((r) => viewsFor(r, ['review', 'exec'])))].filter(
+      (v) => !['review', 'exec', 'running'].includes(v.key),
+    ),
     true,
   )
     .flatMap(([k, d]) =>
@@ -135,7 +137,7 @@ function Keyboard({ keys }: { keys: string[][] }) {
 
 /**
  * How it works, per role: what starts each flow, what it runs (that role's slot, else the developer's), on which
- * account, and what comes of it. One tab per role you joined; it opens on the one you work as.
+ * account, and what comes of it. One tab per role you joined.
  */
 export function HowItWorks({
   setup,
@@ -154,11 +156,10 @@ export function HowItWorks({
     )
   }, [])
   const roles = useApi<RolesView>('/roles')
-  const working = useRole()
-  const [shown, setShown] = useState<Role>(working)
+  const [shown, setShown] = useState<Role>()
   if (!setup) return <Skeleton rows={4} />
   const joined = roles.data?.joined ?? ['developer' as Role]
-  const role = joined.includes(shown) ? shown : joined[0]
+  const role = shown && joined.includes(shown) ? shown : joined[0]
   const own = roles.data?.setups[role]?.slots ?? {}
   const slot = (k: 'review' | 'revise' | 'exec' | 'plan', base: string) => (role !== 'developer' && own[k]) || base
   const owned = Object.values(roles.data?.owners ?? {}),
@@ -392,15 +393,13 @@ export function HowItWorks({
               >
                 <R.icon className="size-3.5" />
                 {R.label}
-                {r === working && <span className="text-micro text-fg-4">· now</span>}
               </Button>
             )
           })}
         </div>
       )}
       <p className="text-small text-fg-2">
-        As <b className="font-semibold text-fg-1">{ROLES[role].label}</b> you see{' '}
-        {placesOf(ROLES[role].rail).join(', ')}.
+        <b className="font-semibold text-fg-1">{ROLES[role].label}</b> adds {placesOf(ROLES[role].rail).join(', ')}.
         {mine + shared > 0 && ` ${mine} skill${mine === 1 ? '' : 's'} of its own, ${shared} shared.`}
         {role !== 'developer' && !Object.keys(own).length && (
           <>
