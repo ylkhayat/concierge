@@ -178,6 +178,7 @@ export function Agents({
   const { armed, arm } = useArm() // removing an account takes its sign-in with it: a second click
   const [v, setV] = useState<ProvidersView>()
   const [signing, setSigning] = useState<{ id: string; kind: Kind; url: string; code?: string }>()
+  const [starting, setStarting] = useState<string>() // the account whose sign-in was just asked for: its button says so
   const [paste, setPaste] = useState('')
   const [notReady, setNotReady] = useState<Record<string, string[]>>({}) // each account's machines it doesn't work on (AccountMachines)
   // one account's own page (Settings → Accounts → an account), and which part of it
@@ -231,8 +232,16 @@ export function Agents({
   const signIn = (a: AccountView) => {
     // the tab opens now, while the click still counts (a popup opened after the call is blocked), then goes to claude.ai
     const tab = a.kind === 'claude' || a.kind === 'gemini' ? window.open('about:blank', '_blank') : null
+    // the sign-in page takes a few seconds to come (the CLI starts, then asks): the new tab says so, never blank
+    if (tab) {
+      tab.document.title = 'Signing in…'
+      tab.document.body.textContent = `Getting the sign-in page for ${a.label}. This takes a few seconds.`
+      tab.document.body.style.cssText = 'font: 15px system-ui; margin: 3rem; color: #888; background: #111'
+    }
+    setStarting(a.id)
     api(`/accounts/${encodeURIComponent(a.id)}/login`, {}).then(
       (r: { url: string; code?: string }) => {
+        setStarting(undefined)
         setSigning({ id: a.id, kind: a.kind, ...r })
         if (a.kind === 'claude' || a.kind === 'gemini') {
           if (tab) tab.location.href = r.url
@@ -240,6 +249,7 @@ export function Agents({
         }
       },
       (e: Error) => {
+        setStarting(undefined)
         tab?.close()
         toast(e.message, 'error')
       },
@@ -367,7 +377,7 @@ export function Agents({
             {(signedOut(a) || (notReady[a.id]?.length ?? 0) > 0) &&
               signing?.id !== a.id &&
               (a.kind === 'gemini' ? (
-                <Button variant="primary" onClick={() => signIn(a)} className="shrink-0">
+                <Button variant="primary" onClick={() => signIn(a)} busy={starting === a.id} className="shrink-0">
                   Sign in with Google
                 </Button>
               ) : (
@@ -673,7 +683,12 @@ export function Agents({
                       a.kind === 'gemini') &&
                       signing?.id !== a.id &&
                       (signedOut(a) ? (
-                        <Button variant="primary" onClick={() => signIn(a)} className="shrink-0">
+                        <Button
+                          variant="primary"
+                          onClick={() => signIn(a)}
+                          busy={starting === a.id}
+                          className="shrink-0"
+                        >
                           Sign in
                         </Button>
                       ) : (
