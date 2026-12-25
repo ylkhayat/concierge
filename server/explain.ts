@@ -2,6 +2,7 @@
 // Two caches keep work from being redone:
 //   atlas/<repo>/nodes.json     what a folder is, keyed by path and the git tree sha it was written for
 //   explain/<repo>-<n>/<head>   the PR overlay; a new push only re-explains files changed since the last head
+import { snapshotOf, tracking, uses } from './deps.ts'
 import { contractNote } from './skillContracts.ts'
 import { reach } from './launch.ts'
 import { tmpdir } from 'node:os'
@@ -110,6 +111,7 @@ export type Overlay = {
   facts: Facts
   levels?: import('./levels.ts').Levels // the change at five depths, by dimension (the Understanding board's meter)
   cards?: Partial<Record<IntentCard, string>> // the Intent board's cards in context, written in the same pass
+  rests?: Record<string, string> // what it was written from, as each was then (deps.ts)
   pending?: Part[] // parts still being written, or that failed (explainParts.ts); absent: whole. A reader shows what is there
 }
 /** A guided reading of the PR: why it exists, then the change in the order that makes sense, then what does not belong. */
@@ -797,6 +799,10 @@ export async function explain(
   const repo = config.repos[pr.repo]
   if (!repo) throw new Error(`no local checkout for ${pr.repo}`)
   const { progress } = opts
+  // what this explanation is written from (deps.ts): the pull request as it is now and the skill (read below)
+  const read = tracking()
+  uses('pr-head', pr.id)
+  uses('pr-text', pr.id)
   progress('Fetching the PR head')
   await ensureCommit(repo, pr.headSha, pr.number)
   const base = await mergeBase(repo, pr.base, pr.headSha)
@@ -893,8 +899,10 @@ export async function explain(
     'explainChange',
     `${FORMAT}${contractNote('explainChange')}\n\noverlay.levels: ${LEVELS_SYSTEM}\n\noverlay.cards: ${CARDS_SYSTEM}`,
   )
+  const rests = await snapshotOf(read)
   const sink = {
     write: (o: Overlay) => {
+      o.rests = rests
       writeJson(join(OVERLAYS(pr), `${pr.headSha}.json`), o)
       writeJson(join(OVERLAYS(pr), 'latest.json'), { head: pr.headSha })
     },

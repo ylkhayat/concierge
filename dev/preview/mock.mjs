@@ -2850,7 +2850,8 @@ http
         eng: '- 2026-12-20: paused members keep their data (planner)',
         code: '',
         held: { code: true, decisions: 1 },
-        deps: [
+        stale: true,
+        rests: [
           {
             id: 'code',
             kind: 'code',

@@ -32,3 +32,51 @@ test('what a thing rests on: the same while nothing moved, then changed or new, 
   assert.equal(sigOf({ a: 1 }), sigOf({ a: 1 }))
   assert.notEqual(sigOf({ a: 1 }), sigOf({ a: 2 }))
 })
+
+test('a source is registered once; what is read while something is made is its dependencies; a response says what moved', async () => {
+  const { depOf, restsOn, snapshotOf, source, tracked, tracking, uses } = await import('./deps.ts')
+  const world: Record<string, number | undefined> = { a: 1, b: 2 }
+  source('thing', (id) =>
+    world[id] === undefined
+      ? undefined
+      : { label: `Thing ${id}`, value: String(world[id]), sig: sigOf(world[id]), where: { settings: 'x' } },
+  )
+  assert.equal((await depOf('thing:a'))!.label, 'Thing a')
+  assert.equal(await depOf('nope:a'), undefined)
+  // recorded, not listed: inside, across an await
+  const { value, refs } = await tracked(async () => {
+    uses('thing', 'a')
+    await Promise.resolve()
+    uses('thing', 'b')
+    return 7
+  })
+  assert.equal(value, 7)
+  assert.deepEqual(refs, ['thing:a', 'thing:b'])
+  // outside nothing is recorded, and it is no error
+  assert.equal(uses('thing', 'a'), 'thing:a')
+  // the rest of a call
+  const mine = await (async () => {
+    const s = tracking()
+    uses('thing', 'b')
+    return s
+  })()
+  assert.deepEqual([...mine], ['thing:b'])
+  const snap = await snapshotOf([...refs, 'nope:x'])
+  assert.deepEqual(Object.keys(snap), ['thing:a', 'thing:b'])
+  assert.deepEqual(await restsOn(undefined), { rests: [], stale: false })
+  assert.equal((await restsOn(snap)).stale, false)
+  world.a = 5
+  world.b = undefined
+  world.c = 3
+  const r = await restsOn({ ...snap, 'old-kind:z': 'x' }, ['thing:c'])
+  assert.equal(r.stale, true)
+  assert.deepEqual(
+    r.rests.map((x) => [x.id, x.state, x.value]),
+    [
+      ['thing:a', 'changed', '5'],
+      ['thing:b', 'changed', 'gone'],
+      ['thing:c', 'new', '3'],
+    ],
+  )
+  assert.equal('sig' in r.rests[0], false)
+})

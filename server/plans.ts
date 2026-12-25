@@ -11,7 +11,7 @@ import { promisify } from 'node:util'
 import { mayAuto } from './publish.ts'
 import { allowedPriority, offRules, rulesFor, rulesNote, statusFor, withinRules } from './planRules.ts'
 import { skillBody, skillFor } from './method.ts'
-import { movedWords, sigOf, snapOf as depsSnap, standOf, type Dep } from './deps.ts'
+import { movedWords, restsOn, sigOf, snapshotOf, source, tracked, tracking, uses } from './deps.ts'
 import { GROUND_PROTOCOL, groundMd, groundNote, groundOf, held, mixOf, mixWords, plannedBefore } from './planGround.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -162,90 +162,120 @@ export function addDecision(id: string, text: string, from?: string) {
   })
 }
 /** The plan's PRD as the page shows it: read fresh from Linear. */
-/**
- * What a plan's agreement rests on (deps.ts): its own settings, its workspace's rules, the method it follows, the
- * code, Product's part, and the other plans beside it. Each says where it is changed.
- */
-export async function planDeps(p: Plan): Promise<Dep[]> {
-  const org = await planOrg(p).catch(() => undefined)
-  const deps: Dep[] = []
-  const set = (id: string, label: string, value: unknown, shown?: string) =>
-    deps.push({
-      id,
-      kind: 'setting',
-      label,
-      value: shown ?? String(value ?? 'not set'),
-      sig: sigOf(value),
-      where: { properties: true },
-    })
-  if (p.ground)
-    deps.push({
-      id: 'code',
-      kind: 'code',
+// --- what a plan's agreement rests on (deps.ts): the sources a plan owns, and what its planner reads -----------------
+const setOf = (p: Plan, field: string): [string, unknown, string] | undefined =>
+  field === 'appetite'
+    ? ['Appetite', p.appetite?.weeks, p.appetite ? `${p.appetite.weeks} weeks` : 'none']
+    : field === 'method'
+      ? ['Method', p.method, p.method]
+      : field === 'repo'
+        ? ['Repository', repoOf(p), repoOf(p) ?? 'not set']
+        : undefined
+source('plan', (id) => {
+  const x = planOf(id)
+  return (
+    x && {
+      label: x.title,
+      sig: sigOf([x.title, x.brief, x.nodes.find((n) => n.kind === 'goal')?.title, x.appetite?.weeks]),
+      where: { plan: id },
+    }
+  )
+})
+source('plans', (org) => {
+  const ids = plans()
+    .filter((x) => (x.org ?? '') === org)
+    .map((x) => x.id)
+    .sort()
+  return { label: 'Plans beside it', value: String(ids.length), sig: sigOf(ids) }
+})
+source('plan-set', (ref) => {
+  const [id, field] = ref.split('/')
+  const p = planOf(id),
+    v = p && setOf(p, field)
+  return v && { label: v[0], value: v[2], sig: sigOf(v[1]), where: { properties: true, plan: id } }
+})
+source('plan-code', (id) => {
+  const p = planOf(id)
+  return (
+    p?.ground && {
       label: 'The code',
       value: `${repoOf(p) ?? 'repository'} at ${p.ground.sha.slice(0, 9)}`,
       sig: sigOf(p.ground.moved?.length ? p.ground.moved : 'as read'),
       where: { reread: true },
-    })
-  set('repo', 'Repository', repoOf(p))
-  set('appetite', 'Appetite', p.appetite?.weeks, p.appetite ? `${p.appetite.weeks} weeks` : 'none')
-  set('method', 'Method', p.method)
-  if (p.project)
-    deps.push({
-      id: 'project',
-      kind: 'project',
+    }
+  )
+})
+source('plan-project', (id) => {
+  const pr = planOf(id)?.project
+  return (
+    pr && {
       label: 'Project',
-      value: `${p.project.name}${p.project.targetDate ? `, due ${p.project.targetDate}` : ''}`,
-      sig: sigOf([p.project.name, p.project.targetDate, p.project.vision]),
-      where: { url: p.project.url },
-    })
-  deps.push({
-    id: 'rules',
-    kind: 'rules',
-    label: 'Workspace rules',
-    sig: sigOf(rulesNote(rulesFor(org))),
-    where: { settings: 'compliance' },
-  })
-  for (const f of ['ground', 'plan'] as const) {
-    const name = f === 'plan' ? p.skill || skillFor('plan') : skillFor('ground')
-    const body = await skillBody(name).catch(() => '')
-    deps.push({
-      id: `skill:${f}`,
-      kind: 'skill',
-      label: 'Skill',
-      value: name,
-      sig: sigOf(body),
-      where: { settings: 'skills' },
-    })
-  }
-  const product = partsOf(prdText(p)).product
-  if (product) deps.push({ id: 'product', kind: 'text', label: 'Product’s part', sig: sigOf(product) })
-  for (const x of plans()
-    .filter((x) => x.id !== p.id && (x.org ?? '') === (p.org ?? ''))
-    .sort((a, b) => a.id.localeCompare(b.id))
-    .slice(0, 12))
-    deps.push({
-      id: `plan:${x.id}`,
-      kind: 'plan',
-      label: x.title,
-      sig: sigOf([x.title, x.brief, x.nodes.find((n) => n.kind === 'goal')?.title, x.appetite?.weeks]),
-      where: { plan: x.id },
-    })
-  return deps
+      value: `${pr.name}${pr.targetDate ? `, due ${pr.targetDate}` : ''}`,
+      sig: sigOf([pr.name, pr.targetDate, pr.vision]),
+      where: { url: pr.url },
+    }
+  )
+})
+source('plan-product', (id) => {
+  const p = planOf(id),
+    product = p && partsOf(prdText(p)).product
+  return product ? { label: 'Product’s part', sig: sigOf(product) } : undefined
+})
+source('rules', (org) => ({
+  label: 'Workspace rules',
+  sig: sigOf(rulesNote(rulesFor(org || undefined))),
+  where: { settings: 'compliance' },
+}))
+source('skill', async (name) => ({
+  label: 'Skill',
+  value: name,
+  sig: sigOf(await skillBody(name).catch(() => '')),
+  where: { settings: 'skills' },
+}))
+/** What the planner reads of a plan's own, said where it is read (recorded while a turn is put together). */
+function planReads(p: Plan, org?: string) {
+  for (const f of ['repo', 'appetite', 'method']) uses('plan-set', `${p.id}/${f}`)
+  if (p.project) uses('plan-project', p.id)
+  uses('rules', org ?? '')
+  uses('skill', p.skill || skillFor('plan'))
+  uses('skill', skillFor('ground'))
+  uses('plan-product', p.id)
+  if (p.ground) uses('plan-code', p.id)
 }
+/** What would be read if the agreement were written now. */
+const readsNow = async (p: Plan) =>
+  (
+    await tracked(async () => {
+      planReads(p, await planOrg(p).catch(() => undefined))
+      othersNote(p)
+    })
+  ).refs
+// (a snapshot kept before the sources had names: taken again)
+const legacy = (snap?: Record<string, string>) => !!snap && ('appetite' in snap || 'code' in snap || 'method' in snap)
 /** Keep what the agreement rests on as it is now: it was just written, or you said it still holds. */
-export async function keepDeps(id: string) {
+export async function keepDeps(id: string, refs?: Iterable<string>) {
   const p = planOf(id)
   if (!p?.ground) throw new Error('Nothing is written for this plan yet')
-  p.ground.deps = depsSnap(await planDeps(p))
+  p.ground.deps = await snapshotOf([...(refs ?? []), ...(await readsNow(p))])
   save()
   return p
+}
+/** A plan's agreement against what it was written from (deps.ts restsOn): for its view, and to say what moved. */
+async function agreementRests(p: Plan) {
+  if (!p.ground) return { rests: [], stale: false }
+  const now = await readsNow(p)
+  if (!p.ground.deps || legacy(p.ground.deps)) {
+    // one written before this was kept starts from now
+    p.ground.deps = await snapshotOf(now)
+    save()
+  }
+  return restsOn(p.ground.deps, now)
 }
 /** Ask the planner to bring the agreement up to what it rests on now, naming what moved. */
 export async function refreshAgreement(id: string) {
   const p = planOf(id)
   if (!p?.ground) throw new Error('Nothing is written for this plan yet')
-  const moved = movedWords(standOf(await planDeps(p), p.ground.deps))
+  const moved = movedWords((await agreementRests(p)).rests)
   if (!moved) throw new Error('Nothing it rests on has changed')
   await keepDeps(id) // (asked once for these: what moves next shows again)
   await talk(
@@ -269,10 +299,8 @@ export async function prdView(id: string) {
     reads,
     // what is shown is what Concierge has; `held` says what of it the document does not have yet
     held: heldOf(p.prd?.text ?? '', p.prdHeld?.text, p.prdHeld?.product),
-    // what it rests on, each as it stands against when it was written (one written before this was kept starts now)
-    deps: standOf(await planDeps(p), p.ground ? (p.ground.deps ??= depsSnap(await planDeps(p))) : undefined).map(
-      ({ sig: _s, ...d }) => d,
-    ),
+    // what it rests on, each as it stands against when it was written, and whether any moved
+    ...(await agreementRests(p)),
     ...partsOf(prdText(p)),
   }
 }
@@ -982,7 +1010,9 @@ function othersNote(p: Plan): string {
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 12)
   if (!rest.length) return ''
+  uses('plans', p.org ?? '')
   const one = (x: Plan) => {
+    uses('plan', x.id)
     const goal = x.nodes.find((n) => n.kind === 'goal')?.title
     const about = (x.brief || goal || '').replace(/\s+/g, ' ').trim().slice(0, 220)
     return `- [[${x.title}]]${x.kind === 'initiative' ? ' (initiative)' : ''}${about ? `: ${about}` : ''}`
@@ -1089,6 +1119,9 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
+  // what this turn reads is what the agreement it writes rests on (deps.ts): recorded from here on
+  const read = tracking()
+  planReads(p, org)
   const here = await checkoutOf(p)
   // the commit it reads now, and what moved under an assessment made at an earlier one
   const sha = here ? await git(here.dir, 'rev-parse', 'HEAD').catch(() => '') : ''
@@ -1198,7 +1231,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
             p.ground?.chosen && g.ground.directions.some((d) => d.id === p.ground!.chosen) ? p.ground.chosen : undefined
           const mix = kept && p.ground?.mix ? mixOf(g.ground, p.ground.mix)?.mix : undefined
           p.ground = { ...g.ground, ...(kept && { chosen: kept }), ...(mix && { mix }) }
-          void keepDeps(p.id).catch(() => {}) // written now, from what it rests on now
+          void keepDeps(p.id, [...read, uses('plan-code', p.id)]).catch(() => {}) // written now, from what this turn read
           writeGround(p.id)
           drew = true
         }

@@ -21,7 +21,7 @@ import { Md } from '../components/Md.tsx'
 import { Inline } from '../components/ActivityFeed.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Grid } from '../design/layout/Grid.tsx'
-import { Chip } from '../design/Chip.tsx'
+import { Outdated, RestsOn, RestsScope, useRests, type Rest } from '../next/kit/Rests.tsx'
 import { Segmented } from '../design/Segmented.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { openPlan } from './ties.tsx'
@@ -46,9 +46,13 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
     repo?: string
     reads?: string
     held?: { product: boolean; code: boolean; decisions: number }
-    deps?: Rest[]
+    rests?: Rest[]
+    stale?: boolean
   }>(`/plans/${p.id}/prd?v=${encodeURIComponent(p.at)}`, { staleTime: 30_000 })
   const d = q.data
+  // the agreement written again from what it rests on now, or kept as it is (next/kit/Rests.tsx shows both)
+  const update = useAct(() => api(`/plans/${p.id}/deps/refresh`, {}).then(() => refresh('/plans')))
+  const keep = useAct(() => api(`/plans/${p.id}/deps/keep`, {}).then(() => q.refetch()))
   const drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
   // the page's own shape (its title line, the two cards), so what arrives lands on it
   const loading = (
@@ -68,171 +72,122 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
     <div className="h-full overflow-y-auto px-pane-pad py-4">
       {/* (the pane holds the place: only the state shown takes room) */}
       <Slot hold={false} state={q.isLoading ? 'loading' : 'ready'} loading={loading}>
-        <Stack gap={3}>
-          <div className="flex h-7 items-center gap-3">
-            <h2 className="type-heading">Agreement</h2>
-            <span className="min-w-0 truncate text-meta text-fg-3">
-              {d?.url ? 'On the Linear project' : d?.linear ? 'Goes to Linear when first written' : 'Kept here for now'}
-            </span>
-            {d?.url && (
-              <a
-                href={d.url}
-                target="_blank"
-                rel="noreferrer"
-                className="ml-auto inline-flex items-center gap-1 text-meta font-medium text-accent-text hover:underline"
-              >
-                Open in Linear
-                <ExternalLink className="size-3" />
-              </a>
-            )}
-          </div>
-          {d?.linear && (d.held?.product || d.held?.code || !!d.held?.decisions) && (
-            <p className="flex flex-wrap items-center gap-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">
-              <span className="min-w-0 flex-1">
-                Held in Concierge, not in Linear yet:{' '}
-                {[
-                  d.held.product && 'Product’s part',
-                  d.held.code && 'where the code stands',
-                  d.held.decisions && `${d.held.decisions} decision${d.held.decisions === 1 ? '' : 's'}`,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
-                . Nothing is written until you publish.
+        <RestsScope
+          rests={d?.rests ?? []}
+          stale={!!d?.stale}
+          what="agreement"
+          busy={p.busy}
+          update={async () => void (await update.run())}
+          keep={async () => void (await keep.run())}
+          go={(r) => {
+            if (r.where?.properties) dispatchEvent(new CustomEvent(PLAN_PROPERTIES))
+            else if (r.where?.plan) openPlan(r.where.plan)
+            else if (r.where?.reread) void say('Read the code again and write where it stands.')
+          }}
+        >
+          <Stack gap={3}>
+            <div className="flex h-7 items-center gap-3">
+              <h2 className="type-heading">Agreement</h2>
+              <span className="min-w-0 truncate text-meta text-fg-3">
+                {d?.url
+                  ? 'On the Linear project'
+                  : d?.linear
+                    ? 'Goes to Linear when first written'
+                    : 'Kept here for now'}
               </span>
-              <ActBtn
-                variant="outline"
-                size="sm"
-                run={() => api(`/plans/${p.id}/prd/publish`, {}).then(() => refresh('/plans'))}
-                className="shrink-0"
-              >
-                Publish to Linear
-              </ActBtn>
-            </p>
-          )}
-          {!!d?.deps?.length && <RestsOn p={p} deps={d.deps} say={say} />}
-          <section className="card px-3.5 py-3">
-            <p className="mb-1.5 label text-fg-4">
-              Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins</span>
-            </p>
-            {drafted?.op === 'prd' ? (
-              <>
-                <p className="mb-2 flex flex-wrap items-center gap-2 text-meta text-fg-3">
-                  <Badge tone="accent">In the draft</Badge>
-                  <span className="min-w-0 flex-1">
-                    {drafted.why ? `${drafted.why}. ` : ''}Apply puts it in the plan; it reaches Linear when you
-                    publish.
-                  </span>
-                </p>
-                <Product text={drafted.product} p={p} />
-                {d?.product && (
-                  <details className="mt-2 text-meta text-fg-3">
-                    <summary className="cursor-pointer">As agreed before</summary>
-                    <Md text={d.product} />
-                  </details>
-                )}
-              </>
-            ) : d?.product ? (
-              <Product text={d.product} p={p} />
-            ) : (
-              <Stack gap={2} align="start">
-                <p className="text-small text-fg-3">Nothing agreed yet.</p>
-                <Button
+              {d?.url && (
+                <a
+                  href={d.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-auto inline-flex items-center gap-1 text-meta font-medium text-accent-text hover:underline"
+                >
+                  Open in Linear
+                  <ExternalLink className="size-3" />
+                </a>
+              )}
+            </div>
+            {d?.linear && (d.held?.product || d.held?.code || !!d.held?.decisions) && (
+              <p className="flex flex-wrap items-center gap-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">
+                <span className="min-w-0 flex-1">
+                  Held in Concierge, not in Linear yet:{' '}
+                  {[
+                    d.held.product && 'Product’s part',
+                    d.held.code && 'where the code stands',
+                    d.held.decisions && `${d.held.decisions} decision${d.held.decisions === 1 ? '' : 's'}`,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                  . Nothing is written until you publish.
+                </span>
+                <ActBtn
                   variant="outline"
                   size="sm"
-                  disabled={p.busy}
-                  onClick={() => void say('Write down what we have agreed so far in the PRD.')}
+                  run={() => api(`/plans/${p.id}/prd/publish`, {}).then(() => refresh('/plans'))}
+                  className="shrink-0"
                 >
-                  Ask the planner to write it down
-                </Button>
-              </Stack>
+                  Publish to Linear
+                </ActBtn>
+              </p>
             )}
-          </section>
-          <Ground p={p} say={say} repo={d?.repo} reads={d?.reads} />
-          <section className="card px-3.5 py-3">
-            <p className="mb-1.5 label text-fg-4">Engineering decisions</p>
-            {d?.eng ? <Md text={d.eng} /> : <p className="text-small text-fg-3">None yet.</p>}
-          </section>
-        </Stack>
+            {!!d?.rests?.length && (
+              <section className="card px-3.5 py-3">
+                <p className="mb-1.5 label text-fg-4">
+                  Rests on <span className="ml-1 normal-case tracking-normal text-fg-4">· click one to change it</span>
+                </p>
+                <RestsOn />
+              </section>
+            )}
+            <section className="card px-3.5 py-3">
+              <p className="mb-1.5 label text-fg-4">
+                Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins</span>
+              </p>
+              {drafted?.op === 'prd' ? (
+                <>
+                  <p className="mb-2 flex flex-wrap items-center gap-2 text-meta text-fg-3">
+                    <Badge tone="accent">In the draft</Badge>
+                    <span className="min-w-0 flex-1">
+                      {drafted.why ? `${drafted.why}. ` : ''}Apply puts it in the plan; it reaches Linear when you
+                      publish.
+                    </span>
+                  </p>
+                  <Product text={drafted.product} p={p} />
+                  {d?.product && (
+                    <details className="mt-2 text-meta text-fg-3">
+                      <summary className="cursor-pointer">As agreed before</summary>
+                      <Md text={d.product} />
+                    </details>
+                  )}
+                </>
+              ) : d?.product ? (
+                <Product text={d.product} p={p} />
+              ) : (
+                <Stack gap={2} align="start">
+                  <p className="text-small text-fg-3">Nothing agreed yet.</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={p.busy}
+                    onClick={() => void say('Write down what we have agreed so far in the PRD.')}
+                  >
+                    Ask the planner to write it down
+                  </Button>
+                </Stack>
+              )}
+            </section>
+            <Ground p={p} say={say} repo={d?.repo} reads={d?.reads} />
+            <section className="card px-3.5 py-3">
+              <p className="mb-1.5 label text-fg-4">Engineering decisions</p>
+              {d?.eng ? <Md text={d.eng} /> : <p className="text-small text-fg-3">None yet.</p>}
+            </section>
+          </Stack>
+        </RestsScope>
       </Slot>
     </div>
   )
 }
 
-// --- what the agreement rests on (server: deps.ts): each a way to where it is changed, and a mark when it moved
-type Rest = {
-  id: string
-  kind: string
-  label: string
-  value?: string
-  state: 'same' | 'changed' | 'new'
-  where?: { settings?: string; plan?: string; properties?: true; url?: string; reread?: true }
-}
 export const PLAN_PROPERTIES = 'concierge:plan-properties'
-/**
- * The settings, rules, code and plans this agreement was written from. Click one to go where it is changed. When one
- * moved since, it is marked and the agreement offers to be written again from what is there now.
- */
-function RestsOn({ p, deps, say }: { p: Plan; deps: Rest[]; say: (t: string) => unknown }) {
-  const moved = deps.filter((d) => d.state !== 'same')
-  const go = (d: Rest) => {
-    const w = d.where
-    if (w?.settings) dispatchEvent(new CustomEvent('concierge:settings', { detail: w.settings }))
-    else if (w?.plan) openPlan(w.plan)
-    else if (w?.properties) dispatchEvent(new CustomEvent(PLAN_PROPERTIES))
-    else if (w?.url) open(w.url, '_blank', 'noreferrer')
-    else if (w?.reread) void say('Read the code again and write where it stands.')
-  }
-  const TO = { settings: 'Opens its setting', plan: 'Opens that plan', properties: 'Opens this plan’s properties' }
-  return (
-    <section className="card px-3.5 py-3">
-      <p className="mb-1.5 label text-fg-4">
-        Rests on <span className="ml-1 normal-case tracking-normal text-fg-4">· click one to change it</span>
-      </p>
-      {!!moved.length && (
-        <p className="mb-2 flex flex-wrap items-center gap-2 rounded-ctl bg-wait/8 px-2.5 py-1.5 text-meta text-fg-2 ring-1 ring-wait/30">
-          <span className="min-w-0 flex-1">
-            Changed since this was written: {moved.map((d) => d.label).join(', ')}. The agreement may no longer hold.
-          </span>
-          <ActBtn
-            variant="ghost"
-            size="sm"
-            tip="Nothing here needs to change: stop marking these"
-            run={() => api(`/plans/${p.id}/deps/keep`, {}).then(() => refresh('/plans'))}
-          >
-            It still holds
-          </ActBtn>
-          <ActBtn
-            variant="primary"
-            size="sm"
-            disabled={p.busy}
-            run={() => api(`/plans/${p.id}/deps/refresh`, {}).then(() => refresh('/plans'))}
-          >
-            Update the agreement
-          </ActBtn>
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {deps.map((d) => (
-          <Chip
-            key={d.id}
-            dot={d.state === 'changed' ? 'wait' : d.state === 'new' ? 'run' : undefined}
-            disabled={!d.where}
-            tip={
-              d.where?.url
-                ? 'Opens it in the tracker'
-                : d.where?.reread
-                  ? 'Asks the planner to read it again'
-                  : TO[(Object.keys(d.where ?? {})[0] ?? '') as keyof typeof TO]
-            }
-            onClick={() => go(d)}
-          >
-            {`${d.label}${d.value ? `: ${d.value}` : ''}${d.state === 'same' ? '' : d.state === 'new' ? ' · new' : ' · changed'}`}
-          </Chip>
-        ))}
-      </div>
-    </section>
-  )
-}
 
 // --- another project named in the agreement ([[Name]], or the title of a plan here): a button to it
 const MARK = /\[\[([^\]\n]{1,120})\]\]/g
@@ -438,6 +393,7 @@ function FileRef({ path, repo }: { path: string; repo?: string }) {
  */
 function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown; repo?: string; reads?: string }) {
   const g = p.ground
+  const { outdated } = useRests()
   const reread = useAct(
     async () => void (await say('The code moved since you read it. Read those files again and write where it stands.')),
   )
@@ -478,9 +434,10 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
   const files = new Set(g.findings.flatMap((f) => f.files)).size
   const where = reads ?? repo
   return (
-    <section className="card px-3.5 py-3">
+    <section className={`card px-3.5 py-3 ${outdated}`}>
       <p className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="label text-fg-4">Where the code stands</span>
+        <Outdated />
         <span className="text-meta text-fg-4">
           {g.findings.length} finding{g.findings.length === 1 ? '' : 's'} in {files} file{files === 1 ? '' : 's'}, read
           at <code className="font-mono">{g.sha.slice(0, 9)}</code>

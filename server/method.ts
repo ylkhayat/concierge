@@ -2,6 +2,7 @@
 // skill you pick, not text in Concierge: it brings the facts and the output format its page reads back, the skill
 // brings the method. Settings → Skills sets which skill each one uses; the defaults are the names in the skill source
 // (config.skillSource, github.com/ylkhayat/agent-skills unless you pick another).
+import { uses } from './deps.ts'
 import { readFile } from 'node:fs/promises'
 import { config, saveConfig } from './config.ts'
 import { pluginSkill, skillFile, sourcesAnswered } from './setup.ts'
@@ -25,6 +26,7 @@ export async function skillPath(name: string) {
 
 /** A skill's instructions, without its frontmatter. */
 export async function skillBody(name: string) {
+  uses('skill', name) // (whatever is being written from it rests on it: deps.ts)
   const file = await skillPath(name)
   if (!file) throw new Error(`The skill "${name}" isn't installed: install it, or pick another in Settings → Skills`)
   return (await readFile(file, 'utf8')).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim()

@@ -9,6 +9,12 @@
   letter-spacing: var(--tracking-label);
 }
 
+/* written from something that has since changed (next/kit/Rests.tsx): a rule down its leading edge, nothing else
+   moves. Put it on the box that holds the content; the mark and its way to update are <Outdated /> */
+@utility outdated {
+  border-inline-start: 2px solid var(--color-outdated);
+}
+
 /* a raised surface: a card in a list, a box of settings */
 @utility card {
   border-radius: var(--radius-card);

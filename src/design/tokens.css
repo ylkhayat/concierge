@@ -404,6 +404,9 @@
   --color-on-lane: var(--on-vital);
   --color-run: var(--st-run);
   --color-wait: var(--st-wait);
+  /* what was written from something that has since changed: its mark and its quiet ground, everywhere (Rests.tsx) */
+  --color-outdated: var(--st-wait);
+  --color-outdated-text: var(--st-wait-text);
   --color-ok: var(--st-ok);
   --color-fail: var(--st-fail);
   --color-idle: var(--st-idle);

@@ -11,6 +11,7 @@ import { fleet } from '../fleet.ts'
 import { heldWhy } from '../machines.ts'
 import { bus, note, cancelExec, cancelExplain, enqueueExplain, explainAfterBase } from '../runner.ts'
 import { loadBase, loadNodes, loadOverlay, loadSkeleton } from '../explain.ts'
+import { restsOn, sigOf, source } from '../deps.ts'
 import { git } from '../atlas.ts'
 import { audit, type Facts as AuditFacts } from '../audit.ts'
 import { busyNow } from '../load.ts'
@@ -371,7 +372,22 @@ export function startSelfCheck() {
     return c.json({ ok: true })
   })
   // The PR overlay plus only the slice of the repo map it references.
-  app.get('/prs/:id/explain', (c) => {
+  source('pr-head', (id) => {
+    const x = pr(id)
+    return (
+      x && {
+        label: 'The pull request’s code',
+        value: x.headSha.slice(0, 9),
+        sig: sigOf(x.headSha),
+        where: { url: x.url },
+      }
+    )
+  })
+  source('pr-text', (id) => {
+    const x = pr(id)
+    return x && { label: 'Its title and description', sig: sigOf([x.title, x.body ?? '']), where: { url: x.url } }
+  })
+  app.get('/prs/:id/explain', async (c) => {
     const p = pr(c.req.param('id'))
     if (!p) return c.json({ error: 'unknown PR' }, 404)
     const overlay = loadOverlay(p)
@@ -396,7 +412,8 @@ export function startSelfCheck() {
       overlay,
       skeleton: loadSkeleton(p.repo),
       nodes,
-      stale: !!overlay && overlay.headSha !== p.headSha,
+      // what it was written from, each as it stands now (deps.ts): one written before that was kept knows its head
+      ...(await restsOn(overlay && (overlay.rests ?? { [`pr-head:${p.id}`]: sigOf(overlay.headSha) }))),
       base: { meta: loadBase(p.repo), waiting: !!p.explainAfterBase },
     })
   })

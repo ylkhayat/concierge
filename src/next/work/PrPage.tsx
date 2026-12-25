@@ -1,6 +1,7 @@
 // The PR page in the next design: everything the current one knows and can do (usePrThread), said once. One status
 // chip and one sentence in the header, one action chosen by the flow's next step, the rest behind "more"; the
 // conversation in the page's one scroll, the box on the floor.
+import type { Rest } from '../kit/Rests.tsx'
 import { K } from '../../design/shortcuts.ts'
 import {
   ArrowUpRight,
@@ -999,10 +1000,19 @@ export function NextPrThread(given: PrThreadProps) {
   )
   useWriteAhead(pr.id, slide === 'board', talks.d, write)
   // --- what the Board knows of the change: its explanation (the boxes' answers, the minute), where it stands ----------
-  const ex = useApi<{ overlay?: Overlay; nodes?: Known['nodes']; stale: boolean }>(explainPath(pr), {
+  const ex = useApi<{ overlay?: Overlay; nodes?: Known['nodes']; stale: boolean; rests?: Rest[] }>(explainPath(pr), {
     placeholderData: keepSame(`/prs/${enc(pr.id)}/explain`),
   })
   const biz = ex.data?.overlay?.business
+  // the map was written from things that have since changed (server: deps.ts): said on its root, with the way to
+  // write it again
+  const remap = useAct(() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => ex.refetch()))
+  const movedMap = ex.data?.stale
+    ? (ex.data.rests ?? [])
+        .filter((r) => r.state !== 'same')
+        .map((r) => r.label)
+        .join(', ')
+    : ''
   const facts = prFacts(pr)
   // what it is in one minute: said by the map's root, first (none until it is explained)
   const minute = biz && [biz.headline, biz.what].filter(Boolean).join('. ') + (biz.risk ? ` · ${biz.risk} risk` : '')
@@ -1104,8 +1114,21 @@ export function NextPrThread(given: PrThreadProps) {
         : n.key === 'work'
           ? {
               ...n,
-              ...(minute && { body: [`**In one minute** ${minute}`, n.body].filter(Boolean).join('\n\n') }),
-              ...(again && { open: again }),
+              ...((minute || movedMap) && {
+                body: [
+                  movedMap && `_Out of date: ${movedMap} changed since this was written._`,
+                  minute && `**In one minute** ${minute}`,
+                  n.body,
+                ]
+                  .filter(Boolean)
+                  .join('\n\n'),
+              }),
+              ...(again
+                ? { open: again }
+                : movedMap &&
+                  !remap.pending && {
+                    open: { label: 'Write the map again', go: () => void remap.run(), icon: 'run' as const },
+                  }),
             }
           : n,
     )
@@ -1129,6 +1152,8 @@ export function NextPrThread(given: PrThreadProps) {
     pr.avatars,
     talks.d,
     minute,
+    movedMap,
+    remap.pending,
   ]) // eslint-disable-line react-hooks/exhaustive-deps
   // words put in the composer, focused, not sent: a thread's Accept / Push back, a way's decision
   const compose = (t: string) => {
