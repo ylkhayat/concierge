@@ -1,7 +1,20 @@
-import { Ban, Check, CircleHelp, Clock, ExternalLink, Link2, Lock, Target, Users, type LucideIcon } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Ban,
+  Check,
+  CircleHelp,
+  Clock,
+  ExternalLink,
+  Link2,
+  Lock,
+  PencilLine,
+  Target,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useAct } from '../act.ts'
-import { api } from '../lib.ts'
+import { api, param, setParam } from '../lib.ts'
 import { refresh } from '../query.ts'
 import type { Plan } from '../../server/plans.ts'
 import { Md } from '../components/Md.tsx'
@@ -11,7 +24,10 @@ import { Grid } from '../design/layout/Grid.tsx'
 import { Outdated, RestChip, RestsOn, RestsScope, useRests, type Rest } from '../next/kit/Rests.tsx'
 import { sharesOf, Slider, Split, SPLIT_TONES } from '../next/kit/Split.tsx'
 import { TONE } from '../design/tone.ts'
-import { Tip } from '../design/Tip.tsx'
+import { HoverCard, Tip } from '../design/Tip.tsx'
+import { Chip } from '../design/Chip.tsx'
+import { Empty } from '../design/Empty.tsx'
+import { Tabs } from '../components/Tabs.tsx'
 import { openPlan } from './ties.tsx'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Stack } from '../design/layout/Stack.tsx'
@@ -41,97 +57,94 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
   const update = useAct(() => api(`/plans/${p.id}/deps/refresh`, {}).then(() => refresh('/plans')))
   const keep = useAct(() => api(`/plans/${p.id}/deps/keep`, {}).then(() => q.refetch()))
   const drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
-  // the page's own shape (its title line, the two cards), so what arrives lands on it
+  // one part at a time, so nothing is scrolled past to reach another: what was agreed, how it stands to the code,
+  // what engineering decided. It opens on the part that waits on you (a direction to choose), else on Product.
+  const g = p.ground
+  const [part, setPartState] = useState<Part>(
+    () => (PARTS.find((x) => x === param('apart')) as Part | undefined) ?? (g && !g.chosen ? 'code' : 'product'),
+  )
+  const setPart = (x: Part) => {
+    setPartState(x)
+    setParam('apart', x)
+  }
+  const held = d?.linear && (d.held?.product || d.held?.code || !!d.held?.decisions)
+  // the page's own shape (its head, its tabs, the part's lines), so what arrives lands on it
   const loading = (
-    <Stack gap={3} aria-label="Loading the PRD">
-      <div className="flex h-7 items-center">
-        <SkeletonBox className="h-5 w-16" />
-      </div>
-      {[4, 3].map((lines) => (
-        <section key={lines} className="card px-3.5 py-3">
-          <SkeletonBox className="mb-2 h-3 w-48" />
-          <Skeleton lines={lines} />
-        </section>
-      ))}
+    <Stack gap={3} aria-label="Loading the agreement">
+      <SkeletonBox className="h-3 w-64" />
+      <Skeleton lines={6} />
     </Stack>
   )
   return (
-    <div className="h-full overflow-y-auto px-pane-pad py-4">
-      {/* (the pane holds the place: only the state shown takes room) */}
-      <Slot hold={false} state={q.isLoading ? 'loading' : 'ready'} loading={loading}>
-        <RestsScope
-          rests={d?.rests ?? []}
-          stale={!!d?.stale}
-          what="agreement"
-          busy={p.busy}
-          update={async () => void (await update.run())}
-          keep={async () => void (await keep.run())}
-          go={(r) => {
-            if (r.where?.properties) dispatchEvent(new CustomEvent(PLAN_PROPERTIES))
-            else if (r.where?.plan) openPlan(r.where.plan)
-            else if (r.where?.reread) void say('Read the code again and write where it stands.')
-          }}
-        >
-          <Stack gap={3}>
-            <div className="flex h-7 items-center gap-3">
-              <h2 className="type-heading">Agreement</h2>
-              <span className="min-w-0 truncate text-meta text-fg-3">
-                {d?.url
-                  ? 'On the Linear project'
-                  : d?.linear
-                    ? 'Goes to Linear when first written'
-                    : 'Kept here for now'}
+    <RestsScope
+      rests={d?.rests ?? []}
+      stale={!!d?.stale}
+      what="agreement"
+      busy={p.busy}
+      update={async () => void (await update.run())}
+      keep={async () => void (await keep.run())}
+      go={(r) => {
+        if (r.where?.properties) dispatchEvent(new CustomEvent(PLAN_PROPERTIES))
+        else if (r.where?.plan) openPlan(r.where.plan)
+        else if (r.where?.reread) void say('Read the code again and write where it stands.')
+      }}
+    >
+      <div className="flex h-full min-h-0 flex-col">
+        {/* the head stays: the parts, where it lives, and what it rests on. Only the part below it scrolls */}
+        <div className="flex shrink-0 flex-col gap-2 border-b border-line px-pane-pad pb-2 pt-3">
+          <div className="flex min-h-row-sm flex-wrap items-center gap-x-3 gap-y-1">
+            <Tabs
+              size="sm"
+              label="Parts of the agreement"
+              value={part}
+              onChange={(v) => setPart(v as Part)}
+              options={[
+                { id: 'product', label: 'Product' },
+                { id: 'code', label: g ? `Code · ${g.findings.length}` : 'Code' },
+                { id: 'decisions', label: 'Decisions' },
+              ]}
+            />
+            <Outdated />
+            <span className="ml-auto flex min-w-0 items-center gap-2 text-meta text-fg-3">
+              <span className="min-w-0 truncate">
+                {held
+                  ? `Held here until you publish: ${[
+                      d!.held!.product && 'Product’s part',
+                      d!.held!.code && 'the code',
+                      d!.held!.decisions && `${d!.held!.decisions} decision${d!.held!.decisions === 1 ? '' : 's'}`,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}`
+                  : d?.url
+                    ? 'On the Linear project'
+                    : d?.linear
+                      ? 'Goes to Linear when you publish'
+                      : 'Kept here for now'}
               </span>
               {d?.url && (
-                <a
-                  href={d.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ml-auto inline-flex items-center gap-1 text-meta font-medium text-accent-text hover:underline"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={ExternalLink}
+                  onClick={() => open(d.url, '_blank', 'noreferrer')}
                 >
                   Open in Linear
-                  <ExternalLink className="size-3" />
-                </a>
+                </Button>
               )}
-            </div>
-            {d?.linear && (d.held?.product || d.held?.code || !!d.held?.decisions) && (
-              <p className="flex flex-wrap items-center gap-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">
-                <span className="min-w-0 flex-1">
-                  Held in Concierge, not in Linear yet:{' '}
-                  {[
-                    d.held.product && 'Product’s part',
-                    d.held.code && 'where the code stands',
-                    d.held.decisions && `${d.held.decisions} decision${d.held.decisions === 1 ? '' : 's'}`,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
-                  . Nothing is written until you publish.
-                </span>
-                <ActBtn
-                  variant="outline"
-                  size="sm"
-                  run={() => api(`/plans/${p.id}/prd/publish`, {}).then(() => refresh('/plans'))}
-                  className="shrink-0"
-                >
-                  Publish to Linear
-                </ActBtn>
-              </p>
-            )}
-            {!!d?.rests?.length && (
-              <section className="card px-3.5 py-3">
-                <p className="mb-1.5 label text-fg-4">
-                  Rests on <span className="ml-1 normal-case tracking-normal text-fg-4">· click one to change it</span>
-                </p>
-                <RestsOn />
-              </section>
-            )}
-            <section className="card px-3.5 py-3">
-              <p className="mb-1.5 label text-fg-4">
-                Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins</span>
-              </p>
-              {drafted?.op === 'prd' ? (
-                <>
-                  <p className="mb-2 flex flex-wrap items-center gap-2 text-meta text-fg-3">
+            </span>
+          </div>
+          {/* (one line of what it was written from, kept whatever part is open: its height never changes) */}
+          <div className="flex min-h-row-sm items-center gap-2 overflow-x-auto">
+            <span className="shrink-0 label text-fg-4">Rests on</span>
+            <RestsOn bare />
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-pane-pad py-3">
+          <Slot hold={false} state={q.isLoading ? 'loading' : 'ready'} loading={loading}>
+            {part === 'product' ? (
+              drafted?.op === 'prd' ? (
+                <Stack gap={2}>
+                  <p className="flex flex-wrap items-center gap-2 text-meta text-fg-3">
                     <Badge tone="accent">In the draft</Badge>
                     <span className="min-w-0 flex-1">
                       {drafted.why ? `${drafted.why}. ` : ''}Apply puts it in the plan; it reaches Linear when you
@@ -140,39 +153,50 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
                   </p>
                   <Product text={drafted.product} p={p} />
                   {d?.product && (
-                    <details className="mt-2 text-meta text-fg-3">
+                    <details className="text-meta text-fg-3">
                       <summary className="cursor-pointer">As agreed before</summary>
                       <Md text={d.product} />
                     </details>
                   )}
-                </>
+                </Stack>
               ) : d?.product ? (
                 <Product text={d.product} p={p} />
               ) : (
-                <Stack gap={2} align="start">
-                  <p className="text-small text-fg-3">Nothing agreed yet.</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={p.busy}
-                    onClick={() => void say('Write down what we have agreed so far in the PRD.')}
-                  >
-                    Ask the planner to write it down
-                  </Button>
-                </Stack>
-              )}
-            </section>
-            <Ground p={p} say={say} repo={d?.repo} reads={d?.reads} />
-            <section className="card px-3.5 py-3">
-              <p className="mb-1.5 label text-fg-4">Engineering decisions</p>
-              {d?.eng ? <Md text={d.eng} /> : <p className="text-small text-fg-3">None yet.</p>}
-            </section>
-          </Stack>
-        </RestsScope>
-      </Slot>
-    </div>
+                <Empty
+                  title="Nothing agreed yet"
+                  hint="Product’s part is written from the conversation: the goal, the scope, what is left out."
+                  action={
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={p.busy}
+                      onClick={() => void say('Write down what we have agreed so far in the PRD.')}
+                    >
+                      Ask the planner to write it down
+                    </Button>
+                  }
+                />
+              )
+            ) : part === 'code' ? (
+              <Ground p={p} say={say} repo={d?.repo} reads={d?.reads} />
+            ) : d?.eng ? (
+              <div className="type-reading">
+                <Md text={d.eng} />
+              </div>
+            ) : (
+              <Empty
+                title="No decisions yet"
+                hint="What engineering decides while planning is kept here, each with its reason."
+              />
+            )}
+          </Slot>
+        </div>
+      </div>
+    </RestsScope>
   )
 }
+const PARTS = ['product', 'code', 'decisions'] as const
+type Part = (typeof PARTS)[number]
 
 export const PLAN_PROPERTIES = 'concierge:plan-properties'
 
@@ -214,30 +238,54 @@ function Named({ text, p, className }: { text: string; p: Plan; className?: stri
     openPlan(made.id)
   })
   if (!names.length) return <Md text={plain(text)} className={className} />
-  // each name, where it stands (marked first, then bare), becomes a link the click below reads
-  const linkOf = (n: string) =>
-    `[${n}${planOf(n) ? '' : extOf(n) ? ' · bring in' : ' · draft'}](${LINK}${encodeURIComponent(n)})`
+  // each name, where it stands (marked first, then bare), becomes a reference the page draws itself
+  const linkOf = (n: string) => `[${n}](${LINK}${encodeURIComponent(n)})`
   const esc = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   let out = text.replace(MARK, (_, n: string) => (names.some((x) => same(x, n)) ? linkOf(n.trim()) : `**${n}**`))
   for (const n of names)
     out = out.replace(new RegExp(`(?<![\\[\\w])${esc(n)}(?![\\w\\]]|[^\\[\\]]*\\]\\()`, 'i'), () => linkOf(n))
   return (
-    <div
-      aria-busy={make.pending}
-      onClick={(e) => {
-        const a = (e.target as HTMLElement).closest('a')
-        const at = a?.getAttribute('href')?.indexOf(LINK) ?? -1
-        if (!a || at < 0) return
-        e.preventDefault()
-        const name = decodeURIComponent(a.getAttribute('href')!.slice(at + LINK.length))
-        const plan = planOf(name)
-        if (plan) openPlan(plan.id)
-        else if (!make.pending) void make.run(name)
-      }}
-    >
-      <Md text={out} className={className} />
+    <>
+      <Md
+        text={out}
+        className={className}
+        link={(href) => {
+          const at = href.indexOf(LINK)
+          if (at < 0) return undefined
+          const name = decodeURIComponent(href.slice(at + LINK.length))
+          const plan = planOf(name),
+            ext = !!extOf(name)
+          return (
+            <HoverCard
+              into={false}
+              card={
+                <span className="flex w-64 max-w-full flex-col gap-1 whitespace-normal text-left">
+                  <span className="text-small font-semibold text-fg-1">{name}</span>
+                  <span className="text-meta text-fg-3">
+                    {plan
+                      ? 'A plan here. Click to open it.'
+                      : ext
+                        ? `A project in ${tracker?.source === 'github' ? 'GitHub' : 'Linear'}, not a plan here yet. Click to bring it in: a plan here tied to it. Nothing changes there.`
+                        : 'Not a project anywhere yet. Click to draft it as a plan here. Nothing is sent anywhere.'}
+                  </span>
+                </span>
+              }
+            >
+              <Chip
+                look="ghost"
+                className="align-middle ring-1 ring-line-strong"
+                icon={plan ? ArrowUpRight : ext ? Link2 : PencilLine}
+                disabled={make.pending}
+                onClick={() => (plan ? openPlan(plan.id) : void make.run(name))}
+              >
+                {name}
+              </Chip>
+            </HoverCard>
+          )
+        }}
+      />
       {make.error && <p className="text-meta text-fail-text">{make.error}</p>}
-    </div>
+    </>
   )
 }
 
@@ -400,7 +448,7 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
   )
   if (!g)
     return (
-      <section className="card px-3.5 py-3">
+      <section>
         <p className="mb-1.5 label text-fg-4">Where the code stands</p>
         {reads ? (
           <Stack gap={2} align="start">
@@ -426,10 +474,9 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
   const files = new Set(g.findings.flatMap((f) => f.files)).size
   const where = reads ?? repo
   return (
-    <section className={`card px-3.5 py-3 ${outdated}`}>
+    <section className={outdated ? `${outdated} pl-3` : ''}>
       <p className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="label text-fg-4">Where the code stands</span>
-        <Outdated />
         <span className="text-meta text-fg-4">
           {g.findings.length} finding{g.findings.length === 1 ? '' : 's'} in {files} file{files === 1 ? '' : 's'}, read
           at <code className="font-mono">{g.sha.slice(0, 9)}</code>

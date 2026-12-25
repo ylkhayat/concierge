@@ -150,12 +150,12 @@ const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); 
 
 // the rules of the layout, asked in the page: src/design/audit/predicates.ts (the same code the size sweep, the kit's
 // stress gallery and the app's own audit run) and the kit's `clip`
-const RULES = ['overlap', 'clip', 'gap', 'cover', 'measure', 'dock', 'pad']
+const RULES = ['overlap', 'clip', 'gap', 'cover', 'measure', 'dock', 'pad', 'centre']
 const LAYOUT = `(async () => {
   const out = {}
   try {
     const m = await import('/src/design/audit/predicates.ts')
-    for (const r of ['overlap', 'gap', 'cover', 'measure', 'dock', 'pad'])
+    for (const r of ['overlap', 'gap', 'cover', 'measure', 'dock', 'pad', 'centre'])
       try { out[r] = m[r](document).map((f) => f.say) } catch (e) { out[r] = ['the check did not run: ' + e] }
     const main = document.querySelector('.shell-main')
     if (main) out.clip = (await import('/src/dev/stressCheck.ts')).cutWords(main, '.xb-stage')

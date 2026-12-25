@@ -288,8 +288,10 @@
 .nav-keys {
   display: none;
 }
-/* you: the disc as large as the icons are drawn */
-.rail:not([data-side]) .nav-item .avatar {
+/* you: the disc as large as the icons are drawn, and its place as large as the disc (a disc wider than the place
+   it sits in starts at the place's corner, so it sat right of and below the middle of its tile) */
+.rail:not([data-side]) .nav-item .avatar,
+.rail:not([data-side]) .nav-icon:has(> .avatar) {
   width: 24px;
   height: 24px;
 }

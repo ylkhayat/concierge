@@ -7,6 +7,7 @@ import { anchorTo, hide, showAt } from '../design/pop.ts'
 import { Tip } from '../design/Tip.tsx'
 import { useBasic } from '../level.ts'
 import { Tabs } from '../components/Tabs.tsx'
+import { Segmented } from '../design/Segmented.tsx'
 import { Pop } from '../next/kit/Pop.tsx'
 import { Part, Stat } from './panel.tsx'
 import { DAY, fmt, forecast, type Level, type SetPlan } from './shared.tsx'
@@ -319,6 +320,8 @@ export function PlanBar({
   tools?: ReactNode
 }) {
   const basic = useBasic()
+  // the timeline's depth last looked at: coming back to it opens there
+  const [depth, setDepth] = useState<Level>(level && level !== 'board' ? level : 'streams')
   const pr = p.project
   const people = p.people ?? Math.max(1, pr?.members ?? 1),
     pace = p.pace ?? 5
@@ -389,26 +392,46 @@ export function PlanBar({
   return (
     <>
       {!noSwitch && (
-        <Tabs
-          size="md"
-          as="tab"
-          label="How much to show"
-          value={prdOn && !basic ? 'prd' : basic && level !== 'board' ? 'tickets' : (level ?? 'streams')}
-          onChange={(v) => (v === 'prd' ? !prdOn && onPrd() : onLevel(v))}
-          options={[
-            { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
-            ...(basic
-              ? []
-              : [
-                  { id: 'overview' as const, label: 'Overview', title: 'Every stream as one line of progress' },
-                  { id: 'streams' as const, label: 'Streams', title: 'Each stream with its tickets along it' },
-                ]),
-            { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },
-            ...(basic
-              ? []
-              : [{ id: 'prd' as const, label: 'Agreement', title: 'What product and engineering agreed' }]),
-          ]}
-        />
+        <>
+          {/* three things, not five: what was agreed, the plan as a map, the plan in time. Overview, Streams and
+              Tickets are depths of the one timeline, so they are its own switch, beside it and only then */}
+          <Tabs
+            size="md"
+            as="tab"
+            label="What to look at"
+            value={prdOn && !basic ? 'prd' : level === 'board' ? 'board' : 'time'}
+            onChange={(v) => {
+              if (v === 'prd') return void (!prdOn && onPrd())
+              if (prdOn) onPrd()
+              onLevel(v === 'board' ? 'board' : basic ? 'tickets' : depth)
+            }}
+            options={[
+              ...(basic
+                ? []
+                : [{ id: 'prd' as const, label: 'Agreement', title: 'What product and engineering agreed' }]),
+              { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
+              { id: 'time', label: basic ? 'Tickets' : 'Timeline', title: 'The work over the weeks' },
+            ]}
+          />
+          {!basic && (
+            <span className={prdOn || level === 'board' ? 'invisible' : ''} aria-hidden={prdOn || level === 'board'}>
+              <Segmented
+                size="sm"
+                label="How much of the timeline"
+                value={depth}
+                onChange={(v) => {
+                  setDepth(v as Level)
+                  onLevel(v as Level)
+                }}
+                options={[
+                  { id: 'overview', label: 'Overview' },
+                  { id: 'streams', label: 'Streams' },
+                  { id: 'tickets', label: 'Tickets' },
+                ]}
+              />
+            </span>
+          )}
+        </>
       )}
       {chip ? (
         <PlanChip

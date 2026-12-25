@@ -21,13 +21,13 @@ import { useAct } from '../act.ts'
 import { PlanStream, type ColorBy, type Move } from '../components/PlanStream.tsx'
 import { PlanningRules } from '../components/PlanningRules.tsx'
 import { inSettings } from '../copy.ts'
-import { Btn, Button } from '../design/Button.tsx'
+import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { Confirm } from '../design/Confirm.tsx'
 import { Dialog } from '../design/Dialog.tsx'
 import { SkeletonRows } from '../design/Skeleton.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { Spinner } from '../design/Spinner.tsx'
-import { api } from '../lib.ts'
+import { api, param, setParam } from '../lib.ts'
 import { useBasic } from '../level.ts'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import { StatusLine } from '../next/kit/StatusLine.tsx'
@@ -202,7 +202,12 @@ export function PlanView({
   const [compact, setCompact] = useState(false),
     [open, setOpen] = useState<Set<string> | 'all'>('all'),
     [legend, setLegend] = useState(false),
-    [prdOn, setPrdOn] = useState(false)
+    // (the Agreement is in the address: it is still open after Settings, a reload, or a link to it)
+    [prdOn, setPrdOnState] = useState(() => param('pview') === 'prd')
+  const setPrdOn = (on: boolean) => {
+    setPrdOnState(on)
+    setParam('pview', on ? 'prd' : null)
+  }
   const [colorBy, setColorBy] = useState<ColorBy>('epic')
   // its organization and the compliance profile its plans are checked against (its own, the shared one, or off)
   const checks = useApi<{ org?: string; tracker?: 'linear' | 'github'; repo?: string; profile: Compliance }>(
@@ -515,6 +520,17 @@ export function PlanView({
           <Spinner size="sm" />
           Writing {made}/{p.nodes.length}…
         </span>
+      ) : !gh && p.prdHeld && p.project && left === 0 ? (
+        // nothing of the tickets is left to send, but the agreement is still held here: the same button sends it
+        <ActBtn
+          {...({ variant: 'primary', size: 'sm' } as const)}
+          icon={Flag}
+          disabled={p.busy}
+          tip="The agreement is held in Concierge: this writes it to the Linear project"
+          run={() => api(`${path}/prd/publish`, {}).then(() => refresh('/plans'))}
+        >
+          Publish the agreement
+        </ActBtn>
       ) : left === 0 && made > 0 ? (
         gh && !p.ghProject ? (
           <Btn {...({ variant: 'outline', size: 'sm' } as const)} icon={Flag} act={addToProject} disabled={p.busy}>
@@ -557,7 +573,7 @@ export function PlanView({
           run={() => api(`${path}/create`, {}) as Promise<Plan>}
           onDone={(r) => remember(path, r)}
         >
-          {made ? `Write ${left} ${gh ? 'on' : 'to'} ${where}` : `Create ${gh ? 'on' : 'in'} ${where}`}
+          {made ? `Publish ${left} ${gh ? 'on' : 'to'} ${where}` : `Publish ${gh ? 'on' : 'to'} ${where}`}
         </Confirm>
       ) : (
         <Btn
@@ -578,7 +594,7 @@ export function PlanView({
             setCfg('team')
           }}
         >
-          {made ? `Write ${left} to ${where}` : `Create in ${where}`}
+          {made ? `Publish ${left} to ${where}` : `Publish to ${where}`}
         </Btn>
       )}
     </>
@@ -937,7 +953,12 @@ export function PlanView({
               ) : p.creating ? (
                 create
               ) : tried.length ? (
-                <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} />
+                // Publish covers everything, so it is the page's one primary; Apply only puts the draft in the plan
+                // here, so it stands beside it, outlined
+                <>
+                  <ApplyDraft quiet p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} />
+                  {create}
+                </>
               ) : (
                 create
               )

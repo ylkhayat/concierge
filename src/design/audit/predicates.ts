@@ -22,7 +22,7 @@
 
 import { cutBoxes } from '../../dev/stressCheck.ts'
 
-export type Rule = 'over' | 'overlap' | 'clip' | 'gap' | 'cover' | 'measure' | 'dock' | 'pad'
+export type Rule = 'over' | 'overlap' | 'clip' | 'gap' | 'cover' | 'measure' | 'dock' | 'pad' | 'centre'
 export type Fault = {
   rule: Rule
   /** One line, with no word of the page in it: tags, classes and pixels. */
@@ -755,8 +755,61 @@ export function pad(root: ParentNode = document): Fault[] {
   return out
 }
 
+/** Whether an element shows words of its own: a drawn text node (not one only read aloud), or words its style draws. */
+function worded(n: Element, w: Window): boolean {
+  // (a glyph's own letters are the glyph: an avatar's initial, a count on an icon)
+  if (n.closest('.sr-only, .avatar, svg, .nav-badge, .nav-dot')) return false
+  // (words that are not drawn are not words here: the folded rail keeps each place's name in the page, hidden)
+  if (seen(n)) for (const c of n.childNodes) if (c.nodeType === 3 && c.nodeValue?.trim()) return true
+  for (const pseudo of ['::before', '::after']) {
+    const c = w.getComputedStyle(n, pseudo).content
+    if (c && c !== 'none' && c !== 'normal' && /[\p{L}\p{N}]/u.test(c)) return true
+  }
+  return false
+}
+/** How far the one glyph of a wordless control may sit from the control's middle, in CSS px. */
+export const CENTRE_OFF = 1.5
+/**
+ * A control made of one glyph and no words (an icon button, a tile of the folded rail, an avatar) whose glyph is
+ * not in its middle. Such a control has nothing to line its glyph up with but its own box, so off the middle means a
+ * size or a rule of some page broke the part: a glyph larger than the place made for it, a padding on one side. What
+ * marks a glyph (a count, a dot) is not the glyph.
+ */
+export function centre(root: ParentNode = document): Fault[] {
+  const out: Fault[] = []
+  const z = zoomOf(root)
+  const v = view(root)
+  const w = win(root)
+  const MARK = '.nav-badge, .nav-dot, .dot, [data-mark]'
+  for (const el of root.querySelectorAll('button, [role="button"], a.nav-item')) {
+    // (a select with nothing chosen shows only the mark at its end: that is where the mark belongs)
+    if (!seen(el) || el.closest('[inert]') || el.getAttribute('aria-haspopup') === 'listbox') continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 8 || r.height < 8 || !some(cut(r, v))) continue
+    // (it is wordless by design: no words of its own at all, read aloud ones aside, and none drawn by its style. A
+    // worded control squeezed until its words are cut is another rule's)
+    if ([...el.querySelectorAll('*'), el].some((n) => worded(n, w))) continue
+    const glyphs = [...el.querySelectorAll('svg, img, .avatar')].filter(
+      (g) => seen(g) && !g.closest(MARK) && !g.parentElement?.closest('svg, .avatar'),
+    )
+    if (glyphs.length !== 1) continue
+    const g = glyphs[0].getBoundingClientRect()
+    if (g.width < 4 || g.height < 4) continue
+    const dx = (g.left + g.right) / 2 - (r.left + r.right) / 2,
+      dy = (g.top + g.bottom) / 2 - (r.top + r.bottom) / 2
+    if (Math.abs(dx) <= CENTRE_OFF * z && Math.abs(dy) <= CENTRE_OFF * z) continue
+    out.push({
+      rule: 'centre',
+      say: `${nameOf(el)}${el.parentElement ? ` in ${nameOf(el.parentElement)}` : ''} shows only a glyph, ${Math.abs(Math.round(dx / z))}px ${dx > 0 ? 'right' : 'left'} and ${Math.abs(Math.round(dy / z))}px ${dy > 0 ? 'below' : 'above'} its middle. Give the glyph's place the glyph's size, or take off what pads one side.`,
+      at: [pathOf(el)],
+      box: boxOf(r),
+    })
+  }
+  return out
+}
+
 /** The four rules that need nothing but the page, in one call. (`overlap` lifts `inert` for its one measurement and
  *  `clip` is the kit's own: stressCheck.ts cutWords. A caller that wants those asks for them.) */
 export function audit(root: ParentNode = document): Fault[] {
-  return [...over(root), ...gap(root), ...cover(root), ...measure(root), ...dock(root), ...pad(root)]
+  return [...over(root), ...gap(root), ...cover(root), ...measure(root), ...dock(root), ...pad(root), ...centre(root)]
 }

@@ -197,7 +197,9 @@ export function NextApp() {
   const [settingsOpen, setSettingsOpenState] = useState<SettingsTab | false>(
     () => (param('settings') as SettingsTab) ?? false,
   )
+  const [settingsFrom, setSettingsFrom] = useState<string>()
   const setSettingsOpen = (t: SettingsTab | false) => {
+    if (!t) setSettingsFrom(undefined)
     setSettingsOpenState(t)
     setParam('settings', t || null)
   }
@@ -208,10 +210,16 @@ export function NextApp() {
     } catch {
       /* none kept */
     }
+    setSettingsFrom(undefined)
     setSettingsOpen((last as SettingsTab) || 'overview')
   }
   useEffect(() => {
-    const f = (e: Event) => setSettingsOpen((e as CustomEvent<SettingsTab>).detail)
+    // a link on a page opens a settings page: it says where it was pressed (or nothing), and Settings offers the way back
+    const f = (e: Event) => {
+      const d = (e as CustomEvent<SettingsTab | { page: SettingsTab; from?: string }>).detail
+      setSettingsFrom(typeof d === 'string' ? 'where you were' : (d.from ?? 'where you were'))
+      setSettingsOpen(typeof d === 'string' ? d : d.page)
+    }
     addEventListener('concierge:settings', f)
     return () => removeEventListener('concierge:settings', f)
   }, [])
@@ -1032,6 +1040,7 @@ export function NextApp() {
                       }
                     }}
                     onClose={() => setSettingsOpen(false)}
+                    back={settingsFrom}
                     theme={theme}
                     onTheme={setTheme}
                     toast={toast}

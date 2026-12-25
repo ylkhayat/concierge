@@ -48,23 +48,24 @@ const tipOf = (r: Rest) => TIP[(Object.keys(r.where ?? {})[0] ?? '') as keyof ty
 const wordsOf = (r: Rest) =>
   `${r.label}${r.value ? `: ${r.value}` : ''}${r.state === 'same' ? '' : r.state === 'new' ? ' · new' : ' · changed'}`
 /** Go where a dependency is changed: a setting and a link are the same everywhere; the rest is the page's. */
-function goTo(r: Rest, go?: (r: Rest) => void) {
+function goTo(r: Rest, go?: (r: Rest) => void, from?: string) {
   const w = r.where
-  if (w?.settings) dispatchEvent(new CustomEvent('concierge:settings', { detail: w.settings }))
+  if (w?.settings) dispatchEvent(new CustomEvent('concierge:settings', { detail: { page: w.settings, from } }))
   else if (w?.url) open(w.url, '_blank', 'noreferrer')
   else go?.(r)
 }
 /** One thing the content rests on, as a chip that leads to where it is changed (the scope knows how). */
 export function RestChip({ r }: { r: Rest }) {
-  return <One r={r} go={useContext(Ctx)?.go} />
+  const s = useContext(Ctx)
+  return <One r={r} go={s?.go} what={s?.what} />
 }
-function One({ r, go }: { r: Rest; go?: (r: Rest) => void }) {
+function One({ r, go, what }: { r: Rest; go?: (r: Rest) => void; what?: string }) {
   return (
     <Chip
       dot={r.state === 'changed' ? 'wait' : r.state === 'new' ? 'run' : undefined}
       disabled={!r.where}
       tip={tipOf(r)}
-      onClick={() => goTo(r, go)}
+      onClick={() => goTo(r, go, what && `the ${what}`)}
     >
       {wordsOf(r)}
     </Chip>
@@ -110,7 +111,7 @@ export function Outdated() {
         <p className="text-meta text-fg-3">Changed since this was written:</p>
         <div className="flex flex-wrap gap-1.5">
           {moved.map((r) => (
-            <One key={r.id} r={r} go={s.go} />
+            <One key={r.id} r={r} go={s.go} what={s.what} />
           ))}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -122,13 +123,17 @@ export function Outdated() {
 }
 
 /** Everything the content rests on, each a way to where it is changed; what moved is said above them, with the way on. */
-export function RestsOn() {
+export function RestsOn({
+  bare,
+}: {
+  /** the chips alone: what moved is said elsewhere on the page (<Outdated />) */ bare?: boolean
+}) {
   const s = useContext(Ctx)
   if (!s?.rests.length) return null
   const moved = s.rests.filter((r) => r.state !== 'same')
   return (
     <>
-      {!!moved.length && (
+      {!bare && !!moved.length && (
         <p className="mb-2 flex flex-wrap items-center gap-2 rounded-ctl bg-outdated/8 px-2.5 py-1.5 text-meta text-fg-2 ring-1 ring-outdated/30">
           <span className="min-w-0 flex-1">
             Changed since this was written: {moved.map((r) => r.label).join(', ')}. The {s.what} may no longer hold.
@@ -136,9 +141,9 @@ export function RestsOn() {
           <Actions s={s} />
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className={`flex items-center gap-1.5 ${bare ? '' : 'flex-wrap'}`}>
         {s.rests.map((r) => (
-          <One key={r.id} r={r} go={s.go} />
+          <One key={r.id} r={r} go={s.go} what={s.what} />
         ))}
       </div>
     </>

@@ -27,6 +27,7 @@ export function ApplyDraft({
   pace,
   toast,
   gh,
+  quiet,
 }: {
   p: Plan
   whatIf: Plan
@@ -34,6 +35,8 @@ export function ApplyDraft({
   pace: number
   toast: Toast
   gh?: boolean
+  /** beside the page's Publish, which covers more: outlined, not the primary */
+  quiet?: boolean
 }) {
   // Apply changes the plan alone: what its tracker gets waits for Write (server/planSync.ts; `pending` says the server
   // works that way: an older one still wrote on Apply, and is still asked twice)
@@ -49,7 +52,7 @@ export function ApplyDraft({
     )
   }
   const apply = {
-    variant: 'primary',
+    variant: quiet ? 'outline' : 'primary',
     size: 'sm',
     icon: Check,
     disabled: p.busy,
@@ -183,7 +186,7 @@ export function ScenarioBar({
           <span className={line ? 'min-w-0 truncate text-fg-2' : 'basis-full text-fg-2 @mid:basis-auto'}>
             {line
               ? 'A first draft: Apply puts it in the plan'
-              : 'A first draft. Two steps from here: Apply puts it in the plan, then Create in Linear sends it there. Ask below for changes first if you like.'}
+              : 'A first draft. Two steps from here: Apply puts it in the plan, then Publish sends it to Linear. Ask below for changes first if you like.'}
           </span>
         )}
         {!line && i.cut.length > 0 && (

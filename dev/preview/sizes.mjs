@@ -58,7 +58,7 @@ const CHECK = `(async () => {
   const out = []
   try {
     const m = await import('/src/design/audit/predicates.ts')
-    for (const r of ['over', 'overlap', 'gap', 'cover', 'measure', 'dock', 'pad'])
+    for (const r of ['over', 'overlap', 'gap', 'cover', 'measure', 'dock', 'pad', 'centre'])
       try { for (const f of m[r](document)) out.push([r, f.say]) } catch (e) { out.push(['error', r + ' did not run: ' + e]) }
     const main = document.querySelector('.shell-main')
     if (main) for (const s of (await import('/src/dev/stressCheck.ts')).cutWords(main, '.xb-stage')) out.push(['clip', s])

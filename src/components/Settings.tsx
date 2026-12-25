@@ -208,7 +208,9 @@ export function SettingsDialog({
   onSetup,
   embedded,
   single,
+  back,
 }: {
+  back?: string // opened from a link on a page: what to go back to, in words ("the agreement")
   single?: boolean // embedded in one pane (a narrow window): the sections are a list of their own, a page has its way back to it
   embedded?: boolean // inside the new shell's content area (its rail stays): no layer, no top bar; the sections are the list column
   open: boolean
@@ -639,7 +641,14 @@ export function SettingsDialog({
             </span>
           }
           lead={
-            phone ? <IconButton icon={ArrowLeft} label="All settings" onClick={() => setSections(true)} /> : undefined
+            phone ? (
+              <IconButton icon={ArrowLeft} label="All settings" onClick={() => setSections(true)} />
+            ) : back ? (
+              // opened from a link on a page: one click (or Esc) goes back to it, as it was
+              <Button variant="outline" size="sm" icon={ArrowLeft} keys="Esc" onClick={onClose}>
+                Back to {back}
+              </Button>
+            ) : undefined
           }
         />
         <PaneScroll dock>

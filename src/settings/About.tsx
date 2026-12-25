@@ -331,7 +331,7 @@ export function HowItWorks({
         },
         {
           k: 'Then',
-          v: 'a live map you edit; Create in Linear when you say so. Not its lead: tickets only',
+          v: 'a live map you edit; Publish to Linear when you say so. Not its lead: tickets only',
           at: 'roles',
           tip: 'If you lead the project, the agent may propose a new vision, applied only when you accept it.',
         },
