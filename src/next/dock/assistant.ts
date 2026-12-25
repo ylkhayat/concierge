@@ -252,6 +252,8 @@ export const codebaseGuide = {
   host: undefined as Pick<Tour, 'find' | 'reveal'> | undefined,
   /** an answer kept from before (GET /assistant/kept), read and walked again: set by the dock, called by the map */
   again: undefined as ((q: string, kept: string) => void) | undefined,
+  /** a kept answer asked for from another page (the Agents page's Earlier): walked once its repository's map is up */
+  pending: undefined as { repo: string; q: string; kept: string } | undefined,
 }
 export const historyOf = (c: Card | undefined, key: string): Turn[] =>
   c && c.key === key

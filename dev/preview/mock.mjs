@@ -1949,6 +1949,15 @@ http
     // offer, "settings" names a Settings page, "long" an answer longer than three lines; any other is the short one with chips.
     // ?stream=1 sends { partial } lines, then { done }.
     // what was asked on a repository's Codebase map before (server/assistant.ts Kept): two, one walked and one only said
+    // the agents no longer at work (server/agentHistory.ts): runs that ended, and an answer of the guide's with its tour
+    if (p === '/agents/history')
+      return json(res, [
+        { key: 'guide:k1', kind: 'guide', id: 'k1', ref: 'guide', title: 'Where is `createSeat` defined, and who calls it?', what: 'guide', ended: 'done', at: new Date(Date.now() - 40 * 60_000).toISOString(), repo: 'acme/app', tour: 1 },
+        { key: 'job:acme/app#104:1', kind: 'pr', id: 'acme/app#104', ref: '#104', title: 'fix(billing): handles a paused seat before it changes the proration path', what: 'revise', ended: 'done', at: new Date(Date.now() - 3 * 3600_000).toISOString(), ms: 236_000, costUsd: 0.57, skills: ['revise-pr', 'read-code'], steers: 2 },
+        { key: 'exec:AC-207:r7', kind: 'ticket', id: 'AC-207', ref: 'AC-207', title: 'Export the invoices as CSV', what: 'implement', ended: 'failed', at: new Date(Date.now() - 5 * 3600_000).toISOString(), ms: 1_260_000, costUsd: 1.92, error: 'pnpm test failed: 2 tests in server/billing.test.ts', skills: ['ship-ticket'] },
+        { key: 'job:acme/app#100:1', kind: 'pr', id: 'acme/app#100', ref: '#100', title: 'feat(billing): the agent read the diff and', what: 'review', ended: 'cancelled', at: new Date(Date.now() - 26 * 3600_000).toISOString(), ms: 48_000, costUsd: 0.08 },
+        { key: 'exec:AC-203:r3', kind: 'ticket', id: 'AC-203', ref: 'AC-203', title: 'diff and checked how billing handles a paused', what: 'implement', ended: 'interrupted', at: new Date(Date.now() - 50 * 3600_000).toISOString(), ms: 600_000, costUsd: 0.41 },
+      ])
     if (p === '/assistant/kept')
       return json(res, [
         {

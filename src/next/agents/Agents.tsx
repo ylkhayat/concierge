@@ -26,6 +26,7 @@ import { Bar, Page } from '../kit/Page.tsx'
 import { PageHead, useRowKeys } from '../kit/PageHead.tsx'
 import { Panes, PaneScroll } from '../kit/Panes.tsx'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
+import { Earlier } from './Earlier.tsx'
 import { useInbox } from '../inbox/useInbox.ts'
 import { DOCK_ROOM } from '../dock/place.ts' // (the chat box's row and the gap above it: the graph is laid out above it)
 import { useDockVerbs, type Subject } from '../dock/verbs.ts'
@@ -103,6 +104,7 @@ export function Agents({
   onSelect,
   onOpenPr,
   onOpenTicket,
+  onReplay,
   onWork,
   toast,
 }: {
@@ -110,6 +112,8 @@ export function Agents({
   onSelect: (key?: string) => void
   onOpenPr: (id: string) => void
   onOpenTicket: (id: string) => void
+  /** a guide's kept answer: its repository's Codebase map opens and its tour is walked again */
+  onReplay: (repo: string, q: string, kept: string) => void
   onWork: () => void
   toast: Toast
 }) {
@@ -516,6 +520,16 @@ export function Agents({
               setPinned(undefined)
             }}
           />
+          {!pinned && (
+            <Earlier
+              now={now}
+              basic={basic}
+              words={words}
+              onOpenPr={onOpenPr}
+              onOpenTicket={onOpenTicket}
+              onReplay={onReplay}
+            />
+          )}
         </Slot>
       </PaneScroll>
     </div>

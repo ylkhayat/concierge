@@ -76,7 +76,8 @@ import { allowed as allowedLogins } from '../access.ts'
 import { missingError, missingFor, skillFile } from '../setup.ts'
 import { config, save, slow, state, type ExecRun, addSpend } from '../store.ts'
 import { tailnetOwner } from '../tailscale.ts'
-import { stateEpoch } from '../lifecycle.ts'
+import { runs as pastRuns, stateEpoch } from '../lifecycle.ts'
+import { pastOf } from '../agentHistory.ts'
 import { shq } from '../shell.ts'
 import { connectionsRoutes } from '../routes/connections.ts'
 import { codebaseRoutes } from '../routes/codebase.ts'
@@ -1355,6 +1356,18 @@ export function startTicketBoard() {
   connectionsRoutes(app, { execBoard, pushConnectors: () => pushConnectors() }) // (defined further down: called through, not passed before it exists)
   // the agents' worktree pool on every machine (pool.ts): the Circuit shows which one each PR is worked in
   app.get('/pool', async (c) => c.json(await poolAll()))
+  // the agents no longer at work (agentHistory.ts): the runs that ended and the guide's kept answers, for "Earlier"
+  app.get('/agents/history', async (c) => {
+    const days = Math.min(90, Number(c.req.query('days')) || 30)
+    const tickets = new Map(ticketViews().map((t) => [t.id, t.title]))
+    const kept = (state.assistant?.kept ?? []).filter((k) => Date.now() - k.at < days * 864e5)
+    return c.json(
+      pastOf(await pastRuns(days), kept, {
+        pr: (id) => state.prs[id]?.title,
+        ticket: (id) => tickets.get(id),
+      }),
+    )
+  })
   app.get('/running', async (c) => {
     const runs = runningRuns()
     // each worktree with the PR it is held for (by branch), when one is known

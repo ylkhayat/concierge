@@ -1,3 +1,4 @@
+import { codebaseGuide } from './dock/assistant.ts'
 import { K } from '../design/shortcuts.ts'
 import { adopt, adv, useBasic } from '../level.ts'
 import { ChatDock } from './dock/ChatDock.tsx'
@@ -1083,6 +1084,10 @@ export function NextApp() {
                       onSelect={select}
                       onOpenPr={goPr}
                       onOpenTicket={goTicket}
+                      onReplay={(repo, q, kept) => {
+                        codebaseGuide.pending = { repo, q, kept }
+                        goCodebase(repos.includes(repo) ? repo : undefined)
+                      }}
                       onWork={() => go('work')}
                       toast={toast}
                     />

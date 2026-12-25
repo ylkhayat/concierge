@@ -550,6 +550,13 @@ function Map_({
   const [cameBack, comeAgain] = useState(0)
   const cam = useRef<Camera>(undefined)
   const mapShown = !!d || showGraph // (the pane the camera's field is exists only while a map is drawn)
+  // an answer asked for again from another page (the Agents page's Earlier): walked once this repository's map is up
+  useEffect(() => {
+    const p = codebaseGuide.pending
+    if (!mapShown || !p || p.repo !== repo || !codebaseGuide.again) return
+    codebaseGuide.pending = undefined
+    codebaseGuide.again(p.q, p.kept)
+  }, [mapShown, repo])
   useEffect(() => {
     const el = canvas.current
     if (!el) return
