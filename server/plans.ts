@@ -11,6 +11,7 @@ import { promisify } from 'node:util'
 import { mayAuto } from './publish.ts'
 import { allowedPriority, offRules, rulesFor, rulesNote, statusFor, withinRules } from './planRules.ts'
 import { skillBody, skillFor } from './method.ts'
+import { movedWords, sigOf, snapOf as depsSnap, standOf, type Dep } from './deps.ts'
 import { GROUND_PROTOCOL, groundMd, groundNote, groundOf, held, mixOf, mixWords, plannedBefore } from './planGround.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -161,6 +162,98 @@ export function addDecision(id: string, text: string, from?: string) {
   })
 }
 /** The plan's PRD as the page shows it: read fresh from Linear. */
+/**
+ * What a plan's agreement rests on (deps.ts): its own settings, its workspace's rules, the method it follows, the
+ * code, Product's part, and the other plans beside it. Each says where it is changed.
+ */
+export async function planDeps(p: Plan): Promise<Dep[]> {
+  const org = await planOrg(p).catch(() => undefined)
+  const deps: Dep[] = []
+  const set = (id: string, label: string, value: unknown, shown?: string) =>
+    deps.push({
+      id,
+      kind: 'setting',
+      label,
+      value: shown ?? String(value ?? 'not set'),
+      sig: sigOf(value),
+      where: { properties: true },
+    })
+  if (p.ground)
+    deps.push({
+      id: 'code',
+      kind: 'code',
+      label: 'The code',
+      value: `${repoOf(p) ?? 'repository'} at ${p.ground.sha.slice(0, 9)}`,
+      sig: sigOf(p.ground.moved?.length ? p.ground.moved : 'as read'),
+      where: { reread: true },
+    })
+  set('repo', 'Repository', repoOf(p))
+  set('appetite', 'Appetite', p.appetite?.weeks, p.appetite ? `${p.appetite.weeks} weeks` : 'none')
+  set('method', 'Method', p.method)
+  if (p.project)
+    deps.push({
+      id: 'project',
+      kind: 'project',
+      label: 'Project',
+      value: `${p.project.name}${p.project.targetDate ? `, due ${p.project.targetDate}` : ''}`,
+      sig: sigOf([p.project.name, p.project.targetDate, p.project.vision]),
+      where: { url: p.project.url },
+    })
+  deps.push({
+    id: 'rules',
+    kind: 'rules',
+    label: 'Workspace rules',
+    sig: sigOf(rulesNote(rulesFor(org))),
+    where: { settings: 'compliance' },
+  })
+  for (const f of ['ground', 'plan'] as const) {
+    const name = f === 'plan' ? p.skill || skillFor('plan') : skillFor('ground')
+    const body = await skillBody(name).catch(() => '')
+    deps.push({
+      id: `skill:${f}`,
+      kind: 'skill',
+      label: 'Skill',
+      value: name,
+      sig: sigOf(body),
+      where: { settings: 'skills' },
+    })
+  }
+  const product = partsOf(prdText(p)).product
+  if (product) deps.push({ id: 'product', kind: 'text', label: 'Product’s part', sig: sigOf(product) })
+  for (const x of plans()
+    .filter((x) => x.id !== p.id && (x.org ?? '') === (p.org ?? ''))
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .slice(0, 12))
+    deps.push({
+      id: `plan:${x.id}`,
+      kind: 'plan',
+      label: x.title,
+      sig: sigOf([x.title, x.brief, x.nodes.find((n) => n.kind === 'goal')?.title, x.appetite?.weeks]),
+      where: { plan: x.id },
+    })
+  return deps
+}
+/** Keep what the agreement rests on as it is now: it was just written, or you said it still holds. */
+export async function keepDeps(id: string) {
+  const p = planOf(id)
+  if (!p?.ground) throw new Error('Nothing is written for this plan yet')
+  p.ground.deps = depsSnap(await planDeps(p))
+  save()
+  return p
+}
+/** Ask the planner to bring the agreement up to what it rests on now, naming what moved. */
+export async function refreshAgreement(id: string) {
+  const p = planOf(id)
+  if (!p?.ground) throw new Error('Nothing is written for this plan yet')
+  const moved = movedWords(standOf(await planDeps(p), p.ground.deps))
+  if (!moved) throw new Error('Nothing it rests on has changed')
+  await keepDeps(id) // (asked once for these: what moves next shows again)
+  await talk(
+    id,
+    `What the agreement rests on changed since you wrote it: ${moved}. Read what changed, then update what no longer holds: where the code stands (op ground), your lean for each direction, and Product's part if it is touched. Say in two lines what moved and what you changed; say so if nothing needs to.`,
+  )
+}
+
 export async function prdView(id: string) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
@@ -176,6 +269,10 @@ export async function prdView(id: string) {
     reads,
     // what is shown is what Concierge has; `held` says what of it the document does not have yet
     held: heldOf(p.prd?.text ?? '', p.prdHeld?.text, p.prdHeld?.product),
+    // what it rests on, each as it stands against when it was written (one written before this was kept starts now)
+    deps: standOf(await planDeps(p), p.ground ? (p.ground.deps ??= depsSnap(await planDeps(p))) : undefined).map(
+      ({ sig: _s, ...d }) => d,
+    ),
     ...partsOf(prdText(p)),
   }
 }
@@ -1101,6 +1198,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
             p.ground?.chosen && g.ground.directions.some((d) => d.id === p.ground!.chosen) ? p.ground.chosen : undefined
           const mix = kept && p.ground?.mix ? mixOf(g.ground, p.ground.mix)?.mix : undefined
           p.ground = { ...g.ground, ...(kept && { chosen: kept }), ...(mix && { mix }) }
+          void keepDeps(p.id).catch(() => {}) // written now, from what it rests on now
           writeGround(p.id)
           drew = true
         }

@@ -136,6 +136,12 @@ export function PlanView({
   const skills = useApi<{ name: string }[]>('/skills', { staleTime: 5 * 60_000 })
   const [teamsOn, setTeamsOn] = useState(false)
   const [cfg, setCfg] = useState<'open' | 'skill' | 'team'>()
+  // the agreement's "rests on" leads here for what is set on the plan itself (prd.tsx)
+  useEffect(() => {
+    const f = () => setCfg('open')
+    addEventListener('concierge:plan-properties', f)
+    return () => removeEventListener('concierge:plan-properties', f)
+  }, [])
   const teams = useApi<{ teams: { id: string; key: string; name: string }[] }>(
     teamsOn || cfg || p?.team ? '/plans/teams' : undefined,
     { staleTime: 10 * 60_000 },

@@ -21,6 +21,7 @@ import { Md } from '../components/Md.tsx'
 import { Inline } from '../components/ActivityFeed.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Grid } from '../design/layout/Grid.tsx'
+import { Chip } from '../design/Chip.tsx'
 import { Segmented } from '../design/Segmented.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { openPlan } from './ties.tsx'
@@ -45,6 +46,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
     repo?: string
     reads?: string
     held?: { product: boolean; code: boolean; decisions: number }
+    deps?: Rest[]
   }>(`/plans/${p.id}/prd?v=${encodeURIComponent(p.at)}`, { staleTime: 30_000 })
   const d = q.data
   const drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
@@ -107,6 +109,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
               </ActBtn>
             </p>
           )}
+          {!!d?.deps?.length && <RestsOn p={p} deps={d.deps} say={say} />}
           <section className="card px-3.5 py-3">
             <p className="mb-1.5 label text-fg-4">
               Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins</span>
@@ -152,6 +155,82 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
         </Stack>
       </Slot>
     </div>
+  )
+}
+
+// --- what the agreement rests on (server: deps.ts): each a way to where it is changed, and a mark when it moved
+type Rest = {
+  id: string
+  kind: string
+  label: string
+  value?: string
+  state: 'same' | 'changed' | 'new'
+  where?: { settings?: string; plan?: string; properties?: true; url?: string; reread?: true }
+}
+export const PLAN_PROPERTIES = 'concierge:plan-properties'
+/**
+ * The settings, rules, code and plans this agreement was written from. Click one to go where it is changed. When one
+ * moved since, it is marked and the agreement offers to be written again from what is there now.
+ */
+function RestsOn({ p, deps, say }: { p: Plan; deps: Rest[]; say: (t: string) => unknown }) {
+  const moved = deps.filter((d) => d.state !== 'same')
+  const go = (d: Rest) => {
+    const w = d.where
+    if (w?.settings) dispatchEvent(new CustomEvent('concierge:settings', { detail: w.settings }))
+    else if (w?.plan) openPlan(w.plan)
+    else if (w?.properties) dispatchEvent(new CustomEvent(PLAN_PROPERTIES))
+    else if (w?.url) open(w.url, '_blank', 'noreferrer')
+    else if (w?.reread) void say('Read the code again and write where it stands.')
+  }
+  const TO = { settings: 'Opens its setting', plan: 'Opens that plan', properties: 'Opens this plan’s properties' }
+  return (
+    <section className="card px-3.5 py-3">
+      <p className="mb-1.5 label text-fg-4">
+        Rests on <span className="ml-1 normal-case tracking-normal text-fg-4">· click one to change it</span>
+      </p>
+      {!!moved.length && (
+        <p className="mb-2 flex flex-wrap items-center gap-2 rounded-ctl bg-wait/8 px-2.5 py-1.5 text-meta text-fg-2 ring-1 ring-wait/30">
+          <span className="min-w-0 flex-1">
+            Changed since this was written: {moved.map((d) => d.label).join(', ')}. The agreement may no longer hold.
+          </span>
+          <ActBtn
+            variant="ghost"
+            size="sm"
+            tip="Nothing here needs to change: stop marking these"
+            run={() => api(`/plans/${p.id}/deps/keep`, {}).then(() => refresh('/plans'))}
+          >
+            It still holds
+          </ActBtn>
+          <ActBtn
+            variant="primary"
+            size="sm"
+            disabled={p.busy}
+            run={() => api(`/plans/${p.id}/deps/refresh`, {}).then(() => refresh('/plans'))}
+          >
+            Update the agreement
+          </ActBtn>
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {deps.map((d) => (
+          <Chip
+            key={d.id}
+            dot={d.state === 'changed' ? 'wait' : d.state === 'new' ? 'run' : undefined}
+            disabled={!d.where}
+            tip={
+              d.where?.url
+                ? 'Opens it in the tracker'
+                : d.where?.reread
+                  ? 'Asks the planner to read it again'
+                  : TO[(Object.keys(d.where ?? {})[0] ?? '') as keyof typeof TO]
+            }
+            onClick={() => go(d)}
+          >
+            {`${d.label}${d.value ? `: ${d.value}` : ''}${d.state === 'same' ? '' : d.state === 'new' ? ' · new' : ' · changed'}`}
+          </Chip>
+        ))}
+      </div>
+    </section>
   )
 }
 

@@ -6,6 +6,8 @@ import {
   splitIntoProjects,
   quickAsk,
   prdView,
+  keepDeps,
+  refreshAgreement,
   refreshTracker,
   rulesCheck,
   rulesFix,
@@ -371,6 +373,22 @@ export function plansRoutes(app: App) {
       return c.json(await prdView(c.req.param('id')))
     } catch (e) {
       return c.json({ error: (e as Error).message }, 400)
+    }
+  })
+  // what the agreement rests on moved: write it again from what is there now, or say it still holds
+  app.post('/plans/:id/deps/refresh', async (c) => {
+    try {
+      await refreshAgreement(c.req.param('id'))
+      return c.json(withHistory(planOf(c.req.param('id'))))
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
+  app.post('/plans/:id/deps/keep', async (c) => {
+    try {
+      return c.json(withHistory(await keepDeps(c.req.param('id'))))
+    } catch (e) {
+      return planErr(c, e)
     }
   })
   // publish what Concierge holds for the PRD (where the code stands, decisions): only ever from this press

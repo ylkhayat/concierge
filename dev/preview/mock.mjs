@@ -2850,6 +2850,44 @@ http
         eng: '- 2026-12-20: paused members keep their data (planner)',
         code: '',
         held: { code: true, decisions: 1 },
+        deps: [
+          {
+            id: 'code',
+            kind: 'code',
+            label: 'The code',
+            value: 'acme/app at 4402f541c',
+            state: 'same',
+            where: { reread: true },
+          },
+          {
+            id: 'appetite',
+            kind: 'setting',
+            label: 'Appetite',
+            value: '2 weeks',
+            state: 'changed',
+            where: { properties: true },
+          },
+          {
+            id: 'method',
+            kind: 'setting',
+            label: 'Method',
+            value: 'agile',
+            state: 'same',
+            where: { properties: true },
+          },
+          { id: 'rules', kind: 'rules', label: 'Workspace rules', state: 'same', where: { settings: 'compliance' } },
+          {
+            id: 'skill:ground',
+            kind: 'skill',
+            label: 'Skill',
+            value: 'assess-codebase',
+            state: 'same',
+            where: { settings: 'skills' },
+          },
+          { id: 'product', kind: 'text', label: 'Product’s part', state: 'same' },
+          { id: 'plan:p2', kind: 'plan', label: 'Seat pausing', state: 'same', where: { plan: 'p2' } },
+          { id: 'plan:p9', kind: 'plan', label: 'Member lifecycle', state: 'new', where: { plan: 'p9' } },
+        ],
       })
     if (p === '/plans' && process.env.MOCK_PLANS === 'none') return json(res, { plans: [] })
     if (p === '/plans')

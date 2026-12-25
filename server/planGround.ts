@@ -46,6 +46,7 @@ export type Ground = {
   findings: Finding[]
   directions: Direction[]
   chosen?: string // the direction you picked (with a mix: the one that weighs the most)
+  deps?: Record<string, string> // what it rested on when it was written (deps.ts), to say when one of them moved
   mix?: Record<string, number> // how much of each direction is done now (STEPS), when you chose more than one way
   moved?: string[] // files a finding rests on that changed since that commit (plans.ts reads git)
 }
