@@ -119,6 +119,7 @@ export const SCREENS = [
   // a source's skills read as one set: the structure proposed (its row in the list opens it)
   ['views', 'skills-set', '/skills?source=ylkhayat-skills', 'developer'],
   ['views', 'codebase', '/codebase', 'developer'],
+  ['views', 'codebase-graph', '/codebase?lens=graph', 'developer'], // the code graph's own picture
   ['views', 'plans', '/plans', 'product'],
   ['views', 'design', '/design', 'design'],
   ['views', 'design-components', '/design/components', 'design'],

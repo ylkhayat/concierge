@@ -1,6 +1,6 @@
 import { levelNote } from '../level.ts'
 // --- visuals: a PR's screens, before and after (visuals.ts) ------------------------------------------------------------
-import { graphFact } from '../codeGraph.ts'
+import { graphFact, want as wantGraph } from '../codeGraph.ts'
 import { slot } from '../roles.ts'
 import { knownNow, reach } from '../launch.ts'
 import { allowedFor, askWatch, kindOfJob, type RunKind } from '../connectorSets.ts'
@@ -1223,6 +1223,8 @@ export function start(pr: Pr, on?: string) {
   save()
   bus.emit('change')
   bus.emit('started', pr.id, job)
+  // the graph of the branch this PR sits on (codeGraph.ts): built beside the run, never waited on
+  wantGraph(pr.repo, pr.base)
 
   const go = () =>
     runAgent({
@@ -1283,7 +1285,7 @@ export function start(pr: Pr, on?: string) {
           normsNote(pr.repo) +
           (pr.mine ? WATCH_NOTE : '') +
           WT_NOTE +
-          graphFact(pr.repo) +
+          graphFact(pr.repo, pr.base) +
           contractNote(pr.mine ? 'revise' : 'review', { crit: reviewIn() !== 'concierge' }) +
           DECIDE_NOTE +
           keptMethod('everyRun') +

@@ -2634,6 +2634,32 @@ http
     // MOCK_CODEBASE=1|running|failed: the codebase map of acme/app (none: not mapped yet); running/failed also say the task over health
     // the Codebase view's left column: one row per repository of the setup (several with MOCK_ORGS=1), the first one mapped
     // the code graph of each repository (server/codeGraph.ts). MOCK_GRAPH: ready (default), building, off, tool, failed, none
+    if (p === '/codegraph/shape')
+      return json(res, {
+        branch: 'main',
+        head: '4402f541c9a1',
+        areas: [
+          ['server', 407, 5393, ['save()', 'config', 'git()']],
+          ['src/next', 195, 2323, ['SectionLabel()', 'ListRow()', 'PageHead()']],
+          ['src/components', 79, 1187, ['Md', 'Skeleton()', 'NextSteps()']],
+          ['src', 81, 575, ['api()', 'useAct()', 'useApi()']],
+          ['server/app', 19, 428, ['PrView', 'TicketView', 'driveKey()']],
+          ['server/routes', 44, 391, ['codebaseRoutes()']],
+          ['src/design', 52, 388, ['Btn()', 'Tip()', 'Menu()']],
+          ['server/run', 12, 240, ['runAgent()', 'startExec()']],
+        ].map(([path, files, symbols, hubs]) => ({ path, files, symbols, hubs })),
+        links: [
+          ['server/app', 'server', 1887],
+          ['server/routes', 'server', 1146],
+          ['src/components', 'src', 906],
+          ['src/components', 'src/design', 766],
+          ['server/run', 'server', 719],
+          ['src/next', 'src/design', 640],
+          ['src/next', 'src', 512],
+          ['server/routes', 'server/app', 203],
+        ].map(([from, to, count]) => ({ from, to, count })),
+        more: 11,
+      })
     if (p === '/codegraph') {
       const st = process.env.MOCK_GRAPH ?? 'ready'
       const meta = {

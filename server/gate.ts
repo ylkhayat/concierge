@@ -333,15 +333,26 @@ export const graphTool = () => process.env.CONCIERGE_GRAPHIFY || 'graphify'
  *  repository they stand in, and nothing else of graphify (its install and hooks write into an agent's own setup). Each
  *  ask leaves a line in the graph's asks.log (when, the run, the command): what the saving is estimated from. */
 export const CODE_SCRIPT = (graphs: string, tool: string) => `#!/bin/sh
-# concierge-code <def|callers|affected|explain|path|query> <name>…: ask the code graph of this repository
+# concierge-code [--of BRANCH] <def|callers|affected|explain|path|query> <name>…: ask the code graph of this repository
+of="$CONCIERGE_GRAPH_OF"
+[ "$1" = "--of" ] && { of="$2"; shift 2; }
 case "$1" in
   def|callers|affected|explain|path|query) ;;
-  *) echo "usage: concierge-code def|callers|affected|explain NAME, concierge-code path A B, concierge-code query \\"words\\"" >&2; exit 2 ;;
+  *) echo "usage: concierge-code [--of BRANCH] def|callers|affected|explain NAME, concierge-code path A B, concierge-code query \\"words\\"" >&2; exit 2 ;;
 esac
 repo="$CONCIERGE_REPO"
 [ -n "$repo" ] || repo=$(git remote get-url origin 2>/dev/null | sed -E 's#\\.git$##; s#^.*[:/]([^/]+/[^/]+)$#\\1#')
 dir="${graphs}/$(printf %s "$repo" | sed 's#/#__#')"
 [ -n "$repo" ] && [ -f "$dir/src/graphify-out/graph.json" ] || { echo "concierge-code: no code graph for \${repo:-this folder} on this machine: read the code" >&2; exit 4; }
+if [ -n "$of" ]; then
+  own="$dir@$(printf %s "$of" | sed 's#[^A-Za-z0-9._-]#_#g')"
+  if [ -f "$own/src/graphify-out/graph.json" ]; then dir="$own"
+  elif ! grep -qs "\\"branch\\":\\"$of\\"" "$dir/meta.json"; then
+    # asked for: Concierge builds it within minutes (codeGraph.ts reads this file)
+    case "$of" in *[!A-Za-z0-9._/-]*) ;; *) echo "$repo $of" >> "${graphs}/wants.log" 2>/dev/null ;; esac
+    echo "concierge-code: the graph of $of is not built yet: this answer is from the default branch" >&2
+  fi
+fi
 echo "$(date +%s) \${CONCIERGE_RUN:-} $1" >> "$dir/asks.log" 2>/dev/null
 cd "$dir/src" && exec env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY "${tool}" "$@"
 `

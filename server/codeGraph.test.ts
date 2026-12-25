@@ -2,7 +2,7 @@
 // build at a time, never an error when it is missing; and the agents' command, which lets only the read commands through.
 import './test-env.ts'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -101,6 +101,68 @@ test('a build that fails keeps the graph there was, says why, and is not tried a
   assert.equal((await cg.viewOf(REPO)).state, 'ready')
 })
 
+test('a branch gets a graph of its own once a run needs it, kept at its head, and goes when the branch does', async () => {
+  sh(up, 'switch', '-q', '-c', 'feat/base')
+  writeFileSync(join(up, 'only-here.ts'), 'export const o = 1\n')
+  sh(up, 'add', '.')
+  sh(up, 'commit', '-qm', 'on the branch')
+  sh(up, 'switch', '-q', 'main')
+  sh(clone, 'fetch', '-q', 'origin')
+  // until it is there the default one answers, and the run is told so
+  assert.match(cg.graphFact(REPO, 'feat/base'), /sits on feat\/base; its graph is being built/)
+  assert.doesNotMatch(cg.graphFact(REPO, 'main'), /Your work sits on/) // (a PR on the default branch: the first graph is its own)
+  await new Promise<void>((done) => cg.want(REPO, 'feat/base', done))
+  const m = cg.metaFor(REPO, 'feat/base')!
+  assert.deepEqual([m.branch, m.head], ['feat/base', sh(clone, 'rev-parse', 'origin/feat/base')])
+  assert.ok(existsSync(join(cg.srcOf(REPO, 'feat/base'), 'only-here.ts')))
+  assert.ok(!existsSync(join(cg.srcOf(REPO), 'only-here.ts'))) // the default branch's graph is untouched
+  assert.equal(cg.metaFor(REPO, 'main')?.branch, 'main')
+  assert.match(cg.graphFact(REPO, 'feat/base'), /concierge-code --of feat\/base callers NAME/)
+  assert.deepEqual(
+    (await cg.viewOf(REPO)).branches?.map((b) => b.branch),
+    ['feat/base'],
+  )
+  // its head moves: the tick builds it again
+  sh(up, 'switch', '-q', 'feat/base')
+  writeFileSync(join(up, 'more.ts'), 'export const m = 1\n')
+  sh(up, 'add', '.')
+  sh(up, 'commit', '-qm', 'more')
+  sh(up, 'switch', '-q', 'main')
+  sh(clone, 'fetch', '-q', 'origin')
+  assert.deepEqual(await cg.tick(), [`${REPO}@feat/base`])
+  await cg.build(REPO, false, undefined, 'feat/base')
+  assert.ok(existsSync(join(cg.srcOf(REPO, 'feat/base'), 'more.ts')))
+  // the branch is gone (merged, deleted): so is its graph
+  sh(up, 'branch', '-qD', 'feat/base')
+  sh(clone, 'fetch', '-q', '--prune', 'origin')
+  assert.deepEqual(await cg.tick(), [])
+  assert.equal(cg.metaFor(REPO, 'feat/base'), undefined)
+  assert.equal((await cg.viewOf(REPO)).branches, undefined)
+})
+
+test('an agent that asks for a branch with no graph gets the default one, is told, and the branch is built next', async () => {
+  sh(up, 'switch', '-q', '-c', 'stack/one')
+  writeFileSync(join(up, 's.ts'), 'export const s = 1\n')
+  sh(up, 'add', '.')
+  sh(up, 'commit', '-qm', 'stack')
+  sh(up, 'switch', '-q', 'main')
+  sh(clone, 'fetch', '-q', 'origin')
+  const script = join(box, 'cc')
+  writeFileSync(script, CODE_SCRIPT(GRAPHS, tool))
+  chmodSync(script, 0o755)
+  const env = { ...process.env, CONCIERGE_REPO: REPO }
+  const first = spawnSync(script, ['--of', 'stack/one', 'def', 's'], { cwd: clone, encoding: 'utf8', env })
+  assert.match(first.stdout, /answer: def s/)
+  assert.match(first.stderr, /not built yet: this answer is from the default branch/)
+  // asked by the default branch's name: that is the first graph, nothing to build and nothing said
+  assert.equal(spawnSync(script, ['--of', 'main', 'def', 's'], { cwd: clone, encoding: 'utf8', env }).stderr, '')
+  assert.deepEqual(await cg.tick(), [`${REPO}@stack/one`])
+  await cg.build(REPO, false, undefined, 'stack/one')
+  const then = spawnSync(script, ['--of', 'stack/one', 'def', 's'], { cwd: clone, encoding: 'utf8', env })
+  assert.deepEqual([then.stderr, /answer: def s/.test(then.stdout)], ['', true])
+  assert.match(readFileSync(join(GRAPHS, `${cg.slugOf(REPO)}@stack_one`, 'asks.log'), 'utf8'), /def\n$/)
+})
+
 test('switched off: no graph is told, nothing is built, nothing is answered', async () => {
   config.codeGraph = { off: [REPO] }
   assert.equal((await cg.viewOf(REPO)).state, 'off')
@@ -128,11 +190,42 @@ test('concierge-code: the read commands on the graph of the repository you stand
   }
   // (the repository is read from the folder's remote: here it is named, as a run's environment may)
   assert.match(run(clone, ['callers', 'a'], { CONCIERGE_REPO: REPO, CONCIERGE_RUN: 'r1' }).out, /answer: callers a/)
-  assert.match(readFileSync(join(GRAPHS, cg.slugOf(REPO), 'asks.log'), 'utf8'), /^\d+ r1 callers\n$/)
+  assert.match(readFileSync(join(GRAPHS, cg.slugOf(REPO), 'asks.log'), 'utf8'), /\n\d+ r1 callers\n$/)
   for (const no of ['install', 'hook', 'uninstall', 'update', 'watch', 'add'])
     assert.equal(run(clone, [no], { CONCIERGE_REPO: REPO }).code, 2, no)
   const none = run(clone, ['def', 'a'], { CONCIERGE_REPO: 'acme/none' })
   assert.deepEqual([none.code, /read the code/.test(none.out)], [4, true])
+})
+
+test('the picture: the biggest folders, the names most used in each, and what crosses between them', () => {
+  const n = (id: string, file: string, label = id) => ({ id, label, file_type: 'code', source_file: file })
+  const shape = cg.shapeFrom({
+    nodes: [
+      n('a', 'server/app/a.ts'),
+      n('b', 'server/app/b.ts'),
+      n('f', 'server/app/a.ts', 'a.ts'),
+      n('c', 'src/next/kit/c.tsx'),
+      n('r', 'README.ts'),
+      { id: 'doc', label: 'doc', file_type: 'document', source_file: 'docs/x.md' },
+    ],
+    links: [
+      { source: 'c', target: 'a', relation: 'calls' },
+      { source: 'c', target: 'a', relation: 'imports' },
+      { source: 'b', target: 'a', relation: 'calls' }, // inside one folder: no link, but a use of `a`
+      { source: 'f', target: 'a', relation: 'contains' }, // not a use
+      { source: 'doc', target: 'a', relation: 'references' }, // not code
+    ],
+  })
+  assert.deepEqual(
+    shape.areas.map((a) => [a.path, a.files, a.symbols, a.hubs]),
+    [
+      ['server/app', 2, 3, ['a']],
+      ['src/next', 1, 1, []],
+      ['.', 1, 1, []],
+    ],
+  )
+  assert.deepEqual(shape.links, [{ from: 'src/next', to: 'server/app', count: 2 }])
+  assert.equal(shape.more, 0)
 })
 
 test('the tool is started with no key, token or secret', () => {

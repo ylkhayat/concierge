@@ -31,6 +31,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Codebase as Data } from '../../server/explain.ts'
+import type { GraphShape } from '../../server/codeGraph.ts'
 import { api, flowControls, useIsDark, type Health, calm } from '../lib.ts'
 import { Empty, ErrorState } from '../design/Empty.tsx'
 import { PageHead, useRowKeys } from '../next/kit/PageHead.tsx'
@@ -76,6 +77,28 @@ const cache = new Map<string, Data>()
 const openCache = new Map<string, Set<string>>()
 
 const under = (p: string, root: string) => p === root || p.startsWith(root + '/')
+
+/** The code graph as boxes: its biggest folders, the names most used in each, and how much one uses another. */
+function graphTree(g: GraphShape): { roots: TNode[]; links: Link[] } {
+  return {
+    roots: g.areas.map((a) => ({
+      card: {
+        id: `graph:${a.path}`,
+        kind: 'dir' as const,
+        icon: Folder,
+        name: a.path === '.' ? 'Top level' : a.path,
+        sub: `${a.symbols.toLocaleString('en')} symbols · ${a.files} files`,
+        summary: a.hubs.length ? `Most used: ${a.hubs.join(', ')}` : 'Nothing here is used from elsewhere',
+        plain: true,
+      },
+    })),
+    links: g.links
+      .slice(0, MAX_GRAPH_LINKS)
+      .map((l) => ({ from: `graph:${l.from}`, to: `graph:${l.to}`, label: String(l.count), weight: l.count })),
+  }
+}
+// the busiest crossings only: every pair drawn is a picture of nothing
+const MAX_GRAPH_LINKS = 24
 
 /** The repo as boxes: systems at the top (folders no system owns sit beside them), each opening into its folders. */
 function buildTree(d: Data, open: Set<string>): { roots: TNode[]; links: Link[]; parent: Map<string, string> } {
@@ -275,6 +298,8 @@ function Map_({
 }) {
   const [d, setD] = useState<Data | null | undefined>(() => cache.get(repo))
   const [business, setBusiness] = useState(false)
+  // the third lens: the code graph's own picture (what uses what, read from the source with no model)
+  const [graphLens, setGraphLens] = useState(() => new URLSearchParams(location.search).get('lens') === 'graph')
   const [open, setOpenState] = useState<Set<string>>(() => openCache.get(repo) ?? new Set())
   const setOpen = (fn: (p: Set<string>) => Set<string>) =>
     setOpenState((p) => {
@@ -335,12 +360,24 @@ function Map_({
     api('/codegraph', { repo, action }).then(() => refresh('/codegraph')),
   )
   const graphDo = (action: 'rebuild' | 'on' | 'off', said: string) => void graphAct.elsewhere(toast, said)(action)
+  const hasGraph = !!graph?.meta && graph.state !== 'off'
+  const shape = useApi<GraphShape>(
+    hasGraph && graphLens ? `/codegraph/shape?repo=${encodeURIComponent(repo)}&at=${graph.meta?.head}` : undefined,
+  ).data
   const stopAct = useAct(() => api('/base', { repo, action: 'cancel' }))
   const stopMap = () => void stopAct.elsewhere(toast, 'Mapping stopped; finished folders are kept')()
 
+  const showGraph = graphLens && !!shape
   const tree = useMemo(
-    () => (d ? (business ? { ...businessTree(d), parent: new Map<string, string>() } : buildTree(d, open)) : undefined),
-    [d, open, business],
+    () =>
+      showGraph
+        ? { ...graphTree(shape), parent: new Map<string, string>() }
+        : d
+          ? business
+            ? { ...businessTree(d), parent: new Map<string, string>() }
+            : buildTree(d, open)
+          : undefined,
+    [d, open, business, showGraph, shape],
   )
 
   useEffect(() => {
@@ -578,17 +615,19 @@ function Map_({
       <Segmented
         size="md"
         label="Lens"
-        value={business ? 'business' : 'technical'}
+        value={graphLens && hasGraph ? 'graph' : business ? 'business' : 'technical'}
         options={[
           { id: 'business', label: 'Business', icon: Briefcase },
           { id: 'technical', label: 'Technical', icon: Cpu },
+          ...(hasGraph ? [{ id: 'graph', label: 'Graph', icon: Waypoints }] : []),
         ]}
         onChange={(v) => {
-          setBusiness(v === 'business')
+          setGraphLens(v === 'graph')
+          if (v !== 'graph') setBusiness(v === 'business')
           setSelected(undefined)
         }}
       />
-      {!business && open.size > 0 && (
+      {!business && !graphLens && open.size > 0 && (
         <Button
           variant="ghost"
           size="md"
@@ -676,7 +715,7 @@ function Map_({
           ) : undefined
         }
         help={CODEBASE_HELP}
-        tools={d ? headTools : undefined}
+        tools={d || hasGraph ? headTools : undefined}
         primary={idlePlan && plan ? planButton : undefined}
         sub={
           <>
@@ -840,12 +879,13 @@ function Map_({
 
         <div className="relative flex min-h-0 flex-1">
           <div ref={canvas} className="relative min-w-0 flex-1">
-            {d === undefined ? (
+            {/* the graph's picture needs no map: it is drawn even where nothing was mapped */}
+            {!showGraph && d === undefined ? (
               <div className="flex h-full items-center justify-center gap-2 text-body text-fg-3">
                 <Spinner size="md" className="text-accent" />
                 Loading the map…
               </div>
-            ) : d === null ? (
+            ) : !showGraph && d === null ? (
               // the kit's states, no tile behind the icon, one action
               <div className="flex h-full items-center justify-center">
                 {lost && !mapping ? (
@@ -893,7 +933,7 @@ function Map_({
                   />
                 )}
               </div>
-            ) : d === null ? (
+            ) : !showGraph && d === null ? (
               <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
                 <span className="flex size-14 items-center justify-center rounded-card bg-fill text-accent-text ring-1 ring-line">
                   <MapIcon className="size-7" />
