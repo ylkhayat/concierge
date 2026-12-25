@@ -1,4 +1,4 @@
-import { Check, ExternalLink } from 'lucide-react'
+import { Ban, Check, CircleHelp, Clock, ExternalLink, Link2, Lock, Target, Users, type LucideIcon } from 'lucide-react'
 import { useAct } from '../act.ts'
 import { api } from '../lib.ts'
 import { refresh } from '../query.ts'
@@ -104,7 +104,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
                     publish.
                   </span>
                 </p>
-                <Md text={drafted.product} />
+                <Product text={drafted.product} />
                 {d?.product && (
                   <details className="mt-2 text-meta text-fg-3">
                     <summary className="cursor-pointer">As agreed before</summary>
@@ -113,7 +113,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
                 )}
               </>
             ) : d?.product ? (
-              <Md text={d.product} />
+              <Product text={d.product} />
             ) : (
               <Stack gap={2} align="start">
                 <p className="text-small text-fg-3">Nothing agreed yet.</p>
@@ -136,6 +136,82 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
         </Stack>
       </Slot>
     </div>
+  )
+}
+
+// --- Product's part, read as its sections: each a card, the ones that set a limit told apart by colour and icon
+type Look = { tone?: 'fail' | 'wait' | 'accent' | 'run' | 'ok'; icon?: LucideIcon }
+const LOOKS: [RegExp, Look][] = [
+  [/out of scope|non[- ]?goals?|not doing|won.?t do/i, { tone: 'fail', icon: Ban }],
+  [/\blater\b|not now|deferred|after (the )?first/i, { tone: 'wait', icon: Clock }],
+  [/still open|open questions?|to be decided|unknowns?/i, { tone: 'accent', icon: CircleHelp }],
+  [/depends on|dependenc/i, { tone: 'run', icon: Link2 }],
+  [/constraints?|rules|limits/i, { icon: Lock }],
+  [/users?|personas?|who it is for/i, { icon: Users }],
+  [/scope|first release|agreed|checkpoints/i, { tone: 'ok', icon: Check }],
+]
+// whole class names (Tailwind ships only what it reads)
+const TINT = {
+  fail: 'bg-fail/8 ring-fail/30',
+  wait: 'bg-wait/8 ring-wait/30',
+  accent: 'bg-accent-soft/50 ring-accent/40',
+  run: 'bg-run/8 ring-run/30',
+  ok: 'bg-ok/8 ring-ok/30',
+} as const
+/** The text cut at its top headings: what stands before the first, then each section with its title. */
+export function sectionsOf(md: string): { lead: string; parts: { title: string; body: string }[] } {
+  const depth = Math.min(...[...md.matchAll(/^(#{1,4}) +\S/gm)].map((m) => m[1].length))
+  if (!Number.isFinite(depth)) return { lead: md.trim(), parts: [] }
+  const cut = md.split(new RegExp(`^#{${depth}} +(.+)$`, 'm'))
+  const parts = []
+  for (let i = 1; i < cut.length; i += 2) parts.push({ title: cut[i].trim(), body: (cut[i + 1] ?? '').trim() })
+  return { lead: cut[0].trim(), parts }
+}
+function Product({ text }: { text: string }) {
+  const { lead, parts } = sectionsOf(text)
+  if (!parts.length) return <Md text={text} />
+  // the goal (or the problem) leads, whole width and plain; the rest are cards, as many on a line as fit
+  const first = /^(goal|problem|outcome|why)\b/i.test(parts[0].title) ? parts[0] : undefined
+  const cards = first ? parts.slice(1) : parts
+  return (
+    <Stack gap={3}>
+      {lead && <Md text={lead} />}
+      {first && (
+        <div>
+          <p className="mb-1 flex items-center gap-1.5 text-meta font-medium text-fg-3">
+            <Target aria-hidden className="size-3.5" />
+            {first.title}
+          </p>
+          <div className="type-reading text-fg-1">
+            <Md text={first.body} />
+          </div>
+        </div>
+      )}
+      {!!cards.length && (
+        <Grid gap={2} min="side">
+          {cards.map((c, i) => {
+            const look = LOOKS.find(([re]) => re.test(c.title))?.[1] ?? {}
+            const Icon = look.icon
+            return (
+              <div
+                key={`${c.title}${i}`}
+                className={`min-w-0 rounded-ctl px-3 py-2.5 ring-1 ${look.tone ? TINT[look.tone] : 'ring-line'} ${c.body.length > 700 ? 'col-span-full' : ''}`}
+              >
+                <p
+                  className={`mb-1 flex items-center gap-1.5 text-meta font-semibold ${look.tone ? TONE[look.tone].text : 'text-fg-2'}`}
+                >
+                  {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
+                  {c.title}
+                </p>
+                <div className="text-meta text-fg-2">
+                  <Md text={c.body || '_Nothing yet._'} />
+                </div>
+              </div>
+            )
+          })}
+        </Grid>
+      )}
+    </Stack>
   )
 }
 

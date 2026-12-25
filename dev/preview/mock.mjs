@@ -2842,7 +2842,8 @@ http
     if (/^\/plans\/[^/]+\/prd$/.test(p) && req.method === 'GET')
       return json(res, {
         linear: true,
-        product: '## Goal\nAn admin pauses a member, and the seat is not billed while paused.',
+        product:
+          '## Goal\nAn admin pauses a member, and the seat is not billed while paused.\n\n## First release\n- Pause and resume from the team page\n- Billing skips paused seats from the next invoice\n\n## Out of scope\n- Pausing a whole team\n- Refunds for the current period\n\n## Later\n- A history of who paused whom\n- Pausing on a schedule\n\n## Still open\n- Does a paused member keep read access?\n\n## Constraints\n- No change to `invoice_run` this quarter\n\n## Depends on\n- Seat counts move to the billing service',
         eng: '- 2026-12-20: paused members keep their data (planner)',
         code: '',
         held: { code: true, decisions: 1 },

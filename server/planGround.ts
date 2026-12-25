@@ -44,6 +44,23 @@ export const pathOf = (v: unknown): string | undefined => {
 }
 
 /**
+ * The files a finding names, read generously: under "files" or the name the planner chose, a list or one string, each
+ * an entry or `{path}`; and when it gave none that way, the paths it wrote in its sentence that are in the repository.
+ */
+function filesOf(f: any, has: (path: string) => boolean): string[] {
+  const raw = f?.files ?? f?.file ?? f?.paths ?? f?.path ?? f?.evidence ?? f?.refs ?? f?.where ?? f?.sources
+  const list = (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,\s]+/) : raw ? [raw] : []).map(
+    (x: any) => (typeof x === 'string' ? x : (x?.path ?? x?.file ?? '')).replace(/^`|`$/g, ''),
+  )
+  const named = list.map(pathOf).filter((x: string | undefined): x is string => !!x)
+  if (named.length) return named
+  const inText = [...String(f?.text ?? '').matchAll(/`([^`\s]+)`|((?:[\w.-]+\/)+[\w.-]+\.\w+)/g)]
+    .map((m) => pathOf(m[1] ?? m[2]))
+    .filter((x): x is string => !!x && has(x))
+  return inText
+}
+
+/**
  * The planner's assessment as Concierge keeps it. A finding stays only when at least one file it names is in the
  * repository (`has`): a claim about the code with nothing in the code behind it is refused, with why. At least one
  * finding, or there is no assessment; fewer than two directions and the findings are kept while they are asked again
@@ -62,12 +79,12 @@ export function groundOf(
   for (const [i, f] of (Array.isArray(raw.findings) ? raw.findings : []).slice(0, 40).entries()) {
     const id = text(f?.id, 12) || `f${i + 1}`,
       said = text(f?.text, 400),
-      named = (Array.isArray(f?.files) ? f.files : []).map(pathOf).filter((x: string | undefined): x is string => !!x)
+      named = filesOf(f, has)
     const files = [...new Set<string>(named)].filter(has).slice(0, 8)
     if (!said) refused.push(`finding ${id}: it says nothing`)
     else if (!files.length)
       refused.push(
-        `finding ${id}: ${named.length ? `${named.slice(0, 3).join(', ')} ${named.length > 1 ? 'are' : 'is'} not in the repository` : 'it names no file'}. Name the files it rests on (for something missing: where it would go, or what it would sit beside)`,
+        `finding ${id}: ${named.length ? `${named.slice(0, 3).join(', ')} ${named.length > 1 ? 'are' : 'is'} not in the repository` : `it names no file${f && typeof f === 'object' ? ` (its fields: ${Object.keys(f).join(', ')})` : ''}`}. Give "files": ["path/from/the/root.ts"], the files it rests on (for something missing: where it would go, or what it would sit beside)`,
       )
     else if (findings.some((x) => x.id === id)) refused.push(`finding ${id}: that id is used twice`)
     else {

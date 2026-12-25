@@ -852,11 +852,14 @@ export function quickSince(messages: Plan['messages']): string {
     .map((m) => `${m.who === 'you' ? 'Q' : 'A'}: ${m.text.replace(/\s+/g, ' ').slice(0, 600)}`)
     .join('\n')}`
 }
+// plans whose assessment Concierge already asked for again by itself, since your last words (once each)
+const reground = new Set<string>()
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
 export async function talk(id: string, text: string, again = false, quiet = false) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   if (p.busy) throw new Error('It is still working')
+  if (!quiet && !again) reground.delete(id)
   const first = !p.sessionId
   const quick = quickSince(p.messages)
   // a direction answered in words (a click on the planner's question sends its title) is the choice, like the button
@@ -1031,6 +1034,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const turn = randomUUID().slice(0, 8)
   let drew = false
   const refused: string[] = []
+  let groundTried = false
   const line = (l: string) => {
     const raw = opOf(l),
       o = raw && withinRules(raw, rules)
@@ -1043,6 +1047,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       // an idea has no map: what it draws is left out
     } else if (o?.op === 'ground') {
       // where the code stands: each finding checked against the checkout, kept at once (not a draft), then in the PRD
+      groundTried = true
       if (!here || !sha) refused.push('ground: this plan has no repository checked out here to read')
       else {
         const g = groundOf(o, (f) => existsSync(join(here.dir, f)), sha, new Date().toISOString(), p.ground)
@@ -1140,6 +1145,21 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       ...(fail && !said && { error: fail.slice(0, 300) }),
     })
     save()
+    // an assessment it wrote that was not kept (or kept with no directions to choose between) is asked again by
+    // Concierge itself, once, with why: you are never the one to press again for a shape it got wrong
+    if (groundTried && here && !fail && (!p.ground || p.ground.directions.length < 2) && !reground.has(id)) {
+      reground.add(id)
+      setTimeout(
+        () =>
+          void talk(
+            id,
+            'Your op ground was not kept as you wrote it (why is above). Send op ground again now, corrected, from what you already read: each finding with "files" as a list of paths from the repository\'s root that exist, and at least two directions with "title" and "how". No other change; one line of reply.',
+            false,
+            true,
+          ).catch(() => {}),
+        200,
+      ).unref()
+    }
   }
   child.on('error', (e) => finish(e.message))
   child.on('close', (code) => {

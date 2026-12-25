@@ -241,3 +241,26 @@ test('a finding says how the plan stands to the code: what it changes is told ap
   assert.match(md, /\*\*The plan changes\*\*\n- A removed member is deleted → Members are kept, paused/)
   assert.ok(md.indexOf('The plan changes') < md.indexOf('The plan builds on'))
 })
+
+test('the files of a finding are read however the planner named them, or from the paths in its sentence', () => {
+  const has = (f: string) => ['apps/core/run.py', 'apps/core/prep.py'].includes(f)
+  const g = groundOf(
+    {
+      findings: [
+        { id: 'a', text: 'Calls start with a meeting list', file: 'apps/core/run.py' },
+        { id: 'b', text: 'Prep is cached', evidence: '`apps/core/prep.py`, apps/core/run.py:40' },
+        { id: 'c', text: 'The cap is in `apps/core/run.py`' },
+        { id: 'd', text: 'Nothing names a file here', where: 'the backend' },
+      ],
+      directions: ['Shortest', 'With seams'],
+    },
+    has,
+    'abc',
+    'n',
+  )
+  assert.deepEqual(
+    g.ground!.findings.map((f) => f.files),
+    [['apps/core/run.py'], ['apps/core/prep.py', 'apps/core/run.py'], ['apps/core/run.py']],
+  )
+  assert.match(g.refused[0], /finding d: .*not in the repository/)
+})
