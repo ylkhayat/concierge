@@ -283,7 +283,8 @@ export function acpTranslator(p: ProviderId, model: string | undefined, json: bo
         provider: p,
         model,
         usage: {
-          input_tokens: usage.input - usage.cached,
+          // (some agents count the cached part in their input and some beside it: never a negative count)
+          input_tokens: usage.input >= usage.cached ? usage.input - usage.cached : usage.input,
           cache_read_input_tokens: usage.cached,
           output_tokens: usage.output,
         },

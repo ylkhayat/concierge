@@ -22,7 +22,14 @@ import { chipOf, sectionsOf, type ChipRow } from '../dock/modelChip.ts'
 import { stillThere, type Kind, type ModelsView } from './modelPick.ts'
 import type { ModelPickState } from './useModelChoice.ts'
 
-const ICON: Record<Kind, LucideIcon> = { claude: Brain, openai: Terminal, gemini: Gem, copilot: Bot, llama: Server }
+const ICON: Record<Kind, LucideIcon> = {
+  claude: Brain,
+  openai: Terminal,
+  gemini: Gem,
+  copilot: Bot,
+  llama: Server,
+  opencode: Cpu,
+}
 // a row that is not the chosen one keeps the mark's room, so every label of a section starts at one x
 const NoMark = (() => <svg aria-hidden className="size-3.5 shrink-0" />) as unknown as LucideIcon
 

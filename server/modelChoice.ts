@@ -47,6 +47,7 @@ export const TOOL: Record<Kind, string> = {
   gemini: 'Gemini',
   copilot: 'Copilot',
   llama: 'Ollama',
+  opencode: 'opencode',
 }
 /** A few words on where a Claude model stands, beside its name. */
 export const TIER: Record<string, string> = { opus: 'deepest', sonnet: 'balanced', haiku: 'fastest' }

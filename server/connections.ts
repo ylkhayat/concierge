@@ -576,7 +576,7 @@ const byAccount = new Map<string, { at: number; list: AccountConnection[] }>()
 const viaOf = (name: string): AccountConnection['via'] => (name.startsWith('claude.ai ') ? 'claude.ai' : 'claude code')
 export async function accountConnections(
   id: string,
-  kind: 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini',
+  kind: 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini' | 'opencode',
   env: NodeJS.ProcessEnv,
   fresh = false,
 ): Promise<AccountConnection[]> {
@@ -585,7 +585,7 @@ export async function accountConnections(
   let list: AccountConnection[]
   // Copilot brings GitHub's own connector; it reads no Claude or Codex configuration
   if (kind === 'copilot') list = [{ name: 'github', status: 'connected', via: 'copilot' }]
-  else if (kind === 'gemini')
+  else if (kind === 'gemini' || kind === 'opencode')
     list = [] // ponytail: Gemini runs get no connections yet
   else if (kind === 'openai') {
     const out = await run('codex', ['mcp', 'list', '--json'], { timeout: 60_000, cwd: '/tmp', env }).then(

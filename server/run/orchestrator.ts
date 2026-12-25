@@ -411,6 +411,7 @@ export function whyNot(p: ProviderId): { why: string; until?: number } | undefin
   if (a.kind === 'openai' && openaiAuth(p) === 'none') return { why: 'not signed in' }
   if (a.kind === 'copilot' && copilotProblem()) return { why: copilotProblem()! }
   if (a.kind === 'gemini' && !geminiSignedIn(p)) return { why: 'not signed in with Google' }
+  if (a.kind === 'opencode') return { why: 'the opencode CLI is not on this machine' }
   if (a.kind === 'llama') {
     const pulling = llamaPulling(p)
     return {

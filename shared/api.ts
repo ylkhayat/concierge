@@ -30,7 +30,7 @@ export const TicketAction = v.looseObject({ id: text, action: text, note: v.null
  */
 export const ModelChoice = v.strictObject({
   account: v.optional(v.string()),
-  provider: v.optional(v.picklist(['claude', 'openai', 'llama', 'copilot', 'gemini'])),
+  provider: v.optional(v.picklist(['claude', 'openai', 'llama', 'copilot', 'gemini', 'opencode'])),
   model: v.optional(v.string()),
 })
 export type ModelChoiceBody = v.InferOutput<typeof ModelChoice>

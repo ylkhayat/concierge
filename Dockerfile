@@ -26,6 +26,7 @@ ARG CLAUDE_CODE_VERSION=2.1.354
 ARG CODEX_VERSION=0.165.0
 ARG COPILOT_VERSION=1.0.112
 ARG GEMINI_CLI_VERSION=0.72.0
+ARG OPENCODE_VERSION=2.6.7
 ARG CRIT_VERSION=v0.23.0
 
 # bubblewrap, socat and ripgrep (about 7 MB) are for the agent sandbox (docs/sandbox.md), always on
@@ -55,7 +56,7 @@ ENV PATH=/opt/asuser:$PATH
 # pnpm (corepack is gone from Node 25+) and the Claude Code CLI
 # claude's native binary is an optional dependency: when its download fails npm says nothing and goes on, and the image
 # is built without it (one was: every run in it ended with "claude native binary not installed"). So it must start here
-RUN npm install -g "pnpm@${PNPM_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" "@github/copilot@${COPILOT_VERSION}" "@google/gemini-cli@${GEMINI_CLI_VERSION}" && npm cache clean --force \
+RUN npm install -g "pnpm@${PNPM_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" "@github/copilot@${COPILOT_VERSION}" "@google/gemini-cli@${GEMINI_CLI_VERSION}" "@opencode/cli@${OPENCODE_VERSION}" && npm cache clean --force \
   && claude --version
 
 # Design's visuals (server/visuals.ts): a headless Chromium and its system libraries, for the agents' Playwright

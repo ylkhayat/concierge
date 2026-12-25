@@ -7,6 +7,7 @@ import { measure } from './context.ts'
 import { gateEnv } from './gate.ts'
 import { mayPublish, offEnv } from './publish.ts'
 import { mergeSettings, offDeny } from './launch.ts'
+import { opencodeConfig, opencodeEnv, opencodeModels } from './opencode.ts'
 import { codexServers, copilotServers, outOfSet, SET_FLAG, takeRule, type McpRule } from './connectorSets.ts'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { launch } from './sandbox.ts'
@@ -38,7 +39,7 @@ import { accountToken } from './sharedEnv.ts'
 import { CONFIG_DIR } from './paths.ts'
 import { homeRel } from './signinRules.ts'
 
-export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
+export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini' | 'opencode'
 /** An account's id. The first three are their kinds (one of each, as before accounts existed); more can be added. */
 export type ProviderId = string
 export type Work = 'review' | 'revise' | 'exec' | 'small' // what a run is for; `small`: the quick structured calls
@@ -93,6 +94,7 @@ const MODELS: Record<Kind, { large?: string; small: string }> = {
   llama: { large: 'llama3.1:8b', small: 'llama3.2:3b' },
   copilot: { large: 'auto', small: 'auto' }, // Copilot picks the best model its plan has
   gemini: { large: 'gemini-4-neon', small: 'gemini-2.5-flash' }, // agents on Gemini 4 Neon (Google's mid tier, AI Pro and Ultra)
+  opencode: { large: 'opencode/big-pickle', small: 'opencode/big-pickle' }, // its own free model: works with no key; pick another in Models
 }
 export const modelOf = (p: ProviderId, size: 'large' | 'small') =>
   config.providers?.models?.[p]?.[size] ?? MODELS[kindOf(p)][size]
@@ -179,6 +181,13 @@ export async function modelsOf(p: ProviderId): Promise<{ id: string; label: stri
     }
   }
   if (a.kind === 'gemini') return GEMINI_MODELS.map((id) => ({ id, label: id }))
+  if (a.kind === 'opencode') {
+    // what it can run as it is signed in now: its own models, and those of every provider it has a key for
+    const out = await new Promise<string>((res) =>
+      execFile('opencode', ['--standalone', 'models'], { env: envOf(p), timeout: 60_000 }, (_e, so) => res(so ?? '')),
+    )
+    return opencodeModels(out).map((m) => ({ id: m.id, label: m.id }))
+  }
   if (a.kind === 'llama')
     return (await ollamaState(p)).models.map((m) => ({
       id: m.replace(/:latest$/, ''),
@@ -234,7 +243,8 @@ export const available = (p: ProviderId) => {
     !(kind === 'claude' && claudeHeld(p)) &&
     (kind !== 'llama' || llamaReady(p)) &&
     (kind !== 'copilot' || copilotReady()) &&
-    (kind !== 'gemini' || geminiSignedIn(p))
+    (kind !== 'gemini' || geminiSignedIn(p)) &&
+    (kind !== 'opencode' || cliReady('opencode'))
   )
 }
 
@@ -356,6 +366,8 @@ function signInEnv(p: ProviderId, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
       GEMINI_FORCE_FILE_STORAGE: 'true',
       GEMINI_API_KEY: '',
     }
+  // opencode: its sign-ins, sessions and settings in the account's own folder
+  if (a.kind === 'opencode') return { ...base, ...opencodeEnv(opencodeHome(p)) }
   // Copilot finds the person's skills where Claude keeps them, so a skill that loads another one works there too
   if (a.kind === 'copilot')
     return { ...base, COPILOT_SKILLS_DIRS: [base.COPILOT_SKILLS_DIRS, skillsDir].filter(Boolean).join(',') }
@@ -772,6 +784,23 @@ const copilotWorked = () => {
 }
 setTimeout(checkCopilot, 3_000).unref() // at start, not only when something asks
 
+// --- opencode: whether its CLI is on this machine (asked at first, then now and then, like Copilot's), and its folder
+const cli = new Map<string, { there: boolean; at: number; checking: boolean }>()
+export const cliReady = (file: string) => {
+  const c = cli.get(file) ?? { there: false, at: 0, checking: false }
+  cli.set(file, c)
+  if (!c.there && !c.checking && Date.now() - c.at > 5 * 60_000) {
+    c.at = Date.now()
+    c.checking = true
+    execFile(file, ['--version'], { timeout: 60_000 }, (e) => {
+      c.checking = false
+      c.there = !e
+    })
+  }
+  return c.there
+}
+export const opencodeHome = (p: ProviderId) => accountOf(p).home ?? join(homedir(), '.concierge-opencode', p)
+
 // --- Gemini: a Google account's plan through the Gemini CLI (`gemini -p`), Claude Code's flags translated and its
 // stream-json events read back as Claude's. Its folder is the account's (GEMINI_CLI_HOME): sign-in, sessions, skills
 export const GEMINI_MODELS = [
@@ -1070,7 +1099,7 @@ function spawnProcess(p: ProviderId, args0: string[], opts: AgentOpts): AgentPro
     return child
   }
   if (kind === 'llama') return llama(p, args, { ...opts, env }, stdio, pick)
-  if (kind === 'gemini' || kind === 'copilot') return acpSpawn(p, args, opts, env, publish, pick)
+  if (kind === 'gemini' || kind === 'copilot' || kind === 'opencode') return acpSpawn(p, args, opts, env, publish, pick)
   const c = codexArgs(p, args, pick)
   const model = c.args[c.args.indexOf('-m') + 1]
   const child = launch('openai', 'codex', c.args, {
@@ -1121,6 +1150,25 @@ export function acpRun(p: ProviderId, claudeArgs: string[], cwd: string, publish
           ...(model ? ['-m', model] : []),
           ...(o.addDirs.length ? ['--include-directories', o.addDirs.join(',')] : []),
         ]
+  const policy = {
+    readOnly: o.readOnly,
+    publish,
+    roots: [cwd, ...o.addDirs],
+    deny: publish ? [] : offDeny(),
+    allow: [] as string[],
+  }
+  // opencode takes no flags in its ACP mode: the model and what it must ask or may never do go in as its configuration
+  if (kind === 'opencode')
+    return {
+      file: 'opencode',
+      argv: ['acp'],
+      env: { OPENCODE_CONFIG_CONTENT: opencodeConfig(model, policy) } as NodeJS.ProcessEnv,
+      prompt,
+      model,
+      resume: o.resume,
+      json: o.json,
+      policy,
+    }
   return {
     file: kind,
     argv,
@@ -1128,13 +1176,7 @@ export function acpRun(p: ProviderId, claudeArgs: string[], cwd: string, publish
     model,
     resume: o.resume,
     json: o.json,
-    policy: {
-      readOnly: o.readOnly,
-      publish,
-      roots: [cwd, ...o.addDirs],
-      deny: publish ? [] : offDeny(),
-      allow: [] as string[],
-    },
+    policy,
   }
 }
 
@@ -1147,6 +1189,7 @@ function acpSpawn(
   picked?: string,
 ): AgentProcess {
   const r = acpRun(p, args, opts.cwd, publish, picked)
+  if ('env' in r && r.env) env = { ...env, ...r.env }
   // Copilot reads skills from folders only: the run's set (skillSets.ts) gets a folder of links without the dropped ones
   const off = kindOf(p) === 'copilot' ? parse(args).mcpRule?.skillsOff : undefined
   if (off?.length && env.COPILOT_SKILLS_DIRS)
@@ -1282,9 +1325,15 @@ export async function ollamaState(p: ProviderId = 'llama'): Promise<{ up: boolea
  * A new account's sign-in folder: empty but for links to what you set up once in ~/.claude (skills, commands, agents,
  * plugins, settings, CLAUDE.md) or ~/.codex (its config, skills), so every account works the same. Its login is its own.
  */
-export async function prepareHome(home: string, kind: 'claude' | 'openai' | 'gemini') {
+export async function prepareHome(home: string, kind: 'claude' | 'openai' | 'gemini' | 'opencode') {
   const { mkdir } = await import('node:fs/promises')
   await mkdir(home, { recursive: true })
+  if (kind === 'opencode') {
+    // it finds skills under its config folder (opencode.ai/docs: skills/)
+    await mkdir(join(home, 'config', 'opencode'), { recursive: true })
+    await link(await agentSkills(), join(home, 'config', 'opencode', 'skills'))
+    return
+  }
   if (kind === 'gemini') {
     await mkdir(join(home, '.gemini'), { recursive: true })
     await link(await agentSkills(), join(home, '.gemini', 'skills'))

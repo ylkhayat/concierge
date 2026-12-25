@@ -39,7 +39,7 @@ import { Segmented } from '../design/Segmented.tsx'
 import { Grid } from '../design/layout/Grid.tsx'
 import { Fragment } from 'react'
 
-export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
+export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini' | 'opencode'
 
 export type Spend = { usd: number; input: number; output: number; runs: number }
 
@@ -99,6 +99,7 @@ export const KINDS: [Kind, string][] = [
   ['llama', 'Llama'],
   ['copilot', 'Copilot'],
   ['gemini', 'Gemini'],
+  ['opencode', 'opencode'],
 ]
 
 export const WORKS: [string, string, string][] = [
@@ -117,6 +118,7 @@ const KIND_TONE: Record<Kind, string> = {
   llama: 'bg-run/10 text-run-text',
   copilot: 'bg-fg-3/10 text-fg-2',
   gemini: 'bg-accent/10 text-accent-text',
+  opencode: 'bg-fg-3/10 text-fg-1',
 }
 
 /** Why an account can't take work now, in a few words; nothing when it can. */
@@ -142,6 +144,7 @@ export const SIGN_IN_HINT: Record<Kind, string> = {
   llama: 'Local models through Ollama',
   copilot: 'Your GitHub Copilot plan',
   gemini: 'Your Google account (Gemini plan)',
+  opencode: 'Any provider’s models, and its own free ones',
 }
 
 /** How each kind signs in, in two words: what the catalog says under its name when you add an account. */
@@ -151,6 +154,7 @@ export const SIGNS_IN: Record<Kind, string> = {
   llama: 'An Ollama address, no sign-in',
   copilot: 'Its CLI on the machine',
   gemini: 'Google sign-in, per machine',
+  opencode: 'API keys only, never a Claude or Google plan',
 }
 /** Above this many accounts the list is grouped by provider and gets its search and filter. */
 const MANY = 6
@@ -1156,7 +1160,11 @@ export function accountLine(a: AccountView): string {
           ? a.signedIn
             ? `Your Google account's Gemini plan, through the Gemini CLI · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}`
             : 'Not signed in with Google'
-          : `${a.host ?? 'This machine'} · ${a.llama?.models.length ?? 0} model${a.llama?.models.length === 1 ? '' : 's'} · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}`
+          : a.kind === 'opencode'
+            ? a.available
+              ? `Through the opencode CLI, on API keys · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}`
+              : `Can't run now: ${a.why ?? 'checking its CLI'}`
+            : `${a.host ?? 'This machine'} · ${a.llama?.models.length ?? 0} model${a.llama?.models.length === 1 ? '' : 's'} · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}`
 }
 
 /** An account in the list: who it is, and whether it is ready on every machine; opens its page. */

@@ -226,25 +226,26 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
     const b = (await c.req.json()) as { label?: string; kind?: string; host?: string }
     const label = typeof b.label === 'string' ? b.label.trim().slice(0, 40) : ''
     if (!label) return c.json({ error: 'Give it a name, like Claude (personal)' }, 400)
-    if (b.kind !== 'claude' && b.kind !== 'openai' && b.kind !== 'llama' && b.kind !== 'gemini')
-      return c.json({ error: 'Claude, OpenAI, Llama or Gemini' }, 400)
-    if (b.kind === 'llama' && b.host && !/^https?:\/\/[\w.-]+(:\d+)?\/?$/.test(b.host))
+    if (!['claude', 'openai', 'llama', 'gemini', 'opencode'].includes(b.kind ?? ''))
+      return c.json({ error: 'Claude, OpenAI, Llama, Gemini or opencode' }, 400)
+    const kind = b.kind as 'claude' | 'openai' | 'llama' | 'gemini' | 'opencode'
+    if (kind === 'llama' && b.host && !/^https?:\/\/[\w.-]+(:\d+)?\/?$/.test(b.host))
       return c.json({ error: 'An Ollama address looks like http://host:11434' }, 400)
     const base =
       label
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || b.kind
+        .replace(/^-|-$/g, '') || kind
     let id = base
     for (let n = 2; isAccount(id); n++) id = `${base}-${n}`
-    const rel = homeRel(id, b.kind)
+    const rel = homeRel(id, kind)
     const home = rel && join(CONFIG_DIR, rel)
-    if (home) await prepareHome(home, b.kind as 'claude' | 'openai' | 'gemini')
+    if (home) await prepareHome(home, kind as 'claude' | 'openai' | 'gemini' | 'opencode')
     saveConfig({
       removedAccounts: (userConfig().removedAccounts ?? []).filter((r) => r.id !== id), // an account again
       accounts: [
         ...(userConfig().accounts ?? []),
-        { id, label, kind: b.kind, ...(home && { home }), ...(b.host && { host: b.host.replace(/\/$/, '') }) },
+        { id, label, kind, ...(home && { home }), ...(b.host && { host: b.host.replace(/\/$/, '') }) },
       ],
     })
     void readOpenaiAuth()

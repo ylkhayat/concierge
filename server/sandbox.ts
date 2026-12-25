@@ -62,6 +62,8 @@ export const HOSTS: Record<string, string[]> = {
     'www.googleapis.com',
     'accounts.google.com',
   ],
+  // its own models and its list of them; a provider's own API host is added in config `sandboxHosts`
+  opencode: ['opencode.ai', '*.opencode.ai', 'models.dev', 'openrouter.ai', 'api.openai.com'],
   llama: [], // Claude Code against Ollama: the Ollama host is added from its address (below); a loopback one is refused by the proxy
 }
 const HOST = /^(\*\.)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i
@@ -88,6 +90,7 @@ export function agentHomes(kind: string, env: NodeJS.ProcessEnv): string[] {
     openai: [env.CODEX_HOME ?? join(home, '.codex')],
     gemini: [join(env.GEMINI_CLI_HOME ?? home, '.gemini')],
     copilot: [join(home, '.copilot')],
+    opencode: env.XDG_DATA_HOME ? [join(env.XDG_DATA_HOME, '..')] : [join(home, '.local', 'share', 'opencode')],
   }
   // npm exec (an MCP server) and the tools' caches
   return [...(own[kind] ?? []), join(home, '.npm'), join(home, '.cache')]

@@ -28,6 +28,8 @@ export const SIGN_IN: Record<Kind, SignInRule> = {
   openai: { travels: 'machine', folder: 'codex', files: ['auth.json'] },
   gemini: { travels: 'machine', folder: 'gemini', files: ['.gemini/oauth_creds.json'] },
   copilot: { travels: 'none', files: [] },
+  // its keys stay on the machine they were given on (its own store, in the account's folder)
+  opencode: { travels: 'none', folder: 'opencode', files: [] },
   llama: { travels: 'none', files: [] },
 }
 

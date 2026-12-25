@@ -5,7 +5,7 @@
 // Auto (no choice) is the default and the only thing Basic ever uses: Concierge picks the account and the model from
 // Settings. A choice is for the one message it is sent with.
 
-export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
+export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini' | 'opencode'
 export type ModelsView = {
   advanced: boolean
   /** why nothing can be sent for this repository now (no machine, or no account where it runs) */

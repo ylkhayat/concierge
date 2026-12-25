@@ -19,6 +19,7 @@ import {
   startOpenaiLogin,
   type Account,
   type Kind,
+  cliReady,
 } from './providers.ts'
 import { accountToken } from './sharedEnv.ts'
 import { rm } from 'node:fs/promises'
@@ -78,6 +79,8 @@ export const DRIVERS: Record<Kind, Driver> = {
   // its CLI runs on the GitHub token every machine has
   copilot: { signedIn: () => copilotReady(), who: () => undefined },
   llama: { signedIn: async (a) => (await ollamaState(a.id)).up, who: () => undefined },
+  // no sign-in of its own here: its free models need none, the others run on the API keys this machine has
+  opencode: { signedIn: () => cliReady('opencode'), who: () => undefined },
 }
 
 /** Start `a`'s sign-in on this machine. */

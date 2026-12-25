@@ -11,6 +11,7 @@ export const AGENT_NAMES: Record<Kind, string> = {
   openai: 'Codex',
   copilot: 'GitHub Copilot',
   gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
 }
 export const GENERIC_AGENT = 'AI agent'
 export const agentNameOfKind = (k: Kind | undefined) => (k && AGENT_NAMES[k]) || GENERIC_AGENT
