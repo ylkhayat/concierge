@@ -79,7 +79,7 @@ import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { DetailList, nameOfChip, NoDescription, textOf, type MetaItem } from './Meta.tsx'
 import { cardMark, Details, named, usePin, useSend, useVia } from './parts.tsx'
 import { tileOf } from '../../thread/cards.ts'
-import { againOf, useWriteAhead, PicturePeek, peekFacts, viewOf, type Fact } from './Picture.tsx'
+import { againOf, useWriteAhead, PicturePeek, peekFacts, peekSays, viewOf, type Fact } from './Picture.tsx'
 import { mapNodes, mapOf } from './mindmap.ts'
 import type { Intent, Understanding } from '../../../server/card.ts'
 import { Board, boardKeys, boardNodes } from './Board.tsx'
@@ -976,6 +976,7 @@ export function NextTicketThread(given: TicketThreadProps) {
           </div>
         }
         picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}
+        peekSays={peekSays(facts)}
         live={{
           feed: all,
           working,

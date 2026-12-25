@@ -455,6 +455,7 @@ export function WorkLayout({
   picture,
   picturePeek,
   peekLabel = 'Board',
+  peekSays,
   live,
   panes,
   pane,
@@ -490,6 +491,7 @@ export function WorkLayout({
   picture: ReactNode // the Board, the whole pane
   picturePeek?: ReactNode // where it stands, in a few words, for the context pane (none when it has nothing to add)
   peekLabel?: string // its heading: "Board" unless the page says what it is
+  peekSays?: string[] // the details (by name) its lines already say: not listed twice while it is shown
   live: Live // the activity, for the Board's conversation lane
   panes: PaneDef[]
   pane?: string // the pane open over the slide you are on, or none
@@ -519,6 +521,7 @@ export function WorkLayout({
   )
   const ids = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const onPicture = slide === 'board'
+  const peeking = !!picturePeek && !onPicture // the Board's lines stand in the context pane
   // ultra: the Board stands beside the column on Activity too (work.css), live unless a pane that fills the page is over it
   const main = useMainSize(frame),
     beside = !!main && atLeast(main, 'ultra')
@@ -798,18 +801,13 @@ export function WorkLayout({
             </Quotable>
           )}
         </section>
-        {/* the context pane (ultra): the quiet details, then where the Board stands */}
+        {/* the context pane (ultra): one list under one heading. The quiet details, then where the Board stands as its
+            last lines (no second heading: it read as a second pane), a detail the Board's lines already say left out */}
         <aside aria-label="Details" className="work-aside">
-          {!!details?.length && (
-            <>
-              <SectionLabel>Details</SectionLabel>
-              <DetailList items={details} />
-            </>
-          )}
-          {picturePeek && !onPicture && (
-            <>
-              <SectionLabel
-                end={
+          {(!!details?.length || peeking) && (
+            <SectionLabel
+              end={
+                peeking && (
                   <IconButton
                     size="sm"
                     icon={ArrowUpRight}
@@ -818,13 +816,16 @@ export function WorkLayout({
                     tipSide="left"
                     onClick={() => goSlide('board')}
                   />
-                }
-              >
-                {peekLabel}
-              </SectionLabel>
-              {picturePeek}
-            </>
+                )
+              }
+            >
+              {details?.length ? 'Details' : peekLabel}
+            </SectionLabel>
           )}
+          {!!details?.length && (
+            <DetailList items={peeking && peekSays ? details.filter((d) => !peekSays.includes(d.name)) : details} />
+          )}
+          {peeking && picturePeek}
         </aside>
       </div>
     </div>

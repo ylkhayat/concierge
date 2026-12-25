@@ -385,6 +385,10 @@
 .work-aside > .section-label:not(:first-child) {
   margin-top: var(--s-4);
 }
+/* where the Board stands: the list's last lines, a small step under the details */
+.work-aside > .work-peek-facts {
+  margin-top: var(--s-2);
+}
 .work-aside .prop > dd {
   overflow: hidden;
   white-space: nowrap;

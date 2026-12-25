@@ -95,7 +95,7 @@ import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { cardMark, Details, named, StackRows, usePin, useSend, useVia } from './parts.tsx'
 import { tileOf } from '../../thread/cards.ts'
-import { againOf, useWriteAhead, PicturePeek, peekFacts, viewOf, type Fact } from './Picture.tsx'
+import { againOf, useWriteAhead, PicturePeek, peekFacts, peekSays, viewOf, type Fact } from './Picture.tsx'
 import { behindText } from './conflictText.ts'
 import { Board, boardFocus, boardKeys, boardNodes, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
@@ -1410,6 +1410,7 @@ export function NextPrThread(given: PrThreadProps) {
         pictureMark={pictureMark}
         picture={picture}
         picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}
+        peekSays={peekSays(facts)}
         live={{
           feed: all,
           working,

@@ -13,6 +13,10 @@ export type Fact = { k: string; tone: FactTone; text: string }
 export const peekFacts = (facts: Fact[]): Fact[] =>
   facts.filter((f) => !(f.tone === 'idle' && /^No /.test(f.text))).slice(0, 4)
 
+/** The details those lines already say (by name, Meta.tsx): a line with the run's time or cost is its "Run time". */
+export const peekSays = (facts: Fact[]): string[] =>
+  peekFacts(facts).some((f) => /\d\s?(s|m|h)\b|\$\d/.test(f.text)) ? ['Run time'] : []
+
 /** The Board in a few words, at the activity's right: where it stands. */
 export function PicturePeek({ facts }: { facts: Fact[] }) {
   return (
