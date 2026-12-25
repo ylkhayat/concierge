@@ -15,6 +15,21 @@
   border-inline-start: 2px solid var(--color-outdated);
 }
 
+/* a part of a page shown in place of another (a tab's panel): it comes in softly, without moving anything, and at once
+   for someone who asked for less motion */
+@utility part-in {
+  animation: part-in var(--dur) var(--ease-out, ease-out) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes part-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* a raised surface: a card in a list, a box of settings */
 @utility card {
   border-radius: var(--radius-card);

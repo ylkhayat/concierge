@@ -252,6 +252,20 @@ body {
 .prose > :first-child {
   margin-top: 0;
 }
+/* the same text as the content of a row (a property's value, a line of a card): smaller, closer, no room after it */
+.prose.prose-dense {
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+.prose.prose-dense :where(p, ul, ol, pre, blockquote, table, details) {
+  margin: 0.25em 0;
+}
+.prose.prose-dense > :last-child {
+  margin-bottom: 0;
+}
+.prose.prose-dense li + li {
+  margin-top: 0.125em;
+}
 .prose :where(p, ul, ol, pre, blockquote, table, details) {
   margin: 0.75em 0;
 }

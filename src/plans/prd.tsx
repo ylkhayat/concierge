@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Link2,
   Lock,
+  MousePointerClick,
   PencilLine,
   Target,
   Users,
@@ -141,54 +142,56 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-pane-pad py-3">
           <Slot hold={false} state={q.isLoading ? 'loading' : 'ready'} loading={loading}>
-            {part === 'product' ? (
-              drafted?.op === 'prd' ? (
-                <Stack gap={2}>
-                  <p className="flex flex-wrap items-center gap-2 text-meta text-fg-3">
-                    <Badge tone="accent">In the draft</Badge>
-                    <span className="min-w-0 flex-1">
-                      {drafted.why ? `${drafted.why}. ` : ''}Apply puts it in the plan; it reaches Linear when you
-                      publish.
-                    </span>
-                  </p>
-                  <Product text={drafted.product} p={p} />
-                  {d?.product && (
-                    <details className="text-meta text-fg-3">
-                      <summary className="cursor-pointer">As agreed before</summary>
-                      <Md text={d.product} />
-                    </details>
-                  )}
-                </Stack>
-              ) : d?.product ? (
-                <Product text={d.product} p={p} />
+            <div key={part} className="part-in">
+              {part === 'product' ? (
+                drafted?.op === 'prd' ? (
+                  <Stack gap={2}>
+                    <p className="flex flex-wrap items-center gap-2 text-meta text-fg-3">
+                      <Badge tone="accent">In the draft</Badge>
+                      <span className="min-w-0 flex-1">
+                        {drafted.why ? `${drafted.why}. ` : ''}Apply puts it in the plan; it reaches Linear when you
+                        publish.
+                      </span>
+                    </p>
+                    <Product text={drafted.product} p={p} />
+                    {d?.product && (
+                      <details className="text-meta text-fg-3">
+                        <summary className="cursor-pointer">As agreed before</summary>
+                        <Md text={d.product} />
+                      </details>
+                    )}
+                  </Stack>
+                ) : d?.product ? (
+                  <Product text={d.product} p={p} />
+                ) : (
+                  <Empty
+                    title="Nothing agreed yet"
+                    hint="Product’s part is written from the conversation: the goal, the scope, what is left out."
+                    action={
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={p.busy}
+                        onClick={() => void say('Write down what we have agreed so far in the PRD.')}
+                      >
+                        Ask the planner to write it down
+                      </Button>
+                    }
+                  />
+                )
+              ) : part === 'code' ? (
+                <Ground p={p} say={say} repo={d?.repo} reads={d?.reads} />
+              ) : d?.eng ? (
+                <div className="type-reading">
+                  <Md text={d.eng} />
+                </div>
               ) : (
                 <Empty
-                  title="Nothing agreed yet"
-                  hint="Product’s part is written from the conversation: the goal, the scope, what is left out."
-                  action={
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={p.busy}
-                      onClick={() => void say('Write down what we have agreed so far in the PRD.')}
-                    >
-                      Ask the planner to write it down
-                    </Button>
-                  }
+                  title="No decisions yet"
+                  hint="What engineering decides while planning is kept here, each with its reason."
                 />
-              )
-            ) : part === 'code' ? (
-              <Ground p={p} say={say} repo={d?.repo} reads={d?.reads} />
-            ) : d?.eng ? (
-              <div className="type-reading">
-                <Md text={d.eng} />
-              </div>
-            ) : (
-              <Empty
-                title="No decisions yet"
-                hint="What engineering decides while planning is kept here, each with its reason."
-              />
-            )}
+              )}
+            </div>
           </Slot>
         </div>
       </div>
@@ -255,18 +258,32 @@ function Named({ text, p, className }: { text: string; p: Plan; className?: stri
           const name = decodeURIComponent(href.slice(at + LINK.length))
           const plan = planOf(name),
             ext = !!extOf(name)
+          const Icon = plan ? ArrowUpRight : ext ? Link2 : PencilLine
+          const where = tracker?.source === 'github' ? 'GitHub' : 'Linear'
           return (
             <HoverCard
               into={false}
               card={
-                <span className="flex w-64 max-w-full flex-col gap-1 whitespace-normal text-left">
-                  <span className="text-small font-semibold text-fg-1">{name}</span>
-                  <span className="text-meta text-fg-3">
+                // the kit's card shape (StateBadge): a head that names it and says what it is, a line of what it
+                // means, and what a click does at its foot
+                <span className="flex flex-col">
+                  <span className="flex items-center gap-2 border-b border-line px-3 py-2">
+                    <Icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />
+                    <span className="min-w-0 flex-1 truncate text-small font-medium text-fg-1">{name}</span>
+                    <Badge tone={plan ? 'ok' : ext ? 'run' : 'idle'}>
+                      {plan ? 'Plan here' : ext ? `In ${where}` : 'Not started'}
+                    </Badge>
+                  </span>
+                  <span className="px-3 py-2 text-meta text-fg-2">
                     {plan
-                      ? 'A plan here. Click to open it.'
+                      ? 'Another plan in Concierge, named in this agreement.'
                       : ext
-                        ? `A project in ${tracker?.source === 'github' ? 'GitHub' : 'Linear'}, not a plan here yet. Click to bring it in: a plan here tied to it. Nothing changes there.`
-                        : 'Not a project anywhere yet. Click to draft it as a plan here. Nothing is sent anywhere.'}
+                        ? `A project in ${where} with no plan here yet. It may not be yours: bringing it in changes nothing there.`
+                        : 'No project by this name yet, here or in the tracker. A draft stays in Concierge until you publish it.'}
+                  </span>
+                  <span className="flex items-center gap-1.5 border-t border-line px-3 py-1.5 text-meta text-fg-3">
+                    <MousePointerClick aria-hidden className="size-3.5 shrink-0" />
+                    {plan ? 'Click to open it' : ext ? 'Click to bring it in' : 'Click to draft it'}
                   </span>
                 </span>
               }
@@ -274,7 +291,7 @@ function Named({ text, p, className }: { text: string; p: Plan; className?: stri
               <Chip
                 look="ghost"
                 className="align-middle ring-1 ring-line-strong"
-                icon={plan ? ArrowUpRight : ext ? Link2 : PencilLine}
+                icon={Icon}
                 disabled={make.pending}
                 onClick={() => (plan ? openPlan(plan.id) : void make.run(name))}
               >
@@ -300,14 +317,6 @@ const LOOKS: [RegExp, Look][] = [
   [/users?|personas?|who it is for/i, { icon: Users }],
   [/scope|first release|agreed|checkpoints/i, { tone: 'ok', icon: Check }],
 ]
-// whole class names (Tailwind ships only what it reads)
-const TINT = {
-  fail: 'bg-fail/8 ring-fail/30',
-  wait: 'bg-wait/8 ring-wait/30',
-  accent: 'bg-accent-soft/50 ring-accent/40',
-  run: 'bg-run/8 ring-run/30',
-  ok: 'bg-ok/8 ring-ok/30',
-} as const
 /** The text cut at its top headings: what stands before the first, then each section with its title. */
 export function sectionsOf(md: string): { lead: string; parts: { title: string; body: string }[] } {
   const depth = Math.min(...[...md.matchAll(/^(#{1,4}) +\S/gm)].map((m) => m[1].length))
@@ -322,56 +331,56 @@ function Product({ text, p }: { text: string; p: Plan }) {
   // what limits the plan and is set somewhere: its own properties (appetite, method, repository) and the workspace's rules
   const set = useRests().rests.filter((r) => r.kind === 'plan-set' || r.kind === 'rules')
   if (!parts.length) return <Md text={text} />
-  // the goal (or the problem) leads, whole width and plain; the rest are cards, as many on a line as fit
+  // the goal (or the problem) leads, as the one sentence to read; the rest are plain rows, a property each: its name
+  // with a small icon in the colour of what it means (left out, later, still open), its content beside it. No fills:
+  // the colour is in the mark, the page stays calm.
   const first = /^(goal|problem|outcome|why)\b/i.test(parts[0].title) ? parts[0] : undefined
-  const cards = first ? parts.slice(1) : parts
+  const rows = first ? parts.slice(1) : parts
   return (
-    <Stack gap={2}>
+    <div className="@container flex flex-col gap-3">
       {lead && <Md text={plain(lead)} />}
       {first && (
-        <div>
-          <p className="mb-1 flex items-center gap-1.5 text-meta font-medium text-fg-3">
+        <div className="type-reading text-fg-1">
+          <p className="mb-0.5 flex items-center gap-1.5 text-meta font-medium text-fg-3">
             <Target aria-hidden className="size-3.5" />
             {first.title}
           </p>
-          <div className="type-reading text-fg-1">
-            <Named text={first.body} p={p} />
-          </div>
+          <Named text={first.body} p={p} />
         </div>
       )}
-      {!!cards.length && (
-        <div className="columns-xs gap-2">
-          {cards.map((c, i) => {
+      {!!rows.length && (
+        <dl className="flex flex-col divide-y divide-line border-y border-line">
+          {rows.map((c, i) => {
             const look = LOOKS.find(([re]) => re.test(c.title))?.[1] ?? {}
             const Icon = look.icon
             return (
-              <div
-                key={`${c.title}${i}`}
-                className={`mb-2 min-w-0 break-inside-avoid rounded-ctl px-2.5 py-2 ring-1 ${look.tone ? TINT[look.tone] : 'ring-line'}`}
-              >
-                <p
-                  className={`mb-1 flex items-center gap-1.5 text-meta font-semibold ${look.tone ? TONE[look.tone].text : 'text-fg-2'}`}
-                >
-                  {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
+              <div key={`${c.title}${i}`} className="flex flex-col gap-x-4 gap-y-0.5 py-1.5 @mid:flex-row">
+                <dt className="flex shrink-0 items-center gap-1.5 self-start text-meta font-medium text-fg-2 @mid:w-36 @mid:pt-0.5">
+                  {Icon && (
+                    <Icon
+                      aria-hidden
+                      className={`size-3.5 shrink-0 ${look.tone ? TONE[look.tone].text : 'text-fg-4'}`}
+                    />
+                  )}
                   {c.title}
-                </p>
-                <div className="text-meta text-fg-2">
-                  <Named text={c.body || '_Nothing yet._'} p={p} />
-                </div>
-                {/* the constraints that are settings: each a way to where it is changed */}
-                {/constraints?|rules|limits/i.test(c.title) && !!set.length && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {set.map((r) => (
-                      <RestChip key={r.id} r={r} />
-                    ))}
-                  </div>
-                )}
+                </dt>
+                <dd className="min-w-0 flex-1 text-meta text-fg-2">
+                  <Named text={c.body || '_Nothing yet._'} p={p} className="prose-dense" />
+                  {/* the constraints that are settings: each a way to where it is changed */}
+                  {/constraints?|rules|limits/i.test(c.title) && !!set.length && (
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      {set.map((r) => (
+                        <RestChip key={r.id} r={r} />
+                      ))}
+                    </div>
+                  )}
+                </dd>
               </div>
             )
           })}
-        </div>
+        </dl>
       )}
-    </Stack>
+    </div>
   )
 }
 
@@ -654,7 +663,7 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
                         <dt className="shrink-0 text-fg-4">{k}</dt>
                         <dd className="min-w-0 text-fg-3">
                           {k === 'Prepares' ? (
-                            <Named text={t!} p={p} className="text-meta" />
+                            <Named text={t!} p={p} className="prose-dense" />
                           ) : (
                             <Inline text={coded(t!)} />
                           )}
