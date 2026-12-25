@@ -6,12 +6,13 @@
 // /exec with its one-ticket plan). So what those paths already hold to holds here: one agent per piece of work (a
 // running one is told, never doubled), the queue's budget, the publish switch at the spawn, a repository no machine
 // can work on now. Nothing here calls this server over HTTP.
+import { newTask } from './newTask.ts'
 import { DeskMove, DeskSay } from '../../shared/api.ts'
 import type { FrontDesk, Journey, Routed } from '../../shared/frontDesk.ts'
 import { ask } from '../ask.ts'
 import { every } from '../every.ts'
 import { fleet } from '../fleet.ts'
-import { Desk, bare, ledgerOf, modelStep, type DeskRun, type Known, type Sent } from '../frontDesk.ts'
+import { Desk, bare, ledgerOf, modelStep, target, type DeskRun, type Known, type Sent } from '../frontDesk.ts'
 import { runTag } from '../gate.ts'
 import { levelOf } from '../level.ts'
 import { heldWhy } from '../machines.ts'
@@ -70,7 +71,9 @@ export function knownNow(): Known {
     )
     return { id: t.id, title: t.title, ...(mine.length && { prs: mine }) }
   })
-  return { prs, tickets, stacks: [...stacks.values()] }
+  // where new work can start: the repositories a machine can work on now
+  const repos = Object.keys(config.repos).filter((r) => !heldWhy(r))
+  return { prs, tickets, stacks: [...stacks.values()], repos }
 }
 
 /** The targets whose agent ended on a question for the person (what the lists show as "asked you a question"). */
@@ -155,6 +158,15 @@ export async function send(r: Routed, choice?: unknown): Promise<Sent> {
   const held = (repo?: string) => {
     const why = repo && heldWhy(repo)
     return why ? fail(`No machine can work on this now: ${why}`) : undefined
+  }
+  // work nobody has yet: its ticket is made and an agent starts on it (app/newTask.ts); the receipt then names the ticket
+  if (t.kind === 'new') {
+    const no = held(t.id)
+    if (no) return no
+    const made = await newTask(t.id, r.text)
+    return made.ok
+      ? { ok: true, ...(made.run && { run: made.run }), target: target('ticket', made.id) }
+      : fail(made.error)
   }
   // a PR, or one PR of a stack's or a ticket's journey: its own words path, which hands them to whoever drives it
   const prId = t.kind === 'pr' ? t.id : t.part
@@ -256,6 +268,7 @@ export function startFrontDesk() {
     const view: FrontDesk = {
       ledger,
       routed: desk.list(),
+      repos: knownNow().repos ?? [],
       rate: {
         tokensPerMin: ledger.reduce((s, j) => s + (j.tokensPerMin ?? 0), 0),
         // dollars only where an agent reports them (Claude): none known, none said

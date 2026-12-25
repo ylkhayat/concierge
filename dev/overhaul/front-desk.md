@@ -34,7 +34,7 @@ type Routed = {
   text: string
   at: string                       // ISO
   verdict: 'steer' | 'start' | 'held' | 'sent' | 'cancelled' | 'failed'
-  target?: { key: string; kind: Journey['kind']; id: string; label: string; part?: string } // part: one PR of a stack
+  target?: { key: string; kind: Journey['kind'] | 'new'; id: string; label: string; part?: string } // part: one PR of a stack; new: work nobody has, id its repository
   run?: string                     // steer: the run it goes to
   intent?: string
   by: 'rule' | 'model' | 'you'
@@ -42,9 +42,20 @@ type Routed = {
   sendAt?: string                  // steer/start: when the server sends it unless changed (now + GRACE_MS, 3000)
   options?: Routed['target'][]     // held: where it could go, best first (at most 4)
   error?: string                   // failed
+  made?: true                      // sent: the target is what was made for these words (new work's ticket)
 }
-type FrontDesk = { ledger: Journey[]; routed: Routed[]; rate: { tokensPerMin: number; usdPerHour?: number } }
+type FrontDesk = {
+  ledger: Journey[]
+  routed: Routed[]
+  rate: { tokensPerMin: number; usdPerHour?: number }
+  repos?: string[]                 // where new work can start
+}
 ```
+**New work.** An order said from no page that names, matches and points at nothing is new work (`newWork`): its target
+is `new:<owner/repo>` (the repository the words name, else the only one; several and none named: held, the
+repositories first among its options, and the small model is not asked). Sent, a ticket is made for it in the
+repository's tracker and an agent starts (`server/app/newTask.ts`); the message then reads `sent` with the ticket as its
+target and `made: true`. With publishing off nothing is made: it fails with the reason, and the words are kept.
 `routed` holds every message still pending or held, and the ones settled in the last 60 s (so the receipt can say "sent").
 
 ## POST /api/frontdesk  `{ text, here?: string /* the journey key of the page or selection */, model?: ModelChoice }` → `Routed`

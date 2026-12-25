@@ -9,7 +9,18 @@ import fc from 'fast-check'
 import { fits, namesIn } from '../shared/deskWords.ts'
 import { GRACE_MS, type Journey, type Routed } from '../shared/frontDesk.ts'
 import { prove } from '../shared/prove.ts'
-import { Desk, SURE, decide, ledgerOf, modelStep, type DeskRun, type Kept, type Known, type Sent } from './frontDesk.ts'
+import {
+  Desk,
+  SURE,
+  decide,
+  ledgerOf,
+  modelStep,
+  target,
+  type DeskRun,
+  type Kept,
+  type Known,
+  type Sent,
+} from './frontDesk.ts'
 import { RULES, type Agent, type Event, type Message, type Seen } from './frontDesk.rules.ts'
 
 // ── the world behind the seams ──────────────────────────────────────────────────────────────────────────────────────
@@ -28,6 +39,7 @@ const KNOWN = (): Known => ({
     { id: 'AC-201', title: 'Audit log for seat changes' },
   ],
   stacks: [{ id: 'acme/app#103', key: 'STACK-app-103', prs: ['acme/app#103', 'acme/app#104'] }],
+  repos: ['acme/app'], // where new work can start
 })
 const KEYS = [...KNOWN().prs.map((p) => `pr:${p.id}`), 'ticket:AC-200', 'ticket:AC-201', 'stack:acme/app#103']
 const HOMES = ['stack:acme/app#103', 'ticket:AC-200', 'ticket:AC-201']
@@ -136,6 +148,16 @@ class World {
     await null
     const t = r.target
     if (!t) return { ok: false, error: 'It has nowhere to go yet' }
+    // new work (app/newTask.ts): a ticket is made for it and an agent starts there; the receipt then names the ticket
+    if (t.kind === 'new') {
+      if (!this.up.size) return { ok: false, error: 'No machine can work on this now: every machine is away' }
+      const id = `AC-${900 + this.known.tickets.length}`
+      this.known.tickets.push({ id, title: r.text.slice(0, 40) })
+      const run = this.start(`ticket:${id}`)?.run
+      if (!run) return { ok: false, error: 'No machine can work on this now' }
+      this.told.push({ id: r.id, run })
+      return { ok: true, run, target: target('ticket', id) }
+    }
     const pr = t.kind === 'pr' ? t.id : t.part
     if (pr && !this.known.prs.some((p) => p.id === pr)) return { ok: false, error: 'Unknown PR' }
     if (!this.up.size) return { ok: false, error: 'No machine can work on this now: every machine is away' }
@@ -321,6 +343,15 @@ const words = fc.oneof(
       'yes',
       'what about PR 102',
       'PR 104 is the one that broke it',
+    ),
+  },
+  // new work: nothing there has it
+  {
+    weight: 2,
+    arbitrary: fc.constantFrom(
+      'fix the flaky login test on CI',
+      'add a health endpoint to the gateway',
+      'write a migration for the orders table',
     ),
   },
   { weight: 1, arbitrary: fc.oneof(fc.string({ maxLength: 30 }), fc.constantFrom('', '   ', 'x'.repeat(7000))) },

@@ -13,6 +13,7 @@ import {
   orderOf,
   pendingOf,
   receiptOf,
+  isNewWork,
   sayTo,
   seat,
   stopPath,
@@ -83,6 +84,8 @@ export type Desk = {
   /** the message decided and not yet sent: its receipt is in the box */
   pending?: Routed
   held: Routed[]
+  /** the repositories new work can start in */
+  repos: string[]
   /** words for the front desk: the server decides where they go. `back`: the draft they come back to if they are not sent;
    *  `here`: the journey key of the item that is open (a name in the words still wins); `to`: the person chose that journey
    *  (Change on a guess of the page's), so nothing is decided and it goes there */
@@ -96,7 +99,8 @@ export type Desk = {
   stopping?: string
 }
 
-export function useDesk(hereKey: string | undefined): Desk {
+/** `open`: goes to what a sent message became (new work's ticket), offered beside its receipt. */
+export function useDesk(hereKey: string | undefined, open?: (t: Target) => void): Desk {
   const q = useApi<FrontDesk>(PATH, { retry: false, staleTime: 0 })
   // (an older server: asked once, never again)
   const gone = useRef(false)
@@ -129,7 +133,12 @@ export function useDesk(hereKey: string | undefined): Desk {
       next.set(r.id, r.verdict)
       const before = was.get(r.id)
       if (before && before !== r.verdict && (r.verdict === 'sent' || r.verdict === 'failed'))
-        dock.say(receiptOf(r), undefined, r.verdict === 'sent' ? 'move' : 'hint')
+        dock.say(
+          receiptOf(r),
+          r.verdict === 'sent' && isNewWork(r) && r.target && open ? () => open(r.target!) : undefined,
+          r.verdict === 'sent' ? 'move' : 'hint',
+          'Open',
+        )
     }
     shown.current = next
   })
@@ -166,6 +175,7 @@ export function useDesk(hereKey: string | undefined): Desk {
     rate: on ? d.rate : undefined,
     pending,
     held: heldOf(routed),
+    repos: (on && d.repos) || NO_REPOS,
     // (an act never throws: no answer is "not sent", and the words go back into the box they were typed in)
     // (one after the other: a second message typed while the first is still being routed waits its turn, and both go; the
     // server may take seconds over one when it asks the small model)
@@ -194,6 +204,7 @@ export function useDesk(hereKey: string | undefined): Desk {
   }
 }
 const NONE: Journey[] = []
+const NO_REPOS: string[] = []
 /** Words back into a box's draft (draft.ts), shown at once if that box is the one on screen and it is empty. */
 function restore(key: string, text: string) {
   if (draftOf(key).trim()) return

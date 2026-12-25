@@ -8,7 +8,8 @@ import { useSyncExternalStore } from 'react'
 
 /** What every registrant has: a stable id of the page that registers, and the key of its target. */
 export type Reg = { id: string; key: string }
-export type Note = { text: string; back?: () => void; at: number; tone?: 'move' | 'hint' }
+/** `back`: the note's one action, "Back" unless `label` names it ("Open"). */
+export type Note = { text: string; back?: () => void; at: number; tone?: 'move' | 'hint'; label?: string }
 export type Chip = { label: string; go: () => void; routeId: string; why?: string }
 export type Snapshot<C extends Reg> = { ctx?: C; note?: Note; chip?: Chip; rev: number }
 type Timers = { set: (f: () => void, ms: number) => unknown; clear: (t: unknown) => void }
@@ -81,9 +82,9 @@ export function createDock<C extends Reg>(
       set({ ctx: undefined })
     },
     /** The quiet line in the status slot: where you were taken (with the way back), or why nothing happened. */
-    say(text: string, back?: () => void, tone: Note['tone'] = 'move') {
+    say(text: string, back?: () => void, tone: Note['tone'] = 'move', label?: string) {
       timers.clear(noteTimer)
-      set({ note: { text, back, at: Date.now(), tone } })
+      set({ note: { text, back, at: Date.now(), tone, ...(label && back && { label }) } })
       noteTimer = timers.set(() => set({ note: undefined }), NOTE_MS)
     },
     clearNote,

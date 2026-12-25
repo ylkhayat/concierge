@@ -22,6 +22,9 @@ import {
   type Kept,
   type Known,
   type Sent,
+  newWork,
+  target,
+  targetOfKey,
 } from './frontDesk.ts'
 import { ratesNow, store, watchRun } from './telemetry.ts'
 
@@ -577,4 +580,70 @@ test('telemetry: tokens over the last minute by run, one source per agent, nothi
   assert.deepEqual(ratesNow(now).get('exec:rate1'), { tokens: 350, usd: 0.01 })
   stop()
   assert.equal(ratesNow(now + 120_000).has('exec:rate1'), false)
+})
+
+test('new work: an order that names, matches and points at nothing starts an agent in the one repository', () => {
+  const one = { ...known, repos: ['acme/app'] }
+  const d = decide('fix the flaky login test on CI', undefined, [], one)
+  assert.equal(d.verdict, 'start')
+  assert.equal(d.target?.key, 'new:acme/app')
+  assert.equal(d.target?.label, 'New task in app')
+  assert.ok(d.confidence >= 0.9)
+  // several repositories: asked which, each offered first
+  const two = decide('fix the flaky login test on CI', undefined, [], { ...known, repos: ['acme/app', 'acme/api'] })
+  assert.equal(two.verdict, 'held')
+  assert.deepEqual(
+    two.options?.slice(0, 2).map((t) => t.key),
+    ['new:acme/app', 'new:acme/api'],
+  )
+  assert.match(two.why, /^new work/)
+  // a repository named in the words is the one
+  const said = decide('add a health endpoint to the api gateway', undefined, [], {
+    ...known,
+    repos: ['acme/app', 'acme/api'],
+  })
+  assert.equal(said.target?.key, 'new:acme/api')
+})
+
+test('new work: never a question, a remark, words that point at work there, a page’s words, or a server that lists no repository', () => {
+  const one = { ...known, repos: ['acme/app'] }
+  const isNew = (text: string, here?: string, k = one) => decide(text, here, ledger(), k).target?.kind === 'new'
+  assert.equal(isNew('why is the login test flaky on CI?'), false)
+  assert.equal(isNew('the login test is flaky again'), false)
+  assert.equal(isNew('make it faster on CI please'), false)
+  assert.equal(isNew('fix this'), false)
+  assert.equal(isNew('do the same for the export'), false)
+  assert.equal(isNew('fix the flaky login test on CI', 'pr:acme/app#102'), false)
+  assert.equal(isNew('fix the flaky login test on CI', undefined, known), false)
+  assert.equal(newWork('add a csv export to invoices'), true)
+  assert.equal(newWork('rebase'), false)
+})
+
+test('new work: a repository is a place words can be sent, only while it is one', () => {
+  const one = { ...known, repos: ['acme/app'] }
+  assert.equal(targetOfKey('new:acme/app', [], one)?.kind, 'new')
+  assert.equal(targetOfKey('new:acme/gone', [], one), undefined)
+  assert.equal(targetOfKey('new:acme/app', [], known), undefined)
+})
+
+test('the desk: new work is sent after its grace, and its receipt names the ticket that was made', async () => {
+  let t = 0
+  const sent: string[] = []
+  const desk = new Desk({
+    now: () => t,
+    ledger: () => [],
+    known: () => ({ ...known, repos: ['acme/app'] }),
+    send: async (r) => (sent.push(r.target!.key), { ok: true, run: 'exec:9', target: target('ticket', 'AC-412') }),
+    later: () => {},
+  })
+  const r = (await desk.say('fix the flaky login test on CI')) as Routed
+  assert.equal(r.verdict, 'start')
+  assert.equal(r.target?.key, 'new:acme/app')
+  t += 4000
+  await desk.due()
+  const after = desk.list().find((x) => x.id === r.id)!
+  assert.deepEqual(sent, ['new:acme/app'])
+  assert.equal(after.verdict, 'sent')
+  assert.equal(after.target?.key, 'ticket:AC-412')
+  assert.equal(after.made, true)
 })

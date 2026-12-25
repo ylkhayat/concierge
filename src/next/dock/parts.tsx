@@ -25,6 +25,7 @@ import {
   Target,
   Workflow,
   type LucideIcon,
+  Plus,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Routed, RouteTo } from '../../../server/handover.ts'
@@ -381,10 +382,10 @@ export function RouteNote({
 /** Where a routed message can go instead, as the rows of a menu: each place and what sending there does; then the way to drop it. */
 export function placeItems(
   r: Desked,
-  desk: { ledger: Journey[]; move: (r: Desked, to: Place) => void; cancel: (r: Desked) => void },
+  desk: { ledger: Journey[]; repos?: string[]; move: (r: Desked, to: Place) => void; cancel: (r: Desked) => void },
 ): MenuItem[] {
   const at = new Set(desk.ledger.filter(live).map((j) => j.key))
-  const places = placesFor(r, desk.ledger)
+  const places = placesFor(r, desk.ledger, 6, desk.repos)
   return [
     { heading: 'Send it to' },
     // nowhere to send it is said, never an empty list: what to do is the only thing left to read
@@ -402,8 +403,9 @@ export function placeItems(
     ...places.map((t) => ({
       id: `${t.key}|${t.part ?? ''}`,
       label: t.part ? `PR #${t.part.split('#').pop()} of ${t.label}` : t.label,
-      icon: KIND_ICON[t.kind],
-      hint: at.has(t.key) ? 'Steers its agent' : 'Starts an agent',
+      icon: t.kind === 'new' ? Plus : KIND_ICON[t.kind],
+      hint:
+        t.kind === 'new' ? 'Makes a ticket, starts an agent' : at.has(t.key) ? 'Steers its agent' : 'Starts an agent',
       onSelect: () => desk.move(r, t),
     })),
     { separator: true as const },

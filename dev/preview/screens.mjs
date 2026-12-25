@@ -97,6 +97,15 @@ export const SCREENS = [
     '/review?desk=2&switch=open&guide=guide%20me%20through%20this%20pull%20request#acme/app%23102',
     'developer',
   ],
+  // new work said in the chat, about to become a ticket with an agent on it (the receipt: where, Undo, Change), and
+  // new work with no repository named: asked which (?routed=<words>: the mock keeps them decided and not yet sent)
+  [
+    'frame',
+    'new-task-receipt',
+    '/inbox?desk=3&routed=new%20task%20in%20app%3A%20fix%20the%20flaky%20login%20test',
+    'developer',
+  ],
+  ['frame', 'new-task-which', '/inbox?desk=3&routed=new%20task%3A%20fix%20the%20flaky%20login%20test', 'developer'],
   // words for other work typed with an item open: the front desk's receipt in the note line, the page where it was
   // (?routed=<words>: the mock keeps them decided and not yet sent)
   [

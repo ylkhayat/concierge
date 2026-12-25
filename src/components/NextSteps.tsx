@@ -467,7 +467,7 @@ export function NextSteps({
         action={
           snap.note.back && (
             <Button variant="ghost" size="sm" keys={K.chatOut} onClick={() => dock.undo()}>
-              Back
+              {snap.note.label ?? 'Back'}
             </Button>
           )
         }

@@ -17,8 +17,8 @@ const post = (path: string, body: unknown) =>
 test('GET /api/frontdesk answers the contract’s shape', async () => {
   const r = await app.request('/api/frontdesk')
   assert.equal(r.status, 200)
-  assert.deepEqual(await r.json(), { ledger: [], routed: [], rate: { tokensPerMin: 0 } })
-  assert.deepEqual(knownNow(), { prs: [], tickets: [], stacks: [] })
+  assert.deepEqual(await r.json(), { ledger: [], routed: [], rate: { tokensPerMin: 0 }, repos: [] })
+  assert.deepEqual(knownNow(), { prs: [], tickets: [], stacks: [], repos: [] })
 })
 test('POST /api/frontdesk: words nobody can place are held; the person cancels or redirects', async () => {
   assert.equal((await post('/api/frontdesk', { text: '  ' })).status, 400)

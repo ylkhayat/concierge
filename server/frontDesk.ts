@@ -23,7 +23,7 @@ import {
 } from '../shared/frontDesk.ts'
 import MiniSearch from 'minisearch'
 import { normalise } from '../shared/words.ts'
-import { INTENT_WORDS, fits, imperative, intentOf, namesIn } from '../shared/deskWords.ts'
+import { INTENT_WORDS, fits, imperative, intentOf, namesIn, opensWithWork } from '../shared/deskWords.ts'
 export { imperative, intentOf, namesIn }
 import { datum } from './assistantSnapshot.ts'
 
@@ -48,6 +48,8 @@ export type Known = {
   prs: { id: string; title: string; mine?: boolean; stack?: string }[] // stack: its stack's id (the bottom PR's id)
   tickets: { id: string; title: string; prs?: string[] }[]
   stacks: { id: string; key?: string; prs: string[] }[] // key: what its run is named by (STACK-<repo>-<bottom>)
+  /** the repositories new work can start in (one a machine can work on now) */
+  repos?: string[]
 }
 export type Extra = {
   asks?: { key: string; since?: string; run?: string }[] // targets whose agent ended on a question for the person
@@ -63,9 +65,15 @@ const numOf = (id: string) => id.split('#').pop() ?? id
 const repoOf = (id: string) => id.split('#')[0]
 
 /** A target by its kind and id, named the way every list names it: "PR #102", "AC-200", "Stack app#103". */
-export function target(kind: Journey['kind'], id: string, part?: string): Target {
+export function target(kind: Target['kind'], id: string, part?: string): Target {
   const label =
-    kind === 'pr' ? `PR #${numOf(id)}` : kind === 'ticket' ? id : `Stack ${repoOf(id).split('/').pop()}#${numOf(id)}`
+    kind === 'new'
+      ? `New task in ${id.split('/').pop()}`
+      : kind === 'pr'
+        ? `PR #${numOf(id)}`
+        : kind === 'ticket'
+          ? id
+          : `Stack ${repoOf(id).split('/').pop()}#${numOf(id)}`
   return { key: `${kind}:${id}`, kind, id, label, ...(part && { part }) }
 }
 const titleOf = (kind: Journey['kind'], id: string, known: Known) =>
@@ -150,10 +158,12 @@ export function ledgerOf(runs: DeskRun[], known: Known, extra: Extra = {}): Jour
     const kind = a.key.slice(0, a.key.indexOf(':')) as Journey['kind'],
       id = a.key.slice(a.key.indexOf(':') + 1)
     if (kind !== 'pr' && kind !== 'ticket') continue
+    const to = target(kind, id)
     if ([...by.values()].some((x) => x.kind !== 'pr' && on(x.state) && x.members?.includes(id))) continue
     const title = titleOf(kind, id, known)
     by.set(a.key, {
-      ...target(kind, id),
+      ...to,
+      kind,
       ...(title && { title }),
       ...(a.run && { run: a.run }),
       state: 'asks',
@@ -274,6 +284,8 @@ export function targetOfKey(
   known: Known,
   part?: string,
 ): Target | undefined {
+  const fresh = /^new:(.+)$/.exec(key ?? '')?.[1]
+  if (fresh) return known.repos?.includes(fresh) && !part ? target('new', fresh) : undefined
   const m = /^(pr|ticket|stack):(.+)$/.exec(key ?? '')
   if (!m) return undefined
   const kind = m[1] as Journey['kind'],
@@ -304,6 +316,8 @@ export function routeTo(
   why: string,
   yours = false,
 ): Decision {
+  // work nobody has yet: there is no agent to tell, one starts (on a ticket made for it: app/newTask.ts)
+  if (t.kind === 'new') return { verdict: 'start', target: t, intent, confidence, why }
   let j = ledger.find((x) => x.key === t.key)
   // a ticket worked together with others by one run is that run's journey
   if (!j && t.kind === 'ticket') j = ledger.find((x) => x.kind === 'ticket' && x.label.split(', ').includes(t.id))
@@ -348,6 +362,17 @@ export const liveOptions = (ledger: Journey[]): Target[] =>
     .filter(live)
     .sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
     .map((j) => ({ key: j.key, kind: j.kind, id: j.id, label: j.label }))
+
+const NEW_OPTIONS = 4 // the repositories asked between, so agents at work stay in the list too
+const POINTS = /\b(?:it|its|this|that|these|those|them|they|same|here|there|dies|das|es)\b/
+/** Words that ask for work nobody has: an order with something of its own to do (three words that mean something), and
+ *  nothing in it that points at work already there ("it", "this", "the same"). */
+export function newWork(text: string): boolean {
+  if (!(imperative(text) || opensWithWork(text)) || bare(text)) return false
+  const n = normalise(text)
+  if (POINTS.test(n)) return false
+  return n.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !FILLER.has(w) && !STOP.has(w)).length >= 3
+}
 
 /**
  * The rules. `here`: the journey key of the page or selection (not necessarily what the words are for: a name in them
@@ -450,6 +475,24 @@ export function decide(text: string, here: string | undefined, ledger: Journey[]
     const waits = ledger.find((j) => j.key === d.target?.key)?.state === 'asks'
     // (a question put to an agent in the middle of its work stays unsure: it may be for a reader, or for nobody yet)
     if (d.verdict === 'steer' && (waits || !/\?\s*$/.test(text))) return d
+  }
+  // new work: an order said from no page, that names and matches nothing and points at nothing ("fix the flaky login
+  // test", never "make it faster" or a question). One repository: an agent starts there. Several: asked which
+  if (!at && newWork(text) && known.repos?.length) {
+    // (a repository the words name by its short name, "…in the api", is the one; else the only one; else asked which)
+    const said = known.repos.filter((r) =>
+      new RegExp(
+        `(?:^|[^\\p{L}\\p{N}-])${r
+          .split('/')
+          .pop()!
+          .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}-])`,
+        'iu',
+      ).test(text),
+    )
+    const repo = said.length === 1 ? said[0] : known.repos.length === 1 ? known.repos[0] : undefined
+    if (repo) return routeTo(target('new', repo), intent, ledger, 0.9, 'it is new work: nothing here matches it')
+    const fresh = (said.length ? said : known.repos).slice(0, NEW_OPTIONS).map((r) => target('new', r))
+    return unsure('new work: which repository?', 0.5, [...fresh, ...liveOptions(ledger)])
   }
   // the page with words that are not an order (a question, a remark): likely its, not sure
   if (at) return unsure(`said on ${at.label}, but not clearly for it`, 0.6, liveOptions(ledger), at)
@@ -561,7 +604,8 @@ export const modelStep =
   }
 
 // ── the desk: the routed messages ───────────────────────────────────────────────────────────────────────────────────
-export type Sent = { ok: true; run?: string } | { ok: false; error: string }
+/** `target`: what the words became (new work's ticket), for the receipt to name and open. */
+export type Sent = { ok: true; run?: string; target?: Target } | { ok: false; error: string }
 /** What is kept across a restart: the messages not yet sent (pending, held or failed) and, for a few seconds, the ones just sent, with the page and model pick they came with. */
 export type Kept = { r: Routed; here?: string; choice?: unknown }
 export type DeskDeps = {
@@ -670,7 +714,10 @@ export class Desk {
     if (d.confidence < SURE) {
       // the small model, where there is something it could say: with no PR, ticket or agent at all there is not
       const somewhere = ledger.length + known.prs.length + known.tickets.length > 0
-      const said = somewhere ? await this.d.model?.(text, here, ledger, known).catch(() => undefined) : undefined
+      // (nor for new work: which repository is the person's to say, and a model's guess of an agent would take it)
+      const fresh = d.options?.some((o) => o.kind === 'new')
+      const said =
+        somewhere && !fresh ? await this.d.model?.(text, here, ledger, known).catch(() => undefined) : undefined
       // (its answer is taken only where the rules allow it: mayGo)
       const m = said?.target && mayGo(text, said.target, ledger, known) ? said : undefined
       if (m?.target && m.verdict !== 'held' && m.confidence >= MODEL_SURE) {
@@ -720,6 +767,10 @@ export class Desk {
     if (res.ok) {
       e.r.verdict = 'sent'
       if (res.run) e.r.run = res.run
+      if (res.target) {
+        e.r.target = res.target
+        e.r.made = true
+      }
       delete e.r.error
     } else {
       e.r.verdict = 'failed'

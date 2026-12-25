@@ -170,21 +170,26 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 const part = (t: Target) => (t.part ? `PR #${t.part.split('#').pop()} of ${t.label}` : t.label)
 
 /** One line for what the front desk decided: "→ PR #102 · steering its agent", "→ AC-200 · new agent". */
+/** The message is new work (server/frontDesk.ts `newWork`): its ticket is made when it is sent. */
+export const isNewWork = (r: Pick<Routed, 'target' | 'options' | 'made'>) =>
+  !!r.made || r.target?.kind === 'new' || r.options?.[0]?.kind === 'new'
+
 export function receiptOf(r: Routed): string {
   const to = r.target ? part(r.target) : 'nowhere yet'
   switch (r.verdict) {
     case 'steer':
       return `→ ${to} · steering its agent`
     case 'start':
-      return `→ ${to} · new agent`
+      return r.target?.kind === 'new' ? `→ ${to} · starting an agent` : `→ ${to} · new agent`
     case 'held':
-      return `Held · “${cut(r.text, 28)}”`
+      return isNewWork(r) ? 'New task · which repository?' : `Held · “${cut(r.text, 28)}”`
     case 'sent':
-      return `Sent → ${to}`
+      // (new work: the receipt names the ticket that was made for it)
+      return isNewWork(r) ? `${to} created · agent started` : `Sent → ${to}`
     case 'cancelled':
       return 'Not sent'
     case 'failed':
-      return `Not sent: ${r.error ?? 'it failed'}`
+      return `${isNewWork(r) ? 'Could not start' : 'Not sent'}: ${r.error ?? 'it failed'}`
   }
 }
 
@@ -202,7 +207,7 @@ export const heldOf = (routed: readonly Routed[]): Routed[] =>
 
 /** Where else a message could go (Change, and a held message's choices): its own options first, then the agents at work,
  *  then the other known targets; never where it already goes; at most `max`. */
-export function placesFor(r: Routed, ledger: readonly Journey[], max = 6): Target[] {
+export function placesFor(r: Routed, ledger: readonly Journey[], max = 6, repos: readonly string[] = []): Target[] {
   const out: Target[] = []
   const seen = new Set<string>(r.target && r.verdict !== 'held' ? [`${r.target.key}|${r.target.part ?? ''}`] : [])
   const add = (t: Target | undefined) => {
@@ -211,6 +216,9 @@ export function placesFor(r: Routed, ledger: readonly Journey[], max = 6): Targe
     out.push(t)
   }
   for (const t of r.options ?? []) add(t)
+  // new work is always a door: a ticket made in a repository, and an agent on it (at most three, so agents stay in reach)
+  for (const repo of repos.slice(0, 3))
+    add({ key: `new:${repo}`, kind: 'new', id: repo, label: `New task in ${repo.split('/').pop()}` })
   for (const j of [...ledger.filter(live), ...ledger.filter((x) => !live(x))])
     add({ key: j.key, kind: j.kind, id: j.id, label: j.label })
   return out.slice(0, max)

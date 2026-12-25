@@ -138,7 +138,10 @@ export function ChatDock({ shell }: { shell: Shell }) {
   const here = hereOf(runsQ.data?.runs, hereKey)
   // the front desk (desk.ts), on a server that has one: the journeys and their seats, the focus (the item the box is bound
   // to), the messages routed and held. An older server: `desk.on` is false and everything below is as it was
-  const desk = useDesk(hereKey)
+  // (what new work became: its ticket's page)
+  const desk = useDesk(hereKey, (t) =>
+    t.kind === 'ticket' ? shell.goTicket(t.id) : t.kind === 'pr' && shell.goPr(t.id),
+  )
   // the Board's lane height (whether its page is the one on screen is the stylesheet's to say: dock.css)
   const stripH = useSyncExternalStore(stack.subscribe, stack.getHeight, stack.getHeight)
   const model = useModelChoice(ctx?.key ?? `app:${shell.dest}`) // (the same pick the box's switcher shows: Advanced only, else Auto)

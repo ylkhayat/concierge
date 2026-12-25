@@ -1952,11 +1952,70 @@ http
     // the agents no longer at work (server/agentHistory.ts): runs that ended, and an answer of the guide's with its tour
     if (p === '/agents/history')
       return json(res, [
-        { key: 'guide:k1', kind: 'guide', id: 'k1', ref: 'guide', title: 'Where is `createSeat` defined, and who calls it?', what: 'guide', ended: 'done', at: new Date(Date.now() - 40 * 60_000).toISOString(), repo: 'acme/app', tour: 1 },
-        { key: 'job:acme/app#104:1', kind: 'pr', id: 'acme/app#104', ref: '#104', title: 'fix(billing): handles a paused seat before it changes the proration path', what: 'revise', ended: 'done', at: new Date(Date.now() - 3 * 3600_000).toISOString(), ms: 236_000, costUsd: 0.57, skills: ['revise-pr', 'read-code'], steers: 2 },
-        { key: 'exec:AC-207:r7', kind: 'ticket', id: 'AC-207', ref: 'AC-207', title: 'Export the invoices as CSV', what: 'implement', ended: 'failed', at: new Date(Date.now() - 5 * 3600_000).toISOString(), ms: 1_260_000, costUsd: 1.92, error: 'pnpm test failed: 2 tests in server/billing.test.ts', skills: ['ship-ticket'] },
-        { key: 'job:acme/app#100:1', kind: 'pr', id: 'acme/app#100', ref: '#100', title: 'feat(billing): the agent read the diff and', what: 'review', ended: 'cancelled', at: new Date(Date.now() - 26 * 3600_000).toISOString(), ms: 48_000, costUsd: 0.08 },
-        { key: 'exec:AC-203:r3', kind: 'ticket', id: 'AC-203', ref: 'AC-203', title: 'diff and checked how billing handles a paused', what: 'implement', ended: 'interrupted', at: new Date(Date.now() - 50 * 3600_000).toISOString(), ms: 600_000, costUsd: 0.41 },
+        {
+          key: 'guide:k1',
+          kind: 'guide',
+          id: 'k1',
+          ref: 'guide',
+          title: 'Where is `createSeat` defined, and who calls it?',
+          what: 'guide',
+          ended: 'done',
+          at: new Date(Date.now() - 40 * 60_000).toISOString(),
+          repo: 'acme/app',
+          tour: 1,
+        },
+        {
+          key: 'job:acme/app#104:1',
+          kind: 'pr',
+          id: 'acme/app#104',
+          ref: '#104',
+          title: 'fix(billing): handles a paused seat before it changes the proration path',
+          what: 'revise',
+          ended: 'done',
+          at: new Date(Date.now() - 3 * 3600_000).toISOString(),
+          ms: 236_000,
+          costUsd: 0.57,
+          skills: ['revise-pr', 'read-code'],
+          steers: 2,
+        },
+        {
+          key: 'exec:AC-207:r7',
+          kind: 'ticket',
+          id: 'AC-207',
+          ref: 'AC-207',
+          title: 'Export the invoices as CSV',
+          what: 'implement',
+          ended: 'failed',
+          at: new Date(Date.now() - 5 * 3600_000).toISOString(),
+          ms: 1_260_000,
+          costUsd: 1.92,
+          error: 'pnpm test failed: 2 tests in server/billing.test.ts',
+          skills: ['ship-ticket'],
+        },
+        {
+          key: 'job:acme/app#100:1',
+          kind: 'pr',
+          id: 'acme/app#100',
+          ref: '#100',
+          title: 'feat(billing): the agent read the diff and',
+          what: 'review',
+          ended: 'cancelled',
+          at: new Date(Date.now() - 26 * 3600_000).toISOString(),
+          ms: 48_000,
+          costUsd: 0.08,
+        },
+        {
+          key: 'exec:AC-203:r3',
+          kind: 'ticket',
+          id: 'AC-203',
+          ref: 'AC-203',
+          title: 'diff and checked how billing handles a paused',
+          what: 'implement',
+          ended: 'interrupted',
+          at: new Date(Date.now() - 50 * 3600_000).toISOString(),
+          ms: 600_000,
+          costUsd: 0.41,
+        },
       ])
     if (p === '/assistant/kept')
       return json(res, [
@@ -4445,8 +4504,34 @@ function deskLedger(count) {
   return [...live, idle]
 }
 const deskTarget = (j, part) => ({ key: j.key, kind: j.kind, id: j.id, label: j.label, ...(part && { part }) })
-/** The verdict for some words: a named PR or ticket, else the first agent at work; "unsure" is held. */
+const DESK_REPOS = ['acme/app', 'acme/api']
+const newTarget = (repo) => ({
+  key: `new:${repo}`,
+  kind: 'new',
+  id: repo,
+  label: `New task in ${repo.split('/').pop()}`,
+})
+/** The verdict for some words: a named PR or ticket, else the first agent at work; "unsure" is held. Words that open
+ *  with "new task" are new work (server/frontDesk.ts newWork): one repository named starts there, none asks which. */
 function deskDecide(text, ledger) {
+  if (/^new task\b/i.test(text)) {
+    const repo = DESK_REPOS.find((r) => text.includes(r.split('/')[1]))
+    return repo
+      ? {
+          verdict: 'start',
+          target: newTarget(repo),
+          by: 'rule',
+          why: 'it is new work: nothing here matches it',
+          intent: 'implement',
+        }
+      : {
+          verdict: 'held',
+          by: 'rule',
+          why: 'new work: which repository?',
+          intent: 'implement',
+          options: DESK_REPOS.map(newTarget),
+        }
+  }
   const live = ledger.filter((j) => j.run && j.state !== 'idle')
   if (/unsure/i.test(text) || !live.length)
     return {
@@ -4490,6 +4575,11 @@ async function deskMock(req, res, p) {
     if ((r.verdict === 'steer' || r.verdict === 'start') && r.sendAt && Date.parse(r.sendAt) <= nowMs) {
       r.verdict = /\bfail\b/i.test(r.text) ? 'failed' : 'sent'
       if (r.verdict === 'failed') r.error = 'no machine is free'
+      // (new work: its ticket was made, and the receipt names it)
+      else if (r.target?.kind === 'new') {
+        r.target = { key: 'ticket:AC-412', kind: 'ticket', id: 'AC-412', label: 'AC-412' }
+        r.made = true
+      }
       r.settled = nowMs
     }
   deskState.routed = deskState.routed.filter((r) => !r.settled || nowMs - r.settled < 60_000)
@@ -4509,6 +4599,7 @@ async function deskMock(req, res, p) {
     json(res, {
       ledger,
       routed: [...(still ? [still] : []), ...deskState.routed.map(out)],
+      repos: DESK_REPOS,
       rate: { tokensPerMin, usdPerHour: +((tokensPerMin * 60 * 9) / 1e6).toFixed(2) },
     })
     return true
@@ -4560,7 +4651,12 @@ async function deskMock(req, res, p) {
   }
   if (body.cancel) Object.assign(r, { verdict: 'cancelled', settled: Date.now(), sendAt: undefined })
   else if (body.to) {
-    const j = ledger.find((x) => x.key === body.to)
+    // (new work: its ticket is made, and the receipt names it)
+    const fresh = DESK_REPOS.find((r) => body.to === `new:${r}`)
+    const j = fresh
+      ? { key: 'ticket:AC-412', kind: 'ticket', id: 'AC-412', label: 'AC-412' }
+      : ledger.find((x) => x.key === body.to)
+    if (fresh) r.made = true
     if (!j) {
       json(res, { error: 'That is not a place it can go' }, 400)
       return true

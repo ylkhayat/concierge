@@ -29,7 +29,8 @@ export type Journey = {
   costUsd?: number
   tokensPerMin?: number // over the last minute; 0 when idle; absent when not known
 }
-export type Target = { key: string; kind: Journey['kind']; id: string; label: string; part?: string } // part: one PR of a stack
+/** Where words go. `new`: work nobody has yet, in a repository (`id`): a ticket is made for it and an agent starts. */
+export type Target = { key: string; kind: Journey['kind'] | 'new'; id: string; label: string; part?: string } // part: one PR of a stack
 export type Routed = {
   id: string
   text: string
@@ -43,5 +44,12 @@ export type Routed = {
   sendAt?: string // steer/start: when the server sends it unless changed (now + GRACE_MS)
   options?: Target[] // held: where it could go, best first (at most 4)
   error?: string // failed
+  made?: true // sent: the target is what was made for these words (new work's ticket)
 }
-export type FrontDesk = { ledger: Journey[]; routed: Routed[]; rate: { tokensPerMin: number; usdPerHour?: number } }
+export type FrontDesk = {
+  ledger: Journey[]
+  routed: Routed[]
+  rate: { tokensPerMin: number; usdPerHour?: number }
+  /** the repositories new work can start in (none from an older server) */
+  repos?: string[]
+}
