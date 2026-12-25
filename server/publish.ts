@@ -218,7 +218,6 @@ export const CLICKS: [RegExp, string][] = [
   // (applying a plan's draft is not one: it changes the plan here and sends nothing)
   [/^\/api\/plans\/[^/]+\/(create|vision|github-project|sync|prd\/publish)$/, 'your plan in Linear or GitHub'],
   [/^\/api\/hooks\/(connect|disconnect|test|off)$/, 'your webhooks setting'],
-  [/^\/api\/linear\/app\/sessions\/[^/]+\/send$/, 'your reply in Linear'],
 ]
 export function clickGrants(app: Hono<any, any, any>) {
   app.use('*', async (c, next) => {
