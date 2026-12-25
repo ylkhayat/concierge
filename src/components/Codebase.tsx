@@ -487,6 +487,8 @@ function Map_({
     )
       if (d.folders[p]) chain.push(p)
     setBusiness(false)
+    // (a folder is a box of the Technical map only: from the Graph lens the map turns to it, or the guide points at nothing)
+    setGraphLens(false)
     setOpen((prev) => new Set([...prev, ...(sys && entry && path !== entry ? [sys.id] : []), ...chain]))
     focus.current = path === entry && sys ? sys.id : path
     setSelected(path === entry && sys ? sys.id : path)
