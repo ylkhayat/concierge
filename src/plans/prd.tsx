@@ -619,11 +619,16 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
                   .map((d) => `${would[d.id]}% ${d.title}`)
                   .join(', ')}
               </span>
-              {offLean && (
-                <Button variant="ghost" size="sm" onClick={() => setWeight(lean)}>
-                  Use the planner’s split
-                </Button>
-              )}
+              {/* (always there, so the line keeps its height and the cards below never move: off when it is the split) */}
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!offLean || p.busy}
+                tip={offLean ? undefined : 'This is the planner’s split'}
+                onClick={() => setWeight(lean)}
+              >
+                Use the planner’s split
+              </Button>
             </p>
           )}
         </div>
@@ -688,25 +693,30 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
           )
         })}
       </Grid>
-      {(!g.chosen || moved) && (
+      {/* (the row is always there: a weight moved turns its buttons on, nothing appears or leaves) */}
+      {
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <ActBtn
             variant="primary"
             size="sm"
             icon={Check}
-            disabled={p.busy || !any}
-            tip={!any ? 'Give at least one way some weight' : undefined}
+            disabled={p.busy || !any || (!!g.chosen && !moved)}
+            tip={
+              !any
+                ? 'Give at least one way some weight'
+                : g.chosen && !moved
+                  ? 'Tickets are drafted for this split. Move a weight to change it.'
+                  : undefined
+            }
             run={() => api(`/plans/${p.id}/direction`, { mix: share }).then(() => refresh('/plans'))}
           >
             {g.chosen ? 'Draft tickets for the new split' : 'Draft tickets for this split'}
           </ActBtn>
-          {moved && (
-            <Button variant="ghost" size="sm" onClick={() => setWeight(start)}>
-              Reset
-            </Button>
-          )}
+          <Button variant="ghost" size="sm" disabled={!moved} onClick={() => setWeight(start)}>
+            Reset
+          </Button>
         </div>
-      )}
+      }
     </div>
   )
 }
