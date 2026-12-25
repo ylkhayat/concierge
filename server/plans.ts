@@ -118,7 +118,9 @@ export async function prdView(id: string) {
   if (!p) throw new Error('No such plan')
   await queued(id, () => readPrd(p)).catch(() => {})
   save()
-  return { url: p.prd?.url, at: p.prd?.at, linear: !!p.project, ...partsOf(p.prd?.text ?? '') }
+  // which repository its planner reads, and whether it is checked out here to be read
+  const reads = (await checkoutOf(p))?.repo
+  return { url: p.prd?.url, at: p.prd?.at, linear: !!p.project, repo: repoOf(p), reads, ...partsOf(p.prd?.text ?? '') }
 }
 /** The plan a ticket in Linear belongs to (its identifier is its id on the map). */
 export const planOfTicket = (ids: string[]) => plans().find((p) => p.nodes.some((n) => n.created && ids.includes(n.id)))
@@ -927,8 +929,8 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     p.ground.moved = moved ? moved.split('\n').slice(0, 20) : undefined
   }
   const readable = !!here && !!sha && !p.idea
-  const groundSkill =
-    readable && !plannedBefore(seenBefore(p)) ? await skillBody(skillFor('ground')).catch(() => '') : ''
+  // (a plan drafted before the code was read is not held back, but it can still be read: it knows how, when asked)
+  const groundSkill = readable ? await skillBody(skillFor('ground')).catch(() => '') : ''
   const groundTold = groundNote(p.ground, readable, plannedBefore(seenBefore(p)))
   const repoNote = here
     ? `This plan is for the repository ${here.repo}, checked out in your working directory. Read it before you shape or size work (its README and CLAUDE.md, how it is laid out, the code a ticket would touch) and let what is there decide the tickets: name the real modules and files, say what exists already, size by what you saw. You only read: nothing in it is changed.\n\n---\n\n`
@@ -960,7 +962,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       '--append-system-prompt',
       p.idea
         ? IDEA_PROTOCOL
-        : `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}${readable && !plannedBefore(seenBefore(p)) ? `\n\nThis plan starts from the code. More ops:\n${GROUND_PROTOCOL}${groundSkill ? `\nHow to read the repository for it:\n${groundSkill}` : ''}` : ''}`,
+        : `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}${readable ? `\n\nThis plan starts from the code. More ops:\n${GROUND_PROTOCOL}${groundSkill ? `\nHow to read the repository for it:\n${groundSkill}` : ''}` : ''}`,
       // no tools of its own; the connectors you let into discussions and plans (a meeting's transcript, Linear, Sentry…)
       ...reach({
         purpose: 'planner',

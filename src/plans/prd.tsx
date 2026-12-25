@@ -15,10 +15,15 @@ import { useApi } from '../query.ts'
  * added as they are settled. The document lives on the plan's Linear project; a rewrite of Product's part waits in the draft.
  */
 export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
-  const q = useApi<{ url?: string; at?: string; linear: boolean; product: string; eng: string }>(
-    `/plans/${p.id}/prd?v=${encodeURIComponent(p.at)}`,
-    { staleTime: 30_000 },
-  )
+  const q = useApi<{
+    url?: string
+    at?: string
+    linear: boolean
+    product: string
+    eng: string
+    repo?: string
+    reads?: string
+  }>(`/plans/${p.id}/prd?v=${encodeURIComponent(p.at)}`, { staleTime: 30_000 })
   const d = q.data
   const drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
   // the page's own shape (its title line, the two cards), so what arrives lands on it
@@ -81,7 +86,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
               </p>
             )}
           </section>
-          <Ground p={p} say={say} />
+          <Ground p={p} say={say} repo={d?.repo} reads={d?.reads} />
           <section className="card px-3.5 py-3">
             <p className="mb-1.5 label text-fg-4">Engineering decisions</p>
             {d?.eng ? <Md text={d.eng} /> : <p className="text-small text-fg-3">None yet.</p>}
@@ -97,7 +102,7 @@ const KIND = { exists: 'There', missing: 'Missing', blocks: 'In the way' } as co
  * Where the code stands for this plan (server: planGround.ts): what the planner read before any ticket, each finding
  * with its files and the tickets that came from it, then the directions. Choosing one is what lets tickets be drafted.
  */
-function Ground({ p, say }: { p: Plan; say: (t: string) => unknown }) {
+function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown; repo?: string; reads?: string }) {
   const g = p.ground
   const reread = useAct(
     async () => void (await say('The code moved since you read it. Read those files again and write where it stands.')),
@@ -106,17 +111,28 @@ function Ground({ p, say }: { p: Plan; say: (t: string) => unknown }) {
     async () => void (await say('Read the repository for this brief and write where the code stands.')),
   )
   if (!g)
-    return p.repo ? (
+    return (
       <section className="card px-3.5 py-3">
         <p className="mb-1.5 label text-fg-4">Where the code stands</p>
-        <p className="flex flex-wrap items-center gap-2 text-small text-fg-3">
-          Not read yet. Tickets wait for it.
-          <Button variant="outline" size="sm" act={first}>
-            Read the code
-          </Button>
-        </p>
+        {reads ? (
+          <p className="flex flex-wrap items-center gap-2 text-small text-fg-3">
+            <span className="min-w-0">
+              Not read yet. The planner reads <span className="font-mono text-fg-2">{reads}</span>; another repository
+              is set in the plan&apos;s properties.
+            </span>
+            <Button variant="outline" size="sm" act={first} disabled={p.busy}>
+              Read the code
+            </Button>
+          </p>
+        ) : (
+          <p className="text-small text-fg-3">
+            {repo
+              ? `${repo} is not checked out on this machine, so its code cannot be read here.`
+              : 'This plan has no repository. Set one in its properties to plan from the code.'}
+          </p>
+        )}
       </section>
-    ) : null
+    )
   const tickets = (f: string) => p.nodes.filter((n) => n.from === f)
   return (
     <section className="card px-3.5 py-3">

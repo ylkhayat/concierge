@@ -114,7 +114,7 @@ test('a plan with no repository to read, or with tickets from before, goes on as
   assert.equal(held(plan(), add(), false), undefined)
   const old = plan({ nodes: [{ id: 't0', kind: 'ticket', title: 'From before' }] } as Partial<Plan>)
   assert.equal(held(old, add(), true), undefined)
-  assert.equal(groundNote(undefined, true, true), '')
+  assert.match(groundNote(undefined, true, true), /drafted before its code was read[\s\S]*op ground/)
   assert.equal(groundNote(undefined, false, false), '')
 })
 

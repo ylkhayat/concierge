@@ -143,7 +143,9 @@ export function groundMd(g: Ground): string {
 
 /** What the planner is told of it each turn: the findings by id, the directions, and which one was chosen. */
 export function groundNote(g: Ground | undefined, readable: boolean, before: boolean): string {
-  if (!readable || before) return ''
+  if (!readable) return ''
+  if (before)
+    return 'This plan was drafted before its code was read, so nothing is held back. When you are asked to read the code: read the repository for this brief and write where it stands with one op ground (findings and directions). What is drafted stays; say which drafted tickets no finding supports.'
   if (!g)
     return 'The code has not been read for this plan yet. Before any ticket: read the repository for this brief and write where it stands with one op ground. Tickets you add before that are refused.'
   const list = g.findings.map((f) => `- ${f.id} (${f.kind}): ${f.text} [${f.files.join(', ')}]`).join('\n')
