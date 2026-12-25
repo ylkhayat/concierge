@@ -2797,7 +2797,15 @@ http
             files: ['server/seats/billing.ts'],
           },
           {
+            id: 'f4',
+            kind: 'changes',
+            text: 'A removed member is deleted with their data in `removeMember`',
+            plan: 'A paused member keeps their data; only removal deletes',
+            files: ['server/seats/member.ts'],
+          },
+          {
             id: 'f2',
+            plan: 'Add `paused` between active and removed',
             kind: 'missing',
             text: 'A member has no state between active and removed',
             files: [

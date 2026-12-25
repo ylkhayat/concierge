@@ -146,7 +146,7 @@ test("a ticket keeps its finding and the files it touches; the PRD's part says w
   assert.deepEqual(tiesOf({ from: 'nope' }, g), {})
   const md = groundMd(g)
   assert.match(md, /_Read at commit abc123def\._/)
-  assert.match(md, /\*\*Missing\*\*\n- No account can be paused \(`server\/signin\.ts`\)/)
+  assert.match(md, /\*\*The plan adds\*\*\n- No account can be paused \(`server\/signin\.ts`\)/)
   assert.match(md, /\*\*Chosen: With seams: an account state machine\*\*/)
   assert.match(groundNote(g, true, false), /d2: With seams: an account state machine \(CHOSEN\)/)
   assert.match(
@@ -208,4 +208,36 @@ test('what Concierge holds for the PRD is merged into the document as it is when
   assert.equal(heldOf(now, mine, true).product, true)
   assert.equal(partsOf(mergeHeld('Pause', now, mine, true)).product, 'Only owners can pause.')
   assert.equal(partsOf(mergeHeld('Pause', now, mine)).product, 'Admins and owners can pause.')
+})
+
+test('a finding says how the plan stands to the code: what it changes is told apart from what it builds on', async () => {
+  const { groundMd } = await import('./planGround.ts')
+  const g = groundOf(
+    {
+      findings: [
+        { id: 'a', kind: 'exists', text: 'Seats are counted in one place', files: ['server/a.ts'] },
+        {
+          id: 'b',
+          kind: 'changes',
+          text: 'A removed member is deleted',
+          plan: 'Members are kept, paused',
+          files: ['server/a.ts'],
+        },
+      ],
+      directions: ['Shortest', 'With seams'],
+    },
+    () => true,
+    'abc',
+    'n',
+  ).ground!
+  assert.deepEqual(
+    g.findings.map((f) => [f.kind, f.plan]),
+    [
+      ['exists', undefined],
+      ['changes', 'Members are kept, paused'],
+    ],
+  )
+  const md = groundMd(g)
+  assert.match(md, /\*\*The plan changes\*\*\n- A removed member is deleted → Members are kept, paused/)
+  assert.ok(md.indexOf('The plan changes') < md.indexOf('The plan builds on'))
 })

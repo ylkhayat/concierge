@@ -95,25 +95,37 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
             <p className="mb-1.5 label text-fg-4">
               Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins</span>
             </p>
-            {drafted?.op === 'prd' && (
-              <p className="mb-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">
-                A rewrite is in the draft{drafted.why ? `: ${drafted.why}` : ''}. Apply puts it in the plan; it reaches
-                Linear when you publish.
-              </p>
-            )}
-            {d?.product ? (
+            {drafted?.op === 'prd' ? (
+              <>
+                <p className="mb-2 flex flex-wrap items-center gap-2 text-meta text-fg-3">
+                  <Badge tone="accent">In the draft</Badge>
+                  <span className="min-w-0 flex-1">
+                    {drafted.why ? `${drafted.why}. ` : ''}Apply puts it in the plan; it reaches Linear when you
+                    publish.
+                  </span>
+                </p>
+                <Md text={drafted.product} />
+                {d?.product && (
+                  <details className="mt-2 text-meta text-fg-3">
+                    <summary className="cursor-pointer">As agreed before</summary>
+                    <Md text={d.product} />
+                  </details>
+                )}
+              </>
+            ) : d?.product ? (
               <Md text={d.product} />
             ) : (
-              <p className="text-small text-fg-3">
-                Nothing agreed yet.{' '}
+              <Stack gap={2} align="start">
+                <p className="text-small text-fg-3">Nothing agreed yet.</p>
                 <Button
-                  variant="bare"
+                  variant="outline"
+                  size="sm"
+                  disabled={p.busy}
                   onClick={() => void say('Write down what we have agreed so far in the PRD.')}
-                  className="font-medium text-accent-text hover:underline"
                 >
                   Ask the planner to write it down
                 </Button>
-              </p>
+              </Stack>
             )}
           </section>
           <Ground p={p} say={say} repo={d?.repo} reads={d?.reads} />
@@ -127,11 +139,14 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
   )
 }
 
+// how the plan stands to the code, in the order that matters to read: what it goes against first, what it keeps last
 const KIND = {
-  exists: { label: 'Already there', tone: 'ok' },
-  missing: { label: 'Missing', tone: 'wait' },
-  blocks: { label: 'In the way', tone: 'fail' },
+  changes: { label: 'Changes', tone: 'wait', says: 'The code goes another way today' },
+  blocks: { label: 'In the way', tone: 'fail', says: 'To deal with first' },
+  missing: { label: 'Adds', tone: 'run', says: 'Not in the code yet' },
+  exists: { label: 'Builds on', tone: 'ok', says: 'Kept as it is' },
 } as const
+const ORDER = ['changes', 'blocks', 'missing', 'exists'] as const
 // a name from the code written bare in a sentence (a file, a path, a snake_case name) reads as code
 const CODEISH =
   /(?<![`\w/.-])((?:[\w.-]+\/)+[\w.-]+|[\w-]+\.(?:py|tsx?|jsx?|mjs|md|json|ya?ml|sql|go|rs|rb|java|kt|swift|css|html|sh|toml)|[a-z]+(?:_[a-z0-9]+)+)(?![`\w/-])/g
@@ -141,8 +156,8 @@ const coded = (t: string) =>
     .map((part) => (part.startsWith('`') ? part : part.replace(CODEISH, '`$1`')))
     .join('')
 
-/** A file a finding rests on: its folder and name (the whole path on hover), a link to it on GitHub as it was read. */
-function FileRef({ path, repo, sha }: { path: string; repo?: string; sha: string }) {
+/** A file a finding rests on: its folder and name (the whole path on hover), a link to it on the repository's default branch. */
+function FileRef({ path, repo }: { path: string; repo?: string }) {
   const parts = path.split('/'),
     name = parts.pop()!,
     dir = parts.at(-1)
@@ -162,7 +177,7 @@ function FileRef({ path, repo, sha }: { path: string; repo?: string; sha: string
     <Tip text={path}>
       {repo && /^[\w.-]+\/[\w.-]+$/.test(repo) ? (
         <a
-          href={`https://github.com/${repo}/blob/${sha}/${path}`}
+          href={`https://github.com/${repo}/blob/HEAD/${path}`}
           target="_blank"
           rel="noreferrer"
           className={`${cls} transition-colors hover:bg-fill-strong hover:text-fg-1`}
@@ -235,7 +250,7 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             Changed since:
             {g.moved.slice(0, 4).map((f) => (
-              <FileRef key={f} path={f} repo={where} sha="HEAD" />
+              <FileRef key={f} path={f} repo={where} />
             ))}
             {g.moved.length > 4 ? `and ${g.moved.length - 4} more` : ''}
           </span>
@@ -244,40 +259,7 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
           </Button>
         </p>
       )}
-      <Stack gap={4}>
-        {(['exists', 'missing', 'blocks'] as const)
-          .filter((k) => g.findings.some((f) => f.kind === k))
-          .map((k) => {
-            const list = g.findings.filter((f) => f.kind === k)
-            return (
-              <div key={k}>
-                <p className="mb-1 flex items-center gap-1.5 text-meta font-medium text-fg-2">
-                  <span aria-hidden className={`size-1.5 rounded-full ${TONE[KIND[k].tone].dot}`} />
-                  {KIND[k].label}
-                  <span className="font-normal text-fg-4">{list.length}</span>
-                </p>
-                <ul className="flex flex-col divide-y divide-line">
-                  {list.map((f) => (
-                    <li key={f.id} className="flex flex-col gap-1.5 py-2">
-                      <p className="type-reading text-small text-fg-1">
-                        <Inline text={coded(f.text)} />
-                      </p>
-                      <div className="flex flex-wrap items-center gap-1">
-                        {f.files.map((x) => (
-                          <FileRef key={x} path={x} repo={where} sha={g.sha} />
-                        ))}
-                        {tickets(f.id).map((n) => (
-                          <Badge key={n.id} tone="accent">
-                            {n.short ?? n.title}
-                          </Badge>
-                        ))}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )
-          })}
+      <Stack gap={4} className="@container">
         <div>
           <p className="text-small font-semibold text-fg-1">{g.chosen ? 'Direction' : 'Choose a direction'}</p>
           <p className="mb-2 text-meta text-fg-3">
@@ -347,6 +329,52 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
               Ask for directions
             </Button>
           )}
+        </div>
+        <div>
+          <p className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-3">
+            <span className="text-small font-semibold text-fg-1">The plan against the code</span>
+            {ORDER.filter((k) => g.findings.some((f) => f.kind === k)).map((k) => (
+              <Tip key={k} text={KIND[k].says}>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden className={`size-1.5 rounded-full ${TONE[KIND[k].tone].dot}`} />
+                  {KIND[k].label} {g.findings.filter((f) => f.kind === k).length}
+                </span>
+              </Tip>
+            ))}
+          </p>
+          <ul className="flex flex-col divide-y divide-line border-y border-line">
+            {ORDER.flatMap((k) => g.findings.filter((f) => f.kind === k)).map((f) => (
+              <li key={f.id} className="flex flex-col gap-x-3 gap-y-1 py-1.5 @mid:flex-row @mid:items-baseline">
+                <span
+                  className={`flex w-20 shrink-0 items-center gap-1.5 text-meta font-medium ${TONE[KIND[f.kind].tone].text}`}
+                >
+                  <span aria-hidden className={`size-1.5 rounded-full ${TONE[KIND[f.kind].tone].dot}`} />
+                  {KIND[f.kind].label}
+                </span>
+                <div className="min-w-0 flex-1 text-meta">
+                  <p className="text-fg-1">
+                    <Inline text={coded(f.text)} />
+                  </p>
+                  {f.plan && (
+                    <p className="text-fg-3">
+                      <span className="text-fg-4">Plan: </span>
+                      <Inline text={coded(f.plan)} />
+                    </p>
+                  )}
+                </div>
+                <div className="flex min-w-0 flex-wrap items-center gap-1 @mid:basis-1/3 @mid:justify-end">
+                  {tickets(f.id).map((n) => (
+                    <Badge key={n.id} tone="accent">
+                      {n.short ?? n.title}
+                    </Badge>
+                  ))}
+                  {f.files.map((x) => (
+                    <FileRef key={x} path={x} repo={where} />
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       </Stack>
     </section>

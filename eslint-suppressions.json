@@ -1142,11 +1142,6 @@
       "count": 1
     }
   },
-  "src/plans/prd.tsx": {
-    "design/no-bare-button": {
-      "count": 1
-    }
-  },
   "src/plans/readiness.tsx": {
     "design/no-bare-button": {
       "count": 4

@@ -5,8 +5,19 @@
 // a codebase is the skill's (features.ts `ground`); this is only the contract.
 import type { Op, Plan, PlanNode } from './planOps.ts'
 
-/** One thing the code says about the brief. `files`: what it rests on, paths from the repository's root. */
-export type Finding = { id: string; kind: 'exists' | 'missing' | 'blocks'; text: string; files: string[] }
+/**
+ * One thing the code says about the brief, and how the plan stands to it: it builds on it as it is (`exists`), it goes
+ * another way than the code does today (`changes`: said plainly, never hidden among what is kept), it adds what is not
+ * there (`missing`), or it must deal with it first (`blocks`). `text`: the code today. `plan`: what this plan does with
+ * it. `files`: what it rests on, paths from the repository's root.
+ */
+export type Finding = {
+  id: string
+  kind: 'exists' | 'changes' | 'missing' | 'blocks'
+  text: string
+  plan?: string
+  files: string[]
+}
 /** A way to go: what it does first, what it costs, and what it leaves open or hard to change later. */
 export type Direction = { id: string; title: string; how: string; cost: string; leaves: string }
 export type Ground = {
@@ -17,7 +28,7 @@ export type Ground = {
   chosen?: string // the direction you picked
   moved?: string[] // files a finding rests on that changed since that commit (plans.ts reads git)
 }
-const KINDS = ['exists', 'missing', 'blocks'] as const
+const KINDS = ['exists', 'changes', 'missing', 'blocks'] as const
 const text = (v: unknown, max: number) =>
   String(v ?? '')
     .replace(/\s+/g, ' ')
@@ -59,7 +70,10 @@ export function groundOf(
         `finding ${id}: ${named.length ? `${named.slice(0, 3).join(', ')} ${named.length > 1 ? 'are' : 'is'} not in the repository` : 'it names no file'}. Name the files it rests on (for something missing: where it would go, or what it would sit beside)`,
       )
     else if (findings.some((x) => x.id === id)) refused.push(`finding ${id}: that id is used twice`)
-    else findings.push({ id, kind: KINDS.includes(f?.kind) ? f.kind : 'exists', text: said, files })
+    else {
+      const plan = text(f?.plan ?? f?.then, 300)
+      findings.push({ id, kind: KINDS.includes(f?.kind) ? f.kind : 'exists', text: said, ...(plan && { plan }), files })
+    }
   }
   for (const [i, d] of (Array.isArray(raw.directions) ? raw.directions : []).slice(0, 4).entries()) {
     // (read generously: a planner that names the fields its own way still gave a direction)
@@ -128,14 +142,19 @@ export const tiesOf = (o: { from?: unknown; touches?: unknown }, g?: Ground): Pi
   }),
 })
 
-const LABEL = { exists: 'There', missing: 'Missing', blocks: 'In the way' } as const
+const LABEL = {
+  changes: 'The plan changes',
+  blocks: 'In the way',
+  missing: 'The plan adds',
+  exists: 'The plan builds on',
+} as const
 /** The assessment as the PRD's part "Where the code stands". */
 export function groundMd(g: Ground): string {
   const by = (k: Finding['kind']) => g.findings.filter((f) => f.kind === k)
   const part = (k: Finding['kind']) =>
     by(k).length
       ? `**${LABEL[k]}**\n${by(k)
-          .map((f) => `- ${f.text} (${f.files.map((x) => `\`${x}\``).join(', ')})`)
+          .map((f) => `- ${f.text}${f.plan ? ` → ${f.plan}` : ''} (${f.files.map((x) => `\`${x}\``).join(', ')})`)
           .join('\n')}`
       : ''
   const dirs = g.directions
@@ -146,9 +165,10 @@ export function groundMd(g: Ground): string {
     .join('\n')
   return [
     `_Read at commit ${g.sha.slice(0, 9)}._`,
-    part('exists'),
-    part('missing'),
+    part('changes'),
     part('blocks'),
+    part('missing'),
+    part('exists'),
     `**Directions**\n${dirs}`,
   ]
     .filter(Boolean)
@@ -162,7 +182,9 @@ export function groundNote(g: Ground | undefined, readable: boolean, before: boo
     return 'This plan was drafted before its code was read, so nothing is held back. When you are asked to read the code: read the repository for this brief and write where it stands with one op ground (findings and directions). What is drafted stays; say which drafted tickets no finding supports.'
   if (!g)
     return 'The code has not been read for this plan yet. Before any ticket: read the repository for this brief and write where it stands with one op ground. Tickets you add before that are refused.'
-  const list = g.findings.map((f) => `- ${f.id} (${f.kind}): ${f.text} [${f.files.join(', ')}]`).join('\n')
+  const list = g.findings
+    .map((f) => `- ${f.id} (${f.kind}): ${f.text}${f.plan ? ` → plan: ${f.plan}` : ''} [${f.files.join(', ')}]`)
+    .join('\n')
   const dirs = g.directions.map((d) => `- ${d.id}: ${d.title}${d.id === g.chosen ? ' (CHOSEN)' : ''}`).join('\n')
   const moved = g.moved?.length
     ? `\nSince then these files changed: ${g.moved.join(', ')}. Read them again and write op ground again if a finding no longer holds.`
@@ -175,6 +197,7 @@ export function groundNote(g: Ground | undefined, readable: boolean, before: boo
 
 /** The lines of the planner's protocol for all this (plans.ts PROTOCOL): the format Concierge reads back, no method. */
 export const GROUND_PROTOCOL = [
-  '  ground: {"op":"ground","findings":[{"id":"f1","kind":"exists|missing|blocks","text":"one sentence, names from the code in `backticks`","files":["server/x.ts"]}],"directions":[{"id":"d1","title":"Shortest: …","how":"what is built first and on what","cost":"about how much","leaves":"what stays open or hard to change"},{"id":"d2","title":"With seams: …","how":"…","cost":"…","leaves":"…"}]} where the code stands for this brief, the whole of it each time: every finding rests on files that are in the repository (paths from its root), and there are two or three directions, the shortest first. It goes in the PRD.',
+  '  ground: {"op":"ground","findings":[{"id":"f1","kind":"exists|changes|missing|blocks","text":"the code today, one sentence, names from the code in `backticks`","plan":"what this plan does with it, one sentence","files":["server/x.ts"]}],"directions":[{"id":"d1","title":"Shortest: …","how":"what is built first and on what","cost":"about how much","leaves":"what stays open or hard to change"},{"id":"d2","title":"With seams: …","how":"…","cost":"…","leaves":"…"}]} where the code stands for this brief, the whole of it each time: every finding rests on files that are in the repository (paths from its root), and there are two or three directions, the shortest first. It goes in the PRD.',
+  '    kind is how the plan stands to the code: exists = the plan builds on it as it is; changes = the code goes another way today and the plan changes that (a change of direction: say it, never file it under exists); missing = the brief needs it and it is not there; blocks = it must be dealt with before the rest. Something not found is missing, never exists.',
   '  tickets, once a direction is chosen: add "from":"f2" (the finding it comes from) and "touches":["server/x.ts"] (the files it changes or adds) to each add.',
 ].join('\n')
