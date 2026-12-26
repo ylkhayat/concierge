@@ -269,8 +269,12 @@ export function Select<T extends string>({
   tip,
   keys,
   look = 'outline',
+  search,
 }: Place & {
   label: string
+  /** a long list (a setup's skills): a field on top of the list narrows it as you type, and the list is wider, so a
+   *  row has room for its one line of what it is */
+  search?: boolean
   /** `ghost`: no box, one chevron, as a Menu's own button looks (a value in a row of properties) */
   look?: 'outline' | 'ghost'
   /** a line about the button on hover and focus (the list's own rows are not under it, as they are in a Tip's wrapper) */
@@ -286,6 +290,11 @@ export function Select<T extends string>({
   className?: string
 }) {
   const chosen = options.find((o) => o.value === value)
+  const [q, setQ] = useState('')
+  const all = options
+  const find = q.trim().toLowerCase()
+  options = search && find ? all.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(find)) : all
+  const field = useRef<HTMLInputElement>(null)
   const rows: Row[] = options.map((o) => ({
     key: o.value,
     text: o.label,
@@ -312,6 +321,13 @@ export function Select<T extends string>({
       options.findIndex((o) => o.value === value),
     ),
   })
+  // (opened: the words go in the field, and the list starts whole again)
+  const isOpen = l.open
+  useEffect(() => {
+    if (!search) return
+    if (isOpen) field.current?.focus()
+    else setQ('')
+  }, [search, isOpen])
   return (
     <>
       <Button
@@ -342,8 +358,30 @@ export function Select<T extends string>({
         role="listbox"
         aria-label={label}
         onKeyDown={l.onListKey}
-        className="pop menu-pop"
+        className={`pop menu-pop ${search ? 'menu-wide' : ''}`}
       >
+        {search && (
+          <div role="presentation" className="menu-search">
+            <input
+              ref={field}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              // a letter is part of the words here, never a jump in the list; Enter takes the first row left
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && options[0] && !options[0].disabled) {
+                  e.preventDefault()
+                  l.close()
+                  onChange(options[0].value)
+                } else if (e.key.length === 1 || e.key === 'Home' || e.key === 'End') e.stopPropagation()
+              }}
+              placeholder="Filter…"
+              aria-label={`Filter: ${label}`}
+              spellCheck={false}
+              className="field"
+            />
+          </div>
+        )}
+        {search && !rows.length && <p className="px-2 py-1.5 text-small text-fg-3">Nothing matches.</p>}
         {rows.map((r, k) => (
           <Fragment key={r.key}>
             {options[k].group && options[k].group !== options[k - 1]?.group && (

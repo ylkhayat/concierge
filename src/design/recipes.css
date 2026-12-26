@@ -994,6 +994,23 @@ dialog.modal footer.border-t {
   max-height: min(24rem, calc(100dvh - 1rem));
   overscroll-behavior: contain;
 }
+/* a long list with a field to narrow it (Select search): wider, the field kept on top while the rows scroll */
+.menu-pop.menu-wide {
+  width: min(34rem, 92vw);
+  max-width: min(34rem, 92vw);
+}
+.menu-search {
+  position: sticky;
+  top: calc(var(--s-1) * -1);
+  z-index: var(--z-over);
+  margin: calc(var(--s-1) * -1) calc(var(--s-1) * -1) var(--s-1);
+  padding: var(--s-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--overlay);
+}
+.menu-search > input {
+  width: 100%;
+}
 .menu-item {
   min-height: var(--row-h-sm);
   gap: var(--s-2);

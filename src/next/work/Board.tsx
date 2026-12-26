@@ -434,7 +434,8 @@ function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus
         <input
           value={v}
           onChange={(e) => setV(e.target.value)}
-          className="field min-w-0 flex-1"
+          // (the field keeps its room: a button's reason beside it is what gets cut, never the place to write)
+          className="field min-w-32 flex-1 basis-40"
           ref={
             focus
               ? (el) => void (el && !el.dataset.met && ((el.dataset.met = '1'), el.focus({ preventScroll: true })))

@@ -1,4 +1,4 @@
-import { ArrowUpRight, Search, ChevronDown, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
+import { ArrowUpRight, Search, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { AddRow } from './AddRow.tsx'
@@ -11,6 +11,7 @@ import { Skeleton } from '../components/Connections.tsx'
 import type { Mode, OrgSkill } from '../../server/orgSkills.ts'
 import { Group } from '../ui/settings.tsx'
 import { Tip } from '../design/Tip.tsx'
+import { Select, type SelectOption } from '../design/Menu.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
@@ -52,8 +53,8 @@ export function FeatureSkills({
   const [all, setAll] = useState<FoundSkill[]>()
   const [filter, setFilter] = useState('')
   useEffect(() => {
-    if (open && !all) void skillsFor('review').then(setAll)
-  }, [open, all])
+    if ((open || !flat) && !all) void skillsFor('review').then(setAll)
+  }, [open, all, flat])
   const set = (key: string, name: string, label: string) =>
     saveConfig({ skills: { [key]: name } }, `${label}: ${name || 'default'}`).then(() => {
       setOpen(undefined)
@@ -71,6 +72,18 @@ export function FeatureSkills({
   if (!q.data && !flat) return <Skeleton rows={4} />
   const features = q.data?.features ?? []
   const tracks = flat ? [''] : [...new Set(features.map((f) => f.track ?? ''))].filter((t) => !only || only.includes(t))
+  // the skills a feature can run: the one it runs now and its default first (found or not), then the setup's
+  const optionsFor = (f: Feat): SelectOption<string>[] => {
+    const known = new Map((all ?? []).map((x) => [x.name, x]))
+    const names = [...new Set([f.skill, f.default, ...known.keys()])]
+    return names.map((name) => ({
+      value: name,
+      label: name,
+      hint: known.get(name)?.description,
+      icon: name === f.skill ? (f.found ? CircleCheck : CircleAlert) : undefined,
+      aside: name === f.skill && !f.found ? 'not installed' : name === f.default ? 'default' : known.get(name)?.source,
+    }))
+  }
   const row = (f: Feat) => (
     <div key={f.key} data-row className="border-t border-line first:border-t-0">
       <div
@@ -124,25 +137,21 @@ export function FeatureSkills({
                 <span className="truncate text-meta text-fg-3">{f.hint}</span>
               </div>
             </div>
-            <Button
-              variant="outline"
+            {/* the skill it runs: a list over the page, under its button (the rows of the card keep their place) */}
+            <Select
               size="sm"
-              aria-expanded={open === f.key}
-              aria-label={`${f.label}: runs ${f.skill}${f.found ? '' : ', not installed'}. Change it`}
-              onClick={() => {
-                setOpen(open === f.key ? undefined : f.key)
-                setFilter('')
-              }}
-              className={`w-60 shrink-0 justify-between ${f.found ? '' : 'text-fail-text'}`}
-            >
-              {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
-              <span className="min-w-0 flex-1 truncate text-left">{f.skill}</span>
-              <ChevronDown className={`size-3 text-fg-4 transition-transform ${open === f.key ? 'rotate-180' : ''}`} />
-            </Button>
+              search
+              align="end"
+              label={`${f.label} runs`}
+              value={f.skill}
+              onChange={(name) => name !== f.skill && void set(f.key, name === f.default ? '' : name, f.label)}
+              options={optionsFor(f)}
+              className={`w-60 shrink-0 ${f.found ? '' : 'text-fail-text'}`}
+            />
           </>
         )}
       </div>
-      {open === f.key && (
+      {flat && open === f.key && (
         <div className="border-t border-line py-2.5">
           <div className="mb-1.5 flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1">
