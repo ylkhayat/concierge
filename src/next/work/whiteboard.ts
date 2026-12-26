@@ -423,7 +423,7 @@ export type Placed = Rect & {
   text?: string
   big?: boolean
   dim?: boolean
-  tile?: { n?: number }
+  tile?: { n?: number; whole?: true; refs?: true } // whole: the board has room, the card says all it knows; refs: its files, under it
 }
 /** A structural line: the item's head to each component, a focused box's head to each of its boxes (rows inside a box have none). */
 export type Wire = { id: string; d: string; kind?: 'arrow' | 'red'; dim?: boolean }

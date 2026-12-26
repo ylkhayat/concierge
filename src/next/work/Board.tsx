@@ -139,7 +139,17 @@ import { stack, useStackShown } from '../dock/stack.ts'
 import { cameras, type Camera } from '../cursor/camera.ts'
 import { endOf, follows, FOLLOW_MS, frameAt, movesOf, nextAt, planOf, type Frame, type Plan } from './choreo.ts'
 import { chipsOfExchange, touchedBy, type Chip } from './chat.ts'
-import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Proved, type Term, type TermKind } from './mindmap.ts'
+import {
+  holdsOf,
+  lensOf,
+  resolveKey,
+  tileMore,
+  tileOf,
+  type Lens,
+  type Proved,
+  type Term,
+  type TermKind,
+} from './mindmap.ts'
 import {
   beatsOf,
   bubbleAt,
@@ -164,7 +174,7 @@ import {
   stepKey,
   stepTarget,
   tripMs,
-  wantFor,
+  wantInView,
   type Mode,
   PAD as TOUR_PAD,
   type PlayEvent,
@@ -174,6 +184,7 @@ import { addressesOf, attrsOf, type Address } from '../../../shared/boardAddress
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { CONCLUDED, TurnsCtx } from './turns.ts'
+import { RefsCtx } from './refs.ts'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
@@ -997,7 +1008,21 @@ export function Board({
   // (a step's box as the map has it now: its nearest existing ancestor when the key is not drawn, so the agent lights that)
   const stepAt = (st: MapStep) => (keySet.has(st.at) ? st.at : (resolveKey(st.at, keySet) ?? tree.roots[0]))
   const [lensR, setLensR] = useState<{ x: number; y: number; w: number; h: number }>()
-  const wantOf = (st0: MapStep) => wantFor(tree, { ...st0, at: stepAt(st0) }, !!rest)
+  // (the step's box may already say all of itself as a card on this board: then the tour stops at the card, tourPlayer.ts wantInView)
+  const wantOf = (st0: MapStep) =>
+    wantInView(tree, { ...st0, at: stepAt(st0) }, !!rest, (open, focus) => {
+      const l = layoutMap(
+        tree,
+        { focus, open: new Set(open), closed: new Set() },
+        { w: fieldW, h: boardH },
+        { roomy: true },
+      )
+      return (k) => {
+        const tm = tree.nodes.get(k)?.term,
+          b = tm && tileOf(tm)
+        return !!b && !b.steps && !b.flow && !b.more && !!l.items.find((i) => i.node === k)?.tile?.whole
+      }
+    })
   const laidNow = useRef<{ rectOf: (k: string) => { x: number; y: number } | undefined }>(undefined)
   useEffect(() => {
     if (!map || !tour) {
@@ -2846,7 +2871,13 @@ export function Board({
     const detail = p.big ? detailOf(n) : undefined
     // a card of the level you are looking at: what it says by its kind (mindmap.ts tileOf), as many lines as its height holds
     const tile =
-      p.tile && n.term ? tileBody(n.term, Math.max(1, Math.floor((p.h - TILE_HEAD - TILE_PAD) / TILE_LH))) : undefined
+      p.tile && n.term
+        ? tileBody(
+            n.term,
+            Math.max(1, Math.floor((p.h - TILE_HEAD - TILE_PAD) / TILE_LH)) - (p.tile.refs ? 2 : 0),
+            !!p.tile.whole,
+          )
+        : undefined
     // a review thread: the whole card is the button; its severity and gist, then its state, its rounds and who stands by it
     const th = map && p.type === 'card' && n.kind === 'thread' && n.state ? n.state : undefined
     const onBoard = true
@@ -2972,6 +3003,7 @@ export function Board({
         {...(addrOf.get(n.key) ? attrsOf(addrOf.get(n.key)!) : {})}
         data-big={p.big ? '' : undefined}
         data-tile={p.tile ? '' : undefined}
+        data-refs={p.tile?.refs ? '' : undefined}
         data-rows={p.type === 'card' && p.open ? '' : undefined}
         className={`xb-${p.type}${th ? ' xb-thread' : ''}`}
         data-kind={n.kind}
@@ -3158,6 +3190,7 @@ export function Board({
             </>
           )}
         </Btn>
+        {p.tile?.refs && n.term && <TileRefs t={n.term} />}
         {/* the thread you are on: whole in the Details pane's lower half when that pane shows, else the opened
             card's last row is your turn */}
         {th && view.at === n.key && slot
@@ -3802,10 +3835,7 @@ export function Board({
                     <ul>
                       {extras.proof.slice(0, 6).map((p, i) => (
                         <li key={i}>
-                          <code className="xb-file">
-                            {p.file}
-                            {p.lines ? ` ${p.lines}` : ''}
-                          </code>
+                          <FileRef file={p.file} lines={p.lines} />
                         </li>
                       ))}
                     </ul>
@@ -3897,8 +3927,77 @@ function slideLeft(el: HTMLElement | null): number {
 
 /** The body of a card in `nl` lines: its steps (the rest as "+N"), what triggers it → what follows, its most changed parts as
  *  chips under its sentence, or its sentence and the file it is proved in. Never empty: a Term that says nothing says what it holds. */
-function tileBody(t: Term, nl: number): ReactNode {
+/** A file a box rests on: a link to it where the page says where files are read (refs.ts), its name in any case. */
+function FileRef({ file, lines }: { file: string; lines?: string }) {
+  const href = useContext(RefsCtx)?.(file, lines)
+  const words = `${file.split('/').pop()}${lines ? ` ${lines}` : ''}`
+  return href ? (
+    <Tip text={`Open ${file} on GitHub`} focusable={false}>
+      <a
+        className="xb-file xb-ref"
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {words}
+        <ArrowUpRight aria-hidden className="size-3 shrink-0" />
+      </a>
+    </Tip>
+  ) : (
+    <code className="xb-file">{words}</code>
+  )
+}
+/** The foot of a card that is read whole: the files it rests on, each to open. */
+const TileRefs = ({ t }: { t: Term }) => (
+  <span className="xb-tile-refs">
+    {tileMore(t).refs.map((r, i) => (
+      <FileRef key={i} file={r.file} lines={r.lines} />
+    ))}
+  </span>
+)
+function tileBody(t: Term, nl: number, whole = false): ReactNode {
   const b = tileOf(t)
+  if (whole && !b.steps && !b.flow) {
+    // (the board has room: the card says all it knows, nothing to open to read it)
+    const m = tileMore(t),
+      chips = m.chips && (
+        <span className="xb-tile-chips">
+          {m.chips.map((c, i) => (
+            <span key={i} className="xb-tile-chip" data-c={c.change && c.change !== 'same' ? c.change : undefined}>
+              {c.term}
+            </span>
+          ))}
+          {b.more ? (
+            <span className="xb-tile-chip" data-more>
+              +{b.more}
+            </span>
+          ) : null}
+        </span>
+      )
+    return (
+      <>
+        {chips}
+        <span
+          className="xb-does"
+          style={{ '--n': Math.max(1, nl - (chips ? 2 : 0)) } as CSSProperties}
+          data-quiet={b.does ? undefined : ''}
+        >
+          {b.does ?? holdsOf(t)}
+          {m.given && (
+            <span className="xb-tile-more">
+              <b>Given</b> {m.given}
+            </span>
+          )}
+          {m.gives && (
+            <span className="xb-tile-more">
+              <b>Gives</b> {m.gives}
+            </span>
+          )}
+        </span>
+      </>
+    )
+  }
   if (b.steps) {
     const total = b.steps.length + (b.more ?? 0),
       can = total <= nl ? total : Math.max(1, nl - 1),

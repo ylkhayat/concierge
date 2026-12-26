@@ -23,6 +23,7 @@ import {
   stepTarget,
   tipOf,
   wantFor,
+  wantInView,
   type Rect,
 } from './tourPlayer.ts'
 
@@ -380,4 +381,17 @@ test('anchorOf: an open section whose rows stand at its left: the tip slides alo
   )
   assert.ok(gap <= 40, `the bubble beside the tip (${gap}px)`)
   assert.ok(a.tip.x > 420, 'slid past the rows')
+})
+
+test('reveal, by the window: a box the board already reads whole is not opened; one it does not, or a step that looks in, is', () => {
+  const at = 'solution/process',
+    plain = wantFor(tree, { at }, false)
+  assert.ok(plain.open.includes(at) && plain.focus) // (the case this is about: the step would open its box in a zoomed part)
+  const seen: [string[], string | undefined][] = []
+  const whole = (yes: boolean) => (open: string[], focus?: string) => (seen.push([open, focus]), () => yes)
+  const roomy = wantInView(tree, { at }, false, whole(true))
+  assert.deepEqual(roomy, { ...plain, open: plain.open.filter((k) => k !== at) })
+  assert.deepEqual(seen[0], [roomy.open, plain.focus]) // (asked of the board without the box opened, in the same part)
+  assert.deepEqual(wantInView(tree, { at }, false, whole(false)), plain)
+  assert.deepEqual(wantInView(tree, { at, look: 'in' }, false, whole(true)), wantFor(tree, { at, look: 'in' }, false))
 })

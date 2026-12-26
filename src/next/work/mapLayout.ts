@@ -8,7 +8,7 @@
 // to its own share of the board on its own (so the lens, which only changes the Solution, moves nothing else): the most
 // depth that fits, then shorter boxes, then fewer cards, then "+N" for the rest. Pure and tested (mindmap.test.ts).
 import type { Rect } from './board.ts'
-import { tileOf } from './mindmap.ts'
+import { tileMore, tileOf } from './mindmap.ts'
 import {
   focusedVisual,
   PAD,
@@ -63,7 +63,9 @@ const BASE: Omit<Cfg, 'L'>[] = [
   ...[6, 5, 4, 3, 2, 1].map((cap) => ({ d: 1, tall: false, cap, cards: 0 })),
   { d: 0, tall: false, cap: 1, cards: 0 },
 ]
-const CFGS: Cfg[] = BASE.flatMap((b) => (b.d > 0 ? [4, 3, 2, 1, 0] : [0]).map((L) => ({ ...b, L })))
+// (L above 4: the board has room, a card says all it knows, whole, with the files it rests on; then the few lines)
+export const TILE_WHOLE = 4
+const CFGS: Cfg[] = BASE.flatMap((b) => (b.d > 0 ? [14, 9, 6, 4, 3, 2, 1, 0] : [0]).map((L) => ({ ...b, L })))
 // a card: its head (icon, name, marks), its body in lines of LH, the room round them; a grid of them, as wide as the board
 // allows between TILE_MIN and TILE_MAX, the same height in a row
 export const TILE_HEAD = 34,
@@ -385,12 +387,23 @@ function layMap(
     return shareWidths(min0, min1, wt, w, AG).map((x, i) => (isOpen(ps[i], kd) ? x : Math.min(x, BOX_MAX)))
   }
   /** The lines a card's body wants at width `cw`, at most four (its chips count for two). */
-  const tileLines = (c: string, cw: number) => {
+  const tileLines = (c: string, cw: number, L = TILE_WHOLE) => {
     const tm = term(c)
     if (!tm) return 1
     const b = tileOf(tm),
       cpl = Math.max(14, Math.floor((cw - 24) / 6.3)),
       ln = (x?: string) => (x ? Math.ceil(x.length / cpl) : 0)
+    if (L > TILE_WHOLE && !b.steps && !b.flow) {
+      // (whole: its sentence, what it is given and gives, and a foot of two lines for its files)
+      const m = tileMore(tm)
+      return (
+        (m.chips ? 2 : 0) +
+        Math.max(1, ln(b.does)) +
+        ln(m.given && `Given ${m.given}`) +
+        ln(m.gives && `Gives ${m.gives}`) +
+        (m.refs.length ? 2 : 0)
+      )
+    }
     if (b.steps) return Math.min(4, b.steps.length + (b.more ? 1 : 0))
     if (b.flow) return Math.max(1, Math.min(2, ln(`${b.flow[0]} → ${b.flow[1]}`)))
     if (b.chips) return Math.min(4, 2 + Math.min(2, ln(b.does)))
@@ -502,7 +515,7 @@ function layMap(
             ...row.map((c) =>
               isVis(c)
                 ? visH(cfg)
-                : TILE_HEAD + Math.min(cfg.L, Math.max(few ? 3 : 2, tileLines(c, cw))) * TILE_LH + TILE_PAD,
+                : TILE_HEAD + Math.min(cfg.L, Math.max(few ? 3 : 2, tileLines(c, cw, cfg.L))) * TILE_LH + TILE_PAD,
             ),
           )
         if (draw)
@@ -519,7 +532,11 @@ function layMap(
               depth: depthOf(c),
               count: parts(c).length,
               open: false,
-              tile: { ...(term(k)?.flow === 'chain' && { n: r * cols + i + 1 }) },
+              tile: {
+                ...(term(k)?.flow === 'chain' && { n: r * cols + i + 1 }),
+                ...(cfg.L > TILE_WHOLE && { whole: true as const }),
+                ...(cfg.L > TILE_WHOLE && term(c) && tileMore(term(c)!).refs.length > 0 && { refs: true as const }),
+              },
             }),
           )
         closed.push(...row)

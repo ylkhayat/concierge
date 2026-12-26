@@ -365,6 +365,21 @@ export function wantFor(tree: Tree, st: { at: string; look?: 'in' | 'out' | 'sta
   }
 }
 
+/** The same, as this board shows it. A step that would open its box to look in stops at the box when the board already
+ *  says all of it there (a card read whole, every part named: `whole`, asked of the layout at this size): the tour is
+ *  written once, the place it goes to is the one the window has. A step that says `look: 'in'` is taken at its word. */
+export function wantInView(
+  tree: Tree,
+  st: { at: string; look?: 'in' | 'out' | 'stay' },
+  rest: boolean,
+  whole: (open: string[], focus?: string) => (key: string) => boolean,
+): Want {
+  const want = wantFor(tree, st, rest)
+  if (st.look === 'in' || !want.focus || !want.open.includes(st.at)) return want
+  const open = want.open.filter((k) => k !== st.at)
+  return whole(open, want.focus)(st.at) ? { ...want, open } : want
+}
+
 export type Reveal =
   | { do: 'lens'; to: Lens }
   | { do: 'unzoom'; key: string; open: string[] }

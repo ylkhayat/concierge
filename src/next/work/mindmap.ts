@@ -564,6 +564,28 @@ export function tileOf(t: Term): TileBody {
   const says = t.does && !(t.kind === 'step' && t.does.toLowerCase() === t.term.toLowerCase()) ? t.does : undefined
   return { does: says ?? t.gives ?? (t.kind === 'step' && t.given ? `By ${t.given}` : t.given), ...(file && { file }) }
 }
+/** What a card says more when the board has room for all of it: what it is given and gives (unless that is already its
+ *  one sentence), and the files it rests on, to open. */
+export function tileMore(t: Term): {
+  given?: string
+  gives?: string
+  chips?: NonNullable<TileBody['chips']>
+  refs: { file: string; lines?: string }[]
+} {
+  const b = tileOf(t)
+  if (b.steps || b.flow) return { refs: [] }
+  const said = (x?: string) => !x || x === b.does || `By ${x}` === b.does
+  const refs = t.kind === 'file' ? [] : (t.proof ?? []).slice(0, 4)
+  // (a part that is only one of those files is said once, at the foot, where it opens)
+  const names = new Set(refs.map((r) => r.file.split('/').pop()))
+  const chips = b.chips?.filter((c) => !names.has(c.term))
+  return {
+    ...(chips?.length && { chips }),
+    ...(!said(t.given) && { given: t.given }),
+    ...(!said(t.gives) && { gives: t.gives }),
+    refs: refs.map((p) => ({ file: p.file, ...(p.lines && { lines: p.lines }) })),
+  }
+}
 /** What a Term is and holds, when it says nothing itself: "4 rules, 2 changed". */
 export function holdsOf(t: Term): string {
   const ps = t.parts.filter((p) => p.kind !== 'missing'),

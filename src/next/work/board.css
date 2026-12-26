@@ -3166,3 +3166,43 @@
 .work-aside-next .nx-in .nx-stop .nx-todo {
   grid-column: 2;
 }
+/* --- a card read whole (the board has room): its sentence, what it is given and gives, and a foot of its files to open --- */
+.xb-tile-more {
+  display: block;
+}
+.xb-tile-more > b {
+  font-weight: 500;
+  color: var(--fg-4);
+}
+.xb-line[data-tile][data-refs] {
+  display: flex;
+  flex-direction: column;
+}
+.xb-line[data-tile][data-refs] > .xb-hit {
+  height: auto;
+  min-height: 0;
+  flex: 1 1 0;
+}
+.xb-tile-refs {
+  display: flex;
+  height: 2.125rem;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: var(--s-15);
+  overflow: hidden;
+  padding: 0 var(--s-3) var(--s-1);
+}
+.xb-ref {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--s-05);
+  text-decoration: none;
+  cursor: pointer;
+}
+.xb-ref:hover,
+.xb-ref:focus-visible {
+  color: var(--fg-1);
+  background: var(--fill-strong);
+}
