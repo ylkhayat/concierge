@@ -557,7 +557,9 @@ export function Board({
   map,
   looking = true,
   loading = false,
+  updating,
 }: {
+  updating?: { words: string; tip?: string } // what the Board shows is being written again right now (the page says): said in its head, never silent
   loading?: boolean // the page's reads have not all landed: the board's frame stands, no box is drawn (and none moves when they do)
   looking?: boolean // this Board is the pane on screen (the page says): only then may the agent's changes be played at you
   map?: { lens: Lens; setLens: (l: Lens) => void } // the nodes are a map of terms (mindmap.ts): its layout, its way back, its lens
@@ -3531,7 +3533,16 @@ export function Board({
                           })()}
                       </nav>
                       {/* written from things that have since moved: said here, with the way to write it again (kit/Rests.tsx) */}
-                      <Outdated />
+                      {updating ? (
+                        <Tip text={updating.tip}>
+                          <span role="status" className="xb-updating">
+                            <i aria-hidden />
+                            {updating.words}
+                          </span>
+                        </Tip>
+                      ) : (
+                        <Outdated />
+                      )}
                       {viewCtl}
                       <Tabs
                         size="sm"

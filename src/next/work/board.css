@@ -3206,3 +3206,27 @@
   color: var(--fg-1);
   background: var(--fill-strong);
 }
+/* --- the map is being written again right now: said in the Board's head while it lasts (a spinner and its words) --- */
+.xb-updating {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-15);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.xb-updating > i {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--accent-text);
+  border-top-color: transparent;
+  animation: busy-spin 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .xb-updating > i {
+    animation: none;
+  }
+}

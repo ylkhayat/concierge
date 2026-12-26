@@ -1708,6 +1708,8 @@ http
           facts: { ...overlayMock.facts, changes: v.overlay.touched.map((t) => ({ path: t.path, status: t.change })) },
         },
         nodes: explainNodes,
+        // MOCK_EXPLAINING=1: its explanation is being written again right now (the Board's head says so)
+        ...(process.env.MOCK_EXPLAINING && { task: { state: 'running', step: 'Reading the diff: 5 of 8 files' } }),
         skeleton: v.skeleton,
         stale: false,
       })
@@ -1717,9 +1719,16 @@ http
         res,
         process.env.MOCK_CARDS === 'bare' ||
           (/#10[1-5]\//.test(decodeURIComponent(p)) && !explained.has(decodeURIComponent(p)))
-          ? {}
+          ? {
+              ...(process.env.MOCK_EXPLAINING && {
+                task: { state: 'running', step: 'Reading the diff: 5 of 8 files' },
+              }),
+            }
           : {
               overlay: { ...overlayMock, headSha: headOf() },
+              ...(process.env.MOCK_EXPLAINING && {
+                task: { state: 'running', step: 'Reading the diff: 5 of 8 files' },
+              }),
               // MOCK_MAP=stale: the map was written from things that have since moved (server: deps.ts restsOn)
               ...(process.env.MOCK_MAP === 'stale' && {
                 stale: true,
@@ -2370,7 +2379,11 @@ http
         tell()
         setTimeout(() => {
           for (const [k] of sent)
-            turns[k].concluded = { state: 'fixed', summary: 'Done as your turn says; the fix waits for Publish', at: new Date().toISOString() }
+            turns[k].concluded = {
+              state: 'fixed',
+              summary: 'Done as your turn says; the fix waits for Publish',
+              at: new Date().toISOString(),
+            }
           tell()
         }, 2000)
         return json(res, { ok: true, sent: sent.length, how: 'started' })

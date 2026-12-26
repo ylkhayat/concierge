@@ -1012,13 +1012,35 @@ export function NextPrThread(given: PrThreadProps) {
   )
   useWriteAhead(pr.id, slide === 'board', talks.d, write)
   // --- what the Board knows of the change: its explanation (the boxes' answers, the minute), where it stands ----------
-  const ex = useApi<{ overlay?: Overlay; nodes?: Known['nodes']; stale: boolean; rests?: Rest[] }>(explainPath(pr), {
+  const ex = useApi<{
+    overlay?: Overlay
+    nodes?: Known['nodes']
+    stale: boolean
+    rests?: Rest[]
+    task?: { state: string; step?: string } // its explanation being written (again) now: queued or running
+  }>(explainPath(pr), {
     placeholderData: keepSame(`/prs/${enc(pr.id)}/explain`),
   })
   const biz = ex.data?.overlay?.business
   // the map was written from things that have since changed (server: deps.ts): the Board says so in its head, with the
   // way to write it again (kit/Rests.tsx)
   const remap = useAct(() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => ex.refetch()))
+  // what the Board shows is being written again right now, by a run you did not start (the map is written ahead, and
+  // again when the change moves): the Board says so in its head while it lasts, so new boxes never arrive unannounced
+  const task = ex.data?.task,
+    explaining = remap.pending || task?.state === 'queued' || task?.state === 'running',
+    cardsWriting = write.pending || [talks.d?.intent, talks.d?.understanding].some((c) => tileOf(c).state === 'writing')
+  const updating = cardsWriting
+    ? {
+        words: 'Writing the map',
+        tip: 'An agent is writing what this change is and how it works. The boxes fill in as it goes.',
+      }
+    : explaining
+      ? {
+          words: task?.state === 'queued' ? 'Map update queued' : 'Updating the map',
+          tip: task?.step ?? 'An agent is reading the change again. The boxes update when it ends.',
+        }
+      : undefined
   const facts = prFacts(pr)
   // what it is in one minute: said by the map's root, first (none until it is explained)
   const minute = biz && [biz.headline, biz.what].filter(Boolean).join('. ') + (biz.risk ? ` · ${biz.risk} risk` : '')
@@ -1232,6 +1254,7 @@ export function NextPrThread(given: PrThreadProps) {
               since={now.since ?? job?.startedAt}
               subject={pr.id}
               looking={slide === 'board'}
+              updating={updating}
               loading={talks.wait || feedLoading || (lens === 'business' && dom.isLoading)}
               onAbout={setAbout}
               onCompose={compose}

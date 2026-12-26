@@ -986,6 +986,14 @@ export function NextTicketThread(given: TicketThreadProps) {
         picture={
           <div className="work-board">
             <Board
+              updating={
+                write.pending || [talks.d?.intent, talks.d?.understanding].some((c) => tileOf(c).state === 'writing')
+                  ? {
+                      words: 'Writing the map',
+                      tip: 'An agent is writing what this ticket is and how it works. The boxes fill in as it goes.',
+                    }
+                  : undefined
+              }
               nodes={nodes}
               feed={all}
               working={working}
