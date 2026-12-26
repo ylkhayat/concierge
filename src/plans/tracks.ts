@@ -20,7 +20,8 @@ const TRACKS: Record<Band, Omit<Tracks, 'band'>> = {
   narrow: {},
   mid: {},
   wide: { list: 240, lane: 360, boardMin: 500 },
-  ultra: { list: 280, lane: 440, context: 340, boardMin: 500 },
+  // (the board is what the page is for: the list, the lane and the context pane keep the width they read at, no more)
+  ultra: { list: 240, lane: 384, context: 300, boardMin: 500 },
 }
 
 export function tracksOf(width: number): Tracks {

@@ -28,7 +28,7 @@ test('the laptop widths keep a board of at least 500 beside the lane', () => {
 })
 
 test('ultra adds the context pane and the board takes the rest', () => {
-  assert.equal(tracksOf(2480).context, 340)
-  assert.equal(boardWidth(2480), 2480 - 280 - 440 - 340)
+  assert.equal(tracksOf(2480).context, 300)
+  assert.equal(boardWidth(2480), 2480 - 240 - 384 - 300)
   for (let w = 1700; w <= 2576; w += 40) assert.ok(boardWidth(w)! >= 500, `at ${w}`)
 })
