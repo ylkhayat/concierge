@@ -23,10 +23,22 @@ export const NotesCtx = createContext<Notes | undefined>(undefined)
 /** The agent's answer on a note, in the page's words. */
 export const NOTE_WORD: Record<string, string> = { done: 'Done', answered: 'Answered', 'needs-you': 'Needs you' }
 /** How many notes a box holds, its own and those on the boxes inside it. */
-export const notesAt = (list: BoxNote[], key: string) =>
+export const notesAt = (list: readonly BoxNote[], key: string) =>
   list.filter((n) => n.box === key || n.box.startsWith(`${key}/`)).length
 
 /** Which boxes' notes are open on the board (several at once), and the way to open or close one: a click on a card opens
  *  its notes, the pin on a box does too. */
 export type NotesOpen = { open: ReadonlySet<string>; set: (box: string, on: boolean) => void }
 export const NotesOpenCtx = createContext<NotesOpen | undefined>(undefined)
+
+/** The room a card's open notes need inside it, in px: the row to write in, and each note by its lines (the list
+ *  scrolls inside past the cap, so a long thread never makes a card as tall as the board). */
+export const NOTE_ROW = 48,
+  NOTES_MOST = 220
+export function roomFor(list: readonly BoxNote[], box: string): number {
+  const lines = (x: string | undefined, lead: number) => (x ? Math.ceil((x.length + lead) / 38) : 0)
+  const here = list.filter((x) => x.box === box)
+  const each = here.map((x) => (lines(x.text, 6) + lines(x.answer?.text, 10)) * 18 + 30)
+  const more = notesAt(list, box) > here.length ? 22 : 0
+  return NOTE_ROW + Math.min(NOTES_MOST, each.reduce((a, b) => a + b, 0) + more)
+}

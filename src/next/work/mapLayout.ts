@@ -102,12 +102,16 @@ export const shiftPath = (d: string, dx: number): string =>
       )
 /** The map laid out on a board of any width: as layMap draws it on a board no wider than its block's most, centred in the
  *  rest. A picture in view keeps the whole board. */
-export function layoutMap(
-  t: Tree,
-  view: View,
-  area: { w: number; h: number },
-  o: { lane?: boolean; caption?: number; roomy?: boolean; flat?: boolean } = {},
-): Laid {
+/** What the page tells the layout. `notes`: the cards whose notes are open, each with the room its notes need (px): the
+ *  card is that much taller and its row makes the room, so open notes never lie on another card. */
+export type MapOpts = {
+  lane?: boolean
+  caption?: number
+  roomy?: boolean
+  flat?: boolean
+  notes?: ReadonlyMap<string, number>
+}
+export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o: MapOpts = {}): Laid {
   if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') return layMap(t, view, area, o)
   // a box with nothing inside, picked: where the board reads its cards whole there is nothing to open (the card says
   // it all, and stays a card among the others); only a board too small for that opens it to read its lines
@@ -143,12 +147,7 @@ export function layoutMap(
   }
   return { ...laid, rectOf }
 }
-function layMap(
-  t: Tree,
-  view: View,
-  area: { w: number; h: number },
-  o: { lane?: boolean; caption?: number; roomy?: boolean; flat?: boolean } = {},
-): Laid {
+function layMap(t: Tree, view: View, area: { w: number; h: number }, o: MapOpts = {}): Laid {
   const items: Placed[] = [],
     wires: Wire[] = []
   const W0 = Math.max(0, area.w - 2 * PAD),
@@ -538,7 +537,7 @@ function layMap(
               y: cy,
               // (a picture alone in its row takes the room a picture needs, not a card's)
               w: isVis(c) && row.length === 1 ? Math.min(w, VIS_W) : cw,
-              h: hrow,
+              h: hrow + (o.notes?.get(c) ?? 0),
               depth: depthOf(c),
               count: parts(c).length,
               open: false,
@@ -546,11 +545,13 @@ function layMap(
                 ...(term(k)?.flow === 'chain' && { n: r * cols + i + 1 }),
                 ...(cfg.L > TILE_WHOLE && { whole: true as const }),
                 ...(cfg.L > TILE_WHOLE && term(c) && tileMore(term(c)!).refs.length > 0 && { refs: true as const }),
+                ...(o.notes?.has(c) && { notes: o.notes.get(c)! }),
               },
             }),
           )
         closed.push(...row)
-        cy += hrow + TILE_GAP
+        // (a card with its notes open is taller by their room: the row below starts under the tallest)
+        cy += hrow + Math.max(0, ...row.map((c) => o.notes?.get(c) ?? 0)) + TILE_GAP
       }
       if (rest) {
         if (draw)

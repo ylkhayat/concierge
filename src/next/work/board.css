@@ -3338,3 +3338,20 @@
   align-items: center;
   gap: var(--s-15);
 }
+/* --- a card's notes, open: its own last part, under a hairline, in the room the layout made (mapLayout o.notes). The
+   list scrolls in itself; the row to write in keeps its place at the foot --- */
+.xb-tile-notes {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--s-15);
+  min-height: 0;
+  padding: var(--s-2) var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.xb-tile-notes > .xb-tf-turns {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow-y: auto;
+}

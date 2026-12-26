@@ -186,7 +186,7 @@ import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { CONCLUDED, TurnsCtx } from './turns.ts'
 import { RefsCtx } from './refs.ts'
-import { NOTE_WORD, NotesCtx, NotesOpenCtx, notesAt } from './notes.ts'
+import { NOTE_WORD, NotesCtx, NotesOpenCtx, notesAt, roomFor } from './notes.ts'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
@@ -386,7 +386,7 @@ function TurnWords({ gist, text }: { gist?: string; text: string }) {
 }
 /** The notes on the box you are on, in the Details pane's lower part (or the lane, where that pane is hidden): yours
  *  and the agent's in one shape, each to take off, then your own to type in. Yours are held until sent together. */
-function BoxNotes({ n, onClose }: { n: WNode; onClose?: () => void }) {
+function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus?: boolean }) {
   const c = useContext(NotesCtx)
   const [v, setV] = useState('')
   const add = useAct(async (text: string) => api(c!.at, { text, box: n.key, title: n.title }), {
@@ -435,6 +435,18 @@ function BoxNotes({ n, onClose }: { n: WNode; onClose?: () => void }) {
           value={v}
           onChange={(e) => setV(e.target.value)}
           className="field min-w-0 flex-1"
+          ref={
+            focus
+              ? (el) => void (el && !el.dataset.met && ((el.dataset.met = '1'), el.focus({ preventScroll: true })))
+              : undefined
+          }
+          onKeyDown={(e) => {
+            // (Esc closes these notes, and nothing else: the box stays picked, the page stays open)
+            if (e.key !== 'Escape' || !onClose) return
+            e.stopPropagation()
+            e.nativeEvent.stopImmediatePropagation()
+            onClose()
+          }}
           aria-label={`Your note on ${n.title}`}
           aria-busy={add.pending || undefined}
           placeholder={add.error ? `Not saved: ${add.error}` : 'Add a note…'}
@@ -461,11 +473,35 @@ function BoxNotes({ n, onClose }: { n: WNode; onClose?: () => void }) {
 }
 /** A box's notes, as a pin on it (kit/Pin.tsx): the note icon, with how many when there are some. Pressed, the notes
  *  open beside the box with the focus in "Note on this box…"; several boxes' notes stay open at once, Esc closes one. */
-function NotePin({ n }: { n: WNode }) {
+function NotePin({ n, inCard }: { n: WNode; inCard?: boolean }) {
   const c = useContext(NotesCtx),
     o = useContext(NotesOpenCtx)
   if (!c) return null
   const count = notesAt(c.list, n.key)
+  // (a card holds its notes in itself, mapLayout makes the room: the pin only opens and closes them)
+  if (inCard && o) {
+    const on = o.open.has(n.key)
+    return (
+      <span className="xb-pin" data-kept={count ? '' : undefined}>
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={StickyNote}
+          label={count ? `${count} note${count === 1 ? '' : 's'} on ${n.title}` : `Add a note on ${n.title}`}
+          aria-expanded={on}
+          data-pin={on ? 'open' : count ? 'kept' : ''}
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            o.set(n.key, !on)
+          }}
+        >
+          {count || undefined}
+        </Button>
+      </span>
+    )
+  }
   return (
     <span className="xb-pin" data-kept={count ? '' : undefined}>
       <Pin
@@ -948,7 +984,8 @@ export function Board({
   const last = talks.at(-1)
   // (on the map an old exchange is not shown at rest: its lane is for what comes next; a fresh one, under two minutes old, is)
   const fresh = (x?: Exchange) => !!x && (!map || Date.now() - Date.parse(x.at) < 120_000)
-  const notesKept = !!useContext(NotesCtx)
+  const notesCtx = useContext(NotesCtx)
+  const notesKept = !!notesCtx
   const [noteKeys, setNoteKeys] = useState<ReadonlySet<string>>(() => new Set())
   const notesOpen = useMemo(
     () => ({
@@ -963,6 +1000,11 @@ export function Board({
         }),
     }),
     [noteKeys],
+  )
+  // (the room each open card's notes need in it: the layout makes it)
+  const noteRoom = useMemo(
+    () => new Map([...noteKeys].map((k) => [k, roomFor(notesCtx?.list ?? [], k)] as const)),
+    [noteKeys, notesCtx?.list],
   )
   const [pick, setPick] = useState<Pick | undefined>(() =>
     last && fresh(last) && !(map && last.reply) ? { at: 'talk', key: last.key } : undefined,
@@ -1336,10 +1378,11 @@ export function Board({
               roomy: true,
               flat: !!slot,
               caption: tour ? 116 : 0,
+              notes: noteRoom,
             },
           )
         : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }),
-    [tree, folded.notes, view, fieldW, boardH, !!map, !!rest, !!slot],
+    [tree, folded.notes, view, fieldW, boardH, !!map, !!rest, !!slot, noteRoom],
   )
   laidNow.current = laid
   // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
@@ -3144,7 +3187,7 @@ export function Board({
         {...(addrOf.get(n.key) ? attrsOf(addrOf.get(n.key)!) : {})}
         data-big={p.big ? '' : undefined}
         data-tile={p.tile ? '' : undefined}
-        data-refs={p.tile?.refs ? '' : undefined}
+        data-refs={p.tile?.refs || p.tile?.notes !== undefined ? '' : undefined}
         data-rows={p.type === 'card' && p.open ? '' : undefined}
         className={`xb-${p.type}${th ? ' xb-thread' : ''}`}
         data-kind={n.kind}
@@ -3332,6 +3375,12 @@ export function Board({
           )}
         </Btn>
         {p.tile?.refs && n.term && <TileRefs t={n.term} />}
+        {/* its notes, open: in the card itself, in the room the layout made for them */}
+        {p.tile?.notes !== undefined && (
+          <div className="xb-tile-notes" style={{ height: p.tile.notes }}>
+            <BoxNotes n={n} focus onClose={() => notesOpen.set(n.key, false)} />
+          </div>
+        )}
         {/* the thread you are on: whole in the Details pane's lower half when that pane shows, else the opened
             card's last row is your turn */}
         {th && view.at === n.key && slot
@@ -3347,7 +3396,9 @@ export function Board({
           />
         )}
         <span className="xb-side">
-          {map && n.kind !== 'thread' && n.kind !== 'visual' && n.key !== SETTLED && <NotePin n={n} />}
+          {map && n.kind !== 'thread' && n.kind !== 'visual' && n.key !== SETTLED && (
+            <NotePin n={n} inCard={!!p.tile} />
+          )}
           {!!redN && (
             <span className="xb-red" aria-label={`${redN} open concern${redN === 1 ? '' : 's'}`}>
               {redN}
