@@ -537,9 +537,6 @@
     },
     "design/no-value-in-class": {
       "count": 7
-    },
-    "tailwind/no-unknown-classes": {
-      "count": 1
     }
   },
   "src/components/ShortcutSheet.tsx": {

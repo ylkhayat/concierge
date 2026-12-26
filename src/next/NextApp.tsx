@@ -915,6 +915,7 @@ export function NextApp() {
     <div
       ref={setRoot}
       data-arr={arr}
+      data-settings={settingsOpen ? '' : undefined}
       data-focus={focused ? 'main' : undefined}
       className="shell bg-bg-app text-fg-1 antialiased"
       style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}

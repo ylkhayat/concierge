@@ -12,6 +12,7 @@ import { type BaseInfo, type Save, type SaveConfig } from './shared.ts'
 import { AccountUsage } from './Accounts.tsx'
 import { Aside } from './Aside.tsx'
 
+const FEW = 12 // the most allowed tools of one kind shown without asking: more are one line, opened by a click
 export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: SaveConfig }) {
   const x = setup?.config.exec
   const [rule, setRule] = useState('')
@@ -50,26 +51,32 @@ export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: Sav
                     .replace(/_/g, ' ')
                 : t
           return (
-            <Cluster gap={1.5} key={group} className="px-3.5 py-2.5">
-              <span className="w-24 shrink-0 text-small font-medium text-fg-3">{group}</span>
-              {list.map((t) => (
-                <span
-                  key={t}
-                  title={t}
-                  className="group/t relative inline-flex h-ctl-sm max-w-full items-center rounded-ctl bg-fill px-2 font-mono text-meta text-fg-2"
-                >
-                  <span className="truncate">{short(t)}</span>
-                  <Button
-                    variant="bare"
-                    onClick={() => save({ allowedTools: tools.filter((y) => y !== t) }, `No longer allowed: ${t}`)}
-                    aria-label={`Remove ${t}`}
-                    className="absolute inset-y-0 right-0 flex items-center rounded-ctl bg-fill-strong px-1 text-fg-3 opacity-0 transition-opacity hover:text-fail-text group-hover/t:opacity-100 focus-visible:opacity-100"
+            // (a long list is one line until opened: its name and how many, never a wall of chips)
+            <details key={group} open={list.length <= FEW} className="px-4 py-2.5">
+              <summary className="flex cursor-pointer list-none items-center gap-2 text-small font-medium text-fg-1">
+                {group}
+                <span className="font-normal tabular-nums text-fg-3">{list.length}</span>
+              </summary>
+              <Cluster gap={1.5} className="pt-2">
+                {list.map((t) => (
+                  <span
+                    key={t}
+                    title={t}
+                    className="group/t relative inline-flex h-ctl-sm max-w-full items-center rounded-ctl bg-fill px-2 font-mono text-meta text-fg-2"
                   >
-                    <X className="size-3" />
-                  </Button>
-                </span>
-              ))}
-            </Cluster>
+                    <span className="truncate">{short(t)}</span>
+                    <Button
+                      variant="bare"
+                      onClick={() => save({ allowedTools: tools.filter((y) => y !== t) }, `No longer allowed: ${t}`)}
+                      aria-label={`Remove ${t}`}
+                      className="absolute inset-y-0 right-0 flex items-center rounded-ctl bg-fill-strong px-1 text-fg-3 opacity-0 transition-opacity hover:text-fail-text group-hover/t:opacity-100 focus-visible:opacity-100"
+                    >
+                      <X className="size-3" />
+                    </Button>
+                  </span>
+                ))}
+              </Cluster>
+            </details>
           )
         })}
         <div className="flex items-center gap-1.5 px-3.5 py-2.5">

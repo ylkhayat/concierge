@@ -958,3 +958,14 @@ dialog.cmdk[open] {
 .arow-wrap:is(:hover, :focus-within) > .arow-act {
   opacity: 1;
 }
+
+/* Settings is a place of its own: the whole window. Its sidebar stands where the app's does (which is put away with
+   the chat box), and its top row is the way back */
+.shell[data-settings][data-arr] {
+  --shell-rail: 0px;
+  --dock-room: var(--s-8);
+}
+.shell[data-settings] > .rail,
+.shell[data-settings] .dock-row {
+  display: none;
+}

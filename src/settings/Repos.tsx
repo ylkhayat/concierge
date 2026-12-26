@@ -180,7 +180,7 @@ export function Repositories({
             org = setup?.cloneOn?.[`${owner}/*`] ?? [],
             orgVis = (vis.orgs?.[owner] ?? 'off') as VisMode
           return (
-            <section key={owner} className="card set-flat overflow-hidden">
+            <section key={owner} className="card overflow-hidden">
               <WorkspaceHead
                 owner={owner}
                 personal={!!o?.personal}

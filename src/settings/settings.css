@@ -1,38 +1,45 @@
-/* Settings: groups and setting rows sit on the page ground under a quiet label, a hairline between
-   rows, no card around them (src/ui/settings.tsx draws them). */
+/* Settings, in the shape of a settings app: the whole window is Settings (its own sidebar, the way back at its top;
+   no app sidebar, no chat box), each page a centred column under its title, each group of settings a card: rows of
+   one height, a hairline between two, the name and one line of what it does at the left, its control at the right
+   (src/ui/settings.tsx draws the groups and rows). */
 [data-set-group] {
-  --set-row-h: 44px;
+  --set-row-h: 52px;
 }
 [data-set-group] > header {
   padding: 0 0 var(--s-1);
 }
 [data-set-group] > header h3 {
-  font-size: var(--fs-meta);
+  font-size: var(--fs-small);
   font-weight: 510;
-  line-height: 16px;
-  color: var(--fg-3);
+  line-height: var(--lh-small);
+  color: var(--fg-1);
 }
 /* a group about several machines kept in step (Group fleet): told from this machine's own by the accent */
 [data-set-group][data-fleet] > header h3 {
   color: var(--color-accent-text);
 }
 [data-set-group] > header p {
-  color: var(--fg-4);
+  color: var(--fg-3);
 }
-[data-set-group] > .card {
-  background: none;
+/* the card: a raised ground with a hairline round it (structure, never a state), its rows parted by hairlines */
+[data-settings-page] .card:not(.card .card),
+[data-settings-page] :is(ul, div, p).rounded-ctl.ring-1.ring-line:not(.card *) {
+  border-radius: var(--radius-card);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+/* (a list inside a card is the card's own rows: no second frame in the first) */
+[data-settings-page] .card :is(ul, div, p).rounded-ctl.ring-1.ring-line {
   border-radius: 0;
   box-shadow: none;
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
 }
 [data-set-group] [data-setting-row] {
   min-height: var(--set-row-h);
 }
-/* a setting row has no fill: its words start on the column's edge, where the headings start, in a group or not */
-[data-settings-page] [data-setting-row] {
-  padding-inline: 0;
+/* what a group's card holds that is not a row (a bar, a few numbers, a line of words) keeps the rows' inset */
+[data-set-group] > .card > :where(div, p, ul, ol, table):not([data-setting-row]) {
+  padding-inline: var(--s-4);
 }
 :is([data-set-group], [data-settings-page]) [data-setting-row] > span:first-child {
   width: 16px;
@@ -43,55 +50,6 @@
   width: 16px;
   height: 16px;
   color: var(--fg-4);
-}
-
-/* a box that held rows or numbers is a section on the ground: a hairline over it, nothing around it */
-.card.set-flat {
-  background: none;
-  border-radius: 0;
-  box-shadow: none;
-  border: 0;
-  border-top: 1px solid var(--line);
-}
-.card.set-flat > :is(header, div) {
-  padding-inline: 0;
-}
-
-/* any card left on a settings page is a section on the ground too: a hairline over it, nothing around it
-   (a card inside a card keeps its own look: it is the inner part of that section) */
-[data-settings-page] .card:not(.card .card) {
-  background: none;
-  border-radius: 0;
-  box-shadow: none;
-  border: 0;
-  border-top: 1px solid var(--line);
-  padding-inline: 0;
-}
-/* its rows, not its controls: a kit button (btn-*) keeps the padding its size gives it */
-[data-settings-page] .card:not(.card .card) > :is(header, div, p, a, button):not([class*='btn-']) {
-  padding-inline: 0;
-}
-[data-settings-page] .card:not(.card .card) :is(th, td):first-child {
-  padding-left: 0;
-}
-/* a card that is pressed (an account) is a row on that ground: its words on the column's edge and its fill 8px past
-   them on each side (frame.css .row-inset), while its hairline stays on the column's edges */
-[data-settings-page] :is(button, a).card:not(.card .card) {
-  width: calc(100% + 16px);
-  margin-inline: calc(var(--s-2) * -1);
-  padding-inline: var(--s-2);
-  border-top: 0;
-  border-radius: var(--radius-ctl);
-  background: linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 1px no-repeat;
-}
-[data-settings-page] :is(button, a).card:not(.card .card):hover {
-  background:
-    linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 1px no-repeat,
-    var(--surface-hover);
-}
-/* a flattened section no longer clips: a row's fill hangs 8px outside it */
-[data-settings-page] .card.set-flat {
-  overflow: visible;
 }
 
 /* a field drawn as a label around its input ("$ 12") is a 28px control like the others */
@@ -110,33 +68,35 @@
    and the context pane stands beside it, held in view while the column scrolls; the whole never wider than a Skills
    page (1600), never edge to edge on a 2560 screen. Below 700 the column is the pane. */
 .set-stage {
-  max-width: 1600px;
+  justify-content: center;
 }
 .set-col {
   max-width: var(--dock-w);
 }
-@container stage (min-width: 1700px) {
-  .set-col {
-    max-width: 960px;
-  }
-  /* (the column widens for its tables; its running text keeps the reading column's width) */
-  .set-col p {
-    max-width: var(--dock-w);
-  }
+/* the page's name, in the column: large, with the one line of what the page holds under it */
+.set-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-6) 0 var(--s-4);
+}
+.set-title > h2 {
+  font-size: var(--fs-page);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--fg-1);
+}
+.set-title > p {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--fg-3);
+}
+/* the column's sections stand apart by one step of the scale */
+[data-settings-page] > * + * {
+  margin-top: var(--s-6);
 }
 
-/* a boxed list (a ring around rows: the keys, their addresses, the repositories to add) is a section on the ground too:
-   a hairline over and under it, its rows' words on the column's edge, as a group's rows are */
-[data-settings-page] :is(ul, div, p).rounded-ctl.ring-1.ring-line {
-  border-radius: 0;
-  box-shadow: none;
-  border: 0;
-  border-top: 1px solid var(--line);
-  padding-inline: 0;
-}
-[data-settings-page] ul.rounded-ctl.ring-1.ring-line > li {
-  padding-inline: 0;
-}
 /* an icon in a tile (a workflow, a skill, a repository) is the bare icon every setting row has */
 [data-settings-page] [data-set-tile] {
   width: 16px;
@@ -162,23 +122,8 @@
 [data-settings-page] :is([data-set-name], .font-mono.tabular-nums) {
   font-family: var(--font-sans);
 }
-/* a quiet empty line starts on the column's edge, where the rows' words do */
-[data-settings-page] .state-line {
-  padding-inline: 0;
-}
-
 /* the pages' column beside a page: its hairline goes on through the chat box's row under the page (the shell's grid
    puts that row below every page), so the column reads as one from head to foot */
 .set-navcol {
   position: relative;
-}
-.set-navcol::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  right: -1px;
-  width: 1px;
-  height: var(--dock-h);
-  background: var(--line);
-  pointer-events: none;
 }

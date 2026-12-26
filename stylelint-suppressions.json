@@ -34,14 +34,8 @@
     "declaration-property-value-disallowed-list": {
       "count": 1
     },
-    "design/no-position": {
-      "count": 1
-    },
-    "design/no-fixed-max-width": {
-      "count": 2
-    },
     "design/no-restyle": {
-      "count": 24
+      "count": 4
     }
   },
   "src/design/frame.css": {

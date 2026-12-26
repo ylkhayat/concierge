@@ -153,6 +153,7 @@
   --fs-heading: 16px;
   --fs-title: 18px;
   --fs-display: 18px;
+  --fs-page: 24px; /* a page's name set in its own column (Settings), where the page has no bar for it */
   --lh-micro: 16px;
   --lh-meta: 16px;
   --lh-small: 20px;

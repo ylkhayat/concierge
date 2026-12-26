@@ -253,7 +253,7 @@ export function SkillSources({
       .join('-')
       .replace(/[^\w.-]/g, '_')
   return (
-    <div className="card set-flat overflow-hidden">
+    <div className="card overflow-hidden">
       {list.length === 0 && <Empty quiet title="No sources yet" className="border-b border-line" />}
       {list.map((url) => {
         const from = skills.filter((x) => x.source === slug(url))

@@ -48,7 +48,6 @@ import { ListRow, SectionLabel } from '../next/kit/Row.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Shell } from '../settings/Shell.tsx'
 import { AsideNode } from '../settings/Aside.tsx'
-import { atLeast, useBand } from '../design/bands.ts'
 import { type SettingsTab, type Toast, type Save, type SaveConfig } from '../settings/shared.ts'
 import { Agents } from '../settings/Accounts.tsx'
 import { Repositories } from '../settings/Repos.tsx'
@@ -165,8 +164,6 @@ const NAV: { group: string; pages: Page[] }[] = [
   },
 ]
 
-// the pages that have a context pane at ultra width (settings/Aside.tsx)
-const ASIDE_TABS = new Set<SettingsTab>(['spend', 'about', 'machines'])
 const PAGES = NAV.flatMap((g) => g.pages)
 // Basic (level.ts): the pages it keeps; the rest are Advanced's, named under the pages
 const BASIC_PAGES = new Set<SettingsTab>(['repos', 'accounts', 'connections', 'spend', 'appearance', 'about'])
@@ -237,8 +234,6 @@ export function SettingsDialog({
   const [q, setQ] = useState('')
   const main = useRef<HTMLElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
-  const band = useBand(stageRef)
-  const [asideNode, setAsideNode] = useState<HTMLElement | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -519,7 +514,6 @@ export function SettingsDialog({
       (t) => t.id !== 'workflows' || uses('review') || uses('exec'),
     ),
   })).filter((g) => g.pages.length)
-  const ultra = !!band && atLeast(band, 'ultra') && ASIDE_TABS.has(tab) && !phone
   const nextBody = (
     <div ref={stageRef} className="stage flex min-h-0 flex-1">
       {levelSwitch.dialog}
@@ -527,8 +521,12 @@ export function SettingsDialog({
         aria-label="Settings sections"
         className={`flex min-h-0 shrink-0 flex-col border-r border-line ${phone ? (list ? 'flex-1 border-r-0' : 'hidden') : 'set-navcol w-nav-w'}`}
       >
-        <div className="flex h-page-head shrink-0 items-center px-pane-pad">
-          <h1 className="type-title">Settings</h1>
+        <div className="flex h-page-head shrink-0 items-center px-2">
+          {/* the way back, where an app's settings have it: the top of their own sidebar (Esc does the same) */}
+          <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={onClose}>
+            {back ? `Back to ${back}` : 'Back to app'}
+          </Button>
+          <h1 className="sr-only">Settings</h1>
         </div>
         <div className={`relative w-full shrink-0 px-4 pb-2 ${list ? 'max-w-sm' : ''}`}>
           <SearchField
@@ -621,36 +619,39 @@ export function SettingsDialog({
         onFocusCapture={touched}
         className={`pane-main flex min-h-0 min-w-0 flex-1 flex-col ${list ? 'hidden' : ''}`}
       >
-        <PageHead
-          name={current.label}
-          sub={
-            <span className="inline-flex max-w-full items-center gap-1">
-              <span className="truncate">{HINT_NEXT[current.id] ?? current.hint}</span>
-              {HELP_NEXT[current.id] && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={CircleHelp}
-                  label="About this page"
-                  tipSide="bottom"
-                  tip={
-                    <span className="flex w-72 max-w-full whitespace-normal text-left">{HELP_NEXT[current.id]}</span>
-                  }
-                />
-              )}
-            </span>
-          }
-          lead={
-            phone ? (
-              <IconButton icon={ArrowLeft} label="All settings" onClick={() => setSections(true)} />
-            ) : back ? (
-              // opened from a link on a page: one click (or Esc) goes back to it, as it was
-              <Button variant="outline" size="sm" icon={ArrowLeft} keys="Esc" onClick={onClose}>
-                Back to {back}
-              </Button>
-            ) : undefined
-          }
-        />
+        {/* a phone has no sidebar beside the page: the page's head names it and holds the way to the sections */}
+        {phone && (
+          <PageHead
+            name={current.label}
+            sub={
+              <span className="inline-flex max-w-full items-center gap-1">
+                <span className="truncate">{HINT_NEXT[current.id] ?? current.hint}</span>
+                {HELP_NEXT[current.id] && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={CircleHelp}
+                    label="About this page"
+                    tipSide="bottom"
+                    tip={
+                      <span className="flex w-72 max-w-full whitespace-normal text-left">{HELP_NEXT[current.id]}</span>
+                    }
+                  />
+                )}
+              </span>
+            }
+            lead={
+              phone ? (
+                <IconButton icon={ArrowLeft} label="All settings" onClick={() => setSections(true)} />
+              ) : back ? (
+                // opened from a link on a page: one click (or Esc) goes back to it, as it was
+                <Button variant="outline" size="sm" icon={ArrowLeft} keys="Esc" onClick={onClose}>
+                  Back to {back}
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
         <PaneScroll dock>
           <RowFail.Provider value={fail ?? {}}>
             <LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
@@ -658,16 +659,17 @@ export function SettingsDialog({
                 {/* the page's measure (settings.css .set-stage): the form column, the chat box on its edges, and at
                     ultra the context pane beside it; words and rows start on the column's own edge (flush-col) */}
                 <div className="set-stage flex items-start gap-8 px-page-pad pb-6 pt-2">
-                  <div data-settings-page className="set-col flush-col min-w-0 flex-1 animate-[fade-in_120ms]">
-                    <AsideNode.Provider value={ultra ? asideNode : null}>{pageBody}</AsideNode.Provider>
+                  <div data-settings-page className="set-col min-w-0 flex-1 animate-[fade-in_120ms]">
+                    {!phone && (
+                      <header className="set-title">
+                        <h2>{current.label}</h2>
+                        <p>{HINT_NEXT[current.id] ?? current.hint}</p>
+                        {HELP_NEXT[current.id] && <p>{HELP_NEXT[current.id]}</p>}
+                      </header>
+                    )}
+                    {/* (one column at every width: what stood in a pane beside the page is a section of it) */}
+                    <AsideNode.Provider value={null}>{pageBody}</AsideNode.Provider>
                   </div>
-                  {ultra && (
-                    <aside
-                      ref={setAsideNode}
-                      aria-label="About this page"
-                      className="set-aside flush-col sticky top-2 w-context-w shrink-0 border-l border-line pl-6"
-                    />
-                  )}
                 </div>
               </Caught>
             </LoadFail.Provider>
