@@ -1,9 +1,10 @@
 // A pin: a small button on a thing that opens a panel beside it and leaves it open (a note on a box, as a comment
 // pin does on a canvas). Unlike <Pop>, several stay open at once: nothing closes a pin but its own button, its Close,
-// or Escape (the one the focus is in, else the one opened last). Opened, the focus goes to its first field. It follows
+// or Escape (the one the focus is in, else the one opened last). Whoever holds it may open it too (`open`, `onOpen`:
+// a click on the thing itself). Opened, the focus goes to its first field. It follows
 // the thing it is on (pop.ts anchors it) and is gone with it.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { LucideIcon } from 'lucide-react'
+import { X, type LucideIcon } from 'lucide-react'
 import { Button, IconButton } from '../../design/Button.tsx'
 import { hide, showAt, type Place } from '../../design/pop.ts'
 
@@ -29,6 +30,7 @@ export function Pin({
   count,
   children,
   place = { side: 'right', align: 'start' },
+  open: held,
   onOpen,
 }: {
   icon: LucideIcon
@@ -40,14 +42,23 @@ export function Pin({
   count?: number
   children: ReactNode
   place?: Place
+  /** held by the caller: open or not, with `onOpen` told every change. Left out, the pin holds it itself. */
+  open?: boolean
   onOpen?: (open: boolean) => void
 }) {
   const id = 'pin' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const btn = useRef<HTMLButtonElement>(null),
     pop = useRef<HTMLDivElement>(null)
-  const [on, setOn] = useState(false)
+  const [own, setOwn] = useState(false)
+  const on = held ?? own
   const now = useRef({ place, onOpen })
   now.current = { place, onOpen }
+  const setOn = (v: boolean) => {
+    setOwn(v)
+    now.current.onOpen?.(v)
+  }
+  const set = useRef(setOn)
+  set.current = setOn
   useLayoutEffect(() => {
     const el = pop.current,
       b = btn.current
@@ -57,16 +68,14 @@ export function Pin({
     const me = {
       el,
       close: () => {
-        setOn(false)
+        set.current(false)
         b.focus({ preventScroll: true })
       },
     }
     open.push(me)
-    now.current.onOpen?.(true)
     return () => {
       open.splice(open.indexOf(me), 1)
       hide(el)
-      now.current.onOpen?.(false)
     }
   }, [on])
   useEffect(() => {
@@ -111,6 +120,11 @@ export function Pin({
         className="pop pin hidden max-h-96 w-80 max-w-full flex-col gap-2 overflow-y-auto rounded-ctl p-3 text-small shadow-e2 open:flex"
       >
         {on && children}
+        {on && (
+          <span className="pin-close">
+            <IconButton size="sm" icon={X} label="Close (Esc)" onClick={() => setOn(false)} />
+          </span>
+        )}
       </div>
     </>
   )

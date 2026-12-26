@@ -186,7 +186,7 @@ import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { CONCLUDED, TurnsCtx } from './turns.ts'
 import { RefsCtx } from './refs.ts'
-import { NOTE_WORD, NotesCtx, notesAt } from './notes.ts'
+import { NOTE_WORD, NotesCtx, NotesOpenCtx, notesAt } from './notes.ts'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
@@ -474,7 +474,8 @@ function BoxNotes({ n }: { n: WNode }) {
 /** A box's notes, as a pin on it (kit/Pin.tsx): the note icon, with how many when there are some. Pressed, the notes
  *  open beside the box with the focus in "Note on this box…"; several boxes' notes stay open at once, Esc closes one. */
 function NotePin({ n }: { n: WNode }) {
-  const c = useContext(NotesCtx)
+  const c = useContext(NotesCtx),
+    o = useContext(NotesOpenCtx)
   if (!c) return null
   const count = notesAt(c.list, n.key)
   return (
@@ -484,6 +485,8 @@ function NotePin({ n }: { n: WNode }) {
         label={count ? `${count} note${count === 1 ? '' : 's'} on ${n.title}` : `Add a note on ${n.title}`}
         name={`Notes on ${n.title}`}
         count={count || undefined}
+        open={o ? o.open.has(n.key) : undefined}
+        onOpen={o ? (on) => o.set(n.key, on) : undefined}
       >
         <BoxNotes n={n} />
       </Pin>
@@ -947,6 +950,22 @@ export function Board({
   const last = talks.at(-1)
   // (on the map an old exchange is not shown at rest: its lane is for what comes next; a fresh one, under two minutes old, is)
   const fresh = (x?: Exchange) => !!x && (!map || Date.now() - Date.parse(x.at) < 120_000)
+  const notesKept = !!useContext(NotesCtx)
+  const [noteKeys, setNoteKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const notesOpen = useMemo(
+    () => ({
+      open: noteKeys,
+      set: (k: string, on: boolean) =>
+        setNoteKeys((was) => {
+          if (was.has(k) === on) return was
+          const next = new Set(was)
+          if (on) next.add(k)
+          else next.delete(k)
+          return next
+        }),
+    }),
+    [noteKeys],
+  )
   const [pick, setPick] = useState<Pick | undefined>(() =>
     last && fresh(last) && !(map && last.reply) ? { at: 'talk', key: last.key } : undefined,
   )
@@ -1587,8 +1606,12 @@ export function Board({
   }, [pick?.at, onNode?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- your hand: open and close, focus, step back out, fit all ---------------------------------------------------------
+  // (a box has parts when something other than a review thread is inside it)
+  const p0 = (k: string) => (tree.kids.get(k) ?? []).some((c) => tree.nodes.get(c)?.kind !== 'thread')
   const toggle = (k: string) => {
     const n = tree.nodes.get(k)
+    // a card with nothing inside, clicked: its notes open beside it (the place to write about it), and stay open
+    if (map && notesKept && n && n.kind !== 'thread' && n.kind !== 'visual' && !p0(k)) notesOpen.set(k, true)
     if (tour) setTour(undefined) // a box clicked during a tour: the tour ends, the box is yours
     setCur(k)
     if (map) {
@@ -3392,657 +3415,660 @@ export function Board({
     </div>
   )
   return (
-    <div
-      ref={outer}
-      className="xb"
-      data-docked={docked ? '' : undefined}
-      data-touring={tour ? '' : undefined}
-      data-map={map ? '' : undefined}
-    >
-      {!map && (
-        // a ticket's board has the same head as the map's, across the whole pane (its block is capped, its head is not)
-        <div className="xb-maphead pane-head">
-          <div className="xb-crumbs">
-            <span className="xb-maphead-name">Board</span>
-          </div>
-          {viewCtl}
-        </div>
-      )}
-      <i ref={overEl} aria-hidden className="xb-over" />
+    <NotesOpenCtx.Provider value={notesOpen}>
       <div
-        ref={root}
-        className="xb-stage"
-        tabIndex={-1}
-        data-glide={glide ? '' : undefined}
-        data-focus={focusBox !== undefined ? 'thread' : undefined}
-        style={{
-          ...(glide ? ({ '--glide-ms': `${glide}ms` } as CSSProperties) : {}),
-          // (the map keeps the room the folded lane leaves it: the lane opened covers its foot, it never re-lays the map)
-          ...(laneMode && dim.total > 0 && dockH !== undefined
-            ? { flex: 'none', height: dim.total - Math.min(dockH, FOLD_H) }
-            : {}),
-          ...(side ? { marginRight: SIDE_W } : {}),
-        }}
-        data-board-keys
-        onKeyDown={onKey}
+        ref={outer}
+        className="xb"
+        data-docked={docked ? '' : undefined}
+        data-touring={tour ? '' : undefined}
+        data-map={map ? '' : undefined}
       >
-        {/* the page's reads have not landed: said in the frame's middle after a beat (a fast load shows nothing) */}
-        {loading && (
-          <p role="status" className="xb-loading">
-            <i aria-hidden />
-            Loading the board
-          </p>
-        )}
-        {area.w > 0 && (
-          <>
-            {/* the map's own layer: everything laid out in its coordinates, moved and scaled as one (the view) */}
-            <div ref={layer} className="xb-view">
-              {!loading && (
-                <>
-                  <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-                    {laid.wires
-                      .filter((w) => !cardIds.has(w.id))
-                      .map((w) => (
-                        <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />
-                      ))}
-                  </svg>
-                  {laid.items
-                    .filter((p) => !isVis(p) && (p.type === 'region' || p.type === 'line' || p.type === 'text'))
-                    .map(item)}
-                  <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-                    {laid.wires
-                      .filter((w) => cardIds.has(w.id))
-                      .map((w) => (
-                        <path
-                          key={w.id}
-                          d={w.d}
-                          data-k={w.kind}
-                          data-dim={w.dim ? '' : undefined}
-                          data-on={
-                            w.id === `wire:${over}` ||
-                            (!!over &&
-                              !!tree.nodes.get(w.id.slice(5))?.parent &&
-                              (tree.nodes.get(w.id.slice(5))!.parent === over ||
-                                tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) ||
-                            w.id === `wire:${cur}` ||
-                            (pick?.at === 'node' && w.id === `wire:${pick.key}`)
-                              ? ''
-                              : undefined
-                          }
-                          markerStart={w.kind === 'red' ? 'url(#xb-dot-red)' : undefined}
-                          markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined}
-                        />
-                      ))}
-                  </svg>
-                  {laid.items.filter((p) => !isVis(p) && p.type === 'card').map(item)}
-                  {/* (the visuals in a group of their own: a frame that changes from a line to a card is never mounted again, so it
-                  never reloads) */}
-                  {laid.items.filter(isVis).map(item)}
-                  {laid.items
-                    .filter((p) => !isVis(p) && (p.type === 'row' || p.type === 'note' || p.type === 'more'))
-                    .map(item)}
-                  {maker && <Maker x={maker.x} y={maker.y} />}
-                  {ghosts.map((g) => (
-                    <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />
-                  ))}
-                  <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-                    <defs>
-                      <marker
-                        id="xb-arrow"
-                        viewBox="0 0 8 8"
-                        refX="7"
-                        refY="4"
-                        markerWidth="7"
-                        markerHeight="7"
-                        orient="auto-start-reverse"
-                      >
-                        <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" />
-                      </marker>
-                      <marker
-                        id="xb-arrow-red"
-                        viewBox="0 0 8 8"
-                        refX="7"
-                        refY="4"
-                        markerWidth="7"
-                        markerHeight="7"
-                        orient="auto-start-reverse"
-                      >
-                        <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" />
-                      </marker>
-                      <marker id="xb-dot-red" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5">
-                        <circle cx="3" cy="3" r="3" className="xb-arrowhead-red" />
-                      </marker>
-                    </defs>
-                    {routed.map(({ l, r }) => (
-                      <path
-                        key={l.id}
-                        d={r.d}
-                        data-temp={l.keep ? undefined : ''}
-                        data-on={view.at === l.from || view.at === l.to ? '' : undefined}
-                        markerEnd="url(#xb-arrow)"
-                      />
-                    ))}
-                  </svg>
-                  {routed.map(({ l, r }) =>
-                    !l.label ? null : r.label ? (
-                      <span
-                        key={`label:${l.id}`}
-                        className="xb-link-label"
-                        data-temp={l.keep ? undefined : ''}
-                        style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}
-                      >
-                        {l.label}
-                      </span>
-                    ) : (
-                      <Tip key={`label:${l.id}`} text={l.label}>
-                        <span
-                          className="xb-link-hit"
-                          style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }}
-                        />
-                      </Tip>
-                    ),
-                  )}
-                </>
-              )}
-              {zoomed && zr && !map && zoomed.kind !== 'visual' && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  keys={K.boardOut}
-                  tip="Back out: the whole board"
-                  className="xb-back"
-                  style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }}
-                  onClick={back}
-                >
-                  {zoomed.parent ? `Up to ${tree.nodes.get(zoomed.parent)?.title}` : 'All of it'}
-                </Button>
-              )}
-              {!docked && !loading && (
-                <section
-                  ref={boxRef}
-                  className="xb-box"
-                  aria-label="The agent"
-                  aria-live="polite"
-                  style={{
-                    width: bw,
-                    maxHeight: Math.min(BOX_MAX, boardH - 24),
-                    transform: `translate(${placed?.x ?? fieldW}px, ${placed?.y ?? 12}px)`,
-                  }}
-                >
-                  {box}
-                </section>
-              )}
+        {!map && (
+          // a ticket's board has the same head as the map's, across the whole pane (its block is capped, its head is not)
+          <div className="xb-maphead pane-head">
+            <div className="xb-crumbs">
+              <span className="xb-maphead-name">Board</span>
             </div>
-            {map &&
-              (() => {
-                // the way back: the whole work › the term in view › the part opened in it, each a click back to it
-                const top = tree.roots[0],
-                  F = laid.zoom ?? top
-                const opened = [...view.open].find(
-                  (k) => tree.nodes.get(k)?.parent === F && laid.items.some((i) => i.node === k && i.type === 'region'),
-                )
-                const crumbs = [...pathTo(tree, F), ...(opened ? [opened] : [])]
-                const show = (c: string) => {
-                  const p = tree.nodes.get(c)?.parent
-                  setHand(
-                    c === top
-                      ? { open: new Set(), closed: new Set() }
-                      : { focus: p === top ? undefined : p, open: new Set([c]), closed: new Set() },
-                  )
-                  setCur(c)
-                }
-                return (
+            {viewCtl}
+          </div>
+        )}
+        <i ref={overEl} aria-hidden className="xb-over" />
+        <div
+          ref={root}
+          className="xb-stage"
+          tabIndex={-1}
+          data-glide={glide ? '' : undefined}
+          data-focus={focusBox !== undefined ? 'thread' : undefined}
+          style={{
+            ...(glide ? ({ '--glide-ms': `${glide}ms` } as CSSProperties) : {}),
+            // (the map keeps the room the folded lane leaves it: the lane opened covers its foot, it never re-lays the map)
+            ...(laneMode && dim.total > 0 && dockH !== undefined
+              ? { flex: 'none', height: dim.total - Math.min(dockH, FOLD_H) }
+              : {}),
+            ...(side ? { marginRight: SIDE_W } : {}),
+          }}
+          data-board-keys
+          onKeyDown={onKey}
+        >
+          {/* the page's reads have not landed: said in the frame's middle after a beat (a fast load shows nothing) */}
+          {loading && (
+            <p role="status" className="xb-loading">
+              <i aria-hidden />
+              Loading the board
+            </p>
+          )}
+          {area.w > 0 && (
+            <>
+              {/* the map's own layer: everything laid out in its coordinates, moved and scaled as one (the view) */}
+              <div ref={layer} className="xb-view">
+                {!loading && (
                   <>
-                    <div className="xb-maphead pane-head">
-                      {/* the board's pages: the map, and each picture the agent drew (shown alone, large) */}
-                      {pages.length > 0 && (
-                        <div className="xb-pages">
-                          <Tabs
-                            size="sm"
-                            label="Pages of the board"
-                            value={zoomed?.kind === 'visual' ? zoomed.key : MAP_PAGE}
-                            onChange={(v) => (v === MAP_PAGE ? fitAll() : focusOn(v))}
-                            options={[
-                              { id: MAP_PAGE, label: 'Map', icon: MapIcon },
-                              ...pages.map((n) => ({
-                                id: n.key,
-                                label: <span className="max-w-40 truncate">{n.title}</span>,
-                                icon: ImageIcon,
-                              })),
-                            ]}
+                    <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+                      {laid.wires
+                        .filter((w) => !cardIds.has(w.id))
+                        .map((w) => (
+                          <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />
+                        ))}
+                    </svg>
+                    {laid.items
+                      .filter((p) => !isVis(p) && (p.type === 'region' || p.type === 'line' || p.type === 'text'))
+                      .map(item)}
+                    <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+                      {laid.wires
+                        .filter((w) => cardIds.has(w.id))
+                        .map((w) => (
+                          <path
+                            key={w.id}
+                            d={w.d}
+                            data-k={w.kind}
+                            data-dim={w.dim ? '' : undefined}
+                            data-on={
+                              w.id === `wire:${over}` ||
+                              (!!over &&
+                                !!tree.nodes.get(w.id.slice(5))?.parent &&
+                                (tree.nodes.get(w.id.slice(5))!.parent === over ||
+                                  tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) ||
+                              w.id === `wire:${cur}` ||
+                              (pick?.at === 'node' && w.id === `wire:${pick.key}`)
+                                ? ''
+                                : undefined
+                            }
+                            markerStart={w.kind === 'red' ? 'url(#xb-dot-red)' : undefined}
+                            markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined}
                           />
-                        </div>
-                      )}
-                      <nav className="xb-crumbs" aria-label="Where you are on the map">
-                        {crumbs.length <= 1 && pages.length === 0 && <span className="xb-maphead-name">Map</span>}
-                        {crumbs.length > 1 &&
-                          (() => {
-                            // the middle of a long way back folds into one "…" menu before any word is cut
-                            const narrow = fieldW < 720,
-                              mid = crumbs.length > (narrow ? 2 : 3) ? crumbs.slice(narrow ? 0 : 1, -2) : [],
-                              shown = mid.length ? [...(narrow ? [] : [crumbs[0]]), '…', ...crumbs.slice(-2)] : crumbs
-                            return shown.map((c, i) => (
-                              <span key={c} className="xb-crumb">
-                                {i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}
-                                {c === '…' ? (
-                                  <Menu
-                                    variant="ghost"
-                                    size="sm"
-                                    label={`${mid.length} more levels`}
-                                    items={mid.map((m) => ({
-                                      id: m,
-                                      label: tree.nodes.get(m)?.title ?? m,
-                                      onSelect: () => show(m),
-                                    }))}
-                                  >
-                                    …
-                                  </Menu>
-                                ) : (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    aria-current={i === shown.length - 1 ? 'location' : undefined}
-                                    onClick={() => show(c)}
-                                  >
-                                    <span className="truncate">{tree.nodes.get(c)?.title}</span>
-                                  </Button>
-                                )}
-                              </span>
-                            ))
-                          })()}
-                      </nav>
-                      {/* written from things that have since moved: said here, with the way to write it again (kit/Rests.tsx) */}
-                      {(updating ?? atWork) ? (
-                        <Tip text={(updating ?? atWork)!.tip}>
-                          <span role="status" className="xb-updating">
-                            <i aria-hidden />
-                            {(updating ?? atWork)!.words}
-                          </span>
-                        </Tip>
-                      ) : (
-                        <Outdated />
-                      )}
-                      {viewCtl}
-                      <Tabs
-                        size="sm"
-                        label="Lens"
-                        value={map.lens}
-                        onChange={(v) => map.setLens(v as Lens)}
-                        options={[
-                          { id: 'business', label: 'Business' },
-                          { id: 'technical', label: 'Technical' },
-                        ]}
-                      />
-                    </div>
-                  </>
-                )
-              })()}
-            <div
-              className="xb-pointer"
-              // (a pointing device, not a presence: it comes in only to show something (a tour's step, an answer at a box,
-              // boxes being drawn) and is gone otherwise. An agent merely at work is said in the head, never by a cursor
-              // standing on the map, which on a reload flew in from nowhere)
-              data-away={!agentOn && ptr.mode !== 'drawing' ? '' : undefined}
-              data-click={tv?.click ? '' : undefined}
-              data-mode={ptr.mode}
-              data-thinking={thinking ? '' : undefined}
-              data-near={ptip.x > fieldW - 280 ? '' : undefined}
-              ref={ptrEl} // (its transform is the player's: written by the trip's frames or the anchor, never by React)
-              aria-hidden
-            >
-              <svg viewBox="0 0 20 22" className="xb-cursor">
-                <path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" />
-              </svg>
-              <i className="xb-ring" aria-hidden />
-              <span ref={tagRef} className="xb-tag" style={{ transform: `translate(${tagAt.x}px, ${tagAt.y}px)` }}>
-                {ptr.mode === 'idle' ? (
-                  ptr.tag
-                ) : (
-                  <>
-                    <Spinner size="sm" />
-                    {ptr.tag}
-                    {ptr.mode === 'working' && since && <Ticking since={since} />}
-                  </>
-                )}
-                {thinking && talk && (
-                  // your words ride the tag, on the side away from the box the pointer is on: never over the tag, the box or the status pill
-                  <span className="xb-say xb-say-mine" data-side="br" data-up={tagAt.y < 0 ? '' : undefined}>
-                    <span className="xb-say-text">{plain(talk.ask).slice(0, 160)}</span>
-                  </span>
-                )}
-              </span>
-            </div>
-          </>
-        )}
-      </div>
-      {tour && skipNote && (
-        <span className="sr-only" role="status">
-          {skipNote}
-        </span>
-      )}
-      {area.w > 0 && tour && stepOn && (
-        // the step's text beside the pointer, in the agent's voice: whole (it scrolls inside itself past its height)
-        // the agent talking from its pointer: one layer that travels with it (the same move), its text when it is there
-        <div
-          ref={followEl}
-          className="xb-tourfollow"
-          data-shown={shown}
-          data-words={words.length}
-          data-step={tour.i + 1}
-          data-steps={tour.steps.length}
-          data-mode={tour.mode}
-        >
-          <section
-            ref={cardRef}
-            className="xb-say"
-            data-side={cardAt.side}
-            data-far={far ? '' : undefined}
-            data-travel={travel ? '' : undefined}
-            aria-label={`The agent, step ${tour.i + 1} of ${tour.steps.length}`}
-            aria-live="polite"
-            style={{
-              maxWidth: Math.round(Math.max(200, Math.min(320, Math.max(ptip.x, fieldW - ptip.x) - 20))),
-              transform: travel ? 'translate(12px, 12px)' : `translate(${cardAt.x}px, ${cardAt.y}px)`,
-            }}
-          >
-            {travel ? (
-              <span className="xb-say-wait" aria-hidden>
-                …
-              </span>
-            ) : (
-              <>
-                {/* (every word is there from the first frame, those not written yet unseen: the bubble has its final size at once) */}
-                <p className="xb-say-text">
-                  {words.map((w, i) => (
-                    <span
-                      key={i}
-                      className={w.lead ? 'xb-say-lead' : undefined}
-                      data-unseen={i >= shown ? '' : undefined}
-                      data-caret={i === shown - 1 && shown < words.length ? '' : undefined}
-                    >
-                      {i > 0 && ' '}
-                      {w.code ? <code>{w.text}</code> : w.text}
-                    </span>
-                  ))}
-                </p>
-              </>
-            )}
-          </section>
-        </div>
-      )}
-      {docked && !map && (
-        <section ref={boxRef} className="xb-dock" aria-label="The agent" aria-live="polite">
-          {box}
-        </section>
-      )}
-      {ch && ch.sig === sig && !tour && (trailOn || !playing) && (
-        // the step trail and the replay control: an overlay on the board's foot (absolute, nothing under it moves). The step now, the
-        // last three faintly; once it has ended the lines fade and the replay icon stays until the next exchange
-        <div
-          className="xb-trail"
-          data-state={playing ? 'playing' : 'done'}
-          data-fade={!playing && !trailOn ? '' : undefined}
-          style={{ bottom: (laneMode ? (dockH ?? 0) : 0) + 12 }}
-        >
-          <div className="xb-trail-lines" aria-live="polite" aria-label="What the agent is changing on the board">
-            {[3, 2, 1, 0].map((age) => {
-              const t = ch.frame.trail.find((x) => x.age === age)
-              return (
-                <p key={age} className="xb-trail-line" data-age={age} data-on={t ? '' : undefined}>
-                  {t && <span className="xb-trail-dot" aria-hidden />}
-                  {t?.label ?? ''}
-                </p>
-              )
-            })}
-          </div>
-          <div className="xb-trail-foot">
-            {!playing && (
-              <Button variant="ghost" size="sm" icon={RotateCcw} label="Replay the changes" onClick={replay} />
-            )}
-          </div>
-        </div>
-      )}
-      {lanePaned &&
-        nextSlot &&
-        createPortal(<LaneFoldCtx.Provider value={false}>{rest}</LaneFoldCtx.Provider>, nextSlot)}
-      {laneMode && (
-        <section
-          ref={boxRef}
-          className="xb-dock"
-          data-lane
-          data-open={open ? '' : undefined}
-          data-map
-          data-reviews={laneRevs ? '' : undefined}
-          aria-label="The agent"
-          aria-live="polite"
-          data-side={side ? '' : undefined}
-          hidden={lanePaned || undefined}
-          style={side ? undefined : { height: dockH }}
-        >
-          <div ref={inner} className="xb-dock-in">
-            {tour ? (
-              <p className="xb-tourline">
-                <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" />
-                <span className="xb-tourline-ask">{plain(tour.ask)}</span>
-                {/* the tour's one status: where it is (dots, a click goes there; past seven "2 / 12"), and play, pause or replay */}
-                {tour.steps.length > 7 ? (
-                  <span className="xb-tourline-n" aria-live="polite">
-                    {tour.i + 1} / {tour.steps.length}
-                  </span>
-                ) : (
-                  <span className="xb-say-steps" role="group" aria-label="Steps">
-                    {tour.steps.map((_, i) => (
-                      <Button
-                        key={i}
-                        variant="ghost"
-                        size="sm"
-                        className="xb-say-step"
-                        aria-label={`Step ${i + 1} of ${tour.steps.length}`}
-                        aria-current={i === tour.i ? 'step' : undefined}
-                        onClick={() => goStep(i)}
-                      >
-                        <i />
-                      </Button>
+                        ))}
+                    </svg>
+                    {laid.items.filter((p) => !isVis(p) && p.type === 'card').map(item)}
+                    {/* (the visuals in a group of their own: a frame that changes from a line to a card is never mounted again, so it
+                  never reloads) */}
+                    {laid.items.filter(isVis).map(item)}
+                    {laid.items
+                      .filter((p) => !isVis(p) && (p.type === 'row' || p.type === 'note' || p.type === 'more'))
+                      .map(item)}
+                    {maker && <Maker x={maker.x} y={maker.y} />}
+                    {ghosts.map((g) => (
+                      <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />
                     ))}
-                    <span className="cur-count">
-                      {tour.i + 1} / {tour.steps.length}
-                    </span>
-                  </span>
+                    <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+                      <defs>
+                        <marker
+                          id="xb-arrow"
+                          viewBox="0 0 8 8"
+                          refX="7"
+                          refY="4"
+                          markerWidth="7"
+                          markerHeight="7"
+                          orient="auto-start-reverse"
+                        >
+                          <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" />
+                        </marker>
+                        <marker
+                          id="xb-arrow-red"
+                          viewBox="0 0 8 8"
+                          refX="7"
+                          refY="4"
+                          markerWidth="7"
+                          markerHeight="7"
+                          orient="auto-start-reverse"
+                        >
+                          <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" />
+                        </marker>
+                        <marker id="xb-dot-red" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5">
+                          <circle cx="3" cy="3" r="3" className="xb-arrowhead-red" />
+                        </marker>
+                      </defs>
+                      {routed.map(({ l, r }) => (
+                        <path
+                          key={l.id}
+                          d={r.d}
+                          data-temp={l.keep ? undefined : ''}
+                          data-on={view.at === l.from || view.at === l.to ? '' : undefined}
+                          markerEnd="url(#xb-arrow)"
+                        />
+                      ))}
+                    </svg>
+                    {routed.map(({ l, r }) =>
+                      !l.label ? null : r.label ? (
+                        <span
+                          key={`label:${l.id}`}
+                          className="xb-link-label"
+                          data-temp={l.keep ? undefined : ''}
+                          style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}
+                        >
+                          {l.label}
+                        </span>
+                      ) : (
+                        <Tip key={`label:${l.id}`} text={l.label}>
+                          <span
+                            className="xb-link-hit"
+                            style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }}
+                          />
+                        </Tip>
+                      ),
+                    )}
+                  </>
                 )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="xb-tourline-play"
-                  data-mode={tour.mode}
-                  icon={tour.mode === 'playing' ? Pause : tour.mode === 'done' ? RotateCcw : Play}
-                  label={
-                    tour.mode === 'playing' ? 'Pause the tour' : tour.mode === 'done' ? 'Replay the tour' : 'Play on'
-                  }
-                  keys={K.boardPlay}
-                  onClick={() => act({ do: 'toggle' })}
-                />
-                {onGo && (
+                {zoomed && zr && !map && zoomed.kind !== 'visual' && (
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="xb-tourline-go"
-                    icon={ActivityIcon}
-                    tip="Read it in the Activity"
-                    onClick={() => onGo(tour.chapter)}
+                    keys={K.boardOut}
+                    tip="Back out: the whole board"
+                    className="xb-back"
+                    style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }}
+                    onClick={back}
                   >
-                    Activity
+                    {zoomed.parent ? `Up to ${tree.nodes.get(zoomed.parent)?.title}` : 'All of it'}
                   </Button>
                 )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label="Leave the tour"
-                  keys={K.boardOut}
-                  icon={X}
-                  onClick={() => setTour(undefined)}
-                />
-              </p>
-            ) : lanePaned ? null : !pick && rest ? (
-              <LaneFoldCtx.Provider value={!open}>
-                {laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest}
-              </LaneFoldCtx.Provider>
-            ) : !open ? (
-              <p className="xb-lane-line">
-                {pick?.at === 'talk' && talk ? (
-                  <>
-                    <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" />
-                    <span className="xb-lane-path">
-                      {talk.kind === 'you' ? 'You asked' : 'Run'} · {talk.n}
-                    </span>
-                    <b className="xb-lane-title">{plain(talk.ask)}</b>
-                  </>
-                ) : picked ? (
-                  <>
-                    {(() => {
-                      const I = iconOf(picked, true)
-                      return <I aria-hidden className="size-3.5 shrink-0" />
-                    })()}
-                    {pathTo(tree, picked.key).length > 2 && (
-                      <span className="xb-lane-path">
-                        <span>
-                          {pathTo(tree, picked.key)
-                            .slice(1, -1)
-                            .map((k) => tree.nodes.get(k)?.title)
-                            .join(' › ')}
-                        </span>
-                        <ChevronRight aria-hidden className="size-3 text-fg-4" />
-                      </span>
-                    )}
-                    <b className="xb-lane-title">{picked.title}</b>
-                    {!!extras?.threads.length && (
-                      <span className="nx-fold-n">
-                        <MessagesSquare aria-hidden className="size-3" />
-                        {extras.threads.length}
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  <span className="xb-lane-path">{onNode?.title ?? 'This work'}</span>
-                )}
-              </p>
-            ) : extras ? (
-              <div className="xb-extras" key={picked!.key}>
-                {extras.threads.length > 0 && (
-                  <section>
-                    <h4>
-                      <MessagesSquare aria-hidden className="size-3.5" />
-                      Threads on it
-                    </h4>
-                    <ul>
-                      {extras.threads.slice(0, 6).map((n) => (
-                        <li key={n.key}>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="nx-rev-hit"
-                            onClick={() => setPick({ at: 'node', key: n.key, q: 'what' })}
-                          >
-                            <i className="nx-rev-dot" data-sev={n.sev} aria-hidden />
-                            <span className="nx-rev-say">{summaryOf(n.said ?? n.title)}</span>
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
-                {extras.proved && (
-                  <section>
-                    <h4>
-                      <ProvedMark r={extras.proved.result} />
-                      Check
-                    </h4>
-                    <ProvedLines p={extras.proved} />
-                  </section>
-                )}
-                {extras.proof.length > 0 && (
-                  <section>
-                    <h4>
-                      <FileCode aria-hidden className="size-3.5" />
-                      Proof
-                    </h4>
-                    <ul>
-                      {extras.proof.slice(0, 6).map((p, i) => (
-                        <li key={i}>
-                          <FileRef file={p.file} lines={p.lines} />
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
-                {extras.links.length > 0 && (
-                  <section>
-                    <h4>
-                      <ArrowUpRight aria-hidden className="size-3.5" />
-                      Links
-                    </h4>
-                    <ul>
-                      {extras.links.slice(0, 6).map((l, i) => (
-                        <li key={i}>
-                          {tree.nodes.get(l.to)?.title ?? l.to}
-                          {l.label ? ` · ${l.label}` : ''}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
-                {extras.log.length > 0 && (
-                  <section>
-                    <h4>
-                      <Repeat2 aria-hidden className="size-3.5" />
-                      What happened
-                    </h4>
-                    <span className="xb-iters">
-                      {extras.log.slice(-6).map((u, i) => {
-                        const U = UPD_ICON[u.kind]
-                        return (
-                          <span key={i} className="xb-iter" data-kind={u.kind}>
-                            {i > 0 && <ChevronRight aria-hidden className="size-2.5 text-fg-4" />}
-                            <U aria-hidden className="size-3" />
-                            {UPDATE_WORD[u.kind]}
-                          </span>
-                        )
-                      })}
-                    </span>
+                {!docked && !loading && (
+                  <section
+                    ref={boxRef}
+                    className="xb-box"
+                    aria-label="The agent"
+                    aria-live="polite"
+                    style={{
+                      width: bw,
+                      maxHeight: Math.min(BOX_MAX, boardH - 24),
+                      transform: `translate(${placed?.x ?? fieldW}px, ${placed?.y ?? 12}px)`,
+                    }}
+                  >
+                    {box}
                   </section>
                 )}
               </div>
-            ) : (
-              box
-            )}
+              {map &&
+                (() => {
+                  // the way back: the whole work › the term in view › the part opened in it, each a click back to it
+                  const top = tree.roots[0],
+                    F = laid.zoom ?? top
+                  const opened = [...view.open].find(
+                    (k) =>
+                      tree.nodes.get(k)?.parent === F && laid.items.some((i) => i.node === k && i.type === 'region'),
+                  )
+                  const crumbs = [...pathTo(tree, F), ...(opened ? [opened] : [])]
+                  const show = (c: string) => {
+                    const p = tree.nodes.get(c)?.parent
+                    setHand(
+                      c === top
+                        ? { open: new Set(), closed: new Set() }
+                        : { focus: p === top ? undefined : p, open: new Set([c]), closed: new Set() },
+                    )
+                    setCur(c)
+                  }
+                  return (
+                    <>
+                      <div className="xb-maphead pane-head">
+                        {/* the board's pages: the map, and each picture the agent drew (shown alone, large) */}
+                        {pages.length > 0 && (
+                          <div className="xb-pages">
+                            <Tabs
+                              size="sm"
+                              label="Pages of the board"
+                              value={zoomed?.kind === 'visual' ? zoomed.key : MAP_PAGE}
+                              onChange={(v) => (v === MAP_PAGE ? fitAll() : focusOn(v))}
+                              options={[
+                                { id: MAP_PAGE, label: 'Map', icon: MapIcon },
+                                ...pages.map((n) => ({
+                                  id: n.key,
+                                  label: <span className="max-w-40 truncate">{n.title}</span>,
+                                  icon: ImageIcon,
+                                })),
+                              ]}
+                            />
+                          </div>
+                        )}
+                        <nav className="xb-crumbs" aria-label="Where you are on the map">
+                          {crumbs.length <= 1 && pages.length === 0 && <span className="xb-maphead-name">Map</span>}
+                          {crumbs.length > 1 &&
+                            (() => {
+                              // the middle of a long way back folds into one "…" menu before any word is cut
+                              const narrow = fieldW < 720,
+                                mid = crumbs.length > (narrow ? 2 : 3) ? crumbs.slice(narrow ? 0 : 1, -2) : [],
+                                shown = mid.length ? [...(narrow ? [] : [crumbs[0]]), '…', ...crumbs.slice(-2)] : crumbs
+                              return shown.map((c, i) => (
+                                <span key={c} className="xb-crumb">
+                                  {i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}
+                                  {c === '…' ? (
+                                    <Menu
+                                      variant="ghost"
+                                      size="sm"
+                                      label={`${mid.length} more levels`}
+                                      items={mid.map((m) => ({
+                                        id: m,
+                                        label: tree.nodes.get(m)?.title ?? m,
+                                        onSelect: () => show(m),
+                                      }))}
+                                    >
+                                      …
+                                    </Menu>
+                                  ) : (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      aria-current={i === shown.length - 1 ? 'location' : undefined}
+                                      onClick={() => show(c)}
+                                    >
+                                      <span className="truncate">{tree.nodes.get(c)?.title}</span>
+                                    </Button>
+                                  )}
+                                </span>
+                              ))
+                            })()}
+                        </nav>
+                        {/* written from things that have since moved: said here, with the way to write it again (kit/Rests.tsx) */}
+                        {(updating ?? atWork) ? (
+                          <Tip text={(updating ?? atWork)!.tip}>
+                            <span role="status" className="xb-updating">
+                              <i aria-hidden />
+                              {(updating ?? atWork)!.words}
+                            </span>
+                          </Tip>
+                        ) : (
+                          <Outdated />
+                        )}
+                        {viewCtl}
+                        <Tabs
+                          size="sm"
+                          label="Lens"
+                          value={map.lens}
+                          onChange={(v) => map.setLens(v as Lens)}
+                          options={[
+                            { id: 'business', label: 'Business' },
+                            { id: 'technical', label: 'Technical' },
+                          ]}
+                        />
+                      </div>
+                    </>
+                  )
+                })()}
+              <div
+                className="xb-pointer"
+                // (a pointing device, not a presence: it comes in only to show something (a tour's step, an answer at a box,
+                // boxes being drawn) and is gone otherwise. An agent merely at work is said in the head, never by a cursor
+                // standing on the map, which on a reload flew in from nowhere)
+                data-away={!agentOn && ptr.mode !== 'drawing' ? '' : undefined}
+                data-click={tv?.click ? '' : undefined}
+                data-mode={ptr.mode}
+                data-thinking={thinking ? '' : undefined}
+                data-near={ptip.x > fieldW - 280 ? '' : undefined}
+                ref={ptrEl} // (its transform is the player's: written by the trip's frames or the anchor, never by React)
+                aria-hidden
+              >
+                <svg viewBox="0 0 20 22" className="xb-cursor">
+                  <path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" />
+                </svg>
+                <i className="xb-ring" aria-hidden />
+                <span ref={tagRef} className="xb-tag" style={{ transform: `translate(${tagAt.x}px, ${tagAt.y}px)` }}>
+                  {ptr.mode === 'idle' ? (
+                    ptr.tag
+                  ) : (
+                    <>
+                      <Spinner size="sm" />
+                      {ptr.tag}
+                      {ptr.mode === 'working' && since && <Ticking since={since} />}
+                    </>
+                  )}
+                  {thinking && talk && (
+                    // your words ride the tag, on the side away from the box the pointer is on: never over the tag, the box or the status pill
+                    <span className="xb-say xb-say-mine" data-side="br" data-up={tagAt.y < 0 ? '' : undefined}>
+                      <span className="xb-say-text">{plain(talk.ask).slice(0, 160)}</span>
+                    </span>
+                  )}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+        {tour && skipNote && (
+          <span className="sr-only" role="status">
+            {skipNote}
+          </span>
+        )}
+        {area.w > 0 && tour && stepOn && (
+          // the step's text beside the pointer, in the agent's voice: whole (it scrolls inside itself past its height)
+          // the agent talking from its pointer: one layer that travels with it (the same move), its text when it is there
+          <div
+            ref={followEl}
+            className="xb-tourfollow"
+            data-shown={shown}
+            data-words={words.length}
+            data-step={tour.i + 1}
+            data-steps={tour.steps.length}
+            data-mode={tour.mode}
+          >
+            <section
+              ref={cardRef}
+              className="xb-say"
+              data-side={cardAt.side}
+              data-far={far ? '' : undefined}
+              data-travel={travel ? '' : undefined}
+              aria-label={`The agent, step ${tour.i + 1} of ${tour.steps.length}`}
+              aria-live="polite"
+              style={{
+                maxWidth: Math.round(Math.max(200, Math.min(320, Math.max(ptip.x, fieldW - ptip.x) - 20))),
+                transform: travel ? 'translate(12px, 12px)' : `translate(${cardAt.x}px, ${cardAt.y}px)`,
+              }}
+            >
+              {travel ? (
+                <span className="xb-say-wait" aria-hidden>
+                  …
+                </span>
+              ) : (
+                <>
+                  {/* (every word is there from the first frame, those not written yet unseen: the bubble has its final size at once) */}
+                  <p className="xb-say-text">
+                    {words.map((w, i) => (
+                      <span
+                        key={i}
+                        className={w.lead ? 'xb-say-lead' : undefined}
+                        data-unseen={i >= shown ? '' : undefined}
+                        data-caret={i === shown - 1 && shown < words.length ? '' : undefined}
+                      >
+                        {i > 0 && ' '}
+                        {w.code ? <code>{w.text}</code> : w.text}
+                      </span>
+                    ))}
+                  </p>
+                </>
+              )}
+            </section>
           </div>
-          {!tour && (
-            <span className="xb-dock-acts">
-              {pick && (
+        )}
+        {docked && !map && (
+          <section ref={boxRef} className="xb-dock" aria-label="The agent" aria-live="polite">
+            {box}
+          </section>
+        )}
+        {ch && ch.sig === sig && !tour && (trailOn || !playing) && (
+          // the step trail and the replay control: an overlay on the board's foot (absolute, nothing under it moves). The step now, the
+          // last three faintly; once it has ended the lines fade and the replay icon stays until the next exchange
+          <div
+            className="xb-trail"
+            data-state={playing ? 'playing' : 'done'}
+            data-fade={!playing && !trailOn ? '' : undefined}
+            style={{ bottom: (laneMode ? (dockH ?? 0) : 0) + 12 }}
+          >
+            <div className="xb-trail-lines" aria-live="polite" aria-label="What the agent is changing on the board">
+              {[3, 2, 1, 0].map((age) => {
+                const t = ch.frame.trail.find((x) => x.age === age)
+                return (
+                  <p key={age} className="xb-trail-line" data-age={age} data-on={t ? '' : undefined}>
+                    {t && <span className="xb-trail-dot" aria-hidden />}
+                    {t?.label ?? ''}
+                  </p>
+                )
+              })}
+            </div>
+            <div className="xb-trail-foot">
+              {!playing && (
+                <Button variant="ghost" size="sm" icon={RotateCcw} label="Replay the changes" onClick={replay} />
+              )}
+            </div>
+          </div>
+        )}
+        {lanePaned &&
+          nextSlot &&
+          createPortal(<LaneFoldCtx.Provider value={false}>{rest}</LaneFoldCtx.Provider>, nextSlot)}
+        {laneMode && (
+          <section
+            ref={boxRef}
+            className="xb-dock"
+            data-lane
+            data-open={open ? '' : undefined}
+            data-map
+            data-reviews={laneRevs ? '' : undefined}
+            aria-label="The agent"
+            aria-live="polite"
+            data-side={side ? '' : undefined}
+            hidden={lanePaned || undefined}
+            style={side ? undefined : { height: dockH }}
+          >
+            <div ref={inner} className="xb-dock-in">
+              {tour ? (
+                <p className="xb-tourline">
+                  <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" />
+                  <span className="xb-tourline-ask">{plain(tour.ask)}</span>
+                  {/* the tour's one status: where it is (dots, a click goes there; past seven "2 / 12"), and play, pause or replay */}
+                  {tour.steps.length > 7 ? (
+                    <span className="xb-tourline-n" aria-live="polite">
+                      {tour.i + 1} / {tour.steps.length}
+                    </span>
+                  ) : (
+                    <span className="xb-say-steps" role="group" aria-label="Steps">
+                      {tour.steps.map((_, i) => (
+                        <Button
+                          key={i}
+                          variant="ghost"
+                          size="sm"
+                          className="xb-say-step"
+                          aria-label={`Step ${i + 1} of ${tour.steps.length}`}
+                          aria-current={i === tour.i ? 'step' : undefined}
+                          onClick={() => goStep(i)}
+                        >
+                          <i />
+                        </Button>
+                      ))}
+                      <span className="cur-count">
+                        {tour.i + 1} / {tour.steps.length}
+                      </span>
+                    </span>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="xb-tourline-play"
+                    data-mode={tour.mode}
+                    icon={tour.mode === 'playing' ? Pause : tour.mode === 'done' ? RotateCcw : Play}
+                    label={
+                      tour.mode === 'playing' ? 'Pause the tour' : tour.mode === 'done' ? 'Replay the tour' : 'Play on'
+                    }
+                    keys={K.boardPlay}
+                    onClick={() => act({ do: 'toggle' })}
+                  />
+                  {onGo && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="xb-tourline-go"
+                      icon={ActivityIcon}
+                      tip="Read it in the Activity"
+                      onClick={() => onGo(tour.chapter)}
+                    >
+                      Activity
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label="Leave the tour"
+                    keys={K.boardOut}
+                    icon={X}
+                    onClick={() => setTour(undefined)}
+                  />
+                </p>
+              ) : lanePaned ? null : !pick && rest ? (
+                <LaneFoldCtx.Provider value={!open}>
+                  {laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest}
+                </LaneFoldCtx.Provider>
+              ) : !open ? (
+                <p className="xb-lane-line">
+                  {pick?.at === 'talk' && talk ? (
+                    <>
+                      <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" />
+                      <span className="xb-lane-path">
+                        {talk.kind === 'you' ? 'You asked' : 'Run'} · {talk.n}
+                      </span>
+                      <b className="xb-lane-title">{plain(talk.ask)}</b>
+                    </>
+                  ) : picked ? (
+                    <>
+                      {(() => {
+                        const I = iconOf(picked, true)
+                        return <I aria-hidden className="size-3.5 shrink-0" />
+                      })()}
+                      {pathTo(tree, picked.key).length > 2 && (
+                        <span className="xb-lane-path">
+                          <span>
+                            {pathTo(tree, picked.key)
+                              .slice(1, -1)
+                              .map((k) => tree.nodes.get(k)?.title)
+                              .join(' › ')}
+                          </span>
+                          <ChevronRight aria-hidden className="size-3 text-fg-4" />
+                        </span>
+                      )}
+                      <b className="xb-lane-title">{picked.title}</b>
+                      {!!extras?.threads.length && (
+                        <span className="nx-fold-n">
+                          <MessagesSquare aria-hidden className="size-3" />
+                          {extras.threads.length}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="xb-lane-path">{onNode?.title ?? 'This work'}</span>
+                  )}
+                </p>
+              ) : extras ? (
+                <div className="xb-extras" key={picked!.key}>
+                  {extras.threads.length > 0 && (
+                    <section>
+                      <h4>
+                        <MessagesSquare aria-hidden className="size-3.5" />
+                        Threads on it
+                      </h4>
+                      <ul>
+                        {extras.threads.slice(0, 6).map((n) => (
+                          <li key={n.key}>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="nx-rev-hit"
+                              onClick={() => setPick({ at: 'node', key: n.key, q: 'what' })}
+                            >
+                              <i className="nx-rev-dot" data-sev={n.sev} aria-hidden />
+                              <span className="nx-rev-say">{summaryOf(n.said ?? n.title)}</span>
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {extras.proved && (
+                    <section>
+                      <h4>
+                        <ProvedMark r={extras.proved.result} />
+                        Check
+                      </h4>
+                      <ProvedLines p={extras.proved} />
+                    </section>
+                  )}
+                  {extras.proof.length > 0 && (
+                    <section>
+                      <h4>
+                        <FileCode aria-hidden className="size-3.5" />
+                        Proof
+                      </h4>
+                      <ul>
+                        {extras.proof.slice(0, 6).map((p, i) => (
+                          <li key={i}>
+                            <FileRef file={p.file} lines={p.lines} />
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {extras.links.length > 0 && (
+                    <section>
+                      <h4>
+                        <ArrowUpRight aria-hidden className="size-3.5" />
+                        Links
+                      </h4>
+                      <ul>
+                        {extras.links.slice(0, 6).map((l, i) => (
+                          <li key={i}>
+                            {tree.nodes.get(l.to)?.title ?? l.to}
+                            {l.label ? ` · ${l.label}` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {extras.log.length > 0 && (
+                    <section>
+                      <h4>
+                        <Repeat2 aria-hidden className="size-3.5" />
+                        What happened
+                      </h4>
+                      <span className="xb-iters">
+                        {extras.log.slice(-6).map((u, i) => {
+                          const U = UPD_ICON[u.kind]
+                          return (
+                            <span key={i} className="xb-iter" data-kind={u.kind}>
+                              {i > 0 && <ChevronRight aria-hidden className="size-2.5 text-fg-4" />}
+                              <U aria-hidden className="size-3" />
+                              {UPDATE_WORD[u.kind]}
+                            </span>
+                          )
+                        })}
+                      </span>
+                    </section>
+                  )}
+                </div>
+              ) : (
+                box
+              )}
+            </div>
+            {!tour && (
+              <span className="xb-dock-acts">
+                {pick && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label={rest ? 'Back to Next' : 'Close'}
+                    keys={K.boardOut}
+                    icon={X}
+                    onClick={() => setPick(undefined)}
+                  />
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
-                  label={rest ? 'Back to Next' : 'Close'}
-                  keys={K.boardOut}
-                  icon={X}
-                  onClick={() => setPick(undefined)}
+                  icon={open ? ChevronDown : ChevronUp}
+                  label={open ? 'Hide details' : 'Show details'}
+                  keys={K.boardDiff}
+                  tip={canOpen ? undefined : 'Nothing here the map does not already show'}
+                  disabled={!canOpen}
+                  aria-expanded={open}
+                  onClick={() => setLane(!laneOpen)}
                 />
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={open ? ChevronDown : ChevronUp}
-                label={open ? 'Hide details' : 'Show details'}
-                keys={K.boardDiff}
-                tip={canOpen ? undefined : 'Nothing here the map does not already show'}
-                disabled={!canOpen}
-                aria-expanded={open}
-                onClick={() => setLane(!laneOpen)}
-              />
-            </span>
-          )}
-        </section>
-      )}
-    </div>
+              </span>
+            )}
+          </section>
+        )}
+      </div>
+    </NotesOpenCtx.Provider>
   )
 }
 

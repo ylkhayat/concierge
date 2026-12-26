@@ -74,3 +74,9 @@
 .pin {
   background: color-mix(in oklch, var(--st-wait) 7%, var(--surface-2));
 }
+/* (its Close, in its top right corner: Esc does the same) */
+.pin-close {
+  position: absolute;
+  top: var(--s-15);
+  right: var(--s-15);
+}

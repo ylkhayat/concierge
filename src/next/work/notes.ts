@@ -25,3 +25,8 @@ export const NOTE_WORD: Record<string, string> = { done: 'Done', answered: 'Answ
 /** How many notes a box holds, its own and those on the boxes inside it. */
 export const notesAt = (list: BoxNote[], key: string) =>
   list.filter((n) => n.box === key || n.box.startsWith(`${key}/`)).length
+
+/** Which boxes' notes are open on the board (several at once), and the way to open or close one: a click on a card opens
+ *  its notes, the pin on a box does too. */
+export type NotesOpen = { open: ReadonlySet<string>; set: (box: string, on: boolean) => void }
+export const NotesOpenCtx = createContext<NotesOpen | undefined>(undefined)

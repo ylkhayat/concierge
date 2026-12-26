@@ -3328,3 +3328,11 @@
     animation: none;
   }
 }
+/* (a box's side slot lets clicks through to the box; the pin in it is a control of its own) */
+.xb-side .xb-pin {
+  pointer-events: auto;
+}
+/* (the notes' head stops before the panel's Close) */
+.pin .xb-tf-head {
+  padding-right: var(--s-6);
+}
