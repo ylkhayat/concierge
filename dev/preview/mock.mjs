@@ -2348,6 +2348,44 @@ http
         accounts: advanced ? MODELS : [],
       })
     }
+    // your turns on a review thread (server/threads.ts): held on the PR's view, sent together; the mock's agent then
+    // concludes each thread it was sent, two seconds later
+    const turnAt = /^\/prs\/([^/]+)\/threads\/(?:(\d+)\/turns(?:\/([^/]+)\/drop)?|(send))$/.exec(p)
+    if (turnAt && req.method === 'POST') {
+      const i = listPrs.findIndex((x) => x.id === decodeURIComponent(turnAt[1]))
+      if (i < 0) return json(res, { error: 'Unknown PR' }, 404)
+      const b = await bodyOf(req)
+      const turns = structuredClone(listPrs[i].turns ?? {})
+      const tell = () => {
+        listPrs[i] = { ...listPrs[i], turns: { ...turns } }
+        for (const r of pages)
+          r.write(
+            `id: ${nextId()}\nevent: prs-patch\ndata: ${JSON.stringify({ set: [listPrs[i]], del: [], order: listPrs.map((x) => x.id) })}\n\n`,
+          )
+      }
+      if (turnAt[4]) {
+        const sent = Object.entries(turns).filter(([, t]) => t.turns.some((x) => x.held))
+        if (!sent.length) return json(res, { error: 'No turn is waiting' }, 400)
+        for (const [, t] of sent) for (const x of t.turns) delete x.held
+        tell()
+        setTimeout(() => {
+          for (const [k] of sent)
+            turns[k].concluded = { state: 'fixed', summary: 'Done as your turn says; the fix waits for Publish', at: new Date().toISOString() }
+          tell()
+        }, 2000)
+        return json(res, { ok: true, sent: sent.length, how: 'started' })
+      }
+      const t = (turns[turnAt[2]] ??= { turns: [] })
+      if (turnAt[3]) t.turns = t.turns.filter((x) => x.id !== turnAt[3] || !x.held)
+      else {
+        const text = String(b?.text ?? '').trim()
+        if (!text) return json(res, { error: 'Write your turn' }, 400)
+        t.turns.push({ id: Math.random().toString(36).slice(2, 10), text, at: new Date().toISOString(), held: true })
+        if (t.concluded) t.concluded.stale = true
+      }
+      tell()
+      return json(res, { ok: true })
+    }
     if (/^\/(prs\/[^/]+|exec\/[^/]+)\/reply$/.test(p) && req.method === 'POST') {
       const b = await bodyOf(req)
       const c = b?.model

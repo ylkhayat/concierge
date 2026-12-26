@@ -26,6 +26,7 @@ export const SCREENS = [
   ['work-more', 'pr-102-explain', '/review?pane=explain#acme/app%23102', 'developer'],
   ['work-more', 'pr-107-board', '/review?pane=board#acme/app%23107', 'developer'],
   // the Board in focus (your choice: the list put away, the lane a strip), and the map zoomed and panned
+  ['work-more', 'pr-107-thread', '/review?pane=board&thread=8700#acme/app%23107', 'developer'],
   ['work-more', 'pr-107-board-focus', '/review?pane=board&panefocus=on#acme/app%23107', 'developer'],
   ['work-more', 'pr-107-board-zoomed', '/review?pane=board&view=1.5,-420,-160#acme/app%23107', 'developer'],
   ['work-more', 'ticket-200-board-focus', '/ship?tpane=board&panefocus=on#AC-200', 'developer'],

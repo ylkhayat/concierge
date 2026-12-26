@@ -362,6 +362,7 @@ type State = {
   > // per PR: the facts its offer was last read against, and the day's re-planning (replan.ts)
   watches?: Record<string, import('./watch.ts').Watch> // what agents left to check later, and what to do then (watch.ts)
   replies?: Record<string, import('./replies.ts').Reply> // drafted replies Concierge posts after Publish (replies.ts)
+  threads?: Record<string, import('./threads.ts').ThreadRec> // a review thread's record: your held turns, the agent's conclusion (threads.ts)
   drafts?: Record<string, import('./drafts.ts').Draft> // tasks held in Concierge until they are published (drafts.ts)
   fixes?: Record<string, import('./fixes.ts').Fix> // the fix ledger: what Publish lands, as patches Concierge owns (fixes.ts)
   background?: Record<string, import('./background.ts').BgTask[]> // what agents started in the background, per run key

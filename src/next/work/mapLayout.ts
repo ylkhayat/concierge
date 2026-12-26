@@ -44,6 +44,8 @@ const ALL = 99,
   CARD_FULL = 52,
   CARD_LINE = 32,
   CARD_MID = 52,
+  CARD_COL = 420, // the cards' column on a wide board
+  CARD_ROOMY = 176, // with the lines it critiques too
   CARD_CHIP = 32,
   SIDE_MIN = 440,
   CG = 8,
@@ -102,11 +104,13 @@ export function layoutMap(
   t: Tree,
   view: View,
   area: { w: number; h: number },
-  o: { lane?: boolean; caption?: number } = {},
+  o: { lane?: boolean; caption?: number; roomy?: boolean; flat?: boolean } = {},
 ): Laid {
   if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') return layMap(t, view, area, o)
   const capped = (max: number) => (area.w <= max + 2 * PAD ? undefined : max + 2 * PAD)
-  let w = capped(MAP_MAX),
+  // (cards beside the map have their own column: the cap is the map's, the column comes on top of it)
+  const beside = o.roomy && !o.lane && [...t.nodes.values()].some((n) => n.kind === 'thread') ? CARD_COL + BUS : 0
+  let w = capped(MAP_MAX + beside),
     laid = layMap(t, view, { w: w ?? area.w, h: area.h }, o)
   // (thread cards drawn beside the map never move as you step in and out: only a map without them narrows for a part)
   if (laid.zoom && o.lane && capped(MAP_MAX_ZOOM)) {
@@ -131,7 +135,7 @@ function layMap(
   t: Tree,
   view: View,
   area: { w: number; h: number },
-  o: { lane?: boolean; caption?: number } = {},
+  o: { lane?: boolean; caption?: number; roomy?: boolean; flat?: boolean } = {},
 ): Laid {
   const items: Placed[] = [],
     wires: Wire[] = []
@@ -162,7 +166,8 @@ function layMap(
     ? []
     : [...threads, ...(settledN ? [SETTLED] : []), ...(showSettled ? t.kids.get(SETTLED)! : [])]
   const side = W0 >= SIDE_MIN && cardKeys.length > 0
-  const cw = side ? Math.max(168, Math.min(330, W0 * 0.36)) : 0
+  // (a board wider than the map's cap: the column is as wide as a card reads well, the map keeps its whole cap)
+  const cw = side ? Math.max(168, Math.min(o.roomy && W0 > MAP_MAX ? CARD_COL : 330, W0 * 0.36)) : 0
   // --- the pictures: each is a page of the board (Board.tsx: the pages beside the way back), never a box of the map. The
   // map keeps its whole width; a picture is shown alone, large (focusedVisual above), when its page is picked or a tour
   // step names it. On the map a picture's key answers with its parent's box (rectOf).
@@ -176,9 +181,18 @@ function layMap(
       rest = cardKeys.filter((k) => !live.includes(k))
     const tail = settledN ? CARD_LINE + CG : 0,
       room = H0 - tail - rest.filter((k) => k !== SETTLED).length * (CARD_LINE + CG)
+    // (the card you are on opens in place, its turns and yours: its room is taken first, the others give before it does)
+    const opened = !o.flat && o.roomy && view.at && live.includes(view.at) ? view.at : undefined
+    const extra = opened ? CARD_ROOMY : 0,
+      others = live.length - (opened ? 1 : 0)
     const ch =
-      live.length * (CARD_FULL + CG) <= room ? CARD_FULL : live.length * (CARD_MID + CG) <= room ? CARD_MID : CARD_LINE
-    const fits = Math.max(1, Math.floor((room + CG) / (ch + CG)))
+      others * (CARD_FULL + CG) + extra <= room
+        ? CARD_FULL
+        : others * (CARD_MID + CG) + extra <= room
+          ? CARD_MID
+          : CARD_LINE
+    const openH = (k: string) => (k === opened ? CARD_ROOMY : ch)
+    const fits = Math.max(1, Math.floor((room - (opened ? CARD_ROOMY - ch : 0) + CG) / (ch + CG)))
     const URG: Record<string, number> = { reopened: 0, open: 1, marked: 2 }
     const keep =
       live.length <= fits
@@ -189,11 +203,17 @@ function layMap(
             .slice(0, fits - (settledN ? 0 : 1))
             .sort((a, b) => a.i - b.i)
             .map((x) => x.k)
+    // (the card you are on is never the one folded away)
+    if (opened && !keep.includes(opened)) {
+      keep[keep.length - 1] = opened
+      keep.sort((a, b) => live.indexOf(a) - live.indexOf(b))
+    }
     const x0 = PAD + W0 - cw
     let cy = PAD + MAP_HEAD
     for (const k of keep) {
-      cards.push({ id: k, node: k, type: 'card', x: x0, y: cy, w: cw, h: ch, depth: 9 })
-      cy += ch + CG
+      const h = openH(k)
+      cards.push({ id: k, node: k, type: 'card', x: x0, y: cy, w: cw, h, depth: 9 })
+      cy += h + CG
     }
     const more = live.length - keep.length
     if (settledN || more) {
@@ -648,7 +668,8 @@ function layMap(
     const bandCfg = band ? fit(band, W, Math.max(BOX, HR * 0.3), 2) : undefined,
       bandH = band ? lay(band, 0, 0, W, bandCfg!.d, bandCfg!, false) + AG : 0
     // (a board narrower than STACK_W stacks the three: side by side their boxes shrink to stubs while the ground beside them is idle)
-    if (three.length === 3 && W0 >= STACK_W && mid >= 3 * MINC + 2 * AG && HR - bandH >= 3 * BOX) {
+    // (with the cards' column beside it, the map's own width decides, not the board's)
+    if (three.length === 3 && (o.roomy ? W : W0) >= STACK_W && mid >= 3 * MINC + 2 * AG && HR - bandH >= 3 * BOX) {
       // side by side: Problem → Solution → Outcome, the root fanning to each
       const ws = three.includes(opened ?? '')
         ? three.map((c) => (c === opened ? W - 2 * (MINC + 20) - 2 * AG : MINC + 20))

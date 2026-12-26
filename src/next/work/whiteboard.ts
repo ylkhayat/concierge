@@ -45,6 +45,7 @@ export type WNode = {
   thread?: number
   lines?: string
   draft?: string
+  turns?: import('./feedback.ts').Concern['turns'] // your turns on the thread, and the agent's conclusion
   log?: import('./feedback.ts').Update[]
   sev?: string
   rounds?: number // a review thread's severity word and how many rounds it took

@@ -76,6 +76,7 @@ import {
 } from 'lucide-react'
 import {
   useEffect,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -85,11 +86,13 @@ import {
   type ReactNode,
 } from 'react'
 import { Md } from '../../components/Md.tsx'
-import { Btn, Button } from '../../design/Button.tsx'
+import { ActBtn, Btn, Button } from '../../design/Button.tsx'
+import { useAct } from '../../act.ts'
 import { Menu } from '../../design/Menu.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { useBasic } from '../../level.ts'
-import { calm, param, useNow, type Activity } from '../../lib.ts'
+import { createPortal } from 'react-dom'
+import { api, calm, isTyping, param, useNow, type Activity } from '../../lib.ts'
 import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
 import {
@@ -169,6 +172,7 @@ import {
 import { addressesOf, attrsOf, type Address } from '../../../shared/boardAddress.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
+import { CONCLUDED, TurnsCtx } from './turns.ts'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
@@ -176,9 +180,9 @@ import { boundsOf, HOME, K_MAX, K_STEP, PAN_STEP, toField, type View as MapView 
 import { useBoardView } from './useBoardView.ts'
 import './board.css'
 
-const SIDE_W = 320, // the lane as a panel on the board's right
-  SIDE_MIN_W = 1280 // the least board on which it is one
+const SIDE_W = 320 // the lane as a panel on the board's right
 const BOARD_MAX = 960
+const LANE_LISTS: boolean = false // the lane as a list of the review threads (before they were cards on the board)
 const FOLD_H = 36 /* the lane folded */,
   BOX_MAX = 420,
   DOCK = 640,
@@ -311,6 +315,139 @@ const ROUND_WORD: Record<Update['kind'], string> = {
 /** "Thread invoice.ts:48 by dev2": how a steer names the thread it is about. */
 const threadRef = (n: WNode) =>
   `Thread ${[n.paths?.[0]?.split('/').pop(), /L([\d–]+)/.exec(n.sub ?? '')?.[1]].filter(Boolean).join(':') || (n.thread ? `#${n.thread}` : 'on the PR')}${n.who ? ` by ${n.who.login}` : ''}`
+/** Your turn on a review card: a row like the others, to type in; Enter adds it to the thread. */
+/** Your own turn on a thread: the same row as the others, to type in. Enter holds it on the thread; the turns of the
+ *  pull request go to its agent together, by the one button beside it (never one by one). */
+function MyTurn({ thread }: { thread?: number }) {
+  const t = useContext(TurnsCtx)
+  const [v, setV] = useState('')
+  const add = useAct(async (text: string) => api(`${t!.at}/${thread}/turns`, { text }), { onDone: () => setV('') })
+  if (!t || !thread) return null
+  return (
+    <form
+      className="xb-thread-mine"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (v.trim() && !add.pending) void add.run(v.trim())
+      }}
+    >
+      <span className="xb-face" data-v="me" aria-hidden>
+        Y
+      </span>
+      <input
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        className="field min-w-0 flex-1"
+        aria-label="Your turn on this thread"
+        aria-busy={add.pending || undefined}
+        placeholder={add.error ? `Not saved: ${add.error}` : 'Your turn…'}
+      />
+      {t.held > 0 && (
+        <ActBtn size="sm" variant="primary" run={() => api(`${t.at}/send`, {})}>
+          Send {t.held} to the agent
+        </ActBtn>
+      )}
+    </form>
+  )
+}
+/** The review thread you are on, whole, in the Details pane's lower half: its state, what it means (never its diff),
+ *  every turn in one shape (who, then what), the agent's conclusion, then your own turn to type in. */
+function ThreadFocus({ n, state }: { n: WNode; state: string }) {
+  const t = useContext(TurnsCtx)
+  const later = (n.log ?? []).filter((u) => u.kind !== 'asked')
+  const name = n.who?.login ?? 'Reviewer'
+  const said = n.said ?? n.title,
+    need = needsOf(said, { draft: n.draft })
+  const wrong = wrongOf(said, { gist: n.title, need: need?.from === 'reviewer' ? need.text : undefined }) || n.title,
+    asks = /\?\s*$/.test(said.trim())
+  const mine = n.turns?.turns ?? [],
+    c = n.turns?.concluded
+  const turnRow = (m: (typeof mine)[number]) => (
+    <li key={m.id} className="xb-tf-turn" tabIndex={0}>
+      <span className="xb-face" data-v="me" aria-hidden>
+        Y
+      </span>
+      <span>
+        <b>You</b>
+        {m.text}{' '}
+        {m.held && (
+          <>
+            <em>held</em>{' '}
+            {t && n.thread && (
+              <ActBtn size="sm" variant="ghost" run={() => api(`${t.at}/${n.thread}/turns/${m.id}/drop`, {})}>
+                Take back
+              </ActBtn>
+            )}
+          </>
+        )}
+      </span>
+    </li>
+  )
+  return (
+    <>
+      <p className="xb-tf-head">
+        <span className="xb-tf-state" data-state={n.state}>
+          {state}
+        </span>
+        {n.sub && <span>{n.sub}</span>}
+      </p>
+      <dl className="xb-tf-brief">
+        <dt>{asks ? 'Asks' : 'Wrong'}</dt>
+        <dd>{wrong}</dd>
+        {need && need.text !== wrong && (
+          <>
+            <dt>Needs</dt>
+            <dd>{need.text}</dd>
+          </>
+        )}
+      </dl>
+      <ol className="xb-tf-turns" aria-label="Turns">
+        <li className="xb-tf-turn" tabIndex={0}>
+          {n.who && <Face who={n.who} />}
+          <span>
+            <b>{name}</b>
+            {said}
+          </span>
+        </li>
+        {later.map((u, i) => (
+          <li key={i} className="xb-tf-turn" tabIndex={0}>
+            {u.kind === 'reviewer' ? (
+              n.who && <Face who={n.who} />
+            ) : (
+              <span className="xb-face" data-v="me" aria-hidden>
+                Y
+              </span>
+            )}
+            <span>
+              <b>{u.kind === 'reviewer' ? name : 'You'}</b>
+              {u.kind === 'drafted' && n.draft ? `Reply drafted: ${n.draft}` : UPDATE_WORD[u.kind]}
+            </span>
+          </li>
+        ))}
+        {/* in the order they were said: your turns the agent answered, its conclusion, then what you said since */}
+        {mine.filter((m) => !c || m.at <= c.at).map(turnRow)}
+        {/* what the agent concluded: its word, never set on the page; made before a turn of yours, it says so */}
+        {c && (
+          <li className="xb-tf-turn" tabIndex={0} data-agent="">
+            <span className="xb-face" data-v="agent" aria-hidden>
+              A
+            </span>
+            <span>
+              <b>Agent</b>
+              {CONCLUDED[c.state] ?? c.state}
+              {c.summary ? `: ${c.summary}` : ''}
+              {c.follows ? ` (follows from thread ${c.follows})` : ''} {c.stale && <em>before your turn</em>}
+            </span>
+          </li>
+        )}
+        {mine.filter((m) => c && m.at > c.at).map(turnRow)}
+      </ol>
+      <MyTurn thread={n.thread} />
+    </>
+  )
+}
 const Face = ({ who, mark }: { who: { login: string; avatar?: string }; mark?: string }) => (
   <span className="xb-face" data-v={mark} aria-hidden>
     {who.avatar ? <img src={who.avatar} alt="" /> : who.login.slice(0, 1).toUpperCase()}
@@ -406,6 +543,12 @@ export function Board({
 }) {
   const root = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState({ w: 0, h: 0 })
+  // the Details pane's lower half, when that pane shows: the thread you are on is read there and no card opens
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const el = document.querySelector<HTMLElement>('[data-thread-slot]')
+    setSlot(el && el.parentElement && getComputedStyle(el.parentElement).display !== 'none' ? el : null)
+  }, [area.w, area.h])
   // where the field's left edge is on the page, read with its size: when the field itself was moved (the pane took or
   // gave back the list's room) the boxes are laid out anew where they stand, not slid from places measured off the old edge
   const edge = useRef(0),
@@ -676,7 +819,8 @@ export function Board({
     // (a tour ends when another exchange comes; one that is showing its own exchange stays through the effect's other triggers)
     if (was0.current === subject && map) setTour((t) => (t && t.key === last?.key ? t : undefined))
     if (!last || (map && !fresh(last))) {
-      setPick(undefined)
+      // (the thread a link opened the page on stays picked: nothing was said that takes its place)
+      setPick((p) => (p?.at === 'node' && p.key === `thread:${param('thread')}` ? p : undefined))
       return
     }
     // on the map an answer is a tour (tour.ts): it starts by itself when it arrives, whole; while it is written, Working
@@ -885,7 +1029,7 @@ export function Board({
     if (from.focus && from.focus !== want.focus) beats.unshift({ click: from.focus, open: from.open, out: true })
     // no click without an effect: one that leaves the map as it was (open already, a leaf) is not made; the pointer arrives and the box lights
     const look = (open: readonly string[], focus?: string) =>
-      layoutMap(tree, { focus, open: new Set(open), closed: new Set() }, { w: fieldW, h: boardH }, { lane: !!rest })
+      layoutMap(tree, { focus, open: new Set(open), closed: new Set() }, { w: fieldW, h: boardH }, { roomy: true })
         .items.map(
           (i) =>
             `${i.id}:${i.type}:${i.open ? 1 : 0}:${Math.round(i.x)},${Math.round(i.y)},${Math.round(i.w)},${Math.round(i.h)}`,
@@ -1007,9 +1151,18 @@ export function Board({
   const laid = useMemo(
     () =>
       map
-        ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest, caption: tour ? 116 : 0 })
+        ? layoutMap(
+            tree,
+            view,
+            { w: fieldW, h: boardH },
+            {
+              roomy: true,
+              flat: !!slot,
+              caption: tour ? 116 : 0,
+            },
+          )
         : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }),
-    [tree, folded.notes, view, fieldW, boardH, !!map, !!rest],
+    [tree, folded.notes, view, fieldW, boardH, !!map, !!rest, !!slot],
   )
   laidNow.current = laid
   // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
@@ -1027,6 +1180,48 @@ export function Board({
       }),
     [view.at, overThread, tree, laid],
   )
+  // (preview, ?cards=board) a review card picked: the box it critiques, and everything else steps back
+  // ?thread=<id>: the page opens on that review thread (a link to it, a screen of the checks), once its card is there
+  const linked = useRef(false)
+  useEffect(() => {
+    const k = map && !linked.current && param('thread') ? `thread:${param('thread')}` : undefined
+    if (!k || !tree.nodes.has(k)) return
+    linked.current = true
+    setCur(k)
+    setPick({ at: 'node', key: k, q: 'what' })
+  }) // (every render until it is found: the threads arrive after the map does)
+  // Esc lets go of what is picked on the map first, wherever the keys are (the Details pane, the page): only with
+  // nothing picked does it reach the app's own rule, which closes the pull request or ticket
+  useEffect(() => {
+    if (!map || !pick) return
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || isTyping(e) || document.querySelector('dialog[open], :popover-open')) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      setPick(undefined)
+    }
+    addEventListener('keydown', esc, true)
+    return () => removeEventListener('keydown', esc, true)
+  }, [map, pick])
+  const aboutBox = useMemo(() => {
+    const k = pick?.at === 'node' ? pick.key : view.at
+    const n = k ? tree.nodes.get(k) : undefined
+    if (n?.kind !== 'thread') return undefined
+    // (a comment on the pull request as a whole is about no box: nothing is lit for it, the rest only dims)
+    if (!n.pointsAt && !n.paths?.length) return ''
+    // (the box its wire ends at: the nearest box drawn above it, mapLayout's own rule)
+    const drawn = new Set(laid.items.filter((i) => i.node && i.type !== 'card').map((i) => i.node!))
+    let to: string | undefined = n.parent
+    while (to && !drawn.has(to)) to = tree.nodes.get(to)?.parent
+    return to
+  }, [pick, view.at, tree, laid])
+  // (between two cards the selection is empty for a moment: the focus is held over it, so nothing flashes back to full)
+  const [focusBox, setFocusBox] = useState(aboutBox)
+  useEffect(() => {
+    if (aboutBox !== undefined) return setFocusBox(aboutBox)
+    const t = setTimeout(() => setFocusBox(undefined), 500)
+    return () => clearTimeout(t)
+  }, [aboutBox])
   const routed = useMemo(() => {
     const boxes = laid.items.filter((p) => p.type !== 'region').map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h }))
     for (const p of laid.items) if (p.type === 'region') boxes.push({ x: p.x, y: p.y, w: p.w, h: 34 })
@@ -1335,6 +1530,8 @@ export function Board({
     else setPick({ at: 'talk', key: x.key })
   }
   const onKey = (e: KeyboardEvent) => {
+    // (words typed in a field on the board, a card's own turn row, are words: no key of the board's answers them)
+    if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
     if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('[role=menu], .xb-box, .xb-dock'))
       return
     const placed = laid.items.filter((i) => i.node && i.type !== 'note')
@@ -1755,7 +1952,8 @@ export function Board({
   // folded beside the settled count; a row that holds the keyboard's focus sends the pointer to the box it is about
   const [litRows, setLitRows] = useState<Set<string>>()
   const revs = useMemo(() => {
-    if (!map || !rest) return undefined
+    // (the threads are cards on the board, beside the box each is about: the lane lists none of them)
+    if (!LANE_LISTS || !map || !rest) return undefined
     const all = [...tree.nodes.values()].filter((n) => n.kind === 'thread' && n.parent !== SETTLED)
     return { all, settled: (tree.kids.get(SETTLED) ?? []).length, ...foldOf(all, REVIEW_ROWS) }
   }, [tree, !!map, !!rest]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1954,10 +2152,11 @@ export function Board({
     }
   }, [picked, mapSays, tree]) // eslint-disable-line react-hooks/exhaustive-deps
   const [dim, setDim] = useState({ total: 0, content: FOLD_H, w: 0 })
-  const canOpen = laneMode && !tour && (!extras || extras.any)
+  // (a review thread is read where it is: its card, or the Details pane's lower half; the lane never opens over it)
+  const canOpen = laneMode && !tour && picked?.kind !== 'thread' && (!extras || extras.any)
   // a wide board: the lane is a panel on the board's right, always open, the board's whole height. It takes no height
   // from the map and never grows over it; under SIDE_MIN_W it is the strip at the foot, folded to a line
-  const wide = laneMode && dim.w >= SIDE_MIN_W
+  const wide = false as boolean // (the review threads are cards on the board: the lane is one line under it, at every width)
   const side = wide && laneOpen && !tour && tree.nodes.get(view.focus ?? '')?.kind !== 'visual'
   const wantOpen = canOpen && laneOpen && !wide // (wide: it opens as the panel, never upward over the map)
   useLayoutEffect(() => {
@@ -2406,11 +2605,19 @@ export function Board({
           const resized = from.w !== to.w || from.h !== to.h,
             here = drawnAt(el) ?? from
           for (const a of el.getAnimations()) a.cancel()
+          // (a review card that opens in place holds all it says, cut by its height: its edge moves with its place, in
+          // the one motion, and it keeps the opacity it has, dimmed or not)
+          const opens = el.dataset.opens != null
           el.animate(
-            [
-              { transform: `translate(${here.x}px, ${here.y}px)`, ...(resized && { opacity: 0.55 }) },
-              { transform: `translate(${to.x}px, ${to.y}px)`, ...(resized && { opacity: 1 }) },
-            ],
+            opens
+              ? [
+                  { transform: `translate(${here.x}px, ${here.y}px)`, height: `${from.h}px` },
+                  { transform: `translate(${to.x}px, ${to.y}px)`, height: `${to.h}px` },
+                ]
+              : [
+                  { transform: `translate(${here.x}px, ${here.y}px)`, ...(resized && { opacity: 0.55 }) },
+                  { transform: `translate(${to.x}px, ${to.y}px)`, ...(resized && { opacity: 1 }) },
+                ],
             { duration: FLIP_MS, easing: easeOut() },
           )
           moved = true
@@ -2614,6 +2821,7 @@ export function Board({
       p.tile && n.term ? tileBody(n.term, Math.max(1, Math.floor((p.h - TILE_HEAD - TILE_PAD) / TILE_LH))) : undefined
     // a review thread: the whole card is the button; its severity and gist, then its state, its rounds and who stands by it
     const th = map && p.type === 'card' && n.kind === 'thread' && n.state ? n.state : undefined
+    const onBoard = true
     const two = p.h >= 44,
       rounds = n.rounds ?? 1,
       st = th && stanceOf(n.key, th)
@@ -2671,6 +2879,61 @@ export function Board({
             )}
           </span>
         )}
+        {/* a card with the room for it (a tall board: mapLayout CARD_ROOMY) says its last turns: theirs, then ours */}
+        {/* (always in a two-line card, cut by its height: opening and closing it only moves its edge, nothing pops) */}
+        {two && onBoard && (
+          <span className="xb-turns">
+            <span className="xb-turn">
+              {n.who && <Face who={n.who} />}
+              <span>{summaryOf(n.said ?? n.title)}</span>
+            </span>
+            {/* its turns after the ask: the last two, what came before them folded into one count (a long thread stays
+                one card high; the count opens the whole thread in Activity) */}
+            {(() => {
+              const later = (n.log ?? []).filter((u) => u.kind !== 'asked')
+              const mine = (n.turns?.turns ?? []).map((t) => `${t.text}${t.held ? ' · held for the agent' : ''}`)
+              const rows = [
+                ...later.map((u) => ({
+                  ours: u.kind !== 'reviewer',
+                  text: u.kind === 'drafted' && n.draft ? `Reply drafted: ${summaryOf(n.draft)}` : UPDATE_WORD[u.kind],
+                })),
+                ...mine.map((text) => ({ ours: true, text })),
+              ]
+              const shown = rows.slice(-2),
+                before = rows.length - shown.length
+              return (
+                <>
+                  {before > 0 && (
+                    <span className="xb-turn" data-fold="">
+                      +{before} earlier turn{before === 1 ? '' : 's'}
+                    </span>
+                  )}
+                  {shown.length ? (
+                    shown.map((r, i) => (
+                      <span key={i} className="xb-turn" data-ours={r.ours ? '' : undefined}>
+                        {r.ours ? (
+                          <span className="xb-face" data-v="me" aria-hidden>
+                            Y
+                          </span>
+                        ) : (
+                          n.who && <Face who={n.who} />
+                        )}
+                        <span>{r.text}</span>
+                      </span>
+                    ))
+                  ) : (
+                    <span className="xb-turn" data-ours="">
+                      <span className="xb-face" data-v="me" aria-hidden>
+                        Y
+                      </span>
+                      <span>Nothing from us yet</span>
+                    </span>
+                  )}
+                </>
+              )
+            })()}
+          </span>
+        )}
       </>
     )
     return (
@@ -2705,6 +2968,8 @@ export function Board({
         data-tall={p.type === 'line' && !p.tile && p.h >= 44 ? '' : undefined}
         data-dim={p.dim ? '' : undefined}
         data-rel={rel(n) ? '' : undefined}
+        data-about={focusBox === n.key ? '' : undefined}
+        data-opens={th && two && onBoard ? '' : undefined}
         style={
           {
             ...at(p),
@@ -2865,6 +3130,11 @@ export function Board({
             </>
           )}
         </Btn>
+        {/* the thread you are on: whole in the Details pane's lower half when that pane shows, else the opened
+            card's last row is your turn */}
+        {th && view.at === n.key && slot
+          ? createPortal(<ThreadFocus n={n} state={n.state ? WORD[n.state] : ''} />, slot)
+          : th && p.h >= 150 && <MyTurn thread={n.thread} />}
         {vis && p.h >= 72 && (
           <Visual
             name={n.title}
@@ -2969,6 +3239,7 @@ export function Board({
         className="xb-stage"
         tabIndex={-1}
         data-glide={glide ? '' : undefined}
+        data-focus={focusBox !== undefined ? 'thread' : undefined}
         style={{
           ...(glide ? ({ '--glide-ms': `${glide}ms` } as CSSProperties) : {}),
           // (the map keeps the room the folded lane leaves it: the lane opened covers its foot, it never re-lays the map)

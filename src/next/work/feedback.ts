@@ -26,6 +26,7 @@ export type Concern = {
   state: ConcernState
   updates: Update[]
   draft?: string // the reply drafted for it, not posted yet
+  turns?: NonNullable<PrView['turns']>[string] // your turns on it and what the agent concluded (server/threads.ts)
   endorse?: { login: string; avatar?: string }[] // who raised it and who stood behind it (spoke there, not you)
 }
 
@@ -54,7 +55,7 @@ export const UPDATE_WORD: Record<Update['kind'], string> = {
 }
 
 type Thread = NonNullable<PrView['threads']>[number]
-type Src = Pick<PrView, 'threads' | 'waitingRefs' | 'replied' | 'fixWaiting' | 'fixLandedAt' | 'avatars'>
+type Src = Pick<PrView, 'threads' | 'waitingRefs' | 'replied' | 'fixWaiting' | 'fixLandedAt' | 'avatars' | 'turns'>
 
 /** One thread's state and what happened to it, newest last. */
 export function concernOf(t: Thread, pr: Omit<Src, 'threads' | 'waitingRefs'>): Pick<Concern, 'state' | 'updates'> {
@@ -137,6 +138,7 @@ export function concernsOf(pr: Src): Concern[] {
         ...concernOf(t, pr),
         ...(t.thread &&
           pr.replied?.[String(t.thread)]?.state === 'draft' && { draft: pr.replied[String(t.thread)].body }),
+        ...(t.thread && pr.turns?.[String(t.thread)] && { turns: pr.turns[String(t.thread)] }),
         endorse: [
           ...new Set(
             [t.by, ...(t.plus ?? []), ...(t.talk ?? []).filter((x) => !x.mine).map((x) => x.by)].filter(
@@ -209,6 +211,7 @@ export function feedbackNodes(
       lines,
       log: c.updates,
       ...(c.draft && { draft: c.draft }),
+      ...(c.turns && { turns: c.turns }),
     })
     c.updates.slice(-3).forEach((u, i) =>
       out.push({

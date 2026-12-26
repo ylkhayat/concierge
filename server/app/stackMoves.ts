@@ -32,6 +32,7 @@ import type { Now } from '../contract.ts'
 import { withDirections, type Go } from '../moves.ts'
 import { slot } from '../roles.ts'
 import { config, save, state, type ExecRun, type Pr, addSpend } from '../store.ts'
+import { sendHeld } from '../threads.ts'
 import { cachedStackCheck, partOf } from '../stackCheck.ts'
 import { directionOf } from '../stackDirection.ts'
 import { shq } from '../shell.ts'
@@ -425,6 +426,14 @@ export async function driveStack(
     return `${i + 1}. #${s.number} "${s.title}" branch ${t?.head ?? '?'} into ${s.base}${t?.mine ? '' : " (not the person's: never change it)"}`
   })
   const parts = chain.map((s, i) => partOf(s, i, state.prs[`${s.repo}#${s.number}`]).text)
+  const turns = chain.flatMap((s) => {
+    const t = state.prs[`${s.repo}#${s.number}`]
+    const sent = t?.mine
+      ? sendHeld((state.threads ??= {}), t.id, (n) => t.threads?.find((y) => y.thread === n)?.path)
+      : undefined
+    return sent ? [sent.text] : []
+  })
+  if (turns.length) save()
   const words = String(text ?? '')
     .trim()
     .slice(0, 12_000)
@@ -442,6 +451,9 @@ export async function driveStack(
       ? `The agreement check found (it may be out of date: verify against the branches):\n${check.issues.map((x) => `- ${x.title} (${x.prs.map((n) => `#${n}`).join(', ')}): ${x.why} Fix: ${x.fix}`).join('\n')}`
       : '',
     `What each PR's own agent last found and left open:\n${parts.join('\n\n')}`,
+    // the person's held turns on the review threads of every PR of the stack, together: one turn can move a thread of
+    // another PR, and two threads that ask for opposite things are one choice (threads.ts)
+    turns.length && turns.join('\n\n'),
     // the Work's memory: what was said and decided on any of its parts (tickets included) holds for the whole stack
     (() => {
       const { w, members } = workOfMember(`pr:${p.id}`)

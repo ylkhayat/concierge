@@ -69,6 +69,7 @@ import { lookAt, machines, markFull, onRoom, signInFor, token, whyNowhere } from
 import { brokenCli, mayHeal, type Repaired } from '../cliRepair.ts'
 import { remoteAgent } from '../worker.ts'
 import { recordReplies, repliesIn } from '../replies.ts'
+import { conclude, threadsIn } from '../threads.ts'
 import { WATCH_NOTE, watchesIn } from '../watch.ts'
 import { retryDelay, whyEnded } from '../outcome.ts'
 import { limitHit, refusedForLimit } from '../usage.ts'
@@ -1333,6 +1334,11 @@ export function start(pr: Pr, on?: string) {
                 (id) => state.prs[id]?.feedbackAt,
                 agentNameOfKind(kindOf(job.provider ?? 'claude')),
               )
+          }
+          // how it left each review thread (its block's `threads`): the thread's record, for its own PR only
+          if (pr.mine) {
+            const keys = conclude((state.threads ??= {}), pr.repo, threadsIn(String(r.result)), { only: pr.number })
+            for (const k of keys) save(`threads/${k}`)
           }
           // kept on the PR too: the job's slot is taken by the next run (a reply, a re-run), whatever that one ends as
           if (job.summary) pr.lastSaid = { summary: job.summary, at: new Date().toISOString(), kind: job.kind }

@@ -2965,3 +2965,184 @@
 .xb-stage [data-node^='outcome']:not([data-state]) > .xb-hit .xb-top > svg:first-of-type {
   color: var(--part-outcome);
 }
+
+/* (preview, ?cards=board) a review card picked: the board steps back, the card and the box it critiques stay, the box
+   comes forward a little, and its wire is the only one drawn */
+.xb-stage :is(.xb-card, .xb-line, .xb-row),
+.xb-stage .xb-wires path {
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+.xb-stage[data-focus='thread'] :is(.xb-card, .xb-line, .xb-row):not([data-live], [data-lit], [data-about]) {
+  opacity: 0.28;
+}
+.xb-stage[data-focus='thread'] .xb-wires path:not([data-on]) {
+  opacity: 0.15;
+}
+/* the card you are on and the box it is about are said by their ground, never by an edge: a border or an outline
+   there lies on the wire's arrow and on the card's corners */
+.xb-stage[data-focus='thread'] [data-about],
+.xb-stage[data-focus='thread'] .xb-card[data-kind='thread']:is([data-live], [data-lit]) {
+  outline: none;
+  box-shadow: none;
+  background: color-mix(in oklch, var(--st-wait) 16%, var(--surface-2));
+}
+
+/* a review card with room (a tall board): its last turns, theirs then ours, one line each */
+.xb-thread .xb-turns {
+  display: grid;
+  gap: var(--s-05);
+  min-width: 0;
+  padding-top: var(--s-1);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-meta);
+  line-height: var(--lh-small);
+  color: var(--fg-2);
+}
+.xb-thread .xb-turn {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--s-15);
+}
+.xb-thread .xb-turn > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xb-thread .xb-turn[data-ours] {
+  color: var(--fg-3);
+}
+
+.xb-thread .xb-thread-hunk {
+  display: block;
+  overflow: hidden;
+  padding: var(--s-1) var(--s-15);
+  border-radius: var(--radius-chip);
+  background: var(--fill);
+  font: var(--text-micro) / 1rem var(--font-mono);
+  color: var(--fg-2);
+  white-space: pre;
+}
+
+/* a review card that opens in place: its head keeps its place at the top, the rest is cut by the card's own height */
+/* (the Board draws its cards anew when the selection moves, so a card cannot ease from one state to the next: it would
+   start again from full. Its change is at once; the map's boxes and wires, which stay, are what ease) */
+.xb-thread[data-opens] {
+  overflow: hidden;
+  transition: box-shadow var(--dur) var(--ease-out);
+}
+.xb-thread[data-opens] .xb-hit {
+  justify-content: flex-start;
+  padding-top: var(--s-2);
+  overflow: hidden;
+}
+/* (every line keeps its own height: what the card has no room for is cut below, never squeezed out of the middle) */
+.xb-thread[data-opens] .xb-hit > * {
+  flex: none;
+}
+
+/* your turn, the opened card's last row: the card is a column, its button the part that gives way */
+.xb-thread[data-opens]:has(.xb-thread-mine) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.xb-thread[data-opens]:has(.xb-thread-mine) .xb-hit {
+  position: static;
+  min-height: 0;
+  flex: 1 1 0;
+}
+.xb-thread-mine {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-15);
+  padding: 0 var(--s-2) var(--s-2);
+}
+
+.xb-thread .xb-turn[data-fold] {
+  font-size: var(--text-micro);
+  color: var(--fg-3);
+}
+
+/* the review thread you are on, in the Details pane's lower half (Board.tsx ThreadFocus) */
+.xb-tf-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  font-size: var(--text-micro);
+  color: var(--fg-3);
+}
+.xb-tf-state {
+  font-weight: 600;
+  color: var(--st-wait-text);
+}
+.xb-tf-state[data-state='marked'] {
+  color: var(--accent-text);
+}
+.xb-tf-brief {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-1) var(--s-3);
+  font-size: var(--text-meta);
+  line-height: var(--lh-small);
+}
+.xb-tf-brief dt {
+  color: var(--fg-3);
+}
+.xb-tf-brief dd {
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+.xb-tf-turns {
+  display: grid;
+  flex: none;
+  gap: var(--s-2);
+}
+/* a turn is one compact row: who, then what, in two lines at most; the one you are on (focus) reads whole */
+.xb-tf-turn {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--s-2);
+  align-items: start;
+  border-radius: var(--radius-chip);
+  font-size: var(--text-meta);
+  line-height: var(--lh-small);
+  color: var(--fg-2);
+  cursor: default;
+}
+.xb-tf-turn > span:last-child {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.xb-tf-turn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: var(--s-05);
+}
+/* (a turn can be pages long, an agent's answer: opened, it reads whole in a box of its own that scrolls, so the turns
+   after it and your own row stay where they are) */
+.xb-tf-turn:focus > span:last-child {
+  display: block;
+  max-height: calc(var(--s-8) * 5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+}
+.xb-tf-turn b {
+  margin-right: var(--s-15);
+  font-weight: 600;
+  color: var(--fg-1);
+}
+.xb-tf-turn em {
+  font-size: var(--text-micro);
+  font-style: normal;
+  color: var(--st-wait-text);
+}
+.work-aside-thread .xb-thread-mine {
+  flex: none;
+  padding: 0;
+}

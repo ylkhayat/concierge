@@ -831,6 +831,8 @@ export function WorkLayout({
             <DetailList items={peeking && peekSays ? details.filter((d) => !peekSays.includes(d.name)) : details} />
           )}
           {peeking && picturePeek}
+          {/* the pane's lower half: the Board puts the review thread you are on here (Board.tsx ThreadFocus) */}
+          <div className="work-aside-thread" data-thread-slot="" />
         </aside>
       </div>
     </div>

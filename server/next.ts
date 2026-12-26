@@ -1,6 +1,7 @@
 // What a finished agent run is waiting on, so the dashboard can offer the decisions and next moves as buttons instead
 // of "go to the terminal". The agent says it itself: its final message ends with a deck-next block (DECIDE_NOTE asks
 // for it), read by fromAgent(). Only when that block is missing does a tiny tool-less call read them from the prose.
+import { THREADS_NOTE } from './threads.ts'
 import { withoutWatch } from './watch.ts'
 import { withoutBoard } from '../shared/board.ts'
 import { createHash } from 'node:crypto'
@@ -107,6 +108,7 @@ ticket's outcome line) or a separate block (deck-replies, deck-watch), put it he
   setAside (the alternatives the material names and why not; never invent one), watch (what to keep an eye on once it
   lands), sources (where each of these comes from). Never a file breakdown.
   status: a fact in 2 to 6 words ("4 decisions, 1 unclear"), never a headline.
+${THREADS_NOTE}
 Leave out the fields that don't apply.`
 
 // --- the cards an agent writes (the block's "cards"): Understanding is the solution, Intent the way it was solved.

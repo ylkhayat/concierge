@@ -62,12 +62,13 @@ export const FLEET_VIEW =
 // one click sent twice (a double click, a slow network, two tabs): the same words to the same agent within a few seconds
 // go once; the second is answered as if sent. On the machine that acts (a follower hands it on above)
 export const SENDS =
-  /^\/api\/(prs\/[^/]+\/(reply|steer)|exec\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/(steer|actions|route)|exec\/action|handover\/new|handoff)$/
+  /^\/api\/(prs\/[^/]+\/(reply|steer|threads\/send)|exec\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/(steer|actions|route)|exec\/action|handover\/new|handoff)$/
 export const recentSends = new Map<string, number>()
 // an application no machine can work on now (machines.ts heldWhy): its pull requests and tickets are there to read, but
 // nothing is started for them (a run, a reply, an explanation, an action, a post), so nothing lands where it can't go.
 // What only reads or tidies stays open: marking read, dismissing, cancelling or stopping what runs, its domain
-export const OPEN_ON_HELD = /^(read|dismiss|op\/dismiss|cancel|background\/stop|domain|resume-terminal)$/
+export const OPEN_ON_HELD =
+  /^(read|dismiss|op\/dismiss|cancel|background\/stop|domain|resume-terminal|threads\/\d+\/turns(\/[^/]+\/drop)?)$/
 export async function heldTarget(c: { req: { path: string; json: <T>() => Promise<T> } }): Promise<string | undefined> {
   const m = c.req.path.match(
     /^\/api\/(?:prs\/([^/]+)\/(.+)|exec\/tickets\/([^/]+)\/(actions|steer)|exec\/([^/]+)\/(reply|steer)|exec\/(action|plan)|stacks\/(say|drive))$/,

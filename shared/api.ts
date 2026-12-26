@@ -37,6 +37,8 @@ export type ModelChoiceBody = v.InferOutput<typeof ModelChoice>
 /** POST /exec/:run/steer, /exec/:run/reply, /prs/:id/reply: your words to the agent. */
 // board: said on the Board slide (shared/board.ts boardHint); never refused, whatever it holds
 export const Words = v.looseObject({ text, board: v.optional(v.unknown()), model: v.optional(ModelChoice) })
+/** POST /prs/:id/threads/:thread/turns: your turn on a review thread, held until the turns are sent together. */
+export const ThreadTurn = v.looseObject({ text })
 /** POST /exec/tickets/:id/steer: your words to the ticket's agent, and where they go (to: 'pr' or 'stack'; else the rules say). */
 export const TicketWords = v.looseObject({
   text,

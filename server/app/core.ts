@@ -49,6 +49,7 @@ import { dropClosed } from './stream.ts'
 import { autoClean, cap, ticketViews } from './ticketBoard.ts'
 import { flushHooks, heartbeat, hookBusy, refreshBaseMaps } from './webhookIntake.ts'
 import { draftsFor } from '../replies.ts'
+import { viewOf } from '../threads.ts'
 import { viewFlow } from '../flow.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
@@ -56,6 +57,7 @@ export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & {
   replied?: Record<string, { state: 'draft' | 'posted' | 'failed'; at: string; body?: string }>
   fixWaiting?: boolean
   fixLandedAt?: string
+  turns?: Record<string, import('../threads.ts').ThreadView> // by thread id: your turns on it and what the agent concluded (threads.ts)
   replanning?: string
   aside?: boolean
   queued?: Queued
@@ -176,7 +178,8 @@ export function views(): PrView[] {
 }
 /** What the board's feedback reads beside the threads (PrView): each drafted or posted reply by the comment it answers,
  *  whether a fix waits for Publish, and when one last landed. */
-export function feedbackOf(id: string): Pick<PrView, 'replied' | 'fixWaiting' | 'fixLandedAt'> {
+export function feedbackOf(id: string): Pick<PrView, 'replied' | 'fixWaiting' | 'fixLandedAt' | 'turns'> {
+  const turns = viewOf(state.threads ?? {}, id)
   const rs = Object.values(state.replies ?? {}).filter((r) => r.pr === id && r.comment)
   const landed = Object.values(state.fixes ?? {})
     .filter((f) => f.pr === id && f.state === 'landed')
@@ -200,6 +203,7 @@ export function feedbackOf(id: string): Pick<PrView, 'replied' | 'fixWaiting' | 
     }),
     ...(pendingFor(state.fixes, id).length && { fixWaiting: true }),
     ...(landed && { fixLandedAt: landed }),
+    ...(turns && { turns }),
   }
 }
 export function baseViews(): PrView[] {

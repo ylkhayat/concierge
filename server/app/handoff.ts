@@ -16,7 +16,8 @@ import { config, save, state, type ExecRun, type Job, type Pr } from '../store.t
 import { orgs } from '../orgs.ts'
 import { bodyOf } from '../routes/validate.ts'
 import { boardHint } from '../../shared/board.ts'
-import { Words } from '../../shared/api.ts'
+import { ThreadTurn, Words } from '../../shared/api.ts'
+import { addTurn, dropTurn, heldOf, sendHeld } from '../threads.ts'
 import { REPLY_NOTE, continueExec } from './answers.ts'
 import { driverFor, driverKey, driverTag, sentOn } from './drivers.ts'
 import { pr } from './scopeView.ts'
@@ -404,6 +405,48 @@ export function startHandoff() {
     if (!chosen.ok) return chosen.res
     const { body, status } = await sayPr(p, msg, { pick: chosen.pick, board: b.body.board })
     return c.json(body, status)
+  })
+  // --- your turns on a review thread (threads.ts): held as you write them, sent to the PR's agent together
+  app.post('/prs/:id/threads/:thread/turns', async (c) => {
+    const p = pr(c.req.param('id')),
+      thread = Number(c.req.param('thread'))
+    if (!p?.mine || !Number.isInteger(thread)) return c.json({ error: 'Unknown thread' }, 404)
+    const b = await bodyOf(c, ThreadTurn)
+    if (!b.ok) return b.res
+    const key = addTurn((state.threads ??= {}), p.id, thread, String(b.body.text ?? ''))
+    if (!key) return c.json({ error: 'Write your turn' }, 400)
+    save(`threads/${key}`)
+    bus.emit('change')
+    return c.json({ ok: true, held: heldOf(state.threads, p.id).length })
+  })
+  app.post('/prs/:id/threads/:thread/turns/:turn/drop', (c) => {
+    const p = pr(c.req.param('id'))
+    const key = p && dropTurn((state.threads ??= {}), p.id, Number(c.req.param('thread')), c.req.param('turn'))
+    if (!key) return c.json({ error: 'That turn was already sent' }, 409)
+    save(`threads/${key}`)
+    bus.emit('change')
+    return c.json({ ok: true })
+  })
+  app.post('/prs/:id/threads/send', (c) => {
+    const p = pr(c.req.param('id'))
+    if (!p?.mine) return c.json({ error: 'Unknown PR' }, 404)
+    const about = (t: number) => {
+      const x = p.threads?.find((y) => y.thread === t)
+      return x
+        ? [x.path && `${x.path}${x.line ? `:${x.line}` : ''}`, x.said && `"${x.said}"`].filter(Boolean).join(', ')
+        : undefined
+    }
+    const sent = sendHeld((state.threads ??= {}), p.id, about)
+    if (!sent) return c.json({ error: 'No turn is waiting' }, 400)
+    for (const k of sent.keys) save(`threads/${k}`)
+    // (straight to this PR's agent, or the stack's or ticket's run that drives it: thread ids are not PR numbers to route)
+    const how = sendReply(
+      p,
+      sent.text + REPLY_NOTE,
+      `${sent.count} turn${sent.count === 1 ? '' : 's'} on the review threads`,
+    )
+    bus.emit('change')
+    return c.json({ ok: true, sent: sent.count, how })
   })
   bus.on('started', (id: string, job: Job) => {
     const p = state.prs[id]

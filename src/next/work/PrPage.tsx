@@ -68,6 +68,7 @@ import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
+import { TurnsCtx, type Turns as ThreadTurns } from './turns.ts'
 import { useMine } from '../../mine.ts'
 import { answersOf, asksOf } from '../../now.ts'
 import { explainPath, keepSame, refresh, useApi } from '../../query.ts'
@@ -1056,9 +1057,12 @@ export function NextPrThread(given: PrThreadProps) {
   // the review's feedback: each concern its own box, pointing at the file box it is about (feedback.ts)
   const concerns = useMemo(
     () => concernsOf(pr),
-    [pr.threads, pr.waitingRefs, pr.replied, pr.fixWaiting, pr.fixLandedAt, pr.avatars],
+    [pr.threads, pr.waitingRefs, pr.replied, pr.fixWaiting, pr.fixLandedAt, pr.avatars, pr.turns],
   ) // eslint-disable-line react-hooks/exhaustive-deps
   const prog = progressOf(concerns)
+  // your turns on its review threads (server/threads.ts): held as you write them, sent to its agent together
+  const heldTurns = Object.values(pr.turns ?? {}).reduce((n, t) => n + t.turns.filter((x) => x.held).length, 0)
+  const turns = useMemo<ThreadTurns>(() => ({ held: heldTurns, at: `/prs/${enc(pr.id)}/threads` }), [pr.id, heldTurns])
   // the Board: the work as a map of its terms (mindmap.ts), cut by the lens you chose; each concern pinned to what it criticises
   const [lens, setLens0] = useState<Lens>(() => {
     try {
@@ -1210,33 +1214,35 @@ export function NextPrThread(given: PrThreadProps) {
         busy={remap.pending}
         update={async () => void (await remap.run())}
       >
-        <Board
-          nodes={nodes}
-          map={{ lens, setLens }}
-          known={known}
-          feed={all}
-          working={working}
-          since={now.since ?? job?.startedAt}
-          subject={pr.id}
-          looking={slide === 'board'}
-          loading={talks.wait || feedLoading || (lens === 'business' && dom.isLoading)}
-          onAbout={setAbout}
-          onCompose={compose}
-          rest={nextPanel}
-          restKey="outcome/next"
-          onAddress={(n) =>
-            steerMain(
-              `Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`,
-            ).then(
-              () => toast('Sent to the agent'),
-              (e: Error) => toast(e.message, 'error'),
-            )
-          }
-          onGo={(ch) => {
-            setSlide('activity')
-            goToChapter(frame, ch)
-          }}
-        />
+        <TurnsCtx.Provider value={turns}>
+          <Board
+            nodes={nodes}
+            map={{ lens, setLens }}
+            known={known}
+            feed={all}
+            working={working}
+            since={now.since ?? job?.startedAt}
+            subject={pr.id}
+            looking={slide === 'board'}
+            loading={talks.wait || feedLoading || (lens === 'business' && dom.isLoading)}
+            onAbout={setAbout}
+            onCompose={compose}
+            rest={nextPanel}
+            restKey="outcome/next"
+            onAddress={(n) =>
+              steerMain(
+                `Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`,
+              ).then(
+                () => toast('Sent to the agent'),
+                (e: Error) => toast(e.message, 'error'),
+              )
+            }
+            onGo={(ch) => {
+              setSlide('activity')
+              goToChapter(frame, ch)
+            }}
+          />
+        </TurnsCtx.Provider>
       </RestsScope>
     </div>
   )
