@@ -45,8 +45,9 @@ export type DeskRun = {
 }
 /** The open PRs and tickets, as ids and titles: what a message can name, and how they belong together. */
 export type Known = {
-  prs: { id: string; title: string; mine?: boolean; stack?: string }[] // stack: its stack's id (the bottom PR's id)
-  tickets: { id: string; title: string; prs?: string[] }[]
+  /** `session`: an agent worked on it before, and words for it continue that agent's session (run/sessions.ts) */
+  prs: { id: string; title: string; mine?: boolean; stack?: string; session?: boolean }[] // stack: its stack's id (the bottom PR's id)
+  tickets: { id: string; title: string; prs?: string[]; session?: boolean }[]
   stacks: { id: string; key?: string; prs: string[] }[] // key: what its run is named by (STACK-<repo>-<bottom>)
   /** the repositories new work can start in (one a machine can work on now) */
   repos?: string[]
@@ -605,6 +606,15 @@ export const modelStep =
 
 // ── the desk: the routed messages ───────────────────────────────────────────────────────────────────────────────────
 /** `target`: what the words became (new work's ticket), for the receipt to name and open. */
+/** The work had an agent before: a start on it continues that agent (its session, with what it knows), never a blank one.
+ *  (A stack's pass starts fresh by design: run/sessions.ts.) */
+export function continuesAt(t: Target | undefined, known: Known): boolean {
+  // (one PR of a ticket's or a stack's journey: the words go to that PR, so its session is the one)
+  const pr = t?.kind === 'pr' ? t.id : t?.part
+  if (pr) return !!known.prs.find((p) => p.id === pr)?.session
+  return t?.kind === 'ticket' && !!known.tickets.find((x) => x.id === t.id)?.session
+}
+
 export type Sent = { ok: true; run?: string; target?: Target } | { ok: false; error: string }
 /** What is kept across a restart: the messages not yet sent (pending, held or failed) and, for a few seconds, the ones just sent, with the page and model pick they came with. */
 export type Kept = { r: Routed; here?: string; choice?: unknown }
@@ -737,6 +747,7 @@ export class Desk {
       verdict: d.verdict,
       ...(d.verdict !== 'held' && d.target && { target: d.target }),
       ...(d.verdict === 'steer' && d.run && { run: d.run }),
+      ...(d.verdict === 'start' && continuesAt(d.target, known) && { continues: true }),
       intent: d.intent,
       by,
       why: d.why,
@@ -814,6 +825,8 @@ export class Desk {
       r.target = t.part && d.target ? { ...d.target, part: t.part } : d.target
       if (d.run) r.run = d.run
       else delete r.run
+      if (d.verdict === 'start' && continuesAt(r.target, this.d.known())) r.continues = true
+      else delete r.continues
       r.by = 'you'
       r.why = d.why
       delete r.options

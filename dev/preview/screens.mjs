@@ -107,6 +107,8 @@ export const SCREENS = [
     '/inbox?desk=3&routed=new%20task%20in%20app%3A%20fix%20the%20flaky%20login%20test',
     'developer',
   ],
+  // words for work whose agent is idle: it is continued, and the receipt says so
+  ['frame', 'continue-receipt', '/inbox?desk=3&routed=look%20at%20PR%20101%20again', 'developer'],
   ['frame', 'new-task-which', '/inbox?desk=3&routed=new%20task%3A%20fix%20the%20flaky%20login%20test', 'developer'],
   // words for other work typed with an item open: the front desk's receipt in the note line, the page where it was
   // (?routed=<words>: the mock keeps them decided and not yet sent)

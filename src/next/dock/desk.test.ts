@@ -159,6 +159,8 @@ test('only the agent of the open item may move the page', () => {
 test('a receipt is one line', () => {
   assert.equal(receiptOf(routed('1', 'steer')), '→ PR #102 · steering its agent')
   assert.equal(receiptOf(routed('1', 'start')), '→ PR #102 · new agent')
+  // it worked on this before: the same agent goes on
+  assert.equal(receiptOf({ ...routed('1', 'start'), continues: true }), '→ PR #102 · continuing its agent')
   assert.equal(receiptOf(routed('1', 'sent')), 'Sent → PR #102')
   assert.equal(receiptOf(routed('1', 'cancelled')), 'Not sent')
   assert.equal(receiptOf(routed('1', 'failed', { error: 'no machine is free' })), 'Not sent: no machine is free')

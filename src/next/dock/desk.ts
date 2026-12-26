@@ -180,7 +180,11 @@ export function receiptOf(r: Routed): string {
     case 'steer':
       return `→ ${to} · steering its agent`
     case 'start':
-      return r.target?.kind === 'new' ? `→ ${to} · starting an agent` : `→ ${to} · new agent`
+      return r.target?.kind === 'new'
+        ? `→ ${to} · starting an agent`
+        : r.continues // (it worked on this before: the same agent goes on, with what it knows)
+          ? `→ ${to} · continuing its agent`
+          : `→ ${to} · new agent`
     case 'held':
       return isNewWork(r) ? 'New task · which repository?' : `Held · “${cut(r.text, 28)}”`
     case 'sent':

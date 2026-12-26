@@ -4564,7 +4564,15 @@ function deskDecide(text, ledger) {
         why: named ? `${j.label} is named, its agent is running` : 'the agent on it is running',
         intent: j.intent ?? 'revise',
       }
-    : { verdict: 'start', target: deskTarget(j), by: 'rule', why: `${j.label} is named`, intent: 'review' }
+    : // (an agent worked on it before: the same one goes on)
+      {
+        verdict: 'start',
+        target: deskTarget(j),
+        by: 'rule',
+        why: `${j.label} is named`,
+        intent: 'review',
+        continues: true,
+      }
 }
 async function deskMock(req, res, p) {
   const asked = Number(/[?&]desk=(\d+)/.exec(req.headers.referer ?? '')?.[1] ?? NaN)

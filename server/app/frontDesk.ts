@@ -63,13 +63,22 @@ export function knownNow(): Known {
   }
   const prs = open.map((p) => {
     const stack = stackOf(p)
-    return { id: p.id, title: p.title, ...(p.mine && { mine: true }), ...(stack && { stack }) }
+    // (an agent worked on it before: words for it continue that session, run/sessions.ts sessionOf)
+    const session = !!(p.job?.sessionId || state.sessions[p.id])
+    return {
+      id: p.id,
+      title: p.title,
+      ...(p.mine && { mine: true }),
+      ...(stack && { stack }),
+      ...(session && { session }),
+    }
   })
   const tickets = ticketViews().map((t) => {
     const mine = [...new Set([...t.prs.map(idOf), ...(t.run?.prs ?? []).map(idOf)])].filter(
       (x) => state.prs[x] && !state.prs[x].closed,
     )
-    return { id: t.id, title: t.title, ...(mine.length && { prs: mine }) }
+    const session = !!(t.run || state.sessions[t.id])
+    return { id: t.id, title: t.title, ...(mine.length && { prs: mine }), ...(session && { session }) }
   })
   // where new work can start: the repositories a machine can work on now
   const repos = Object.keys(config.repos).filter((r) => !heldWhy(r))

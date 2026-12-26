@@ -40,6 +40,8 @@ export type Message = {
   /** what the desk decided on arrival, and whether an agent was there to take the words (the world's answer, not the ledger's) */
   first: Routed
   taker?: string
+  /** the work it was first sent to had an agent before, whose session is there to continue (the world's answer) */
+  session?: boolean
   /** the agents told, by run, each time it was delivered */
   told: string[]
   /** as a client last read it; none once it left the list */
@@ -264,6 +266,16 @@ export const theReceiptIsTrue: Rule = (s) =>
     return undefined
   })
 
+/** Work that had an agent is continued, never started blank: the receipt of a start says which it is, truly. */
+export const continuesBeforeStarting: Rule = (s) =>
+  first(s.messages, (m) => {
+    const r = m.first
+    if (r.verdict !== 'start' || !r.target || r.target.kind === 'new' || r.target.kind === 'stack') return undefined
+    return !!r.continues !== !!m.session
+      ? `${JSON.stringify(m.text)} reads ${r.continues ? 'continuing its agent' : 'new agent'} on ${r.target.key}, and ${m.session ? 'an agent worked on it before' : 'none ever did'}`
+      : undefined
+  })
+
 /** A message on its way goes within the grace and a tick, never early. */
 export const sentAfterTheGrace: Rule = (s) =>
   first(s.messages, (m) => {
@@ -284,5 +296,6 @@ export const RULES: Record<string, Rule> = {
   modelOnlyWhenUnsure,
   modelNeverForbidden,
   theReceiptIsTrue,
+  continuesBeforeStarting,
   sentAfterTheGrace,
 }

@@ -55,6 +55,8 @@ class World {
   log: Event[] = []
   up = new Set(MACHINES)
   told: { id: string; run: string }[] = []
+  /** the work an agent started on: its session is there to continue */
+  ended = new Set<string>()
   asked = 0
   answer: Answer = 'throws'
   messages: Message[] = []
@@ -71,7 +73,12 @@ class World {
     return (this.desk = new Desk({
       now: () => this.now,
       ledger: () => this.ledger(),
-      known: () => this.known,
+      // (with which work has a session, as app/frontDesk.ts knownNow says it from the state)
+      known: () => ({
+        ...this.known,
+        prs: this.known.prs.map((p) => (this.ended.has(`pr:${p.id}`) ? { ...p, session: true } : p)),
+        tickets: this.known.tickets.map((t) => (this.ended.has(`ticket:${t.id}`) ? { ...t, session: true } : t)),
+      }),
       model: modelStep(async () => {
         this.asked++
         await null
@@ -127,6 +134,8 @@ class World {
     const r: Run = { run, on, state, since: this.now, machine, worktree: `/pool/w${n}`, ...(side && { side }) }
     this.runs.push(r)
     if (!side) this.asking.delete(on)
+    // the work has a session from now on (what app/frontDesk.ts knownNow reads from the state: run/sessions.ts)
+    if (!side && state === 'running') this.ended.add(on)
     this.log.push({ e: 'started', run, on, state, ...(side && { side }) })
     return r
   }
@@ -136,6 +145,15 @@ class World {
     this.log.push({ e: 'ended', run: r.run, asked })
     // (a stack's pass ends on no question the lists show: only a PR's and a ticket's agent wait for the person)
     if (asked && !r.side && !r.on.startsWith('stack:')) this.asking.set(r.on, r.run)
+  }
+  /** An agent started on this work before, and the work is still there (a PR that closed is no longer anybody's to continue). */
+  had(t: NonNullable<Routed['target']>): boolean {
+    const key = t.part ? `pr:${t.part}` : t.key
+    const id = key.slice(key.indexOf(':') + 1)
+    const there = key.startsWith('pr:')
+      ? this.known.prs.some((p) => p.id === id)
+      : this.known.tickets.some((x) => x.id === id)
+    return there && this.ended.has(key)
   }
   gone(r: Run) {
     this.runs = this.runs.filter((x) => x !== r)
@@ -269,6 +287,7 @@ class World {
       named: n.prs.length || n.tickets.length ? named : [],
       first,
       ...(taker && { taker }),
+      ...(first.target && this.had(first.target) && { session: true }),
       told: [],
       now: first,
       last: first,

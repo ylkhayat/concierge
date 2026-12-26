@@ -4,6 +4,7 @@ import { GRACE_MS, SETTLED_MS, type Journey, type Routed } from '../shared/front
 import {
   DESK_CAP_USD,
   Desk,
+  continuesAt,
   bare,
   decide,
   deskPrompt,
@@ -646,4 +647,30 @@ test('the desk: new work is sent after its grace, and its receipt names the tick
   assert.equal(after.verdict, 'sent')
   assert.equal(after.target?.key, 'ticket:AC-412')
   assert.equal(after.made, true)
+})
+
+test('a start on work that had an agent continues it: the receipt is told so, and a blank start is not', async () => {
+  const k: Known = {
+    ...known,
+    prs: known.prs.map((p) => (p.id === 'acme/app#102' ? { ...p, session: true } : p)),
+    tickets: known.tickets.map((t) => (t.id === 'AC-201' ? { ...t, session: true } : t)),
+  }
+  assert.equal(continuesAt(target('pr', 'acme/app#102'), k), true)
+  assert.equal(continuesAt(target('pr', 'acme/app#120'), k), false)
+  assert.equal(continuesAt(target('ticket', 'AC-201'), k), true)
+  assert.equal(continuesAt(target('ticket', 'AC-200'), k), false)
+  // one PR of a ticket's work: the words go to that PR, so its session is the one
+  assert.equal(continuesAt(target('ticket', 'AC-200', 'acme/app#102'), k), true)
+  assert.equal(continuesAt(target('new', 'acme/app'), k), false)
+  const desk = new Desk({
+    now: () => 0,
+    ledger: () => [],
+    known: () => k,
+    send: async () => ({ ok: true }),
+    later: () => {},
+  })
+  const again = (await desk.say('review acme/app#102 again and mind the cap')) as Routed
+  assert.deepEqual([again.verdict, again.continues], ['start', true])
+  const blank = (await desk.say('revise PR 120 and mind the cap')) as Routed
+  assert.deepEqual([blank.verdict, blank.continues], ['start', undefined])
 })

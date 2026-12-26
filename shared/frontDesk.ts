@@ -44,6 +44,7 @@ export type Routed = {
   sendAt?: string // steer/start: when the server sends it unless changed (now + GRACE_MS)
   options?: Target[] // held: where it could go, best first (at most 4)
   error?: string // failed
+  continues?: true // start: the work had an agent before, and that one goes on (its session), no blank one starts
   made?: true // sent: the target is what was made for these words (new work's ticket)
 }
 export type FrontDesk = {
