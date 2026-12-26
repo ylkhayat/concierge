@@ -149,13 +149,11 @@
   }
 }
 
-/* --- the cursor's colour: the theme's accent, or (an agent's own, hue.ts --cur-h on its board) the accent turned to its hue.
-   The pointer, its bubble and the bubble's controls all take it, so a cursor and its words read as one thing ------------- */
+/* --- the cursor's colour: the theme's accent, for every cursor. A cursor is a pointing device, not an agent's badge:
+   the accent turned to other hues (olive, mustard, pink) read as six unrelated colours and meant nothing. The pointer,
+   its bubble and the bubble's controls all take it, so a cursor and its words read as one thing ------------- */
 :root {
   --cur: var(--accent);
-}
-[style*='--cur-h'] {
-  --cur: oklch(from var(--accent) l c var(--cur-h));
 }
 .xb-say :is(button, .xb-say-wait, .xb-tourline-n, code) {
   color: inherit;

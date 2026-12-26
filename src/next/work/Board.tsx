@@ -134,7 +134,6 @@ import {
 } from './whiteboard.ts'
 import { ROLE_WORD } from './stackRoles.ts'
 import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
-import { hueStyle } from '../cursor/hue.ts'
 import { mayMove } from '../dock/desk.ts'
 import { dock } from '../dock/store.ts'
 import { stack, useStackShown } from '../dock/stack.ts'
@@ -2674,6 +2673,11 @@ export function Board({
   // the box the agent is on (a tour's step, the exchange it turned to, a change it plays), or the one you picked: out
   // of view, the view travels to it. The agent's move leaves a pan or zoom of yours made a moment ago where it is
   const agentOn = !!tour || pick?.at === 'talk' || playing
+  // the agent at work with nothing to show you here: said in the head (what it does now on hover), no cursor
+  const atWork =
+    ptr.mode === 'working' && !agentOn
+      ? { words: 'Agent working', tip: ptr.tag === 'Working' ? 'The agent is at work on this.' : `${ptr.tag}…` }
+      : undefined
   useEffect(() => {
     if (!r || loading || !area.w) return
     if (agentOn) pan.reveal(r, { agent: true })
@@ -3391,8 +3395,6 @@ export function Board({
     <div
       ref={outer}
       className="xb"
-      // (this item's agent has a cursor colour of its own: cursor/hue.ts)
-      style={hueStyle(subject)}
       data-docked={docked ? '' : undefined}
       data-touring={tour ? '' : undefined}
       data-map={map ? '' : undefined}
@@ -3424,6 +3426,13 @@ export function Board({
         data-board-keys
         onKeyDown={onKey}
       >
+        {/* the page's reads have not landed: said in the frame's middle after a beat (a fast load shows nothing) */}
+        {loading && (
+          <p role="status" className="xb-loading">
+            <i aria-hidden />
+            Loading the board
+          </p>
+        )}
         {area.w > 0 && (
           <>
             {/* the map's own layer: everything laid out in its coordinates, moved and scaled as one (the view) */}
@@ -3643,11 +3652,11 @@ export function Board({
                           })()}
                       </nav>
                       {/* written from things that have since moved: said here, with the way to write it again (kit/Rests.tsx) */}
-                      {updating ? (
-                        <Tip text={updating.tip}>
+                      {(updating ?? atWork) ? (
+                        <Tip text={(updating ?? atWork)!.tip}>
                           <span role="status" className="xb-updating">
                             <i aria-hidden />
-                            {updating.words}
+                            {(updating ?? atWork)!.words}
                           </span>
                         </Tip>
                       ) : (
@@ -3670,7 +3679,10 @@ export function Board({
               })()}
             <div
               className="xb-pointer"
-              data-away={ptr.mode === 'idle' && !tour ? '' : undefined}
+              // (a pointing device, not a presence: it comes in only to show something (a tour's step, an answer at a box,
+              // boxes being drawn) and is gone otherwise. An agent merely at work is said in the head, never by a cursor
+              // standing on the map, which on a reload flew in from nowhere)
+              data-away={!agentOn && ptr.mode !== 'drawing' ? '' : undefined}
               data-click={tv?.click ? '' : undefined}
               data-mode={ptr.mode}
               data-thinking={thinking ? '' : undefined}

@@ -3270,3 +3270,61 @@
 :is(.xb-line, .xb-row):has(> .xb-side .xb-pin) > .xb-hit .xb-top {
   padding-right: calc(var(--s-8) + var(--s-3));
 }
+/* --- the pointer comes in with a pulse, where it is needed: it grows from its tip once, then points --- */
+.xb-pointer:not([data-away]) .xb-cursor {
+  transform-origin: 2px 2px;
+  animation: xb-pulse-in var(--dur-slow) var(--ease-out);
+}
+.xb-pointer[data-thinking]:not([data-away]) .xb-cursor {
+  animation:
+    xb-pulse-in var(--dur-slow) var(--ease-out),
+    xb-think 1.1s var(--ease-inout) var(--dur-slow) infinite;
+}
+@keyframes xb-pulse-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+/* --- the board is loading: one quiet line in the frame's middle, shown only when the load lasts --- */
+.xb-loading {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  font-size: var(--text-meta);
+  color: var(--fg-3);
+  opacity: 0;
+  animation: xb-loading-in var(--dur) var(--ease-out) var(--dur-slow) forwards;
+}
+.xb-loading > i {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--accent-text);
+  border-top-color: transparent;
+  animation: busy-spin 0.7s linear infinite;
+}
+@keyframes xb-loading-in {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xb-pointer:not([data-away]) .xb-cursor,
+  .xb-loading > i {
+    animation: none;
+  }
+  .xb-loading {
+    opacity: 1;
+    animation: none;
+  }
+}
