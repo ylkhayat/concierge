@@ -145,6 +145,8 @@ function useList({ rows, place, fit, first = 0 }: { rows: Row[]; place: Place; f
   return { id, pop, open, close, onListKey, trigger }
 }
 
+// a row's name beside its hint: the name keeps its words (up to most of the row), the hint is what is cut short
+const KEEPS = 'max-w-3/5 shrink-0'
 const rowCls = (r: Row) => `menu-item ${r.danger ? 'menu-danger' : ''}`
 
 /** A button that opens a list of things to do. The button is the kit's Button: give it its look and its words (or an
@@ -164,8 +166,8 @@ export function Menu({
     node: (
       <>
         {i.icon && <i.icon aria-hidden className={`size-3.5 shrink-0 ${i.danger ? '' : 'text-fg-3'}`} />}
-        <span className="min-w-0 truncate">{i.label}</span>
-        <span className="menu-hint flex-1">{i.hint}</span>
+        <span className={`truncate ${i.hint ? KEEPS : 'min-w-0'}`}>{i.label}</span>
+        <span className="menu-hint">{i.hint}</span>
         {i.keys && <Kbd keys={i.keys} />}
       </>
     ),
@@ -306,9 +308,13 @@ export function Select<T extends string>({
         {/* the check has a gutter of its own at the left, so every row's words start on one line */}
         <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
         {o.icon && <o.icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />}
-        <span className="min-w-0 truncate">{o.label}</span>
-        <span className="menu-hint flex-1">{o.hint}</span>
-        {o.aside && <span className="min-w-0 truncate text-meta font-normal text-fg-4">{o.aside}</span>}
+        <span className={`truncate ${o.hint ? KEEPS : 'min-w-0'}`}>{o.label}</span>
+        <span className="menu-hint">{o.hint}</span>
+        {o.aside && (
+          <span className={`truncate text-meta font-normal text-fg-4 ${o.hint ? 'max-w-1/4 shrink-0' : 'min-w-0'}`}>
+            {o.aside}
+          </span>
+        )}
       </>
     ),
   }))

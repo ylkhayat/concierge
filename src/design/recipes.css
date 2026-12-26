@@ -1026,7 +1026,7 @@ dialog.modal footer.border-t {
 }
 .menu-hint {
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 1 1 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
