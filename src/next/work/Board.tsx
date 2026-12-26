@@ -88,7 +88,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Md } from '../../components/Md.tsx'
-import { ActBtn, Btn, Button } from '../../design/Button.tsx'
+import { ActBtn, Btn, Button, IconButton } from '../../design/Button.tsx'
 import { useAct } from '../../act.ts'
 import { Swap } from '../../design/Swap.tsx'
 import { Menu } from '../../design/Menu.tsx'
@@ -386,7 +386,7 @@ function TurnWords({ gist, text }: { gist?: string; text: string }) {
 }
 /** The notes on the box you are on, in the Details pane's lower part (or the lane, where that pane is hidden): yours
  *  and the agent's in one shape, each to take off, then your own to type in. Yours are held until sent together. */
-function BoxNotes({ n }: { n: WNode }) {
+function BoxNotes({ n, onClose }: { n: WNode; onClose?: () => void }) {
   const c = useContext(NotesCtx)
   const [v, setV] = useState('')
   const add = useAct(async (text: string) => api(c!.at, { text, box: n.key, title: n.title }), {
@@ -397,43 +397,33 @@ function BoxNotes({ n }: { n: WNode }) {
     inside = notesAt(c.list, n.key) - here.length
   return (
     <>
-      <p className="xb-tf-head">
-        <span className="xb-tf-state" data-state="note">
-          Notes
-        </span>
-        <span>{n.title}</span>
-      </p>
-      <ol className="xb-tf-turns" aria-label="Notes on this box">
-        {here.length === 0 && (
-          <li className="xb-note-none">
-            {inside > 0
-              ? `${inside} note${inside === 1 ? '' : 's'} on the boxes inside it.`
-              : 'No note here yet. Write what you want kept or done about this part.'}
-          </li>
-        )}
-        {here.map((x) => (
-          <li key={x.id} className="xb-tf-turn xb-boxnote" data-by={x.by}>
-            <span className="xb-face" data-v={x.by === 'you' ? 'me' : 'agent'} aria-hidden>
-              {x.by === 'you' ? 'Y' : 'A'}
-            </span>
-            <span>
-              <b>{x.by === 'you' ? 'You' : 'Agent'}</b>
-              {x.text} {x.held && <em>held</em>}
-              {x.answer && (
-                <span className="xb-note-answer">
-                  <b>{NOTE_WORD[x.answer.state] ?? x.answer.state}</b>
-                  {x.answer.text}
-                </span>
-              )}{' '}
-              <ActBtn size="sm" variant="ghost" run={() => api(`${c.at}/${x.id}/drop`, {})}>
-                {x.held ? 'Take back' : 'Remove'}
-              </ActBtn>
-            </span>
-          </li>
-        ))}
-      </ol>
+      {(here.length > 0 || inside > 0) && (
+        <ol className="xb-tf-turns" aria-label={`Notes on ${n.title}`}>
+          {here.map((x) => (
+            <li key={x.id} className="xb-tf-turn xb-boxnote" data-by={x.by}>
+              <span className="xb-face" data-v={x.by === 'you' ? 'me' : 'agent'} aria-hidden>
+                {x.by === 'you' ? 'Y' : 'A'}
+              </span>
+              <span>
+                <b>{x.by === 'you' ? 'You' : 'Agent'}</b>
+                {x.text} {x.held && <em>held</em>}
+                {x.answer && (
+                  <span className="xb-note-answer">
+                    <b>{NOTE_WORD[x.answer.state] ?? x.answer.state}</b>
+                    {x.answer.text}
+                  </span>
+                )}{' '}
+                <ActBtn size="sm" variant="ghost" run={() => api(`${c.at}/${x.id}/drop`, {})}>
+                  {x.held ? 'Take back' : 'Remove'}
+                </ActBtn>
+              </span>
+            </li>
+          ))}
+          {inside > 0 && <li className="xb-note-none">{inside} more on the boxes inside it.</li>}
+        </ol>
+      )}
       <form
-        className="xb-thread-mine"
+        className="xb-note-write"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
@@ -441,20 +431,17 @@ function BoxNotes({ n }: { n: WNode }) {
           if (v.trim() && !add.pending) void add.run(v.trim())
         }}
       >
-        <span className="xb-face" data-v="me" aria-hidden>
-          Y
-        </span>
         <input
           value={v}
           onChange={(e) => setV(e.target.value)}
           className="field min-w-0 flex-1"
           aria-label={`Your note on ${n.title}`}
           aria-busy={add.pending || undefined}
-          placeholder={add.error ? `Not saved: ${add.error}` : 'Note on this box…'}
+          placeholder={add.error ? `Not saved: ${add.error}` : 'Add a note…'}
         />
         {c.agent && c.held > 0 && (
           <ActBtn size="sm" variant="primary" run={() => api(`${c.at}/send`, {})}>
-            Send {c.held} to the agent
+            Send {c.held}
           </ActBtn>
         )}
         {c.agent && (
@@ -464,9 +451,10 @@ function BoxNotes({ n }: { n: WNode }) {
             tip="The agent writes what to know about this part: a risk, an assumption, what is left to check"
             run={() => api(`${c.at}/ask`, { box: n.key, title: n.title })}
           >
-            Ask for notes
+            Ask the agent
           </ActBtn>
         )}
+        {onClose && <IconButton size="sm" icon={X} label="Close (Esc)" onClick={onClose} />}
       </form>
     </>
   )
@@ -487,8 +475,10 @@ function NotePin({ n }: { n: WNode }) {
         count={count || undefined}
         open={o ? o.open.has(n.key) : undefined}
         onOpen={o ? (on) => o.set(n.key, on) : undefined}
+        by=".xb-line, .xb-row, .xb-region, .xb-card"
+        close={!o}
       >
-        <BoxNotes n={n} />
+        <BoxNotes n={n} onClose={o ? () => o.set(n.key, false) : undefined} />
       </Pin>
     </span>
   )
@@ -765,8 +755,16 @@ export function Board({
   useLayoutEffect(() => {
     wasLoading.current = loading
   })
+  // (nor is what the page reads in during its first seconds on this piece of work: a cached feed, then the fresh one)
+  const openedAt = useRef({ subject, t: Date.now() })
+  if (openedAt.current.subject !== subject) openedAt.current = { subject, t: Date.now() }
   const arriving =
-    !loading && !wasLoading.current && sig !== shownSig && !!lastTalk?.reply && shownSig.startsWith(`${subject}|`)
+    !loading &&
+    !wasLoading.current &&
+    Date.now() - openedAt.current.t > SETTLE_MS &&
+    sig !== shownSig &&
+    !!lastTalk?.reply &&
+    shownSig.startsWith(`${subject}|`)
   const held = useRef(events)
   if (!arriving) held.current = events
   // the agent's changes played one after another (choreo.ts): `base` is the board as it was, `ch` the sequence being played or just played
@@ -2696,11 +2694,16 @@ export function Board({
   // the box the agent is on (a tour's step, the exchange it turned to, a change it plays), or the one you picked: out
   // of view, the view travels to it. The agent's move leaves a pan or zoom of yours made a moment ago where it is
   const agentOn = !!tour || pick?.at === 'talk' || playing
-  // the agent at work with nothing to show you here: said in the head (what it does now on hover), no cursor
-  const atWork =
-    ptr.mode === 'working' && !agentOn
-      ? { words: 'Agent working', tip: ptr.tag === 'Working' ? 'The agent is at work on this.' : `${ptr.tag}…` }
-      : undefined
+  // an agent at work on this item shows as its pointer too, saying what it does: but only once the page has stood a
+  // moment (a reload never flashes one), and it comes and goes smoothly (board.css)
+  const [stood, setStood] = useState(false)
+  useEffect(() => {
+    setStood(false)
+    if (loading) return
+    const t = setTimeout(() => setStood(true), STAND_MS)
+    return () => clearTimeout(t)
+  }, [subject, loading])
+  const ptrOn = agentOn || (stood && ptr.mode !== 'idle')
   useEffect(() => {
     if (!r || loading || !area.w) return
     if (agentOn) pan.reveal(r, { agent: true })
@@ -3677,11 +3680,11 @@ export function Board({
                             })()}
                         </nav>
                         {/* written from things that have since moved: said here, with the way to write it again (kit/Rests.tsx) */}
-                        {(updating ?? atWork) ? (
-                          <Tip text={(updating ?? atWork)!.tip}>
+                        {updating ? (
+                          <Tip text={updating.tip}>
                             <span role="status" className="xb-updating">
                               <i aria-hidden />
-                              {(updating ?? atWork)!.words}
+                              {updating.words}
                             </span>
                           </Tip>
                         ) : (
@@ -3704,10 +3707,8 @@ export function Board({
                 })()}
               <div
                 className="xb-pointer"
-                // (a pointing device, not a presence: it comes in only to show something (a tour's step, an answer at a box,
-                // boxes being drawn) and is gone otherwise. An agent merely at work is said in the head, never by a cursor
-                // standing on the map, which on a reload flew in from nowhere)
-                data-away={!agentOn && ptr.mode !== 'drawing' ? '' : undefined}
+                // (there to show something or while an agent works on this item; never in a page's first moment)
+                data-away={ptrOn ? undefined : ''}
                 data-click={tv?.click ? '' : undefined}
                 data-mode={ptr.mode}
                 data-thinking={thinking ? '' : undefined}
@@ -4245,6 +4246,8 @@ const ProvedLines = ({ p }: { p: Proved }) => (
   </p>
 )
 
+const STAND_MS = 900 // a page stands this long before an agent's pointer may come in
+const SETTLE_MS = 5000 // a page's first reads on a piece of work: what they bring in is not played as an answer
 const REVIEW_ROWS = 6 // the rows the lane holds at 900px high (the least urgent fold into +N)
 const plain = (s: string) =>
   s

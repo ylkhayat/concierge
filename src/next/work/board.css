@@ -2710,14 +2710,14 @@
 
 /* the agent's pointer is on the board only while it works on what you sent, or while a tour shows: at rest it is away */
 .xb-pointer {
-  transition: opacity 200ms var(--ease-out);
+  transition: opacity var(--dur-slow) var(--ease-out);
 }
 .xb-pointer[data-away] {
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity 200ms var(--ease-out),
-    visibility 0s 200ms;
+    opacity var(--dur-slow) var(--ease-out),
+    visibility 0s var(--dur-slow);
 }
 
 /* the lane's review rows: six in sight, the rest by scrolling the list itself */
@@ -3332,7 +3332,9 @@
 .xb-side .xb-pin {
   pointer-events: auto;
 }
-/* (the notes' head stops before the panel's Close) */
-.pin .xb-tf-head {
-  padding-right: var(--s-6);
+/* the sheet's one row to write in: the field, then what the notes can do, then Close */
+.xb-note-write {
+  display: flex;
+  align-items: center;
+  gap: var(--s-15);
 }

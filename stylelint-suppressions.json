@@ -133,7 +133,7 @@
   },
   "src/next/work/board.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 20
+      "count": 17
     },
     "declaration-property-value-disallowed-list": {
       "count": 36

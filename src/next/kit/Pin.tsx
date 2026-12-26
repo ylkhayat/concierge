@@ -32,6 +32,8 @@ export function Pin({
   place = { side: 'right', align: 'start' },
   open: held,
   onOpen,
+  by,
+  close = true,
 }: {
   icon: LucideIcon
   /** what the button does, said on hover and to a screen reader */
@@ -45,14 +47,19 @@ export function Pin({
   /** held by the caller: open or not, with `onOpen` told every change. Left out, the pin holds it itself. */
   open?: boolean
   onOpen?: (open: boolean) => void
+  /** the thing it is a sheet of (a selector of an ancestor, a card): the panel hangs under it, as wide as it, in its
+   *  surface, so the two read as one object and the thing itself stays readable. Left out: a panel beside the button. */
+  by?: string
+  /** its own Close in the corner (default). False when what it holds has one. */
+  close?: boolean
 }) {
   const id = 'pin' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const btn = useRef<HTMLButtonElement>(null),
     pop = useRef<HTMLDivElement>(null)
   const [own, setOwn] = useState(false)
   const on = held ?? own
-  const now = useRef({ place, onOpen })
-  now.current = { place, onOpen }
+  const now = useRef({ place, onOpen, by })
+  now.current = { place, onOpen, by }
   const setOn = (v: boolean) => {
     setOwn(v)
     now.current.onOpen?.(v)
@@ -63,7 +70,9 @@ export function Pin({
     const el = pop.current,
       b = btn.current
     if (!on || !el || !b) return
-    showAt(el, b, now.current.place)
+    const host = now.current.by ? b.closest<HTMLElement>(now.current.by) : null
+    if (host) showAt(el, host, { side: 'bottom', align: 'start' })
+    else showAt(el, b, now.current.place)
     el.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true })
     const me = {
       el,
@@ -117,10 +126,10 @@ export function Pin({
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
-        className="pop pin hidden max-h-96 w-80 max-w-full flex-col gap-2 overflow-y-auto rounded-ctl p-3 text-small shadow-e2 open:flex"
+        className={`pop pin hidden max-h-96 max-w-full flex-col gap-2 overflow-y-auto p-3 text-small shadow-e2 open:flex ${by ? 'pin-sheet' : 'w-80 rounded-ctl'}`}
       >
         {on && children}
-        {on && (
+        {on && close && (
           <span className="pin-close">
             <IconButton size="sm" icon={X} label="Close (Esc)" onClick={() => setOn(false)} />
           </span>

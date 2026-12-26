@@ -70,9 +70,16 @@
   cursor: default;
   opacity: 0.5;
 }
-/* a pin's panel (Pin.tsx): a note's ground, a shade warmer than a menu's, so several open on a canvas read as notes */
+/* a pin's panel (Pin.tsx): a card's own surface. As a sheet of a card (`by`) it hangs under it, exactly as wide, with
+   the card's corners, a hair's gap between: the card and its sheet read as one object, and the card stays readable */
 .pin {
-  background: color-mix(in oklch, var(--st-wait) 7%, var(--surface-2));
+  background: var(--surface-2);
+}
+.pin-sheet {
+  width: anchor-size(width);
+  min-width: 16rem;
+  margin: var(--s-05) 0;
+  border-radius: var(--radius-card);
 }
 /* (its Close, in its top right corner: Esc does the same) */
 .pin-close {
