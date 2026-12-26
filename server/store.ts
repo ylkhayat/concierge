@@ -262,9 +262,10 @@ export type Pr = {
     by?: string
     at?: string
     said?: string
+    full?: string // the first comment whole (up to 2000 characters), for the thread read in its pane
     hunk?: string
     plus?: string[]
-    talk: { by: string; at: string; mine?: true }[]
+    talk: { by: string; at: string; mine?: true; said?: string }[]
   }[]
   avatars?: Record<string, string> // the reviewers' pictures, by login
   settledIds?: string[] // the waiting comments a run saw and found nothing to do about: Fix isn't offered again for them alone

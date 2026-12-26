@@ -472,7 +472,7 @@ type MineNode = {
           reactionGroups?: { content: string; reactors?: { nodes: { login?: string; avatarUrl?: string }[] } }[]
         }[]
       }
-      talk?: { nodes: { author: { login: string } | null; createdAt?: string }[] }
+      talk?: { nodes: { author: { login: string } | null; body?: string | null; createdAt?: string }[] }
       comments: {
         nodes: {
           id?: string
@@ -536,18 +536,29 @@ export function threadsOf(
       ...(f?.author && { by: f.author.login }),
       ...(f?.createdAt && { at: f.createdAt }),
       ...firstWords(f?.body),
+      ...(wholeWords(f?.body) && { full: wholeWords(f?.body) }),
       ...(hunk && { hunk }),
       ...(plus.length && { plus }),
       talk: (t.talk?.nodes ?? []).map((c) => ({
         by: c.author?.login ?? '',
         at: c.createdAt ?? '',
         ...(c.author?.login === author && { mine: true }),
+        ...(wholeWords(c.body) && { said: wholeWords(c.body) }),
       })),
     }
   })
 }
 
 /** A write to GitHub's REST API (create an issue, a milestone, a sub-issue link): its answer, or what GitHub said. */
+/** A comment as it was written, for the thread read whole (the Board's thread pane): its lines kept, no quote of the
+ *  line answered, up to 2000 characters (an agent's answer can be pages long; its page on GitHub has the rest). */
+export const wholeWords = (body?: string | null): string | undefined => {
+  const t = (body ?? '')
+    .replace(/^>.*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return t ? (t.length > 2000 ? `${t.slice(0, 2000).replace(/\s+\S*$/, '')}…` : t) : undefined
+}
 /** A comment's first words, for a reader who sees it in a list (no markup, no quote of the line answered). */
 export const firstWords = (body?: string | null): { said?: string } => {
   const t = (body ?? '')
@@ -616,7 +627,7 @@ export async function graphql<T>(query: string, variables: Record<string, unknow
 
 const MINE_FIELDS = `number title body bodyHTML url isDraft createdAt updatedAt baseRefName headRefName headRefOid mergeable
   additions deletions changedFiles reviewDecision author{login avatarUrl} repository{nameWithOwner}
-  reviewThreads(first:100){nodes{isResolved isOutdated path line startLine first: comments(first:1){nodes{databaseId author{login avatarUrl} body createdAt url diffHunk reactionGroups{content reactors(first:6){nodes{... on User{login avatarUrl}}}}}} talk: comments(last:8){nodes{author{login} createdAt}} comments(last:1){nodes{id databaseId author{login} body createdAt}}}}
+  reviewThreads(first:100){nodes{isResolved isOutdated path line startLine first: comments(first:1){nodes{databaseId author{login avatarUrl} body createdAt url diffHunk reactionGroups{content reactors(first:6){nodes{... on User{login avatarUrl}}}}}} talk: comments(last:8){nodes{author{login} body createdAt}} comments(last:1){nodes{id databaseId author{login} body createdAt}}}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
   reviews(last:30){nodes{databaseId state submittedAt body author{__typename login}}}
   latestOpinionatedReviews(first:20){nodes{state author{login avatarUrl}}}

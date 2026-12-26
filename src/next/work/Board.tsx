@@ -358,14 +358,15 @@ function ThreadFocus({ n, state }: { n: WNode; state: string }) {
   const t = useContext(TurnsCtx)
   const later = (n.log ?? []).filter((u) => u.kind !== 'asked')
   const name = n.who?.login ?? 'Reviewer'
-  const said = n.said ?? n.title,
+  // (read whole: the brief above the turns is the summary, so a turn is never cut here)
+  const said = n.full ?? n.said ?? n.title,
     need = needsOf(said, { draft: n.draft })
   const wrong = wrongOf(said, { gist: n.title, need: need?.from === 'reviewer' ? need.text : undefined }) || n.title,
-    asks = /\?\s*$/.test(said.trim())
+    asks = /\?/.test(said) && !need
   const mine = n.turns?.turns ?? [],
     c = n.turns?.concluded
   const turnRow = (m: (typeof mine)[number]) => (
-    <li key={m.id} className="xb-tf-turn" tabIndex={0}>
+    <li key={m.id} className="xb-tf-turn">
       <span className="xb-face" data-v="me" aria-hidden>
         Y
       </span>
@@ -404,7 +405,7 @@ function ThreadFocus({ n, state }: { n: WNode; state: string }) {
         )}
       </dl>
       <ol className="xb-tf-turns" aria-label="Turns">
-        <li className="xb-tf-turn" tabIndex={0}>
+        <li className="xb-tf-turn">
           {n.who && <Face who={n.who} />}
           <span>
             <b>{name}</b>
@@ -412,7 +413,7 @@ function ThreadFocus({ n, state }: { n: WNode; state: string }) {
           </span>
         </li>
         {later.map((u, i) => (
-          <li key={i} className="xb-tf-turn" tabIndex={0}>
+          <li key={i} className="xb-tf-turn">
             {u.kind === 'reviewer' ? (
               n.who && <Face who={n.who} />
             ) : (
@@ -421,8 +422,8 @@ function ThreadFocus({ n, state }: { n: WNode; state: string }) {
               </span>
             )}
             <span>
-              <b>{u.kind === 'reviewer' ? name : 'You'}</b>
-              {u.kind === 'drafted' && n.draft ? `Reply drafted: ${n.draft}` : UPDATE_WORD[u.kind]}
+              <b>{u.kind === 'reviewer' ? (u.by ?? name) : 'You'}</b>
+              {u.kind === 'drafted' && n.draft ? `Reply drafted: ${n.draft}` : (u.said ?? UPDATE_WORD[u.kind])}
             </span>
           </li>
         ))}
@@ -430,7 +431,7 @@ function ThreadFocus({ n, state }: { n: WNode; state: string }) {
         {mine.filter((m) => !c || m.at <= c.at).map(turnRow)}
         {/* what the agent concluded: its word, never set on the page; made before a turn of yours, it says so */}
         {c && (
-          <li className="xb-tf-turn" tabIndex={0} data-agent="">
+          <li className="xb-tf-turn" data-agent="">
             <span className="xb-face" data-v="agent" aria-hidden>
               A
             </span>

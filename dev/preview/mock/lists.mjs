@@ -191,15 +191,22 @@ export const mockDomain = {
       by,
       at: ago(600 - i * 20),
       said,
+      full: said,
       hunk:
         o.hunk ??
         `   const seat = seats.find((s) => s.id === id)\n-  if (seat.paused) return 0\n+  if (seat.paused && !seat.billable) return 0\n+  return prorate(seat, days)`,
       talk: [
         { by, at: ago(600 - i * 20) },
-        ...(o.talk ?? []).map(([who, m]) => ({
+        // (a reply's own words, whole: the thread pane reads them; the reviewer's second one is long, as an agent's is)
+        ...(o.talk ?? []).map(([who, m, words]) => ({
           by: who === 'me' ? me : who,
           at: ago(m),
           ...(who === 'me' && { mine: true }),
+          said:
+            words ??
+            (who === 'me'
+              ? 'Reads the pause window now; the loop no longer resets it.'
+              : 'Still off for a pause that starts and ends inside one cycle: the window is read once, before the loop, so the second pause of the month is billed in full.\n\nRepro: pause on the 3rd, resume on the 9th, pause again on the 20th. The invoice shows 11 paused days, it should show 17. Read the window per pause, or sum them first.'),
         })),
       ],
     })

@@ -9,6 +9,8 @@ export type ConcernState = 'open' | 'reopened' | 'marked' | 'published' | 'answe
 export type Update = {
   kind: 'asked' | 'replied' | 'drafted' | 'marked' | 'published' | 'resolved' | 'reviewer'
   at?: string
+  said?: string // a reply's own words, whole (the thread pane reads them)
+  by?: string
 }
 export type Concern = {
   key: string
@@ -19,6 +21,7 @@ export type Concern = {
   by?: string
   avatar?: string
   said: string
+  full?: string // the first comment whole
   words: string
   hunk?: string
   url?: string
@@ -65,7 +68,7 @@ export function concernOf(t: Thread, pr: Omit<Src, 'threads' | 'waitingRefs'>): 
   talk.forEach((c, i) => {
     if (i === 0 && c.at === t.at && !c.mine) return
     if (c.mine) ours = i
-    updates.push({ kind: c.mine ? 'replied' : 'reviewer', at: c.at })
+    updates.push({ kind: c.mine ? 'replied' : 'reviewer', at: c.at, ...(c.said && { said: c.said }), by: c.by })
   })
   const reply = t.thread ? pr.replied?.[String(t.thread)] : undefined
   const lastAt = talk.at(-1)?.at
@@ -131,6 +134,7 @@ export function concernsOf(pr: Src): Concern[] {
         by: t.by,
         avatar: t.by ? pr.avatars?.[t.by] : undefined,
         said: t.said ?? '',
+        ...(t.full && { full: t.full }),
         words: words(t.said),
         hunk: t.hunk,
         url: t.url,
@@ -205,6 +209,7 @@ export function feedbackNodes(
       ...(at && { pointsAt: at }),
       ...(c.path && { paths: [c.path] }),
       said: c.said,
+      ...(c.full && { full: c.full }),
       hunk: c.hunk,
       url: c.url,
       thread: c.thread,

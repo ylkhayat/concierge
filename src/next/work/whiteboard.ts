@@ -40,6 +40,7 @@ export type WNode = {
   pointsAt?: string
   upd?: import('./feedback.ts').Update['kind']
   said?: string
+  full?: string // a review thread's first comment, whole
   hunk?: string
   url?: string
   thread?: number

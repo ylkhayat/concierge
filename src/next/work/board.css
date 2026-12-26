@@ -3100,36 +3100,18 @@
   flex: none;
   gap: var(--s-2);
 }
-/* a turn is one compact row: who, then what, in two lines at most; the one you are on (focus) reads whole */
+/* a turn is one row: who, then what they said, whole (the brief above is the summary; the list scrolls) */
 .xb-tf-turn {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: var(--s-2);
   align-items: start;
-  border-radius: var(--radius-chip);
   font-size: var(--text-meta);
   line-height: var(--lh-small);
   color: var(--fg-2);
-  cursor: default;
 }
 .xb-tf-turn > span:last-child {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
-}
-.xb-tf-turn:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: var(--s-05);
-}
-/* (a turn can be pages long, an agent's answer: opened, it reads whole in a box of its own that scrolls, so the turns
-   after it and your own row stay where they are) */
-.xb-tf-turn:focus > span:last-child {
-  display: block;
-  max-height: calc(var(--s-8) * 5);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   white-space: pre-wrap;
 }
 .xb-tf-turn b {
