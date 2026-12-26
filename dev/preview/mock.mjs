@@ -2399,6 +2399,66 @@ http
       tell()
       return json(res, { ok: true })
     }
+    // notes on the Board's boxes (server/notes.ts): held on the PR's view, sent together; the mock's agent answers each
+    // two seconds later, and writes two of its own when asked
+    const noteAt = /^\/prs\/([^/]+)\/notes(?:\/(send|ask)|\/([^/]+)\/drop)?$/.exec(p)
+    if (noteAt && req.method === 'POST') {
+      const i = listPrs.findIndex((x) => x.id === decodeURIComponent(noteAt[1]))
+      if (i < 0) return json(res, { error: 'Unknown PR' }, 404)
+      const b = await bodyOf(req)
+      let notes = structuredClone(listPrs[i].notes ?? [])
+      const id = () => Math.random().toString(36).slice(2, 10),
+        now = () => new Date().toISOString()
+      const tell = () => {
+        listPrs[i] = { ...listPrs[i], notes: [...notes] }
+        for (const r of pages)
+          r.write(
+            `id: ${nextId()}\nevent: prs-patch\ndata: ${JSON.stringify({ set: [listPrs[i]], del: [], order: listPrs.map((x) => x.id) })}\n\n`,
+          )
+      }
+      if (noteAt[2] === 'send') {
+        const sent = notes.filter((n) => n.held)
+        if (!sent.length) return json(res, { error: 'No note is waiting' }, 400)
+        for (const n of sent) delete n.held
+        tell()
+        setTimeout(() => {
+          for (const n of sent)
+            n.answer = { state: 'done', text: 'Done as the note says; the fix waits for Publish.', at: now() }
+          tell()
+        }, 2000)
+        return json(res, { ok: true, sent: sent.length, how: 'started' })
+      }
+      if (noteAt[2] === 'ask') {
+        setTimeout(() => {
+          notes.push(
+            {
+              id: id(),
+              box: b.box,
+              by: 'agent',
+              text: 'Assumes the seat still exists: a seat deleted mid-cycle throws here.',
+              at: now(),
+            },
+            {
+              id: id(),
+              box: b.box,
+              by: 'agent',
+              text: 'Not covered by a test yet: two pauses inside one cycle.',
+              at: now(),
+            },
+          )
+          tell()
+        }, 2000)
+        return json(res, { ok: true, how: 'started' })
+      }
+      if (noteAt[3]) notes = notes.filter((n) => n.id !== noteAt[3])
+      else {
+        const text = String(b?.text ?? '').trim()
+        if (!text || !b?.box) return json(res, { error: 'Write your note' }, 400)
+        notes.push({ id: id(), box: b.box, ...(b.title && { title: b.title }), by: 'you', text, at: now(), held: true })
+      }
+      tell()
+      return json(res, { ok: true })
+    }
     if (/^\/(prs\/[^/]+|exec\/[^/]+)\/reply$/.test(p) && req.method === 'POST') {
       const b = await bodyOf(req)
       const c = b?.model

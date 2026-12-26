@@ -62,6 +62,7 @@ import {
   Upload,
   Wrench,
   MessagesSquare,
+  StickyNote,
   MoreHorizontal,
   Pause,
   Play,
@@ -185,6 +186,7 @@ import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { CONCLUDED, TurnsCtx } from './turns.ts'
 import { RefsCtx } from './refs.ts'
+import { NOTE_WORD, NotesCtx, notesAt } from './notes.ts'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
@@ -380,6 +382,108 @@ function TurnWords({ gist, text }: { gist?: string; text: string }) {
         </Swap>
       </Button>
     </>
+  )
+}
+/** The notes on the box you are on, in the Details pane's lower part (or the lane, where that pane is hidden): yours
+ *  and the agent's in one shape, each to take off, then your own to type in. Yours are held until sent together. */
+function BoxNotes({ n }: { n: WNode }) {
+  const c = useContext(NotesCtx)
+  const [v, setV] = useState('')
+  const add = useAct(async (text: string) => api(c!.at, { text, box: n.key, title: n.title }), {
+    onDone: () => setV(''),
+  })
+  if (!c) return null
+  const here = c.list.filter((x) => x.box === n.key),
+    inside = notesAt(c.list, n.key) - here.length
+  return (
+    <>
+      <p className="xb-tf-head">
+        <span className="xb-tf-state" data-state="note">
+          Notes
+        </span>
+        <span>{n.title}</span>
+      </p>
+      <ol className="xb-tf-turns" aria-label="Notes on this box">
+        {here.length === 0 && (
+          <li className="xb-note-none">
+            {inside > 0
+              ? `${inside} note${inside === 1 ? '' : 's'} on the boxes inside it.`
+              : 'No note here yet. Write what you want kept or done about this part.'}
+          </li>
+        )}
+        {here.map((x) => (
+          <li key={x.id} className="xb-tf-turn xb-boxnote" data-by={x.by}>
+            <span className="xb-face" data-v={x.by === 'you' ? 'me' : 'agent'} aria-hidden>
+              {x.by === 'you' ? 'Y' : 'A'}
+            </span>
+            <span>
+              <b>{x.by === 'you' ? 'You' : 'Agent'}</b>
+              {x.text} {x.held && <em>held</em>}
+              {x.answer && (
+                <span className="xb-note-answer">
+                  <b>{NOTE_WORD[x.answer.state] ?? x.answer.state}</b>
+                  {x.answer.text}
+                </span>
+              )}{' '}
+              <ActBtn size="sm" variant="ghost" run={() => api(`${c.at}/${x.id}/drop`, {})}>
+                {x.held ? 'Take back' : 'Remove'}
+              </ActBtn>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <form
+        className="xb-thread-mine"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (v.trim() && !add.pending) void add.run(v.trim())
+        }}
+      >
+        <span className="xb-face" data-v="me" aria-hidden>
+          Y
+        </span>
+        <input
+          value={v}
+          onChange={(e) => setV(e.target.value)}
+          className="field min-w-0 flex-1"
+          aria-label={`Your note on ${n.title}`}
+          aria-busy={add.pending || undefined}
+          placeholder={add.error ? `Not saved: ${add.error}` : 'Note on this box…'}
+        />
+        {c.agent && c.held > 0 && (
+          <ActBtn size="sm" variant="primary" run={() => api(`${c.at}/send`, {})}>
+            Send {c.held} to the agent
+          </ActBtn>
+        )}
+        {c.agent && (
+          <ActBtn
+            size="sm"
+            variant="ghost"
+            tip="The agent writes what to know about this part: a risk, an assumption, what is left to check"
+            run={() => api(`${c.at}/ask`, { box: n.key, title: n.title })}
+          >
+            Ask for notes
+          </ActBtn>
+        )}
+      </form>
+    </>
+  )
+}
+/** A box's notes, said on it: how many (its own and those inside), the newest on hover. Never a box of its own. */
+function NoteMark({ k }: { k: string }) {
+  const c = useContext(NotesCtx)
+  const n = c ? notesAt(c.list, k) : 0
+  if (!c || !n) return null
+  const last = c.list.filter((x) => x.box === k || x.box.startsWith(`${k}/`)).at(-1)
+  return (
+    <Tip text={last ? `${last.by === 'you' ? 'You' : 'Agent'}: ${last.text}` : undefined} focusable={false}>
+      <span className="xb-notes-n" aria-label={`${n} note${n === 1 ? '' : 's'}`}>
+        <StickyNote aria-hidden className="size-3" />
+        {n}
+      </span>
+    </Tip>
   )
 }
 function ThreadFocus({ n, state }: { n: WNode; state: string }) {
@@ -2182,6 +2286,8 @@ export function Board({
     !!picked &&
     picked.kind !== 'thread' &&
     laid.items.some((i) => i.type === 'text' && i.id.startsWith(`${picked.key}:`))
+  const [dim, setDim] = useState({ total: 0, content: FOLD_H, w: 0 })
+  const notesOn = !!useContext(NotesCtx) // (this page keeps notes on its boxes: notes.ts)
   const extras = useMemo(() => {
     if (!picked || !mapSays) return undefined
     const threads = [...tree.nodes.values()].filter(
@@ -2200,10 +2306,9 @@ export function Board({
       links,
       log,
       proved,
-      any: threads.length + proof.length + links.length + log.length > 0 || !!proved,
+      any: threads.length + proof.length + links.length + log.length > 0 || !!proved || (notesOn && !slot),
     }
-  }, [picked, mapSays, tree]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [dim, setDim] = useState({ total: 0, content: FOLD_H, w: 0 })
+  }, [picked, mapSays, tree, notesOn, slot]) // eslint-disable-line react-hooks/exhaustive-deps
   // (a review thread is read where it is: its card, or the Details pane's lower half; the lane never opens over it)
   const canOpen = laneMode && !tour && picked?.kind !== 'thread' && (!extras || extras.any)
   // a wide board: the lane is a panel on the board's right, always open, the board's whole height. It takes no height
@@ -3085,6 +3190,7 @@ export function Board({
                     {n.term.change}
                   </span>
                 )}
+                {p.type !== 'card' && n.kind !== 'thread' && <NoteMark k={n.key} />}
                 {!grouped && !!n.red && p.type !== 'card' && (
                   <span className="xb-red" aria-label={`${n.red} open concern${n.red === 1 ? '' : 's'}`}>
                     {n.red}
@@ -3683,6 +3789,14 @@ export function Board({
       {lanePaned &&
         nextSlot &&
         createPortal(<LaneFoldCtx.Provider value={false}>{rest}</LaneFoldCtx.Provider>, nextSlot)}
+      {/* the box you are on: its notes, in the Details pane's lower part (a thread you are on is read there instead) */}
+      {notesOn &&
+        slot &&
+        map &&
+        picked &&
+        picked.kind !== 'thread' &&
+        !tour &&
+        createPortal(<BoxNotes n={picked} />, slot)}
       {laneMode && (
         <section
           ref={boxRef}
@@ -3805,6 +3919,11 @@ export function Board({
               </p>
             ) : extras ? (
               <div className="xb-extras" key={picked!.key}>
+                {notesOn && !slot && picked!.kind !== 'thread' && (
+                  <section className="xb-extras-notes">
+                    <BoxNotes n={picked!} />
+                  </section>
+                )}
                 {extras.threads.length > 0 && (
                   <section>
                     <h4>
@@ -3890,7 +4009,14 @@ export function Board({
                 )}
               </div>
             ) : (
-              box
+              <>
+                {box}
+                {notesOn && !slot && picked && picked.kind !== 'thread' && (
+                  <section className="xb-extras-notes">
+                    <BoxNotes n={picked} />
+                  </section>
+                )}
+              </>
             )}
           </div>
           {!tour && (

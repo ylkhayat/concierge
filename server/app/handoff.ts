@@ -16,8 +16,9 @@ import { config, save, state, type ExecRun, type Job, type Pr } from '../store.t
 import { orgs } from '../orgs.ts'
 import { bodyOf } from '../routes/validate.ts'
 import { boardHint } from '../../shared/board.ts'
-import { ThreadTurn, Words } from '../../shared/api.ts'
+import { BoxAsk, BoxNote, ThreadTurn, Words } from '../../shared/api.ts'
 import { addTurn, dropTurn, heldOf, sendHeld } from '../threads.ts'
+import { addNote, askFor, dropNote, heldOf as heldNotes, sendHeld as sendNotes } from '../notes.ts'
 import { REPLY_NOTE, continueExec } from './answers.ts'
 import { driverFor, driverKey, driverTag, sentOn } from './drivers.ts'
 import { pr } from './scopeView.ts'
@@ -447,6 +448,49 @@ export function startHandoff() {
     )
     bus.emit('change')
     return c.json({ ok: true, sent: sent.count, how })
+  })
+  // --- notes on the Board's boxes (notes.ts): yours held as you write them and sent to the PR's agent together; the
+  // agent's own asked for per box. Nothing here is posted anywhere.
+  app.post('/prs/:id/notes', async (c) => {
+    const p = pr(c.req.param('id'))
+    if (!p) return c.json({ error: 'Unknown PR' }, 404)
+    const b = await bodyOf(c, BoxNote)
+    if (!b.ok) return b.res
+    const id = addNote((state.notes ??= {}), p.id, b.body.box, b.body.title, String(b.body.text ?? ''))
+    if (!id) return c.json({ error: 'Write your note' }, 400)
+    save(`notes/${id}`)
+    bus.emit('change')
+    return c.json({ ok: true, id, held: heldNotes(state.notes, p.id).length })
+  })
+  app.post('/prs/:id/notes/:note/drop', (c) => {
+    const p = pr(c.req.param('id'))
+    const id = p && dropNote((state.notes ??= {}), p.id, c.req.param('note'))
+    if (!id) return c.json({ error: 'That note is gone' }, 404)
+    save(`notes/${id}`)
+    bus.emit('change')
+    return c.json({ ok: true })
+  })
+  app.post('/prs/:id/notes/send', (c) => {
+    const p = pr(c.req.param('id'))
+    if (!p?.mine) return c.json({ error: 'Only your own pull request has an agent to send notes to' }, 400)
+    const sent = sendNotes((state.notes ??= {}), p.id)
+    if (!sent) return c.json({ error: 'No note is waiting' }, 400)
+    for (const k of sent.ids) save(`notes/${k}`)
+    const how = sendReply(p, sent.text + REPLY_NOTE, `${sent.count} note${sent.count === 1 ? '' : 's'} on the Board`)
+    bus.emit('change')
+    return c.json({ ok: true, sent: sent.count, how })
+  })
+  app.post('/prs/:id/notes/ask', async (c) => {
+    const p = pr(c.req.param('id'))
+    if (!p?.mine) return c.json({ error: 'Only your own pull request has an agent to ask' }, 400)
+    const b = await bodyOf(c, BoxAsk)
+    if (!b.ok) return b.res
+    const how = sendReply(
+      p,
+      askFor(p.id, b.body.box, b.body.title) + REPLY_NOTE,
+      `Notes on ${b.body.title ?? b.body.box}`,
+    )
+    return c.json({ ok: true, how })
   })
   bus.on('started', (id: string, job: Job) => {
     const p = state.prs[id]

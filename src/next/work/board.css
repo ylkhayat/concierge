@@ -3230,3 +3230,41 @@
     animation: none;
   }
 }
+/* --- notes on a box (notes.ts): a small tinted mark on the box, read and written in the pane; never a box of their own --- */
+.xb-notes-n {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-05);
+  border-radius: var(--radius-chip);
+  padding: 0 var(--s-1);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  line-height: 1rem;
+  color: var(--st-wait-text);
+  background: color-mix(in oklch, var(--st-wait) 16%, transparent);
+}
+.xb-tf-state[data-state='note'] {
+  color: var(--st-wait-text);
+}
+.xb-note-none {
+  font-size: var(--text-meta);
+  color: var(--fg-4);
+}
+.xb-note-answer {
+  display: block;
+  color: var(--fg-3);
+}
+.xb-note-answer > b {
+  margin-right: var(--s-15);
+  color: var(--accent-text);
+}
+.xb-extras-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+/* (the agent's own note reads a shade quieter than yours) */
+.xb-boxnote[data-by='agent'] {
+  color: var(--fg-3);
+}

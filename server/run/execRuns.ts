@@ -77,6 +77,7 @@ import { fleet } from '../fleet.ts'
 import { brokenCli, mayHeal, type Repaired } from '../cliRepair.ts'
 import { recordReplies, repliesIn, skippedOf } from '../replies.ts'
 import { conclude, threadsIn } from '../threads.ts'
+import { applyNotes, notesIn } from '../notes.ts'
 import { WATCH_NOTE, watchesIn } from '../watch.ts'
 import { markNotWaiting } from '../judge.ts'
 import { retryDelay, whyEnded } from '../outcome.ts'
@@ -533,7 +534,10 @@ export function startExec(run: ExecRun, on?: string) {
     // from its final message only: a block in a message on the way, or in a file it read, is not what it drafted
     if (run.role === 'stack' && final) {
       // how it left each review thread, each entry naming its PR (threads.ts)
-      const concluded = conclude((state.threads ??= {}), run.repo, threadsIn(text))
+      const concluded = [
+        ...conclude((state.threads ??= {}), run.repo, threadsIn(text)),
+        ...applyNotes((state.notes ??= {}), run.repo, notesIn(text)), // (and its notes, each naming its PR: notes.ts)
+      ]
       if (concluded.length) {
         save()
         bus.emit('change')

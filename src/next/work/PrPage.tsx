@@ -70,6 +70,7 @@ import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { githubRef, RefsCtx } from './refs.ts'
+import { NotesCtx, type Notes as BoxNotes } from './notes.ts'
 import { TurnsCtx, type Turns as ThreadTurns } from './turns.ts'
 import { useMine } from '../../mine.ts'
 import { answersOf, asksOf } from '../../now.ts'
@@ -1091,6 +1092,15 @@ export function NextPrThread(given: PrThreadProps) {
     (file: string, lines?: string) => githubRef(pr.repo, pr.headSha, file, lines),
     [pr.repo, pr.headSha],
   )
+  const boxNotes = useMemo<BoxNotes>(
+    () => ({
+      list: pr.notes ?? [],
+      held: (pr.notes ?? []).filter((n) => n.held).length,
+      at: `/prs/${enc(pr.id)}/notes`,
+      agent: !!pr.mine,
+    }),
+    [pr.notes, pr.id, pr.mine],
+  )
   const turns = useMemo<ThreadTurns>(() => ({ held: heldTurns, at: `/prs/${enc(pr.id)}/threads` }), [pr.id, heldTurns])
   // the Board: the work as a map of its terms (mindmap.ts), cut by the lens you chose; each concern pinned to what it criticises
   const [lens, setLens0] = useState<Lens>(() => {
@@ -1245,34 +1255,36 @@ export function NextPrThread(given: PrThreadProps) {
       >
         <TurnsCtx.Provider value={turns}>
           <RefsCtx.Provider value={refAt}>
-            <Board
-              nodes={nodes}
-              map={{ lens, setLens }}
-              known={known}
-              feed={all}
-              working={working}
-              since={now.since ?? job?.startedAt}
-              subject={pr.id}
-              looking={slide === 'board'}
-              updating={updating}
-              loading={talks.wait || feedLoading || (lens === 'business' && dom.isLoading)}
-              onAbout={setAbout}
-              onCompose={compose}
-              rest={nextPanel}
-              restKey="outcome/next"
-              onAddress={(n) =>
-                steerMain(
-                  `Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`,
-                ).then(
-                  () => toast('Sent to the agent'),
-                  (e: Error) => toast(e.message, 'error'),
-                )
-              }
-              onGo={(ch) => {
-                setSlide('activity')
-                goToChapter(frame, ch)
-              }}
-            />
+            <NotesCtx.Provider value={boxNotes}>
+              <Board
+                nodes={nodes}
+                map={{ lens, setLens }}
+                known={known}
+                feed={all}
+                working={working}
+                since={now.since ?? job?.startedAt}
+                subject={pr.id}
+                looking={slide === 'board'}
+                updating={updating}
+                loading={talks.wait || feedLoading || (lens === 'business' && dom.isLoading)}
+                onAbout={setAbout}
+                onCompose={compose}
+                rest={nextPanel}
+                restKey="outcome/next"
+                onAddress={(n) =>
+                  steerMain(
+                    `Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`,
+                  ).then(
+                    () => toast('Sent to the agent'),
+                    (e: Error) => toast(e.message, 'error'),
+                  )
+                }
+                onGo={(ch) => {
+                  setSlide('activity')
+                  goToChapter(frame, ch)
+                }}
+              />
+            </NotesCtx.Provider>
           </RefsCtx.Provider>
         </TurnsCtx.Provider>
       </RestsScope>

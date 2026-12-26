@@ -125,8 +125,8 @@ test('anything missing: fewer parts, one quiet "not written yet" with its action
 
 test('a concern goes to the most specific term that owns it, and up when unsure', () => {
   const c = (path?: string, line?: number, said = 'Why?') => ({ path, line, said })
-  assert.equal(attach(c('server/seats.ts', 50), tech, 'technical'), 'solution/process/1/f0') // its file (the step's part), at its line
-  assert.equal(attach(c('server/seats.ts', 999), tech, 'technical'), 'solution/process/1/f0') // its file
+  assert.equal(attach(c('server/seats.ts', 50), tech, 'technical'), 'solution/process/1') // the step proved in that file, at its line
+  assert.equal(attach(c('server/seats.ts', 999), tech, 'technical'), 'solution/process/1') // its file's step
   assert.equal(attach(c('server/billing/prorate.ts', 3), tech, 'technical'), 'solution/process/2') // its folder's step
   assert.equal(attach(c('docs/readme.md', 3), tech, 'technical'), 'solution/process') // nothing near: Process
   assert.equal(attach(c(undefined), tech, 'technical'), 'solution') // on the PR as a whole
@@ -294,7 +294,7 @@ test("a card's pointer goes to the longest visible prefix of what owns it", () =
   }
   // thread:3 is on server/seats.ts: step 2's file
   assert.equal(at({}, 'thread:3'), 'solution/process/1') // at rest: the step box (its file is inside, closed)
-  assert.equal(at({ focus: 'solution/process', open: ['solution/process/1'] }, 'thread:3'), 'solution/process/1/f0') // its step opened: the file
+  assert.equal(at({ focus: 'solution/process', open: ['solution/process/1'] }, 'thread:3'), 'solution/process/1') // its step opened: the file
   assert.equal(at({ focus: 'solution/process', open: ['solution/process/0'] }, 'thread:3'), 'solution/process/1') // a sibling opened: the step, dimmed
   // thread:2 is on the PR as a whole: the Solution, at every depth it is drawn
   assert.equal(at({}, 'thread:2'), 'solution')
@@ -467,7 +467,10 @@ test('a card says what its kind says: steps run, trigger → follow, most change
   })
   assert.deepEqual(tileOf(rules.parts[0]), { does: 'An owner cannot be paused' }) // a rule: its sentence
   assert.equal(tileOf(find(tech, 'solution/process/1')).does, 'Pausing writes pausedAt.')
-  assert.deepEqual(tileOf(find(tech, 'solution/process/1')).chips, [{ term: 'seats.ts', change: undefined }]) // (its file is its one part)
+  // (its file is its proof, named once on the card and opened from there: never a box of its own with nothing to read)
+  assert.equal(tileOf(find(tech, 'solution/process/1')).chips, undefined)
+  assert.equal(find(tech, 'solution/process/1').parts.length, 0)
+  assert.match(tileOf(find(tech, 'solution/process/1')).file ?? '', /^seats\.ts/)
 })
 
 test('a Term that says nothing says what it is and what it holds, never only its title', () => {

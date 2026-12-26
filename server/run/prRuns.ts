@@ -70,6 +70,7 @@ import { brokenCli, mayHeal, type Repaired } from '../cliRepair.ts'
 import { remoteAgent } from '../worker.ts'
 import { recordReplies, repliesIn } from '../replies.ts'
 import { conclude, threadsIn } from '../threads.ts'
+import { applyNotes, notesIn } from '../notes.ts'
 import { WATCH_NOTE, watchesIn } from '../watch.ts'
 import { retryDelay, whyEnded } from '../outcome.ts'
 import { limitHit, refusedForLimit } from '../usage.ts'
@@ -1339,6 +1340,9 @@ export function start(pr: Pr, on?: string) {
           if (pr.mine) {
             const keys = conclude((state.threads ??= {}), pr.repo, threadsIn(String(r.result)), { only: pr.number })
             for (const k of keys) save(`threads/${k}`)
+            // …and its notes: an answer on each of yours, or its own on a box (notes.ts)
+            for (const k of applyNotes((state.notes ??= {}), pr.repo, notesIn(String(r.result)), { only: pr.number }))
+              save(`notes/${k}`)
           }
           // kept on the PR too: the job's slot is taken by the next run (a reply, a re-run), whatever that one ends as
           if (job.summary) pr.lastSaid = { summary: job.summary, at: new Date().toISOString(), kind: job.kind }

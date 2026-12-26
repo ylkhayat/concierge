@@ -311,15 +311,8 @@ function technical(u: Understanding | undefined, x: MapInput): Term[] {
       gives: line(p.example),
       ...(provedOf(p) && { proved: provedOf(p) }),
       ...(p.file && { proof: [{ file: p.file, ...(p.lines && { lines: p.lines }) }] }),
-      // where the recursion ends: the file it is proved in, a part of its own (a concern on that file pins to it)
-      parts: p.file
-        ? [
-            T(`solution/process/${k}/f0`, p.file.split('/').pop()!, 'file', {
-              does: p.lines ? `lines ${p.lines}` : undefined,
-              proof: [{ file: p.file, ...(p.lines && { lines: p.lines }) }],
-            }),
-          ]
-        : [],
+      // (where the recursion ends: the step itself. Its file is its proof, opened from the card's foot; a box that
+      // held only that file's name was a level with nothing to read. A concern on the file pins to the step.)
     }),
   )
   // the steps' own connections ("2 → 4": "the price feeds the invoice"), else in order
@@ -458,7 +451,7 @@ export function attach(c: Pick<Concern, 'path' | 'line' | 'said'>, root: Term, l
       : 'solution'
   if (lens === 'technical') {
     const steps = terms.filter((t) => t.kind === 'step' && t.proof?.length)
-    const own = (t: Term) => t.parts.find((p) => p.kind === 'file')?.key ?? t.key // the step's file, when it is drawn as its part
+    const own = (t: Term) => t.key
     const inFile = steps.filter((t) =>
       t.proof!.some((p) => p.file === c.path || c.path!.endsWith(`/${p.file}`) || p.file.endsWith(`/${c.path}`)),
     )

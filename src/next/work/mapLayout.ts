@@ -109,6 +109,16 @@ export function layoutMap(
   o: { lane?: boolean; caption?: number; roomy?: boolean; flat?: boolean } = {},
 ): Laid {
   if (view.focus && t.nodes.get(view.focus)?.kind === 'visual') return layMap(t, view, area, o)
+  // a box with nothing inside, picked: where the board reads its cards whole there is nothing to open (the card says
+  // it all, and stays a card among the others); only a board too small for that opens it to read its lines
+  const leaves = [...view.open].filter(
+    (k) => t.nodes.has(k) && !(t.kids.get(k) ?? []).some((c) => !['thread', 'visual'].includes(t.nodes.get(c)!.kind)),
+  )
+  if (leaves.length) {
+    const lean = { ...view, open: new Set([...view.open].filter((k) => !leaves.includes(k))) }
+    const l = layoutMap(t, lean, area, o)
+    if (l.items.some((i) => i.tile?.whole)) return l
+  }
   const capped = (max: number) => (area.w <= max + 2 * PAD ? undefined : max + 2 * PAD)
   // (cards beside the map have their own column: the cap is the map's, the column comes on top of it)
   const beside = o.roomy && !o.lane && [...t.nodes.values()].some((n) => n.kind === 'thread') ? CARD_COL + BUS : 0
@@ -287,7 +297,7 @@ function layMap(
 
   // a visual: its picture under its head, smaller as the board gives up lines (cfg.L), its head alone at the last
   const isVis = (k: string) => t.nodes.get(k)?.kind === 'visual'
-  const visH = (cfg: Cfg) => [BOX, 96, 150, 220, VIS_H][cfg.L]
+  const visH = (cfg: Cfg) => [BOX, 96, 150, 220, VIS_H][Math.min(cfg.L, 4)]
   const boxH = (k: string, cfg: Cfg) =>
     isVis(k)
       ? visH(cfg)
