@@ -570,6 +570,52 @@ export function Agents({
     </div>
   )
 
+  // the filters: in the heading where it has the room (nothing under it moves as agents start and stop), else in a bar
+  // of their own, which the field fills while no agent is there to filter by its state
+  const roomy = atLeast(band, 'wide')
+  const counted = SECTIONS.map((x) => ({ ...x, k: live.filter((r) => r.section === x.id).length })).filter((x) => x.k)
+  const states = counted.length > 0 && (
+    <span
+      role="group"
+      aria-label="Filter by state"
+      className={`ag-states flex min-w-0 items-center gap-1 ${roomy ? '' : '-ml-2 flex-1'}`}
+    >
+      {counted.map((x) => (
+        <Chip
+          key={x.id}
+          size="md"
+          look={pinned === x.id ? 'soft' : 'ghost'}
+          dot={DOT[x.id]}
+          aria-pressed={pinned === x.id}
+          onPointerEnter={() => graph && setLight({ ids: idsOf(x.id) })}
+          onPointerLeave={() => graph && setLight(pinned ? { ids: idsOf(pinned), pin: true } : undefined)}
+          onClick={() => {
+            const next = pinned === x.id ? undefined : x.id
+            setPinned(next)
+            setLight(next && graph ? { ids: idsOf(next), pin: true } : undefined)
+          }}
+        >
+          {x.id === 'waiting' && <Dot tone="run" hollow className="mr-1.5 inline-block" />}
+          {x.label} <span className="nums text-fg-3">{x.k}</span>
+        </Chip>
+      ))}
+    </span>
+  )
+  const field = (
+    <SearchField
+      ref={filterBox}
+      value={find}
+      onChange={setFind}
+      label={graph ? 'Filter the graph' : 'Filter the agents'}
+      placeholder="Filter  /"
+      data-filter
+      className={roomy || states ? 'shrink-0' : 'flex-1'}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !find) filterBox.current?.blur()
+      }}
+    />
+  )
+
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col overflow-hidden" aria-label="Agents" role="region">
       <Page
@@ -579,19 +625,23 @@ export function Agents({
             name="Agents"
             status={status}
             tools={
-              <Segmented
-                size="sm"
-                label="View"
-                value={view}
-                onChange={(v) => {
-                  setView(v)
-                  setLight(undefined)
-                }}
-                options={[
-                  { id: 'list', label: 'List', icon: List },
-                  { id: 'graph', label: 'Graph', icon: Network },
-                ]}
-              />
+              <>
+                {roomy && states}
+                {roomy && field}
+                <Segmented
+                  size="sm"
+                  label="View"
+                  value={view}
+                  onChange={(v) => {
+                    setView(v)
+                    setLight(undefined)
+                  }}
+                  options={[
+                    { id: 'list', label: 'List', icon: List },
+                    { id: 'graph', label: 'Graph', icon: Network },
+                  ]}
+                />
+              </>
             }
             more={more}
             moreLabel="Where jobs run"
@@ -599,51 +649,12 @@ export function Agents({
           />
         }
         bar={
-          <Bar
-            end={
-              <SearchField
-                ref={filterBox}
-                value={find}
-                onChange={setFind}
-                label={graph ? 'Filter the graph' : 'Filter the agents'}
-                placeholder="Filter  /"
-                data-filter
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && !find) filterBox.current?.blur()
-                }}
-              />
-            }
-          >
-            <span
-              role="group"
-              aria-label="Filter by state"
-              className="ag-states -ml-2 flex min-w-0 flex-1 items-center gap-1"
-            >
-              {SECTIONS.map((x) => {
-                const k = live.filter((r) => r.section === x.id).length
-                if (!k) return null
-                return (
-                  <Chip
-                    key={x.id}
-                    size="md"
-                    look={pinned === x.id ? 'soft' : 'ghost'}
-                    dot={DOT[x.id]}
-                    aria-pressed={pinned === x.id}
-                    onPointerEnter={() => graph && setLight({ ids: idsOf(x.id) })}
-                    onPointerLeave={() => graph && setLight(pinned ? { ids: idsOf(pinned), pin: true } : undefined)}
-                    onClick={() => {
-                      const next = pinned === x.id ? undefined : x.id
-                      setPinned(next)
-                      setLight(next && graph ? { ids: idsOf(next), pin: true } : undefined)
-                    }}
-                  >
-                    {x.id === 'waiting' && <Dot tone="run" hollow className="mr-1.5 inline-block" />}
-                    {x.label} <span className="nums text-fg-3">{k}</span>
-                  </Chip>
-                )
-              })}
-            </span>
-          </Bar>
+          !roomy && (
+            <Bar>
+              {states}
+              {field}
+            </Bar>
+          )
         }
       >
         <div className="relative flex min-h-0 flex-1">
