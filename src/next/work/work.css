@@ -1049,26 +1049,41 @@
   border-top: 1px solid var(--line);
 }
 
-/* the Details pane's lower half: the review thread you are on. Empty, it takes no room; shown, the pane is
-   two even halves, the details scrolling above it, the thread scrolling in its own */
+/* the Details pane in three parts: the details, what is next for the work (the Board's lane, moved here off the map),
+   and the review thread you are on. An empty part takes no room; the details scroll above the two, each of which
+   scrolls in its own third */
+.work-aside-next,
 .work-aside-thread {
   position: sticky;
-  bottom: calc(-1 * var(--s-2));
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--s-2);
-  height: 50%;
-  margin-top: auto;
+  height: 33.34%;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--s-3) var(--pane-pad);
   background: var(--bg);
   box-shadow: inset 0 1px 0 var(--line);
 }
+.work-aside-next {
+  bottom: calc(33.34% - var(--s-2));
+  margin-top: auto;
+  container-type: inline-size;
+}
+.work-aside-thread {
+  bottom: calc(-1 * var(--s-2));
+}
+.work-aside-next:empty,
 .work-aside-thread:empty {
   display: none;
 }
-.work-aside:has(.work-aside-thread:not(:empty)) {
+.work-aside-next:empty + .work-aside-thread {
+  margin-top: auto;
+}
+.work-aside:has(.work-aside-thread:empty) .work-aside-next {
+  bottom: calc(-1 * var(--s-2));
+}
+.work-aside:has(:is(.work-aside-next, .work-aside-thread):not(:empty)) {
   flex-direction: column;
 }

@@ -545,9 +545,12 @@ export function Board({
   const [area, setArea] = useState({ w: 0, h: 0 })
   // the Details pane's lower half, when that pane shows: the thread you are on is read there and no card opens
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [nextSlot, setNextSlot] = useState<HTMLElement | null>(null) // (its middle part: the lane, off the map)
   useLayoutEffect(() => {
     const el = document.querySelector<HTMLElement>('[data-thread-slot]')
     setSlot(el && el.parentElement && getComputedStyle(el.parentElement).display !== 'none' ? el : null)
+    const shown = !!(el && el.parentElement && getComputedStyle(el.parentElement).display !== 'none')
+    setNextSlot(shown ? document.querySelector<HTMLElement>('[data-next-slot]') : null)
   }, [area.w, area.h])
   // where the field's left edge is on the page, read with its size: when the field itself was moved (the pane took or
   // gave back the list's room) the boxes are laid out anew where they stand, not slid from places measured off the old edge
@@ -2196,9 +2199,12 @@ export function Board({
     return () => o.disconnect()
   }, [laneMode, area.w > 0]) // eslint-disable-line react-hooks/exhaustive-deps
   // the lane's height is decided at once (the map takes the rest in one move); only the lane's own edge slides
+  // (the Details pane shows: what is next is read there, in its middle part, and nothing lies over the map's foot;
+  // an exchange you picked still has its line here)
+  const lanePaned = !!nextSlot && !!rest && !tour && (!pick || picked?.kind === 'thread')
   const dockH = !laneMode
     ? undefined
-    : side
+    : side || lanePaned
       ? 0
       : !open
         ? FOLD_H
@@ -3608,6 +3614,9 @@ export function Board({
           </div>
         </div>
       )}
+      {lanePaned &&
+        nextSlot &&
+        createPortal(<LaneFoldCtx.Provider value={false}>{rest}</LaneFoldCtx.Provider>, nextSlot)}
       {laneMode && (
         <section
           ref={boxRef}
@@ -3619,6 +3628,7 @@ export function Board({
           aria-label="The agent"
           aria-live="polite"
           data-side={side ? '' : undefined}
+          hidden={lanePaned || undefined}
           style={side ? undefined : { height: dockH }}
         >
           <div ref={inner} className="xb-dock-in">
@@ -3684,7 +3694,7 @@ export function Board({
                   onClick={() => setTour(undefined)}
                 />
               </p>
-            ) : !pick && rest ? (
+            ) : lanePaned ? null : !pick && rest ? (
               <LaneFoldCtx.Provider value={!open}>
                 {laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest}
               </LaneFoldCtx.Provider>

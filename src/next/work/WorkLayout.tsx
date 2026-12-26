@@ -787,7 +787,7 @@ export function WorkLayout({
         {/* (the lane is a strip: how many lines are new stays in sight under its button) */}
         {onPicture && !open && !chatOpen && fresh > 0 && (
           <span aria-hidden className="work-new work-strip-new">
-            {fresh}
+            {fresh > 99 ? '99+' : fresh}
           </span>
         )}
         {/* a pane: the body of its mode, one layer over the main region, kept while it fades out; what is under it is inert */}
@@ -832,6 +832,8 @@ export function WorkLayout({
           )}
           {peeking && picturePeek}
           {/* the pane's lower half: the Board puts the review thread you are on here (Board.tsx ThreadFocus) */}
+          {/* the pane's middle part: what is next for the work (the Board puts its lane here, Board.tsx) */}
+          <div className="work-aside-next" data-next-slot="" />
           <div className="work-aside-thread" data-thread-slot="" />
         </aside>
       </div>

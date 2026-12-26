@@ -3146,3 +3146,41 @@
   flex: none;
   padding: 0;
 }
+
+/* what is next, in the Details pane's middle part: a tall narrow column, so the path is a list in words again (each
+   stop with its name and what it needs), the sentence and the ways under it */
+.work-aside-next .nx-in .nx-path {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-05);
+}
+.work-aside-next .nx-in .nx-stop {
+  min-width: 0;
+  height: auto;
+  grid-template-columns: auto 1fr;
+  place-content: normal;
+  padding: var(--s-05) var(--s-2);
+}
+.work-aside-next .nx-in .nx-stop :is(.nx-stop-name, .nx-todo) {
+  display: revert;
+}
+/* the thread's turns scroll inside their part: its state and brief stay above them, your own row under them */
+.work-aside-thread {
+  overflow: hidden;
+}
+.work-aside-thread > :not(.xb-tf-turns) {
+  flex: none;
+}
+.work-aside-thread > .xb-tf-turns {
+  min-height: 0;
+  flex: 1 1 0;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.work-aside-next .nx-in .nx-stop > * {
+  justify-self: start;
+}
+.work-aside-next .nx-in .nx-stop .nx-todo {
+  grid-column: 2;
+}
