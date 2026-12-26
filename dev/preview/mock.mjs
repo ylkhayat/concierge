@@ -1856,6 +1856,70 @@ http
           ],
         },
       })
+    // a pull request with many ways forward and many steps in each (the Next panel must stay one calm row of cards)
+    if (LIST && decodeURIComponent(p) === '/prs/acme/app#108/next') {
+      const step = (id, act, text, more) => ({ id, act, text, need: 'must', ...more })
+      return json(res, {
+        turn: 't3',
+        now: { who: 'you', state: 'ready', line: 'Ready to publish', tone: 'ok' },
+        steps: {
+          source: 'agent',
+          directions: [
+            {
+              title: 'Each PR’s next move, bottom first',
+              by: 'concierge',
+              recommended: true,
+              steps: [
+                step('a', 'agent', 'Fix the two open threads on #108'),
+                step('b', 'agent', 'Answer the question on #109'),
+                step('c', 'agent', 'Rebase #110 on its base'),
+                step('d', 'job', 'Run the billing suite', { run: 'pnpm test billing' }),
+                step('e', 'job', 'Run the e2e suite', { run: 'pnpm e2e' }),
+                step('f', 'watch', 'Watch CI on #108'),
+                step('g', 'watch', 'Watch CI on #109'),
+                step('h', 'publish', 'Publish the fixes and replies'),
+                step('i', 'handover', 'Hand the follow-up to a new ticket'),
+              ],
+            },
+            {
+              title: 'Fix the threads, then publish',
+              by: 'agent',
+              steps: [step('j', 'agent', 'Fix the threads'), step('k', 'publish', 'Publish')],
+            },
+            {
+              title: 'Settle rounding first',
+              by: 'agent',
+              steps: [
+                step('l', 'decide', 'Round per line, or after summing?', {
+                  blocking: true,
+                  options: [{ label: 'After summing' }, { label: 'Per line' }],
+                }),
+                step('m', 'agent', 'Apply it'),
+              ],
+            },
+            {
+              title: 'Split the rounding change into its own pull request',
+              by: 'agent',
+              steps: [
+                step('n', 'agent', 'Split it'),
+                step('o', 'agent', 'Re-run the tests'),
+                step('p', 'publish', 'Publish both'),
+              ],
+            },
+            { title: 'Only rebase the stack', by: 'concierge', steps: [step('q', 'action', 'Rebase')] },
+            { title: 'Ask the reviewers again', by: 'concierge', steps: [step('r', 'action', 'Re-request review')] },
+            {
+              title: 'Run the full evaluation before anything else',
+              by: 'agent',
+              steps: [
+                step('s', 'job', 'Run the evaluation', { run: 'pnpm eval' }),
+                step('t', 'agent', 'Read the results'),
+              ],
+            },
+          ],
+        },
+      })
+    }
     if (LIST && decodeURIComponent(p) === '/prs/acme/app#102/next')
       return json(res, {
         turn: 't1',

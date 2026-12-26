@@ -1621,13 +1621,32 @@
 .nx-stop[data-state='blocked'] .nx-todo {
   color: var(--st-fail-text);
 }
+/* the ways: ONE row at any count. The first three have a card (two in a narrower lane, one in a narrow one: the queries
+   below); a way with no room is in the row's menu (.nx-more, shown only then), and comes to the front when chosen */
 .nx-ways {
-  display: grid;
+  display: flex;
   min-height: 0;
-  grid-template-columns: repeat(auto-fill, minmax(min(12.5rem, 100%), 1fr));
-  align-content: start;
+  align-items: flex-start;
   gap: var(--s-2);
   overflow-y: auto;
+}
+.nx-ways > .nx-way {
+  flex: 1 1 0;
+}
+.nx-ways > .nx-way:nth-child(n + 4),
+.nx-more {
+  display: none;
+}
+.nx-ways:has(> .nx-way:nth-child(4)) > .nx-more {
+  display: flex;
+  flex: none;
+}
+.nx-more {
+  align-self: center; /* (beside the cards' middle: the lane's own fold control has the corner above) */
+}
+.nx-step-n {
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
 }
 /* a way forward: a card of three rows (its name, its steps, its foot), every one of them the same card: one edge, one
    radius, one inset. The recommended one has the selection's wash and its edge; nothing else tells them apart */
@@ -1751,6 +1770,25 @@
 @media (prefers-reduced-motion: reduce) {
   .nx-step .animate-spin {
     animation: none;
+  }
+}
+/* a narrower lane: two ways have a card; a narrow one: the way in front alone */
+@container (max-width: 62rem) {
+  .nx-ways > .nx-way:nth-child(n + 3) {
+    display: none;
+  }
+  .nx-ways:has(> .nx-way:nth-child(3)) > .nx-more {
+    display: flex;
+    flex: none;
+  }
+}
+@container (max-width: 40rem) {
+  .nx-ways > .nx-way:nth-child(n + 2) {
+    display: none;
+  }
+  .nx-ways:has(> .nx-way:nth-child(2)) > .nx-more {
+    display: flex;
+    flex: none;
   }
 }
 /* a narrow lane (the map beside the thread cards at 1440): the path is one row of stops, the one you are at in words */
@@ -2092,7 +2130,6 @@
     grid-template-rows: auto auto minmax(0, 1fr);
   }
   .nx[data-reviews] .nx-ways {
-    grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
     gap: var(--s-1) var(--s-2);
   }
   .nx[data-reviews] .nx-way {

@@ -52,6 +52,8 @@ export const SCREENS = [
     '/review?pane=check&under=board&lane=open&panefocus=on&mock=check#acme/app%23102',
     'developer',
   ],
+  // many ways forward with many steps each (seven, up to nine): one row of cards, the steps by kind, the rest in a menu
+  ['work-more', 'pr-108-many-ways', '/review?pane=board&lane=open#acme/app%23108', 'developer'],
   ['work-more', 'pr-107-stack-on-board', '/review?pane=stack&under=board&lane=open#acme/app%23107', 'developer'],
   // the chat frame in every mode (one box, same place and size; only its tint, label and controls change): the panes of the same page
   ['frame', 'pr-104-activity', '/review#acme/app%23104', 'developer'],

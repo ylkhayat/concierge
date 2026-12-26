@@ -21,15 +21,17 @@ import {
   ListChecks,
   type LucideIcon,
 } from 'lucide-react'
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import type { Offered } from '../../../server/contract.ts'
 import type { Go } from '../../../server/moves.ts'
 import { ArmLabel, useArm } from '../../arm.tsx'
 import { ACT, useGo, type Next } from '../../components/Moves.tsx'
 import { Btn, Button } from '../../design/Button.tsx'
+import { Menu } from '../../design/Menu.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { goLive, listed } from '../../now.ts'
 import { nowOf, type Stop, type StopKey } from './path.ts'
+import { stepGroups, stepsSay, waysOrder } from './ways.ts'
 
 const STOP_ICON: Record<StopKey, LucideIcon> = {
   asked: MessageCircleQuestion,
@@ -142,33 +144,33 @@ function Way({
           settles {settles.n} of {settles.of}
         </span>
       )}
+      {/* its steps by kind, each kind once with how many (ways.ts): nine steps read as four chips; a chip's tip lists them */}
       <ol className="nx-steps">
-        {d.steps.map((m, i) => {
-          const A = ACT[m.act],
-            st = mine?.steps.find((x) => x.i === i)?.state,
-            S = st && STEP_MARK[st]
+        {stepGroups(d.steps, mine).map((g) => {
+          const A = ACT[g.act],
+            m = d.steps[g.at[0]],
+            n = g.at.length,
+            S = g.state && STEP_MARK[g.state]
           const step = (
             <>
               <span className="nx-step-ico" aria-hidden>
                 <A.icon className="size-3" />
               </span>
               {A.label}
-              {S && (
-                <S
-                  aria-hidden
-                  className={`size-3 ${st === 'running' || st === 'started' || st === 'sent' ? 'animate-spin' : ''}`}
-                />
-              )}
+              {n > 1 && <span className="nx-step-n">{mine ? `${g.done}/${n}` : `×${n}`}</span>}
+              {S && <S aria-hidden className={`size-3 ${g.state === 'running' ? 'animate-spin' : ''}`} />}
             </>
           )
           return (
-            <li key={i} className="nx-step" data-state={st}>
-              {m.act === 'decide' && onDecide && !mine ? (
+            <li key={g.at[0]} className="nx-step" data-state={g.state}>
+              {g.act === 'decide' && onDecide && !mine ? (
                 <Button variant="ghost" size="sm" className="nx-decide" onClick={() => onDecide(m.text)}>
                   {step}
                 </Button>
               ) : (
-                <span className="nx-step-in">{step}</span>
+                <Tip text={g.at.map((i) => d.steps[i].text).join(' · ')} focusable>
+                  <span className="nx-step-in">{step}</span>
+                </Tip>
               )}
             </li>
           )
@@ -225,11 +227,15 @@ export function NextPanel({
   action?: ReactNode // (the header's primary button: no longer said again here; the header has it)
 }) {
   const v = next.data
-  const ways = useMemo(() => [...listed(v)].sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended)), [v])
+  const all = useMemo(() => listed(v), [v])
   const { going, mine, start } = useGo(next, replyUrl)
   const { armed, arm } = useArm()
   const cur = going.pending ? mine : v?.go,
     live = going.pending || goLive(v?.go)
+  // one row of ways at any count (ways.ts): the one in front first; the others the row has no room for are in its menu,
+  // and one chosen there comes to the front
+  const [front, setFront] = useState<string>()
+  const ways = useMemo(() => waysOrder(all, front, live ? cur?.dir : undefined), [all, front, live, cur?.dir])
   const lane = useContext(LaneReviewsCtx),
     folded = useContext(LaneFoldCtx)
   if (folded) {
@@ -292,6 +298,34 @@ export function NextPanel({
                 }
               />
             ))}
+            {/* (shown by the row's own width: only when a way has no room in it, board.css .nx-more) */}
+            <li className="nx-more">
+              <Menu
+                variant="ghost"
+                size="sm"
+                side="top"
+                align="end"
+                tip="Every way forward: choose one to bring it to the front"
+                items={[
+                  { heading: 'Ways forward' },
+                  ...ways.map((w) => ({
+                    id: w.title,
+                    label: w.title,
+                    hint: [
+                      stepsSay(w.steps, (a) => ACT[a].label),
+                      `by ${w.by === 'concierge' ? 'Concierge' : 'the agent'}`,
+                      w.recommended && 'recommended',
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                    disabled: live,
+                    onSelect: () => setFront(w.title),
+                  })),
+                ]}
+              >
+                All {ways.length}
+              </Menu>
+            </li>
           </ul>
         ) : (
           <p className="nx-idle">
