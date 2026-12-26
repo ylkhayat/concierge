@@ -361,6 +361,23 @@ export const listTickets = Array.from({ length: LIST }, (_, i) => ({
   linked: [],
   background: 0,
 }))
+// a task held in Concierge while publishing is off (server/drafts.ts asTicket): on the board as a ticket, last of the
+// list, with no page in a tracker
+if (LIST)
+  listTickets.push({
+    ...listTickets[0],
+    id: 'DRAFT-1',
+    title: 'Fix the flaky login test',
+    url: '',
+    description: 'fix the flaky login test on CI: it fails about one run in ten, on the session cookie step',
+    state: 'Draft',
+    team: 'DRAFT',
+    branch: 'fix-the-flaky-login-test',
+    updatedAt: new Date(now - 86400e3).toISOString(),
+    createdAt: new Date(now - 86400e3).toISOString(),
+    source: 'draft',
+    bucket: 'todo',
+  })
 // two explained PRs (#100 and #108) so the phone's Read tab has something in it (MOCK_NOREAD=1: none)
 if (!process.env.MOCK_NOREAD)
   for (const p of listPrs)

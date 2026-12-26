@@ -20,6 +20,7 @@ import {
   Square,
   SquareKanban,
   SquareTerminal,
+  Upload,
 } from 'lucide-react'
 import {
   Children,
@@ -46,7 +47,7 @@ import { pathOf } from './path.ts'
 import { SectionHeadings } from '../../components/NextPanel.tsx'
 import { NextSteps } from '../../components/NextSteps.tsx'
 import { StackNav } from '../../components/StackNav.tsx'
-import { Btn, Button, Why } from '../../design/Button.tsx'
+import { ActBtn, Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { Empty } from '../../design/Empty.tsx'
@@ -129,6 +130,17 @@ export function NextTicketThread(given: TicketThreadProps) {
     runAsks,
     next,
   } = x
+  // a task held in Concierge (server/drafts.ts) has no page in a tracker: where the others open theirs, it is published,
+  // and the page goes on under the ticket it became
+  const draft = t.source === 'draft'
+  const publishTask = useAct(() => api(`/drafts/${encodeURIComponent(t.id)}/publish`, {}) as Promise<{ id: string }>, {
+    onDone: (r) => {
+      toast(`${r.id} made: this task is that ticket now`)
+      onOpenLinked({ kind: 'ticket', id: r.id, label: r.id, title: t.title, agent: 'none' })
+    },
+  })
+  const outLabel = draft ? 'Publish as a ticket' : t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'
+  const out = () => (draft ? void publishTask.run() : open_(t.url))
   const feed = useMine(`ticket:${t.id}`, x.feed) // with your words still on their way: shown the moment you send them
   const feedLoading = useFeedLoading(`ticket:${t.id}`)
   const heldRepos = useHeld()
@@ -215,8 +227,8 @@ export function NextTicketThread(given: TicketThreadProps) {
     {
       id: 'linear',
       group: 'Open',
-      label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear',
-      run: () => open_(t.url),
+      label: outLabel,
+      run: out,
     },
     ...tools,
   ]
@@ -432,7 +444,9 @@ export function NextTicketThread(given: TicketThreadProps) {
         missing.length
           ? missingTitle(missing)
           : t.repo
-            ? 'Starts an agent on its own copy of the repository. It opens a pull request and comments on the ticket'
+            ? draft
+              ? 'Starts an agent on its own copy of the repository. Nothing leaves this machine until you publish'
+              : 'Starts an agent on its own copy of the repository. It opens a pull request and comments on the ticket'
             : 'No repository mapped for this team'
       }
     >
@@ -566,9 +580,10 @@ export function NextTicketThread(given: TicketThreadProps) {
       [
         {
           id: 'linear',
-          label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear',
-          icon: ArrowUpRight,
-          onSelect: () => open_(t.url),
+          label: outLabel,
+          icon: draft ? Upload : ArrowUpRight,
+          ...(draft && { hint: 'Makes its ticket; its agent and branch stay' }),
+          onSelect: out,
         },
         ...(run && !basic
           ? [
@@ -885,20 +900,26 @@ export function NextTicketThread(given: TicketThreadProps) {
           <div className="work-pane-line">
             <span className="font-mono">{t.id}</span>
             {t.state && <span>{t.state}</span>}
-            {t.description.trim() && (
-              <Button variant="ghost" size="sm" icon={ArrowUpRight} onClick={() => open_(t.url)}>
-                {t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'}
-              </Button>
+            {draft ? (
+              <ActBtn
+                variant="outline"
+                size="sm"
+                icon={Upload}
+                label={outLabel}
+                tip="Makes its ticket in the tracker. Its agent, its runs and its branch stay with it"
+                run={() => publishTask.run().then(() => undefined)}
+              >
+                {outLabel}
+              </ActBtn>
+            ) : (
+              t.description.trim() && (
+                <Button variant="ghost" size="sm" icon={ArrowUpRight} onClick={out}>
+                  {outLabel}
+                </Button>
+              )
             )}
           </div>
-          {t.description.trim() ? (
-            <Md text={t.description} />
-          ) : (
-            <NoDescription
-              where={t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'}
-              go={() => open_(t.url)}
-            />
-          )}
+          {t.description.trim() ? <Md text={t.description} /> : <NoDescription where={outLabel} go={out} />}
         </div>
       ),
     },
@@ -930,7 +951,11 @@ export function NextTicketThread(given: TicketThreadProps) {
         held={held}
         follow={`${t.id}:${count}:${t.busy}:${next}`}
         back={props.onBack && { label: 'All tickets', go: props.onBack }}
-        crumb={{ text: t.id, href: t.url, tip: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear' }}
+        crumb={
+          draft
+            ? { text: t.id, tip: 'Held in Concierge: not in a tracker until you publish it' }
+            : { text: t.id, href: t.url, tip: outLabel }
+        }
         name={t.title}
         stop={stop}
         primary={
@@ -1026,7 +1051,9 @@ export function NextTicketThread(given: TicketThreadProps) {
               {...{ title: 'No run yet' }}
               hint={
                 canRun
-                  ? `Run starts an agent on ${t.id}, unattended. It opens a pull request and comments on the ticket.`
+                  ? draft
+                    ? `Run starts an agent on ${t.id}, unattended. The task is held here: nothing leaves this machine until you publish.`
+                    : `Run starts an agent on ${t.id}, unattended. It opens a pull request and comments on the ticket.`
                   : missing.length
                     ? missingTitle(missing)
                     : 'No repository is mapped for this team, so nothing can run on it yet.'

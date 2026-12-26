@@ -42,7 +42,7 @@ export function stageOf(
   runs: RunLike[],
   prOf: (repo: string, n: number) => PrLike | undefined,
 ): Stage | undefined {
-  if (t.source === 'github' || t.gone || t.handedTo) return undefined
+  if (t.source || t.gone || t.handedTo) return undefined // (only a Linear ticket has a Linear status)
   const mine = runs.filter((r) => r.ids.includes(t.id) && (r.startedAt || r.state === 'running' || r.state === 'done'))
   if (!mine.length) return undefined
   const linked = t.prs.map((p) => prOf(p.repo, p.number))

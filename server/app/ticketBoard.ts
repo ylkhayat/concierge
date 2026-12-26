@@ -1,4 +1,6 @@
 // --- exec mode: your Linear tickets, shipped by the configured exec command ---------------------
+import { asTicket, isDraft } from '../drafts.ts'
+import { openDrafts, publishDraft } from './newTask.ts'
 import { runTag, shrinkPool } from '../gate.ts'
 import { readFile, stat } from 'node:fs/promises'
 import { openTasks, view as bgView, type BgTask } from '../background.ts'
@@ -204,6 +206,10 @@ export const prsOf = (t: Ticket, run = latestRun(t.id)) =>
 export let ticketCache: { at: number; v: TicketView[] } | undefined
 /** The kept list is thrown away: the next reader builds it again (another part changed what it shows). */
 export const dropTicketCache = () => {
+  ticketCache = undefined
+}
+/** The board changed outside a read of the trackers (a draft made or published): the next view is built anew. */
+export const forgetBoard = () => {
   ticketCache = undefined
 }
 export function ticketViews(): TicketView[] {
@@ -522,6 +528,7 @@ export async function offList(mine: Ticket[]): Promise<Ticket[]> {
 
 export const healthAt = new Map<string, number>()
 export async function pollTickets() {
+  openDrafts() // (their repositories are known before anything is read: a tracker that fails must not lose them)
   if (fleet.elsewhere()) return // a worker: the control plane polls
   if (execBoard.polling) return
   execBoard.polling = true
@@ -559,7 +566,8 @@ export async function pollTickets() {
             console.error('github issues:', e.message)
             return execBoard.tickets.filter((t) => t.source === 'github')
           })
-    const tickets = [...linear, ...issues]
+    // and the tasks held here until they are published (drafts.ts): tickets nobody outside can see
+    const tickets = [...linear, ...issues, ...openDrafts().map(asTicket)]
     // PR health for tickets in review: red CI or open threads mean "tend"
     // every linked PR (a ticket can ship as a stack, up to 12) whose CI and threads weren't read for 5 minutes (they move
     // slowly, and GitHub's budget is shared with your gh): the 60 read longest ago, 20 a query, never all at once. A PR
@@ -609,7 +617,7 @@ export function pickedTickets(
 ): { error: string; code: 400 | 409 } | { id: string; title: string; description: string; repo: string }[] {
   if (!Array.isArray(ids) || !ids.length || ids.some((i) => typeof i !== 'string' || !/^[A-Z][A-Z0-9]*-\d+$/.test(i)))
     return { error: 'Pick one or more tickets', code: 400 }
-  if (!config.exec.command && !(ids as string[]).every((i) => issueOf(i)))
+  if (!config.exec.command && !(ids as string[]).every((i) => issueOf(i) || isDraft(i)))
     return { error: 'Set the command that ships tickets in Settings → Ship', code: 400 }
   const unmapped = (ids as string[]).filter((i) => !repoFor(i, config.exec.repoByPrefix))
   if (unmapped.length) return { error: `No repository mapped for ${unmapped.join(', ')}`, code: 400 }
@@ -1356,6 +1364,14 @@ export function startTicketBoard() {
   connectionsRoutes(app, { execBoard, pushConnectors: () => pushConnectors() }) // (defined further down: called through, not passed before it exists)
   // the agents' worktree pool on every machine (pool.ts): the Circuit shows which one each PR is worked in
   app.get('/pool', async (c) => c.json(await poolAll()))
+  // a task held in Concierge is published: it becomes a real ticket (your click: publish.ts CLICKS), and keeps its runs
+  app.post('/drafts/:id/publish', async (c) => {
+    const r = await publishDraft(c.req.param('id'))
+    if (!r.ok) return c.json({ error: r.error }, r.status)
+    forgetTickets()
+    void pollTickets()
+    return c.json({ id: r.id })
+  })
   // the agents no longer at work (agentHistory.ts): the runs that ended and the guide's kept answers, for "Earlier"
   app.get('/agents/history', async (c) => {
     const days = Math.min(90, Number(c.req.query('days')) || 30)

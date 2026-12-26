@@ -185,7 +185,11 @@ export function receiptOf(r: Routed): string {
       return isNewWork(r) ? 'New task · which repository?' : `Held · “${cut(r.text, 28)}”`
     case 'sent':
       // (new work: the receipt names the ticket that was made for it)
-      return isNewWork(r) ? `${to} created · agent started` : `Sent → ${to}`
+      return !isNewWork(r)
+        ? `Sent → ${to}`
+        : /^DRAFT-\d+$/.test(r.target?.id ?? '') // (publishing is off: the task is held here, server/drafts.ts)
+          ? `${to} held here · agent started`
+          : `${to} created · agent started`
     case 'cancelled':
       return 'Not sent'
     case 'failed':

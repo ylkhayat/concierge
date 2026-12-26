@@ -12,6 +12,8 @@ export const SCREENS = [
   ['work', 'ticket-207', '/ship#AC-207', 'developer'],
   // a ticket nothing has run on: what starts it stands in the middle of the page
   ['work', 'ticket-203-no-run', '/ship?mock=norun#AC-203', 'developer'],
+  // a task held in Concierge while publishing is off (server/drafts.ts): a ticket with no tracker page, and its Publish
+  ['work', 'ticket-draft', '/ship?mock=norun#DRAFT-1', 'developer'],
   ['work', 'pr-100', pr(100), 'developer'],
   ['work', 'pr-102', pr(102), 'developer'],
   ['work', 'pr-107', pr(107), 'developer'],

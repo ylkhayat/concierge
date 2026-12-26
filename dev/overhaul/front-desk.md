@@ -55,7 +55,9 @@ type FrontDesk = {
 is `new:<owner/repo>` (the repository the words name, else the only one; several and none named: held, the
 repositories first among its options, and the small model is not asked). Sent, a ticket is made for it in the
 repository's tracker and an agent starts (`server/app/newTask.ts`); the message then reads `sent` with the ticket as its
-target and `made: true`. With publishing off nothing is made: it fails with the reason, and the words are kept.
+target and `made: true`. With publishing off nothing may leave the machine, so the task is held in Concierge instead
+(`server/drafts.ts`: "DRAFT-3", on the board as a ticket, worked like one); publishing it (`POST /api/drafts/:id/publish`,
+your click) makes the real ticket, and its runs, its place and its branch go on under that id.
 `routed` holds every message still pending or held, and the ones settled in the last 60 s (so the receipt can say "sent").
 
 ## POST /api/frontdesk  `{ text, here?: string /* the journey key of the page or selection */, model?: ModelChoice }` → `Routed`

@@ -1537,6 +1537,8 @@ http
       return json(res, { ok: true })
     }
     if (p === '/discussions' && /[?&]mock=norun\b/.test(req.headers.referer ?? '')) return json(res, [])
+    // a held task is published: it is that ticket from then on (AC-200 stands in for the one made)
+    if (req.method === 'POST' && /^\/drafts\/[^/]+\/publish$/.test(p)) return json(res, { id: 'AC-200' })
     if (LIST && p === '/discussions')
       return json(res, cardsView(new URL(req.url, 'http://x').searchParams.get('target') ?? ''))
     if (LIST && p.startsWith('/discussions/') && req.method === 'POST') {

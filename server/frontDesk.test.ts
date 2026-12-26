@@ -607,7 +607,7 @@ test('new work: an order that names, matches and points at nothing starts an age
 
 test('new work: never a question, a remark, words that point at work there, a page’s words, or a server that lists no repository', () => {
   const one = { ...known, repos: ['acme/app'] }
-  const isNew = (text: string, here?: string, k = one) => decide(text, here, ledger(), k).target?.kind === 'new'
+  const isNew = (text: string, here?: string, k: Known = one) => decide(text, here, ledger(), k).target?.kind === 'new'
   assert.equal(isNew('why is the login test flaky on CI?'), false)
   assert.equal(isNew('the login test is flaky again'), false)
   assert.equal(isNew('make it faster on CI please'), false)

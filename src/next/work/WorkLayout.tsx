@@ -471,7 +471,8 @@ export function WorkLayout({
   frame: RefObject<HTMLDivElement | null>
   subject: string // the PR or ticket shown: another one simply appears
   back?: { label: string; go: () => void } // to the list, where the list is not beside the page
-  crumb: { text: string; href: string; tip: string }
+  /** `href` absent: the work is nowhere else to open (a task held in Concierge), so the id is only said */
+  crumb: { text: string; href?: string; tip: string }
   name: string
   primary?: ReactNode // the one action, chosen by state; none when nothing waits
   primaryWait?: boolean // who has the move isn't read yet: the slot holds its place
@@ -645,10 +646,14 @@ export function WorkLayout({
               onClick={back.go}
             />
           )}
-          <Tip text={crumb.tip} side="bottom">
-            <a href={crumb.href} target="_blank" rel="noreferrer" className="work-crumb">
-              {crumb.text}
-            </a>
+          <Tip text={crumb.tip} side="bottom" focusable={!crumb.href}>
+            {crumb.href ? (
+              <a href={crumb.href} target="_blank" rel="noreferrer" className="work-crumb">
+                {crumb.text}
+              </a>
+            ) : (
+              <span className="work-crumb">{crumb.text}</span>
+            )}
           </Tip>
           <h1 className="work-name">{name}</h1>
           <div className="work-primary">

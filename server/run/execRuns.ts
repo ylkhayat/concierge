@@ -1,3 +1,4 @@
+import { isDraft, shipDraftsPrompt, type Draft } from '../drafts.ts'
 import { levelNote } from '../level.ts'
 // --- exec runs: ship Linear tickets with the configured command (e.g. /my-exec) ---------------
 import {
@@ -134,7 +135,7 @@ export function enqueueExec(
     !ids.length ||
     ids.some(ticketBusy) ||
     !config.repos[repo] ||
-    (!config.exec.command && !action && !ids.every((id) => issueOf(id)))
+    (!config.exec.command && !action && !ids.every((id) => issueOf(id) || isDraft(id)))
   )
     return undefined
   // continue the first ticket's session; an explicit resume (a reply to a run) wins
@@ -482,11 +483,17 @@ export function startExec(run: ExecRun, on?: string) {
   // a fresh run's direction (your note when you picked the tickets) rides along with the command
   // an issue isn't the exec command's (it reads Linear): it ships the plain way
   const cmd = slot('exec', run.as ?? 'developer'),
-    issues = run.ids.every((id) => issueOf(id))
+    issues = run.ids.every((id) => issueOf(id)),
+    // a task held in Concierge is given in full (drafts.ts): there is no ticket for the exec command to read
+    drafts = run.ids.map((id) => (isDraft(id) ? state.drafts?.[id] : undefined))
   const notes = execNotes(run, key)
   const asked =
     (run.prompt ??
-      (issues ? shipIssuesPrompt(run.ids) : execCommand(cmd, run.ids)) +
+      (drafts.every((d) => d)
+        ? shipDraftsPrompt(drafts as Draft[])
+        : issues
+          ? shipIssuesPrompt(run.ids)
+          : execCommand(cmd, run.ids)) +
         (run.said ? `\n\nMy direction for these tickets, follow it: ${run.said}` : '') +
         (run.brief ?? '')) +
     issueNote(run.ids) +

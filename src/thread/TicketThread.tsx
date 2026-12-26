@@ -163,7 +163,8 @@ export function TicketThread(given: TicketThreadProps) {
       id: 'linear',
       group: 'Open',
       label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear',
-      run: () => open(t.url, '_blank', 'noreferrer'),
+      // (a task held in Concierge is nowhere else: its page offers publishing it instead)
+      run: () => void (t.url && open(t.url, '_blank', 'noreferrer')),
     },
     ...tools,
   ]
