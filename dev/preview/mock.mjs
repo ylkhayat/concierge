@@ -2054,7 +2054,8 @@ http
           steers: 2,
           turns: 41,
           // (what the state still holds of that run: server/agentHistory.ts moreOf)
-          said: 'Both threads are answered. The proration now reads the paused seat’s date before the invoice is cut, with a test for a seat paused mid-cycle. Two replies are drafted for Publish.',
+          // (as a real agent ends: markdown, with a heading, a list and a quote; the pane draws it, never its source)
+          said: '## What is open for your review\n\n**Both threads are answered.** The proration now reads the paused seat’s date before the invoice is cut.\n\n> Has the mid-cycle case been checked on a real invoice?\n\nIt matters because:\n- a seat paused mid-cycle is billed for the days it was on\n- two replies are drafted for Publish',
           offered: [
             { title: 'Publish the fix and the two replies', pick: true },
             { title: 'Split the rounding change into its own pull request' },
@@ -2065,6 +2066,19 @@ http
             { cmd: 'pnpm dev --filter web', ended: 'stopped' },
           ],
         },
+        // (the same pull request, run twice before: a piece of work is ONE row of Earlier, which says its runs)
+        ...[5, 9].map((h, k) => ({
+          key: `job:acme/app#104:${k + 2}`,
+          kind: 'pr',
+          id: 'acme/app#104',
+          ref: '#104',
+          title: 'fix(billing): handles a paused seat before it changes the proration path',
+          what: 'revise',
+          ended: k ? 'cancelled' : 'done',
+          at: new Date(Date.now() - h * 3600_000).toISOString(),
+          ms: 90_000 * (k + 1),
+          costUsd: 0.21 + k * 0.1,
+        })),
         {
           key: 'exec:AC-207:r7',
           kind: 'ticket',
