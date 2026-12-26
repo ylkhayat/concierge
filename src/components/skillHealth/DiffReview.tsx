@@ -443,7 +443,8 @@ function Rows({
   // a new file, or one removed: every line is on one side, so side by side would be half empty. One column, at any width
   const oneSide = rows.length > 0 && (rows.every((r) => r.kind === 'add') || rows.every((r) => r.kind === 'del'))
   return (
-    <div className="font-mono text-meta">
+    // (a file's lines as they are written: Markdown's marks are what changed, the audit's `markdown` rule passes them)
+    <div data-source="" className="font-mono text-meta">
       <div className={oneSide ? undefined : '@3xl:hidden'}>
         {wordRows(rows).map((r, k) =>
           r.kind === 'fold' ? (

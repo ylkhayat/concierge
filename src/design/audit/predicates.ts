@@ -17,12 +17,34 @@
 //   dock     the last content of a region cannot be brought into sight: a scroll region under the chat box that does
 //            not end clear of it, or a pane that cuts what is under its foot and does not scroll (MOVED is exempt:
 //            a field that is panned, as the Board's map is)
+//   pad      a worded button of the kit has less than BTN_PAD_MIN between its words and its own edge
+//   centre   a control that is one glyph and no words, whose glyph is not in its middle
+//   field    a field to write in is narrower than FIELD_MIN: what stands beside it took its room
+//   markdown words are shown as the Markdown they were written in (`## `, `**bold**`), not as what it says
+//   push     opening a control (a select, a menu, a popover) moved what is around it: a list opens over the page. The
+//            one rule that acts: it presses each control that says it opens something, looks, and closes it again
 // Lengths are the window's pixels (getBoundingClientRect); a token's length is multiplied by the page's zoom.
 // Every export here is additive: a new rule is a new function and a new name in `Rule`, nothing else changes.
 
 import { cutBoxes } from '../../dev/stressCheck.ts'
 
-export type Rule = 'over' | 'overlap' | 'clip' | 'gap' | 'cover' | 'measure' | 'dock' | 'pad' | 'centre'
+export type Rule =
+  'over' | 'overlap' | 'clip' | 'gap' | 'cover' | 'measure' | 'dock' | 'pad' | 'centre' | 'field' | 'markdown' | 'push'
+
+/** The rules a screen is asked, by the name of their function here (dev/preview/invariants.mjs, sizes.mjs; `over` and
+ *  `clip` they ask in their own way). `push` is last: it presses things. */
+export const SCREEN_RULES = [
+  'overlap',
+  'gap',
+  'cover',
+  'measure',
+  'dock',
+  'pad',
+  'centre',
+  'field',
+  'markdown',
+  'push',
+] as const satisfies readonly Rule[]
 export type Fault = {
   rule: Rule
   /** One line, with no word of the page in it: tags, classes and pixels. */
@@ -808,8 +830,165 @@ export function centre(root: ParentNode = document): Fault[] {
   return out
 }
 
-/** The four rules that need nothing but the page, in one call. (`overlap` lifts `inert` for its one measurement and
- *  `clip` is the kit's own: stressCheck.ts cutWords. A caller that wants those asks for them.) */
+/** The least width of a field words are written in, in CSS px: some twelve characters of the kit's own text. */
+export const FIELD_MIN = 96
+/** Kinds of <input> nobody writes words in. */
+const NOT_WRITTEN = /^(checkbox|radio|hidden|range|color|file|button|submit|reset|image|number)$/
+/** Whether a field is meant to be short: a number, a code of a few characters. */
+const short = (f: { type: string; inputMode?: string; maxLength?: number }) =>
+  NOT_WRITTEN.test(f.type) ||
+  /^(numeric|decimal)$/.test(f.inputMode ?? '') ||
+  (f.maxLength !== undefined && f.maxLength > 0 && f.maxLength <= 8)
+/** Whether a field of this kind at this width (CSS px) is too narrow to write in. Pure, so it is tested as it is. */
+export const tooNarrow = (f: { type: string; inputMode?: string; maxLength?: number }, width: number) =>
+  !short(f) && width < FIELD_MIN - 0.5
+
+/** A field to write in with no room to write: its neighbours in the row took it. */
+export function field(root: ParentNode = document): Fault[] {
+  const w = win(root)
+  const z = zoomOf(root)
+  const v = view(root)
+  const out: Fault[] = []
+  for (const el of root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')) {
+    if (!seen(el) || el.closest('[inert], .sr-only')) continue
+    const r = el.getBoundingClientRect()
+    if (r.height < 1 || !shown(el, (r.left + r.right) / 2, (r.top + r.bottom) / 2, w, v)) continue
+    if (!tooNarrow(el, r.width / z)) continue
+    out.push({
+      rule: 'field',
+      say: `${nameOf(el)}${el.parentElement ? ` in ${nameOf(el.parentElement)}` : ''} is ${Math.round(r.width / z)}px wide: a field to write in keeps at least ${FIELD_MIN}px. Give it a least width and let its row wrap, or cut what stands beside it`,
+      at: [pathOf(el)],
+      box: boxOf(r),
+    })
+  }
+  return out
+}
+
+/** Whether words are Markdown nobody has drawn: a line that starts with a heading's marks, or bold's stars around
+ *  words. A path (`src/**`), a power (`2 ** 3`) and a file (`__init__.py`) are none of these. Pure, so it is tested as it is. */
+export const isMarkdown = (text: string) =>
+  /^[ \t]*#{2,6} \S/m.test(text) ||
+  /(^|[\s([{"'“‘:;,.!?—–-])(\*\*|__)[^\s*_/](?:[^*\n]*[^\s*/])?\2(?![\w*/]|\.\w)/m.test(text)
+/** Where a text is shown as it was written, on purpose: code, a field, a part that says so itself (`data-source`: a diff of a
+ *  Markdown file). */
+const SOURCE = 'code, pre, kbd, samp, input, textarea, select, script, style, [contenteditable], [data-source]'
+
+/** Words shown as Markdown source: one fault per box that holds such words. */
+export function markdown(root: ParentNode = document): Fault[] {
+  const d = doc(root)
+  const w = win(root)
+  const v = view(root)
+  const out: Fault[] = []
+  const said = new Set<string>()
+  const range = d.createRange()
+  const walk = d.createTreeWalker(root, 4 /* SHOW_TEXT */)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const el = n.parentElement
+    if (!el || !n.nodeValue || !isMarkdown(n.nodeValue) || el.closest(SOURCE) || !seen(el)) continue
+    range.selectNodeContents(n)
+    const r = range.getBoundingClientRect()
+    if (r.width < 2 || r.height < 2 || !shown(el, r.left + 1, r.top + 1, w, v)) continue
+    const at = pathOf(el)
+    if (said.has(at)) continue
+    said.add(at)
+    out.push({
+      rule: 'markdown',
+      say: `${nameOf(el)}${el.parentElement ? ` in ${nameOf(el.parentElement)}` : ''} shows Markdown as it was written (## or **). Draw it with the app's Markdown part, or take the marks off where one plain line is shown`,
+      at: [at],
+      box: boxOf(r),
+    })
+  }
+  return out
+}
+
+/** Where everything of a page is that can be seen to move: its words, fields, buttons and pictures. */
+export type Places = Map<Element, { left: number; top: number }>
+export function places(root: ParentNode = document): Places {
+  const out: Places = new Map()
+  for (const el of root.querySelectorAll('body *')) {
+    const holds =
+      /^(button|a|input|textarea|select|img|svg)$/i.test(el.tagName) ||
+      [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue?.trim())
+    if (!holds || el.closest(TOP_LAYER) || el.parentElement?.closest('svg') || !seen(el)) continue
+    const r = el.getBoundingClientRect()
+    if (r.width > 0.5 && r.height > 0.5) out.set(el, { left: r.left, top: r.top })
+  }
+  return out
+}
+/** What stands somewhere else than it did, in the order of the page (`by`: more than this many px). What came or went
+ *  has not moved. Pure, so it is tested as it is. */
+export const movedOf = <E>(
+  before: ReadonlyMap<E, { left: number; top: number }>,
+  after: ReadonlyMap<E, { left: number; top: number }>,
+  by = 1.5,
+): E[] =>
+  [...before].flatMap(([el, a]) => {
+    const b = after.get(el)
+    return b && (Math.abs(a.left - b.left) > by || Math.abs(a.top - b.top) > by) ? [el] : []
+  })
+/** The fault of an opening that moved the page: `opener`, and where things were before it was pressed. */
+export function pushed(opener: Element, before: Places, root: ParentNode = document, still?: Set<Element>): Fault[] {
+  const moved = movedOf(before, places(root)).filter((el) => !opener.contains(el) && !still?.has(el))
+  if (!moved.length) return []
+  return [
+    {
+      rule: 'push',
+      say: `opening ${nameOf(opener)}${opener.parentElement ? ` in ${nameOf(opener.parentElement)}` : ''} moved ${moved.length} thing${moved.length === 1 ? '' : 's'} around it, first ${pathOf(moved[0])}. What a control opens lies over the page: use the kit's Select, Menu or Pop`,
+      at: [pathOf(opener), pathOf(moved[0])],
+      box: boxOf(moved[0].getBoundingClientRect()),
+    },
+  ]
+}
+/** Presses each control that says it opens something over the page (`aria-haspopup`: one of each kind the page has),
+ *  looks whether anything moved, and closes it. A page with something open already is left as it is. */
+export async function push(root: ParentNode = document): Promise<Fault[]> {
+  if (root.querySelector(TOP_LAYER)) return []
+  const w = win(root)
+  const v = view(root)
+  const drawn = (ms: number) => new Promise((r) => w.setTimeout(() => w.requestAnimationFrame(r), ms))
+  const said = new Set<string>()
+  const out: Fault[] = []
+  const press = async (el: HTMLElement) => {
+    // (what moves by itself, an agent's line that is being written, moved before the press too)
+    const first = places(root)
+    await drawn(30)
+    const before = places(root)
+    const still = new Set(movedOf(first, before, 0.1))
+    el.click()
+    await drawn(60)
+    const found = pushed(el, before, root, still)
+    for (const p of root.querySelectorAll<HTMLElement>(':popover-open')) p.hidePopover()
+    for (const p of root.querySelectorAll<HTMLDialogElement>('dialog[open]')) p.close()
+    await drawn(30) // (what holds itself open says so once it has heard)
+    if (el.isConnected && el.getAttribute('aria-expanded') === 'true') el.click()
+    await drawn(30)
+    return found
+  }
+  for (const el of root.querySelectorAll<HTMLButtonElement>('[aria-haspopup]:not([aria-haspopup="false"])')) {
+    if (!el.isConnected || !seen(el) || el.disabled || el.closest('[inert]') || el.ariaExpanded === 'true') continue
+    const r = el.getBoundingClientRect()
+    if (!shown(el, (r.left + r.right) / 2, (r.top + r.bottom) / 2, w, v)) continue
+    const at = pathOf(el)
+    if (said.has(at)) continue
+    said.add(at)
+    // (twice, so a line that was being written at that moment is not taken for the press's doing)
+    if ((await press(el)).length) out.push(...(await press(el)))
+  }
+  return out
+}
+
+/** The rules that need nothing but the page, in one call. (`overlap` lifts `inert` for its one measurement, `clip` is
+ *  the kit's own, stressCheck.ts cutWords, and `push` presses things: a caller that wants those asks for them.) */
 export function audit(root: ParentNode = document): Fault[] {
-  return [...over(root), ...gap(root), ...cover(root), ...measure(root), ...dock(root), ...pad(root), ...centre(root)]
+  return [
+    ...over(root),
+    ...gap(root),
+    ...cover(root),
+    ...measure(root),
+    ...dock(root),
+    ...pad(root),
+    ...centre(root),
+    ...field(root),
+    ...markdown(root),
+  ]
 }

@@ -18,6 +18,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { open, sleep } from './cdp.mjs'
 import { LEVELS, STATES, THEMES } from './matrix.mjs'
+import { take } from './steps.mjs'
 
 const base = `http://localhost:${process.env.PREVIEW_PORT ?? 5199}`
 const WORKERS = +(process.env.SWEEP_WORKERS ?? 4)
@@ -58,8 +59,8 @@ const CHECK = `(async () => {
   const out = []
   try {
     const m = await import('/src/design/audit/predicates.ts')
-    for (const r of ['over', 'overlap', 'gap', 'cover', 'measure', 'dock', 'pad', 'centre'])
-      try { for (const f of m[r](document)) out.push([r, f.say]) } catch (e) { out.push(['error', r + ' did not run: ' + e]) }
+    for (const r of ['over', ...m.SCREEN_RULES])
+      try { for (const f of await m[r](document)) out.push([r, f.say]) } catch (e) { out.push(['error', r + ' did not run: ' + e]) }
     const main = document.querySelector('.shell-main')
     if (main) for (const s of (await import('/src/dev/stressCheck.ts')).cutWords(main, '.xb-stage')) out.push(['clip', s])
   } catch (e) { out.push(['error', 'the checks did not load: ' + e]) }
@@ -77,6 +78,8 @@ async function show(page, state, level, theme, sizes) {
   await page.send('Page.navigate', { url: base + state.path })
   await page.settle(300, 8000, 4)
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.identifier }).catch(() => {})
+  for (const f of await take(state.steps, page))
+    faults.push({ ...f, state: state.name, level, theme, size: sizeName(sizes[0]), path: sizeName(sizes[0]) })
   for (const [i, size] of sizes.entries()) {
     if (i) {
       // (the app reads its zoom again when the window is resized: main.tsx)
@@ -242,6 +245,6 @@ console.log(
 )
 if (by.size)
   console.log(
-    'gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). The others: as `pnpm verify:ui` says.',
+    'gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). field, markdown, push: the line says what to do. The others: as `pnpm verify:ui` says.',
   )
 process.exit(by.size ? 1 : 0)

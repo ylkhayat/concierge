@@ -10,6 +10,7 @@
 import { spawnSync } from 'node:child_process'
 import { launch } from './chrome.mjs'
 import { SCREENS } from './screens.mjs'
+import { take } from './steps.mjs'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -124,7 +125,7 @@ const probes = []
 let bad = 0,
   broken = 0 // captures that hung or came back blank: the run fails on these
 for (const theme of themes)
-  for (const [, name, path, role] of screens) {
+  for (const [, name, path, role, steps] of screens) {
     const files = []
     for (const w of widths) {
       logs = []
@@ -136,6 +137,10 @@ for (const theme of themes)
       })
       await send('Page.navigate', { url: base + path })
       await sleep(wait)
+      const js = async (expression) =>
+        (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }).catch(() => undefined))
+          ?.result?.value
+      for (const f of await take(steps, { send, js, settle: () => sleep(1200) })) logs.push(f.say)
       const shot = await send('Page.captureScreenshot', { format: 'png' }).catch((e) => {
         logs.push('HUNG ' + e.message)
       })

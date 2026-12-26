@@ -26,13 +26,19 @@
 //            pane cuts what is under its foot and does not scroll
 //   pad      a worded button of the kit has less than 4px between its words and its own edge: a page's rule took
 //            the padding its size gives it
-// (overlap, gap, cover, measure, dock and pad are src/design/audit/predicates.ts, whose header says each in full.)
+//   centre   a control that is one glyph and no words, whose glyph is not in its middle
+//   field    a field to write in is too narrow to write in: what stands beside it took its room
+//   markdown words are shown as the Markdown they were written in
+//   push     opening a list, a menu or a popover moved what is around it (every control of the page that says it
+//            opens one is pressed and closed again; and the presses of the screen's own steps, steps.mjs)
+// (from overlap on, but for clip, they are src/design/audit/predicates.ts, whose header says each in full.)
 // These are the screens someone named, at the widths someone chose. The states nobody named and the sizes nobody
 // chose are `pnpm verify:sweep` (matrix.mjs, sizes.mjs): the same rules.
 // What already fails is written in invariants.json and may only get better: a new failure, or a worse one, fails the
 // run. INV_UPDATE=1 rewrites that file from this run (after a fix, or to accept one with a reason in the commit).
 import { launch } from './chrome.mjs'
 import { SCREENS } from './screens.mjs'
+import { take } from './steps.mjs'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -115,7 +121,8 @@ const send = (method, params = {}) =>
     ws.send(JSON.stringify({ id: i, method, params }))
   })
 const js = async (expression) =>
-  (await send('Runtime.evaluate', { expression, returnByValue: true }).catch(() => undefined))?.result?.value
+  (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }).catch(() => undefined))
+    ?.result?.value
 await send('Runtime.enable')
 await send('Page.enable')
 
@@ -146,17 +153,16 @@ const settle = async (least, most) => {
 }
 const size = (w) =>
   send('Emulation.setDeviceMetricsOverride', { width: w, height: H, deviceScaleFactor: 1, mobile: false })
-const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.width)].join(' w') }; return { box: r('.work-box'), over: document.documentElement.scrollWidth - innerWidth, shift: +(window.__cls ?? 0).toFixed(4) } })()`
+const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return b.width ? [Math.round(b.x), Math.round(b.width)].join(' w') : null }; return { box: r('.work-box'), over: document.documentElement.scrollWidth - innerWidth, shift: +(window.__cls ?? 0).toFixed(4) } })()`
 
 // the rules of the layout, asked in the page: src/design/audit/predicates.ts (the same code the size sweep, the kit's
 // stress gallery and the app's own audit run) and the kit's `clip`
-const RULES = ['overlap', 'clip', 'gap', 'cover', 'measure', 'dock', 'pad', 'centre']
 const LAYOUT = `(async () => {
   const out = {}
   try {
     const m = await import('/src/design/audit/predicates.ts')
-    for (const r of ['overlap', 'gap', 'cover', 'measure', 'dock', 'pad', 'centre'])
-      try { out[r] = m[r](document).map((f) => f.say) } catch (e) { out[r] = ['the check did not run: ' + e] }
+    for (const r of m.SCREEN_RULES)
+      try { out[r] = (await m[r](document)).map((f) => f.say) } catch (e) { out[r] = ['the check did not run: ' + e] }
     const main = document.querySelector('.shell-main')
     if (main) out.clip = (await import('/src/dev/stressCheck.ts')).cutWords(main, '.xb-stage')
   } catch (e) { out.clip = ['the check did not run: ' + e] }
@@ -169,7 +175,7 @@ await settle(500, 40000)
 
 const found = {} // key → how bad
 const boxes = {} // width → place → the screens with the chat box there
-for (const [, name, path, role] of screens) {
+for (const [, name, path, role, steps] of screens) {
   logs = []
   await size(widths[0])
   await send('Page.navigate', { url: 'about:blank' })
@@ -187,6 +193,11 @@ try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.ha
   await settle(400, 8000)
   const first = await js(PROBE)
   if (first?.shift >= SHIFT_MIN) found[`shift ${name}`] = first.shift
+  // (a state that a press opens: the presses, then the looks)
+  for (const { rule, say } of await take(steps, { send, js, settle })) {
+    found[`${rule} ${name}`] = 1
+    console.log(`${rule} ${name}: ${say}`)
+  }
   for (const w of widths) {
     if (w !== widths[0]) {
       await size(w)
@@ -204,8 +215,8 @@ try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.ha
         () => undefined,
       )
     )?.result?.value
-    for (const k of RULES) {
-      if (!lay?.[k]?.length) continue
+    for (const k of Object.keys(lay ?? {})) {
+      if (!lay[k].length) continue
       found[`${k} ${name} @${w}`] = lay[k].length
       console.log(`${k} ${name} @${w}: ${lay[k].slice(0, 3).join('; ')}${lay[k].length > 3 ? '; …' : ''}`)
     }
@@ -250,6 +261,6 @@ console.log(
 )
 if (bad.length)
   console.log(
-    'over: something is wider than its pane (min-w-0, truncate, or a container query). shift: reserve the place while it loads (Skeleton, a fixed height). box: the page must not place the chat box. overlap: a pane or card lies on a part of another: give each its own grid area, or let the upper one cover the lower one whole. clip: words are cut with no ellipsis: let them wrap, or cut them with `truncate`. gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). error: read the line above.',
+    'over: something is wider than its pane (min-w-0, truncate, or a container query). shift: reserve the place while it loads (Skeleton, a fixed height). box: the page must not place the chat box. overlap: a pane or card lies on a part of another: give each its own grid area, or let the upper one cover the lower one whole. clip: words are cut with no ellipsis: let them wrap, or cut them with `truncate`. gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). field: give the field a least width and let its row wrap. markdown: draw the words with the Markdown part of the app. push: what a control opens lies over the page (Select, Menu, Pop). error: read the line above.',
   )
 process.exit(bad.length ? 1 : 0)

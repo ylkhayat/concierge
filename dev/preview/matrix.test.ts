@@ -11,7 +11,7 @@ import { SLIDES } from '../../src/next/work/slides.ts'
 // @ts-expect-error a plain module of the preview's scripts, with no types of its own
 import { LEVELS, REG, STATES, THEMES } from './matrix.mjs'
 
-type State = { name: string; path: string; role: string; axes: Record<string, string | null> }
+type State = { name: string; path: string; role: string; steps?: object[]; axes: Record<string, string | null> }
 const states = STATES as State[]
 const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 const work = states.filter((s) => s.axes.kind)
@@ -104,7 +104,7 @@ test('every place, view of Design and page of Settings is shown, with the agents
 test('a state has a name and an address of its own, and a role the app knows', () => {
   const twice = (xs: string[]) => xs.filter((x, i) => xs.indexOf(x) !== i)
   assert.deepEqual(twice(states.map((s) => s.name)), [])
-  assert.deepEqual(twice(states.map((s) => `${s.role} ${s.path}`)), [])
+  assert.deepEqual(twice(states.map((s) => `${s.role} ${s.path} ${JSON.stringify(s.steps ?? '')}`)), [])
   for (const s of states) assert.ok((REG.roles as string[]).includes(s.role), `${s.name}: the role ${s.role}`)
   // a pane that is one role's own is opened as a role that has it
   for (const s of work.filter((s) => s.axes.on === 'domain')) assert.notEqual(s.role, 'developer', s.name)

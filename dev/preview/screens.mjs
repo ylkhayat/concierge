@@ -1,9 +1,10 @@
 // Every screen the preview can show, by group: the sweep captures them (sweep.mjs), the invariants assert on them
 // (invariants.mjs). A new page or state of a page gets a line here, and both cover it: screens.test.ts reads the
 // app's places, panes, Settings pages and the kit's sections from where the app defines them and fails on one with no line.
+// A state only a press opens (a list, a card's notes, a button that failed) has its presses after the role: steps.mjs.
 const pr = (n) => `/review#acme/app%23${n}`
 export const SCREENS = [
-  // group, name, path, role
+  // group, name, path, role, steps
   ['shell', 'inbox', '/', 'developer'],
   ['shell', 'inbox-item', '/inbox#AC-200', 'developer'],
   ['shell', 'work', '/work', 'developer'],
@@ -56,6 +57,46 @@ export const SCREENS = [
   // many ways forward with many steps each (seven, up to nine): one row of cards, the steps by kind, the rest in a menu
   ['work-more', 'pr-108-many-ways', '/review?pane=board&lane=open#acme/app%23108', 'developer'],
   ['work-more', 'pr-107-stack-on-board', '/review?pane=stack&under=board&lane=open#acme/app%23107', 'developer'],
+  // the thread of an agent's own review: a comment longer than its pane, with headings, a list and code
+  ['work-more', 'pr-107-thread-long', '/review?pane=board&thread=8708#acme/app%23107', 'developer'],
+  // a box of the map with its notes open as a sheet under it; a card with its notes open in it (where the board
+  // has the room, a box that is looked at shows its parts as cards, and the layout makes their notes room), and the note row whose button failed
+  [
+    'work-more',
+    'pr-107-board-pin',
+    '/review?pane=board#acme/app%23107',
+    'developer',
+    [{ press: '.xb-pin button', says: 'Pause on the member' }],
+  ],
+  [
+    'work-more',
+    'pr-107-board-notes',
+    '/review?pane=board#acme/app%23107',
+    'developer',
+    [
+      { press: '.xb-hit', says: 'Process', inPlace: true },
+      { press: '.xb-pin button', says: 'A paused seat keeps', inPlace: true },
+    ],
+  ],
+  [
+    'work-more',
+    'pr-107-board-notes-failed',
+    '/review?pane=board&mock=notefail#acme/app%23107',
+    'developer',
+    [
+      { press: '.xb-hit', says: 'Process', inPlace: true },
+      { press: '.xb-pin button', says: 'A paused seat keeps', inPlace: true },
+      { press: '.xb-note-foot button', says: 'Ask the agent' },
+    ],
+  ],
+  // the answers an agent listed for its question, open over the page
+  [
+    'work-more',
+    'pr-102-answers',
+    '/review#acme/app%23102',
+    'developer',
+    [{ press: 'button[aria-haspopup=menu]', says: 'Answer' }],
+  ],
   // the chat frame in every mode (one box, same place and size; only its tint, label and controls change): the panes of the same page
   ['frame', 'pr-104-activity', '/review#acme/app%23104', 'developer'],
   ['frame', 'pr-104-check', '/review?pane=check#acme/app%23104', 'developer'],
@@ -125,6 +166,9 @@ export const SCREENS = [
   ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
   // a past agent opened from Earlier: how it ended, what it left, and Continue
   ['views', 'agents-earlier', '/running?earlier=job%3Aacme%2Fapp%23104%3A1', 'developer'],
+  // at rest: no agent at all, and two that ended a while ago
+  ['views', 'agents-none', '/running?mock=none', 'developer'],
+  ['views', 'agents-idle', '/running?mock=idle', 'developer'],
   ['views', 'agents-many', '/running?mock=many', 'developer'], // the mock answers ~25 runs on ~20 worktrees to a page opened with ?mock=many
   ['views', 'standup', '/standup', 'developer'],
   ['views', 'skills', '/skills', 'developer'],
@@ -162,6 +206,32 @@ export const SCREENS = [
   ].map((s) => ['settings', `set-${s}`, `/?settings=${s}`, 'developer']),
   // Settings → Machines → Sync: a fleet with a mailbox (the settings across machines that are off), one setting with two values
   ['settings', 'set-machines-sync', '/?settings=machines&sub=sync', 'developer'],
+  // a skill is picked from a list over the page (the mock's setup has some fifty): of a feature, and of a workflow,
+  // whose card opens in place first
+  [
+    'settings',
+    'set-overview-skills',
+    '/?settings=overview',
+    'developer',
+    [{ press: 'button[aria-haspopup=listbox]', says: 'runs' }],
+  ],
+  [
+    'settings',
+    'set-workflows-edit',
+    '/?settings=workflows',
+    'developer',
+    [{ press: '.card button', says: 'Change', inPlace: true }],
+  ],
+  [
+    'settings',
+    'set-workflows-skills',
+    '/?settings=workflows',
+    'developer',
+    [
+      { press: '.card button', says: 'Change', inPlace: true },
+      { press: '.card button[aria-haspopup=listbox]', says: 'skill' },
+    ],
+  ],
   // the kit's gallery, a section per capture (src/dev/NextKit.tsx). The layout parts (stack … pattern) stand in boxes
   // of fixed widths there, and the page logs an error when one overflows its box or a Slot moves: `error kit-…` here
   ...[

@@ -6,6 +6,7 @@
 //                 the Board on screen or under the pane) × the pane in focus or not × the agents panel closed or open
 //   a place       every other screen: the shell's places, Design's views, the pages of Settings, and the pages a
 //                 named capture opens by an id of the mock's (a skill, a plan), each with the agents panel closed and open
+//   a press       every named capture with steps (steps.mjs): what a list, a card's notes or a failed button looks like
 //   each of them  × Basic and Advanced × dark and light (LEVELS, THEMES: the run crosses or draws them)
 // The Details panel is not an axis: it stands from a width (ultra) and the sizes are swept. The item a pane is opened
 // on, and what the mock needs to show it, are read off the named capture of that pane in screens.mjs (the hand list
@@ -119,9 +120,10 @@ function placeStates() {
   for (const p of REG.places) paths.set(p, p === PATHS.plans ? 'product' : p === PATHS.design ? 'design' : 'developer')
   for (const v of REG.designViews) paths.set(v === 'map' ? '/design' : `/design/${v}`, 'design')
   for (const s of REG.settings) paths.set(`/?settings=${s}`, 'developer')
-  for (const [g, , p, role] of SCREENS)
+  for (const [g, , p, role, steps] of SCREENS)
     if (
       g !== 'kit' &&
+      !steps &&
       !Object.values(KINDS).some((k) => p.startsWith(k.path)) &&
       !paramOf(p, 'switch') &&
       !paths.has(p)
@@ -141,7 +143,17 @@ function placeStates() {
   return out
 }
 
+/** What only a press opens: a named capture that has steps (steps.mjs), at the sweep's sizes too. */
+const pressedStates = () =>
+  SCREENS.filter(([, , , , steps]) => steps).map(([, name, path, role, steps]) => ({
+    name: `pressed.${name}`,
+    path,
+    role,
+    steps,
+    axes: { pressed: name },
+  }))
+
 /** The states, each to be shown in every level and theme (LEVELS × THEMES). */
-export const STATES = [...workStates(), ...placeStates()]
+export const STATES = [...workStates(), ...placeStates(), ...pressedStates()]
 export const LEVELS = REG.levels
 export const THEMES = REG.themes
