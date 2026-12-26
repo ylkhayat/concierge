@@ -1,4 +1,5 @@
 import { Outdated } from '../kit/Rests.tsx'
+import { Pin } from '../kit/Pin.tsx'
 import { K } from '../../design/shortcuts.ts'
 import { used as logUse } from '../kit/usage.ts'
 // The Board slide's middle: the chat with the agent, drawn on the work. The board always holds the same few components
@@ -471,19 +472,23 @@ function BoxNotes({ n }: { n: WNode }) {
     </>
   )
 }
-/** A box's notes, said on it: how many (its own and those inside), the newest on hover. Never a box of its own. */
-function NoteMark({ k }: { k: string }) {
+/** A box's notes, as a pin on it (kit/Pin.tsx): the note icon, with how many when there are some. Pressed, the notes
+ *  open beside the box with the focus in "Note on this box…"; several boxes' notes stay open at once, Esc closes one. */
+function NotePin({ n }: { n: WNode }) {
   const c = useContext(NotesCtx)
-  const n = c ? notesAt(c.list, k) : 0
-  if (!c || !n) return null
-  const last = c.list.filter((x) => x.box === k || x.box.startsWith(`${k}/`)).at(-1)
+  if (!c) return null
+  const count = notesAt(c.list, n.key)
   return (
-    <Tip text={last ? `${last.by === 'you' ? 'You' : 'Agent'}: ${last.text}` : undefined} focusable={false}>
-      <span className="xb-notes-n" aria-label={`${n} note${n === 1 ? '' : 's'}`}>
-        <StickyNote aria-hidden className="size-3" />
-        {n}
-      </span>
-    </Tip>
+    <span className="xb-pin" data-kept={count ? '' : undefined}>
+      <Pin
+        icon={StickyNote}
+        label={count ? `${count} note${count === 1 ? '' : 's'} on ${n.title}` : `Add a note on ${n.title}`}
+        name={`Notes on ${n.title}`}
+        count={count || undefined}
+      >
+        <BoxNotes n={n} />
+      </Pin>
+    </span>
   )
 }
 function ThreadFocus({ n, state }: { n: WNode; state: string }) {
@@ -2287,7 +2292,6 @@ export function Board({
     picked.kind !== 'thread' &&
     laid.items.some((i) => i.type === 'text' && i.id.startsWith(`${picked.key}:`))
   const [dim, setDim] = useState({ total: 0, content: FOLD_H, w: 0 })
-  const notesOn = !!useContext(NotesCtx) // (this page keeps notes on its boxes: notes.ts)
   const extras = useMemo(() => {
     if (!picked || !mapSays) return undefined
     const threads = [...tree.nodes.values()].filter(
@@ -2306,9 +2310,9 @@ export function Board({
       links,
       log,
       proved,
-      any: threads.length + proof.length + links.length + log.length > 0 || !!proved || (notesOn && !slot),
+      any: threads.length + proof.length + links.length + log.length > 0 || !!proved,
     }
-  }, [picked, mapSays, tree, notesOn, slot]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [picked, mapSays, tree]) // eslint-disable-line react-hooks/exhaustive-deps
   // (a review thread is read where it is: its card, or the Details pane's lower half; the lane never opens over it)
   const canOpen = laneMode && !tour && picked?.kind !== 'thread' && (!extras || extras.any)
   // a wide board: the lane is a panel on the board's right, always open, the board's whole height. It takes no height
@@ -3190,7 +3194,6 @@ export function Board({
                     {n.term.change}
                   </span>
                 )}
-                {p.type !== 'card' && n.kind !== 'thread' && <NoteMark k={n.key} />}
                 {!grouped && !!n.red && p.type !== 'card' && (
                   <span className="xb-red" aria-label={`${n.red} open concern${n.red === 1 ? '' : 's'}`}>
                     {n.red}
@@ -3314,6 +3317,7 @@ export function Board({
           />
         )}
         <span className="xb-side">
+          {map && n.kind !== 'thread' && n.kind !== 'visual' && n.key !== SETTLED && <NotePin n={n} />}
           {!!redN && (
             <span className="xb-red" aria-label={`${redN} open concern${redN === 1 ? '' : 's'}`}>
               {redN}
@@ -3789,14 +3793,6 @@ export function Board({
       {lanePaned &&
         nextSlot &&
         createPortal(<LaneFoldCtx.Provider value={false}>{rest}</LaneFoldCtx.Provider>, nextSlot)}
-      {/* the box you are on: its notes, in the Details pane's lower part (a thread you are on is read there instead) */}
-      {notesOn &&
-        slot &&
-        map &&
-        picked &&
-        picked.kind !== 'thread' &&
-        !tour &&
-        createPortal(<BoxNotes n={picked} />, slot)}
       {laneMode && (
         <section
           ref={boxRef}
@@ -3919,11 +3915,6 @@ export function Board({
               </p>
             ) : extras ? (
               <div className="xb-extras" key={picked!.key}>
-                {notesOn && !slot && picked!.kind !== 'thread' && (
-                  <section className="xb-extras-notes">
-                    <BoxNotes n={picked!} />
-                  </section>
-                )}
                 {extras.threads.length > 0 && (
                   <section>
                     <h4>
@@ -4009,14 +4000,7 @@ export function Board({
                 )}
               </div>
             ) : (
-              <>
-                {box}
-                {notesOn && !slot && picked && picked.kind !== 'thread' && (
-                  <section className="xb-extras-notes">
-                    <BoxNotes n={picked} />
-                  </section>
-                )}
-              </>
+              box
             )}
           </div>
           {!tour && (

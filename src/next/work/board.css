@@ -3230,17 +3230,20 @@
     animation: none;
   }
 }
-/* --- notes on a box (notes.ts): a small tinted mark on the box, read and written in the pane; never a box of their own --- */
-.xb-notes-n {
+/* --- notes on a box (notes.ts): a pin on the box (kit/Pin.tsx), in sight when it holds notes, when the box is hovered,
+   focused or picked, or when its panel is open. Its place is always kept: nothing beside it moves. --- */
+.xb-pin {
   display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s-05);
-  border-radius: var(--radius-chip);
-  padding: 0 var(--s-1);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  line-height: 1rem;
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.xb-pin[data-kept],
+.xb-pin:has([data-pin='open']),
+:is(.xb-line, .xb-card, .xb-row, .xb-region):is(:hover, :focus-within, [data-lit]) > .xb-side .xb-pin {
+  opacity: 1;
+}
+.xb-pin [data-pin='kept'],
+.xb-pin [data-pin='open'] {
   color: var(--st-wait-text);
   background: color-mix(in oklch, var(--st-wait) 16%, transparent);
 }
@@ -3259,12 +3262,11 @@
   margin-right: var(--s-15);
   color: var(--accent-text);
 }
-.xb-extras-notes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
 /* (the agent's own note reads a shade quieter than yours) */
 .xb-boxnote[data-by='agent'] {
   color: var(--fg-3);
+}
+/* (the pin's place at the head's right end is the pin's: a count in the head stops before it, shown or not) */
+:is(.xb-line, .xb-row):has(> .xb-side .xb-pin) > .xb-hit .xb-top {
+  padding-right: calc(var(--s-8) + var(--s-3));
 }
