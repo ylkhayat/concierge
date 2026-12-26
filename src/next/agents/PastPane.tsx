@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import type { Past } from '../../../server/agentHistory.ts'
 import { Button } from '../../design/Button.tsx'
 import { Stack } from '../../design/layout/Stack.tsx'
+import { Md } from '../../components/Md.tsx'
 import { elapsed } from './agentRows.ts'
 import { ENDED, TONE, mins } from './Earlier.tsx'
 import { Block, Fact, Head } from './Inspector.tsx'
@@ -24,8 +25,13 @@ export function PastPane({
   basic,
   close,
   onGo,
+  runs = [],
+  onPick,
 }: {
   p: Past
+  /** every run of this piece of work, newest first (this one among them), and what picking another does */
+  runs?: readonly Past[]
+  onPick?: (p: Past) => void
   now: number
   basic: boolean
   close?: ReactNode
@@ -75,7 +81,35 @@ export function PastPane({
       </Block>
       {p.said && (
         <Block name="Its last words">
-          <p className="whitespace-pre-wrap break-words text-small text-fg-2">{p.said}</p>
+          <Md text={p.said} className="break-words text-small text-fg-2" />
+        </Block>
+      )}
+      {runs.length > 1 && (
+        <Block name={`Its ${runs.length} runs`}>
+          <Stack as="ul" gap={0.5} className="text-small">
+            {runs.map((r) => (
+              <li key={r.key}>
+                <Button
+                  variant="row"
+                  aria-current={r.key === p.key || undefined}
+                  onClick={() => onPick?.(r)}
+                  className="flex w-full items-center gap-2 text-left"
+                >
+                  <span aria-hidden className={`size-2 shrink-0 rounded-full ${TONE[r.ended]}`} />
+                  <span className="min-w-0 flex-1 truncate text-fg-2">
+                    {ENDED[r.ended]}
+                    {r.ms != null && ` · ran ${mins(r.ms)}`}
+                  </span>
+                  <span className="shrink-0 text-meta tabular-nums text-fg-4">{elapsed(r.at, now)} ago</span>
+                  {!basic && r.costUsd != null && (
+                    <span className="w-12 shrink-0 text-right text-meta tabular-nums text-fg-4">
+                      ${r.costUsd.toFixed(2)}
+                    </span>
+                  )}
+                </Button>
+              </li>
+            ))}
+          </Stack>
         </Block>
       )}
       {!!p.offered?.length && (

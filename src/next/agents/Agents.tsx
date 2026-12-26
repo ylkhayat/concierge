@@ -428,6 +428,8 @@ export function Agents({
       <PastPane
         key={past.key}
         p={past}
+        runs={(history.data ?? []).filter((r) => r.kind !== 'guide' && r.kind === past.kind && r.id === past.id)}
+        onPick={setPast}
         now={now}
         basic={basic}
         close={close}

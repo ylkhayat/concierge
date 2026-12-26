@@ -8,6 +8,7 @@ import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { useApi, useLive } from '../../query.ts'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
 import { elapsed } from './agentRows.ts'
+import { byWork } from './past.ts'
 
 export const TONE: Record<Past['ended'], string> = {
   done: 'bg-ok',
@@ -66,12 +67,13 @@ export function Earlier({
         <SkeletonRows rows={3} />
       </section>
     ) : null
-  const rows = q.data.filter((p) => pastMatches(p, words))
+  // one row per piece of work: its latest run, with how many it had (the others are listed where it opens)
+  const rows = byWork(q.data).filter((w) => w.runs.some((p) => pastMatches(p, words)))
   if (!rows.length) return null
   return (
     <section aria-label="Earlier">
       <SectionLabel count={rows.length}>Earlier</SectionLabel>
-      {rows.map((p) => (
+      {rows.map(({ latest: p, runs, costUsd }) => (
         <ListRow
           key={p.key}
           lead={<span aria-hidden className={`size-2 rounded-full ${TONE[p.ended]}`} />}
@@ -84,18 +86,34 @@ export function Earlier({
             ),
           }}
           label={`${p.ref} ${p.title}`}
-          hint={pastHint(p)}
+          hint={p.kind === 'guide' ? pastHint(p) : undefined}
           slots={[
+            // how it ended, in a column of its own: said whole on every row, whatever the title's length
+            ...(p.kind === 'guide'
+              ? []
+              : [
+                  {
+                    w: 144,
+                    node: (
+                      <span className="ag-where">
+                        {ENDED[p.ended]}
+                        {runs.length > 1 && ` · ${runs.length} runs`}
+                      </span>
+                    ),
+                    align: 'start' as const,
+                    key: 'ended',
+                  },
+                ]),
             {
-              w: 176,
+              w: 96,
               node: <span className="ag-where">{p.kind === 'guide' ? p.repo : p.what}</span>,
               align: 'start',
               key: 'what',
             },
             { w: 64, node: elapsed(p.at, now), key: 'when' },
-            ...(basic ? [] : [{ w: 56, node: p.costUsd != null ? `$${p.costUsd.toFixed(2)}` : '', key: 'cost' }]),
+            ...(basic ? [] : [{ w: 56, node: costUsd != null ? `$${costUsd.toFixed(2)}` : '', key: 'cost' }]),
           ]}
-          current={current === p.key}
+          current={runs.some((r) => r.key === current)}
           onClick={() => onPick(p)}
           actions={
             p.kind === 'guide' && p.tour ? (
