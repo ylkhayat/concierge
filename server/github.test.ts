@@ -104,7 +104,7 @@ test('every review thread for the board: where, who, first words, the critiqued 
         talk: {
           nodes: [
             { author: { login: 'rev' }, createdAt: '1' },
-            { author: { login: 'me' }, createdAt: '2' },
+            { author: { login: 'me' }, body: '> Keep one skip.\n\nDone, in `skip.ts`.', createdAt: '2' },
           ],
         },
         comments: { nodes: [] },
@@ -123,10 +123,11 @@ test('every review thread for the board: where, who, first words, the critiqued 
     by: 'rev',
     at: '1',
     said: 'Keep one skip.',
+    full: 'Keep **one** skip.', // (whole, as written: the thread pane reads it)
     hunk: ' a\n-b\n+c',
     talk: [
       { by: 'rev', at: '1' },
-      { by: 'me', at: '2', mine: true },
+      { by: 'me', at: '2', mine: true, said: 'Done, in `skip.ts`.' }, // (a reply's own words, without the line it quotes)
     ],
   })
   assert.deepEqual(r, { resolved: true, talk: [] }) // an older answer without the new fields: fewer facts, never wrong ones
