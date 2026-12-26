@@ -1268,15 +1268,15 @@
   },
   "src/settings/Skills.tsx": {
     "design/no-bare-button": {
-      "count": 2
+      "count": 1
     },
     "design/no-title": {
-      "count": 8
+      "count": 7
     }
   },
   "src/settings/Workflows.tsx": {
     "design/no-bare-button": {
-      "count": 5
+      "count": 4
     },
     "design/no-shadow-off-scale": {
       "count": 1

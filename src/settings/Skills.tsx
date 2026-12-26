@@ -1,4 +1,4 @@
-import { ArrowUpRight, Search, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
+import { ArrowUpRight, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { AddRow } from './AddRow.tsx'
@@ -19,9 +19,6 @@ import { useBasic } from '../level.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
 import { AutoBudget } from '../components/skillHealth/AutoBudget.tsx'
 
-const FLAT_HINT =
-  'How Concierge explains, briefs, plans and writes is a skill of yours. It brings the facts and the format its pages read; the skill brings the method.'
-
 type Feat = {
   key: string
   label: string
@@ -40,38 +37,22 @@ type Feat = {
  *  changed in place from the skill's name. */
 export function FeatureSkills({
   saveConfig,
-  flat,
   only,
 }: {
   saveConfig: SaveConfig
-  flat?: boolean
   /** only these tracks (How it works lists a role's) */
   only?: readonly string[]
 }) {
   const q = useApi<{ features: Feat[] }>('/method')
-  const [open, setOpen] = useState<string>()
   const [all, setAll] = useState<FoundSkill[]>()
-  const [filter, setFilter] = useState('')
   useEffect(() => {
-    if ((open || !flat) && !all) void skillsFor('review').then(setAll)
-  }, [open, all, flat])
+    void skillsFor('review').then(setAll)
+  }, [])
   const set = (key: string, name: string, label: string) =>
-    saveConfig({ skills: { [key]: name } }, `${label}: ${name || 'default'}`).then(() => {
-      setOpen(undefined)
-      refresh('/method')
-    })
-  const shown = (all ?? [])
-    .filter(
-      (x) =>
-        !filter ||
-        x.name.toLowerCase().includes(filter.toLowerCase()) ||
-        x.description?.toLowerCase().includes(filter.toLowerCase()),
-    )
-    .slice(0, 40)
-  // the current design (flat): one list, its skill a pill beside Change, as before the tracks
-  if (!q.data && !flat) return <Skeleton rows={4} />
-  const features = q.data?.features ?? []
-  const tracks = flat ? [''] : [...new Set(features.map((f) => f.track ?? ''))].filter((t) => !only || only.includes(t))
+    saveConfig({ skills: { [key]: name } }, `${label}: ${name || 'default'}`).then(() => refresh('/method'))
+  if (!q.data) return <Skeleton rows={4} />
+  const features = q.data.features
+  const tracks = [...new Set(features.map((f) => f.track ?? ''))].filter((t) => !only || only.includes(t))
   // the skills a feature can run: the one it runs now and its default first (found or not), then the setup's
   const optionsFor = (f: Feat): SelectOption<string>[] => {
     const known = new Map((all ?? []).map((x) => [x.name, x]))
@@ -86,137 +67,36 @@ export function FeatureSkills({
   }
   const row = (f: Feat) => (
     <div key={f.key} data-row className="border-t border-line first:border-t-0">
-      <div
-        className={
-          flat
-            ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5'
-            : 'flex min-h-row-md items-center gap-3 py-1'
-        }
-      >
-        {flat ? (
-          <>
-            <div className="min-w-0 flex-1 basis-48">
-              <div className="text-body font-medium text-fg-1">{f.label}</div>
-              <div className="text-meta text-fg-3">{f.hint}</div>
-            </div>
-            <span
-              title={f.found ? 'Installed' : 'Not installed: this feature fails until it is, or you pick another'}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${f.found ? 'bg-fill text-fg-1' : 'bg-fail/10 text-fail-text'}`}
-            >
-              {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
-              {f.skill}
-            </span>
-            {f.skill !== f.default && (
-              <Button
-                variant="outline"
-                onClick={() => void set(f.key, '', f.label)}
-                className="shrink-0"
-                tip={`Back to ${f.default}`}
-              >
-                Default
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              onClick={() => {
-                setOpen(open === f.key ? undefined : f.key)
-                setFilter('')
-              }}
-              className="shrink-0"
-            >
-              {open === f.key ? 'Close' : 'Change'}
-            </Button>
-          </>
-        ) : (
-          <>
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-baseline gap-2">
-                <Tip text={f.why ?? f.hint}>
-                  <span className="shrink-0 text-body font-medium text-fg-1">{f.label}</span>
-                </Tip>
-                <span className="truncate text-meta text-fg-3">{f.hint}</span>
-              </div>
-            </div>
-            {/* the skill it runs: a list over the page, under its button (the rows of the card keep their place) */}
-            <Select
-              size="sm"
-              search
-              align="end"
-              label={`${f.label} runs`}
-              value={f.skill}
-              onChange={(name) => name !== f.skill && void set(f.key, name === f.default ? '' : name, f.label)}
-              options={optionsFor(f)}
-              className={`w-60 shrink-0 ${f.found ? '' : 'text-fail-text'}`}
-            />
-          </>
-        )}
-      </div>
-      {flat && open === f.key && (
-        <div className="border-t border-line py-2.5">
-          <div className="mb-1.5 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1">
-              <Search className="size-3.5 text-fg-4" />
-              <input
-                autoFocus
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filter"
-                aria-label="Filter skills"
-                className="w-40 bg-transparent text-small outline-none placeholder:text-fg-4"
-              />
-            </span>
-            {!flat && !f.found && (
-              <span className="text-meta text-fail-text">Not installed: it fails until it is, or you pick another</span>
-            )}
-            <span className="flex-1" />
-            {!flat && f.skill !== f.default && (
-              <Button variant="ghost" size="sm" onClick={() => void set(f.key, '', f.label)}>
-                Back to {f.default}
-              </Button>
-            )}
+      <div className="flex min-h-row-md items-center gap-3 py-1">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <Tip text={f.why ?? f.hint}>
+              <span className="shrink-0 text-body font-medium text-fg-1">{f.label}</span>
+            </Tip>
+            <span className="truncate text-meta text-fg-3">{f.hint}</span>
           </div>
-          <ul className="flush-col -mx-2 max-h-64 space-y-0.5 overflow-y-auto px-2">
-            {!all && <li className="py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
-            {shown.map((x) => (
-              <li key={x.invoke}>
-                <Button
-                  variant="bare"
-                  onClick={() => void set(f.key, x.name, f.label)}
-                  className={`row-inset flex items-start gap-3 py-1.5 text-left transition-colors ${x.name === f.skill ? 'sel' : 'hover:bg-hover'}`}
-                >
-                  <span className={`shrink-0 text-small text-fg-1 ${flat ? 'font-mono' : ''}`}>{x.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.description}</span>
-                  <span className="shrink-0 text-micro text-fg-4">{x.source}</span>
-                </Button>
-              </li>
-            ))}
-            {all && !shown.length && (
-              <li className="px-2 py-1.5 text-small text-fg-3">
-                {filter ? 'No skill matches.' : 'No skills found on this setup.'}
-              </li>
-            )}
-          </ul>
         </div>
-      )}
+        {/* the skill it runs: a list over the page, under its button (the rows of the card keep their place) */}
+        <Select
+          size="sm"
+          search
+          align="end"
+          label={`${f.label} runs`}
+          value={f.skill}
+          onChange={(name) => name !== f.skill && void set(f.key, name === f.default ? '' : name, f.label)}
+          options={optionsFor(f)}
+          className={`w-60 shrink-0 ${f.found ? '' : 'text-fail-text'}`}
+        />
+      </div>
     </div>
   )
   return (
     <>
       {tracks.map((t) => {
-        const fs = flat ? features : features.filter((f) => (f.track ?? '') === t)
+        const fs = features.filter((f) => (f.track ?? '') === t)
         return (
-          <Group
-            key={t || 'all'}
-            title={flat || !fs[0]?.trackLabel ? 'What each feature runs' : fs[0].trackLabel}
-            hint={flat || !fs[0]?.trackLabel ? FLAT_HINT : undefined}
-          >
-            {q.data ? (
-              fs.map(row)
-            ) : (
-              <div className="px-4 py-3">
-                <Skeleton rows={3} />
-              </div>
-            )}
+          <Group key={t || 'all'} title={fs[0]?.trackLabel ?? 'What each feature runs'}>
+            {fs.map(row)}
           </Group>
         )
       })}

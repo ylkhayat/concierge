@@ -4,7 +4,6 @@ import {
   Check,
   ChevronRight,
   Eye,
-  Search,
   Workflow,
   GitPullRequestArrow,
   Layers,
@@ -26,6 +25,7 @@ import { Group, input, Row, Toggle } from '../ui/settings.tsx'
 import { useAct } from '../act.ts'
 import { ActBtn, Button, Why } from '../design/Button.tsx'
 import { Dot } from '../design/Dot.tsx'
+import { Select } from '../design/Menu.tsx'
 import { Segmented as Seg } from '../design/Segmented.tsx'
 import { type SettingsTab, type Save, type SaveConfig } from './shared.ts'
 import { type ProvidersView } from './Accounts.tsx'
@@ -304,8 +304,8 @@ export const notFound = (n: number) =>
 
 /**
  * One kind of work: when it runs, the skill it runs (its command, found or not on this setup), what that comes to with
- * a real PR, and the account it runs on. Change opens, in place, the skills on this setup to pick from (a click saves)
- * and the command to adjust, with the placeholders it fills in.
+ * a real PR, and the account it runs on. Change opens, in place, the command to adjust, with the placeholders it fills in,
+ * and a list of the skills on this setup to pick from (a pick saves).
  */
 export function WorkflowCard({
   work,
@@ -339,7 +339,6 @@ export function WorkflowCard({
   const [text, setText] = useState(value ?? '')
   const [all, setAll] = useState<FoundSkill[]>()
   const [editing, setEditing] = useState(false)
-  const [q, setQ] = useState('')
   useEffect(() => setText(value), [value])
   useEffect(() => {
     void skillsFor(work).then(setAll)
@@ -349,24 +348,14 @@ export function WorkflowCard({
   useEffect(() => {
     onFound?.(work, !value ? undefined : all ? !!skill : undefined)
   }, [onFound, work, value, all, skill])
-  const shown = (all ?? [])
-    .filter(
-      (x) =>
-        !q ||
-        x.invoke.toLowerCase().includes(q.toLowerCase()) ||
-        x.description?.toLowerCase().includes(q.toLowerCase()),
-    )
-    .slice(0, 40)
   const preview = (t: string) => Object.entries(SAMPLE).reduce((r, [k, v]) => r.split(k).join(v), t)
   const close = () => {
     setEditing(false)
-    setQ('')
     setText(value)
   }
   const pick = (cmd: string) => {
     onSave(cmd)
     setEditing(false)
-    setQ('')
   }
   return (
     <section className="card overflow-hidden">
@@ -494,36 +483,26 @@ export function WorkflowCard({
             </Cluster>
           </div>
           <div>
-            <div className="mb-1.5 flex items-center gap-2">
-              <p className="label text-fg-4">Or pick a skill on this setup</p>
-              <span className="ml-auto inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1">
-                <Search className="size-3.5 text-fg-4" />
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Filter"
-                  aria-label="Filter skills"
-                  className="w-32 bg-transparent text-small outline-none placeholder:text-fg-4"
-                />
-              </span>
-            </div>
-            <ul className="flush-col -mx-2 max-h-64 space-y-0.5 overflow-y-auto px-2">
-              {!all && <li className="py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
-              {shown.map((x) => (
-                <li key={x.invoke}>
-                  <Button
-                    variant="bare"
-                    onClick={() => pick(x.command)}
-                    className={`row-inset flex items-start gap-3 py-1.5 text-left transition-colors ${x.invoke === head(value) ? 'sel' : 'hover:bg-hover'}`}
-                  >
-                    <span className="shrink-0 font-mono text-small text-fg-1">{x.invoke}</span>
-                    <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.description}</span>
-                    <span className="shrink-0 text-micro text-fg-4">{x.source}</span>
-                  </Button>
-                </li>
-              ))}
-              {all && !shown.length && <li className="px-2 py-1.5 text-small text-fg-3">No skill matches.</li>}
-            </ul>
+            <p className="label mb-1.5 text-fg-4">Or pick a skill on this setup</p>
+            {/* a list over the page, under its button (the card and what is under it keep their place) */}
+            <Select
+              search
+              label={`${title}: skill`}
+              value={skill?.invoke}
+              placeholder={!all ? 'Reading the skills on this setup…' : all.length ? 'Pick a skill' : 'No skills found'}
+              disabled={!all?.length}
+              onChange={(invoke) => {
+                const x = all?.find((y) => y.invoke === invoke)
+                if (x) pick(x.command)
+              }}
+              options={(all ?? []).map((x) => ({
+                value: x.invoke,
+                label: x.invoke,
+                hint: x.description,
+                aside: x.source,
+              }))}
+              className="w-full"
+            />
           </div>
         </Stack>
       )}
