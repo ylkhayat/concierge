@@ -428,6 +428,20 @@ test('an opened box among its siblings: none squeezed below its icon and two who
     }
 })
 
+test('a column of one or two boxes beside a chain keeps their names, or the row is stacked', () => {
+  const open = ['solution', 'solution/given', 'solution/process', 'solution/gives']
+  let sideBySide = 0
+  for (let w = 480; w <= 2000; w += 20) {
+    const l = laidOf(tech, { open }, { w, h: 900 })
+    const boxes = l.items.filter((x) => x.type === 'line' && /^solution\/(given|gives)\/[^/]+$/.test(x.node ?? ''))
+    assert.ok(boxes.length, `@${w}: the columns are drawn`)
+    for (const i of boxes) assert.ok(i.w >= 110, `@${w}: ${i.node} is ${Math.round(i.w)}px`)
+    const y = (k: string) => l.items.find((x) => x.type === 'region' && x.node === k)?.y
+    if (y('solution/given') === y('solution/process')) sideBySide++
+  }
+  assert.ok(sideBySide > 0, 'the row is still a row where there is room')
+})
+
 // --- r32: what a card says by its kind, the lane never only a title, a key under the other lens ---------------------------
 
 const find = (t: Term, k: string): Term => (t.key === k ? t : t.parts.map((p) => find(p, k)).find(Boolean)!)

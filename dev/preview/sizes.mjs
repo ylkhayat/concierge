@@ -78,7 +78,9 @@ async function show(page, state, level, theme, sizes) {
   await page.send('Page.navigate', { url: base + state.path })
   await page.settle(300, 8000, 4)
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.identifier }).catch(() => {})
-  for (const f of await take(state.steps, page))
+  // (a level or a height that does not offer the control has no such state: the page is looked at as it is. That the
+  // control is there where it should be is held by verify:ui, which takes the same steps)
+  for (const f of (await take(state.steps, page)).filter((f) => f.rule !== 'error'))
     faults.push({ ...f, state: state.name, level, theme, size: sizeName(sizes[0]), path: sizeName(sizes[0]) })
   for (const [i, size] of sizes.entries()) {
     if (i) {

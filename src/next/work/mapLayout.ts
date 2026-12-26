@@ -333,12 +333,13 @@ function layMap(t: Tree, view: View, area: { w: number; h: number }, o: MapOpts 
           (t.nodes.get(c)?.red ? 28 : 0),
       ),
     )
+  /** The least an open part takes in a row: the one or two boxes in it can be read; more of them have MING. */
+  const openLeast = (c: string) =>
+    parts(c).length <= 2 ? Math.max(96, ...parts(c).map((x) => IND + readable(x))) : MING
   const modeOf = (k: string, w: number, kd: number): 'row' | 'chain' | 'list' => {
     const flow = term(k)?.flow,
       ps = parts(k)
-    const rowMin =
-      ps.reduce((s, c) => s + (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : MINC), 0) +
-      (ps.length - 1) * AG
+    const rowMin = ps.reduce((s, c) => s + (isOpen(c, kd) ? openLeast(c) : MINC), 0) + (ps.length - 1) * AG
     // (an opened part in a row too tight to give it the room: one under the other instead)
     const tight =
       !!opened &&
@@ -349,7 +350,7 @@ function layMap(t: Tree, view: View, area: { w: number; h: number }, o: MapOpts 
     return flow === 'chain' ? 'chain' : 'list'
   }
   const widths = (ps: string[], w: number, kd: number) => {
-    const min0 = ps.map((c) => (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : readable(c)))
+    const min0 = ps.map((c) => (isOpen(c, kd) ? openLeast(c) : readable(c)))
     // (an open column is as wide as its widest box needs to show its whole title, 220 where a box names its file, while the board has the room)
     const need = (c: string) =>
       isOpen(c, kd)
