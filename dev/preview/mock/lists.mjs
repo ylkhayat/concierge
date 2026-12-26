@@ -37,6 +37,34 @@ export const feedOf = (seed) =>
     }
   })
 export const STATUSES = ['ready', 'in-review', 'new', 'preparing', 'reviewed', 'new', 'no-checkout']
+/** A comment as an agent writes one: longer than a screen of its thread, in Markdown. */
+const LONG_COMMENT = `## What I checked
+
+I ran the suite on this head and read every place that calls \`prorate\`. The change holds for a seat that is paused once in a cycle. It does **not** hold for these cases:
+
+${[
+  'A seat paused twice in one cycle',
+  'A pause that starts in one cycle and ends in the next',
+  'A seat moved to another plan while it is paused',
+  'A team whose cycle ends on a day the month does not have',
+]
+  .map(
+    (what, i) =>
+      `${i + 1}. **${what}.** The window is read once, before the loop, so the days after the first resume are billed as if nothing had been paused. The invoice is ${4 + i * 3} days too high, and the credit note that corrects it is refused because its total no longer matches.`,
+  )
+  .join('\n')}
+
+### How to see it
+
+\`\`\`ts
+const seat = pausedSeat({ from: '2026-03-03', to: '2026-03-09' })
+pause(seat, { from: '2026-03-20' })
+expect(prorate(seat, cycle('2026-03'))).toBe(14) // is 22
+\`\`\`
+
+### What I would do
+
+Sum the pauses of the cycle first, then prorate once. That is one helper beside \`daysBetween\`, and both callers get shorter. I would keep the rounding where it is: rounding per pause is what made the cents drift the last time, and \`invoice.test.ts\` has a case for it already.`
 export const listPrs = Array.from({ length: LIST }, (_, i) => {
   const mine = i % 4 === 3,
     status = mine ? ['new', 'ci-failed', 'new', 'approved'][(i >> 2) % 4] : STATUSES[i % STATUSES.length]
@@ -44,7 +72,8 @@ export const listPrs = Array.from({ length: LIST }, (_, i) => {
     id: `${repoOf(i)}#${100 + i}`,
     repo: repoOf(i),
     number: 100 + i,
-    title: `${['feat', 'fix', 'chore'][i % 3]}(billing): ${say(i, 6 + (i % 5))}`,
+    // (one title as long as a real one gets)
+    title: `${['feat', 'fix', 'chore'][i % 3]}(billing): ${say(i, i === 5 ? 28 : 6 + (i % 5))}`,
     url: `https://github.com/acme/app/pull/${100 + i}`,
     author: { login: `dev${i % 6}`, avatar: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' },
     draft: false,
@@ -262,7 +291,10 @@ export const mockDomain = {
       }),
       T(6, 'web/members/MemberRow.tsx', 9, 'dev1', 'The paused badge needs a tooltip saying until when.'),
       T(7, 'web/members/MemberRow.tsx', 40, 'dev2', 'Use the kit Badge, not a span with classes.', { outdated: true }),
-      T(8, 'server/billing/invoice.test.ts', 12, 'dev2', 'Add a case for a seat paused mid-cycle.'),
+      // (an agent's own review, as long as they come: headings, a list, a block of code)
+      T(8, 'server/billing/invoice.test.ts', 12, 'dev2', 'Add a case for a seat paused mid-cycle.', {
+        talk: [['dev2', 60, LONG_COMMENT]],
+      }),
       T(9, 'server/billing/invoice.test.ts', 30, 'dev1', 'This test name says nothing about the paused case.', {
         resolved: true,
       }),
@@ -351,7 +383,7 @@ export const mockDomain = {
 }
 export const listTickets = Array.from({ length: LIST }, (_, i) => ({
   id: `AC-${200 + i}`,
-  title: `${say(i + 3, 5 + (i % 6))}`,
+  title: `${say(i + 3, i === 2 ? 28 : 5 + (i % 6))}`,
   url: `https://linear.app/acme/issue/AC-${200 + i}`,
   description: say(i, 40),
   state: 'Todo',

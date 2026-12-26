@@ -8,6 +8,7 @@ import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
+import { setupSkills } from './mock/skills.mjs'
 import { analyseReviewPr, REVIEW_KEY, TESTED } from './mock/reviewPr.mjs'
 import { addBliroExec, analyseBliroExec, BLIRO_KEY } from './mock/bliroExec.mjs'
 import { fixRef } from '../../server/skillChangeCheck.ts'
@@ -2443,6 +2444,16 @@ http
         return json(res, { ok: true, sent: sent.length, how: 'started' })
       }
       if (noteAt[2] === 'ask') {
+        // (a page opened with ?mock=notefail: the agent can't be asked, with a reason as long as the server's own)
+        if (/[?&]mock=notefail\b/.test(req.headers.referer ?? ''))
+          return json(
+            res,
+            {
+              error:
+                'The agent of this pull request is on another machine that does not answer (studio). Start it here, or try again when that machine is back.',
+            },
+            409,
+          )
         setTimeout(() => {
           notes.push(
             {
@@ -3398,11 +3409,8 @@ http
         base: { review: '/concierge-review {number}', revise: '', exec: '', plan: 'concierge-plan' },
         owners: {},
       })
-    if (p === '/skills')
-      return json(res, [
-        { name: 'concierge-plan', invoke: '/concierge-plan', source: 'yours', command: '/concierge-plan' },
-      ])
-    // Running and Skills fixtures (MOCK_RUNNING=none: nothing running; MOCK_AGENTS=0: nothing at work, recent runs, machines down; MOCK_RUNNING=many, or a page opened with ?mock=many: ~25 runs on
+    if (p === '/skills') return json(res, setupSkills)
+    // Running and Skills fixtures (MOCK_RUNNING=none, or a page opened with ?mock=none: nothing running; MOCK_AGENTS=0: nothing at work, recent runs, machines down; MOCK_RUNNING=many, or a page opened with ?mock=many: ~25 runs on
     // ~20 worktrees, for the Agents graph's density; MOCK_SKILLS=fail: the read fails)
     if (req.method === 'POST' && /^\/(prs|exec)\/.+\/(background\/stop|cancel|dismiss|resume-terminal)$/.test(p)) {
       const what = p.split('/').pop()
@@ -3425,7 +3433,7 @@ http
     }
     if (p === '/running') {
       const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(),
-        none = process.env.MOCK_RUNNING === 'none'
+        none = process.env.MOCK_RUNNING === 'none' || /[?&]mock=none\b/.test(req.headers.referer ?? '')
       const many = process.env.MOCK_RUNNING === 'many' || /[?&]mock=many\b/.test(req.headers.referer ?? '')
       const LONG = 'studio-with-a-very-long-machine-name-that-keeps-going.tailnet-example.ts.net'
       const slot = (machine, repo, n, o = {}) => ({
@@ -4359,19 +4367,6 @@ http
           today: 14,
           bad: 0,
         })
-      if (p === '/skills')
-        return json(
-          res,
-          ['concierge-explain', 'concierge-brief', 'my-brief', 'concierge-plan', 'commit'].map((name) => ({
-            name,
-            invoke: name,
-            description: `What ${name} does, in a line`,
-            source: name.startsWith('concierge') ? 'concierge' : 'yours',
-            kind: 'skill',
-            command: `/${name}`,
-            args: [],
-          })),
-        )
       if (p === '/connections')
         return json(res, [
           { name: 'claude.ai Linear', status: 'connected' },
