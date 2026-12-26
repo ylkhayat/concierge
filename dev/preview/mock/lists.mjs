@@ -202,6 +202,10 @@ export const mockDomain = {
           by: who === 'me' ? me : who,
           at: ago(m),
           ...(who === 'me' && { mine: true }),
+          ...(who !== 'me' &&
+            !words && {
+              gist: 'The window is read once before the loop, so a second pause in the month is billed in full; read it per pause or sum them first.',
+            }),
           said:
             words ??
             (who === 'me'

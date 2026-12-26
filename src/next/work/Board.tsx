@@ -88,6 +88,7 @@ import {
 import { Md } from '../../components/Md.tsx'
 import { ActBtn, Btn, Button } from '../../design/Button.tsx'
 import { useAct } from '../../act.ts'
+import { Swap } from '../../design/Swap.tsx'
 import { Menu } from '../../design/Menu.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { useBasic } from '../../level.ts'
@@ -354,6 +355,22 @@ function MyTurn({ thread }: { thread?: number }) {
 }
 /** The review thread you are on, whole, in the Details pane's lower half: its state, what it means (never its diff),
  *  every turn in one shape (who, then what), the agent's conclusion, then your own turn to type in. */
+/** A turn's words. A peer's long comment (often an agent's, pages long) reads as its one-sentence summary, the
+ *  comment itself one press away; everything else reads as it was written. */
+function TurnWords({ gist, text }: { gist?: string; text: string }) {
+  const [whole, setWhole] = useState(false)
+  if (!gist) return <>{text}</>
+  return (
+    <>
+      {whole ? text : gist}{' '}
+      <Button variant="ghost" size="sm" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+        <Swap on={whole} alt="Summary">
+          Whole comment
+        </Swap>
+      </Button>
+    </>
+  )
+}
 function ThreadFocus({ n, state }: { n: WNode; state: string }) {
   const t = useContext(TurnsCtx)
   const later = (n.log ?? []).filter((u) => u.kind !== 'asked')
@@ -409,7 +426,7 @@ function ThreadFocus({ n, state }: { n: WNode; state: string }) {
           {n.who && <Face who={n.who} />}
           <span>
             <b>{name}</b>
-            {said}
+            <TurnWords gist={n.gist} text={said} />
           </span>
         </li>
         {later.map((u, i) => (
@@ -423,7 +440,11 @@ function ThreadFocus({ n, state }: { n: WNode; state: string }) {
             )}
             <span>
               <b>{u.kind === 'reviewer' ? (u.by ?? name) : 'You'}</b>
-              {u.kind === 'drafted' && n.draft ? `Reply drafted: ${n.draft}` : (u.said ?? UPDATE_WORD[u.kind])}
+              {u.kind === 'drafted' && n.draft ? (
+                `Reply drafted: ${n.draft}`
+              ) : (
+                <TurnWords gist={u.gist} text={u.said ?? UPDATE_WORD[u.kind]} />
+              )}
             </span>
           </li>
         ))}

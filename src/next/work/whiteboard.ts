@@ -41,6 +41,7 @@ export type WNode = {
   upd?: import('./feedback.ts').Update['kind']
   said?: string
   full?: string // a review thread's first comment, whole
+  gist?: string // …and in one sentence, when it is long
   hunk?: string
   url?: string
   thread?: number

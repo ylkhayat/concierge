@@ -263,9 +263,10 @@ export type Pr = {
     at?: string
     said?: string
     full?: string // the first comment whole (up to 2000 characters), for the thread read in its pane
+    gist?: string // …and in one sentence when it is long and a peer's (gists.ts)
     hunk?: string
     plus?: string[]
-    talk: { by: string; at: string; mine?: true; said?: string }[]
+    talk: { by: string; at: string; mine?: true; said?: string; gist?: string }[]
   }[]
   avatars?: Record<string, string> // the reviewers' pictures, by login
   settledIds?: string[] // the waiting comments a run saw and found nothing to do about: Fix isn't offered again for them alone
@@ -389,6 +390,7 @@ type State = {
     suggest?: { suggestions: unknown[]; costUsd: number; from: number; at: string; days: number }
   } // the last proposals, kept until asked again
   briefs?: Record<string, { key: string; text: string; at: string }> // the Desk's written brief per topic, with the facts it was written from
+  gists?: Record<string, string> // a long review comment in one sentence, by its words' signature (gists.ts)
   judged?: Record<string, boolean> // per comment id: does it ask anything of the PR's author (judge.ts), judged once
   notWaiting?: string[] // comment ids you marked as needing no answer
   standupNotes?: Record<string, import('./standup.ts').Notes> // your own lines for a day's standup, by day

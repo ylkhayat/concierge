@@ -4,6 +4,7 @@ import { promisify } from 'node:util'
 import { config, save, state, type Pr, type StackRef } from './store.ts'
 import { membersOf, type StackOf } from './ghstack.ts'
 import { judge, settled, verdictOf } from './judge.ts'
+import { gistOf, summarise } from './gists.ts'
 import { Lru } from './lru.ts'
 import { readFileSync } from 'node:fs'
 import { rename, writeFile } from 'node:fs/promises'
@@ -761,6 +762,25 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     // feedback newer than the last revise round: stamped when threads start (or grow) waiting on you
     const feedbackAt = awaiting > was ? new Date().toISOString() : awaiting ? prev?.feedbackAt : undefined
     const threads = threadsOf(n.reviewThreads.nodes, n.author.login)
+    // a peer's long comment on an open thread of your PR, in one sentence (gists.ts): summarised once, kept by its words
+    {
+      const author = n.author.login // (these are your own pull requests: the author is you)
+      const open = threads.filter((t) => !t.resolved)
+      await summarise(
+        open.flatMap((t) => [
+          t.by !== author ? t.full : undefined,
+          ...t.talk.map((c) => (c.mine ? undefined : c.said)),
+        ]),
+      )
+      for (const t of open) {
+        const g = t.by !== author ? gistOf(t.full) : undefined
+        if (g) t.gist = g
+        for (const c of t.talk) {
+          const cg = c.mine ? undefined : gistOf(c.said)
+          if (cg) c.gist = cg
+        }
+      }
+    }
     const avatars = Object.fromEntries(
       [
         ...n.reviewThreads.nodes.map((t) => t.first.nodes[0]?.author),
