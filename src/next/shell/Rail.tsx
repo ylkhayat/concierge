@@ -22,6 +22,8 @@ export type Place = {
   go: () => void
   keys?: string
   badge?: number
+  /** what the count counts, for a screen reader ("running"); left out: they need you */
+  badgeSays?: string
   /** the sidebar's rows under it (Work: pull requests, tickets) */
   sub?: Place[]
 }
@@ -78,7 +80,7 @@ function PlaceLink({ p, form, sub }: { p: Place; form: 'rail' | 'side' | 'bar'; 
     <a
       href={p.href}
       aria-current={p.on ? 'page' : undefined}
-      aria-label={p.badge ? `${p.label}, ${p.badge} need you` : p.label}
+      aria-label={p.badge ? `${p.label}, ${p.badge} ${p.badgeSays ?? 'need you'}` : p.label}
       data-sub={sub ? '' : undefined}
       onClick={plainClick(p.go)}
       className="nav-item"

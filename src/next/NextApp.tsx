@@ -173,10 +173,10 @@ export function NextApp() {
   const basic = useBasic()
   const levelSwitch = useLevelSwitch()
 
-  // the agents (dev/overhaul/presence.md): the sidebar lists none. The Agents place wears how many wait for you, read
+  // the agents (dev/overhaul/presence.md): the sidebar lists none. The Agents place wears how many are running, read
   // from the front desk's ledger the chat box keeps fresh; the switcher (dock/ChatDock.tsx) looks over them from any page
   const frontDesk = useApi<FrontDesk>('/frontdesk', { retry: false })
-  const agentsNeed = Array.isArray(frontDesk.data?.ledger) ? summaryOf(rowsOf(frontDesk.data.ledger)).needs : 0
+  const agentsRunning = Array.isArray(frontDesk.data?.ledger) ? summaryOf(rowsOf(frontDesk.data.ledger)).working : 0
   // ── the setup ───────────────────────────────────────────────────────────────────────────────────────────────────
   const [configured, setConfigured] = useState<boolean | undefined>(() => {
     try {
@@ -595,7 +595,7 @@ export function NextApp() {
             ]
           : undefined,
     }),
-    ...adv(basic, place('agents', Pulse, KEYS.go('u'), { badge: agentsNeed || undefined })), // Basic: the agents are Concierge's business
+    ...adv(basic, place('agents', Pulse, KEYS.go('u'), { badge: agentsRunning || undefined, badgeSays: 'running' })), // Basic: the agents are Concierge's business
   ]
   // Plans is in every role's rail: planning a project is not one role's work
   const own: Place[] = [
