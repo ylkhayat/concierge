@@ -31,9 +31,9 @@ export const notesAt = (list: readonly BoxNote[], key: string) =>
 export type NotesOpen = { open: ReadonlySet<string>; set: (box: string, on: boolean) => void }
 export const NotesOpenCtx = createContext<NotesOpen | undefined>(undefined)
 
-/** The room a card's open notes need inside it, in px: the row to write in, and each note by its lines (the list
+/** The room a card's open notes need inside it, in px: the row to write in with the line under it, and each note by its lines (the list
  *  scrolls inside past the cap, so a long thread never makes a card as tall as the board). */
-export const NOTE_ROW = 48,
+export const NOTE_ROW = 84,
   NOTES_MOST = 220
 export function roomFor(list: readonly BoxNote[], box: string): number {
   const lines = (x: string | undefined, lead: number) => (x ? Math.ceil((x.length + lead) / 38) : 0)

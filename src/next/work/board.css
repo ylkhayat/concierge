@@ -3119,6 +3119,15 @@
   font-weight: 600;
   color: var(--fg-1);
 }
+/* (a comment with paragraphs, lists or code in it: the turn's own size, air between its parts) */
+.xb-tf-turn .xb-turn-md {
+  white-space: normal;
+  font-size: inherit !important;
+  line-height: inherit;
+}
+.xb-turn-md > * + * {
+  margin-top: var(--s-15) !important;
+}
 .xb-tf-turn em {
   font-size: var(--text-micro);
   font-style: normal;
@@ -3332,11 +3341,32 @@
 .xb-side .xb-pin {
   pointer-events: auto;
 }
-/* the sheet's one row to write in: the field, then what the notes can do, then Close */
+/* the sheet's one row to write in: the field, Send when notes wait, then Close */
 .xb-note-write {
   display: flex;
   align-items: center;
   gap: var(--s-15);
+}
+/* the line under it: Ask the agent, and why the last press failed (two lines of it, the whole when pointed at). It
+   has its height with nothing in it, and starts where the field does */
+.xb-note-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-15);
+  height: calc(2 * var(--lh-meta));
+  margin-left: calc(var(--s-2) * -1);
+}
+.xb-note-why {
+  display: -webkit-box;
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--st-fail-text);
+  overflow-wrap: anywhere;
 }
 /* --- a card's notes, open: its own last part, under a hairline, in the room the layout made (mapLayout o.notes). The
    list scrolls in itself; the row to write in keeps its place at the foot --- */

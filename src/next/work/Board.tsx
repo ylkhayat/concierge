@@ -372,10 +372,12 @@ function MyTurn({ thread }: { thread?: number }) {
  *  comment itself one press away; everything else reads as it was written. */
 function TurnWords({ gist, text }: { gist?: string; text: string }) {
   const [whole, setWhole] = useState(false)
-  if (!gist) return <>{text}</>
+  // (a comment is written in Markdown: more than one plain line of it is drawn as such, on lines of its own)
+  const said = /\n|\*\*|^#{1,6} |`/.test(text) ? <Md text={text} className="xb-md xb-turn-md" /> : text
+  if (!gist) return <>{said}</>
   return (
     <>
-      {whole ? text : gist}{' '}
+      {whole ? said : gist}{' '}
       <Button variant="ghost" size="sm" aria-expanded={whole} onClick={() => setWhole(!whole)}>
         <Swap on={whole} alt="Summary">
           Whole comment
@@ -392,7 +394,10 @@ function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus
   const add = useAct(async (text: string) => api(c!.at, { text, box: n.key, title: n.title }), {
     onDone: () => setV(''),
   })
+  const send = useAct(() => api(`${c!.at}/send`, {}))
+  const ask = useAct(() => api(`${c!.at}/ask`, { box: n.key, title: n.title }))
   if (!c) return null
+  const failed = add.error ? `Not saved: ${add.error}` : (send.error ?? ask.error)
   const here = c.list.filter((x) => x.box === n.key),
     inside = notesAt(c.list, n.key) - here.length
   return (
@@ -434,8 +439,7 @@ function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus
         <input
           value={v}
           onChange={(e) => setV(e.target.value)}
-          // (the field keeps its room: a button's reason beside it is what gets cut, never the place to write)
-          className="field min-w-32 flex-1 basis-40"
+          className="field min-w-24 flex-1"
           ref={
             focus
               ? (el) => void (el && !el.dataset.met && ((el.dataset.met = '1'), el.focus({ preventScroll: true })))
@@ -450,25 +454,38 @@ function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus
           }}
           aria-label={`Your note on ${n.title}`}
           aria-busy={add.pending || undefined}
-          placeholder={add.error ? `Not saved: ${add.error}` : 'Add a note…'}
+          placeholder="Add a note…"
         />
         {c.agent && c.held > 0 && (
-          <ActBtn size="sm" variant="primary" run={() => api(`${c.at}/send`, {})}>
+          <Btn size="sm" variant="primary" act={send} why="none" className="shrink-0">
             Send {c.held}
-          </ActBtn>
-        )}
-        {c.agent && (
-          <ActBtn
-            size="sm"
-            variant="ghost"
-            tip="The agent writes what to know about this part: a risk, an assumption, what is left to check"
-            run={() => api(`${c.at}/ask`, { box: n.key, title: n.title })}
-          >
-            Ask the agent
-          </ActBtn>
+          </Btn>
         )}
         {onClose && <IconButton size="sm" icon={X} label="Close (Esc)" onClick={onClose} />}
       </form>
+      {/* what the agent can add, and why a press of any of these failed: a line that is always there, so a reason moves
+          nothing and takes no room from the field */}
+      <div className="xb-note-foot">
+        {c.agent && (
+          <Btn
+            size="sm"
+            variant="ghost"
+            tip="The agent writes what to know about this part: a risk, an assumption, what is left to check"
+            act={ask}
+            why="none"
+            className="shrink-0"
+          >
+            Ask the agent
+          </Btn>
+        )}
+        {failed && (
+          <Tip text={failed}>
+            <span role="alert" className="xb-note-why">
+              {failed}
+            </span>
+          </Tip>
+        )}
+      </div>
     </>
   )
 }
@@ -4152,7 +4169,7 @@ function FileRef({ file, lines }: { file: string; lines?: string }) {
         rel="noreferrer"
         onPointerDown={(e) => e.stopPropagation()}
       >
-        {words}
+        <span className="min-w-0 truncate">{words}</span>
         <ArrowUpRight aria-hidden className="size-3 shrink-0" />
       </a>
     </Tip>

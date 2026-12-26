@@ -300,8 +300,12 @@
 .work-chat-toggle {
   position: absolute;
   z-index: var(--z-labels);
-  top: var(--s-2);
+  top: calc((var(--pane-head-h) - var(--ctl-md)) / 2);
   left: var(--s-2);
+}
+/* (with no strip of its own it stands in the Board's head: where you are on the map starts after it) */
+.work-canvas .xb-maphead {
+  padding-left: calc(var(--ctl-md) + 2 * var(--s-2) + var(--s-2));
 }
 .work-strip-new {
   display: none;
@@ -312,6 +316,9 @@
   }
   .work-canvas {
     left: var(--lane-strip);
+  }
+  .work-canvas .xb-maphead {
+    padding-left: var(--pane-pad);
   }
   .work-lane {
     right: auto;
