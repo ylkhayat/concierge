@@ -79,7 +79,7 @@ import { missingError, missingFor, skillFile } from '../setup.ts'
 import { config, save, slow, state, type ExecRun, addSpend } from '../store.ts'
 import { tailnetOwner } from '../tailscale.ts'
 import { runs as pastRuns, stateEpoch } from '../lifecycle.ts'
-import { pastOf } from '../agentHistory.ts'
+import { moreOf, pastOf } from '../agentHistory.ts'
 import { shq } from '../shell.ts'
 import { connectionsRoutes } from '../routes/connections.ts'
 import { codebaseRoutes } from '../routes/codebase.ts'
@@ -1381,6 +1381,18 @@ export function startTicketBoard() {
       pastOf(await pastRuns(days), kept, {
         pr: (id) => state.prs[id]?.title,
         ticket: (id) => tickets.get(id),
+        // what the state still holds of that run: only while it is the work's latest (a PR keeps one job, a ticket its runs)
+        more: (r) => {
+          const job = r.entity === 'job' ? state.prs[r.id]?.job : undefined
+          const rec = r.entity === 'job' ? (job?.queuedAt === r.run ? job : undefined) : state.execs[r.run]
+          return rec
+            ? moreOf({
+                summary: rec.summary,
+                directions: rec.next?.directions,
+                tasks: state.background?.[r.entity === 'job' ? r.id : `exec:${r.run}`],
+              })
+            : undefined
+        },
       }),
     )
   })

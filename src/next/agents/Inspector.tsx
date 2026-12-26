@@ -101,7 +101,7 @@ const folded = (ctx: Ctx, key: string): GNode | undefined => {
 }
 
 // ---- shared parts -----------------------------------------------------------------------------------------------------
-const Head = ({
+export const Head = ({
   kind,
   head,
   side,
@@ -122,13 +122,21 @@ const Head = ({
     <h2 className="mt-1 line-clamp-2 break-words text-body font-semibold leading-snug text-fg-1">{head}</h2>
   </header>
 )
-const Block = ({ name, children, className = '' }: { name: string; children: ReactNode; className?: string }) => (
+export const Block = ({
+  name,
+  children,
+  className = '',
+}: {
+  name: string
+  children: ReactNode
+  className?: string
+}) => (
   <section aria-label={name} className={`shrink-0 ${className}`}>
     <SectionLabel>{name}</SectionLabel>
     <div className="px-pane-pad">{children}</div>
   </section>
 )
-const Fact = ({ k, mono, children }: { k: string; mono?: boolean; children: ReactNode }) => (
+export const Fact = ({ k, mono, children }: { k: string; mono?: boolean; children: ReactNode }) => (
   <p className="flex min-h-6 items-baseline gap-3 py-0.5 text-small">
     <span className="w-24 shrink-0 text-fg-4">{k}</span>
     <span className={`min-w-0 flex-1 break-all text-fg-2 ${mono ? 'font-mono text-meta' : ''}`}>{children}</span>

@@ -4,9 +4,9 @@
 // or (ultra) a pane of their own (Machines.tsx). The graph (graph.ts lays it out, Graph.tsx draws it) is the other view
 // of the same runs, a toggle in the header. The page never scrolls: the list does, inside itself. The words and the
 // order of the runs are agentRows.ts's.
-import { ArrowUpRight, Bot, Check, List, Network } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, useNow } from '../../lib.ts'
+import { ArrowUpRight, Bot, Check, List, Network, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api, param, setParam, useNow } from '../../lib.ts'
 import { useAct } from '../../act.ts'
 import { useApi, useLive } from '../../query.ts'
 import { useBasic } from '../../level.ts'
@@ -50,6 +50,8 @@ import {
 import { holdKids, layout, lineage, step, STRIP_UNDER, type Dir, type GNode, type Kid } from './graph.ts'
 import { GraphView, Ring, type Proc } from './Graph.tsx'
 import { Inspector, type Ctx } from './Inspector.tsx'
+import { PastPane } from './PastPane.tsx'
+import type { Past } from '../../../server/agentHistory.ts'
 import { MachinesPane, MachineStrip } from './Machines.tsx'
 import './agents.css'
 
@@ -209,8 +211,18 @@ export function Agents({
 
   // what is picked: an agent is the route's (a link to it works); anything else is the view's own
   const [pick, setPick] = useState<string>()
-  const sel = selected ? `a:${selected}` : pick
+  // (a past agent, from Earlier: it has the inspector while it is picked; picking anything else lets it go)
+  // (kept in the address, `earlier`: a link to it opens it, and a reload keeps it)
+  const [pastKey, setPastKey] = useState(() => param('earlier'))
+  const history = useApi<Past[]>('/agents/history')
+  const past = pastKey ? history.data?.find((p) => p.key === pastKey) : undefined
+  const setPast = (p?: Past) => {
+    setPastKey(p?.key)
+    setParam('earlier', p?.key)
+  }
+  const sel = past ? undefined : selected ? `a:${selected}` : pick
   const choose = (id?: string) => {
+    setPast(undefined)
     if (id?.startsWith('a:')) {
       setPick(undefined)
       if (id.slice(2) !== selected) onSelect(id.slice(2))
@@ -293,7 +305,7 @@ export function Agents({
         e.preventDefault()
         choose(cursor)
       } else if (e.key === 'Escape') {
-        if (sel || light?.pin) {
+        if (sel || past || light?.pin) {
           e.preventDefault()
           choose(undefined)
           setLight(undefined)
@@ -411,9 +423,26 @@ export function Agents({
 
   // where each part stands, by the page's width: the inspector is a pane from mid (a sheet under it); the machines
   // are a pane of their own at ultra, a strip over the list below it; the graph draws its machines itself
-  const sheet = band === 'narrow' && shown
+  const pastPane = (close?: ReactNode) =>
+    past && (
+      <PastPane
+        key={past.key}
+        p={past}
+        now={now}
+        basic={basic}
+        close={close}
+        onGo={() =>
+          past.kind === 'pr'
+            ? onOpenPr(past.id)
+            : past.kind === 'ticket'
+              ? onOpenTicket(past.id)
+              : onReplay(past.repo ?? '', past.title, past.id)
+        }
+      />
+    )
+  const sheet = band === 'narrow' && (shown || !!past)
   const machinesPane = !graph && atLeast(band, 'ultra')
-  const inspector = shown && !sheet ? <Inspector sel={sel} ctx={ctx!} /> : undefined
+  const inspector = sheet ? undefined : past ? pastPane() : shown ? <Inspector sel={sel} ctx={ctx!} /> : undefined
 
   const body = graph ? (
     <div
@@ -525,8 +554,12 @@ export function Agents({
               now={now}
               basic={basic}
               words={words}
-              onOpenPr={onOpenPr}
-              onOpenTicket={onOpenTicket}
+              current={past?.key}
+              onPick={(p) => {
+                if (selected) onSelect(undefined)
+                setPick(undefined)
+                setPast(past?.key === p.key ? undefined : p)
+              }}
               onReplay={onReplay}
             />
           )}
@@ -635,7 +668,11 @@ export function Agents({
               aria-label="Inspector"
               className="absolute inset-y-0 right-0 z-40 w-side-pane-w max-w-full border-l border-line bg-overlay shadow-e3"
             >
-              <Inspector sel={sel} ctx={ctx!} onClose={() => choose(undefined)} />
+              {past ? (
+                pastPane(<Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setPast(undefined)} />)
+              ) : (
+                <Inspector sel={sel} ctx={ctx!} onClose={() => choose(undefined)} />
+              )}
             </aside>
           )}
         </div>

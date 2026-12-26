@@ -120,6 +120,8 @@ export const SCREENS = [
   ],
   ['views', 'agents', '/running', 'developer'],
   ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
+  // a past agent opened from Earlier: how it ended, what it left, and Continue
+  ['views', 'agents-earlier', '/running?earlier=job%3Aacme%2Fapp%23104%3A1', 'developer'],
   ['views', 'agents-many', '/running?mock=many', 'developer'], // the mock answers ~25 runs on ~20 worktrees to a page opened with ?mock=many
   ['views', 'standup', '/standup', 'developer'],
   ['views', 'skills', '/skills', 'developer'],

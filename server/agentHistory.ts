@@ -37,11 +37,44 @@ export type Past = {
   skills?: string[]
   steers?: number
   error?: string
+  /** its last words, the next moves it offered and the commands it left running, when the run is still the work's
+   *  latest (an older run's are gone with the run that replaced it) */
+  said?: string
+  offered?: { title: string; pick?: boolean }[]
+  commands?: { cmd: string; ended: 'running' | 'ended' | 'stopped' }[]
   /** a guide's: the repository it was asked on, and how many steps its tour has */
   repo?: string
   tour?: number
 }
-export type Titles = { pr: (id: string) => string | undefined; ticket: (id: string) => string | undefined }
+export type More = Pick<Past, 'said' | 'offered' | 'commands'>
+export type Titles = {
+  pr: (id: string) => string | undefined
+  ticket: (id: string) => string | undefined
+  /** what the state still holds of that run (the route reads it: app/ticketBoard.ts) */
+  more?: (r: PastRun) => More | undefined
+}
+export const SAID_MAX = 600
+/** A run's record as the page needs it: its last words cut at a sentence, its directions by title, its commands by how they ended. */
+export function moreOf(rec: {
+  summary?: string
+  directions?: { title: string; recommended?: boolean }[]
+  tasks?: { cmd: string; kind: string; endedAt?: string; stoppedAt?: string; parent?: string }[]
+}): More | undefined {
+  const text = rec.summary?.trim() ?? ''
+  const said = text.length > SAID_MAX ? `${text.slice(0, SAID_MAX).replace(/\s+\S*$/, '')}…` : text
+  const offered = (rec.directions ?? [])
+    .slice(0, 6)
+    .map((d) => ({ title: d.title, ...(d.recommended && { pick: true }) }))
+  const commands = (rec.tasks ?? [])
+    .filter((t) => t.kind !== 'agent' && !t.parent)
+    .slice(-8)
+    .map((t) => ({
+      cmd: t.cmd.split('\n')[0].slice(0, 160),
+      ended: t.stoppedAt ? ('stopped' as const) : t.endedAt ? ('ended' as const) : ('running' as const),
+    }))
+  const m = { ...(said && { said }), ...(offered.length && { offered }), ...(commands.length && { commands }) }
+  return Object.keys(m).length ? m : undefined
+}
 
 const ENDED = new Set(['done', 'failed', 'cancelled', 'interrupted'])
 export const PAST_MAX = 100
@@ -69,6 +102,7 @@ export function pastOf(runs: PastRun[], kept: Kept[], titles: Titles): Past[] {
       ...(r.skills?.length && { skills: r.skills }),
       ...(r.steers && { steers: r.steers }),
       ...(r.error && { error: r.error.slice(0, 300) }),
+      ...titles.more?.(r),
     })
   }
   for (const k of kept)
