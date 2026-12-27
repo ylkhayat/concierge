@@ -18,7 +18,7 @@ import { fleet } from './fleet.ts'
 import { mine } from './perMachine.ts'
 import { drop, emptyMeta, entriesOf, merge, put, type Meta } from './merge.ts'
 import { Saver } from './saves.ts'
-import { StateDb } from './db.ts'
+import { damaged, StateDb } from './db.ts'
 import { Jobs } from './jobs.ts'
 import { Conductors } from './conductors.ts'
 export { config }
@@ -428,7 +428,7 @@ type State = {
 // never travels as a file. The JSON snapshots from before are read once, to fill a new database.
 const meta: Meta = emptyMeta()
 export const DB_FILE = mine(join(STATE_DIR, 'state.db'))
-// Kept copies of the state (snapshots.ts makes one a day): what a start falls back to when the file can't be opened
+// Kept copies of the state (snapshots.ts makes one a day): what a start falls back to when the file is damaged
 export const SNAPSHOTS = join(STATE_DIR, 'snapshots')
 const snapshots = (): string[] => {
   try {
@@ -464,45 +464,73 @@ const open = () =>
         `state: kept a copy before the database's shape goes from step ${from} to ${to} (${keepCopy(d, 'before-migration')})`,
       ),
   })
-const setAside = (to: string) => {
+/** The state file and what SQLite keeps beside it, under another name. */
+const move = (from: string, to: string) => {
   for (const ext of ['', '-wal', '-shm'])
     try {
-      renameSync(DB_FILE + ext, to + ext)
+      renameSync(from + ext, to + ext)
     } catch {
       /* not there */
     }
 }
+// how long a start goes on trying a state file it can't open though nothing says it is damaged (the variable is for tests)
+const OPEN_WAIT_MS = Number(process.env.CONCIERGE_OPEN_WAIT_MS) || 30_000
 /**
- * Open the state. A file that can't be opened, or that SQLite finds damaged, is set aside (kept, for looking at and for
- * what changed since the copy) and the newest daily copy that is sound takes its place: a day of changes lost at most,
- * not the server. With several machines, one that follows another then takes what it missed from it (replica.ts).
+ * Open the state. A file SQLite itself finds damaged, or no database (db.ts damaged), is set aside (kept, for looking at
+ * and for what changed since the copy) and the newest daily copy that is sound takes its place: a day of changes lost
+ * at most, not the server. With several machines, one that follows another then takes what it missed from it
+ * (replica.ts). Anything else that stops it opening (another process holds it, the disk is full, it may not be
+ * written) says nothing about the file: it is left as it is and tried again for a while, then the start stops and says
+ * why. No start goes on with an empty state in the place of a file that is there.
  */
 function openDb(): StateDb {
-  try {
-    return open()
-  } catch (e) {
-    const aside = `${DB_FILE}.unreadable-${Date.now()}`
-    setAside(aside)
-    for (const snap of snapshots()) {
-      try {
-        copyFileSync(join(SNAPSHOTS, snap), DB_FILE)
-        const d = open()
-        console.error(
-          `state: ${DB_FILE} can't be used (${(e as Error).message}). It is set aside as ${aside}, and the state starts from the copy ${snap}: what changed after that copy was made is not in it.`,
+  const until = Date.now() + OPEN_WAIT_MS
+  for (let tries = 1; ; tries++) {
+    try {
+      return open()
+    } catch (e) {
+      const why = (e as Error).message
+      if (damaged(e)) return fromCopy(why)
+      if (Date.now() >= until)
+        throw new Error(
+          `state: ${DB_FILE} can't be opened (${why}). Nothing says it is damaged, so it is left as it is, and Concierge stops here rather than start without it.`,
         )
-        return d
-      } catch (e2) {
+      if (tries === 1)
         console.error(
-          `state: the copy ${snap} can't be used either (${(e2 as Error).message}): trying the one before it`,
+          `state: ${DB_FILE} can't be opened yet (${why}): it is left as it is, and tried again for ${Math.ceil(OPEN_WAIT_MS / 1000)}s`,
         )
-        for (const ext of ['', '-wal', '-shm']) rmSync(DB_FILE + ext, { force: true }) // the copy of the copy, never the copy itself
-      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000) // a second, on this thread: nothing else runs before the state is open
     }
-    console.error(
-      `state: ${DB_FILE} can't be used (${(e as Error).message}). It is set aside as ${aside}, and no copy of it was kept yet: the state starts empty.`,
-    )
-    return open()
   }
+}
+/** The newest copy that is sound, in the place of a state file SQLite found damaged (`why`), which is set aside. */
+function fromCopy(why: string): StateDb {
+  const aside = `${DB_FILE}.unreadable-${Date.now()}`
+  move(DB_FILE, aside)
+  for (const snap of snapshots()) {
+    try {
+      copyFileSync(join(SNAPSHOTS, snap), DB_FILE)
+      const d = open()
+      console.error(
+        `state: ${DB_FILE} can't be used (${why}). It is set aside as ${aside}, and the state starts from the copy ${snap}: what changed after that copy was made is not in it.`,
+      )
+      return d
+    } catch (e) {
+      for (const ext of ['', '-wal', '-shm']) rmSync(DB_FILE + ext, { force: true }) // the copy of the copy, never the copy itself
+      if (!damaged(e)) {
+        move(aside, DB_FILE)
+        throw new Error(
+          `state: ${DB_FILE} can't be used (${why}), and the copy ${snap} couldn't take its place (${(e as Error).message}). The file is back where it was, and Concierge stops here rather than start with an empty state.`,
+        )
+      }
+      console.error(`state: the copy ${snap} can't be used either (${(e as Error).message}): trying the one before it`)
+    }
+  }
+  // nothing to start from: the file goes back, so the next start finds it too and not an empty folder to begin in
+  move(aside, DB_FILE)
+  throw new Error(
+    `state: ${DB_FILE} can't be used (${why}), and there is no copy of it to start from. It is left where it is, and Concierge stops here rather than start with an empty state in its place. To start empty all the same, move that file away.`,
+  )
 }
 export const db = openDb()
 // What can be read again for free is kept in the database's cache table, not in the entries (db.ts cache*): it is saved

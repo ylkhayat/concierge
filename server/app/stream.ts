@@ -187,7 +187,7 @@ export const expireNow = () =>
     },
     (e: Error) => console.warn(`retention: ${e.message}`),
   )
-// a copy of the state a day, seven kept (store.ts): what a start falls back to if the file can't be opened
+// a copy of the state a day, seven kept (store.ts): what a start falls back to if the file is damaged
 export const copyState = () => {
   try {
     const f = snapshotNow()

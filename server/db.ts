@@ -33,6 +33,18 @@ export type OpenOptions = {
   /** Check the file is sound before anything else is done with it (check()); a damaged one is not opened: it throws. */
   check?: boolean
 }
+// SQLite's two results that are about the file itself: it is damaged, or it is no database. node:sqlite puts the
+// result on its errors as `errcode`, whose low byte is the result and the rest its kind (a damaged index, …)
+const SQLITE_CORRUPT = 11,
+  SQLITE_NOTADB = 26
+/**
+ * Whether an error from opening or reading a database says its file is damaged. Anything else (another process holds
+ * it, the disk is full, it may not be written) says nothing about what the file holds.
+ */
+export function damaged(e: unknown): boolean {
+  const code = (e as { errcode?: unknown } | undefined)?.errcode
+  return typeof code === 'number' && [SQLITE_CORRUPT, SQLITE_NOTADB].includes(code & 0xff)
+}
 
 export class StateDb {
   private db: DatabaseSync
@@ -53,8 +65,11 @@ export class StateDb {
         } catch {
           /* as it is */
         }
-        throw new Error(
-          `it is damaged: ${wrong.slice(0, 3).join('; ')}${wrong.length > 3 ? `; and ${wrong.length - 3} more` : ''}`,
+        throw Object.assign(
+          new Error(
+            `it is damaged: ${wrong.slice(0, 3).join('; ')}${wrong.length > 3 ? `; and ${wrong.length - 3} more` : ''}`,
+          ),
+          { errcode: SQLITE_CORRUPT },
         )
       }
     }
@@ -72,6 +87,7 @@ export class StateDb {
    * row, and every index against its table (an index that disagrees with its table is an entry that is there and not
    * found by its key). quick_check leaves the indexes out and is no faster here: nearly all of the file is the entries'
    * own values, which both read (87 MB of state: 140 ms cold, 22 ms warm, either way; dev/overhaul/storage.md).
+   * A check that can't be made (the file is held, the disk is full) found nothing: that error is thrown as it is.
    */
   check(): string[] {
     try {
@@ -79,6 +95,7 @@ export class StateDb {
         .map((r) => r.integrity_check)
         .filter((x) => x !== 'ok')
     } catch (e) {
+      if (!damaged(e)) throw e
       return [(e as Error).message]
     }
   }
@@ -381,7 +398,7 @@ export class StateDb {
   }
   /**
    * A copy of the entries as they are now, in a file of its own (the change log left out: it is for followers, and a
-   * copy without it is a tenth the size). What a start falls back to when this file can't be read.
+   * copy without it is a tenth the size). What a start falls back to when this file is damaged.
    */
   snapshot(dest: string) {
     this.db.prepare('VACUUM INTO ?').run(dest)

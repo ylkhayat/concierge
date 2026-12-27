@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { StateDb } from './db.ts'
+import { damaged, StateDb } from './db.ts'
 
 const fresh = () => new StateDb(join(mkdtempSync(join(tmpdir(), 'rd-db-')), 'state.db'))
 
@@ -201,4 +201,46 @@ test('without the cache table (its step failed) nothing is cached and nothing mo
   assert.equal(a.cachePurge(), 0)
   assert.equal(a.moveToCache(['ticketRefs']), 0)
   assert.deepEqual([...a.all().keys()], ['ticketRefs/A-1'])
+})
+
+test('damaged: only what SQLite itself says about the file; a file it cannot open, or one another process holds, is not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rd-db-'))
+  // no database at all
+  writeFileSync(join(dir, 'text.db'), 'not a database: '.repeat(64))
+  assert.throws(
+    () => new StateDb(join(dir, 'text.db'), 20_000, { check: true }),
+    (e) => damaged(e),
+  )
+  // pages of one overwritten: the check at opening finds it
+  const file = join(dir, 'state.db'),
+    a = new StateDb(file)
+  a.write(Array.from({ length: 300 }, (_, i) => ({ key: `k${i}`, value: JSON.stringify('x'.repeat(500)) })))
+  a.raw.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  a.close()
+  const fd = openSync(file, 'r+')
+  writeSync(fd, Buffer.alloc(4096 * 6, 0xff), 0, 4096 * 6, 4096 * 2)
+  closeSync(fd)
+  assert.throws(
+    () => new StateDb(file, 20_000, { check: true }),
+    (e: Error) => damaged(e) && /it is damaged/.test(e.message),
+  )
+  // a folder that isn't there: the file can't be opened, which says nothing about what it holds
+  assert.throws(
+    () => new StateDb(join(dir, 'none', 'state.db')),
+    (e) => !damaged(e),
+  )
+  assert.ok(damaged({ errcode: 11 | (3 << 8) })) // a kind of damage (an index) is damage
+  assert.ok(!damaged({ errcode: 5 })) // another process holds it
+  assert.ok(!damaged({ errcode: 13 })) // the disk is full
+  assert.ok(!damaged(new Error('database is locked')))
+})
+
+test('the check lists what SQLite finds wrong with the file; a check that could not be made is an error, never a finding', () => {
+  const a = fresh()
+  assert.deepEqual(a.check(), [])
+  a.close()
+  assert.throws(
+    () => a.check(),
+    (e) => !damaged(e),
+  )
 })
