@@ -36,6 +36,7 @@ import { slot } from '../roles.ts'
 import { reviewIn, missingFor } from '../setup.ts'
 import { config, overBudget, save, spentToday, state, type BaseTask, type Pr, today } from '../store.ts'
 import { every } from '../every.ts'
+import { unawaited } from '../unawaited.ts'
 import { gateOn, publishOn, waitingForPublish } from '../publish.ts'
 import { agentWork, ciChanges, prTarget } from './alertsFeed.ts'
 import { planOf } from './drive.ts'
@@ -421,8 +422,8 @@ export async function doPoll(forced?: unknown) {
     bus.emit('health')
     if (pollAgain) {
       pollAgain = false
-      void doPoll()
-    } else void flushHooks()
+      unawaited('poll prs', doPoll())
+    } else unawaited('hooks', flushHooks())
   }
 }
 /** One sync, and what follows it: a failure to read GitHub is said on the page, not thrown. */

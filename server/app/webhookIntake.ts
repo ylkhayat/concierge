@@ -11,6 +11,7 @@ import { git } from '../atlas.ts'
 import { readSecrets } from '../scrub.ts'
 import { config, save, state } from '../store.ts'
 import { setting } from '../paths.ts'
+import { unawaited } from '../unawaited.ts'
 import { linearHookSecret, verifyLinear } from '../linearAgent.ts'
 import { mayAuto } from '../publish.ts'
 import { onLinearSession } from './align.ts'
@@ -26,7 +27,7 @@ export const hookCoalesce = coalescer((due) => {
 export async function flushHooks() {
   if (health.polling || hookBusy || !hookQueue.size || fleet.elsewhere()) return
   if (slowedUntil()) {
-    setTimeout(() => void flushHooks(), slowedUntil() - Date.now() + 1000).unref()
+    setTimeout(() => unawaited('hooks', flushHooks()), slowedUntil() - Date.now() + 1000).unref()
     return
   } // GitHub said wait: after it
   hookBusy = true
@@ -49,8 +50,8 @@ export async function flushHooks() {
     bus.emit('change')
     if (pollAgain) {
       setPollAgain(false)
-      void doPoll()
-    } else if (hookQueue.size) void flushHooks()
+      unawaited('poll prs', doPoll())
+    } else if (hookQueue.size) unawaited('hooks', flushHooks())
   }
 }
 export const hookHandler: HookHandler = {
@@ -150,5 +151,5 @@ export function startWebhookIntake() {
   /** Open the configured terminal running `cmd`. Callers pass only config paths and our own UUIDs. */
   setTerminal(openTerminal)
   setOnStacks(() => bus.emit('change'))
-  bus.on('poll', () => void doPoll())
+  bus.on('poll', () => unawaited('poll prs', doPoll()))
 }

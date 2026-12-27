@@ -43,6 +43,7 @@ import { slot } from '../roles.ts'
 import { config, jobs, save, state, type ExecRun, type Job, type Pr, STATE_DIR } from '../store.ts'
 import { createHash } from 'node:crypto'
 import { every } from '../every.ts'
+import { unawaited } from '../unawaited.ts'
 import { assertCommand, gateOn, publishOn } from '../publish.ts'
 import { ASK, continueExec, pushGrant, stepsFor } from './answers.ts'
 import { driveKey, holdWords } from './handoff.ts'
@@ -1341,7 +1342,7 @@ export function startAlertsFeed() {
         })
     save()
     bus.emit('change')
-    void checkWatches() // a job starts now, not on the next tick
+    unawaited('watches', checkWatches()) // a job starts now, not on the next tick
   })
   every('outbox', flushOutbox, 60_000)
   bus.on('change', () => {

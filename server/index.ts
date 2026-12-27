@@ -37,11 +37,14 @@ import { startDrivers } from './app/drivers.ts'
 import { startHandoff } from './app/handoff.ts'
 import { startStackMoves } from './app/stackMoves.ts'
 import { startStream } from './app/stream.ts'
-import { startAlign } from './app/align.ts'
+import { server, startAlign, stopServer } from './app/align.ts'
 import { startFrontDesk } from './app/frontDesk.ts'
 import { sweepStale } from './proc.ts'
 import { startSettingsSync } from './settingsSync.ts'
+import { guardProcess } from './unawaited.ts'
 
+// (one that never got its port saves nothing: another server is at work on this state)
+guardProcess(() => (server.listening ? void stopServer(1) : process.exit(1)))
 // children a server that died without cleaning up left running (proc.ts): before anything starts new ones
 sweepStale().then(
   (k) => k.length && console.warn(`swept ${k.length} leftover agent process group(s): ${k.join(', ')}`),

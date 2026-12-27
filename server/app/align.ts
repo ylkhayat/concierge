@@ -326,6 +326,26 @@ export const server = serve(
   ({ port }) => console.log(`Concierge on http://${setting('HOST') ?? '127.0.0.1'}:${port}`),
 )
 
+/**
+ * End the server. A deploy never waits for the agents' work: each run is saved as it stands and the next start continues
+ * it. It only waits (5s at most) for them to exit and their last log lines to land, which the continued run reads back.
+ */
+export async function stopServer(code: number) {
+  if (exiting) return
+  exiting = true
+  try {
+    shutdown()
+    await drained()
+    saveNow()
+    server.close()
+  } catch (e) {
+    console.error('stopping: failed on the way', e)
+    code = 1
+  } finally {
+    process.exit(code)
+  }
+}
+
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startAlign() {
   app.get('/fleet/alignment', (c) => c.json(alignment))
@@ -502,17 +522,7 @@ export function startAlign() {
   })
 
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-    // a deploy never waits for the agents' work: each run is saved as it stands and the next start continues it. It
-    // only waits (5s at most) for them to exit and their last log lines to land, which the continued run reads back
-    process.on(sig, async () => {
-      if (exiting) return
-      exiting = true
-      shutdown()
-      await drained()
-      saveNow()
-      server.close()
-      process.exit(0)
-    })
+    process.on(sig, () => void stopServer(0))
   }
 
   root.use('/*', async (c, next) => {

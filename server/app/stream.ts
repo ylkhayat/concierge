@@ -47,6 +47,7 @@ import { transition } from '../lifecycle.ts'
 import { sweep as expireOld } from '../retention.ts'
 import { linearChanged } from '../linearSync.ts'
 import { every } from '../every.ts'
+import { unawaited } from '../unawaited.ts'
 import { JOB, agentOf, jobTail, prTarget, ticketTarget } from './alertsFeed.ts'
 import { alignHere, connectorsHere, signinHere } from './align.ts'
 import { REPLY_NOTE, continueExec } from './answers.ts'
@@ -499,7 +500,7 @@ export function startStream() {
     15_000,
   )
 
-  doPoll()
+  unawaited('poll prs', doPoll())
   every('poll prs', doPoll, config.pollSeconds * 1000)
   pullSkills()
   every('pull skills', pullSkills, 3600_000)
