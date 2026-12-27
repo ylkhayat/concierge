@@ -3,6 +3,7 @@ import { chosen } from './scope.ts'
 import type { Me } from '../server/github.ts'
 import type { ExecView, Health, PrView, TicketView } from '../server/index.ts'
 import type { Activity } from '../server/runner.ts'
+import { patience, READ_MS, within } from './patience.ts'
 import { reachable, reachableIn, serverHost, type Reach } from './hosts.ts'
 
 export type { Activity, ExecView, Health, Me, PrView, TicketView }
@@ -23,7 +24,7 @@ const booted = new Set<string>()
 const fromBoot = (path: string): Promise<unknown> | undefined => {
   if (!BOOT.includes(path) || booted.has(path)) return undefined
   booted.add(path)
-  boot ??= fetch('/api/boot', { headers: roleHeader() })
+  boot ??= fetch('/api/boot', { headers: roleHeader(), signal: AbortSignal.timeout(READ_MS) })
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}))
   // not in it (an older server, or that read failed there): asked for on its own
@@ -137,16 +138,18 @@ export const api = (path: string, body?: unknown): Promise<any> => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ask = (path: string, body?: unknown, asIs = false): Promise<any> =>
   (body === undefined ? fromBoot(path) : undefined) ??
-  fetch(
-    `/api${path}`,
-    body === undefined
-      ? { headers: roleHeader() }
-      : {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...roleHeader() },
-          body: JSON.stringify(body),
-        },
-  ).then(async (r) => {
+  within(patience(path, body !== undefined), body !== undefined, async (signal) => {
+    const r = await fetch(
+      `/api${path}`,
+      body === undefined
+        ? { headers: roleHeader(), signal }
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...roleHeader() },
+            body: JSON.stringify(body),
+            signal,
+          },
+    )
     // an answer that isn't JSON (a proxy's error page, a server that fell over) is said as it is, not as a parse error
     const text = await r.text()
     let json: any
