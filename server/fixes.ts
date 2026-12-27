@@ -1,8 +1,8 @@
 // The fix ledger: what Publish lands. A fix is a record Concierge owns (state.fixes, replicated with the rest of the
 // state), holding the change as patch text, made once from what an agent committed. Agents still leave their commits
 // marked with `git update-ref refs/concierge/fix/<head>`, but that ref is only a drop box: when a run ends, on the
-// machine it ran on, every mark in that clone is collected into the ledger (`drain`) and the ref is deleted. Publish
-// never reads refs; it applies the ledger's pending fixes (land.ts `applyInMemory`). So which machine a run used, an old worktree
+// machine it ran on, every mark in that clone is read (`drain`), kept in the ledger, and only then deleted (`taken`).
+// Publish never reads refs; it applies the ledger's pending fixes (land.ts `applyInMemory`). So which machine a run used, an old worktree
 // marking again, or a restack since, can't make a fix vanish or land twice: a fix whose change is already in the PR is
 // spent, decided by content, never by author, date or subject (CLAUDE.md "A fix is a record").
 import { execFile } from 'node:child_process'
@@ -137,7 +137,6 @@ export async function harvest(dir: string, head: string, sha: string): Promise<H
   return { base: tip, commits, subjects, patch }
 }
 
-/** Collect this clone's marks (only those committed since `since`, when given) and delete them: the drop box emptied. */
 /**
  * Commits made for `head` that nobody marked: a local branch or a worktree's HEAD that sits on the PR as it is on
  * GitHub, ahead of it. An agent that committed and forgot the mark left a fix Publish could not see ("nothing to land",
@@ -178,6 +177,11 @@ export async function unmarked(dir: string, head: string): Promise<string | unde
   return best
 }
 
+/**
+ * This clone's marks (only those committed since `since`, when given), each with the fix it stands for. Nothing is
+ * deleted here: a mark stays until the ledger holds its fix (`taken`). It was deleted as it was read, so an answer that
+ * never arrived, or a restart before the save, left a fix that nothing pointed to any more.
+ */
 export async function drain(
   dir: string,
   since?: string,
@@ -197,9 +201,7 @@ export async function drain(
     // ponytail: "since" by commit time, so another machine's leftovers from long ago aren't taken; a run still going
     // that marks later is collected again when it ends (the newer fix supersedes this one)
     if (since && Date.parse(when) < Date.parse(since) - 60_000) continue
-    const got = await harvest(dir, ref.slice(MAILBOX.length), sha)
-    out.push({ head: ref.slice(MAILBOX.length), sha, got })
-    if (!('missing' in got)) await git(['update-ref', '-d', ref, sha]).catch(() => {})
+    out.push({ head: ref.slice(MAILBOX.length), sha, got: await harvest(dir, ref.slice(MAILBOX.length), sha) })
   }
   // a PR this run was for, with nothing marked for it: what was committed on top of it and left unmarked
   for (const head of heads) {
@@ -208,6 +210,15 @@ export async function drain(
     if (sha) out.push({ head, sha, got: await harvest(dir, head, sha) })
   }
   return out
+}
+
+/**
+ * Take marks out of the drop box, once the ledger holds what they stood for. Each goes only while it still names the
+ * commit that was read: one the agent has moved since stays, and is read next time. Taking one twice does nothing.
+ */
+export async function taken(dir: string, marks: { head: string; sha: string }[]) {
+  const git = gitIn(dir)
+  for (const m of marks) await git(['update-ref', '-d', `${MAILBOX}${m.head}`, m.sha]).catch(() => {})
 }
 
 /** Put a harvest in the ledger. One that holds an older pending fix's commits supersedes it; one already held is kept once. */

@@ -1022,6 +1022,22 @@ setInterval(() => {
 }, 1000).unref()
 save()
 
+/**
+ * Write these entries now, not within a second: for a record that must be kept before what it stands for is deleted
+ * (a fix, before its mark goes: orchestrator.ts collectFixes). A save like any other (saves.ts), only not put off.
+ * False: this machine may not write now, so nothing was kept here.
+ */
+export function saveFirst(...keys: string[]): boolean {
+  touch(...keys)
+  if (fence()) return false
+  const c = saver.changes()
+  if (c.length) {
+    write(c)
+    changed = Date.now()
+  }
+  return true
+}
+
 // what another machine changed, as replica.ts applies it: the server refreshes what it shows
 let onMerged: (keys: string[]) => void = () => {}
 export const afterMerge = (f: (keys: string[]) => void) => {

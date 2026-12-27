@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { drain, fixTip, fixTipIn, harvest, pendingFor, record, repair, shortHunks, type Fix } from './fixes.ts'
+import { drain, fixTip, fixTipIn, harvest, pendingFor, record, repair, shortHunks, taken, type Fix } from './fixes.ts'
 
 const git = (cwd: string, ...a: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], {
@@ -31,24 +31,47 @@ function setup() {
   return { root, origin, work }
 }
 
-test('a mark becomes a pending fix, as patch text, and its ref is gone', async () => {
+test('a mark becomes a pending fix, as patch text, and leaves the clone only once that fix is kept', async () => {
   const { work } = setup()
   commit(work, 'fix.txt', 'f\n')
   git(work, 'update-ref', 'refs/concierge/fix/a', 'HEAD')
   const [d] = await drain(work)
   assert.equal(d.head, 'a')
   assert.ok('patch' in d.got && d.got.patch.includes('fix.txt'))
-  assert.equal(git(work, 'for-each-ref', 'refs/concierge/fix/'), '')
+  assert.equal(git(work, 'rev-parse', 'refs/concierge/fix/a'), d.sha) // read, not taken: nothing holds the fix yet
   const ledger: Record<string, Fix> = {}
   const f = record(ledger, 'o/r#1', 'a', d.got)
   assert.equal(typeof f, 'object')
   assert.equal(pendingFor(ledger, 'o/r#1').length, 1)
+  await taken(work, [d])
+  assert.equal(git(work, 'for-each-ref', 'refs/concierge/fix/'), '')
   // the same commits again (an old worktree marking again): held once
   assert.equal(record(ledger, 'o/r#1', 'a', d.got), 'same')
   // and once a Publish left it out, the same commits marked again stay out: no new pending fix to try (and hand back) again
   Object.assign(f as Fix, { state: 'failed' })
   assert.equal(record(ledger, 'o/r#1', 'a', d.got), 'same')
   assert.equal(pendingFor(ledger, 'o/r#1').length, 0)
+})
+
+test('a mark read twice is one fix: an answer that never arrived, or a restart before the save, loses nothing', async () => {
+  const { work } = setup()
+  commit(work, 'fix.txt', 'f\n')
+  git(work, 'update-ref', 'refs/concierge/fix/a', 'HEAD')
+  const [lost] = await drain(work) // read, and never recorded
+  const [again] = await drain(work)
+  assert.deepEqual(again, lost)
+  const ledger: Record<string, Fix> = {}
+  assert.equal(typeof record(ledger, 'o/r#1', 'a', again.got), 'object')
+  assert.equal(record(ledger, 'o/r#1', 'a', lost.got), 'same') // the first answer arriving after all: held once
+  // the agent marked a newer commit after the first was read: taking the first leaves the newer mark
+  commit(work, 'more.txt', 'm\n')
+  git(work, 'update-ref', 'refs/concierge/fix/a', 'HEAD')
+  const newer = git(work, 'rev-parse', 'HEAD')
+  await taken(work, [again])
+  assert.equal(git(work, 'rev-parse', 'refs/concierge/fix/a'), newer)
+  await taken(work, [{ head: 'a', sha: newer }])
+  await taken(work, [{ head: 'a', sha: newer }]) // taken twice: nothing to do
+  assert.equal(git(work, 'for-each-ref', 'refs/concierge/fix/'), '')
 })
 
 test('a mark whose change is already on the PR is spent, by content (a rebased copy has other ids)', async () => {
@@ -162,6 +185,7 @@ test('a mark that vanished (collected, then a restart) is put back from the ledg
   const ledger: Record<string, Fix> = {}
   const [d] = await drain(work)
   record(ledger, 'o/r#1', 'a', d.got)
+  await taken(work, [d])
   assert.throws(() => git(work, 'rev-parse', '--verify', 'refs/concierge/fix/a')) // the drop box was emptied
   assert.deepEqual(await fixTipIn(work, 'a', pendingFor(ledger, 'o/r#1')), { sha, from: 'ledger' })
   assert.equal(git(work, 'rev-parse', 'refs/concierge/fix/a'), sha) // and the mark is back

@@ -15,6 +15,7 @@ import {
   type JobState,
   overBudget,
   save,
+  saveFirst,
   spentToday,
   state,
   type JobKind,
@@ -46,7 +47,7 @@ import { fleet } from '../fleet.ts'
 import { ask as askMachine, heldWhy, machines, place, route, slotsHere, token } from '../machines.ts'
 import { repairOnce, PACKAGE, type Repaired } from '../cliRepair.ts'
 import { call } from '../worker.ts'
-import { drain, harvest, record, repair, type Harvest } from '../fixes.ts'
+import { drain, harvest, pendingFor, record, repair, taken, type Harvest } from '../fixes.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow } from '../usage.ts'
 import { sharedNow } from '../sharedEnv.ts'
 import { every } from '../every.ts'
@@ -721,8 +722,10 @@ export function pumpNow() {
   }
 }
 
-/** A run ended: the fixes it marked go into the ledger. Collected on the machine it ran on (a worker answers
- *  `fixes-out` with patch text), recorded here. Each one said on the PR it is for. Never throws. */
+/** A run ended: the fixes it marked go into the ledger. Read on the machine it ran on (a worker answers `fixes-out`
+ *  with patch text), recorded and written here, and only then are their marks deleted there (`fixes-taken`): what
+ *  comes between the two (an answer that never arrives, a restart) leaves the mark, to be read again. Each fix is said
+ *  on the PR it is for. Never throws. */
 export async function collectFixes(
   repo: string,
   since: string,
@@ -743,10 +746,21 @@ export async function collectFixes(
       : await drain(config.repos[repo], since, heads)
     if (!got.length) return
     state.fixes ??= {}
+    const kept: typeof got = [],
+      changed: string[] = []
     for (const g of got) {
-      const p = Object.values(state.prs).find((x) => x.repo === repo && x.head === g.head && !x.closed)
-      if (!p) continue
+      const prs = Object.values(state.prs).filter((x) => x.repo === repo && x.head === g.head)
+      const p = prs.find((x) => !x.closed)
+      if (!p) {
+        // closed: nothing can land it, so its mark goes. A branch no PR is known for yet: its mark waits for one
+        if (prs.length) kept.push(g)
+        continue
+      }
+      const pending = pendingFor(state.fixes, p.id)
       const r = record(state.fixes, p.id, g.head, g.got, { run: key, ...(on && { machine: on.name }) })
+      if (r !== 'missing') kept.push(g)
+      // the new fix, and the older ones it took the place of
+      if (typeof r === 'object') changed.push(...[r, ...pending.filter((f) => f.state !== 'pending')].map((f) => f.id))
       const text =
         r === 'spent'
           ? `The fix marked at ${g.sha.slice(0, 9)} is already in the PR: nothing to land`
@@ -757,8 +771,13 @@ export async function collectFixes(
               : `Fix taken for Publish: ${r.subjects.join('; ').slice(0, 300)} (${r.commits.length} commit${r.commits.length === 1 ? '' : 's'})`
       if (text) note(`pr:${p.id}`, { at: new Date().toISOString(), kind: r === 'missing' ? 'error' : 'event', text })
     }
-    save()
     bus.emit('change')
+    // where this machine may not write, the marks stay for the one that may
+    if (!saveFirst(...changed.map((id) => `fixes/${id}`)) || !kept.length) return
+    const marks = kept.map(({ head, sha }) => ({ head, sha }))
+    await (
+      on ? call(on.base, token(), 'POST', '/x/fixes-taken', { repo, marks }) : taken(config.repos[repo], marks)
+    ).catch((e: Error) => console.warn(`fixes: marks left in the clone after ${key}, to be read again: ${e.message}`))
   } catch (e) {
     console.warn(`fixes: couldn't collect after ${key}: ${(e as Error).message}`)
   }

@@ -38,7 +38,7 @@ import { SECRETS_FILE } from '../scrub.ts'
 import { applyConnectors } from '../connections.ts'
 import { poolHere } from '../pool.ts'
 import { accountOf, accounts, identityOf } from '../providers.ts'
-import { drain as drainFixes } from '../fixes.ts'
+import { drain as drainFixes, taken as takenFixes } from '../fixes.ts'
 import { jobCheck, jobText, startJob, type Watch } from '../watch.ts'
 import { ask as joinAsk, hello as joinHello, status as joinStatus } from '../join.ts'
 import { config, prune, save, slow, state, STATE_DIR, snapshotNow } from '../store.ts'
@@ -564,6 +564,15 @@ export function startStream() {
       'fixes-out': async (b: { repo?: string; since?: string; heads?: string[] }) => {
         const dir = config.repos[String(b.repo)]
         return dir ? drainFixes(dir, b.since || undefined, Array.isArray(b.heads) ? b.heads.map(String) : []) : []
+      },
+      // the control plane holds those fixes now: their marks leave this clone (a mark it never got is read again)
+      'fixes-taken': async (b: { repo?: string; marks?: { head?: unknown; sha?: unknown }[] }) => {
+        const dir = config.repos[String(b.repo)]
+        if (dir && Array.isArray(b.marks))
+          await takenFixes(
+            dir,
+            b.marks.map((m) => ({ head: String(m.head), sha: String(m.sha) })),
+          )
       },
       // a click made on another machine's page (its localhost), done here, where the state is kept (the write hand-off above)
       api: async (b: { method?: string; path?: string; body?: string; role?: string }) => {
