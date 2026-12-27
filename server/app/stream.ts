@@ -343,6 +343,7 @@ export function startStream() {
         })
       }
       staleSubs.add(sendStale)
+      bus.on('alerts', sendAlerts)
       await stream.writeSSE({ event: 'health', data: JSON.stringify(healthView()) })
       await sendAlerts()
       // a word every 20 s, so a proxy doesn't close a quiet stream and the page can tell it is alive
