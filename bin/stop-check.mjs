@@ -2,8 +2,8 @@
 // Concierge's end-of-turn check for the runs it starts (exec.ts goalSettings, handGoalSettings): may the agent end its
 // turn yet? A Claude Code Stop hook of type command. It was a prompt hook: a small model read the whole conversation
 // again at every turn's end, with a system prompt of its own, so none of it came from the run's prompt cache (13% of
-// what exec runs cost, a fifth of a stack run's). What it decided is plain to read: the closing deck-next block, the
-// tickets' outcome lines, the background tasks, the crit line. So this reads them, in no time and for nothing.
+// what exec runs cost, a fifth of a stack run's). What it decided is plain to read: the closing deck-next block with
+// the tickets' outcomes, the background tasks, the crit line. So this reads them, in no time and for nothing.
 //
 //   node stop-check.mjs <spec>   spec: base64url JSON {done, ids?, settled?, crit?}; the hook's JSON on stdin
 //
@@ -18,19 +18,14 @@ const MAX_BLOCKS = 3
 const low = (x) => (typeof x === 'string' ? x.trim().toLowerCase() : '')
 
 const OUTCOMES = new Set(['shipped', 'ready', 'refined', 'failed'])
-/** The tickets of `ids` with no outcome yet: neither in the block's "tickets" nor as an outcome line. */
-export function withoutOutcome(ids, message, block) {
+/** The tickets of `ids` with no outcome yet in the block's "tickets": Concierge reads them nowhere else (exec.ts closingFacts). */
+export function withoutOutcome(ids, block) {
   const has = new Set(
     (Array.isArray(block?.tickets) ? block.tickets : [])
       .filter((t) => OUTCOMES.has(low(t?.state)))
       .map((t) => String(t?.id ?? '').trim()),
   )
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return ids.filter(
-    (id) =>
-      !has.has(id) &&
-      !new RegExp(`^\\s*${esc(id)}\\s+(\\S+\\s+\\S+\\s+(shipped|ready)\\b|refined\\b|failed:)`, 'mi').test(message),
-  )
+  return ids.filter((id) => !has.has(id))
 }
 
 /** It asks the person something it cannot go on without: the block says it waits on them, or offers a decision. */
@@ -71,7 +66,7 @@ export function missing(spec, input, transcript = '') {
   else if (!block)
     gap = 'there is no closing deck-next block (a fenced ```deck-next block holding a JSON object, last in the message)'
   else if (kind === 'exec') {
-    const left = withoutOutcome(spec.ids ?? [], msg, block)
+    const left = withoutOutcome(spec.ids ?? [], block)
     if (left.length) gap = `no outcome yet for ${left.join(', ')}`
   } else if (kind === 'prep') {
     if (!(typeof block.prep === 'string' && block.prep.trim()) && !/^PREP \S+/m.test(msg)) gap = 'it has no "prep"'

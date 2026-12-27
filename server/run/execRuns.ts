@@ -48,10 +48,9 @@ import {
   goalSettings,
   handoversIn,
   MULTI_NOTE,
-  outcomesIn,
   phaseOf,
   prLinksIn,
-  prStatesIn,
+  closingFacts,
   stackLinesIn,
   type Phase,
 } from '../exec.ts'
@@ -510,14 +509,16 @@ export function startExec(run: ExecRun, on?: string) {
       bus.emit('exec')
     }
   }
-  // said: the agent's own words. What a tool printed (a file it read, a log) is looked at for its PRs only: a HANDOVER
-  // line, a deck-watch block or a DECISION in a file is not the agent handing over, watching or deciding
+  // said: the agent's own words. What a tool printed (a file it read, a log) is looked at for its PRs only: an outcome, a
+  // HANDOVER line, a deck-watch block or a DECISION in a file is not the agent reporting, handing over, watching or deciding
   const read = (text: string, final = false, said = true) => {
-    Object.assign(run.outcomes, outcomesIn(text))
+    // where its tickets and PRs stand: from the block a message of its own closes with, on the way or at the end
+    const facts = said ? closingFacts(text) : { outcomes: {}, prs: [] }
+    Object.assign(run.outcomes, facts.outcomes)
     // a stack run's word on each of its PRs goes into that PR's own state, and its history says so (CLAUDE.md "One
     // state per PR")
     if (run.role === 'stack')
-      for (const s of prStatesIn(text)) {
+      for (const s of facts.prs) {
         const p = state.prs[`${run.repo}#${s.n}`]
         if (!p || (p.byStack?.run === run.id && p.byStack.state === s.state && p.byStack.sha === s.sha)) continue
         p.byStack = { run: run.id, at: new Date().toISOString(), head: p.headSha, ...s }

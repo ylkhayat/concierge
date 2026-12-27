@@ -17,7 +17,7 @@ const { missing, blocksInARow } = (await import(stopCheckEnv.CONCIERGE_STOP_CHEC
 const block = (o: object) => `Done.\n\n\`\`\`deck-next\n${JSON.stringify(o)}\n\`\`\``
 const exec = { done: 'exec', ids: ['AI-1', 'AI-2'], settled: true }
 
-test('a Ship run may stop once every ticket has its outcome, in the block or as its line, and nothing runs', () => {
+test('a Ship run may stop once every ticket has its outcome, in its closing block, and nothing runs', () => {
   const both = block({
     tickets: [
       { id: 'AI-1', state: 'shipped' },
@@ -26,7 +26,7 @@ test('a Ship run may stop once every ticket has its outcome, in the block or as 
   })
   assert.equal(missing(exec, { last_assistant_message: both, background_tasks: [] }), '')
   const lines = 'AI-1 feat/x abc123 ready\nAI-2 failed: no access\n\n' + block({ state: 'done' })
-  assert.equal(missing(exec, { last_assistant_message: lines }), '')
+  assert.match(missing(exec, { last_assistant_message: lines }), /no outcome yet for AI-1, AI-2/) // a line isn't read
   assert.match(
     missing(exec, { last_assistant_message: block({ tickets: [{ id: 'AI-1', state: 'shipped' }] }) }),
     /AI-2/,

@@ -1,5 +1,6 @@
 import { draftRepos } from './drafts.ts'
 import { issueKeys } from './issues.ts'
+import { expandResult } from './next.ts'
 // Reading an exec run (e.g. /my-exec) from its stream: per-ticket outcomes, PR links, and the live phase.
 // Pure functions: the runner feeds them lines, the tests feed them samples.
 
@@ -164,6 +165,21 @@ export function outcomesIn(text: string): Record<string, Outcome> {
     if (m) out[m[1]] = { outcome: 'failed', reason: m[2] }
   }
   return out
+}
+
+/**
+ * Where a message of the agent says its tickets and its PRs stand: from the deck-next block that closes it, and from
+ * nothing else. A line in its prose may be one it quotes, and what a tool printed is not its word at all: a comment
+ * that held "AB-1 branch sha shipped" set the ticket's outcome.
+ */
+export function closingFacts(message: string): {
+  outcomes: Record<string, Outcome>
+  prs: ReturnType<typeof prStatesIn>
+} {
+  const at = message.lastIndexOf('```deck-next')
+  // the block alone, its fields written out as lines (next.ts), up to where free text (a hand-over's brief) begins
+  const said = at < 0 ? '' : expandResult(message.slice(at)).split(/^HANDOVER /m)[0]
+  return { outcomes: outcomesIn(said), prs: prStatesIn(said) }
 }
 
 export type Handover = { id: string; brief: string }
@@ -337,7 +353,7 @@ export function stackOrder<T extends { base?: string; head?: string }>(prs: T[])
  * The goal of an unattended Ship run, checked at the end of each turn: a Stop hook, passed with --settings so the run
  * keeps its own command. It may stop once every ticket has its outcome and nothing it started still runs, or when it
  * can't go on without the person; otherwise it is sent back with what is missing. The check is a script
- * (bin/stop-check.mjs), not a model: it reads the closing block, the outcome lines and the background tasks.
+ * (bin/stop-check.mjs), not a model: it reads the closing block and the background tasks.
  */
 export function goalSettings(ids: string[], role?: string): string {
   const done = role === 'prep' || role === 'side' || role === 'stack' ? role : 'exec'

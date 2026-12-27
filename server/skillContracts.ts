@@ -22,7 +22,7 @@ export const CONTRACTS: Contract[] = [
   {
     id: 'exec-outcome',
     label: 'Ticket outcome lines',
-    readBy: 'server/exec.ts outcomesIn',
+    readBy: 'server/exec.ts closingFacts',
     stated: "contractNote('exec'), exec.ts MULTI_NOTE",
     format: '`<ID> <branch> <sha> shipped`',
     markers: [/<ID>\s+<branch>\s+<(?:short-)?sha>\s+(?:shipped|ready)/, /<ID>\s+refined\b/, /<ID>\s+failed:/],
@@ -46,7 +46,7 @@ export const CONTRACTS: Contract[] = [
   {
     id: 'stack-pr-state',
     label: "A stack PR's state line",
-    readBy: 'server/next.ts (byStack)',
+    readBy: 'server/exec.ts closingFacts (byStack)',
     stated: 'stackSkill.ts stackContract',
     format: '`PR #<n>: marked <sha>`',
     markers: [/PR #<n>:\s*(?:working|marked|checked|check failed|nothing to change|needs you)/],
@@ -160,7 +160,7 @@ export const contractsIn = (line: string, list = CONTRACTS) => list.filter((c) =
  */
 export function contractNote(kind: 'exec' | 'review' | 'revise' | 'explainChange', o: { crit?: boolean } = {}): string {
   if (kind === 'exec')
-    return '\n\nThe lines Concierge reads from this run (whatever your skill says): as each ticket ends, one line of its own: `<ID> <branch> <sha> shipped` (`ready` inside a stack), `<ID> refined` (you asked on the ticket) or `<ID> failed: <why>`.'
+    return '\n\nThe lines Concierge reads from this run (whatever your skill says): as each ticket ends, its outcome: `<ID> <branch> <sha> shipped` (`ready` inside a stack), `<ID> refined` (you asked on the ticket) or `<ID> failed: <why>`. Wherever you are asked for such a line, write it as an entry of "tickets" in a deck-next block that closes that message (on the way too: {"tickets":[{"id":"AB-1","state":"shipped","branch":"…","sha":"…"}]}): a line outside the block is not read.'
   if (kind === 'explainChange')
     return '\n\nThe slides must fit a laptop screen: `title` at most 7 words; `what`, `why` and `focus` at most 20 words each; a `check` question at most 12 words; `push` and `solution` at most 45 words; each shape `label` at most 4 words; a `caption` at most 12 words; `overview` lines at most 15 words.'
   const crit = o.crit ? ' Print the line `crit is at http://localhost:<port>` once crit is up.' : ''
