@@ -204,6 +204,7 @@ const DROPPED = { at: 0 } // MOCK_EVENTS_DROP: when the streams were cut (-1: ar
 const EVENT_SEQ = { n: 1 } // the stream's ids, as the server numbers its patches
 const nextId = () => `mock:${++EVENT_SEQ.n}`
 let startedAtMock
+let joined = false // the machine asking to join was answered
 const RENAMED = {} // accounts renamed in this run: id → name
 let SYNC_CHOSEN = false // the Sync page's one conflict, once a value is picked
 const LIVE = process.env.MOCK_LIVE
@@ -1401,7 +1402,10 @@ http
       for (const r of pages) r.write(`event: health\ndata: ${JSON.stringify(healthOf())}\n\n`)
       return json(res, { ok: true })
     }
-    if (req.method === 'POST' && p.startsWith('/machines/joins/')) return json(res, { ok: true })
+    if (req.method === 'POST' && p.startsWith('/machines/joins/')) {
+      joined = true
+      return json(res, { ok: true })
+    }
     // MOCK_HELD=1: no machine can work on acme/app now (the work pages are read only)
     if (process.env.MOCK_HELD && p === '/repos/held') return json(res, { 'acme/app': 'the studio is offline' })
     // MOCK_EVENTS_502=ms: the stream answers 502 for that long after the mock starts (a proxy mid-restart): the browser gives
@@ -4287,7 +4291,23 @@ http
         })
       if (p === '/access')
         return json(res, { logins: ['me@acme.com', 'sam@acme.com'], you: 'me@acme.com', proxied: true, fromEnv: [] })
-      if (p === '/machines/joins') return json(res, { joins: [] })
+      // (MOCK_ALERTS=1: the machine its alert says is asking; else none)
+      if (p === '/machines/joins')
+        return json(res, {
+          joins:
+            process.env.MOCK_ALERTS === '1' && !joined
+              ? [
+                  {
+                    id: 'x1',
+                    name: 'mini-server',
+                    ip: '100.101.102.104',
+                    login: 'sam@acme.com',
+                    code: '4821',
+                    at: ago(6),
+                  },
+                ]
+              : [],
+        })
       // Settings → Machines → Sync: a fleet with a mailbox, in step, and one setting with two values
       if (p === '/fleet/sync')
         return json(res, {

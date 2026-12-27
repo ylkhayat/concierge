@@ -9,6 +9,7 @@ import { CATEGORIES } from '../../../shared/alerts.ts'
 import type { Alert } from '../../../server/alerts.ts'
 import { useAct } from '../../act.ts'
 import { Btn, Button } from '../../design/Button.tsx'
+import { Confirm } from '../../design/Confirm.tsx'
 import { Empty } from '../../design/Empty.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
@@ -23,6 +24,7 @@ import { SOURCE_ICON, iconByName } from './alertIcons.ts'
 import { countsOf, groupsOf, startFilter, type Filter, type Group, type Line } from './alertRows.ts'
 import { NavParts } from './Rail.tsx'
 import { setNotify, useNotifier, usePermission, usePrefs, writePrefs } from './notify.ts'
+import { CODES_MATCH, decideJoin, useJoins } from '../../settings/joins.ts'
 import type { SettingsTab } from '../../settings/shared.ts'
 
 /** Marks alerts seen: the ones named, or all of them. */
@@ -83,6 +85,14 @@ function Who({ s, fresh }: { s: Line['source']; fresh: boolean }) {
   )
 }
 
+/** The machine an alert says is asking to join, while it still waits: its code is what you compare before you approve. */
+function useAsk(a: Alert, l: Line) {
+  const asks = l.action === 'machine-asks' && l.fresh
+  const id = a.target.replace(/^join-/, '')
+  // (staleTime 0: a new alert's row asks again, as the list kept from an earlier one hasn't this machine in it)
+  return useJoins({ enabled: asks, staleTime: 0 }).data?.joins.find((j) => asks && j.id === id)
+}
+
 /** What a system alert can do from its row: the calls the old places made (a machine asking to join, the sign-in, an update). */
 function Actions({
   a,
@@ -97,22 +107,32 @@ function Actions({
   done: () => void
   seen: Seen
 }) {
-  const join = a.target.replace(/^join-/, '')
-  const decide = useAct((approve: boolean) => api(`/machines/joins/${join}`, { approve }), {
-    onDone: () => seen([a.key]),
-  })
+  const ask = useAsk(a, l)
+  const deny = useAct((id: string) => decideJoin(id, false), { onDone: () => seen([a.key]) })
   if (a.kind !== 'system' || !l.fresh) return null
+  // (no code to compare, as the ask is over or can't be read: nothing here lets a machine in)
   if (l.action === 'machine-asks')
-    return (
+    return ask ? (
       <span className="arow-act">
-        <Button variant="ghost" size="sm" tone="danger" act={decide} onClick={() => void decide.run(false)}>
+        {/* (these lie over the end of the row's words, where the code is: said again beside them) */}
+        <span aria-hidden className="text-small whitespace-nowrap text-fg-1">
+          code {ask.code}
+        </span>
+        <Button variant="ghost" size="sm" tone="danger" act={deny} onClick={() => void deny.run(ask.id)}>
           Deny
         </Button>
-        <Button variant="quiet" size="sm" act={decide} onClick={() => void decide.run(true)}>
+        <Confirm
+          variant="quiet"
+          size="sm"
+          confirm={CODES_MATCH}
+          detail={`Only if the screen of ${ask.name} shows ${ask.code}: it gets the machine key and your shared keys.`}
+          // (seen as part of it: once answered the ask is gone, and this button with it, before its onDone)
+          run={() => decideJoin(ask.id, true).then(() => seen([a.key]))}
+        >
           Approve
-        </Button>
+        </Confirm>
       </span>
-    )
+    ) : null
   const go =
     l.action === 'signin-broken'
       ? { label: 'Sign in', tab: 'connections' as const }
@@ -156,7 +176,9 @@ function LineRow({
   seen: Seen
 }) {
   const Icon = iconByName(l.icon),
-    a = g.alert
+    a = g.alert,
+    code = useAsk(a, l)?.code,
+    detail = code ? [l.detail, `code ${code}`].filter(Boolean).join(' · ') : l.detail
   return (
     <div className="row-wash arow-wrap rounded-ctl">
       <RowButton
@@ -176,12 +198,12 @@ function LineRow({
         <Who s={l.source} fresh={l.fresh} />
         <span className="min-w-0 truncate">
           <span className={l.fresh ? 'text-fg-1' : 'text-fg-3'}>{l.words}</span>
-          {l.detail && (
+          {detail && (
             <span className="text-fg-3">
               <span aria-hidden className="px-1 text-fg-4">
                 ·
               </span>
-              {l.detail}
+              {detail}
             </span>
           )}
         </span>

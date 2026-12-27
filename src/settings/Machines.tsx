@@ -13,6 +13,7 @@ import { UPDATE_STEPS as STEPS, type UpdateView } from '../components/StatusChip
 import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
+import { CODES_MATCH, decideJoin, useJoins } from './joins.ts'
 import { type Toast } from './shared.ts'
 
 /**
@@ -301,13 +302,8 @@ export function Upstream({
  * one only if its screen shows the same code. Shown only while one waits.
  */
 export function JoinRequests() {
-  const q = useApi<{ joins: { id: string; name: string; ip: string; login?: string; code: string; at: string }[] }>(
-    '/machines/joins',
-    { refetchInterval: 5000 },
-  )
+  const q = useJoins({ refetchInterval: 5000 })
   const { armed, arm } = useArm()
-  const decide = (id: string, approve: boolean) =>
-    api(`/machines/joins/${id}`, { approve }).then(() => refresh('/machines/joins'))
   if (!q.data?.joins.length) return null
   return (
     <Group
@@ -326,16 +322,16 @@ export function JoinRequests() {
           }
         >
           <span className="flex items-center gap-1.5">
-            <ActBtn variant="outline" run={() => decide(j.id, false)} className="shrink-0">
+            <ActBtn variant="outline" run={() => decideJoin(j.id, false)} className="shrink-0">
               Deny
             </ActBtn>
             <ActBtn
               variant="outline"
-              run={() => decide(j.id, true)}
+              run={() => decideJoin(j.id, true)}
               confirm={{
                 armed: armed === `join-${j.id}`,
                 arm: (go) => arm(`join-${j.id}`, go),
-                label: 'Confirm: codes match',
+                label: CODES_MATCH,
               }}
               className="shrink-0 !text-accent-text"
             >
