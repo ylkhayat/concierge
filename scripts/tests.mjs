@@ -5,20 +5,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-// The same set the package.json `test` script names.
-const patterns = [
-  'server/*.test.ts',
-  'server/routes/*.test.ts',
-  'src/*.test.ts',
-  'src/design/*.test.ts',
-  'src/thread/*.test.ts',
-  'src/next/*/*.test.ts',
-  'src/plans/*.test.ts',
-  'src/settings/*/*.test.ts',
-  'src/components/*/*.test.ts',
-  'dev/preview/*.test.ts',
-]
-export const testFiles = () => patterns.flatMap((p) => globSync(p, { cwd: root })).sort()
+// Every test under these folders, however deep: the one rule for `pnpm test`, CI's slices and the affected ones
+// (server/testFiles.test.ts fails on a test file it does not find).
+export const testFiles = () => globSync('{server,src,shared,dev}/**/*.test.ts', { cwd: root }).sort()
 
 /** Runs node --test on the files (with the same preload as `pnpm test`); resolves to the exit code. */
 export const runTests = (files, extra = []) =>

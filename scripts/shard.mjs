@@ -2,6 +2,7 @@
 // Runs the suite as one slice of n, balanced by how long each file takes.
 //
 //   pnpm test:shard 2/4      run slice 2 of 4 (what CI does, one job per slice)
+//   pnpm test                run them all: slice 1 of 1
 //   pnpm test:shard 2/4 --list   only print the files of that slice
 //   pnpm test:profile        time every file alone and rewrite test-durations.json (slow: a few minutes)
 //
