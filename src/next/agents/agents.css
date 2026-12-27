@@ -68,6 +68,16 @@
 .g-node[data-kind='machine']:not([aria-pressed='true']):hover {
   --g-wash: none;
 }
+/* the box under a machine's rows takes no press (its heading does, Graph.tsx Node); picked, it wears the wash whole */
+.g-node[data-frame] {
+  pointer-events: none;
+}
+.g-node[data-frame][data-on] {
+  --g-wash: linear-gradient(var(--sel-wash), var(--sel-wash));
+}
+.g-node[data-kind='machine-head'][aria-pressed='true'] {
+  --g-wash: none;
+}
 /* a machine that does not answer lies flat: no surface, no lift, its words quiet */
 .g-node[data-kind='machine'][data-down] {
   background-color: transparent;

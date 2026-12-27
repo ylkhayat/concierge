@@ -110,6 +110,7 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
           onLeave={leave}
           onPick={() => onPick(n.id)}
           onFocus={() => onCursor(n.id)}
+          headH={n.kind === 'machine' && !g.strip ? g.headH : undefined}
         >
           {n.kind === 'machine' ? (
             g.strip ? (
@@ -162,9 +163,12 @@ function Node({
   onLeave,
   onPick,
   onFocus,
+  headH,
   children,
 }: {
   n: GNode
+  /** a machine that holds its worktrees' rows: the height of its heading, which is the part that is pressed */
+  headH?: number
   D: Graph['density']
   on: boolean
   focusable: boolean
@@ -176,14 +180,14 @@ function Node({
   children: ReactNode
 }) {
   const machine = n.kind === 'machine'
-  return (
+  const box = (
     <div
       role="button"
       tabIndex={focusable ? 0 : -1}
       data-node={n.id}
-      data-kind={n.kind}
+      data-kind={headH === undefined ? n.kind : 'machine-head'}
       data-density={D}
-      data-down={machine && !n.machine!.up ? '' : undefined}
+      data-down={machine && headH === undefined && !n.machine!.up ? '' : undefined}
       data-ended={n.kid?.ended ? '' : undefined}
       data-queued={n.row?.mark === 'queued' ? '' : undefined}
       aria-label={labelOf(n)}
@@ -201,11 +205,28 @@ function Node({
           onPick()
         }
       }}
-      style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: n.w, height: n.h }}
+      style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: n.w, height: headH ?? n.h }}
       className={`g-node cursor-pointer overflow-hidden outline-none ${dim ? 'g-dim' : ''} ${n.row?.vanishedAt || n.kid?.ended ? 'g-gone' : ''} ${n.kind === 'finished' || n.row?.mark === 'finished' ? 'opacity-70' : ''}`}
     >
       {children}
     </div>
+  )
+  if (headH === undefined) return box
+  // a machine's box holds its worktrees' rows, each pressed by itself: the box is only the ground they stand on, and
+  // its heading is what picks the machine (a control is never under another)
+  return (
+    <>
+      <div
+        aria-hidden
+        data-kind="machine"
+        data-frame=""
+        data-on={on ? '' : undefined}
+        data-down={!n.machine!.up ? '' : undefined}
+        style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: n.w, height: n.h }}
+        className={`g-node ${dim ? 'g-dim' : ''}`}
+      />
+      {box}
+    </>
   )
 }
 const labelOf = (n: GNode) =>

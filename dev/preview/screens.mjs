@@ -170,6 +170,27 @@ export const SCREENS = [
   ['views', 'agents-none', '/running?mock=none', 'developer'],
   ['views', 'agents-idle', '/running?mock=idle', 'developer'],
   ['views', 'agents-many', '/running?mock=many', 'developer'], // the mock answers ~25 runs on ~20 worktrees to a page opened with ?mock=many
+  // the same page as a graph (a choice kept in the browser, so it is pressed): at work, at rest, and one agent picked
+  ...[
+    ['', '/running'],
+    ['-none', '/running?mock=none'],
+  ].map(([n, path]) => [
+    'views',
+    `agents-graph${n}`,
+    path,
+    'developer',
+    [{ press: '[role=radio], [role=tab]', says: 'Graph', inPlace: true }],
+  ]),
+  [
+    'views',
+    'agents-graph-open',
+    '/running',
+    'developer',
+    [
+      { press: '[role=radio], [role=tab]', says: 'Graph', inPlace: true },
+      { press: '[data-node][data-kind=agent]', inPlace: true },
+    ],
+  ],
   ['views', 'standup', '/standup', 'developer'],
   ['views', 'skills', '/skills', 'developer'],
   // Skills, page by page (the mock's skills by name, its change by id): one skill, one under review (a change waits
