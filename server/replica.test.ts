@@ -2,7 +2,16 @@
 // the holder's state (changes and deletions), its files (whole, and a log that grew), and never a sign-in.
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, existsSync } from 'node:fs'
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+  existsSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -12,6 +21,7 @@ type Machine = {
   p: ChildProcess
   state: string
   config: string
+  said: string[] // what it printed besides its answers
   ask: () => Promise<any>
   set: (key: string, value: unknown) => void
 }
@@ -23,6 +33,7 @@ function machine(
   peer: string,
   token: string,
   holderFile?: string,
+  env: Record<string, string> = {},
 ): Promise<Machine> {
   const root = mkdtempSync(join(tmpdir(), `rd-replica-${name}-`))
   const state = join(root, 'state', 'concierge'),
@@ -50,11 +61,13 @@ function machine(
       DECK_REPLICA_FILES_MS: '400',
       LINEAR_API_KEY: '',
       GITHUB_TOKEN: '',
+      ...env,
     },
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   let out = '',
     waiters: ((v: any) => void)[] = []
+  const said: string[] = []
   p.stdout!.setEncoding('utf8')
   p.stdout!.on('data', (c: string) => {
     out += c
@@ -63,6 +76,7 @@ function machine(
       const l = out.slice(0, i)
       out = out.slice(i + 1)
       if (l.startsWith('{')) waiters.shift()?.(JSON.parse(l))
+      else said.push(l)
     }
   })
   const next = () => new Promise<any>((ok) => waiters.push(ok))
@@ -70,6 +84,7 @@ function machine(
     p,
     state,
     config,
+    said,
     ask: () => {
       const n = next()
       p.stdin!.write(JSON.stringify({ op: 'status' }) + '\n')
@@ -217,3 +232,56 @@ test('the settings come only from the machine running Concierge, as it has them'
   assert.equal(takes('config:config.json', { active: true }, old, old, false), false) // the same: nothing to do
   assert.equal(takes('state:logs/a.log', { active: false }, fresh, old, true), true) // the rest: newest wins
 })
+
+test('a file kept on a disk that drops the milliseconds is the file it was taken from', async () => {
+  const { newer, takes } = await import('./replica.ts')
+  const there = { size: 10, mtimeMs: 1_766_800_000_123 },
+    kept = { size: 10, mtimeMs: 1_766_800_000_000 } // the same file, where only whole seconds are kept
+  const settings = (a: typeof there, b: typeof there) => takes('config:config.json', { active: true }, a, b, false)
+  assert.equal(settings(there, kept), false)
+  assert.equal(newer(there, kept), false)
+  assert.equal(settings(there, { size: 10, mtimeMs: there.mtimeMs - 1 }), false) // setting a time may round its last millisecond away
+  // what did change is still taken: another size, a later second, and other milliseconds where both sides keep them
+  assert.equal(settings({ size: 11, mtimeMs: there.mtimeMs }, kept), true)
+  assert.equal(settings({ size: 10, mtimeMs: there.mtimeMs + 1000 }, kept), true)
+  assert.equal(settings(there, { size: 10, mtimeMs: there.mtimeMs - 100 }), true)
+  assert.equal(newer({ size: 10, mtimeMs: there.mtimeMs + 1000 }, kept), true)
+})
+
+test(
+  'a standby whose disk keeps whole seconds takes the settings once, and settings saved again as they were change nothing there',
+  { timeout: 60_000 },
+  async () => {
+    const token = 's'.repeat(64)
+    const win = await machine('win', 47831, 47832, 'mac', token)
+    // mac's disk drops the milliseconds, and its full pull stays away (once through, it ends the settings' own pull)
+    const mac = await machine('mac', 47832, 47831, 'win', token, undefined, {
+      WHOLE_SECONDS: '1',
+      DECK_REPLICA_SETTINGS_MS: '100',
+      DECK_REPLICA_FILES_MS: '600000',
+    })
+    try {
+      const theirs = join(win.config, 'config.json'),
+        ours = join(mac.config, 'config.json')
+      const took = () => mac.said.filter((l) => l.includes("took the settings' config.json")).length
+      writeFileSync(theirs, '{"port":1}')
+      utimesSync(theirs, new Date(1_766_800_000_123), new Date(1_766_800_000_123))
+      await until(async () => existsSync(ours))
+      const ino = statSync(ours).ino
+      await new Promise((r) => setTimeout(r, 1000)) // ten more turns of the settings' pull
+      assert.equal(statSync(ours).ino, ino, 'the same file to the second: not taken again')
+      assert.equal(took(), 1)
+      // saved again as they were (a later date, the same bytes): the date is taken, the file stays, nothing is read again
+      utimesSync(theirs, new Date(1_766_800_009_456), new Date(1_766_800_009_456))
+      await until(async () => statSync(ours).mtimeMs === 1_766_800_009_000)
+      assert.equal(statSync(ours).ino, ino)
+      assert.equal(took(), 1)
+      // and settings that did change still come
+      writeFileSync(theirs, '{"port":2}')
+      await until(async () => readFileSync(ours, 'utf8') === '{"port":2}' && took() === 2)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)

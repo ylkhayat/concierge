@@ -348,9 +348,22 @@ const pulled = new Map<
   string,
   { proc: string; ver: number; at: number; pending: number; skipped?: number; error?: string }
 >()
+/**
+ * The same time, as far as both sides keep one. A file taken from another machine is given the time it has there; a
+ * disk that keeps whole seconds (a folder mounted into a container) drops the rest, and setting a time can round its
+ * last millisecond away. Compared exactly, such a file never looked like the one it came from, and was taken again
+ * every time it was looked at.
+ */
+const sameTime = (a: number, b: number) =>
+  Math.abs(a - b) <= 1 || ((a % 1000 === 0 || b % 1000 === 0) && Math.floor(a / 1000) === Math.floor(b / 1000))
 /** Whether a file there is newer than ours. */
 export const newer = (there: { size: number; mtimeMs: number }, here?: { size: number; mtimeMs: number }) =>
-  !here || (there.mtimeMs > here.mtimeMs && (there.size !== here.size || there.mtimeMs - here.mtimeMs > 1))
+  !here || (there.mtimeMs > here.mtimeMs && (there.size !== here.size || !sameTime(there.mtimeMs, here.mtimeMs)))
+/** Whether two files hold the same bytes (the second may not be there yet). For the settings: small files. */
+const sameBytes = async (a: string, b: string) => {
+  const [x, y] = await Promise.all([readFile(a), readFile(b).catch(() => undefined)])
+  return !!y && x.equals(y)
+}
 
 /** Whether to take that file from that machine. The settings come only from the machine running Concierge (the lease),
  *  as it has them: a machine that just joined has newer ones of its own (its onboarding), and newest-wins would hand
@@ -366,7 +379,7 @@ export function takes(
   // the settings themselves come as a log of changes once this machine is in step with one (settingsSync.ts): a
   // whole file from the machine running Concierge would put back what an entry already changed here
   if (k === 'config:config.json' && settingsSync.carries()) return false
-  return !holder && !!peer.active && (!here || here.size !== there.size || here.mtimeMs !== there.mtimeMs)
+  return !holder && !!peer.active && (!here || here.size !== there.size || !sameTime(here.mtimeMs, there.mtimeMs))
 }
 
 async function pullFiles() {
@@ -444,12 +457,14 @@ async function pullFiles() {
             await appendFile(append ? abs : tmp, buf)
             from += buf.length
           }
+          // the settings saved again there as they were (a later date, the same bytes): nothing to apply here
+          const applies = k === 'config:config.json' && !(await sameBytes(tmp, abs))
           if (!append) {
             await rename(tmp, abs)
             await chmod(abs, privateOf(k)).catch(() => {})
           }
           // the main server's settings apply at once, not at the next 5-minute check, and the clones follow them
-          if (k === 'config:config.json')
+          if (applies)
             void reloadConfig()
               .then(() => import('./setup.ts'))
               .then((m) => m.ensureClones())
@@ -541,9 +556,15 @@ async function pullSettings() {
       await appendFile(tmp, buf)
       from += buf.length
     }
-    await rename(tmp, abs)
-    await chmod(abs, 0o600).catch(() => {})
+    // saved again there as it was (a later date, the same bytes): only the date is taken, and nothing is read again
+    const same = await sameBytes(tmp, abs)
+    if (same) await rm(tmp, { force: true })
+    else {
+      await rename(tmp, abs)
+      await chmod(abs, 0o600).catch(() => {})
+    }
     await utimes(abs, new Date(), new Date(mtimeMs)).catch(() => {})
+    if (same) continue
     if (k === 'config:config.json') {
       await reloadConfig()
       void import('./setup.ts').then((m) => m.ensureClones())

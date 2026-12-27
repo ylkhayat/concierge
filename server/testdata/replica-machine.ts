@@ -1,6 +1,16 @@
 // One machine for replica.test.ts, in its own process: its own state folder (XDG_STATE_HOME), its own fleet (the
 // holder is HOLDER), its worker on DECK_WORKER_PORT. The holder changes its state when told on stdin; every machine
 // prints its replica status and a digest of its state whenever asked.
+if (process.env.WHOLE_SECONDS) {
+  // a disk that keeps whole seconds (a folder mounted into a container): the rest of a time given to a file is dropped
+  const { syncBuiltinESMExports } = await import('node:module')
+  const fsp = (await import('node:fs/promises')).default
+  const utimes = fsp.utimes
+  Object.assign(fsp, {
+    utimes: (path: string, atime: Date, mtime: Date) => utimes(path, atime, Math.floor(mtime.getTime() / 1000)),
+  })
+  syncBuiltinESMExports()
+}
 const { serve } = await import('../machines.ts')
 const { replicaExtras, replicaStatus } = await import('../replica.ts')
 const { state, save, saveNow } = await import('../store.ts')
