@@ -28,6 +28,7 @@ export function ApplyDraft({
   toast,
   gh,
   quiet,
+  short,
 }: {
   p: Plan
   whatIf: Plan
@@ -37,6 +38,8 @@ export function ApplyDraft({
   gh?: boolean
   /** beside the page's Publish, which covers more: outlined, not the primary */
   quiet?: boolean
+  /** a head with little room (tracks.ts `tight`): one word, the rest in its tooltip, so the plan's name keeps its place */
+  short?: boolean
 }) {
   // Apply changes the plan alone: what its tracker gets waits for Write (server/planSync.ts; `pending` says the server
   // works that way: an older one still wrote on Apply, and is still asked twice)
@@ -56,21 +59,22 @@ export function ApplyDraft({
     size: 'sm',
     icon: Check,
     disabled: p.busy,
-    tip: p.busy ? 'It is still drafting' : undefined,
+    tip: p.busy ? 'It is still drafting' : short ? 'Put the draft in the plan' : undefined,
     onDone: applied,
     className: 'overflow-hidden',
   } as const
+  const words = short ? 'Apply' : 'Apply to the plan'
   return writes ? (
     <Confirm
       {...apply}
       confirm={`Confirm: write ${writes} to Linear`}
       run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}
     >
-      Apply to the plan
+      {words}
     </Confirm>
   ) : (
     <ActBtn {...apply} run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}>
-      Apply to the plan
+      {words}
     </ActBtn>
   )
 }
@@ -150,10 +154,13 @@ export function ScenarioBar({
           <>
             {/* one sentence, and one link */}
             <Sparkles aria-hidden className="size-3.5 shrink-0 text-fg-3" />
-            <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="min-w-0 flex-1">
-              <span className="min-w-0 truncate">
+            {/* (both: with no reason to say the tip has no box of its own, and the words are the line's part) */}
+            <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="strip-say">
+              <span className="strip-say truncate">
                 <span className="text-fg-1">
-                  Draft of {ops.length} change{ops.length === 1 ? '' : 's'}
+                  {/* (a pane with little room says the count alone: the mark before it and Details after it say whose) */}
+                  <span className="strip-lead">Draft of </span>
+                  {ops.length} change{ops.length === 1 ? '' : 's'}
                 </span>
                 <span className={`strip-when ${first || days <= 0 ? 'text-fg-3' : 'text-wait-text'}`}>
                   {first ? ': Apply puts it in the plan' : `, ${when}`}

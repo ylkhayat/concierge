@@ -8,6 +8,7 @@ import { Tip } from '../design/Tip.tsx'
 import { useBasic } from '../level.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { Segmented } from '../design/Segmented.tsx'
+import { Select } from '../design/Menu.tsx'
 import { Pop } from '../next/kit/Pop.tsx'
 import { Part, Stat } from './panel.tsx'
 import { DAY, fmt, forecast, type Level, type SetPlan } from './shared.tsx'
@@ -295,9 +296,12 @@ export function PlanBar({
   after,
   chip,
   noSwitch,
+  tight,
 }: {
   /** the views' switch is elsewhere (the lane's tab row, where the board is a tab of it) */
   noSwitch?: boolean
+  /** the head has little room (tracks.ts): in Advanced the two switches are one menu of the same views */
+  tight?: boolean
   lead?: ReactNode
   /** the "Plan" chip's own parts (the steps, the work cut) */ chip?: {
     stages: Stage[]
@@ -391,7 +395,28 @@ export function PlanBar({
   // the stage bar, the three views and Tune, in one row of a fixed height; the verdict is in the head
   return (
     <>
-      {!noSwitch && (
+      {!noSwitch && tight && !basic && (
+        // the same views as the two switches below, in one menu: side by side they took the room of the plan's name
+        <Select
+          size="sm"
+          label="What to look at"
+          value={prdOn ? 'prd' : level === 'board' ? 'board' : depth}
+          onChange={(v) => {
+            if (v === 'prd') return void (!prdOn && onPrd())
+            if (prdOn) onPrd()
+            if (v !== 'board') setDepth(v)
+            onLevel(v)
+          }}
+          options={[
+            { value: 'prd', label: 'Agreement', hint: 'What product and engineering agreed' },
+            { value: 'board', label: 'Board', hint: 'The goal, its streams and the plans around it' },
+            { value: 'overview', label: 'Overview', group: 'Timeline' },
+            { value: 'streams', label: 'Streams', group: 'Timeline' },
+            { value: 'tickets', label: 'Tickets', group: 'Timeline' },
+          ]}
+        />
+      )}
+      {!noSwitch && !(tight && !basic) && (
         <>
           {/* three things, not five: what was agreed, the plan as a map, the plan in time. Overview, Streams and
               Tickets are depths of the one timeline, so they are its own switch, beside it and only then */}

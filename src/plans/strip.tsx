@@ -2,11 +2,13 @@
 // part of, or its projects), then what the planner is changing right now, else the draft waiting for you (its details; Apply is
 // the head's one primary), else that nothing is changing; at its end, in a width of its own, the decisions still open. Its states
 // take turns in the same row (a row that appears and goes pushed the board down each time a reply began or ended), and what is
-// in it is cut with an ellipsis, never wrapped.
+// in it is cut with an ellipsis, never wrapped. When the pane is narrow the plan's link gives way first (down to its icon and a
+// few letters), then the sentence; the buttons (Details, Discard, the open decisions) keep their words at every width.
 import { CircleHelp, Flag, Layers, Target, Ticket, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Plan } from '../../server/plans.ts'
 import { Button } from '../design/Button.tsx'
+import { Cluster } from '../design/layout/Cluster.tsx'
 import { Menu } from '../design/Menu.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Bar } from '../next/kit/Page.tsx'
@@ -73,27 +75,40 @@ export function PaneStrip({
         ) : undefined
       }
     >
-      {lead}
-      <span data-strip={now.kind} className="flex min-w-0 flex-1 items-center gap-2">
-        {draft && now.kind === 'draft' ? (
-          <>
-            {draft}
-            {onDiscard && (
-              <Button variant="ghost" size="sm" icon={Trash2} onClick={onDiscard} className="shrink-0">
-                Discard
-              </Button>
-            )}
-          </>
-        ) : now.kind === 'idle' ? null : (
-          <span
-            role="status"
-            className={`flex min-w-0 items-center gap-1.5 ${working ? 'text-run-text' : 'text-fg-3'}`}
-          >
-            {working && <Spinner size="xs" />}
-            <span className="truncate">{now.text}</span>
-          </span>
-        )}
-      </span>
+      {/* one line that does not wrap: the link is a button with long words, so on this line it may be cut */}
+      <Cluster wrap={false} gap={2} className="min-w-0 flex-1">
+        {lead}
+        {/* never narrower than what must stay whole in it (min-content: the sentence counts for its floor only) */}
+        <span data-strip={now.kind} className="flex min-w-min flex-1 items-center gap-2">
+          {draft && now.kind === 'draft' ? (
+            <>
+              {draft}
+              {onDiscard && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={Trash2}
+                  label="Discard"
+                  tip="Discard the draft"
+                  onClick={onDiscard}
+                  className="shrink-0"
+                >
+                  {/* (a pane with little room keeps the bin alone: planboard.css) */}
+                  <span className="strip-word">Discard</span>
+                </Button>
+              )}
+            </>
+          ) : now.kind === 'idle' ? null : (
+            <span
+              role="status"
+              className={`flex min-w-min flex-1 items-center gap-1.5 ${working ? 'text-run-text' : 'text-fg-3'}`}
+            >
+              {working && <Spinner size="xs" />}
+              <span className="strip-say truncate">{now.text}</span>
+            </span>
+          )}
+        </span>
+      </Cluster>
     </Bar>
   )
 }

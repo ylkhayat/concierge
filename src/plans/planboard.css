@@ -425,6 +425,31 @@
   }
 }
 
+/* the strip's sentence (the draft, what the planner is changing): it takes the room the line has left and counts for
+   nothing in the line's least width but its floor (`contain`: its words are not counted), so the buttons after it are
+   never cut. While the pane has the room it keeps its first words: the link before it gives way first. */
+.strip-say {
+  flex: 1 1 0;
+  min-width: 10ch; /* "12 changes": a pane at its least width says the count alone, whole */
+  contain: inline-size;
+}
+/* said only while the pane has the room: the first words of the sentence, and the word beside the bin (its name is
+   the button's label and its tooltip) */
+.strip-lead,
+.strip-word {
+  display: none;
+}
+/* (620px: the whole line, with the link at its floor and a count of two figures at its end, needs 590) */
+@container planpane (min-width: 620px) {
+  .strip-say {
+    min-width: 18ch; /* "Draft of 3 changes" */
+  }
+  .strip-lead,
+  .strip-word {
+    display: inline;
+  }
+}
+
 /* a column that shares the chat box's edges when the list stands beside it: the box is centred on the whole page, so the
    column starts where the box does (the list's width and a right pane's are told as --beside-w and --right-w), and
    never nearer a pane's edge than the page padding */

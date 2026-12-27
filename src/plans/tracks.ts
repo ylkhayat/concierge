@@ -14,9 +14,16 @@ export type Tracks = {
   context?: number
   /** the board's smallest width when it stands beside the lane */
   boardMin?: number
+  /** the plan's head (the box less the list) has no room for all it holds in words: the views are one menu, Apply one word */
+  tight: boolean
 }
 
-const TRACKS: Record<Band, Omit<Tracks, 'band'>> = {
+/** What a plan's head takes in words at its fullest (Advanced, a draft waiting): its name, the verdict's chip, the two
+ *  view switches, the plan's menu, the help, Apply, Publish and the menu of the rest, with their gaps. Measured, and
+ *  rounded up: under it the head says less (bar.tsx, scenario.tsx), so the name is never the part that pays. */
+export const HEAD_FULL = 1120
+
+const TRACKS: Record<Band, Omit<Tracks, 'band' | 'tight'>> = {
   narrow: {},
   mid: {},
   wide: { list: 240, lane: 360, boardMin: 500 },
@@ -26,7 +33,7 @@ const TRACKS: Record<Band, Omit<Tracks, 'band'>> = {
 
 export function tracksOf(width: number): Tracks {
   const band = bandOf(width)
-  return { band, ...TRACKS[band] }
+  return { band, ...TRACKS[band], tight: width - (TRACKS[band].list ?? 0) < HEAD_FULL }
 }
 
 /** Is the list beside the plan (else a pane of its own)? */

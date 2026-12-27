@@ -882,6 +882,7 @@ export function PlanView({
             tools={
               <PlanBar
                 noSwitch={narrow}
+                tight={tracks?.tight}
                 chip={{
                   stages,
                   onStep: step,
@@ -956,7 +957,16 @@ export function PlanView({
                 // Publish covers everything, so it is the page's one primary; Apply only puts the draft in the plan
                 // here, so it stands beside it, outlined
                 <>
-                  <ApplyDraft quiet p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} />
+                  <ApplyDraft
+                    quiet
+                    short={tracks?.tight}
+                    p={p}
+                    whatIf={whatIf}
+                    people={people}
+                    pace={pace}
+                    toast={toast}
+                    gh={gh}
+                  />
                   {create}
                 </>
               ) : (

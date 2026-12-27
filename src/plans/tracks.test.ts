@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boardBeside, boardWidth, listBeside, tracksOf } from './tracks.ts'
+import { boardBeside, boardWidth, HEAD_FULL, listBeside, tracksOf } from './tracks.ts'
 
 test('the bands start at 700, 1100 and 1700', () => {
   assert.equal(tracksOf(699).band, 'narrow')
@@ -25,6 +25,19 @@ test('the laptop widths keep a board of at least 500 beside the lane', () => {
   assert.equal(boardWidth(1200), 1200 - 240 - 360)
   assert.equal(boardWidth(1360), 760)
   for (let w = 1100; w < 1700; w += 20) assert.ok(boardWidth(w)! >= 500, `at ${w}`)
+})
+
+test('the head is tight until the box less the list has room for all its words', () => {
+  // under wide there is no list beside the plan: the head has the whole box
+  assert.equal(tracksOf(700).tight, true)
+  assert.equal(tracksOf(1099).tight, 1099 < HEAD_FULL)
+  // from wide the list takes 240 of it: a 1280 window (a 1224 box) is tight, a 1440 one (1384) is not
+  assert.equal(tracksOf(1100).tight, true)
+  assert.equal(tracksOf(1224).tight, true)
+  assert.equal(tracksOf(HEAD_FULL + 240 - 1).tight, true)
+  assert.equal(tracksOf(HEAD_FULL + 240).tight, false)
+  assert.equal(tracksOf(1384).tight, false)
+  assert.equal(tracksOf(2480).tight, false)
 })
 
 test('ultra adds the context pane and the board takes the rest', () => {
