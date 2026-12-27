@@ -207,3 +207,41 @@ test('run from elsewhere (a command, a shortcut), its result is also said; one r
   assert.deepEqual(told, ['ok: Started', 'error: Refused'])
   assert.equal(m.state().error, 'Refused')
 })
+
+test('a write under way when its page is hidden settles there, and the control says so when the page is back', async () => {
+  const seen: ActState[] = [],
+    done: number[] = [],
+    c = fake()
+  let g = gate<number>(),
+    calls = 0
+  const m = actMachine(
+    () => {
+      calls++
+      return g.p
+    },
+    () => ({ onDone: (n) => done.push(n) }),
+    (s) => seen.push(s),
+    () => {},
+    c.timers,
+  )
+  const r = m.run()
+  m.drawn(false)
+  const before = seen.length
+  g.ok(1)
+  await r
+  c.fire()
+  assert.equal(seen.length, before) // nothing is drawn meanwhile
+  assert.deepEqual(done, [1])
+  m.drawn(true)
+  assert.deepEqual(seen.at(-1), { pending: false, done: false })
+
+  // and it answers the next press; a failure met while hidden waits on the control
+  g = gate()
+  const again = m.run()
+  assert.equal(calls, 2)
+  m.drawn(false)
+  g.no(new Error('Refused'))
+  await again
+  m.drawn(true)
+  assert.deepEqual(seen.at(-1), { pending: false, done: false, error: 'Refused' })
+})

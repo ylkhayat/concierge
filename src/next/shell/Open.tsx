@@ -2,7 +2,7 @@
 // ones pages.ts names; the PR, its feed and the clock are read here, so they reach the open page and no other. The
 // last few pages opened stay alive, hidden (Activity): back on one, it is there at once, as you left it.
 import { ArrowLeft, SearchX } from 'lucide-react'
-import { Activity, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
+import { Activity, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Detail, NONE, StackLive, useView } from '../live.tsx'
 import { NotHere } from '../../components/NotHere.tsx'
 import { Button } from '../../design/Button.tsx'
@@ -111,6 +111,14 @@ export function Open({
   const prs = useRecent(open.pr),
     tickets = useRecent(open.ticket)
   const page = open.stack || open.pr || open.ticket
+  // a page you left still hears the answers of what you pressed on it: it takes you nowhere then
+  const shown = useRef<string>(undefined)
+  useEffect(() => {
+    shown.current = page
+    return () => {
+      shown.current = undefined
+    }
+  }, [page])
   return (
     <div className="flex h-full min-h-0 flex-col">
       {back && selected && !open.missing && (
@@ -154,7 +162,7 @@ export function Open({
                 onBack={onBack}
                 toast={toast}
                 onSelect={onPr}
-                onOpenLinked={(l) => (l.kind === 'ticket' ? onTicket(l.id) : onPr(l.id))}
+                onOpenLinked={(l) => shown.current === id && (l.kind === 'ticket' ? onTicket(l.id) : onPr(l.id))}
                 refreshing={refreshing}
                 onSync={onSync}
               />
@@ -171,7 +179,7 @@ export function Open({
                   onSelect={onTicket}
                   onBack={onBack}
                   toast={toast}
-                  onOpenLinked={(l) => (l.kind === 'pr' ? onPr(l.id) : onTicket(l.id))}
+                  onOpenLinked={(l) => shown.current === id && (l.kind === 'pr' ? onPr(l.id) : onTicket(l.id))}
                 />
               </Detail>
             </div>

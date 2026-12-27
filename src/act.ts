@@ -24,7 +24,9 @@ const clock: Timers = {
 
 /**
  * The state machine alone, without React (act.test.ts): idle → pending → done (for DONE_MS) → idle, or → failed until
- * the next run or reset. `emit` is told every change; `views` takes what the answer says the page now shows.
+ * the next run or reset. `emit` is told every change while the control is drawn (`drawn`); `views` takes what the answer
+ * says the page now shows. A page you leave is hidden, not gone (Activity in Open.tsx): its write still settles, and the
+ * control says where it stands when the page is back.
  */
 export function actMachine<A extends unknown[], T>(
   fn: (...a: A) => Promise<T>,
@@ -35,10 +37,17 @@ export function actMachine<A extends unknown[], T>(
 ) {
   let s: ActState = { pending: false, done: false }
   let tick: unknown,
-    gen = 0
+    gen = 0,
+    watched = true,
+    told = s
+  const tell = () => {
+    if (!watched || told === s) return
+    told = s
+    emit(s)
+  }
   const set = (next: ActState) => {
     s = next
-    emit(s)
+    tell()
   }
   /** Runs it, unless it is already under way. Never throws: resolves to the answer, or undefined when it failed or was ignored. */
   const go = async (a: A, say?: Tell, ok?: string): Promise<T | undefined> => {
@@ -86,9 +95,10 @@ export function actMachine<A extends unknown[], T>(
     elsewhere,
     reset,
     state: () => s,
-    stop: () => {
-      gen++
-      timers.clear(tick)
+    /** Whether the control is on screen. Off, nothing is emitted; on again, it is told the state as it is now. */
+    drawn: (on: boolean) => {
+      watched = on
+      tell()
     },
   }
 }
@@ -105,21 +115,15 @@ export function useAct<T, A extends unknown[] = []>(fn: (...a: A) => Promise<T>,
   const latest = useRef({ fn, opts })
   latest.current = { fn, opts } // the newest closure runs, whichever render made the machine
   const m = useRef<ReturnType<typeof actMachine<A, T>>>(undefined)
-  const alive = useRef(true)
   m.current ??= actMachine<A, T>(
     (...a) => latest.current.fn(...a),
     () => latest.current.opts,
-    (n) => {
-      if (alive.current) setS(n)
-    },
+    setS,
     (v) => views.apply(v),
   )
   useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-      m.current?.stop()
-    }
+    m.current?.drawn(true)
+    return () => m.current?.drawn(false)
   }, [])
   return { ...s, run: m.current.run, elsewhere: m.current.elsewhere, reset: m.current.reset }
 }
