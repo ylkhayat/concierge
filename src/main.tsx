@@ -6,6 +6,7 @@ import '@fontsource-variable/inter/opsz.css' // Inter 4, variable weight and opt
 import './index.css'
 import './slowUi.ts' // the page's slow moments, into the server's log
 import { Caught } from './ui/Caught.tsx'
+import { onMissingPart } from './fresh.ts'
 
 // the interface size: Settings → Interface size can scale everything ('ui-scale' in this browser: 'auto' or a factor
 // like '1.15'). Viewport units grow with zoom, so full-height and full-width sizes divide by --z (see index.css and the
@@ -25,6 +26,7 @@ const fit = () => {
 }
 fit()
 addEventListener('resize', fit)
+onMissingPart()
 
 // a phone gets its own app (MobileApp): tabs, lists that scroll as a page, bottom sheets. ?desktop=1 asks for the
 // full desktop one anyway (kept for the tab)

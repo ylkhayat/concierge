@@ -5,6 +5,7 @@
 import { AlertTriangle, ArrowUpCircle, Check, RefreshCw, WifiOff, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAct } from '../../act.ts'
+import { takeNewer } from '../../fresh.ts'
 import { Spinner } from '../../design/Spinner.tsx'
 import { api } from '../../lib.ts'
 import { useLoad } from '../../components/Load.tsx'
@@ -86,20 +87,14 @@ export function useUpdate() {
   }, [busy, u])
   const stale = !!u?.version && u.version !== VERSION
   useEffect(() => {
-    if (watched && stale && !busy) location.reload()
+    if (watched && stale && !busy) takeNewer()
   }, [watched, stale, busy])
   return { busy, current, behind: behindOf(u), says: u?.status?.text, error: act.error, run: () => void act.run() }
 }
 
 /** What pressing a trouble does: its Settings page, a reload, the update itself, or nothing where only waiting helps. */
 export const fixOf = (t: Trouble, onSettings: (tab: SettingsTab) => void, update?: () => void) =>
-  t.id === 'reload'
-    ? () => location.reload()
-    : t.id === 'update' && update
-      ? update
-      : t.fix
-        ? () => onSettings(t.fix!)
-        : undefined
+  t.id === 'reload' ? takeNewer : t.id === 'update' && update ? update : t.fix ? () => onSettings(t.fix!) : undefined
 
 /** The rail's one place for health: EMPTY (and kept) while everything works. A problem shows its icon in its tone,
  *  with every problem's sentence in the tip, and pressing it goes to the fix. An update under way shows its spinner

@@ -3,6 +3,7 @@ import { Network, CircleAlert, Plus, Download, PlugZap, Server, ShieldAlert, Tra
 import { label, sha, VERSION } from '../version.ts'
 import { useEffect, useState } from 'react'
 import type { InfraView } from '../../server/infra.ts'
+import { takeNewer } from '../fresh.ts'
 import { api } from '../lib.ts'
 import { refresh, useApi, useLive } from '../query.ts'
 import { useArm } from '../arm.tsx'
@@ -159,7 +160,7 @@ export function Update() {
       >
         <span className="flex shrink-0 items-center gap-1.5">
           {u?.version && u.version !== VERSION && !busy ? (
-            <Button variant="outline" onClick={() => location.reload()} className="shrink-0">
+            <Button variant="outline" onClick={takeNewer} className="shrink-0">
               Reload this tab
             </Button>
           ) : (

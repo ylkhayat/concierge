@@ -66,9 +66,10 @@ import { useDeskTime } from '../deskTime.ts'
 import { Avatar } from '../design/Avatar.tsx'
 import { atLeast } from '../design/bands.ts'
 import { Button } from '../design/Button.tsx'
+import { Swap } from '../design/Swap.tsx'
 import { Menu, type MenuItem } from '../design/Menu.tsx'
 import { Spinner } from '../design/Spinner.tsx'
-import { useNewVersion } from '../fresh.ts'
+import { useNewVersion, useReload } from '../fresh.ts'
 import { useHeld } from '../held.ts'
 import { api, critUrl, isTyping, param, setParam, useStable, useTheme, type PrView } from '../lib.ts'
 import { liveExec, livePrs, useLists, useMe, useStream } from '../live.ts'
@@ -471,7 +472,8 @@ export function NextApp() {
   useEffect(() => {
     document.title = `${shell.needs ? `(${shell.needs}) ` : ''}${NAMES[dest]} · Concierge`
   }, [shell.needs, dest])
-  const newer = useNewVersion()
+  const newer = useNewVersion(),
+    reload = useReload()
   useEffect(() => {
     try {
       const was = localStorage.getItem('deck-version')
@@ -998,10 +1000,14 @@ export function NextApp() {
           <div className="flex shrink-0 items-center gap-2.5 border-b border-accent/20 bg-accent/10 px-4 py-1.5 text-body text-accent-text">
             <RefreshCw aria-hidden className="size-4 shrink-0" />
             <span className="min-w-0 flex-1 truncate">
-              {newer ? `${label(newer)} is live` : 'A newer version is live'}: this tab still runs {label(VERSION)}.
+              {reload.warned
+                ? 'You have words here that are not sent or saved: a reload loses them.'
+                : `${newer ? `${label(newer)} is live` : 'A newer version is live'}: this tab still runs ${label(VERSION)}.`}
             </span>
-            <Button variant="quiet" size="sm" onClick={() => location.reload()}>
-              Reload
+            <Button variant="quiet" size="sm" onClick={reload.press}>
+              <Swap on={reload.warned} alt="Reload anyway">
+                Reload
+              </Swap>
             </Button>
           </div>
         )}
