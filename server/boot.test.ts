@@ -4,10 +4,10 @@
 // and asked a few things.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 
 const freePort = () =>
@@ -18,14 +18,20 @@ const freePort = () =>
     })
   })
 
-/** The server as a process of its own; `also`: more for node before it (a module loaded first). */
-async function boot(also: string[] = [], at?: number) {
+const home = () => {
   const dir = mkdtempSync(join(tmpdir(), 'rd-boot-'))
   for (const d of ['home', 'state', 'config']) mkdirSync(join(dir, d))
+  return dir
+}
+/** The server as a process of its own; `also`: more for node before it (a module loaded first). */
+async function boot(also: string[] = [], at?: number, dir = home()) {
   const port = at ?? (await freePort())
   const child = spawn(process.execPath, [...also, 'server/index.ts'], {
     env: {
-      PATH: process.env.PATH,
+      // the bench's stand-in `claude` before any real one: a run a test leaves open is resumed for real
+      PATH: `${resolve('dev/overhaul/bench')}:${process.env.PATH}`,
+      STUB_LOG: join(dir, 'agents.jsonl'),
+      STUB_WORK_MS: '600000',
       HOME: join(dir, 'home'),
       XDG_STATE_HOME: join(dir, 'state'),
       XDG_CONFIG_HOME: join(dir, 'config'),
@@ -100,4 +106,66 @@ test('a server whose port is taken stops with 1', async () => {
   } finally {
     first.child.kill('SIGKILL')
   }
+})
+
+test('a run that three crashes in a row cut is not resumed a fourth time, and says why; a deploy in between is not counted', async () => {
+  const dir = home(),
+    kept = join(dir, 'state', 'review-deck'),
+    now = new Date().toISOString()
+  mkdirSync(kept)
+  const job = { kind: 'review', sessionId: 's', state: 'running', headSha: 'a', queuedAt: now, startedAt: now }
+  writeFileSync(join(kept, 'state.json'), JSON.stringify({ prs: { 'a/b#1': { id: 'a/b#1', job } } }))
+  // SIGUSR2: says how the start left the run, once it is at work or waits for you; SIGHUP: a crash
+  const store = JSON.stringify(new URL('./store.ts', import.meta.url).href)
+  const hand = `process.on('SIGUSR2', async () => {
+  const { state } = await import(${store}), { job } = state.prs['a/b#1']
+  while (job.state === 'queued') await new Promise((r) => setTimeout(r, 50))
+  console.log('run: ' + JSON.stringify([job.state, job.continued ?? 0, job.error ?? '']) + '.')
+})
+process.on('SIGHUP', () => setTimeout(() => { throw new Error('at every start') }))`
+  let resumed = 0
+  const starts = () =>
+    existsSync(join(dir, 'agents.jsonl'))
+      ? readFileSync(join(dir, 'agents.jsonl'), 'utf8')
+          .split('\n')
+          .filter((l) => l.includes('"what":"start"') && l.includes('"resume":true')).length
+      : 0
+  const agentStarted = async (n: number) => {
+    for (const until = Date.now() + 20_000; starts() < n && Date.now() < until;)
+      await new Promise((r) => setTimeout(r, 50))
+    assert.equal(starts(), n)
+  }
+  /** One start: how it left the run, then its end by this signal. */
+  const start = async (end: 'SIGHUP' | 'SIGTERM') => {
+    const { child, said, out } = await boot(
+      ['--import', `data:text/javascript,${encodeURIComponent(hand)}`],
+      undefined,
+      dir,
+    )
+    try {
+      await said('Concierge on http')
+      child.kill('SIGUSR2')
+      await said('].')
+      if (/"running"/.test(out())) await agentStarted(++resumed)
+      const ended = new Promise((r) => child.once('exit', (code, signal) => r(code ?? signal)))
+      child.kill(end)
+      assert.equal(await ended, end === 'SIGHUP' ? 1 : 0, out().slice(-2000))
+      return JSON.parse(/run: (\[.*\])\./.exec(out())![1]) as [string, number, string]
+    } finally {
+      child.kill('SIGKILL')
+    }
+  }
+  assert.deepEqual(await start('SIGHUP'), ['running', 1, ''])
+  assert.deepEqual(await start('SIGTERM'), ['running', 2, ''])
+  assert.deepEqual(await start('SIGHUP'), ['running', 2, '']) // (after a deploy: resumed, not counted)
+  assert.deepEqual(await start('SIGHUP'), ['running', 3, ''])
+  const [state, , error] = await start('SIGTERM')
+  assert.equal(state, 'interrupted')
+  assert.match(error, /Stopped by 3 restarts in a row/)
+  // the agent was started again by the four starts that resumed it, and by no other
+  assert.equal(starts(), 4)
+  // its feed says what stopped it, once for each crash
+  const feeds = readdirSync(kept, { recursive: true, encoding: 'utf8' }).filter((f) => /a_b_1\b.*\.jsonl$/.test(f))
+  const said = feeds.map((f) => readFileSync(join(kept, f), 'utf8')).join('')
+  assert.equal(said.match(/stopped on an error of its own/g)?.length, 3)
 })

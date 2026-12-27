@@ -21,7 +21,7 @@ import {
   sharedNow,
   type SharedKey,
 } from '../sharedEnv.ts'
-import { routing, bus, pump, shutdown, drained } from '../runner.ts'
+import { routing, bus, note, pump, runKey, shutdown, drained } from '../runner.ts'
 import { onFallbackToken } from '../claudeLogin.ts'
 import { finishSignIn, signInState, startSignIn } from '../signin.ts'
 import { saveSecrets, SECRETS_FILE } from '../scrub.ts'
@@ -327,14 +327,36 @@ export const server = serve(
 )
 
 /**
+ * An exception ended the server: what was running counts it as a restart (store.ts pickUp), as when it is killed, and
+ * says why it stopped. A deploy's stop is not counted; if this one weren't, an exception that comes back at every start
+ * would resume the same runs for ever.
+ */
+function countCrash() {
+  const running = [
+    ...Object.values(state.prs).map((p) => ({ key: p.id, run: p.job })),
+    ...Object.values(state.execs).map((r) => ({ key: runKey(r), run: r })),
+  ]
+  for (const { key, run } of running) {
+    if (run?.state !== 'running') continue
+    delete run.deployStop
+    note(key, {
+      at: new Date().toISOString(),
+      kind: 'event',
+      text: 'Concierge stopped on an error of its own (not a deploy): this counts as a restart',
+    })
+  }
+}
+/**
  * End the server. A deploy never waits for the agents' work: each run is saved as it stands and the next start continues
  * it. It only waits (5s at most) for them to exit and their last log lines to land, which the continued run reads back.
  */
-export async function stopServer(code: number) {
+export async function stopServer(why: 'asked' | 'crashed') {
   if (exiting) return
   exiting = true
+  let code = why === 'crashed' ? 1 : 0
   try {
     shutdown()
+    if (why === 'crashed') countCrash()
     await drained()
     saveNow()
     server.close()
@@ -522,7 +544,7 @@ export function startAlign() {
   })
 
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-    process.on(sig, () => void stopServer(0))
+    process.on(sig, () => void stopServer('asked'))
   }
 
   root.use('/*', async (c, next) => {
