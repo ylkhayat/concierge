@@ -76,14 +76,14 @@ laptop), is a separate private extension cloned into `fleet/`; ask for access if
 ## Commands
 
 ```
-Concierge start            run in the background (rebuilds the UI if needed)
-Concierge stop
-Concierge restart          interrupted agent runs are picked up again on start
-Concierge status
-Concierge open             start if needed, then open the browser
-Concierge ship             same, straight into Ship (/ship)
-Concierge logs
-Concierge install-skills   copy the skill source's skills into ~/.claude/skills (never overwrites)
+concierge start            run in the background (rebuilds the UI if needed)
+concierge stop
+concierge restart          interrupted agent runs are picked up again on start
+concierge status
+concierge open             start if needed, then open the browser
+concierge ship             same, straight into Ship (/ship)
+concierge logs
+concierge install-skills   copy the skill source's skills into ~/.claude/skills (never overwrites)
 ```
 
 The server listens on `127.0.0.1` only, because it can launch agents.
@@ -162,14 +162,21 @@ Stop the background server first (`concierge stop`); both use port 4747.
 
 | Path | |
 |---|---|
+| `server/index.ts` | Puts the server together from its parts |
+| `server/app/` | Those parts, one per concern, each with a `start…()` for what it does at start-up |
+| `server/routes/` | Routes, by feature |
 | `server/config.ts` | Defaults, loading and saving settings |
 | `server/setup.ts` | Onboarding: tool checks, finding local clones, repo suggestions, installing skills |
 | `server/github.ts` | GitHub polling (REST + GraphQL, ETag cached) |
-| `server/runner.ts` | Job queue, headless `claude` runs, live activity |
+| `server/runner.ts`, `server/run/` | Job queue, headless agent runs, live activity |
 | `server/crit.ts` | crit session discovery and PR status |
-| `server/atlas.ts` | Git tree, diff and import graph |
-| `server/explain.ts` | Explain pipeline and caches |
-| `src/` | React + Tailwind + lucide UI. The graph uses React Flow + ELK, and flows use Mermaid; all three load only when the Explain tab opens. |
+| `server/atlas.ts`, `server/explain.ts` | Explain: git tree, diff and import graph; the pipeline and its caches |
+| `shared/` | Types and request shapes both sides use |
+| `src/next/` | The desktop app |
+| `src/mobile/` | The phone app, on the same API |
+| `src/design/` | The component kit, its tokens and the rules its tests enforce |
+
+[CONTRIBUTING.md](../CONTRIBUTING.md) has the rest of the map, the preview that needs no account, and what CI checks.
 
 ## Troubleshooting
 

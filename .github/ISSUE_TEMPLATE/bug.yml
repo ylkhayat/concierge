@@ -34,5 +34,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: "`docker logs concierge --tail 100`, or `Concierge logs`. Remove tokens, repository names and anything else private first."
+      description: "`docker logs concierge --tail 100`, or `concierge logs`. Remove tokens, repository names and anything else private first."
       render: shell
