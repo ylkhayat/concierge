@@ -62,7 +62,7 @@ const CHECK = `(async () => {
     for (const r of ['over', ...m.SCREEN_RULES])
       try { for (const f of await m[r](document)) out.push([r, f.say]) } catch (e) { out.push(['error', r + ' did not run: ' + e]) }
     const main = document.querySelector('.shell-main')
-    if (main) for (const s of (await import('/src/dev/stressCheck.ts')).cutWords(main, '.xb-stage')) out.push(['clip', s])
+    if (main) for (const s of (await import('/src/dev/stressCheck.ts')).cutWords(main, m.MOVED)) out.push(['clip', s])
   } catch (e) { out.push(['error', 'the checks did not load: ' + e]) }
   return out
 })()`

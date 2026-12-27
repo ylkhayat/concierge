@@ -86,7 +86,7 @@ const LAYOUT = `(async () => {
     for (const r of m.SCREEN_RULES)
       try { const from = performance.now(); out[r] = (await m[r](document)).map((f) => f.say); ms[r] = performance.now() - from } catch (e) { out[r] = ['the check did not run: ' + e] }
     const main = document.querySelector('.shell-main')
-    if (main) out.clip = (await import('/src/dev/stressCheck.ts')).cutWords(main, '.xb-stage')
+    if (main) out.clip = (await import('/src/dev/stressCheck.ts')).cutWords(main, m.MOVED)
   } catch (e) { out.clip = ['the check did not run: ' + e] }
   return { out, ms }
 })()`
