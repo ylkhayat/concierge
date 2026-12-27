@@ -9,6 +9,7 @@
 //
 // One case after the other, the arm without the change first. A case that cannot be replayed (its checkout is gone, its
 // agent is not Claude Code) is skipped and said; the test's verdict covers the cases that ran.
+import { forWork } from './launches.ts'
 import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -58,12 +59,14 @@ const realArm: Arm = async (p) => {
     String(p.budgetUsd),
   ]
   const out = await new Promise<string>((ok, fail) => {
-    const child = spawnAgent(provider, p.task.untrusted ? [...args, ...U.UNTRUSTED_ARGS] : args, {
-      cwd: p.cwd,
-      purpose: 'chore',
-      publish: false,
-      env: { ...(p.task.untrusted ? U.untrustedEnv() : process.env), CONCIERGE_RUN_FOR: `eval:${p.name}` },
-    })
+    const child = forWork({ label: `Skill eval: ${p.name}` }, () =>
+      spawnAgent(provider, p.task.untrusted ? [...args, ...U.UNTRUSTED_ARGS] : args, {
+        cwd: p.cwd,
+        purpose: 'chore',
+        publish: false,
+        env: { ...(p.task.untrusted ? U.untrustedEnv() : process.env), CONCIERGE_RUN_FOR: `eval:${p.name}` },
+      }),
+    )
     let o = '',
       e = ''
     const late = setTimeout(() => child.kill(), RUN_MAX_MS)

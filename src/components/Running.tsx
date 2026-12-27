@@ -38,7 +38,7 @@ type Watch = {
 }
 type Run = {
   key: string
-  kind: 'pr' | 'exec' | 'plan'
+  kind: 'pr' | 'exec' | 'plan' | 'other'
   id: string
   label: string
   state: string

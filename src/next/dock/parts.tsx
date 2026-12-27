@@ -403,7 +403,7 @@ export function placeItems(
     ...places.map((t) => ({
       id: `${t.key}|${t.part ?? ''}`,
       label: t.part ? `PR #${t.part.split('#').pop()} of ${t.label}` : t.label,
-      icon: t.kind === 'new' ? Plus : KIND_ICON[t.kind],
+      icon: t.kind === 'new' ? Plus : t.kind === 'task' ? Compass : KIND_ICON[t.kind], // (a task is never a place for words)
       hint:
         t.kind === 'new' ? 'Makes a ticket, starts an agent' : at.has(t.key) ? 'Steers its agent' : 'Starts an agent',
       onSelect: () => desk.move(r, t),

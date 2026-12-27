@@ -12,6 +12,7 @@ export function targetOf(
   r: Pick<Run, 'kind' | 'id' | 'label'>,
 ): { key: string; label: string; go: 'pr' | 'ticket' | 'plan'; id: string } | undefined {
   if (r.kind === 'plan') return { key: `plan:${r.id}`, label: r.label, go: 'plan', id: r.id }
+  if (r.kind === 'other') return undefined // (it has no page of its own: Agents lists it)
   if (r.kind === 'pr') return { key: r.id, label: `PR ${r.id.split('#').pop()}`, go: 'pr', id: r.id }
   const first = refOf(r)
     .ref.split(', ')

@@ -837,7 +837,23 @@ const PLANNING = {
 }
 const json = (res, v, code = 200) => {
   if (res.planning && Array.isArray(v?.runs))
-    v = { ...v, runs: [{ ...PLANNING, since: new Date(Date.now() - 180_000).toISOString() }, ...v.runs] }
+    v = {
+      ...v,
+      runs: [
+        { ...PLANNING, since: new Date(Date.now() - 180_000).toISOString() },
+        // (and a model run no engine of its own lists: the codebase being mapped)
+        {
+          ...PLANNING,
+          key: 'run:l3',
+          kind: 'other',
+          id: 'l3',
+          label: 'Mapping apps/web, libs/ui',
+          doing: 'Reading the code',
+          since: new Date(Date.now() - 60_000).toISOString(),
+        },
+        ...v.runs,
+      ],
+    }
   res.writeHead(code, { 'content-type': 'application/json' })
   res.end(swap(JSON.stringify(v), DOCS))
 }

@@ -13,7 +13,8 @@ export type Intent = (typeof INTENTS)[number]
 /** One agent's work on one target. One journey per PR + ticket + worktree. */
 export type Journey = {
   key: string // pr:… | ticket:… | stack:… | plan:…
-  kind: 'pr' | 'ticket' | 'stack' | 'plan' // plan: a planner at work (listed and counted; words for it go on its own page)
+  // plan: a planner at work; task: any other model run (both listed and counted; neither is where words are sent)
+  kind: 'pr' | 'ticket' | 'stack' | 'plan' | 'task'
   id: string // the PR id, ticket id or stack key (its bottom PR's id)
   label: string // "PR #102", "AC-200", "Stack app#103"
   title?: string

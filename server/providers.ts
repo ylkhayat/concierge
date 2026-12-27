@@ -9,6 +9,7 @@ import { mayPublish, offEnv } from './publish.ts'
 import { mergeSettings, offDeny } from './launch.ts'
 import { opencodeConfig, opencodeEnv, opencodeModels } from './opencode.ts'
 import { codexServers, copilotServers, outOfSet, SET_FLAG, takeRule, type McpRule } from './connectorSets.ts'
+import { launched } from './launches.ts'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { launch } from './sandbox.ts'
 import { capOf, runIdOf, telemetryEnv, telemetryPort, watchRun } from './telemetry.ts'
@@ -1022,8 +1023,15 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
   // OpenTelemetry (telemetry.ts), when the listener is up, and only for a CLI that has env for it: that
   // child's env gains envForRun's, and the run is watched so its live cost can stop it past its own cap. Otherwise
   // this is spawnProcess, untouched (no env change, no signal change).
+  // every run is in the register of what is at work from here to its end (launches.ts)
+  const ended = launched({ purpose: opts.purpose, provider: p, key: opts.runFor })
   const run = telemetryRunEnv(opts.runId, kindOf(p))
-  if (!run) return spawnProcess(p, args, opts)
+  if (!run) {
+    const plain = spawnProcess(p, args, opts)
+    plain.once('close', ended)
+    plain.once('error', ended)
+    return plain
+  }
   const ctrl = new AbortController()
   const child = spawnProcess(p, args, {
     ...opts,
@@ -1038,6 +1046,8 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
     ...(opts.runFor && { for: opts.runFor }),
   })
   child.once('close', stop)
+  child.once('close', ended)
+  child.once('error', ended)
   return child
 }
 type AgentOpts = {

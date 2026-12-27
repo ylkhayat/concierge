@@ -77,7 +77,8 @@ const typing = (e: KeyboardEvent) => {
   return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 }
 const modal = () => !!document.querySelector('dialog[open], :popover-open')
-const canOpen = (r: AgentRow) => r.run.kind !== 'exec' || (r.ref !== 'stack' && r.ref !== 'run')
+const canOpen = (r: AgentRow) =>
+  r.run.kind === 'pr' || r.run.kind === 'plan' || (r.run.kind === 'exec' && r.ref !== 'stack' && r.ref !== 'run')
 const storedView = (): View => {
   try {
     return localStorage.getItem(VIEW_KEY) === 'graph' ? 'graph' : 'list'
@@ -272,7 +273,7 @@ export function Agents({
       ? onOpenPlan(r.run.id)
       : r.run.kind === 'pr'
         ? onOpenPr(r.run.id)
-        : r.ref !== 'stack' && r.ref !== 'run'
+        : r.run.kind === 'exec' && r.ref !== 'stack' && r.ref !== 'run'
           ? onOpenTicket(r.run.id)
           : undefined
   const selRow = sel?.startsWith('a:') ? rows?.find((r) => r.key === sel.slice(2)) : undefined

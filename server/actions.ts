@@ -1,5 +1,6 @@
 // Everyday tools around a PR, grouped by what they act on, each runnable on one PR, its whole stack,
 // or every PR it fits at once. Every one reports into the PR's activity feed, step by step.
+import { forWork } from './launches.ts'
 import { ciAsk } from './ci.ts'
 import { reach } from './launch.ts'
 import { checkedOut, missingError, missingFor, reviewIn } from './setup.ts'
@@ -1003,23 +1004,25 @@ function resolveOnce(dir: string, feedId: string, log: Log, extra: string, errs:
   return new Promise<'done' | 'stuck' | 'signed-out'>((resolve, reject) => {
     const provider = providerFor('review') // conflicts are a code reader's work
     // ponytail: $15 a stop covers porting a big commit onto rewritten code; one that needs more fails, nothing pushed
-    const child = spawnAgent(
-      provider,
-      [
-        '-p',
-        RESOLVE_STACK + extra,
-        '--output-format',
-        'stream-json',
-        '--verbose',
-        '--max-budget-usd',
-        '15',
-        ...reach({
-          purpose: 'chore',
-          provider,
-          allowed: ['Read', 'Edit', 'Grep', 'Glob', 'Bash(git:*)', 'Bash(GIT_EDITOR=true git:*)'],
-        }),
-      ],
-      { cwd: dir, env: { ...process.env, ...STAT_SAFE_ENV }, purpose: 'chore' },
+    const child = forWork({ label: 'Resolving a conflict in a stack' }, () =>
+      spawnAgent(
+        provider,
+        [
+          '-p',
+          RESOLVE_STACK + extra,
+          '--output-format',
+          'stream-json',
+          '--verbose',
+          '--max-budget-usd',
+          '15',
+          ...reach({
+            purpose: 'chore',
+            provider,
+            allowed: ['Read', 'Edit', 'Grep', 'Glob', 'Bash(git:*)', 'Bash(GIT_EDITOR=true git:*)'],
+          }),
+        ],
+        { cwd: dir, env: { ...process.env, ...STAT_SAFE_ENV }, purpose: 'chore' },
+      ),
     )
     children.set(`${feedId}:rebase`, child) // counts as a running job, so a restart waits for it
     let buf = '',

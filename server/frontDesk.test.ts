@@ -690,3 +690,22 @@ test('the ledger: a planner at work is a journey of its plan, and never where wo
   ])
   assert.equal(targetOfKey('plan:p1', l, known), undefined) // (a plan is talked to on its own page)
 })
+
+test('the ledger: a model run with no engine of its own is a task, counted and never where words are sent', () => {
+  const l = ledgerOf(
+    [
+      {
+        key: 'run:l3',
+        kind: 'other',
+        id: 'l3',
+        label: 'Mapping apps/web',
+        state: 'running',
+        doing: 'Reading the code',
+      },
+    ],
+    known,
+  )
+  const j = by(l, 'task:l3')
+  assert.deepEqual(j && [j.kind, j.label, j.title, j.state], ['task', 'Task', 'Mapping apps/web', 'running'])
+  assert.equal(targetOfKey('task:l3', l, known), undefined)
+})

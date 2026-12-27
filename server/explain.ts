@@ -30,6 +30,7 @@ import {
 import { fill, WT_DIR } from './config.ts'
 import { ticketBrief } from './linear.ts'
 import { config, STATE_DIR, type Pr } from './store.ts'
+import { forWork } from './launches.ts'
 import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
 import { Lru } from './lru.ts'
 import {
@@ -1344,16 +1345,20 @@ export async function mapBase(
     const areas = [...new Set(batch.map((x) => x.path.split('/').slice(0, 2).join('/')))]
     const label = `Mapping ${areas.slice(0, 2).join(', ')}${areas.length > 2 ? ` and ${areas.length - 2} more` : ''}`
     opts.progress(label, done, asks.length, cost)
-    const { result, cost: c } = await callClaude<{ nodes: Result['nodes'] }>(
-      lines.join('\n'),
-      wt,
-      opts.signal,
-      () => opts.progress(label, done, asks.length, cost),
-      BASE_SCHEMA,
-      2,
-      await method('explainCodebase', FORMAT),
-      undefined,
-      repoName,
+    // (said to the register of what is at work, launches.ts: the map being drawn is an agent at work)
+    const how = await method('explainCodebase', FORMAT)
+    const { result, cost: c } = await forWork({ label }, () =>
+      callClaude<{ nodes: Result['nodes'] }>(
+        lines.join('\n'),
+        wt,
+        opts.signal,
+        () => opts.progress(label, done, asks.length, cost),
+        BASE_SCHEMA,
+        2,
+        how,
+        undefined,
+        repoName,
+      ),
     )
     cost += c
     const fresh = loadNodes(repoName),
@@ -1428,16 +1433,19 @@ export async function mapSystems(
   ].join('\n')
   let cost = 0
   for (let tries = 0; tries < 2; tries++) {
-    const { result, cost: c } = await callClaude<{ skeleton: Omit<Skeleton, 'signature'> }>(
-      prompt,
-      cwd,
-      signal,
-      progress,
-      SYSTEMS_SCHEMA,
-      1.5,
-      await method('explainCodebase', FORMAT),
-      undefined,
-      repoName,
+    const how = await method('explainCodebase', FORMAT)
+    const { result, cost: c } = await forWork({ label: 'Mapping the systems of a codebase' }, () =>
+      callClaude<{ skeleton: Omit<Skeleton, 'signature'> }>(
+        prompt,
+        cwd,
+        signal,
+        progress,
+        SYSTEMS_SCHEMA,
+        1.5,
+        how,
+        undefined,
+        repoName,
+      ),
     )
     cost += c
     if (goodSkeleton(result.skeleton, sig)) {

@@ -76,6 +76,7 @@ import { slot } from '../roles.ts'
 import { suggestCompliance } from '../complianceScan.ts'
 import { allowed as allowedLogins } from '../access.ts'
 import { missingError, missingFor, skillFile } from '../setup.ts'
+import { launchesNow, listed, PURPOSE_DOING } from '../launches.ts'
 import { config, save, slow, state, type ExecRun, addSpend } from '../store.ts'
 import { tailnetOwner } from '../tailscale.ts'
 import { runs as pastRuns, stateEpoch } from '../lifecycle.ts'
@@ -968,7 +969,7 @@ export function runningRuns() {
       }))
   const runs: {
     key: string
-    kind: 'pr' | 'exec' | 'plan'
+    kind: 'pr' | 'exec' | 'plan' | 'other'
     id: string
     label: string
     state: string
@@ -988,7 +989,7 @@ export function runningRuns() {
   // parent: whom a side quest works for (it is drawn under it); helpers: the agents it fanned out, still at work
   const add = (
     key: string,
-    kind: 'pr' | 'exec' | 'plan',
+    kind: 'pr' | 'exec' | 'plan' | 'other',
     id: string,
     label: string,
     st: string,
@@ -1077,6 +1078,28 @@ export function runningRuns() {
         undefined,
         p.sessionId,
       )
+  // every other model run of this process (launches.ts): one its own engine lists above is found by what it works
+  // for; a pull request with a run and no job is listed as that pull request's; the rest by what they are for
+  for (const l of launchesNow().filter(listed)) {
+    const key = l.work?.key ?? `run:${l.id}`
+    if (runs.some((r) => r.key === key)) continue
+    const pr = state.prs[key],
+      doing = PURPOSE_DOING[l.purpose] ?? 'Working'
+    if (pr)
+      add(
+        key,
+        'pr',
+        key,
+        `#${pr.number} ${pr.title}`,
+        'running',
+        l.at,
+        undefined,
+        undefined,
+        undefined,
+        l.work?.label || doing,
+      )
+    else add(key, 'other', l.id, l.work?.label || doing, 'running', l.at, undefined, undefined, undefined, doing)
+  }
   return runs
 }
 

@@ -2,6 +2,7 @@
 // writes where its worker answers into its heartbeat (hosts/<name>.json, in the synced state); the control plane asks
 // each one how much room it has every 15s and sends an exec run to the one with the most. A machine's room is its own
 // DECK_SLOTS (your work laptop: 1), so the busy ones get less. Nothing here while this is one machine (no fleet).
+import { forWork } from './launches.ts'
 import { mayPublish } from './publish.ts'
 import { readdir, readFile } from 'node:fs/promises'
 import { availableParallelism, cpus, freemem, homedir, totalmem } from 'node:os'
@@ -409,16 +410,20 @@ export function serve(
     host,
     token: accepted,
     // someone else's work keeps its fence here too: the control plane only marks it (runner.ts runAgent)
+    // (the run it is for is said to the register of what is at work, launches.ts: this machine's list finds it by that
+    // and does not list it twice)
     start: (s) =>
-      spawnAgent(s.provider as ProviderId, s.untrusted ? [...s.args, ...UNTRUSTED_ARGS] : s.args, {
-        cwd: s.cwd,
-        stdin: s.stdin,
-        publish: typeof s.publish === 'boolean' ? s.publish : mayPublish(undefined),
-        env: {
-          ...(s.untrusted ? untrustedEnv() : s.sideOnly ? sideOnlyEnv() : process.env),
-          ...(s.runFor && { CONCIERGE_RUN_FOR: s.runFor }),
-        },
-      }),
+      forWork({ key: s.runFor }, () =>
+        spawnAgent(s.provider as ProviderId, s.untrusted ? [...s.args, ...UNTRUSTED_ARGS] : s.args, {
+          cwd: s.cwd,
+          stdin: s.stdin,
+          publish: typeof s.publish === 'boolean' ? s.publish : mayPublish(undefined),
+          env: {
+            ...(s.untrusted ? untrustedEnv() : s.sideOnly ? sideOnlyEnv() : process.env),
+            ...(s.runFor && { CONCIERGE_RUN_FOR: s.runFor }),
+          },
+        }),
+      ),
     // no room while this machine is the control plane itself (it runs its own), or low on memory
     status: () => {
       const freeMb = Math.round(freemem() / 1048576)

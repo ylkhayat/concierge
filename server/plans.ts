@@ -1236,7 +1236,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       '3', // the planner's model (Settings → Models)
       ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
     ],
-    { cwd: code?.dir ?? tmpdir(), purpose: 'planner' },
+    { cwd: code?.dir ?? tmpdir(), purpose: 'planner', runFor: `plan:${id}` },
   )
   // the text as it streams: each finished line is an op (applied now) or part of the reply
   let pending = '',
