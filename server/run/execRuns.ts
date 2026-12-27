@@ -3,6 +3,7 @@ import { levelNote } from '../level.ts'
 // --- exec runs: ship Linear tickets with the configured command (e.g. /my-exec) ---------------
 import {
   ENDS,
+  answerOf,
   bus,
   children,
   continuePrompt,
@@ -83,7 +84,8 @@ import { markNotWaiting } from '../judge.ts'
 import { retryDelay, whyEnded } from '../outcome.ts'
 import { refusedForLimit } from '../usage.ts'
 import { keptMethod } from '../method.ts'
-import { cardsIn, DECIDE_NOTE, expandResult, type Cards } from '../next.ts'
+import { askBlock, cardsIn, DECIDE_NOTE, type Cards } from '../next.ts'
+import { unreadAnswer } from '../errors.ts'
 import { contractNote } from '../skillContracts.ts'
 import { WT_NOTE } from '../gate.ts'
 import { every } from '../every.ts'
@@ -623,7 +625,7 @@ export function startExec(run: ExecRun, on?: string) {
     },
     args: [
       ...(run.continuing
-        ? ['-p', continuePrompt(asked, key), '--resume', run.sessionId]
+        ? ['-p', run.unread ? askBlock(run.unread) : continuePrompt(asked, key), '--resume', run.sessionId]
         : ['-p', asked, ...(run.resume ? ['--resume', run.resume] : ['--session-id', run.sessionId])]),
       '--output-format',
       'stream-json',
@@ -671,10 +673,10 @@ export function startExec(run: ExecRun, on?: string) {
       remember(run.ids, run.sessionId, total, run.provider)
       run.denials = (m.permission_denials ?? []).map((d: any) => d.tool_name)
       run.refused = refusalsOf(m)
-      const text = expandResult(String(m.result ?? '').trim(), run.role) // the block is the answer (next.ts)
-      if (m.is_error || refusedForLimit(text)) run.error = short(m.result ?? m.subtype, 400)
+      if (m.is_error || refusedForLimit(String(m.result ?? ''))) run.error = short(m.result ?? m.subtype, 400)
+      const text = answerOf(key, run, m) // the block is the answer (next.ts)
       if (text && !refusedForLimit(text)) {
-        ;({ summary: run.summary, next: run.next } = finalWords(text))
+        ;({ summary: run.summary, next: run.next } = finalWords(text, run.blockAsked ? run.summary : undefined))
         read(text, true)
         cards = cardsIn(text)
       }
@@ -798,6 +800,22 @@ export function startExec(run: ExecRun, on?: string) {
         bus.emit('exec')
         pump()
         return
+      }
+      // (as a PR's run: asked once, in the same conversation, for a closing block that can be read)
+      if (run.unread && e.resulted && e.turns && !run.error) {
+        if (!run.blockAsked) {
+          ev('queued', 'closing block unread', {
+            continuing: true,
+            blockAsked: true,
+            costBefore: (run.costBefore ?? 0) + (run.costUsd ?? 0),
+          })
+          told('event', `Its closing block could not be read (${run.unread}): it is asked for it again, once.`)
+          save()
+          bus.emit('exec')
+          pump()
+          return
+        }
+        run.error = unreadAnswer(run.unread)
       }
       run.continuing = false
       if (e.signal && !e.resulted) {

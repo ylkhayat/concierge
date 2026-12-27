@@ -10,7 +10,7 @@ import { withoutWatch } from '../watch.ts'
 import { didNote } from '../ledger.ts'
 import { boardOps, boardTour, boardVisuals, dropBoardHint, type BoardOp, type TourStep } from '../../shared/board.ts'
 import { allocate, refOf } from '../boardVisuals.ts'
-import { fromAgent, hashOf, proseOf, type NextSteps } from '../next.ts'
+import { expandResult, faultsOf, fromAgent, hashOf, proseOf, type NextSteps } from '../next.ts'
 import { fromChecklist } from '../moves.ts'
 import { noGrant } from '../publish.ts'
 import { config } from '../store.ts'
@@ -30,10 +30,37 @@ export function reviewOnly(n: NextSteps | undefined): NextSteps | undefined {
   return { ...n, directions }
 }
 
-/** A run's final words: the prose kept as its summary, and the decisions block it ended with as its next steps. */
-export function finalWords(result: string): { summary: string; next?: NextSteps } {
+/**
+ * A run's answer with its closing block written out for its readers (next.ts expandResult). A block that can't be read
+ * is kept on the run, with why: the run is asked for it again as it ends. What was left out of one that can is said in
+ * its feed.
+ */
+export function answerOf(
+  key: string,
+  run: { error?: string; unread?: string; role?: string },
+  m: { result?: unknown; num_turns?: number },
+): string {
+  const text = String(m.result ?? '').trim()
+  // a failure, or the empty answer to a stale notification: not one whose block is missing
+  if (run.error || (!text && !m.num_turns)) return expandResult(text, run.role)
+  const { unread, dropped } = faultsOf(text)
+  if (unread) run.unread = unread
+  else delete run.unread
+  if (dropped.length)
+    note(key, {
+      at: new Date().toISOString(),
+      kind: 'event',
+      text: 'Part of its closing block could not be used and was left out.',
+      items: dropped.map((label) => ({ label: short(label, 300) })),
+    })
+  return expandResult(text, run.role)
+}
+/** A run's final words: the prose kept as its summary, and the decisions block it ended with as its next steps.
+ *  `before`: what it wrote before it was asked for its block again. */
+export function finalWords(result: string, before?: string): { summary: string; next?: NextSteps } {
   const { text, steps } = fromAgent(result.trim())
-  const summary = scrub(text).slice(0, 12000)
+  const said = scrub(text),
+    summary = (before && !said.includes(before) ? `${before}\n\n${said}`.trim() : said).slice(0, 12000)
   return { summary, next: steps && { ...steps, for: hashOf(summary) } }
 }
 

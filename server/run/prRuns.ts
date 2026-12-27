@@ -75,7 +75,8 @@ import { WATCH_NOTE, watchesIn } from '../watch.ts'
 import { retryDelay, whyEnded } from '../outcome.ts'
 import { limitHit, refusedForLimit } from '../usage.ts'
 import { keptMethod, missing, skillBody, skillFor } from '../method.ts'
-import { cardsIn, DECIDE_NOTE, expandResult } from '../next.ts'
+import { askBlock, cardsIn, DECIDE_NOTE } from '../next.ts'
+import { unreadAnswer } from '../errors.ts'
 import { contractNote } from '../skillContracts.ts'
 import { stackNote } from '../side.ts'
 import { sideOnlyEnv, WT_NOTE } from '../gate.ts'
@@ -85,6 +86,7 @@ import { nowStopping } from './base.ts'
 import { taskLine } from '../skillEval.ts'
 import {
   ENDS,
+  answerOf,
   REVIEW_NOTE,
   append,
   bus,
@@ -1249,7 +1251,7 @@ export function start(pr: Pr, on?: string) {
       args: [
         ...(job.pick?.model ? [PICK_FLAG, job.pick.model] : []), // picked by hand for this run: providers.ts takes it out
         ...(job.continuing
-          ? ['-p', continuePrompt(asked, pr.id), '--resume', job.sessionId]
+          ? ['-p', job.unread ? askBlock(job.unread) : continuePrompt(asked, pr.id), '--resume', job.sessionId]
           : isFollowUp(job.kind)
             ? ['-p', asked, ...(job.resumed === false ? ['--session-id', job.sessionId] : ['--resume', job.sessionId])]
             : ['-p', asked, ...(job.resumed ? ['--resume', job.sessionId] : ['--session-id', job.sessionId])]),
@@ -1318,10 +1320,13 @@ export function start(pr: Pr, on?: string) {
         job.denials = (r.permission_denials ?? []).map((d: any) => d.tool_name)
         job.refused = refusalsOf(r)
         if (r.is_error || refusedForLimit(String(r.result ?? ''))) job.error = short(r.result ?? r.subtype, 400)
-        if (typeof r.result === 'string') r.result = expandResult(r.result) // the block is the answer (next.ts)
+        if (typeof r.result === 'string') r.result = answerOf(pr.id, job, r) // the block is the answer (next.ts)
         if (String(r.result ?? '').trim() && !refusedForLimit(String(r.result))) {
           // a refusal is not the agent's answer: nothing to read next steps from
-          ;({ summary: job.summary, next: job.next } = finalWords(String(r.result)))
+          ;({ summary: job.summary, next: job.next } = finalWords(
+            String(r.result),
+            job.blockAsked ? job.summary : undefined,
+          ))
           if (!pr.mine) job.next = reviewOnly(job.next)
           // the replies it drafted for your PR: held in the ledger, posted by Concierge (replies.ts), never by the run
           if (pr.mine) {
@@ -1527,6 +1532,22 @@ export function start(pr: Pr, on?: string) {
           bus.emit('change')
           pump()
           return
+        }
+        // its answer has no closing block that can be read: once, it is asked for it in the same conversation
+        if (job.unread && e.resulted && e.turns && !job.error && !job.capped) {
+          if (!job.blockAsked) {
+            ev('queued', 'closing block unread', {
+              continuing: true,
+              blockAsked: true,
+              sessionCostBefore: job.sessionCostUsd,
+            })
+            told('event', `Its closing block could not be read (${job.unread}): it is asked for it again, once.`)
+            save()
+            bus.emit('change')
+            pump()
+            return
+          }
+          job.error = unreadAnswer(job.unread)
         }
         if (job.capped)
           job.error = `Stopped at its $${capOf(job.route ?? 'change')} limit for one reply, to keep costs down. Reply "continue" to let it go on.`

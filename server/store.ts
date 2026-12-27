@@ -75,6 +75,8 @@ export type Job = {
   route?: import('./replyRoute.ts').Route // a reply: how it was sent (answered, mid-size model, large model)
   capped?: boolean // it stopped at its spending cap
   escalated?: boolean // an edit that continued on the large model
+  unread?: string // why its answer's closing block couldn't be read (next.ts faultsOf); gone once one is
+  blockAsked?: boolean // it was asked for that block again: once per run
   gathering?: boolean // a new reply waiting a moment for more of your messages
   pausedAt?: string // stopped near the end of the plan's window: it continues its session once the window resets
   after?: string // a planned review: it starts once this PR's (the one below it in its stack) has finished
@@ -210,6 +212,8 @@ export type ExecRun = {
   alerted?: boolean // stopped by restart after restart, and you were told
   unfollowed?: boolean // marked done while the server was stopping: what follows a finish is still owed (runner.ts followUnfollowed)
   next?: import('./next.ts').NextSteps
+  unread?: string // why its answer's closing block couldn't be read (next.ts faultsOf); gone once one is
+  blockAsked?: boolean // it was asked for that block again: once per run
 }
 
 export type Pr = {

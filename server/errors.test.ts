@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classify, Classed, retryOrStop, timedOut, type Kind } from './errors.ts'
+import { classify, Classed, retryOrStop, timedOut, unreadAnswer, type Kind } from './errors.ts'
 
 // two real wordings per kind (git, gh and the agents' tools, as they print them)
 const SAID: Record<Exclude<Kind, 'unknown' | 'timeout'>, string[]> = {
@@ -28,6 +28,10 @@ const SAID: Record<Exclude<Kind, 'unknown' | 'timeout'>, string[]> = {
   network: [
     "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com",
     'Error: read ECONNRESET\n    at TLSWrap.onStreamRead',
+  ],
+  unread: [
+    unreadAnswer('there is no deck-next block in it'),
+    unreadAnswer(`its JSON does not parse: Unexpected token 'r', "rate limit"... is not valid JSON`), // not a quota
   ],
 }
 

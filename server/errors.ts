@@ -6,10 +6,15 @@
 // Pure: no imports, no state. A new wording is added in this one place.
 
 export type Kind =
-  'conflict' | 'permission' | 'hook' | 'refused' | 'no-session' | 'quota' | 'network' | 'timeout' | 'unknown'
+  'conflict' | 'permission' | 'hook' | 'refused' | 'no-session' | 'quota' | 'network' | 'timeout' | 'unread' | 'unknown'
 /** The way past it, as a step of the fixed set (moves.ts): a side quest, a registry action, agent work, or your call. */
 export type Remedy = { act: 'side' | 'action' | 'agent' | 'decide'; text: string; brief?: string; action?: string }
 export type Classified = { kind: Kind; why: string; remedy?: Remedy }
+
+/** An agent's answer whose closing block couldn't be read, asked for again or not (next.ts faultsOf says why). */
+export const unreadAnswer = (why: string) =>
+  `The agent's closing block could not be read: ${why}. It was asked for it again, once. What it wrote is kept; nothing it reports in that block (states, replies, next moves) was taken.`
+const UNREAD = /^The agent's closing block could not be read: (.*?)\. It was asked/s
 
 // the order matters: the first that matches wins. Permission leads, because git prints "could not apply <sha>" after
 // the write it could not make, and that line alone reads as a conflict
@@ -52,6 +57,14 @@ function hookOutput(text: string): string {
 /** Read an error's text (a git or gh command's output, a run's error) into its kind, why in plain words, and the way past it. */
 export function classify(text: string): Classified {
   const full = String(text ?? '')
+  // Concierge's own sentence, whole: the reason in it may quote anything the agent wrote
+  const unread = UNREAD.exec(full)
+  if (unread)
+    return {
+      kind: 'unread',
+      why: `its closing block could not be read (${unread[1]})`,
+      remedy: { act: 'agent', text: 'Run it again: it goes on in the same conversation and closes its answer' },
+    }
   // git names the commit and the files it stopped on; a subject or a path is not what went wrong ("could not apply
   // 3f2a9c1... Handle the rate limit" is a conflict, not a quota), so only the conflict is read from those lines
   // (git's progress ends in a carriage return, so "Rebasing (1/1)" and the error after it arrive as one line)
