@@ -8,8 +8,8 @@
 //            (sandbox-runtime reports denied writes only; a log mode that denied nothing would see none). Use it to learn
 //            each CLI's hosts, then add what is missing to `sandboxHosts` and switch to 'enforce'.
 //   enforce  the agent starts inside the sandbox: only the hosts in HOSTS (+ config `sandboxHosts`) are reachable through
-//            sandbox-runtime's proxy, only the run's folders, the agent's own home and /tmp are writable, secrets.json
-//            and the Docker socket are unreadable.
+//            sandbox-runtime's proxy, only the run's folders, the agent's own home and /tmp are writable, and Concierge's
+//            keys (deniedReads), the other accounts' sign-ins and the Docker socket are unreadable.
 //
 // A sandbox that cannot start (a failure, not a switch) never stops a run: the run goes on unsandboxed and its stderr says so.
 // Stage 2 (masking secrets) is not here.
@@ -20,10 +20,11 @@ import { join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { randomBytes } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { config } from './store.ts'
 import { CONFIG_DIR, STATE_DIR, setting } from './paths.ts'
 import { capture, startChild } from './proc.ts'
+import { homeRel, SIGN_IN } from './signinRules.ts'
 
 export type SandboxMode = 'off' | 'log' | 'enforce'
 
@@ -78,8 +79,47 @@ export function allowedHosts(kind: string, extra: string[] = []): string[] {
 }
 
 const DOCKER_SOCKETS = ['/var/run/docker.sock', '/run/docker.sock']
-/** Never readable by an agent: Concierge's secrets and the Docker socket (it is never writable or connectable either). */
-export const deniedReads = () => [...new Set([join(CONFIG_DIR, 'secrets.json'), ...DOCKER_SOCKETS])]
+// the checkout as the container sees it (docker-compose.yml mounts all of it, only to read who owns it)
+const CHECKOUT = '/.checkout'
+/**
+ * Never readable by an agent: Concierge's keys, this machine's values for the bank, the token the machines share (it
+ * starts runs on any of them), the container's own settings, and the Docker socket (never writable or connectable either).
+ */
+export const deniedReads = () => [
+  join(CONFIG_DIR, 'secrets.json'),
+  join(CONFIG_DIR, 'mcp.env'),
+  join(STATE_DIR, 'worker-token'),
+  join(CHECKOUT, '.env'),
+  join(CHECKOUT, '.env.fleet'),
+  ...DOCKER_SOCKETS,
+]
+const real = (p: string) => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return p // not there: nothing to read
+  }
+}
+/** The sign-in files of the accounts this run is not on: `env` says which folders are its own (its nested tools' too). */
+export function othersSignIns(env: NodeJS.ProcessEnv): string[] {
+  const at = (kind: keyof typeof SIGN_IN, home: string) => SIGN_IN[kind].files.map((f) => join(home, f))
+  // the first account of each kind, where an environment puts it
+  const first = (e: NodeJS.ProcessEnv) => {
+    const home = e.HOME ?? homedir()
+    return [
+      ...at('claude', e.CLAUDE_CONFIG_DIR ?? join(home, '.claude')),
+      ...at('openai', e.CODEX_HOME ?? join(home, '.codex')),
+      ...at('gemini', e.GEMINI_CLI_HOME ?? home),
+    ]
+  }
+  const added = (config.accounts ?? []).flatMap((a) => {
+    const rel = homeRel(a.id, a.kind)
+    // where this machine keeps it, and where the settings say it is (written by another machine, or set by hand)
+    return [...(rel ? [join(CONFIG_DIR, rel)] : []), ...(a.home ? [a.home] : [])].flatMap((h) => at(a.kind, h))
+  })
+  const own = new Set(first(env).map(real))
+  return [...new Set([...first(process.env), ...added])].filter((f) => !own.has(real(f)))
+}
 
 /** The agent's own folder(s) it keeps its login and sessions in, by CLI (the env says where an account's is). */
 export function agentHomes(kind: string, env: NodeJS.ProcessEnv): string[] {
@@ -317,7 +357,7 @@ export function launch(kind: string, file: string, args: readonly string[], o: L
             // log mode: the filesystem stays open (see the top of this file); enforce: confined
             filesystem: enforce
               ? {
-                  denyRead: deniedReads(),
+                  denyRead: [...deniedReads(), ...othersSignIns(env)],
                   allowWrite: writablePaths(kind, args, o.cwd, env, git),
                   denyWrite: DOCKER_SOCKETS,
                 }

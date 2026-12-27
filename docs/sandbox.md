@@ -19,9 +19,13 @@ set with `sandbox` in the config, in Settings (Limits, Sandbox) or with `POST /c
     refused, written to the same log as `denied`, and named in the run's stderr.
   - **It can write only in its own places:** the run's worktree (its folder and each `--add-dir`), the git folder the
     worktree commits into, the agent's own home folder (its login and sessions), npm and cache folders, and `/tmp`.
-    Concierge's `secrets.json` and the Docker socket cannot be read, and the socket is never allowed.
+    Concierge's keys (`secrets.json`, `mcp.env`, the machines' `worker-token`, the container's `.env`), the sign-ins of
+    the accounts the run is not on, and the Docker socket cannot be read, and the socket is never allowed.
 
-Neither mode hides secrets from the agent. Masking them (so a prompt-injected agent cannot send a key out) is stage 2.
+A job or a check an agent asks for starts in the same sandbox, in the same mode. It gets the common hosts of the list and
+`sandboxHosts`, not an agent service's own.
+
+Neither mode hides the secrets in a run's own environment from the agent. Masking them (so a prompt-injected agent cannot send a key out) is stage 2.
 
 ## What it costs
 

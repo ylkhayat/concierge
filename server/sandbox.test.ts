@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { config } from './store.ts'
 import { startChild } from './proc.ts'
+import { CONFIG_DIR, STATE_DIR } from './paths.ts'
 import {
   allowedHosts,
   deps,
@@ -20,6 +21,7 @@ import {
   validHost,
   writablePaths,
   deniedReads,
+  othersSignIns,
 } from './sandbox.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'sandbox-test-'))
@@ -390,4 +392,37 @@ test("a start that is refused outright (a NUL in an argument) is an 'error' and 
   assert.deepEqual([out, code, said.length], ['', null, 1])
   assert.match(said[0], /null bytes/)
   assert.match(err, /could not start: .*null bytes/)
+})
+
+test("enforce: Concierge's keys and the other accounts' sign-ins can't be read, the run's own can", async () => {
+  const calls: Call[] = []
+  set('enforce')
+  const load = deps.load,
+    before = config.accounts
+  deps.load = async () => fakeManager(calls, new Map()) as never
+  config.accounts = [
+    { id: 'two', label: 'Two', kind: 'claude', home: '/homes/two' },
+    { id: 'gm', label: 'Gemini', kind: 'gemini', home: '/homes/gm' },
+  ]
+  try {
+    const env = { PATH: process.env.PATH, HOME: '/h', CLAUDE_CONFIG_DIR: '/homes/two', CODEX_HOME: '/homes/codex' }
+    await done(launch('claude', process.execPath, [CLI], { env, stdio: ['ignore', 'pipe', 'pipe'] }))
+    const deny: string[] = calls[0].custom.filesystem.denyRead
+    for (const p of [
+      join(CONFIG_DIR, 'secrets.json'),
+      join(CONFIG_DIR, 'mcp.env'),
+      join(STATE_DIR, 'worker-token'),
+      '/.checkout/.env',
+      '/.checkout/.env.fleet',
+      '/homes/gm/.gemini/oauth_creds.json',
+    ])
+      assert.ok(deny.includes(p), p)
+    assert.ok(!deny.includes('/homes/two/.credentials.json')) // the account it runs on
+    // on another account, that one is closed too
+    assert.ok(othersSignIns({ HOME: '/h', CLAUDE_CONFIG_DIR: '/homes/one' }).includes('/homes/two/.credentials.json'))
+  } finally {
+    deps.load = load
+    config.accounts = before
+    set()
+  }
 })
