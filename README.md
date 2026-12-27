@@ -81,6 +81,8 @@ in. Your Tailscale policy must let your devices reach `tag:concierge:4748`.
 - **Joining a machine shares your keys** with it (GitHub, Linear, the machine key). A device signed in to Tailscale as
   you joins without asking; anyone else waits for your approval.
 
+Found a hole? Report it privately: [SECURITY.md](SECURITY.md).
+
 ## Where your data lives, and what to be careful with
 
 Concierge keeps everything on your machine, in plain files readable by your user account. Know where they are:
