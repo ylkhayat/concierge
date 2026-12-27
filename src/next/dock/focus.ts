@@ -1,26 +1,24 @@
 // When the dock takes the keyboard, and when it must not. Pure rules (focus.test.ts); ChatDock.tsx reads the page for the facts.
 // The box is always ready to type: it takes the focus when the target, the mode or the tab changes and after a send, and any
 // printable key typed on nothing (no field, no dialog) goes into it. The page's own single keys keep their meaning (j k g,
-// the slides 1 2 3, e s p …): they win over type-to-focus. Never over another field, a dialog, a popover, a tour.
+// the panes 1 2, x to stop …): they win over type-to-focus. Never over another field, a dialog, a popover, a tour.
 
-/** Single keys the shell and the pages own (NextApp's onKey, WorkLayout's useFrameKeys, the keys' sheet): they are never typed. */
-export const SHORTCUTS: ReadonlySet<string> = new Set([
-  'j',
-  'k',
-  'g',
-  'o',
-  'r',
-  'e',
-  's',
-  'p',
-  '1',
-  '2',
-  '3',
-  '.',
-  '[',
-  ']',
-  '?',
-])
+import { SHORTCUTS, waysOf } from '../../design/shortcuts.ts'
+
+/** Where the person is, in the registry's words: the place (its `page`), and whether an item is open there, a pull request or not. */
+export type Spot = { page: string; item: boolean; pr: boolean }
+/** The single keys that mean something at a spot, from the registry (design/shortcuts.ts): they are never typed. A chord
+ *  counts by its first key. Writing in the box is not the page's: it is this box's own (`c`). */
+export function pageKeys(at: Spot): ReadonlySet<string> {
+  const live = Object.values(SHORTCUTS).filter(
+    (s) =>
+      (s.where === 'everywhere' || s.where === 'list' || (s.where === 'item' && at.item)) &&
+      (!s.page || s.page === at.page || (s.page === 'pr' && at.pr)) &&
+      !s.typing &&
+      s.verb !== 'write',
+  )
+  return new Set(live.flatMap((s) => waysOf(s.keys).map((w) => w.split(' ')[0])).filter((k) => k.length === 1))
+}
 /** How long after `g` the next key is the chord's (g i, g w …), not a letter. */
 export const CHORD_MS = 900
 
@@ -34,17 +32,18 @@ export type KeyFacts = {
   owns: boolean // the focused control owns keys: a tab list, a listbox, a menu, a radio group, the board's keys
   filter: boolean // the page has its own filter field, which gets "/"
   sinceG: number // ms since a `g` was pressed (a chord is waiting)
+  keys: ReadonlySet<string> // the page's own single keys (pageKeys)
 }
 export type KeyAction = 'focus' | 'type' | 'none'
 
-/** `c` focuses without typing; "/" and any other printable key focus and land in the box; everything else is the page's. */
+/** `c` focuses without typing, where the page has no use of its own for it; "/" and any other printable key focus and land in the box; everything else is the page's. */
 export function keyAction(f: KeyFacts): KeyAction {
   if (f.mod || f.typing || f.dialog || f.popover || f.touring || f.owns) return 'none'
   if (f.key.length !== 1 || f.key === ' ') return 'none' // Enter, arrows, Escape, Tab…; a space scrolls
   if (f.sinceG < CHORD_MS && f.key !== 'g') return 'none'
-  if (f.key === 'c') return 'focus'
   if (f.key === '/') return f.filter ? 'none' : 'type'
-  if (SHORTCUTS.has(f.key)) return 'none'
+  if (f.keys.has(f.key)) return 'none'
+  if (f.key === 'c') return 'focus'
   return 'type'
 }
 

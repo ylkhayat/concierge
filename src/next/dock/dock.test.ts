@@ -2,7 +2,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { appendDraft, draftOf, setDraft } from '../../draft.ts'
-import { changeOf, escAction, keyAction, liftOf, takesFocus, type FocusFacts, type KeyFacts } from './focus.ts'
+import {
+  changeOf,
+  escAction,
+  keyAction,
+  liftOf,
+  pageKeys,
+  takesFocus,
+  type FocusFacts,
+  type KeyFacts,
+  type Spot,
+} from './focus.ts'
 import { movedTo, navItems, parseNav, routeCtxOf, toAction, type NavCtx } from './nav.ts'
 import { createDock, CHIP_MS, NOTE_MS, type Reg } from './store.ts'
 
@@ -91,7 +101,9 @@ test('the "Moved to" note lasts 4 s, Back runs once, and a chip goes with its pa
 })
 
 // ── focus ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-const k = (key: string, o: Partial<KeyFacts> = {}): KeyFacts => ({
+const PR: Spot = { page: 'work', item: true, pr: true }
+const on = (page: string): Spot => ({ page, item: false, pr: false })
+const k = (key: string, o: Partial<KeyFacts> = {}, at = PR): KeyFacts => ({
   key,
   mod: false,
   typing: false,
@@ -101,15 +113,27 @@ const k = (key: string, o: Partial<KeyFacts> = {}): KeyFacts => ({
   owns: false,
   filter: false,
   sinceG: 1e9,
+  keys: pageKeys(at),
   ...o,
 })
-test('shortcuts win over type-to-focus; any other printable key types; c always focuses', () => {
-  for (const key of ['j', 'k', 'g', 'o', 'r', 'e', 's', 'p', '1', '2', '3', '.', '?'])
+test("the page's keys win over type-to-focus; any other printable key types; c focuses", () => {
+  for (const key of ['j', 'k', 'g', 'o', 'r', 's', 'p', '1', '2', '.', '[', ']', '?', 'z'])
     assert.equal(keyAction(k(key)), 'none', key)
-  for (const key of ['a', 'b', 'w', 'x', 'z', 'ä', '4', '#', 'J']) assert.equal(keyAction(k(key)), 'type', key)
+  for (const key of ['a', 'b', 'w', 'ä', '4', '#', 'J']) assert.equal(keyAction(k(key)), 'type', key)
   assert.equal(keyAction(k('c')), 'focus')
   assert.equal(keyAction(k('/')), 'type')
   assert.equal(keyAction(k('/', { filter: true })), 'none') // the page's filter gets "/"
+})
+test('a page keeps the keys that act on it, and only there', () => {
+  // the second x of "stop twice", c that copies the standup, n and i that start a plan
+  for (const [page, keys] of [
+    ['agents', 'xo'],
+    ['standup', 'cths123'],
+    ['plans', 'ni'],
+  ])
+    for (const key of keys) assert.equal(keyAction(k(key, {}, on(page))), 'none', `${key} in ${page}`)
+  for (const key of 'xnthz') assert.equal(keyAction(k(key, {}, on('inbox'))), 'type', key)
+  assert.equal(keyAction(k('c', {}, on('inbox'))), 'focus')
 })
 test('never over a field, a dialog, a popover, a tour, a key-owning control, a chord or a modifier', () => {
   for (const o of [

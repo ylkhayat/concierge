@@ -48,7 +48,7 @@ import { refresh, useApi, useLive } from '../../query.ts'
 import type { Run } from '../agents/agentRows.ts'
 import { composer, facts, focusDock } from './dom.ts'
 import { stack, useStackShown } from './stack.ts'
-import { changeOf, escAction, keyAction, liftOf } from './focus.ts'
+import { changeOf, escAction, keyAction, liftOf, pageKeys } from './focus.ts'
 import { DockHooksContext, type DockHooks, type Submit } from './hooks.ts'
 import { DeskNote, GuessNote, HeldNote, placeItems } from './parts.tsx'
 import { announce, useDesk } from './useDesk.ts'
@@ -657,7 +657,8 @@ export function ChatDock({ shell }: { shell: Shell }) {
     const on = (e: KeyboardEvent) => {
       if (e.key === 'g') g = Date.now()
       const el = (e.target as HTMLElement | null) ?? document.body
-      const f = facts()
+      const f = facts(),
+        { shell } = live.current
       const a = keyAction({
         key: e.key,
         mod: e.ctrlKey || e.metaKey || e.altKey,
@@ -668,6 +669,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
         owns: !!el.closest?.('[role=tablist],[role=listbox],[role=menu],[role=radiogroup],[data-board-keys]'),
         filter: !!document.querySelector('input[data-filter]'),
         sinceG: e.key === 'g' ? 1e9 : Date.now() - g,
+        keys: pageKeys({ page: shell.dest, item: shell.hasList, pr: !!shell.openPr }),
       })
       if (a === 'none') return
       const box = composer()
