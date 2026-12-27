@@ -90,7 +90,7 @@ test('the composer is mounted once, in the shell, under the whole stage: never i
   const app = read('../NextApp.tsx')
   assert.equal(app.match(/<ChatDock\b/g)?.length, 1)
   // after the stage (the Caught/Suspense block), inside the main column: never under the route switch
-  assert.match(app, /<\/Caught>\s*<\/div>\s*\{\/\*[^]*?\*\/\}\s*<ChatDock\b/)
+  assert.match(app, /<\/Caught>\s*<\/div>\s*\{\/\*[^]*?\*\/\}\s*<Caught [^>]*>\s*<ChatDock\b/)
   assert.match(frame, /<footer\s+className="dock chat-frame"/)
 })
 

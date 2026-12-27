@@ -159,6 +159,14 @@
 .shell-body > .dock-row {
   grid-area: 2 / list-start / 3 / main-end;
 }
+/* a part of the shell that stopped (ui/Caught.tsx): a line that takes a row of its own under everything, and the chat
+   box's in the chat box's place */
+.shell > [data-caught] {
+  grid-column: 1 / -1;
+}
+.shell-body > [data-caught] {
+  grid-area: dock;
+}
 /* Settings' own list of pages: as wide as the list column where the window has one */
 .shell-settings {
   --settings-nav: var(--nav-w);

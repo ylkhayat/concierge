@@ -10,11 +10,13 @@ import { timers } from '../every.ts'
 import type { Hono as App } from 'hono'
 
 export function debugRoutes(app: App) {
-  // the page's slow moments (src/slowUi.ts), into this machine's log, where its logs page shows them
+  // the page's slow moments (src/slowUi.ts) and the parts of it that stopped (src/stopped.ts), into this machine's log, where its logs page shows them
   app.post('/debug/ui', async (c) => {
-    const { lines } = await c.req.json<{ lines?: unknown }>().catch(() => ({ lines: [] }))
+    const { lines, stopped } = await c.req
+      .json<{ lines?: unknown; stopped?: unknown }>()
+      .catch(() => ({ lines: [], stopped: false }))
     for (const l of (Array.isArray(lines) ? lines : []).slice(0, 20))
-      if (typeof l === 'string') console.warn(`slow ui: ${l.slice(0, 200)}`)
+      if (typeof l === 'string') console.warn(`${stopped === true ? 'ui stopped' : 'slow ui'}: ${l.slice(0, 200)}`)
     return c.json({ ok: true })
   })
   // where this server's thread spends its time, for a few seconds (profile.ts): ?seconds=10

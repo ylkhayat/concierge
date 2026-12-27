@@ -930,61 +930,63 @@ export function NextApp() {
       style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}
     >
       {!narrow && (
-        <Rail
-          side={sidebar}
-          places={[...main, ...own]}
-          more={more}
-          hidden={coarse ? [] : [['g ,', 'Settings']]}
-          head={
-            focusRepos.length > 1 && (
-              <Menu
-                variant="ghost"
-                label={focus ? `Repository: ${focus}. Switch` : 'Every repository. Switch'}
-                tip={sidebar ? undefined : (focus ?? 'Every repository')}
-                tipSide="right"
-                side={sidebar ? 'bottom' : 'right'}
-                align="start"
-                items={plain(repoItems)}
-                className="nav-item mb-1"
-              >
-                <NavParts label={focus ? repoName(focus) : 'Every repository'}>
-                  {focus ? (
-                    <span
-                      aria-hidden
-                      className={`grid size-full place-items-center rounded-chip text-micro font-semibold uppercase ${appColor(focus).tile}`}
-                    >
-                      {repoName(focus).slice(0, 1)}
-                    </span>
-                  ) : (
-                    <LayoutGrid aria-hidden />
-                  )}
-                </NavParts>
-              </Menu>
-            )
-          }
-          foot={
-            <>
-              <StatusSlot troubles={troubles} up={update} side={sidebar} onSettings={setSettingsOpen} />
-              <AlertsButton pop={alertsPop} side={sidebar} />
-              <Menu
-                variant="ghost"
-                label={`${myName}: the theme, the level and Settings`}
-                tip={sidebar ? undefined : 'You, the theme and Settings'}
-                tipSide="right"
-                side="top"
-                align="start"
-                items={plain(youItems)}
-                data-on={settingsOpen ? '' : undefined}
-                className="nav-item"
-              >
-                {/* a newer version is out: a dot on you, and the menu's "Update Concierge" */}
-                <NavParts label={myName} dot={update.behind && !update.busy}>
-                  <Avatar name={myName} src={me?.avatar || undefined} />
-                </NavParts>
-              </Menu>
-            </>
-          }
-        />
+        <Caught what="The sidebar" line>
+          <Rail
+            side={sidebar}
+            places={[...main, ...own]}
+            more={more}
+            hidden={coarse ? [] : [['g ,', 'Settings']]}
+            head={
+              focusRepos.length > 1 && (
+                <Menu
+                  variant="ghost"
+                  label={focus ? `Repository: ${focus}. Switch` : 'Every repository. Switch'}
+                  tip={sidebar ? undefined : (focus ?? 'Every repository')}
+                  tipSide="right"
+                  side={sidebar ? 'bottom' : 'right'}
+                  align="start"
+                  items={plain(repoItems)}
+                  className="nav-item mb-1"
+                >
+                  <NavParts label={focus ? repoName(focus) : 'Every repository'}>
+                    {focus ? (
+                      <span
+                        aria-hidden
+                        className={`grid size-full place-items-center rounded-chip text-micro font-semibold uppercase ${appColor(focus).tile}`}
+                      >
+                        {repoName(focus).slice(0, 1)}
+                      </span>
+                    ) : (
+                      <LayoutGrid aria-hidden />
+                    )}
+                  </NavParts>
+                </Menu>
+              )
+            }
+            foot={
+              <>
+                <StatusSlot troubles={troubles} up={update} side={sidebar} onSettings={setSettingsOpen} />
+                <AlertsButton pop={alertsPop} side={sidebar} />
+                <Menu
+                  variant="ghost"
+                  label={`${myName}: the theme, the level and Settings`}
+                  tip={sidebar ? undefined : 'You, the theme and Settings'}
+                  tipSide="right"
+                  side="top"
+                  align="start"
+                  items={plain(youItems)}
+                  data-on={settingsOpen ? '' : undefined}
+                  className="nav-item"
+                >
+                  {/* a newer version is out: a dot on you, and the menu's "Update Concierge" */}
+                  <NavParts label={myName} dot={update.behind && !update.busy}>
+                    <Avatar name={myName} src={me?.avatar || undefined} />
+                  </NavParts>
+                </Menu>
+              </>
+            }
+          />
+        </Caught>
       )}
       {listed && dest === 'work' && (
         <ReadAhead
@@ -1016,7 +1018,11 @@ export function NextApp() {
             box is in the shell's own `dock` area, the same place on every page */}
         <div className="shell-body" data-listed={listed ? '' : undefined}>
           {beside && listed && !awayFocus && (
-            <aside className={`shell-list ${settingsOpen || focused ? 'hidden' : ''}`}>{list}</aside>
+            <aside className={`shell-list ${settingsOpen || focused ? 'hidden' : ''}`}>
+              <Caught what="The list" at={dest}>
+                {list}
+              </Caught>
+            </aside>
           )}
           <div className="shell-main relative flex min-h-0 min-w-0 flex-col">
             {/* Settings fills the content area with the rail still there; what was open stays mounted behind it, as it was */}
@@ -1047,7 +1053,7 @@ export function NextApp() {
               </div>
             )}
             <div className={`shell-page relative flex min-h-0 min-w-0 flex-1 flex-col ${settingsOpen ? 'hidden' : ''}`}>
-              <Caught key={dest} what={NAMES[dest]}>
+              <Caught key={dest} what={NAMES[dest]} at={selected}>
                 <Suspense fallback={<Waiting />}>
                   {awayFocus ? (
                     <AwayRepo repo={focus!} onAllApps={() => setFocus(undefined)} />
@@ -1055,7 +1061,11 @@ export function NextApp() {
                     <>
                       {/* the list alone is the page; it stays mounted behind an open item: back on it, its rows are where they were */}
                       {!beside && (
-                        <div className={listShown ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>{list}</div>
+                        <div className={listShown ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>
+                          <Caught what="The list" at={dest}>
+                            {list}
+                          </Caught>
+                        </div>
                       )}
                       <main
                         data-detail
@@ -1156,92 +1166,111 @@ export function NextApp() {
               </Caught>
             </div>
             {/* the one cursor of the app: it answers on the page itself (src/next/cursor) */}
-            <Cursor />
+            <Caught what="The pointer" line>
+              <Cursor />
+            </Caught>
           </div>
           {/* the one chat box of the app, under the whole stage: the list and the open item alike (src/next/dock) */}
-          <ChatDock
-            shell={{
-              dest,
-              basic,
-              toast,
-              hasList: !!selected && listed,
-              openPr: shell.pr?.id,
-              openTicket: shell.ticket,
-              dests: [
-                { id: 'inbox', label: NAMES.inbox },
-                { id: 'work', label: NAMES.work },
-                ...(basic ? [] : [{ id: 'agents', label: NAMES.agents }]),
-                { id: 'standup', label: NAMES.standup },
-                ...(basic ? [] : [{ id: 'skills', label: NAMES.skills }]),
-                { id: 'plans', label: NAMES.plans },
-                ...designDests({ designer, basic }),
-                ...(basic || !repos.length ? [] : [{ id: 'codebase', label: NAMES.codebase }]),
-              ],
-              goPr,
-              goTicket,
-              goDest: (d, arg) => {
-                const v = designViewOfDest(d) // (/design, /components, /tokens: Design, on that view)
-                if (v) go('design', undefined, v)
-                else if (d === 'codebase') goCodebase(arg)
-                else go(d as Dest)
-              },
-              openSettings: (page) => (page ? setSettingsOpen(page as SettingsTab) : openSettings()),
-              toList: () => select(undefined),
-              // the way back to where you are now, made before a move (Esc or "Back" in the note)
-              here: () => {
-                const r = route,
-                  was = settingsOpen
-                return () => {
-                  write(r, 'push')
-                  setSettingsOpen(was)
-                }
-              },
-            }}
-          />
+          <Caught what="The chat box" line>
+            <ChatDock
+              shell={{
+                dest,
+                basic,
+                toast,
+                hasList: !!selected && listed,
+                openPr: shell.pr?.id,
+                openTicket: shell.ticket,
+                dests: [
+                  { id: 'inbox', label: NAMES.inbox },
+                  { id: 'work', label: NAMES.work },
+                  ...(basic ? [] : [{ id: 'agents', label: NAMES.agents }]),
+                  { id: 'standup', label: NAMES.standup },
+                  ...(basic ? [] : [{ id: 'skills', label: NAMES.skills }]),
+                  { id: 'plans', label: NAMES.plans },
+                  ...designDests({ designer, basic }),
+                  ...(basic || !repos.length ? [] : [{ id: 'codebase', label: NAMES.codebase }]),
+                ],
+                goPr,
+                goTicket,
+                goDest: (d, arg) => {
+                  const v = designViewOfDest(d) // (/design, /components, /tokens: Design, on that view)
+                  if (v) go('design', undefined, v)
+                  else if (d === 'codebase') goCodebase(arg)
+                  else go(d as Dest)
+                },
+                openSettings: (page) => (page ? setSettingsOpen(page as SettingsTab) : openSettings()),
+                toList: () => select(undefined),
+                // the way back to where you are now, made before a move (Esc or "Back" in the note)
+                here: () => {
+                  const r = route,
+                    was = settingsOpen
+                  return () => {
+                    write(r, 'push')
+                    setSettingsOpen(was)
+                  }
+                },
+              }}
+            />
+          </Caught>
         </div>
       </div>
       {narrow && (
-        <BottomBar
-          anchor={bar}
-          places={main}
-          on={moreOn ?? [...own].find((p) => p.on)}
-          more={plain([
-            ...own.map(asItem),
-            ...moreItems,
-            { separator: true },
-            ...troubles
-              .filter((t) => t.id !== 'update')
-              .map((t) => ({
-                id: `trouble:${t.id}`,
-                label: t.says,
-                icon: AlertTriangle,
-                onSelect: fixOf(t, setSettingsOpen, update.run) ?? (() => {}),
-              })),
-            ...youItems.slice(1),
-          ])}
-        />
+        <Caught what="The bar" line>
+          <BottomBar
+            anchor={bar}
+            places={main}
+            on={moreOn ?? [...own].find((p) => p.on)}
+            more={plain([
+              ...own.map(asItem),
+              ...moreItems,
+              { separator: true },
+              ...troubles
+                .filter((t) => t.id !== 'update')
+                .map((t) => ({
+                  id: `trouble:${t.id}`,
+                  label: t.says,
+                  icon: AlertTriangle,
+                  onSelect: fixOf(t, setSettingsOpen, update.run) ?? (() => {}),
+                })),
+              ...youItems.slice(1),
+            ])}
+          />
+        </Caught>
       )}
-      <AlertsPopover
-        pop={alertsPop}
-        onOpen={openAlert}
-        onSettings={setSettingsOpen}
-        isOpen={(a) =>
-          a.kind === 'pr' ? shell.pr?.id === a.target : a.kind === 'ticket' ? shell.ticket === a.target : false
-        }
-      />
+      <Caught what="Alerts" line>
+        <AlertsPopover
+          pop={alertsPop}
+          onOpen={openAlert}
+          onSettings={setSettingsOpen}
+          isOpen={(a) =>
+            a.kind === 'pr' ? shell.pr?.id === a.target : a.kind === 'ticket' ? shell.ticket === a.target : false
+          }
+        />
+      </Caught>
 
-      <KeyHints />
+      <Caught what="The key hints" line>
+        <KeyHints />
+      </Caught>
       {levelSwitch.dialog}
-      <PaletteLive
-        selected={selected}
-        onPr={goPr}
-        onTicket={goTicket}
-        sheet={sheetGroups}
-        commands={[
-          // Go to: each place with its own icon and keys (the rail's), its sub-lists too (Pull requests, Tickets)
-          ...paletteViews
-            .flatMap((p) => [p, ...(p.sub ?? [])])
-            .map((p) => ({
+      <Caught what="The command palette" line>
+        <PaletteLive
+          selected={selected}
+          onPr={goPr}
+          onTicket={goTicket}
+          sheet={sheetGroups}
+          commands={[
+            // Go to: each place with its own icon and keys (the rail's), its sub-lists too (Pull requests, Tickets)
+            ...paletteViews
+              .flatMap((p) => [p, ...(p.sub ?? [])])
+              .map((p) => ({
+                id: p.key,
+                label: p.label,
+                icon: p.icon,
+                keys: p.keys,
+                group: 'Go to' as const,
+                run: p.go,
+              })),
+            ...more.map((p) => ({
               id: p.key,
               label: p.label,
               icon: p.icon,
@@ -1249,39 +1278,32 @@ export function NextApp() {
               group: 'Go to' as const,
               run: p.go,
             })),
-          ...more.map((p) => ({
-            id: p.key,
-            label: p.label,
-            icon: p.icon,
-            keys: p.keys,
-            group: 'Go to' as const,
-            run: p.go,
-          })),
-          { id: 'alerts', label: 'Alerts', icon: Bell, keys: K.goAlerts, group: 'Go to' as const, run: chords.a },
-          ...(basic ? [] : repos).map((r) => ({
-            id: `map:${r}`,
-            label: `Codebase: ${r}`,
-            icon: MapIcon,
-            group: 'Go to' as const,
-            run: () => goCodebase(r),
-          })),
-          { id: 'sync', label: SAY.refresh, hint: 'GitHub and Linear', icon: RefreshCw, run: sync },
-          ...adv(basic, {
-            id: 'load',
-            label: 'What is running',
-            hint: 'agents, crit servers',
-            icon: Server,
-            run: () => go('agents'),
-          }),
-          { id: 'settings', label: 'Settings', icon: Settings2, keys: K.goSettings, run: openSettings },
-          {
-            id: 'theme',
-            label: `Switch to ${dark ? 'light' : 'dark'} theme`,
-            icon: dark ? Sun : Moon,
-            run: () => setTheme(dark ? 'light' : 'dark'),
-          },
-        ]}
-      />
+            { id: 'alerts', label: 'Alerts', icon: Bell, keys: K.goAlerts, group: 'Go to' as const, run: chords.a },
+            ...(basic ? [] : repos).map((r) => ({
+              id: `map:${r}`,
+              label: `Codebase: ${r}`,
+              icon: MapIcon,
+              group: 'Go to' as const,
+              run: () => goCodebase(r),
+            })),
+            { id: 'sync', label: SAY.refresh, hint: 'GitHub and Linear', icon: RefreshCw, run: sync },
+            ...adv(basic, {
+              id: 'load',
+              label: 'What is running',
+              hint: 'agents, crit servers',
+              icon: Server,
+              run: () => go('agents'),
+            }),
+            { id: 'settings', label: 'Settings', icon: Settings2, keys: K.goSettings, run: openSettings },
+            {
+              id: 'theme',
+              label: `Switch to ${dark ? 'light' : 'dark'} theme`,
+              icon: dark ? Sun : Moon,
+              run: () => setTheme(dark ? 'light' : 'dark'),
+            },
+          ]}
+        />
+      </Caught>
       {beside ? (
         <Toaster
           position="bottom-left"

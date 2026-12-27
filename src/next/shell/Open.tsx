@@ -8,6 +8,7 @@ import { NotHere } from '../../components/NotHere.tsx'
 import { Button } from '../../design/Button.tsx'
 import { ThreadSkeleton } from '../../design/Skeleton.tsx'
 import { useAct } from '../../act.ts'
+import { Caught } from '../../ui/Caught.tsx'
 import { api, useNow, useStable } from '../../lib.ts'
 import { useExecOf, useFeed, useHealthOf } from '../../live.ts'
 import type { Say } from '../../toast.ts'
@@ -131,7 +132,9 @@ export function Open({
       <div className="relative min-h-0 flex-1">
         {open.stack ? (
           <Detail key={open.stack}>
-            <StackLive selected={selected!} onSelect={onPr} onTicket={onTicket} />
+            <Caught what="This stack">
+              <StackLive selected={selected!} onSelect={onPr} onTicket={onTicket} />
+            </Caught>
           </Detail>
         ) : page ? null : open.opening ? (
           <ThreadSkeleton />
@@ -156,16 +159,18 @@ export function Open({
         {prs.map((id) => (
           <Activity key={`pr:${id}`} mode={!open.stack && id === open.pr ? 'visible' : 'hidden'}>
             <Detail>
-              <PrLive
-                id={id}
-                selected={selected}
-                onBack={onBack}
-                toast={toast}
-                onSelect={onPr}
-                onOpenLinked={(l) => shown.current === id && (l.kind === 'ticket' ? onTicket(l.id) : onPr(l.id))}
-                refreshing={refreshing}
-                onSync={onSync}
-              />
+              <Caught what="This pull request">
+                <PrLive
+                  id={id}
+                  selected={selected}
+                  onBack={onBack}
+                  toast={toast}
+                  onSelect={onPr}
+                  onOpenLinked={(l) => shown.current === id && (l.kind === 'ticket' ? onTicket(l.id) : onPr(l.id))}
+                  refreshing={refreshing}
+                  onSync={onSync}
+                />
+              </Caught>
             </Detail>
           </Activity>
         ))}
@@ -173,14 +178,16 @@ export function Open({
           <Activity key={`ticket:${id}`} mode={!open.stack && !open.pr && id === open.ticket ? 'visible' : 'hidden'}>
             <div className="@container h-full">
               <Detail>
-                <TicketLive
-                  id={id}
-                  selected={selected}
-                  onSelect={onTicket}
-                  onBack={onBack}
-                  toast={toast}
-                  onOpenLinked={(l) => shown.current === id && (l.kind === 'pr' ? onPr(l.id) : onTicket(l.id))}
-                />
+                <Caught what="This ticket">
+                  <TicketLive
+                    id={id}
+                    selected={selected}
+                    onSelect={onTicket}
+                    onBack={onBack}
+                    toast={toast}
+                    onOpenLinked={(l) => shown.current === id && (l.kind === 'pr' ? onPr(l.id) : onTicket(l.id))}
+                  />
+                </Caught>
               </Detail>
             </div>
           </Activity>

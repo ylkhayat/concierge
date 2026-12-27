@@ -57,7 +57,7 @@ function Root() {
     return () => m.removeEventListener('change', f)
   }, [])
   return (
-    <Caught what="Concierge">
+    <Caught what="Concierge" whole>
       <Suspense fallback={null}>{phone ? <MobileApp /> : <NextApp />}</Suspense>
     </Caught>
   )
