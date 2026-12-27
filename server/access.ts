@@ -5,6 +5,8 @@
 // its owner (and an alert says so). A link that doesn't pass who is calling can't be checked this way: it is let in only
 // when CONCIERGE_PASSWORD is set (the password is then what protects it), else refused. With a password set, it is
 // asked on top.
+import type { Hono } from 'hono'
+import { basicAuth } from 'hono/basic-auth'
 import { alertAs } from './alerts.ts'
 import { config, saveConfig } from './config.ts'
 import { setting } from './paths.ts'
@@ -54,4 +56,15 @@ export function refuse(w: Who): string | undefined {
   return list.includes(w.login)
     ? undefined
     : `${w.login} may not open this Concierge: its owner adds people in Settings → Machines.`
+}
+
+/**
+ * Asks for the password, when one is set, before anything `root` serves from here on: anyone who reaches the dashboard
+ * can start agents that run commands and push. Docker's health check has no password, so the one thing it asks is
+ * answered first: that the process is up, and nothing else.
+ */
+export function askPassword(root: Hono) {
+  root.get('/api/alive', (c) => c.text('ok'))
+  if (setting('PASSWORD'))
+    root.use('/*', basicAuth({ username: setting('USER') ?? 'deck', password: setting('PASSWORD')! }))
 }

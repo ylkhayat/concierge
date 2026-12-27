@@ -9,7 +9,6 @@ import { stale } from '../live.ts'
 import { storybookFile } from '../visuals.ts'
 import { compress } from 'hono/compress'
 import { createGzip, constants as zconst } from 'node:zlib'
-import { basicAuth } from 'hono/basic-auth'
 import { alertAs, condition } from '../alerts.ts'
 import { fleet } from '../fleet.ts'
 import { behind, overdue, readLatest, type Running } from '../versions.ts'
@@ -29,7 +28,7 @@ import { saveSecrets, SECRETS_FILE } from '../scrub.ts'
 import { connections, accountConnections } from '../connections.ts'
 import { reloadConfig } from '../config.ts'
 import { accountOf, accounts, identityOf, loginText, envOf as accountEnv } from '../providers.ts'
-import { refuse, whoFrom } from '../access.ts'
+import { askPassword, refuse, whoFrom } from '../access.ts'
 import {
   brokenSkillLinks,
   markClones,
@@ -531,9 +530,7 @@ export function startAlign() {
           403,
         )
   })
-  // a password, when set: anyone who reaches the dashboard can start agents that run commands and push
-  if (setting('PASSWORD'))
-    root.use('/*', basicAuth({ username: setting('USER') ?? 'deck', password: setting('PASSWORD')! }))
+  askPassword(root)
   root.use('/*', async (c, next) => {
     if (!c.req.path.endsWith('/events')) return squeeze(c, next)
     await next()

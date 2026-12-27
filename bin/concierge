@@ -27,7 +27,7 @@ start() {
   # nohup + the user's PATH, so the server can find claude, gh, crit and pnpm after this shell exits
   NODE_ENV=production nohup node "$APP/server/index.ts" >>"$LOG" 2>&1 &
   echo $! >"$PID"
-  for _ in {1..20}; do curl -sf "$URL/api/me" >/dev/null && { echo "Concierge running at $URL"; return; }; sleep 0.25; done
+  for _ in {1..20}; do curl -sf "$URL/api/alive" >/dev/null && { echo "Concierge running at $URL"; return; }; sleep 0.25; done
   echo "Concierge did not come up, see $LOG" >&2; tail -5 "$LOG" >&2; exit 1
 }
 

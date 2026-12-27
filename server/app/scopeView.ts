@@ -319,8 +319,6 @@ export function startScopeView() {
     return c.json({ ok: true })
   })
   // machine: which of two machines runs it (DECK_NAME), so crit links opened through the shared link reach this one.
-  // alive: answers without asking anything else (GitHub, the agents), for Docker's health check
-  app.get('/alive', (c) => c.text('ok'))
   app.get('/me', async (c) =>
     c.json({
       ...(await getMe()),
