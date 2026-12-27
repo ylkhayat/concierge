@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { stoppedRuns, treeOf } from './load.ts'
+import { oursOf, stoppedRuns, treeOf } from './load.ts'
 import { state } from './store.ts'
 
 test('treeOf takes a process and everything below it, nothing beside it', () => {
@@ -9,6 +9,16 @@ test('treeOf takes a process and everything below it, nothing beside it', () => 
     treeOf(10, [p(10, 1), p(11, 10), p(12, 11), p(20, 1), p(21, 20)]).map((x) => x.pid),
     [10, 11, 12],
   )
+})
+
+test('in the container what outlived its parent is still the server’s, whether it or an init is PID 1; elsewhere it is not', () => {
+  const p = (pid: number, ppid: number) => ({ pid, ppid, cpu: 0, mb: 0, cmd: '' })
+  const pids = (me: number, all: ReturnType<typeof p>[], container: boolean) =>
+    oursOf(me, all, container).map((x) => x.pid)
+  // 7 the server under an init, 20 a run of its, 30 a test run whose agent is gone, 40 a `docker exec`
+  assert.deepEqual(pids(7, [p(1, 0), p(7, 1), p(20, 7), p(30, 1), p(31, 30), p(40, 0)], true).sort(), [20, 30, 31])
+  assert.deepEqual(pids(1, [p(1, 0), p(20, 1), p(30, 1), p(31, 30), p(40, 0)], true).sort(), [20, 30, 31])
+  assert.deepEqual(pids(7, [p(1, 0), p(7, 1), p(20, 7), p(30, 1)], false), [20])
 })
 
 test('stopped runs: failed, killed and cancelled ones from the last week, unless something ran for the ticket since', () => {

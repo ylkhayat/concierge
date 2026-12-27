@@ -13,6 +13,9 @@ services:
     # are reachable from your browser as-is. On Docker Desktop turn it on once:
     # Settings → Resources → Network → "Enable host networking" (Docker Desktop 4.34+).
     network_mode: host
+    # an init as PID 1: it reaps what git and the agents leave behind (the server only waits for what it started itself)
+    # and passes Docker's stop on to the server
+    init: true
     # DECK_MEMORY=20g: the most the agents may take together. Past it the kernel ends the biggest process in here (a
     # typecheck, as a rule) instead of starving the machine: Tailscale, the standby and the server's own host stay up.
     # Unset: no limit

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { readdir, readFile, statfs } from 'node:fs/promises'
 import { availableParallelism, freemem, homedir, totalmem } from 'node:os'
 import { capture } from './proc.ts'
@@ -44,6 +45,13 @@ export const treeOf = (root: number, all: Proc[]): Proc[] => {
   for (let i = 0; i < out.length; i++) out.push(...all.filter((p) => p.ppid === out[i].pid))
   return out
 }
+const IN_CONTAINER = existsSync('/.dockerenv')
+/**
+ * What the server at `me` has running: all below it, and in the container also what outlived its parent. Docker's init
+ * (PID 1, docker-compose.yml) takes those over, and nothing but this server's work runs there.
+ */
+export const oursOf = (me: number, all: Proc[], container = IN_CONTAINER): Proc[] =>
+  treeOf(container ? 1 : me, all).filter((p) => p.pid !== me && p.pid !== 1)
 const plus = (u: { cpu: number; mb: number }, cpu: number, mb: number) => ({ cpu: u.cpu + cpu, mb: u.mb + mb })
 const sum = (t: Proc[]) => ({ cpu: Math.round(t.reduce((n, p) => n + p.cpu, 0)), mb: t.reduce((n, p) => n + p.mb, 0) })
 const alive = (pid: number) => {
@@ -117,7 +125,7 @@ async function snapshot() {
   const all = await ps()
   const crit = await crits(all)
   const critPids = new Set(crit.flatMap((c) => c.tree.map((p) => p.pid)))
-  const ours = treeOf(process.pid, all).filter((p) => p.pid !== process.pid && !critPids.has(p.pid))
+  const ours = oursOf(process.pid, all).filter((p) => !critPids.has(p.pid))
   // agents whose parent is gone (a restart mid-run): they keep burning until killed
   const strays = all.filter(
     (p) => p.ppid === 1 && /\bclaude\b.*--output-format stream-json/.test(p.cmd) && !ours.some((o) => o.pid === p.pid),
@@ -147,7 +155,7 @@ async function machine() {
 /** What this process's agents use (on a worker: the ones it runs for the control plane). */
 export const ownUsage = async () => {
   const all = await ps()
-  return sum(treeOf(process.pid, all).filter((p) => p.pid !== process.pid))
+  return sum(oursOf(process.pid, all))
 }
 
 /**
