@@ -14,7 +14,6 @@ body:
     attributes:
       label: How you run it
       options:
-        - Prebuilt image (docker-compose.image.yml)
         - Docker Compose from source
         - Without Docker (install.sh)
         - The demo in the browser
@@ -25,7 +24,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Settings → About, or the image tag.
+      description: Settings → About.
   - type: dropdown
     id: level
     attributes:

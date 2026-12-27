@@ -9,7 +9,6 @@ body:
     attributes:
       label: How you run it
       options:
-        - Prebuilt image
         - Docker Compose from source
         - Without Docker
         - Several machines

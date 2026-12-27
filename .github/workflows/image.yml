@@ -1,4 +1,5 @@
-# The prebuilt image: ghcr.io/ylkhayat/concierge, for `docker compose -f docker-compose.image.yml up -d` (README → Install).
+# The prebuilt image: ghcr.io/ylkhayat/concierge, for `docker compose -f docker-compose.image.yml up -d`.
+# None is published yet: the docs name it once the first one is.
 # It runs only when a version tag is pushed (`git tag v0.1.0 && git push --tags`) or when started by hand from the Actions
 # tab. A push to main publishes nothing.
 #
