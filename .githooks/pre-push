@@ -1,0 +1,9 @@
+#!/bin/sh
+# Formatting is what most often fails the first job of CI, and it is known in seconds here. `pnpm install` points git at
+# this folder (the `prepare` script of package.json). `git push --no-verify` goes past it.
+[ -z "$CI" ] || exit 0
+[ -x node_modules/.bin/prettier ] || exit 0 # a clone with nothing installed has nothing to check with
+pnpm -s format:check || {
+  echo 'Not pushed: run pnpm format, commit what it changed, and push again.' >&2
+  exit 1
+}

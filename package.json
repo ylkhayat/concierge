@@ -9,6 +9,7 @@
     "test": "node scripts/shard.mjs 1/1",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write --log-level warn \"**/*.{ts,tsx,mjs,css}\"",
+    "prepare": "if [ -z \"$CI\" ] && [ -e .git ]; then git config core.hooksPath .githooks || true; fi",
     "format:check": "prettier --check \"**/*.{ts,tsx,mjs,css}\"",
     "lint": "node scripts/lint.mjs",
     "brand": "node scripts/brand.mjs",

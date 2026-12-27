@@ -32,7 +32,7 @@ pnpm check        # format check, typecheck, tests (about four minutes)
 pnpm format       # fixes formatting
 ```
 
-CI runs the same three steps.
+CI runs the same three steps. `pnpm install` also turns on a git hook that runs `pnpm format:check` before each push (`.githooks/pre-push`).
 
 ## Where things are
 
