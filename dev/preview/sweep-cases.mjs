@@ -9,6 +9,9 @@ export const CASES = [
   'place.plans-plan-p1-mock-planning.agents 1247x947@1 basic dark',
   'place.plans-plan-p1-mock-planning 1156x900@1 advanced light',
   'place.plans-plan-p1-mock-planning 1200x900@1 advanced dark',
+  // (a pane 560 to 620 wide, where the bar's strip ran under its end chip)
+  'place.plans-plan-p1-mock-planning 1216x900@1,1245x900@1,1275x900@1,1276x900@1 advanced dark',
+  'place.plans-plan-p1-mock-planning 1216x900@1,1245x900@1,1275x900@1,1276x900@1 basic light',
   'pressed.agents-graph-open 1440x608@1,703x600@1.05 advanced dark',
   'place.codebase-lens-graph 1699x1115@1,700x602@1.1 advanced dark',
   'pr.ticket.on-board.lane.focus-off 1545x1321@1.25 basic light',
