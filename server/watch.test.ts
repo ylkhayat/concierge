@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   addWatches,
+  jobCheck,
   jobText,
   runCheck,
   startJob,
@@ -11,10 +12,12 @@ import {
   withoutWatch,
   type Watch,
 } from './watch.ts'
-import { chmod, mkdtemp, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { proseOf } from './next.ts'
+import { config, state } from './store.ts'
+import { deps, resetSandboxForTest } from './sandbox.ts'
 
 // the live case: #5869's agent couldn't rerun lint while run 48054975435 was in progress, and asked you to do it later
 const msg =
@@ -176,7 +179,7 @@ test('a job runs in a worktree of its own, detached; the watch holds when it exi
   assert.ok(w.job!.pid && w.job!.dir === d)
   let held = false
   for (let i = 0; i < 50 && !held; i++) {
-    held = (await runCheck(w.check, d)).ok
+    held = (await jobCheck(w.check)).ok
     if (!held) await new Promise((r) => setTimeout(r, 100))
   }
   assert.ok(held)
@@ -220,4 +223,74 @@ test("a watch that can't hold ends at once, its agent woken, not left to run out
   )
   assert.deepEqual(woke, [`${w.id}:false:true`])
   assert.equal(all[w.id], undefined)
+})
+
+const held = async (w: Watch) => {
+  for (let i = 0; i < 80; i++) {
+    if ((await jobCheck(w.check)).ok) return
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  assert.fail('the job never ended')
+}
+const jobIn = async (run: string) => {
+  const d = await mkdtemp(join(tmpdir(), 'job-env-')),
+    tool = join(d, 'wt')
+  await writeFile(tool, `#!/bin/sh\necho ${d}\n`)
+  await chmod(tool, 0o755)
+  const [w] = addWatches({}, 'o/r#1', 'o/r', [{ check: '', then: 'x', run }])
+  await startJob(w, d, 'origin/b', tool, join(d, 'logs'))
+  assert.equal(w.job!.error, undefined)
+  await held(w)
+  return readFile(w.job!.log!, 'utf8')
+}
+
+test('a job and a check get the environment of a run: no key a run that may not publish is not given', async () => {
+  const s = state.settings as { publish?: boolean; publishGate?: boolean }
+  const before = { ...s }
+  process.env.LINEAR_API_KEY = 'a-write-key'
+  process.env.RUN_SEES_THIS = 'plain'
+  try {
+    s.publish = false
+    delete s.publishGate
+    const print = 'echo "key=[$LINEAR_API_KEY] seen=[$RUN_SEES_THIS] publish=[$CONCIERGE_PUBLISH]"'
+    assert.match(await jobIn(print), /key=\[\] seen=\[plain\] publish=\[0\]/)
+    assert.equal((await runCheck(print, undefined)).out, 'key=[] seen=[plain] publish=[0]')
+    s.publish = true // a run that may publish has the key, and so has what it asks for
+    assert.match(await jobIn(print), /key=\[a-write-key\] seen=\[plain\] publish=\[1\]/)
+  } finally {
+    Object.assign(s, { publish: before.publish, publishGate: before.publishGate })
+    delete process.env.LINEAR_API_KEY
+    delete process.env.RUN_SEES_THIS
+  }
+})
+
+test('a job and a check start inside the sandbox, confined as the mode says; the check on a job itself does not', async () => {
+  const wrapped: { command: string; filesystem: { denyRead: string[]; allowWrite: string[] } }[] = []
+  const load = deps.load,
+    mode = config.sandbox
+  deps.load = async () =>
+    ({
+      async initialize() {},
+      registerCommandNetworkLists() {},
+      unregisterCommandNetworkLists() {},
+      async wrapWithSandboxArgv(command: string, _sh: unknown, custom: { filesystem: never }) {
+        wrapped.push({ command, filesystem: custom.filesystem })
+        return { argv: ['/bin/sh', '-c', command], env: {} }
+      },
+    }) as never
+  config.sandbox = 'enforce'
+  resetSandboxForTest()
+  try {
+    assert.match(await jobIn('echo inside'), /^inside$/m)
+    assert.equal(wrapped.length, 1)
+    assert.match(wrapped[0].command, /echo inside/)
+    assert.ok(wrapped[0].filesystem.denyRead.some((p) => p.endsWith('secrets.json')))
+    assert.ok(!wrapped[0].filesystem.allowWrite.some((p) => p.endsWith('/logs'))) // its log is written for it
+    assert.deepEqual(await runCheck('echo checked', undefined), { ok: true, out: 'checked' })
+    assert.equal(wrapped.length, 2)
+  } finally {
+    deps.load = load
+    config.sandbox = mode
+    resetSandboxForTest()
+  }
 })

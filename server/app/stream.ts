@@ -39,7 +39,7 @@ import { applyConnectors } from '../connections.ts'
 import { poolHere } from '../pool.ts'
 import { accountOf, accounts, identityOf } from '../providers.ts'
 import { drain as drainFixes } from '../fixes.ts'
-import { jobText, runCheck, startJob, type Watch } from '../watch.ts'
+import { jobCheck, jobText, startJob, type Watch } from '../watch.ts'
 import { ask as joinAsk, hello as joinHello, status as joinStatus } from '../join.ts'
 import { config, prune, save, slow, state, STATE_DIR, snapshotNow } from '../store.ts'
 import { refusedForLimit } from '../usage.ts'
@@ -543,7 +543,7 @@ export function startStream() {
         await startJob(w, clone, b.ref, join(HOOKS_DIR, 'bin', 'concierge-wt'), join(STATE_DIR, 'jobs'))
         return { job: w.job, check: w.check }
       },
-      'job-check': async (b: { check: string }) => runCheck(String(b.check), undefined),
+      'job-check': async (b: { check: string }) => jobCheck(String(b.check)),
       'job-tail': async (b: { log: string }) => jobTail(String(b.log)),
       'job-end': async (b: { w: Watch; met: boolean }) => {
         const w = b.w,

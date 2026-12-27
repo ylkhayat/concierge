@@ -36,7 +36,17 @@ import { children, tell, planSpent, bus, note, cancelExec, enqueueExec, ticketBu
 import { onceIn } from '../effects.ts'
 import { spentText } from '../usage.ts'
 import { fixTipIn, pendingFor } from '../fixes.ts'
-import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, type Asked, type Watch } from '../watch.ts'
+import {
+  addWatches,
+  jobCheck,
+  jobText,
+  runCheck,
+  startJob,
+  tickWatches,
+  wakeText,
+  type Asked,
+  type Watch,
+} from '../watch.ts'
 import { condEnding, condFromCheck, condLabel, factsOf } from '../conds.ts'
 import { condOf, goWake, planGo, prForStep, type Direction, type Go, type GoState, type StepCtx } from '../moves.ts'
 import { slot } from '../roles.ts'
@@ -1215,7 +1225,9 @@ export async function checkWatches() {
               ? condCheck(w)
               : w.on
                 ? remoteCheck(w)
-                : runCheck(w.check, config.repos[w.repo]),
+                : w.job
+                  ? jobCheck(w.check)
+                  : runCheck(w.check, config.repos[w.repo]),
         wakeWatch,
       )) ||
       started

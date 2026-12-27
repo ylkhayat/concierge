@@ -4,11 +4,14 @@
 // final message, so it works wherever the run ran (a fleet worker too). Only your own runs set one: the check is a
 // command Concierge runs, and a review of someone else's PR mustn't get to choose that.
 import { gateEnv } from './gate.ts'
-import { mayPublish } from './publish.ts'
-import { exec, execFile, spawn } from 'node:child_process'
+import { mayPublish, offEnv } from './publish.ts'
+import { launch } from './sandbox.ts'
+import { exec, execFile, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { finished } from 'node:stream/promises'
 import { promisify } from 'node:util'
 
 export type Watch = {
@@ -101,16 +104,40 @@ export function addWatches(
   })
 }
 
-/** Run a check: exit 0 holds. Off the thread (a child process), with a time limit; a check that hangs counts as not yet. */
-// a check an agent asked for runs as its agent would: behind the push gate and the publishing switch (gate.ts, publish.ts)
-export const jobEnv = (base: NodeJS.ProcessEnv = process.env) => gateEnv(base, mayPublish(undefined))
-export const runCheck = (cmd: string, cwd: string | undefined, env?: NodeJS.ProcessEnv) =>
+// a command an agent asked for (a check, a job) runs as its agent would: in the sandbox, behind the push gate and the
+// publishing switch, and without the keys a run that may not publish is not given (gate.ts, publish.ts, sandbox.ts)
+export const jobEnv = (base: NodeJS.ProcessEnv = process.env) => {
+  const publish = mayPublish(undefined)
+  return gateEnv(publish ? base : offEnv(base), publish)
+}
+const startAsked = (cmd: string, cwd: string | undefined, env: NodeJS.ProcessEnv): ChildProcess =>
+  launch('job', '/bin/sh', ['-c', cmd], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+
+const CHECK_MS = 60_000
+const checkOut = (text: string) => text.trim().split('\n').slice(-5).join('\n').slice(0, 600)
+/** Run a check an agent wrote: exit 0 holds. Off the thread, with a time limit; a check that hangs counts as not yet. */
+export const runCheck = (cmd: string, cwd: string | undefined, env: NodeJS.ProcessEnv = jobEnv()) =>
   new Promise<{ ok: boolean; out: string }>((done) => {
-    exec(
-      cmd,
-      { cwd, env: env ?? jobEnv(), timeout: 60_000, maxBuffer: 1 << 20, shell: '/bin/sh' },
-      (e, stdout, stderr) =>
-        done({ ok: !e, out: `${stdout}${stderr}`.trim().split('\n').slice(-5).join('\n').slice(0, 600) }),
+    const child = startAsked(cmd, cwd, env)
+    let out = '',
+      err = ''
+    // only the end is shown: what a check prints is never kept whole
+    child.stdout!.on('data', (d) => (out = (out + d).slice(-20_000)))
+    child.stderr!.on('data', (d) => (err = (err + d).slice(-20_000)))
+    const timer = setTimeout(() => child.kill('SIGTERM'), CHECK_MS)
+    const end = (ok: boolean, text: string) => {
+      clearTimeout(timer)
+      done({ ok, out: checkOut(text) })
+    }
+    child.on('error', (e) => end(false, e.message))
+    // the sandbox's own notes come on the same stderr: they are not what the check printed
+    child.once('close', (code) => end(code === 0, out + err.replace(/^\[sandbox\] .*\n?/gm, '')))
+  })
+/** Run the check Concierge wrote for a job (startJob): it looks at the job's process, which the sandbox would hide. */
+export const jobCheck = (check: string) =>
+  new Promise<{ ok: boolean; out: string }>((done) => {
+    exec(check, { timeout: CHECK_MS, shell: '/bin/sh' }, (e, stdout, stderr) =>
+      done({ ok: !e, out: checkOut(`${stdout}${stderr}`) }),
     )
   })
 
@@ -149,34 +176,58 @@ export const wakeText = (w: Watch, met: boolean) =>
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 /**
  * Start a job: a worktree from the agents' pool at its ref (leased to the job's own process, CONCIERGE_RUN=side-<id>,
- * so it is free again the moment the job ends, a restart included), the command detached in it with its output to a
- * log and its exit code to a file. The watch then holds once the exit file is there, or once its process is gone
- * (a restart killed it). Never throws: a job that can't start says why in job.error, and the watch holds at once.
+ * so it is free again the moment the job ends, a restart included), the command started in it as an agent's own
+ * process is, its output to a log and its exit code to a file. Both files are written here, not by the command: a
+ * confined job can't write in the state folder. The watch then holds once the exit file is there, or once its process
+ * is gone (a restart ended it). Never throws: a job that can't start says why in job.error, and the watch holds at once.
  */
 export async function startJob(w: Watch, clone: string, ref: string, tool: string, logs: string): Promise<void> {
   const j = w.job!
   await mkdir(logs, { recursive: true })
   j.log = join(logs, `${w.id}.log`)
   j.exit = join(logs, `${w.id}.exit`)
-  // the same gate as an agent's, and the right to publish only when the switch is on (a job a run asked for has no click)
+  // as its agent's (jobEnv), and the right to publish only when the switch is on (a job a run asked for has no click)
   const env = { ...jobEnv(), CONCIERGE_RUN: `side-${w.id}` }
   try {
     j.dir = (await promisify(execFile)(tool, [ref], { cwd: clone, env, timeout: 1_800_000, maxBuffer: 1 << 24 })).stdout
       .trim()
       .split('\n')
       .pop()!
-    const child = spawn('/bin/sh', ['-c', `( ${j.cmd} ) > ${q(j.log)} 2>&1 < /dev/null; echo $? > ${q(j.exit)}`], {
-      cwd: j.dir,
-      env,
-      detached: true,
-      stdio: 'ignore',
-    })
-    child.unref()
-    j.pid = child.pid
+    j.pid = await started(startAsked(j.cmd, j.dir, env), j.log, j.exit)
   } catch (e) {
     j.error = (e as Error).message.slice(0, 500)
   }
-  w.check = j.pid ? `test -f ${q(j.exit)} || ! kill -0 ${j.pid} 2>/dev/null` : 'true'
+  // the exit code is written just after the process is gone: a moment for it to land, before it reads as cut off
+  w.check = j.pid ? `test -f ${q(j.exit)} || { ! kill -0 ${j.pid} 2>/dev/null && sleep 5; }` : 'true'
+}
+/** A job's process once it runs (the sandbox starts it a moment after it is asked), its output and exit code kept. */
+function started(child: ChildProcess, log: string, exit: string): Promise<number> {
+  const file = createWriteStream(log)
+  file.on('error', () => {
+    // a log that can't be written costs the output, never the job: it is read on, so the job isn't held
+    child.stdout!.resume()
+    child.stderr!.resume()
+  })
+  child.stdout!.pipe(file, { end: false })
+  child.stderr!.pipe(file, { end: false })
+  child.once('close', async (code) => {
+    file.end()
+    await finished(file).catch(() => {})
+    if (code !== null) await writeFile(exit, `${code}\n`).catch(() => {}) // none: it was stopped, not ended (jobText)
+  })
+  return new Promise((resolve, reject) => {
+    const poll = setInterval(() => {
+      if (!child.pid) return
+      clearInterval(poll)
+      resolve(child.pid)
+    }, 20)
+    const failed = (e: Error) => {
+      clearInterval(poll)
+      reject(e)
+    }
+    child.on('error', failed)
+    child.once('close', () => (child.pid ? resolve(child.pid) : failed(new Error('it never started'))))
+  })
 }
 /** What a job's agent is told when it ended: its exit code (or that it never started, or was cut off) and the end of its output. */
 export async function jobText(w: Watch, met: boolean): Promise<string> {
