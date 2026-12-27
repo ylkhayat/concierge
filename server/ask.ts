@@ -13,6 +13,8 @@
 import { createHash } from 'node:crypto'
 import { freemem, tmpdir } from 'node:os'
 import { reach, type Purpose } from './launch.ts'
+import { isTimeout } from './errors.ts'
+import { LIMIT_MS, LONG_MS } from './launches.ts'
 import { kindOf, providerFor, spawnAgent, tokensOf, type AgentProcess, type ProviderId } from './providers.ts'
 import { overBudget } from './store.ts'
 
@@ -187,6 +189,7 @@ type Proc = {
   lines: string[]
   onLine?: (l: string) => void
   err: string
+  failure?: Error // it could not start, or it was ended for taking too long
   closed: boolean
   onClose?: () => void
 }
@@ -211,7 +214,7 @@ function reading(child: AgentProcess): Proc {
     }
   }
   child.on('error', (e: Error) => {
-    p.err ||= e.message
+    p.failure ??= e
     closed()
   })
   child.on('close', closed)
@@ -221,6 +224,8 @@ function reading(child: AgentProcess): Proc {
   return p
 }
 const env = () => ({ ...process.env, ...QUIET })
+/** How long the call may take: a larger model writing a long answer needs more than a quick one. */
+const limitOf = (q: Full) => (q.bare ? LIMIT_MS[q.purpose ?? 'small']! : LONG_MS)
 
 // --- processes started ahead. One per kind of question (its flags), for the two kinds asked most lately; each waits
 // 90 s at most, and none is started while memory is short. DECK_STANDBY=0 turns it off.
@@ -252,6 +257,7 @@ function startAhead(q: Full, sig: string) {
         env: env(),
         stdin: true,
         purpose: q.purpose ?? 'small',
+        limitMs: IDLE_MS + limitOf(q), // it may wait that long before it is asked
       }),
     )
   } catch {
@@ -302,6 +308,7 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
             cwd: q.cwd ?? tmpdir(),
             env: env(),
             purpose: q.purpose ?? 'small',
+            limitMs: limitOf(q),
           }),
         )
       } catch (e) {
@@ -331,9 +338,9 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
         return resolve(done)
       }
       // a process started ahead that was gone when its question came (it said nothing at all): asked again, from nothing
-      if (ahead && !heard) return void call<T>(q, true).then(resolve, reject)
+      if (ahead && !heard && !isTimeout(proc.failure)) return void call<T>(q, true).then(resolve, reject)
       stats.failed++
-      reject(new Error(err || proc.err || 'the small model returned nothing'))
+      reject((!err && proc.failure) || new Error(err || proc.err || 'the small model returned nothing'))
     }
     proc.onLine = (l) => {
       heard = true

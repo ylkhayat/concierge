@@ -30,7 +30,7 @@ import {
 import { fill, WT_DIR } from './config.ts'
 import { ticketBrief } from './linear.ts'
 import { config, STATE_DIR, type Pr } from './store.ts'
-import { forWork } from './launches.ts'
+import { forWork, LONG_MS } from './launches.ts'
 import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
 import { Lru } from './lru.ts'
 import {
@@ -1147,7 +1147,8 @@ export function callClaude<T = Result>(
         String(budget),
         ...(model ? ['--model', model] : []),
       ],
-      { cwd, signal, purpose },
+      // the small model reading a repository (a small PR's explanation) takes longer than a quick call, which reads none
+      { cwd, signal, purpose, ...(purpose === 'small' && cwd !== tmpdir() && { limitMs: LONG_MS }) },
     )
     let buf = '',
       stderr = '',

@@ -5,6 +5,7 @@
 import { tmpdir } from 'node:os'
 import { sigOf } from './deps.ts'
 import { callClaude } from './explain.ts'
+import { restAfter, resting } from './judge.ts'
 import { addSpend, save, state } from './store.ts'
 
 export const LONG = 240 // a comment up to this long is read as it is
@@ -41,7 +42,7 @@ let busy: Promise<void> = Promise.resolve()
 export function summarise(texts: (string | undefined)[]): Promise<void> {
   busy = busy.then(async () => {
     const todo = todoOf(texts).slice(0, 20)
-    if (!todo.length) return
+    if (!todo.length || resting()) return
     try {
       const input = JSON.stringify(todo.map((t) => ({ id: sigOf(t), comment: t.slice(0, 2000) })))
       const { result, cost, provider, tokens } = await callClaude<{ gists: { id: string; gist: string }[] }>(
@@ -62,6 +63,7 @@ export function summarise(texts: (string | undefined)[]): Promise<void> {
       state.gists = Object.fromEntries(Object.entries(all).slice(-KEEP))
       save()
     } catch (e) {
+      restAfter(e)
       console.warn(`gists: ${(e as Error).message.split('\n')[0]}`)
     }
   })

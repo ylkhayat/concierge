@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url'
 import { measure } from './context.ts'
 import { gateEnv } from './gate.ts'
 import { mayPublish, offEnv } from './publish.ts'
-import { mergeSettings, offDeny } from './launch.ts'
+import { mergeSettings, offDeny, type Purpose } from './launch.ts'
 import { opencodeConfig, opencodeEnv, opencodeModels } from './opencode.ts'
 import { codexServers, copilotServers, outOfSet, SET_FLAG, takeRule, type McpRule } from './connectorSets.ts'
-import { launched } from './launches.ts'
+import { endLate, launched } from './launches.ts'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { launch } from './sandbox.ts'
 import { capOf, runIdOf, telemetryEnv, telemetryPort, watchRun } from './telemetry.ts'
@@ -1030,6 +1030,7 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
     const plain = spawnProcess(p, args, opts)
     plain.once('close', ended)
     plain.once('error', ended)
+    endLate(plain, opts.purpose, opts.limitMs)
     return plain
   }
   const ctrl = new AbortController()
@@ -1048,6 +1049,7 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
   child.once('close', stop)
   child.once('close', ended)
   child.once('error', ended)
+  endLate(child, opts.purpose, opts.limitMs)
   return child
 }
 type AgentOpts = {
@@ -1055,7 +1057,8 @@ type AgentOpts = {
   env?: NodeJS.ProcessEnv
   stdin?: boolean
   signal?: AbortSignal
-  purpose?: string
+  purpose?: Purpose
+  limitMs?: number // the longest it may take, where its purpose's own (launches.ts LIMIT_MS) doesn't fit
   publish?: boolean // whether this run may publish (publish.ts); left out: what the switch says now (no click's grant)
   runId?: string // the run this child works for (telemetry.ts tags its numbers with it); left out: a new one
   runFor?: string // the Concierge run it works for (a PR's id, exec:<run>): its speed is read by it (telemetry.ts ratesNow)

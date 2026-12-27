@@ -410,7 +410,23 @@ export async function doPoll(forced?: unknown) {
   lastPollAt = Date.now()
   if (!light) lastFullAt = lastPollAt
   health.polling = true
-  bus.emit('health')
+  try {
+    bus.emit('health')
+    await syncNow(light)
+  } finally {
+    // whatever failed on the way, the next sync and the webhooks go on: nothing else clears this
+    health.lastPollAt = new Date().toISOString()
+    health.polling = false
+    bus.emit('change')
+    bus.emit('health')
+    if (pollAgain) {
+      pollAgain = false
+      void doPoll()
+    } else void flushHooks()
+  }
+}
+/** One sync, and what follows it: a failure to read GitHub is said on the page, not thrown. */
+async function syncNow(light: boolean) {
   try {
     const openBefore = new Set(
       Object.values(state.prs)
@@ -441,14 +457,6 @@ export async function doPoll(forced?: unknown) {
   }
   dropClosed()
   pump()
-  health.lastPollAt = new Date().toISOString()
-  health.polling = false
-  bus.emit('change')
-  bus.emit('health')
-  if (pollAgain) {
-    pollAgain = false
-    doPoll()
-  } else void flushHooks()
 }
 
 /**

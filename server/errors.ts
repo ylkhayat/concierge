@@ -5,7 +5,8 @@
 // conflicts in 5 goes"), and the same permission problem failed two more operations before anyone looked at it.
 // Pure: no imports, no state. A new wording is added in this one place.
 
-export type Kind = 'conflict' | 'permission' | 'hook' | 'refused' | 'no-session' | 'quota' | 'network' | 'unknown'
+export type Kind =
+  'conflict' | 'permission' | 'hook' | 'refused' | 'no-session' | 'quota' | 'network' | 'timeout' | 'unknown'
 /** The way past it, as a step of the fixed set (moves.ts): a side quest, a registry action, agent work, or your call. */
 export type Remedy = { act: 'side' | 'action' | 'agent' | 'decide'; text: string; brief?: string; action?: string }
 export type Classified = { kind: Kind; why: string; remedy?: Remedy }
@@ -20,6 +21,7 @@ const DENIED = /permission denied/i,
 const NO_SESSION = /no agent session any ?more|conversation is gone|error_during_execution|No conversation found/i
 const QUOTA = /5-hour (?:window|limit)|usage limit|rate limit/i
 const NETWORK = /\bETIMEDOUT\b|Could not resolve host|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|\bENOTFOUND\b/i
+const TIMEOUT = /\bgave no answer within \d+ min, so the call was ended\b/ // Concierge's own words (timedOut, below)
 const HOOK = /\b(pre-push|pre-commit|commit-msg|pre-receive|pre-rebase) hook\b|\bhusky\b|hook declined/i
 const PROTECTED = /protected branch|\bGH006\b/i
 const STALE = /non-fast-forward|stale info|fetch first|\[rejected\]|\[remote rejected\]/i
@@ -77,6 +79,7 @@ export function classify(text: string): Classified {
       },
     }
   }
+  if (TIMEOUT.test(t)) return { kind: 'timeout', why: lineOf(t, TIMEOUT) }
   if (NO_SESSION.test(t))
     return {
       kind: 'no-session',
@@ -155,3 +158,11 @@ export class Classed extends Error {
     this.remedy = c.remedy
   }
 }
+
+/** A model call that passed its limit (launches.ts LIMIT_MS) and was ended. */
+export const timedOut = (ms: number) =>
+  new Classed({
+    kind: 'timeout',
+    why: `The model gave no answer within ${Math.ceil(ms / 60_000)} min, so the call was ended`,
+  })
+export const isTimeout = (e: unknown) => e instanceof Classed && e.kind === 'timeout'

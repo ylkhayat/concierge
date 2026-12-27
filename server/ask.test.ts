@@ -21,6 +21,10 @@ writeFileSync(process.env.STUB_LOG, '')
 
 const { ask, askStats, forgetAnswers, stopStandby } = await import('./ask.ts')
 const { state, addSpend } = await import('./store.ts')
+const { LIMIT_MS } = await import('./launches.ts')
+const { isTimeout } = await import('./errors.ts')
+const { judge, verdictOf } = await import('./judge.ts')
+const { summarise } = await import('./gists.ts')
 after(() => {
   stopStandby()
   setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref()
@@ -100,4 +104,42 @@ test("today's budget holds for small calls: reached, a new one is refused, and w
   await assert.rejects(ask(q('a new question')), /budget is reached/)
   assert.equal((await ask(q('kept before the budget ran out'))).cached, true)
   state.settings.dailyBudgetUsd = undefined as never
+})
+
+test('calls that hang are ended at their limit and give their places back: the next call is answered', async () => {
+  const limit = LIMIT_MS.small,
+    quick = process.env.STUB_SMALL_MS
+  LIMIT_MS.small = 1500
+  process.env.STUB_SMALL_MS = '600000'
+  try {
+    const hung = [1, 2, 3, 4].map((n) => ask(q(`hangs ${n}`, { system: `Hang ${n}.` })))
+    const all = Promise.allSettled(hung)
+    LIMIT_MS.small = limit
+    process.env.STUB_SMALL_MS = quick
+    const next = ask<{ route: string }>(q('behind them', { system: 'Wait.' }))
+    assert.equal(askStats().waiting, 1)
+    for (const r of await all) assert.ok(r.status === 'rejected' && isTimeout(r.reason), JSON.stringify(r))
+    assert.deepEqual((await next).out, { route: 'edit' })
+  } finally {
+    LIMIT_MS.small = limit
+    process.env.STUB_SMALL_MS = quick
+  }
+})
+
+test('the sync goes on without a verdict when the call hangs, and makes no other call for a while', async () => {
+  const limit = LIMIT_MS.small,
+    quick = process.env.STUB_SMALL_MS
+  LIMIT_MS.small = 1000
+  process.env.STUB_SMALL_MS = '600000'
+  try {
+    await judge([{ id: 'c1', body: 'Is this right?' }])
+    assert.equal(verdictOf('c1'), undefined) // not judged: it counts as waiting
+    const before = started()
+    await judge([{ id: 'c2', body: 'And this?' }])
+    await summarise(['A long comment. '.repeat(100)])
+    assert.equal(started(), before)
+  } finally {
+    LIMIT_MS.small = limit
+    process.env.STUB_SMALL_MS = quick
+  }
 })

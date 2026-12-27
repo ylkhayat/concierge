@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classify, Classed, retryOrStop, type Kind } from './errors.ts'
+import { classify, Classed, retryOrStop, timedOut, type Kind } from './errors.ts'
 
 // two real wordings per kind (git, gh and the agents' tools, as they print them)
-const SAID: Record<Exclude<Kind, 'unknown'>, string[]> = {
+const SAID: Record<Exclude<Kind, 'unknown' | 'timeout'>, string[]> = {
   conflict: [
     'Auto-merging src/a.ts\nCONFLICT (content): Merge conflict in src/a.ts\nerror: could not apply 3f2a9c1... Add the flag\nhint: Resolve all conflicts manually',
     "error: Merging is not possible because you have unmerged files.\nhint: Fix them up in the work tree, and then use 'git add/rm <file>'\nfatal: Exiting because of an unresolved conflict.\nAutomatic merge failed; fix conflicts and then commit the result. Merge conflict in b.ts",
@@ -133,4 +133,11 @@ test('a working file git could not unlink is a permission problem, not a conflic
     classify("error: unable to unlink old 'apps/web/src/a.ts': Permission denied\nerror: could not detach HEAD").kind,
     'permission',
   )
+})
+
+test('a call Concierge ended for taking too long carries its kind, and its words are read back into it', () => {
+  const e = timedOut(120_000)
+  assert.equal(e.kind, 'timeout')
+  assert.equal(classify(e.message).kind, 'timeout')
+  assert.match(e.message, /within 2 min/)
 })

@@ -4,6 +4,7 @@ import { reach } from './launch.ts'
 import { method } from './method.ts'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { LONG_MS } from './launches.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
 import { join } from 'node:path'
 import { loadOverlay } from './explain.ts'
@@ -125,7 +126,7 @@ async function write(chain: StackRef[]): Promise<StackTour> {
         '--system-prompt',
         system,
       ],
-      { cwd: tmpdir(), purpose: 'small' },
+      { cwd: tmpdir(), purpose: 'small', limitMs: LONG_MS },
     )
     let out = ''
     child.stdout.on('data', (c: Buffer) => {

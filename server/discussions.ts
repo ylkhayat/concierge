@@ -778,7 +778,10 @@ export function say(
     err = (err + c).slice(-400)
   })
   const began = Date.now()
+  let done = false
   const finish = (fail?: string) => {
+    if (done) return // (its error came first: the close after it says nothing more)
+    done = true
     d.busy = false
     d.phase = undefined
     working.delete(k)
