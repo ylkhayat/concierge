@@ -3,8 +3,8 @@
 // Here it is started as a process of its own, with an empty home (no keys, no config, its own state) on a free port,
 // and asked a few things.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -18,9 +18,21 @@ const freePort = () =>
     })
   })
 
+/**
+ * A throwaway place for a server: its home, state and config, and `bin`, all it can start by name. The server asks its
+ * agents' CLIs who is signed in as it starts, and resumes a run it finds open: here `claude` is the bench's stand-in, and
+ * no other agent CLI, nor gh, is there at all. (An empty HOME alone is no fence: macOS finds the real sign-in without it.)
+ */
 const home = () => {
   const dir = mkdtempSync(join(tmpdir(), 'rd-boot-'))
-  for (const d of ['home', 'state', 'config']) mkdirSync(join(dir, d))
+  for (const d of ['home', 'state', 'config', 'bin']) mkdirSync(join(dir, d))
+  symlinkSync(resolve('dev/overhaul/bench/claude'), join(dir, 'bin', 'claude'))
+  symlinkSync(process.execPath, join(dir, 'bin', 'node'))
+  for (const tool of ['git', 'sh', 'ps'])
+    symlinkSync(
+      execFileSync('/bin/sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).trim(),
+      join(dir, 'bin', tool),
+    )
   return dir
 }
 /** The server as a process of its own; `also`: more for node before it (a module loaded first). */
@@ -28,8 +40,9 @@ async function boot(also: string[] = [], at?: number, dir = home()) {
   const port = at ?? (await freePort())
   const child = spawn(process.execPath, [...also, 'server/index.ts'], {
     env: {
-      // the bench's stand-in `claude` before any real one: a run a test leaves open is resumed for real
-      PATH: `${resolve('dev/overhaul/bench')}:${process.env.PATH}`,
+      PATH: join(dir, 'bin'), // (nothing of this machine's own PATH)
+      CONCIERGE_HOST: '127.0.0.1',
+      CONCIERGE_SANDBOX_RUNTIME: 'none',
       STUB_LOG: join(dir, 'agents.jsonl'),
       STUB_WORK_MS: '600000',
       HOME: join(dir, 'home'),
@@ -106,6 +119,22 @@ test('a server whose port is taken stops with 1', async () => {
   } finally {
     first.child.kill('SIGKILL')
   }
+})
+
+test('no real agent CLI can be reached from here: the stand-in is the only one by name', async () => {
+  const dir = home(),
+    env = { PATH: join(dir, 'bin') }
+  const found = (cli: string) =>
+    execFileSync('/bin/sh', ['-c', `command -v ${cli} || true`], { env, encoding: 'utf8' }).trim()
+  assert.deepEqual(['claude', 'codex', 'gemini', 'opencode', 'copilot', 'gh'].map(found), [
+    join(dir, 'bin', 'claude'),
+    '',
+    '',
+    '',
+    '',
+    '',
+  ])
+  assert.match(execFileSync('claude', ['--version'], { env, encoding: 'utf8' }), /\(stub\)/)
 })
 
 test('a run that three crashes in a row cut is not resumed a fourth time, and says why; a deploy in between is not counted', async () => {
