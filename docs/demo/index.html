@@ -22,7 +22,7 @@
   a:hover { text-decoration: underline; }
   code { font: 12px ui-monospace, "SF Mono", Menlo, monospace; padding: 1px 5px; border-radius: 4px; background: var(--line); }
   iframe { flex: 1; width: 100%; border: 0; min-height: 0; }
-  noscript { padding: 24px; }
+  noscript, #none { padding: 24px; }
 </style>
 </head>
 <body>
@@ -32,6 +32,16 @@
   <nav><a href="../">About Concierge</a><a href="../#install">Install it</a><a href="https://github.com/ylkhayat/concierge">GitHub</a></nav>
 </header>
 <iframe src="app/index.html" title="Concierge, running on made-up data" loading="eager"></iframe>
+<p id="none" hidden>The full demo is not published here yet. <a href="../#demo">Try the short one on the overview</a>, or build it from a clone with <code>pnpm demo:build</code>.</p>
+<script>
+  // app/ is made by the Pages workflow (.github/workflows/pages.yml), not committed: where it isn't there, say so
+  // instead of framing the host's 404
+  fetch('app/index.html', { method: 'HEAD' }).then((r) => {
+    if (r.ok) return
+    document.querySelector('iframe').remove()
+    document.getElementById('none').hidden = false
+  })
+</script>
 <noscript>The demo needs JavaScript. <a href="../">Back to the overview</a>.</noscript>
 </body>
 </html>

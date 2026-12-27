@@ -5,6 +5,8 @@ globalThis.process = {
   on() {},
   cwd: () => '/',
 }
+// the skill checks size a text by its bytes
+globalThis.Buffer ??= { byteLength: (text) => new TextEncoder().encode(text).length }
 // the new design, Basic, as a first visit sees it; a page at /inbox so the app's own addresses work in the frame
 try {
   localStorage.setItem('design', 'next')

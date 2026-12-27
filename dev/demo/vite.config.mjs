@@ -15,6 +15,24 @@ export default defineConfig({
       load: (id) => (id.endsWith('/server/tokens.ts') ? 'export const booksIn = async () => []' : undefined),
     },
     {
+      // the one fixture the mock reads from disk as it loads goes into the bundle
+      name: 'demo-static-health',
+      transform: (code, id) =>
+        id.endsWith('/preview/mock.mjs')
+          ? code.replace(
+              "const healthMock = JSON.parse(readFileSync(new URL('./mock/skillHealth.json', import.meta.url), 'utf8'))",
+              "import healthMock from './mock/skillHealth.json'",
+            )
+          : undefined,
+    },
+    {
+      // what the server's own modules load only when they work (the store, the runs' logs) needs Node, and the mock uses
+      // their pure parts alone: an empty module in the demo, so the server isn't bundled with it
+      name: 'demo-no-lazy-server',
+      resolveDynamicImport: (_, importer) => (importer?.includes('/server/') ? '\0lazy-server' : undefined),
+      load: (id) => (id === '\0lazy-server' ? 'export {}' : undefined),
+    },
+    {
       // the mock's fixtures await a module at their top: a static import does the same in a bundle without the wait
       name: 'demo-static-card',
       transform: (code, id) =>
@@ -31,6 +49,8 @@ export default defineConfig({
     alias: [
       { find: /^node:http$/, replacement: here('http.mjs') },
       { find: /^node:fs$/, replacement: here('fs.mjs') },
+      { find: /^node:path$/, replacement: here('path.mjs') },
+      { find: /^node:crypto$/, replacement: here('crypto.mjs') },
     ],
   },
   build: {
