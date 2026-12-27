@@ -10,6 +10,8 @@ import { PATHS } from '../../src/next/shell/route.ts'
 import { SLIDES } from '../../src/next/work/slides.ts'
 // @ts-expect-error a plain module of the preview's scripts, with no types of its own
 import { LEVELS, REG, STATES, THEMES } from './matrix.mjs'
+// @ts-expect-error a plain module of the preview's scripts, with no types of its own
+import { CASES, caseOf } from './sweep-cases.mjs'
 
 type State = { name: string; path: string; role: string; steps?: object[]; axes: Record<string, string | null> }
 const states = STATES as State[]
@@ -108,4 +110,12 @@ test('a state has a name and an address of its own, and a role the app knows', (
   for (const s of states) assert.ok((REG.roles as string[]).includes(s.role), `${s.name}: the role ${s.role}`)
   // a pane that is one role's own is opened as a role that has it
   for (const s of work.filter((s) => s.axes.on === 'domain')) assert.notEqual(s.role, 'developer', s.name)
+})
+
+test('every kept case of the sweep names a state, a level and a theme that are there (sweep-cases.mjs)', () => {
+  assert.ok(CASES.length > 0)
+  for (const c of CASES as string[]) assert.equal(c.split(' ').length, 4, `${c}: a state, its sizes, a level, a theme`)
+  for (const c of CASES as string[]) assert.doesNotThrow(() => caseOf(c.split(' ')), c)
+  assert.throws(() => caseOf(['no.such.state', '1440x900@1']), /no state named no\.such\.state/)
+  assert.throws(() => caseOf([states[0].name, 'wide']), /wide is no size/)
 })

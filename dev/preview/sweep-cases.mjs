@@ -1,0 +1,39 @@
+// The cases `pnpm verify:sweep` replays on every run, before what it draws (sizes.mjs). Its sizes are drawn at random, so
+// a fault one run found is not looked for by the next: a fault found is kept here, whether its fix is in yet or not.
+// To add one, copy the line the failure printed, without `pnpm verify:sweep`: <state> <sizes> <level> <theme>. The sizes
+// are WIDTHxHEIGHT@ZOOM, several when the window took them one after another (the order can be part of the fault).
+// A case stays for as long as its state exists: matrix.test.ts fails on one that names a state that is gone.
+import { LEVELS, STATES, THEMES } from './matrix.mjs'
+
+export const CASES = [
+  'place.plans-plan-p1-mock-planning.agents 1247x947@1 basic dark',
+  'place.plans-plan-p1-mock-planning 1156x900@1 advanced light',
+  'place.plans-plan-p1-mock-planning 1200x900@1 advanced dark',
+  'pressed.agents-graph-open 1440x608@1,703x600@1.05 advanced dark',
+  'place.codebase-lens-graph 1699x1115@1,700x602@1.1 advanced dark',
+  'pr.ticket.on-board.lane.focus-off 1545x1321@1.25 basic light',
+]
+
+const oneOf = (what, all, name) => {
+  if (!all.includes(name)) throw new Error(`no ${what} named ${name}: ${all.join(', ')}`)
+  return name
+}
+
+/** What a case's words say to show. It throws on a word that says nothing, by name. */
+export function caseOf([name, sizes, level = 'advanced', theme = 'dark']) {
+  const state = STATES.find((s) => s.name === name)
+  if (!state) throw new Error(`no state named ${name}: the names are those of dev/preview/matrix.mjs STATES`)
+  return {
+    state,
+    sizes: sizes.split(',').map((one) => {
+      const m = one.match(/^(\d+)x(\d+)(?:@([\d.]+))?$/)
+      if (!m)
+        throw new Error(
+          `${one} is no size: WIDTHxHEIGHT@ZOOM, as in 3440x1000@1; several, in the order the window took them: 1440x900@1,3440x1000@1`,
+        )
+      return { w: +m[1], h: +m[2], z: +(m[3] ?? 1) }
+    }),
+    level: oneOf('level', LEVELS, level),
+    theme: oneOf('theme', THEMES, theme),
+  }
+}

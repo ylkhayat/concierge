@@ -72,6 +72,10 @@ pnpm prove skill-change --runs 300     # a long run, a new seed each time
 
 The suite runs each proof with a fixed seed and a small count. A failure is shrunk to its shortest case and prints the line that replays it. Fix the code, then keep the case as a named regression in the proof.
 
+## A layout fault found by chance
+
+`pnpm verify:sweep` shows every state of the app at window sizes it draws at random, so the next run may not look where this one found a fault. A failure prints the command that shows it again. Add what follows `pnpm verify:sweep` in that command to `dev/preview/sweep-cases.mjs`: every run replays it first.
+
 ## Style
 
 - Formatting is Prettier's; don't hand-format.

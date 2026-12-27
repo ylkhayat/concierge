@@ -2,7 +2,8 @@
 //   node dev/preview/sizes.mjs                          the run (needs the preview: `pnpm verify:sweep` starts one)
 //   node dev/preview/sizes.mjs <state> <WxH@zoom[,WxH@zoom…]> [level] [theme]     one state, loaded at the first
 //                                                       size and resized through the rest: what a failure prints
-// The run is two passes. The first is the same every time (SWEEP_SEED, default 1): every state once, in a level and
+// The run is two passes. The first is the same every time (SWEEP_SEED, default 1): the faults found before, each as it
+// was found (sweep-cases.mjs: how to add one is said there), then every state once, in a level and
 // a theme drawn for it, loaded and then resized, with no reload, through one size drawn from each band of widths
 // (700–1099, 1100–1699, 1700–2599, 2600–3840, and the phone's 360–699) at a height of 600–1600 and a zoom of
 // 0.8–1.25 (Settings → Interface size). The second has a seed of its own, printed, and draws states, levels, themes
@@ -19,6 +20,7 @@ import { join } from 'node:path'
 import { open, sleep } from './cdp.mjs'
 import { LEVELS, STATES, THEMES } from './matrix.mjs'
 import { take } from './steps.mjs'
+import { CASES, caseOf } from './sweep-cases.mjs'
 
 const base = `http://localhost:${process.env.PREVIEW_PORT ?? 5199}`
 const WORKERS = +(process.env.SWEEP_WORKERS ?? 4)
@@ -128,40 +130,29 @@ const levelWas = (
 )?.level
 
 // --- what to run
-const [oneState, oneSize, oneLevel, oneTheme] = process.argv.slice(2)
+const [oneState, oneSize] = process.argv.slice(2)
 const only = process.env.SWEEP_ONLY
 const states = STATES.filter((s) => (oneState ? s.name === oneState : !only || s.name.includes(only)))
 if (!states.length) {
   console.error(`no state named ${oneState ?? only}: the names are those of dev/preview/matrix.mjs STATES`)
   process.exit(1)
 }
-let jobs // { state, level, theme, sizes }[], per pass
-const passes = []
+const passes = [] // { name, jobs: { state, level, theme, sizes }[], budget }
 if (oneSize) {
-  const sizes = oneSize.split(',').map((one) => {
-    const m = one.match(/^(\d+)x(\d+)(?:@([\d.]+))?$/)
-    if (!m) {
-      console.error(
-        'a size is WIDTHxHEIGHT@ZOOM, as in 3440x1000@1; several, in the order the window took them: 1440x900@1,3440x1000@1',
-      )
-      process.exit(1)
-    }
-    return { w: +m[1], h: +m[2], z: +(m[3] ?? 1) }
-  })
-  jobs = [
-    {
-      state: states[0],
-      level: oneLevel ?? 'advanced',
-      theme: oneTheme ?? 'dark',
-      sizes,
-    },
-  ]
-  passes.push({ name: 'replay', jobs, budget: Infinity })
+  let job
+  try {
+    job = caseOf(process.argv.slice(2))
+  } catch (e) {
+    console.error(e.message)
+    process.exit(1)
+  }
+  passes.push({ name: 'replay', jobs: [job], budget: Infinity })
 } else {
+  const kept = CASES.map((c) => caseOf(c.split(' '))).filter((c) => states.includes(c.state))
   const fixed = fc.sample(turn, { seed: SEED, numRuns: states.length })
   passes.push({
-    name: `seed ${SEED}`,
-    jobs: states.map((state, i) => ({ state, ...fixed[i] })),
+    name: `${kept.length} kept cases, then seed ${SEED}`,
+    jobs: [...kept, ...states.map((state, i) => ({ state, ...fixed[i] }))],
     budget: Infinity,
   })
   if (ROTATE !== '0') {
@@ -245,8 +236,12 @@ console.log(
       : ''
   }`,
 )
-if (by.size)
+if (by.size) {
+  console.log(
+    'Keep a fault that is not in dev/preview/sweep-cases.mjs yet: its command there is replayed on every run.',
+  )
   console.log(
     'gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). field, markdown, push: the line says what to do. The others: as `pnpm verify:ui` says.',
   )
+}
 process.exit(by.size ? 1 : 0)
