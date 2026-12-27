@@ -34,6 +34,7 @@ import {
   useCallback,
   Children,
   cloneElement,
+  Fragment,
   isValidElement,
   useEffect,
   useMemo,
@@ -455,7 +456,9 @@ export function NextPrThread(given: PrThreadProps) {
   // the flow's own button for a step (usePrThread's, with its write, its confirm and what it lacks), at the slot's size
   // and with the slot's words; armed for its second click it says its own
   const fit = (node: ReactNode, label: string | undefined, tip?: string): { node: ReactNode; act?: Act } => {
-    const el = Children.toArray(node).find(isValidElement) as AnyButton | undefined
+    // (a step with a second way beside its main one is a fragment: its first button is the main one)
+    const all = isValidElement<{ children?: ReactNode }>(node) && node.type === Fragment ? node.props.children : node
+    const el = Children.toArray(all).find(isValidElement) as AnyButton | undefined
     if (!el) return { node: undefined }
     return {
       act: el.props.act,

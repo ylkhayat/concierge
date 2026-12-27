@@ -1996,6 +1996,24 @@ http
           ],
         },
       })
+    // #103: its fixes wait for Publish and it conflicts, so what Concierge offers is the rebase, not Publish
+    if (LIST && decodeURIComponent(p) === '/prs/acme/app#103/next')
+      return json(res, {
+        turn: 't1',
+        now: { who: 'you', state: 'ready', line: 'Ready to publish', tone: 'wait' },
+        steps: {
+          source: 'concierge',
+          directions: [
+            {
+              title: 'Rebase #103 on main',
+              by: 'concierge',
+              recommended: true,
+              why: '#103 conflicts with main',
+              steps: [{ id: 'a', act: 'action', action: 'smart-rebase', text: 'Rebase #103 on main', need: 'must' }],
+            },
+          ],
+        },
+      })
     if (LIST && decodeURIComponent(p) === '/prs/acme/app#110/next')
       return json(res, {
         now: {

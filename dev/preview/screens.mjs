@@ -97,6 +97,15 @@ export const SCREENS = [
     'developer',
     [{ press: 'button[aria-haspopup=menu]', says: 'Answer' }],
   ],
+  // fixes held for Publish on a pull request that conflicts: Publish is its next step and no direction
+  // offers it, so the page's own button does; the first press arms it
+  [
+    'work-more',
+    'pr-103-publish-held',
+    '/review#acme/app%23103',
+    'developer',
+    [{ press: '.work-primary button', says: 'Smart publish' }],
+  ],
   // the chat frame in every mode (one box, same place and size; only its tint, label and controls change): the panes of the same page
   ['frame', 'pr-104-activity', '/review#acme/app%23104', 'developer'],
   ['frame', 'pr-104-check', '/review?pane=check#acme/app%23104', 'developer'],

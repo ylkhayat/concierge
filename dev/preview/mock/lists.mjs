@@ -116,6 +116,20 @@ if (listPrs[2])
     next: 'answer',
     also: ['run'],
   }
+// #103 holds fixes for Publish and conflicts with its base: Publish is next, and no direction offers it (its /next)
+if (listPrs[3])
+  Object.assign(listPrs[3], {
+    status: 'in-review',
+    mergeable: 'CONFLICTING',
+    fixWaiting: true,
+    flow: {
+      state: 'fixed',
+      step: 3,
+      why: 'The fixes are committed; they wait for Publish.',
+      next: 'publish',
+      also: [],
+    },
+  })
 // your three PRs #103, #107 and #111 stand on each other as one stack (bottom to top)
 // the threads that wait on you, with their place (path, line: newer servers; MOCK_FLAT=1: an older server's, without)
 {
