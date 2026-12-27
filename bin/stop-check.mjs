@@ -12,22 +12,10 @@
 // as the model's "impossible" did: what it did not say is then the run's report.
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { closingBlock } from '../server/closingBlock.ts'
 
-const BLOCK = /```deck-next[^\n]*\n([\s\S]*?)\n```(?:\s*<?https?:\/\/\S+>?)*\s*$/
 const MAX_BLOCKS = 3
 const low = (x) => (typeof x === 'string' ? x.trim().toLowerCase() : '')
-
-/** The closing deck-next block of a message, parsed; undefined when there is none or it is not a JSON object. */
-export function closingBlock(message) {
-  const m = BLOCK.exec(message ?? '')
-  if (!m) return undefined
-  try {
-    const r = JSON.parse(m[1])
-    return r && typeof r === 'object' && !Array.isArray(r) ? r : undefined
-  } catch {
-    return undefined
-  }
-}
 
 const OUTCOMES = new Set(['shipped', 'ready', 'refined', 'failed'])
 /** The tickets of `ids` with no outcome yet: neither in the block's "tickets" nor as an outcome line. */
@@ -73,12 +61,14 @@ const ENDS = {
  */
 export function missing(spec, input, transcript = '') {
   const msg = String(input?.last_assistant_message ?? '')
-  const block = closingBlock(msg)
+  const found = closingBlock(msg),
+    block = found?.fields
   const kind = spec?.done === 'revise' ? 'review' : (spec?.done ?? 'exec')
   if (asksYou(block)) return ''
   const want = (ENDS[kind] ?? ENDS.exec)(spec ?? {})
   let gap = ''
-  if (!block)
+  if (found?.error) gap = `your deck-next block can't be read (${found.error})`
+  else if (!block)
     gap = 'there is no closing deck-next block (a fenced ```deck-next block holding a JSON object, last in the message)'
   else if (kind === 'exec') {
     const left = withoutOutcome(spec.ids ?? [], msg, block)

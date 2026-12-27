@@ -3,6 +3,7 @@
 // `notes` field). The agent answers a note of yours there too: how it stands and one line. A note stays until you
 // remove it. Private to Concierge: nothing here is posted to GitHub or the tracker.
 import { randomBytes } from 'node:crypto'
+import { closingBlock } from './closingBlock.ts'
 
 export const NOTE_WORDS = ['done', 'answered', 'needs-you'] as const
 export type NoteWord = (typeof NOTE_WORDS)[number]
@@ -76,34 +77,27 @@ export function sendHeld(
 export const askFor = (pr: string, box: string, title?: string) =>
   `Write your notes on ${where({ box, title })} of #${pr.split('#')[1]}'s map: what a person working on this part should know that the box does not say (a risk, an assumption you made, something left to check, where it could break). At most four, one or two plain sentences each, concrete. Put them in your closing block's "notes" field, each with "box":"${box}". Change no code for this.`
 
-const BLOCK = /```deck-next[^\n]*\n([\s\S]*?)\n```(?:\s*<?https?:\/\/\S+>?)*\s*$/
 export type Said = { pr?: number; id?: string; box?: string; text?: string; state?: NoteWord }
 /** The `notes` field of a final message's deck-next block: answers to your notes (by id) and notes of its own (by box). */
 export function notesIn(message: string): Said[] {
-  const m = message.match(BLOCK)
-  if (!m) return []
-  try {
-    const list = (JSON.parse(m[1]) as { notes?: unknown }).notes
-    if (!Array.isArray(list)) return []
-    return list.slice(0, 40).flatMap((x): Said[] => {
-      const id = clean(x?.id, 40),
-        box = clean(x?.box, 200),
-        text = clean(x?.text ?? x?.summary, 600),
-        state = String(x?.state ?? '')
-          .toLowerCase()
-          .replace(/[\s_]+/g, '-') as NoteWord,
-        pr = Number(x?.pr)
-      const said = {
-        ...(Number.isInteger(pr) && pr > 0 && { pr }),
-        ...(text && { text }),
-        ...(NOTE_WORDS.includes(state) && { state }),
-      }
-      if (id) return said.state ? [{ id, ...said }] : []
-      return box && text ? [{ box, ...said }] : []
-    })
-  } catch {
-    return []
-  }
+  const list = closingBlock(message)?.fields?.notes
+  if (!Array.isArray(list)) return []
+  return list.slice(0, 40).flatMap((x): Said[] => {
+    const id = clean(x?.id, 40),
+      box = clean(x?.box, 200),
+      text = clean(x?.text ?? x?.summary, 600),
+      state = String(x?.state ?? '')
+        .toLowerCase()
+        .replace(/[\s_]+/g, '-') as NoteWord,
+      pr = Number(x?.pr)
+    const said = {
+      ...(Number.isInteger(pr) && pr > 0 && { pr }),
+      ...(text && { text }),
+      ...(NOTE_WORDS.includes(state) && { state }),
+    }
+    if (id) return said.state ? [{ id, ...said }] : []
+    return box && text ? [{ box, ...said }] : []
+  })
 }
 /** Writes what the agent said into the ledger: an answer on a note of yours, or a note of its own on a box (the same
  *  words on the same box are not written twice). `only`: the PR number a single PR's run may speak for. Returns the ids. */

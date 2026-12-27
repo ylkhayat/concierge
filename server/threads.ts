@@ -2,6 +2,7 @@
 // agent together, and what the agent last concluded about it. Nothing on a page writes a thread's state: a turn of
 // yours is the only input, the agent's closing block (its `threads` field) the only writer of conclusions.
 import { randomBytes } from 'node:crypto'
+import { closingBlock } from './closingBlock.ts'
 import { sigOf } from './deps.ts'
 
 export type Turn = { id: string; text: string; at: string; sentAt?: string }
@@ -74,36 +75,29 @@ export function sendHeld(
   }
 }
 
-const BLOCK = /```deck-next[^\n]*\n([\s\S]*?)\n```(?:\s*<?https?:\/\/\S+>?)*\s*$/
 export type Said = { pr?: number; id: number; state: ThreadWord; summary?: string; follows?: number }
 /** The `threads` field of a final message's deck-next block: how each thread stands, by its id. */
 export function threadsIn(message: string): Said[] {
-  const m = message.match(BLOCK)
-  if (!m) return []
-  try {
-    const list = (JSON.parse(m[1]) as { threads?: unknown }).threads
-    if (!Array.isArray(list)) return []
-    return list.flatMap((x): Said[] => {
-      const id = Number(x?.id ?? x?.thread),
-        state = String(x?.state ?? '')
-          .toLowerCase()
-          .replace(/[\s_]+/g, '-') as ThreadWord
-      if (!Number.isInteger(id) || id <= 0 || !THREAD_WORDS.includes(state)) return []
-      const pr = Number(x.pr),
-        follows = Number(x.follows)
-      return [
-        {
-          id,
-          state,
-          ...(Number.isInteger(pr) && pr > 0 && { pr }),
-          ...(typeof x.summary === 'string' && x.summary.trim() && { summary: x.summary.trim().slice(0, 240) }),
-          ...(Number.isInteger(follows) && follows > 0 && follows !== id && { follows }),
-        },
-      ]
-    })
-  } catch {
-    return []
-  }
+  const list = closingBlock(message)?.fields?.threads
+  if (!Array.isArray(list)) return []
+  return list.flatMap((x): Said[] => {
+    const id = Number(x?.id ?? x?.thread),
+      state = String(x?.state ?? '')
+        .toLowerCase()
+        .replace(/[\s_]+/g, '-') as ThreadWord
+    if (!Number.isInteger(id) || id <= 0 || !THREAD_WORDS.includes(state)) return []
+    const pr = Number(x.pr),
+      follows = Number(x.follows)
+    return [
+      {
+        id,
+        state,
+        ...(Number.isInteger(pr) && pr > 0 && { pr }),
+        ...(typeof x.summary === 'string' && x.summary.trim() && { summary: x.summary.trim().slice(0, 240) }),
+        ...(Number.isInteger(follows) && follows > 0 && follows !== id && { follows }),
+      },
+    ]
+  })
 }
 /** Writes what the agent concluded into the ledger. `only`: the PR number a single PR's run may speak for; a stack's
  *  run names each entry's `pr`. Returns the keys written. */

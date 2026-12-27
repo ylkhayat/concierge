@@ -37,7 +37,7 @@ const num = (x: unknown) => (typeof x === 'number' && x > 0 ? x : undefined)
 /** One step checked against its action: what an action needs and lacks drops it (said in `dropped`); an unknown act is the agent's. */
 export function moveOf(x: any, dropped: string[]): Move | undefined {
   const text = s(x?.text, 300)
-  if (!text) return
+  if (!text) return void dropped.push('a step with no text')
   const act: Act = ACTS.has(x.act) ? x.act : 'agent'
   const need: Need = x.need === 'must' || x.need === 'could' ? x.need : 'should'
   const base = { act, need, text, ...(s(x.why) && { why: s(x.why) }) }
@@ -115,9 +115,15 @@ export function moveOf(x: any, dropped: string[]): Move | undefined {
 
 /** The directions of a deck-next block; the recommended one first (the first, when none is). */
 export function directionsOf(raw: unknown, dropped: string[] = []): Direction[] {
-  const ds = (Array.isArray(raw) ? raw : []).slice(0, 4).flatMap((d: any): Direction[] => {
+  const all = Array.isArray(raw) ? raw : []
+  if (all.length > 4) dropped.push(`directions: only the first 4 of ${all.length} are kept`)
+  const ds = all.slice(0, 4).flatMap((d: any): Direction[] => {
     const title = s(d?.title, 120),
-      steps = (Array.isArray(d?.steps) ? d.steps : []).slice(0, 12).flatMap((x: any) => moveOf(x, dropped) ?? [])
+      given = Array.isArray(d?.steps) ? d.steps : [],
+      steps = given.slice(0, 12).flatMap((x: any) => moveOf(x, dropped) ?? [])
+    if (!title || !steps.length)
+      dropped.push(title ? `"${title}": a direction with no step that can be taken` : 'a direction with no title')
+    if (given.length > 12) dropped.push(`"${title}": only the first 12 of its ${given.length} steps are kept`)
     return title && steps.length
       ? [{ title, steps, ...(s(d.why) && { why: s(d.why) }), ...(d.recommended === true && { recommended: true }) }]
       : []

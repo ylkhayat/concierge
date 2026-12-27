@@ -5,6 +5,8 @@ import { THREADS_NOTE } from './threads.ts'
 import { NOTES_NOTE } from './notes.ts'
 import { withoutWatch } from './watch.ts'
 import { withoutBoard } from '../shared/board.ts'
+import { closingBlock } from './closingBlock.ts'
+import { checkFields } from './closingSchema.ts'
 import { createHash } from 'node:crypto'
 import { flowOf, flowAsk, type Picture } from './sequence.ts'
 import { type ProviderId } from './providers.ts'
@@ -201,14 +203,8 @@ export function cardsOf(block: unknown): Cards {
 /** A final message's cards: undefined when it has no block (nothing was said about them), {} when its block leaves
  *  them out (the agent's word that they still hold). */
 export function cardsIn(message: string): Cards | undefined {
-  const m = message.match(BLOCK)
-  if (!m) return undefined
-  try {
-    const r = JSON.parse(m[1])
-    return r && typeof r === 'object' && !Array.isArray(r) ? cardsOf(r) : undefined
-  } catch {
-    return undefined
-  }
+  const fields = closingBlock(message)?.fields
+  return fields && cardsOf(fields)
 }
 
 /** Without what pushes or posts: on your own PRs that is Smart publish's, one button, never an agent's step (it can't
@@ -226,8 +222,6 @@ export const decisionsOnly = (n: NextSteps): NextSteps => ({
   actions: [],
 })
 
-// (a bare link after it, the PR's, still counts as the end: the block showed raw in the chat)
-const BLOCK = /\n?```deck-next[^\n]*\n([\s\S]*?)\n```(?:\s*<?https?:\/\/\S+>?)*\s*$/
 const s = (x: unknown, n = 400) => (typeof x === 'string' ? x.trim().slice(0, n) : '')
 const KINDS = new Set(['go', 'publish', 'stop', 'other'])
 
@@ -240,15 +234,9 @@ const KINDS = new Set(['go', 'publish', 'stop', 'other'])
  * still writes them.
  */
 export function expandResult(message: string, role?: string): string {
-  const m = message.match(BLOCK)
-  if (!m) return message
-  let r: Record<string, any>
-  try {
-    r = JSON.parse(m[1])
-  } catch {
-    return message
-  }
-  if (!r || typeof r !== 'object' || Array.isArray(r)) return message
+  const block = closingBlock(message)
+  if (!block?.fields) return message
+  const r = checkFields(block.fields).fields
   const one = (x: unknown, n = 600) => s(x, n).replace(/\s*\n\s*/g, ' '),
     arr = (x: unknown) => (Array.isArray(x) ? x : [])
   const lines: string[] = []
@@ -323,87 +311,107 @@ export function expandResult(message: string, role?: string): string {
   if (arr(r.replies).length) blocks.push('```deck-replies\n' + JSON.stringify(r.replies) + '\n```')
   if (arr(r.watches).length) blocks.push('```deck-watch\n' + JSON.stringify(r.watches) + '\n```')
   // the block as changed above (its new directions) is the one read on
-  const rest = fresh.length ? message.slice(m.index!).replace(m[1], () => JSON.stringify(r)) : message.slice(m.index!)
+  const from = message.slice(block.at),
+    rest = fresh.length ? from.replace(block.raw, () => JSON.stringify(r)) : from
   if (!lines.length && !blocks.length && !fresh.length) return message
-  return `${message.slice(0, m.index).trimEnd()}\n\n${[...lines, ...blocks].join('\n')}\n${rest}`
+  return `${message.slice(0, block.at).trimEnd()}\n\n${[...lines, ...blocks].join('\n')}\n${rest}`
 }
 
 /** A final message without its deck-next block: what the feed and the summary show. */
 // and without its deck-replies block: data for Concierge (replies.ts), shown raw in the chat before
 export const proseOf = (message: string) =>
-  withoutWatch(withoutBoard(message))
-    .replace(/\n?```deck-replies[^\n]*\n[\s\S]*?\n```/g, '')
-    .replace(BLOCK, '')
-    .trimEnd()
+  around(withoutWatch(withoutBoard(message)).replace(/\n?```deck-replies[^\n]*\n[\s\S]*?\n```/g, ''))
+/** What was written before the block and after it (a bare link there, the PR's, is not prose). One cut off before its
+ *  end stays: what follows its fence may be prose. */
+function around(message: string) {
+  const block = closingBlock(message)
+  if (!block || block.end === undefined) return message.trimEnd()
+  const after = message.slice(block.end).replace(/^(?:\s*<?https?:\/\/\S+>?)+\s*$/, '')
+  return [message.slice(0, block.at).trimEnd(), after.trim()].filter(Boolean).join('\n\n')
+}
+
+/** The one time an agent is asked for its closing block again, with what was wrong. */
+export const askBlock = (why: string) =>
+  `(From Concierge.) The closing block of your last answer could not be read: ${why}. Nothing in it was acted on. Send the whole deck-next block again now, corrected: every field your answer needs ("state", "directions", and the others that apply), as one JSON object between \`\`\`deck-next and \`\`\`. Only the block: what you wrote around it is kept. Do no other work in this turn.`
+
+/** Why an answer's closing block can't be acted on, in a few words, and what was left out of one that can. */
+export function faultsOf(message: string): { unread?: string; dropped: string[] } {
+  const block = closingBlock(message)
+  if (!block) return { unread: 'there is no deck-next block in it', dropped: [] }
+  if (!block.fields) return { unread: block.error, dropped: [] }
+  const { fields, dropped } = checkFields(block.fields)
+  directionsOf(fields.directions, dropped)
+  return { dropped }
+}
 
 /**
- * Split a final message into its prose and the decisions block it ends with. steps is undefined when there is no
- * block or it doesn't parse (then the prose is read the old way); `for` is left to the caller, who hashes what it keeps.
+ * Split a final message into its prose and the decisions block it closes with. steps is undefined when there is no
+ * block, it doesn't parse, or none of its directions held (then the prose is read the old way); `for` is left to the
+ * caller, who hashes what it keeps.
  */
 export function fromAgent(message: string): { text: string; steps?: Omit<NextSteps, 'for'> } {
   message = withoutBoard(message) // (the Board's block is the page's, and may stand after this one)
-  const m = message.match(BLOCK)
-  if (!m) return { text: message }
-  const text = message.slice(0, m.index).trimEnd()
-  try {
-    const raw = JSON.parse(m[1]) as { steps?: unknown; decisions?: unknown; actions?: unknown }
-    // next moves: the directions, and the first one as a checklist for older readers
-    if (Array.isArray((raw as { directions?: unknown }).directions)) {
-      const dropped: string[] = [],
-        directions = directionsOf((raw as { directions: unknown[] }).directions, dropped)
-      return {
-        text,
-        steps: {
-          ...fromSteps(toChecklist(directions)),
-          directions,
-          ...(dropped.length && { dropped }),
-          costUsd: 0,
-          source: 'agent',
-        },
-      }
+  const block = closingBlock(message)
+  if (!block) return { text: message }
+  const text = around(message)
+  if (!block.fields) return { text }
+  const raw = checkFields(block.fields).fields
+  // next moves: the directions, and the first one as a checklist for older readers
+  if (block.fields.directions) {
+    const dropped: string[] = [],
+      directions = directionsOf(raw.directions, dropped)
+    // it offered some and none held: that is not its word that nothing is left
+    if (!directions.length && !(raw.directions && !raw.directions.length)) return { text }
+    return {
+      text,
+      steps: {
+        ...fromSteps(toChecklist(directions)),
+        directions,
+        ...(dropped.length && { dropped }),
+        costUsd: 0,
+        source: 'agent',
+      },
     }
-    if (Array.isArray(raw.steps)) return { text, steps: { ...fromSteps(raw.steps), costUsd: 0, source: 'agent' } }
-    const decisions = (Array.isArray(raw.decisions) ? raw.decisions : [])
-      .flatMap((d: any): Decision[] => {
-        const options = (Array.isArray(d?.options) ? d.options : []).flatMap((o: any) =>
-          s(o?.label, 200)
-            ? [
-                {
-                  label: s(o.label, 200),
-                  reply: s(o.reply, 2000) || s(o.label, 200),
-                  ...(o.recommended === true && { recommended: true }),
-                },
-              ]
-            : [],
-        )
-        return s(d?.question) && options.length
+  }
+  if (Array.isArray(raw.steps)) return { text, steps: { ...fromSteps(raw.steps), costUsd: 0, source: 'agent' } }
+  const decisions = (Array.isArray(raw.decisions) ? raw.decisions : [])
+    .flatMap((d: any): Decision[] => {
+      const options = (Array.isArray(d?.options) ? d.options : []).flatMap((o: any) =>
+        s(o?.label, 200)
           ? [
               {
-                topic: s(d.topic, 60) || 'Decision',
-                question: s(d.question),
-                ...(s(d.why) && { why: s(d.why) }),
-                ...(d.blocking === true && { blocking: true }),
-                options,
+                label: s(o.label, 200),
+                reply: s(o.reply, 2000) || s(o.label, 200),
+                ...(o.recommended === true && { recommended: true }),
               },
             ]
-          : []
-      })
-      .sort((a, b) => Number(!!b.blocking) - Number(!!a.blocking))
-    const actions = (Array.isArray(raw.actions) ? raw.actions : []).flatMap((a: any) =>
-      s(a?.label, 80)
+          : [],
+      )
+      return s(d?.question) && options.length
         ? [
             {
-              label: s(a.label, 80),
-              reply: s(a.reply, 2000) || s(a.label, 80),
-              kind: (KINDS.has(a.kind) ? a.kind : 'other') as NextSteps['actions'][number]['kind'],
+              topic: s(d.topic, 60) || 'Decision',
+              question: s(d.question),
+              ...(s(d.why) && { why: s(d.why) }),
+              ...(d.blocking === true && { blocking: true }),
+              options,
             },
           ]
-        : [],
-    )
-    return { text, steps: { steps: toSteps(decisions, actions), decisions, actions, costUsd: 0, source: 'agent' } }
-  } catch {
-    return { text }
-  }
+        : []
+    })
+    .sort((a, b) => Number(!!b.blocking) - Number(!!a.blocking))
+  const actions = (Array.isArray(raw.actions) ? raw.actions : []).flatMap((a: any) =>
+    s(a?.label, 80)
+      ? [
+          {
+            label: s(a.label, 80),
+            reply: s(a.reply, 2000) || s(a.label, 80),
+            kind: (KINDS.has(a.kind) ? a.kind : 'other') as NextSteps['actions'][number]['kind'],
+          },
+        ]
+      : [],
+  )
+  return { text, steps: { steps: toSteps(decisions, actions), decisions, actions, costUsd: 0, source: 'agent' } }
 }
 
 /** A checklist from the agent's (or the reader's) steps, with the older decisions and actions filled from it. */

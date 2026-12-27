@@ -38,6 +38,18 @@ test('a Ship run may stop once every ticket has its outcome, in the block or as 
   )
 })
 
+test('words after the block do not hold the agent, and one that cannot be read is held with why', () => {
+  const side = { done: 'side' }
+  assert.equal(
+    missing(side, { last_assistant_message: `${block({ state: 'done', why: 'fixed x' })}\n\nTell me if not.` }),
+    '',
+  )
+  assert.match(
+    missing(side, { last_assistant_message: 'Done.\n\n```deck-next\n{"state": done}\n```' }),
+    /can't be read \(its JSON does not parse/,
+  )
+})
+
 test('it may stop when it asks the person something it cannot go on without', () => {
   assert.equal(missing(exec, { last_assistant_message: block({ state: 'needs-you', why: 'which API?' }) }), '')
   const decide = block({

@@ -63,8 +63,10 @@ test('no block, or one that does not parse: the prose is read the old way', () =
   const bad = fromAgent(block('{"decisions": ['))
   assert.equal(bad.steps, undefined)
   assert.equal(bad.text, 'Reviewed #12: two findings in crit.') // the broken block still stays out of the summary
-  // a block that is not at the end is part of the message, not its hand-back
-  assert.equal(fromAgent(`${block('{}')}\nOne more thing.`).steps, undefined)
+  // a block with words after it is read all the same, and those words are kept
+  const after = fromAgent(`${block('{"directions":[]}')}\nOne more thing.`)
+  assert.equal(after.steps?.source, 'agent')
+  assert.equal(after.text, 'Reviewed #12: two findings in crit.\n\nOne more thing.')
 })
 
 test('decisions without a question or options are dropped', () => {
