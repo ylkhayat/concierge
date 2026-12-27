@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { globSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { actMachine, DONE_MS, type ActState } from './act.ts'
 
@@ -244,4 +245,9 @@ test('a write under way when its page is hidden settles there, and the control s
   await again
   m.drawn(true)
   assert.deepEqual(seen.at(-1), { pending: false, done: false, error: 'Refused' })
+})
+
+test('no field says why its write failed in its placeholder: the words it failed to save hide it', () => {
+  const said = globSync('src/**/*.tsx').filter((f) => /placeholder=\{[^}]*\berror\b/.test(readFileSync(f, 'utf8')))
+  assert.deepEqual(said, [])
 })

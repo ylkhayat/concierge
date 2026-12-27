@@ -88,8 +88,9 @@ import {
   type ReactNode,
 } from 'react'
 import { Md } from '../../components/Md.tsx'
-import { ActBtn, Btn, Button, IconButton } from '../../design/Button.tsx'
+import { ActBtn, Btn, Button, IconButton, Why } from '../../design/Button.tsx'
 import { useAct } from '../../act.ts'
+import { useDraft } from '../../draft.ts'
 import { Swap } from '../../design/Swap.tsx'
 import { Menu } from '../../design/Menu.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
@@ -334,7 +335,7 @@ const threadRef = (n: WNode) =>
  *  pull request go to its agent together, by the one button beside it (never one by one). */
 function MyTurn({ thread }: { thread?: number }) {
   const t = useContext(TurnsCtx)
-  const [v, setV] = useState('')
+  const [v, setV] = useDraft(`turn:${t?.at}/${thread}`)
   const add = useAct(async (text: string) => api(`${t!.at}/${thread}/turns`, { text }), { onDone: () => setV('') })
   if (!t || !thread) return null
   return (
@@ -347,6 +348,8 @@ function MyTurn({ thread }: { thread?: number }) {
         if (v.trim() && !add.pending) void add.run(v.trim())
       }}
     >
+      {/* why it was not kept, on a line over the field: your words stay in it, and it stays where it is */}
+      <Why className="basis-full">{add.error && `Not saved: ${add.error}`}</Why>
       <span className="xb-face" data-v="me" aria-hidden>
         Y
       </span>
@@ -356,7 +359,7 @@ function MyTurn({ thread }: { thread?: number }) {
         className="field min-w-0 flex-1"
         aria-label="Your turn on this thread"
         aria-busy={add.pending || undefined}
-        placeholder={add.error ? `Not saved: ${add.error}` : 'Your turn…'}
+        placeholder="Your turn…"
       />
       {t.held > 0 && (
         <ActBtn size="sm" variant="primary" run={() => api(`${t.at}/send`, {})}>
@@ -390,7 +393,7 @@ function TurnWords({ gist, text }: { gist?: string; text: string }) {
  *  and the agent's in one shape, each to take off, then your own to type in. Yours are held until sent together. */
 function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus?: boolean }) {
   const c = useContext(NotesCtx)
-  const [v, setV] = useState('')
+  const [v, setV] = useDraft(`note:${c?.at}/${n.key}`)
   const add = useAct(async (text: string) => api(c!.at, { text, box: n.key, title: n.title }), {
     onDone: () => setV(''),
   })
