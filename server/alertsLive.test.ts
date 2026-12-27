@@ -1,7 +1,6 @@
 // What the live stream (GET /api/events) pushes to a page that is already open, on the real app with an empty state.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
-import { dirname } from 'node:path'
 import { after, test } from 'node:test'
 
 const port = await new Promise<number>((done) => {
@@ -11,7 +10,7 @@ const port = await new Promise<number>((done) => {
   })
 })
 process.env.CONCIERGE_PORT = String(port)
-process.env.PATH = `${dirname(process.execPath)}:/usr/bin:/bin`
+process.env.PATH = '/usr/bin:/bin' // (not node's own folder: a global `claude` sits beside it on many machines)
 process.env.GH_TOKEN = 'none' // (the sync the stream starts can sign in nowhere)
 
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them
