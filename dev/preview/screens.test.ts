@@ -133,3 +133,18 @@ test("every section of the kit's gallery has a screen (dev/NextKit.tsx, dev/KitS
   const gone = asked.filter((a) => !sections.includes(a))
   assert.deepEqual(gone, [], `screens of kit sections that do not exist: ${gone.join(', ')}`)
 })
+
+test('every group of screens is checked by exactly one job of CI (check.yml, the matrix of `ui`)', () => {
+  const list = found(read('.github/workflows/check.yml'), /\n +groups:\n((?: +- [\w,-]+\n)+)/, 'the matrix of `ui`')
+  const jobs = [...list.matchAll(/- ([\w,-]+)/g)].map((m) => m[1].split(','))
+  const groups = (SCREENS as [string][]).map(([group]) => group)
+  assert.deepEqual(jobs.flat().sort(), [...new Set(groups)].sort(), 'the groups of the matrix are those of screens.mjs')
+  // a screen takes up to ten seconds there: 60 of them are half of the job's 20 minutes
+  for (const job of jobs) {
+    const screens = groups.filter((g) => job.includes(g)).length
+    assert.ok(
+      screens <= 60,
+      `${job.join(',')} has ${screens} screens, more than one job's 60: give the matrix an entry`,
+    )
+  }
+})

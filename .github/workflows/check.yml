@@ -26,9 +26,20 @@ jobs:
       - run: pnpm brand --check
   ui:
     # every screen of the preview at five widths: no page error, nothing wider than its window, nothing moving while
-    # it loads, the chat box at one place (dev/preview/invariants.mjs; what already fails is in invariants.json)
+    # it loads, the chat box at one place (dev/preview/invariants.mjs; what already fails is in invariants.json).
+    # One job for some of the groups of dev/preview/screens.mjs, about as many screens in each;
+    # dev/preview/screens.test.ts fails on a group that is in no entry, or in two
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        groups:
+          - shell,work,work-more
+          - frame,settings
+          - pair,views,plans
+          - kit
+    name: ui (${{ matrix.groups }})
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -39,7 +50,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm verify:ui
+      - run: pnpm verify:ui ${{ matrix.groups }}
         env:
           CHROME: google-chrome
   sweep:

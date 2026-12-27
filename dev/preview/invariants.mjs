@@ -7,7 +7,7 @@
 //   over     the page is wider than its window (px)
 //   shift    things moved while it loaded (the browser's layout-shift score, counted from 200ms after the app's last font file is in:
 //            the swap from the fallback face re-wraps text by the machine's own fonts, so it differs from one to the next)
-//   box      the chat box is not at one place at that width (how many screens have it elsewhere)
+//   box      the chat box is not where the first page (`/`) has it at that width
 //   overlap  one pane or card lies on a part of another (how many pairs). The regions are REGIONS of predicates.ts; two of them
 //            count when neither is inside the other, the upper one is drawn on the lower one over more than 4px each
 //            way, and the lower one is still seen beside it. A region wholly under another is put away, not overlapped
@@ -36,6 +36,8 @@
 // chose are `pnpm verify:sweep` (matrix.mjs, sizes.mjs): the same rules.
 // What already fails is written in invariants.json and may only get better: a new failure, or a worse one, fails the
 // run. INV_UPDATE=1 rewrites that file from this run (after a fix, or to accept one with a reason in the commit).
+// Each line of it names its screen, so a run of some groups (CI has one job for each entry of its matrix, check.yml)
+// judges and rewrites the lines of its own screens only.
 // INV_TIME=1 prints where the time went (the pages' own loading and settling, then each rule).
 import { open } from './cdp.mjs'
 import { SCREENS } from './screens.mjs'
@@ -91,14 +93,24 @@ const LAYOUT = `(async () => {
   return { out, ms }
 })()`
 
-// warm the page: the first one from a cold vite compiles for seconds
-await send('Page.navigate', { url: base + '/' })
-await settle(500, 40000)
-
 const spent = {} // rule → ms
 const began = Date.now()
 const found = {} // key → how bad
-const boxes = {} // width → place → the screens with the chat box there
+
+// the first page: it warms a cold vite, which compiles for seconds, and where it has the chat box is the box's place
+const place = {} // width → where the chat box stands
+await size(widths[0])
+await send('Page.navigate', { url: base + '/' })
+await settle(500, 40000)
+for (const w of widths) {
+  await size(w)
+  await settle(250, 3000)
+  place[w] = (await js(PROBE))?.box
+  if (place[w]) continue
+  found[`box / @${w}`] = 1
+  console.log(`box / @${w}: the first page has no chat box, so no screen's can be held against it`)
+}
+
 for (const [, name, path, role, steps] of screens) {
   page.logs.length = 0
   await size(widths[0])
@@ -146,23 +158,16 @@ try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.ha
       found[`${k} ${name} @${w}`] = lay[k].length
       console.log(`${k} ${name} @${w}: ${lay[k].slice(0, 3).join('; ')}${lay[k].length > 3 ? '; …' : ''}`)
     }
-    if (p.box) ((boxes[w] ??= {})[p.box] ??= []).push(name)
+    if (p.box && place[w] && p.box !== place[w]) {
+      found[`box ${name} @${w}`] = 1
+      console.log(`box ${name} @${w}: the chat box is at x${p.box}, and at x${place[w]} on the first page`)
+    }
   }
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.identifier }).catch(() => {})
   if (page.logs.length) {
     found[`error ${name}`] = 1
     console.log(`error ${name}: ${[...new Set(page.logs)].slice(0, 2).join(' | ')}`)
   }
-}
-// the chat box stands at one place per width: the place most screens have it is the place, the others are counted
-for (const [w, by] of Object.entries(boxes)) {
-  const places = Object.entries(by).sort((a, b) => b[1].length - a[1].length)
-  const off = places.slice(1).flatMap(([, names]) => names)
-  if (!off.length) continue
-  found[`box @${w}`] = off.length
-  console.log(
-    `box @${w}: ${places.map(([place, names]) => `x${place} on ${names.length} (${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''})`).join('; ')}`,
-  )
 }
 await config(JSON.stringify({ level: levelWas ?? 'basic' }))
 page.close()
@@ -182,7 +187,7 @@ const known = existsSync(KNOWN) ? JSON.parse(readFileSync(KNOWN, 'utf8')) : {}
 const worse = (k, v) => !(k in known) || v > known[k] + (k.startsWith('shift') ? SHIFT_MIN : 0)
 const bad = Object.entries(found).filter(([k, v]) => worse(k, v))
 // a part of the screens was asked for: only their lines of the file are this run's to judge
-const mine = (k) => !want || screens.some(([, n]) => k.split(' ')[1] === n) // (a part of the screens can't judge `box`)
+const mine = (k) => !want || screens.some(([, n]) => k.split(' ')[1] === n)
 const fixed = Object.keys(known).filter((k) => mine(k) && !(k in found))
 if (process.env.INV_UPDATE) {
   const keep = Object.fromEntries(Object.entries(known).filter(([k]) => !mine(k)))
