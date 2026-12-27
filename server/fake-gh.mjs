@@ -4,6 +4,7 @@
 // what gh stack does to real git repositories (a cascade, exit 3 with the conflicted files and the worktree on a conflict,
 // --continue, --abort). Every call is appended to $FAKE_GH_DIR/calls.log, one JSON array per line.
 import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -33,19 +34,23 @@ if (args[0] === 'api') {
     path = args.find(
       (a, i) => i > 0 && !a.startsWith('-') && args[i - 1] !== '-X' && args[i - 1] !== '-H' && !/=/.test(a),
     )
-  const file = join(dir, 'responses.json'),
-    seen = join(dir, 'seen.json')
-  const all = JSON.parse(readFileSync(file, 'utf8')),
-    used = existsSync(seen) ? JSON.parse(readFileSync(seen, 'utf8')) : {}
+  const all = JSON.parse(readFileSync(join(dir, 'responses.json'), 'utf8'))
   const key = `${method} ${path}`,
     list = all[key]
   if (!list) {
     process.stdout.write(`HTTP/2.0 404 Not Found\r\n\r\n${JSON.stringify({ message: `no fake for ${key}` })}`)
     process.exit(1)
   }
-  const r = list[Math.min(used[key] ?? 0, list.length - 1)]
-  used[key] = (used[key] ?? 0) + 1
-  writeFileSync(seen, JSON.stringify(used))
+  // calls run side by side: each appends a line of its own (an append is whole, a rewritten file is not), and its place
+  // among the lines of its key is its turn
+  const seen = join(dir, 'seen.log'),
+    id = randomUUID()
+  appendFileSync(seen, `${id} ${key}\n`)
+  const turn = readFileSync(seen, 'utf8')
+    .split('\n')
+    .filter((l) => l.slice(id.length + 1) === key)
+    .findIndex((l) => l.startsWith(id))
+  const r = list[Math.min(turn, list.length - 1)]
   process.stdout.write(
     `HTTP/2.0 ${r.status} X\r\ncontent-type: application/json\r\n\r\n${JSON.stringify(r.body ?? {})}`,
   )

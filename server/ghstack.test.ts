@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { promisify } from 'node:util'
 import { restackChain } from './actions.ts'
 import { conflictOf, landMerge, linkStack, pushLeased, rebaseStack, scratchClone, type Conflict } from './ghstack.ts'
 import { state, type Pr } from './store.ts'
@@ -83,6 +84,19 @@ const moveDevelop = (work: string, file = 'd.txt', body = 'd\n') => {
   commit(work, file, body)
   git(work, 'push', '-q', 'origin', 'develop')
 }
+
+test('the fake gh: calls made at the same moment each get an answer of their own', async () => {
+  const n = 24
+  fakeGh({ 'GET turns': Array.from({ length: n }, (_, turn) => ({ status: 200, body: { turn } })) })
+  const answers = await Promise.all(
+    Array.from({ length: n }, () => promisify(execFile)('gh', ['api', '-X', 'GET', 'turns'])),
+  )
+  const turns = answers.map(({ stdout }) => JSON.parse(stdout.split('\r\n\r\n')[1]).turn as number)
+  assert.deepEqual(
+    turns.sort((a, b) => a - b),
+    Array.from({ length: n }, (_, turn) => turn),
+  )
+})
 
 test('link: a new stack from PRs in none, or the missing PRs added on top of the stack that holds the lower ones', async () => {
   const none = [{ status: 200, body: {} }]
