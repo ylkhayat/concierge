@@ -7,8 +7,10 @@ import {
   ExternalLink,
   Link2,
   Lock,
+  Minus,
   MousePointerClick,
   PencilLine,
+  Plus,
   Target,
   Users,
   type LucideIcon,
@@ -23,7 +25,7 @@ import { Inline } from '../components/ActivityFeed.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Grid } from '../design/layout/Grid.tsx'
 import { Outdated, RestChip, RestsPop, RestsScope, useRests, type Rest } from '../next/kit/Rests.tsx'
-import { sharesOf, Slider, Split, SPLIT_TONES } from '../next/kit/Split.tsx'
+import { nudged, sharesOf, Split } from '../next/kit/Split.tsx'
 import { TONE } from '../design/tone.ts'
 import { HoverCard, Tip } from '../design/Tip.tsx'
 import { Chip } from '../design/Chip.tsx'
@@ -395,7 +397,8 @@ const KIND = {
   missing: { label: 'Adds', tone: 'run', says: 'Not in the code yet' },
   exists: { label: 'Builds on', tone: 'ok', says: 'Kept as it is' },
 } as const
-const ORDER = ['changes', 'blocks', 'missing', 'exists'] as const
+// (what is in the way comes first: it is dealt with before anything else)
+const ORDER = ['blocks', 'changes', 'missing', 'exists'] as const
 // a name from the code written bare in a sentence (a file, a path, a snake_case name) reads as code
 const CODEISH =
   /(?<![`\w/.-])((?:[\w.-]+\/)+[\w.-]+|[\w-]+\.(?:py|tsx?|jsx?|mjs|md|json|ya?ml|sql|go|rs|rb|java|kt|swift|css|html|sh|toml)|[a-z]+(?:_[a-z0-9]+)+)(?![`\w/-])/g
@@ -446,7 +449,6 @@ function FileRef({ path, repo }: { path: string; repo?: string }) {
  */
 function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown; repo?: string; reads?: string }) {
   const g = p.ground
-  const { outdated } = useRests()
   const reread = useAct(
     async () => void (await say('The code moved since you read it. Read those files again and write where it stands.')),
   )
@@ -484,11 +486,11 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
       </section>
     )
   const tickets = (f: string) => p.nodes.filter((n) => n.from === f)
-  const [only, setOnly] = useState<(typeof ORDER)[number]>()
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   const files = new Set(g.findings.flatMap((f) => f.files)).size
   const where = reads ?? repo
   return (
-    <section className={outdated ? `${outdated} pl-3` : ''}>
+    <section>
       <p className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="label text-fg-4">Where the code stands</span>
         <span className="text-meta text-fg-4">
@@ -513,62 +515,64 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
       <Stack gap={4} className="@container">
         <Directions p={p} g={g} ways={ways} />
         <div>
-          {/* (the kinds are the filter: one pressed shows only its findings; its count is always there, so the line
-              never changes) */}
-          <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="mr-1 text-small font-semibold text-fg-1">The plan against the code</span>
-            {ORDER.filter((k) => g.findings.some((f) => f.kind === k)).map((k) => (
-              <Chip
-                key={k}
-                dot={KIND[k].tone}
-                look={only === k ? 'soft' : 'ghost'}
-                aria-pressed={only === k}
-                tip={`${KIND[k].says}. ${only === k ? 'Show every kind' : 'Show only these'}`}
-                onClick={() => setOnly(only === k ? undefined : k)}
-              >
-                {KIND[k].label} {g.findings.filter((f) => f.kind === k).length}
-              </Chip>
-            ))}
-          </p>
-          {/* (each finding is one card of the same parts in the same order: its kind, what the code does, what the
-              plan does about it, the files. As many columns as the pane holds, so a wide window is used) */}
-          <Grid as="ul" gap={2} min="list">
-            {ORDER.filter((k) => !only || k === only)
-              .flatMap((k) => g.findings.filter((f) => f.kind === k))
-              .map((f) => (
-                <li
-                  key={f.id}
-                  className="flex min-w-0 flex-col gap-1 rounded-ctl px-2.5 py-2 text-meta ring-1 ring-line"
-                >
-                  <p className="flex flex-wrap items-center gap-1.5">
-                    <span className={`inline-flex items-center gap-1.5 font-medium ${TONE[KIND[f.kind].tone].text}`}>
-                      <span aria-hidden className={`size-1.5 rounded-full ${TONE[KIND[f.kind].tone].dot}`} />
-                      {KIND[f.kind].label}
-                    </span>
-                    {tickets(f.id).map((n) => (
-                      <Badge key={n.id} tone="accent">
-                        {n.short ?? n.title}
-                      </Badge>
+          <p className="mb-2 text-small font-semibold text-fg-1">The plan against the code</p>
+          {/* (a board: one column per kind, which says the kind once; a card is only the finding, what the plan does
+              about it, and its files. As many columns as the pane holds; in a narrow one they are a list of groups) */}
+          <Grid gap={4} align="start">
+            {ORDER.filter((k) => g.findings.some((f) => f.kind === k)).map((k) => {
+              const of = g.findings.filter((f) => f.kind === k)
+              return (
+                <section key={k} className="min-w-0">
+                  <Tip text={KIND[k].says}>
+                    <h4 className="mb-1.5 inline-flex items-center gap-2 text-small font-medium text-fg-1">
+                      <span aria-hidden className={`size-1.5 rounded-full ${TONE[KIND[k].tone].dot}`} />
+                      {KIND[k].label}
+                      <span className="font-normal text-fg-4">{of.length}</span>
+                    </h4>
+                  </Tip>
+                  <Stack as="ul" gap={2}>
+                    {of.map((f) => (
+                      <li
+                        key={f.id}
+                        className="flex min-w-0 flex-col gap-1 rounded-ctl bg-surface-1 px-2.5 py-2 text-meta shadow-e1"
+                      >
+                        <p className="text-fg-1">
+                          <Inline text={coded(f.text)} />
+                        </p>
+                        {f.plan && (
+                          <p className="text-fg-3">
+                            <Inline text={coded(f.plan)} />
+                          </p>
+                        )}
+                        {(!!f.files.length || !!tickets(f.id).length) && (
+                          <p className="flex flex-wrap items-center gap-1 pt-0.5">
+                            {tickets(f.id).map((n) => (
+                              <Badge key={n.id} tone="accent">
+                                {n.short ?? n.title}
+                              </Badge>
+                            ))}
+                            {(open[f.id] ? f.files : f.files.slice(0, 1)).map((x) => (
+                              <FileRef key={x} path={x} repo={where} />
+                            ))}
+                            {f.files.length > 1 && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-expanded={!!open[f.id]}
+                                tip={open[f.id] ? 'Show the first file only' : 'Show every file'}
+                                onClick={() => setOpen((o) => ({ ...o, [f.id]: !o[f.id] }))}
+                              >
+                                {open[f.id] ? 'Less' : `+${f.files.length - 1}`}
+                              </Button>
+                            )}
+                          </p>
+                        )}
+                      </li>
                     ))}
-                  </p>
-                  <p className="text-fg-1">
-                    <Inline text={coded(f.text)} />
-                  </p>
-                  {f.plan && (
-                    <p className="text-fg-3">
-                      <span className="text-fg-4">Plan: </span>
-                      <Inline text={coded(f.plan)} />
-                    </p>
-                  )}
-                  {!!f.files.length && (
-                    <p className="mt-auto flex flex-wrap items-center gap-1 pt-0.5">
-                      {f.files.map((x) => (
-                        <FileRef key={x} path={x} repo={where} />
-                      ))}
-                    </p>
-                  )}
-                </li>
-              ))}
+                  </Stack>
+                </section>
+              )
+            })}
           </Grid>
         </div>
       </Stack>
@@ -577,12 +581,12 @@ function Ground({ p, say, repo, reads }: { p: Plan; say: (t: string) => unknown;
 }
 
 /**
- * The ways to go, which are not exclusive. Each has its own weight, set on its own slider: any of them moves freely,
- * and the bar above shows what the weights come to as shares of the effort now. It starts from what you set, else
- * from the planner's own split, else all on the first. One button drafts the tickets for the split as it stands.
+ * The ways to go, which are not exclusive: one bar holds their shares, and its dividers move them (two parts trade, the
+ * whole stays 100). Each way is a row under it with its own share, stepped from the row too. It starts from what you
+ * set, else from the planner's own split, else all on the first. One button drafts the tickets for the split.
  */
 function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; ways: ReturnType<typeof useAct> }) {
-  const ds = g.directions.slice(0, SPLIT_TONES.length) // (more ways than this is a planner that has not chosen)
+  const ds = g.directions.slice(0, 4) // (more ways than this is a planner that has not chosen)
   const leans = ds.some((d) => d.lean !== undefined)
   const byId = (v: number[]) => Object.fromEntries(ds.map((d, i) => [d.id, v[i]]))
   const lean = byId(ds.map((d) => d.lean ?? 0))
@@ -593,14 +597,14 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
       : leans
         ? lean
         : byId(ds.map((_, i) => (i === 0 ? 100 : 0)))
-  const [weight, setWeight] = useState<Record<string, number>>(start)
   const sharesIn = (w: Record<string, number>) => byId(sharesOf(ds.map((d) => w[d.id] ?? 0)))
-  const share = sharesIn(weight),
-    was = sharesIn(start),
+  const was = sharesIn(start),
     would = sharesIn(lean)
+  const [share, setShare] = useState<Record<string, number>>(was)
   const moved = ds.some((d) => share[d.id] !== was[d.id])
   const offLean = leans && ds.some((d) => share[d.id] !== would[d.id])
   const any = ds.some((d) => share[d.id] > 0)
+  const many = ds.length > 1
   if (!ds.length)
     return (
       <Stack gap={2} align="start">
@@ -611,90 +615,99 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
       </Stack>
     )
   return (
-    <div>
-      <p className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+    <div className="rounded-card bg-surface-1 shadow-e1">
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 pt-2.5 pb-2">
         <span className="text-small font-semibold text-fg-1">{g.chosen ? 'Direction' : 'Choose the direction'}</span>
         <span className="text-meta text-fg-4">
-          {ds.length > 1 ? 'They can be mixed: give each its weight. ' : ''}
+          {many ? 'They can be mixed: drag a divider, or step a share. ' : ''}
           {g.chosen ? 'Tickets are drafted for this split.' : 'No ticket is drafted until you confirm.'}
         </span>
       </p>
-      {ds.length > 1 && (
-        <div className="mb-2">
+      {many && (
+        <div className="px-3 pb-2.5">
           <Split
             label="Effort between the directions"
-            parts={ds.map((d, i) => ({ id: d.id, label: d.title, tone: SPLIT_TONES[i] }))}
+            parts={ds.map((d) => ({ id: d.id, label: d.title }))}
             value={share}
+            onChange={setShare}
+            disabled={p.busy}
           />
         </div>
       )}
-      <Grid gap={2} min="side">
-        {ds.map((d, i) => {
+      {/* (a way is a row: its name, what it is, what it prepares, its share. In a narrow pane the share stays beside
+          the name and the rest goes under) */}
+      <ul>
+        {ds.map((d) => {
           const v = share[d.id] ?? 0
           return (
-            <div
+            <li
               key={d.id}
-              className={`flex min-w-0 flex-col items-start gap-1.5 rounded-ctl px-2.5 py-2 ring-1 ring-line transition-opacity ${v > 0 ? '' : 'opacity-60'}`}
+              className="flex flex-wrap items-start gap-x-4 gap-y-1 border-t border-line px-3 py-2.5 text-meta"
             >
-              <p className="flex w-full items-baseline gap-2 text-small font-medium text-fg-1">
-                <span aria-hidden className={`size-2 shrink-0 self-center rounded-full ${TONE[SPLIT_TONES[i]].dot}`} />
-                <span className="min-w-0 flex-1">
-                  <Inline text={d.title} />
-                </span>
-                {/* (what the planner would give it, beside what you give it: always there, so nothing moves) */}
-                {ds.length > 1 && leans && (
-                  <span className="shrink-0 text-meta font-normal text-fg-4">planner {would[d.id] ?? 0}%</span>
-                )}
-                {ds.length > 1 && <span className="w-9 shrink-0 text-right tabular-nums text-fg-2">{v}%</span>}
+              <p
+                className={`order-1 min-w-0 flex-1 text-small font-medium text-fg-1 transition-opacity @wide:w-56 @wide:flex-none ${v > 0 ? '' : 'opacity-50'}`}
+              >
+                <Inline text={d.title} />
               </p>
-              {d.how && (
-                <p className="text-meta text-fg-2">
-                  <Inline text={coded(d.how)} />
-                </p>
-              )}
-              {(d.cost || d.leaves || d.serves) && (
-                <dl className="flex flex-col gap-1 text-meta">
-                  {(
-                    [
-                      ['Cost', d.cost],
-                      ['Leaves', d.leaves],
-                      ['Prepares', d.serves],
-                    ] as const
-                  )
-                    .filter(([, t]) => t)
-                    .map(([k, t]) => (
-                      <div key={k} className="flex gap-2">
-                        <dt className="w-16 shrink-0 text-fg-4">{k}</dt>
-                        <dd className="min-w-0 text-fg-3">
-                          {k === 'Prepares' ? (
-                            <Named text={t!} p={p} className="prose-dense" />
-                          ) : (
-                            <Inline text={coded(t!)} />
-                          )}
-                        </dd>
-                      </div>
-                    ))}
-                </dl>
-              )}
-              {ds.length > 1 && (
-                <div className="mt-auto flex w-full items-center gap-2 pt-1">
-                  <span className="shrink-0 text-meta text-fg-4">Weight</span>
-                  <Slider
-                    label={`Weight of ${d.title}`}
-                    tone={SPLIT_TONES[i]}
-                    value={weight[d.id] ?? 0}
-                    disabled={p.busy}
-                    onChange={(x) => setWeight((w) => ({ ...w, [d.id]: x }))}
+              <div
+                className={`order-3 flex min-w-0 basis-full flex-col gap-1 transition-opacity @wide:order-2 @wide:flex-1 @wide:basis-0 ${v > 0 ? '' : 'opacity-50'}`}
+              >
+                {d.how && (
+                  <p className="text-fg-2">
+                    <Inline text={coded(d.how)} />
+                  </p>
+                )}
+                {(
+                  [
+                    ['Cost', d.cost],
+                    ['Leaves', d.leaves],
+                    ['Prepares', d.serves],
+                  ] as const
+                )
+                  .filter(([, t]) => t)
+                  .map(([k, t]) => (
+                    <div key={k} className="flex gap-2 text-fg-3">
+                      <span className="shrink-0 text-fg-4">{k}</span>
+                      <span className="min-w-0">
+                        {k === 'Prepares' ? (
+                          <Named text={t!} p={p} className="prose-dense" />
+                        ) : (
+                          <Inline text={coded(t!)} />
+                        )}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+              {many && (
+                <div className="order-2 flex shrink-0 items-center gap-0.5 @wide:order-3">
+                  {/* (what the planner would give it, beside what you give it: always there, so nothing moves) */}
+                  {leans && <span className="mr-2 text-fg-4">planner {would[d.id] ?? 0}%</span>}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={Minus}
+                    label={`Less of ${d.title}`}
+                    disabled={p.busy || v === 0}
+                    onClick={() => setShare((s) => nudged(s, d.id, -5))}
+                  />
+                  <output className="w-10 text-center text-small font-medium tabular-nums text-fg-1">{v}%</output>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={Plus}
+                    label={`More of ${d.title}`}
+                    disabled={p.busy || v === 100}
+                    onClick={() => setShare((s) => nudged(s, d.id, 5))}
                   />
                 </div>
               )}
-            </div>
+            </li>
           )
         })}
-      </Grid>
+      </ul>
       {/* (the row is always there: a weight moved turns its buttons on, nothing appears or leaves) */}
       {
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">
           <ActBtn
             variant="primary"
             size="sm"
@@ -711,16 +724,16 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
           >
             {g.chosen ? 'Draft tickets for the new split' : 'Draft tickets for this split'}
           </ActBtn>
-          <Button variant="ghost" size="sm" disabled={!moved} onClick={() => setWeight(start)}>
+          <Button variant="ghost" size="sm" disabled={!moved} onClick={() => setShare(was)}>
             Reset
           </Button>
-          {leans && ds.length > 1 && (
+          {leans && many && (
             <Button
               variant="ghost"
               size="sm"
               disabled={!offLean || p.busy}
               tip={offLean ? 'Set the weights the planner would choose' : 'This is the planner’s split'}
-              onClick={() => setWeight(lean)}
+              onClick={() => setShare(would)}
             >
               Use the planner’s split
             </Button>

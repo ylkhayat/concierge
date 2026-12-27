@@ -7,68 +7,51 @@
   border-top: 1px solid var(--line);
 }
 
-/* --- Split.tsx: a bar of shares, and the slider that sets one weight ---------------------------------------------- */
+/* --- Split.tsx: a bar of shares, with the dividers that move them --------------------------------------------------- */
+/* one hue in steps: the first part is the strongest, the names on the bar tell the parts apart */
 .split-part {
+  --split-mix: 52%;
+
+  background: color-mix(in oklab, var(--accent) var(--split-mix), var(--fill));
   transition: flex-grow var(--dur) var(--ease-out, ease-out);
 }
-/* the slider takes its colour from the text colour it is given (a tone), and fills up to --slider-at */
-.slider {
-  --slider-thumb: 0.875rem;
-
-  appearance: none;
-  width: 100%;
-  height: var(--slider-thumb);
-  margin: 0;
-  background: none;
-  cursor: pointer;
+.split-part[data-n='1'] {
+  --split-mix: 34%;
+}
+.split-part[data-n='2'] {
+  --split-mix: 20%;
+}
+.split-part[data-n='3'] {
+  --split-mix: 10%;
+}
+/* (while a divider is held the parts follow the hand, with no easing behind it) */
+.split[data-drag] .split-part {
+  transition: none;
+}
+.split-grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--s-3);
+  cursor: col-resize;
   outline: none;
+  touch-action: none;
 }
-.slider::-webkit-slider-runnable-track {
-  height: var(--slider-thumb);
-  background: linear-gradient(
-      to right,
-      currentcolor var(--slider-at, 0%),
-      var(--fill-strong, var(--fill)) var(--slider-at, 0%)
-    )
-    center / 100% 0.25rem no-repeat;
-}
-.slider::-moz-range-track {
-  height: 0.25rem;
+.split-grip::after {
+  width: var(--s-1);
+  height: 100%;
   border-radius: 999px;
-  background: var(--fill-strong, var(--fill));
+  background: var(--fg-4);
+  content: '';
+  transition: background var(--dur-fast);
 }
-.slider::-moz-range-progress {
-  height: 0.25rem;
-  border-radius: 999px;
-  background: currentcolor;
+.split-grip:hover::after,
+.split-grip:focus-visible::after,
+.split[data-drag] .split-grip::after {
+  background: var(--fg-1);
 }
-.slider::-webkit-slider-thumb {
-  appearance: none;
-  width: var(--slider-thumb);
-  height: var(--slider-thumb);
-  border: 2px solid currentcolor;
-  border-radius: 999px;
-  background: var(--surface-1);
-  transition: scale var(--dur);
-}
-.slider::-moz-range-thumb {
-  box-sizing: border-box;
-  width: var(--slider-thumb);
-  height: var(--slider-thumb);
-  border: 2px solid currentcolor;
-  border-radius: 999px;
-  background: var(--surface-1);
-}
-.slider:hover::-webkit-slider-thumb,
-.slider:focus-visible::-webkit-slider-thumb {
-  scale: 1.15;
-}
-.slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px color-mix(in oklab, currentcolor 30%, transparent);
-}
-.slider:disabled {
+.split-grip[aria-disabled='true'] {
   cursor: default;
-  opacity: 0.5;
 }
 /* a pin's panel (Pin.tsx): a card's own surface. As a sheet of a card (`by`) it hangs under it, exactly as wide, with
    the card's corners, a hair's gap between: the card and its sheet read as one object, and the card stays readable */

@@ -209,6 +209,8 @@ export const SCREENS = [
   ['views', 'design-tokens', '/design/tokens', 'design'],
   // Plans, screen by screen (the mock's plans by id)
   ...['p1', 'p2', 'p3', 'i1', 'new', 'idea', 'map'].map((p) => ['plans', `plans-${p}`, `/plans?plan=${p}`, 'product']),
+  // a plan's agreement, on what the code says: the directions (one bar of shares, a row each) and the findings as a board
+  ['plans', 'plans-p1-code', '/plans?plan=p1&pview=prd&apart=code', 'developer'],
   // Settings, page by page (src/settings; the keys of ?settings=)
   ...[
     'overview',
