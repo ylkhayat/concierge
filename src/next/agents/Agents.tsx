@@ -688,7 +688,9 @@ export function Agents({
             <aside
               data-inspector
               aria-label="Inspector"
-              className="absolute inset-y-0 right-0 z-40 w-side-pane-w max-w-full border-l border-line bg-overlay shadow-e3"
+              // (narrow only: the whole stage, as a page of its own with its Close. At a side pane's width it lay on
+              // half of the graph, and the nodes under it could still be pressed by nobody)
+              className="absolute inset-0 z-40 bg-overlay"
             >
               {past ? (
                 pastPane(<Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setPast(undefined)} />)
