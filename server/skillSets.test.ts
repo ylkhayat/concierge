@@ -291,11 +291,11 @@ test('the owner’s Claude home is never written: sets, launch flags and plugins
   assert.doesNotMatch(src, /\b(writeFile|mkdir|symlink|unlink|rm)(Sync)?\(/)
 })
 
-// --- with the real CLI: a dropped skill is absent from what it sends (skipped where Claude Code isn't installed) -------
+// --- with the real CLI: a dropped skill is absent from what it sends (skipped: a test finds a stand-in, test-env.ts) -------
 const hasClaude = spawnSync('claude', ['--version'], { timeout: 20_000 }).status === 0
 test(
   'with Claude Code: a dropped skill is absent from the listing it sends; typed as /name it still runs',
-  { skip: !hasClaude, timeout: 180_000 },
+  { skip: !hasClaude && 'no test starts the real Claude Code (test-env.ts)', timeout: 180_000 },
   async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-skills-')),
       home = join(dir, 'home')

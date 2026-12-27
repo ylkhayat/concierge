@@ -107,12 +107,9 @@ test('on, but signed in by HOME itself (a native install): HOME stays, or the ru
 test('a run still starts under it: the tools it runs find nothing of yours in HOME, and start', () => {
   const env = untrustedEnv(signedIn, 'start') as NodeJS.ProcessEnv
   const run = (cmd: string, args: string[]) => spawnSync(cmd, args, { env, encoding: 'utf8' })
-  // git and gh run without a HOME of yours; node sees the new one and no ~/.config/gh
-  for (const cmd of ['git', 'gh', 'claude']) {
-    if (spawnSync(cmd, ['--version'], { encoding: 'utf8' }).status !== 0) continue // not installed on this machine
-    const r = run(cmd, ['--version'])
-    assert.equal(r.status, 0, `${cmd}: ${r.stderr}`)
-  }
+  // git runs without a HOME of yours; node sees the new one and no ~/.config/gh
+  const g = run('git', ['--version'])
+  assert.equal(g.status, 0, g.stderr)
   const r = run(process.execPath, [
     '-e',
     "const os=require('os'),fs=require('fs');console.log(JSON.stringify([os.homedir(),fs.existsSync(os.homedir()+'/.config/gh/hosts.yml'),fs.existsSync(os.homedir()+'/.ssh'),fs.existsSync(os.homedir()+'/.gitconfig')]))",

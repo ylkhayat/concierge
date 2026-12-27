@@ -35,7 +35,7 @@ import { PassThrough, type Readable, type Writable } from 'node:stream'
 import { config, state } from './store.ts'
 import { orgSkills } from './orgSkills.ts'
 import { onFallbackToken } from './claudeLogin.ts'
-import { agentNameOfKind } from './agentName.ts'
+import { AGENT_CLIS, agentNameOfKind } from './agentName.ts'
 import { accountToken } from './sharedEnv.ts'
 import { CONFIG_DIR } from './paths.ts'
 import { homeRel } from './signinRules.ts'
@@ -1102,7 +1102,7 @@ function spawnProcess(p: ProviderId, args0: string[], opts: AgentOpts): AgentPro
     if (big) a = [...a.slice(0, at + 1), ...a.slice(at + 2)]
     // its own process group, ended with it (proc.ts startChild): its MCP servers (npm exec mongodb-mcp-server…) outlive
     // `claude` otherwise, reparent to the server (pid 1 in the container) and pile up: 63 of them, 8 GB, had the machine choking
-    const child = launch('claude', 'claude', a, {
+    const child = launch('claude', AGENT_CLIS.claude, a, {
       cwd: opts.cwd,
       env: e,
       signal: opts.signal,
@@ -1128,7 +1128,7 @@ function spawnProcess(p: ProviderId, args0: string[], opts: AgentOpts): AgentPro
   if (kind === 'gemini' || kind === 'copilot' || kind === 'opencode') return acpSpawn(p, args, opts, env, publish, pick)
   const c = codexArgs(p, args, pick)
   const model = c.args[c.args.indexOf('-m') + 1]
-  const child = launch('openai', 'codex', c.args, {
+  const child = launch('openai', AGENT_CLIS.openai, c.args, {
     cwd: opts.cwd,
     env: c.env ? { ...env, ...c.env } : env,
     signal: opts.signal,
@@ -1186,7 +1186,7 @@ export function acpRun(p: ProviderId, claudeArgs: string[], cwd: string, publish
   // opencode takes no flags in its ACP mode: the model and what it must ask or may never do go in as its configuration
   if (kind === 'opencode')
     return {
-      file: 'opencode',
+      file: AGENT_CLIS.opencode,
       argv: ['acp'],
       env: { OPENCODE_CONFIG_CONTENT: opencodeConfig(model, policy) } as NodeJS.ProcessEnv,
       prompt,
@@ -1196,7 +1196,7 @@ export function acpRun(p: ProviderId, claudeArgs: string[], cwd: string, publish
       policy,
     }
   return {
-    file: kind,
+    file: AGENT_CLIS[kind],
     argv,
     prompt,
     model,

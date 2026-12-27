@@ -833,6 +833,7 @@ const regression = (name: string, cfg: Cfg, steps: Cmd[]) =>
 
 const num = (k: string, d: number) => Number(process.env[k]) || d
 test(`a change across skills: generated sequences keep every rule`, async () => {
+  let last: Promise<void> | undefined
   const out = await fc.check(
     fc.asyncProperty(
       fc.record({ allowlist: fc.boolean(), identity: fc.boolean() }),
@@ -840,10 +841,10 @@ test(`a change across skills: generated sequences keep every rule`, async () => 
       fc.commands(COMMANDS, { maxCommands: num('PROVE_MAX', 12), size: 'max', replayPath: process.env.PROVE_REPLAY }),
       // (every sequence begins with a change started: what comes before one is only upstream moving)
       (cfg, first, cmds) =>
-        play(cfg, async (w, m) => {
+        (last = play(cfg, async (w, m) => {
           await new Start(first).run(m, w)
           await fc.asyncModelRun(() => ({ model: m, real: w }), cmds)
-        }),
+        })),
     ),
     {
       numRuns: num('PROVE_RUNS', 10),
@@ -853,6 +854,9 @@ test(`a change across skills: generated sequences keep every rule`, async () => 
       ...(!process.env.PROVE_RUNS && { interruptAfterTimeLimit: 40_000, markInterruptAsFailure: false }),
     },
   )
+  // at the time limit fast-check answers while its sequence still plays: left alone, its end took the stand-in for gh from
+  // the test after this one, which then opened its pull request with the real gh
+  await last?.catch(() => {})
   console.log(
     `skill-change: ${out.numRuns} sequences, seed ${out.seed}${out.interrupted ? ' (stopped at the time limit)' : ''}`,
   )

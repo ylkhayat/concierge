@@ -13,6 +13,15 @@ export const AGENT_NAMES: Record<Kind, string> = {
   gemini: 'Gemini CLI',
   opencode: 'OpenCode',
 }
+/** The command each kind's runs are started with. The tests put a stand-in before every one of them (test-env.ts). */
+export const AGENT_CLIS: Record<Kind, string> = {
+  claude: 'claude',
+  llama: 'claude',
+  openai: 'codex',
+  copilot: 'copilot',
+  gemini: 'gemini',
+  opencode: 'opencode',
+}
 export const GENERIC_AGENT = 'AI agent'
 export const agentNameOfKind = (k: Kind | undefined) => (k && AGENT_NAMES[k]) || GENERIC_AGENT
 

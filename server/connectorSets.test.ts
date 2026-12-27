@@ -325,12 +325,12 @@ test('the owner’s Claude home is never written: inference, launch flags and pl
   assert.match(src, /const FILE = join\(STATE_DIR, 'connector-sets\.json'\)/)
 })
 
-// --- with the real CLI: out means no instructions (skipped where Claude Code isn't installed) -----------------------
+// --- with the real CLI: out means no instructions (skipped: a test finds a stand-in, test-env.ts) -----------------------
 
 const hasClaude = spawnSync('claude', ['--version'], { timeout: 20_000 }).status === 0
 test(
   'with Claude Code: a connector out of the set sends neither its tool names nor its instructions',
-  { skip: !hasClaude, timeout: 120_000 },
+  { skip: !hasClaude && 'no test starts the real Claude Code (test-env.ts)', timeout: 120_000 },
   async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-set-'))
     const server = join(dir, 'mcp.mjs')

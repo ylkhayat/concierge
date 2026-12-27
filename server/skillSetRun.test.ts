@@ -81,7 +81,12 @@ test('a source is reviewed as a set, and a proposal is started as one change', a
   assert.equal(v.review!.verdict, 'Two skills repeat one passage.')
 
   // started as a change across skills, with the proposal's words; a second press opens the same one
-  useDraftAgent(async () => ({ costUsd: 0, text: '{"title":"x","summary":"y"}' }))
+  const drafted = new Promise<void>((done) =>
+    useDraftAgent(async () => {
+      done()
+      return { costUsd: 0, text: '{"title":"x","summary":"y"}' }
+    }),
+  )
   const c = await draftProposal(place, r.proposals[0].id, s)
   assert.equal(s.changes[c.id].instruction, r.proposals[0].instruction)
   assert.equal(s.changes[c.id].title, 'Keep the reply shape once')
@@ -92,6 +97,7 @@ test('a source is reviewed as a set, and a proposal is started as one change', a
   Object.values(s.skills)[0].hash = 'moved'
   assert.equal(setsView(s).find((x) => x.place === place)!.review!.stale, true)
   await assert.rejects(() => reviewSet('nowhere', s), /not a skill source/)
+  await drafted // (the draft goes on after the press: its stand-in stays until it has asked it)
   useSetAsk()
   useDraftAgent()
 })
