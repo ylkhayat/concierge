@@ -81,3 +81,19 @@ test('Publish is a button on a stacked pull request behind the one below it', ()
   } as unknown as PrView
   assert.deepEqual(publishes(draw(top, next([]), [below, top])), ['Smart publish'])
 })
+
+test('where the code departs from a convention is read in Check, or in crit when crit holds the review', () => {
+  const review = {
+    ...held,
+    mine: false,
+    status: 'reviewed',
+    crit: { drift: 2, live: true, port: 4870, aiComments: 2, unresolved: 2 },
+    flow: { state: 'to-review', step: 3, why: 'Reviewed: your call', next: 'post', also: [] },
+  }
+  const opens = (pr: object) => buttonsOf(draw(pr as PrView)).filter((b) => /^Open (Norms|Check|crit)$/.test(b))
+  const job = { kind: 'review', state: 'done', startedAt: at, endedAt: at, sessionId: 'session-1' }
+  assert.deepEqual(opens({ ...review, critOff: true, job: { ...job, critKey: 'cc-acme-app-103' } }), ['Open Check'])
+  assert.deepEqual(opens({ ...review, job: { ...job, critKey: 'k1' } }), ['Open crit'])
+  const down = { ...review.crit, live: false }
+  assert.deepEqual(opens({ ...review, crit: down, job: { ...job, critKey: 'k1' } }), [], 'crit is not up: no way in')
+})

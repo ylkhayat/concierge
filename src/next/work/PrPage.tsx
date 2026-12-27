@@ -129,7 +129,7 @@ type AnyButton = ReactElement<{ act?: Act; armed?: boolean; children?: ReactNode
 
 export function NextPrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
-  const openTab = useRef<(t: 'explain') => void>(undefined) // the hook's chips that asked for Explain open the Board
+  const openTab = useRef<(t: 'explain' | 'check') => void>(undefined) // the hook's chips: Explain is the Board, Check its pane
   // what is happening and what comes next, read once for the page: kept under the PR alone, never under its last run's end
   const nextUrl = `/prs/${enc(given.pr.id)}/next`
   const nextQ = useNext(nextUrl)
@@ -190,7 +190,11 @@ export function NextPrThread(given: PrThreadProps) {
   // a pane opens over the slide you are on, and closing it leaves you there
   const setPane = (s?: Pane) => setPlace({ slide: place.slide, pane: s })
   const setOpen = (s: Pane) => setPane(s)
-  openTab.current = () => setSlide('board')
+  openTab.current = (t) => {
+    setDlg(undefined) // (the chips are in the Details dialog too)
+    if (t === 'check') setPane('check')
+    else setSlide('board')
+  }
   // a pane this PR or this role doesn't have: none
   const has = (p?: Pane) =>
     p === 'domain'

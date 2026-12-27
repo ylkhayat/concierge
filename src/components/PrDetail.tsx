@@ -35,12 +35,13 @@ import {
 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { PinButton } from './PinButton.tsx'
-import { ago, api, critUrl, duration, enc, setParam, type Activity, type PrView, resumed } from '../lib.ts'
+import { ago, api, critUrl, duration, enc, type Activity, type PrView, resumed } from '../lib.ts'
 import { useDraft } from '../draft.ts'
 import { useApi } from '../query.ts'
 import { useAct } from '../act.ts'
 import { OneLine } from '../design/OneLine.tsx'
 import { Btn } from '../design/Btn.tsx'
+import { hide } from '../design/pop.ts'
 import { Skeleton } from '../design/Skeleton.tsx'
 import type { Say } from '../toast.ts'
 import { Chip } from './Chip.tsx'
@@ -128,7 +129,7 @@ export function Description({ pr, flush }: { pr: PrView; flush?: boolean }) {
 }
 
 export type PrThreadProps = {
-  openPane?: (t: 'explain') => void // set by the page: how a chip opens one of its tabs
+  openPane?: (t: 'explain' | 'check') => void // set by the page: how a chip opens one of its tabs
   ticket?: import('../lib.ts').TicketView // on the desk: the ticket this PR ships (the app shows it as a tab)
   sync?: Sync
   compact?: boolean // on the desk: its row above already shows the stack
@@ -262,7 +263,7 @@ export function usePrThread({
   const resumeCmd = job && pr.repoPath ? `cd ${pr.repoPath} && claude --resume ${job.sessionId}` : undefined
 
   // a chip's "open Explain": the page owns its tabs and says how to open one
-  const setTab = (t: 'explain') => openPane?.(t)
+  const setTab = (t: 'explain' | 'check') => openPane?.(t)
 
   const KIND = {
     review: 'Review',
@@ -484,15 +485,31 @@ export function usePrThread({
             The review found {pr.crit.drift === 1 ? 'a place' : `${pr.crit.drift} places`} where this departs from how
             its libraries, its language or the house write things down. Advisory: none of it blocks.
           </p>
-          <button
-            onClick={() => {
-              setParam('view', 'norms')
-              setTab('explain')
-            }}
-            className="mt-2.5 inline-flex items-center gap-1.5 rounded-ctl px-2.5 py-1 text-small font-medium text-accent-text ring-1 ring-accent/30 hov"
-          >
-            Open Norms
-          </button>
+          {/* where they are read: Check holds a review read in Concierge, crit any other, while it is up */}
+          {!pr.mine && job?.critKey?.startsWith('cc-') ? (
+            <Btn
+              variant="quiet"
+              size="sm"
+              className="mt-2.5"
+              onClick={(e) => {
+                hide(e.currentTarget.closest<HTMLElement>('[popover]'))
+                setTab('check')
+              }}
+            >
+              Open Check
+            </Btn>
+          ) : (
+            url && (
+              <Btn
+                variant="quiet"
+                size="sm"
+                className="mt-2.5"
+                onClick={() => window.open(url, '_blank', 'noreferrer')}
+              >
+                Open crit
+              </Btn>
+            )
+          )}
         </Chip>
       )}
       <Chip

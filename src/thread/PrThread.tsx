@@ -99,7 +99,7 @@ const TAB: Record<Pane, string> = {
 
 export function PrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
-  const openPane = useRef<(t: 'explain') => void>(undefined) // the hook's chips open a tab the page owns
+  const openPane = useRef<(t: 'explain' | 'check') => void>(undefined) // the hook's chips open a tab the page owns
   // what is happening and what comes next, read once for the page (the Now line, the Next card, the header's pill and
   // the box's context all read this one answer): kept under the PR alone, never under its last run's end
   const nextUrl = `/prs/${enc(given.pr.id)}/next`
@@ -167,7 +167,7 @@ export function PrThread(given: PrThreadProps) {
     }
   }, [role])
   const setRead = (r: Pane) => setPane(r)
-  openPane.current = setPane
+  openPane.current = (t) => setPane(t === 'check' ? 'overview' : t) // (this layout lists the findings in its Overview)
   // the chat: the main conversation, or a discussion beside it; opening one puts what it is about in the panel
   // a PR in a stack can talk about itself or the whole stack: one decision, mapped to each PR
   const stack = pr.stack && pr.stack.length > 1 ? pr.stack : undefined
