@@ -117,6 +117,21 @@ for (const t of [
   ] as const) {
     test(`${t.name}: ${token} reads on every surface (${floor}:1)`, () => holds(token, floor))
   }
+  // the keyboard's place is a ring of --fg-1 let through: 3:1 on whatever is under it, as the browser mixes the two
+  test(`${t.name}: the focus ring shows on every surface (3:1)`, () => {
+    const share = Number(
+      t.blocks
+        .map((b) => /--focus-ring:\s*color-mix\([^;]*--fg-1\)\s*(\d+)%/.exec(b)?.[1])
+        .find((v) => v !== undefined),
+    )
+    // (both are all but grey, so the mix is taken on their luminance, in the sRGB curve the browser mixes in)
+    const curve = (y: number) => (y <= 0.0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - 0.055),
+      back = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    for (const [s, under] of surfaces) {
+      const ring = back((curve(tokenLum(t, 'fg-1')) * share + curve(under) * (100 - share)) / 100)
+      assert.ok(ratio(ring, under) >= 3, `--focus-ring on --${s}: ${ratio(ring, under).toFixed(2)}:1, under 3:1`)
+    }
+  })
   // a lane's own colour is a mark (a tile's icon, a rail, a dot), not words: 3:1 on what a tile sits on
   for (const token of ['vital-ship', 'vital-intent', 'vital-understanding'] as const) {
     test(`${t.name}: ${token} shows as a mark on the page and on a card (3:1)`, () =>

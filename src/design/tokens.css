@@ -260,7 +260,7 @@
   --fg-2: oklch(0.4 0.008 var(--n-h));
   --fg-3: oklch(0.5 0.008 var(--n-h));
   --fg-4: oklch(0.6 0.006 var(--n-h));
-  --focus-ring: color-mix(in oklch, var(--fg-1) 40%, transparent);
+  --focus-ring: color-mix(in oklch, var(--fg-1) 55%, transparent);
   --kbd-bg: oklch(0.2 0.01 var(--n-h) / 0.08);
   --aurora: 0;
   /* --- elevation: a card is a hairline and a breath of shadow; a popover and a dialog pair the hairline with a soft drop */
@@ -315,6 +315,7 @@
   --line: oklch(1 0 0 / 0.07);
   --line-strong: oklch(1 0 0 / 0.12);
   --fg-1: oklch(0.94 0.004 var(--n-h));
+  --focus-ring: color-mix(in oklch, var(--fg-1) 40%, transparent);
   --fg-2: oklch(0.8 0.006 var(--n-h));
   --fg-3: oklch(0.68 0.008 var(--n-h));
   --fg-4: oklch(0.56 0.008 var(--n-h));
