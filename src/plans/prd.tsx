@@ -605,6 +605,8 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
   const offLean = leans && ds.some((d) => share[d.id] !== would[d.id])
   const any = ds.some((d) => share[d.id] > 0)
   const many = ds.length > 1
+  const even = byId(sharesOf(ds.map(() => 1)))
+  const isEven = ds.every((d) => share[d.id] === even[d.id])
   if (!ds.length)
     return (
       <Stack gap={2} align="start">
@@ -727,6 +729,17 @@ function Directions({ p, g, ways }: { p: Plan; g: NonNullable<Plan['ground']>; w
           <Button variant="ghost" size="sm" disabled={!moved} onClick={() => setShare(was)}>
             Reset
           </Button>
+          {many && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={isEven || p.busy}
+              tip={isEven ? 'They are equal now' : 'Give every direction the same share'}
+              onClick={() => setShare(even)}
+            >
+              Equal shares
+            </Button>
+          )}
           {leans && many && (
             <Button
               variant="ghost"

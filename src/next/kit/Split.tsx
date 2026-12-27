@@ -1,6 +1,6 @@
 // One whole, shared between a few things: a bar whose parts are their shares (they add to 100), each named on the bar.
 // It is the control too: the divider between two parts is dragged (or moved with the arrow keys) and those two trade,
-// so the whole is always 100 and no other part moves. One hue in steps, never a colour per part: the names tell them
+// so the whole is always 100 and no other part moves (by hand a point at a time, by the keys five, with Shift one). One hue in steps, never a colour per part: the names tell them
 // apart. Used for a mix of directions; right for any budget shared between a few.
 import { useRef, useState } from 'react'
 import './kit.css'
@@ -61,7 +61,8 @@ export function Split({
   const dragTo = (i: number, x: number) => {
     const w = bar.current?.offsetWidth
     if (!w || !held.current) return
-    trade(i, Math.round((held.current.left + ((x - held.current.x) / w) * 100) / step) * step)
+    // (by the hand it moves a point at a time, so it follows smoothly; the keys go by `step`)
+    trade(i, Math.round(held.current.left + ((x - held.current.x) / w) * 100))
   }
   return (
     <div
@@ -118,7 +119,7 @@ export function Split({
                     : 0
               if (!by) return
               e.preventDefault()
-              trade(i, of(p.id) + by)
+              trade(i, of(p.id) + (e.shiftKey ? Math.sign(by) : by))
             }}
           />
         ),
