@@ -2,7 +2,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
-import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { linearAppRoutes } from '../routes/linearApp.ts'
 import { stale } from '../live.ts'
@@ -46,6 +45,7 @@ import { agentOf, prTarget, ticketTarget } from './alertsFeed.ts'
 import { loginsOf } from './logins.ts'
 import { KEY_LABEL } from './scopeView.ts'
 import { readyHere, securityHere, signedInHere } from './stream.ts'
+import { servePages } from '../pages.ts'
 import { sharedChanged } from './webhookSetup.ts'
 import { app } from './works.ts'
 import { rememberSaid } from './works.ts'
@@ -636,13 +636,7 @@ export function startAlign() {
   if (process.env.NODE_ENV === 'production') {
     // (this file is in server/app: the built pages are two folders up)
     const dist = new URL('../../dist', import.meta.url).pathname
-    // hashed file names: a browser keeps them for good and only index.html is asked for again
-    root.use('/assets/*', async (c, next) => {
-      await next()
-      if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable')
-    })
-    root.use('/*', serveStatic({ root: dist }))
-    root.get('/*', serveStatic({ path: `${dist}/index.html` }))
+    servePages(root, dist)
   }
 
   bus.setMaxListeners(50)
