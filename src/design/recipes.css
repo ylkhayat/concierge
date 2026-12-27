@@ -628,6 +628,14 @@ html[data-keys-held] .rail[data-side] .nav-count[data-yields] {
   text-align: left;
   white-space: normal;
 }
+/* a word of code in a line of words (Coded.tsx): the mono face on a quiet ground, no taller than the line */
+@utility code-word {
+  padding-inline: var(--s-1);
+  border-radius: var(--radius-chip);
+  background: var(--fill);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
 @utility menu-pop {
   max-width: min(22rem, 92vw);
   max-height: min(24rem, 70vh);

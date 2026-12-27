@@ -31,9 +31,6 @@
     }
   },
   "src/settings/settings.css": {
-    "declaration-property-value-disallowed-list": {
-      "count": 1
-    },
     "design/no-restyle": {
       "count": 4
     }

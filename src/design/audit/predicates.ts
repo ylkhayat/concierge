@@ -864,7 +864,7 @@ export function field(root: ParentNode = document): Fault[] {
   return out
 }
 
-/** Whether words are Markdown nobody has drawn: a line that starts with a heading's marks, or bold's stars around
+/** Whether words are Markdown nobody has drawn: a line that starts with a heading's marks, bold's stars around
  *  words. A path (`src/**`), a power (`2 ** 3`) and a file (`__init__.py`) are none of these. Pure, so it is tested as it is. */
 export const isMarkdown = (text: string) =>
   /^[ \t]*#{2,6} \S/m.test(text) ||
@@ -893,7 +893,7 @@ export function markdown(root: ParentNode = document): Fault[] {
     said.add(at)
     out.push({
       rule: 'markdown',
-      say: `${nameOf(el)}${el.parentElement ? ` in ${nameOf(el.parentElement)}` : ''} shows Markdown as it was written (## or **). Draw it with the app's Markdown part, or take the marks off where one plain line is shown`,
+      say: `${nameOf(el)}${el.parentElement ? ` in ${nameOf(el.parentElement)}` : ''} shows Markdown as it was written (## or **). Draw it with the app's Markdown part, its code alone with Coded where one line is shown, or take the marks off`,
       at: [at],
       box: boxOf(r),
     })
@@ -939,40 +939,62 @@ export function pushed(opener: Element, before: Places, root: ParentNode = docum
     },
   ]
 }
-/** Presses each control that says it opens something over the page (`aria-haspopup`: one of each kind the page has),
- *  looks whether anything moved, and closes it. A page with something open already is left as it is. */
+/** How a control is laid out, in a word: the shell's arrangement and the band its own stage is in (the two things a rule
+ *  of the app asks for a width). A control pressed once in an arrangement opens the same way at any width of it. */
+const arrangedAs = (el: Element, z: number) => {
+  const stage = el.closest('.stage')?.clientWidth
+  const band = stage === undefined ? '' : [700, 1100, 1700].filter((w) => stage / z >= w).length
+  return `${el.closest('[data-arr]')?.getAttribute('data-arr') ?? ''}/${band}`
+}
+/** What was pressed on a page, and how it was laid out then. */
+const pressed = new WeakMap<Document, Set<string>>()
+/** Presses each control that says it opens something over the page (`aria-haspopup`: one of each kind the page has, once
+ *  per arrangement, however many widths the page is asked at), looks whether anything moved, and closes it. A page with
+ *  something open already is left as it is. */
 export async function push(root: ParentNode = document): Promise<Fault[]> {
   if (root.querySelector(TOP_LAYER)) return []
   const w = win(root)
   const v = view(root)
+  const z = zoomOf(root)
   const drawn = (ms: number) => new Promise((r) => w.setTimeout(() => w.requestAnimationFrame(r), ms))
-  const said = new Set<string>()
+  const said = pressed.get(doc(root)) ?? new Set<string>()
+  pressed.set(doc(root), said)
   const out: Fault[] = []
-  const press = async (el: HTMLElement) => {
-    // (what moves by itself, an agent's line that is being written, moved before the press too)
+  /** The page at rest: where everything is, and what moves by itself (an agent's line that is being written). */
+  const atRest = async () => {
     const first = places(root)
     await drawn(30)
     const before = places(root)
-    const still = new Set(movedOf(first, before, 0.1))
+    return { before, still: new Set(movedOf(first, before, 0.1)) }
+  }
+  type Rest = Awaited<ReturnType<typeof atRest>>
+  const press = async (el: HTMLElement, { before, still }: Rest) => {
     el.click()
     await drawn(60)
     const found = pushed(el, before, root, still)
     for (const p of root.querySelectorAll<HTMLElement>(':popover-open')) p.hidePopover()
     for (const p of root.querySelectorAll<HTMLDialogElement>('dialog[open]')) p.close()
     await drawn(30) // (what holds itself open says so once it has heard)
-    if (el.isConnected && el.getAttribute('aria-expanded') === 'true') el.click()
-    await drawn(30)
+    if (el.isConnected && el.getAttribute('aria-expanded') === 'true') {
+      el.click()
+      await drawn(30)
+    }
     return found
   }
+  let rest: Rest | undefined
   for (const el of root.querySelectorAll<HTMLButtonElement>('[aria-haspopup]:not([aria-haspopup="false"])')) {
     if (!el.isConnected || !seen(el) || el.disabled || el.closest('[inert]') || el.ariaExpanded === 'true') continue
     const r = el.getBoundingClientRect()
     if (!shown(el, (r.left + r.right) / 2, (r.top + r.bottom) / 2, w, v)) continue
-    const at = pathOf(el)
+    const at = `${pathOf(el)} ${arrangedAs(el, z)}`
     if (said.has(at)) continue
     said.add(at)
-    // (twice, so a line that was being written at that moment is not taken for the press's doing)
-    if ((await press(el)).length) out.push(...(await press(el)))
+    // (one look at the page at rest serves every press, for as long as nothing has moved. Something moved: the page is
+    // looked at again and the control pressed again, so a line that was being written is not taken for the press's doing)
+    rest ??= await atRest()
+    if (!(await press(el, rest)).length) continue
+    out.push(...(await press(el, await atRest())))
+    rest = undefined
   }
   return out
 }

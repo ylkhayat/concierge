@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { areaOf, clampHeight, placeByHand } from './pop.ts'
+import { areaOf, clampHeight, flushOf, placeByHand } from './pop.ts'
 
 const win = { width: 1000, height: 600 },
   size = { width: 200, height: 100 }
@@ -12,6 +12,12 @@ test('a floating part goes under its control, from its leading edge', () => {
   })
   assert.equal(areaOf(), 'bottom span-right')
   assert.equal(areaOf({ side: 'top', align: 'end' }), 'top span-left')
+})
+test('its edge is its control’s edge: the gap is only between the two, never along them', () => {
+  assert.equal(flushOf(), 'margin-inline')
+  assert.equal(flushOf({ side: 'top', align: 'end' }), 'margin-inline')
+  assert.equal(flushOf({ side: 'right', align: 'start' }), 'margin-block')
+  assert.equal(flushOf({ side: 'bottom', align: 'center' }), undefined) // (in the middle: the same on both sides)
 })
 test('with no room under it, it opens above; with no room either way it stays where it was asked', () => {
   assert.equal(placeByHand({ left: 100, top: 540, width: 80, height: 30 }, size, win).side, 'top')

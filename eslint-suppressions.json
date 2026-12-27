@@ -47,7 +47,7 @@
       "count": 3
     },
     "design/no-value-in-class": {
-      "count": 16
+      "count": 15
     }
   },
   "src/components/Background.tsx": {

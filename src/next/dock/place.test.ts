@@ -45,8 +45,8 @@ test('the numbers here are the tokens', () => {
   assert.equal(SHELL_WIDE, px('--container-wide') - px('--rail-w'))
   assert.equal(DOCK_GUTTER, px('--s-6'))
   assert.equal(DOCK_GUTTER_NARROW, px('--s-4'))
-  assert.equal(DOCK_ROOM, px('--dock-h') + px('--s-4'))
-  assert.match(rule(shell, '.shell'), /--dock-room:\s*calc\(var\(--dock-h\) \+ var\(--s-4\)\)/)
+  assert.equal(DOCK_ROOM, px('--s-6'))
+  assert.match(rule(shell, '.shell'), /--dock-room:\s*var\(--s-6\)/)
 })
 
 test('the stylesheet is the rule: the shell is a grid with a list column, the box is centred in its dock area', () => {

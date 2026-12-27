@@ -6,6 +6,7 @@ import { ArrowRight, Play } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Past } from '../../../server/agentHistory.ts'
 import { Button } from '../../design/Button.tsx'
+import { Coded } from '../../design/Coded.tsx'
 import { Stack } from '../../design/layout/Stack.tsx'
 import { Md } from '../../components/Md.tsx'
 import { elapsed } from './agentRows.ts'
@@ -51,7 +52,11 @@ export function PastPane({
             </span>
           </>
         }
-        head={p.title || (p.kind === 'pr' ? 'A pull request no longer listed' : 'A ticket no longer listed')}
+        head={
+          <Coded
+            text={p.title || (p.kind === 'pr' ? 'A pull request no longer listed' : 'A ticket no longer listed')}
+          />
+        }
         side={<span className="font-mono">{p.ref}</span>}
         close={close}
       />
@@ -117,7 +122,9 @@ export function PastPane({
           <Stack as="ul" gap={1} className="text-small text-fg-2">
             {p.offered.map((o) => (
               <li key={o.title} className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 break-words">{o.title}</span>
+                <span className="min-w-0 flex-1 break-words">
+                  <Coded text={o.title} />
+                </span>
                 {o.pick && <span className="shrink-0 text-meta text-fg-4">its pick</span>}
               </li>
             ))}

@@ -4,6 +4,8 @@
 import { Play } from 'lucide-react'
 import type { Past } from '../../../server/agentHistory.ts'
 import { IconButton } from '../../design/Button.tsx'
+import { Coded } from '../../design/Coded.tsx'
+import { plainWords } from '../../design/codeWords.ts'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { useApi, useLive } from '../../query.ts'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
@@ -81,11 +83,13 @@ export function Earlier({
             title: (
               <>
                 <span className="mr-2 font-mono text-meta font-normal text-fg-3">{p.ref}</span>
-                {p.title || (p.kind === 'pr' ? 'A pull request no longer listed' : 'A ticket no longer listed')}
+                <Coded
+                  text={p.title || (p.kind === 'pr' ? 'A pull request no longer listed' : 'A ticket no longer listed')}
+                />
               </>
             ),
           }}
-          label={`${p.ref} ${p.title}`}
+          label={plainWords(`${p.ref} ${p.title}`)}
           hint={p.kind === 'guide' ? pastHint(p) : undefined}
           slots={[
             // how it ended, in a column of its own: said whole on every row, whatever the title's length

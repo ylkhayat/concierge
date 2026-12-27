@@ -15,9 +15,9 @@ import { BANDS } from '../../design/bands.ts'
 export const DOCK_W = 800
 export const DOCK_GUTTER = 24
 export const DOCK_GUTTER_NARROW = 16
-/** The chat box's row and the gap a page keeps above it (--dock-h and --s-4): what a page whose content runs under the
- *  box leaves free at its foot. In a stylesheet this is var(--dock-room), which the shell owns (shell.css). */
-export const DOCK_ROOM = 116
+/** What a page keeps free at the end of its scroll, above the chat box's row (the page ends where that row starts). In a
+ *  stylesheet this is var(--dock-room), which the shell owns (shell.css). */
+export const DOCK_ROOM = 24
 
 /**
  * THE BOX'S ONE PLACE. `rowW` is the room right of the rail (the shell's `list` and `main` columns together), `lead`

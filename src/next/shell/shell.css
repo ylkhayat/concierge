@@ -24,13 +24,9 @@
   }
 }
 /* what opens from the rail (More, You) sits 8px off the rail's edge: the rail pads its buttons by 8px, the popover's own gap is 6px */
-.rail > .menu-pop,
+.rail .menu-pop,
 .rail-pop {
   margin-left: 1.0625rem;
-}
-/* one that opens upward (You, from the foot) starts at the trigger's own left edge, 8px off the rail's */
-.rail > .menu-pop[style*='span-right top'] {
-  margin-left: 0;
 }
 /* Settings' list inside the new shell: 40px rows with a pointer, 44px for a finger or a narrow window */
 .set-row {
@@ -62,8 +58,9 @@
 .shell {
   --shell-rail: var(--rail-w);
   --shell-list: 0px;
-  /* what a page leaves free at its foot where the chat box lies over it: the box's row and the gap above it */
-  --dock-room: calc(var(--dock-h) + var(--s-4));
+  /* what a page keeps free at the end of its scroll. The page ends where the chat box's row starts (the rows below), so
+     it is only air: what does lie over the page, a tall draft or a card over the box, adds its own height (.dock-clear) */
+  --dock-room: var(--s-6);
   display: grid;
   grid-template-columns:
     [rail-start] var(--shell-rail) [rail-end list-start] var(--shell-list)

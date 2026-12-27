@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { PublishSwitch } from '../components/PublishSwitch.tsx'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, type Health } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
@@ -317,6 +317,7 @@ export function WorkflowCard({
   account,
   onSave,
   optional,
+  clearable,
   go,
   inherited,
   suggested,
@@ -331,6 +332,7 @@ export function WorkflowCard({
   account?: string
   onSave: (v: string) => void
   optional?: boolean
+  clearable?: boolean // it may be saved empty: a role's slot, which then runs the developer's
   go?: (t: SettingsTab) => void
   inherited?: string // what runs when it has none of its own (a role's slot: the developer's)
   suggested?: string // a skill on this machine that looks like the one for this work: offered while it has none
@@ -339,6 +341,13 @@ export function WorkflowCard({
   const [text, setText] = useState(value ?? '')
   const [all, setAll] = useState<FoundSkill[]>()
   const [editing, setEditing] = useState(false)
+  // the editor closed: the keyboard is back on the button that opened it
+  const change = useRef<HTMLButtonElement>(null),
+    opened = useRef(false)
+  useEffect(() => {
+    if (opened.current && !editing) change.current?.focus({ preventScroll: true })
+    opened.current = editing
+  }, [editing])
   useEffect(() => setText(value), [value])
   useEffect(() => {
     void skillsFor(work).then(setAll)
@@ -353,12 +362,23 @@ export function WorkflowCard({
     setEditing(false)
     setText(value)
   }
+  // what may be saved: a change, and not nothing where the work needs a command
+  const typed = text.trim(),
+    savable = typed !== value && (!!optional || !!clearable || !!typed)
   const pick = (cmd: string) => {
     onSave(cmd)
     setEditing(false)
   }
   return (
-    <section className="card overflow-hidden">
+    <section
+      className="card overflow-hidden"
+      // Esc anywhere in the open editor closes the editor, not Settings with it; in its open list it closes the list
+      onKeyDown={(e) => {
+        if (!editing || e.key !== 'Escape' || document.querySelector(':popover-open')) return
+        e.stopPropagation()
+        close()
+      }}
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
         <span
           data-set-tile
@@ -377,14 +397,14 @@ export function WorkflowCard({
         </div>
         {end}
         {!editing && (
-          <Button variant="outline" size="md" onClick={() => setEditing(true)} className="shrink-0">
+          <Button ref={change} variant="outline" size="md" onClick={() => setEditing(true)} className="shrink-0">
             Change
           </Button>
         )}
       </div>
       {/* what it runs, in one line, and on which account */}
       {!editing && (
-        <div data-set-under className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pb-3 ml-11 text-meta">
+        <div className="ml-11 mr-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 pb-3 text-meta">
           {value ? (
             <>
               <span className="min-w-0 truncate font-mono text-small text-fg-1">{value}</span>
@@ -415,7 +435,7 @@ export function WorkflowCard({
               variant="ghost"
               size="sm"
               onClick={() => go('accounts')}
-              className="shrink-0 !px-1 text-fg-3 hover:text-fg-1"
+              className="-mr-1 shrink-0 !px-1 text-fg-3 hover:text-fg-1"
               tip="Which account runs it: Accounts"
             >
               on {account}
@@ -433,23 +453,16 @@ export function WorkflowCard({
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && text.trim() !== value) pick(text.trim())
-                  if (e.key === 'Escape') {
-                    e.stopPropagation()
-                    close()
-                  }
+                  if (e.key !== 'Enter' || !savable) return
+                  e.preventDefault() // (the same key press would go on to the button that takes the focus)
+                  pick(typed)
                 }}
                 placeholder={optional ? 'none' : '/a-skill {number}'}
                 spellCheck={false}
                 aria-label={`${title}: command`}
                 className={`${input} min-w-0 flex-1 font-mono`}
               />
-              <Button
-                variant="primary"
-                onClick={() => pick(text.trim())}
-                disabled={text.trim() === value || (!optional && !text.trim())}
-                className="shrink-0"
-              >
+              <Button variant="primary" onClick={() => pick(typed)} disabled={!savable} className="shrink-0">
                 <Check className="size-3.5" />
                 Save
               </Button>
@@ -648,6 +661,7 @@ export function RoleSlots({
       trigger={hint}
       value={own[k as keyof typeof own] ?? ''}
       inherited={v.base[k as keyof typeof v.base] || undefined}
+      clearable
       onSave={(cmd) => save(k, cmd)}
       onFound={seen}
     />

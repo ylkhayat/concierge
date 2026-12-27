@@ -1057,7 +1057,7 @@ export function Inline({ text: raw }: { text: string }) {
       )
     else if (code)
       out.push(
-        <code key={m.index} className="rounded bg-fill px-1 py-px font-mono text-[0.88em]">
+        <code key={m.index} className="code-word">
           {code}
         </code>,
       )

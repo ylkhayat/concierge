@@ -890,6 +890,7 @@ function withRun(base) {
 const stale = (...paths) => {
   for (const r of pages) r.write(`event: stale\ndata: ${JSON.stringify(paths)}\n\n`)
 }
+const roleSetups = {}
 const bodyOf = (req) =>
   new Promise((done) => {
     let b = ''
@@ -3396,7 +3397,10 @@ http
     if (p === '/plans/teams') return json(res, { teams: [{ id: 't1', key: 'WA', name: 'Web App' }] })
     if (/^\/plans\/p\d\/checks$/.test(p)) return json(res, { org: 'acme', tracker: 'linear', profile: { off: true } })
     if (p === '/plan-rules') return json(res, { status: 'auto', priorities: [2, 3, 4], titleMax: 70, estimates: true })
-    if (p === '/roles')
+    if (p === '/roles') {
+      // (a role's own commands are kept in memory, so setting one and putting it back can be tried)
+      const put = req.method === 'POST' ? await bodyOf(req) : undefined
+      if (put?.setup) roleSetups[put.role] = put.setup
       return json(res, {
         // (a page opened with ?roles=developer or ?roles=product,design has joined only those: a screen of the checks
         // says whose eyes it is drawn for, screens.mjs)
@@ -3405,10 +3409,11 @@ http
           'product',
           'design',
         ],
-        setups: {},
+        setups: roleSetups,
         base: { review: '/concierge-review {number}', revise: '', exec: '', plan: 'concierge-plan' },
         owners: {},
       })
+    }
     if (p === '/skills') return json(res, setupSkills)
     // Running and Skills fixtures (MOCK_RUNNING=none, or a page opened with ?mock=none: nothing running; MOCK_AGENTS=0: nothing at work, recent runs, machines down; MOCK_RUNNING=many, or a page opened with ?mock=many: ~25 runs on
     // ~20 worktrees, for the Agents graph's density; MOCK_SKILLS=fail: the read fails)

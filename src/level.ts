@@ -30,31 +30,31 @@ let booted = false
 setTimeout(() => (booted = true), 1500)
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** Put a level on the page: at once, controls fading in or folding away in place (a view transition) where the
- *  browser has one and motion is welcome. */
+function put(l: Level) {
+  try {
+    localStorage.setItem(KEY, l)
+  } catch {}
+  mark(l)
+  flushSync(() => dispatchEvent(new CustomEvent(EVENT)))
+}
+/** Switch the page's level: controls fade in or fold away in place (a view transition) where the browser has one and
+ *  motion is welcome. */
 function apply(l: Level) {
-  const put = () => {
-    try {
-      localStorage.setItem(KEY, l)
-    } catch {}
-    mark(l)
-    flushSync(() => dispatchEvent(new CustomEvent(EVENT)))
-  }
   type VT = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> }
   const vt = (document as Document & { startViewTransition?: (f: () => void) => VT }).startViewTransition
-  // only when the page is shown and settled (a boot's adopt is not a switch); a transition cut short by the next one
-  // is no failure, so its promises are caught
+  // only when the page is shown and settled; a transition cut short by the next one is no failure, so its promises are
+  // caught
   if (vt && !reduced() && document.visibilityState === 'visible' && booted) {
-    const t = vt.call(document, put)
+    const t = vt.call(document, () => put(l))
     for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
-  } else put()
+  } else put(l)
 }
 
-/** The server's level, as the boot read has it: taken when it differs from this browser's copy. An older server
- *  sends none: Basic. */
+/** The server's level, as the boot read has it: taken when it differs from this browser's copy, at once (nobody pressed
+ *  a switch; what asks for the level next has the right one). An older server sends none: Basic. */
 export function adopt(l: Level | undefined) {
   const want = l === 'advanced' ? 'advanced' : 'basic'
-  if (want !== stored()) apply(want)
+  if (want !== stored()) put(want)
 }
 
 /** Switch, and save it for every machine and browser; put back as it was when the save fails. */

@@ -66,9 +66,8 @@ export function GraphView({ g, now, lit, match, sel, cursor, onHover, onPick, on
     setTag(undefined)
   }
   const D = g.density
-  // more than the pane holds: the canvas scrolls, and its end clears the chat box
-  // (what it leaves under its last row is the shell's own token: the chat box's row and the gap above it)
-  const tall = g.used > g.h ? `calc(${g.used}px + var(--dock-room, calc(var(--dock-h) + var(--s-4))))` : '100%'
+  // more than the pane holds: the canvas scrolls, and keeps the page's own air under its last row (--dock-room, shell.css)
+  const tall = g.used > g.h ? `calc(${g.used}px + var(--dock-room))` : '100%'
   const tagged = tag ? g.byId.get(tag) : undefined
 
   return (

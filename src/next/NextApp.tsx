@@ -192,6 +192,8 @@ export function NextApp() {
       /* private window */
     }
   }, [configured])
+  // the level is this browser's copy until the server has said it
+  const [levelRead, setLevelRead] = useState(false)
   const [setupOpen, setSetupOpen] = useState(false)
   const [settingsOpen, setSettingsOpenState] = useState<SettingsTab | false>(
     () => (param('settings') as SettingsTab) ?? false,
@@ -242,8 +244,12 @@ export function NextApp() {
         setSpaces(s.config.workspaces)
         setLinearApp(s.config.linearDesktop)
         adopt(s.config.level) // Basic or Advanced as the server has it (another machine may have switched)
+        setLevelRead(true)
       },
-      () => setConfigured(true),
+      () => {
+        setConfigured(true)
+        setLevelRead(true)
+      },
     )
   }, [configured, setupOpen, settingsOpen])
   // Linear links open in the desktop app when the setting says so: one listener for every link on the page
@@ -426,10 +432,11 @@ export function NextApp() {
   sayPlaceRole(
     dest === 'plans' && joined.includes('product') ? 'product' : dest === 'design' && designer ? 'design' : undefined,
   )
-  // Basic: a view only Advanced has leaves for the inbox (the switch says so in its toast)
+  // Basic: a view only Advanced has leaves for the inbox (the switch says so in its toast). Only once the level is the
+  // server's: a browser with no copy yet starts as Basic, and a link to one of these views was sent to the inbox there
   useLayoutEffect(() => {
-    if (basic && (dest === 'agents' || dest === 'skills' || dest === 'codebase')) go('inbox')
-  }, [basic]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (levelRead && basic && (dest === 'agents' || dest === 'skills' || dest === 'codebase')) go('inbox')
+  }, [basic, levelRead]) // eslint-disable-line react-hooks/exhaustive-deps
   // Design shows where it is on: arriving on a repository where it is off moves to one where it is on (modes.ts)
   const shownIn = useRef<Dest>(undefined)
   useLayoutEffect(() => {

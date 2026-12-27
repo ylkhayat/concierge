@@ -170,7 +170,7 @@ Recipes behind them, for a CSS file or a one-off element (all in `frame.css`, co
 
 - The chat box is `.dock-col` wide: `min(100% - 2 * --page-pad, --dock-w)`, centred in the pane it serves.
 - Anything that must share its edges (the board lane, a card over it, the transcript) is a `.dock-col` (`<Col dock>`) in the same pane. No measuring.
-- A scroll region under it is a `.dock-clear` (`<PaneScroll dock>`): bottom padding of `--dock-h + --dock-over + 16px`.
+- A scroll region under it is a `.dock-clear` (`<PaneScroll dock>`): bottom padding of `--dock-room + --dock-grow + --dock-over`.
 - A card open over the box sets `--dock-over` to its height on the pane.
 - **Where the box stands: the shell's `dock` area** (`src/next/shell/shell.css` is the grid, `src/next/dock/dock.css`
   the box's rule, `src/next/dock/place.ts` the same rule as arithmetic). The shell's grid has a list column from wide

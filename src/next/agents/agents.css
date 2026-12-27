@@ -227,9 +227,9 @@
   margin-top: var(--s-1);
   mask-image: linear-gradient(to bottom, transparent, #000 12px);
 }
-/* a graph taller than its pane scrolls, and its rows fade out above the chat box instead of being cut by it */
+/* a graph taller than its pane scrolls, and its rows fade out at the pane's foot instead of being cut by it */
 [data-canvas][data-scrolls] {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 140px), transparent calc(100% - 108px));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dock-room)), transparent);
 }
 
 /* the state filters: more than fit are scrolled to (a narrow window), their edge fading as the machines' strip does */

@@ -16,6 +16,11 @@ const AREA: Record<Side, Record<Align, string>> = {
 }
 export const areaOf = ({ side = 'bottom', align = 'start' }: Place = {}) => AREA[side][align]
 
+/** The popover's own margin (`pop` in recipes.css) is the gap to its control, and the one it keeps from the window. Along
+ *  the control's edge it is taken off: what opens from a control's start or end begins where that edge is, to the pixel. */
+export const flushOf = ({ side = 'bottom', align = 'start' }: Place = {}) =>
+  align === 'center' ? undefined : side === 'bottom' || side === 'top' ? 'margin-inline' : 'margin-block'
+
 const GAP = 6 // px between the control and what floats beside it (the popover's own margin, see `pop` in recipes.css)
 
 /** Where it goes when the browser can't place it: beside the anchor on `side`, flipped when it doesn't fit there, and
@@ -78,6 +83,8 @@ export function anchorTo(pop: HTMLElement, anchor: HTMLElement, place: Place = {
   pop.style.setProperty('position-area', areaOf(place))
   pop.style.setProperty('position-try-fallbacks', 'flip-block, flip-inline, flip-block flip-inline')
   pop.style.inset = 'auto'
+  const flush = flushOf(place)
+  if (flush) pop.style.setProperty(flush, '0')
   if (opts.fit) pop.style.minWidth = 'anchor-size(width)'
 }
 /** Puts an open `pop` beside `anchor` by measuring, where the browser can't anchor it itself. */

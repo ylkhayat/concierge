@@ -28,7 +28,7 @@ import { Panes, PaneScroll } from '../kit/Panes.tsx'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
 import { Earlier } from './Earlier.tsx'
 import { useInbox } from '../inbox/useInbox.ts'
-import { DOCK_ROOM } from '../dock/place.ts' // (the chat box's row and the gap above it: the graph is laid out above it)
+import { DOCK_ROOM } from '../dock/place.ts' // (the air at the page's foot: the graph is laid out above it)
 import { useDockVerbs, type Subject } from '../dock/verbs.ts'
 import {
   arrange,

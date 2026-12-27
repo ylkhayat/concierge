@@ -11,8 +11,25 @@ const CHROME =
   process.env.CHROME ??
   (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome')
 
-// settled: the page has drawn, and its shape (how many elements, how wide, where the chat box is) held for half a second
-const SHAPE = `(() => { const b = document.querySelector('.work-box')?.getBoundingClientRect(); return document.getElementById('root')?.childElementCount ? [document.querySelectorAll('*').length, document.documentElement.scrollWidth, b ? Math.round(b.x) : -1].join() : '' })()`
+// What a page looks like, in one line: how many elements, how wide, where the chat box is; where the Board's boxes are, and
+// how many finite animations run (a box measured while the map lays itself out lies on its neighbour for a moment).
+// It is read in a frame the browser has drawn, never between two: the app arranges itself for its width (the shell's
+// `data-arr`, a pane's band) in a ResizeObserver, which is heard only as a frame is drawn, while measuring lays the page
+// out at once. With no frame between, a window just made 1440 wide is measured with the columns of 1920, and holds as
+// still as you like: that was the chat box "at another place" once in a while. `null`: no frame came for STALL_MS.
+const STALL_MS = 10_000
+const SHAPE = `new Promise((done) => {
+  const late = setTimeout(() => done(null), ${STALL_MS})
+  requestAnimationFrame(() => setTimeout(() => {
+    clearTimeout(late)
+    const b = document.querySelector('.work-box')?.getBoundingClientRect()
+    done(document.getElementById('root')?.childElementCount ? [
+      document.querySelectorAll('*').length, document.documentElement.scrollWidth, b ? Math.round(b.x) : -1,
+      [...document.querySelectorAll('.xb-region')].reduce((s, e) => { const r = e.getBoundingClientRect(); return s + Math.round(r.x) + Math.round(r.y) * 7 }, 0),
+      document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)).length,
+    ].join() : '')
+  }))
+})`
 
 /** `port`: the debugging port; none: one the browser picks for itself (several browsers side by side). */
 export async function open({ port = 0, width = 1920, height = 1000 } = {}) {
@@ -84,17 +101,24 @@ export async function open({ port = 0, width = 1920, height = 1000 } = {}) {
   const js = async (expression) =>
     (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }).catch(() => undefined))
       ?.result?.value
-  /** `steady`: how many looks in a row, 100ms apart, must find the same shape. */
+  /** Waits until the page has drawn and its shape holds. `steady`: how many looks in a row, 100ms apart, each in a frame
+   *  of its own, must find the same shape. A browser that draws no frame (its window is hidden, the display went to
+   *  sleep) is said in `logs`, and the answer is false: what is measured then is no window anyone could see. */
   const settle = async (least, most, steady = 5) => {
     await sleep(least)
     let last = '',
       same = 0
     for (let t = least; t < most && same < steady; t += 100) {
       const now = await js(SHAPE)
+      if (now === null) {
+        page.logs.push(`the browser drew no frame for ${STALL_MS / 1000}s: nothing here was measured as it looks`)
+        return false
+      }
       same = now && now === last ? same + 1 : 0
       last = now
       await sleep(100)
     }
+    return true
   }
   const size = (w, h = height) =>
     send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false })

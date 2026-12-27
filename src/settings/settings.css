@@ -108,10 +108,6 @@
   width: 16px;
   height: 16px;
 }
-/* what sits under a tile's title (a workflow's command) starts under the title, past the bare icon and its gap */
-[data-settings-page] [data-set-under] {
-  margin-left: 28px;
-}
 /* a titled block (a workflow) is named at a setting row's size */
 [data-settings-page] [data-set-title] {
   font-size: var(--fs-small);
