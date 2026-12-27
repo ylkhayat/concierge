@@ -2,7 +2,7 @@
 // the holder's state (changes and deletions), its files (whole, and a log that grew), and never a sign-in.
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -134,6 +134,11 @@ test("the follower takes the holder's state and files over the machines' link", 
     )
     appendFileSync(join(win.state, 'logs', 'run.jsonl'), '{"a":2}\n')
     await until(async () => readFileSync(join(mac.state, 'logs', 'run.jsonl'), 'utf8') === '{"a":1}\n{"a":2}\n')
+    // notes that were edited and got longer are not a log that grew: they come whole, never as their end after the old text
+    const notes = '# What was found\nnotes\nand one more line\n'
+    writeFileSync(join(win.state, 'revise', '9', 'notes.md'), notes)
+    await until(async () => statSync(join(mac.state, 'revise', '9', 'notes.md')).size === notes.length)
+    assert.equal(readFileSync(join(mac.state, 'revise', '9', 'notes.md'), 'utf8'), notes)
     assert.ok(
       !existsSync(join(mac.config, 'accounts', 'x', 'claude', '.credentials.json')),
       'a sign-in stays on its machine',

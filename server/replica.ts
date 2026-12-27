@@ -420,8 +420,9 @@ async function pullFiles() {
             root = travels(k.slice(0, i), k.slice(i + 1))!,
             abs = join(root.dir, k.slice(i + 1))
           const here = index.get(k)
-          // a log that only grew: the new part; anything else: all of it
-          let from = here && size > here.size && /\.(jsonl|log|md|txt)$/.test(k) ? here.size : 0
+          // a log that only grew (it is only ever added to): the new part; anything else: all of it. Notes and other
+          // text are edited, so one that got longer is not its old text with more after it
+          let from = here && size > here.size && /\.(jsonl|log)$/.test(k) ? here.size : 0
           const append = from > 0,
             tmp = `${abs}.${proc.slice(0, 8)}.tmp`
           if (!append) made.set(k, tmp)
