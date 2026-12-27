@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { measure } from './context.ts'
 import { gateEnv } from './gate.ts'
 import { mayPublish, offEnv } from './publish.ts'
-import { mergeSettings, offDeny, type Purpose } from './launch.ts'
+import { linearReadsOnly, mergeSettings, offDeny, type Purpose } from './launch.ts'
 import { opencodeConfig, opencodeEnv, opencodeModels } from './opencode.ts'
 import { codexServers, copilotServers, outOfSet, SET_FLAG, takeRule, type McpRule } from './connectorSets.ts'
 import { endLate, launched } from './launches.ts'
@@ -1251,12 +1251,13 @@ function acpSpawn(
 
 /**
  * A run's flags when it may not publish. Claude Code (a Claude account, or Llama through it): every connector's writes and
- * the shell's publishing commands refused by name (launch.ts offDeny), on top of what the caller set. The other tools
+ * the shell's publishing commands refused by name (launch.ts offDeny), on top of what the caller set, and Linear held to
+ * its reads in what the caller allowed. The other tools
  * can't be held to a list: no connection bank (--mcp-config), and Copilot without its built-in GitHub servers. (An agent
  * run on them is refused before it gets here: runner.ts runAgent.)
  */
 export function withoutPublishing(kind: string, args: string[]): string[] {
-  if (kind === 'claude' || kind === 'llama') return [...args, '--disallowedTools', ...offDeny()]
+  if (kind === 'claude' || kind === 'llama') return [...readsOnly(args), '--disallowedTools', ...offDeny()]
   const out: string[] = []
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--mcp-config') {
@@ -1264,6 +1265,19 @@ export function withoutPublishing(kind: string, args: string[]): string[] {
       continue
     }
     out.push(args[i])
+  }
+  return out
+}
+
+/** The flags with each --allowedTools list held to Linear's reads (launch.ts). */
+function readsOnly(args: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    out.push(args[i])
+    if (args[i] !== '--allowedTools') continue
+    const from = i + 1
+    while (i + 1 < args.length && !args[i + 1].startsWith('--')) i++
+    out.push(...linearReadsOnly(args.slice(from, i + 1)))
   }
   return out
 }

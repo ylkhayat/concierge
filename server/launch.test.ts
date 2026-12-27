@@ -91,7 +91,8 @@ test('a discussion in another workspace never gets a connection kept to bliroio'
 test('the planner reads Linear by default when there is a Linear key; turned off, it does not', () => {
   process.env.LINEAR_API_KEY = 'lin_test'
   set({})
-  assert.ok(reach({ purpose: 'planner', provider: 'claude', tools: [] }).includes('mcp__linear-key'))
+  const on = reach({ purpose: 'planner', provider: 'claude', tools: [] })
+  assert.ok(on.includes('mcp__linear-key__get_issue') && !on.includes('mcp__linear-key')) // its reads, never all of it
   assert.match(reachNote('planner'), /Never write to Linear/)
   set({ use: { 'linear-key': { planner: false } } })
   assert.ok(reach({ purpose: 'planner', provider: 'claude', tools: [] }).includes('--strict-mcp-config'))

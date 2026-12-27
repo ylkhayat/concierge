@@ -356,6 +356,58 @@ test('flags: every Linear server name in use has every write refused, Sentry its
   ])
 })
 
+test('Linear: a run that may not publish is allowed its reads by name and nothing else of it', () => {
+  const allowed = (args: string[]) => {
+    const a = args.slice(args.indexOf('--allowedTools') + 1)
+    return a.slice(
+      0,
+      a.findIndex((x) => x.startsWith('--')),
+    )
+  }
+  const got = allowed(
+    withoutPublishing('claude', [
+      '-p',
+      '--allowedTools',
+      'Read',
+      'mcp__claude_ai_Linear',
+      'mcp__linear-key__*',
+      'mcp__linear__save_issue',
+      'mcp__linear__CreateIssue',
+      'mcp__linear__get_issue',
+      '--model',
+      'm',
+    ]),
+  )
+  assert.ok(got.includes('Read') && got.includes('mcp__linear__get_issue'))
+  for (const s of ['mcp__claude_ai_Linear', 'mcp__linear-key'])
+    for (const t of ['get_issue', 'ListIssues', 'RetrieveEntities']) assert.ok(got.includes(`${s}__${t}`), `${s}__${t}`)
+  // no whole server, no write, in either spelling; a tool nobody has listed is not allowed either
+  const linear = got.filter((t) => /linear/i.test(t))
+  assert.ok(
+    linear.every((t) =>
+      /__(get_|list_|search_|extract_|Get|List|Search|Retrieve|Describe|Query|Read|View|Extract)/.test(t),
+    ),
+  )
+  // where the account's own settings allow the server, the refusal by verb still holds, and never covers a read
+  const verbs = offDeny()
+    .filter((d) => d.startsWith('mcp__claude_ai_Linear__') && d.endsWith('*'))
+    .map((d) => d.slice(0, -1))
+  for (const t of [
+    'CreateIssue',
+    'UpdateIssue',
+    'PostComment',
+    'DeleteIssue',
+    'MergePullRequest',
+    'SubmitPullRequestReview',
+    'EnablePullRequestAutoMerge',
+  ])
+    assert.ok(
+      verbs.some((v) => `mcp__claude_ai_Linear__${t}`.startsWith(v)),
+      t,
+    )
+  assert.ok(!linear.some((t) => verbs.some((v) => t.startsWith(v))))
+})
+
 test('jobs and watch checks run behind the same gate, with the right the switch gives', async () => {
   off()
   assert.equal(jobEnv({ PATH: '/usr/bin:/bin' }).CONCIERGE_PUBLISH, '0')

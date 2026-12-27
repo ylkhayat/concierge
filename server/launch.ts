@@ -56,11 +56,107 @@ export const USES = { agents: true, discussions: false, planner: false } as cons
 export type Use = keyof typeof USES
 const USE_OF: Partial<Record<Purpose, Use>> = { agent: 'agents', discussion: 'discussions', planner: 'planner' }
 
-// Linear's writes (its MCP server's tool names, the same through the key and through claude.ai): a discussion or the
-// planner reads Linear, and its changes go through the draft (op linear), so the product manager approves them with
-// Apply. Told not to wasn't enough: the planner renamed 27 tickets with these directly.
-// ponytail: a list of today's names; a new write tool Linear adds is open until it is listed here
+// Linear's reads, by name: all a discussion, the planner or a run that may not publish may use of it. A tool not named
+// here is not allowed, and nobody is there to allow it, so a write tool Linear adds is closed from its first day. A
+// discussion or the planner changes Linear through the draft (op linear), approved with Apply: told not to write wasn't
+// enough, the planner renamed 27 tickets directly. Two spellings: Linear's own MCP server's, and its claude.ai connector's
+const LINEAR_READS = [
+  'get_issue',
+  'list_issues',
+  'list_comments',
+  'get_project',
+  'list_projects',
+  'get_document',
+  'list_documents',
+  'get_team',
+  'list_teams',
+  'get_user',
+  'list_users',
+  'list_cycles',
+  'get_issue_status',
+  'list_issue_statuses',
+  'list_issue_labels',
+  'list_project_labels',
+  'get_milestone',
+  'list_milestones',
+  'get_initiative',
+  'list_initiatives',
+  'search_documentation',
+  'extract_images',
+  'SearchEntities',
+  'RetrieveEntities',
+  'DescribeEntityTypes',
+  'ReadSkillGuide',
+  'SearchDocumentation',
+  'GetCurrentUser',
+  'ListIssues',
+  'ListIssueLabels',
+  'ListIssueTemplates',
+  'ListIssueViews',
+  'QueryIssueActivity',
+  'ListProjects',
+  'ListProjectLabels',
+  'ListProjectUpdates',
+  'QueryProjectActivity',
+  'ListInitiativeUpdates',
+  'ListInitiativeLabels',
+  'QueryInitiativeActivity',
+  'ListDocuments',
+  'ListCycles',
+  'ListReleases',
+  'ListReleaseNotes',
+  'ListTeams',
+  'ListTeamMembers',
+  'ListUsers',
+  'ListPullRequests',
+  'GetPullRequestDiff',
+  'GetPullRequestFile',
+  'GetPullRequestCheckLogs',
+  'ReadFile',
+  'ViewImage',
+  'ExtractImages',
+]
+/** An allowed-tools list with Linear held to its reads: the whole server becomes them, a write named in it goes. */
+export const linearReadsOnly = (allowed: string[]): string[] => [
+  ...new Set(
+    allowed.flatMap((t) => {
+      const [, server, tool] = /^(mcp__.+?)(?:__(.+))?$/.exec(t) ?? []
+      if (!server || !/linear/i.test(server)) return [t]
+      if (tool && tool !== '*') return LINEAR_READS.includes(tool) ? [t] : []
+      return LINEAR_READS.map((r) => `${server}__${r}`)
+    }),
+  ),
+]
+// …and its writes refused too, which holds where the account's own settings allow the whole server (a refusal wins over
+// any allowance): the ones its MCP server names, and the connector's by the verb they start with
 const LINEAR_WRITES = [
+  ...[
+    'Add',
+    'Bulk',
+    'Create',
+    'Delete',
+    'Edit',
+    'Enable',
+    'Merge',
+    'Pin',
+    'Post',
+    'Prepare',
+    'Prompt',
+    'Remove',
+    'Rerun',
+    'Resolve',
+    'Restore',
+    'Retire',
+    'Retry',
+    'Run',
+    'Save',
+    'Set',
+    'Share',
+    'Stop',
+    'Submit',
+    'Update',
+    'Upsert',
+  ].map((verb) => `${verb}*`),
   'save_issue',
   'save_comment',
   'save_project',
@@ -209,7 +305,7 @@ const BASH_SENDS = [
 const OWN_API = ['Bash(*127.0.0.1:4747*)', 'Bash(*localhost:4747*)', 'Bash(*127.0.0.1:4748*)', 'Bash(*localhost:4748*)']
 /**
  * Every tool a run without the right to publish is refused (Claude Code's --disallowedTools): Linear's and Sentry's
- * writes by name, every other connector whole (its reads can't be told from its writes by name, so it is off for the
+ * writes by name (Linear is held to its reads besides: linearReadsOnly), every other connector whole (its reads can't be told from its writes by name, so it is off for the
  * run), and the shell's publishing commands.
  */
 export function offDeny(): string[] {
@@ -343,7 +439,7 @@ export function reach(r: Reach): string[] {
     '--allowedTools',
     ...(r.allowed ?? []),
     'ToolSearch',
-    ...on.map(toolsOf),
+    ...linearReadsOnly(on.map(toolsOf)),
     ...(claude ? ['--disallowedTools', ...linearWrites()] : []),
     // only those start: the account's other connectors (claude.ai's, the plugins') never load their instructions
     ...(claude ? ['--settings', mcpSettings({ allowed: on, known: everyKnown(knownNow()) })!] : setFlag({ allow: on })),
