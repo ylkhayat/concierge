@@ -77,7 +77,7 @@ const typing = (e: KeyboardEvent) => {
   return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 }
 const modal = () => !!document.querySelector('dialog[open], :popover-open')
-const canOpen = (r: AgentRow) => r.run.kind === 'pr' || (r.ref !== 'stack' && r.ref !== 'run')
+const canOpen = (r: AgentRow) => r.run.kind !== 'exec' || (r.ref !== 'stack' && r.ref !== 'run')
 const storedView = (): View => {
   try {
     return localStorage.getItem(VIEW_KEY) === 'graph' ? 'graph' : 'list'
@@ -106,6 +106,7 @@ export function Agents({
   onSelect,
   onOpenPr,
   onOpenTicket,
+  onOpenPlan,
   onReplay,
   onWork,
   toast,
@@ -114,6 +115,7 @@ export function Agents({
   onSelect: (key?: string) => void
   onOpenPr: (id: string) => void
   onOpenTicket: (id: string) => void
+  onOpenPlan: (id: string) => void
   /** a guide's kept answer: its repository's Codebase map opens and its tour is walked again */
   onReplay: (repo: string, q: string, kept: string) => void
   onWork: () => void
@@ -266,7 +268,13 @@ export function Agents({
   }
 
   const open = (r: AgentRow) =>
-    r.run.kind === 'pr' ? onOpenPr(r.run.id) : r.ref !== 'stack' && r.ref !== 'run' ? onOpenTicket(r.run.id) : undefined
+    r.run.kind === 'plan'
+      ? onOpenPlan(r.run.id)
+      : r.run.kind === 'pr'
+        ? onOpenPr(r.run.id)
+        : r.ref !== 'stack' && r.ref !== 'run'
+          ? onOpenTicket(r.run.id)
+          : undefined
   const selRow = sel?.startsWith('a:') ? rows?.find((r) => r.key === sel.slice(2)) : undefined
   // the box talks to the agent picked here, by what it works on (a pull request, a ticket, a stack); Esc or General lets go
   const subject: Subject | undefined = !selRow
@@ -275,7 +283,7 @@ export function Agents({
       ? { kind: 'pr', id: selRow.run.id, label: `PR ${selRow.ref}` }
       : selRow.ref === 'stack'
         ? { kind: 'stack', id: selRow.run.id, label: 'Stack' }
-        : selRow.ref !== 'run'
+        : selRow.ref !== 'run' && selRow.run.kind === 'exec' // (a planner is talked to on its plan's page)
           ? { kind: 'ticket', id: selRow.run.id, label: selRow.ref }
           : undefined
   useDockVerbs({ dest: 'agents', subject, clear: () => choose(undefined) })

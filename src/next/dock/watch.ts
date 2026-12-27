@@ -10,7 +10,8 @@ export const TRAIL_MAX = 3 // history lines kept per run (the strip shows them w
 /** The dock's key for the page of a run (a page registers its subject: the PR's id, the ticket's id), and its short name; none for work with no page of its own. */
 export function targetOf(
   r: Pick<Run, 'kind' | 'id' | 'label'>,
-): { key: string; label: string; go: 'pr' | 'ticket'; id: string } | undefined {
+): { key: string; label: string; go: 'pr' | 'ticket' | 'plan'; id: string } | undefined {
+  if (r.kind === 'plan') return { key: `plan:${r.id}`, label: r.label, go: 'plan', id: r.id }
   if (r.kind === 'pr') return { key: r.id, label: `PR ${r.id.split('#').pop()}`, go: 'pr', id: r.id }
   const first = refOf(r)
     .ref.split(', ')
@@ -36,7 +37,7 @@ export type Line = {
   run: string
   key: string
   label: string
-  go: 'pr' | 'ticket'
+  go: 'pr' | 'ticket' | 'plan'
   id: string
   words: string
   since?: string

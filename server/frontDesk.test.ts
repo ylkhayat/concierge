@@ -674,3 +674,19 @@ test('a start on work that had an agent continues it: the receipt is told so, an
   const blank = (await desk.say('revise PR 120 and mind the cap')) as Routed
   assert.deepEqual([blank.verdict, blank.continues], ['start', undefined])
 })
+
+test('the ledger: a planner at work is a journey of its plan, and never where words are sent', () => {
+  const l = ledgerOf(
+    [{ key: 'plan:p1', kind: 'plan', id: 'p1', label: 'Seat pausing', state: 'running', doing: 'Planning' }],
+    known,
+  )
+  const j = by(l, 'plan:p1')
+  assert.deepEqual(j && [j.kind, j.label, j.title, j.state, j.intent], [
+    'plan',
+    'Plan',
+    'Seat pausing',
+    'running',
+    'plan',
+  ])
+  assert.equal(targetOfKey('plan:p1', l, known), undefined) // (a plan is talked to on its own page)
+})

@@ -38,7 +38,7 @@ import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
 import { AgentPulse, AgentSwitch } from '../presence/AgentSwitch.tsx'
 import { useListWidth } from './listWidth.ts'
-import { param } from '../../lib.ts'
+import { param, setParam } from '../../lib.ts'
 import { AgentWatch } from './AgentWatch.tsx'
 import { DESK, escOf, isGuide, pageOf, step, stepAsks, type Focus, type Seated } from './desk.ts'
 import { DOOR, SAID, stepOf, wheelOf, type Door, type Open } from './wheel.ts'
@@ -818,6 +818,11 @@ export function ChatDock({ shell }: { shell: Shell }) {
               more={watched.more}
               advanced={!shell.basic}
               open={(l) => {
+                if (l.go === 'plan') {
+                  // (a planner at work: its plan's page, which reads the plan from the address)
+                  setParam('plan', l.id)
+                  return void perform({ kind: 'dest', id: 'plans' })
+                }
                 // (validated: only a page the lists know, through the dock's own move)
                 const known = (l.go === 'pr' ? nav.shell.prs : nav.shell.tickets).some((x) => x.id === l.id)
                 if (known) perform({ kind: l.go, id: l.id })

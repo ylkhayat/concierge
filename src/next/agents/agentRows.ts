@@ -18,7 +18,7 @@ export type Watch = {
 /** One run as /running gives it. `doing` and `costUsd` are newer than the page: a server that does not send them is fine. */
 export type Run = {
   key: string
-  kind: 'pr' | 'exec'
+  kind: 'pr' | 'exec' | 'plan'
   id: string
   label: string
   state: string
@@ -73,6 +73,7 @@ const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : 
 
 /** A run's reference and title: #6001 and its title; a ticket run's ids; a stack pass. */
 export function refOf(r: Pick<Run, 'kind' | 'id' | 'label'>): { ref: string; title: string } {
+  if (r.kind === 'plan') return { ref: 'plan', title: r.label }
   if (r.kind === 'pr') {
     const num = r.id.split('#')[1] ?? r.id
     return { ref: `#${num}`, title: r.label.replace(new RegExp(`^#${num}\\s*`), '') || r.label }

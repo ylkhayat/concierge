@@ -19,6 +19,13 @@ test('targets: a PR run is its page, a ticket run is its ticket, other work has 
   assert.deepEqual(targetOf(run('a/b#104')), { key: 'a/b#104', label: 'PR 104', go: 'pr', id: 'a/b#104' })
   assert.equal(targetOf({ kind: 'exec', id: 'AI-1114', label: 'AI-1114: Paused member' })?.key, 'AI-1114')
   assert.equal(targetOf({ kind: 'exec', id: 'run-1', label: 'Stack pass: x' }), undefined)
+  // a planner at work is the agent of its plan's page (plans/dock.ts planKey)
+  assert.deepEqual(targetOf({ kind: 'plan', id: 'p1', label: 'Seat pausing' }), {
+    key: 'plan:p1',
+    label: 'Seat pausing',
+    go: 'plan',
+    id: 'p1',
+  })
 })
 test('plain words for what a run is doing', () => {
   assert.equal(doingWords({ state: 'running', doing: 'Reviewing' }), 'reading the diff')

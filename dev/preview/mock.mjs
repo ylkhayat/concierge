@@ -821,7 +821,23 @@ const HOME = [
   ['acme%2Fskills', 'ylkhayat%2Fskills'],
 ]
 const swap = (s, pairs) => (process.env.MOCK_DOCS ? pairs.reduce((t, [a, b]) => t.replaceAll(a, b), s) : s)
+// a page opened with ?mock=planning: a planner is at work on the plan p1, an agent as any other (its run is in the
+// list of what runs, and it has a line in the ledger)
+const PLANNING = {
+  key: 'plan:p1',
+  kind: 'plan',
+  id: 'p1',
+  label: 'Seat pausing',
+  state: 'running',
+  doing: 'Planning',
+  tasks: 0,
+  ended: 0,
+  watches: [],
+  kids: [],
+}
 const json = (res, v, code = 200) => {
+  if (res.planning && Array.isArray(v?.runs))
+    v = { ...v, runs: [{ ...PLANNING, since: new Date(Date.now() - 180_000).toISOString() }, ...v.runs] }
   res.writeHead(code, { 'content-type': 'application/json' })
   res.end(swap(JSON.stringify(v), DOCS))
 }
@@ -3437,6 +3453,7 @@ http
       )
     }
     if (p === '/running') {
+      res.planning = /[?&]mock=planning\b/.test(req.headers.referer ?? '')
       const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(),
         none = process.env.MOCK_RUNNING === 'none' || /[?&]mock=none\b/.test(req.headers.referer ?? '')
       const many = process.env.MOCK_RUNNING === 'many' || /[?&]mock=many\b/.test(req.headers.referer ?? '')
@@ -4807,8 +4824,20 @@ async function deskMock(req, res, p) {
       sendAt: new Date(Date.now() + DESK_GRACE).toISOString(),
     }
     const tokensPerMin = ledger.reduce((n, j) => n + (j.tokensPerMin ?? 0), 0)
+    const planning = /[?&]mock=planning\b/.test(req.headers.referer ?? '') && {
+      key: 'plan:p1',
+      kind: 'plan',
+      id: 'p1',
+      label: 'Plan',
+      title: 'Seat pausing',
+      run: 'plan:p1',
+      state: 'running',
+      intent: 'plan',
+      doing: 'Planning',
+      since: new Date(Date.now() - 180_000).toISOString(),
+    }
     json(res, {
-      ledger,
+      ledger: planning ? [planning, ...ledger] : ledger,
       routed: [...(still ? [still] : []), ...deskState.routed.map(out)],
       repos: DESK_REPOS,
       rate: { tokensPerMin, usdPerHour: +((tokensPerMin * 60 * 9) / 1e6).toFixed(2) },

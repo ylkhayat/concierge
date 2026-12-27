@@ -30,8 +30,8 @@ import { datum } from './assistantSnapshot.ts'
 // ── the ledger ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** A run as GET /running lists it (only what the ledger reads), with an exec run's ticket ids (its label holds them too). */
 export type DeskRun = {
-  key: string // a PR's id, or exec:<run>
-  kind: 'pr' | 'exec'
+  key: string // a PR's id, exec:<run>, or plan:<id>
+  kind: 'pr' | 'exec' | 'plan'
   id: string
   label: string
   state: string // running | queued | done
@@ -74,7 +74,9 @@ export function target(kind: Target['kind'], id: string, part?: string): Target 
         ? `PR #${numOf(id)}`
         : kind === 'ticket'
           ? id
-          : `Stack ${repoOf(id).split('/').pop()}#${numOf(id)}`
+          : kind === 'plan'
+            ? 'Plan'
+            : `Stack ${repoOf(id).split('/').pop()}#${numOf(id)}`
   return { key: `${kind}:${id}`, kind, id, label, ...(part && { part }) }
 }
 const titleOf = (kind: Journey['kind'], id: string, known: Known) =>
@@ -84,6 +86,7 @@ const titleOf = (kind: Journey['kind'], id: string, known: Known) =>
 function intentOfRun(r: DeskRun, kind: Journey['kind'], known: Known): Intent {
   if (kind === 'ticket') return 'implement'
   if (kind === 'stack') return 'revise'
+  if (kind === 'plan') return 'plan'
   const d = (r.doing ?? '').toLowerCase()
   if (/^review/.test(d)) return 'review'
   if (/^revis/.test(d)) return 'revise'
@@ -103,7 +106,7 @@ export function ledgerOf(runs: DeskRun[], known: Known, extra: Extra = {}): Jour
   for (const r of mains.sort((a, b) => rank(a.state) - rank(b.state) || (b.since ?? '').localeCompare(a.since ?? ''))) {
     const stack = r.kind === 'exec' && (r.role === 'stack' || r.id.startsWith('STACK-'))
     const ids = r.tickets?.length ? r.tickets : [r.id]
-    const kind: Journey['kind'] = r.kind === 'pr' ? 'pr' : stack ? 'stack' : 'ticket'
+    const kind: Journey['kind'] = r.kind === 'plan' ? 'plan' : r.kind === 'pr' ? 'pr' : stack ? 'stack' : 'ticket'
     if (kind === 'ticket' && !TICKET_ID.test(ids[0])) continue // work with no target of its own
     const id = stack ? (known.stacks.find((s) => s.key === r.id)?.id ?? r.id) : kind === 'ticket' ? ids[0] : r.id
     const t = target(kind, id)
@@ -114,7 +117,7 @@ export function ledgerOf(runs: DeskRun[], known: Known, extra: Extra = {}): Jour
         : kind === 'ticket'
           ? [...new Set(ids.flatMap((i) => known.tickets.find((x) => x.id === i)?.prs ?? []))]
           : undefined
-    const title = titleOf(kind, id, known)
+    const title = kind === 'plan' ? r.label : titleOf(kind, id, known)
     by.set(t.key, {
       key: t.key,
       kind,

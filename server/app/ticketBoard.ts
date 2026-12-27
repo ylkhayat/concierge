@@ -968,7 +968,7 @@ export function runningRuns() {
       }))
   const runs: {
     key: string
-    kind: 'pr' | 'exec'
+    kind: 'pr' | 'exec' | 'plan'
     id: string
     label: string
     state: string
@@ -988,7 +988,7 @@ export function runningRuns() {
   // parent: whom a side quest works for (it is drawn under it); helpers: the agents it fanned out, still at work
   const add = (
     key: string,
-    kind: 'pr' | 'exec',
+    kind: 'pr' | 'exec' | 'plan',
     id: string,
     label: string,
     st: string,
@@ -1060,6 +1060,23 @@ export function runningRuns() {
         r.sessionId,
       )
   }
+  // a planner at work on a plan: an agent as any other, so the chat box of its page and the count of agents say it
+  for (const p of Object.values(state.plans ?? {}))
+    if (p.busy)
+      add(
+        `plan:${p.id}`,
+        'plan',
+        p.id,
+        p.title,
+        'running',
+        p.at,
+        undefined,
+        undefined,
+        undefined,
+        'Planning',
+        undefined,
+        p.sessionId,
+      )
   return runs
 }
 

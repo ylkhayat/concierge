@@ -1092,6 +1092,10 @@ export function NextApp() {
                       onSelect={select}
                       onOpenPr={goPr}
                       onOpenTicket={goTicket}
+                      onOpenPlan={(id) => {
+                        setParam('plan', id)
+                        go('plans')
+                      }}
                       onReplay={(repo, q, kept) => {
                         codebaseGuide.pending = { repo, q, kept }
                         goCodebase(repos.includes(repo) ? repo : undefined)
