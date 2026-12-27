@@ -340,7 +340,20 @@ export function launch(kind: string, file: string, args: readonly string[], o: L
       note(`could not wrap the command (${(e as Error).message}). This run is NOT sandboxed.`)
       start = { file, args, env: o.env }
     }
-    real = deps.startChild(start.file, start.args, { ...o, env: quiet(start.env) })
+    try {
+      real = deps.startChild(start.file, start.args, { ...o, env: quiet(start.env) })
+    } catch (e) {
+      // refused before anything started (an argument with a NUL in it): told as a failed start is, so whoever waits is freed
+      if (id) manager?.unregisterCommandNetworkLists(id)
+      note(`could not start: ${(e as Error).message}`)
+      out.end()
+      err.end()
+      setImmediate(() => {
+        shim.emit('error', e)
+        shim.emit('close', null, null)
+      })
+      return
+    }
     const pid = real.pid
     if (pid) {
       live.add(pid)

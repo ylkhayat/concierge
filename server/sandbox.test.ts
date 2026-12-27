@@ -380,3 +380,14 @@ test("the reaper: only sandbox-runtime's exact bridges, ours, old, with no live 
   }
   assert.ok(BRIDGE.test(BR) && !BRIDGE.test(BR + ' extra') && !BRIDGE.test('pkill socat'))
 })
+
+test("a start that is refused outright (a NUL in an argument) is an 'error' and then a 'close' on the run, its reason in stderr", async () => {
+  set('off')
+  const c = launch('claude', process.execPath, [CLI, 'a\0b'])
+  const said: string[] = []
+  c.on('error', (e) => said.push(`error ${e.message}`))
+  const { out, err, code } = await done(c)
+  assert.deepEqual([out, code, said.length], ['', null, 1])
+  assert.match(said[0], /null bytes/)
+  assert.match(err, /could not start: .*null bytes/)
+})

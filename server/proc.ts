@@ -87,10 +87,23 @@ export function startChild(file: string, args: readonly string[], o: StartOpts =
     forceKillAfterDelay: FORCE_KILL_MS,
     windowsHide: true,
   })
-  sub.catch(() => {}) // the caller works on the events; a failure is its 'error' / 'close'
   // execa's subprocess is a wrapper (a promise with the child's streams); the ChildProcess itself, with `kill` made
   // execa's (the group, then SIGKILL after a delay)
   const child = (sub as unknown as { nodeChildProcess: ChildProcess }).nodeChildProcess
+  // the caller works on the events; a failure is its 'error' / 'close'. Node says some failed starts itself (ENOENT) and
+  // throws the others (E2BIG, ENOMEM): execa then hands back a child that never says anything, so they are said here
+  let told = false
+  child.once('error', () => (told = true))
+  sub.then(
+    (r) => {
+      if (child.pid || told) return
+      setImmediate(() => {
+        child.emit('error', Object.assign(new Error(`spawn ${file} ${r.code ?? 'failed'}`), { code: r.code }))
+        child.emit('close', null, null)
+      })
+    },
+    () => {},
+  )
   let killing = false
   child.kill = (sig?: NodeJS.Signals | number) => {
     if (killing) return false // execa's own fallback to the direct child comes back here

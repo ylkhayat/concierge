@@ -153,3 +153,18 @@ test('a registry writes and removes its own file', () => {
   assert.equal(readdirSync(dir).length, 0)
   process.kill(-pid, 'SIGKILL')
 })
+
+test("startChild: a start the system refuses (an argument too long) is an 'error' and then a 'close', as a missing command is", async () => {
+  for (const [file, args, code] of [
+    ['sh', ['-c', 'true', 'x'.repeat(8_000_000)], 'E2BIG'],
+    ['no-such-command-here', [], 'ENOENT'],
+  ] as const) {
+    const c = startChild(file, args)
+    const said: string[] = []
+    c.on('error', (e: NodeJS.ErrnoException) => said.push(`error ${e.code}`))
+    c.on('close', () => said.push('close'))
+    await until(() => said.includes('close'))
+    await new Promise((r) => setTimeout(r, 50))
+    assert.deepEqual(said, [`error ${code}`, 'close'])
+  }
+})
