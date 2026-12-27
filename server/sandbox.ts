@@ -305,7 +305,9 @@ const MAX_COMMAND = 100_000 // one -c argument may be 128 KB on Linux, and the s
 
 /**
  * `startChild`, through the sandbox: a ChildProcess that starts once the wrapped argv is ready (wrapping is async, spawning is not), its streams, events and `kill` those of the
- * real child. `kind` is the CLI's kind (providers.ts kindOf).
+ * real child. `kind` is the CLI's kind (providers.ts kindOf), or 'job': a command an agent asked Concierge to run because
+ * it needs this machine's network, which no sandboxed run has. So a job is confined in 'enforce' only; in 'log', which
+ * confines no files and refuses no host, the one thing the sandbox would do is take that network away.
  */
 export function launch(kind: string, file: string, args: readonly string[], o: LaunchOpts = {}): ChildProcess {
   const stdio = o.stdio ?? []
@@ -337,7 +339,9 @@ export function launch(kind: string, file: string, args: readonly string[], o: L
       start: { file: string; args: readonly string[]; env?: NodeJS.ProcessEnv } = { file, args, env: o.env }
     try {
       if (mode() === 'off') note('the sandbox is OFF (config sandbox: off). This run is NOT sandboxed.')
-      else if (!(await initSandbox()))
+      else if (kind === 'job' && mode() === 'log') {
+        // started as it is, with this machine's network
+      } else if (!(await initSandbox()))
         note(`not running: ${failure ?? 'it could not start'}. This run is NOT sandboxed.`)
       else {
         const env = o.env ?? process.env

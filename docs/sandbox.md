@@ -22,8 +22,11 @@ set with `sandbox` in the config, in Settings (Limits, Sandbox) or with `POST /c
     Concierge's keys (`secrets.json`, `mcp.env`, the machines' `worker-token`, the container's `.env`), the sign-ins of
     the accounts the run is not on, and the Docker socket cannot be read, and the socket is never allowed.
 
-A job or a check an agent asks for starts in the same sandbox, in the same mode. It gets the common hosts of the list and
-`sandboxHosts`, not an agent service's own.
+A job or a check an agent asks Concierge to run is there for what the agent cannot reach itself: this machine's network, a
+local service. In `log` (and `off`) it starts outside the sandbox, with that network and the machine's files. In `enforce`
+it is confined as a run is: the common hosts of the list and `sandboxHosts` (not an agent service's own), writes in its
+own places (its worktree, the git folder, the caches, `/tmp`), no loopback. In every mode it gets no key the run itself was not given. A job ends with the server: after a
+restart its agent is told that it stopped before it finished.
 
 Neither mode hides the secrets in a run's own environment from the agent. Masking them (so a prompt-injected agent cannot send a key out) is stage 2.
 

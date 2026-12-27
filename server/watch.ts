@@ -104,8 +104,9 @@ export function addWatches(
   })
 }
 
-// a command an agent asked for (a check, a job) runs as its agent would: in the sandbox, behind the push gate and the
-// publishing switch, and without the keys a run that may not publish is not given (gate.ts, publish.ts, sandbox.ts)
+// a command an agent asked for (a check, a job) runs behind its agent's own gate: the push gate, the publishing
+// switch, and none of the keys a run that may not publish is not given (gate.ts, publish.ts). It has this machine's
+// network, which the agent has not; only 'enforce' confines it as it does the agent (sandbox.ts launch)
 export const jobEnv = (base: NodeJS.ProcessEnv = process.env) => {
   const publish = mayPublish(undefined)
   return gateEnv(publish ? base : offEnv(base), publish)
@@ -133,7 +134,7 @@ export const runCheck = (cmd: string, cwd: string | undefined, env: NodeJS.Proce
     // the sandbox's own notes come on the same stderr: they are not what the check printed
     child.once('close', (code) => end(code === 0, out + err.replace(/^\[sandbox\] .*\n?/gm, '')))
   })
-/** Run the check Concierge wrote for a job (startJob): it looks at the job's process, which the sandbox would hide. */
+/** Run the check Concierge wrote for a job (startJob): it looks at the job's process, which a sandbox would hide. */
 export const jobCheck = (check: string) =>
   new Promise<{ ok: boolean; out: string }>((done) => {
     exec(check, { timeout: CHECK_MS, shell: '/bin/sh' }, (e, stdout, stderr) =>

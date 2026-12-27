@@ -13,6 +13,8 @@ import {
   type Watch,
 } from './watch.ts'
 import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { proseOf } from './next.ts'
@@ -244,7 +246,7 @@ const jobIn = async (run: string) => {
   return readFile(w.job!.log!, 'utf8')
 }
 
-test('a job and a check get the environment of a run: no key a run that may not publish is not given', async () => {
+test('in every mode a job and a check get the environment of a run: no key a run that may not publish is not given', async () => {
   const s = state.settings as { publish?: boolean; publishGate?: boolean }
   const before = { ...s }
   process.env.LINEAR_API_KEY = 'a-write-key'
@@ -255,6 +257,11 @@ test('a job and a check get the environment of a run: no key a run that may not 
     const print = 'echo "key=[$LINEAR_API_KEY] seen=[$RUN_SEES_THIS] publish=[$CONCIERGE_PUBLISH]"'
     assert.match(await jobIn(print), /key=\[\] seen=\[plain\] publish=\[0\]/)
     assert.equal((await runCheck(print, undefined)).out, 'key=[] seen=[plain] publish=[0]')
+    for (const mode of ['log', 'enforce'] as const)
+      await inMode(mode, async () => {
+        assert.match(await jobIn(print), /key=\[\] seen=\[plain\] publish=\[0\]/)
+        assert.equal((await runCheck(print, undefined)).out, 'key=[] seen=[plain] publish=[0]')
+      })
     s.publish = true // a run that may publish has the key, and so has what it asks for
     assert.match(await jobIn(print), /key=\[a-write-key\] seen=\[plain\] publish=\[1\]/)
   } finally {
@@ -264,23 +271,51 @@ test('a job and a check get the environment of a run: no key a run that may not 
   }
 })
 
-test('a job and a check start inside the sandbox, confined as the mode says; the check on a job itself does not', async () => {
-  const wrapped: { command: string; filesystem: { denyRead: string[]; allowWrite: string[] } }[] = []
-  const load = deps.load,
-    mode = config.sandbox
+/** Run `f` in a sandbox mode, with a sandbox that only notes what it was given to wrap. */
+async function inMode(mode: 'log' | 'enforce', f: (wrapped: Wrapped[]) => Promise<void>) {
+  const wrapped: Wrapped[] = [],
+    load = deps.load,
+    before = config.sandbox
   deps.load = async () =>
     ({
       async initialize() {},
       registerCommandNetworkLists() {},
       unregisterCommandNetworkLists() {},
-      async wrapWithSandboxArgv(command: string, _sh: unknown, custom: { filesystem: never }) {
+      async wrapWithSandboxArgv(command: string, _sh: unknown, custom: { filesystem: Wrapped['filesystem'] }) {
         wrapped.push({ command, filesystem: custom.filesystem })
         return { argv: ['/bin/sh', '-c', command], env: {} }
       },
     }) as never
-  config.sandbox = 'enforce'
+  config.sandbox = mode
   resetSandboxForTest()
   try {
+    await f(wrapped)
+  } finally {
+    deps.load = load
+    config.sandbox = before
+    resetSandboxForTest()
+  }
+}
+type Wrapped = { command: string; filesystem: { denyRead: string[]; allowWrite: string[] } }
+
+test("log: a job and a check start outside the sandbox, with this machine's network", async () => {
+  const server = createServer((s) => s.end('from this machine\n')).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const { port } = server.address() as AddressInfo
+  const ask = `'${process.execPath}' -e 'require("net").connect(${port}, "127.0.0.1").pipe(process.stdout)'`
+  try {
+    await inMode('log', async (wrapped) => {
+      assert.equal(await jobIn(ask), 'from this machine\n') // nothing of the sandbox's in its log either
+      assert.deepEqual(await runCheck(ask, undefined), { ok: true, out: 'from this machine' })
+      assert.equal(wrapped.length, 0)
+    })
+  } finally {
+    server.close()
+  }
+})
+
+test('enforce: a job and a check start inside the sandbox, confined; the check on a job itself does not', () =>
+  inMode('enforce', async (wrapped) => {
     assert.match(await jobIn('echo inside'), /^inside$/m)
     assert.equal(wrapped.length, 1)
     assert.match(wrapped[0].command, /echo inside/)
@@ -288,9 +323,4 @@ test('a job and a check start inside the sandbox, confined as the mode says; the
     assert.ok(!wrapped[0].filesystem.allowWrite.some((p) => p.endsWith('/logs'))) // its log is written for it
     assert.deepEqual(await runCheck('echo checked', undefined), { ok: true, out: 'checked' })
     assert.equal(wrapped.length, 2)
-  } finally {
-    deps.load = load
-    config.sandbox = mode
-    resetSandboxForTest()
-  }
-})
+  }))
