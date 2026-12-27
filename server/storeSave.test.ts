@@ -51,3 +51,69 @@ test('the save before a stop writes everything at once, named or not', () => {
   assert.equal(onDisk('prs/a/b#3').title, 'three')
   assert.equal(onDisk('settings/maxJobs'), 7)
 })
+
+/** The database refuses its next write of this kind, as on a full disk; returns what puts it back as it was. */
+function refuse(what: 'write' | 'cacheWrite') {
+  const real = db[what] as (...a: unknown[]) => void
+  let refused = false
+  db[what] = function (this: typeof db, ...a: unknown[]) {
+    if (refused) return real.apply(this, a)
+    refused = true
+    throw new Error('database or disk is full')
+  } as never
+  return () => {
+    db[what] = real as never
+  }
+}
+
+test('a save whose write failed is tried again by itself: what it held is written, though nobody saves again', async () => {
+  const error = console.error,
+    said: string[] = []
+  console.error = (...a: unknown[]) => {
+    said.push(a.join(' '))
+  }
+  const restore = refuse('write')
+  try {
+    state.prs['a/b#4'] = pr('a/b#4', 'four')
+    save('prs/a/b#4')
+    await wait(1300)
+    assert.equal(onDisk('prs/a/b#4'), undefined)
+    assert.match(said.join('\n'), /save state: database or disk is full/)
+    await wait(1300)
+    assert.equal(onDisk('prs/a/b#4')?.title, 'four')
+  } finally {
+    restore()
+    console.error = error
+  }
+})
+
+test('the save before a stop writes what an earlier one could not', () => {
+  const restore = refuse('write')
+  try {
+    state.prs['a/b#5'] = pr('a/b#5', 'five')
+    assert.throws(() => saveNow(), /database or disk is full/)
+    assert.equal(onDisk('prs/a/b#5'), undefined)
+    saveNow()
+    assert.equal(onDisk('prs/a/b#5')?.title, 'five')
+  } finally {
+    restore()
+  }
+})
+
+test('a save of which only a part landed: that part is not written twice, and the rest goes out with the next', () => {
+  const restore = refuse('cacheWrite')
+  try {
+    state.prs['a/b#6'] = pr('a/b#6', 'six')
+    state.ticketRefs = { 'A-9': { id: 'A-9', title: 'off the list' } as never }
+    const head = db.head()
+    assert.throws(() => saveNow(), /database or disk is full/)
+    assert.equal(onDisk('prs/a/b#6')?.title, 'six') // the entries landed
+    assert.equal(db.head(), head + 1)
+    assert.ok(!db.cacheAll().has('ticketRefs/A-9')) // what goes to the cache did not
+    saveNow()
+    assert.ok(db.cacheAll().has('ticketRefs/A-9'))
+    assert.equal(db.head(), head + 1)
+  } finally {
+    restore()
+  }
+})

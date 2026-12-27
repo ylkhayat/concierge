@@ -137,6 +137,7 @@ const oneMs = time(() => {
   const c = saver.changes()
   wrote = c[0].value!.length
   db.write(c)
+  saver.commit(c)
 }, 21)
 const size = (f: string) => {
   try {

@@ -600,12 +600,21 @@ setInterval(() => {
     console.warn(`jobs: ${(e as Error).message}`)
   }
 }, 15_000).unref()
-/** Write changes where each belongs: the entries (and the change log the other machines follow), or the cache. */
-function write(changes: { key: string; value: string | null }[]) {
-  const cached = changes.filter((c) => isCached(c.key))
-  if (!cached.length) return db.write(changes)
-  db.write(changes.filter((c) => !isCached(c.key)))
+/**
+ * Write changes where each belongs: the entries (and the change log the other machines follow), or the cache. They
+ * are two writes, and one may fail after the other landed: `landed` is told what is written, as it is.
+ */
+function write(
+  changes: { key: string; value: string | null }[],
+  landed: (written: { key: string; value: string | null }[]) => void = () => {},
+) {
+  const cached = changes.filter((c) => isCached(c.key)),
+    entries = cached.length ? changes.filter((c) => !isCached(c.key)) : changes
+  db.write(entries)
+  landed(entries)
+  if (!cached.length) return
   db.cacheWrite(cached, ttlOf)
+  landed(cached)
 }
 /** Today's copy of the state, if there isn't one yet; the last seven are kept. Returns the file it made. */
 export function snapshotNow(keep = 7): string | undefined {
@@ -931,6 +940,23 @@ const fence = () => {
   fenced = !ok
   return !ok
 }
+// saves that failed one after the other, and why the last one did
+let failing: { n: number; why: string } | undefined
+/**
+ * One save: what changed is written, and each entry counts as written only once its write landed (saves.ts commit).
+ * One that fails throws, and what it held goes out with the next, whoever asks for it. Returns how many it wrote.
+ */
+function flush(whole = false): number {
+  try {
+    const c = saver.changes(Date.now(), whole)
+    if (c.length) write(c, (written) => saver.commit(written))
+    failing = undefined
+    return c.length
+  } catch (e) {
+    failing = { n: (failing?.n ?? 0) + 1, why: (e as Error).message }
+    throw e
+  }
+}
 /**
  * Say an entry changed, by its key ("prs/owner/repo#12", "execs/ab12cd34", "fixes/<id>", or a whole map or value by
  * its name: "settings", "autoStart"), without asking for a save: the next one writes it.
@@ -948,7 +974,8 @@ export function save(...keys: string[]) {
   else saver.unnamed()
   schedule()
 }
-function schedule(again = false) {
+// a busy run saves many times a second: once a second is plenty
+function schedule(again = false, after = 1000) {
   if (pending) return
   pending = true
   const timer = setTimeout(() => {
@@ -957,22 +984,21 @@ function schedule(again = false) {
         pending = false
         if (fence()) return
         const t = performance.now()
-        const c = saver.changes()
-        if (c.length) {
-          write(c)
-          changed = Date.now()
-        }
+        if (flush()) changed = Date.now()
         slow('save state', t)
         if (saver.owes()) schedule(true) // the quiet entries, a slice a second until the round is done
       })
-      .catch((e) => console.error('save state:', (e as Error).message))
-  }, 1000) // a busy run saves many times a second: once a second is plenty
+      .catch((e) => {
+        console.error('save state:', (e as Error).message)
+        // what it held is still to write: tried again though nobody saves, less often while it goes on failing
+        schedule(true, Math.min(1000 * 2 ** ((failing?.n ?? 1) - 1), 30_000))
+      })
+  }, after)
   if (again) timer.unref() // nobody asked for this one: it never keeps the process from ending (saveNow reads everything)
 }
 export function saveNow() {
   if (fence()) return
-  const c = saver.changes(Date.now(), true)
-  if (c.length) write(c)
+  flush(true)
 }
 /** Logs work that held the (single) server thread long enough to be felt. */
 export const slow = (what: string, t: number) => {
