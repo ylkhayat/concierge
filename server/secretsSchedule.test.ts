@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -7,7 +7,8 @@ import { Hono } from 'hono'
 import { generateX25519Identity, identityToRecipient } from 'age-encryption'
 import { keyFileText, namesIn, newKeyPair, openBackup } from '../shared/ageKeys.ts'
 import { encryptFor, mergeSecrets } from './secretsBackup.ts'
-import { backupPath, KEEP, makeBackups, secretsBackupRoutes } from './secretsSchedule.ts'
+import { backupPath, backupProblem, KEEP, makeBackups, secretsBackupRoutes } from './secretsSchedule.ts'
+import { state } from './store.ts'
 
 const CANARY = 'canary-sk-9876543210-DO-NOT-LEAK'
 const setup = async (withKey = true) => {
@@ -60,6 +61,38 @@ test('a change to the keys file is backed up once it has been still for a turn',
   await new Promise((r) => setTimeout(r, 1100)) // the next backup gets its own second in its name
   await b.tick()
   assert.equal(b.list().length, 2)
+})
+
+test('a backup that can’t be written is one alert, whatever its tries, and clears once one is written', async () => {
+  const { root, file, identity } = await setup()
+  const recipient = await identityToRecipient(identity)
+  const dir = join(root, 'closed', 'backups')
+  writeFileSync(join(root, 'closed'), '') // a file where the folder should be: nothing can be made in it
+  let key: string | undefined = recipient
+  const b = makeBackups({ file: () => file, dir: () => dir, recipient: () => key, told: backupProblem })
+  const updates = () => state.alerts?.['system:secrets-backup']?.updates ?? []
+  await b.tick()
+  for (let i = 0; i < 3; i++) await assert.rejects(b.tick())
+  await assert.rejects(b.run(new Date('2026-01-01T00:00:00Z'))) // another name, the same problem
+  assert.deepEqual(
+    updates().map((u) => u.tone),
+    ['warn'],
+  )
+  assert.match(updates()[0].text, /keys.*backups.*ENOTDIR/)
+  rmSync(join(root, 'closed'))
+  await b.tick()
+  assert.deepEqual(
+    updates().map((u) => u.tone),
+    ['warn', 'ok'],
+  )
+  // and the same when there is no backup to make any more
+  rmSync(join(root, 'closed'), { recursive: true })
+  writeFileSync(join(root, 'closed'), '')
+  await assert.rejects(b.run())
+  assert.equal(updates().at(-1)?.tone, 'warn')
+  key = undefined
+  await b.tick()
+  assert.equal(updates().at(-1)?.tone, 'ok')
 })
 
 test('the GET route returns only .age bytes and refuses paths', async () => {

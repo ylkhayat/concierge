@@ -182,6 +182,9 @@ GH_STACK_VERSION="${GH_STACK_VERSION:-v0.3.0}"
 # mount points Docker made as root: the parents of the bind mounts, and the crit volume
 dir="${CONCIERGE_DIRNAME:-concierge}"
 for d in "$HOME/.config/$dir" "$HOME/.local/state/$dir" "$HOME/.local/state/$dir/codebases" "$HOME/.claude" "$HOME/.codex" "$HOME/.local" "$HOME/.local/state" "$HOME/.local/state/review-pr" "$HOME/.local/state/revise" "$HOME/.config" "$HOME/.crit" "$HOME/.npm" "$HOME/.cache" "$HOME/.config/atlascli" "$HOME/.azure" "$HOME/.local/share" "$HOME/.local/share/gh" "$HOME/.local/share/clones"; do mkdir -p "$d" && chown "$uid:$gid" "$d"; done
+# the keys' backups (BACKUP_DIR): a volume Docker made as root, or a folder of yours, which may refuse a new owner. The
+# server says so if it can't write there; it still starts
+mkdir -p /backups && chown "$uid:$gid" /backups || echo "/backups: could not be given to $uid" >&2
 # the Atlas sign-in is yours even if something ran atlas as root
 chown -R "$uid:$gid" "$HOME/.config/atlascli" "$HOME/.azure"
 if [ -n "${GH_TOKEN:-}" ]; then

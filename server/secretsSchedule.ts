@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { Hono as App } from 'hono'
+import { condition } from './alerts.ts'
 import { userConfig } from './config.ts'
 import { every } from './every.ts'
 import { CONFIG_DIR } from './paths.ts'
@@ -38,7 +39,19 @@ export function backupPath(dir: string, name: string): string | undefined {
   return p.startsWith(resolve(dir) + sep) && existsSync(p) ? p : undefined
 }
 
-type Where = { file: () => string; dir: () => string; recipient: () => string | undefined }
+type Where = {
+  file: () => string
+  dir: () => string
+  recipient: () => string | undefined
+  /** what keeps a backup from being written, or nothing once one was (or none is wanted) */
+  told?: (problem: string | undefined) => void
+}
+
+/** The alert while backups can't be written: raised once, cleared by the next one that is. */
+export const backupProblem = (problem: string | undefined) => condition('secrets-backup', 'Keys backup', problem)
+
+// a file error names the file it was writing, which has the time in it: without it, every try reads the same
+const reasonOf = (e: NodeJS.ErrnoException) => (e.code ? e.message.split(', ')[0] : e.message)
 
 export function makeBackups(w: Where) {
   let backedMtime = -1,
@@ -46,19 +59,27 @@ export function makeBackups(w: Where) {
   /** Write a backup now, if there is a key and a keys file; trim to the newest KEEP. Returns its path. */
   async function run(now = new Date()): Promise<string | undefined> {
     const recipient = w.recipient()
+    if (!recipient) w.told?.(undefined)
     if (!recipient || !existsSync(w.file())) return
-    const out = await backupSecrets(w.file(), w.dir(), recipient, now)
-    backedMtime = statSync(w.file()).mtimeMs
-    for (const f of listBackups(w.dir()).slice(KEEP))
-      try {
-        unlinkSync(join(w.dir(), f.name))
-      } catch {
-        /* gone already */
-      }
-    return out
+    try {
+      const out = await backupSecrets(w.file(), w.dir(), recipient, now)
+      backedMtime = statSync(w.file()).mtimeMs
+      for (const f of listBackups(w.dir()).slice(KEEP))
+        try {
+          unlinkSync(join(w.dir(), f.name))
+        } catch {
+          /* gone already */
+        }
+      w.told?.(undefined)
+      return out
+    } catch (e) {
+      w.told?.(`The encrypted backup of your keys can't be written to ${w.dir()}: ${reasonOf(e as Error)}`)
+      throw e
+    }
   }
   /** Every few seconds: the keys file changed and has been still for a turn (debounced) -> back it up. */
   async function tick(): Promise<void> {
+    if (!w.recipient()) w.told?.(undefined)
     if (!w.recipient() || !existsSync(w.file())) return
     const m = statSync(w.file()).mtimeMs
     const settled = m === lastTick
@@ -72,6 +93,7 @@ export const backups = makeBackups({
   file: () => SECRETS_FILE,
   dir: backupDir,
   recipient: () => recipientOf(userConfig()),
+  told: backupProblem,
 })
 
 let started = false
@@ -79,8 +101,19 @@ let started = false
 export function startBackups() {
   if (started) return
   started = true
-  every('secrets backup', () => backups.run(), EVERY_MS)
-  every('secrets watch', () => backups.tick(), 15_000, 0)
+  // (a failure is the alert's to say, not a log line's at every try)
+  const quiet = (f: () => Promise<unknown>) => () => f().catch(() => {})
+  every(
+    'secrets backup',
+    quiet(() => backups.run()),
+    EVERY_MS,
+  )
+  every(
+    'secrets watch',
+    quiet(() => backups.tick()),
+    15_000,
+    0,
+  )
 }
 
 export function secretsBackupRoutes(app: App, b = backups, dir = backupDir) {
