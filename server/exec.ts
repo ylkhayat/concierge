@@ -1,5 +1,6 @@
 import { draftRepos } from './drafts.ts'
 import { issueKeys } from './issues.ts'
+import { closingBlock } from './closingBlock.ts'
 import { expandResult } from './next.ts'
 // Reading an exec run (e.g. /my-exec) from its stream: per-ticket outcomes, PR links, and the live phase.
 // Pure functions: the runner feeds them lines, the tests feed them samples.
@@ -176,9 +177,10 @@ export function closingFacts(message: string): {
   outcomes: Record<string, Outcome>
   prs: ReturnType<typeof prStatesIn>
 } {
-  const at = message.lastIndexOf('```deck-next')
+  // (found by the one reader of the block, closingBlock.ts: a block that can't be read says nothing, and is asked again)
+  const block = closingBlock(message)
   // the block alone, its fields written out as lines (next.ts), up to where free text (a hand-over's brief) begins
-  const said = at < 0 ? '' : expandResult(message.slice(at)).split(/^HANDOVER /m)[0]
+  const said = block?.fields ? expandResult(message.slice(block.at, block.end)).split(/^HANDOVER /m)[0] : ''
   return { outcomes: outcomesIn(said), prs: prStatesIn(said) }
 }
 
