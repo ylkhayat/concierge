@@ -36,7 +36,6 @@ export function NavParts({
   icon: Icon,
   label,
   signal,
-  badge,
   dot,
   keys,
   children,
@@ -44,27 +43,18 @@ export function NavParts({
   icon?: LucideIcon
   label: string
   signal?: SignalAt
-  /** a number that is no signal (the alerts' own) */
-  badge?: number
   /** a quiet mark on the icon (something unseen) */
   dot?: boolean
   keys?: string
   /** in the icon's place (an avatar, a repository's tile) */
   children?: ReactNode
 }) {
-  const n = badge ? (badge > 99 ? '99+' : badge) : undefined
   return (
     <>
       <span className="nav-icon">
         {children ?? (Icon && <Icon aria-hidden />)}
         {signal && <Count {...signal} aria-hidden className="nav-badge" />}
-        {n !== undefined ? (
-          <span aria-hidden className="nav-badge">
-            {n}
-          </span>
-        ) : (
-          dot && <span aria-hidden className="nav-dot" />
-        )}
+        {dot && <span aria-hidden className="nav-dot" />}
       </span>
       <span className="nav-name">{label}</span>
       {keys && (
@@ -73,11 +63,6 @@ export function NavParts({
         </span>
       )}
       {signal && <Count {...signal} aria-hidden data-yields={keys ? '' : undefined} className="nav-count" />}
-      {n !== undefined && (
-        <span aria-hidden data-yields={keys ? '' : undefined} className="nav-count">
-          {n}
-        </span>
-      )}
     </>
   )
 }
