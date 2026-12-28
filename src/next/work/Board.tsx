@@ -380,6 +380,8 @@ function TurnWords({ gist, text }: { gist?: string; text: string }) {
     </>
   )
 }
+/** What a box of the Board is drawn as, whatever its kind: where its notes belong, and what a press is "off". */
+const BOX = '.xb-line, .xb-row, .xb-region, .xb-card'
 /** The notes on the box you are on, in the Details pane's lower part (or the lane, where that pane is hidden): yours
  *  and the agent's in one shape, each to take off, then your own to type in. Yours are held until sent together. */
 function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus?: boolean }) {
@@ -390,6 +392,21 @@ function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus
   })
   const send = useAct(() => api(`${c!.at}/send`, {}))
   const ask = useAct(() => api(`${c!.at}/ask`, { box: n.key, title: n.title }))
+  // a press anywhere off its box while nothing is typed: the notes close, as they opened, by a press. With words in
+  // the field they stay (several boxes can have theirs open at once), and so does what you typed
+  const form = useRef<HTMLFormElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
+  const empty = !v.trim()
+  useEffect(() => {
+    if (!empty) return
+    const away = (e: PointerEvent) => {
+      const box = form.current?.closest(BOX)
+      if (box && e.target instanceof Node && !box.contains(e.target)) close.current?.()
+    }
+    document.addEventListener('pointerdown', away, true)
+    return () => document.removeEventListener('pointerdown', away, true)
+  }, [empty])
   if (!c) return null
   const failed = add.error ? `Not saved: ${add.error}` : (send.error ?? ask.error)
   const here = c.list.filter((x) => x.box === n.key),
@@ -422,6 +439,7 @@ function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus
         </ol>
       )}
       <form
+        ref={form}
         className="xb-note-write"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
@@ -523,7 +541,7 @@ function NotePin({ n, inCard }: { n: WNode; inCard?: boolean }) {
         count={count || undefined}
         open={o ? o.open.has(n.key) : undefined}
         onOpen={o ? (on) => o.set(n.key, on) : undefined}
-        by=".xb-line, .xb-row, .xb-region, .xb-card"
+        by={BOX}
         close={!o}
       >
         <BoxNotes n={n} onClose={o ? () => o.set(n.key, false) : undefined} />
