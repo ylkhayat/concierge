@@ -1711,7 +1711,8 @@ export function shutdown() {
   const now = new Date().toISOString()
   eventsSync() // what's recorded from here on is written at once: the process won't be around to finish a queue
   for (const pr of Object.values(state.prs))
-    if (pr.job?.state === 'running' && resultIn.has(pr.id)) {
+    // (one whose closing block couldn't be read is not done: it stays running, so the start that follows resumes it and asks)
+    if (pr.job?.state === 'running' && resultIn.has(pr.id) && !pr.job.unread) {
       transition(
         'job',
         pr.id,
@@ -1725,7 +1726,7 @@ export function shutdown() {
       if (pr.job.costUsd) addSpend(pr.job.costUsd, pr.job.provider, pr.job.tokens)
     }
   for (const r of Object.values(state.execs))
-    if (r.state === 'running' && resultIn.has(runKey(r))) {
+    if (r.state === 'running' && resultIn.has(runKey(r)) && !r.unread) {
       transition(
         'exec',
         r.ids.join(' → '),
