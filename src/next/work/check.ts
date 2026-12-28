@@ -17,11 +17,12 @@ export const WORD: Record<Sev, string> = {
 }
 const whereOf = (f: Found) => (f.path ? `${f.path.split('/').pop()}${f.line ? `:${f.line}` : ''}` : 'The whole PR')
 
-/** The findings to check, the gravest first (kept ones before dropped ones; the review's own order within a severity). */
+/** The findings to check, the gravest first (the review's own order within a severity). A dropped one keeps its place: the
+ *  row under the keys does not leave them, so x again keeps the same one and ↓ goes on from it. */
 export function toCheck(findings: Found[]): CheckItem[] {
   return findings
     .map((f, i) => ({ ...f, ...readFinding(f.body), where: whereOf(f), i }))
-    .sort((a, b) => Number(a.dropped) - Number(b.dropped) || RANK[a.sev] - RANK[b.sev] || a.i - b.i)
+    .sort((a, b) => RANK[a.sev] - RANK[b.sev] || a.i - b.i)
     .map(({ i: _i, ...f }) => f)
 }
 

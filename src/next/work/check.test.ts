@@ -17,7 +17,7 @@ test('a finding with a badge before its words has the grade of the badge', () =>
   assert.deepEqual([f.sev, f.title, f.rest], ['blocker', 'Null when the seat is gone', 'more'])
 })
 
-test('the gravest comes first, dropped ones last, and the place is the file and line', () => {
+test('the gravest comes first, a dropped one keeps its place, and the place is the file and line', () => {
   const list = toCheck([
     { id: 'a', body: '**LOW — a**', dropped: false, path: 'server/x.ts', line: 4 },
     { id: 'b', body: '**HIGH — b**', dropped: true },
@@ -26,10 +26,10 @@ test('the gravest comes first, dropped ones last, and the place is the file and 
   ])
   assert.deepEqual(
     list.map((f) => f.id),
-    ['d', 'c', 'a', 'b'],
+    ['d', 'b', 'c', 'a'],
   )
-  assert.equal(list[2].where, 'x.ts:4')
-  assert.equal(list[3].where, 'The whole PR')
+  assert.equal(list[3].where, 'x.ts:4')
+  assert.equal(list[1].where, 'The whole PR')
 })
 
 test('the detail shows the chosen finding while it is listed, else the first kept one', () => {

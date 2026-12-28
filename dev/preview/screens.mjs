@@ -13,8 +13,8 @@ const answered = (n, words, says = words) => {
     { press: `${card} button`, says: 'Answer', inPlace: true },
     say(words),
     { press: '.work-send', inPlace: true },
-    { press: `${card} .dp-say`, says: words, inPlace: true },
-    { press: `${card} .dp-say`, says, inPlace: true },
+    { there: `${card} .dp-say`, says: words },
+    { there: `${card} .dp-say`, says },
   ]
 }
 // the phone's app has no address for an open item: its list, the item's row, then the bar that opens the message sheet
@@ -158,6 +158,22 @@ export const SCREENS = [
     '/review?pane=board&mock=findings20#acme/app%23104',
     'developer',
     [{ press: '.fd-row > button', says: 'Nothing tests a seat', inPlace: true }],
+  ],
+  // k, then x twice: the finding the keys are on is dropped where it stands, and kept again; ↓ goes on to the next
+  [
+    'work-more',
+    'pr-104-findings-keys',
+    '/review?pane=board&mock=findings#acme/app%23104',
+    'developer',
+    [
+      { key: 'k', still: '.dock .work-box' },
+      { key: 'x', stay: true },
+      { there: '.fd-list > li:first-child[data-dropped] .fd-row[data-on]' },
+      { key: 'x', stay: true },
+      { there: '.fd-list > li:first-child:not([data-dropped]) .fd-row[data-on]' },
+      { key: 'ArrowDown', stay: true },
+      { there: '.fd-list > li:nth-child(2) .fd-row[data-on]' },
+    ],
   ],
   ['work-more', 'pr-104-findings-no-map', '/review?pane=check#acme/app%23104', 'developer'],
   ['work-more', 'pr-102-findings-ways', '/review?pane=check&mock=check#acme/app%23102', 'developer'],

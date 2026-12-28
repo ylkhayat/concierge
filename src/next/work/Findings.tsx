@@ -39,13 +39,12 @@ export function useCheck(id?: string): CheckItem[] {
 }
 
 /** Drop or keep one finding (what you post leaves the dropped ones out). */
-function useDrop(id: string, f?: CheckItem) {
+function useDrop(id: string, f: CheckItem, onChoose: (id: string) => void) {
   const q = useApi<{ findings: Found[] }>(findingsPath(id))
-  return useAct(() =>
-    f
-      ? api(`${findingsPath(id)}/${enc(f.id)}`, { dropped: !f.dropped }).then(() => q.refetch())
-      : Promise.resolve(undefined),
-  )
+  return useAct(() => {
+    onChoose(f.id) // (shown first without being chosen, it stays the one shown now that it is dropped)
+    return api(`${findingsPath(id)}/${enc(f.id)}`, { dropped: !f.dropped }).then(() => q.refetch())
+  })
 }
 
 /** How a finding stands: its mark and its word. A dropped one says that first, whatever its grade. */
@@ -108,7 +107,7 @@ export function Findings({
   focusAt: number
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const drop = useDrop(id, chosen)
+  const drop = useDrop(id, chosen, onChoose)
   const file = fileAt(chosen)
   const toPost = useSignal('findings-to-post', { pr: id }),
     dropped = useSignal('findings-dropped', { pr: id })
@@ -221,6 +220,7 @@ export function Findings({
                   aria-expanded={wide ? undefined : on}
                   tabIndex={on ? 0 : -1}
                   onClick={() => onChoose(f.id)}
+                  onFocus={() => onChoose(f.id)}
                 >
                   <span className="fd-line">
                     <span className="fd-mark">

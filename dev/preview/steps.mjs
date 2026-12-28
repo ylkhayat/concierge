@@ -12,6 +12,10 @@
 //   { key: 'ArrowRight', still: '<selector>' }
 // `key` is a real key with the focus on the page itself; `still` names what may not move because of it, while it runs
 // and after (a page of the Board slides: the head, the tabs and the chat box stand).
+//   { key: 'x', stay: true }
+// `stay`: the focus stays where the last key left it (a list walked by its keys); nothing is held still.
+//   { there: '<selector>', says?: '<words>' }
+// `there`: nothing is done; what the steps before it led to is on the page.
 import { sleep } from './cdp.mjs'
 
 const FIND = (s) => `(() => {
@@ -73,13 +77,18 @@ const BOXES = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].m
 })`
 /** A key, and what stands still under it: looked at half way through and once it is over. */
 async function keyed(s, { send, js, settle }) {
-  await js('document.activeElement?.blur()')
-  const before = await js(BOXES(s.still))
-  if (!before?.length) return [{ rule: 'error', say: `no step: nothing at ${s.still} to hold still under ${s.key}` }]
+  if (!s.stay) await js('document.activeElement?.blur()')
+  const before = s.still && (await js(BOXES(s.still)))
+  if (s.still && !before?.length)
+    return [{ rule: 'error', say: `no step: nothing at ${s.still} to hold still under ${s.key}` }]
   const key = { key: s.key, code: s.key, windowsVirtualKeyCode: CODE[s.key] ?? s.key.toUpperCase().charCodeAt(0) }
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
   await send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
   const wrong = []
+  if (!before) {
+    await settle(300, 4000)
+    return wrong
+  }
   for (const [when, wait] of [
     ['half way', () => sleep(120)],
     ['after', () => settle(300, 4000)],
@@ -109,6 +118,13 @@ export async function take(steps, { send, js, settle }) {
     }
     if (s.key) {
       wrong.push(...(await keyed(s, { send, js, settle })))
+      continue
+    }
+    if (s.there) {
+      let seen
+      for (let i = 0; i < 40 && !(seen = await js(FIND({ press: s.there, says: s.says }))); i++) await sleep(150)
+      if (!seen)
+        wrong.push({ rule: 'error', say: `not there after its steps: ${s.there}${s.says ? ` "${s.says}"` : ''}` })
       continue
     }
     let at
