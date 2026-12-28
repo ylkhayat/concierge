@@ -882,16 +882,10 @@ export function pickUp(
     error: undefined,
   } as Partial<Job & ExecRun>)
 }
-// only a run that is really still open is picked up: the event log is asked first (lifecycle.ts atBoot), since this
-// machine's copy of the state may be behind what another machine, or this one just before it stopped, already said
-const anyRunning =
-  Object.values(state.prs).some((p) => p.job?.state === 'running') ||
-  Object.values(state.execs).some((r) => r.state === 'running')
-const said = anyRunning ? lastWords() : new Map<string, LastWord>()
 // what this machine held before it stopped is nobody's now: the leases are let go at once (each restore below, or the
 // run's next start, takes a new one) instead of after they run out
 jobs.recover(['run'], 'done')
-function restore(entity: 'job' | 'exec', id: string, runId: string, run: Job | ExecRun) {
+function restore(entity: 'job' | 'exec', id: string, runId: string, run: Job | ExecRun, said: Map<string, LastWord>) {
   // another machine holds this run's lease and beats it: it is working on it, and this one leaves it as loaded
   const held = jobs.byKey('run', runEventKey(entity, id, runId))
   if (held?.state === 'running' && held.owner !== jobs.machine() && (held.leaseUntil ?? 0) > Date.now()) return
@@ -907,15 +901,47 @@ function restore(entity: 'job' | 'exec', id: string, runId: string, run: Job | E
         !run.error && { error: 'It ended just before a restart and its result was not saved. Run it again.' }),
     } as Partial<Job & ExecRun>)
 }
+// the runs this copy of the state calls running, as they were loaded: each is looked at once, by the machine that may write
+const wereRunning: { entity: 'job' | 'exec'; id: string; runId: string; startedAt?: string }[] = [
+  ...Object.values(state.prs).flatMap((p) =>
+    p.job?.state === 'running'
+      ? [{ entity: 'job' as const, id: p.id, runId: p.job.queuedAt, startedAt: p.job.startedAt }]
+      : [],
+  ),
+  ...Object.values(state.execs)
+    .filter((r) => r.state === 'running')
+    .map((r) => ({ entity: 'exec' as const, id: r.ids.join(' → '), runId: r.id, startedAt: r.startedAt })),
+]
+/**
+ * Pick up the runs a restart cut, on the machine that may write the state, and only there. One that starts while
+ * another holds the lease has that one's runs in its copy, with their processes behind them: picked up here, each
+ * wrote "queued, restart" to the event log (which every machine writes), the holder's next start read that later word
+ * from another machine as news on its way (atBoot), and left the run running for ever. A machine that does not know
+ * yet (the lease is read after the start) is asked again. True: nothing is left to look at.
+ */
+export function recoverRuns(): boolean {
+  if (fleet.elsewhere())
+    wereRunning.length = 0 // they are the other machine's: what it says of them comes with its entries (replica.ts)
+  else if (!fleet.mayWrite()) return !wereRunning.length
+  // only a run that is really still open is picked up: the event log is asked first (lifecycle.ts atBoot), since this
+  // machine's copy of the state may be behind what another machine, or this one just before it stopped, already said
+  const said = wereRunning.length ? lastWords() : new Map<string, LastWord>()
+  for (const l of wereRunning.splice(0)) {
+    const run = l.entity === 'job' ? state.prs[l.id]?.job : state.execs[l.runId]
+    // still the run that was loaded (asked late, its entry may have come from the machine that had it)
+    if (run?.state === 'running' && run.startedAt === l.startedAt && (l.entity === 'exec' || run.queuedAt === l.runId))
+      restore(l.entity, l.id, l.runId, run, said)
+  }
+  return true
+}
+recoverRuns()
 for (const pr of Object.values(state.prs)) {
-  if (pr.job?.state === 'running') restore('job', pr.id, pr.job.queuedAt, pr.job)
   if (pr.explain?.state === 'running')
     transition('explain', pr.id, pr.explain.queuedAt, pr.explain, 'queued', 'restart')
 }
 for (const r of Object.values(state.execs)) {
   delete r.planning // its plan was being made by the server that stopped: nothing would ever say it is in, so it starts without one
-  if (r.state === 'running') restore('exec', r.ids.join(' → '), r.id, r)
-  else if (r.state === 'interrupted' && !r.startedAt)
+  if (r.state === 'interrupted' && !r.startedAt)
     transition('exec', r.ids.join(' → '), r.id, r, 'queued', 'never started')
 }
 for (const [repo, t] of Object.entries(state.base)) {

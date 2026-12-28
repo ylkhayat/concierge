@@ -16,6 +16,7 @@ import {
   jobs,
   overBudget,
   pickUp,
+  recoverRuns,
   save,
   saveFirst,
   spentToday,
@@ -1138,6 +1139,21 @@ export function startOrchestrator() {
         if (a.kind === 'claude' && (planSpent(a.id) || limitedUntil(a.id))) void probePlan(a.id)
   }, 5 * 60_000).unref()
   every('pump', () => pump(), 30_000)
+  // the runs a restart cut wait for this machine to know whether it may write (store.ts recoverRuns): asked until it
+  // does. Their feeds are read first: one that continues is told what it already sent, from its feed
+  if (!recoverRuns()) {
+    const asking = setInterval(() => {
+      if (!fleet.mayWrite() && !fleet.elsewhere()) return
+      clearInterval(asking)
+      void Promise.all(runsNow().map((r) => loadActivity(r.key).catch(() => {}))).then(() => {
+        recoverRuns()
+        save()
+        bus.emit('change')
+        bus.emit('exec')
+        pump()
+      })
+    }, 1000).unref()
+  }
 
   void agentHomesReady().then(() => {
     homeReady = true
