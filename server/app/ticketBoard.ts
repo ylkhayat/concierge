@@ -82,7 +82,7 @@ import { tailnetOwner } from '../tailscale.ts'
 import { runs as pastRuns, stateEpoch } from '../lifecycle.ts'
 import { pastOf } from '../agentHistory.ts'
 import { execTask, jobTask, PURPOSE_TASK } from '../runRecord.ts'
-import { stateOfPr } from '../../shared/workState.ts'
+import { stateOfPr, type Silent } from '../../shared/workState.ts'
 import { shq } from '../shell.ts'
 import { connectionsRoutes } from '../routes/connections.ts'
 import { codebaseRoutes } from '../routes/codebase.ts'
@@ -134,6 +134,7 @@ export type TicketView = Omit<Ticket, 'prs'> & {
   pr?: TicketPr
   run?: ExecRun
   busy: boolean
+  silent?: Silent // its agent stopped saying anything (shared/workState.ts)
   env: Env & { asking?: boolean }
   linked: Linked[]
   stack?: TicketStack
@@ -276,6 +277,7 @@ export function buildTicketViews(): TicketView[] {
       repo: repoFor(t.id, config.exec.repoByPrefix),
       run,
       busy: ticketBusy(t.id) && !settled,
+      ...(run?.state === 'running' && !settled && { silent: silent.get(`exec:${run.id}`) }),
       bucket: settled === 'parked' && bucket !== 'closed' && bucket !== 'handed' ? ('needs-you' as const) : bucket,
       pr,
       linked: linksOfTicket(t, `${run?.summary ?? ''}\n${t.lastComment?.body ?? ''}`),
@@ -1164,8 +1166,9 @@ export function runningRuns() {
   return runs
 }
 
-/** The runs that said nothing in the middle of their turn when last asked: what the signals count as stuck. */
-export const silent = new Set<string>()
+/** The runs that said nothing in the middle of their turn when last asked, by key: each one's work needs you
+ *  (shared/workState.ts), and the signals count it as stuck. */
+export const silent = new Map<string, Silent>()
 /** The runs, with what each does in a quiet moment (busy in a long command, or not responding), and what it answered
  *  when you asked (launches.ts). */
 export async function hearRuns(runs = runningRuns()) {
@@ -1175,11 +1178,15 @@ export async function hearRuns(runs = runningRuns()) {
       return { ...r, ...(l && (await quietOf(l))), ...(l?.asked && { asked: l.asked }) }
     }),
   )
-  const now = heard.filter((r) => 'quiet' in r && r.quiet).map((r) => r.key)
-  if (now.length !== silent.size || now.some((k) => !silent.has(k))) {
+  const now = heard.flatMap((r): Silent[] => ('quiet' in r && r.quiet ? [{ key: r.key, ...r.quiet }] : []))
+  if (now.length !== silent.size || now.some((s) => silent.get(s.key)?.since !== s.since)) {
     silent.clear()
-    for (const k of now) silent.add(k)
+    for (const s of now) silent.set(s.key, s)
     bus.emit('silent')
+    // its pull request or ticket stands otherwise now: the lists are built again
+    forgetBoard()
+    bus.emit('change')
+    bus.emit('exec')
   }
   return heard
 }

@@ -56,6 +56,12 @@ test('stopping an agent is asked once more; with no machine for the repository n
   assert.equal(of('threads', { pr: pr({ awaiting: 1, flow: { next: 'run' } }), held: why }).off, why)
 })
 
+test('a run that stopped responding is asked what it is doing, by the key of the run at work', () => {
+  const silent = { key: 'exec:stack', since: '2026-01-10T12:00:00Z' }
+  const ask = of('silent', { pr: pr({ status: 'preparing', silent }) })
+  assert.deepEqual([ask.word, ask.write], ['Ask it', { path: '/running/ask', body: { key: 'exec:stack' } }])
+})
+
 test("a ticket's failed run starts again through the run's own start", () => {
   const ticket = { id: 'AC-1', repo: 'acme/app', bucket: 'in-progress', prs: [] } as unknown as TicketView
   const v = of('failed', { ticket, group: 'failed' })

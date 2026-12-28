@@ -48,7 +48,7 @@ import { autoReviews } from './logins.ts'
 import { treeChain } from './selfCheck.ts'
 import { stackRunOf } from './stackMoves.ts'
 import { dropClosed } from './stream.ts'
-import { autoClean, cap, ticketViews } from './ticketBoard.ts'
+import { autoClean, cap, silent, ticketViews } from './ticketBoard.ts'
 import { flushHooks, heartbeat, hookBusy, refreshBaseMaps } from './webhookIntake.ts'
 import { draftsFor } from '../replies.ts'
 import { countsOf } from '../held.ts'
@@ -57,6 +57,7 @@ import { viewOf } from '../threads.ts'
 import { viewOf as notesOf } from '../notes.ts'
 import { viewFlow } from '../flow.ts'
 import type { Held } from '../../shared/publish.ts'
+import type { Silent } from '../../shared/workState.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
 export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & {
@@ -83,6 +84,7 @@ export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & {
   waiting?: { label: string; why: string; until?: number }
   pinned?: boolean
   stackRun?: 'queued' | 'running'
+  silent?: Silent // its agent, or its stack's, stopped saying anything (shared/workState.ts)
   stackUnfinished?: string
   stackWorking?: boolean
   stackHelper?: Helper
@@ -261,6 +263,13 @@ function baseViewsNow(): PrView[] {
       .filter((r) => r.ids[0]?.startsWith('STACK-') && (r.state === 'running' || r.state === 'queued'))
       .map((r) => [r.ids[0], r.state as 'queued' | 'running']),
   )
+  // the stacks whose agent says nothing any more: each of their PRs is at work with it, and stands as it does
+  const silentStacks = new Map(
+    Object.values(state.execs).flatMap((r) => {
+      const quiet = r.state === 'running' && r.ids[0]?.startsWith('STACK-') && silent.get(`exec:${r.id}`)
+      return quiet ? [[r.ids[0], quiet] as const] : []
+    }),
+  )
   // which PRs of a running stack something is on right now: the stack agent's live subagents, one per PR they name
   // the stack agent itself (its own latest commands), on the stack's bottom PR: the circuit draws it as the root
   const roots = new Map(
@@ -382,6 +391,7 @@ function baseViewsNow(): PrView[] {
           ...(critOff && { critOff }),
           ...(replanningWhy({ p }) && { replanning: replanningWhy({ p }) }),
           ...(stackRun && { stackRun }),
+          silent: (p.job?.state === 'running' && silent.get(p.id)) || (stackRun && silentStacks.get(driveKey(p))),
           ...(stackUnfinished && { stackUnfinished }),
           ...(stackWorking && { stackWorking }),
           ...(stackHelper && { stackHelper }),

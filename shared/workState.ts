@@ -38,6 +38,7 @@ const TABLE = {
     action: 'Publish',
   },
   asks: { group: 'Needs you', word: 'Asks you', tone: 'wait', mark: line('MessageCircleQuestion'), action: 'Answer' },
+  silent: { group: 'Needs you', word: 'Not responding', tone: 'wait', mark: line('ClockAlert'), action: 'Ask it' },
   threads: {
     group: 'Needs you',
     word: 'Threads to answer',
@@ -93,7 +94,6 @@ export const STATE_IDS = Object.keys(TABLE) as StateId[]
 const REST = {
   replanning: { word: 'Re-planning', tone: 'run', mark: RING },
   quiet: { word: 'Gone quiet', tone: 'wait', mark: line('Moon') },
-  silent: { word: 'Not responding', tone: 'wait', mark: line('ClockAlert') },
   progress: { word: 'In progress', tone: 'idle', mark: line('CircleDot') },
   notstarted: { word: 'Not started', tone: 'idle', mark: line('Circle') },
   later: { word: 'Not planned yet', tone: 'idle', mark: line('CircleEllipsis') },
@@ -147,6 +147,10 @@ export const sayStanding = (s: Standing) => (s.note ? `${wordOf(s)} · ${s.note}
 
 const threads = (n: number) => `${n} ${n === 1 ? 'thread' : 'threads'} to answer`
 
+/** Its agent said nothing for a while in the middle of its turn, with nothing running under it (launches.ts quietOf):
+ *  which run, since when, and what it did last. */
+export type Silent = { key: string; since: string; did?: string }
+
 /** What a pull request's state is read from: fields the server sends with it (PrView has them all). */
 export type PrFacts = {
   status: string
@@ -162,6 +166,7 @@ export type PrFacts = {
   job?: { state?: string; headSha?: string }
   held?: Held // what Publish would send (publish.ts)
   op?: { action: string; state: string }
+  silent?: Silent
 }
 
 /** Where a pull request stands. The server decided it (flow.ts); this gives its status the table's name. */
@@ -169,6 +174,7 @@ export function stateOfPr(p: PrFacts): Standing {
   const { flow } = p,
     n = p.awaiting || 0
   if (p.closed || p.status === 'closed') return { state: p.merged ? 'merged' : 'closed' }
+  if (p.silent) return { state: 'silent' } // (it reads as at work everywhere else, and would for ever)
   // at work: with an agent, or landing
   if (p.lane === 'landing' || p.status === 'posting' || (p.op?.action === 'publish' && p.op.state === 'running'))
     return { state: 'publishing' }
@@ -218,10 +224,12 @@ export type TicketFacts = {
   state?: string
   run?: { state?: string }
   pr?: { ci?: string | null; openThreads?: number }
+  silent?: Silent
 }
 
 /** Where a ticket stands: `group` is the list's own rule for it (ExecList.tsx groupOf). */
 export function stateOfTicket(t: TicketFacts, group: string): Standing {
+  if (t.silent) return { state: 'silent' }
   if (t.busy) return { state: 'working' }
   if (t.queued) return { state: 'queued', note: t.queued.why }
   const n = t.pr?.openThreads ?? 0,

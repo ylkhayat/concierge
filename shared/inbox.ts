@@ -110,6 +110,9 @@ const short = (repo: string) => repo.split('/')[1] ?? repo
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
 const dots = (parts: (string | undefined | false)[]) => parts.filter(Boolean).join(' · ')
 
+/** What an agent that went silent did last. */
+const lastDid = (did?: string) => (did ? `last: ${did.length > 60 ? `${did.slice(0, 59)}…` : did}` : '')
+
 /** What is held for Publish, in words: "2 fixes · 3 replies". */
 export const heldSays = (h?: { fixes: number; replies: number }) =>
   dots([!!h?.fixes && n(h.fixes, 'fix', 'fixes'), !!h?.replies && n(h.replies, 'reply', 'replies')])
@@ -119,6 +122,8 @@ function prDetail(p: InboxPr, { state, note }: Standing): string {
   switch (state) {
     case 'publish':
       return heldSays(p.held)
+    case 'silent':
+      return lastDid(p.silent?.did)
     case 'threads':
       return threads ?? note ?? ''
     case 'ci': {
@@ -178,7 +183,7 @@ export function entriesOf(prs: readonly InboxPr[], tickets: readonly InboxTicket
       why: sayStanding(state),
       group,
       rank: rankOf(state),
-      at: p.updatedAt,
+      at: p.silent?.since ?? p.updatedAt,
       detail: prDetail(p, state),
       ...(p.aside
         ? { away: { how: 'aside' } }
@@ -202,8 +207,12 @@ export function entriesOf(prs: readonly InboxPr[], tickets: readonly InboxTicket
       why: sayStanding(state),
       group,
       rank: rankOf(state),
-      at: t.lastComment && state.state === 'asks' ? t.lastComment.at : t.updatedAt,
-      detail: state.state === 'threads' && t.pr?.openThreads ? n(t.pr.openThreads, 'thread') : (state.note ?? ''),
+      at: t.silent?.since ?? (t.lastComment && state.state === 'asks' ? t.lastComment.at : t.updatedAt),
+      detail: t.silent
+        ? lastDid(t.silent.did)
+        : state.state === 'threads' && t.pr?.openThreads
+          ? n(t.pr.openThreads, 'thread')
+          : (state.note ?? ''),
       ...(t.aside
         ? { away: { how: 'aside' } }
         : t.snoozed

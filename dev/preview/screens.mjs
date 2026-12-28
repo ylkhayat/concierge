@@ -83,6 +83,18 @@ export const SCREENS = [
     'developer',
     [{ press: '.wgroup-hit', says: 'Working', inPlace: true }],
   ],
+  // an agent that stopped responding needs you: asked what it is doing from its row, and its preview says what that does
+  ['inbox', 'inbox-silent', '/inbox?mock=inbox-silent', 'developer'],
+  [
+    'inbox',
+    'inbox-silent-ask',
+    '/inbox?mock=inbox-silent',
+    'developer',
+    [
+      { press: '.wrow-act button', says: 'Ask it' },
+      { there: '.wrow-act button', says: 'Asked' },
+    ],
+  ],
   // no row of it is chosen for you: Enter presses nothing until an arrow (or a click) puts you on one
   [
     'inbox',
@@ -343,7 +355,7 @@ export const SCREENS = [
     'phone',
   ]),
   // and in the header of its page
-  ...[902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 932, 933].map((n) => [
+  ...[902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 915, 932, 933].map((n) => [
     'states',
     `states-pr-${n}`,
     `/review?mock=states#acme/app%23${n}`,

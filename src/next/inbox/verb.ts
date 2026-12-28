@@ -60,6 +60,16 @@ export function verbOf(item: Pick<Item, 'state' | 'lead'>, of: Of): Verb {
     word = actionOf(state),
     { pr, ticket, members = [], held } = of
   const off = held && { off: held }
+  const quiet = (pr ?? ticket)?.silent
+  if (state === 'silent' && quiet)
+    return {
+      word: word!,
+      busy: 'Asking',
+      done: 'Asked',
+      look: 'act',
+      tip: 'Asks its agent what it is doing. It answers between two of its steps',
+      write: { path: '/running/ask', body: { key: quiet.key } },
+    }
   if (pr) {
     const at = (path: string) => `/prs/${enc(pr.id)}/${path}`
     const stack = members.length > 1

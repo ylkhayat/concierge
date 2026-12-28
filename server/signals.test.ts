@@ -170,6 +170,24 @@ test("a ticket's agent counts in the ticket's repository", () => {
   assert.deepEqual(s.counts['acme/app'], { working: 1, moving: 1, 'agents-working': 1, 'agents-now': 1 })
 })
 
+test('a run that stopped responding is under Needs you, with what it did last, and counted there', () => {
+  const quiet = (key: string) => ({ key, since: at(16), did: 'pnpm test' })
+  const p = pr('acme/app#1', 'preparing', { silent: quiet('acme/app#1'), flow: { state: 'working' } }),
+    t = ticket('AC-1', 'in-progress', { busy: true, repo: 'acme/app', silent: quiet('exec:e1') })
+  const rows = unitsOf(entriesOf([p], [t]))
+  assert.deepEqual(
+    rows.map((r) => [r.key, r.group, r.at, r.detail]),
+    [
+      ['pr:acme/app#1', 'Needs you', at(16), 'last: pnpm test'],
+      ['ticket:AC-1', 'Needs you', at(16), 'last: pnpm test'],
+    ],
+  )
+  const n = of({ prs: [p], tickets: [t] }).counts[scopeKey({})]
+  assert.equal(n['needs-you'], 2)
+  assert.equal(n['waiting-on-you'], 2)
+  assert.equal(n.working, undefined)
+})
+
 test('what shipped today, and what there is to read', () => {
   const s = of({
     prs: [

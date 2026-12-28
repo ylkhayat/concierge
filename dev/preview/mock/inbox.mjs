@@ -3,6 +3,7 @@
 //   ?mock=inbox-slow   the same, and a write is never answered (what a press looks like while it is sent)
 //   ?mock=inbox-fail   the same, and every write is refused with a reason
 //   ?mock=inbox-away   the same, with one set aside and one snoozed
+//   ?mock=inbox-silent the same, and one agent stopped responding in the middle of its turn
 //   ?mock=inbox-calm   only what moves without you: nothing needs you
 //   ?mock=inbox-none   no work at all, as on a new install
 //   ?mock=inbox-late, inbox-calmlate, inbox-nonelate   the first, the calm and the empty one, and the lists arrive late
@@ -202,6 +203,10 @@ function make(mode) {
   if (mode === 'inbox-away') {
     all.prs.find((p) => p.number === 121).aside = true
     all.prs.find((p) => p.number === 119).snoozed = {}
+  }
+  if (mode === 'inbox-silent') {
+    const p = all.prs.find((p) => p.number === 131)
+    p.silent = { key: p.id, since: ago(16), did: 'pnpm test server/seats' }
   }
   return all
 }

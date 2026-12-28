@@ -1,6 +1,7 @@
 // Where each thing that happens is told, on the real app's parts: an entry in the Activity of the work it is about, a
 // row of the Inbox, or both. What happens and leaves no trace is what this file is there to refuse.
 import assert from 'node:assert/strict'
+import { entriesOf } from '../shared/inbox.ts'
 import { after, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 
@@ -8,8 +9,11 @@ process.env.GITHUB_TOKEN = 'none'
 globalThis.fetch = () => Promise.reject(new Error('nothing is asked of GitHub here'))
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them
 const { server } = await import('./app/align.ts')
-const { afterSync } = await import('./app/core.ts')
+const { afterSync, views } = await import('./app/core.ts')
+const { buildTicketViews, execBoard, silent } = await import('./app/ticketBoard.ts')
 const { ciChanges, wakeWatch } = await import('./app/alertsFeed.ts')
+const { config } = await import('./config.ts')
+const { transition } = await import('./lifecycle.ts')
 const { loadActivity } = await import('./runner.ts')
 const { state } = await import('./store.ts')
 server.close()
@@ -67,4 +71,20 @@ test('the end of a watch of a ticket’s run is in its Activity, as a pull reque
   const w = { id: 'w', key: 'exec:w1', check: 'gh run watch', then: 'read the results', at: '', until: '' }
   await wakeWatch(w as never, true).catch(() => undefined) // (no agent to wake here)
   assert.deepEqual(await said('exec:w1'), ['The watch held: read the results'])
+})
+
+test('a run that stopped responding makes its pull request, or its ticket, need you', () => {
+  const since = '2026-01-10T12:00:00Z'
+  config.repos['o/r'] = '/nowhere'
+  pr(4, { job: { kind: 'revise', state: 'running', queuedAt: since } })
+  execBoard.tickets = [{ id: 'AB-2', title: 'a ticket', state: 'In Progress', stateType: 'started', prs: [], labels: [], updatedAt: since } as never] // prettier-ignore
+  state.execs.s1 = { id: 's1', ids: ['AB-2'], repo: 'o/r', state: 'queued', queuedAt: since, queue: [], outcomes: {}, summary: '' } as never // prettier-ignore
+  transition('exec', 'AB-2', 's1', state.execs.s1, 'running', 'start') // (which tickets have a run is read again)
+  const groups = () =>
+    entriesOf(views().filter((p) => p.number === 4), buildTicketViews()).map((e) => [e.key, e.group]) // prettier-ignore
+  assert.deepEqual(groups(), [['pr:o/r#4', 'Working'], ['ticket:AB-2', 'Working']]) // prettier-ignore
+  silent.set('o/r#4', { key: 'o/r#4', since })
+  silent.set('exec:s1', { key: 'exec:s1', since })
+  assert.deepEqual(groups(), [['pr:o/r#4', 'Needs you'], ['ticket:AB-2', 'Needs you']]) // prettier-ignore
+  silent.clear()
 })

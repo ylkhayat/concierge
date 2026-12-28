@@ -17,7 +17,7 @@ import {
 } from './workState.ts'
 
 test('every state has a word, a tone, a mark, a group, and an action where there is one to take', () => {
-  assert.equal(STATE_IDS.length, 17)
+  assert.equal(STATE_IDS.length, 18)
   for (const id of STATE_IDS) {
     const s = WORK_STATES[id]
     assert.ok(s.word && s.tone && s.mark.shape, id)
@@ -93,6 +93,14 @@ test('a pull request at work: which kind of work', () => {
   const waits = stateOfPr(pr({ status: 'preparing', flow: { state: 'working', waits: 'CI' } }))
   assert.equal(wordOf(waits), 'Waiting for CI')
   assert.equal(wordOf('waiting'), 'Waiting')
+})
+
+test('an agent that stopped saying anything in the middle of its turn needs you: it does not read as at work', () => {
+  const silent = { key: 'o/r#1', since: '2026-01-10T12:00:00Z', did: 'pnpm test' }
+  assert.equal(of({ status: 'preparing', at: 'working', job: { state: 'running' }, silent }), 'silent')
+  assert.equal(of({ status: 'posting', at: 'working', silent }), 'silent')
+  assert.equal(sayStanding(stateOfTicket({ bucket: 'in-progress', busy: true, silent }, 'running')), 'Not responding')
+  assert.equal(groupOfState('silent'), 'Needs you')
 })
 
 test("a pull request: threads on yours, a review on someone else's", () => {

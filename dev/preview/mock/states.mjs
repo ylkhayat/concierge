@@ -113,6 +113,15 @@ const MINE = [
     },
   ],
   ['Remove the unused pause flag', { status: 'clear', flow: flow('waiting', 'Nothing waits on you.', { step: 4 }) }],
+  [
+    'Say when a paused seat is resumed',
+    {
+      status: 'preparing',
+      job: run('running'),
+      silent: { key: 'acme/app#915', since: ago(16), did: 'pnpm test server/seats' },
+      flow: flow('working', 'The agent is working.', { next: 'cancel' }),
+    },
+  ],
 ]
 const THEIRS = [
   [
