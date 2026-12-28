@@ -25,6 +25,10 @@ export function short(iso: string, now: number = Date.now()) {
           : `${Math.round(m / 10080)}w`
 }
 
+/** A machine's last heartbeat, from the seconds since: "12s ago", then as every other time ("2 hours ago"). */
+export const beatAgo = (seconds: number, now: number = Date.now()) =>
+  seconds < 45 ? `${seconds}s ago` : ago(new Date(now - seconds * 1000).toISOString(), now)
+
 /** How long something took: "42s", "3m 05s", "1h 12m". Running (no end): up to now. */
 export function duration(from?: string, to?: string) {
   if (!from) return ''

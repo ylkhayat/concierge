@@ -7,7 +7,7 @@ import { takeNewer } from '../fresh.ts'
 import { api } from '../lib.ts'
 import { refresh, useApi, useLive } from '../query.ts'
 import { useArm } from '../arm.tsx'
-import { ago, clock } from '../time.ts'
+import { ago, beatAgo, clock } from '../time.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import { Group, input, Row } from '../ui/settings.tsx'
 import { UPDATE_STEPS as STEPS, type UpdateView } from '../components/StatusChips.tsx'
@@ -396,7 +396,7 @@ export function Machines() {
             key={b.name}
             icon={Server}
             title={`${b.name}${b.name === v.machine ? ' (this one)' : ''} · ${b.role ?? '?'}`}
-            hint={`${b.handing ? 'handing over' : b.active ? 'runs Concierge' : 'waiting'} · heartbeat ${b.agoS != null ? `${b.agoS}s ago` : 'never'}${b.name === v.machine ? ` · ${since}` : ''}${v.fleetCode && b.agoS != null && b.agoS < 60 && (b.code ?? '') !== v.fleetCode ? ' · its standby runs an older script: the next update restarts it' : ''}`}
+            hint={`${b.handing ? 'handing over' : b.active ? 'runs Concierge' : 'waiting'} · heartbeat ${b.agoS != null ? beatAgo(b.agoS) : 'never'}${b.name === v.machine ? ` · ${since}` : ''}${v.fleetCode && b.agoS != null && b.agoS < 60 && (b.code ?? '') !== v.fleetCode ? ' · its standby runs an older script: the next update restarts it' : ''}`}
           >
             {/* a machine that is gone (renamed, retired): its heartbeat stays in the list for good unless it is taken out */}
             {b.name !== v.machine && !b.active && (b.agoS == null || b.agoS > 600) && (
