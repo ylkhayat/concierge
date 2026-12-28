@@ -678,7 +678,6 @@ export function ChatDock({ shell }: { shell: Shell }) {
           peek,
           here: hereJ,
           hold: (text) => live.current.desk.send(text, backKey, { here: hereJ, to: hereJ }),
-          waits: !!hereJ && waitingOf(desk.routed, hereJ).length > 0,
           failed: desk.failed?.back === backKey ? desk.failed.why : undefined,
           over: (
             <WaitingLine

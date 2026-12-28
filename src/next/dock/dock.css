@@ -318,8 +318,7 @@
   height: var(--ctl-md);
   flex: none;
 }
-/* Send, and Stop in its square while the agent runs and the box is empty: neutral, a filled square, no red */
-.work-sendslot > * {
+.work-sendslot > .work-send {
   width: var(--ctl-md);
   min-width: 0;
   height: var(--ctl-md);
@@ -328,13 +327,14 @@
   justify-content: center;
   border-radius: var(--radius-ctl);
 }
-.work-sendslot > :not(.work-send) {
-  border: 0;
-  background: var(--fill-strong);
-  color: var(--fg-1);
-  box-shadow: none;
+/* Stop, while the agent runs: its square and its word, neutral, apart from Send, which keeps its place beside it */
+.work-stop {
+  display: inline-flex;
+  flex: none;
 }
-.work-sendslot > :not(.work-send) svg {
+.work-stop svg {
+  width: var(--s-3);
+  height: var(--s-3);
   fill: currentColor;
 }
 
@@ -668,18 +668,6 @@
   }
 }
 
-/* Stop (the page hands it over, danger and outline): in the box it is neutral, a filled square, no outline, no red */
-.work-sendslot button[aria-label^='Stop'] {
-  border: 0;
-  background: var(--fill-strong);
-  color: var(--fg-1);
-  box-shadow: none;
-}
-.work-sendslot button[aria-label^='Stop'] svg {
-  color: var(--fg-1);
-  fill: currentColor;
-}
-
 /* a held box (nothing can be sent): the Board's lane does not offer what the box could not do */
 html:has(.work-box[data-off-now]) .nx-fold-go button {
   opacity: 0.4;
@@ -706,8 +694,4 @@ html:has(.work-box[data-off-now]) .nx-fold-go button {
   width: 16px;
   height: 16px;
   stroke-width: 2;
-}
-.work-sendslot button[aria-label^='Stop'] > svg {
-  width: 12px;
-  height: 12px;
 }

@@ -61,8 +61,8 @@ const HOW: Record<string, string> = {
 
 /** What a page puts just left of Send (work page: the publishing switch, src/next/work/WorkLayout.tsx). */
 export const BesideSend = createContext<ReactNode>(null)
-/** What stands where Send is while the box is empty (the next design: Stop, while the agent runs; your words bring Send back). */
-export const InsteadOfSend = createContext<ReactNode>(null)
+/** Stop, while the agent of the page runs: a button of its own with its word, before the controls. Send keeps its place. */
+export const StopNow = createContext<ReactNode>(null)
 /** The agent's question this box can answer (the next design: ChatFrame.tsx gives it; the Send-to chip says and switches it). */
 export const AskNow = createContext<Asked | undefined>(undefined)
 /** Nothing can be sent from this box now (no machine can work on its repository, or no account runs where it does): the
@@ -477,7 +477,7 @@ export function NextSteps({
   const snap = useDockSnapshot()
   const off = useContext(OffNow)
   const blocked = send.pending || !!routed || !!off || (!text.trim() && !extra)
-  const instead = useContext(InsteadOfSend)
+  const stop = useContext(StopNow)
   // the next design's work page: where a message went is said in the keys' line (the box keeps its height after a send)
   const inLine = beside != null // (the next design's page puts the publishing switch beside Send: its mark here)
   const after = (
@@ -621,7 +621,7 @@ export function NextSteps({
         />
       </>
     ) : peek ? (
-      <Reason>{desk?.waits && !text.trim() ? 'It gets them when it stops.' : why}</Reason>
+      <Reason>{why}</Reason>
     ) : dockHooks?.working ? (
       <Working {...dockHooks.working} />
     ) : null
@@ -698,6 +698,11 @@ export function NextSteps({
               <Working {...dockHooks.working} />
             </span>
           )}
+          {stop && (
+            <span className="work-stop" data-control="stop">
+              {stop}
+            </span>
+          )}
           <div className="work-controls" inert={!!off}>
             {model && <span data-control="model">{model}</span>}
             <span data-control="publish">{beside}</span>
@@ -706,18 +711,14 @@ export function NextSteps({
             <KeysHelp keys={hints.map((h) => h.keys)} />
           </span>
           <span className="work-sendslot">
-            {instead && !text.trim() && !extra && !send.pending ? (
-              instead
-            ) : (
-              <SendButton
-                act={send}
-                ready={ready}
-                onClick={fire}
-                label={
-                  extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'
-                }
-              />
-            )}
+            <SendButton
+              act={send}
+              ready={ready}
+              onClick={fire}
+              label={
+                extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'
+              }
+            />
           </span>
         </div>
       </div>
@@ -803,21 +804,17 @@ export function NextSteps({
           </span>
         )}
         {beside}
-        {instead && !text.trim() && !extra && !send.pending ? (
-          instead
-        ) : (
-          <Btn
-            variant={blocked && !send.pending ? 'quiet' : 'primary'}
-            icon={Send}
-            className={asking !== undefined ? 'work-send' : undefined}
-            act={send}
-            why="none"
-            disabled={blocked && !send.pending}
-            onClick={fire}
-          >
-            {extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'}
-          </Btn>
-        )}
+        <Btn
+          variant={blocked && !send.pending ? 'quiet' : 'primary'}
+          icon={Send}
+          className={asking !== undefined ? 'work-send' : undefined}
+          act={send}
+          why="none"
+          disabled={blocked && !send.pending}
+          onClick={fire}
+        >
+          {extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'}
+        </Btn>
         {!inLine && after}
         {!inLine && sentTo && !send.pending && (
           <SentTo

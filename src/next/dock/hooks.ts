@@ -42,8 +42,6 @@ export type DockHooks = {
     here?: string
     /** words for the open item while its agent is in the middle of a run: they wait there until it stops */
     hold: (text: string) => Promise<unknown>
-    /** words wait for the open item's agent now */
-    waits: boolean
     /** why the last message, already out of the box, did not go; its words are back in the box */
     failed?: string
     /** the line over the box: the words that wait (ChatFrame.tsx puts it there) */

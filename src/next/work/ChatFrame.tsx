@@ -11,7 +11,7 @@
 import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { openRepoSettings } from '../../away.ts'
-import { AskNow, BesideSend, InsteadOfSend, ModelBody, ModelSlot, OffNow } from '../../components/NextSteps.tsx'
+import { AskNow, BesideSend, StopNow, ModelBody, ModelSlot, OffNow } from '../../components/NextSteps.tsx'
 import { useLists } from '../../live.ts'
 import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
@@ -46,7 +46,7 @@ export function ChatFrame({
   mode: Mode
   basic: boolean
   ask?: { q: string; on: boolean; set: (on: boolean) => void } // what the agent asked: while `on` the box is its answer box
-  stop?: ReactNode // Stop, where Send is while the box is empty (the agent is running)
+  stop?: ReactNode // Stop, with its word, before the box's controls (the agent is running)
   held?: string // why no machine can work on its application now: the box stays, off, and says so in its header
   box: ReactNode // the composer
 }) {
@@ -94,7 +94,7 @@ export function ChatFrame({
           data-off={offOf(mode) || undefined}
           data-basic={basic ? '' : undefined}
         >
-          <InsteadOfSend.Provider value={stop}>
+          <StopNow.Provider value={stop}>
             <BesideSend.Provider
               value={basic ? <></> : <PublishSwitch size="md" keys={PUBLISH_KEY} className="work-publish" />}
             >
@@ -119,7 +119,7 @@ export function ChatFrame({
                 </AskNow.Provider>
               </ModelSlot.Provider>
             </BesideSend.Provider>
-          </InsteadOfSend.Provider>
+          </StopNow.Provider>
         </footer>
       </ModelBody.Provider>
     </Picked.Provider>

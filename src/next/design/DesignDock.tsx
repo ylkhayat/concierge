@@ -1,7 +1,7 @@
 // Design's say in the dock: renders nothing, binds the app's one chat box to what is open in Design (a PR's captures, a
 // repository's map, its components, its tokens) while that page is shown. The page keeps the log of the conversation and the live
 // preview; the box is the shell's, the same node as on Work and Plans. Words go to the existing design routes through `ship`
-// (a rejected send puts the words back in the box); the page's Stop stands where Send is while the box is empty and the agent works.
+// (a rejected send puts the words back in the box); the page's Stop stands before the box's controls while the agent works.
 import { Square } from 'lucide-react'
 import { useRef } from 'react'
 import { useAct, type Act } from '../../act.ts'
@@ -38,18 +38,9 @@ export function DesignDock({
     subject: `Design: ${LABEL[kind]}`,
     basic,
     stop: stop && (
-      <Btn
-        variant="outline"
-        tone="danger"
-        size="md"
-        icon={Square}
-        label="Stop"
-        tip="Stop"
-        tipSide="top"
-        why="above"
-        className="work-send"
-        act={stop}
-      />
+      <Btn variant="outline" size="md" icon={Square} tip="Stop the agent" tipSide="top" why="above" act={stop}>
+        Stop
+      </Btn>
     ),
     box: (
       <NextSteps

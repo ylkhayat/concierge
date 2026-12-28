@@ -618,17 +618,17 @@ export function NextPrThread(given: PrThreadProps) {
                               ),
                             }
                           : { node: undefined }
-  // Stop stands where Send is (the box, while it is empty), not in the header
+  // Stop stands in the box, before its controls, not in the header
   const stop =
     chosen.node && isValidElement(chosen.node) && chosen.id === 'cancel'
       ? cloneElement(chosen.node as ReactElement<Record<string, unknown>>, {
-          tone: 'danger',
+          tone: undefined,
           variant: 'outline',
-          className: 'work-send',
+          className: undefined,
           size: 'md',
-          children: undefined, // an icon in Send's own slot, never a pill (the slot is one square)
-          label: 'Stop',
-          tip: 'Stop',
+          children: 'Stop', // (its word, always: a square alone beside Send could be read as Send)
+          label: undefined,
+          tip: 'Stop the agent',
           tipSide: 'top',
           why: 'above',
         })

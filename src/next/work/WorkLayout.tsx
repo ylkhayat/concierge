@@ -487,7 +487,7 @@ export function WorkLayout({
   statusWait?: boolean // how it stands is not read yet: a still bar in the status's place, then the chip and the sentence once
   ledger?: { label: string; body: ReactNode } // while an agent works: its plan and steps, one click away
   canStop?: boolean // Stop is already on the page: the ledger doesn't offer a second
-  stop?: ReactNode // Stop, where Send is while the box is empty (the agent is running)
+  stop?: ReactNode // Stop, with its word, before the box's controls (the agent is running)
   details?: MetaItem[] // the quiet details, a name and a value each: the context pane's first block (ultra); the menu's "Details" under it
   slide: Slide
   onSlide: (s: Slide) => void

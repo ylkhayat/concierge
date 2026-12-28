@@ -379,20 +379,11 @@ export function NextTicketThread(given: TicketThreadProps) {
       !!nextQ.data?.gone?.length ||
       !!nextQ.data?.pending ||
       !!nextQ.data?.replan)
-  // Stop stands where Send is (the box, while it is empty), not in the header
+  // Stop stands in the box, before its controls, not in the header
   const stop: ReactNode = canStop ? (
-    <Btn
-      variant="outline"
-      tone="danger"
-      icon={Square}
-      iconClass="size-3 fill-current"
-      className="work-send"
-      act={stopping}
-      why="above"
-      label={stopping.pending ? 'Stopping…' : 'Stop'}
-      tip="Stop"
-      tipSide="top"
-    />
+    <Btn variant="outline" size="md" icon={Square} act={stopping} why="above" tip="Stop the agent" tipSide="top">
+      Stop
+    </Btn>
   ) : undefined
   const primary: ReactNode = t.busy ? undefined : handed ? (
     handedPr && (
