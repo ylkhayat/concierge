@@ -1725,3 +1725,29 @@ for (const also of [false, true])
       }
     },
   )
+
+test(
+  'a follower that has only just started says whom it follows, and that it has not caught up, until its first look there has ended',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'f'.repeat(64)
+    const win = await machine('win', 48131, 48132, 'mac', token)
+    // (it looks once in three seconds: what it says before the first look can be read)
+    const slow = { DECK_REPLICA_MS: '3000' }
+    const mac = await machine('mac', 48132, 48131, 'win', token, undefined, slow)
+    try {
+      win.set('o/r#1', { title: 'behind this' })
+      const { status, prs } = await mac.ask()
+      assert.deepEqual(prs, {})
+      assert.equal(status.caughtUp, false)
+      assert.equal(status.following, 'win')
+      await until(() => inStep(mac, 'behind this'))
+      // the one that runs Concierge follows nobody, and has nothing to catch up with
+      const { status: holds } = await win.ask()
+      assert.deepEqual([holds.following, holds.caughtUp], [undefined, true])
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)

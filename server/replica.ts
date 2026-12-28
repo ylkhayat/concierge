@@ -1134,18 +1134,21 @@ export function replicaStatus() {
   const files = Object.fromEntries(
     [...pulled].map(([n, p]) => [n, { at: p.at, pending: p.pending, skipped: p.skipped, error: p.error }]),
   )
-  const stateOk = !follow.from || (!follow.error && now - follow.at < 15_000 && follow.applied >= follow.head)
-  const filesOk =
-    !follow.from ||
-    (!!pulled.get(follow.from) && now - pulled.get(follow.from)!.at < 90_000 && !pulled.get(follow.from)!.pending)
+  // Whom it is to follow, from before its first look there has ended (just started, or the lease has just moved): until
+  // then it can't say it has caught up, and the numbers it has are of nobody, or of another machine's log
+  const from = fleet.elsewhere() ?? follow.from,
+    looked = follow.from === from,
+    itsFiles = from ? pulled.get(from) : undefined
+  const stateOk = !from || (looked && !follow.error && now - follow.at < 15_000 && follow.applied >= follow.head)
+  const filesOk = !from || (!!itsFiles && now - itsFiles.at < 90_000 && !itsFiles.pending)
   return {
     me: fleet.machine,
     head: db.head(),
-    following: follow.from,
-    applied: follow.applied,
-    sourceHead: follow.head,
-    stateAt: follow.at,
-    stateError: follow.error,
+    following: from,
+    applied: looked ? follow.applied : 0,
+    sourceHead: looked ? follow.head : 0,
+    stateAt: looked ? follow.at : 0,
+    stateError: looked ? follow.error : undefined,
     files,
     caughtUp: stateOk && filesOk,
   }
