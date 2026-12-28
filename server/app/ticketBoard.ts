@@ -406,8 +406,9 @@ export const execHub = (() => {
     const id = recordPatch('exec-patch', patch)
     for (const send of pages) send(patch, id)
   }
+  // (with no page open nothing is rebuilt: join brings the board up to date)
   bus.on('exec', () => {
-    soon ??= setTimeout(refresh, 1000)
+    if (pages.size) soon ??= setTimeout(refresh, 1000)
   })
   // what changes says so ('exec', above): this only catches what changed without saying (a time passing, a change
   // made somewhere that doesn't emit). It rebuilt the whole board every 5s whether or not anything changed

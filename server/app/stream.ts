@@ -103,9 +103,11 @@ export const prsHub = (() => {
       id = recordPatch('prs-patch', data)
     for (const send of pages) send('prs-patch', data, id)
   }
+  // a run's burst of changes is one rebuild: views() is the server's heaviest read. With no page open there is none:
+  // the first to join has the list brought up to date, and one that comes back gets what changed meanwhile as one patch
   bus.on('change', () => {
-    soon ??= setTimeout(refresh, 400)
-  }) // a run's burst of changes is one rebuild: views() is the server's heaviest read
+    if (pages.size) soon ??= setTimeout(refresh, 400)
+  })
   // (as the board's: a safety net for what changes without saying; it was every 4s, the server's heaviest read)
   every(
     'pr views',

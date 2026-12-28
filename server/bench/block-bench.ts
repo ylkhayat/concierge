@@ -253,6 +253,21 @@ await measure(
     },
   },
 )
+const { bus } = await import('../runner.ts')
+await measure(
+  'views: a change with no page open',
+  async () => {
+    bus.emit('change')
+    bus.emit('exec')
+    await wait(1300) // past the pauses that make a burst one update; the cpu is what it cost
+  },
+  {
+    before: () => {
+      edit()
+      return lapsed()
+    },
+  },
+)
 await measure('views: a page connects, its list as text', () => JSON.stringify(prsHub.join(page)), {
   before: () => prsHub.join(page),
 })
