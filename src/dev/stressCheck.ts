@@ -96,7 +96,8 @@ function leavesOf(box: HTMLElement): { leaves: Leaf[]; cuts: Cut[] } {
         })
         if (out.right - out.left <= 0 || out.bottom - out.top <= 0) return undefined
       }
-      if (el === box) break
+      // (a dialog or an open popover is in the browser's top layer: what it stands in cuts nothing of it)
+      if (el === box || el.matches(':popover-open, dialog[open]')) break
       if (!/^inline|contents/.test(s.display)) inline = false
     }
     if (said) cuts.push(said)
