@@ -431,6 +431,7 @@ a.ios-face {
   gap: 3px;
   width: 76px;
   color: #fff;
+  text-align: center;
   text-decoration: none;
 }
 .ios-act svg {

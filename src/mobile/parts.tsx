@@ -49,7 +49,7 @@ export const repoOf = (p: { repo: string }) => p.repo.split('/')[1] ?? p.repo
 
 // --- what a row offers when swiped left: the same writes its page offers ----------------------------------------------
 
-/** A PR row's actions: Stop while an agent works on it; otherwise Merge when merging is its next step, Explain when it
+/** A PR row's actions: Stop while an agent works on it; otherwise Merge on GitHub when merging is its next step, Explain when it
  *  has no explanation, and GitHub. */
 export function usePrActs(pr: PrView, toast: Toast): RowAct[] {
   const stopping = useAct(() => api(`/prs/${enc(pr.id)}/cancel`, {}))
@@ -59,7 +59,7 @@ export function usePrActs(pr: PrView, toast: Toast): RowAct[] {
     return [{ key: 'stop', label: 'Stop', icon: Square, tone: 'stop', run: () => void stopping.elsewhere(toast)() }]
   const acts: RowAct[] = []
   if (pr.flow.next === 'merge')
-    acts.push({ key: 'merge', label: 'Merge', icon: GitPullRequest, tone: 'ok', href: pr.url })
+    acts.push({ key: 'merge', label: 'Merge on GitHub', icon: GitPullRequest, tone: 'ok', href: pr.url })
   if (!pr.explain || pr.explain.state === 'failed')
     acts.push({
       key: 'explain',
