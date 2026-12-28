@@ -198,7 +198,7 @@ export async function suggestCompliance(fresh = false, paths?: Record<string, st
   const [lin, code] = await Promise.all([
     hasKey()
       ? fromLinear().catch((e: Error) => ({ error: e.message }))
-      : Promise.resolve({ error: "Linear isn't connected (Settings → Machines): only your code was read" }),
+      : Promise.resolve({ error: "Linear isn't connected (Settings → Integrations): only your code was read" }),
     scanCode(paths),
   ])
   const v: ComplianceSuggestion = {

@@ -184,7 +184,7 @@ export async function githubProjects(owner: string, personal: boolean): Promise<
   } catch (e) {
     if (/read:project|scope/i.test((e as Error).message))
       throw new Error(
-        'GitHub needs your permission to read Projects: sign in to GitHub again (Settings → Machines → GitHub token → Sign in)',
+        'GitHub needs your permission to read Projects: sign in to GitHub again (Settings → Integrations → GitHub)',
       )
     throw e
   }

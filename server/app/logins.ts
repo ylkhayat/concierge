@@ -211,7 +211,7 @@ export function startLogins() {
         'logins',
         'Accounts',
         off.length
-          ? `${off.join('; ')}. That machine takes none of the account's work until it signs in again as its login, or you make its login the account's (Settings → Agents).`
+          ? `${off.join('; ')}. That machine takes none of the account's work until it signs in again as its login, or you make its login the account's (Settings → Accounts).`
           : undefined,
       )
     },

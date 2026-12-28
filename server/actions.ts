@@ -987,7 +987,7 @@ async function resolveConflicts(dir: string, feedId: string, log: Log) {
     if (r === 'signed-out' || i + 1 >= TRIES) {
       throw new Error(
         r === 'signed-out'
-          ? "the agent couldn't sign in to Claude, so the conflicts are as they were; nothing was pushed. Sign in again under Settings → Connections, then rerun"
+          ? "the agent couldn't sign in to Claude, so the conflicts are as they were; nothing was pushed. Sign in again under Settings → Accounts, then rerun"
           : `the agent could not resolve the conflicts in ${TRIES} goes; nothing was pushed`,
       )
     }

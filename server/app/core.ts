@@ -490,7 +490,7 @@ async function syncNow(light: boolean) {
         needs: true,
         source: { kind: 'concierge', name: 'Claude' },
         detail: 'agents use the token instead: sign in again',
-        text: 'The claude.ai sign-in stopped working: agents use the token instead. Sign in again under Settings → Connections.',
+        text: 'The claude.ai sign-in stopped working: agents use the token instead. Sign in again under Settings → Accounts.',
       },
     )
   }

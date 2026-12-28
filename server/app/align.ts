@@ -136,7 +136,7 @@ export async function alignAll(only?: string) {
               machine: m,
               what: `couldn't clone ${repo}: ${st}`,
               state: 'needs-you',
-              fix: 'Check the repository and its access from that machine (Settings → Repositories)',
+              fix: 'Check the repository and its access from that machine (Settings → Workspaces)',
             },
       )
     }
@@ -515,7 +515,7 @@ export function startAlign() {
         ? `${names(moved)} can't take work now (${moved[0].why ?? 'its limit or budget'}): ${[...new Set(moved.map((x) => x.label))].join(' and ')} stands in` +
           (stuck.length ? `; ${names(stuck)} work waits` : '')
         : stuck.length
-          ? `${names(stuck)} can't take work now (${stuck[0].why}) and nothing is set to stand in: its work waits (Settings → Agents)`
+          ? `${names(stuck)} can't take work now (${stuck[0].why}) and nothing is set to stand in: its work waits (Settings → Accounts)`
           : undefined
       if (!first) console.log(`accounts: ${text ?? 'every kind of work is back on its own account'}`)
       condition('accounts', 'Accounts', text)

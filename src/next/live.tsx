@@ -33,7 +33,7 @@ export function ExecSetupHint({ onOpen, hasKey }: { onOpen: () => void; hasKey: 
       <p className="text-small text-fg-3">
         {hasKey
           ? 'Pick the command that ships a ticket (ship-tickets works out of the box) and the repository each Linear team maps to.'
-          : `Connect Linear with your API key (${inSettings('machines')}), then pick the command that ships a ticket.`}
+          : `Connect Linear with your API key (${inSettings('connections')}), then pick the command that ships a ticket.`}
       </p>
       <button onClick={onOpen} className="btn-primary">
         Open Ship settings

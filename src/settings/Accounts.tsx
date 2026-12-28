@@ -162,7 +162,7 @@ const MANY = 6
 /** Whose plan a Claude account spends, in one line: the login's email and tier, or what is known of a setup token. */
 export function whoText(a: AccountView): string {
   const w = a.who
-  if (!w) return a.builtIn ? `Your claude.ai sign-in (${inSettings('connections')})` : 'Signed in'
+  if (!w) return a.builtIn ? 'Your claude.ai sign-in' : 'Signed in'
   const tier = w.tier ? ` · ${w.tier.charAt(0).toUpperCase()}${w.tier.slice(1)}` : ''
   if (a.signedIn === false) return 'Not signed in'
   if (!w.byToken) return w.email ? `${w.email}${tier}` : 'Signed in (no email reported)'
@@ -1103,7 +1103,7 @@ export function AccountConnections({ a, first, onMore }: { a: AccountView; first
         <Button
           variant="bare"
           onClick={onMore}
-          tip="See them in Connections"
+          tip={`See them in ${inSettings('connections')}`}
           className="hover:text-fg-1 hover:underline"
         >
           {ok.size} of {list.length} connectors work

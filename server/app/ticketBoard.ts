@@ -646,7 +646,7 @@ export function pickedTickets(
   if (!Array.isArray(ids) || !ids.length || ids.some((i) => typeof i !== 'string' || !/^[A-Z][A-Z0-9]*-\d+$/.test(i)))
     return { error: 'Pick one or more tickets', code: 400 }
   if (!config.exec.command && !(ids as string[]).every((i) => issueOf(i) || isDraft(i)))
-    return { error: 'Set the command that ships tickets in Settings → Ship', code: 400 }
+    return { error: 'Set the command that ships tickets in Settings → Workflows', code: 400 }
   const unmapped = (ids as string[]).filter((i) => !repoFor(i, config.exec.repoByPrefix))
   if (unmapped.length) return { error: `No repository mapped for ${unmapped.join(', ')}`, code: 400 }
   const noCheckout = (ids as string[]).map((i) => repoFor(i, config.exec.repoByPrefix)!).filter((r) => !config.repos[r])
@@ -1357,7 +1357,8 @@ export function startTicketBoard() {
     const ids = d?.targets[scope] ?? []
     if (!d || !ids.length) return c.json({ error: 'Nothing to do here' }, 400)
     if (d.missing?.length) return c.json({ error: missingError(d.missing) }, 400)
-    if (!config.exec.command) return c.json({ error: 'Set the command that ships tickets in Settings → Ship' }, 400)
+    if (!config.exec.command)
+      return c.json({ error: 'Set the command that ships tickets in Settings → Workflows' }, 400)
     d.go(ids, scope, typeof note === 'string' ? note.trim().slice(0, 4000) : '')
     bus.emit('exec')
     return c.json({ label: d.label, count: ids.length })

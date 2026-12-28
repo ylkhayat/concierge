@@ -225,7 +225,7 @@ export function route(repo: string): Route {
   const why = order.length
     ? undefined
     : !allowed.length
-      ? `${repo} isn't allowed on any machine (Settings → Repositories)`
+      ? `${repo} isn't allowed on any machine (Settings → Workspaces)`
       : offline.length === allowed.length
         ? `${repo} is only allowed on ${offline.join(' and ')}, which ${offline.length === 1 ? "isn't" : "aren't"} online`
         : `${repo} is still being cloned on ${allowed.join(' and ')}`

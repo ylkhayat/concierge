@@ -42,7 +42,7 @@ export function installUrl(origin: string): string {
   const { id } = env()
   if (!id)
     throw new Error(
-      "Add the Linear app's client id, client secret and webhook secret first (Settings → Connections → Keys)",
+      "Add the Linear app's client id, client secret and webhook secret first (Settings → Integrations → Linear)",
     )
   const state = randomBytes(16).toString('hex')
   keep({ state, origin })

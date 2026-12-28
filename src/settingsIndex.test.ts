@@ -30,3 +30,19 @@ test('every result opens a page there is, and every page can be found', () => {
     [],
   )
 })
+
+test('a message of the server names a page of Settings by the name the page has', () => {
+  const dir = new URL('../server/', import.meta.url),
+    names = Object.values(SETTINGS)
+  const wrong = (readdirSync(dir, { recursive: true }) as string[])
+    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    .flatMap((f) =>
+      readFileSync(new URL(f, dir), 'utf8')
+        .split('\n')
+        .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)) // what it says, not what a comment says
+        .flatMap((l) => [...l.replace(/ \/\/ .*$/, '').matchAll(/Settings → ([^'"`]*)/g)])
+        .filter(([, page]) => !names.some((n) => page.startsWith(n)))
+        .map(([said]) => `${f}: ${said.slice(0, 60)}`),
+    )
+  assert.deepEqual(wrong, [], 'The names are in src/copy.ts (SETTINGS)')
+})
