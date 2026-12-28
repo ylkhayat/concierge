@@ -1615,6 +1615,13 @@ const mock = http
     if (p.startsWith('/conductors') && (await conductors(p, req, res))) return
     // the Intent and Understanding cards of every PR (MOCK_CARDS=bare: written, no explanation behind them yet)
     // a review's findings (the Check sheet): #104 has five, the rest none; Keep / Drop flips one
+    // (a page opened with ?mock=unread: the reads a pane or a settings page rests on fail, so what each says then is seen)
+    if (
+      req.method === 'GET' &&
+      /[?&]mock=unread\b/.test(req.headers.referer ?? '') &&
+      /\/(activity|domain|turns|org-skills|connections|bank|projects)$/.test(p)
+    )
+      return json(res, { error: 'The database is locked' }, 500)
     // (a page opened with ?mock=check: #102 has them too, the PR whose agent asks and offers ways forward, so the
     // Check pane is seen with the next-moves panel)
     if (/^\/prs\/[^/]+\/findings$/.test(p)) {

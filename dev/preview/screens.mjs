@@ -216,6 +216,13 @@ export const SCREENS = [
     `/review?mock=states#acme/app%23${n}`,
     'developer',
   ]),
+  // what a pane or a settings page says when its read failed (?mock=unread): never empty, never loading for ever
+  ['states', 'unread-ticket-activity', '/ship?mock=unread#AC-203', 'developer'],
+  ['states', 'unread-pr-activity', '/review?mock=unread#acme/app%23104', 'developer'],
+  ['states', 'unread-pr-domain', '/review?pane=domain&mock=unread#acme/app%23107', 'product'],
+  ['states', 'unread-pr-turns', '/review?pane=turns&mock=unread#acme/app%23107', 'developer'],
+  ['states', 'unread-settings-skills', '/?settings=skills&mock=unread', 'developer'],
+  ['states', 'unread-settings-connections', '/?settings=connections&mock=unread', 'developer'],
   // the chat frame in every mode (one box, same place and size; only its tint, label and controls change): the panes of the same page
   ['frame', 'pr-104-activity', '/review#acme/app%23104', 'developer'],
   ['frame', 'pr-104-check', '/review?pane=check#acme/app%23104', 'developer'],
