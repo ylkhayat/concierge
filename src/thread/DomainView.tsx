@@ -6,6 +6,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { Domain } from '../../server/domain.ts'
 import { api } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
+import { ErrorState } from '../design/Empty.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Btn } from '../design/Btn.tsx'
 import { useAct } from '../act.ts'
@@ -58,6 +59,16 @@ export function DomainView({ path, focus }: { path: string; focus: 'product' | '
   }, [q.data])
   const r = q.data,
     d = r?.domain
+  // the read failed: said, with the way to read it again (a spinner would say it is still being read)
+  if (!r && q.isError)
+    return (
+      <ErrorState
+        className="h-full"
+        title="Couldn’t read it in the business’s own words"
+        error={q.error}
+        retry={() => void q.refetch()}
+      />
+    )
   if (!d)
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
