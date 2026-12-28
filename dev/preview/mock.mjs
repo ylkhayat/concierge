@@ -1,5 +1,5 @@
 import { heldOf, inboxLists, inboxMode, inboxPrs, inboxWrite } from './mock/inbox.mjs'
-import { published, statePrs, stateTickets } from './mock/states.mjs'
+import { published, statePrs } from './mock/states.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 // A made-up API for looking at the UI without a server: node dev/preview/mock.mjs (port 4799). Plans, roles and the few
 // reads the app needs to start; anything else answers 404, which the app takes as "not there".
@@ -7,7 +7,9 @@ import { existsSync, readFileSync } from 'node:fs'
 // while it runs (what was said, what was pressed) and the routes.
 import http from 'node:http'
 import * as METHOD from '../../server/features.ts'
+import { signalsOf } from '../../server/signals.ts'
 import { day, now, t } from './mock/base.mjs'
+import { listsOf, mockOf, nothing, runningOf } from './mock/empty.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
 import { setupSkills } from './mock/skills.mjs'
@@ -925,7 +927,10 @@ function withRun(base) {
   }
 }
 const stale = (...paths) => {
-  for (const r of pages) r.write(`event: stale\ndata: ${JSON.stringify(paths)}\n\n`)
+  for (const r of pages) {
+    r.write(`event: stale\ndata: ${JSON.stringify(paths)}\n\n`)
+    r.signals?.()
+  }
 }
 const roleSetups = {}
 const bodyOf = (req) =>
@@ -1325,8 +1330,11 @@ const mock = http
         how = /mock=states-(\w+)/.exec(req.headers.referer)?.[1]
       const tell = (phase) => {
         for (const r of pages)
-          if (r.from === req.headers.referer)
-            r.write(`event: prs\ndata: ${JSON.stringify(published(statePrs, id, phase))}\n\n`)
+          if (r.from === req.headers.referer) {
+            r.lists = { ...r.lists, prs: published(statePrs, id, phase) }
+            r.write(`event: prs\ndata: ${JSON.stringify(r.lists.prs)}\n\n`)
+            r.signals()
+          }
       }
       if (how !== 'published') tell('running')
       if (how === 'published') tell('done')
@@ -1496,9 +1504,7 @@ const mock = http
       if (process.env.MOCK_EVENTS_DROP)
         console.log(`events: last=${last ?? '-'} ${resumed ? 'resumed' : last ? 'resync' : 'fresh'}`)
       if (last && !resumed) ev('resync', 'mock restarted')
-      const states = /[?&]mock=states\b/.test(req.headers.referer ?? '') // every state of a piece of work, once (mock/states.mjs)
       res.from = req.headers.referer
-      const inbox = inboxMode(req) // the Inbox's own thirty (mock/inbox.mjs)
       const board = (tickets) => ({
         actions: [],
         missing: [],
@@ -1508,15 +1514,23 @@ const mock = http
         configured: true,
         hasKey: true,
       })
+      // the signals, by the server's own rules (server/signals.ts): after the lists, and again when the desk or a list changes
+      res.signals = () =>
+        ev('signals', signalsOf({ ...res.lists, ledger: deskOf(req), routed: deskState.routed, now: Date.now() }))
+      const inbox = inboxMode(req) // the Inbox's own thirty (mock/inbox.mjs)
       const own =
         inbox &&
         inboxLists(inbox, (l) => {
           ev('prs', l.prs)
           ev('exec', board(l.tickets))
+          res.signals()
         })
-      if (!resumed || own) ev('prs', own ? own.prs : states ? statePrs : listPrs, `mock:${EVENT_SEQ.n}`)
-      if (!resumed || own) ev('exec', board(own ? own.tickets : states ? stateTickets : listTickets))
-      ev('alerts', alertsNow())
+      // ?mock=states: every state of a piece of work, once (mock/states.mjs); empty, quiet: mock/empty.mjs
+      res.lists = own || listsOf(mockOf(req))
+      if (!resumed || own) ev('prs', res.lists.prs, `mock:${EVENT_SEQ.n}`)
+      if (!resumed || own) ev('exec', board(res.lists.tickets))
+      res.signals()
+      ev('alerts', mockOf(req) === 'empty' ? [] : alertsNow())
       if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? ''))
         ev('health', {
           spentToday: 0,
@@ -1587,6 +1601,7 @@ const mock = http
             const t = listTickets[0]
             listTickets[0] = { ...t, bucket: t.bucket === 'needs-you' ? 'in-progress' : 'needs-you' }
             ev('exec-patch', { set: [listTickets[0]], del: [], order: listTickets.map((x) => x.id) }, nextId())
+            res.signals()
           }, Number(process.env.MOCK_INBOX_MS)),
         )
       }
@@ -1608,6 +1623,13 @@ const mock = http
       })
       return
     }
+    // a page opened with ?mock=empty reads nothing anywhere; with ?mock=quiet its runs are the desk's
+    if (req.method === 'GET' && mockOf(req) === 'empty') {
+      if (p === '/codebase') return json(res, { error: 'acme/app is not mapped yet' }, 404)
+      const none = nothing(p, healthMock.view)
+      if (none) return json(res, none)
+    }
+    if (p === '/running' && mockOf(req) === 'quiet') return json(res, runningOf(deskOf(req)))
     // MOCK_MS: every answer waits that long, as a real server's does: what a page draws before its reads land is seen
     // (and measured: layout shifts only show when the answers are not instant)
     if (process.env.MOCK_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_MS)))
@@ -4865,13 +4887,19 @@ function deskKnown() {
     repos: DESK_REPOS,
   }
 }
+/** The ledger of the page that asks: ?desk=n agents, none when it was opened empty, none that asks when quiet. */
+function deskOf(req) {
+  const mode = mockOf(req),
+    inbox = inboxMode(req) // (the Inbox's own pages with nothing that needs you: no agent asks there either)
+  if (mode === 'empty' || inbox === 'inbox-none') return []
+  const asked = /[?&]desk=(\d+)/.exec(req.headers.referer ?? '')?.[1]
+  if (process.env.MOCK_DESK === 'off' && !asked) return []
+  const all = deskLedger(Number(asked ?? process.env.MOCK_DESK ?? 4))
+  return mode === 'quiet' || inbox === 'inbox-calm' ? all.filter((j) => j.state !== 'asks') : all
+}
 async function deskMock(req, res, p) {
-  const asked = Number(/[?&]desk=(\d+)/.exec(req.headers.referer ?? '')?.[1] ?? NaN)
-  if (process.env.MOCK_DESK === 'off' && Number.isNaN(asked)) return false
-  const count = Number.isNaN(asked) ? Number(process.env.MOCK_DESK ?? 4) : asked
-  // (the Inbox's own pages with nothing that needs you: no agent asks there either)
-  const calm = /[?&]mock=inbox-(calm|none)\b/.exec(req.headers.referer ?? '')?.[1]
-  const ledger = calm === 'none' ? [] : deskLedger(count).filter((j) => !calm || j.state !== 'asks')
+  if (process.env.MOCK_DESK === 'off' && !/[?&]desk=\d/.test(req.headers.referer ?? '')) return false
+  const ledger = deskOf(req)
   // what was decided is sent when its moment comes; what was settled is kept a minute, so the receipt can say "sent"
   const nowMs = Date.now()
   for (const r of deskState.routed)

@@ -38,7 +38,7 @@ jobs:
           - shell,work,work-more
           - frame,settings
           - pair,views,plans
-          - states,inbox
+          - states,inbox,empty
           - publish
           - kit
     name: ui (${{ matrix.groups }})

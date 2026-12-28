@@ -10,6 +10,8 @@ import { PATHS } from '../../src/next/shell/route.ts'
 import { SLIDES } from '../../src/next/work/slides.ts'
 // @ts-expect-error a plain module of the preview's scripts, with no types of its own
 import { SCREENS } from './screens.mjs'
+// @ts-expect-error a plain module of the preview's scripts, with no types of its own
+import { REG } from './matrix.mjs'
 
 const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 const paths = (SCREENS as [string, string, string, string][]).map(([, , path]) => path)
@@ -60,6 +62,15 @@ test('every place of the shell has a screen (shell/route.ts PATHS)', () => {
     (p) => `['views', '${p.slice(1)}', '${p}', 'developer'],`,
   )
   assert.ok(paths.includes('/'), 'the address "/" (home) has no screen')
+})
+
+test('every place has a screen with nothing in it (matrix.mjs REG, ?mock=empty)', () => {
+  missing(
+    'empty places',
+    REG.places as string[],
+    (p) => paths.some((s) => place(s) === p && has(s, 'mock', 'empty')),
+    (p) => `['empty', 'empty-${p.slice(1)}', '${p}?mock=empty', 'developer'],`,
+  )
 })
 
 test('both kinds of work have a screen (/review a pull request, /ship a ticket)', () => {

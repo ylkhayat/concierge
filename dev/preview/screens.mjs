@@ -180,6 +180,26 @@ export const SCREENS = [
     'developer',
     [{ press: '.work-primary button', says: 'Publish' }],
   ],
+  // each place with nothing in it (?mock=empty) and, where work is listed, with work that asks nothing of you
+  // (?mock=quiet): what it says then is a sentence and never a count that says otherwise (mock/empty.mjs)
+  ...[
+    ['inbox', '/inbox'],
+    ['work', '/work'],
+    ['prs', '/review'],
+    ['tickets', '/ship'],
+    ['agents', '/running'],
+    ['standup', '/standup'],
+    ['skills', '/skills'],
+    ['plans', '/plans', 'product'],
+    ['design', '/design', 'design'],
+    ['codebase', '/codebase'],
+  ].map(([name, path, role = 'developer']) => ['empty', `empty-${name}`, `${path}?mock=empty`, role]),
+  ...[
+    ['inbox', '/inbox'],
+    ['prs', '/review'],
+    ['tickets', '/ship'],
+    ['agents', '/running'],
+  ].map(([name, path]) => ['empty', `quiet-${name}`, `${path}?mock=quiet`, 'developer']),
   // every state of a piece of work, in its list (mock/states.mjs): yours, to review and the tickets, each with an item
   // open; then the list alone
   ['states', 'states-mine', '/review?mock=states#acme/app%23901', 'developer'],
