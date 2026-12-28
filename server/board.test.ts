@@ -290,7 +290,10 @@ test('a feed line names each visual by a ref fixed by the message, the same for 
   assert.deepEqual(end[0].visuals, refs)
   assert.deepEqual(again[0].visuals, refs)
   assert.ok(!said[0].text.includes('<p>own</p>'))
-  await new Promise((r) => setTimeout(r, 100))
+  // the drawing starts by itself after the line is read: waited for, not slept for (a loaded machine took over 100 ms)
+  for (let i = 0; i < 100 && (await entryOf(refs[0].ref))?.html !== '<p>drawn</p>'; i++)
+    await new Promise((r) => setTimeout(r, 50))
+  await new Promise((r) => setTimeout(r, 100)) // a second drawing would have started by now
   assert.equal(calls, 1) // only v1 is drawn, and once
   assert.equal((await entryOf(refs[0].ref))?.html, '<p>drawn</p>')
   assert.equal((await entryOf(refs[1].ref))?.html, '<p>own</p>')
