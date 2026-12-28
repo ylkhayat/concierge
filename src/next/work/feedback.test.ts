@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { concernOf, concernsOf, concernWords, linesOf, progressOf, settled } from './feedback.ts'
+import {
+  concernOf,
+  concernsOf,
+  concernWords,
+  linesOf,
+  progressOf,
+  ROUND_WORD,
+  settled,
+  UPDATE_WORD,
+} from './feedback.ts'
 
 const T = (o: Record<string, unknown> = {}) => ({
   thread: 1,
@@ -184,4 +193,9 @@ test('1, 6 and 24 concerns fit the board focused on the review, at 1440 and 1920
           `${n} @${area.w}: all shown`,
         )
     }
+})
+
+test('your reply is said as yours: "you replied", and beside "You" the word alone', () => {
+  assert.equal(UPDATE_WORD.replied, 'you replied')
+  assert.equal(`You ${ROUND_WORD.replied}`, 'You replied')
 })

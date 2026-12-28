@@ -188,7 +188,7 @@ import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { CONCLUDED, TurnsCtx } from './turns.ts'
 import { RefsCtx } from './refs.ts'
 import { NOTE_WORD, NotesCtx, NotesOpenCtx, notesAt, roomFor } from './notes.ts'
-import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
+import { ROUND_WORD, settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
 import { boundsOf, HOME, K_MAX, K_STEP, PAN_STEP, toField, type View as MapView } from './view.ts'
@@ -317,15 +317,6 @@ export const setStance = (key: string, state: string, s: Stance) => {
   } catch {
     /* kept for this visit only */
   }
-}
-const ROUND_WORD: Record<Update['kind'], string> = {
-  asked: 'asked',
-  replied: 'we replied',
-  drafted: 'reply drafted',
-  marked: 'fix marked',
-  published: 'published',
-  resolved: 'resolved',
-  reviewer: 'replied',
 }
 /** "Thread invoice.ts:48 by dev2": how a steer names the thread it is about. */
 const threadRef = (n: WNode) =>

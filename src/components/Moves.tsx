@@ -50,7 +50,7 @@ function brief(state: Go['steps'][number]['state'], at: string): string {
       ? 'starting'
       : state === 'sent'
         ? 'with agent'
-        : state
+        : STATE[state].label
 }
 
 export const ACT: Record<Act, { icon: LucideIcon; label: string; tone: string; text: string }> = {
@@ -597,7 +597,7 @@ const STATE: Record<Go['steps'][number]['state'], { icon: LucideIcon; tone: stri
   sent: { icon: Check, tone: 'text-accent-text', label: 'with the agent' },
   done: { icon: Check, tone: 'text-ok-text', label: 'done' },
   failed: { icon: X, tone: 'text-fail-text', label: 'failed' },
-  cancelled: { icon: X, tone: 'text-fg-4', label: 'cancelled' },
+  cancelled: { icon: X, tone: 'text-fg-4', label: 'stopped' },
 }
 
 /** A job's output so far, read every 3 s while it runs (here or on the machine it runs on). */

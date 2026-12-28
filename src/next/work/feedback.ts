@@ -58,6 +58,16 @@ export const UPDATE_WORD: Record<Update['kind'], string> = {
   resolved: 'resolved',
   reviewer: 'reviewer replied',
 }
+/** The same beside who did it ("You", or the reviewer's face), so it names no one itself: "You" + "replied". */
+export const ROUND_WORD: Record<Update['kind'], string> = {
+  asked: 'asked',
+  replied: 'replied',
+  drafted: 'reply drafted',
+  marked: 'fix marked',
+  published: 'published',
+  resolved: 'resolved',
+  reviewer: 'replied',
+}
 
 type Thread = NonNullable<PrView['threads']>[number]
 type Src = Pick<PrView, 'threads' | 'waitingRefs' | 'replied' | 'fixWaiting' | 'fixLandedAt' | 'avatars' | 'turns'>
