@@ -75,12 +75,12 @@ export function restOf(s: Pick<ReturnType<typeof summaryOf>, 'working' | 'queued
   return parts.length ? parts.join(' · ') : undefined
 }
 
-/** "1 held · 1 needs you · 91 working · 4 queued": everything a place that is always on screen says of the agents, in
- *  one line. `held`: your words waiting at the front desk for you to say where they go. */
+/** "1 held · 1 agent asks · 91 working · 4 queued": everything a place that is always on screen says of the agents, in
+ *  one line. It counts agents, so it does not say "needs you": that is the Inbox's count, of work. `held`: your words waiting at the front desk for you to say where they go. */
 export function pulseOf(s: ReturnType<typeof summaryOf>, held = 0): string | undefined {
   const parts = [
     held ? `${held} held` : '',
-    s.needs ? `${s.needs} need${s.needs === 1 ? 's' : ''} you` : '',
+    s.needs ? `${s.needs} agent${s.needs === 1 ? ' asks' : 's ask'}` : '',
     restOf(s) ?? '',
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : undefined

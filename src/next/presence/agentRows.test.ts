@@ -88,10 +88,10 @@ test('a hundred agents take the room of four: the few that need you, a count of 
 
 test('one line says it all: who needs you, then the rest', () => {
   const one = rowsOf([j({ key: 'pr:a#1', state: 'asks' }), j({ key: 'pr:a#2' })])
-  assert.equal(pulseOf(summaryOf(one)), '1 needs you · 1 working')
+  assert.equal(pulseOf(summaryOf(one)), '1 agent asks · 1 working')
   assert.equal(pulseOf(summaryOf(rowsOf([j({ key: 'pr:a#2' })]))), '1 working')
   assert.equal(pulseOf(summaryOf([])), undefined)
-  assert.equal(pulseOf(summaryOf(one), 2), '2 held · 1 needs you · 1 working')
+  assert.equal(pulseOf(summaryOf(one), 2), '2 held · 1 agent asks · 1 working')
   assert.equal(pulseOf(summaryOf([]), 1), '1 held')
 })
 
