@@ -37,7 +37,7 @@ import { usePublishHeld } from './heldStore.ts'
 import { doVerb, RowButton } from './RowButton.tsx'
 import { plainClick, Reading } from './Rows.tsx'
 import { SkillPlans, useReadyPlans } from './SkillPlans.tsx'
-import { SnoozeButton } from './SnoozeButton.tsx'
+import { AwayMenu, SnoozeButton } from './SnoozeButton.tsx'
 import { useHeldList } from './useHeldList.ts'
 import { useItems } from './useInbox.ts'
 import { useVerbs } from './useVerb.ts'
@@ -222,6 +222,7 @@ function InboxRow({
       // (it left the open headings: its state says why, and there is nothing to press until the list is let in)
       act={!item.gone && <RowButton item={item} verb={verb} onOpen={onOpen} reach={on} />}
       keys={!item.gone && <Kbd keys={K.listOpen} />}
+      menu={!item.gone && <AwayMenu item={item} now={now} />}
       more={
         !item.gone && (
           <>
@@ -264,7 +265,6 @@ const LeftRow = ({ item, left, last }: { item: Item; left: Left; last: boolean }
 export function Inbox({
   focus,
   selected,
-  agents,
   beside,
   hrefOf,
   onOpen,
@@ -274,8 +274,6 @@ export function Inbox({
 }: {
   focus?: string
   selected?: string
-  /** how many agents are working, as the page's foot counts them */
-  agents: number
   /** a pane stands beside the list: a press on a row shows it there, and a second one opens it */
   beside: boolean
   hrefOf: (id: string) => string
@@ -403,8 +401,11 @@ export function Inbox({
       void putAway(cur, 'aside')
       goTo(next)
     } else if (e.key === K.inboxSnooze) {
-      const b = list.current?.querySelector<HTMLElement>(`[data-snooze="${CSS.escape(cur.key)}"]`)
-      if (!b?.offsetParent) return false
+      // (the button, or in a narrow list the one both are behind: whichever is drawn)
+      const b = [...(list.current?.querySelectorAll<HTMLElement>(`[data-snooze="${CSS.escape(cur.key)}"]`) ?? [])].find(
+        (x) => x.offsetParent,
+      )
+      if (!b) return false
       b.click()
     } else return false
     return true
@@ -524,7 +525,7 @@ export function Inbox({
                   (all.length ? (
                     <Calm
                       heading="Nothing needs you"
-                      line={calmOf(all, now, agents)}
+                      line={calmOf(all)}
                       action="See all work"
                       onAction={onWork}
                       className="inbox-calm-said"
@@ -564,7 +565,7 @@ export function Inbox({
                     <section key={g.group}>
                       <GroupHead
                         count={g.items.length}
-                        hint={hintOf(g.group, g.items, now)}
+                        hint={calm && g.group === 'Working' ? undefined : hintOf(g.group, g.items, now)}
                         open={unfolded.has(g.group)}
                         onToggle={() => setUnfolded((u) => flip(u, g.group))}
                       >

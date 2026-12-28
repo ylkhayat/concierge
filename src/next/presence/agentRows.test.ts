@@ -77,21 +77,21 @@ test('a hundred agents take the room of four: the few that need you, a count of 
   assert.equal(s.more, 7)
   assert.equal(s.queued, 4)
   assert.equal(s.working, 86)
-  assert.equal(restOf(s), '86 working · 4 queued')
+  assert.equal(restOf(s), '86 running · 4 queued')
   assert.ok(s.need.every((r) => r.phase === 'asks'))
   // nobody needs you: no rows at all, only the counts
   const calm = summaryOf(rowsOf(ledger.map((x) => ({ ...x, state: 'running' as const }))))
   assert.deepEqual([calm.need.length, calm.more, calm.needs], [0, 0, 0])
-  assert.equal(restOf(calm), '100 working')
+  assert.equal(restOf(calm), '100 running')
   assert.equal(restOf(summaryOf([])), undefined)
 })
 
 test('one line says it all: who needs you, then the rest', () => {
   const one = rowsOf([j({ key: 'pr:a#1', state: 'asks' }), j({ key: 'pr:a#2' })])
-  assert.equal(pulseOf(summaryOf(one)), '1 agent asks · 1 working')
-  assert.equal(pulseOf(summaryOf(rowsOf([j({ key: 'pr:a#2' })]))), '1 working')
+  assert.equal(pulseOf(summaryOf(one)), '1 agent asks · 1 running')
+  assert.equal(pulseOf(summaryOf(rowsOf([j({ key: 'pr:a#2' })]))), '1 agent running')
   assert.equal(pulseOf(summaryOf([])), undefined)
-  assert.equal(pulseOf(summaryOf(one), 2), '2 held · 1 agent asks · 1 working')
+  assert.equal(pulseOf(summaryOf(one), 2), '2 held · 1 agent asks · 1 running')
   assert.equal(pulseOf(summaryOf([]), 1), '1 held')
 })
 

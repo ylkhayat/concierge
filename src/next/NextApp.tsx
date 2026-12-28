@@ -859,7 +859,6 @@ export function NextApp() {
   const list = !listed ? null : dest === 'inbox' ? (
     <Inbox
       focus={focus}
-      agents={agentsRunning}
       selected={selected}
       beside={beside}
       hrefOf={hrefOf}

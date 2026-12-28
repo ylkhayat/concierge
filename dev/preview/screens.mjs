@@ -60,6 +60,14 @@ export const SCREENS = [
   ['inbox', 'inbox-none', '/inbox?mock=inbox-none', 'developer'],
   // the shell in a phone's width (a phone itself opens the phone's app), at that width only
   ['inbox', 'inbox-phone', '/inbox?desktop=1&mock=inbox', 'developer', undefined, [390]],
+  [
+    'inbox',
+    'inbox-more-phone',
+    '/inbox?desktop=1&mock=inbox',
+    'developer',
+    [{ press: '.wrow-menu button', says: '#118' }],
+    [390],
+  ],
   ['inbox', 'inbox-calm-phone', '/inbox?desktop=1&mock=inbox-calm', 'developer', undefined, [390]],
   ['inbox', 'inbox-none-phone', '/inbox?desktop=1&mock=inbox-none', 'developer', undefined, [390]],
   ['work', 'ticket-200', '/ship#AC-200', 'developer'],

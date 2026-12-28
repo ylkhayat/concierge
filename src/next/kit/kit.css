@@ -203,6 +203,7 @@
   padding-block-end: var(--s-1);
 }
 .wrow-more,
+.wrow-menu,
 .wrow-act {
   display: flex;
   align-items: center;
@@ -211,12 +212,17 @@
   pointer-events: none;
 }
 .wrow-more > *,
+.wrow-menu > *,
 .wrow-act > * {
   pointer-events: auto;
 }
 .wrow-more {
   grid-area: more;
   gap: var(--s-05);
+}
+.wrow-menu {
+  display: none;
+  grid-area: menu;
 }
 .wrow-act {
   grid-area: act;
@@ -376,7 +382,7 @@
 /* the title has the line; the action comes down beside the state */
 @container list (max-width: 559.98px) {
   .wrow {
-    grid-template: 'lead title title' auto 'lead meta act' auto / 18px minmax(0, 1fr) auto;
+    grid-template: 'lead title title title' auto 'lead meta menu act' auto / 18px minmax(0, 1fr) auto auto;
     row-gap: var(--s-05);
   }
   .wrow-more,
@@ -384,11 +390,18 @@
   .wgroup-hint {
     display: none;
   }
+  .wrow-menu {
+    display: flex;
+  }
 }
 /* a finger: the button is the height of one */
 @media (pointer: coarse) {
-  .wrow-act > :is(button, a) {
+  .wrow-act > :is(button, a),
+  .wrow-menu > button {
     min-height: var(--ctl-lg);
+  }
+  .wrow-menu > button {
+    min-width: var(--ctl-lg);
   }
 }
 /* the button of a row, through what its press comes to: every word it may say is laid in one place, so it is as wide as

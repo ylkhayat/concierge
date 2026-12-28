@@ -147,6 +147,7 @@ export function WorkRow({
   act,
   keys,
   more,
+  menu,
   current,
   open,
   quiet,
@@ -172,6 +173,8 @@ export function WorkRow({
   keys?: ReactNode
   /** the quieter ones (set aside, snooze): seen on the row you are on and under the pointer */
   more?: ReactNode
+  /** the same ones behind one button, always in sight: where the list is too narrow to show them apart */
+  menu?: ReactNode
   current?: boolean
   /** its page is open beside the list */
   open?: boolean
@@ -220,6 +223,7 @@ export function WorkRow({
         </span>
       </a>
       {more && <span className="wrow-more">{more}</span>}
+      {menu && <span className="wrow-menu">{menu}</span>}
       {(act || keys) && (
         <span className="wrow-act">
           {keys && (

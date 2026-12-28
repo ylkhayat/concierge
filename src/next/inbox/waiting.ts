@@ -262,17 +262,13 @@ export function sumOf(items: Item[]): string {
     !!rest && `${rest} ${rest === 1 ? 'is' : 'are'} moving without you`,
   ])
 }
-/** What the empty Inbox says is going on: who is at work and what comes next, from the facts. `agents`: how many are
- *  working, by the count the page's foot reads too, so the two never disagree. */
-export function calmOf(items: Item[], now: number, agents = 0): string {
-  const by = (g: GroupName) => inList(items).filter((i) => i.group === g)
-  const out = by('With reviewers'),
-    next = likelyNext(items)
-  const first = agents ? `${agents} ${agents === 1 ? 'agent is' : 'agents are'} working. ` : ''
-  if (next) return `${first}The next is likely ${next.item.ref}: ${next.why}.`
-  if (out.length)
-    return `${out.length} ${out.length === 1 ? 'is' : 'are'} with reviewers, ${hintOf('With reviewers', out, now)}.`
-  return first ? `${first}No review is out.` : 'No agent is working and no review is out.'
+/** What the empty Inbox says is going on, of the work under its headings and by their count: how many move by
+ *  themselves and which is likely next. The Working heading under it does not say the next one again. */
+export function calmOf(items: Item[]): string {
+  const next = likelyNext(items),
+    moving = sumOf(items)
+  if (!moving) return 'What is open is set aside or snoozed.'
+  return next ? `${moving}. The next is likely ${next.item.ref}: ${next.why}.` : `${moving}.`
 }
 /** "Set aside 2 · Snoozed 1", for the foot of the list; empty when nothing is away. */
 export const awaySays = (items: Item[]) => {
