@@ -361,6 +361,15 @@ test("another machine's whole state, page by page: nothing changes here until it
   ours.write(changes)
   assert.deepEqual(ours.all(), theirs.all())
   assert.deepEqual(incoming.changes(), [])
+  // the pages are of different moments: what changed there since the first of them evens them out
+  theirs.write([
+    { key: 'a', value: null },
+    { key: 'e', value: '6' },
+    { key: 'z', value: '1' },
+  ])
+  incoming.log(theirs.since(5))
+  ours.write(incoming.changes())
+  assert.deepEqual(ours.all(), theirs.all())
   // what may come ahead is written with its page, where it is new here; the rest of the page still waits
   const early = new Incoming(ours, 'texts')
   ours.write([{ key: 'texts/1', value: 'mine' }])
@@ -377,7 +386,7 @@ test("another machine's whole state, page by page: nothing changes here until it
   )
   assert.deepEqual(
     theirs.since(4).map((c) => c.key),
-    ['e'],
+    ['e', 'a', 'e', 'z'],
   )
 })
 

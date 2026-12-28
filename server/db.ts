@@ -85,10 +85,12 @@ function upTo<T extends { value: string | null }>(rows: Iterable<T>): T[] {
 }
 
 /**
- * Another machine's whole state as it comes, page by page, beside this one's, which stays as it is until all of it is
- * here: a machine cut off half-way has its own state still, never a part of each. Only the entries of the kind `ahead`
- * (a top-level name) that are new here are written as they come: for what means nothing until the entry it belongs to is
- * here too, and is most of a state's size (patches.ts).
+ * Another machine's whole state as it comes, page by page, beside this one's, which this leaves as it is: `changes` says
+ * what would make it theirs, and whoever asks writes that in one go. The pages are of different moments, so together
+ * they are a state that machine may never have had until what changed there since the first of them is in too (`log`).
+ * Written as they come are only the entries of the kind `ahead` (a top-level name) that are new here: for what nothing
+ * reads until the entry it belongs to is here too, and is most of a state's size (patches.ts). A take that is given up
+ * leaves those, and the next one removes what that machine no longer has.
  */
 export class Incoming {
   private db: StateDb
@@ -110,6 +112,17 @@ export class Incoming {
       else if (ours !== value) this.differ.add(key)
     }
     this.db.write(now)
+  }
+  /** What changed there since, oldest first. */
+  log(changes: { key: string; value: string | null }[]) {
+    for (const { key, value } of changes)
+      if (value === null) {
+        this.theirs.delete(key)
+        this.differ.delete(key)
+      } else {
+        this.theirs.set(key, value)
+        this.differ.add(key)
+      }
   }
   /** What makes this state theirs. What changed here since the first page is compared again. */
   changes(): { key: string; value: string | null }[] {

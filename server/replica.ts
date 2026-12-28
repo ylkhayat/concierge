@@ -110,7 +110,7 @@ type Changes = {
   changes?: { key: string; value: string | null }[]
   full?: [string, string][] // every entry, for a machine on a version before the pages
   count?: number // every entry is to be taken: how many there are, to ask for in pages
-  proc?: string // with `count`: the start of that machine that answers, as in each page
+  proc?: string // the start of that machine that answers, as in each page
   mark?: string // the change `upto`, in one value (db.ts markOf): sent back with the next question
   digest?: string // what the entries there hold (db.ts digest), to compare once a follower is at `head`
   taken?: Record<string, Claim> // what is in the state there of every other machine's log, once a follower is at `head`
@@ -194,7 +194,7 @@ export function changesSince(
   }
   const rows = jobs.changedSince(jobsSince, 501),
     more = rows.length > 500,
-    extra = { speaks: SPEAKS, jobs: rows.slice(0, 500), ...(more && { jobsMore: true }) }
+    extra = { speaks: SPEAKS, proc, jobs: rows.slice(0, 500), ...(more && { jobsMore: true }) }
   const crows = conductors.changedSince(conductorsSince, 501)
   Object.assign(extra, { conductors: crows.slice(0, 500), ...(crows.length > 500 && { conductorsMore: true }) })
   // (one that is sent whole fixes holds other entries than these: nothing to compare)
@@ -207,7 +207,7 @@ export function changesSince(
       upto: head,
       mark: db.markOf(head),
       taken: claims(),
-      ...(speaks >= 2 && { count: db.count(), proc }),
+      ...(speaks >= 2 && { count: db.count() }),
       full:
         speaks >= 2
           ? undefined
@@ -241,9 +241,9 @@ export function changesSince(
 type Page = { epoch: string; head: number; proc: string; part: [string, string][]; term?: number }
 /**
  * The holder's whole state, a page at a time, in the order of the keys: what comes after the entry `after`. It goes on
- * changing meanwhile, so the pages are of different moments. What evens them out is the change log: read from the head
- * said with the count, it holds every change made while the pages were read, and an entry set again to what it is
- * changes nothing.
+ * changing meanwhile, so the pages are of different moments. What evens them out is the change log, read to its end from
+ * the head said with the count before any of it is used (pages): it holds every change made while the pages were read,
+ * and an entry set again to what it is changes nothing.
  */
 export function pageAfter(after: string): Page {
   if (heldOnCopy() && fleet.mayWrite())
@@ -266,19 +266,37 @@ const follow = {
   at: 0,
   error: undefined as string | undefined,
 }
-/** Another machine's whole state, asked for in pages. `moved`: it changed there meanwhile, so its log is still to be read. */
-async function pages(from: string, base: string, first: Changes) {
+/**
+ * Another machine's whole state, asked for in pages, and as it was at one moment: if it changed while they were read,
+ * its log from the first page's head on is read to its end too, before any of it is used. Else this machine would hold
+ * a state nobody ever had, and keep it if the other one were gone by the next question. `log`: that question, asked of
+ * the same start of that machine. With it, the last answer: the moment the state is of.
+ */
+async function pages(from: string, base: string, first: Changes, log: (since: Changes) => Promise<Changes>) {
+  const anew = () =>
+    new Error(`${from} started again, or gave way to another, while its state was read: asked for anew`)
   // (a machine that may save writes nothing before it has all of it: its own log would run on for a state it has not taken)
   const all = new Incoming(db, fleet.mayWrite() ? undefined : PATCHES)
+  let moved = false
   for (let after = ''; ;) {
     const p = await call<Page>(base, token(), 'POST', '/x/replica-page', { after }, 60_000)
-    if (staleSource(p.term) || p.proc !== first.proc || p.epoch !== first.epoch)
-      throw new Error(`${from} started again, or gave way to another, while its state was read: asked for anew`)
+    if (staleSource(p.term) || p.proc !== first.proc || p.epoch !== first.epoch) throw anew()
+    moved ||= p.head !== first.head
     const last = p.part.at(-1)
-    if (!last) return { all, moved: p.head !== first.head }
+    if (!last) break
     all.add(p.part)
     after = last[0]
   }
+  let at = first
+  while (moved) {
+    const r = await log(at)
+    // (no changes: that part of its log is trimmed already)
+    if (staleSource(r.term) || r.proc !== first.proc || r.epoch !== first.epoch || !r.changes) throw anew()
+    all.log(r.changes)
+    at = r
+    moved = !!r.more
+  }
+  return { all, at }
 }
 /** The change `seq` of `from`'s log as it was taken here (undefined: none said, or it is of another number: a stop between the two writes). */
 const markTaken = (from: string, seq: number): string | undefined => {
@@ -334,22 +352,22 @@ function sameAs(from: string, taken: Record<string, Claim>) {
 async function take(from: string, base: string, still: () => boolean) {
   const since = Number(db.getKv(`applied:${from}`) ?? 0),
     known = db.getKv(`epoch:${from}`)
-  const r = await call<Changes>(
-    base,
-    token(),
-    'POST',
-    '/x/replica',
-    {
-      since,
-      epoch: known,
-      by: fleet.machine,
-      speaks: SPEAKS,
-      mark: markTaken(from, since),
-      jobsSince: Number(db.getKv(`jobs:${from}`) ?? 0),
-      conductorsSince: Number(db.getKv(`conductors:${from}`) ?? 0),
-    },
-    60_000,
-  )
+  const ask = (had: { since: number; epoch?: string; mark?: string }) =>
+    call<Changes>(
+      base,
+      token(),
+      'POST',
+      '/x/replica',
+      {
+        ...had,
+        by: fleet.machine,
+        speaks: SPEAKS,
+        jobsSince: Number(db.getKv(`jobs:${from}`) ?? 0),
+        conductorsSince: Number(db.getKv(`conductors:${from}`) ?? 0),
+      },
+      60_000,
+    )
+  let r = await ask({ since, epoch: known, mark: markTaken(from, since) })
   // an answer from a holder behind the term this machine knows (it was cut off and has not seen who took over):
   // not applied. An answer without a term (an older machine) is taken as before
   if (staleSource(r.term))
@@ -367,8 +385,10 @@ async function take(from: string, base: string, still: () => boolean) {
       throw new Error(
         `${from} has ${count} entries where this machine has ${ours}: not taken (its state looks newly made, and taking it would remove what is here)`,
       )
-    const got = r.full ? undefined : await pages(from, base, r)
-    if (got?.moved) r.more = true
+    const got = r.full
+      ? undefined
+      : await pages(from, base, r, (at) => ask({ since: at.upto, epoch: at.epoch, mark: at.mark }))
+    if (got) r = got.at
     // replaced whole: what is here is kept aside first (the last three such copies, in snapshots/). A machine that may
     // save makes it on the spot: nothing it saves then falls between the copy and the state that takes its place
     if (ours)

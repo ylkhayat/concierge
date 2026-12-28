@@ -1274,3 +1274,70 @@ test(
     }
   },
 )
+
+test(
+  'a state whose pages are of two moments is taken as it was at one: evened out first, or not at all if the other machine is gone by then',
+  { timeout: 60_000 },
+  async () => {
+    const mac = await machine('mac', 48032, 48031, 'win', 'd'.repeat(64))
+    const pr = (title: string) => JSON.stringify({ title })
+    // win, whose state moves while its pages are read: #1 is read before the change 8, #2 and #3 after 9
+    let log: 'gone' | 'there' | 'again' = 'gone',
+      asked = 0
+    const win = createServer((req, res) => {
+      let body = ''
+      req.on('data', (c) => (body += c))
+      req.on('end', () => {
+        const { after, since } = JSON.parse(body)
+        const answer = (o: object, code = 200) => {
+          res.writeHead(code, { 'content-type': 'application/json' })
+          res.end(JSON.stringify(o))
+        }
+        const at = (head: number) => ({ speaks: 2, epoch: 'e', head, proc: 'p' })
+        if (req.url === '/x/replica' && !since) return answer({ ...at(7), upto: 7, count: 3 })
+        if (req.url === '/x/replica') {
+          asked++
+          if (log === 'gone') return answer({ error: 'gone' }, 500)
+          // (started again meanwhile: what it says now is not of the state the pages were read from)
+          const from = log === 'again' ? { ...at(10), proc: 'q' } : at(10)
+          if (since === 7)
+            return answer({
+              ...from,
+              upto: 9,
+              more: true,
+              changes: [
+                { key: 'prs/o/r#1', value: pr('after') },
+                { key: 'prs/o/r#2', value: pr('after') },
+              ],
+            })
+          return answer({ ...from, upto: 10, changes: since < 10 ? [{ key: 'prs/o/r#3', value: null }] : [] })
+        }
+        if (req.url !== '/x/replica-page') return answer({ error: 'no' }, 500)
+        if (!after) return answer({ ...at(7), part: [['prs/o/r#1', pr('before')]] })
+        const part = after === 'prs/o/r#1' ? ['prs/o/r#2', 'prs/o/r#3'].map((k) => [k, pr('after')]) : []
+        answer({ ...at(9), part })
+      })
+    })
+    try {
+      win.listen(48031, '127.0.0.1')
+      for (const how of ['gone', 'again'] as const) {
+        log = how
+        asked = 0
+        await until(async () => {
+          assert.deepEqual((await mac.ask()).prs, {}, how)
+          return asked > 2
+        })
+      }
+      log = 'there'
+      await until(async () => {
+        const s = await mac.ask()
+        if (!Object.keys(s.prs).length) return false
+        assert.deepEqual(s.prs, { 'o/r#1': { title: 'after' }, 'o/r#2': { title: 'after' } })
+        return s.status.applied === 10
+      })
+    } finally {
+      win.close()
+      mac.p.kill()
+    }
+  },
+)
