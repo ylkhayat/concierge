@@ -196,6 +196,34 @@
 .ag-said {
   max-width: var(--measure);
 }
+/* what it showed: a card each, its control at the end */
+.ag-shown {
+  display: grid;
+  gap: var(--s-2);
+}
+.ag-shown > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+}
+.ag-said-steps {
+  margin-top: var(--s-2);
+  padding-left: var(--s-4);
+  color: var(--fg-2);
+  font-size: var(--fs-small);
+  list-style: decimal;
+}
+.ag-picture {
+  position: relative;
+  height: 60vh;
+}
+.ag-picture > .xb-visual {
+  top: 0;
+}
 .ag-ways > li {
   display: flex;
   align-items: center;

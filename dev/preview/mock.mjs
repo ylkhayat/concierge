@@ -201,7 +201,7 @@ import {
   variantOf,
 } from './mock/explain.mjs'
 import { conductorMock } from './mock/conductor.mjs'
-import { history, records } from './mock/runs.mjs'
+import { history, PICTURE, records } from './mock/runs.mjs'
 const STARTED = Date.now()
 const DROPPED = { at: 0 } // MOCK_EVENTS_DROP: when the streams were cut (-1: armed)
 const EVENT_SEQ = { n: 1 } // the stream's ids, as the server numbers its patches
@@ -2105,6 +2105,11 @@ const mock = http
     // offer, "settings" names a Settings page, "long" an answer longer than three lines; any other is the short one with chips.
     // ?stream=1 sends { partial } lines, then { done }.
     // what was asked on a repository's Codebase map before (server/assistant.ts Kept): two, one walked and one only said
+    // a picture an agent made, served as the real one is: it says it is ready, and how tall it is
+    if (p === '/visuals/mock-visual') {
+      res.writeHead(200, { 'content-type': 'text/html' })
+      return res.end(PICTURE)
+    }
     // the runs that ended (mock/runs.mjs), and one of them whole
     if (p === '/agents/history') return json(res, history())
     const past = /^\/runs\/([^/]+)$/.exec(p)

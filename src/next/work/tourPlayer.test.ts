@@ -13,6 +13,8 @@ import {
   PAD,
   panFor,
   playOn,
+  replayOf,
+  replayParam,
   SNAP_PX,
   tripMs,
   type Play,
@@ -394,4 +396,12 @@ test('reveal, by the window: a box the board already reads whole is not opened; 
   assert.deepEqual(seen[0], [roomy.open, plain.focus]) // (asked of the board without the box opened, in the same part)
   assert.deepEqual(wantInView(tree, { at }, false, whole(false)), plain)
   assert.deepEqual(wantInView(tree, { at, look: 'in' }, false, whole(true)), wantFor(tree, { at, look: 'in' }, false))
+})
+
+test('a past run’s tour is named in the address, whatever its run is called', () => {
+  assert.deepEqual(replayOf(replayParam('job:acme/app#104:2026-12-20T10:00:00Z', 2)), {
+    run: 'job:acme/app#104:2026-12-20T10:00:00Z',
+    n: 2,
+  })
+  assert.deepEqual([replayOf(undefined), replayOf('x'), replayOf('x~')], [undefined, undefined, undefined])
 })

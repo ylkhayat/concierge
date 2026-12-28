@@ -1,16 +1,19 @@
 // A run that ended, opened from Earlier: what it was asked and by whom, how it ended, what it said last, the ways on
 // it offered and the one you took, its jobs, its time and cost. All of it from its record (server/runRecord.ts), read
 // when it is opened; a run from before records were kept has only its line. Two columns where the pane has the room.
-import { ArrowUpRight, Check, Play } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ArrowUpRight, Check, Image as ImageIcon, Play } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import type { Past } from '../../../server/agentHistory.ts'
-import type { RunJob, RunRecord } from '../../../server/runRecord.ts'
+import type { RunJob, RunRecord, Shown } from '../../../server/runRecord.ts'
 import { Button } from '../../design/Button.tsx'
+import { Dialog } from '../../design/Dialog.tsx'
 import { Coded } from '../../design/Coded.tsx'
 import { SkeletonText } from '../../design/Skeleton.tsx'
 import { StateChip } from '../../design/StateMark.tsx'
 import { Md } from '../../components/Md.tsx'
 import { useApi } from '../../query.ts'
+import { Visual } from '../work/Visual.tsx'
+import '../work/board.css'
 import { hostName } from './agentRows.ts'
 import { titleOf } from './Earlier.tsx'
 import { dayTime, endState, endWords, span } from './past.ts'
@@ -34,6 +37,60 @@ function Asked({ r, now }: { r: RunRecord; now: number }) {
       <p className="text-meta text-fg-3">
         {by}, {dayTime(r.at, now)}
       </p>
+    </Sect>
+  )
+}
+/** What it put on the Board: a tour, to walk again where it was walked; a picture, to look at here. */
+function Showed({ all, onReplay }: { all: Shown[]; onReplay?: (n: number) => void }) {
+  const [pic, setPic] = useState<Shown & { kind: 'picture' }>()
+  const [open, setOpen] = useState(false)
+  return (
+    <Sect name="What it showed">
+      <ul className="ag-shown">
+        {all.map((s, i) => (
+          <li key={i}>
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-small font-medium text-fg-1">
+                <Coded text={s.title} />
+              </p>
+              <p className="text-meta text-fg-3">
+                {s.kind === 'tour' ? `A tour · ${s.steps.length} step${s.steps.length === 1 ? '' : 's'}` : 'A picture'}
+              </p>
+              {s.kind === 'tour' && !onReplay && (
+                <ol className="ag-said-steps">
+                  {s.steps.map((x, k) => (
+                    <li key={k}>
+                      <Coded text={x.say} />
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+            {s.kind === 'tour'
+              ? onReplay && (
+                  <Button variant="outline" size="sm" icon={Play} onClick={() => onReplay(i)}>
+                    Replay
+                  </Button>
+                )
+              : s.kind === 'picture' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={ImageIcon}
+                    onClick={() => {
+                      setPic(s)
+                      setOpen(true)
+                    }}
+                  >
+                    Look at it
+                  </Button>
+                )}
+          </li>
+        ))}
+      </ul>
+      <Dialog open={open} onClose={() => setOpen(false)} title={pic?.title ?? 'A picture'} size="lg">
+        <div className="ag-picture">{pic && <Visual name={pic.title} at={pic.ref} live />}</div>
+      </Dialog>
     </Sect>
   )
 }
@@ -119,6 +176,7 @@ export function PastPane({
   basic,
   close,
   onGo,
+  onReplay,
 }: {
   p: Past
   /** it is the last run of its work */
@@ -128,6 +186,8 @@ export function PastPane({
   close?: ReactNode
   /** open its work, or walk a guide's tour again; none: it was for no work */
   onGo?: () => void
+  /** walk a tour it showed again, on its work's Board: which of what it showed */
+  onReplay?: (n: number) => void
 }) {
   const q = useApi<RunRecord>(p.record ? `/runs/${encodeURIComponent(p.key)}` : undefined),
     r = q.data,
@@ -174,6 +234,7 @@ export function PastPane({
                   )}
                 </Sect>
               )}
+              {!!r?.showed?.length && <Showed all={r.showed} onReplay={onReplay} />}
               {!r && (
                 <p className="text-small text-fg-3">
                   {guide

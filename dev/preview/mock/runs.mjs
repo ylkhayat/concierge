@@ -179,3 +179,7 @@ export const history = () =>
     before(2, 'ticket', 'AC-203', 'diff and checked how billing handles a paused', 'Ship', 'interrupted', 3000),
     before(3, 'pr', 'acme/app#101', 'chore: a pull request that was merged', 'Revise', 'done', 4500, 'merged'),
   ].sort((a, b) => b.at.localeCompare(a.at))
+export const PICTURE = `<!doctype html><body style="margin:0;font:14px system-ui;color:#888">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:16px">
+<div><b>Before</b><p>Seat, 30 days: 30.00</p></div><div><b>After</b><p>Seat, 12 days on: 12.00</p><p>Paused: 0.00</p></div></div>
+<script>parent.postMessage({visual:'mock-visual',state:'ready',height:160},'*')</script>`

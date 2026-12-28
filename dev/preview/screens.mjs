@@ -254,6 +254,8 @@ export const SCREENS = [
   // a run that ended, opened from Earlier: what it was asked, said, showed and offered; one that failed; one from before
   // records were kept
   ['views', 'agents-earlier', '/running?earlier=job%3Aacme%2Fapp%23104%3A1', 'developer'],
+  // ...and its tour walked again, on its pull request's Board
+  ['views', 'agents-replay', '/work?pane=board&replay=job%3Aacme%2Fapp%23104%3A1~0#acme/app%23104', 'developer'],
   ['views', 'agents-earlier-failed', '/running?earlier=exec%3AAC-207%3Ar7', 'developer'],
   ['views', 'agents-earlier-old', '/running?earlier=exec%3AAC-203%3Aold2', 'developer'],
   // at rest: no agent at all, and two that ended a while ago

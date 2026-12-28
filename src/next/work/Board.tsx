@@ -96,7 +96,7 @@ import { Menu } from '../../design/Menu.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { useBasic } from '../../level.ts'
 import { createPortal } from 'react-dom'
-import { api, calm, isTyping, param, useNow, type Activity } from '../../lib.ts'
+import { api, calm, isTyping, param, setParam, useNow, type Activity } from '../../lib.ts'
 import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
 import {
@@ -109,6 +109,7 @@ import {
   type Known,
   type Question,
 } from './board.ts'
+import type { RunRecord } from '../../../server/runRecord.ts'
 import { Tip } from '../../design/Tip.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
 import {
@@ -173,6 +174,7 @@ import {
   glideAt,
   nextLive,
   playOn,
+  replayOf,
   stepKey,
   stepTarget,
   tripMs,
@@ -708,6 +710,10 @@ const readLocal = (s: string): Local => {
 type Pick = { at: 'node'; key: string; q: Question } | { at: 'talk'; key: string }
 type Hand = { focus?: string | null; open: Set<string>; closed: Set<string> } // yours: a null focus is "fit all"
 
+// a past run's tour, by the address (tourPlayer.ts replayOf)
+const REPLAY = 'replay:'
+const isReplay = (key: string) => key.startsWith(REPLAY)
+
 export function Board({
   nodes,
   known,
@@ -1041,7 +1047,8 @@ export function Board({
   )
   // the answers already read when the page opened: only one that arrives after starts its tour by itself
   const seenReply = useRef(new Set(talks.filter((x) => x.reply).map((x) => x.key)))
-  const startRef = useRef<(x: Exchange) => void>(() => {})
+  const replayed = useRef<string>(undefined) // the last thing said when a past run's tour began
+  const startRef = useRef<(x: Omit<Exchange, 'n' | 'at' | 'index'>) => void>(() => {})
   const [hand, setHand] = useState<Hand>({ open: new Set(), closed: new Set() })
   const [cur, setCur] = useState<string>()
   const was0 = useRef(subject)
@@ -1052,7 +1059,11 @@ export function Board({
       setCur(undefined)
     }
     // (a tour ends when another exchange comes; one that is showing its own exchange stays through the effect's other triggers)
-    if (was0.current === subject && map) setTour((t) => (t && t.key === last?.key ? t : undefined))
+    // (a tour of a run that ended, walked again, ends the same way: when something new is said)
+    if (was0.current === subject && map)
+      setTour((t) =>
+        t && (t.key === last?.key || (isReplay(t.key) && replayed.current === last?.key)) ? t : undefined,
+      )
     if (!last || (map && !fresh(last))) {
       // (the thread a link opened the page on stays picked: nothing was said that takes its place)
       setPick((p) => (p?.at === 'node' && p.key === `thread:${param('thread')}` ? p : undefined))
@@ -1103,7 +1114,7 @@ export function Board({
       }),
     [tree],
   )
-  const startTour = (x: Exchange) => {
+  const startTour = (x: Omit<Exchange, 'n' | 'at' | 'index'>) => {
     if (!x.reply || !map) return
     const keys = new Set(tree.nodes.keys()),
       top = tree.roots[0]
@@ -1124,7 +1135,10 @@ export function Board({
           .flatMap((s) => {
             // (a step names a node by its address, or as an older tour did by its key; one that names none is not shown)
             const k = stepTarget(s, addrs, tree),
-              a = typeof k === 'string' && typeof s.say === 'string' ? there(k) : undefined
+              a =
+                (typeof k === 'string' && typeof s.say === 'string' ? there(k) : undefined) ??
+                // (the map has changed since a run that ended showed it: what was said there is said over the whole)
+                (isReplay(x.key) && typeof s.say === 'string' ? { at: top } : undefined)
             return a ? [{ ...s, ...a }] : []
           })
           .slice(0, TOUR_CAP)
@@ -1139,6 +1153,36 @@ export function Board({
     setPick(undefined)
   }
   startRef.current = startTour
+  // a tour a run that ended showed, asked for from its page (Agents, Earlier): it plays here once the map stands
+  const [pastTour, setPastTour] = useState(() => (map ? replayOf(param('replay')) : undefined))
+  useEffect(() => {
+    if (!pastTour || !looking || loading || !tree.roots.length) return
+    let gone = false
+    const done = () => {
+      setPastTour(undefined)
+      setParam('replay')
+    }
+    api(`/runs/${encodeURIComponent(pastTour.run)}`).then(
+      (r: RunRecord) => {
+        if (gone) return
+        const s = r.showed?.[pastTour.n]
+        done()
+        if (s?.kind !== 'tour') return
+        replayed.current = last?.key
+        startRef.current({
+          key: `${REPLAY}${pastTour.run}~${pastTour.n}`,
+          ask: s.title,
+          reply: s.title,
+          kind: 'you',
+          tour: s.steps,
+        })
+      },
+      () => !gone && done(),
+    )
+    return () => {
+      gone = true
+    }
+  }, [pastTour, looking, loading, !tree.roots.length])
   const stepOn = tour?.steps[tour.i]
   // its keys: → ← (l h) to move, Home End, Esc to leave; while the board has the focus or the pointer, and nothing is being
   // written in the composer (WorkLayout leaves these keys to the tour then)

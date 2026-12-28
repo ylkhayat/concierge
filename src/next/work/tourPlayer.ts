@@ -425,3 +425,11 @@ export function revealPlan(
  *  the length of its text, 2 to 9 seconds. */
 export const dwellMs = (text: string) =>
   Math.max(2000, Math.min(9000, 1200 + text.split(/\s+/).filter(Boolean).length * 260))
+
+/** A past run's tour in the address (`replay`): the run, and which of what it showed. Its page (Agents) writes it and
+ *  the Board of its work walks it. */
+export const replayParam = (run: string, n: number) => `${run}~${n}`
+export function replayOf(v: string | undefined): { run: string; n: number } | undefined {
+  const m = /^(.+)~(\d+)$/.exec(v ?? '')
+  return m ? { run: m[1], n: +m[2] } : undefined
+}

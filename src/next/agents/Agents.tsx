@@ -28,6 +28,7 @@ import { Earlier } from './Earlier.tsx'
 import { AgentList } from './Now.tsx'
 import { Heading } from './Part.tsx'
 import { thisWeek } from './past.ts'
+import { replayParam } from '../work/tourPlayer.ts'
 import { useInbox } from '../inbox/useInbox.ts'
 import { DOCK_ROOM } from '../dock/place.ts' // (the air at the page's foot: the graph is laid out above it)
 import { useDockVerbs, type Subject } from '../dock/verbs.ts'
@@ -443,6 +444,15 @@ export function Agents({
         now={now}
         basic={basic}
         close={close}
+        onReplay={
+          past.kind === 'pr' // (a ticket's Board is no map: its tour's words are read in the pane)
+            ? (n) => {
+                onOpenPr(past.id)
+                setParam('pane', 'board')
+                setParam('replay', replayParam(past.key, n))
+              }
+            : undefined
+        }
         onGo={
           past.kind === 'other'
             ? undefined
