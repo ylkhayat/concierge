@@ -35,7 +35,7 @@ import { MachinesSettings } from './MachinesSettings.tsx'
 import { Integrations } from '../settings/Integrations.tsx'
 import { LiveUpdates } from './LiveUpdates.tsx'
 import { SETTINGS } from '../copy.ts'
-import { SETTINGS_INDEX, SETTINGS_SUB, type Found } from '../settingsIndex.ts'
+import { SETTINGS_INDEX, SETTINGS_SUB, type Found, titled } from '../settingsIndex.ts'
 import { Caught } from '../ui/Caught.tsx'
 import { Settled } from '../ui/Settled.tsx'
 import { Button, IconButton } from '../design/Button.tsx'
@@ -343,12 +343,14 @@ export function SettingsDialog({
       history.replaceState(history.state, '', u)
       dispatchEvent(new Event(SETTINGS_SUB))
     }
-    setTimeout(() => {
-      const el = [...(main.current?.querySelectorAll<HTMLElement>('h3, p, span, label') ?? [])].find(
-        (e) => e.childElementCount === 0 && e.textContent?.trim() === x.has,
-      )
-      const row = el?.closest<HTMLElement>('section, [data-row]') ?? el
-      if (!row) return
+    const light = (tries: number) => {
+      const el = titled(main.current, x.has)
+      // a page that reads first draws its rows when the answer is in
+      if (!el) {
+        if (x.fold) main.current?.querySelector<HTMLElement>('[aria-expanded="false"]:has([data-set-name])')?.click()
+        return void (tries && setTimeout(() => light(tries - 1), 200))
+      }
+      const row = el.closest<HTMLElement>(`[${ROW}], [data-row]`) ?? el.closest<HTMLElement>('section') ?? el
       row.scrollIntoView({ block: 'center', behavior: smooth() })
       row.animate(
         [
@@ -357,7 +359,8 @@ export function SettingsDialog({
         ],
         { duration: 1600, easing: 'ease-out' },
       )
-    }, 320) // after the page has drawn (its rise-in)
+    }
+    setTimeout(() => light(10), 320) // after the page has drawn (its rise-in)
   }
 
   const search = (
