@@ -106,6 +106,22 @@ export const SCREENS = [
     'developer',
     [{ press: '.work-primary button', says: 'Smart publish' }],
   ],
+  // every state of a piece of work, in its list (mock/states.mjs): yours, to review and the tickets, each with an item
+  // open; then the list alone
+  ['states', 'states-mine', '/review?mock=states#acme/app%23901', 'developer'],
+  ['states', 'states-review', '/review?mock=states#acme/app%23931', 'developer'],
+  ['states', 'states-tickets', '/ship?mock=states#ST-1', 'developer'],
+  ['states', 'states-review-list', '/review?mock=states', 'developer'],
+  ['states', 'states-tickets-list', '/ship?mock=states', 'developer'],
+  ['states', 'states-inbox', '/inbox?mock=states', 'developer'],
+  ['states', 'states-stack', '/review?mock=states#stack:acme/app%23921', 'developer'],
+  // and in the header of its page
+  ...[902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 932, 933].map((n) => [
+    'states',
+    `states-pr-${n}`,
+    `/review?mock=states#acme/app%23${n}`,
+    'developer',
+  ]),
   // the chat frame in every mode (one box, same place and size; only its tint, label and controls change): the panes of the same page
   ['frame', 'pr-104-activity', '/review#acme/app%23104', 'developer'],
   ['frame', 'pr-104-check', '/review?pane=check#acme/app%23104', 'developer'],

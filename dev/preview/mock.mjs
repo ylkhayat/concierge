@@ -1,3 +1,4 @@
+import { statePrs, stateTickets } from './mock/states.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 // A made-up API for looking at the UI without a server: node dev/preview/mock.mjs (port 4799). Plans, roles and the few
 // reads the app needs to start; anything else answers 404, which the app takes as "not there".
@@ -1451,12 +1452,13 @@ http
       if (process.env.MOCK_EVENTS_DROP)
         console.log(`events: last=${last ?? '-'} ${resumed ? 'resumed' : last ? 'resync' : 'fresh'}`)
       if (last && !resumed) ev('resync', 'mock restarted')
-      if (!resumed) ev('prs', listPrs, `mock:${EVENT_SEQ.n}`)
+      const states = /[?&]mock=states\b/.test(req.headers.referer ?? '') // every state of a piece of work, once (mock/states.mjs)
+      if (!resumed) ev('prs', states ? statePrs : listPrs, `mock:${EVENT_SEQ.n}`)
       if (!resumed)
         ev('exec', {
           actions: [],
           missing: [],
-          tickets: listTickets,
+          tickets: states ? stateTickets : listTickets,
           at: new Date().toISOString(),
           polling: false,
           configured: true,

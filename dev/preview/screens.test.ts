@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { STATE_IDS, stateOfPr, type PrFacts } from '../../shared/workState.ts'
 import { PATHS } from '../../src/next/shell/route.ts'
 import { SLIDES } from '../../src/next/work/slides.ts'
 // @ts-expect-error a plain module of the preview's scripts, with no types of its own
@@ -35,6 +36,20 @@ const missing = (what: string, want: string[], ok: (w: string) => boolean, line:
 test('a screen is named once', () => {
   const twice = names.filter((n, i) => names.indexOf(n) !== i)
   assert.deepEqual(twice, [], `screens named twice in screens.mjs: ${twice.join(', ')}`)
+})
+
+test('every state of a piece of work is on a screen, its page open (shared/workState.ts)', async () => {
+  process.env.MOCK_LIST = '12' // the preview's lists are made when they are read
+  // @ts-expect-error a plain module of the preview's scripts, with no types of its own
+  const { statePrs } = (await import('./mock/states.mjs')) as { statePrs: (PrFacts & { number: number })[] }
+  const opened = (n: number) => paths.some((p) => has(p, 'mock', 'states') && p.endsWith(`%23${n}`))
+  const shown = new Set(statePrs.filter((p) => opened(p.number)).map((p) => stateOfPr(p).state))
+  missing(
+    'states',
+    [...STATE_IDS],
+    (s) => shown.has(s as never),
+    (s) => `a PR of mock/states.mjs that reads as ${s}`,
+  )
 })
 
 test('every place of the shell has a screen (shell/route.ts PATHS)', () => {
