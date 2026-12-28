@@ -35,6 +35,54 @@
 .inbox-closed {
   padding-block-start: var(--s-1);
 }
+/* while you were away: a quiet band under the head, as tall as its words */
+.inbox-meanwhile {
+  display: flex;
+  flex: none;
+  align-items: start;
+  gap: var(--s-2);
+  padding: var(--s-15) var(--pane-pad);
+  background: var(--fill);
+  color: var(--fg-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.inbox-meanwhile > div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 var(--s-6);
+  min-width: 0;
+}
+.inbox-meanwhile p {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--ctl-sm);
+}
+.inbox-meanwhile p svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.inbox-meanwhile p b {
+  color: var(--fg-2);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+.inbox-meanwhile ul {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-inline-start: calc(var(--s-2) * -1); /* (its marks start under the line's own) */
+}
+.inbox-meanwhile li svg {
+  color: var(--st-ok);
+}
+.inbox-meanwhile [data-part='failed'] svg {
+  color: var(--st-fail);
+}
 /* the list's room */
 .inbox-room {
   flex: 1;

@@ -121,6 +121,36 @@ export const SCREENS = [
     [1440],
   ],
   ['settings', 'settings-machines-to-know', '/inbox?settings=machines&mock=toknow', 'developer'],
+  // back after three hours: one line of what happened, each part the way to its list, closed with one press; and no
+  // line when nothing did
+  ['inbox', 'inbox-back', '/inbox?mock=inbox-back', 'developer'],
+  [
+    'inbox',
+    'inbox-back-approved',
+    '/inbox?mock=inbox-back',
+    'developer',
+    [
+      { press: '.inbox-meanwhile button', says: 'approved', inPlace: true },
+      { there: '.inbox-closed [aria-expanded="true"]', says: 'All clear' },
+    ],
+  ],
+  [
+    'inbox',
+    'inbox-back-closed',
+    '/inbox?mock=inbox-back',
+    'developer',
+    [
+      { press: '.inbox-meanwhile button[aria-label="Close"]', inPlace: true },
+      { there: '.inbox:not(:has(.inbox-meanwhile)) .wrow' },
+    ],
+  ],
+  [
+    'inbox',
+    'inbox-back-nothing',
+    '/inbox?mock=inbox-backnone',
+    'developer',
+    [{ there: '.inbox:not(:has(.inbox-meanwhile)) .wrow' }],
+  ],
   // an agent that stopped responding needs you: asked what it is doing from its row, and its preview says what that does
   ['inbox', 'inbox-silent', '/inbox?mock=inbox-silent', 'developer'],
   [

@@ -85,6 +85,7 @@ import { label, VERSION } from '../version.ts'
 import { VIEWS } from '../views.ts'
 import { useWebMcp } from '../webmcp.ts'
 import { Calm, Inbox } from './inbox/Inbox.tsx'
+import { useLeftInbox } from './inbox/Meanwhile.tsx'
 import { keys as inboxKeys } from './inbox/current.ts'
 import { Preview } from './inbox/Preview.tsx'
 import { Open, type Opened } from './shell/Open.tsx'
@@ -388,6 +389,7 @@ export function NextApp() {
       id && !selected ? 'push' : 'replace',
     )
   }
+  useLeftInbox(dest === 'inbox') // what happened while you were away is read once you leave it
   const goPr = (id: string) => {
     if (listed) select(id)
     else {
@@ -856,6 +858,7 @@ export function NextApp() {
       onWork={() => go('work')}
       onAllRepos={() => setFocus(undefined)}
       onRepos={() => setSettingsOpen('repos')}
+      onAway={(part) => go(part === 'merged' ? 'standup' : basic ? 'work' : 'agents')}
     />
   ) : (
     <Work

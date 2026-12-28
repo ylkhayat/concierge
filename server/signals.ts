@@ -19,6 +19,7 @@ import {
 } from '../shared/inbox.ts'
 import {
   AGENT_SIGNAL,
+  AWAY_SIGNAL,
   HEADING_SIGNAL,
   prStack,
   scopeKey,
@@ -28,6 +29,9 @@ import {
   type Signals,
 } from '../shared/signals.ts'
 import { GROUPS } from '../shared/workState.ts'
+import type { Meanwhile } from './whileAway.ts'
+
+const AWAYS = Object.keys(AWAY_SIGNAL) as (keyof typeof AWAY_SIGNAL)[]
 
 export type Records = {
   prs: readonly InboxPr[]
@@ -40,6 +44,8 @@ export type Records = {
    *  every one */
   setup?: readonly unknown[]
   repos?: readonly string[]
+  /** what ended while you were away (whileAway.ts) */
+  away?: Meanwhile
   now: number
 }
 
@@ -71,7 +77,10 @@ export function signalsOf(r: Records): Signals {
       for (const g of GROUPS)
         add(HEADING_SIGNAL[g], scope, units.filter((u) => (list ? listHeading(u) : u.group) === g).length)
       const yours = units.filter(isYours).length
-      if (!list) add('setup', scope, setup)
+      if (!list) {
+        add('setup', scope, setup)
+        for (const k of AWAYS) add(AWAY_SIGNAL[k], scope, here(r.away?.[k] ?? []).length)
+      }
       add('waiting-on-you', scope, yours + (list ? 0 : setup))
       add('moving', scope, units.length - yours)
       const soon = likelyNext(rows)

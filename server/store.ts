@@ -278,6 +278,7 @@ export type Pr = {
   settledIds?: string[] // the waiting comments a run saw and found nothing to do about: Fix isn't offered again for them alone
   reviewers?: string[] // who opened the open threads (or asked for changes): who to ask for a re-review
   verdicts?: { who: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'REQUESTED' }[] // yours: each reviewer's latest word, or a request still open
+  approvedAt?: string // yours: when someone was last seen to approve it
   reviewDecision?: string | null // APPROVED | CHANGES_REQUESTED | REVIEW_REQUIRED (mine only)
   closed: boolean
   madeTickets?: { id: string; at: string; title: string }[] // tickets a handover from this PR made (index.ts /handover/new): one is not made twice
@@ -392,6 +393,7 @@ type State = {
   upstreamTold?: { at: string; behind: number } // a fork: when it was last told the original repo moved on (index.ts)
   alerts?: Record<string, import('./alerts.ts').Alert> // in-app alerts, one per PR or ticket (alerts.ts)
   conditions?: Record<string, import('../shared/setup.ts').Holds> // what is not as it should be in Concierge itself now (conditions.ts)
+  here?: import('./whileAway.ts').Here // when you were last in front of a page, on any device (whileAway.ts)
   connected?: string[] // connector fixes applied (e.g. Linear by API key), re-applied when the container is rebuilt
   usage?: import('./usage.ts').Usage // the Claude plan's windows, as the agents last reported them
   skillAdvice?: {

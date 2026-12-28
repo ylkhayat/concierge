@@ -107,6 +107,14 @@ export const SIGNALS = {
     one: 'shipped today',
     many: 'shipped today',
   },
+  'away-finished': {
+    counts: 'Runs that finished their work while you were away (server/whileAway.ts).',
+    one: 'run finished',
+    many: 'runs finished',
+  },
+  'away-merged': { counts: 'Pull requests of yours merged while you were away.', one: 'merged', many: 'merged' },
+  'away-approved': { counts: 'Pull requests of yours approved while you were away.', one: 'approved', many: 'approved' }, // prettier-ignore
+  'away-failed': { counts: 'Runs that failed while you were away.', one: 'failed', many: 'failed' },
   'findings-to-post': {
     counts: 'Findings of the review of one pull request that go out when you post it: the ones you did not drop.',
     one: 'finding to post',
@@ -143,6 +151,13 @@ export const AGENT_SIGNAL = {
   waiting: 'agents-waiting',
   queued: 'agents-queued',
 } as const satisfies Partial<Record<AgentSection, SignalName>>
+/** The parts of the line that says what happened while you were away, in its order. */
+export const AWAY_SIGNAL = {
+  finished: 'away-finished',
+  merged: 'away-merged',
+  approved: 'away-approved',
+  failed: 'away-failed',
+} as const satisfies Record<string, SignalName>
 /** Signals that are sums, and what they are the sum of: a screen that shows both must agree (audit/predicates.ts). */
 export const SUMS: Partial<Record<SignalName, readonly SignalName[]>> = {
   'waiting-on-you': ['setup', 'ready-to-publish', 'needs-you', 'failing'],

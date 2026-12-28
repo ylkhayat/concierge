@@ -5,9 +5,14 @@ import { conditions, setupNow } from '../conditions.ts'
 import { config } from '../config.ts'
 import { every } from '../every.ts'
 import { whenJoins } from '../join.ts'
+import { fleet } from '../fleet.ts'
 import { live, stale } from '../live.ts'
+import { token as machineToken } from '../machines.ts'
+import { peers as replicaPeers } from '../replica.ts'
+import { call } from '../worker.ts'
 import { bus } from '../runner.ts'
 import { signalsOf, signalsPush } from '../signals.ts'
+import { awayAt, awayRead, hereNow, meanwhileNow } from '../whileAway.ts'
 import { desk } from './frontDesk.ts'
 import { awayHere } from './scopeView.ts'
 import { prsHub } from './stream.ts'
@@ -23,7 +28,8 @@ export const signals = signalsPush((self) => {
     runs: runningRuns().map((r) => ({ ...r, quiet: silent.has(r.key) })),
     routed: desk.list(),
     alerts: alerts(),
-    setup: setupNow(),
+    setup: conditionsNow().setup,
+    away: meanwhileNow(),
     repos: Object.keys(config.repos).filter((x) => !away.has(x)),
     now: Date.now(),
   })
@@ -48,21 +54,51 @@ const conditionsView = () => ({
   }),
 })
 export type ConditionsView = ReturnType<typeof conditionsView>
-let told = ''
-/** The pages read it again when it says something else: one started or ended, a machine asks, or its 30 minutes are over. */
-const tellSetup = () => {
-  const now = JSON.stringify(conditionsView())
-  if (now === told) return
-  told = now
-  stale('/conditions')
-  signals.refresh()
+// a machine that follows shows what the main one says (scopeView.ts FLEET_VIEW): who asks to join is known there only,
+// so the number beside the heading is counted from the same answer
+let theirs: ConditionsView | undefined
+const conditionsNow = () => theirs ?? conditionsView()
+async function readTheirs() {
+  const main = fleet.mayWrite() ? undefined : (await replicaPeers()).find((p) => p.active)
+  theirs = main && (await call<{ status: number; text: string }>(main.base, machineToken(), 'POST', '/x/api', { method: 'GET', path: '/api/conditions' }, 10_000).then((r) => (r.status === 200 ? (JSON.parse(r.text) as ConditionsView) : undefined), () => theirs)) // prettier-ignore
+}
+const awayView = () => ({ away: awayAt() })
+export type AwayView = ReturnType<typeof awayView>
+const told = new Map<string, string>()
+/** The pages read these again when they say something else: a condition started or ended, a machine asks, or its 30
+ *  minutes are over; you are away, or back. */
+const tell = () => {
+  let moved = false
+  for (const [path, view] of [
+    ['/conditions', conditionsNow],
+    ['/away', awayView],
+  ] as const) {
+    const now = JSON.stringify(view())
+    if (now === told.get(path)) continue
+    told.set(path, now)
+    stale(path)
+    moved = true
+  }
+  if (moved) signals.refresh()
 }
 
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startSignals() {
   app.get('/conditions', (c) => c.json(conditionsView()))
-  bus.on('setup', tellSetup)
-  whenJoins(tellSetup)
+  bus.on('setup', tell)
+  whenJoins(tell)
+  // when you are away, and what happened then (whileAway.ts): a page in front of you says so, and its line once read
+  app.get('/away', (c) => c.json(awayView()))
+  app.post('/here', (c) => {
+    hereNow()
+    tell()
+    return c.json({ ok: true })
+  })
+  app.post('/away/read', (c) => {
+    awayRead()
+    tell()
+    return c.json({ ok: true, view: [{ path: '/away', data: awayView() }] })
+  })
   bus.on('lists', signals.refresh) // a list was just sent: what counts it goes right after
   bus.on('change', refresh) // the front desk and the runs
   live.on('stale', (paths: string[]) => {
@@ -74,8 +110,8 @@ export function startSignals() {
   every(
     'signals',
     async () => {
-      if (signals.open()) await hearRuns()
-      tellSetup()
+      if (signals.open()) await Promise.all([hearRuns(), readTheirs()])
+      tell()
       signals.refresh()
     },
     30_000,

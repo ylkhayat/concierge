@@ -88,3 +88,21 @@ test('a run that stopped responding makes its pull request, or its ticket, need 
   assert.deepEqual(groups(), [['pr:o/r#4', 'Needs you'], ['ticket:AB-2', 'Needs you']]) // prettier-ignore
   silent.clear()
 })
+
+test('a page in front of you says so; back after half an hour, what happened is told until its line is closed', async () => {
+  const { startSignals } = await import('./app/signals.ts')
+  const { app } = await import('./app/works.ts')
+  startSignals()
+  const get = async () => (await (await app.request('/api/away')).json()) as { away?: { from: string; to?: string } }
+  const post = (path: string) => app.request(`/api${path}`, { method: 'POST', body: '{}' })
+  await post('/here')
+  assert.equal((await get()).away, undefined)
+  const from = new Date(Date.now() - 3 * 3600e3).toISOString()
+  state.here = { at: from }
+  assert.deepEqual((await get()).away, { from })
+  await post('/here')
+  assert.equal((await get()).away?.from, from)
+  assert.ok((await get()).away?.to)
+  await post('/away/read')
+  assert.equal((await get()).away, undefined)
+})

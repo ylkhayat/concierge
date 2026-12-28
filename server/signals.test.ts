@@ -43,6 +43,13 @@ const tickets = 'needs-you tend todo in-progress stalled shipped handed closed'
   .split(' ')
   .map((b, i) => ticket(`AC-${i}`, b, i % 2 ? { repo: 'acme/app' } : {}))
 
+test('what happened while you were away is counted for everything and for each repository', () => {
+  const away = { finished: [{ repo: 'acme/app' }, { repo: 'acme/web' }], failed: [{}], merged: [], approved: [] }
+  const s = signalsOf({ prs: [], tickets: [], runs: [], routed: [], repos: ['acme/app'], away, now: NOW })
+  assert.deepEqual(s.counts.all, { 'away-finished': 2, 'away-failed': 1 })
+  assert.deepEqual(s.counts['acme/app'], { 'away-finished': 1 })
+})
+
 test('Setup is counted in every list-less scope, a repository with no work too, and in what waits on you', () => {
   const none = signalsOf({ prs: [], tickets: [], runs: [], routed: [], setup: [{}, {}], repos: ['acme/app'], now: NOW })
   assert.deepEqual(none.counts.all, { setup: 2, 'waiting-on-you': 2 })

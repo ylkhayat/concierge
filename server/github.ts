@@ -905,6 +905,7 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     // no longer holds, and a pass works through what they asked)
     const asked = (v?: { who: string; state: string }[]) =>
       new Set((v ?? []).filter((x) => x.state === 'CHANGES_REQUESTED').map((x) => x.who))
+    if (prev && newApproval(prev.verdicts, state.prs[id].verdicts)) state.prs[id].approvedAt = new Date().toISOString()
     const before = asked(prev?.verdicts)
     if (prev && [...asked(state.prs[id].verdicts)].some((w) => !before.has(w))) {
       state.prs[id].feedbackAt = new Date().toISOString()
@@ -946,6 +947,10 @@ export function verdictsOf(
   const rank = { CHANGES_REQUESTED: 0, REQUESTED: 1, COMMENTED: 2, APPROVED: 3 }
   return [...latest].map(([who, state]) => ({ who, state })).sort((a, b) => rank[a.state] - rank[b.state])
 }
+
+/** Whether someone approves now who did not at the last look. */
+export const newApproval = (was: Verdict[] = [], is: Verdict[] = []) =>
+  is.some((v) => v.state === 'APPROVED' && !was.some((w) => w.who === v.who && w.state === 'APPROVED'))
 
 /** Who approved, by their latest verdict (oldest review first; a comment alone changes nothing). */
 export function approvedNow(reviews: { who?: string; state: string }[]): Set<string> {

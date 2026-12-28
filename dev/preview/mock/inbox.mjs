@@ -6,6 +6,8 @@
 //   ?mock=inbox-silent the same, and one agent stopped responding in the middle of its turn
 //   ?mock=inbox-join   the same, a machine asks to join and a sign-in broke: both under Setup
 //   ?mock=inbox-signin nothing of the work needs you, and a sign-in broke
+//   ?mock=inbox-back   back after three hours, with what happened meanwhile
+//   ?mock=inbox-backnone the same, and nothing happened
 //   ?mock=inbox-calm   only what moves without you: nothing needs you
 //   ?mock=inbox-none   no work at all, as on a new install
 //   ?mock=inbox-late, inbox-calmlate, inbox-nonelate   the first, the calm and the empty one, and the lists arrive late
@@ -206,6 +208,16 @@ const JOIN = { id: 'x1', name: 'harbor-mini', ip: '100.101.102.104', login: 'sam
 function make(mode) {
   return { holds: [], joins: [], ...setupIn(mode), ...listsIn(mode) }
 }
+const app = (n) => Array.from({ length: n }, () => ({ repo: 'acme/app' }))
+/** What GET /away answers such a page, and what its line counts (server/whileAway.ts). */
+export const inboxAway = (mode) => {
+  if (!/^inbox-back/.test(mode ?? '') || open.get(mode)?.lists.awayRead) return {}
+  const n = mode === 'inbox-back' ? [4, 2, 1, 1] : [0, 0, 0, 0]
+  return {
+    away: { from: ago(190), to: ago(1) },
+    meanwhile: { finished: app(n[0]), merged: app(n[1]), approved: app(n[2]), failed: app(n[3]) },
+  }
+}
 const setupIn = (mode) =>
   mode === 'inbox-join' ? { holds: [SIGN_IN], joins: [JOIN] } : mode === 'inbox-signin' ? { holds: [SIGN_IN] } : {}
 /** What GET /conditions answers such a page. */
@@ -270,6 +282,11 @@ export function inboxWrite(mode, path, body) {
       else x.snoozed = body.on ? { ...(body.until && { until: body.until }) } : undefined
     }
     at.tell(at.lists)
+  }
+  if (path === '/away/read' && at) {
+    at.lists.awayRead = true
+    at.tell(at.lists)
+    return { status: 200, body: { ok: true, view: [{ path: '/away', data: {} }] } }
   }
   if (path.startsWith('/machines/joins/') && at) {
     at.lists.joins = []

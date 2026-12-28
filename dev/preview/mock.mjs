@@ -1,4 +1,4 @@
-import { heldOf, inboxLate, inboxLists, inboxMode, inboxPrs, inboxSetup, inboxWrite } from './mock/inbox.mjs'
+import { heldOf, inboxAway, inboxLate, inboxLists, inboxMode, inboxPrs, inboxSetup, inboxWrite } from './mock/inbox.mjs'
 import { published, statePrs } from './mock/states.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 // A made-up API for looking at the UI without a server: node dev/preview/mock.mjs (port 4799). Plans, roles and the few
@@ -1591,6 +1591,7 @@ const mock = http
             routed: deskState.routed,
             alerts: mockOf(req) === 'empty' ? [] : alertsNow(),
             setup: inbox ? inboxSetup(inbox) : [],
+            away: inboxAway(inbox).meanwhile,
             now: Date.now(),
           }),
         )
@@ -1599,7 +1600,7 @@ const mock = http
         inboxLists(inbox, (l) => {
           ev('prs', l.prs)
           ev('exec', board(l.tickets))
-          ev('stale', ['/conditions'])
+          ev('stale', ['/conditions', '/away'])
           res.signals()
         })
       // ?mock=states: every state of a piece of work, once (mock/states.mjs); empty, quiet: mock/empty.mjs
@@ -4122,6 +4123,8 @@ const mock = http
         return json(res, { logins: ['me@acme.com', 'sam@acme.com'], you: 'me@acme.com', proxied: true, fromEnv: [] })
       // (MOCK_ALERTS=1: the machine its alert says is asking; else none)
       // what is wrong with Concierge itself: under Setup on the Inbox's own pages, and the rest on Settings → Machines
+      if (p === '/here') return json(res, { ok: true })
+      if (p === '/away') return json(res, { away: inboxAway(inboxMode(req)).away })
       if (p === '/conditions')
         return json(res, {
           setup: inboxMode(req) ? inboxSetup(inboxMode(req)) : [],

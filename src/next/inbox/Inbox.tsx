@@ -39,6 +39,7 @@ import { isLeft, untilSays, type Left } from './away.ts'
 import { bringBack, broughtBack, forget, nextUndo, putAway, undoLast, useLeft } from './awayStore.ts'
 import { keys, useSayCurrent } from './current.ts'
 import { usePublishHeld } from './heldStore.ts'
+import { Meanwhile, useAwayRead, type AwayPart } from './Meanwhile.tsx'
 import { doVerb, RowButton, useRowPublish } from './RowButton.tsx'
 import { plainClick, Reading } from './Rows.tsx'
 import { SkillPlans, useReadyPlans } from './SkillPlans.tsx'
@@ -276,6 +277,7 @@ export function Inbox({
   onWork,
   onAllRepos,
   onRepos,
+  onAway,
 }: {
   focus?: string
   selected?: string
@@ -287,6 +289,8 @@ export function Inbox({
   onAllRepos: () => void
   /** to where the repositories are chosen: the one thing to do when there is no work at all */
   onRepos: () => void
+  /** to the list one part of what happened while you were away is in; those approved are here */
+  onAway: (part: Exclude<AwayPart, 'approved'>) => void
 }) {
   const read = useItems(focus),
     plans = useReadyPlans(),
@@ -300,7 +304,11 @@ export function Inbox({
     said = useSignal('moving', scope) !== undefined,
     // with the ready plans, so their lines never arrive after the rest; and where nothing needs you, with the numbers
     // its sentence and the pane beside it are made of
-    all = plans && setup && (said || read?.some((i) => !i.away && isYours(i))) ? read : undefined
+    { read: awayRead, away: wasAway } = useAwayRead(),
+    all =
+      plans && setup && awayRead && (said || !wasAway) && (said || read?.some((i) => !i.away && isYours(i)))
+        ? read
+        : undefined
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set()),
     [awayOpen, setAwayOpen] = useState(false),
     [at, setAt] = useState<{ key?: string; i: number }>({ i: 0 })
@@ -490,6 +498,13 @@ export function Inbox({
         </li>
       )
     })
+  // what was approved while you were away is under All clear: unfolded, and brought into sight
+  const toClear = useRef(false)
+  useEffect(() => {
+    if (!toClear.current || !unfolded.has('All clear')) return
+    toClear.current = false
+    list.current?.querySelector('.inbox-closed > section:last-child')?.scrollIntoView({ block: 'start' })
+  })
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set())
   const flip = (set: ReadonlySet<string>, k: string) => {
     const next = new Set(set)
@@ -536,6 +551,16 @@ export function Inbox({
           </Button>
         )}
       </header>
+      {all && (
+        <Meanwhile
+          scope={scope}
+          onOpen={(part) => {
+            if (part !== 'approved') return onAway(part)
+            setUnfolded((u) => new Set(u).add('All clear'))
+            toClear.current = true
+          }}
+        />
+      )}
       <div className="inbox-room" {...open.bind}>
         <div className="list-scroll">
           <div ref={list} className={`work-rows ${all ? '' : 'h-full'}`}>

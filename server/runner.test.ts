@@ -151,6 +151,10 @@ test('asking to review again: not those whose latest verdict is an approval', as
     [...approvedNow([r('sam', 'CHANGES_REQUESTED'), r('sam', 'APPROVED'), r('sam', 'COMMENTED')])],
     ['sam'],
   ) // approved since: a later comment changes nothing
+  const { newApproval, verdictsOf } = await import('./github.ts')
+  const v = (...rs: { who: string; state: string }[]) => verdictsOf(rs, new Set(), 'me')
+  assert.equal(newApproval(v(r('sam', 'COMMENTED')), v(r('sam', 'APPROVED'))), true)
+  assert.equal(newApproval(v(r('sam', 'APPROVED')), v(r('sam', 'APPROVED'), r('lee', 'COMMENTED'))), false)
   assert.deepEqual([...approvedNow([r('lee', 'APPROVED'), r('lee', 'CHANGES_REQUESTED')])], []) // asked for changes after approving
   assert.deepEqual([...approvedNow([r('ann', 'COMMENTED')])], [])
 })
