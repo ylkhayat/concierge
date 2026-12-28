@@ -27,6 +27,8 @@
 // Lengths are the window's pixels (getBoundingClientRect); a token's length is multiplied by the page's zoom.
 // Every export here is additive: a new rule is a new function and a new name in `Rule`, nothing else changes.
 
+import { SUMS, type SignalName } from '../../../shared/signals.ts'
+import { GROUPS } from '../../../shared/workState.ts'
 import { cutBoxes } from '../../dev/stressCheck.ts'
 
 export type Rule =
@@ -1032,9 +1034,17 @@ export function sameCount(a: string, b: string): boolean {
     y = read(b)
   return x.n === y.n || (x.cap && y.n >= x.n) || (y.cap && x.n >= y.n)
 }
-/** One name and one scope, one number: every other place that draws it is held against the first. */
+/** The one number in a drawn count; none for a cap ("99+"), which could be any from it up. */
+const numberIn = (s: string) => (/\d\+/.test(s) ? undefined : Number(s.match(/\d+/)?.[0] ?? NaN))
+/**
+ * One name and one scope, one number: every other place that draws it is held against the first. A sum is held against
+ * its parts (shared/signals.ts SUMS): the parts on the screen are never more than the whole. And a list's heading that
+ * a signal counts (Needs you, Failing) draws that signal, not a number of its own; one you filtered counts what it shows.
+ */
 export function signal(root: ParentNode = document): Fault[] {
   const out: Fault[] = []
+  const fault = (say: string, a: Element, b: Element) =>
+    out.push({ rule: 'signal', say, at: [pathOf(a), pathOf(b)], box: boxOf(b.getBoundingClientRect()) })
   const first = new Map<string, Element>()
   for (const el of root.querySelectorAll('[data-signal]')) {
     if (!seen(el)) continue
@@ -1042,12 +1052,25 @@ export function signal(root: ParentNode = document): Fault[] {
     const was = first.get(name)
     if (!was) first.set(name, el)
     else if (!sameCount(was.textContent ?? '', el.textContent ?? ''))
-      out.push({
-        rule: 'signal',
-        say: `${name} is "${was.textContent}" at ${pathOf(was)} and "${el.textContent}" at ${pathOf(el)}`,
-        at: [pathOf(was), pathOf(el)],
-        box: boxOf(el.getBoundingClientRect()),
-      })
+      fault(`${name} is "${was.textContent}" at ${pathOf(was)} and "${el.textContent}" at ${pathOf(el)}`, was, el)
+  }
+  for (const [name, whole] of first) {
+    const [, signalName, scope] = /^(\S+) \((.*)\)$/.exec(name)!
+    const parts = (SUMS[signalName as SignalName] ?? []).flatMap((p) => first.get(`${p} (${scope})`) ?? [])
+    const sum = parts.reduce((n, el) => n + (numberIn(el.textContent ?? '') ?? NaN), 0)
+    if (sum > (numberIn(whole.textContent ?? '') ?? NaN))
+      fault(
+        `${name} is "${whole.textContent}" at ${pathOf(whole)}, and its parts are ${sum}: ${parts.map((el) => `"${el.textContent}" at ${pathOf(el)}`).join(', ')}`,
+        whole,
+        parts.at(-1)!,
+      )
+  }
+  if ([...root.querySelectorAll<HTMLInputElement>('input[data-filter]')].some((f) => f.value)) return out
+  for (const h of root.querySelectorAll('.wgroup, .section-label')) {
+    const n = h.querySelector('.count')
+    const name = (h.textContent ?? '').replace(/\d.*$/, '').trim()
+    if (n && seen(n) && !n.getAttribute('data-signal') && (GROUPS as readonly string[]).includes(name))
+      fault(`the heading ${name} counts for itself ("${n.textContent}"): it is a signal`, h, n)
   }
   return out
 }

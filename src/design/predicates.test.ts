@@ -15,13 +15,53 @@ test('signal: one name in one scope shows one number, and a fault names both pla
     getAttribute: (a: string) => ({ class: cls, 'data-signal': name, 'data-scope': scope })[a] ?? null,
     getBoundingClientRect: () => ({ left: 0, top: 0, right: 9, bottom: 9 }),
   })
-  const faults = (...els: object[]) => signal({ querySelectorAll: () => els } as unknown as ParentNode)
+  const faults = (...els: object[]) =>
+    signal({ querySelectorAll: (q: string) => (q === '[data-signal]' ? els : []) } as unknown as ParentNode)
   assert.deepEqual(faults(at('a', 'needs-you', 'all', '3'), at('b', 'needs-you', 'all', '3 need you')), [])
   assert.deepEqual(faults(at('a', 'needs-you', 'all', '3'), at('b', 'needs-you', 'pr', '2')), [])
   assert.deepEqual(faults(at('a', 'needs-you', 'all', '3'), at('b', 'needs-you', 'all', '1', false)), [])
   const [f, ...more] = faults(at('a', 'needs-you', 'all', '3'), at('b', 'needs-you', 'all', '1 needs you'))
   assert.deepEqual([f.at, more], [['span.a', 'span.b'], []])
+  // the Agents page: the rail and the foot said 2, the heading counted a helper too
+  assert.equal(
+    faults(
+      at('rail', 'agents-working', 'all', '2'),
+      at('foot', 'agents-working', 'all', '2 agents running'),
+      at('h', 'agents-working', 'all', '3'),
+    ).length,
+    1,
+  )
+  // a sum and its parts: the rail said 13 over the headings Needs you 11 and Failing 5
+  const inbox = (whole: string) => [
+    at('rail', 'waiting-on-you', 'all', whole),
+    at('a', 'needs-you', 'all', '11'),
+    at('b', 'failing', 'all', '5'),
+  ]
+  assert.match(faults(...inbox('13'))[0].say ?? '', /waiting-on-you \(all\) is "13".*parts are 16/)
+  assert.deepEqual([faults(...inbox('16')), faults(...inbox('99+'))], [[], []])
+  assert.deepEqual(faults(at('rail', 'waiting-on-you', 'all', '13'), at('a', 'needs-you', 'acme/app mine', '40')), [])
   assert.ok(sameCount('99+', '140 working') && !sameCount('99+', '98') && !sameCount('9', '99+'))
+})
+
+test('signal: a heading a signal counts draws the signal, not a number of its own', () => {
+  const page = (name: string, own: boolean, filter = '') => {
+    const n = {
+      tagName: 'SPAN',
+      textContent: '5',
+      parentElement: null,
+      checkVisibility: () => true,
+      getAttribute: (a: string) => (a === 'class' ? 'count' : a === 'data-signal' && !own ? 'needs-you' : null),
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 9, bottom: 9 }),
+    }
+    const h = { ...n, tagName: 'H3', textContent: `${name}5`, querySelector: () => n }
+    return {
+      querySelectorAll: (q: string) => (/section-label/.test(q) ? [h] : /input/.test(q) ? [{ value: filter }] : []),
+    } as unknown as ParentNode
+  }
+  assert.equal(signal(page('Needs you', true)).length, 1)
+  assert.deepEqual(signal(page('Needs you', false)), [])
+  assert.deepEqual(signal(page('Bookmarked', true)), []) // no signal counts it
+  assert.deepEqual(signal(page('Needs you', true, 'seat')), []) // filtered: the size of what is shown
 })
 
 test('markdown: a heading or bold shown as it was written', () => {
