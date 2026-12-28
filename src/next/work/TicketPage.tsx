@@ -332,7 +332,7 @@ export function NextTicketThread(given: TicketThreadProps) {
               tone: 'fail',
             }
           : next === 'pr' && own.state === 'reviewers' // its PR is open and green: its reviewers have it, as the lists say
-            ? { who: 'reviewers', state: 'waiting', line: 'Waits on reviewers', tone: 'idle' }
+            ? { who: 'reviewers', state: 'waiting', line: 'Its PR is open and green', tone: 'idle' }
             : next
               ? { who: 'you', state: 'ready', line: YOURS[next](t), tone: 'wait' }
               : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }

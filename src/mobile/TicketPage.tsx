@@ -94,7 +94,7 @@ export function TicketPage({
         back={back}
         below={!!t.repo}
         head={
-          <div className="ios-head pb-3">
+          <div className="ios-head pb-1">
             <p className="ios-foot ios-dim">{[t.id, t.repo?.split('/')[1]].filter(Boolean).join(' · ')}</p>
             <h1 className="mt-1 ios-title2">{t.title}</h1>
             <p className="mt-2 flex flex-wrap items-center gap-x-2 ios-sub ios-dim">

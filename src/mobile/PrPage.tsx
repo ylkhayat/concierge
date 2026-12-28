@@ -130,7 +130,7 @@ export function PrPage({
         back={back}
         below
         head={
-          <div className="ios-head pb-3">
+          <div className="ios-head pb-1">
             <p className="ios-foot ios-dim">
               {repoOf(pr)}#{pr.number}
               {stackAt}
