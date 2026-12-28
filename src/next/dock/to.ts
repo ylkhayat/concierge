@@ -2,7 +2,7 @@
 // agents the server says both, and why (GET /frontdesk/to, shared/frontDesk.ts Address); the box only shows it. What
 // the server has no part in (the guide, a place to go, a page's own listener) is said here in the same shape, so the
 // line is there for every message. Pure (to.test.ts); ToLine.tsx draws it.
-import type { Choice, Effect, Routed } from '../../../shared/frontDesk.ts'
+import type { Address, Choice, Effect, Routed } from '../../../shared/frontDesk.ts'
 
 /** What the box asks the server: for the item of the page (`open`), or for whoever the words are for. */
 export type AskTo = { here?: string; open?: boolean }
@@ -44,6 +44,21 @@ export const talkSaid = (name: string): Said => ({
   does: 'answers beside the work',
   why: 'You chose it: read-only, the work is not changed.',
 })
+
+/** Your answer to a question on a card of the Board, where the work has no agent of yours: it stays on the card. */
+export const keptSaid: Said = {
+  who: 'page',
+  name: 'A note on the card',
+  does: 'kept as a note',
+  why: 'It is not your pull request: your answer is kept here, and nobody is told.',
+}
+/** Where it has one: that agent, which gets it at once. At work, it reads it between two steps: nothing is held. */
+export const answerTo = (at: Address | undefined): Address | undefined =>
+  at && {
+    ...at,
+    ...(at.to?.effect === 'held' && { to: { ...at.to, effect: 'continues' as const } }),
+    why: 'Your answer goes with its question, and stays on the card.',
+  }
 
 /** What sending does, in the line's own words. */
 export const EFFECT: Record<Effect, string> = {

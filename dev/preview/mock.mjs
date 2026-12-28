@@ -2952,7 +2952,7 @@ const mock = http
             ],
       })
     if (p === '/standup/days') return json(res, { at: [] })
-    // the Board's Domain page: #107 has its record, every other PR's is being written. A page opened with
+    // the Board's Domain page: #104, #107 and #110 have their record, every other PR's is being written. A page opened with
     // ?mock=domain-plain: with nothing to decide, no screens and no words; domain-writing: being written; domain-old:
     // written for an earlier commit; domain-ask: none until it is asked for, then written in two seconds
     if (/^\/prs\/[^/]+\/domain$/.test(p)) {
@@ -2966,7 +2966,7 @@ const mock = http
         return json(res, { ok: true })
       }
       const age = Date.now() - domainAsked,
-        writing = how === 'writing' || !decodeURIComponent(p).includes('#107/') || (how === 'ask' && age < 2000)
+        writing = how === 'writing' || !/#(104|107|110)\//.test(decodeURIComponent(p)) || (how === 'ask' && age < 2000)
       return json(res, {
         domain: writing || (how === 'ask' && !domainAsked) ? null : how === 'plain' ? plain : mockDomain,
         stale: how === 'old',

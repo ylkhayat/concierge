@@ -6,6 +6,17 @@
 const pr = (n) => `/review#acme/app%23${n}`
 // words written in the chat box
 const say = (words) => ({ press: '[data-composer]', type: words, inPlace: true })
+// an answer to the nth question of the Domain page, sent, then found on its card with what the card says of it
+const answered = (n, words, says = words) => {
+  const card = `.dp-ask:nth-child(${n + 1})`
+  return [
+    { press: `${card} button`, says: 'Answer', inPlace: true },
+    say(words),
+    { press: '.work-send', inPlace: true },
+    { press: `${card} .dp-say`, says: words, inPlace: true },
+    { press: `${card} .dp-say`, says, inPlace: true },
+  ]
+}
 // the phone's app has no address for an open item: its list, the item's row, then the bar that opens the message sheet
 export const PHONE = [390, 844]
 const sheet = (number, ...steps) => [
@@ -302,6 +313,22 @@ export const SCREENS = [
     '/review?pane=board&page=domain#acme/app%23107',
     'product',
     [{ press: '.dp-ask button', says: 'Answer' }],
+  ],
+  // answers given on a card, whatever they sound like and with the agent at work: each stays on its card, which says
+  // where it went; on someone else's pull request it is a note, and only that
+  [
+    'frame',
+    'pr-110-domain-answered',
+    '/review?pane=board&page=domain#acme/app%23110',
+    'product',
+    [...answered(0, 'Is it for trial accounts too?'), ...answered(1, 'Fix AC-200 first.')],
+  ],
+  [
+    'frame',
+    'pr-104-domain-note',
+    '/review?pane=board&page=domain#acme/app%23104',
+    'product',
+    answered(0, 'Is it for trial accounts too?', 'Kept as a note'),
   ],
   ['frame', 'pr-107-description', '/review?pane=description#acme/app%23107', 'developer'],
   ['frame', 'pr-104-explain', '/review?pane=explain#acme/app%23104', 'developer'],

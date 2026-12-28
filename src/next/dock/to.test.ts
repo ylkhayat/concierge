@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import type { Routed } from '../../../shared/frontDesk.ts'
-import { nameOf, notSent, said, talkSaid, pageSaid, placeSaid, toPath, waitingOf } from './to.ts'
+import type { Address, Routed } from '../../../shared/frontDesk.ts'
+import { answerTo, keptSaid, nameOf, notSent, said, talkSaid, pageSaid, placeSaid, toPath, waitingOf } from './to.ts'
 
 const routed = (id: string, over: Partial<Routed>): Routed =>
   ({
@@ -55,4 +55,12 @@ test('the line never cuts the task or its number: only the title gives way', () 
   assert.match(css, /\.to-chip > b \{\s*flex: none/)
   assert.match(css, /\.to-name \{\s*flex: none/)
   assert.match(css, /\.to-title \{[^}]*text-overflow: ellipsis/)
+})
+test('an answer to a card is never held, and says it goes to an agent only where there is one', () => {
+  const at = { to: { key: 'pr:a/b#1', effect: 'held' }, why: 'It is working.' } as Address
+  assert.equal(answerTo(at)?.to?.effect, 'continues')
+  assert.notEqual(answerTo(at)?.why, at.why)
+  assert.equal(answerTo(undefined), undefined)
+  assert.equal(keptSaid.does, 'kept as a note')
+  assert.ok(!/agent/i.test(Object.values(keptSaid).join(' ')))
 })

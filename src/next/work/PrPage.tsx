@@ -69,6 +69,7 @@ import { Stack } from '../../design/layout/Stack.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import { appendDraft } from '../../draft.ts'
 import { focusDock } from '../dock/dom.ts'
+import { dock } from '../dock/store.ts'
 import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedFailed, useFeedLoading, useWholeTicket } from '../../lib.ts'
@@ -381,29 +382,23 @@ export function NextPrThread(given: PrThreadProps) {
   }, [asked])
   const answering = !!asked && !tell
   const [about, setAbout] = useState<string>() // the Board's box you are on: the box asks about it
-  // a question of the Domain page you are answering: the box is its answer box until your note is on its card, or the
-  // page is turned (`was`: the last note you left there before)
-  const noteOn = (key: string) => pr.notes?.findLast((n) => n.box === key && n.by === 'you')?.id
-  const [answerOn, setAnswerTo] = useState<{ key: string; title: string; was?: string }>()
-  const answerTo =
-    answerOn && slide === 'board' && pager.at === DOMAIN && !pane && noteOn(answerOn.key) === answerOn.was
-      ? answerOn
-      : undefined
+  // a question of the Domain page you are answering: the box is its answer box until your answer is on its card, or the
+  // page is turned
+  const [answerOn, setAnswerTo] = useState<{ key: string; title: string }>()
+  const answerTo = slide === 'board' && pager.at === DOMAIN && !pane ? answerOn : undefined
   const slideRef = useRef(slide)
   slideRef.current = slide // (said on the Board: the agent may draw its answer there)
   const box = (
     <NextSteps
       more={() =>
-        answerTo
-          ? { box: answerTo.key, title: answerTo.title }
-          : slideRef.current === 'board' && nextQ.data?.board
-            ? {
-                board: {
-                  keys: boardKeys(pr.id),
-                  ...(nextQ.data.board >= 2 && { tour: true, nodes: boardNodes(pr.id) }),
-                },
-              }
-            : undefined
+        slideRef.current === 'board' && nextQ.data?.board
+          ? {
+              board: {
+                keys: boardKeys(pr.id),
+                ...(nextQ.data.board >= 2 && { tour: true, nodes: boardNodes(pr.id) }),
+              },
+            }
+          : undefined
       }
       thread={`pr:${pr.id}`}
       attach={lane}
@@ -414,8 +409,23 @@ export function NextPrThread(given: PrThreadProps) {
       asking={
         answerTo?.title ?? (asked ? plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question' : undefined)
       }
-      replyUrl={`/prs/${enc(pr.id)}/${answerTo ? (pr.mine ? 'notes/answer' : 'notes') : 'reply'}`}
+      replyUrl={`/prs/${enc(pr.id)}/reply`}
       nextUrl={nextUrl}
+      card={
+        answerTo && {
+          key: answerTo.key,
+          agent: !!pr.mine,
+          send: (text) =>
+            api(`/prs/${enc(pr.id)}/${pr.mine ? 'notes/answer' : 'notes'}`, {
+              text,
+              box: answerTo.key,
+              title: answerTo.title,
+            }).then(() => {
+              setAnswerTo(undefined)
+              dock.say(pr.mine ? 'Sent to its agent, with the question' : 'Kept as a note', undefined, 'hint')
+            }),
+        }
+      }
       offered={nextQ.data?.steps?.directions}
       toast={toast}
       placeholder={
@@ -1282,7 +1292,7 @@ export function NextPrThread(given: PrThreadProps) {
     on: slide === 'board' && pager.at === DOMAIN,
     answering: answerTo?.key,
     onAnswer: (q) => {
-      setAnswerTo({ key: q.key, title: q.title, was: noteOn(q.key) })
+      setAnswerTo({ key: q.key, title: q.title })
       requestAnimationFrame(() => focusDock('mode'))
     },
   })

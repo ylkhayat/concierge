@@ -31,7 +31,7 @@ import {
   Working,
   type Asked,
 } from '../next/dock/parts.tsx'
-import { notSent, said as SAYS, talkSaid, type Peek } from '../next/dock/to.ts'
+import { answerTo, keptSaid, notSent, said as SAYS, talkSaid, type Peek } from '../next/dock/to.ts'
 import { Reason, ToLine, useAddress, WaitingLine, type Other } from '../next/dock/ToLine.tsx'
 import { useDeskWrites } from '../next/dock/useDesk.ts'
 import { dock, useDockSnapshot, useSlice } from '../next/dock/store.ts'
@@ -90,12 +90,17 @@ export function NextSteps({
   asking,
   shipTo,
   sendsTo,
+  card,
 }: {
   thread: string // the PR or ticket ("pr:<id>", "ticket:<id>"): whose draft the box keeps, and whose conversation shows your words at once
   /** words to the agent by a send of the page's own, not a POST to `replyUrl` (Plans: the planner's `say`, and a new plan made from the words) */
   shipTo?: (words: string) => Promise<unknown>
   /** where the words go when there is no choice to make: said in the header row's slot, in place of the Send-to picker (Plans: "The planner") */
   sendsTo?: string
+  /** the words are your answer to a question on a card of the page (the Board's Domain page): they go to it as they are,
+   *  whatever they say and whatever the agent is doing. `key`: which question; `agent`: there is one to send them to, else they
+   *  are kept as a note */
+  card?: { key: string; agent: boolean; send: (words: string) => Promise<unknown> }
   more?: () => Record<string, unknown> | undefined // more for the reply's body (the Board: what is drawn); none: as before
   replyUrl: string
   placeholder?: string
@@ -198,7 +203,7 @@ export function NextSteps({
         : [],
     [hooks, text, setText],
   )
-  const slash = useSlash(hooks ? [...(commands ?? []), ...moves] : commands, text, () => setText(''))
+  const slash = useSlash(card ? undefined : hooks ? [...(commands ?? []), ...moves] : commands, text, () => setText(''))
   const mention = useMention(text, setText)
   // what is per target (the box is one box for every target: the dock's store keeps these by the target's key)
   const [sentTo, setSentTo] = useSlice<{ lane: Lane; text: string; how?: string }>(thread, 'sentTo') // where your last words went, to send them elsewhere
@@ -226,21 +231,35 @@ export function NextSteps({
   const picked = chosen?.thread === thread ? chosen.id : undefined
   const talk = /^lane:(intent|understanding)$/.exec(picked ?? '')?.[1] as Exclude<Lane, 'ship'> | undefined
   const journey = picked && !talk && picked !== 'guide' ? picked : undefined
-  const peek: Peek | undefined = desk
-    ? toConductor?.on
-      ? { said: SAYS.conductor }
-      : (route?.force ?? talk)
-        ? { said: talkSaid(TO[(route?.force ?? talk)!].label) }
-        : picked === 'guide'
-          ? { said: { ...SAYS.guide, why: 'You chose it. No agent is told.' } }
-          : journey
-            ? { ask: {} }
-            : desk.peek(text, { answering: !!answering })
-    : alone
-      ? { ask: { open: true, here: thread } }
-      : undefined
+  // (a question of a card was picked: whoever was chosen before is not whom this is for)
+  const cardWas = useRef<string>(undefined)
+  useEffect(() => {
+    if (cardWas.current === card?.key) return
+    cardWas.current = card?.key
+    if (!card) return
+    toConductor?.set(false)
+    setChosen(undefined)
+  })
+  const peek: Peek | undefined = card
+    ? card.agent
+      ? { ask: { open: true, here: desk ? desk.here : thread } }
+      : { said: keptSaid }
+    : desk
+      ? toConductor?.on
+        ? { said: SAYS.conductor }
+        : (route?.force ?? talk)
+          ? { said: talkSaid(TO[(route?.force ?? talk)!].label) }
+          : picked === 'guide'
+            ? { said: { ...SAYS.guide, why: 'You chose it. No agent is told.' } }
+            : journey
+              ? { ask: {} }
+              : desk.peek(text, { answering: !!answering })
+      : alone
+        ? { ask: { open: true, here: thread } }
+        : undefined
   const own = desk?.here ?? (alone ? thread : undefined)
-  const addr = useAddress(peek && 'ask' in peek ? peek.ask : undefined, text, journey)
+  const address = useAddress(peek && 'ask' in peek ? peek.ask : undefined, text, journey)
+  const addr = card ? answerTo(address) : address
   // they are for the item of this page (its own path takes them), and its agent is in the middle of a run: they wait
   const mine = !!own && !!peek && 'ask' in peek && (journey ? journey === own : !!peek.ask.open)
   const wait = mine && addr?.to?.effect === 'held'
@@ -272,6 +291,7 @@ export function NextSteps({
       ]
     : []
   const choose = (id: string) => {
+    if (card) asked?.set(false) // (someone else was picked: the words are no answer to the card any more)
     if (id !== 'conductor') toConductor?.set(false)
     if (id === 'conductor') toConductor?.set(true)
     else if (id === 'tell' || id === 'answer') asked?.set(id === 'answer')
@@ -363,7 +383,7 @@ export function NextSteps({
         )
         .join('\n')
     : undefined
-  const extra = attach?.count ?? 0
+  const extra = card ? 0 : (attach?.count ?? 0) // (an answer to a card goes alone)
   // where your words go: the filter's discussion; else read with the agent's last reply (a small model), else the rules
   const where = async (words: string): Promise<Lane> => {
     const context = [route?.context?.(), offers && `It asked:\n${offers}`].filter(Boolean).join('\n\n') || undefined
@@ -514,6 +534,7 @@ export function NextSteps({
   }
   const fire = () => {
     if (blocked) return
+    if (card) return void start(text.trim(), card.send)
     const c = named(text)
     if (c) {
       setText('')
