@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  arrowsAre,
+  DOMAIN,
+  linkOf,
+  MAP,
+  opensOn,
+  pageAt,
+  pageBeside,
+  pageOfLink,
+  pagesOf,
+  sideOf,
+  swipeOf,
+} from './boardPages.ts'
+
+const PICS = [
+  { key: 'origin', title: 'Origin of the library' },
+  { key: 'build', title: 'The build, before and after' },
+]
+const pages = pagesOf({ domain: true, pictures: PICS })
+
+test('the map, then the domain, then each picture', () => {
+  assert.deepEqual(
+    pages.map((p) => p.id),
+    [MAP, DOMAIN, 'origin', 'build'],
+  )
+  assert.deepEqual(
+    pagesOf({ map: 'Board', pictures: [] }).map((p) => p.title),
+    ['Board'],
+  )
+})
+
+test('a page that is not there is the map, so a link to a picture that is gone still opens', () => {
+  assert.equal(pageAt('build', pages).title, 'The build, before and after')
+  assert.equal(pageAt('gone', pages).id, MAP)
+  assert.equal(pageAt(undefined, pages).id, MAP)
+})
+
+test('the page beside, and none past the ends', () => {
+  assert.equal(pageBeside(MAP, 1, pages)?.id, DOMAIN)
+  assert.equal(pageBeside('origin', -1, pages)?.id, DOMAIN)
+  assert.equal(pageBeside(MAP, -1, pages), undefined)
+  assert.equal(pageBeside('build', 1, pages), undefined)
+  assert.equal(pageBeside('gone', 1, pages)?.id, DOMAIN)
+})
+
+test('the pages passed wait at the left, the ones to come at the right', () => {
+  assert.deepEqual(
+    pages.map((p) => sideOf(p.id, 'origin', pages)),
+    ['before', 'before', 'here', 'after'],
+  )
+})
+
+test('where it opens: the link, then where you left it, then the role', () => {
+  assert.equal(opensOn('origin', DOMAIN, true), 'origin')
+  assert.equal(opensOn(undefined, MAP, true), MAP)
+  assert.equal(opensOn(undefined, undefined, true), DOMAIN)
+  assert.equal(opensOn(undefined, undefined, false), MAP)
+})
+
+test('← and →: a tour first, then a box you picked, then the pages', () => {
+  assert.equal(arrowsAre({ touring: true, picked: true }), 'step')
+  assert.equal(arrowsAre({ picked: true }), 'box')
+  assert.equal(arrowsAre({}), 'page')
+})
+
+test('a swipe is long and level: to the left the next page, to the right the one before', () => {
+  assert.equal(swipeOf(-80, 10), 1)
+  assert.equal(swipeOf(80, -10), -1)
+  assert.equal(swipeOf(-80, 60), undefined)
+  assert.equal(swipeOf(-30, 0), undefined)
+})
+
+test('the page in the URL: said when it is not the one the Board opens on, and an old link to the domain opens its page', () => {
+  assert.equal(linkOf(MAP, false), null)
+  assert.equal(linkOf(DOMAIN, false), DOMAIN)
+  assert.equal(linkOf(MAP, true), MAP)
+  assert.equal(linkOf(DOMAIN, true), null)
+  assert.equal(pageOfLink('origin', 'board'), 'origin')
+  assert.equal(pageOfLink(undefined, 'domain'), DOMAIN)
+  assert.equal(pageOfLink(undefined, 'board'), undefined)
+})

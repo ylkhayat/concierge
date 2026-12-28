@@ -1137,29 +1137,14 @@
   color: var(--fg-4);
   align-self: center;
 }
-/* the map's head: a pane head like every pane's (36px, the pane's left edge, a hairline under it). The way back at its
-   left (the pane's name at rest), the lens at its right. It lies over the ground, which starts under it */
+/* the board's head: a pane head like every pane's (36px, the pane's left edge, a hairline under it). What is in it is
+   boardPages.css's. On the map it lies over the ground, which starts under it */
 .xb-maphead {
   position: absolute;
   inset: 0 0 auto;
   z-index: var(--z-head);
   border-bottom: 1px solid var(--line);
   background: var(--bg-app);
-}
-.xb-maphead-name {
-  color: var(--fg-3);
-  /* the pane head's one style: the same micro caps as the conversation's */
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-/* the board's pages (the map, each picture): the head's first thing, a switch; many pictures scroll inside it */
-.xb-pages {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 .xb-crumbs {
   display: flex;
@@ -1172,9 +1157,6 @@
   margin-left: calc(
     var(--s-2) * -1
   ); /* (a crumb is a ghost button: its words, not its padding, start at the pane's edge) */
-}
-.xb-maphead-name {
-  margin-left: var(--s-2);
 }
 .xb-crumb {
   display: inline-flex;

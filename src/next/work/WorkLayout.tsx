@@ -64,6 +64,8 @@ import { composer } from '../dock/dom.ts'
 import { useRegisterDock } from '../dock/register.ts'
 import { MODES, modeOf, type ModeId } from './chatModes.ts'
 import { newSince, nextSlide, type Slide } from './slides.ts'
+import { swipeOf } from './boardPages.ts'
+import type { Pager } from './useBoardPage.ts'
 import { useBasic } from '../../level.ts'
 import { PUBLISH_KEY } from '../../components/PublishSwitch.tsx'
 import { DetailList, type MetaItem } from './Meta.tsx'
@@ -158,19 +160,19 @@ export function answerBox(frame: RefObject<HTMLElement | null>) {
   pulse(box)
 }
 
-/** The slide a key goes to: 1 2 by name, ← → [ ] to the one beside. */
-const slideOf = (key: string, at: Slide): Slide | undefined =>
+/** Where a key goes: 1 2 to a slide by name, ← → [ ] to the page beside. */
+const goOf = (key: string): Slide | 1 | -1 | undefined =>
   key === '1'
     ? 'activity'
     : key === '2'
       ? 'board'
       : key === 'ArrowLeft' || key === '['
-        ? nextSlide(at, -1)
+        ? -1
         : key === 'ArrowRight' || key === ']'
-          ? nextSlide(at, 1)
+          ? 1
           : undefined
-/** The page's own keys, said in the controls' tips (a kbd) and in the ? sheet (src/shortcuts.ts): 1 and 2, ← and →, [ and ]
- *  go to a slide; a pane's key opens it (k Check, s Stack; again: back to the slide); c writes in the box, z gives the
+/** The page's own keys, said in the controls' tips (a kbd) and in the ? sheet (src/shortcuts.ts): 1 and 2 go to a slide, ← and →, [ and ]
+ *  to the page beside (the Activity, then each page of the Board: boardPages.ts); a pane's key opens it (k Check, s Stack; again: back to the slide); c writes in the box, z gives the
  *  pane the room or gives it back (focus: paneFocus.ts), . opens the "more" menu, Enter presses
  *  the one button of the header (only where nothing has the focus: a focused control keeps its own Enter). Not while
  *  typing, with a modifier, with a dialog or anything else open over the page, or right after "g" (the chord's second key,
@@ -178,15 +180,15 @@ const slideOf = (key: string, at: Slide): Slide | undefined =>
 const TOUR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'h', 'l', 'Home', 'End', 'Escape'])
 function usePageKeys(
   frame: RefObject<HTMLDivElement | null>,
-  slide: Slide,
   onSlide: (s: Slide) => void,
+  beside: (by: 1 | -1) => void,
   panes: { key?: string; id: string }[],
   onPane: (id: string) => void,
   open: string | undefined,
   close: () => void,
 ) {
-  const latest = useRef({ slide, onSlide, panes, onPane, open, close })
-  latest.current = { slide, onSlide, panes, onPane, open, close }
+  const latest = useRef({ onSlide, beside, panes, onPane, open, close })
+  latest.current = { onSlide, beside, panes, onPane, open, close }
   useEffect(() => {
     let g = 0
     const on = (e: globalThis.KeyboardEvent) => {
@@ -213,20 +215,22 @@ function usePageKeys(
       // a tour on the Board, under the pointer or holding the focus, takes its keys (Board.tsx)
       if (TOUR_KEYS.has(e.key) && root.querySelector('[data-touring]')) return
       const target = e.target as HTMLElement | null
-      const to = slideOf(e.key, latest.current.slide)
-      // (the arrows of what has the focus and moves with them are its own: a row of tabs, a menu, a list)
+      const to = goOf(e.key)
+      // (the arrows of what has the focus and moves with them are its own: a row of tabs, a menu, a list, the boxes of
+      // the map while one is picked or holds the focus)
       if (
         to &&
         !(
           e.key.startsWith('Arrow') &&
           target?.closest?.(
-            '[role=tablist], [role=radiogroup], [role=menu], [role=listbox], [role=slider], [data-board-keys]',
+            '[role=tablist], [role=radiogroup], [role=menu], [role=listbox], [role=slider], [data-board-keys=boxes], [data-board-keys] .xb-hit',
           )
         )
       ) {
         e.preventDefault()
         e.stopImmediatePropagation()
-        latest.current.onSlide(to)
+        if (typeof to === 'number') latest.current.beside(to)
+        else latest.current.onSlide(to)
         return
       }
       const pane = latest.current.panes.find((s) => s.key === e.key)
@@ -453,6 +457,7 @@ export function WorkLayout({
   details,
   slide,
   onSlide,
+  turn,
   pictureMark,
   boardCounts = true,
   picture,
@@ -491,6 +496,8 @@ export function WorkLayout({
   details?: MetaItem[] // the quiet details, a name and a value each: the context pane's first block (ultra); the menu's "Details" under it
   slide: Slide
   onSlide: (s: Slide) => void
+  /** the Board's pages (useBoardPage.ts): turns to the one beside, false at the ends */
+  turn?: Pager['turner']
   pictureMark?: Mark // the Board's open questions, on its tab
   boardCounts?: boolean // the Board's tab may carry a count that arrives late (a page with no such mark says false)
   picture: ReactNode // the Board, the whole pane
@@ -515,10 +522,15 @@ export function WorkLayout({
     if (pane) onPane(undefined)
     onSlide(s)
   }
+  // the page beside: the Activity, then the Board's own pages (it says itself whether it has one that way)
+  const goBeside = (by: 1 | -1) => {
+    if (!pane && slide === 'board' && turn?.current?.(by)) return
+    goSlide(nextSlide(slide, by))
+  }
   usePageKeys(
     frame,
-    slide,
     goSlide,
+    goBeside,
     panes.map((s) => ({ id: s.id, key: s.keys })),
     togglePane,
     pane,
@@ -543,7 +555,7 @@ export function WorkLayout({
     : live.working
       ? { dot: 'run', word: 'working' }
       : undefined
-  // a finger: a sideways swipe on the stage goes to the other slide
+  // a finger: a sideways swipe on the stage goes to the page beside
   const touch = useRef<{ x: number; y: number }>(undefined)
   const basic = useBasic()
   // how it stands is waited for once per subject: an answer that is read again later changes the words in place
@@ -743,7 +755,8 @@ export function WorkLayout({
           if (!t0 || (e.target as HTMLElement).closest('pre, input, textarea, [data-noswipe]')) return
           const dx = e.changedTouches[0].clientX - t0.x,
             dy = e.changedTouches[0].clientY - t0.y
-          if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) onSlide(nextSlide(slide, dx < 0 ? 1 : -1))
+          const by = swipeOf(dx, dy)
+          if (by) goBeside(by)
         }}
       >
         {/* the activity stays drawn while the board is read, so it is where you left it when you come back */}

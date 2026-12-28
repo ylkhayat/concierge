@@ -137,9 +137,9 @@ const DEFS = {
   // ── an open item (a pull request, a ticket, a stack) ──────────────────────────────────────────────────────────────
   paneActivity: d('1', 'Activity', 'go', 'item'),
   paneBoard: d('2', 'Board', 'go', 'item'),
-  panePrev: d('[', 'The pane before', 'sibling', 'item'),
-  paneNext: d(']', 'The pane after', 'sibling', 'item'),
-  paneArrows: d('left / right', 'The pane beside', 'sibling', 'item'),
+  panePrev: d('[', 'The page before', 'sibling', 'item'),
+  paneNext: d(']', 'The page after', 'sibling', 'item'),
+  paneArrows: d('left / right', 'The page beside: Activity, then each page of the Board', 'sibling', 'item'),
   paneStack: d('s', 'The stack (again: close it)', 'open', 'item'),
   paneCheck: d('k', 'The findings to check', 'open', 'item', { page: 'pr' }),
   itemCrit: d('o', 'Open crit', 'open', 'item', { page: 'pr' }),
@@ -155,7 +155,14 @@ const DEFS = {
   checkMove: d('down / up', 'Walk the findings', 'move', 'item', { page: 'pr' }),
 
   // ── the Board of an item ──────────────────────────────────────────────────────────────────────────────────────────
-  boardStep: d('right / left', 'The answer, step by step', 'move', 'board'),
+  // ← and → on the Board, the first that applies: a tour's steps, the boxes once one is picked, the page beside
+  boardStep: d(
+    'right / left',
+    'A tour’s steps; else the boxes, once one is picked; else the page beside',
+    'move',
+    'board',
+  ),
+  boardBoxes: d('down / up', 'From box to box', 'move', 'board'),
   boardStepLetters: d('l / h', 'The answer, step by step', 'move', 'board'),
   boardEnds: d('home / end', 'The first and the last step', 'move', 'board'),
   boardPlay: d('space', 'Play one case through it', 'play', 'board'),

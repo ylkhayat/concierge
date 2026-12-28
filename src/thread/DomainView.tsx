@@ -45,18 +45,30 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 )
 
 /** `path`: the lens's address, a PR's (/prs/<id>/domain) or a ticket's (/exec/tickets/<id>/domain). */
-export function DomainView({ path, focus }: { path: string; focus: 'product' | 'design' }) {
+export function DomainView({
+  path,
+  focus,
+  on = true,
+  post = { path, body: {} },
+}: {
+  path: string
+  focus: 'product' | 'design'
+  /** it is on screen: only then does it write itself */
+  on?: boolean
+  /** how it is written, where that is not by an empty one to its own address (a stack's) */
+  post?: { path: string; body: object }
+}) {
   const q = useApi<Read>(path, { refetchInterval: (x) => (x.state.data?.writing ? 2000 : false) })
-  const writing = useAct(() => api(path, {}), { onDone: () => refresh(path) })
+  const writing = useAct(() => api(post.path, post.body), { onDone: () => refresh(path) })
   const write = () => void writing.run()
   // nothing yet: it writes itself on first look (a few cents), once
   const asked = useRef(false)
   useEffect(() => {
-    if (q.data && !q.data.domain && !q.data.writing && !asked.current) {
+    if (on && q.data && !q.data.domain && !q.data.writing && !asked.current) {
       asked.current = true
       void write()
     }
-  }, [q.data])
+  }, [q.data, on])
   const r = q.data,
     d = r?.domain
   // the read failed: said, with the way to read it again (a spinner would say it is still being read)

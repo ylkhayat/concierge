@@ -32,7 +32,11 @@ import { rolesOf } from './stackRoles.ts'
 import { tileOf } from '../../thread/cards.ts'
 import { againOf, PicturePeek, peekFacts, useWriteAhead, viewOf, type Fact, type FactTone } from './Picture.tsx'
 import { cardMark } from './parts.tsx'
-import type { Slide } from './slides.ts'
+import { placeOf, type Slide } from './slides.ts'
+import { DOMAIN } from './boardPages.ts'
+import { useBoardPage } from './useBoardPage.ts'
+import { DomainView } from '../../thread/DomainView.tsx'
+import { reads, useJoined } from '../../role.ts'
 import { useFrame, WorkLayout } from './WorkLayout.tsx'
 import './work.css'
 
@@ -83,12 +87,14 @@ export function StackLayout<Id extends string>({
   const basic = useBasic()
   const bottom = members[0]
   // --- the slides and the panes, in the URL as a PR's are
-  const [slide, setSlide0] = useState<Slide>(() => (param('pane') === 'board' ? 'board' : 'activity'))
+  const [slide, setSlide0] = useState<Slide>(() => placeOf(param('pane'), []).slide)
   const setSlide = (s: Slide) => {
     setSlide0(s)
     setParam('pane', s === 'board' ? 'board' : null)
   }
   const [open, setOpen] = useState<string>()
+  const hats = reads(useJoined())
+  const pager = useBoardPage(subject, { on: slide === 'board', domainFirst: !hats.code && !!hats.domain })
   // --- the stack's cards (Intent and Understanding of the whole stack), its feed, its agent's run
   const target = bottom && `stack:${bottom.repo}#${bottom.number}`
   const member = bottom ? `pr:${bottom.id}` : ''
@@ -197,6 +203,17 @@ export function StackLayout<Id extends string>({
       <Board
         nodes={nodes}
         map={{ lens, setLens }}
+        pager={pager}
+        domain={
+          domainPath && (
+            <DomainView
+              path={domainPath}
+              post={{ path: '/stacks/domain', body: { pr: bottom?.id } }}
+              focus={hats.domain ?? 'product'}
+              on={slide === 'board' && pager.at === DOMAIN}
+            />
+          )
+        }
         feed={pointed}
         working={working}
         since={drive?.live ? drive.since : undefined}
@@ -240,6 +257,7 @@ export function StackLayout<Id extends string>({
       ]}
       slide={slide}
       onSlide={setSlide}
+      turn={pager.turner}
       picture={picture}
       boardCounts={false}
       peekLabel="Intent and understanding"

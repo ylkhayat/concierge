@@ -1012,10 +1012,7 @@
       "count": 1
     },
     "design/no-eslint-disable": {
-      "count": 24
-    },
-    "design/no-fixed-max-w-class": {
-      "count": 1
+      "count": 23
     }
   },
   "src/next/work/Chat.tsx": {

@@ -93,13 +93,15 @@ import { useApi } from '../../query.ts'
 import { ago } from '../../time.ts'
 import { modeOf } from './chatModes.ts'
 import { placeOf, type Slide } from './slides.ts'
+import { DOMAIN, MAP } from './boardPages.ts'
+import { useBoardPage } from './useBoardPage.ts'
 import { askOf, chipOf, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { groups } from './menu.ts'
 import { goToChapter, useFrame, WorkLayout, type Mark, type PaneDef } from './WorkLayout.tsx'
 
-// the panes that hang over the page: the whole ticket, and the domain (not a developer's)
-type Pane = 'ticket' | 'domain'
-const PANES: Pane[] = ['ticket', 'domain']
+// the pane that hangs over the page: the whole ticket
+type Pane = 'ticket'
+const PANES: Pane[] = ['ticket']
 type Place = { slide: Slide; pane?: Pane }
 let last: Place | undefined // the slide carries over to the next ticket, and sits in the URL (`tpane`; an old `tab` link too)
 const paramOf = (p: Place) => p.pane ?? (p.slide === 'board' ? 'board' : null)
@@ -167,9 +169,9 @@ export function NextTicketThread(given: TicketThreadProps) {
   const setSlide = (s: Slide) => setPlace({ slide: s })
   const setPane = (s?: Pane) => setPlace({ slide: place.slide, pane: s })
   const setOpen = (s: Pane) => setPane(s)
-  // a pane this role doesn't have: none
   const slide = place.slide,
-    pane = place.pane === 'domain' && !lens.domain ? undefined : place.pane
+    pane = place.pane
+  const pager = useBoardPage(t.id, { on: slide === 'board', domainFirst: !lens.code && !!lens.domain })
 
   // its PRs (and theirs, and their stack) are one Work with it: the same cards on every part
   const work = useWork(`ticket:${t.id}`)
@@ -290,9 +292,9 @@ export function NextTicketThread(given: TicketThreadProps) {
             ? 'Your answer…'
             : onLinear
               ? 'Or tell the agent instead…'
-              : about && slide === 'board'
+              : about && slide === 'board' && pager.at === MAP
                 ? `Ask about ${about}…`
-                : modeOf(slide, pane).placeholder
+                : modeOf(slide, pane ?? (pager.at === DOMAIN ? DOMAIN : undefined)).placeholder
       }
     />
   )
@@ -923,18 +925,6 @@ export function NextTicketThread(given: TicketThreadProps) {
         </div>
       ),
     },
-    ...(!lens.domain
-      ? []
-      : [
-          {
-            id: 'domain',
-            label: lens.domain === 'design' ? 'Experience' : 'Domain',
-            icon: Shapes,
-            button: true,
-            fill: true,
-            body: <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={lens.domain} />,
-          },
-        ]),
   ]
   const body = (
     <SectionHeadings.Provider value={false}>
@@ -982,6 +972,7 @@ export function NextTicketThread(given: TicketThreadProps) {
         details={metaItems}
         slide={slide}
         onSlide={setSlide}
+        turn={pager.turner}
         pictureMark={pictureMark}
         picture={
           <div className="work-board">
@@ -995,6 +986,14 @@ export function NextTicketThread(given: TicketThreadProps) {
                   : undefined
               }
               nodes={nodes}
+              pager={pager}
+              domain={
+                <DomainView
+                  path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`}
+                  focus={lens.domain ?? 'product'}
+                  on={slide === 'board' && pager.at === DOMAIN}
+                />
+              }
               feed={all}
               working={working}
               since={now.since ?? run?.startedAt}

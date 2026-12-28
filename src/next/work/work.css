@@ -328,6 +328,12 @@
 .work-strip-new {
   display: none;
 }
+/* (and as much is kept at its other side, so its middle is the pane's) */
+@container stage (min-width: 700px) {
+  .work-canvas .xb-maphead {
+    padding-right: calc(var(--ctl-md) + 2 * var(--s-2) + var(--s-2));
+  }
+}
 @container stage (min-width: 1100px) {
   .work-body {
     --lane-strip: calc(var(--ctl-md) + 2 * var(--s-2));
@@ -336,7 +342,7 @@
     left: var(--lane-strip);
   }
   .work-canvas .xb-maphead {
-    padding-left: var(--pane-pad);
+    padding-inline: var(--pane-pad);
   }
   .work-lane {
     right: auto;

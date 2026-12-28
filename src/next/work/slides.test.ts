@@ -8,7 +8,7 @@ const PANES = ['check', 'stack', 'description'] as const
 test('a URL opens a slide, and a pane over it; the old tabs, the picture and Explain open the Board', () => {
   assert.deepEqual(placeOf(undefined, PANES), { slide: 'activity' })
   assert.deepEqual(placeOf('activity', PANES), { slide: 'activity' })
-  for (const old of ['overview', 'intent', 'understanding', 'picture', 'explain', 'board'])
+  for (const old of ['overview', 'domain', 'intent', 'understanding', 'picture', 'explain', 'board'])
     assert.deepEqual(placeOf(old, PANES), { slide: 'board' })
   assert.deepEqual(placeOf('explain', ['stack'] as const), { slide: 'board' }) // (a ticket's old link too)
   assert.deepEqual(placeOf('stack', PANES), { slide: 'activity', pane: 'stack' })

@@ -1,0 +1,110 @@
+/* The Board's pages and its head (BoardHead.tsx, Board.tsx). Each page is a layer of the whole field, all of them in one
+   cell of a grid; the ones not on screen wait at its left or its right, unseen, and turning the page slides the two. */
+.bp-pages {
+  display: grid;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: clip;
+}
+.bp-pages > .bp-page {
+  min-width: 0;
+  min-height: 0;
+  grid-area: 1 / 1;
+  contain: layout; /* (what a page places by its own coordinates is placed in the page) */
+  transition:
+    translate var(--dur-slow) var(--ease-out),
+    visibility var(--dur-slow);
+}
+.bp-page[data-side='before'],
+.bp-page[data-side='after'] {
+  visibility: hidden;
+  translate: -100% 0;
+}
+.bp-page[data-side='after'] {
+  translate: 100% 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-pages > .bp-page {
+    transition: none;
+  }
+}
+/* a page that is read, not laid out by coordinates: it scrolls inside itself, under the head where the head lies over
+   the field (the map's) */
+.bp-page[data-reads] {
+  overflow: hidden auto;
+}
+.xb[data-map] .bp-page[data-reads] {
+  padding-top: var(--pane-head-h);
+}
+
+/* a ticket's board starts under its head (the map lays itself out under its own) */
+.xb:not([data-map]) {
+  padding-top: var(--pane-head-h);
+}
+
+/* the head: the page's control in the exact middle, what is at its sides gives way first */
+.xb-maphead {
+  container-type: inline-size;
+}
+.bp-head {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--s-2);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.bp-side {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--s-1);
+}
+.bp-side[data-end] {
+  justify-content: flex-end;
+}
+.bp-pager {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--s-1);
+}
+.bp-select {
+  width: 16.5rem;
+}
+.bp-beside {
+  min-height: var(--ctl-sm);
+  min-width: var(--ctl-sm);
+  flex: none;
+}
+.bp-name {
+  display: none;
+}
+@container (min-width: 60rem) {
+  .bp-beside {
+    width: 9rem;
+    justify-content: flex-end;
+  }
+  .bp-beside[data-next] {
+    justify-content: flex-start;
+  }
+  .bp-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+/* a phone's width: the control takes what the sides leave */
+@container (max-width: 35rem) {
+  .bp-head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .bp-select {
+    width: auto;
+    flex: 1 1 0;
+  }
+}

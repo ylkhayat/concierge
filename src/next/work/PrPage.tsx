@@ -22,7 +22,6 @@ import {
   RotateCcw,
   Rows3,
   Send,
-  Shapes,
   Split,
   SquareKanban,
   SquareTerminal,
@@ -112,15 +111,17 @@ import { type WNode } from './whiteboard.ts'
 import { concernsOf, progressOf, settled } from './feedback.ts'
 import { modeOf } from './chatModes.ts'
 import { placeOf, type Slide } from './slides.ts'
+import { DOMAIN, MAP } from './boardPages.ts'
+import { useBoardPage } from './useBoardPage.ts'
 import { DetailList, nameOfChip, NoDescription, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type PaneDef } from './WorkLayout.tsx'
 
-// the panes that hang over the page: the check, the stack, the domain (not a developer's), and what opens from the menu
+// the panes that hang over the page: the check, the stack, and what opens from the menu
 // (the description, the ticket it ships, how it changed direction)
-type Pane = 'stack' | 'check' | 'domain' | 'description' | 'ticket' | 'turns'
-const PANES: Pane[] = ['stack', 'check', 'domain', 'description', 'ticket', 'turns']
+type Pane = 'stack' | 'check' | 'description' | 'ticket' | 'turns'
+const PANES: Pane[] = ['stack', 'check', 'description', 'ticket', 'turns']
 type Place = { slide: Slide; pane?: Pane }
 // the slide carries over to the next PR, per role (each role keeps its place), and sits in the URL (`pane`; an old `tab` link too)
 const last: { at?: Place } = {}
@@ -208,18 +209,10 @@ export function NextPrThread(given: PrThreadProps) {
     else setSlide('board')
   }
   // a pane this PR or this role doesn't have: none
-  const has = (p?: Pane) =>
-    p === 'domain'
-      ? !!hats.domain
-      : p === 'stack'
-        ? !!stack
-        : p === 'ticket'
-          ? !!props.ticket
-          : p === 'turns'
-            ? !basic
-            : true
+  const has = (p?: Pane) => (p === 'stack' ? !!stack : p === 'ticket' ? !!props.ticket : p === 'turns' ? !basic : true)
   const slide = place.slide,
     pane = has(place.pane) ? place.pane : undefined
+  const pager = useBoardPage(pr.id, { on: slide === 'board', domainFirst: !hats.code && !!hats.domain })
 
   const work = useWork(`pr:${pr.id}`)
   const prTalks = useDiscussions(`pr:${pr.id}`),
@@ -395,9 +388,9 @@ export function NextPrThread(given: PrThreadProps) {
           ? 'Your answer…'
           : pr.closed
             ? `It is ${pr.merged ? 'merged' : 'closed'}: new work starts a new PR`
-            : about && slide === 'board'
+            : about && slide === 'board' && pager.at === MAP
               ? `Ask about ${about}…`
-              : modeOf(slide, pane).placeholder
+              : modeOf(slide, pane ?? (pager.at === DOMAIN ? DOMAIN : undefined)).placeholder
       }
     />
   )
@@ -1266,6 +1259,9 @@ export function NextPrThread(given: PrThreadProps) {
       action={primary}
     />
   )
+  const domainPage = (
+    <DomainView path={domainPath} focus={hats.domain ?? 'product'} on={slide === 'board' && pager.at === DOMAIN} />
+  )
   const picture = (
     <div className="work-board">
       <RestsScope
@@ -1281,6 +1277,8 @@ export function NextPrThread(given: PrThreadProps) {
               <Board
                 nodes={nodes}
                 map={{ lens, setLens }}
+                pager={pager}
+                domain={domainPage}
                 known={known}
                 feed={all}
                 working={working}
@@ -1382,18 +1380,6 @@ export function NextPrThread(given: PrThreadProps) {
           },
         ]
       : []),
-    ...(!hats.domain
-      ? []
-      : [
-          {
-            id: 'domain',
-            label: hats.domain === 'design' ? 'Experience' : 'Domain',
-            icon: Shapes,
-            button: true,
-            fill: true,
-            body: <DomainView path={`/prs/${enc(pr.id)}/domain`} focus={hats.domain} />,
-          },
-        ]),
     {
       id: 'description',
       label: 'Description',
@@ -1480,6 +1466,7 @@ export function NextPrThread(given: PrThreadProps) {
         details={metaItems}
         slide={slide}
         onSlide={setSlide}
+        turn={pager.turner}
         pictureMark={pictureMark}
         picture={picture}
         picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}

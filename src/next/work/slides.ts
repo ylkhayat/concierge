@@ -14,6 +14,7 @@ export function placeOf<S extends string>(v: string | undefined, panes: readonly
   if (v && (panes as readonly string[]).includes(v)) return { slide: 'activity', pane: v as S }
   // the old tabs and slides: Overview, Intent and Understanding, the picture, Explain, are the Board now
   if (
+    v === 'domain' ||
     v === 'board' ||
     v === 'picture' ||
     v === 'overview' ||
