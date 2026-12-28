@@ -50,8 +50,9 @@ export const fixesOf = (pending: Pick<Fix, 'subjects' | 'patch'>[]): HeldFix[] =
   })
 
 /** How many of each a pull request has, as the preview will list them. */
-export const countsOf = (pending: Pick<Fix, 'subjects'>[], drafts: unknown[]) => ({
-  fixes: pending.reduce((n, f) => n + Math.max(1, f.subjects?.length ?? 1), 0),
+export const countsOf = (pending: (Pick<Fix, 'subjects'> & Partial<Pick<Fix, 'commits'>>)[], drafts: unknown[]) => ({
+  // (its commits as the preview names them; a record with no subjects, of an older server, by its commits)
+  fixes: pending.reduce((n, f) => n + Math.max(1, f.subjects?.length ?? f.commits?.length ?? 1), 0),
   replies: drafts.length,
 })
 

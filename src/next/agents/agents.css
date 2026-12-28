@@ -83,7 +83,7 @@
 .ag-acts[data-two] {
   min-width: calc(64px + var(--s-2) + 88px);
 }
-@container stage (max-width: 859.98px) {
+@container stage (max-width: 1099.98px) {
   .ag-acts,
   .ag-acts[data-two] {
     min-width: 0;
