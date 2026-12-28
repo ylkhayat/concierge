@@ -21,7 +21,19 @@ export const SILENT_MS = 60_000
 /** A drop that is over in this long is not shown (the page says Offline after it, not before). */
 export const OFFLINE_AFTER_MS = 2000
 
-const NAMES = ['hello', 'prs', 'prs-patch', 'exec', 'exec-patch', 'health', 'alerts', 'activity', 'stale', 'resync']
+const NAMES = [
+  'hello',
+  'prs',
+  'prs-patch',
+  'exec',
+  'exec-patch',
+  'signals',
+  'health',
+  'alerts',
+  'activity',
+  'stale',
+  'resync',
+]
 
 export function createLive(o: {
   scope?: string
@@ -33,7 +45,7 @@ export function createLive(o: {
   let es: Source | undefined
   let open = false
   let prs: { id: string }[] | undefined, exec: { tickets: { id: string }[] } | undefined
-  let health: string | undefined, alerts: string | undefined
+  let health: string | undefined, alerts: string | undefined, signals: string | undefined
   let hello: string | undefined // this stream's id (the server's first word): the tabs read their feeds with it
   let lastId: string | undefined // the id of the last event that had one: what the server resumes from
   let wait = 1000,
@@ -104,6 +116,7 @@ export function createLive(o: {
           exec = { ...exec, ...d.meta, tickets: patched(exec.tickets, d) }
         } else if (name === 'health') health = data
         else if (name === 'alerts') alerts = data
+        else if (name === 'signals') signals = data
         o.send({ type: name, data })
       })
     }
@@ -121,6 +134,7 @@ export function createLive(o: {
       if (hello) m.push({ type: 'hello', data: hello })
       if (prs) m.push({ type: 'prs', data: JSON.stringify(prs) })
       if (exec) m.push({ type: 'exec', data: JSON.stringify(exec) })
+      if (signals) m.push({ type: 'signals', data: signals })
       if (health) m.push({ type: 'health', data: health })
       if (alerts) m.push({ type: 'alerts', data: alerts })
       return m

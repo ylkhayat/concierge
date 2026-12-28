@@ -54,6 +54,7 @@ import { REPLY_NOTE, continueExec } from './answers.ts'
 import { type PrView, doPoll, healthView, views } from './core.ts'
 import { awayHere, scopeOf } from './scopeView.ts'
 import { publishStack } from './selfCheck.ts'
+import { signals } from './signals.ts'
 import { execHub, loginNotice, pollTickets } from './ticketBoard.ts'
 import { forgetMachine } from './webhookSetup.ts'
 import { app } from './works.ts'
@@ -102,6 +103,7 @@ export const prsHub = (() => {
     const data = JSON.stringify({ set, del, order: next.map((p) => p.id) }),
       id = recordPatch('prs-patch', data)
     for (const send of pages) send('prs-patch', data, id)
+    bus.emit('lists')
   }
   // a run's burst of changes is one rebuild: views() is the server's heaviest read. With no page open there is none:
   // the first to join has the list brought up to date, and one that comes back gets what changed meanwhile as one patch
@@ -117,6 +119,8 @@ export const prsHub = (() => {
     30_000,
   )
   return {
+    /** The list as the pages have it. */
+    list: () => list,
     join(send: (event: 'prs-patch', data: string, id: string) => void) {
       if (!pages.size) refresh()
       pages.add(send)
@@ -347,6 +351,10 @@ export function startStream() {
       }
       staleSubs.add(sendStale)
       bus.on('alerts', sendAlerts)
+      // the signals (shared/signals.ts), after the lists they count: whole, and again whenever they change. A page that
+      // comes back joins again, so it is given them as they are now
+      const sendSignals = (data: string) => void stream.writeSSE({ event: 'signals', data })
+      signals.join(sendSignals, self)
       await stream.writeSSE({ event: 'health', data: JSON.stringify(healthView()) })
       await sendAlerts()
       // a word every 20 s, so a proxy doesn't close a quiet stream and the page can tell it is alive
@@ -356,6 +364,7 @@ export function startStream() {
       staleSubs.delete(sendStale)
       prsHub.leave(patch)
       bus.off('alerts', sendAlerts)
+      signals.leave(sendSignals)
       execHub.leave(execPatch)
       everyPage.delete(same)
       streams.delete(sid)

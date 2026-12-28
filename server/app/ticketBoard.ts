@@ -431,6 +431,7 @@ export const execHub = (() => {
     meta = nextMeta
     const id = recordPatch('exec-patch', patch)
     for (const send of pages) send(patch, id)
+    bus.emit('lists')
   }
   // (with no page open nothing is rebuilt: join brings the board up to date)
   bus.on('exec', () => {
@@ -446,6 +447,8 @@ export const execHub = (() => {
     30_000,
   )
   return {
+    /** The board's tickets as the pages have them. */
+    tickets: () => full?.tickets ?? [],
     join(send: (data: string, id: string) => void) {
       if (!pages.size || !full) refresh()
       pages.add(send)

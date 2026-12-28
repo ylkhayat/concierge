@@ -20,6 +20,7 @@ import { offlineGate } from './liveCore.ts'
 import { byFeed, grown, merged, patched, type Patch } from './liveState.ts'
 import { queryClient, staleAll, staleNow } from './query.ts'
 import { useScope } from './scope.ts'
+import type { Signals } from '../shared/signals.ts'
 
 /** Where each piece of live state is kept in the cache. */
 export const LIVE = {
@@ -27,6 +28,7 @@ export const LIVE = {
   exec: ['live', 'exec'],
   health: ['live', 'health'],
   alerts: ['live', 'alerts'],
+  signals: ['live', 'signals'],
   connected: ['live', 'connected'],
   feed: (id: string) => ['live', 'feed', id],
 } as const
@@ -42,8 +44,10 @@ function liveEvents(
   scope?: string,
 ): Pick<EventSource, 'addEventListener' | 'close'> & { onopen: (() => void) | null; onerror: (() => void) | null } {
   const url = `/api/events${scope ? `?scope=${scope}` : ''}` // tabs share one stream per scope: the worker's name says which
-  // (in the preview a page opened with ?mock=states or ?mock=inbox… streams on its own: the mock knows it by its address, a worker has none)
-  const alone = import.meta.env.DEV && /^(states|inbox)/.test(new URLSearchParams(location.search).get('mock') ?? '')
+  // (in the preview a page opened with ?mock=states, inbox…, empty or quiet streams on its own: the mock knows it by its
+  // address, a worker has none)
+  const alone =
+    import.meta.env.DEV && /^(states|inbox|empty|quiet)/.test(new URLSearchParams(location.search).get('mock') ?? '')
   if (alone || typeof SharedWorker === 'undefined') return new EventSource(url) as never
   const t = Object.assign(new EventTarget(), {
     onopen: null as (() => void) | null,
@@ -104,6 +108,7 @@ function connect(scope: string | undefined): () => void {
     const { meta, ...p } = JSON.parse(e.data) as Patch<TicketView> & { meta?: Omit<ExecView, 'tickets'> }
     put<ExecView>(LIVE.exec, (prev) => (prev ? { ...prev, ...meta, tickets: patched(prev.tickets, p) } : prev))
   })
+  es.addEventListener('signals', (e) => put(LIVE.signals, JSON.parse(e.data) as Signals))
   es.addEventListener('alerts', (e) => put(LIVE.alerts, JSON.parse(e.data) as Alert[]))
   // a run's lines arrive many a second: gathered, and applied a few times a second, so a feed is drawn once for a
   // burst instead of once a line. Only feeds already read are kept (one never opened is read whole when it opens)
@@ -182,6 +187,8 @@ export const useHealth = () => useKept<Health>(LIVE.health)
 export const useHealthOf = <R>(select: (health: Health) => R) => useKept(LIVE.health, select)
 const NO_ALERTS: Alert[] = []
 export const useAlerts = () => useKept<Alert[]>(LIVE.alerts) ?? NO_ALERTS
+/** The signals (signals.ts reads one by its name). */
+export const useSignalsOf = <R>(select: (s: Signals) => R) => useKept(LIVE.signals, select)
 /** Whether the stream is up. */
 export const useConnected = () => useKept<boolean>(LIVE.connected) ?? false
 /** Something worked out from the PR list and the board together (what a frame around both shows: counts, what is open). */

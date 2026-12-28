@@ -39,6 +39,7 @@ import { startDrivers } from './app/drivers.ts'
 import { startHandoff } from './app/handoff.ts'
 import { startStackMoves } from './app/stackMoves.ts'
 import { startStream } from './app/stream.ts'
+import { startSignals } from './app/signals.ts'
 import { server, startAlign, stopServer } from './app/align.ts'
 import { startFrontDesk } from './app/frontDesk.ts'
 import { sweepStale } from './proc.ts'
@@ -71,5 +72,6 @@ startHandoff()
 startStackMoves()
 startFrontDesk()
 startStream()
+startSignals()
 startAlign()
 startSettingsSync()

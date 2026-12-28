@@ -97,6 +97,15 @@ test('a board patch keeps the rest of the board (meta) and the tickets right', (
   assert.deepEqual(exec, { polling: true, tickets: [{ id: 't1' }, { id: 't2' }] })
 })
 
+test('the signals go to every tab as they come, and a tab that opens later gets the last ones', (t) => {
+  const { sources, sent, live } = rig(t)
+  const said = (n: number) => ({ counts: { all: { working: n } }, next: {} })
+  sources[0].say('signals', said(1))
+  sources[0].say('signals', said(2))
+  assert.equal(sent.filter((m) => m.type === 'signals').length, 2)
+  assert.deepEqual(JSON.parse(live.current().find((m) => m.type === 'signals')!.data!), said(2))
+})
+
 test('resync is passed on to the tabs and drops the lists it can not patch; the lists after it replace them', (t) => {
   const { sources, sent, live } = rig(t)
   const s = sources[0]
