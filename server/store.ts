@@ -942,6 +942,8 @@ const fence = () => {
 }
 // saves that failed one after the other, and why the last one did
 let failing: { n: number; why: string } | undefined
+/** How many saves failed one after the other, and why the last one did; undefined once one got through. */
+export const failedSaves = () => failing
 /**
  * One save: what changed is written, and each entry counts as written only once its write landed (saves.ts commit).
  * One that fails throws, and what it held goes out with the next, whoever asks for it. Returns how many it wrote.

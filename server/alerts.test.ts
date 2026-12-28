@@ -97,3 +97,28 @@ test('what each event says: the action to sentence map, the sync words, jobs and
   assert.equal(gistOf('First clause here. And a second.'), 'First clause here')
   assert.ok(gistOf('x'.repeat(100) + ' tail', 20)!.length <= 20)
 })
+
+test('the disk the state is on: said once when little is left, kept while it stays near the line, resolved when there is room again', async () => {
+  const { storageAlert } = await import('./alerts.ts')
+  const GB = 1024 ** 3
+  const storage = () => alerts().find((x) => x.key === 'system:storage')
+  storageAlert(200 * GB)
+  storageAlert(undefined) // it could not be read: nothing is said
+  assert.equal(storage(), undefined)
+  storageAlert(9 * GB)
+  assert.equal(storage()!.updates.at(-1)!.tone, 'warn')
+  assert.match(storage()!.updates.at(-1)!.text, /^Under 10 GB left on the disk of /)
+  assert.ok(!storage()!.seen)
+  storageAlert(8 * GB) // less still: the same alert
+  storageAlert(11 * GB) // just over the line: not resolved yet, or it would be raised again a minute later
+  storageAlert(undefined)
+  assert.equal(storage()!.updates.length, 1)
+  storageAlert(12 * GB)
+  assert.deepEqual(
+    storage()!.updates.map((u) => u.tone),
+    ['warn', 'ok'],
+  )
+  assert.ok(storage()!.seen)
+  storageAlert(11 * GB) // and from there, that is room enough
+  assert.equal(storage()!.updates.length, 2)
+})

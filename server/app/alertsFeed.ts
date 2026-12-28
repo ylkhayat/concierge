@@ -1,6 +1,6 @@
 // --- in-app alerts (toasts and their inbox): what happened to each PR and ticket, as it happens ---
 import { HOOKS_DIR } from '../gate.ts'
-import { readFile } from 'node:fs/promises'
+import { readFile, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -25,7 +25,7 @@ import {
 } from '../exec.ts'
 import { stepHash, type NextSteps } from '../next.ts'
 import { pendingOf } from '../reply.ts'
-import { alertAs, condition, seeAlerts, whenAlerts } from '../alerts.ts'
+import { alertAs, condition, seeAlerts, storageAlert, whenAlerts } from '../alerts.ts'
 import { ciChange, gistOf, watchEndOf, type Source } from '../../shared/alerts.ts'
 import { randomUUID } from 'node:crypto'
 import { fleet } from '../fleet.ts'
@@ -100,6 +100,13 @@ export const planAlert = () => {
     s && `Agents are paused: ${spentText(s)}. They pick up where they left off after that.`,
   )
 }
+// the room left on the disk the state is on (one statfs), and whether saves get through: alerts.ts storageAlert
+const diskAlert = async () =>
+  storageAlert(
+    await statfs(STATE_DIR)
+      .then((d) => d.bavail * d.bsize)
+      .catch(() => undefined),
+  )
 /** Start picked tickets as a batch: every ticket now, side by side; the ones that share something after their short prep. */
 export function startBatch(stacks: string[][], said: string, prep?: Batch['prep']) {
   const at = new Date().toISOString(),
@@ -1256,6 +1263,7 @@ export function startAlertsFeed() {
   bus.on('held', (short: boolean) =>
     condition('memory', 'Memory', short ? 'Runs are waiting: under 1.5 GB of memory free on this machine' : undefined),
   )
+  every('storage alert', diskAlert, 60_000)
   // a run starting answers whatever its item was waiting on: the alert stops asking for you
   bus.on('started', (id: string, job: Job) => {
     const p = state.prs[id]

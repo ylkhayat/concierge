@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-save-'))
-const { db, save, saveNow, state, touch } = await import('./store.ts')
+const { db, failedSaves, save, saveNow, state, touch } = await import('./store.ts')
 const pr = (id: string, title: string) => ({ id, title, closed: false }) as never
 const onDisk = (key: string) => {
   const j = db.all().get(key)
@@ -52,13 +52,11 @@ test('the save before a stop writes everything at once, named or not', () => {
   assert.equal(onDisk('settings/maxJobs'), 7)
 })
 
-/** The database refuses its next write of this kind, as on a full disk; returns what puts it back as it was. */
-function refuse(what: 'write' | 'cacheWrite') {
+/** The database refuses its next write of this kind (or `times` of them), as on a full disk; returns what puts it back as it was. */
+function refuse(what: 'write' | 'cacheWrite', times = 1) {
   const real = db[what] as (...a: unknown[]) => void
-  let refused = false
   db[what] = function (this: typeof db, ...a: unknown[]) {
-    if (refused) return real.apply(this, a)
-    refused = true
+    if (times-- <= 0) return real.apply(this, a)
     throw new Error('database or disk is full')
   } as never
   return () => {
@@ -113,6 +111,35 @@ test('a save of which only a part landed: that part is not written twice, and th
     saveNow()
     assert.ok(db.cacheAll().has('ticketRefs/A-9'))
     assert.equal(db.head(), head + 1)
+  } finally {
+    restore()
+  }
+})
+
+test('saves that keep failing are an alert, resolved by the first one that gets through', async () => {
+  const { alerts, storageAlert } = await import('./alerts.ts')
+  const room = 200 * 1024 ** 3,
+    said = () =>
+      alerts()
+        .find((x) => x.key === 'system:storage')
+        ?.updates.at(-1)
+  const restore = refuse('write', 3)
+  try {
+    state.prs['a/b#7'] = pr('a/b#7', 'seven')
+    assert.throws(() => saveNow())
+    assert.throws(() => saveNow())
+    storageAlert(room)
+    assert.equal(said(), undefined) // twice may be a moment's trouble
+    assert.throws(() => saveNow())
+    assert.equal(failedSaves()?.n, 3)
+    storageAlert(room)
+    assert.equal(said()?.tone, 'warn')
+    assert.match(said()!.text, /^The state is not being saved \(database or disk is full\)/)
+    saveNow()
+    assert.equal(failedSaves(), undefined)
+    assert.equal(onDisk('prs/a/b#7')?.title, 'seven')
+    storageAlert(room)
+    assert.equal(said()?.tone, 'ok')
   } finally {
     restore()
   }
