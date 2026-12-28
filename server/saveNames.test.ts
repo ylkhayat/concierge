@@ -7,7 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-save-names-'))
-const { db, state } = await import('./store.ts')
+const { db, saveNow, state } = await import('./store.ts')
 const { alert, seeAlerts } = await import('./alerts.ts')
 const background = await import('./background.ts')
 const { pin } = await import('./pins.ts')
@@ -52,7 +52,9 @@ const writers: { what: string; write: () => unknown; written: () => unknown }[] 
 
 test('a save by a writer that names its entries reads no other', { timeout: 30_000 }, async () => {
   state.base['a/b'] = { state: 'done', queuedAt: '' }
-  while (!onDisk('base/a/b')) await wait(100) // the first save after a start reads everything
+  await wait(1300) // the save a start asks for reads everything: let it be over
+  saveNow()
+  assert.ok(onDisk('base/a/b'))
   let edits = 0
   for (const w of writers) {
     state.base['a/b'].done = ++edits // changed here and said by nobody: a save that reads everything writes it
