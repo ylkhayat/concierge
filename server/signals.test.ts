@@ -91,6 +91,24 @@ test('a stack is one thing, and in its own scope its pull requests are counted',
   assert.deepEqual(s.counts['stack acme/app#1'], { 'needs-you': 1, failing: 1, working: 1, 'waiting-on-you': 2 })
 })
 
+test('the findings of a review are counted for its own pull request, as posting it would send them', () => {
+  const findings = { toPost: 4, blocking: 1, dropped: 2 }
+  const s = of({
+    prs: [
+      pr('acme/app#1', 'ready', { crit: { findings } }),
+      pr('acme/app#2', 'ready', { crit: {} }), // (read in crit: none here)
+      pr('acme/app#3', 'ready', { mine: true, crit: { findings } }), // (yours: nothing to post on it)
+    ],
+  })
+  assert.deepEqual(s.counts[scopeKey({ pr: 'acme/app#1' })], {
+    'findings-to-post': 4,
+    'findings-blocking': 1,
+    'findings-dropped': 2,
+  })
+  assert.equal(s.counts[scopeKey({ pr: 'acme/app#2' })], undefined)
+  assert.equal(s.counts[scopeKey({ pr: 'acme/app#3' })], undefined)
+})
+
 const agent = (id: string, more: Partial<AgentRun> = {}): AgentRun => ({
   key: id,
   kind: 'pr',

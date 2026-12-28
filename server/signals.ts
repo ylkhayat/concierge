@@ -99,6 +99,15 @@ export function signalsOf(r: Records): Signals {
     add('waiting-on-you', { stack }, all.filter(isYours).length)
   }
 
+  // the review of one pull request, read here: what posting it would send
+  for (const p of r.prs) {
+    const f = p.mine ? undefined : p.crit?.findings
+    if (!f) continue
+    add('findings-to-post', { pr: p.id }, f.toPost)
+    add('findings-blocking', { pr: p.id }, f.blocking)
+    add('findings-dropped', { pr: p.id }, f.dropped)
+  }
+
   // the agents: an agent is stuck by what the Inbox says of its work, as the Agents page reads it
   const owed = new Set(
     inList(entriesOf(r.prs, r.tickets))

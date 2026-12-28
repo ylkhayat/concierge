@@ -100,6 +100,21 @@ export const SIGNALS = {
     one: 'shipped today',
     many: 'shipped today',
   },
+  'findings-to-post': {
+    counts: 'Findings of the review of one pull request that go out when you post it: the ones you did not drop.',
+    one: 'finding to post',
+    many: 'findings to post',
+  },
+  'findings-blocking': {
+    counts: 'Those of them that block the change: graded blocker or high.',
+    one: 'blocking',
+    many: 'blocking',
+  },
+  'findings-dropped': {
+    counts: 'Findings of that review you left out of what is posted.',
+    one: 'dropped',
+    many: 'dropped',
+  },
 } as const satisfies Record<string, Said>
 export type SignalName = keyof typeof SIGNALS
 export const SIGNAL_NAMES = Object.keys(SIGNALS) as SignalName[]
@@ -130,10 +145,11 @@ export const SUMS: Partial<Record<SignalName, readonly SignalName[]>> = {
 
 /** Which part of the work a place shows: one repository, one list (every pull request, yours, the ones you review, the
  *  tickets), both, or everything. A page picks its scope; it never works a number out again.
- *  A stack is one thing in every scope but its own (`stack`), where its pull requests are counted. */
-export type Scope = { repo?: string; list?: 'pr' | 'mine' | 'review' | 'ticket'; stack?: string }
+ *  A stack is one thing in every scope but its own (`stack`), where its pull requests are counted; `pr`: what one pull
+ *  request holds (the findings of its review). */
+export type Scope = { repo?: string; list?: 'pr' | 'mine' | 'review' | 'ticket'; stack?: string; pr?: string }
 export const scopeKey = (s: Scope = {}) =>
-  s.stack ? `stack ${s.stack}` : [s.repo, s.list].filter(Boolean).join(' ') || 'all'
+  s.pr ? `pr ${s.pr}` : s.stack ? `stack ${s.stack}` : [s.repo, s.list].filter(Boolean).join(' ') || 'all'
 /** A stack as a scope: the one a pull request is in, by its bottom one; or tickets that ship as one, with none yet. */
 export const prStack = (p: { repo: string; number: number; stack?: { number: number }[] }) =>
   `${p.repo}#${p.stack?.[0]?.number ?? p.number}`

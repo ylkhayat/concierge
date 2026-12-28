@@ -40,5 +40,6 @@ test("a review written without crit counts its findings, and a dropped one isn't
   assert.equal(c.aiComments, 3)
   assert.equal(c.unresolved, 2) // c_2 dropped
   assert.equal(c.blocking, 1)
+  assert.deepEqual(c.findings, { toPost: 2, blocking: 1, dropped: 1 }) // what posting it would send
   assert.equal(c.live, false) // no daemon: nothing to open or restart
 })

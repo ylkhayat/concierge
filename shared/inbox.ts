@@ -3,6 +3,7 @@
 // them (src/next/inbox/), so the rows under a heading and the number beside it are one set. Pure (inbox.test.ts).
 //   entriesOf   one line for each pull request and ticket
 //   unitsOf     the rows: a stack is one, under its most pressing pull request, so a count counts pieces of work
+import type { FindingCounts } from './findings.ts'
 import { phaseDoing } from '../src/phases.ts'
 import {
   groupOfState,
@@ -38,6 +39,7 @@ export type InboxPr = PrFacts & {
   deletions?: number
   closedAt?: string
   explain?: { state?: string }
+  crit?: { findings?: FindingCounts } | null // the review of it, read here: what posting it would send
 }
 export type InboxTicket = Omit<TicketFacts, 'run'> & {
   id: string

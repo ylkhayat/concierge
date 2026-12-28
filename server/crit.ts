@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { countFindings, type FindingCounts } from '../shared/findings.ts'
 import { fill } from './config.ts'
 import { config, type Pr } from './store.ts'
 import { flowInOf, flowOf, statusOfFlow, type FlowIn } from './flow.ts'
@@ -25,6 +26,7 @@ export type Crit = {
   drift?: number // the AI's NORM findings still open: code that differs from a written convention (advisory)
   myComments: number // your comments + your replies
   unresolved: number
+  findings?: FindingCounts // a review read in Concierge: what posting it would send (shared/findings.ts)
   finishes: number
   lastFinish?: { at: string; approved: boolean; unresolved: number }
 }
@@ -50,7 +52,14 @@ export const critElsewhere = (machine: string, sessions?: { key: string; port?: 
 }
 /** The crit sessions alive on this machine, for the control plane (as of the last read, every few seconds). */
 export const liveCrit = () => snap.sessions.filter((x) => !x.machine).map((x) => ({ key: x.key, port: x.port }))
-type Counts = { aiComments: number; blocking: number; drift: number; myComments: number; unresolved: number }
+type Counts = {
+  aiComments: number
+  blocking: number
+  drift: number
+  myComments: number
+  unresolved: number
+  findings?: FindingCounts
+}
 type C = {
   id?: string
   author?: string
@@ -173,6 +182,9 @@ async function read() {
           if (!x.resolved) c.unresolved++
           c.myComments += (x.replies ?? []).filter((r) => !byAgent(r.author)).length
         }
+        // (a review of Concierge's own, not crit's: every comment of it is a finding, as GET /prs/:id/findings lists them)
+        if (key.startsWith('cc-'))
+          c.findings = countFindings(comments.map((x) => ({ body: x.body ?? '', dropped: !!x.resolved })))
         counts.set(key, c)
         const lines = (await readFile(join(CRIT_DIR, 'finish', `${key}.log`), 'utf8').catch(() => ''))
           .trim()
