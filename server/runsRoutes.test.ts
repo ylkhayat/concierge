@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 
 // (a state folder of its own: the files the runner starts side by side are handed the same one)
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-runs-routes-'))
@@ -12,12 +12,13 @@ process.env.CONCIERGE_PORT = '0' // (any free one: another test's app may hold t
 const { state } = await import('./store.ts')
 state.settings.dailyBudgetUsd = 0
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them
+const { server } = await import('./app/align.ts')
 const { app } = await import('./app/works.ts')
 const { heldTarget } = await import('./app/scopeView.ts')
 const { fleet } = await import('./fleet.ts')
 const { startRuns } = await import('./app/runs.ts')
 startRuns()
-after(() => setTimeout(() => process.exit(0), 50).unref()) // (the app's parts keep timers of their own)
+server.close() // (asked through `app`: nothing needs it, and it would keep the process alive)
 
 const at = new Date().toISOString()
 const run = { task: 'Revise', title: 'Exports', provider: 'claude', at, endedAt: at, ended: 'done' as const }

@@ -4,19 +4,20 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-notes-routes-'))
 process.env.CONCIERGE_PORT = '0'
 const { state } = await import('./store.ts')
 state.settings.dailyBudgetUsd = 0 // (today's budget is reached: what is queued here never starts)
 await import('./app/core.ts')
+const { server } = await import('./app/align.ts')
 const { app } = await import('./app/works.ts')
 const { heldTarget, recentSends, SENDS } = await import('./app/scopeView.ts')
 const { fleet } = await import('./fleet.ts')
 const { startHandoff } = await import('./app/handoff.ts')
 startHandoff()
-after(() => setTimeout(() => process.exit(0), 50).unref())
+server.close() // (asked through `app`: nothing needs it, and it would keep the process alive)
 
 const at = new Date().toISOString()
 const pr = (n: number, mine: boolean) => {

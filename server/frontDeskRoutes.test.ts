@@ -2,15 +2,16 @@
 // (dev/overhaul/front-desk.md), and that nothing is sent or asked of a model when there is nothing to send to.
 import './test-port.ts'
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 
 const { state } = await import('./store.ts')
 state.settings.dailyBudgetUsd = 0 // today's budget is reached: no test here can reach a real model
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them
+const { server } = await import('./app/align.ts')
 const { app } = await import('./app/works.ts')
 const { startFrontDesk, knownNow } = await import('./app/frontDesk.ts')
 startFrontDesk()
-after(() => setTimeout(() => process.exit(0), 50).unref()) // (the app's parts keep timers of their own)
+server.close() // (asked through `app`: nothing needs it, and it would keep the process alive)
 
 const post = (path: string, body: unknown) =>
   app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })

@@ -56,7 +56,7 @@ config.repos['bench/repo'] = join(tmp, 'repo')
 config.exec.command = '/ship {ids}'
 after(() => {
   runner.stopAll()
-  setTimeout(() => process.exit(0), 50).unref() // (the app's parts keep timers of their own)
+  setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref() // (a run ended keeps a timer for 5s)
 })
 
 const asked = () =>

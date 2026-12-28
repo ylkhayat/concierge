@@ -14,7 +14,7 @@ await import('./app/core.ts')
 const { app } = await import('./app/works.ts')
 const { startSelfCheck } = await import('./app/selfCheck.ts')
 startSelfCheck()
-after(() => setTimeout(() => process.exit(0), 50).unref())
+after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref()) // (startSelfCheck's timer has no end)
 
 const pr = (n: number, headSha: string) => {
   state.prs[`acme/app#${n}`] = { id: `acme/app#${n}`, repo: 'acme/app', number: n, title: 'Exports', headSha } as never
