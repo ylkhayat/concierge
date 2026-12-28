@@ -557,6 +557,19 @@ export class StateDb {
     return mark
   }
   private marked?: { seq: number; mark: string }
+  /**
+   * Everything written so far, on the disk itself. A write is otherwise there at the next checkpoint only: a power cut
+   * takes the last ones. One small commit that waits for the disk takes all of the log before it along (`fullfsync`:
+   * macOS, where the plain wait ends at the disk's own cache; a word without effect elsewhere). 5 ms on a laptop.
+   */
+  sync() {
+    this.db.exec('PRAGMA synchronous = FULL; PRAGMA fullfsync = ON;')
+    try {
+      this.setKv('synced', new Date().toISOString())
+    } finally {
+      this.db.exec('PRAGMA synchronous = NORMAL; PRAGMA fullfsync = OFF;')
+    }
+  }
   /** The last change that was this machine's own work, since it last held another one's state (0: none). */
   get ownWork(): number {
     return Number(this.getKv('own') ?? 0)

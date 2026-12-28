@@ -155,3 +155,33 @@ test('an entry written at once is written once: the save that follows does not w
   saveNow()
   assert.equal(db.head(), head + 1) // nothing changed since, so no second change in the log
 })
+
+test('an entry written at once is on the disk itself when it is said to be kept, not in what a power cut takes', () => {
+  // what SQLite was told to wait for at each commit, and whether the entry was written by then
+  const commits: [unknown, unknown, boolean][] = [],
+    setKv = db.setKv.bind(db)
+  const pragma = (name: string) => Object.values(db.raw.prepare(`PRAGMA ${name}`).get() ?? {})[0]
+  db.setKv = (k, v) => {
+    commits.push([pragma('synchronous'), pragma('fullfsync'), !!onDisk('prs/a/b#10')])
+    setKv(k, v)
+  }
+  const last = () => commits.at(-1)
+  try {
+    state.prs['a/b#10'] = pr('a/b#10', 'ten')
+    assert.equal(saveFirst('prs/a/b#10'), true)
+    assert.deepEqual(last(), [2, 1, true])
+    assert.deepEqual([pragma('synchronous'), pragma('fullfsync')], [1, 0]) // (every other save waits for nothing)
+    // written a moment before by a save that didn't wait: it does now
+    commits.length = 0
+    assert.equal(saveFirst('prs/a/b#10'), true)
+    assert.deepEqual(last(), [2, 1, true])
+    // one that can't be: not kept, and what waited for it is not let go
+    db.setKv = () => {
+      throw new Error('disk I/O error')
+    }
+    assert.throws(() => saveFirst('prs/a/b#10'), /disk I/)
+    assert.equal(pragma('synchronous'), 1)
+  } finally {
+    db.setKv = setKv
+  }
+})

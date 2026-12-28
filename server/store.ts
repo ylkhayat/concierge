@@ -1223,7 +1223,7 @@ setInterval(() => {
 save()
 
 /**
- * Write these entries now, not within a second: for a record that must be kept before what it stands for is deleted
+ * Write these entries now, on the disk itself, not within a second: for a record that must be kept before what it stands for is deleted
  * (a fix, before its mark goes: orchestrator.ts collectFixes). A save like any other (saves.ts), only not put off.
  * False: this machine may not write now, so nothing was kept here.
  */
@@ -1233,6 +1233,7 @@ export function saveFirst(...keys: string[]): boolean {
   // the save every other one is (flush): what it wrote is marked written, and one that fails counts and is tried again
   try {
     if (flush()) changed = Date.now()
+    db.sync() // (also what a save a moment ago wrote: it waited for no disk)
   } catch (e) {
     schedule()
     throw e
