@@ -970,8 +970,13 @@ const FOUND = [
   { id: 'f5', path: 'server/seats.ts', line: 61, body: 'Rename `p` to `pausedAt` here.', dropped: true },
 ]
 const conductors = conductorMock({ json, bodyOf, level: () => setupMock.config.level })
-http
+// A mock left in the background outlives the preview it served (which stops by itself, vite.config.mjs): it stops too,
+// once nothing has asked it for anything for IDLE_MS and no page holds a stream open on it.
+const IDLE_MS = 30 * 60_000
+let asked = Date.now()
+const mock = http
   .createServer(async (req, res) => {
+    asked = Date.now()
     req.url = swap(req.url, HOME)
     const p = new URL(req.url, 'http://x').pathname.replace(/^\/api/, '')
     // MOCK_UPDATE=behind|building|draining: the update chip with a newer version to take, or an update under way (a click on it then is "now")
@@ -4600,6 +4605,14 @@ http
     json(res, { error: 'mock' }, 404)
   })
   .listen(+(process.env.MOCK_PORT ?? 4799), () => console.log(`mock API on ${process.env.MOCK_PORT ?? 4799}`))
+setInterval(
+  () =>
+    mock.getConnections((_e, open) => {
+      if (open) asked = Date.now()
+      else if (Date.now() - asked > IDLE_MS) process.exit(0)
+    }),
+  IDLE_MS / 30,
+).unref()
 // MOCK_ALERTS=1: what happened, for the alerts panel: every action and every kind of source, some grouped, some seen,
 // system ones with their actions (MOCK_ALERTS=empty: none). /mock/alert?action=ci-red pushes one more, live, to every open page.
 function ALERTS_() {
