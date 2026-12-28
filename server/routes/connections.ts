@@ -175,7 +175,7 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
     const list = (state.background?.[key] ?? []).filter((t) => !t.parent).slice(-20) // a subagent's own commands are the circuit's, not this list's
     const [[, r]] = await ask<Awaited<ReturnType<typeof bgView>>>('bg', { id: there.id, tasks: list }, there.machine)
     if (!r) return c.json({ tasks: [], procs: [] })
-    bgEnded(list, r.tasks)
+    bgEnded(key, list, r.tasks)
     return c.json(r)
   })
   app.post('/exec/:run/background/stop', async (c) => {

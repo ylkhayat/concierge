@@ -13,7 +13,7 @@ export const isPinned = (key: string) => key in pins()
 export function pin(key: string, on: boolean) {
   if (on) pins()[key] ??= ''
   else delete pins()[key]
-  save()
+  save('pinned')
 }
 
 /**
@@ -44,7 +44,7 @@ export function watch(now: Seen[]): Change[] {
   const { next, changes } = diff(pins(), now)
   if (JSON.stringify(next) !== JSON.stringify(pins())) {
     state.pinned = next
-    save()
+    save('pinned')
   }
   return changes
 }

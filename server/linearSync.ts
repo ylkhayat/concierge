@@ -94,7 +94,7 @@ export async function syncStatuses(tickets: Ticket[], now = Date.now()): Promise
         console.log(`linear: ${t.id} → ${to.name}`)
       }
       moved[t.id] = stage
-      save()
+      save(`linearMoved/${t.id}`)
     } catch (e) {
       tried.set(`${t.id}|${stage}`, now)
       console.warn(`linear: ${t.id} not moved to ${stage} (${(e as Error).message.split('\n')[0]})`)

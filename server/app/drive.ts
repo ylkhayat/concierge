@@ -86,7 +86,7 @@ function startWhatMay() {
   // still marked from before is let go, so nothing starts by itself
   if (state.driven && Object.keys(state.driven).length) {
     state.driven = {}
-    save()
+    save('driven')
   }
   const dv = (state.driven ??= {})
   let moved = false

@@ -247,7 +247,7 @@ export function batchStep(run: ExecRun) {
  */
 export function once(key: string, ms = 86_400_000): boolean {
   const first = onceIn((state.effects ??= {}), key, ms)
-  if (first) save()
+  if (first) save('effects')
   return first
 }
 export async function handOver(from: ExecRun | { src: string; key: string }, hs: Handover[]) {
@@ -373,7 +373,8 @@ export function deliverTo(key: string, text: string): boolean {
 export function flushOutbox() {
   // (on an older copy of the state, the newest asked for: these may have been told already)
   if (fleet.elsewhere() || heldOnCopy()) return
-  for (const j of jobs.claim({ kinds: ['wake'], limit: 100 })) {
+  const owed = jobs.claim({ kinds: ['wake'], limit: 100 })
+  for (const j of owed) {
     const { key, text } = j.payload as Wake
     const r = key.startsWith('exec:') ? state.execs[key.slice(5)] : undefined
     if (key.startsWith('exec:') ? !r : !state.prs[key]) {
@@ -386,7 +387,7 @@ export function flushOutbox() {
     }
     settleWake(j.id, key, text)
   }
-  save()
+  if (owed.length) save()
 }
 /** A go's job or watch, started (again, on a retry): leased to the go, so its end joins the go's results. */
 export function startWait(
@@ -1128,7 +1129,7 @@ export async function settleGo(key: string, ds: Direction[] | undefined, answere
         x.note = 'the agent moved on'
       }
   if (changed) {
-    save()
+    save(`goes/${key}`, 'watches')
     bus.emit('change')
   }
 }
@@ -1368,7 +1369,7 @@ export function startAlertsFeed() {
   })
   every('outbox', flushOutbox, 60_000)
   bus.on('change', () => {
-    if (goOps()) save()
+    if (goOps()) save('goes')
   })
 
   bus.on('exec', () => {

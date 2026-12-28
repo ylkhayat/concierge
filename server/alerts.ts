@@ -74,7 +74,7 @@ export function alert(target: Target, text: string, tone: AlertTone = 'info', pi
     .sort((x, y) => Number(!x.seen) - Number(!y.seen) || y.at.localeCompare(x.at))
     .map((x) => x.key)
   for (const k of keys.slice(MAX_ALERTS)) delete all[k]
-  save()
+  save('alerts')
   changed()
 }
 
@@ -139,6 +139,6 @@ export const alerts = (): Alert[] => Object.values(state.alerts ?? {}).sort((a, 
 export function seeAlerts(keys?: string[]) {
   const at = new Date().toISOString()
   for (const a of alerts()) if (!keys || keys.includes(a.key)) a.seen = at
-  save()
+  save('alerts')
   changed()
 }

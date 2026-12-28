@@ -865,7 +865,7 @@ export const sweep = () => {
   )
     return
   state.lastSweepAt = new Date().toISOString()
-  save() // claimed first: a slow sweep is not started twice
+  save('lastSweepAt') // claimed first: a slow sweep is not started twice
   void autoClean('hourly sweep')
 }
 // who may open it through the tailnet link: the list, and changes to it (never empty while someone is on it: the last

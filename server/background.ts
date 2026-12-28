@@ -218,7 +218,7 @@ export function watch(key: string, m: any) {
         changed = true
       }
     }
-  if (changed) save()
+  if (changed) save(`background/${key}`)
 }
 
 /** A new run starts: what ended or was stopped before is history; what still runs stays in view. */
@@ -371,11 +371,11 @@ export async function busyUnder(pid?: number): Promise<boolean> {
 export async function view(key: string, agentPid?: number) {
   const list = (state.background?.[key] ?? []).slice(-20)
   const v = await viewOf(list, agentPid)
-  ended(list, v.tasks)
+  ended(key, list, v.tasks)
   return v
 }
 /** A task the view found gone gets its end noted (on the machine that keeps the run's state). */
-export function ended(list: BgTask[], seen: { id: string; alive: boolean; gone: boolean }[]) {
+export function ended(key: string, list: BgTask[], seen: { id: string; alive: boolean; gone: boolean }[]) {
   let changed = false
   for (const s of seen) {
     const t = list.find((x) => x.id === s.id)
@@ -384,7 +384,7 @@ export function ended(list: BgTask[], seen: { id: string; alive: boolean; gone: 
       changed = true
     }
   }
-  if (changed) save()
+  if (changed) save(`background/${key}`)
 }
 /**
  * The view itself, on the machine where the processes are: here for a local run, or on the worker that hosts a run for
@@ -454,7 +454,7 @@ export async function stop(key: string, which: { task?: string; pid?: number }, 
   const r = await stopOf(t, which.pid, agentPid)
   if (t) {
     t.stoppedAt = new Date().toISOString()
-    save()
+    save(`background/${key}`)
   }
   return r
 }

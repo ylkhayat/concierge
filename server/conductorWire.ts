@@ -111,7 +111,7 @@ export const realDeps: Deps = {
   get ledger() {
     return (state.effects ??= {})
   },
-  saved: () => save(),
+  saved: () => save('effects'),
   mayWrite: () => fleet.mayWrite() && !fleet.elsewhere(),
   machine: () => fleet.machine ?? 'local',
   now: () => Date.now(),

@@ -664,7 +664,7 @@ async function replan(force?: string) {
       }
     }
   }
-  save()
+  save('replans', 'works', 'workOf') // (which Work each driver's PRs are in is written as it is read: works.ts)
   bus.emit('change')
 }
 
