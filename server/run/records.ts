@@ -122,16 +122,15 @@ function copyHeld(r: RunRecord, h: Held): boolean {
   }
   return JSON.stringify(r) !== was
 }
-const told = (r: RunRecord) => {
-  save(`runs/${r.id}`)
+const told = (r: RunRecord, gone: string[] = []) => {
+  save(...[r.id, ...gone].map((id) => `runs/${id}`))
   stale('/agents', '/runs')
 }
 function end(r: RunRecord, how: RunEnd, at: string, error?: string) {
   r.ended = how
   r.endedAt = at
   if (error) r.error = scrub(error).slice(0, 300)
-  trimRuns(records())
-  told(r)
+  told(r, trimRuns(records())) // (those that went are named too, or they stay on disk and on the other machines)
 }
 
 // the record each launch of this process writes to, and what its stream said that is not on it yet

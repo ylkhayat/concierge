@@ -47,7 +47,7 @@ setTimeout(() => {
 chmodSync(join(tmp, 'bin', 'claude'), 0o755)
 process.env.PATH = `${join(tmp, 'bin')}:${process.env.PATH}`
 
-const { state, config } = await import('./store.ts')
+const { db, saveNow, state, config } = await import('./store.ts')
 const runner = await import('./runner.ts')
 const { keepRuns, looseRecords, endLoose, refreshRuns, tookDirection } = await import('./run/records.ts')
 const { audit } = await import('./audit.ts')
@@ -281,6 +281,19 @@ test('a record left open by a server that went is found by the self-check and cl
   endLoose('run:left')
   assert.equal(state.runs!['run:left'].ended, 'interrupted')
   assert.deepEqual(looseRecords(), [])
+})
+
+test('a record past the bound leaves the disk with the save of the one that ended, not some time later', async () => {
+  const long = new Date(Date.now() - 40 * 86_400_000).toISOString(),
+    was = { task: 'Plan', title: 'x', provider: 'claude' }
+  state.runs!['run:past'] = { ...was, id: 'run:past', at: long, endedAt: long, ended: 'done' }
+  state.runs!['run:now'] = { ...was, id: 'run:now', at: new Date().toISOString() }
+  saveNow()
+  assert.ok(db.all().has('runs/run:past'))
+  endLoose('run:now')
+  await new Promise((r) => setTimeout(r, 1500))
+  assert.equal(state.runs!['run:past'], undefined)
+  assert.equal(db.all().has('runs/run:past'), false)
 })
 
 const { askNow, goOn, onward } = await import('./run/onward.ts')
