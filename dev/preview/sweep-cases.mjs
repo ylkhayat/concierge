@@ -24,6 +24,8 @@ export const CASES = [
   'place.work-pane-board-replay-job-3Aacme-2Fapp-23104-3A1-0-acme-app-23104.agents 1418x969@1,949x947@1 advanced dark',
   'ticket.ticket.on-activity.focus-off 1573x1328@1,895x1573@1,1709x753@1,3777x603@1.15 basic dark',
   'ticket.activity.focus-off 1573x1328@1,895x1573@1,1709x753@1,3777x603@1.15 basic dark',
+  // (the open lane over the end of the Domain page, which could not be scrolled clear of it)
+  'pr.board.domain.lane.focus-on 1819x791@1,3599x1472@1.25 advanced light',
 ]
 
 const oneOf = (what, all, name) => {

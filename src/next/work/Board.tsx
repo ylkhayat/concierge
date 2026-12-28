@@ -2427,11 +2427,13 @@ export function Board({
     o.observe(el)
     return () => o.disconnect()
   }, [])
-  // (what stands under the map is lain on first: the map only gives what is left)
-  const laneOver = Math.max(
+  const lies = Math.max(
     0,
-    Math.max(laneMode && !side && dockH !== undefined ? dockH - FOLD_H : 0, cardOver - (laneMode ? FOLD_H : 0)) - footH,
+    laneMode && !side && dockH !== undefined ? dockH - FOLD_H : 0,
+    cardOver - (laneMode ? FOLD_H : 0),
   )
+  // (what stands under the map is lain on first: the map only gives what is left)
+  const laneOver = Math.max(0, lies - footH)
   // (the lane opened upward has the lower part of that room; the list has what is left, or gives its place up)
   const footLeft = footLeftOf(footH, laneMode && !side ? (dockH ?? 0) - FOLD_H : 0)
   const fit = useMapFit({
@@ -3743,6 +3745,7 @@ export function Board({
                     className="bp-page dock-clear"
                     data-reads
                     data-side={sideOf(DOMAIN, page, pages)}
+                    style={{ '--lane-over': `${lies}px` } as CSSProperties}
                     inert={page !== DOMAIN}
                   >
                     {domain.page({
