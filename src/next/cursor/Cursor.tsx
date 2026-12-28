@@ -8,6 +8,8 @@
 // together. A new step while under way bends the move from where it is and how fast it goes; it never restarts and never cuts.
 // At rest the pointer is ON its box: it rides it rigidly through a scroll, a resize or your own pan.
 // YOUR HAND ON THE MAP: the guide gives way at once (it pauses, the camera is yours) and its bubble offers "Back to the guide".
+// WHERE THE BUBBLE IS (room.ts): in the pane of its step, never over the chat box, its card or the pane beside it. A walk's bubble
+// opens at its first place as the pointer gets there: the one that said "Looking" at the chat box is not dragged over the page.
 // STOP: the camera coasts to rest and the cursor fades where it is.
 // ONE COLOUR (hue.ts): the pointer, the bubble, the ring, the way and the marks are all the guide's own hue, its seat's too.
 // ← → walk the steps, Esc or the cross ends it, any other key or a click elsewhere pauses it, and once it is done sends it away.
@@ -16,13 +18,14 @@ import { ChevronLeft, ChevronRight, LocateFixed, RotateCcw, X } from 'lucide-rea
 import { Button } from '../../design/Button.tsx'
 import { calm, smooth } from '../../lib.ts'
 import { wordMs, wordsOf } from '../work/tour.ts'
-import { anchorOf, dwellMs, dwells, headOf, type Anchor, type Rect } from '../work/tourPlayer.ts'
+import { dwellMs, dwells, headOf, type Anchor, type Rect } from '../work/tourPlayer.ts'
 import '../work/board.css'
 import './cursor.css'
 import { cameras, type Camera } from './camera.ts'
 import { cursor, type State } from './cursor.ts'
 import { follow, follower, jump, moving, PACE_MAX, paceOf, type Follower } from './follow.ts'
 import { hueVar } from './hue.ts'
+import { anchorIn, insetIn, OVER, PANES } from './room.ts'
 import { wayOf } from './way.ts'
 
 const PRESS_MS = 420 // the words are read, then the door is pressed: a beat the eye sees
@@ -33,6 +36,13 @@ const box = () => document.querySelector('.dock-row .work-box')
 
 /** Where an element is on the page, now. The cursor is drawn over the page: it reads the places it points at, every frame. */
 const placeOf = (e: Element) => e.getBoundingClientRect()
+
+/** The panes an element is in, innermost first. */
+function panesOf(e: Element) {
+  const out: Element[] = []
+  for (let p = e.closest(PANES); p; p = p.parentElement?.closest(PANES) ?? null) out.push(p)
+  return out
+}
 
 /** Scrolls the pane the place is in, that one alone, by `d`: scrollIntoView moves every box around it, the shell too. */
 function bring(el: Element, d: number) {
@@ -88,11 +98,13 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
   const words = useMemo(() => (step ? wordsOf(step.say) : []), [step])
   const [shown, setShown] = useState(0)
   const here = arrived === key
+  // a walk that has not reached its first place yet: its bubble waits there, unseen
+  const opening = !!tour && !here && !arrived?.startsWith(`${walkOf(tour.tour)}:`)
   const read = !!tour && here && shown >= words.length
 
   // ── where it is: one loop for as long as it is drawn ──
-  const latest = useRef({ s, key, away, leaving })
-  latest.current = { s, key, away, leaving }
+  const latest = useRef({ s, key, away, leaving, opening })
+  latest.current = { s, key, away, leaving, opening }
   const camNow = useRef<Camera>(undefined)
   const back = useRef(() => {})
   useEffect(() => {
@@ -114,7 +126,8 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
       paced = { x: Infinity, y: Infinity },
       el: Element | undefined,
       lit = 0,
-      last = ''
+      last = '',
+      around = '' // the panes it was placed in
     // the pointer; the bubble on its way (its own place, at the pointer's pace: it never leaves the field between two places
     // that are both in it); the bubble at rest (where it hangs from the tip: it rides the box with the pointer)
     let pf: Follower | undefined, bf: Follower | undefined, of: Follower | undefined
@@ -138,7 +151,7 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
       was = now
       const l = layer.current
       if (!l) return
-      const { s, key, away } = latest.current
+      const { s, key, away, opening } = latest.current
       const base = placeOf(l),
         z = base.width / l.offsetWidth || 1 // (the app may be zoomed: everything here is in the layer's own pixels)
       const pageRect = (r: { left: number; top: number; width: number; height: number }): Rect => ({
@@ -186,7 +199,19 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
       el = found
       const cam = st ? cameras.of(el) : undefined
       camNow.current = cam
-      const dock = box()
+      const here = el
+      const over = [...document.querySelectorAll(OVER)]
+        .filter((e) => !e.contains(here))
+        .map((e) => pageRect(placeOf(e)))
+        .filter((o) => o.w > 0 && o.h > 0)
+      // (the top of the chat: its card, when one is over the box)
+      const chatTop = Math.min(
+        ...[...document.querySelectorAll('.dock-row :is(.work-box, .dock-card > *)')]
+          .map((e) => pageRect(placeOf(e)))
+          .filter((o) => o.h > 0)
+          .map((o) => o.y),
+        l.offsetHeight,
+      )
       const calmed = calm()
       // ── announced, then it leaves: the camera is asked for the box, a pane is scrolled to it ──
       if (!left) {
@@ -198,7 +223,7 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
             if (!away) cam.show(el)
           } else if (st && !scrolled) {
             const r = pageRect(placeOf(el)),
-              foot = dock ? pageRect(placeOf(dock)).y : l.offsetHeight
+              foot = chatTop
             if (r.y < 60 || r.y + Math.min(r.h, 160) > foot - 90)
               bring(el, r.h > foot * 0.6 ? r.y - 90 : r.y + r.h / 2 - foot / 2)
           }
@@ -215,17 +240,21 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
       // the field: what a camera shows is seen only inside it, and the bubble stays in it
       const whole = { x: 0, y: 0, w: l.offsetWidth, h: l.offsetHeight }
       const field = cam ? pageRect(placeOf(cam.root)) : whole
-      const room = { x: field.x + 12, y: field.y + 12, w: field.w - 24, h: field.h - 24 }
+      const rooms = (cam ? [field] : [...panesOf(el).map((p) => pageRect(placeOf(p))), whole]).map((p) =>
+        insetIn(p, cam ? p : whole),
+      )
       const size = { w: say.current?.offsetWidth ?? 0, h: say.current?.offsetHeight ?? 0 }
       let tip: { x: number; y: number }, bubble: { x: number; y: number; side: Anchor['bubble']['side'] }
       if (st) {
-        const k = [rr.x, rr.y, rr.w, rr.h, size.w, size.h, room.x, room.y, room.w, room.h, s.phase === 'tour' && s.i]
-          .map((n) => (typeof n === 'number' ? Math.round(n) : n))
+        // (what is around it counts too: a card comes over the chat box, a pane opens)
+        const k = [rr, ...rooms, ...over]
+          .flatMap((o) => [o.x, o.y, o.w, o.h])
+          .concat(size.w, size.h, s.phase === 'tour' ? s.i : -1)
+          .map(Math.round)
           .join()
         if (anchored?.k !== k) {
           const after = s.phase === 'tour' ? s.tour.steps[s.i + 1] : undefined,
             next = after && s.phase === 'tour' ? s.tour.find(after.at) : undefined
-          const here = el
           // (in a camera's field: of the sides that fit, the one that covers least of the map's other boxes)
           const others = cam
             ? [...cam.root.querySelectorAll('[data-node]')]
@@ -234,13 +263,12 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
             : undefined
           anchored = {
             k,
-            a: anchorOf({
+            a: anchorIn(rooms, {
               ...(next && next !== el && !next.contains(el) && { next: ahead(next) }),
               node: rr,
               titleLen: Math.min(22, (el.textContent ?? '').trim().length),
-              board: room,
               size,
-              obstacles: dock ? [pageRect(placeOf(dock))] : [],
+              obstacles: over,
               ...(others && { others }),
             }),
           }
@@ -248,7 +276,7 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
         tip = anchored.a.tip
         bubble = anchored.a.bubble
       } else {
-        tip = { x: r.x + 20, y: r.y - 44 }
+        tip = { x: r.x + 20, y: Math.min(r.y, chatTop) - 44 }
         bubble = { x: tip.x + 18, y: tip.y + 4, side: 'br' }
       }
       const goal = [tip.x, tip.y],
@@ -294,7 +322,16 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
         if (flying) cam.pace(pace)
         if (!follow(pf, goal, pace, dt)) locked = true
       }
-      if (!calmed && (left || !rested)) {
+      // (the window or a pane took another size: at rest the bubble is on its new side at once, it does not swing over the page)
+      const panes = rooms.flatMap((o) => [o.x, o.y, o.w, o.h].map(Math.round)).join()
+      const resized = panes !== around
+      around = panes
+      if (opening || (resized && hangs && locked)) {
+        // opening: where it will stand
+        jump(bf, place)
+        jump(of, hung)
+        hangs = true
+      } else if (!calmed && (left || !rested)) {
         if (hangs && locked) {
           // at rest: it hangs from the tip (a change of side swings it there), and so rides the box as rigidly as the pointer
           follow(of, hung, PACE_MAX, dt)
@@ -515,6 +552,7 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
           className="xb-say cur-say"
           data-side={side}
           data-going={tour && !here ? '' : undefined}
+          data-wait={opening ? '' : undefined}
           aria-live="polite"
           aria-label={tour ? `Concierge, step ${tour.i + 1} of ${n}` : 'Concierge'}
         >

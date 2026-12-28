@@ -71,9 +71,15 @@
 .cur-say {
   max-width: 340px;
   pointer-events: auto;
+  animation: cur-in var(--dur) var(--ease-out);
+}
+/* a walk's bubble before its first place is reached: it has its size, so its place is known, and is not seen */
+.cur-say[data-wait] {
+  visibility: hidden;
+  animation: none;
 }
 /* on its way: the bubble travels with the pointer, its words faint until it is there, then read one by one */
-.cur-say .xb-say-text [data-unseen] {
+.cur-say:not([data-wait]) .xb-say-text [data-unseen] {
   visibility: visible;
   opacity: 0.5;
 }
@@ -143,6 +149,7 @@
   .cur[data-leaving],
   .cur-under > .cur-back,
   .cur-new,
+  .cur-say,
   .cur-say .xb-say-text :is(span, code) {
     transition: none;
     animation: none;
