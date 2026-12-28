@@ -15,6 +15,7 @@ import { Button } from './Button.tsx'
 import { armMachine } from './confirm.ts'
 import { hide, showAt } from './pop.ts'
 import { Spinner } from './Spinner.tsx'
+import { Tip } from './Tip.tsx'
 import { publishMachine, type Sent } from './publishing.ts'
 
 const ARMED_MS = 8000 // longer than a yes or a no: there is a sentence to read (recipes.css pub-drain lasts as long)
@@ -25,6 +26,8 @@ export type Pub = {
   /** there is something to publish, being published, or just published: the button has its place */
   on: boolean
   view?: Publishing
+  /** what it was called when it was pressed: its width until it is over, whatever is left to publish by then */
+  asked?: string
   did?: string
   why?: string
   /** the reason has been read, or was there before you pressed: it no longer lies over the page (a row, a narrow header),
@@ -45,6 +48,7 @@ export function usePublishing(view: Publishing | undefined, path: string, body: 
   const [armed, setArmed] = useState(false)
   const [held, setHeld] = useState(false)
   const [read, setRead] = useState(true)
+  const [asked, setAsked] = useState<string>()
   const [sent, setSent] = useState<Sent>({ phase: 'rest' })
   const el = useRef<HTMLButtonElement>(null)
   const arm = useRef<ReturnType<typeof armMachine>>(undefined)
@@ -64,6 +68,7 @@ export function usePublishing(view: Publishing | undefined, path: string, body: 
     land.current = publishMachine(setSent)
     setSent({ phase: 'rest' })
     setRead(true)
+    setAsked(undefined)
     setWas(key)
   }, [key, was])
   useEffect(() => {
@@ -94,6 +99,7 @@ export function usePublishing(view: Publishing | undefined, path: string, body: 
   const go = () => {
     if (under || !view || view.off) return
     setRead(false)
+    setAsked(view.label)
     land.current!.sent()
     void act.run()
   }
@@ -101,6 +107,7 @@ export function usePublishing(view: Publishing | undefined, path: string, body: 
     stage: under ? 'publishing' : sent.phase === 'published' ? 'published' : armed ? 'armed' : why ? 'failed' : 'rest',
     on: !!view || sent.phase !== 'rest',
     view,
+    asked,
     did: sent.did,
     why,
     read,
@@ -184,7 +191,8 @@ export function PublishButton({
     else hide(note.current)
   }, [float, stage, el])
   if (!pub.on) return null
-  const label = view?.label ?? 'Publish'
+  const over = stage === 'publishing' || stage === 'published'
+  const label = (over ? pub.asked : undefined) ?? view?.label ?? 'Publish'
   const now = stage === 'publishing' ? 'Publishing' : stage === 'published' ? 'Published' : label
   // every word it will say, each with its mark, on one cell: as wide as the longest from the start
   const forms = [
@@ -192,52 +200,51 @@ export function PublishButton({
     { word: 'Publishing', mark: now === 'Publishing' && <Spinner /> },
     { word: 'Published', mark: <Check aria-hidden /> },
   ]
-  const tip =
-    stage !== 'rest'
-      ? undefined
-      : (view?.off ?? (words === 'float' ? view && `${view.does} ${view.also ?? ''}` : undefined))
+  // (always in the tooltip's wrapper, off once pressed: a button whose wrapper came and went would be another button, and
+  // lose the focus that Enter, Escape and a press elsewhere are heard by)
+  const tip = view?.off ?? (words === 'float' ? `${view?.does ?? now} ${view?.also ?? ''}` : undefined)
   return (
     <>
-      <Button
-        ref={el}
-        variant="publish"
-        size={size}
-        aria-busy={stage === 'publishing' || undefined}
-        data-act={
-          stage === 'publishing' ? 'pending' : stage === 'published' ? 'done' : stage === 'failed' ? 'failed' : 'idle'
-        }
-        disabled={!!view?.off && (stage === 'rest' || stage === 'failed')}
-        tip={tip}
-        keys={stage === 'rest' ? keys : undefined}
-        label={
-          words === 'float' && stage !== 'publishing' && stage !== 'published' ? `${label}: ${view?.held}` : undefined
-        }
-        data-stage={stage}
-        className={`isolate overflow-hidden ${className}`}
-        onClick={(e) => pub.press(e.detail === 0)}
-        onBlur={pub.disarm}
-        onKeyDown={(e) => {
-          if (e.key !== 'Escape' || stage !== 'armed') return
-          e.preventDefault()
-          e.stopPropagation()
-          pub.disarm()
-        }}
-      >
-        {stage === 'armed' && <span aria-hidden className={`pub-drain ${pub.held ? 'arm-held' : ''}`} />}
-        <span className="swap justify-items-center">
-          {forms.map((f) => (
-            <span
-              key={f.word}
-              className="pub-form"
-              data-off={f.word === now ? undefined : ''}
-              aria-hidden={f.word !== now || undefined}
-            >
-              <span className="pub-mark">{f.mark}</span>
-              {f.word}
-            </span>
-          ))}
-        </span>
-      </Button>
+      <Tip text={tip} keys={keys} side="bottom" off={stage !== 'rest'}>
+        <Button
+          ref={el}
+          variant="publish"
+          size={size}
+          aria-busy={stage === 'publishing' || undefined}
+          data-act={
+            stage === 'publishing' ? 'pending' : stage === 'published' ? 'done' : stage === 'failed' ? 'failed' : 'idle'
+          }
+          disabled={!!view?.off && (stage === 'rest' || stage === 'failed')}
+          label={
+            words === 'float' && stage !== 'publishing' && stage !== 'published' ? `${label}: ${view?.held}` : undefined
+          }
+          data-stage={stage}
+          className={`isolate overflow-hidden ${className}`}
+          onClick={(e) => pub.press(e.detail === 0)}
+          onBlur={pub.disarm}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || stage !== 'armed') return
+            e.preventDefault()
+            e.stopPropagation()
+            pub.disarm()
+          }}
+        >
+          {stage === 'armed' && <span aria-hidden className={`pub-drain ${pub.held ? 'arm-held' : ''}`} />}
+          <span className="swap justify-items-center">
+            {forms.map((f) => (
+              <span
+                key={f.word}
+                className="pub-form"
+                data-off={f.word === now ? undefined : ''}
+                aria-hidden={f.word !== now || undefined}
+              >
+                <span className="pub-mark">{f.mark}</span>
+                {f.word}
+              </span>
+            ))}
+          </span>
+        </Button>
+      </Tip>
       <span role="status" className="sr-only">
         {stage === 'armed' && view
           ? `${view.does} ${view.also ?? ''} Press again to publish. Escape cancels.`
