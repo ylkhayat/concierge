@@ -134,7 +134,7 @@ import {
 } from './whiteboard.ts'
 import { ROLE_WORD } from './stackRoles.ts'
 import { BANDS } from '../../design/bands.ts'
-import { WORD as FINDING_WORD } from './check.ts'
+import { footLeftOf, WORD as FINDING_WORD } from './check.ts'
 import { FindingMark } from './Findings.tsx'
 import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
 import { mayMove } from '../dock/desk.ts'
@@ -551,6 +551,8 @@ export type BoardFoot = {
   /** the lane under it has nothing to add (no ways forward): its line is left out, the room is the list's */
   laneless?: boolean
   onPick: (key: string) => void
+  /** changes when the person asks for it (a key, a chip): a lane open over it folds */
+  asked: number
 }
 
 export function Board({
@@ -2245,7 +2247,9 @@ export function Board({
   // (?lane=open on a link says it for that visit: a capture of the open lane; nothing is kept)
   const [laneOpen, setLaneOpen] = useState(() => {
     try {
-      return param('lane') === 'open' || localStorage.getItem(`board:lane:${kind}`) === 'open'
+      // (and a link to the findings shows them, not the lane that would take their place)
+      if (param('lane') === 'open') return true
+      return param('pane') !== 'check' && localStorage.getItem(`board:lane:${kind}`) === 'open'
     } catch {
       return false
     }
@@ -2258,6 +2262,11 @@ export function Board({
       /* private window */
     }
   }
+  const askedWas = useRef(foot?.asked)
+  useEffect(() => {
+    if (foot && askedWas.current !== undefined && foot.asked !== askedWas.current) setLaneOpen(false)
+    askedWas.current = foot?.asked
+  }, [foot?.asked])
   const laneMode = !!map && docked
   // the lane sits exactly over the dock's box (its left edge and width), so the two read as one: the box is centred in the
   // main column, the lane is placed in the pane, and the two differ by the columns beside them
@@ -2422,6 +2431,8 @@ export function Board({
     0,
     Math.max(laneMode && !side && dockH !== undefined ? dockH - FOLD_H : 0, cardOver - (laneMode ? FOLD_H : 0)) - footH,
   )
+  // (the lane opened upward has the lower part of that room; the list has what is left, or gives its place up)
+  const footLeft = footLeftOf(footH, laneMode && !side ? (dockH ?? 0) - FOLD_H : 0)
   const fit = useMapFit({
     stage: root,
     layer,
@@ -3728,8 +3739,12 @@ export function Board({
                     )}
                   </div>
                   {foot && footH > 0 && (
-                    <div className="bp-foot" data-alone={footWide ? undefined : ''} style={{ height: footH }}>
-                      {foot.node(footWide)}
+                    <div
+                      className="bp-foot"
+                      data-alone={footWide ? undefined : ''}
+                      style={{ height: footH, paddingBottom: footH - footLeft }}
+                    >
+                      {footLeft > 0 && foot.node(footWide)}
                     </div>
                   )}
                 </div>

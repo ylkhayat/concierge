@@ -53,3 +53,10 @@ export function listRoom(n: number, h: number): number {
   const all = Math.max(LIST_LEAST, LIST_HEAD + n * LIST_ROW + LIST_PAD)
   return Math.round(Math.max(0, Math.min(all, Math.max(h * 0.5, Math.min(h - MAP_LEAST, h * LIST_MOST)))))
 }
+
+/** What the list keeps of its `room` when the lane opens `over` its lower part: the rest, or nothing when fewer than
+ *  three rows would be left (the lane has the place, and folds when the findings are asked for). */
+export const footLeftOf = (room: number, over: number): number => {
+  const left = room - Math.max(0, over)
+  return over <= 0 || left >= LIST_HEAD + 3 * LIST_ROW + LIST_PAD ? left : 0
+}

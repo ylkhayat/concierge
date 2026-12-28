@@ -1300,6 +1300,7 @@ export function NextPrThread(given: PrThreadProps) {
           laneless: !directions.length && !asked,
           owns: (k) => findingOf(k) !== undefined,
           onPick: (k) => setFound(findingOf(k)),
+          asked: atFindings,
           node: (wide) =>
             !chosenFinding ? (
               <FindingsWait rows={rows} />

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { countFindings, readFinding } from '../../../shared/findings.ts'
 import { findingAt, mapNodes, type Term } from './mindmap.ts'
-import { findingKey, findingOf, listRoom, pickFinding, toCheck, WORD } from './check.ts'
+import { findingKey, findingOf, footLeftOf, listRoom, pickFinding, toCheck, WORD } from './check.ts'
 
 test('a finding is read as its severity, its headline and the rest', () => {
   const f = readFinding('**MEDIUM — The lists sort on a field with no index**\n\n### 1. System\nmore')
@@ -103,4 +103,11 @@ test('the list takes the height of its rows, the map gives way down to its least
   assert.ok(660 - at660 >= 300 && at660 >= 330, String(at660))
   assert.equal(listRoom(20, 360), 180) // a low window: half each
   assert.equal(listRoom(20, 0), 0)
+})
+
+test('the lane opened over the list leaves it the rest, or takes its place when fewer than three rows would be left', () => {
+  assert.equal(footLeftOf(240, 0), 240)
+  assert.equal(footLeftOf(240, -36), 240) // (no lane line at all)
+  assert.equal(footLeftOf(400, 160), 240)
+  assert.equal(footLeftOf(240, 160), 0)
 })

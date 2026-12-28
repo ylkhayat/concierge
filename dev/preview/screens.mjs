@@ -138,7 +138,7 @@ export const SCREENS = [
   ['work-more', 'pr-107-turns', '/review?pane=turns#acme/app%23107', 'developer'],
   // the findings of a review, a list under the Board's map (an old link, ?pane=check, opens it): four of them and one
   // dropped; twenty, where the list takes the height and scrolls; with another one chosen; before the map is written;
-  // and on the PR whose agent offers ways forward, the lane open
+  // and on the PR whose agent offers ways forward, the lane folded, then open: it has the list's place
   ['work-more', 'pr-104-findings', '/review?pane=check&mock=findings#acme/app%23104', 'developer'],
   ['work-more', 'pr-104-findings-many', '/review?pane=check&mock=findings20#acme/app%23104', 'developer'],
   [
@@ -149,7 +149,8 @@ export const SCREENS = [
     [{ press: '.fd-row > button', says: 'Nothing tests a seat', inPlace: true }],
   ],
   ['work-more', 'pr-104-findings-no-map', '/review?pane=check#acme/app%23104', 'developer'],
-  ['work-more', 'pr-102-findings-ways', '/review?pane=check&lane=open&mock=check#acme/app%23102', 'developer'],
+  ['work-more', 'pr-102-findings-ways', '/review?pane=check&mock=check#acme/app%23102', 'developer'],
+  ['work-more', 'pr-102-findings-lane', '/review?pane=check&lane=open&mock=check#acme/app%23102', 'developer'],
   // many ways forward with many steps each (seven, up to nine): one row of cards, the steps by kind, the rest in a menu
   ['work-more', 'pr-108-many-ways', '/review?pane=board&lane=open#acme/app%23108', 'developer'],
   ['work-more', 'pr-107-stack-on-board', '/review?pane=stack&under=board&lane=open#acme/app%23107', 'developer'],
