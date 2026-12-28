@@ -141,6 +141,7 @@ import { mayMove } from '../dock/desk.ts'
 import { dock } from '../dock/store.ts'
 import { stack, useStackShown } from '../dock/stack.ts'
 import { cameras, type Camera } from '../cursor/camera.ts'
+import { OVER } from '../cursor/room.ts'
 import { endOf, follows, FOLLOW_MS, frameAt, movesOf, nextAt, planOf, type Frame, type Plan } from './choreo.ts'
 import { chipsOfExchange, touchedBy, type Chip } from './chat.ts'
 import { holdsOf, resolveKey, tileMore, tileOf, type Proved, type Term, type TermKind } from './mindmap.ts'
@@ -2657,20 +2658,11 @@ export function Board({
       setObst((o) => (o.length ? [] : o))
       return
     }
-    const row = document.querySelector<HTMLElement>('.dock-row')
-    const els = () => {
-      const top = row?.getBoundingClientRect().top ?? 0
-      return [
-        row?.querySelector<HTMLElement>('.work-box'),
-        ...[...(row?.children ?? [])].filter(
-          (c): c is HTMLElement => c instanceof HTMLElement && c.getBoundingClientRect().bottom <= top + 1,
-        ),
-        outer.current?.querySelector<HTMLElement>('.xb-dock[data-lane]'),
-      ].filter((e): e is HTMLElement => !!e)
-    }
     const ro = new ResizeObserver(() => read())
     const read = () => {
-      const list = els()
+      // (by what they are, never by where they stand: a dialog of the chat box's row is over the whole page, and taken for
+      // a card it left the bubble only the strip beside it, half of it out of the window)
+      const list = [...document.querySelectorAll(OVER)]
       ro.disconnect()
       ro.observe(st)
       list.forEach((e) => ro.observe(e))
@@ -2683,15 +2675,12 @@ export function Board({
       setObst((o) => (JSON.stringify(o) === JSON.stringify(rs) ? o : rs))
     }
     read()
-    const mo = new MutationObserver(read)
-    if (row) mo.observe(row, { childList: true })
     window.addEventListener('resize', read)
     return () => {
       ro.disconnect()
-      mo.disconnect()
       window.removeEventListener('resize', read)
     }
-  }, [!!tour, area.w, area.h, dockH, laneOver]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!tour, area.w, area.h, dockH, laneOver, cardOver]) // eslint-disable-line react-hooks/exhaustive-deps
   // the pointer's tip and the bubble from the node's ONE rectangle, in one call (tourPlayer.ts anchorOf): they cannot part
   const anchor =
     tour && map && onRect && restT !== undefined

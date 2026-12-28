@@ -21,6 +21,7 @@ export const CASES = [
   'pr.board.picture.lane.focus-on 1699x1595@1.05,700x755@1.2 basic dark',
   'ticket.board.picture.lane.focus-on 1363x601@1 advanced dark',
   'pressed.phone-to-held 1697x677@1,820x1597@1.25 basic light',
+  'place.work-pane-board-replay-job-3Aacme-2Fapp-23104-3A1-0-acme-app-23104.agents 1418x969@1,949x947@1 advanced dark',
 ]
 
 const oneOf = (what, all, name) => {
