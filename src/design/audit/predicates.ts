@@ -446,6 +446,18 @@ function shown(el: Element, x: number, y: number, w: Window, v: Box): boolean {
  *  that holds them, with nothing of another branch between. */
 const sameColumn = (a: Element, b: Element) => a.parentElement === b.parentElement || a.parentElement?.contains(b)
 
+/** What of a covering branch is really there: a layer as large as the window that takes no press (the guide's, `.cur`)
+ *  covers only where the thing in it does. */
+function drawnBy(branch: Element, top: Element, w: Window): Element {
+  let e = branch
+  while (e !== top && w.getComputedStyle(e).pointerEvents === 'none') {
+    const next = [...e.children].find((c) => c.contains(top))
+    if (!next) break
+    e = next
+  }
+  return e
+}
+
 /** A control that can be pressed, or a block of words, is not the top thing at its own centre. */
 function coverIn(root: ParentNode, inert: Set<Element>): Fault[] {
   const d = doc(root)
@@ -488,7 +500,7 @@ function coverIn(root: ParentNode, inert: Set<Element>): Fault[] {
     const sc = scrollerOf(el, w)
     if (sc) {
       const a = sc.getBoundingClientRect(),
-        b = theirs.getBoundingClientRect()
+        b = drawnBy(theirs, top, w).getBoundingClientRect()
       const spans = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= (a.bottom - a.top) * 0.9
       if (!spans) continue
     }

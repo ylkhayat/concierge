@@ -39,12 +39,12 @@ export async function take(steps, { send, js, settle }) {
     const [x, y] = at
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
     await sleep(200) // (what a resting pointer shows is there before the press, not because of it)
+    // (what moves by itself, the turning mark of an agent at work, is not moved by the press)
     await js(
-      // (what moves by itself, a mark that turns while work goes on, was not moved by the press)
       `import('/src/design/audit/predicates.ts').then(async (m) => {
-        const first = m.places(document)
-        await new Promise((r) => setTimeout(r, 60))
         window.__rules = m
+        const first = m.places(document)
+        await new Promise((r) => setTimeout(r, 100))
         window.__before = m.places(document)
         window.__still = new Set(m.movedOf(first, window.__before, 0.1))
       })`,
