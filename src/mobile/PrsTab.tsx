@@ -7,10 +7,12 @@ import { short } from '../time.ts'
 import { useSettled } from '../settle.ts'
 import type { PrView } from '../lib.ts'
 import { headingOf, headings } from '../components/PrList.tsx'
+import { Count } from '../design/Count.tsx'
+import { useSignal } from '../signals.ts'
 import { orderOf, stateOfPr } from '../../shared/workState.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Badge, Cell, Group, NavIcon, Screen, Segmented, SkeletonGroup } from './kit.tsx'
-import { keep, kept, repoOf, usePrActs, waitsOnYou, type Toast } from './parts.tsx'
+import { keep, kept, repoOf, usePrActs, type Toast } from './parts.tsx'
 import { on } from './TicketsTab.tsx'
 
 export function PrRow({
@@ -85,7 +87,7 @@ export function PrsTab({
     (x) => x.t,
     side,
   ).map((x) => ({ t: x.t, rows: x.units.flat() }))
-  const waits = open.filter(waitsOnYou).length
+  const waits = useSignal('needs-you', { list: 'pr' })
   const row = (p: PrView) => <PrRow key={p.id} p={p} now={now} toast={toast} onOpen={onOpen} />
   const count = (m: boolean) => open.filter((p) => !!p.mine === m)
   return (
@@ -93,9 +95,20 @@ export function PrsTab({
       name="Pull requests"
       top={top}
       sub={
-        prs
-          ? `${waits ? `${waits} waiting on you` : open.length ? 'Nothing waiting on you' : '0 open'}${on(machine)}`
-          : ' '
+        prs ? (
+          <>
+            {waits ? (
+              <Count name="needs-you" scope={{ list: 'pr' }} words />
+            ) : open.length ? (
+              'Nothing needs you'
+            ) : (
+              '0 open'
+            )}
+            {on(machine)}
+          </>
+        ) : (
+          ' '
+        )
       }
       trailing={<NavIcon icon={CircleEllipsis} label="More" onClick={onMenu} />}
       onRefresh={onRefresh}
@@ -110,8 +123,8 @@ export function PrsTab({
               <>
                 {v === 'review' ? 'To review' : 'Mine'}
                 {prs && <span className="ios-num opacity-50">{count(v === 'mine').length}</span>}
-                {/* what waits on you on each side, so the other side's never hides */}
-                <Badge n={count(v === 'mine').filter(waitsOnYou).length} />
+                {/* what needs you on each side, so the other side's never hides */}
+                <Badge name="needs-you" scope={{ list: v }} />
               </>
             ),
           }))}

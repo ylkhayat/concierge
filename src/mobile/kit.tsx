@@ -2,6 +2,7 @@
 // bar, inset grouped lists of rows that swipe left for their actions, skeleton rows the shape of the rows to come, a
 // segmented control, a row of chips and the tab bar. Every press is the kit's Button (design/Button.tsx), so a write
 // still shows pending, done and its reason on the control it was pressed on.
+import { Count, type SignalAt } from '../design/Count.tsx'
 import { ChevronDown, ChevronLeft, ChevronRight, LoaderCircle, type LucideIcon } from 'lucide-react'
 import {
   useEffect,
@@ -559,11 +560,18 @@ export function Chips({ groups }: { groups: ChipGroup[] }) {
   )
 }
 
-/** A count on a tab or a segment: what waits on you (amber), what is running (blue). */
-export const Badge = ({ n, tone = 'wait' }: { n: number; tone?: 'wait' | 'run' }) =>
-  n > 0 ? <span className={`ios-badge ${tone === 'run' ? 'bg-run' : 'bg-wait'}`}>{n}</span> : null
+/** A signal on a tab or a segment: what needs you (amber), what is at work (blue). */
+export const Badge = ({ tone = 'wait', ...signal }: SignalAt & { tone?: 'wait' | 'run' }) => (
+  <Count {...signal} className={`ios-badge ${tone === 'run' ? 'bg-run' : 'bg-wait'}`} />
+)
 
-export type TabDef<T extends string> = { id: T; icon: LucideIcon; label: string; n: number; tone?: 'wait' | 'run' }
+export type TabDef<T extends string> = {
+  id: T
+  icon: LucideIcon
+  label: string
+  signal?: SignalAt
+  tone?: 'wait' | 'run'
+}
 /** The tab bar: icon over its name, a count on it, clear of the home indicator. */
 export function TabBar<T extends string>({
   tabs,
@@ -586,7 +594,7 @@ export function TabBar<T extends string>({
           >
             <t.icon aria-hidden />
             <span>{t.label}</span>
-            <Badge n={t.n} tone={t.tone} />
+            {t.signal && <Badge {...t.signal} tone={t.tone} />}
           </Tap>
         ))}
       </div>

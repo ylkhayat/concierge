@@ -10,6 +10,11 @@
   white-space: nowrap;
 }
 
+/* the line's counts, one after another */
+.agent-count + .agent-count::before {
+  content: ' · ';
+}
+
 /* --- the switcher: the field, then the agents beside what the one you are on is doing ---- */
 .asw {
   display: flex;

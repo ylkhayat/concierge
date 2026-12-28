@@ -1,5 +1,5 @@
 // Looking over the agents without leaving the page (dev/overhaul/presence.md). Two parts:
-//   AgentPulse    one quiet line at the foot of the list ("1 held · 2 need you · 91 working"): that agents are at work,
+//   AgentPulse    one quiet line at the foot of the list ("1 held · 91 working · 4 queued"): that agents are at work,
 //                 and the way in. A switch made with the keys (Alt+↓ / ↑) says where it went there, for a moment.
 //   AgentSwitch   a dialog over the page: the agents as rows (the task, its domain and what it is doing now), the ones
 //                 that need you first; the arrows walk them and the pane beside says what that agent is doing as
@@ -7,12 +7,13 @@
 //                 Typing filters, so a hundred agents are a few letters away. Esc: you are where you were, nothing
 //                 went anywhere. Enter: you go to that agent. "End this agent" stops its run, on a second press.
 //                 Over the rows: your words held at the front desk, each one menu from where it goes.
-// The rows, the filter and the counts are presence/agentRows.ts (pure, tested); this draws them with the kit's parts.
+// The rows and the filter are presence/agentRows.ts (pure, tested), the counts are signals (shared/signals.ts); this draws them with the kit's parts.
 import { ArrowLeft, BookOpen, Bot, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useArm } from '../../arm.tsx'
 import { Badge } from '../../design/Badge.tsx'
 import { Button } from '../../design/Button.tsx'
+import { Count } from '../../design/Count.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import { Dot } from '../../design/Dot.tsx'
 import { move, navKey } from '../../design/listNav.ts'
@@ -22,41 +23,55 @@ import { SearchField } from '../../design/SearchField.tsx'
 import { K } from '../../design/shortcuts.ts'
 import { useNow } from '../../lib.ts'
 import { useFeed } from '../../live.ts'
+import { useSignal } from '../../signals.ts'
+import { saySignal } from '../../../shared/signals.ts'
 import { costOf, DESK, rateOf, wordsOf, type Focus, type Journey, type Routed } from '../dock/desk.ts'
 import { placeItems } from '../dock/parts.tsx'
 import { useAnnounced, type Desk } from '../dock/useDesk.ts'
 import { ListRow } from '../kit/Row.tsx'
-import { feedOf, findRows, gaugeOf, pulseOf, rowsOf, spanOf, summaryOf, type AgentRow } from './agentRows.ts'
+import { feedOf, findRows, gaugeOf, rowsOf, spanOf, type AgentRow } from './agentRows.ts'
 import { LOOK } from './presence.ts'
 import './presence.css'
 
 export function AgentPulse({ desk, onOpen }: { desk: Desk; onOpen: () => void }) {
   const rows = rowsOf(desk.ledger)
-  const s = summaryOf(rows)
-  const words = pulseOf(s, desk.held.length)
+  const words = usePulse()
+  const held = useSignal('held')
+  const working = useSignal('agents-working')
   // where the keys just went, for a moment, in the line's own place (nothing moves)
   const told = useAnnounced()
   const toldRow = told && told !== 'desk' ? rows.find((r) => r.key === told) : undefined
   const said = told === 'desk' ? 'Front desk' : toldRow && `${toldRow.task} · ${toldRow.domain}`
-  if (!words) return null
-  const waits = s.needs > 0 || desk.held.length > 0
+  if (!words && !rows.length) return null
   return (
     <Button
       variant="ghost"
       size="sm"
       className="agent-pulse"
-      label={`Agents: ${words}. Look over them`}
+      label={`Agents: ${words || NO_AGENT}. Look over them`}
       tip="Look over the agents"
       tipSide="top"
       keys={K.agentSwitch}
       onClick={onOpen}
     >
-      <Dot tone={waits ? 'wait' : 'run'} live={!waits && s.working > 0} />
+      <Dot tone={held ? 'wait' : working ? 'run' : 'idle'} live={!held && !!working} />
       <span className="nums" role={said ? 'status' : undefined}>
-        {said ?? words}
+        {said ?? (words ? <Pulse /> : NO_AGENT)}
       </span>
     </Button>
   )
+}
+
+/** The agents' line, signal by signal. An agent that asks is not in it: its work needs you, and is counted there. */
+const PULSE = ['held', 'agents-working', 'agents-queued'] as const
+const NO_AGENT = 'No agent at work'
+/** Its words, for a screen reader; empty when none of them has a number. */
+function usePulse(): string {
+  const n = [useSignal(PULSE[0]), useSignal(PULSE[1]), useSignal(PULSE[2])]
+  return PULSE.flatMap((name, i) => (n[i] ? [saySignal(name, n[i])] : [])).join(' · ')
+}
+function Pulse() {
+  return PULSE.map((name) => <Count key={name} name={name} words className="agent-count" />)
 }
 
 export function AgentSwitch({
@@ -106,13 +121,16 @@ export function AgentSwitch({
   // ending an agent asks twice (the arm): the first press arms the button for a moment, the second stops the run
   const { armed, arm } = useArm()
   const cost = costOf(desk.rate?.usdPerHour)
-  const says = [
-    pulseOf(summaryOf(all), desk.held.length) ?? 'No agent is at work',
-    desk.rate ? `${rateOf(desk.rate.tokensPerMin)} tokens a minute` : '',
-    cost ?? '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const words = usePulse()
+  const says = (
+    <>
+      {words ? <Pulse /> : NO_AGENT}
+      {[desk.rate ? `${rateOf(desk.rate.tokensPerMin)} tokens a minute` : '', cost ?? '']
+        .filter(Boolean)
+        .map((x) => ` · ${x}`)
+        .join('')}
+    </>
+  )
   return (
     <Dialog
       open={open}

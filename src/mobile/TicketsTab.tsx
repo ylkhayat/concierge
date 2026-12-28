@@ -4,10 +4,13 @@ import { useState } from 'react'
 import { short } from '../time.ts'
 import type { TicketView } from '../lib.ts'
 import { tierOf, TIERS } from '../components/ExecList.tsx'
+import type { Scope } from '../../shared/signals.ts'
+import { Count } from '../design/Count.tsx'
+import { useSignal } from '../signals.ts'
 import { ticketWhy } from '../next/shell/workRows.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Cell, Chips, Group, NavIcon, Screen, SkeletonGroup } from './kit.tsx'
-import { keep, kept, RULES, ticketWaits, useTicketActs, type Toast } from './parts.tsx'
+import { keep, kept, RULES, useTicketActs, type Toast } from './parts.tsx'
 
 function TicketRow({
   t,
@@ -66,16 +69,29 @@ export function TicketsTab({
   }
   const inTeam = team === 'all' ? tickets : tickets.filter((t) => t.team === team)
   const repos = [...new Set(inTeam.map((t) => t.repo).filter((r): r is string => !!r))].sort()
+  const scope: Scope = { list: 'ticket', ...(repo !== 'all' && { repo }) }
+  const needs = useSignal('needs-you', scope)
   const list = repo === 'all' ? inTeam : inTeam.filter((t) => t.repo === repo)
-  const asks = list.filter(ticketWaits).length
   return (
     <Screen
       name="Tickets"
       top={top}
       sub={
-        all
-          ? `${list.length} ticket${list.length === 1 ? '' : 's'}${asks ? ` · ${asks} waiting on you` : ''}${on(machine)}`
-          : ' '
+        all ? (
+          <>
+            {`${list.length} ticket${list.length === 1 ? '' : 's'}`}
+            {/* (a team is no scope of the signals: under one, the headings say it) */}
+            {team === 'all' && !!needs && (
+              <>
+                {' · '}
+                <Count name="needs-you" scope={scope} words />
+              </>
+            )}
+            {on(machine)}
+          </>
+        ) : (
+          ' '
+        )
       }
       trailing={<NavIcon icon={CircleEllipsis} label="More" onClick={onMenu} />}
       onRefresh={onRefresh}

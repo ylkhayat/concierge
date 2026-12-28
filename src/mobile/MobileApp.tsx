@@ -10,23 +10,10 @@ import { toast, TOASTER } from '../toast.ts'
 import { useAct } from '../act.ts'
 import { api, useDeck, useNow, useTheme } from '../lib.ts'
 import { staleAll } from '../query.ts'
-import { readingList } from '../components/Read.tsx'
-import { waiting } from '../components/PrList.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { Screen, TabBar, Tap, type BackTo, type TabDef } from './kit.tsx'
 import { addressOf, back, backToRoot, begin, openedBy, push, TAB_OF, type Tab } from './nav.ts'
-import {
-  busyPr,
-  keep,
-  kept,
-  MenuSheet,
-  repoOf,
-  RULES,
-  ticketWaits,
-  TourSheet,
-  waitsOnYou,
-  type Open,
-} from './parts.tsx'
+import { keep, kept, MenuSheet, repoOf, TourSheet, type Open } from './parts.tsx'
 import { TicketsTab } from './TicketsTab.tsx'
 import { PrsTab } from './PrsTab.tsx'
 import { ReadPage, ReadTab } from './ReadTab.tsx'
@@ -115,20 +102,12 @@ export function MobileApp() {
     return polling.elsewhere(toast)()
   }
 
-  const ticketsWaiting = tickets.filter(ticketWaits).length
-  const prsWaiting = (prs ?? []).filter(waitsOnYou).length
-  const toRead = prs
-    ? readingList(prs, tickets, RULES)
-        .flatMap((g) => g.prs)
-        .filter(waiting).length
-    : 0
-  const working = (prs ?? []).filter(busyPr).length + tickets.filter((t) => t.busy).length
   const tabs: TabDef<Tab>[] = [
-    { id: 'tickets', icon: TicketIcon, label: 'Tickets', n: ticketsWaiting },
-    { id: 'prs', icon: GitPullRequest, label: 'PRs', n: prsWaiting },
-    { id: 'read', icon: BookOpen, label: 'Read', n: toRead },
-    { id: 'standup', icon: Megaphone, label: 'Standup', n: 0 },
-    { id: 'agents', icon: Bot, label: 'Agents', n: working, tone: 'run' },
+    { id: 'tickets', icon: TicketIcon, label: 'Tickets', signal: { name: 'needs-you', scope: { list: 'ticket' } } },
+    { id: 'prs', icon: GitPullRequest, label: 'PRs', signal: { name: 'needs-you', scope: { list: 'pr' } } },
+    { id: 'read', icon: BookOpen, label: 'Read', signal: { name: 'to-read' } },
+    { id: 'standup', icon: Megaphone, label: 'Standup' },
+    { id: 'agents', icon: Bot, label: 'Agents', signal: { name: 'working' }, tone: 'run' },
   ]
 
   const openId = (kind: Open['kind']) => (id: string) => open({ kind, id })

@@ -11,6 +11,9 @@ import { addLegend } from '../../design/hints.ts'
 import { Kbd } from '../../design/Kbd.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Tip } from '../../design/Tip.tsx'
+import { Count, type SignalAt } from '../../design/Count.tsx'
+import { useSignal } from '../../signals.ts'
+import { saySignal } from '../../../shared/signals.ts'
 import { plainClick } from '../inbox/Rows.tsx'
 
 export type Place = {
@@ -21,9 +24,8 @@ export type Place = {
   on: boolean
   go: () => void
   keys?: string
-  badge?: number
-  /** what the count counts, for a screen reader ("running"); left out: they need you */
-  badgeSays?: string
+  /** the signal it wears (shared/signals.ts) */
+  signal?: SignalAt
   /** the sidebar's rows under it (Work: pull requests, tickets) */
   sub?: Place[]
 }
@@ -33,6 +35,7 @@ export type Place = {
 export function NavParts({
   icon: Icon,
   label,
+  signal,
   badge,
   dot,
   keys,
@@ -40,6 +43,8 @@ export function NavParts({
 }: {
   icon?: LucideIcon
   label: string
+  signal?: SignalAt
+  /** a number that is no signal (the alerts' own) */
   badge?: number
   /** a quiet mark on the icon (something unseen) */
   dot?: boolean
@@ -52,6 +57,7 @@ export function NavParts({
     <>
       <span className="nav-icon">
         {children ?? (Icon && <Icon aria-hidden />)}
+        {signal && <Count {...signal} aria-hidden className="nav-badge" />}
         {n !== undefined ? (
           <span aria-hidden className="nav-badge">
             {n}
@@ -66,6 +72,7 @@ export function NavParts({
           <Kbd keys={keys} />
         </span>
       )}
+      {signal && <Count {...signal} aria-hidden data-yields={keys ? '' : undefined} className="nav-count" />}
       {n !== undefined && (
         <span aria-hidden data-yields={keys ? '' : undefined} className="nav-count">
           {n}
@@ -76,11 +83,12 @@ export function NavParts({
 }
 
 function PlaceLink({ p, form, sub }: { p: Place; form: 'rail' | 'side' | 'bar'; sub?: boolean }) {
+  const n = useSignal(p.signal?.name ?? 'needs-you', p.signal?.scope)
   const link = (
     <a
       href={p.href}
       aria-current={p.on ? 'page' : undefined}
-      aria-label={p.badge ? `${p.label}, ${p.badge} ${p.badgeSays ?? 'need you'}` : p.label}
+      aria-label={p.signal && n ? `${p.label}, ${saySignal(p.signal.name, n)}` : p.label}
       data-sub={sub ? '' : undefined}
       onClick={plainClick(p.go)}
       className="nav-item"
@@ -95,7 +103,7 @@ function PlaceLink({ p, form, sub }: { p: Place; form: 'rail' | 'side' | 'bar'; 
           )}
         </>
       ) : (
-        <NavParts icon={p.icon} label={p.label} badge={p.badge} keys={p.keys} />
+        <NavParts icon={p.icon} label={p.label} signal={p.signal} keys={p.keys} />
       )}
     </a>
   )

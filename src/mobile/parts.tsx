@@ -10,8 +10,7 @@ import { Spinner } from '../design/Spinner.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { Swap } from '../design/Swap.tsx'
 import { ago, api, enc, type Activity, type PrView, type TicketView, useDeck } from '../lib.ts'
-import { waitsOnYou } from './counts.ts'
-import { groupOf, ticketWaits } from '../components/ExecList.tsx'
+import { groupOf } from '../components/ExecList.tsx'
 import { waiting } from '../components/PrList.tsx'
 import type { Rules } from '../desk.ts'
 import { Md } from '../components/Md.tsx'
@@ -43,7 +42,6 @@ export const keep = (k: string, v: unknown) => {
 }
 export const RULES: Rules = { waiting, ticketGroup: (t) => groupOf(t).id }
 export const busyPr = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
-export { ticketWaits, waitsOnYou }
 export const repoOf = (p: { repo: string }) => p.repo.split('/')[1] ?? p.repo
 
 // --- what a row offers when swiped left: the same writes its page offers ----------------------------------------------

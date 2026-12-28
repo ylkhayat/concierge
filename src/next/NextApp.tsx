@@ -56,7 +56,6 @@ import {
 import { useAct } from '../act.ts'
 import { setAway, useAway } from '../away.ts'
 import { knowApps } from '../appColor.ts'
-import { ticketWaits } from '../components/ExecList.tsx'
 import { AwayRepo } from '../components/NotHere.tsx'
 import { tabOf } from '../components/PrList.tsx'
 import type { SettingsTab } from '../components/Settings.tsx'
@@ -76,7 +75,7 @@ import { liveExec, livePrs, useLists, useMe, useStream } from '../live.ts'
 import { setMachineNames } from '../machineNames.ts'
 import { appColor } from '../appColor.ts'
 import { workspaceFor, type DesignFrom, type DesignView, type Visuals } from '../modes.ts'
-import { useApi } from '../query.ts'
+import { useSignal } from '../signals.ts'
 import { useJoined } from '../role.ts'
 import { sayPlaceRole } from '../lib.ts'
 import { scopeDefault, setScope, useScope } from '../scope.ts'
@@ -86,12 +85,9 @@ import { label, VERSION } from '../version.ts'
 import { VIEWS } from '../views.ts'
 import { useWebMcp } from '../webmcp.ts'
 import { Calm, Inbox } from './inbox/Inbox.tsx'
-import { inboxFrom, needsOf } from './inbox/useInbox.ts'
 import { keys as inboxKeys } from './inbox/current.ts'
 import { Preview } from './inbox/Preview.tsx'
 import { Open, type Opened } from './shell/Open.tsx'
-import { rowsOf, summaryOf } from './presence/agentRows.ts'
-import type { FrontDesk } from '../../shared/frontDesk.ts'
 import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
 import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
@@ -173,10 +169,6 @@ export function NextApp() {
   const basic = useBasic()
   const levelSwitch = useLevelSwitch()
 
-  // the agents (dev/overhaul/presence.md): the sidebar lists none. The Agents place wears how many are running, read
-  // from the front desk's ledger the chat box keeps fresh; the switcher (dock/ChatDock.tsx) looks over them from any page
-  const frontDesk = useApi<FrontDesk>('/frontdesk', { retry: false })
-  const agentsRunning = Array.isArray(frontDesk.data?.ledger) ? summaryOf(rowsOf(frontDesk.data.ledger)).working : 0
   // ── the setup ───────────────────────────────────────────────────────────────────────────────────────────────────
   const [configured, setConfigured] = useState<boolean | undefined>(() => {
     try {
@@ -310,15 +302,12 @@ export function NextApp() {
         : undefined
     const t = listed ? tickets.find((x) => x.id === selected) : undefined
     const p = listed && !(t && hint === 'ticket') ? prs?.find((x) => x.id === selected) : undefined
-    const inbox = inboxFrom(all, exec, away, focus)
     return {
       prs: !!prs,
       exec: exec && { configured: exec.configured, at: !!exec.at, hasKey: exec.hasKey },
       pr: p && { id: p.id, tab: tabOf(p) },
       ticket: p ? undefined : t?.id,
       stack: stack && { key: stack.key, tab: stack.members[0] ? tabOf(stack.members[0]) : undefined },
-      needs: needsOf(inbox),
-      execWaiting: tickets.filter(ticketWaits).length,
       ticketRepos: [...new Set(tickets.map((x) => x.repo).filter((r): r is string => !!r))],
       selRepo:
         (prs ?? (NONE as PrView[])).find((x) => x.id === selected?.replace(/^stack:/, ''))?.repo ??
@@ -468,9 +457,10 @@ export function NextApp() {
   }, [dest, visuals]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the tab says where you are and the one number ──────────────────────────────────────────────────────────────────
+  const needs = useSignal('needs-you', { repo: focus })
   useEffect(() => {
-    document.title = `${shell.needs ? `(${shell.needs}) ` : ''}${NAMES[dest]} · Concierge`
-  }, [shell.needs, dest])
+    document.title = `${needs ? `(${needs}) ` : ''}${NAMES[dest]} · Concierge`
+  }, [needs, dest])
   const newer = useNewVersion(),
     reload = useReload()
   useEffect(() => {
@@ -578,7 +568,7 @@ export function NextApp() {
     go('work')
   }
   const main: Place[] = [
-    place('inbox', InboxIcon, KEYS.go('i'), { badge: shell.needs }),
+    place('inbox', InboxIcon, KEYS.go('i'), { signal: { name: 'needs-you', scope: { repo: focus } } }),
     place('work', Layers, KEYS.go('w'), {
       // the sidebar lists Work's two lists under it (ultra): there the switch over the list is not drawn
       sub:
@@ -605,7 +595,7 @@ export function NextApp() {
             ]
           : undefined,
     }),
-    ...adv(basic, place('agents', Pulse, KEYS.go('u'), { badge: agentsRunning || undefined, badgeSays: 'running' })), // Basic: the agents are Concierge's business
+    ...adv(basic, place('agents', Pulse, KEYS.go('u'), { signal: { name: 'agents-working' } })), // Basic: the agents are Concierge's business
   ]
   // Plans is in every role's rail: planning a project is not one role's work
   const own: Place[] = [

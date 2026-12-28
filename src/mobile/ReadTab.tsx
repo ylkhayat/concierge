@@ -3,7 +3,8 @@
 import { ArrowUpRight, CircleEllipsis } from 'lucide-react'
 import type { PrView, TicketView } from '../lib.ts'
 import { readingList } from '../components/Read.tsx'
-import { waiting } from '../components/PrList.tsx'
+import { Count } from '../design/Count.tsx'
+import { useSignal } from '../signals.ts'
 import { stateOfPr } from '../../shared/workState.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Cell, Group, Screen, SkeletonGroup, NavIcon, Tap, type BackTo } from './kit.tsx'
@@ -29,17 +30,30 @@ export function ReadTab({
 }) {
   const groups = prs ? readingList(prs, tickets, RULES) : []
   const order = groups.flatMap((g) => g.prs)
-  const unread = order.filter(waiting).length
+  const unread = useSignal('to-read')
   return (
     <Screen
       name="Read"
       top={top}
       sub={
-        prs
-          ? order.length
-            ? `${order.length} explanation${order.length === 1 ? '' : 's'}${unread ? ` · ${unread} waiting on you` : ''}${on(machine)}`
-            : 'Nothing to read yet'
-          : ' '
+        prs ? (
+          order.length ? (
+            <>
+              {`${order.length} explanation${order.length === 1 ? '' : 's'}`}
+              {!!unread && (
+                <>
+                  {' · '}
+                  <Count name="to-read" words />
+                </>
+              )}
+              {on(machine)}
+            </>
+          ) : (
+            'Nothing to read yet'
+          )
+        ) : (
+          ' '
+        )
       }
       trailing={<NavIcon icon={CircleEllipsis} label="More" onClick={onMenu} />}
       onRefresh={onRefresh}

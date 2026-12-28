@@ -6,10 +6,13 @@ import { statusTone } from '../../shared/alerts.ts'
 import { short } from '../time.ts'
 import { api, type PrView, type TicketView, useDeck } from '../lib.ts'
 import { ticketState } from '../components/ExecList.tsx'
+import { prPiece, ticketPiece } from '../../shared/inbox.ts'
 import { stateOfPr } from '../../shared/workState.ts'
+import { Count } from '../design/Count.tsx'
+import { useSignal } from '../signals.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Cell, Group, NavIcon, Screen, SkeletonGroup } from './kit.tsx'
-import { busyPr, usePrActs, useTicketActs, type Open, type Toast } from './parts.tsx'
+import { usePrActs, useTicketActs, type Open, type Toast } from './parts.tsx'
 import { on } from './TicketsTab.tsx'
 
 const TONE = {
@@ -84,18 +87,29 @@ export function AgentsTab({
     const t = setInterval(get, 30_000)
     return () => clearInterval(t)
   }, [get])
-  const workingPrs = (prs ?? []).filter(busyPr),
-    workingTickets = tickets.filter((t) => t.busy)
+  // what stands under Working (shared/inbox.ts): the pieces the signal counts
+  const isWorking = (x?: { heading?: string }) => x?.heading === 'Working'
+  const workingPrs = (prs ?? []).filter((p) => isWorking(prPiece(p))),
+    workingTickets = tickets.filter((t) => isWorking(ticketPiece(t)))
   const news = alerts
     .filter((a) => !a.seen || a.at > a.seen)
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 20)
-  const at = workingPrs.length + workingTickets.length
+  const at = useSignal('working')
   return (
     <Screen
       name="Agents"
       top={top}
-      sub={prs ? `${at} at work · ${news.length} update${news.length === 1 ? '' : 's'}${on(machine)}` : ' '}
+      sub={
+        prs ? (
+          <>
+            {at ? <Count name="working" words /> : 'Nothing working'}
+            {` · ${news.length} update${news.length === 1 ? '' : 's'}${on(machine)}`}
+          </>
+        ) : (
+          ' '
+        )
+      }
       trailing={<NavIcon icon={CircleEllipsis} label="More" onClick={onMenu} />}
       onRefresh={() => Promise.all([onRefresh(), get()])}
     >
@@ -103,7 +117,7 @@ export function AgentsTab({
         <SkeletonGroup rows={2} />
       ) : (
         <>
-          <Group head="At work now" n={at} folded={false}>
+          <Group head="Working" n={workingPrs.length + workingTickets.length} folded={false}>
             {workingPrs.map((p) => (
               <WorkingPr key={p.id} p={p} now={now} toast={toast} onOpen={onOpen} />
             ))}
