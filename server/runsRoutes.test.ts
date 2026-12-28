@@ -1,8 +1,14 @@
 // The runs' routes on the real app (server/app/runs.ts): one run read whole with the way on from it, and the two acts
 // refused with a reason when there is nothing to go on with or nobody to ask.
 import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, test } from 'node:test'
 
+// (a state folder of its own: the files the runner starts side by side are handed the same one)
+process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-runs-routes-'))
+process.env.CONCIERGE_PORT = '0' // (any free one: another test's app may hold the usual one)
 const { state } = await import('./store.ts')
 state.settings.dailyBudgetUsd = 0
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them
