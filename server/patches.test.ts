@@ -106,7 +106,12 @@ test('a machine on the version before that follows this one is sent whole fixes,
   const want = held(before.map((e) => [e.key, e.value]))
   const all = changesSince(0)
   assert.deepEqual(held(all.full!.filter(([k]) => /^(fixes|patches|prs)\//.test(k))), want)
-  assert.equal(all.digest, undefined) // it holds other entries: it has nothing to compare with
+  // and it compares what it holds, which are other entries than these: the digest is of those
+  const theirs = new StateDb(':memory:')
+  const holds = (entries: [string, string][]) => theirs.replace(new Map(entries))
+  holds(all.full!)
+  assert.equal(all.digest, theirs.digest())
+  assert.notEqual(all.digest, db.digest())
 
   const follower = new StateDb(':memory:')
   follower.replace(new Map(all.full))
@@ -118,7 +123,9 @@ test('a machine on the version before that follows this one is sent whole fixes,
   saveFirst('fixes/f6', 'fixes/f1')
   delete state.fixes!.f2
   saveFirst('fixes/f2')
-  follower.write(changesSince(from, all.epoch).changes!)
+  const next = changesSince(from, all.epoch)
+  follower.write(next.changes!)
+  assert.equal(next.digest, follower.digest())
   const now = held([...follower.all()].filter(([k]) => /^(fixes|patches)\//.test(k)))
   assert.deepEqual(now, {
     'fixes/f1': fix('f1', { state: 'landed' }),

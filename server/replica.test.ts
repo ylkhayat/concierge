@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+const { StateDb } = await import('./db.ts')
 const here = new URL('.', import.meta.url).pathname
 type Machine = {
   p: ChildProcess
@@ -868,7 +869,9 @@ test(
       const old = (await asked.json()) as { full: [string, string][]; digest?: string }
       const fixes = old.full.filter(([k]) => /^(fixes|patches)/.test(k)).map(([k, v]) => [k, JSON.parse(v)])
       assert.deepEqual(fixes, [['fixes/f1', fix({ patch })]])
-      assert.equal(old.digest, undefined)
+      const theirs = new StateDb(':memory:')
+      theirs.replace(new Map(old.full))
+      assert.equal(old.digest, theirs.digest())
       writeFileSync(lease, 'mac')
       mac.set('o/r#2', { title: 'from mac' })
       await until(async () => (await win.ask()).prs['o/r#2']?.title === 'from mac')

@@ -62,7 +62,7 @@ import type { Conductor } from './conductors.ts'
 import type { Job } from './jobs.ts'
 import { call, staleSource } from './worker.ts'
 import { Incoming } from './db.ts'
-import { PATCHES, together } from './patches.ts'
+import { digestOfWhole, PATCHES, together } from './patches.ts'
 import { every } from './every.ts'
 import { expired } from './retention.ts'
 
@@ -236,9 +236,9 @@ export function changesSince(
     }
   const crows = conductors.changedSince(conductorsSince, 501)
   Object.assign(extra, { conductors: crows.slice(0, 500), ...(crows.length > 500 && { conductorsMore: true }) })
-  // (one that is sent whole fixes holds other entries than these: nothing to compare)
+  // (one that is sent whole fixes holds other entries than these: it compares those)
   const asIs = speaks >= 1
-  if (asIs) Object.assign(extra, { digest: db.digest() })
+  Object.assign(extra, { digest: asIs ? db.digest() : digestOfWhole(db) })
   if (!since || theirEpoch !== mine || since < (db.oldest() || head + 1) - 1)
     return {
       epoch: mine,

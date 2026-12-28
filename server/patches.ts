@@ -6,6 +6,8 @@
 // The version before kept it inside the fix (`patch`). Such a fix is taken apart wherever it comes in: from this
 // machine's own database at its first start (store.ts), from a machine on that version, and from a run's end, whose
 // harvest carries it. A machine on that version that follows this one is sent whole fixes (replica.ts).
+import type { StateDb } from './db.ts'
+
 export type Entry = { key: string; value: string | null } // null: deleted
 const FIX = 'fixes/'
 export const PATCHES = 'patches'
@@ -44,3 +46,11 @@ export const together = (changes: Entry[], read: (key: string) => string | undef
       },
     ]
   })
+
+/** What the entries hold (db.ts digest), as a machine counts it that has each text in its fix (together). */
+export const digestOfWhole = (db: StateDb): string =>
+  db.digestWithin(
+    PATCHES,
+    (key) => FIX + key.slice(PATCHES.length + 1),
+    (key) => together([{ key, value: db.get(key)! }], (k) => db.get(k))[0].value!,
+  )

@@ -137,6 +137,8 @@ export class Incoming {
   }
 }
 
+const hashOf = (key: string, value: string) => createHash('sha256').update(key).update('\0').update(value).digest()
+
 export class StateDb {
   private db: DatabaseSync
   private file: string
@@ -488,6 +490,33 @@ export class StateDb {
     }
     return this.sum.toString('hex')
   }
+  /**
+   * The same of these entries as a machine holds them that has each entry of `kind` inside another one (patches.ts):
+   * `into`: that one's key; `whole`: its value there. What is hashed for it is kept, for as long as both stay the same.
+   */
+  digestWithin(kind: string, into: (key: string) => string, whole: (key: string) => string): string {
+    const sum = Buffer.from(this.digest(), 'hex')
+    const xor = (h: Buffer) => {
+      for (let i = 0; i < 32; i++) sum[i] ^= h[i]
+    }
+    const kept = new Map<string, { of: string; hash: Buffer }>()
+    for (const [key, h] of this.sums!) {
+      if (!key.startsWith(`${kind}/`)) continue
+      xor(h)
+      const to = into(key),
+        outer = this.sums!.get(to)
+      if (!outer) continue // (nothing to be in: not there either)
+      xor(outer)
+      const of = `${h.toString('hex')}${outer.toString('hex')}`,
+        was = this.within.get(key)
+      const now = was?.of === of ? was : { of, hash: hashOf(to, whole(to)) }
+      kept.set(key, now)
+      xor(now.hash)
+    }
+    this.within = kept
+    return sum.toString('hex')
+  }
+  private within = new Map<string, { of: string; hash: Buffer }>()
   private sums?: Map<string, Buffer> // each entry's hash, once digest() was asked
   private sum = Buffer.alloc(32)
   private mix(key: string, value: string | null) {
@@ -498,7 +527,7 @@ export class StateDb {
     if (was) xor(was)
     if (value === null) this.sums!.delete(key)
     else {
-      const h = createHash('sha256').update(key).update('\0').update(value).digest()
+      const h = hashOf(key, value)
       this.sums!.set(key, h)
       xor(h)
     }
