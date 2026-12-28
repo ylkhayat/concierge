@@ -7,7 +7,8 @@
 //   clip     words are cut at a side with no ellipsis to say so (the kit's own check, src/dev/stressCheck.ts)
 //   gap      two panes stand side by side and a band of nothing lies between what is in them, wider than GAP_TOKEN,
 //            because what is in one of them stops at a fixed width and is pushed to its far side. What is centred in
-//            its pane is not a gap (the room is shared on both sides), and neither is the room past the last pane
+//            its pane is not a gap (the room is shared on both sides), and neither is the room past the last pane.
+//            Not measured: a pane nobody can see (it is inert, or an opaque one lies over all of it)
 //   cover    a control that can be pressed, or a block of words, is not the top thing at its own centre: something
 //            else takes the press, or lies on the words.
 //            Not counted: what is inert, what the top layer covers (a menu, a dialog), a pane that is covered whole
@@ -332,13 +333,41 @@ export function clip(root: ParentNode = document, moved: string = MOVED): Fault[
   }))
 }
 
+/** Nothing is seen through it: a ground with no part of it clear, on a box drawn at its full strength. */
+function opaque(el: Element): boolean {
+  const s = win(el).getComputedStyle(el)
+  const alpha = /^rgba\(.*,\s*([\d.]+)\)$/.exec(s.backgroundColor) ?? /\/\s*([\d.]+)\s*\)$/.exec(s.backgroundColor)
+  return s.opacity === '1' && s.backgroundColor !== 'transparent' && (!alpha || +alpha[1] === 1)
+}
+/** Nobody can see a pane: it is inert, or one opaque box that is not around it is drawn over all of it (`b`: the part of
+ *  it that is in the window). */
+function unseen(el: Element, b: Box): boolean {
+  if (el.hasAttribute('inert')) return true
+  if (!some(b)) return false
+  let over: Element[] | undefined // what is drawn over it at every point looked at
+  for (const kx of [0.02, 0.5, 0.98])
+    for (const ky of [0.02, 0.5, 0.98]) {
+      const at = doc(el).elementsFromPoint(b.left + (b.right - b.left) * kx, b.top + (b.bottom - b.top) * ky)
+      const mine = at.findIndex((e) => el.contains(e))
+      if (mine < 0) return false // (it takes no pointer: what lies over it cannot be told)
+      const above = at.slice(0, mine)
+      over = over ? over.filter((e) => above.includes(e)) : above
+      if (!over.length) return false
+    }
+  return !!over?.some((e) => {
+    const r = e.getBoundingClientRect()
+    const whole = r.left <= b.left + 1 && r.right >= b.right - 1 && r.top <= b.top + 1 && r.bottom >= b.bottom - 1
+    return whole && opaque(e)
+  })
+}
+
 /** The panes of a box that stand side by side: its children that are each at least a pane's size, left to right. */
 function panesOf(el: Element, least: number, v: Box): { el: Element; b: Box }[] {
   const out: { el: Element; b: Box }[] = []
   for (const c of el.children) {
     if (!seen(c)) continue
     const b = cut(c.getBoundingClientRect(), v)
-    if (b.right - b.left >= least && b.bottom - b.top >= least) out.push({ el: c, b })
+    if (b.right - b.left >= least && b.bottom - b.top >= least && !unseen(c, b)) out.push({ el: c, b })
   }
   return out.sort((a, b) => a.b.left - b.b.left)
 }
@@ -429,7 +458,7 @@ export function gap(root: ParentNode = document): Fault[] {
     for (const c of el.children) {
       if (!seen(c)) continue
       const r = c.getBoundingClientRect()
-      if (r.width >= 2 * least && r.height >= least) visit(c)
+      if (r.width >= 2 * least && r.height >= least && !unseen(c, cut(r, v))) visit(c)
     }
   }
   if (d.body && (root === d || root === d.body)) visit(d.body)

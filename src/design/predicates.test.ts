@@ -1,10 +1,10 @@
 // The parts of the rules that need no browser: what counts as Markdown nobody drew, a field with no room to write in,
-// a thing that moved. (What needs a page's layout is asked of every screen: pnpm verify:ui, pnpm verify:sweep.)
+// a thing that moved; and `gap` on a page laid out by hand (laidOut). (What needs a page's layout is asked of every screen: pnpm verify:ui, pnpm verify:sweep.)
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as predicates from './audit/predicates.ts'
-import { FIELD_MIN, isMarkdown, movedOf, sameCount, SCREEN_RULES, signal, tooNarrow } from './audit/predicates.ts'
+import { FIELD_MIN, gap, isMarkdown, movedOf, sameCount, SCREEN_RULES, signal, tooNarrow } from './audit/predicates.ts'
 
 test('signal: one name in one scope shows one number, and a fault names both places', () => {
   const at = (cls: string, name: string, scope: string, textContent: string, shown = true) => ({
@@ -125,4 +125,160 @@ test('every rule a screen is asked is a function here, and both checks ask the s
   for (const r of SCREEN_RULES) assert.equal(typeof predicates[r], 'function', r)
   for (const f of ['invariants.mjs', 'sizes.mjs'])
     assert.match(readFileSync(new URL(`../../dev/preview/${f}`, import.meta.url), 'utf8'), /m\.SCREEN_RULES/, f)
+})
+
+// --- gap: a page of boxes at the places given, a later box drawn over an earlier one
+type At = [left: number, right: number, top?: number, bottom?: number]
+type Laid = { inert?: boolean; max?: number; ground?: string; words?: At }
+class FakeText {
+  nodeType = 3
+  nodeValue = 'words'
+  parentElement: FakeBox | null = null
+  at: At
+  constructor(at: At) {
+    this.at = at
+  }
+}
+const rectOf = ([left, right, top = 100, bottom = 430]: At) => {
+  return { left, right, top, bottom, x: left, y: top, width: right - left, height: bottom - top }
+}
+class FakeBox {
+  nodeType = 1
+  tagName = 'DIV'
+  parentElement: FakeBox | null = null
+  ownerDocument: FakePage | null = null
+  style = { cssText: '' }
+  name: string
+  at: At
+  is: Laid
+  children: FakeBox[]
+  words?: FakeText
+  constructor(name: string, at: At, is: Laid = {}, children: FakeBox[] = []) {
+    this.name = name
+    this.at = at
+    this.is = is
+    this.children = children
+    for (const c of children) c.parentElement = this
+    if (is.words) {
+      this.words = new FakeText(is.words)
+      this.words.parentElement = this
+    }
+  }
+  getAttribute(a: string) {
+    return a === 'class' ? this.name : null
+  }
+  hasAttribute(a: string) {
+    return a === 'inert' && !!this.is.inert
+  }
+  matches() {
+    return false
+  }
+  getBoundingClientRect() {
+    return rectOf(this.at)
+  }
+  contains(o: unknown): boolean {
+    for (let p = o as FakeBox | FakeText | null; p; p = p.parentElement) if (p === this) return true
+    return false
+  }
+  append(c: FakeBox) {
+    c.parentElement = this
+  }
+  remove() {
+    this.parentElement = null
+  }
+  /** itself and all in it, in the order they are drawn */
+  all(): FakeBox[] {
+    return [this, ...this.children.flatMap((c) => c.all())]
+  }
+}
+const ZOOM = 1.15
+const TOKENS: Record<string, number> = { '--page-pad': 24, '--s-3': 12, '--dock-w': 800 }
+class FakePage {
+  documentElement = new FakeBox('html', [0, 3777])
+  body: FakeBox
+  defaultView = {
+    innerWidth: 3777,
+    innerHeight: 603,
+    getComputedStyle: (e: FakeBox) => ({
+      zoom: String(ZOOM),
+      width: `${TOKENS[/var\((--[\w-]+)/.exec(e.style.cssText)?.[1] ?? ''] ?? 0}px`,
+      maxWidth: e.is.max ? `${e.is.max}px` : 'none',
+      backgroundColor: e.is.ground ?? 'rgba(0, 0, 0, 0)',
+      opacity: '1',
+      overflowX: 'visible',
+      overflowY: 'visible',
+    }),
+  }
+  constructor(body: FakeBox) {
+    this.body = body
+    for (const e of body.all()) e.ownerDocument = this
+  }
+  createElement() {
+    return new FakeBox('probe', [0, 0])
+  }
+  createRange() {
+    let on: FakeText
+    return { selectNodeContents: (n: FakeText) => void (on = n), getBoundingClientRect: () => rectOf(on.at) }
+  }
+  createTreeWalker(from: FakeBox) {
+    const nodes = from
+      .all()
+      .flatMap((e) => (e.words ? [e, e.words] : [e]))
+      .slice(1)
+    return { nextNode: () => nodes.shift() ?? null }
+  }
+  /** (as the browser's: what is drawn last first, and nothing that is inert) */
+  elementsFromPoint(x: number, y: number) {
+    const inert = (e: FakeBox | null): boolean => !!e && (!!e.is.inert || inert(e.parentElement))
+    return this.body
+      .all()
+      .filter((e) => {
+        const r = rectOf(e.at)
+        return !inert(e) && x >= r.left && x < r.right && y >= r.top && y < r.bottom
+      })
+      .reverse()
+  }
+}
+/** The faults of `gap` on a page whose body holds these boxes, by the boxes each is about. */
+function gapsOf(...boxes: FakeBox[]) {
+  Object.assign(globalThis, { Document: FakePage, Element: FakeBox })
+  try {
+    const page = new FakePage(new FakeBox('body', [0, 3777, 0, 603], {}, boxes))
+    return gap(page as unknown as ParentNode).map((f) => f.at.map((p) => p.split('.').at(-1)))
+  } finally {
+    Reflect.deleteProperty(globalThis, 'Document')
+    Reflect.deleteProperty(globalThis, 'Element')
+  }
+}
+const OPAQUE = 'oklch(0.185 0.006 265)'
+const details = () => new FakeBox('details', [3041, 3777], { words: [3060, 3700] })
+/** The conversation's region with one column in it, 920 wide (--dock-w at this zoom), and its words. */
+const region = (col: At, words: At, is: Laid = {}) =>
+  new FakeBox('read', [1486, 3041], is, [new FakeBox('col', col, { words })])
+const pushed = (is?: Laid) => region([1486, 2406], [1486, 2400], is)
+/** An open pane over the whole main region, its own words across it. */
+const over = (is: Laid, at: At = [750, 3041]) => new FakeBox('panel', at, { words: [770, 3020], ...is })
+
+test('gap: a column pushed to the far side of its pane leaves a band of nothing', () => {
+  assert.deepEqual(gapsOf(pushed(), details()), [['col', 'read', 'details']])
+  assert.deepEqual(gapsOf(region([1486, 3041], [1486, 3000]), details()), []) // it fills its pane
+})
+test('gap: a pane nobody can see is not measured', () => {
+  assert.deepEqual(gapsOf(pushed({ inert: true }), over({ ground: OPAQUE }), details()), [])
+  assert.deepEqual(gapsOf(pushed({ inert: true }), details()), [])
+  assert.deepEqual(gapsOf(pushed(), over({ ground: OPAQUE }), details()), []) // covered, and not said to be inert
+})
+test('gap: a pane that is seen is measured, whatever stands over a part of it', () => {
+  const seen = [['col', 'read', 'details']]
+  assert.deepEqual(gapsOf(pushed(), over({}), details()), seen) // seen through
+  for (const ground of ['rgba(9, 9, 9, 0.5)', 'oklch(0.2 0 0 / 0.6)', 'transparent'])
+    assert.deepEqual(gapsOf(pushed(), over({ ground }), details()), seen, ground)
+  assert.deepEqual(gapsOf(pushed(), over({ ground: OPAQUE }, [750, 2900]), details()), seen) // a part of it shows
+  assert.deepEqual(gapsOf(over({ ground: OPAQUE }), pushed(), details()), seen) // the opaque one is under it
+})
+test('gap: with a covered pane left out, the pane over it is measured in its place', () => {
+  const open = new FakeBox('panel', [750, 3041], { ground: OPAQUE }, [
+    new FakeBox('narrow', [750, 1670], { words: [750, 1600] }),
+  ])
+  assert.deepEqual(gapsOf(pushed({ inert: true }), open, details()), [['narrow', 'panel', 'details']])
 })
