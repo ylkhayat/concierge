@@ -56,18 +56,19 @@ import { prSig, snoozedView, type Snoozed } from '../snooze.ts'
 import { viewOf } from '../threads.ts'
 import { viewOf as notesOf } from '../notes.ts'
 import { viewFlow } from '../flow.ts'
+import type { Held } from '../../shared/publish.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
 export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & {
   replied?: Record<string, { state: 'draft' | 'posted' | 'failed'; at: string; body?: string }>
   fixWaiting?: boolean
+  held?: Held // what Publish would send of it: fixes to push, replies to post (shared/publish.ts says it)
   fixLandedAt?: string
   notes?: import('../notes.ts').NoteView[] // the notes on its Board's boxes, yours and the agent's (notes.ts)
   turns?: Record<string, import('../threads.ts').ThreadView> // by thread id: your turns on it and what the agent concluded (threads.ts)
   replanning?: string
   aside?: boolean
   snoozed?: Snoozed // out of the Inbox until it changes or a time comes (snooze.ts)
-  held?: { fixes: number; replies: number } // what Publish will send from it (held.ts)
   queued?: Queued
   hasBody: boolean
   background: number
@@ -349,7 +350,7 @@ function baseViewsNow(): PrView[] {
         if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
         // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
         const q0 = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
-        // yours: pushing and posting are Smart publish's alone, so an agent's publish steps are never asks
+        // yours: pushing and posting are Publish's alone, so an agent's publish steps are never asks
         // and on a PR of a stack, only decisions are asks: work left is the pass's (Drive), never orange
         const asksOf = (n: NextSteps) => (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n))
         if (p.mine && pr.job?.next) pr.job = { ...pr.job, next: asksOf(pr.job.next) }

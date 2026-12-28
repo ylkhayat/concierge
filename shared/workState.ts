@@ -5,6 +5,8 @@
 // A new state is a line here (workState.test.ts asks it for all four). How a mark is drawn is the kit's
 // (src/design/StateMark.tsx); which state a pull request or a ticket is in is stateOfPr and stateOfTicket below.
 
+import { sayHeld, type Held } from './publish.ts'
+
 /** What a colour means (src/design/tone.ts). `publish`: the work is done and one press sends it. */
 export type WorkTone = 'publish' | 'wait' | 'fail' | 'run' | 'idle' | 'ok'
 
@@ -158,6 +160,8 @@ export type PrFacts = {
   replanning?: unknown
   flow: { state: string; of?: string; waits?: string }
   job?: { state?: string; headSha?: string }
+  held?: Held // what Publish would send (publish.ts)
+  op?: { action: string; state: string }
 }
 
 /** Where a pull request stands. The server decided it (flow.ts); this gives its status the table's name. */
@@ -166,13 +170,16 @@ export function stateOfPr(p: PrFacts): Standing {
     n = p.awaiting || 0
   if (p.closed || p.status === 'closed') return { state: p.merged ? 'merged' : 'closed' }
   // at work: with an agent, or landing
-  if (p.lane === 'landing' || p.status === 'posting') return { state: 'publishing' }
+  if (p.lane === 'landing' || p.status === 'posting' || (p.op?.action === 'publish' && p.op.state === 'running'))
+    return { state: 'publishing' }
   if (p.status === 'queued') return { state: 'queued' }
   if (flow.waits) return { state: 'waiting', what: flow.waits }
   if (p.status === 'preparing' || flow.state === 'tool-running') return { state: 'working' }
   // the ledger, what the agent asks, what broke
   if (p.status === 'to-publish' || flow.state === 'fixed')
-    return { state: 'publish', ...(flow.state === 'tool-failed' && { note: 'a tool run on it failed' }) }
+    return flow.state === 'tool-failed'
+      ? { state: 'publish', note: p.op?.action === 'publish' ? 'the last try failed' : 'a tool run on it failed' }
+      : { state: 'publish', ...(sayHeld(p.held) && { note: sayHeld(p.held) }) }
   if (flow.state === 'asks') return { state: 'asks' }
   if (p.status === 'interrupted') return { state: 'cut' }
   if (p.status === 'failed' || flow.state === 'failed' || flow.state === 'tool-failed') return { state: 'failed' }

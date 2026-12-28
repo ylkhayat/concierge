@@ -118,6 +118,19 @@ test('in a pass, a pull request has the stack, replies and fixes it has outside 
   assert.deepEqual(onePass(all), all())
 })
 
+test('a pull request says how many fixes and replies are held for Publish, and nothing when none are', () => {
+  const p = Object.values(state.prs)[1]
+  const drafts = draftsFor(state.replies, p.id).length
+  assert.deepEqual(feedbackOf(p.id).held, { fixes: 0, replies: drafts })
+  state.fixes = {
+    a: { id: 'a', pr: p.id, state: 'pending', commits: ['1', '2'], at: '2026-12-01T10:00:00Z' },
+    b: { id: 'b', pr: p.id, state: 'landed', commits: ['3'], at: '2026-12-01T10:00:00Z' },
+  } as never
+  assert.deepEqual(feedbackOf(p.id).held, { fixes: 2, replies: drafts })
+  assert.equal(feedbackOf('no/such#1').held, undefined)
+  state.fixes = {}
+})
+
 test('in a pass, each member has the links and the fellow members it has outside of one', () => {
   const links = () => members.map((k) => [k, workEdges(k)])
   const works = () => members.map((k) => [k, workOfMember(k).members])

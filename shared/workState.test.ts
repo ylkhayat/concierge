@@ -62,6 +62,10 @@ const of = (o: Partial<PrFacts> & { at?: string }) => stateOfPr(pr(o)).state
 
 test('a pull request: held work first, then what the agent asks, then red, then the rest', () => {
   assert.equal(of({ status: 'to-publish', at: 'fixed' }), 'publish')
+  assert.equal(
+    sayStanding(stateOfPr({ ...pr({ status: 'to-publish', at: 'fixed' }), held: { fixes: 2, replies: 3 } })),
+    'Ready to publish · 2 fixes · 3 replies',
+  )
   // (a tool that failed on it is said beside it, never lost)
   assert.equal(
     sayStanding(stateOfPr(pr({ status: 'to-publish', at: 'tool-failed' }))),
