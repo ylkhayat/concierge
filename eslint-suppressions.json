@@ -205,25 +205,10 @@
   },
   "src/components/Focus.tsx": {
     "design/no-bare-button": {
-      "count": 13
+      "count": 5
     },
     "design/no-confirm": {
       "count": 3
-    },
-    "design/no-corner-off-scale": {
-      "count": 1
-    },
-    "design/no-layer-class": {
-      "count": 1
-    },
-    "design/no-position-class": {
-      "count": 1
-    },
-    "design/no-shadow-off-scale": {
-      "count": 1
-    },
-    "design/no-value-in-class": {
-      "count": 2
     }
   },
   "src/components/Handed.tsx": {
