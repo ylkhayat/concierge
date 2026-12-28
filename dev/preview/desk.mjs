@@ -4,7 +4,7 @@
 // exiting 1 when one fails:
 //  - Tab in the chat box walks the agents in the order of their seats and ends at the front desk; Shift+Tab goes back; Esc is
 //    the front desk; the box keeps the focus throughout; Tab in another field is the browser's
-//  - words at the front desk are routed: the receipt is the note line ("→ PR #104 · steering its agent", Undo, Change), then
+//  - words at the front desk are routed: the receipt is the note line ("→ PR #104 · continues its run", Undo, Change), then
 //    "Sent"; Undo puts the words back; a message the server holds stays in the note line until it is placed
 //  - a press on a seat focuses that agent and opens its item
 //  - the box, its bar, its status slot and Send are the same rectangles through all of it
@@ -98,7 +98,7 @@ const say = async (t) => {
 }
 const state = () =>
   ev(`(() => { const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') }; const t = document.querySelector('textarea[data-composer]')
-  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.dock-to'), send: q('.work-sendslot'), strip: q('.agent-pulse'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: (document.querySelector('.desk-home[data-on]') ? '(front desk)' : ([...document.querySelectorAll('.desk-seat[data-on], .desk-more-n[data-on]')].find((e) => e.offsetParent)?.textContent ?? '(none)')), seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: [...document.querySelectorAll('.desk-more-n')].find((e) => e.offsetParent)?.textContent ?? '', note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
+  return { box: q('.work-box'), bar: q('.dock-bar'), slot: q('.work-slot'), to: q('.to-chip, .dock-to'), send: q('.work-sendslot'), strip: q('.agent-pulse'), hash: decodeURIComponent(location.hash), path: location.pathname, focused: document.activeElement === t, active: document.activeElement?.tagName + '.' + String(document.activeElement?.className).slice(0, 30), value: t?.value, on: (document.querySelector('.desk-home[data-on]') ? '(front desk)' : ([...document.querySelectorAll('.desk-seat[data-on], .desk-more-n[data-on]')].find((e) => e.offsetParent)?.textContent ?? '(none)')), seats: [...document.querySelectorAll('.desk-seat')].map((e) => e.textContent || '_').join(' '), more: [...document.querySelectorAll('.desk-more-n')].find((e) => e.offsetParent)?.textContent ?? '', note: document.querySelector('.work-slot')?.textContent ?? '', chip: document.querySelector('.dock-to')?.textContent, cursors: document.querySelectorAll('[data-cursor], .cc-cursor').length } })()`)
 const shot = async (name) => {
   const r = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(join(OUT, `${name}-${W}-${theme}.png`), Buffer.from(r.data, 'base64'))
@@ -169,7 +169,7 @@ check(
   [before, after],
 )
 // a message at the front desk
-await say('rebase 104 on main')
+await say('rebase PR 104 on main')
 await enter()
 await sleep(700)
 s = await state()
@@ -177,7 +177,7 @@ log('receipt', s)
 await shot('3-receipt')
 check(
   'receipt in the note line',
-  /→ PR #104 · steering its agent/.test(s.note) && /Undo/.test(s.note) && /Change/.test(s.note),
+  /→ PR #104 · continues its run/.test(s.note) && /Undo/.test(s.note) && /Change/.test(s.note),
   s.note,
 )
 check(
@@ -192,13 +192,13 @@ log('after the grace', s)
 check('then it says Sent', /Sent → PR #104/.test(s.note), s.note)
 // undo
 await sleep(4200)
-await say('review 110 again')
+await say('review PR 104 again')
 await enter()
 await sleep(600)
 await ev(`[...document.querySelectorAll('.work-slot button')].find((b) => b.textContent.startsWith('Undo'))?.click()`)
 await sleep(900)
 s = await state()
-check('Undo: not sent, the words are back in the box', s.value === 'review 110 again' && !/→/.test(s.note), s)
+check('Undo: not sent, the words are back in the box', s.value === 'review PR 104 again' && !/→/.test(s.note), s)
 await say('')
 // held
 await say('unsure which one should take this')
@@ -207,10 +207,10 @@ await sleep(900)
 s = await state()
 log('held', s)
 await shot('4-held')
-check('a held message stays in the note line', /Held · /.test(s.note) && /Send to/.test(s.note), s.note)
+check('a held message stays in the note line', /Who gets “/.test(s.note) && /Send to/.test(s.note), s.note)
 check('the box did not move for it', s.box === s0.box && s.slot === s0.slot, s)
 await sleep(5000)
-check('and is still there 5 s later', /Held · /.test((await state()).note), (await state()).note)
+check('and is still there 5 s later', /Who gets “/.test((await state()).note), (await state()).note)
 // the look over the agents
 // (a real pointer: the line at the foot of the list opens it, and the held words are in it)
 const mt = await ev(

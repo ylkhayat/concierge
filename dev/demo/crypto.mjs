@@ -10,3 +10,4 @@ export const createHash = () => {
   }
   return hash
 }
+export const randomUUID = () => crypto.randomUUID()

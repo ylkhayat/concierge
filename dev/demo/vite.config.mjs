@@ -15,6 +15,12 @@ export default defineConfig({
       load: (id) => (id.endsWith('/server/tokens.ts') ? 'export const booksIn = async () => []' : undefined),
     },
     {
+      // the front desk's rules (who gets the words) quote a text for a model with the assistant's scrubber, which reads
+      // this machine's home folder as it loads: the demo asks no model
+      name: 'demo-no-scrub',
+      load: (id) => (id.endsWith('/server/assistantSnapshot.ts') ? 'export const datum = (text) => text' : undefined),
+    },
+    {
       // the one fixture the mock reads from disk as it loads goes into the bundle
       name: 'demo-static-health',
       transform: (code, id) =>

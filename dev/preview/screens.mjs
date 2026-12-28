@@ -3,6 +3,8 @@
 // app's places, panes, Settings pages and the kit's sections from where the app defines them and fails on one with no line.
 // A state only a press opens (a list, a card's notes, a button that failed) has its presses after the role: steps.mjs.
 const pr = (n) => `/review#acme/app%23${n}`
+// words written in the chat box
+const say = (words) => ({ press: '[data-composer]', type: words, inPlace: true })
 export const SCREENS = [
   // group, name, path, role, steps, and the widths it is for where that is not all of them
   ['shell', 'inbox', '/', 'developer'],
@@ -269,6 +271,30 @@ export const SCREENS = [
     '/review?routed=rebase%20PR%20104%20and%20fix%20the%20test#acme/app%23102',
     'developer',
   ],
+  // the chat box's To line (src/next/dock/ToLine.tsx): who gets the words and what that does. Its three effects, on the
+  // pull requests of the made-up agents (#102 asks, #110 works) and with nothing open; the list of whom else it can be
+  ['frame', 'to-continues', '/review#acme/app%23102', 'developer', [say('Keep it, but only under 700 px wide.')]],
+  ['frame', 'to-starts', '/inbox', 'developer', [say('Add a print view for the gate pass in the app')]],
+  ['frame', 'to-held', '/review#acme/app%23110', 'developer', [say('Skip the slow browser run for now.')]],
+  ['frame', 'to-ticket', '/ship#AC-201', 'developer', [say('Use the new date field instead.')]],
+  ['frame', 'to-agents-page', '/running', 'developer', [say('Rebase PR 104 and run its tests again')]],
+  ['frame', 'to-list', '/review#acme/app%23102', 'developer', [{ press: '.to-chip' }]],
+  // Send's own answers: on its way, refused with the words kept, held until the agent stops (the line over the box)
+  [
+    'frame',
+    'send-sending',
+    '/review?send=hangs#acme/app%23102',
+    'developer',
+    [say('Keep it, but only under 700 px wide.'), { press: '.work-send', inPlace: true }],
+  ],
+  [
+    'frame',
+    'send-failed',
+    '/review?send=fails#acme/app%23102',
+    'developer',
+    [say('Keep it, but only under 700 px wide.'), { press: '.work-send', inPlace: true }],
+  ],
+  ['frame', 'send-held', '/review?waits=Skip%20the%20slow%20browser%20run%20for%20now.#acme/app%23110', 'developer'],
   ['views', 'agents', '/running', 'developer'],
   ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
   // a run that ended, opened from Earlier: what it was asked, said, showed and offered; one that failed; one from before

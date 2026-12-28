@@ -1,10 +1,10 @@
 // What is done on a screen before it is looked at: a state that only a press opens (a list, a card's notes, a button
 // that failed) has no address of its own. The fifth word of a line of screens.mjs is its steps, in order:
-//   { press: '<selector>', says?: '<words>', inPlace?: true }
+//   { press: '<selector>', says?: '<words>', type?: '<words>', inPlace?: true }
 // `press` is a real press of the mouse in the middle of the first element the selector finds that is seen (and whose
 // words or label hold `says`). What it opens lies over the page, so nothing around it may move (`push` of
 // src/design/audit/predicates.ts); `inPlace` says of a press that opens a part of the page itself (a card's own
-// editor) that what is under it makes room.
+// editor) that what is under it makes room. `type`: the words written where the press put the cursor.
 import { sleep } from './cdp.mjs'
 
 const FIND = (s) => `(() => {
@@ -52,7 +52,8 @@ export async function take(steps, { send, js, settle }) {
     const press = { x, y, button: 'left', clickCount: 1 }
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...press })
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...press })
-    await settle(300, 4000)
+    if (s.type) await send('Input.insertText', { text: s.type })
+    await settle(s.type ? 600 : 300, 4000) // (what reads the words waits for a pause in them)
     if (s.inPlace) continue
     const moved = await js(
       `window.__rules.pushed(window.__step, window.__before, document, window.__still).map((f) => f.say)`,

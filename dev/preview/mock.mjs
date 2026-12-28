@@ -14,6 +14,7 @@ import { setupSkills } from './mock/skills.mjs'
 import { analyseReviewPr, REVIEW_KEY, TESTED } from './mock/reviewPr.mjs'
 import { addBliroExec, analyseBliroExec, BLIRO_KEY } from './mock/bliroExec.mjs'
 import { fixRef } from '../../server/skillChangeCheck.ts'
+import { addressOf, choicesOf, effectOf } from '../../server/frontDesk.ts'
 // a change across skills (MOCK_CHANGE=none: none yet; =drafting: drafting since the mock started)
 const changes =
   process.env.MOCK_CHANGE === 'none' ? [] : [changeMock(process.env.MOCK_CHANGE === 'drafting' ? 'drafting' : 'ready')]
@@ -1271,6 +1272,12 @@ const mock = http
     }
     if (req.method === 'POST' && ['/snooze', '/aside', '/stacks/publish'].includes(p)) return json(res, { ok: true })
     if (req.method === 'POST' && p === '/review/run') return json(res, { ok: true })
+    // a page opened with ?send=hangs or ?send=fails: what the box sends is never answered, or refused with a reason
+    if (req.method === 'POST' && /^\/(prs\/[^/]+\/reply|exec\/tickets\/[^/]+\/steer|frontdesk)$/.test(p)) {
+      const how = /[?&]send=(hangs|fails)\b/.exec(req.headers.referer ?? '')?.[1]
+      if (how === 'hangs') return
+      if (how === 'fails') return json(res, { error: 'no machine is online for app' }, 503)
+    }
     if (req.method === 'POST' && /^\/(prs\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/steer)$/.test(p)) {
       const body = await bodyOf(req),
         key = feedKeyOf(p),
@@ -4832,6 +4839,25 @@ function deskDecide(text, ledger) {
         continues: true,
       }
 }
+/** The lists as the front desk knows them (server/app/frontDesk.ts knownNow): the ones whose run ended can go on. */
+function deskKnown() {
+  const ended = (i) => new Date(deskState.born - (i + 1) * 7 * 3600_000).toISOString()
+  return {
+    prs: listPrs.map((p, i) => ({
+      id: p.id,
+      title: p.title,
+      ...(p.mine && { mine: true }),
+      ...(i % 3 === 0 && p.run?.state !== 'running' && { session: true, ended: ended(i) }),
+    })),
+    tickets: listTickets.map((t, i) => ({
+      id: t.id,
+      title: t.title,
+      ...(t.run?.sessionId && t.run.state !== 'running' && { session: true, ended: ended(i) }),
+    })),
+    stacks: [],
+    repos: DESK_REPOS,
+  }
+}
 async function deskMock(req, res, p) {
   const asked = Number(/[?&]desk=(\d+)/.exec(req.headers.referer ?? '')?.[1] ?? NaN)
   if (process.env.MOCK_DESK === 'off' && Number.isNaN(asked)) return false
@@ -4843,6 +4869,12 @@ async function deskMock(req, res, p) {
   const nowMs = Date.now()
   for (const r of deskState.routed)
     if ((r.verdict === 'steer' || r.verdict === 'start') && r.sendAt && Date.parse(r.sendAt) <= nowMs) {
+      // (its agent is in the middle of a run: it waits until that stops)
+      if (r.effect === 'held') {
+        r.verdict = 'waits'
+        delete r.sendAt
+        continue
+      }
       r.verdict = /\bfail\b/i.test(r.text) ? 'failed' : 'sent'
       if (r.verdict === 'failed') r.error = 'no machine is free'
       // (new work: its ticket was made, and the receipt names it)
@@ -4851,9 +4883,21 @@ async function deskMock(req, res, p) {
         r.made = true
       }
       r.settled = nowMs
-    }
+    } else if (r.verdict === 'waits' && !ledger.some((j) => j.key === r.target.key && j.state === 'running'))
+      Object.assign(r, { verdict: 'sent', settled: nowMs })
   deskState.routed = deskState.routed.filter((r) => !r.settled || nowMs - r.settled < 60_000)
   const out = ({ settled: _, ...r }) => r
+  // who gets the words, and whom to pick: the server's own rules, on the lists made up here
+  if (req.method === 'GET' && p === '/frontdesk/to') {
+    const q = new URL(req.url, 'http://x').searchParams
+    const o = { text: q.get('text') ?? '', here: q.get('here') ?? undefined, open: q.get('open') === '1' }
+    json(res, addressOf({ ...o, to: q.get('to') ?? undefined }, ledger, deskKnown()))
+    return true
+  }
+  if (req.method === 'GET' && p === '/frontdesk/choices') {
+    json(res, choicesOf(ledger, deskKnown(), nowMs))
+    return true
+  }
   if (req.method === 'GET' && p === '/frontdesk') {
     // a page opened with ?routed=<words>: those words are at the front desk, decided and about to be sent, for as long as the
     // page is looked at (the receipt with an item open: wheel.ts)
@@ -4865,6 +4909,19 @@ async function deskMock(req, res, p) {
       ...deskDecide(decodeURIComponent(words), ledger),
       sendAt: new Date(Date.now() + DESK_GRACE).toISOString(),
     }
+    // (?waits=<words>: they wait for the first agent of the ledger to stop, for as long as the page is looked at)
+    const held = /[?&]waits=([^&#]+)/.exec(req.headers.referer ?? '')?.[1]
+    if (held && ledger[0])
+      deskState.waits = {
+        id: 'waits',
+        text: decodeURIComponent(held),
+        at: new Date(deskState.born).toISOString(),
+        verdict: 'waits',
+        effect: 'held',
+        by: 'you',
+        why: 'you picked it',
+        target: deskTarget(ledger[0]),
+      }
     const tokensPerMin = ledger.reduce((n, j) => n + (j.tokensPerMin ?? 0), 0)
     const planning = /[?&]mock=planning\b/.test(req.headers.referer ?? '') && {
       key: 'plan:p1',
@@ -4880,7 +4937,7 @@ async function deskMock(req, res, p) {
     }
     json(res, {
       ledger: planning ? [planning, ...ledger] : ledger,
-      routed: [...(still ? [still] : []), ...deskState.routed.map(out)],
+      routed: [...(still ? [still] : []), ...(held ? [deskState.waits] : []), ...deskState.routed.map(out)],
       repos: DESK_REPOS,
       rate: { tokensPerMin, usdPerHour: +((tokensPerMin * 60 * 9) / 1e6).toFixed(2) },
     })
@@ -4909,15 +4966,23 @@ async function deskMock(req, res, p) {
       return true
     }
     // (`to`: the person chose the journey, Change on the page's own guess)
-    const picked = body.to && ledger.find((j) => j.key === body.to)
+    const known = body.to && addressOf({ text, to: body.to }, ledger, deskKnown()).to
+    const picked = body.to && (ledger.find((j) => j.key === body.to) ?? known)
     const d = picked
-      ? { verdict: 'steer', target: deskTarget(picked), run: picked.run, by: 'you', why: 'you picked it' }
+      ? {
+          verdict: picked.kind === 'new' ? 'start' : 'steer',
+          target: deskTarget(picked),
+          run: picked.run,
+          by: 'you',
+          why: 'you picked it',
+        }
       : deskDecide(text, ledger)
     const r = {
       id: `m${++deskState.n}`,
       text,
       at: new Date().toISOString(),
       ...d,
+      ...(d.target && { effect: effectOf(d.target, ledger, deskKnown()) }),
       ...(d.verdict !== 'held' && { sendAt: new Date(Date.now() + DESK_GRACE).toISOString() }),
     }
     deskState.routed.unshift(r)
