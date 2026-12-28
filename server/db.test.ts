@@ -380,3 +380,23 @@ test("another machine's whole state, page by page: nothing changes here until it
     ['e'],
   )
 })
+
+test('a change in one value: the same for as long as it is kept, another for any other change of its number', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'rd-db-')), 'state.db'),
+    d = new StateDb(file)
+  d.write([{ key: 'a', value: '1' }], '2026-01-01T00:00:00.000Z')
+  // (what it is made of is compared between machines of different versions: this value never changes)
+  assert.equal(d.markOf(1), 'eeb976c2d9acea5cd27cb34ae122c9fa')
+  assert.equal(d.markOf(2), undefined)
+  d.write([{ key: 'a', value: null }])
+  assert.ok(d.markOf(2))
+  d.close()
+  const again = new StateDb(file)
+  assert.equal(again.markOf(1), 'eeb976c2d9acea5cd27cb34ae122c9fa')
+  again.close()
+  // the same entry set to the same, later: what a machine that lost its last change writes in its place
+  const other = fresh()
+  other.write([{ key: 'a', value: '1' }], '2026-01-01T00:00:00.001Z')
+  assert.notEqual(other.markOf(1), 'eeb976c2d9acea5cd27cb34ae122c9fa')
+  other.close()
+})

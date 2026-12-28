@@ -1,7 +1,7 @@
 // What a follower took from a change log, against that log after its machine started from an older copy of its state.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { against, forked, newestFirst, replaced, sameDatabase, takenBack, untold } from './lineage.ts'
+import { against, forked, newestFirst, replaced, rewritten, sameDatabase, takenBack, untold } from './lineage.ts'
 
 test('a follower ahead of a log that did not fork: the log went back', () => {
   const at = (epoch: string, head: number, theirs: string | undefined, seq: number) =>
@@ -88,4 +88,19 @@ test('a database that took a newer state is never mistaken for the time it did s
   assert.ok(sameDatabase(first, 'e') && sameDatabase(first, second) && !sameDatabase(first, 'other'))
   assert.equal(against({ epoch: first, head: 5 }, { epoch: 'e', seq: 180 }), 'in') // compared whole
   assert.equal(against({ epoch: 'e', head: 900 }, { epoch: first, seq: 2 }), 'ahead') // a copy from before
+})
+
+test('a log that lost its last changes and worked on past them is told by the change itself, not by its number', () => {
+  const taken = { epoch: 'e', mark: 'as taken' }
+  assert.ok(rewritten({ epoch: 'e', mark: 'another' }, taken))
+  assert.ok(!rewritten({ epoch: 'e', mark: 'as taken' }, taken))
+  // nothing to compare: a version that sends none, a change no longer in the log
+  assert.ok(!rewritten({ epoch: 'e', mark: 'another' }, { epoch: 'e' }))
+  assert.ok(!rewritten({ epoch: 'e' }, taken))
+  // another database's numbers, or this one's from before it took another state whole
+  assert.ok(!rewritten({ epoch: 'other', mark: 'another' }, taken))
+  assert.ok(!rewritten({ epoch: 'e/1', mark: 'another' }, taken))
+  assert.ok(!rewritten({ epoch: 'e', mark: 'another' }, { mark: 'as taken' }))
+  // a fork after that change: still the same line up to it
+  assert.ok(rewritten({ epoch: forked('e', 100), mark: 'another' }, taken))
 })

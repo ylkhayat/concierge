@@ -578,6 +578,14 @@ export function lostChanges(at: number) {
   db.setKv('epoch', forked(db.getKv('epoch')!, at))
   setOnCopy({ at: new Date().toISOString(), lost: true })
 }
+/**
+ * The same, found once this machine had worked on past that change: too late to hold anything back. The log keeps its
+ * identity: where it went another way isn't known, and a machine that took only what is in it still follows.
+ */
+export function lostAndWentOn() {
+  const now = new Date().toISOString()
+  if (!onCopy) setOnCopy({ at: now, lost: true, went: now })
+}
 if (!fleet.machine) goOnFromCopy() // one machine: nobody to ask
 /** This machine holds another one's newer state whole: it is on its copy no more. */
 export const leftCopy = () => setOnCopy(null)
@@ -839,11 +847,10 @@ export function keepBeforeReplace() {
   timed('copy of the state before it is replaced', () => keepCopy(db, 'before-replace'))
 }
 /** The same copy, made beside the server (db.ts snapshotAside): for a machine that saves nothing of its own meanwhile. */
-export const keepBeforeReplaceAside = () =>
-  timed('copy of the state before it is replaced, made beside the server', async () => {
-    await db.snapshotAside(copyPath('before-replace'))
-    keepThree('before-replace')
-  })
+export async function keepBeforeReplaceAside() {
+  await db.snapshotAside(copyPath('before-replace'))
+  keepThree('before-replace')
+}
 /** Returns the keys of the entries it changed here. */
 export function applyRemote(got: { key: string; value: string | null }[], full?: Map<string, string>) {
   return full ? timed("another machine's whole state, taken", () => applyChanges(got, full)) : applyChanges(got)

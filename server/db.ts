@@ -523,6 +523,23 @@ export class StateDb {
         .iterate(seq, limit) as Iterable<Change>,
     )
   }
+  /**
+   * Change `seq` in one value: its number, its entry, what it set and when. Two changes that ever had one number differ
+   * in it, the same entry set to the same again too (the time). Undefined: that change is not kept (any more). What it
+   * is made of is compared between machines of different versions: never change it.
+   */
+  markOf(seq: number): string | undefined {
+    if (this.marked?.seq === seq) return this.marked.mark // (asked for the same one every two seconds; a change is never edited)
+    const c = this.db.prepare('SELECT seq, key, value, at FROM changes WHERE seq = ?').get(seq) as Change | undefined
+    if (!c) return undefined
+    const mark = createHash('sha256')
+      .update(JSON.stringify([c.seq, c.key, c.value, c.at]))
+      .digest('hex')
+      .slice(0, 32)
+    this.marked = { seq, mark }
+    return mark
+  }
+  private marked?: { seq: number; mark: string }
   /** The entries after `key`, in the order of their keys, until they hold PAGE characters. None: that was the last. */
   page(key: string): [string, string][] {
     return upTo(

@@ -71,6 +71,17 @@ export function against(log: { epoch?: string; head: number }, taken: Taken): 'i
  */
 export const untold = (log: { epoch: string; head: number }, taken: Taken) =>
   against(log, taken) !== 'in' && against({ ...log, head: Infinity }, taken) === 'in'
+/**
+ * The same loss, once the log has worked on past what was taken: its change of that number is another one than was
+ * taken then. `mark`: what that change says, in one value (db.ts markOf), as the log has it now and as it was taken.
+ * One of the two missing (a version that sends none, a change no longer kept) says nothing.
+ */
+export const rewritten = (log: { epoch: string; mark?: string }, taken: { epoch?: string; mark?: string }) => {
+  if (!log.mark || !taken.mark || !taken.epoch) return false
+  const a = parse(log.epoch),
+    b = parse(taken.epoch)
+  return a.id === b.id && a.n === b.n && log.mark !== taken.mark // (another `n`: the numbers are another line's)
+}
 /** The newest first, of what machines took from one log: the later line, then the further along it. */
 export function newestFirst(x: Taken, y: Taken): number {
   const a = parse(x.epoch ?? ''),

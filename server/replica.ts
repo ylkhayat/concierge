@@ -49,13 +49,14 @@ import {
   keepBeforeReplace,
   keepBeforeReplaceAside,
   leftCopy,
+  lostAndWentOn,
   lostChanges,
   saveNow,
   startedFromCopy,
   timed,
   tookBack,
 } from './store.ts'
-import { against, newestFirst, replaced, sameDatabase, takenBack, untold } from './lineage.ts'
+import { against, newestFirst, replaced, rewritten, sameDatabase, takenBack, untold } from './lineage.ts'
 import type { Conductor } from './conductors.ts'
 import type { Job } from './jobs.ts'
 import { call, staleSource } from './worker.ts'
@@ -108,6 +109,7 @@ type Changes = {
   full?: [string, string][] // every entry, for a machine on a version before the pages
   count?: number // every entry is to be taken: how many there are, to ask for in pages
   proc?: string // with `count`: the start of that machine that answers, as in each page
+  mark?: string // the change `upto`, in one value (db.ts markOf): sent back with the next question
   digest?: string // what the entries there hold (db.ts digest), to compare once a follower is at `head`
   jobs?: Job[] // the holder's job rows changed after the follower's `jobsSince` (jobs.ts: not in the change log)
   jobsMore?: boolean
@@ -138,6 +140,22 @@ function refuseApart(name: string | undefined, seq: number, theirEpoch?: string)
   )
 }
 
+/**
+ * Whether a machine took, as change `since`, another one than this log has there: this machine lost its last changes and
+ * worked on past them, so its number alone says nothing. What was refused is kept: a while later that change is trimmed
+ * from the log, and that machine would look like one that is only far behind.
+ */
+function wentPast(since: number, theirEpoch: string | undefined, mark: string | undefined): boolean {
+  if (!mark) return false
+  const refused = JSON.parse(db.getKv('refused') || '[]') as string[],
+    known = refused.includes(mark)
+  if (!rewritten({ epoch: epoch(), mark: known ? 'another' : db.markOf(since) }, { epoch: theirEpoch, mark }))
+    return false
+  if (!known) db.setKv('refused', JSON.stringify([...refused, mark].slice(-50)))
+  lostAndWentOn()
+  return true
+}
+
 /** The holder's side: what changed after `since` (or every entry, when the follower is new or too far behind). */
 export function changesSince(
   since: number,
@@ -146,6 +164,7 @@ export function changesSince(
   conductorsSince = 0,
   by?: string,
   speaks = 0,
+  mark?: string,
 ): Changes {
   // (each error here is read by the machine that asked, beside this one's name)
   const held = 'its state is an older one of its own: it asks for the newest before it sends its own'
@@ -164,10 +183,10 @@ export function changesSince(
   }
   // (worked on from a copy older than its first follower: that one took changes under an identity the copy never had)
   const unknown = !!startedFromCopy()?.went && !!since && !!theirEpoch && !sameDatabase(mine, theirEpoch)
-  if (unknown || said !== 'in') {
+  if (unknown || said !== 'in' || wentPast(since, theirEpoch, mark)) {
     if (fleet.mayWrite()) refuseApart(by, since, theirEpoch)
     throw new Error(
-      `its state is older than what this machine took from it, or went another way since (its change log is at ${head}, this machine has ${since} of it): not taken. Each keeps its own`,
+      `its state lost changes this machine took from it, or went another way since (its change log is at ${head}, this machine has ${since} of it): not taken. Each keeps its own`,
     )
   }
   const rows = jobs.changedSince(jobsSince, 501),
@@ -183,6 +202,7 @@ export function changesSince(
       epoch: mine,
       head,
       upto: head,
+      mark: db.markOf(head),
       ...(speaks >= 2 && { count: db.count(), proc }),
       full:
         speaks >= 2
@@ -201,6 +221,7 @@ export function changesSince(
     epoch: mine,
     head,
     upto,
+    mark: db.markOf(upto),
     more: upto < head,
     changes: asIs
       ? got.map(({ key, value }) => ({ key, value }))
@@ -220,7 +241,7 @@ type Page = { epoch: string; head: number; proc: string; part: [string, string][
  * changes nothing.
  */
 export function pageAfter(after: string): Page {
-  if (heldOnCopy())
+  if (heldOnCopy() && fleet.mayWrite())
     throw new Error('its state is an older one of its own: it asks for the newest before it sends its own')
   return { epoch: epoch(), head: db.head(), proc, part: db.page(after) }
 }
@@ -254,6 +275,11 @@ async function pages(from: string, base: string, first: Changes) {
     after = last[0]
   }
 }
+/** The change `seq` of `from`'s log as it was taken here (undefined: none said, or it is of another number: a stop between the two writes). */
+const markTaken = (from: string, seq: number): string | undefined => {
+  const [at, mark] = (db.getKv(`mark:${from}`) ?? '').split(' ')
+  return Number(at) === seq ? mark : undefined
+}
 /**
  * One answer from `from`'s change log, taken here: what changed there after the last change this machine has of it, or
  * every entry (this machine is new to it, or too far behind). `still`: whether its state is the one to have, asked
@@ -272,6 +298,7 @@ async function take(from: string, base: string, still: () => boolean) {
       epoch: known,
       by: fleet.machine,
       speaks: SPEAKS,
+      mark: markTaken(from, since),
       jobsSince: Number(db.getKv(`jobs:${from}`) ?? 0),
       conductorsSince: Number(db.getKv(`conductors:${from}`) ?? 0),
     },
@@ -321,6 +348,7 @@ async function take(from: string, base: string, still: () => boolean) {
     conductors.apply(r.conductors)
     db.setKv(`conductors:${from}`, String(r.conductors.at(-1)!.updated))
   }
+  if (r.mark && r.mark !== markTaken(from, r.upto)) db.setKv(`mark:${from}`, `${r.upto} ${r.mark}`)
   db.setKv(`applied:${from}`, String(r.upto))
   db.setKv(`epoch:${from}`, r.epoch)
   return { ...r, whole: count !== undefined, took }
@@ -938,6 +966,7 @@ export const replicaExtras = {
     epoch?: string
     by?: string
     speaks?: number
+    mark?: string
     jobsSince?: number
     conductorsSince?: number
   }) => ({
@@ -948,6 +977,7 @@ export const replicaExtras = {
       Number(b.conductorsSince) || 0,
       b.by && NAME.test(b.by) ? b.by : undefined, // (a machine on the version before doesn't say)
       Number(b.speaks) || 0,
+      typeof b.mark === 'string' ? b.mark : undefined,
     ),
     term: fleet.term?.(),
   }),

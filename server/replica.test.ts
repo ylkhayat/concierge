@@ -988,3 +988,127 @@ test(
     }
   },
 )
+
+/** What win answers a machine that asks for its changes. */
+const askWin = async (port: number, token: string, body: object) => {
+  const r = await fetch(`http://127.0.0.1:${port}/x/replica`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
+  return (await r.json()) as any
+}
+
+test(
+  'a machine that lost its last changes with the power and worked on past them while its follower was off is found out: nothing is replaced, and the one you go on with is taken whole',
+  { timeout: 90_000 },
+  async () => {
+    const token = 'a'.repeat(64),
+      lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
+    writeFileSync(lease, 'win')
+    let win = await machine('win', 47991, 47992, 'mac', token, lease)
+    let mac = await machine('mac', 47992, 47991, 'win', token, lease)
+    try {
+      win.set('o/r#1', { title: 'on the disk' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'on the disk')
+      const inStep = { since: Number(kv(mac, 'mac', 'applied:win')), epoch: kv(mac, 'mac', 'epoch:win')! }
+      const inStepMark = kv(mac, 'mac', 'mark:win')!.split(' ')[1]
+      await stopped(win)
+      const putBack = fileOf(win, 'win')
+      win = await machine('win', 47991, 47992, 'mac', token, lease, {}, win.root)
+      for (let i = 0; i < 5; i++) win.set('o/r#2', { title: `approved, ${i}` })
+      await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'approved, 4')
+      await stopped(mac)
+      await stopped(win)
+      putBack()
+      win = await machine('win', 47991, 47992, 'mac', token, lease, {}, win.root)
+      for (let i = 0; i < 40; i++) win.set('o/r#3', { title: `since, ${i}` })
+      await until(async () => (await win.ask()).prs['o/r#3']?.title === 'since, 39')
+
+      // a machine that sends no mark is answered by the numbers alone, as before; one that only took what is still
+      // in win's log is answered too
+      const since = Number(kv(mac, 'mac', 'applied:win')),
+        epoch = kv(mac, 'mac', 'epoch:win')
+      const unmarked = await askWin(47991, token, { since, epoch, speaks: 2 })
+      assert.ok(unmarked.changes.length && unmarked.head > since)
+
+      mac = await machine('mac', 47992, 47991, 'win', token, lease, {}, mac.root)
+      await until(async () => /went another way.*Each keeps its own/.test((await mac.ask()).status.stateError ?? ''))
+      await new Promise((r) => setTimeout(r, 1000)) // (asked again five times)
+      const m = await mac.ask(),
+        w = await win.ask()
+      assert.deepEqual([m.prs['o/r#2']?.title, m.prs['o/r#3']], ['approved, 4', undefined])
+      assert.deepEqual([w.prs['o/r#2'], w.prs['o/r#3']?.title], [undefined, 'since, 39'])
+      assert.equal(w.held, false)
+      assert.equal(w.alerts.length, 1)
+      assert.match(w.alerts[0], /win lost its last changes.*still on mac/)
+      assert.ok((await askWin(47991, token, { ...inStep, mark: inStepMark, speaks: 2 })).changes.length)
+
+      // still so after win started again, and once its log no longer has that change
+      await stopped(win)
+      const d = new DatabaseSync(join(win.state, 'state.win.db'))
+      d.prepare('DELETE FROM changes WHERE seq <= ?').run(since + 1)
+      d.close()
+      win = await machine('win', 47991, 47992, 'mac', token, lease, {}, win.root)
+      await until(async () => (await win.ask()).alerts.length > 0)
+      const mark = kv(mac, 'mac', 'mark:win')!.split(' ')[1]
+      assert.match((await askWin(47991, token, { since, epoch, mark, speaks: 2 })).error, /Each keeps its own/)
+      assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 4')
+
+      // you go on with mac's: win takes it whole, and keeps what it had
+      writeFileSync(lease, 'mac')
+      await until(async () => (await win.ask()).prs['o/r#2']?.title === 'approved, 4')
+      assert.equal((await win.ask()).prs['o/r#3'], undefined)
+      assert.ok(kept(win).some((prs) => prs['o/r#3'] === 'since, 39'))
+      // and back: win runs it again, and mac follows
+      writeFileSync(lease, 'win')
+      await until(async () => (await mac.ask()).status.following === 'win')
+      win.set('o/r#4', { title: 'after' })
+      await until(async () => (await mac.ask()).prs['o/r#4']?.title === 'after' && (await mac.ask()).status.caughtUp)
+      assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 4')
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'started again with nothing lost, on either side and in any order, a machine and its follower go on by changes alone',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'b'.repeat(64)
+    let win = await machine('win', 48001, 48002, 'mac', token)
+    let mac = await machine('mac', 48002, 48001, 'win', token)
+    try {
+      win.set('o/r#1', { title: 'one' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'one')
+      const taken = () => mac.said.filter((l) => /took all/.test(l)).length
+      for (let i = 0; i < 3; i++) {
+        await stopped(mac)
+        if (i) await stopped(win)
+        if (i) win = await machine('win', 48001, 48002, 'mac', token, undefined, {}, win.root)
+        for (let k = 0; k < 10; k++) win.set('o/r#2', { title: `round ${i}, ${k}` })
+        // a follower from before the marks: what it took is known by its number alone
+        if (i === 2) {
+          const d = new DatabaseSync(join(mac.state, 'state.mac.db'))
+          d.prepare("DELETE FROM kv WHERE k = 'mark:win'").run()
+          d.close()
+        }
+        mac = await machine('mac', 48002, 48001, 'win', token, undefined, {}, mac.root)
+        await until(async () => {
+          const s = await mac.ask()
+          return s.prs['o/r#2']?.title === `round ${i}, 9` && s.status.caughtUp
+        })
+        assert.equal(taken(), 0)
+        assert.ok(kv(mac, 'mac', 'mark:win')) // (from the first answer on, it has one)
+      }
+      const w = await win.ask()
+      assert.deepEqual([w.held, w.alerts, (await mac.ask()).alerts], [false, [], []])
+      assert.equal(kv(win, 'win', 'refused'), undefined)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
