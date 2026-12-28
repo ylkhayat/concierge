@@ -388,7 +388,8 @@ const SECTIONS: Section[] = [
         node: (
           <div className="flex max-h-64 flex-col overflow-y-auto">
             <SectionLabel count={n} end={<IconButton size="sm" icon={Plus} label="New" />}>
-              {n === 200 ? c.sentence : 'Needs you'}
+              {/* a heading of its own: "Needs you" is a signal's, and its number is the server's to give */}
+              {n === 200 ? c.sentence : 'Bookmarked'}
             </SectionLabel>
             {rowsOf(c.names.slice(0, n))}
           </div>
