@@ -136,22 +136,20 @@ export const SCREENS = [
   ['work-more', 'pr-111-explain', '/review?pane=explain#acme/app%23111', 'developer'],
   ['work-more', 'pr-107-ticket', '/review?pane=ticket#acme/app%23107', 'developer'],
   ['work-more', 'pr-107-turns', '/review?pane=turns#acme/app%23107', 'developer'],
-  // Check with a finding open on the PR whose agent offers ways forward (?mock=check: the mock gives #102 the review's
-  // findings too), opened by its link, and opened over the Board with the Board's lane open (?under=board&lane=open:
-  // the next-moves panel), beside the list and in focus: a pane covers the whole Board, its lane too
-  ['work-more', 'pr-102-check', '/review?pane=check&mock=check#acme/app%23102', 'developer'],
+  // the findings of a review, a list under the Board's map (an old link, ?pane=check, opens it): four of them and one
+  // dropped; twenty, where the list takes the height and scrolls; with another one chosen; before the map is written;
+  // and on the PR whose agent offers ways forward, the lane open
+  ['work-more', 'pr-104-findings', '/review?pane=check&mock=findings#acme/app%23104', 'developer'],
+  ['work-more', 'pr-104-findings-many', '/review?pane=check&mock=findings20#acme/app%23104', 'developer'],
   [
     'work-more',
-    'pr-102-check-on-board',
-    '/review?pane=check&under=board&lane=open&mock=check#acme/app%23102',
+    'pr-104-findings-chosen',
+    '/review?pane=board&mock=findings20#acme/app%23104',
     'developer',
+    [{ press: '.fd-row > button', says: 'Nothing tests a seat', inPlace: true }],
   ],
-  [
-    'work-more',
-    'pr-102-check-on-board-focus',
-    '/review?pane=check&under=board&lane=open&panefocus=on&mock=check#acme/app%23102',
-    'developer',
-  ],
+  ['work-more', 'pr-104-findings-no-map', '/review?pane=check#acme/app%23104', 'developer'],
+  ['work-more', 'pr-102-findings-ways', '/review?pane=check&lane=open&mock=check#acme/app%23102', 'developer'],
   // many ways forward with many steps each (seven, up to nine): one row of cards, the steps by kind, the rest in a menu
   ['work-more', 'pr-108-many-ways', '/review?pane=board&lane=open#acme/app%23108', 'developer'],
   ['work-more', 'pr-107-stack-on-board', '/review?pane=stack&under=board&lane=open#acme/app%23107', 'developer'],
@@ -287,7 +285,6 @@ export const SCREENS = [
   ['states', 'unread-settings-connections', '/?settings=connections&mock=unread', 'developer'],
   // the chat frame in every mode (one box, same place and size; only its tint, label and controls change): the panes of the same page
   ['frame', 'pr-104-activity', '/review#acme/app%23104', 'developer'],
-  ['frame', 'pr-104-check', '/review?pane=check#acme/app%23104', 'developer'],
   ['frame', 'pr-107-activity', '/review#acme/app%23107', 'developer'],
   ['frame', 'pr-107-stack', '/review?pane=stack#acme/app%23107', 'developer'],
   // an old link to the domain's pane opens its page of the Board

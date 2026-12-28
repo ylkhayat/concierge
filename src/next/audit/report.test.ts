@@ -32,8 +32,8 @@ test('a part keeps its tag and the class the design names it with, and nothing e
   assert.equal(selectorOf('div.pattern-area[main] > p'), 'div.pattern-area > p')
   // the last four of a long path
   assert.equal(
-    selectorOf('div.shell > div.shell-main > div.work > div.work-panel > div.work-check-list'),
-    'div.shell-main > div.work > div.work-panel > div.work-check-list',
+    selectorOf('div.shell > div.shell-main > div.work > div.work-canvas > ul.fd-list'),
+    'div.shell-main > div.work > div.work-canvas > ul.fd-list',
   )
   // what is not a path of tags and classes carries nothing over
   assert.equal(selectorOf('"Fix the login page" is cut by h1.title'), 'x')

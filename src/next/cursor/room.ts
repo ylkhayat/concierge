@@ -5,7 +5,7 @@ import { anchorOf, freeRoom, headOf, type Anchor, type Rect } from '../work/tour
 
 /** The panes of a page, any of which may hold a step. */
 export const PANES =
-  '.shell-list, .pattern-area, .pane, .work-read, .work-canvas, .work-lane, .work-panel, .work-aside, .work-check-list, .work-check-side, .shell-main'
+  '.shell-list, .pattern-area, .pane, .work-read, .work-canvas, .work-lane, .work-panel, .work-aside, .fd-list, .fd-words, .shell-main'
 /** What lies over a pane and is no place for a bubble. */
 export const OVER = '.dock-row .work-box, .dock-row .dock-card > *, .xb-dock[data-lane]'
 

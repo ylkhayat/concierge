@@ -1106,7 +1106,7 @@
   margin-left: var(--s-1);
 }
 /* a concern pinned to the term it criticises: red as its fill's tint and its mark, never an outline; settled: neutral, dimmed */
-.xb-card[data-map][data-kind='thread'] {
+.xb-card[data-map][data-kind='thread']:not([data-finding-card]) {
   background: color-mix(in oklch, var(--st-fail) 9%, var(--surface-2));
 }
 .xb-card[data-map][data-kind='thread']:is(
@@ -1363,6 +1363,29 @@
 }
 .xb-card.xb-thread[data-state='marked'] .xb-hit :is(.xb-state, .xb-top > svg:first-child) {
   color: var(--st-run-text, var(--st-run));
+}
+/* a finding's card (Findings.tsx): its mark and its place, then its headline, on one line where the card is a low one */
+.xb-thread[data-size='m'] .xb-finding-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-small);
+  line-height: 1.125rem;
+  font-weight: 500;
+  color: var(--fg-1);
+}
+.xb-thread .xb-finding-said {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: var(--text-small);
+  line-height: 1.125rem;
+  color: var(--fg-3);
+}
+.xb-card.xb-thread[data-dropped] .xb-hit :is(.xb-name, .xb-finding-name) {
+  color: var(--fg-3);
 }
 .xb-rounds {
   display: inline-flex;

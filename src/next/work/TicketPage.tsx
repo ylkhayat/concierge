@@ -983,6 +983,16 @@ export function NextTicketThread(given: TicketThreadProps) {
         slide={slide}
         onSlide={setSlide}
         turn={pager.turner}
+        also={[
+          {
+            id: DOMAIN,
+            label: 'Domain',
+            go: () => {
+              setSlide('board')
+              pager.go(DOMAIN)
+            },
+          },
+        ]}
         pictureMark={pictureMark}
         picture={
           <div className="work-board">

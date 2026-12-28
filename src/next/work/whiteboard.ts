@@ -49,6 +49,7 @@ export type WNode = {
   draft?: string
   turns?: import('./feedback.ts').Concern['turns'] // your turns on the thread, and the agent's conclusion
   log?: import('./feedback.ts').Update[]
+  finding?: { sev: import('../../../shared/findings.ts').Sev; dropped: boolean } // a finding of the review (check.ts): its card says its mark, place and headline
   sev?: string
   rounds?: number // a review thread's severity word and how many rounds it took
   term?: import('./mindmap.ts').Term
@@ -164,6 +165,7 @@ export function autoOps(x: Talk, t: Tree): BoardOp[] {
     )
       add(n.key)
     if (n.kind === 'thread') {
+      if (n.finding) continue
       const id = n.key.replace(/^thread:/, '')
       if (new RegExp(`(thread|comment|#)\\s*#?${id}\\b`, 'i').test(text)) add(n.key)
     }

@@ -778,7 +778,7 @@ export function NextApp() {
       ...(openPr?.job ? [] : (['itemResume'] as const)),
       ...((openPr?.stack?.length ?? 0) > 1 ? [] : (['paneStack'] as const)),
       // (the findings are those of a review of someone else's pull request)
-      ...(openPr && !openPr.mine ? [] : (['paneCheck', 'checkDrop', 'checkMove'] as const)),
+      ...(openPr && !openPr.mine ? [] : (['paneCheck', 'checkDrop', 'checkMove', 'checkOpen'] as const)),
       ...(basic ? (['itemPublish'] as const) : []),
       ...(atLeast(arr, 'wide') ? [] : (['itemFocus'] as const)),
     ])

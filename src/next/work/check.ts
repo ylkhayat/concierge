@@ -1,34 +1,19 @@
-// What to check first on a pull request you review: the review's findings, the gravest first, each cut to one line with
-// where it is. No new reading by an agent: the findings are the ones the review already wrote (each starts with its
-// severity, "**MEDIUM — the headline**"); a finding with no severity counts as a note.
+// The findings of a review on the Board (Findings.tsx, mindmap.ts), as pure functions (check.test.ts): their order, their
+// keys on the map, and the room the list has under it. No new reading by an agent: the findings are the
+// ones the review already wrote (shared/findings.ts reads each; one with no severity counts as a note).
+import { isBlocking, readFinding, type Sev } from '../../../shared/findings.ts'
+
 export type Found = { id: string; path?: string; line?: number; end?: number; body: string; dropped: boolean }
-export type Sev = 'blocker' | 'high' | 'medium' | 'low' | 'note'
 export type CheckItem = Found & { sev: Sev; title: string; rest: string; where: string }
 
 const RANK: Record<Sev, number> = { blocker: 0, high: 1, medium: 2, low: 3, note: 4 }
-const SEV: [RegExp, Sev][] = [
-  [/^(?:blocker|blocking|critical)\b/i, 'blocker'],
-  [/^(?:high|major)\b/i, 'high'],
-  [/^(?:medium|moderate)\b/i, 'medium'],
-  [/^(?:low|minor)\b/i, 'low'],
-  [/^(?:nit|note|question|info)\b/i, 'note'],
-]
-
-/** A finding's severity, headline and the rest of its words. */
-export function readFinding(body: string): { sev: Sev; title: string; rest: string } {
-  const text = body.trim(),
-    nl = text.indexOf('\n')
-  const first = (nl < 0 ? text : text.slice(0, nl))
-    .replace(/^#+\s*/, '')
-    .replace(/^\*\*(.*)\*\*$/, '$1')
-    .replace(/\*\*/g, '')
-    .trim()
-  const sev = SEV.find(([re]) => re.test(first))?.[1] ?? 'note'
-  const title = first
-    .replace(/^[A-Za-z]+\s*(?:—|–|-|:)\s*/, (m) => (SEV.some(([re]) => re.test(m)) ? '' : m))
-    .replace(/`/g, '')
-    .trim()
-  return { sev, title: title || first, rest: nl < 0 ? '' : text.slice(nl + 1).trim() }
+/** A grade in one word, as the counts say it: what blocks the change is Blocking, whichever of the two grades it has. */
+export const WORD: Record<Sev, string> = {
+  blocker: 'Blocking',
+  high: 'Blocking',
+  medium: 'Medium',
+  low: 'Low',
+  note: 'Note',
 }
 const whereOf = (f: Found) => (f.path ? `${f.path.split('/').pop()}${f.line ? `:${f.line}` : ''}` : 'The whole PR')
 
@@ -40,6 +25,31 @@ export function toCheck(findings: Found[]): CheckItem[] {
     .map(({ i: _i, ...f }) => f)
 }
 
-/** The finding the detail pane shows: the one chosen while it is still listed, else the first kept one, else the first. */
+/** The finding whose words are shown: the one chosen while it is still listed, else the first kept one, else the first. */
 export const pickFinding = (list: CheckItem[], chosen?: string): CheckItem | undefined =>
   list.find((f) => f.id === chosen) ?? list.find((f) => !f.dropped) ?? list[0]
+
+// --- on the map -------------------------------------------------------------------------------------------------------
+
+const KEY = 'finding:'
+/** A finding's card on the map, by key (a tour, the pointer and a click name it), and back. */
+export const findingKey = (id: string) => `${KEY}${id}`
+export const findingOf = (key: string) => (key.startsWith(KEY) ? key.slice(KEY.length) : undefined)
+
+/** Which card stays when not all have room: what blocks first, what you dropped last. */
+export const findingRank = (f: { sev: Sev; dropped: boolean }) => (f.dropped ? 4 : isBlocking(f.sev) ? 0 : 2)
+
+// --- the list's room under the map ------------------------------------------------------------------------------------
+
+export const LIST_HEAD = 36, // its heading's line (--pane-head-h)
+  LIST_ROW = 32,
+  LIST_PAD = 12
+const LIST_LEAST = 200, // the chosen one's words need this much, however few the rows
+  MAP_LEAST = 300, // the map still draws its parts
+  LIST_MOST = 0.56 // of the field, where there are many
+/** How much of a field `h` high the list takes: all its rows where the map keeps its room, else over half of the field
+ *  at most, and it scrolls. */
+export function listRoom(n: number, h: number): number {
+  const all = Math.max(LIST_LEAST, LIST_HEAD + n * LIST_ROW + LIST_PAD)
+  return Math.round(Math.max(0, Math.min(all, Math.max(h * 0.5, Math.min(h - MAP_LEAST, h * LIST_MOST)))))
+}

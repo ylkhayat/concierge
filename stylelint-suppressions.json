@@ -141,13 +141,13 @@
   },
   "src/next/work/work.css": {
     "declaration-property-value-disallowed-list": {
-      "count": 5
+      "count": 3
     },
     "design/no-position": {
       "count": 8
     },
     "design/no-fixed-max-width": {
-      "count": 2
+      "count": 1
     },
     "design/no-restyle": {
       "count": 5

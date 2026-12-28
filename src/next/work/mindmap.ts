@@ -7,6 +7,7 @@
 // checks. Pure, tested (mindmap.test.ts). Review concerns pin to the most specific Term that owns them (`attach`), and roll up.
 import type { Intent, Understanding } from '../../../server/card.ts'
 import { gistOf, roundsOf, severityOf } from './brief.ts'
+import { findingKey, type CheckItem } from './check.ts'
 import { settled, type Concern } from './feedback.ts'
 import type { Tone, WNode } from './whiteboard.ts'
 import { ROLES, ROLE_WORD, type Role } from './stackRoles.ts'
@@ -503,6 +504,14 @@ export function resolveKey(k: string, keys: Set<string>): string | undefined {
   return a ? (keys.has('work') ? 'work' : undefined) : undefined
 }
 
+const filesOf = (t: Term): string[] => [...(t.proof ?? []).map((p) => p.file), ...t.parts.flatMap(filesOf)]
+/** The box a finding hangs on: the one its file and line are in, as a reviewer's thread; one about the whole change, or
+ *  about a file the map does not have, is on the Solution. */
+export function findingAt(f: { path?: string; line?: number }, root: Term): string {
+  const known =
+    !!f.path && filesOf(root).some((p) => p === f.path || f.path!.endsWith(`/${p}`) || p.endsWith(`/${f.path}`))
+  return known ? attach({ path: f.path, line: f.line, said: '' }, root) : 'solution'
+}
 /** Unsettled concerns per Term, rolled up through every ancestor. */
 export function rollUp(root: Term, at: Map<string, Concern[]>): Map<string, number> {
   const out = new Map<string, number>()
@@ -516,14 +525,23 @@ export function rollUp(root: Term, at: Map<string, Concern[]>): Map<string, numb
 }
 
 /** The map as the Board's boxes: every Term a node (its parent the path above it), every concern a red card under the
- *  Term it belongs to, with how deep it is said on the card. */
-export function mapNodes(root: Term, concerns: Concern[]): { nodes: WNode[]; red: Map<string, number> } {
+ *  Term it belongs to, with how deep it is said on the card. A finding of a review read here is a card the same way. */
+export function mapNodes(
+  root: Term,
+  concerns: Concern[],
+  findings: CheckItem[] = [],
+): { nodes: WNode[]; red: Map<string, number> } {
   const at = new Map<string, Concern[]>()
   for (const c of concerns) {
     const k = attach(c, root)
     at.set(k, [...(at.get(k) ?? []), c])
   }
   const red = rollUp(root, at)
+  const found = new Map<string, CheckItem[]>()
+  for (const f of findings) {
+    const k = findingAt(f, root)
+    found.set(k, [...(found.get(k) ?? []), f])
+  }
   const nodes: WNode[] = []
   const walk = (t: Term, parent?: string) => {
     nodes.push({
@@ -549,6 +567,17 @@ export function mapNodes(root: Term, concerns: Concern[]): { nodes: WNode[]; red
       ...(t.act && { open: { label: t.act.label, go: t.act.go } }),
     })
     for (const p of t.parts) walk(p, t.key)
+    for (const f of found.get(t.key) ?? [])
+      nodes.push({
+        key: findingKey(f.id),
+        parent: t.key,
+        kind: 'thread',
+        title: f.title,
+        sub: f.where,
+        said: f.rest,
+        finding: { sev: f.sev, dropped: f.dropped },
+        ...(f.path && { paths: [f.path] }),
+      })
     for (const c of (at.get(t.key) ?? []).filter((c) => !settled(c.state))) {
       // only what is not on screen already: the file (unless it is the box it hangs on) and the line
       const file = c.path?.split('/').pop()

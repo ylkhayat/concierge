@@ -72,7 +72,8 @@ test('a work page is shown in every combination of what its registries allow', (
                   (pane ? s.axes.under === under : true) &&
                   s.axes.lane === lane &&
                   s.axes.focus === focus &&
-                  s.axes.agents === agents,
+                  s.axes.agents === agents &&
+                  s.axes.findings === 'none',
               )
               assert.equal(
                 hit.length,
@@ -88,7 +89,11 @@ test('a work page is shown in every combination of what its registries allow', (
     const p = REG.panes[kind].length
     return (1 + 2 * REG.pages.length + p + 2 * p) * 4 // activity, each page of the Board with its lane closed and open, a pane over each (the lane too)
   }
-  assert.equal(work.length, n('pr') + n('ticket'))
+  // (and the map of a pull request with the findings of its review under it, its lane closed and open)
+  const found = work.filter((s) => s.axes.findings === 'many')
+  assert.equal(found.length, 2 * 4)
+  assert.ok(found.every((s) => s.axes.kind === 'pr' && s.axes.page === 'map'))
+  assert.equal(work.length, n('pr') + n('ticket') + found.length)
 })
 
 test('every place, view of Design and page of Settings is shown, with the agents panel closed and open', () => {

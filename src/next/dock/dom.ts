@@ -12,6 +12,7 @@ export function facts(): FocusFacts {
     dialog: !!document.querySelector('dialog[open]'),
     popover: !!document.querySelector(':popover-open'),
     touring: !!document.querySelector('[data-touring]'),
+    keyed: !!a?.closest('[data-keyed]'),
     coarse: matchMedia('(pointer: coarse)').matches,
   }
 }

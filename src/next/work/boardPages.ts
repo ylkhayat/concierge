@@ -37,9 +37,10 @@ export function sideOf(id: string, at: string, pages: readonly BoardPage[]): 'be
 export const opensOn = (link: string | undefined, left: string | undefined, domainFirst: boolean): string =>
   link || left || (domainFirst ? DOMAIN : MAP)
 
-/** The page a link opens: the one it names, or the one an old link's pane became (the domain had a pane of its own). */
+/** The page a link opens: the one it names, or the one an old link's pane became (the domain had a pane of its own, and the
+ *  findings of a review, which are under the map). */
 export const pageOfLink = (page: string | undefined, pane: string | undefined): string | undefined =>
-  page ?? (pane === 'domain' ? DOMAIN : undefined)
+  page ?? (pane === 'domain' ? DOMAIN : pane === 'check' ? MAP : undefined)
 /** What the URL says of a page: nothing where the Board opens on it by itself. */
 export const linkOf = (at: string, domainFirst: boolean): string | null =>
   at === (domainFirst ? DOMAIN : MAP) ? null : at

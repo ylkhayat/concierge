@@ -138,7 +138,7 @@ const DEFS = {
   paneNext: d(']', 'The page after', 'sibling', 'item'),
   paneArrows: d('left / right', 'The page beside: Activity, then each page of the Board', 'sibling', 'item'),
   paneStack: d('s', 'The stack (again: close it)', 'open', 'item'),
-  paneCheck: d('k', 'The findings to check', 'open', 'item', { page: 'pr' }),
+  paneCheck: d('k', 'The findings of the review', 'open', 'item', { page: 'pr' }),
   itemCrit: d('o', 'Open crit', 'open', 'item', { page: 'pr' }),
   itemResume: d('r', 'Resume the session in a terminal', 'open', 'item', { page: 'pr' }),
   itemGithub: d('g h', 'Open on GitHub', 'go', 'item', { page: 'pr' }),
@@ -150,6 +150,7 @@ const DEFS = {
   itemOut: d('esc', 'Close the sheet, back to the list', 'out', 'item'),
   checkDrop: d('x', 'Drop or keep the finding', 'drop', 'item', { page: 'pr' }),
   checkMove: d('down / up', 'Walk the findings', 'move', 'item', { page: 'pr' }),
+  checkOpen: d('enter', 'Open the file of the finding', 'open', 'item', { page: 'pr' }),
 
   // ── the Board of an item ──────────────────────────────────────────────────────────────────────────────────────────
   // ← and → on the Board, the first that applies: a tour's steps, the boxes once one is picked, the page beside

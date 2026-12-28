@@ -5,7 +5,9 @@
 // (its recipe is in design/frame.css).
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useSignal } from '../signals.ts'
 import { Button } from './Button.tsx'
+import { Count, type SignalAt } from './Count.tsx'
 import { move, navKey } from './listNav.ts'
 import { TONE, type Tone } from './tone.ts'
 
@@ -15,6 +17,8 @@ export type TabItem<T extends string> = {
   icon?: LucideIcon
   /** how many it holds: a badge after the word; 0 and undefined show none (the place is not kept: give 0 a meaning elsewhere) */
   count?: number
+  /** the same number when it is a signal of the server's: its room is always kept */
+  signal?: SignalAt
   /** keep the count's room while it is empty, so a count arriving late moves no tab */
   reserve?: boolean
   /** a state, as a dot on the icon: something in it waits, runs or failed */
@@ -23,6 +27,12 @@ export type TabItem<T extends string> = {
   tip?: string
   keys?: string
 }
+
+const SignalCount = ({ of }: { of: SignalAt }) => (
+  <span className="tab-count" data-reserved="" data-empty={useSignal(of.name, of.scope) ? undefined : ''}>
+    <Count {...of} />
+  </span>
+)
 
 export function TabBar<T extends string>({
   value,
@@ -75,14 +85,18 @@ export function TabBar<T extends string>({
               </span>
             )}
             {t.label}
-            {(!!t.count || t.reserve) && (
-              <span
-                className="tab-count"
-                data-reserved={t.reserve ? '' : undefined}
-                data-empty={t.count ? undefined : ''}
-              >
-                {t.count || ''}
-              </span>
+            {t.signal ? (
+              <SignalCount of={t.signal} />
+            ) : (
+              (!!t.count || t.reserve) && (
+                <span
+                  className="tab-count"
+                  data-reserved={t.reserve ? '' : undefined}
+                  data-empty={t.count ? undefined : ''}
+                >
+                  {t.count || ''}
+                </span>
+              )
             )}
           </Button>
         )

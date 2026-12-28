@@ -5,9 +5,10 @@
 // sequence keeps its arrows at every depth. Opening a part gives it the room and its Given / Does / Gives as three
 // labelled lines; its siblings stay labelled boxes in order. Review concerns are red cards under the group they are in,
 // each with a red pointer to the box it criticises; settled ones fold into one "N settled" line. Every region is fitted
-// to its own share of the board on its own (so the lens, which only changes the Solution, moves nothing else): the most
+// to its own share of the board on its own: the most
 // depth that fits, then shorter boxes, then fewer cards, then "+N" for the rest. Pure and tested (mindmap.test.ts).
 import type { Rect } from './board.ts'
+import { findingRank } from './check.ts'
 import { tileMore, tileOf } from './mindmap.ts'
 import {
   focusedVisual,
@@ -18,6 +19,7 @@ import {
   type Placed,
   type Tree,
   type View,
+  type WNode,
   type Wire,
 } from './whiteboard.ts'
 
@@ -205,11 +207,12 @@ function layMap(t: Tree, view: View, area: { w: number; h: number }, o: MapOpts 
     const openH = (k: string) => (k === opened ? CARD_ROOMY : ch)
     const fits = Math.max(1, Math.floor((room - (opened ? CARD_ROOMY - ch : 0) + CG) / (ch + CG)))
     const URG: Record<string, number> = { reopened: 0, open: 1, marked: 2 }
+    const urgent = (n: WNode) => (n.finding ? findingRank(n.finding) : (URG[n.state ?? ''] ?? 3))
     const keep =
       live.length <= fits
         ? live
         : live
-            .map((k, i) => ({ k, i, u: URG[t.nodes.get(k)!.state ?? ''] ?? 3 }))
+            .map((k, i) => ({ k, i, u: urgent(t.nodes.get(k)!) }))
             .sort((a, b) => a.u - b.u || a.i - b.i)
             .slice(0, fits - (settledN ? 0 : 1))
             .sort((a, b) => a.i - b.i)
@@ -806,21 +809,31 @@ function layMap(t: Tree, view: View, area: { w: number; h: number }, o: MapOpts 
       })
       continue
     }
-    const head = r.type === 'region' ? 26 : r.h,
-      ex = r.x + r.w
-    const clear = (y: number, x1: number) =>
-      !blocks.some((b) => b !== r && y > b.y - 2 && y < b.y + b.h + 2 && b.x + b.w > x1 && b.x < busX)
-    const mid = r.y + Math.min(head / 2, 15),
-      up = r.y - 5,
-      down = r.y + head + 5,
-      sx = ex - 14
-    const d = clear(mid, ex)
-      ? `M ${c.x - 1} ${cy} H ${busX} V ${mid} H ${ex + 2}`
-      : clear(up, sx)
-        ? `M ${c.x - 1} ${cy} H ${busX} V ${up} H ${sx} V ${r.y - 1}`
-        : clear(down, sx)
-          ? `M ${c.x - 1} ${cy} H ${busX} V ${down} H ${sx} V ${r.y + head + 1}`
-          : `M ${c.x - 1} ${cy} H ${busX} V ${mid} H ${ex + 2}`
+    // the way into a box that crosses no other: in at its right side, else from just above or just under it
+    const into = (b: Placed): string | undefined => {
+      const head = b.type === 'region' ? 26 : b.h,
+        ex = b.x + b.w,
+        sx = ex - 14
+      const clear = (y: number, x1: number) =>
+        !blocks.some((o) => o.id !== b.id && y > o.y - 2 && y < o.y + o.h + 2 && o.x + o.w > x1 && o.x < busX)
+      const mid = b.y + Math.min(head / 2, 15),
+        up = b.y - 5,
+        down = b.y + head + 5
+      return clear(mid, ex)
+        ? `M ${c.x - 1} ${cy} H ${busX} V ${mid} H ${ex + 2}`
+        : clear(up, sx)
+          ? `M ${c.x - 1} ${cy} H ${busX} V ${up} H ${sx} V ${b.y - 1}`
+          : clear(down, sx)
+            ? `M ${c.x - 1} ${cy} H ${busX} V ${down} H ${sx} V ${b.y + head + 1}`
+            : undefined
+    }
+    // (a box shut in by its neighbours: the pointer ends at the part that holds them, never across their names)
+    let d = into(r)
+    for (let p = t.nodes.get(r.node!)?.parent; !d && p; p = t.nodes.get(p)?.parent) {
+      const up = at.get(p)
+      if (up) d = into(up)
+    }
+    d ??= `M ${c.x - 1} ${cy} H ${busX} V ${r.y + Math.min((r.type === 'region' ? 26 : r.h) / 2, 15)} H ${r.x + r.w + 2}`
     wires.push({ id: `wire:${c.node}`, d, kind: 'red', ...(c.dim && { dim: true }) })
   }
   // a key not drawn: the nearest drawn box above it (a concern deep in a closed box points at that box)

@@ -57,11 +57,14 @@ export type FocusFacts = {
   popover: boolean
   touring: boolean
   coarse: boolean // a phone: the keyboard would open
+  /** it is in a list worked with keys (the findings under the Board's map) */
+  keyed?: boolean
 }
 /** Whether a change takes the focus into the box. */
-export function takesFocus(_why: Reason, f: FocusFacts): boolean {
+export function takesFocus(why: Reason, f: FocusFacts): boolean {
   if (f.active === 'field') return false // another input, textarea, select or contenteditable: never taken from you
   if (f.dialog || f.popover || f.touring) return false
+  if (f.keyed && (why === 'mode' || why === 'place')) return false // (a key that opens the Board on its list leaves it to the list)
   if (f.coarse) return f.active === 'dock' // on a phone only keep it where it is: navigating would open the keyboard
   return true
 }

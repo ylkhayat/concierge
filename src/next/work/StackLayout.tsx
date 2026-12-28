@@ -231,6 +231,16 @@ export function StackLayout<Id extends string>({
       slide={slide}
       onSlide={setSlide}
       turn={pager.turner}
+      also={[
+        {
+          id: DOMAIN,
+          label: 'Domain',
+          go: () => {
+            setSlide('board')
+            pager.go(DOMAIN)
+          },
+        },
+      ]}
       picture={picture}
       boardCounts={false}
       peekLabel="Intent and understanding"

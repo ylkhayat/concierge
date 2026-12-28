@@ -15,6 +15,7 @@ export function placeOf<S extends string>(v: string | undefined, panes: readonly
   // the old tabs and slides: Overview, Intent and Understanding, the picture, Explain, are the Board now
   if (
     v === 'domain' ||
+    v === 'check' ||
     v === 'board' ||
     v === 'picture' ||
     v === 'overview' ||

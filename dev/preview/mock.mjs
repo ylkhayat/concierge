@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import http from 'node:http'
 import * as METHOD from '../../server/features.ts'
 import { signalsOf } from '../../server/signals.ts'
+import { countFindings } from '../../shared/findings.ts'
 import { day, now, t } from './mock/base.mjs'
 import { listsOf, mockOf, nothing, runningOf } from './mock/empty.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
@@ -225,7 +226,6 @@ const LIVE = process.env.MOCK_LIVE
       live: true,
       finishes: 1,
       known: true,
-      findings: 14,
       open: 14,
       blocking: 2,
       aiComments: 14,
@@ -983,6 +983,62 @@ const FOUND = [
   },
   { id: 'f5', path: 'server/seats.ts', line: 61, body: 'Rename `p` to `pausedAt` here.', dropped: true },
 ]
+// twenty of them, as a long review leaves (?mock=findings20): three block, four are dropped, two are about the whole change
+const FOUND20 = [
+  ['server/seats.ts', 18, 'HIGH', 'A paused seat is still counted when the plan is downgraded', 0],
+  ['server/billing/invoice.ts', 96, 'BLOCKER', 'An invoice sent twice when the job is retried', 0],
+  ['server/seats.ts', 74, 'BLOCKER', 'A member who left can resume the seat', 0],
+  ['src/Members.tsx', 77, 'MEDIUM', 'The Pause button has no pending state', 0],
+  [undefined, 0, 'MEDIUM', 'Nothing tests a seat paused and resumed in one cycle', 0],
+  ['server/billing/invoice.ts', 42, 'LOW', 'The proration helper rounds twice', 0],
+  ['server/billing/reminders.ts', 12, 'MEDIUM', 'The reminder goes to a paused member', 0],
+  ['server/seats.ts', 61, 'NOTE', 'Rename `p` to `pausedAt`', 1],
+  [
+    'src/Members.tsx',
+    120,
+    'MEDIUM',
+    'The list reads every member again after each pause, so a team of two hundred waits for it',
+    0,
+  ],
+  ['server/audit/log.ts', 8, 'LOW', 'The audit line does not say who paused the seat', 0],
+  ['db/migrations/0042_paused_at.sql', 3, 'MEDIUM', 'The new column has no index', 0],
+  ['server/billing/proration.ts', 31, 'MEDIUM', 'Days are counted in the server’s time zone', 0],
+  ['src/Members.tsx', 14, 'NOTE', 'Two imports are not used', 1],
+  ['server/seats.ts', 140, 'LOW', 'The error does not name the seat', 0],
+  [undefined, 0, 'LOW', 'The description does not say how to turn it off', 0],
+  ['server/billing/reminders.ts', 55, 'LOW', 'A comment says the old rule', 1],
+  ['server/billing/proration.ts', 9, 'NOTE', 'The helper could be private', 1],
+  ['src/ui/PausedBadge.tsx', 22, 'LOW', 'The badge says Paused in English only', 0],
+  ['server/seats.ts', 201, 'MEDIUM', 'Two pauses at once both succeed', 0],
+  ['server/audit/log.ts', 40, 'NOTE', 'The log is written before the change', 0],
+].map(([path, line, grade, title, dropped], i) => ({
+  id: `g${i + 1}`,
+  ...(path && { path, line }),
+  body: `**${grade} — ${title}**\n\nThe change does this on its main path, so a person meets it the first time they pause a seat. ${
+    i % 3
+      ? 'A short guard before the write is enough.'
+      : 'Check the state inside the same transaction, then add a test that pauses and resumes the seat in one billing cycle.'
+  }`,
+  dropped: !!dropped,
+}))
+/** The findings of a pull request's review on the page that asks: #104's five (?mock=findings20: twenty of them), and
+ *  #102's on a page opened with ?mock=check. */
+const foundOf = (req, id) =>
+  id.endsWith('#104')
+    ? /[?&]mock=findings20\b/.test(req.headers.referer ?? '')
+      ? FOUND20
+      : FOUND
+    : id.endsWith('#102') && /[?&]mock=check\b/.test(req.headers.referer ?? '')
+      ? FOUND
+      : undefined
+/** The lists, each review read here with what posting it would send, as the server counts it (server/crit.ts). */
+const counted = (req, lists) => ({
+  ...lists,
+  prs: lists.prs.map((p) => {
+    const found = foundOf(req, p.id)
+    return found ? { ...p, crit: { ...p.crit, findings: countFindings(found) } } : p
+  }),
+})
 const conductors = conductorMock({ json, bodyOf, level: () => setupMock.config.level })
 // A mock left in the background outlives the preview it served (which stops by itself, vite.config.mjs): it stops too,
 // once nothing has asked it for anything for IDLE_MS and no page holds a stream open on it.
@@ -1527,7 +1583,7 @@ const mock = http
         ev(
           'signals',
           signalsOf({
-            ...res.lists,
+            ...counted(req, res.lists),
             runs: runningNow(req).runs,
             routed: deskState.routed,
             alerts: mockOf(req) === 'empty' ? [] : alertsNow(),
@@ -1543,7 +1599,7 @@ const mock = http
         })
       // ?mock=states: every state of a piece of work, once (mock/states.mjs); empty, quiet: mock/empty.mjs
       res.lists = own || listsOf(mockOf(req))
-      if (!resumed || own) ev('prs', res.lists.prs, `mock:${EVENT_SEQ.n}`)
+      if (!resumed || own) ev('prs', counted(req, res.lists).prs, `mock:${EVENT_SEQ.n}`)
       if (!resumed || own) ev('exec', board(res.lists.tickets))
       res.signals()
       ev('alerts', mockOf(req) === 'empty' ? [] : alertsNow())
@@ -1651,7 +1707,6 @@ const mock = http
     // the conductor (dev/preview/mock/conductor.mjs): a goal, its plan, approve / press / stop, one beat per POST /conductors/_tick
     if (p.startsWith('/conductors') && (await conductors(p, req, res))) return
     // the Intent and Understanding cards of every PR (MOCK_CARDS=bare: written, no explanation behind them yet)
-    // a review's findings (the Check sheet): #104 has five, the rest none; Keep / Drop flips one
     // (a page opened with ?mock=unread: the reads a pane or a settings page rests on fail, so what each says then is seen)
     if (
       req.method === 'GET' &&
@@ -1659,19 +1714,24 @@ const mock = http
       /\/(activity|domain|turns|org-skills|connections|bank|projects)$/.test(p)
     )
       return json(res, { error: 'The database is locked' }, 500)
-    // (a page opened with ?mock=check: #102 has them too, the PR whose agent asks and offers ways forward, so the
-    // Check pane is seen with the next-moves panel)
     if (/^\/prs\/[^/]+\/findings$/.test(p)) {
-      const id = decodeURIComponent(p)
-      const has = id.includes('#104/') || (id.includes('#102/') && /[?&]mock=check\b/.test(req.headers.referer ?? ''))
-      return json(res, has ? { own: true, findings: FOUND } : { own: false, findings: [] })
+      const found = foundOf(req, decodeURIComponent(p.split('/')[2]))
+      return json(res, found ? { own: true, findings: found } : { own: false, findings: [] })
     }
     if (/^\/prs\/[^/]+\/findings\/[^/]+$/.test(p) && req.method === 'POST') {
       const b = await bodyOf(req),
-        f = FOUND.find((x) => x.id === p.split('/').pop())
+        f = [...FOUND, ...FOUND20].find((x) => x.id === p.split('/').pop())
       if (f) f.dropped = !!b.dropped
+      for (const r of pages) r.signals?.()
       return json(res, { ok: true })
     }
+    // (?mock=findings, findings20: #104's map is written; opened plainly it is not, so its findings stand alone)
+    if (
+      p === '/discussions' &&
+      /[?&]mock=findings/.test(req.headers.referer ?? '') &&
+      decodeURIComponent(req.url).endsWith('#104')
+    )
+      return json(res, Object.fromEntries(TOPICS.map((tp) => [tp, cardFrom('acme/app#104', tp, pauseCards[tp])])))
     if (p === '/discussions' && /[?&]mock=norun\b/.test(req.headers.referer ?? '')) return json(res, [])
     // a held task is published: it is that ticket from then on (AC-200 stands in for the one made)
     if (req.method === 'POST' && /^\/drafts\/[^/]+\/publish$/.test(p)) return json(res, { id: 'AC-200' })

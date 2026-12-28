@@ -15,7 +15,6 @@ import {
   GitPullRequest,
   History,
   Layers,
-  ListChecks,
   MessagesSquare,
   Play,
   Reply,
@@ -47,7 +46,10 @@ import type { Now, OfferedStep } from '../../../server/contract.ts'
 import type { FlowAction } from '../../../server/flow.ts'
 import type { Act } from '../../act.ts'
 import { useAct } from '../../act.ts'
-import { Check as CheckPane, useCheck } from './Check.tsx'
+import { saySignal } from '../../../shared/signals.ts'
+import { useSignal } from '../../signals.ts'
+import { Findings, FindingsLine, FindingsWait, useCheck } from './Findings.tsx'
+import { findingKey, findingOf, listRoom, pickFinding } from './check.ts'
 import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
 import { LinkedPills } from '../../components/Linked.tsx'
 import { Md } from '../../components/Md.tsx'
@@ -104,7 +106,7 @@ import { cardMark, Details, named, StackRows, usePin, useSend, useVia } from './
 import { tileOf } from '../../thread/cards.ts'
 import { againOf, useWriteAhead, PicturePeek, peekFacts, peekSays, viewOf, type Fact } from './Picture.tsx'
 import { behindText } from './conflictText.ts'
-import { Board, boardFocus, boardKeys, boardNodes, boardShow } from './Board.tsx'
+import { Board, boardFocus, boardKeys, boardNodes, type BoardFoot } from './Board.tsx'
 import type { Known } from './board.ts'
 import { type WNode } from './whiteboard.ts'
 import { concernsOf, progressOf, settled } from './feedback.ts'
@@ -117,10 +119,10 @@ import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type PaneDef } from './WorkLayout.tsx'
 
-// the panes that hang over the page: the check, the stack, and what opens from the menu
+// the panes that hang over the page: the stack, and what opens from the menu
 // (the description, the ticket it ships, how it changed direction)
-type Pane = 'stack' | 'check' | 'description' | 'ticket' | 'turns'
-const PANES: Pane[] = ['stack', 'check', 'description', 'ticket', 'turns']
+type Pane = 'stack' | 'description' | 'ticket' | 'turns'
+const PANES: Pane[] = ['stack', 'description', 'ticket', 'turns']
 type Place = { slide: Slide; pane?: Pane }
 // the slide carries over to the next PR, per role (each role keeps its place), and sits in the URL (`pane`; an old `tab` link too)
 const last: { at?: Place } = {}
@@ -131,9 +133,16 @@ const out = (url: string) => {
 type Row = Extract<MenuItem, { id: string }>
 type AnyButton = ReactElement<{ act?: Act; armed?: boolean; children?: ReactNode }>
 
+/** "Post review · 3 findings"; where the header is narrow the number alone (the state line under it says of what). */
+const PostWords = ({ n }: { n: number }) => (
+  <span>
+    Post review · {n}
+    <span className="work-wide"> {n === 1 ? 'finding' : 'findings'}</span>
+  </span>
+)
 export function NextPrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
-  const openTab = useRef<(t: 'explain' | 'check') => void>(undefined) // the hook's chips: Explain is the Board, Check its pane
+  const openTab = useRef<(t: 'explain' | 'check') => void>(undefined) // the hook's chips: both are the Board, the findings under its map
   // what is happening and what comes next, read once for the page: kept under the PR alone, never under its last run's end
   const nextUrl = `/prs/${enc(given.pr.id)}/next`
   const nextQ = useNext(nextUrl)
@@ -204,7 +213,7 @@ export function NextPrThread(given: PrThreadProps) {
   const setOpen = (s: Pane) => setPane(s)
   openTab.current = (t) => {
     setDlg(undefined) // (the chips are in the Details dialog too)
-    if (t === 'check') setPane('check')
+    if (t === 'check') toFindings()
     else setSlide('board')
   }
   // a pane this PR or this role doesn't have: none
@@ -212,6 +221,18 @@ export function NextPrThread(given: PrThreadProps) {
   const slide = place.slide,
     pane = has(place.pane) ? place.pane : undefined
   const pager = useBoardPage(pr.id, { on: slide === 'board', domainFirst: !hats.code && !!hats.domain })
+  const checks = useCheck(pr.mine ? undefined : pr.id)
+  // the findings of its review, under the Board's map: which one is chosen, and the way there (k, a chip of the details)
+  const [findingAsked, setFound] = useState<string>()
+  const [atFindings, setAtFindings] = useState(0)
+  const toPage = (id: string) => {
+    setPlace({ slide: 'board' })
+    pager.go(id)
+  }
+  const toFindings = () => {
+    toPage(MAP)
+    setAtFindings((n) => n + 1)
+  }
 
   const work = useWork(`pr:${pr.id}`)
   const prTalks = useDiscussions(`pr:${pr.id}`),
@@ -404,7 +425,7 @@ export function NextPrThread(given: PrThreadProps) {
             ? `It is ${pr.merged ? 'merged' : 'closed'}: new work starts a new PR`
             : about && slide === 'board' && pager.at === MAP
               ? `Ask about ${about}…`
-              : modeOf(slide, pane ?? (pager.at === DOMAIN ? DOMAIN : undefined)).placeholder
+              : modeOf(slide, pane ?? (pager.at === DOMAIN ? DOMAIN : checks.length ? 'check' : undefined)).placeholder
       }
     />
   )
@@ -463,13 +484,13 @@ export function NextPrThread(given: PrThreadProps) {
     !!nextQ.data?.replan
   const canStop = busy && !!now.stop && now.who !== 'concierge'
   const waiting = pr.awaiting ?? pr.unresolved ?? 0
-  // the findings said once, from the list the Check tab shows (what will be posted), not from the review's own count
-  const checks = useCheck(pr.mine ? undefined : pr.id),
-    toPost = checks.filter((f) => !f.dropped).length
-  const found = checks.length ? toPost : (pr.crit?.aiComments ?? 0),
-    blocking = checks.length
-      ? checks.filter((f) => !f.dropped && (f.sev === 'blocker' || f.sev === 'high')).length
-      : (pr.crit?.blocking ?? 0)
+  // the findings: listed under the Board's map; how many go out is the server's to say (crit's own review: its counts)
+  const ofPr = { pr: pr.id },
+    kept = useSignal('findings-to-post', ofPr) ?? 0,
+    keptBlocking = useSignal('findings-blocking', ofPr) ?? 0
+  const ownRead = !pr.mine && !!pr.crit?.findings
+  const found = ownRead ? kept : (pr.crit?.aiComments ?? 0),
+    blocking = ownRead ? keptBlocking : (pr.crit?.blocking ?? 0)
   const focusBox = () => {
     setTell(false)
     answerBox(frame)
@@ -518,6 +539,7 @@ export function NextPrThread(given: PrThreadProps) {
   const ownStep = !busy && !!next && next !== 'answer' && next !== 'cancel' && next !== 'publish' && !covered
   // what the primary button names is not said again: where it asks for the verdict the sentence is what the review found,
   // where the feedback waits it is how many threads (crit's header chip then keeps its word and its tone, without the count)
+  const foundText = `${saySignal('findings-to-post', found)}${blocking ? `, ${saySignal('findings-blocking', blocking)}` : ''}`
   const foundWhy =
     !asked && now.who === 'you' && !busy && next === 'post' && found
       ? `${found} finding${found === 1 ? '' : 's'}${blocking ? `, ${blocking} blocking` : ', none blocking'}`
@@ -536,7 +558,7 @@ export function NextPrThread(given: PrThreadProps) {
             ? { ...sentence, lead: foundWhy }
             : sentence
   const header = red ? ciSay(said_, pr.ci) : said_
-  const link = (label: string, icon: LucideIcon, go: () => void, tip?: string) => ({
+  const link = (label: ReactNode, icon: LucideIcon, go: () => void, tip?: string) => ({
     node: (
       <Button variant="primary" size="sm" icon={icon} tip={tip} onClick={go}>
         {label}
@@ -555,7 +577,7 @@ export function NextPrThread(given: PrThreadProps) {
           : ownStep && next === 'post'
             ? {
                 ...link(
-                  'Post review',
+                  found ? <PostWords n={found} /> : 'Post review',
                   Send,
                   () => setSubmit(recommended(found, blocking)),
                   !found
@@ -1075,22 +1097,30 @@ export function NextPrThread(given: PrThreadProps) {
   const minute = biz && [biz.headline, biz.what].filter(Boolean).join('. ') + (biz.risk ? ` · ${biz.risk} risk` : '')
   const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
   const open = marks.reduce((n, m) => n + (m.count ?? 0), 0)
-  const pictureMark: Mark | undefined = open
-    ? {
-        dot: 'wait',
-        count: open,
-        word: `${open} question${open === 1 ? '' : 's'} still open`,
-        tip: `${open} question${open === 1 ? '' : 's'} still open`,
-      }
-    : marks.some((m) => m.dot === 'run')
-      ? { dot: 'run', word: 'being written', tip: 'Being written' }
-      : marks.some((m) => m.dot)
+  const pictureMark: Mark | undefined =
+    ownRead && found
+      ? {
+          dot: blocking ? 'fail' : 'wait',
+          signal: { name: 'findings-to-post', scope: ofPr },
+          word: foundText,
+          tip: foundText,
+        }
+      : open
         ? {
-            dot: marks.find((m) => m.dot)!.dot,
-            word: marks.find((m) => m.dot)!.word,
-            tip: marks.find((m) => m.dot)!.tip,
+            dot: 'wait',
+            count: open,
+            word: `${open} question${open === 1 ? '' : 's'} still open`,
+            tip: `${open} question${open === 1 ? '' : 's'} still open`,
           }
-        : undefined
+        : marks.some((m) => m.dot === 'run')
+          ? { dot: 'run', word: 'being written', tip: 'Being written' }
+          : marks.some((m) => m.dot)
+            ? {
+                dot: marks.find((m) => m.dot)!.dot,
+                word: marks.find((m) => m.dot)!.word,
+                tip: marks.find((m) => m.dot)!.tip,
+              }
+            : undefined
   const working =
     (now.who === 'agent' || now.who === 'concierge') && (now.state === 'working' || now.state === 'running')
   // --- the Board: the PR at the centre, the areas of its change above, where it stands and what is open below ------------
@@ -1150,7 +1180,7 @@ export function NextPrThread(given: PrThreadProps) {
       writing: write.pending || tileOf(talks.d?.understanding).state === 'writing',
       write: { label: 'Write it', go: () => void write.run() },
     })
-    const { nodes: ns } = mapNodes(root, concerns)
+    const { nodes: ns } = mapNodes(root, concerns, checks)
     const again = againOf(talks.d, write, basic)
     // who reviews, on the Solution: approved with a green mark, asked for changes with a red one; and how much is settled
     return ns.map((n) =>
@@ -1186,6 +1216,7 @@ export function NextPrThread(given: PrThreadProps) {
     pr.avatars,
     talks.d,
     minute,
+    checks,
   ]) // eslint-disable-line react-hooks/exhaustive-deps
   // words put in the composer, focused, not sent: a thread's Accept / Push back, a way's decision
   const compose = (t: string) => {
@@ -1255,6 +1286,36 @@ export function NextPrThread(given: PrThreadProps) {
       requestAnimationFrame(() => focusDock('mode'))
     },
   })
+  const chosenFinding = pickFinding(checks, findingAsked)
+  const fileOf = (f: { path?: string; line?: number; end?: number }) =>
+    f.path ? refAt(f.path, f.line ? `${f.line}${f.end && f.end !== f.line ? `-${f.end}` : ''}` : undefined) : undefined
+  // (how many there are comes with the pull request: the list has its height before its rows are read)
+  const sent = ownRead ? pr.crit?.findings : undefined,
+    rows = checks.length || (sent ? sent.toPost + sent.dropped : 0)
+  const foot: BoardFoot | undefined =
+    rows && !pr.mine
+      ? {
+          height: (h) => listRoom(rows, h),
+          lit: chosenFinding && findingKey(chosenFinding.id),
+          laneless: !directions.length && !asked,
+          owns: (k) => findingOf(k) !== undefined,
+          onPick: (k) => setFound(findingOf(k)),
+          node: (wide) =>
+            !chosenFinding ? (
+              <FindingsWait rows={rows} />
+            ) : (
+              <Findings
+                id={pr.id}
+                list={checks}
+                chosen={chosenFinding}
+                onChoose={setFound}
+                fileAt={fileOf}
+                wide={wide}
+                focusAt={atFindings}
+              />
+            ),
+        }
+      : undefined
   const picture = (
     <div className="work-board">
       <RestsScope
@@ -1272,6 +1333,7 @@ export function NextPrThread(given: PrThreadProps) {
                 map
                 pager={pager}
                 domain={domain}
+                foot={foot}
                 known={known}
                 feed={all}
                 working={working}
@@ -1306,43 +1368,6 @@ export function NextPrThread(given: PrThreadProps) {
 
   // --- the panes ---------------------------------------------------------------------------------------------------
   const panes: PaneDef[] = [
-    ...(checks.length
-      ? [
-          {
-            id: 'check',
-            label: 'Check',
-            title: `What to check, ${checks.length} ${checks.length === 1 ? 'finding' : 'findings'}`,
-            icon: ListChecks,
-            keys: K.paneCheck,
-            counts: true,
-            button: true,
-            tip: 'The review’s findings, the gravest first',
-            fill: true,
-            ...(toPost
-              ? {
-                  mark: {
-                    dot: (checks.some((f) => !f.dropped && (f.sev === 'blocker' || f.sev === 'high'))
-                      ? 'fail'
-                      : 'wait') as 'fail' | 'wait',
-                    count: toPost,
-                    tip: `${toPost} to post`,
-                    word: `${toPost} findings to post`,
-                  },
-                }
-              : {}),
-            body: (
-              <CheckPane
-                id={pr.id}
-                list={checks}
-                onBoard={(path) => {
-                  setPlace({ slide: 'board' })
-                  setTimeout(() => boardShow(path), 0)
-                }}
-              />
-            ),
-          },
-        ]
-      : []),
     ...(stack
       ? [
           {
@@ -1451,7 +1476,7 @@ export function NextPrThread(given: PrThreadProps) {
         }
         more={more}
         chip={chip}
-        say={header}
+        say={ownRead && foundWhy && !red ? { lead: <FindingsLine pr={pr.id} />, rest: '', time: '' } : header}
         statusWait={nextQ.loading}
         sayTip={sayText(header)}
         ledger={busy && steps ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined}
@@ -1460,6 +1485,11 @@ export function NextPrThread(given: PrThreadProps) {
         slide={slide}
         onSlide={setSlide}
         turn={pager.turner}
+        primaryLong={ownRead}
+        also={[
+          { id: DOMAIN, label: 'Domain', go: () => toPage(DOMAIN) },
+          ...(checks.length ? [{ id: 'check', label: 'Findings', key: K.paneCheck, go: toFindings }] : []),
+        ]}
         pictureMark={pictureMark}
         picture={picture}
         picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}

@@ -81,8 +81,8 @@ export const REGIONS = [
   '.work-lane', // the Board's conversation,
   '.work-panel', // a pane open over them,
   '.work-aside', // and the Details beside them
-  '.work-check-list', // Check: the findings and the one that is open
-  '.work-check-side',
+  '.fd-list', // the findings under the Board's map and the one that is open
+  '.fd > .fd-words',
   '.xb-dock[data-lane]', // the Board's lane: the next-moves panel
   '.work-box', // the chat box
 ].join(', ')

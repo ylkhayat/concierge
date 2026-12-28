@@ -171,6 +171,10 @@ test('the box takes the focus on a change, unless something else holds it', () =
     assert.equal(takesFocus(why, f({ popover: true })), false)
     assert.equal(takesFocus(why, f({ touring: true })), false)
   }
+  // a list worked with keys keeps them when the page turns to it; another item is another subject
+  assert.equal(takesFocus('mode', f({ active: 'other', keyed: true })), false)
+  assert.equal(takesFocus('place', f({ active: 'other', keyed: true })), false)
+  assert.equal(takesFocus('target', f({ active: 'other', keyed: true })), true)
   assert.equal(takesFocus('target', f({ coarse: true })), false) // a phone: no keyboard by itself
   assert.equal(takesFocus('sent', f({ coarse: true, active: 'dock' })), true)
 })

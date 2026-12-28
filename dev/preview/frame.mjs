@@ -55,7 +55,7 @@ await send('Runtime.enable')
 await send('Page.enable')
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('role','design')` })
 const PAGES = [
-  ['pr-104', '/review#acme/app%23104', ['activity', 'board', 'explain', 'check']],
+  ['pr-104', '/review#acme/app%23104', ['activity', 'board', 'explain']],
   ['pr-107', '/review#acme/app%23107', ['activity', 'board', 'stack']],
   ['ticket-200', '/ship#AC-200', ['activity', 'board', 'ticket']],
   // no page box: the shell's own (it only goes places)

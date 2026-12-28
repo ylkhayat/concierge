@@ -272,13 +272,13 @@ await say('')
 // a move inside the page keeps the card (same page); Esc closes the card first, the second Esc undoes the move
 await ask('? any news')
 await sleep(2500)
-await say('show me the check tab')
+await say('show me the board tab')
 await enter()
 await sleep(600)
 r = await rects()
 check(
   'a tab move keeps the card (the same page)',
-  r.card !== null && (await ev(`document.querySelector('.dock')?.dataset.mode`)) === 'check',
+  r.card !== null && (await ev(`document.querySelector('.dock')?.dataset.mode`)) === 'board',
   r,
 )
 await esc()
@@ -286,12 +286,12 @@ await sleep(300)
 r = await rects()
 check(
   'Esc 1: the card goes, the move stays',
-  r.card === null && (await ev(`document.querySelector('.dock')?.dataset.mode`)) === 'check',
+  r.card === null && (await ev(`document.querySelector('.dock')?.dataset.mode`)) === 'board',
   r,
 )
 await esc()
 await sleep(500)
-check('Esc 2: the move is undone', (await ev(`document.querySelector('.dock')?.dataset.mode`)) !== 'check')
+check('Esc 2: the move is undone', (await ev(`document.querySelector('.dock')?.dataset.mode`)) !== 'board')
 check('no layout shift through the tab moves', (await rects()).shift < 0.00005, await rects())
 console.log(errors.length ? errors.slice(0, 3) : 'no errors')
 chrome.kill()

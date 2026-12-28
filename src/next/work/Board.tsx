@@ -133,6 +133,9 @@ import {
   type WNode,
 } from './whiteboard.ts'
 import { ROLE_WORD } from './stackRoles.ts'
+import { BANDS } from '../../design/bands.ts'
+import { WORD as FINDING_WORD } from './check.ts'
+import { FindingMark } from './Findings.tsx'
 import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
 import { mayMove } from '../dock/desk.ts'
 import { dock } from '../dock/store.ts'
@@ -234,8 +237,6 @@ export const boardHover = (exchange?: string) => bus.dispatchEvent(new CustomEve
 export const boardOpen = (exchange: string) => bus.dispatchEvent(new CustomEvent('open', { detail: exchange }))
 /** A component (or box) of the board, focused: the page's menu and links bring you to it (the review's feedback). */
 export const boardFocus = (key: string) => bus.dispatchEvent(new CustomEvent('focus', { detail: key }))
-/** A file's box, opened from elsewhere on the page. */
-export const boardShow = (path: string) => bus.dispatchEvent(new CustomEvent('show', { detail: path }))
 // ...and the conversation beside it (Chat.tsx) talks to the map about what an agent message changed: a chip hovered or
 // focused lights those boxes (a fill, nothing moves); the chips themselves are published here, where the boxes' titles are
 /** Changes arrived while you are not on the Board: nothing moves; the dock offers the way there (its quiet chip), on this page only. */
@@ -540,6 +541,18 @@ export type BoardDomain = {
   page: (on: { lit?: string; addrOf: (key: string) => Address | undefined; onSolution?: () => void }) => ReactNode
 }
 
+/** What stands under the map on its page (the findings of a review): how much of the field it takes, and what it draws.
+ *  Each of its things is a card on the map too (`key`): the one chosen there is lit, and a click on a card chooses it. */
+export type BoardFoot = {
+  height: (h: number) => number
+  node: (wide: boolean) => ReactNode
+  lit?: string
+  owns: (key: string) => boolean
+  /** the lane under it has nothing to add (no ways forward): its line is left out, the room is the list's */
+  laneless?: boolean
+  onPick: (key: string) => void
+}
+
 export function Board({
   nodes,
   known,
@@ -559,7 +572,9 @@ export function Board({
   updating,
   pager,
   domain,
+  foot,
 }: {
+  foot?: BoardFoot
   pager: Pager // the page on screen: the map, the domain, a picture (useBoardPage.ts)
   domain?: BoardDomain // the work in the words of the business: a page of its own beside the map
   updating?: { words: string; tip?: string } // what the Board shows is being written again right now (the page says): said in its head, never silent
@@ -580,7 +595,11 @@ export function Board({
   onGo?: (chapter?: string) => void // to the Activity, at that chapter
 }) {
   const root = useRef<HTMLDivElement>(null)
-  const [area, setArea] = useState({ w: 0, h: 0 })
+  const [field, setField] = useState({ w: 0, h: 0 })
+  // (what stands under the map takes its room from the map, or all of it on a field too narrow for the two)
+  const footWide = field.w >= BANDS.mid
+  const footH = foot && map ? (footWide ? foot.height(field.h) : field.h) : 0
+  const area = useMemo(() => ({ w: field.w, h: field.h - footH }), [field, footH])
   // the Details pane's lower half, when that pane shows: the thread you are on is read there and no card opens
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [nextSlot, setNextSlot] = useState<HTMLElement | null>(null) // (its middle part: the lane, off the map)
@@ -599,7 +618,7 @@ export function Board({
     if (!el) return
     const read = () => {
       edge.current = Math.round(el.getBoundingClientRect().left)
-      setArea((a) =>
+      setField((a) =>
         a.w === el.clientWidth && a.h === el.clientHeight ? a : { w: el.clientWidth, h: el.clientHeight },
       )
     }
@@ -1317,7 +1336,7 @@ export function Board({
   // a picture's page: its card alone, as large as the field lets it be (under the map's head and a tour's caption)
   const pictureAt = (key: string): Placed => {
     const top = map ? MAP_HEAD + (tour ? 116 : 0) : 0
-    return focusedVisual(key, Math.max(0, fieldW - 2 * PAD), Math.max(0, boardH - 2 * PAD - top), top)
+    return focusedVisual(key, Math.max(0, fieldW - 2 * PAD), Math.max(0, field.h - 2 * PAD - top), top)
   }
   // the Domain page lays itself out (domainPage.css): where its cards stand is read off the page, in the field's own
   // coordinates, again when it scrolls or changes size. The card a tour is on is brought to the middle of what shows
@@ -1528,53 +1547,9 @@ export function Board({
   const [marked, setMarked] = useState<string>()
   useEffect(() => {
     const mark = (e: Event) => setMarked((e as CustomEvent<string | undefined>).detail)
-    const show = (e: Event) => void goFile.current((e as CustomEvent<string>).detail)
     bus.addEventListener('mark', mark)
-    bus.addEventListener('show', show)
-    return () => {
-      bus.removeEventListener('mark', mark)
-      bus.removeEventListener('show', show)
-    }
+    return () => bus.removeEventListener('mark', mark)
   }, [])
-  // "On the board" from a step beside: the box that holds its file (by key, or by the files a box stands for), its
-  // ancestors opened so it is in sight, picked.
-  const goFile = useRef<(path: string) => boolean>(() => false)
-  goFile.current = (path) => {
-    const base = path.split('/').pop()!
-    let best: string | undefined,
-      score = 0
-    for (const n of tree.nodes.values()) {
-      if (n.kind === 'thread') continue
-      const files = n.key === path ? [path] : (n.paths ?? n.term?.proof?.map((x) => x.file) ?? [])
-      const hit = files.some((f) => f === path)
-        ? 3
-        : files.some((f) => f.endsWith(`/${path}`) || path.endsWith(`/${f}`))
-          ? 2
-          : files.some((f) => f.split('/').pop() === base)
-            ? 1
-            : 0
-      const sc = hit * 1000 + (hit ? 500 - Math.min(499, files.length * 10) + n.key.length / 100 : 0) // (the box that stands for the fewest files: the most exact)
-      if (sc > score) {
-        score = sc
-        best = n.key
-      }
-    }
-    if (!best) return false
-    turnTo(MAP)
-    const up: string[] = []
-    for (let k = tree.nodes.get(best)?.parent; k; k = tree.nodes.get(k)?.parent) up.push(k)
-    const key = best
-    setHand((h) => ({
-      ...h,
-      focus: h.focus && key.startsWith(`${h.focus}/`) ? h.focus : null,
-      open: new Set([...h.open, ...up]),
-      closed: new Set([...h.closed].filter((k) => !up.includes(k))),
-    }))
-    setCur(key)
-    setPick({ at: 'node', key, q: 'what' })
-    root.current?.focus({ preventScroll: true })
-    return true
-  }
   const markNode = useMemo(
     () =>
       !marked
@@ -1637,6 +1612,10 @@ export function Board({
   const p0 = (k: string) => (tree.kids.get(k) ?? []).some((c) => tree.nodes.get(c)?.kind !== 'thread')
   const toggle = (k: string) => {
     const n = tree.nodes.get(k)
+    if (foot?.owns(k)) {
+      setCur(k)
+      return foot.onPick(k)
+    }
     // a card with nothing inside, clicked: its notes open beside it (the place to write about it), and stay open
     if (map && notesKept && n && n.kind !== 'thread' && n.kind !== 'visual' && !p0(k)) notesOpen.set(k, true)
     if (tour) setTour(undefined) // a box clicked during a tour: the tour ends, the box is yours
@@ -2403,7 +2382,9 @@ export function Board({
   // the lane's height is decided at once (the map takes the rest in one move); only the lane's own edge slides
   // (the Details pane shows: what is next is read there, in its middle part, and nothing lies over the map's foot;
   // an exchange you picked still has its line here)
-  const lanePaned = !!nextSlot && !!rest && !tour && (!pick || picked?.kind === 'thread')
+  const lanePaned =
+    !tour &&
+    ((!!nextSlot && !!rest && (!pick || picked?.kind === 'thread')) || (footH > 0 && !!foot?.laneless && !pick))
   const dockH = !laneMode
     ? undefined
     : side || lanePaned
@@ -2419,7 +2400,7 @@ export function Board({
   // head): the view gives them their place and scale on every frame of its move)
   const viewNow = useRef<MapView>(HOME),
     rePut = useRef(() => {})
-  // --- the view: the map moved and scaled (useBoardView.ts). Its field ends above the lane where the lane lies over the
+  // --- the view: the map in its field (useMapFit.ts). Its field ends above the lane where the lane lies over the
   // map's foot, so a box picked or toured under it is brought up into view
   const layer = useRef<HTMLDivElement>(null)
   const bounds = useMemo(() => boundsOf(laid.items), [laid])
@@ -2436,9 +2417,10 @@ export function Board({
     o.observe(el)
     return () => o.disconnect()
   }, [])
+  // (what stands under the map is lain on first: the map only gives what is left)
   const laneOver = Math.max(
-    laneMode && !side && dockH !== undefined ? Math.max(0, dockH - FOLD_H) : 0,
-    Math.max(0, cardOver - (laneMode ? FOLD_H : 0)),
+    0,
+    Math.max(laneMode && !side && dockH !== undefined ? dockH - FOLD_H : 0, cardOver - (laneMode ? FOLD_H : 0)) - footH,
   )
   const fit = useMapFit({
     stage: root,
@@ -2527,8 +2509,10 @@ export function Board({
     if (showing.current !== page && camera.current) cameras.took(camera.current)
     showing.current = undefined
   }, [page])
-  const h = Math.min(boxH, BOX_MAX, boardH - 24)
-  const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
+  // (a page beside the map has the whole field: what stands under the map is the map's page's)
+  const pageH = onMap ? boardH : field.h
+  const h = Math.min(boxH, BOX_MAX, pageH - 24)
+  const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(pageH - 12 - h, r.y - 12)) } : undefined
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
   // (on the map: short of the box's right end, where its badges and faces are)
   // (on a tour the pointer rests at the foot of the box's title, so the bubble hanging from it leaves the title clear)
@@ -2544,8 +2528,8 @@ export function Board({
               : r.x + r.w - Math.min(28, r.w / 4),
             y: map ? r.y + 4 : r.y + Math.min(r.h * 0.55, 20),
           }
-        : { x: fieldW / 2, y: boardH / 2 }
-  const tip = { x: Math.max(4, Math.min(fieldW - 24, tip0.x)), y: Math.max(4, Math.min(boardH - 30, tip0.y)) }
+        : { x: fieldW / 2, y: pageH / 2 }
+  const tip = { x: Math.max(4, Math.min(fieldW - 24, tip0.x)), y: Math.max(4, Math.min(pageH - 30, tip0.y)) }
   // its tag: on the side with room, over no text (tagPlace), inside the board and short of the answer's lane
   const tagRef = useRef<HTMLSpanElement>(null),
     [tagSize, setTagSize] = useState({ w: 56, h: 18 })
@@ -2582,7 +2566,7 @@ export function Board({
     tagSize,
     onRect,
     texts,
-    { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD },
+    { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: pageH - 2 * PAD },
     lineRects,
   ) // (inside the board's padding, never on its frame)
   // the tour's card: beside the pointer, on the side that covers neither its box nor the next step's (tagPlace)
@@ -2651,7 +2635,7 @@ export function Board({
     x: TOUR_PAD,
     y: headH + TOUR_PAD,
     w: fieldW - 2 * TOUR_PAD,
-    h: boardH - headH - 2 * TOUR_PAD,
+    h: pageH - headH - 2 * TOUR_PAD,
   }
   // what lies over the board while a tour shows: the chat box (and a card standing on it), the lane; in the board's own
   // space, read from the page (zoom included) and again whenever one of them changes size or the board does, never on a timer
@@ -3039,7 +3023,7 @@ export function Board({
     const vis = n.kind === 'visual'
     const I = iconOf(n, !!p.open),
       kids = p.count ?? 0
-    const lit = view.at === n.key
+    const lit = view.at === n.key || foot?.lit === n.key
     // a line, a card of the level or a group's head: its marks (concerns red, the pin's pill, how many inside, its tone) are ONE
     // right-aligned group in the head row, vertically centred; the title stops short of the room they take (--rs), never under them
     const grouped = p.type === 'line' || p.type === 'region'
@@ -3082,116 +3066,131 @@ export function Board({
       rounds = n.rounds ?? 1,
       st = th && stanceOf(n.key, th)
     const S = th ? STATE_ICON[th] : I
-    const threadBody = th && (
+    // a finding of the review: its mark and its place, then its headline (one line of it where the card is one line)
+    const fd = map && p.type === 'card' ? n.finding : undefined
+    const findingBody = fd && (
       <>
-        <span className="xb-top">
-          <S aria-hidden className="size-3.5 shrink-0" />
-          {n.sev && (
-            <span className="xb-sev" data-sev={n.sev} data-dot={p.w < 230 ? '' : undefined}>
-              {n.sev === 'blocker' ? 'Blocker' : n.sev === 'nit' ? 'Nit' : n.sev[0].toUpperCase() + n.sev.slice(1)}
-            </span>
-          )}
-          <span className="xb-name">{n.title}</span>
-          {!two && st && (
-            <span
-              className="xb-stance"
-              data-s={st}
-              aria-label={st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}
-            >
-              {st === 'accept' ? (
-                <ThumbsUp aria-hidden className="size-3" />
-              ) : st === 'push' ? (
-                <Shield aria-hidden className="size-3" />
-              ) : (
-                '?'
+        <span className="xb-finding">
+          <FindingMark {...fd} />
+          {two ? <span className="xb-finding-where">{n.sub}</span> : <span className="xb-name">{n.title}</span>}
+        </span>
+        {two && <span className="xb-finding-name">{n.title}</span>}
+        {two && p.h > 100 && n.said && <span className="xb-finding-said">{summaryOf(n.said)}</span>}
+      </>
+    )
+    const threadBody =
+      findingBody ||
+      (th && (
+        <>
+          <span className="xb-top">
+            <S aria-hidden className="size-3.5 shrink-0" />
+            {n.sev && (
+              <span className="xb-sev" data-sev={n.sev} data-dot={p.w < 230 ? '' : undefined}>
+                {n.sev === 'blocker' ? 'Blocker' : n.sev === 'nit' ? 'Nit' : n.sev[0].toUpperCase() + n.sev.slice(1)}
+              </span>
+            )}
+            <span className="xb-name">{n.title}</span>
+            {!two && st && (
+              <span
+                className="xb-stance"
+                data-s={st}
+                aria-label={st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}
+              >
+                {st === 'accept' ? (
+                  <ThumbsUp aria-hidden className="size-3" />
+                ) : st === 'push' ? (
+                  <Shield aria-hidden className="size-3" />
+                ) : (
+                  '?'
+                )}
+              </span>
+            )}
+            {!two && (
+              <span className="xb-rounds">
+                <Repeat2 aria-hidden className="size-3" />
+                {rounds}
+              </span>
+            )}
+          </span>
+          {two && (
+            <span className="xb-meta">
+              <span className="xb-state">{WORD[th]}</span>
+              <span className="xb-rounds">
+                <Repeat2 aria-hidden className="size-3" />
+                {rounds} round{rounds === 1 ? '' : 's'}
+              </span>
+              {st && (
+                <span className="xb-stance" data-s={st}>
+                  {st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}
+                </span>
+              )}
+              {n.endorse && (
+                <span className="xb-faces">
+                  {n.endorse.slice(0, p.w < 230 ? 1 : 3).map((w) => (
+                    <Face key={w.login} who={w} />
+                  ))}
+                </span>
               )}
             </span>
           )}
-          {!two && (
-            <span className="xb-rounds">
-              <Repeat2 aria-hidden className="size-3" />
-              {rounds}
+          {/* a card with the room for it (a tall board: mapLayout CARD_ROOMY) says its last turns: theirs, then ours */}
+          {/* (always in a two-line card, cut by its height: opening and closing it only moves its edge, nothing pops) */}
+          {two && onBoard && (
+            <span className="xb-turns">
+              <span className="xb-turn">
+                {n.who && <Face who={n.who} />}
+                <span>{summaryOf(n.said ?? n.title)}</span>
+              </span>
+              {/* its turns after the ask: the last two, what came before them folded into one count (a long thread stays
+                one card high; the count opens the whole thread in Activity) */}
+              {(() => {
+                const later = (n.log ?? []).filter((u) => u.kind !== 'asked')
+                const mine = (n.turns?.turns ?? []).map((t) => `${t.text}${t.held ? ' · held for the agent' : ''}`)
+                const rows = [
+                  ...later.map((u) => ({
+                    ours: u.kind !== 'reviewer',
+                    text:
+                      u.kind === 'drafted' && n.draft ? `Reply drafted: ${summaryOf(n.draft)}` : UPDATE_WORD[u.kind],
+                  })),
+                  ...mine.map((text) => ({ ours: true, text })),
+                ]
+                const shown = rows.slice(-2),
+                  before = rows.length - shown.length
+                return (
+                  <>
+                    {before > 0 && (
+                      <span className="xb-turn" data-fold="">
+                        +{before} earlier turn{before === 1 ? '' : 's'}
+                      </span>
+                    )}
+                    {shown.length ? (
+                      shown.map((r, i) => (
+                        <span key={i} className="xb-turn" data-ours={r.ours ? '' : undefined}>
+                          {r.ours ? (
+                            <span className="xb-face" data-v="me" aria-hidden>
+                              Y
+                            </span>
+                          ) : (
+                            n.who && <Face who={n.who} />
+                          )}
+                          <span>{r.text}</span>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="xb-turn" data-ours="">
+                        <span className="xb-face" data-v="me" aria-hidden>
+                          Y
+                        </span>
+                        <span>Nothing from us yet</span>
+                      </span>
+                    )}
+                  </>
+                )
+              })()}
             </span>
           )}
-        </span>
-        {two && (
-          <span className="xb-meta">
-            <span className="xb-state">{WORD[th]}</span>
-            <span className="xb-rounds">
-              <Repeat2 aria-hidden className="size-3" />
-              {rounds} round{rounds === 1 ? '' : 's'}
-            </span>
-            {st && (
-              <span className="xb-stance" data-s={st}>
-                {st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}
-              </span>
-            )}
-            {n.endorse && (
-              <span className="xb-faces">
-                {n.endorse.slice(0, p.w < 230 ? 1 : 3).map((w) => (
-                  <Face key={w.login} who={w} />
-                ))}
-              </span>
-            )}
-          </span>
-        )}
-        {/* a card with the room for it (a tall board: mapLayout CARD_ROOMY) says its last turns: theirs, then ours */}
-        {/* (always in a two-line card, cut by its height: opening and closing it only moves its edge, nothing pops) */}
-        {two && onBoard && (
-          <span className="xb-turns">
-            <span className="xb-turn">
-              {n.who && <Face who={n.who} />}
-              <span>{summaryOf(n.said ?? n.title)}</span>
-            </span>
-            {/* its turns after the ask: the last two, what came before them folded into one count (a long thread stays
-                one card high; the count opens the whole thread in Activity) */}
-            {(() => {
-              const later = (n.log ?? []).filter((u) => u.kind !== 'asked')
-              const mine = (n.turns?.turns ?? []).map((t) => `${t.text}${t.held ? ' · held for the agent' : ''}`)
-              const rows = [
-                ...later.map((u) => ({
-                  ours: u.kind !== 'reviewer',
-                  text: u.kind === 'drafted' && n.draft ? `Reply drafted: ${summaryOf(n.draft)}` : UPDATE_WORD[u.kind],
-                })),
-                ...mine.map((text) => ({ ours: true, text })),
-              ]
-              const shown = rows.slice(-2),
-                before = rows.length - shown.length
-              return (
-                <>
-                  {before > 0 && (
-                    <span className="xb-turn" data-fold="">
-                      +{before} earlier turn{before === 1 ? '' : 's'}
-                    </span>
-                  )}
-                  {shown.length ? (
-                    shown.map((r, i) => (
-                      <span key={i} className="xb-turn" data-ours={r.ours ? '' : undefined}>
-                        {r.ours ? (
-                          <span className="xb-face" data-v="me" aria-hidden>
-                            Y
-                          </span>
-                        ) : (
-                          n.who && <Face who={n.who} />
-                        )}
-                        <span>{r.text}</span>
-                      </span>
-                    ))
-                  ) : (
-                    <span className="xb-turn" data-ours="">
-                      <span className="xb-face" data-v="me" aria-hidden>
-                        Y
-                      </span>
-                      <span>Nothing from us yet</span>
-                    </span>
-                  )}
-                </>
-              )
-            })()}
-          </span>
-        )}
-      </>
-    )
+        </>
+      ))
     return (
       <div
         key={p.id}
@@ -3202,7 +3201,9 @@ export function Board({
         data-tile={p.tile ? '' : undefined}
         data-refs={p.tile?.refs || p.tile?.notes !== undefined ? '' : undefined}
         data-rows={p.type === 'card' && p.open ? '' : undefined}
-        className={`xb-${p.type}${th ? ' xb-thread' : ''}`}
+        className={`xb-${p.type}${th || fd ? ' xb-thread' : ''}`}
+        data-finding-card={fd ? '' : undefined}
+        data-dropped={fd?.dropped ? '' : undefined}
         data-kind={n.kind}
         data-tone={n.tone}
         data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined}
@@ -3218,7 +3219,7 @@ export function Board({
         data-quiet={n.quiet ? '' : undefined}
         data-state={n.state}
         data-size={
-          th ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined
+          th || fd ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined
         }
         data-map={map ? '' : undefined}
         data-rs={rs ? '' : undefined}
@@ -3249,9 +3250,11 @@ export function Board({
           aria-expanded={kids && laid.zoom !== n.key && !th ? !!p.open : undefined}
           tip={th ? [n.who?.login, n.sub].filter(Boolean).join(' · ') || undefined : undefined}
           aria-label={
-            th
-              ? `${n.sev ? `${n.sev}: ` : ''}${n.title}. ${WORD[th]}, ${rounds} round${rounds === 1 ? '' : 's'}${n.sub ? `, ${n.sub}` : ''}`
-              : `${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`
+            fd
+              ? `${fd.dropped ? 'Dropped' : FINDING_WORD[fd.sev]}: ${n.title}${n.sub ? `, ${n.sub}` : ''}`
+              : th
+                ? `${n.sev ? `${n.sev}: ` : ''}${n.title}. ${WORD[th]}, ${rounds} round${rounds === 1 ? '' : 's'}${n.sub ? `, ${n.sub}` : ''}`
+                : `${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`
           }
           onClick={() => toggle(n.key)}
           onDoubleClick={() => focusOn(n.key)}
@@ -3562,7 +3565,12 @@ export function Board({
           {area.w > 0 && (
             <>
               <div className="bp-pages">
-                <div className="bp-page" data-side={sideOf(MAP, page, pages)} inert={!onMap}>
+                <div
+                  className="bp-page"
+                  data-side={sideOf(MAP, page, pages)}
+                  data-foot={footH ? '' : undefined}
+                  inert={!onMap}
+                >
                   {/* the page's reads have not landed: said in the frame's middle after a beat (a fast load shows nothing) */}
                   {loading && (
                     <p role="status" className="xb-loading">
@@ -3572,7 +3580,7 @@ export function Board({
                   )}
                   {/* the map's own layer: everything laid out in its coordinates, moved and scaled as one (the view) */}
                   <div ref={layer} className="xb-view">
-                    {!loading && (
+                    {!loading && area.h > 0 && (
                       <>
                         <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
                           {laid.wires
@@ -3605,6 +3613,7 @@ export function Board({
                                     (tree.nodes.get(w.id.slice(5))!.parent === over ||
                                       tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) ||
                                   w.id === `wire:${cur}` ||
+                                  (!!foot?.lit && w.id === `wire:${foot.lit}`) ||
                                   (pick?.at === 'node' && w.id === `wire:${pick.key}`)
                                     ? ''
                                     : undefined
@@ -3718,6 +3727,11 @@ export function Board({
                       </section>
                     )}
                   </div>
+                  {foot && footH > 0 && (
+                    <div className="bp-foot" data-alone={footWide ? undefined : ''} style={{ height: footH }}>
+                      {foot.node(footWide)}
+                    </div>
+                  )}
                 </div>
                 {domain && (
                   <div

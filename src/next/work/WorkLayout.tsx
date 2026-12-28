@@ -52,6 +52,7 @@ import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import { anchorTo, hide, placeNow } from '../../design/pop.ts'
 import type { StatusTone } from '../../design/StateBadge.tsx'
+import type { SignalAt } from '../../design/Count.tsx'
 import { TabBar, type TabItem } from '../../design/TabBar.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
@@ -293,7 +294,7 @@ function withKey(n: ReactNode): ReactNode {
 }
 
 /** What a slide's name shows beside it: a dot in its tone, and how many (open questions, new lines). */
-export type Mark = { dot?: StatusTone; count?: number; word?: string; tip?: string }
+export type Mark = { dot?: StatusTone; count?: number; signal?: SignalAt; word?: string; tip?: string }
 /** A pane of the page, a mode beside the slides: what its tab says, its key, and what it holds. `button`: it has a tab in the
  *  strip (others open from the menu or from a link, the description, the ticket, and join the strip while they are open). */
 export type PaneDef = {
@@ -451,6 +452,8 @@ export function WorkLayout({
   say,
   sayTip,
   statusWait,
+  primaryLong,
+  also = [],
   ledger,
   canStop,
   stop,
@@ -514,6 +517,9 @@ export function WorkLayout({
   held?: string // why no machine can work on its application now: the box says so instead
   loading?: boolean
   follow?: unknown
+  primaryLong?: boolean // the action says a number after its words: its slot is wider, from the start
+  /** places on a page of the Board that the chat box ("/domain") and a key go to, as to a pane */
+  also?: readonly { id: string; label: string; key?: string; go: () => void }[]
   onAsk?: (quote: string) => void // a passage selected in the picture or a sheet, quoted into the box
 }) {
   const togglePane = (id: string) => onPane(pane === id ? undefined : id)
@@ -531,8 +537,8 @@ export function WorkLayout({
     frame,
     goSlide,
     goBeside,
-    panes.map((s) => ({ id: s.id, key: s.keys })),
-    togglePane,
+    [...panes.map((s) => ({ id: s.id, key: s.keys })), ...also.map((a) => ({ id: a.id, key: a.key }))],
+    (id) => (also.find((a) => a.id === id)?.go ?? (() => togglePane(id)))(),
     pane,
     () => onPane(undefined),
   )
@@ -583,6 +589,7 @@ export function WorkLayout({
   // news is its dot and its tip)
   const marked = (m?: Mark, room = true) => ({
     count: room ? m?.count : undefined,
+    signal: room ? m?.signal : undefined,
     reserve: room,
     tone: m?.dot && m.dot !== 'idle' ? m.dot : undefined,
   })
@@ -627,9 +634,12 @@ export function WorkLayout({
     box,
     place: `${slide}:${pane ?? ''}`,
     nav: {
-      panes: order.map((o) => ({ id: o.id, label: labelOf(o.id) })),
+      panes: [
+        ...order.map((o) => ({ id: o.id, label: labelOf(o.id) })),
+        ...also.map(({ id, label }) => ({ id, label })),
+      ],
       mode: here,
-      go: (id) => order.find((o) => o.id === id)?.go(),
+      go: (id) => [...order, ...also].find((o) => o.id === id)?.go(),
     },
   })
   // what the open pane shows, kept while it fades out
@@ -673,7 +683,7 @@ export function WorkLayout({
           </Tip>
           <h1 className="work-name">{name}</h1>
           {publish?.on && <PublishSay pub={publish} className="work-beside" />}
-          <div className="work-primary">
+          <div className="work-primary" data-room={primaryLong ? '' : undefined}>
             {primaryWait ? (
               <span aria-hidden className="work-skel" />
             ) : publish?.on ? (

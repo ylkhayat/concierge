@@ -48,6 +48,7 @@ export const REG = {
   lane: ['closed', 'open'],
   focus: ['on', 'off'],
   agents: ['closed', 'open'],
+  findings: ['none', 'many'], // the list under the map of a review (Findings.tsx), on the pull request that has one
 }
 
 const KINDS = {
@@ -74,6 +75,8 @@ const PAGE_LINK = { map: [], domain: ['page=domain'], picture: ['page=pause-way'
 
 // the pull request whose Domain page is written (the others' are being written, a screen of its own)
 const PAGE_ITEM = { pr: { domain: '#acme/app%23107' } }
+// the pull request whose review left findings, twenty of them: the list and the map share the page
+const FOUND_ITEM = { q: 'mock=findings20', item: '#acme/app%23104' }
 
 /** Every state of a work page: { name, path, role, axes }. */
 function workStates() {
@@ -92,31 +95,44 @@ function workStates() {
             for (const agents of REG.agents) {
               const c = captureOf(kind, what)
               const pane = REG.slides.includes(what) ? null : what
-              const q = [
-                what !== 'activity' && `${param}=${what}`,
-                pane && board && 'under=board',
-                ...(page ? PAGE_LINK[page] : []),
-                lane === 'open' && 'lane=open',
-                `panefocus=${focus}`,
-                agents === 'open' && 'switch=open',
-                c.mock && `mock=${c.mock}`,
-              ].filter(Boolean)
-              out.push({
-                name: [
-                  kind,
-                  what,
-                  pane ? `on-${u}` : '',
-                  page && page !== 'map' ? page : '',
-                  lane === 'open' ? 'lane' : '',
-                  `focus-${focus}`,
-                  agents === 'open' ? 'agents' : '',
-                ]
-                  .filter(Boolean)
-                  .join('.'),
-                path: `${path}?${q.join('&')}${PAGE_ITEM[kind]?.[page] ?? c.item}`,
-                role: c.role,
-                axes: { kind, on: what, page, under: pane ? u : null, lane: board ? lane : null, focus, agents },
-              })
+              for (const findings of kind === 'pr' && page === 'map' ? REG.findings : ['none']) {
+                const many = findings === 'many'
+                const q = [
+                  what !== 'activity' && `${param}=${what}`,
+                  pane && board && 'under=board',
+                  ...(page ? PAGE_LINK[page] : []),
+                  lane === 'open' && 'lane=open',
+                  `panefocus=${focus}`,
+                  agents === 'open' && 'switch=open',
+                  many ? FOUND_ITEM.q : c.mock && `mock=${c.mock}`,
+                ].filter(Boolean)
+                out.push({
+                  name: [
+                    kind,
+                    what,
+                    pane ? `on-${u}` : '',
+                    page && page !== 'map' ? page : '',
+                    many ? 'findings' : '',
+                    lane === 'open' ? 'lane' : '',
+                    `focus-${focus}`,
+                    agents === 'open' ? 'agents' : '',
+                  ]
+                    .filter(Boolean)
+                    .join('.'),
+                  path: `${path}?${q.join('&')}${many ? FOUND_ITEM.item : (PAGE_ITEM[kind]?.[page] ?? c.item)}`,
+                  role: c.role,
+                  axes: {
+                    kind,
+                    on: what,
+                    page,
+                    under: pane ? u : null,
+                    lane: board ? lane : null,
+                    focus,
+                    agents,
+                    findings,
+                  },
+                })
+              }
             }
       }
   }

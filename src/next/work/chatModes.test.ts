@@ -105,10 +105,11 @@ test('the model switcher has one slot, in the header row, Advanced only', () => 
   assert.match(frame, /basic \? null : MODEL_SLOT/)
 })
 
-test('a link to a pane (?pane=check, ?tpane=ticket, an old ?tab=) opens that pane over the first slide', () => {
-  const PR = ['stack', 'check', 'description', 'ticket', 'turns'] as const
+test('a link to a pane (?pane=stack, ?tpane=ticket, an old ?tab=) opens that pane over the first slide', () => {
+  const PR = ['stack', 'description', 'ticket', 'turns'] as const
   for (const p of PR) assert.deepEqual(placeOf(p, PR), { slide: 'activity', pane: p })
-  assert.deepEqual(placeOf('check', ['ticket'] as const), { slide: 'activity' }) // (a pane this page doesn't have)
+  assert.deepEqual(placeOf('stack', ['ticket'] as const), { slide: 'activity' }) // (a pane this page doesn't have)
+  assert.deepEqual(placeOf('check', PR), { slide: 'board' }) // (the findings are under the Board's map)
   assert.deepEqual(placeOf('domain', ['ticket'] as const), { slide: 'board' }) // (it is a page of the Board: useBoardPage.ts)
   // the pages read and write them under the same names
   assert.match(read('./PrPage.tsx'), /param\('pane'\) \?\? param\('tab'\)/)
