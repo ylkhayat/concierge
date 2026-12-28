@@ -6,7 +6,7 @@
 // also starts without a kick: place, speed and acceleration are all continuous. `pace` (ω, 1/s) is the one number: how soon it
 // is there. A longer way takes a slower pace (paceOf), so the fastest moment of a trip across a wide screen stays followable.
 //
-// Considered and not used: `motion`'s spring (a second animation clock beside d3-zoom's transform, and its retarget takes the
+// Considered and not used: `motion`'s spring (a second animation clock beside the map's own, and its retarget takes the
 // speed but restarts the acceleration), d3-interpolateZoom (the van Wijk path: a timed curve between two views, it knows no
 // speed, so a retarget under way starts from rest), CSS transitions (a transition retargeted mid-way restarts its curve).
 
