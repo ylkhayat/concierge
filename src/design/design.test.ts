@@ -151,6 +151,48 @@ test('writes outside useAct: no more than there are', () => {
   )
 })
 
+// A number about the work is a signal (shared/signals.ts): the server works it out, Count draws it. What still works one
+// out in a component is counted here: the length of a filtered list, there and then or by the list's name, unless it is
+// only compared. The count only goes down.
+const workedOut = (text: string): string[] => {
+  const out: string[] = []
+  const add = (i: number) =>
+    out.push(
+      text
+        .slice(text.lastIndexOf('\n', i) + 1)
+        .split('\n', 1)[0]
+        .trim(),
+    )
+  const lists = new Set<string>()
+  for (const m of text.matchAll(/\.filter\(/g)) {
+    let i = m.index + m[0].length
+    for (let open = 1; open && i < text.length; i++) open += text[i] === '(' ? 1 : text[i] === ')' ? -1 : 0
+    if (/^\s*\.length\b(?!\s*([<>=?]|&&))/.test(text.slice(i))) add(m.index)
+    const named = text.slice(text.lastIndexOf('\n', m.index) + 1, m.index).match(/^\s*(?:const )?(\w+) = /)?.[1]
+    if (named && !/^\s*\./.test(text.slice(i))) lists.add(named)
+  }
+  for (const m of text.matchAll(/\{\s*(\w+)\.length\s*\}/g)) if (lists.has(m[1])) add(m.index)
+  return out
+}
+test('what counts as a number worked out in a component', () => {
+  const n = (s: string) => workedOut(s).length
+  assert.equal(n('const n = prs.filter((p) => waits(p)).length\n'), 1)
+  assert.equal(n('const mine = prs.filter((p) => waits(p))\n<b>{mine.length}</b> `${mine.length} waiting`'), 2)
+  assert.equal(n('if (prs.filter((p) => waits(p)).length > 2) return'), 0)
+  assert.equal(n('<b>{files.length} files</b>'), 0, 'the size of a list as it came')
+  assert.equal(n('<Count name="needs-you" />'), 0)
+})
+test('numbers worked out in a component: no more than there are', () => {
+  const MOST = 168
+  const found = files.flatMap((f) =>
+    workedOut(readFileSync(join(src, f), 'utf8')).map((l) => `${f}: ${l.slice(0, 100)}`),
+  )
+  assert.ok(
+    found.length <= MOST,
+    `${found.length} numbers worked out in a component (at most ${MOST}). A count about the work is a signal: name it in shared/signals.ts, work it out in server/signals.ts, draw it with Count (src/design/Count.tsx). Among them:\n${found.slice(-8).join('\n')}`,
+  )
+})
+
 // A section of a list and a slot of the dock keep their place when they have nothing to show (a quiet line, a
 // skeleton): one that returns null makes everything under it jump when it comes back. Counted in the files that
 // draw them; the count only goes down.
