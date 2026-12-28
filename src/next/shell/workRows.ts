@@ -87,7 +87,9 @@ export function ticketWhy(
   const g = rules.ticketGroup(t)
   if (g === 'stalled') return { why: 'Gone quiet', tone: 'wait' }
   if (g === 'shipped')
-    return { why: t.pr?.ci === 'failure' ? 'CI is red on its PR' : 'Its PR is open and green', tone: 'ok', quiet: true }
+    return t.pr?.ci === 'failure'
+      ? { why: 'CI is red on its PR', tone: 'fail' }
+      : { why: 'Its PR is open and green', tone: 'ok', quiet: true }
   if (g === 'handed') return { why: 'Handed over', tone: 'idle', quiet: true }
   if (g === 'todo') return { why: 'Ready to start', tone: 'idle' }
   if (g === 'triage' || g === 'backlog') return { why: 'Not planned yet', tone: 'idle', quiet: true }

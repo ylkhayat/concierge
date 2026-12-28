@@ -42,6 +42,12 @@ test('what waits on you says what the inbox says; the rest says where it stands,
   assert.equal(prWhy(pr(5, { closed: true, merged: true }), rules).why, 'Merged')
 })
 
+test('a shipped ticket is green only while the CI of its PR is', () => {
+  const shipped = (ci: string) => ticketWhy(ticket('AC-1', 'shipped', { pr: { ci } as TicketView['pr'] }), rules)
+  assert.deepEqual(shipped('failure'), { why: 'CI is red on its PR', tone: 'fail' })
+  assert.deepEqual(shipped('success'), { why: 'Its PR is open and green', tone: 'ok', quiet: true })
+})
+
 test('red CI is said in the section it sits in, with its threads, unless the agent asks', () => {
   const red = pr(1, { mine: true, status: 'ci-failed', awaiting: 2 })
   assert.equal(prWhy(red, rules).why, 'CI is red · 2 review threads to answer')
