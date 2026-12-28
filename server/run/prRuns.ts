@@ -68,7 +68,7 @@ import { busyUnder, newRun, watch as watchBackground } from '../background.ts'
 import { lookAt, machines, markFull, onRoom, signInFor, token, whyNowhere } from '../machines.ts'
 import { brokenCli, mayHeal, type Repaired } from '../cliRepair.ts'
 import { remoteAgent } from '../worker.ts'
-import { forWork, launched } from '../launches.ts'
+import { launched } from '../launches.ts'
 import { recordReplies, repliesIn } from '../replies.ts'
 import { conclude, threadsIn } from '../threads.ts'
 import { applyNotes, notesIn } from '../notes.ts'
@@ -655,8 +655,7 @@ export function runAgent(o: {
   onNote?: boolean // you started it by talking: with publishing on, it is told Concierge publishes what it marks (publish.ts ON_NOTE)
   kind?: RunKind // what kind of run it is: its set of connectors in its repository (connectorSets.ts); none: every one
 }) {
-  // (its words for the register of what is at work, launches.ts: a capture or a setup is named by them)
-  noGrant(() => forWork({ label: o.label }, () => runAgentNow(o)))
+  noGrant(() => runAgentNow(o))
 }
 export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   newRun(o.key) // what ended in the background before is history; what still runs stays in view
@@ -698,9 +697,12 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
     }
     return child
   }
+  // its words for the register of what is at work (launches.ts): a capture or a setup is named by them. Said of its own
+  // process only: a quick call made as it speaks or ends (a summary, a verdict) is no agent at work
+  const work = { label: o.label }
   // one on another machine is in this machine's register too (launches.ts): it is this one that has the run
   const registered = (child: ReturnType<typeof remoteAgent>) => {
-    const ended = launched({ purpose: 'agent', provider, key: o.key, out: child.stdout, busy: child.busy })
+    const ended = launched({ purpose: 'agent', provider, key: o.key, work, out: child.stdout, busy: child.busy })
     child.once('close', () => ended())
     child.once('error', ended)
     return child
@@ -729,6 +731,7 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
             purpose: 'agent',
             publish,
             runFor: o.key,
+            work,
             env: {
               ...(o.untrusted ? untrustedEnv() : o.sideOnly ? sideOnlyEnv() : process.env),
               CONCIERGE_RUN_FOR: o.key,

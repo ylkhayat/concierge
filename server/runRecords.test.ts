@@ -52,7 +52,7 @@ const runner = await import('./runner.ts')
 const { keepRuns, looseRecords, endLoose, refreshRuns, tookDirection } = await import('./run/records.ts')
 const { audit } = await import('./audit.ts')
 const { addSecret } = await import('./scrub.ts')
-const { launched } = await import('./launches.ts')
+const { launched, launchesNow, listed } = await import('./launches.ts')
 config.repos['acme/app'] = join(tmp, 'repo')
 keepRuns()
 keepRuns() // (listening twice is listening once)
@@ -155,6 +155,32 @@ test('a run of another kind has one too, about the work it names; a quick call h
   assert.deepEqual(looseRecords(), []) // (its process is behind it)
   end(new Error('it ended with code 1'))
   assert.deepEqual([r.ended, r.error], ['failed', 'it ended with code 1'])
+})
+
+test('a quick call made as a run speaks or ends is not an agent at work; the run itself is, by its words', async () => {
+  const quick: boolean[] = [],
+    named: (string | undefined)[] = []
+  const call = () => {
+    named.push(launchesNow().find((l) => l.work?.key === 'capture:x')?.work?.label)
+    const end = launched({ purpose: 'small', provider: 'claude' })
+    quick.push(listed(launchesNow().at(-1)!))
+    end()
+  }
+  await new Promise<void>((ok, fail) =>
+    runner.runAgent({
+      key: 'capture:x',
+      label: 'Capturing the pages',
+      args: ['-p', 'go', '--session-id', 'conv-x'],
+      cwd: join(tmp, 'repo'),
+      onMessage: call,
+      onResult: call,
+      onEnd: () => (call(), ok()),
+      onError: fail,
+    }),
+  )
+  assert.ok(quick.length > 3)
+  assert.deepEqual([...new Set(quick)], [false])
+  assert.equal(named[0], 'Capturing the pages')
 })
 
 test('no secret is kept in a record, in whatever it says: its words, its tour, its error, its jobs', async () => {
