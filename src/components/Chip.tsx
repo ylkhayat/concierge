@@ -9,6 +9,7 @@ const LOOK: Record<Exclude<Tone, 'accent'>, string> = {
   run: 'text-run-text hover:bg-run/10',
   ok: 'text-ok-text hover:bg-ok/10',
   wait: 'bg-wait/10 text-fg-1 hover:bg-wait/15 [&>svg:first-child]:text-wait-text',
+  publish: 'bg-publish/10 text-fg-1 hover:bg-publish/15 [&>svg:first-child]:text-publish-text',
   fail: 'bg-fail/10 text-fg-1 hover:bg-fail/15 [&>svg:first-child]:text-fail-text',
 }
 type ChipTone = keyof typeof LOOK | 'zinc' | 'emerald' | 'amber' | 'rose' // the colour names are the older spelling of idle, ok, wait, fail

@@ -5,10 +5,11 @@
 //   wait  it waits on you (amber)
 //   ok    done, safe (green)
 //   fail  failed, blocked (red)
+//   publish  done and held here: one press sends it (violet)
 //   accent  the workspace's own colour: a choice that is on, a count that is yours (never a status)
 // Four forms of each: `soft` (a tinted pill), `text` (words only), `dot` (a 6px mark) and `solid` (the colour itself,
 // a bar's fill). The same five used to be written out in five files with five slightly different washes.
-export type Tone = 'idle' | 'run' | 'wait' | 'ok' | 'fail' | 'accent'
+export type Tone = 'idle' | 'run' | 'wait' | 'ok' | 'fail' | 'publish' | 'accent'
 
 // whole class names: Tailwind only ships the classes it can read in the source
 export const TONE: Record<Tone, { soft: string; text: string; dot: string; solid: string; ring: string }> = {
@@ -28,6 +29,13 @@ export const TONE: Record<Tone, { soft: string; text: string; dot: string; solid
     dot: 'bg-fail',
     solid: 'bg-fail',
     ring: 'ring-fail/30',
+  },
+  publish: {
+    soft: 'bg-publish/12 text-publish-text',
+    text: 'text-publish-text',
+    dot: 'bg-publish',
+    solid: 'bg-publish',
+    ring: 'ring-publish/30',
   },
   accent: {
     soft: 'bg-accent-soft text-accent-text',

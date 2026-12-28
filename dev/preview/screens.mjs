@@ -274,6 +274,8 @@ export const SCREENS = [
     'button',
     'choice',
     'small',
+    // every state of a piece of work, its mark, its chip and its move
+    'work-states',
     'rows',
     'states',
     'head',

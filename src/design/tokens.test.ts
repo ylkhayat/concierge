@@ -111,6 +111,7 @@ for (const t of [
     ['st-wait-text', 4.5],
     ['st-ok-text', 4.5],
     ['st-fail-text', 4.5],
+    ['st-publish-text', 4.5],
     ['vital-ship-text', 4.5],
     ['vital-intent-text', 4.5],
     ['vital-understanding-text', 4.5],
@@ -145,6 +146,12 @@ for (const t of [
       assert.ok(r >= 4.5, `--on-vital on --${token}: ${r.toFixed(2)}:1`)
     })
   }
+  // what is ready to publish is a solid tile with its glyph cut out of it
+  test(`${t.name}: st-publish shows as a mark on every surface (3:1), and what is on it reads (4.5:1)`, () => {
+    holds('st-publish', 3)
+    const r = ratio(tokenLum(t, 'on-publish'), tokenLum(t, 'st-publish'))
+    assert.ok(r >= 4.5, `--on-publish on --st-publish: ${r.toFixed(2)}:1`)
+  })
   test(`${t.name}: accent-text reads on every surface (4.5:1)`, () => {
     for (const [h, l] of HUES) holds('accent-text', 4.5, surfaces, h, l)
   })

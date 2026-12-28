@@ -19,7 +19,12 @@ type Toast = (m: string, tone?: 'ok' | 'error') => void
 export const named = (title: ReactNode, description?: ReactNode) => ({ title, description })
 
 /** What a card's tab shows beside its name: a dot while it is written, failed, or holds a question still open (and how many). */
-export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: number; tip?: string; word?: string } {
+export function cardMark(d: CardView | undefined): {
+  dot?: Exclude<StatusTone, 'publish'>
+  count?: number
+  tip?: string
+  word?: string
+} {
   const tile = tileOf(d),
     view = d?.brief?.view
   const open = view && 'open' in view ? (view.open?.length ?? 0) : 0

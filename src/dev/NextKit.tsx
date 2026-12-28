@@ -48,6 +48,7 @@ import { Segmented } from '../design/Segmented.tsx'
 import { SkeletonRows, SkeletonText } from '../design/Skeleton.tsx'
 import { Slot, type SlotState } from '../design/Slot.tsx'
 import { Spinner } from '../design/Spinner.tsx'
+import { StateChip, StateMark, stateText } from '../design/StateMark.tsx'
 import { TabBar } from '../design/TabBar.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { TONES } from '../design/tone.ts'
@@ -57,6 +58,7 @@ import { PaneHead, Panes, PaneScroll } from '../next/kit/Panes.tsx'
 import { Pattern, type PatternName } from '../next/kit/Pattern.tsx'
 import { ListRow, Properties, Property, SectionLabel } from '../next/kit/Row.tsx'
 import { StatusLine } from '../next/kit/StatusLine.tsx'
+import { actionOf, GROUPS, REST_IDS, STATE_IDS, WORK_STATES } from '../../shared/workState.ts'
 import { KitStress } from './KitStress.tsx'
 import { FIT, sticksOut } from './stressCheck.ts'
 
@@ -399,6 +401,36 @@ function Choices() {
         <SearchField label="Filter" value={text2} onChange={setText2} className="w-64" />
         <SearchField label="Search" look="ghost" value="" onChange={() => {}} className="w-48" />
         <input className="field w-48" placeholder="field: a text box" />
+      </Line>
+    </Part>
+  )
+}
+
+/** Every state of a piece of work, in the table's order (shared/workState.ts): the mark, the chip, and the one move. */
+function WorkStates() {
+  return (
+    <Part
+      id="work-states"
+      title="StateMark, StateChip"
+      use="How a piece of work stands, from one table: a mark in front of a row, the mark and the word on a chip in a header. Solid is for what is ready, approved or failed; a line glyph for the rest; the ring turns while work goes on."
+    >
+      {GROUPS.map((g) => (
+        <Line key={g} label={g}>
+          {STATE_IDS.filter((s) => WORK_STATES[s].group === g).map((s) => (
+            <span key={s} className="flex w-72 items-center gap-2">
+              <StateMark state={s} />
+              <StateChip
+                at={s === 'waiting' ? { state: s, what: 'CI' } : s === 'threads' ? { state: s, note: '3' } : s}
+              />
+              <span className={`type-meta ${stateText(s)}`}>{actionOf(s)}</span>
+            </span>
+          ))}
+        </Line>
+      ))}
+      <Line label="Over, or not begun">
+        {REST_IDS.map((s) => (
+          <StateChip key={s} at={s} />
+        ))}
       </Line>
     </Part>
   )
@@ -1234,6 +1266,7 @@ export function NextKit() {
         <Buttons />
         <Choices />
         <Small />
+        <WorkStates />
         <Rows />
         <States />
         <Heads />
