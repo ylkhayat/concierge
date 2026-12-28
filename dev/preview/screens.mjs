@@ -374,8 +374,8 @@ export const SCREENS = [
   // where it went; on someone else's pull request it is a note, and only that
   [
     'frame',
-    'pr-110-domain-answered',
-    '/review?pane=board&page=domain#acme/app%23110',
+    'pr-107-domain-answered',
+    '/review?pane=board&page=domain&mock=domain-busy#acme/app%23107',
     'product',
     [...answered(0, 'Is it for trial accounts too?'), ...answered(1, 'Fix AC-200 first.')],
   ],

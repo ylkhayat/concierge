@@ -50,14 +50,14 @@ export const keptSaid: Said = {
   who: 'page',
   name: 'A note on the card',
   does: 'kept as a note',
-  why: 'It is not your pull request: your answer is kept here, and nobody is told.',
+  why: 'Not your pull request: nobody is told.',
 }
 /** Where it has one: that agent, which gets it at once. At work, it reads it between two steps: nothing is held. */
 export const answerTo = (at: Address | undefined): Address | undefined =>
   at && {
     ...at,
     ...(at.to?.effect === 'held' && { to: { ...at.to, effect: 'continues' as const } }),
-    why: 'Your answer goes with its question, and stays on the card.',
+    why: 'With its question, and kept on the card.',
   }
 
 /** What sending does, in the line's own words. */

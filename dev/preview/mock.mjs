@@ -2952,9 +2952,10 @@ const mock = http
             ],
       })
     if (p === '/standup/days') return json(res, { at: [] })
-    // the Board's Domain page: #104, #107 and #110 have their record, every other PR's is being written. A page opened with
+    // the Board's Domain page: #104 and #107 have their record, every other PR's is being written. A page opened with
     // ?mock=domain-plain: with nothing to decide, no screens and no words; domain-writing: being written; domain-old:
-    // written for an earlier commit; domain-ask: none until it is asked for, then written in two seconds; domain-none:
+    // written for an earlier commit; domain-ask: none until it is asked for, then written in two seconds; domain-busy: its agent
+    // is at work; domain-none:
     // none, and asked for it is being written for good; domain-failed, domain-oldfailed: the write failed, with none and
     // with an older one
     if (/^\/prs\/[^/]+\/domain$/.test(p)) {
@@ -2973,7 +2974,7 @@ const mock = http
         writing =
           how === 'writing' ||
           (how === 'none' && domainAsked === Infinity) ||
-          !/#(104|107|110)\//.test(decodeURIComponent(p)) ||
+          !/#(104|107)\//.test(decodeURIComponent(p)) ||
           (how === 'ask' && age < 2000)
       return json(res, {
         domain: writing || none || (how === 'ask' && !domainAsked) ? null : how === 'plain' ? plain : mockDomain,
@@ -5014,6 +5015,10 @@ function deskOf(req) {
   const asked = /[?&]desk=(\d+)/.exec(req.headers.referer ?? '')?.[1]
   if (process.env.MOCK_DESK === 'off' && !asked) return []
   const all = deskLedger(Number(asked ?? process.env.MOCK_DESK ?? 4))
+  // (?mock=domain-busy: the agent at work is #107's, your own pull request, whose Domain page has questions)
+  const own = /[?&]mock=domain-busy\b/.test(req.headers.referer ?? '')
+  if (own)
+    return JSON.parse(JSON.stringify(all).replaceAll('acme/app#110', 'acme/app#107').replaceAll('PR #110', 'PR #107'))
   return mode === 'quiet' || /^inbox-calm/.test(inbox ?? '') ? all.filter((j) => j.state !== 'asks') : all
 }
 async function deskMock(req, res, p) {
