@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Shot, VisualSet } from '../../server/visuals.ts'
 import type { VisualsTask } from '../../server/store.ts'
+import { ago } from '../time.ts'
 import { api } from '../lib.ts'
 import type { Token, TokenBook } from '../../server/tokens.ts'
 import type { DraftChange, TokenDraft } from '../../server/tokenDraft.ts'
@@ -174,7 +175,7 @@ export function Aspect({
                                 ? 'Couldn’t read its tokens'
                                 : 'Reading its tokens…'
                           : set
-                            ? `${count} components, from its Storybook · ${new Date(set.at).toLocaleString()}`
+                            ? `${count} components, read from its Storybook ${ago(set.at)}`
                             : base.data
                               ? 'No components read yet'
                               : base.isError

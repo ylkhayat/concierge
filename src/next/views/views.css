@@ -30,10 +30,6 @@
 .dm-grid > :only-child {
   max-width: 960px;
 }
-/* the summary line starts where the heading's words start */
-.dm-summary {
-  padding-inline: 0;
-}
 /* the conversation's own heading is a page head tall, so its words sit on the page title's line */
 .dm-talk > div:first-child {
   height: var(--head-h);

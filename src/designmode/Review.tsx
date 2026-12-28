@@ -521,7 +521,7 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
   return (
     <div className="space-y-3">
       {set.summary && (
-        <div className="card dm-summary px-4 py-3 text-small text-fg-2">
+        <div className="card px-4 py-3 text-small text-fg-2">
           <Md text={set.summary} />
         </div>
       )}
@@ -641,7 +641,9 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
                     })
                   ) : (
                     <p className="px-4 py-3 text-meta text-fg-3">
-                      Not captured on its own: see where it shows under Affected.
+                      {affected.length
+                        ? 'Not captured on its own: see where it shows under Affected.'
+                        : 'Not captured on its own, and no captured screen shows it.'}
                     </p>
                   )}
                 </section>
