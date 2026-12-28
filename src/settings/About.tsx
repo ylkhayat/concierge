@@ -1,4 +1,4 @@
-import { K } from '../design/shortcuts.ts'
+import { K, row } from '../design/shortcuts.ts'
 import {
   ArrowRight,
   Palette,
@@ -19,7 +19,7 @@ import { api, type Health } from '../lib.ts'
 import { useApi } from '../query.ts'
 import { ROLES, useJoined, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
-import { inSettings } from '../copy.ts'
+import { inSettings, SETTINGS } from '../copy.ts'
 import { shortcuts } from '../shortcuts.ts'
 import { viewsFor } from '../views.ts'
 import { Group, Row } from '../ui/settings.tsx'
@@ -49,7 +49,7 @@ function placesOf(rail: string[]): string[] {
 
 export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => void }) {
   const joined = useJoined()
-  // places have their own chords (g i, g w, g u); the rest is the same sheet, for every role you joined
+  // the shell's places have their own chords; the rest is the same sheet, for every role you joined
   const keys = shortcuts(
     [...new Set(joined.flatMap((r) => viewsFor(r, ['review', 'exec'])))].filter(
       (v) => !['review', 'exec', 'running'].includes(v.key),
@@ -58,12 +58,7 @@ export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => vo
   )
     .flatMap(([k, d]) =>
       k === 'g h'
-        ? [
-            ['g i', 'Inbox'],
-            ['g w', 'Work'],
-            ['g u', 'Agents'],
-            [k, d],
-          ]
+        ? [row('goInbox'), row('goWork'), row('goReview'), row('goShip'), row('goAgents'), row('goAlerts'), [k, d]]
         : [[k, d]],
     )
     .map(([k, d]) => [k, d.replace('(Review, Ship)', '(Inbox, Work)')])
@@ -90,7 +85,7 @@ export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => vo
       <p className="flex items-center gap-1.5 text-small text-fg-3">
         <ShieldCheck className="size-3.5" />
         Concierge runs on your own machines. It talks only to the services you connect: GitHub, your agent accounts, and
-        what is under Connections.
+        what is under {SETTINGS.connections}.
       </p>
     </>
   )
@@ -119,7 +114,7 @@ function Keyboard({ keys }: { keys: string[][] }) {
             <ul>
               {rows.map(([k, d]) => (
                 <li key={`${k}-${d}`} className="flex items-start gap-3 py-1.5 text-small">
-                  <span className="flex w-28 shrink-0 flex-nowrap items-center gap-1 whitespace-nowrap">
+                  <span className="flex w-44 shrink-0 flex-nowrap items-center gap-1 whitespace-nowrap">
                     {k.split(', ').map((part) => (
                       <Kbd key={part} keys={part} />
                     ))}
