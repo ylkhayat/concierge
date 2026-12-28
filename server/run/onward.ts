@@ -8,7 +8,7 @@ import { fleet } from '../fleet.ts'
 import { launchOf } from '../launches.ts'
 import type { ProviderId } from '../providers.ts'
 import { onwardOf, summaryFor, type Onward, type RunRecord } from '../runRecord.ts'
-import { state } from '../store.ts'
+import { save, state } from '../store.ts'
 import { enqueueExec, ticketBusy } from './execRuns.ts'
 import { folderOf, isClaudeCode } from './orchestrator.ts'
 import { tellNow } from './prRuns.ts'
@@ -44,6 +44,13 @@ export function onward(r: RunRecord): Onward | undefined {
 const spent = (r: RunRecord) =>
   Object.values(state.runs ?? {}).reduce((n, x) => n + (x.session === r.session ? (x.costUsd ?? 0) : 0), 0)
 
+/** A new agent takes the conversation's place: the one before it is no longer the work's own, or the next fresh run
+ *  would go on in it, as full as it was (sessions.ts sessionOf). The new one is kept as it reports (remember). */
+function letGo(keys: string[]) {
+  for (const k of keys) delete state.sessions[k]
+  save(...keys.map((k) => `sessions/${k}`))
+}
+
 const GO_ON = 'Continue from where you stopped. Read the work as it is now first: it may have moved since.'
 /** Go on with it. `notes`: what the words of a person carry after them, for each kind of run. Returns why it can't. */
 export function goOn(r: RunRecord, notes: { pr: string; exec: string }): { how: Onward['how'] } | { error: string } {
@@ -74,6 +81,7 @@ export function goOn(r: RunRecord, notes: { pr: string; exec: string }): { how: 
               ...(r.machine && { machine: r.machine }),
             },
     )
+    if (anew) letGo([p.id])
     // (the runner starts none while the last one's process is still closing on its queue)
     return (p.job?.state as string | undefined) === 'queued' || (p.job?.state as string | undefined) === 'running'
       ? { how: on.how }
@@ -95,7 +103,9 @@ export function goOn(r: RunRecord, notes: { pr: string; exec: string }): { how: 
     },
     anew,
   )
-  return next ? { how: on.how } : { error: 'Its repository is not set up here any more.' }
+  if (!next) return { error: 'Its repository is not set up here any more.' }
+  if (anew) letGo(run.ids)
+  return { how: on.how }
 }
 
 const ASK =

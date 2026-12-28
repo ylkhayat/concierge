@@ -3,7 +3,7 @@
 // it ended, and that nothing is left open behind a server that went.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -13,10 +13,11 @@ process.env.XDG_STATE_HOME = join(tmp, 'state')
 process.env.XDG_CONFIG_HOME = join(tmp, 'config')
 process.env.HOME = join(tmp, 'home')
 process.env.DECK_STANDBY = '0'
+process.env.STAND_IN = join(tmp, 'stand-in')
 process.env.DECK_SORT_MS = '100'
 for (const k of ['DECK_MACHINE', 'DECK_ROLE', 'DECK_SLOTS', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'])
   delete process.env[k]
-for (const d of ['state', 'home', 'bin', 'repo']) mkdirSync(join(tmp, d), { recursive: true })
+for (const d of ['state', 'home', 'bin', 'repo', 'stand-in']) mkdirSync(join(tmp, d), { recursive: true })
 execFileSync('git', ['init', '-q', join(tmp, 'repo')])
 writeFileSync(
   join(tmp, 'bin', 'claude'),
@@ -25,12 +26,19 @@ const args = process.argv.slice(2), out = (m) => console.log(JSON.stringify(m))
 if (args.includes('--version')) { console.log('0.0.0'); process.exit(0) }
 if (args.includes('--json-schema')) { out({ type: 'result', is_error: false, structured_output: { route: 'change' }, total_cost_usd: 0 }); process.exit(0) }
 process.stdin.on('data', () => {}); process.stdin.on('end', () => process.exit(0))
-out({ type: 'system', subtype: 'init', session_id: 'conv-1', mcp_servers: [] })
+// (as the real one: it answers in the conversation it was given, and reports that conversation's running total)
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs'), given = (f) => args[args.indexOf(f) + 1]
+const resumed = args.includes('--resume'), id = given(resumed ? '--resume' : '--session-id'), bill = process.env.STAND_IN + '/' + id
+appendFileSync(process.env.STAND_IN + '/started', JSON.stringify({ id, resumed }) + '\\n')
+let total = 0
+try { total = Number(readFileSync(bill, 'utf8')) } catch {}
+writeFileSync(bill, String(total + 0.5))
+out({ type: 'system', subtype: 'init', session_id: id, mcp_servers: [] })
 const tour = JSON.stringify({ tour: [{ at: 'problem', say: 'It starts here' }, { at: 'checks', say: 'And ends here' }] })
 const text = 'It is fixed.\\n\\n\`\`\`board\\n' + tour + '\\n\`\`\`\\n\\n\`\`\`deck-next\\n{"state":"waiting","directions":[{"title":"Publish it","recommended":true,"steps":[{"act":"agent","text":"Go on","need":"must"}]},{"title":"Split it","steps":[{"act":"agent","text":"Split","need":"must"}]}]}\\n\`\`\`'
 setTimeout(() => {
   out({ type: 'assistant', message: { model: 'big-1', content: [{ type: 'text', text }], usage: { input_tokens: 1000, cache_read_input_tokens: 60000, output_tokens: 1000 } } })
-  out({ type: 'result', subtype: 'success', is_error: false, num_turns: 3, result: text, session_id: 'conv-1', total_cost_usd: 0.5, modelUsage: { 'big-1': { contextWindow: 100000 } } })
+  out({ type: 'result', subtype: 'success', is_error: false, num_turns: 3, result: text, session_id: id, total_cost_usd: total + 0.5, modelUsage: { 'big-1': { contextWindow: 100000 } } })
   setTimeout(() => process.exit(0), 100)
 }, 100)
 `,
@@ -71,6 +79,17 @@ const pr = (state.prs['acme/app#1'] = {
   mine: true,
   closed: false,
 } as never) as import('./store.ts').Pr
+/** The conversation the last agent that started was in, and whether it went on in one that was there. */
+const lastStart = () =>
+  JSON.parse(
+    readFileSync(join(tmp, 'stand-in', 'started'), 'utf8')
+      .trim()
+      .split('\n')
+      .at(-1)!,
+  ) as {
+    id: string
+    resumed: boolean
+  }
 const all = () => Object.values(state.runs ?? {})
 
 test('a run has one record: what it was asked, its words, what it offered and showed, its cost and how full it is', async () => {
@@ -92,7 +111,7 @@ test('a run has one record: what it was asked, its words, what it offered and sh
       'It is fixed.',
     ],
   )
-  assert.deepEqual([r.session, r.costUsd, r.turns, r.context], ['conv-1', 0.5, 3, { used: 62_000, of: 100_000 }])
+  assert.deepEqual([r.session, r.costUsd, r.turns, r.context], [lastStart().id, 0.5, 3, { used: 62_000, of: 100_000 }])
   assert.deepEqual(r.offered, [{ title: 'Publish it', pick: true }, { title: 'Split it' }])
   assert.deepEqual(
     r.showed?.map((s) => [s.kind, s.title, s.kind === 'tour' && s.steps.length]),
@@ -163,31 +182,51 @@ test('a record left open by a server that went is found by the self-check and cl
 
 const { askNow, goOn, onward } = await import('./run/onward.ts')
 const notes = { pr: ' (pr)', exec: ' (exec)' }
-const keep = () => {
+const keep = (id: string) => {
   const at = join(tmp, 'home', '.claude', 'projects', 'x')
   mkdirSync(at, { recursive: true })
-  writeFileSync(join(at, 'conv-1.jsonl'), '')
+  writeFileSync(join(at, `${id}.jsonl`), '')
 }
 const first = () => state.runs![Object.keys(state.runs!).find((k) => k.startsWith('job:'))!]
 
 test('a run whose conversation is kept goes on in it; one whose conversation is gone starts anew from its summary', async () => {
   const r = first()
   assert.deepEqual(onward(r), { how: 'new', why: 'gone', full: 0.62 })
-  keep()
+  keep(r.session!)
   assert.deepEqual(onward(r), { how: 'continue', full: 0.62 })
   assert.deepEqual(onward({ ...r, context: { used: 95, of: 100 } }), { how: 'new', why: 'full', full: 0.95 })
   assert.equal(onward({ ...r, id: 'run:x' }), undefined) // (a plan's or a discussion's: no agent to go on with)
 
   assert.deepEqual(goOn(r, notes), { how: 'continue' })
-  assert.deepEqual([pr.job!.sessionId, pr.job!.said], ['conv-1', 'Continue from where you stopped'])
+  assert.deepEqual([pr.job!.sessionId, pr.job!.said], [r.session, 'Continue from where you stopped'])
   assert.deepEqual(goOn(r, notes), { error: 'An agent is at work on this already.' })
   await until(() => pr.job!.state === 'done')
 
   assert.deepEqual(goOn({ ...r, context: { used: 95, of: 100 } }, notes), { how: 'new' })
-  assert.notEqual(pr.job!.sessionId, 'conv-1')
+  const anew = pr.job!.sessionId
+  assert.notEqual(anew, r.session)
   assert.equal(pr.job!.resumed, false)
   assert.match(pr.job!.prompt!, /You take its place[^]*please retry the export[^]*It is fixed\./)
   await until(() => pr.job!.state === 'done')
+  assert.deepEqual(lastStart(), { id: anew, resumed: false })
+  // the full conversation is no longer the work's own: the next fresh run goes on in the new one
+  runner.enqueue(pr, 'revise')
+  assert.equal(pr.job!.sessionId, anew)
+  await until(() => pr.job!.state === 'done')
+  assert.deepEqual(lastStart(), { id: anew, resumed: true })
+})
+
+test('a ticket’s new agent takes the conversation’s place too: the ticket’s next run goes on in it', async () => {
+  const opts = { label: 'Building it', prompt: 'build', said: 'build it', byYou: true }
+  const run = runner.enqueueExec(['AC-7'], 'acme/app', false, opts)!
+  await until(() => run.state === 'done')
+  assert.equal(state.sessions['AC-7']?.id, run.sessionId)
+  const r = state.runs![`exec:AC-7:${run.id}`]
+  assert.deepEqual(goOn({ ...r, context: { used: 97, of: 100 } }, notes), { how: 'new' })
+  const next = Object.values(state.execs).at(-1)!
+  assert.notEqual(next.sessionId, run.sessionId)
+  await until(() => next.state === 'done')
+  assert.equal(state.sessions['AC-7']?.id, next.sessionId)
 })
 
 test('an older conversation than the last is the one it goes on in, and what it cost so far is not counted again', async () => {
