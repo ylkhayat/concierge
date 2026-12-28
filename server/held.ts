@@ -40,7 +40,8 @@ export function sizeOf(patch: string): Omit<HeldFix, 'subject'> {
 /** A `git format-patch` of several commits, one by one. */
 const commitsOf = (patch: string) => patch.split(/^(?=From [0-9a-f]{40} )/m).filter((p) => p.trim())
 
-export const fixesOf = (pending: Pick<Fix, 'subjects' | 'patch'>[]): HeldFix[] =>
+// (the patch text as it is kept: a saved fix holds none itself, its text is an entry of its own, store.ts patchOf)
+export const fixesOf = (pending: (Pick<Fix, 'subjects'> & { patch: string })[]): HeldFix[] =>
   pending.flatMap((f) => {
     const parts = commitsOf(f.patch),
       said = f.subjects ?? [] // (a record of an older server may name none)

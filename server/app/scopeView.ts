@@ -14,7 +14,7 @@ import { markLimited } from '../providers.ts'
 import { peers as replicaPeers } from '../replica.ts'
 import { withRole } from '../roles.ts'
 import { notHere } from '../setup.ts'
-import { config, save, state } from '../store.ts'
+import { config, patchOf, save, state } from '../store.ts'
 import { githubLoginState, startGithubLogin } from '../githubLogin.ts'
 import { tsStatus } from '../tailscale.ts'
 import { bodyOf } from '../routes/validate.ts'
@@ -224,7 +224,7 @@ function heldFor(id: string): HeldPr[] | undefined {
       id: x.id,
       number: x.number,
       title: x.title,
-      fixes: fixesOf(pendingFor(state.fixes, x.id)),
+      fixes: fixesOf(pendingFor(state.fixes, x.id).map((f) => ({ ...f, patch: patchOf(f) ?? '' }))),
       replies: repliesOf(draftsFor(state.replies, x.id), x.threads),
     }))
     .filter((x) => x.fixes.length || x.replies.length)

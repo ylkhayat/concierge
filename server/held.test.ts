@@ -46,6 +46,10 @@ test('each commit of a fix is a line of its own, and the count is the lines ther
   assert.deepEqual(countsOf([fix], [1, 2, 3]), { fixes: 2, replies: 3 })
   // a patch that is not the commits its subjects name is one
   assert.equal(fixesOf([{ subjects: ['Only this'], patch: ONE + TWO }]).length, 1)
+  // a saved fix keeps its text apart (store.ts patchOf): one whose text is gone is still named, with no size made up
+  assert.deepEqual(fixesOf([{ subjects: ['Its text is gone'], patch: '' }]), [
+    { subject: 'Its text is gone', files: [], add: 0, del: 0 },
+  ])
 })
 
 test('a reply says who it answers, where, what they said and what is said back', () => {
