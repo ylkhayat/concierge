@@ -1,4 +1,4 @@
-// "The agent may publish": one switch for the whole fleet (state.settings.publish, replicated, so every machine agrees).
+// "Agents may publish": one switch for the whole fleet (state.settings.publish, replicated, so every machine agrees).
 //
 //   off (the default; missing or unreadable is off)  nothing an agent or an automation does leaves the machine: no push,
 //        no GitHub or Linear write. Agents still edit, commit locally, mark fixes and draft replies. Your own publishing
@@ -17,7 +17,7 @@
 // context of that call (AsyncLocalStorage), so it reaches exactly what the click's own call chain does, and nothing
 // that was started elsewhere: it is never global and never stored. The queue (pump), the bus and agent runs start
 // outside it (noGrant), so work that a click merely wakes never inherits it. An agent run that a publishing click starts
-// (Post, Approve, Push & reply, a Go's push order, a Storybook PR) carries its right as a field of its job/run instead.
+// (Post, Approve, Publish, a Go's push order, a Storybook PR) carries its right as a field of its job/run instead.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Hono } from 'hono'
 import { state } from './store.ts'

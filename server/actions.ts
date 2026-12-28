@@ -301,7 +301,7 @@ const DEFS: Def[] = [
     group: 'Pull request',
     label: 'Finish the last comments',
     scopes: ['this', 'stack', 'all'],
-    hint: 'Approved, but reviewers still asked for things: a revise brings those threads into crit to fix or answer, then Push & reply.',
+    hint: 'Approved, but reviewers still asked for things: a revise brings those threads into crit to fix or answer, then Publish.',
     applies: (p) =>
       !!p.mine &&
       p.reviewDecision === 'APPROVED' &&
@@ -888,7 +888,7 @@ export function movedTo(
 }
 export function landStack(chain: Pr[], mirror: string[] = []) {
   const top = chain.at(-1)!
-  const label = `Smart publish (${chain.length === 1 ? `#${top.number}` : `stack of ${chain.length}`})`
+  const label = `Publish (${chain.length === 1 ? `#${top.number}` : `stack of ${chain.length}`})`
   const repo = config.repos[top.repo]
   const others = chain.slice(0, -1)
   for (const p of others) ops.set(p.id, { action: 'publish', label, state: 'running', at: new Date().toISOString() })

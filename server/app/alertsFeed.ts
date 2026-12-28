@@ -69,7 +69,7 @@ export const JOB = {
   revise: 'Revise',
   post: 'Posting the review',
   approve: 'Approving',
-  publish: 'Push & reply',
+  publish: 'Publish',
   reply: 'Your reply',
 } as const
 export const prTarget = (p: Pr) => ({ kind: 'pr' as const, id: p.id, label: `#${p.number}`, title: p.title })
@@ -817,7 +817,7 @@ export async function goWith(
   picks: Record<number, number>,
   words: string,
 ): Promise<Go> {
-  // a stack's agent: its publish is the stack's Smart publish, its actions the stack's
+  // a stack's agent: its publish is the stack's Publish, its actions the stack's
   // (its id names its bottom PR, STACK-<repo name>-<number>: read straight from it, not through the tree as it is now)
   const sk =
     key.startsWith('exec:') && state.execs[key.slice(5)]?.role === 'stack'

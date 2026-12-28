@@ -77,7 +77,7 @@ export const TITLE: Partial<Record<FlowAction, (mine: boolean) => string>> = {
   'restart-crit': () => 'Restart crit',
   fix: () => 'Fix the threads',
   'fix-ci': () => 'Fix CI',
-  publish: () => 'Push the fixes and reply',
+  publish: () => 'Held until you press Publish',
   post: () => 'Decide on the review',
   merge: () => 'Merge it',
   rerequest: () => 'Ask for another review',
@@ -258,9 +258,9 @@ export function PrThread(given: PrThreadProps) {
           ...(pr.mine && job
             ? [
                 {
-                  id: 'smart-publish',
+                  id: 'publish',
                   group: 'Next',
-                  label: 'Smart publish',
+                  label: 'Publish',
                   hint: 'Pushes the fixes and posts the drafted replies',
                   confirm: true,
                   run: () => act('publish', 'Publishing: Concierge pushes the fixes and posts the replies'),

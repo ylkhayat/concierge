@@ -185,7 +185,7 @@ export function startTicketHandover() {
         .then((x) => (x === ASK ? undefined : settleGo(pr.id, x.steps?.directions, job.endedAt)))
         .catch(() => {})
     // its publish run pushed and listed the replies: Concierge posts them now (the one poster)
-    // (your Push & reply started it: its replies go out under that click, whatever the switch says)
+    // (your Publish started it: its replies go out under that click, whatever the switch says)
     if (
       pr.mine &&
       job.kind === 'publish' &&
@@ -194,7 +194,7 @@ export function startTicketHandover() {
       !posting.has(pr.id)
     ) {
       posting.add(pr.id)
-      void withGrant('Push & reply', () => postHeld([pr]), { repo: pr.repo })
+      void withGrant('Publish', () => postHeld([pr]), { repo: pr.repo })
     }
     // publishing is on and you started this run by talking to it: what it marked and drafted is published now, as Publish
     // would (publish.ts). A run that started by itself stays ready for your click

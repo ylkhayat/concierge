@@ -651,7 +651,7 @@ export function runAgent(o: {
   repo?: string // the repository it works in: its workspace decides which connections it may use (launch.ts reach)
   sideOnly?: boolean // a stacked PR of yours: its pushes may go to side branches only, the land alone moves the PR (gate.ts)
   untrusted?: boolean // it reads work by someone else (their PR): its secrets kept to what it needs, and its tools fenced (untrusted.ts)
-  publish?: boolean // a publishing click started it (Post, Approve, Push & reply, a Go's push, a Storybook PR): it may publish whatever the switch says (publish.ts)
+  publish?: boolean // a publishing click started it (Post, Approve, Publish, a Go's push, a Storybook PR): it may publish whatever the switch says (publish.ts)
   onNote?: boolean // you started it by talking: with publishing on, it is told Concierge publishes what it marks (publish.ts ON_NOTE)
   kind?: RunKind // what kind of run it is: its set of connectors in its repository (connectorSets.ts); none: every one
 }) {
@@ -1069,7 +1069,7 @@ export const fresh = (t: {
  * own connectors could write where no flag reaches. `own`: the run's own right to publish, from the click that started it.
  */
 export const offHolds = (p: ProviderId, own?: boolean) => gateOn() && !publishOn() && !own && !isClaudeCode(p)
-/** A run a publishing click started (Post, Approve, Push & reply; a Go's push order) carries its right to publish (publish.ts). */
+/** A run a publishing click started (Post, Approve, Publish; a Go's push order) carries its right to publish (publish.ts). */
 export const ownRight = (t: { kind?: string; publish?: boolean }) =>
   t.publish === true || t.kind === 'post' || t.kind === 'approve' || t.kind === 'publish'
 type Queued = Parameters<typeof fresh>[0] & { pick?: Pick; publish?: boolean; unread?: string; blockAsked?: boolean }
@@ -1286,7 +1286,7 @@ export function start(pr: Pr, on?: string) {
       repo: pr.repo,
       provider: job.provider,
       on,
-      // Post, Approve, Push & reply: your click started it, and is its right to publish (publish.ts)
+      // Post, Approve, Publish: your click started it, and is its right to publish (publish.ts)
       publish: ownRight(job),
       sideOnly: !!pr.mine && (pr.stack?.length ?? 0) > 1, // a stack is pushed together by Publish (side.ts stackNote)
       onSession: (id) => {

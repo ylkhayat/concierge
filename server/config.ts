@@ -244,7 +244,7 @@ export const DEFAULTS: Config = {
       'Both answers are here, so do not ask for them. You are headless and nobody can answer questions. ' +
       'If something blocks submission, stop and explain it instead of asking. End with the review URL.',
     publish:
-      'The author clicked "Push & reply" in Concierge. That is the explicit instruction to publish: push the fix commits. ' +
+      'The author clicked "Publish" in Concierge. That is the explicit instruction to publish: push the fix commits. ' +
       'The drafted replies are posted by Concierge, not by you: list them in your final message. Never rewrite published history. If nothing is fixed or drafted yet, say so and publish nothing. ' +
       'You are headless and nobody can answer questions. If something blocks publishing, stop and explain it instead of asking. End with the PR URL.',
     allowedTools: [

@@ -529,7 +529,7 @@ export function PlanView({
           tip="The agreement is held in Concierge: this writes it to the Linear project"
           run={() => api(`${path}/prd/publish`, {}).then(() => refresh('/plans'))}
         >
-          Publish the agreement
+          Send to Linear
         </ActBtn>
       ) : left === 0 && made > 0 ? (
         gh && !p.ghProject ? (
@@ -569,11 +569,11 @@ export function PlanView({
                   ? `${leftSays ? `${leftSays}: ` : ''}as issues in ${checks.data?.repo ?? 'its repository'}`
                   : leftSays
           }
-          confirm={`Confirm: ${left} ${gh ? 'on GitHub' : 'in Linear'}`}
+          confirm={`Send ${left}?`}
           run={() => api(`${path}/create`, {}) as Promise<Plan>}
           onDone={(r) => remember(path, r)}
         >
-          {made ? `Publish ${left} ${gh ? 'on' : 'to'} ${where}` : `Publish ${gh ? 'on' : 'to'} ${where}`}
+          {made ? `Send ${left} to ${where}` : `Send to ${where}`}
         </Confirm>
       ) : (
         <Btn
@@ -594,7 +594,7 @@ export function PlanView({
             setCfg('team')
           }}
         >
-          {made ? `Publish ${left} to ${where}` : `Publish to ${where}`}
+          {made ? `Send ${left} to ${where}` : `Send to ${where}`}
         </Btn>
       )}
     </>

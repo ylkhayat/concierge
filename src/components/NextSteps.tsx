@@ -396,17 +396,17 @@ export function NextSteps({
       {routed && <RouteBar d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />}
     </>
   )
-  // words that are exactly an action's name ("smart publish") run that action: sent as a message, the agent answered
+  // words that are exactly an action's name ("publish") run that action: sent as a message, the agent answered
   // that publishing is not its to do, and nothing was published
   const named = (t: string) => {
     const w = t.trim().replace(/^\//, '').toLowerCase()
     const id =
       (
         {
-          publish: 'smart publish',
-          push: 'smart publish',
-          'push and reply': 'smart publish',
-          'push and post': 'smart publish',
+          push: 'publish',
+          'smart publish': 'publish',
+          'push and reply': 'publish',
+          'push and post': 'publish',
           'smart rebase': 'rebase',
         } as Record<string, string>
       )[w] ?? w

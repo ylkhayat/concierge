@@ -439,7 +439,7 @@ export async function prOffer(p: Pr | undefined, pay: boolean): Promise<Offer | 
     // in a stack, pushing, rebasing and restacking are Publish's (it pushes the stack together): an agent's "push X" or
     // "rebase X" isn't put to you. Its marked fixes show in the pipeline as waiting for Publish
     const stacked = !!p?.stack && p.stack.length > 1
-    // yours: pushing and posting are Smart publish's, here as in the PR's own view (asksOf): the stack's card and Answer
+    // yours: pushing and posting are Publish's, here as in the PR's own view (asksOf): the stack's card and Answer
     // the stack read this, and offered "Post the drafted reply" that the view had dropped
     const m = n && p?.mine ? (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n)) : n
     const out = factsChecked(

@@ -102,7 +102,7 @@ test('what Concierge has at hand for the agent reads as a wait, its own tools as
   assert.equal(said(step('watch')), 'Waiting for a check')
   assert.equal(said(step('side')), 'Waiting for a side quest')
   assert.equal(said({ waits: { what: '"pnpm eval"' } }), 'Waiting for a job')
-  assert.equal(said({ op: { label: 'Smart publish', state: 'running' } }), 'Working')
+  assert.equal(said({ op: { label: 'Publish', state: 'running' } }), 'Working')
   assert.equal(said({ run: { state: 'interrupted' } }), 'Interrupted')
   assert.equal(said({ run: { state: 'failed', error: 'the tests' } }), 'Failed')
   const publishing = nowOf({ facts: { prs: [] } as never, offered: 0, op: { label: 'Publish', state: 'running' } })

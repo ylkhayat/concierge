@@ -1,4 +1,4 @@
-// "The agent may publish" (publish.ts): off, nothing an agent or an automation does leaves the machine; your click is the
+// "Agents may publish" (publish.ts): off, nothing an agent or an automation does leaves the machine; your click is the
 // grant for the one operation it starts; on, what you started by talking is published when it ends. No network here:
 // every sender refuses before it would send, and the wrappers run against a fake gh and git.
 import { test } from 'node:test'

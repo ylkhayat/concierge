@@ -32,7 +32,7 @@ export const shortcuts = (views: View[], codebase: boolean): [string, string][] 
     row('itemWrite', 'Write in the box of a PR or ticket'),
     row('itemMenu', 'Open the “…” menu of a PR or ticket'),
     row('itemPrimary', 'With nothing focused: press the main button of a PR or ticket'),
-    row('itemPublish', 'Publishing on or read-only (on asks first: p again)'),
+    row('itemPublish', 'Agents may publish, on or off (on asks first: p again)'),
     [
       `${K.boardStep}, ${K.boardStepLetters}`,
       'The Board’s answer, step by step (Home / End: first and last; Esc leaves it)',

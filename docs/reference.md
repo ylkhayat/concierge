@@ -106,7 +106,7 @@ The onboarding and Settings write `~/.config/concierge/config.json` (or `$XDG_CO
 | `agent.revise.command` | `/revise {repo}#{number}` | What *Run revise* runs on your own PR. |
 | `agent.revise.instructions` | see `server/config.ts` | Appended to headless revise runs. |
 | `agent.post` | see `server/config.ts` | Prompt sent to the review session when you click *Post review* or *Approve*. Placeholders: `{event}`, `{note}`, `{gif}`. |
-| `agent.publish` | see `server/config.ts` | Prompt sent to the revise session when you click *Push & reply*. |
+| `agent.publish` | see `server/config.ts` | Prompt sent to the revise session when you click *Publish*. |
 | `agent.allowedTools` | read, edit, git, gh, crit, package managers, shell glue | Passed as `--allowedTools`. Anything else an agent tries is refused and shown in the side panel. |
 | `agent.worktree` | unset | Where your review skill checks out PRs, such as `{repoPath}/.claude/worktrees/review-pr-{number}`. When set, a review you started by hand shows up as well, and Explain reuses that checkout. |
 | `areas` | `{}` | The areas of your code and the words that point to each, e.g. `{"web-app": ["frontend", "settings page"]}`. Labels a PR whose title has no conventional scope, and tells which linked PR a ticket's next step is about. |
@@ -120,7 +120,7 @@ Concierge ships no skills of its own. The skill source ([ylkhayat/agent-skills](
 
 1. **Print the crit link** as `crit is at http://localhost:<port>` (or `Crit is open at …`). Concierge reads the port from this line to link the session and count comments.
 2. **End the turn once prepared.** A headless run is finished when the agent's turn ends. Don't block waiting for *Finish Review*. Anything left running in the background is stopped a few seconds after the turn ends.
-3. **Publish only when told.** *Post review*, *Approve* and *Push & reply* resume the same session with an explicit instruction (`agent.post`, `agent.publish`). Until then, post nothing.
+3. **Publish only when told.** *Post review*, *Approve* and *Publish* resume the same session with an explicit instruction (`agent.post`, `agent.publish`). Until then, post nothing.
 4. **Write AI comments in crit as `Claude Code`.** This is how the side panel separates AI findings from your notes.
 5. **Use only tools listed in `agent.allowedTools`.** Headless runs can't ask for permission. Add what your skill needs, such as its own scripts, to `agent.allowedTools`.
 

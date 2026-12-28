@@ -72,7 +72,7 @@ export function planStack(ms: Member[]): Plan {
         : low - 1
   const reach: Member[] = []
   // a PR that waits on you (a question, red CI) doesn't change while it waits: the land restacks it and goes on. Before,
-  // one red PR low in a 22-PR stack held the ten ready above it (Smart publish · 1). One working, or about to, stops it
+  // one red PR low in a 22-PR stack held the ten ready above it (it landed one). One working, or about to, stops it
   for (const [i, m] of (first < 0 ? [] : ms.slice(first)).entries()) {
     if (m.lock || (i > 0 && m.step !== 'ready' && m.step !== 'done' && m.step !== 'yours')) break
     reach.push(m)

@@ -331,7 +331,7 @@ export type Settings = {
   workMachine?: string // the machine you work on (several machines): it takes at most workSlots agents, so it stays quick
   workSlots?: number // 0: it takes none
   jobMachine?: string // where jobs run (watch.ts): the machine on your VPN; none: the one that runs Concierge
-  publish?: boolean // the agent may publish (publish.ts): only true is on; missing is off. Set only by your click on the switch
+  publish?: boolean // agents may publish (publish.ts): only true is on; missing is off. Set only by your click on the switch
   publishGate?: boolean // internal: whether the switch is enforced at all (publish.ts gateOn); never set from the page
 }
 type State = {

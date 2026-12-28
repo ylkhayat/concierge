@@ -27,7 +27,6 @@ import {
   Send,
   CheckCheck,
   X,
-  Upload,
   Wand,
   Sparkles,
   type LucideIcon,
@@ -174,8 +173,7 @@ export function usePrThread({
       resumed(ok, (x, tone) => toast(x, tone, { quiet: x === ok }))(r as { opened?: boolean; command?: string }),
   })
   const crit = pr.crit
-  const stacked = (pr.stack?.length ?? 0) > 1,
-    pubLabel = stacked ? 'Smart publish the stack' : 'Push & reply'
+  const stacked = (pr.stack?.length ?? 0) > 1
   const A = {
     run: useAct(() => at('run'), told(pr.mine ? 'Revise queued' : 'Review queued')),
     finalize: useAct(() => at('run'), told('Revise queued: it brings the last comments into crit')),
@@ -192,19 +190,8 @@ export function usePrThread({
       () => at('fix-ci', { ids: [pr.id] }),
       told(stacked ? "Fix CI: the stack's agent takes it" : 'Fix CI: an agent reads the failing checks'),
     ),
-    // a stack's PR is pushed with the stack: Smart publish lands every ready PR and posts the replies, never one agent run
-    publish: useAct(
-      () => at('publish'),
-      told(
-        stacked
-          ? 'Smart publish: landing the ready PRs, then posting the replies'
-          : 'Publishing: the agent is pushing and replying',
-      ),
-    ),
-    publishRebased: useAct(
-      () => at('publish', { rebaseFirst: true }),
-      told('Rebasing onto the PR below, then pushing and replying'),
-    ),
+    // (its button is PublishButton's: this is the same write from the box's commands)
+    publish: useAct(() => at('publish'), told('Publishing: the fixes, then the replies')),
     // a failed tool run: the same run again (same scope), or put it away. What it found (nothing to do) is news: said
     retryOp: useAct(
       (): Promise<{ count?: number; done?: string }> =>
@@ -272,7 +259,7 @@ export function usePrThread({
     revise: 'Revise',
     approve: 'Approve',
     post: 'Post review',
-    publish: 'Push & reply',
+    publish: 'Publish',
     reply: 'Your reply',
   }
   // status at a glance; each chip opens its details, so the content keeps the full width
@@ -575,12 +562,10 @@ export function usePrThread({
 
   const runFinalize = A.finalize.elsewhere(toast, 'Revise queued: it brings the last comments into crit')
   const { armed, arm } = useArm()
-  const publish = () => arm('publish', () => void A.publish.run())
   const big = 'w-full py-2.5'
   const linkCls = 'hover:text-accent-text'
   const markRead = A.read.elsewhere(toast, 'Nothing waits on you there now')
   const needs = { disabled: !!pr.missing.length, title: pr.missing.length ? missingTitle(pr.missing) : undefined }
-  const confirmPub = <ArmLabel>{`Confirm: ${pubLabel.toLowerCase()}`}</ArmLabel>
   // each action the flow can name: its main button, and its quiet "Also:" link; both show the same act
   const BIG: Partial<Record<FlowAction, ReactNode>> = {
     'fix-ci': (
@@ -600,21 +585,9 @@ export function usePrThread({
         {A.cancel.pending ? 'Stopping…' : SAY.stop}
       </Btn>
     ),
-    // a failed run again: a publish asks twice as Publish does, a review to post opens its dialog, anything else runs
+    // a failed run again: a review to post opens its dialog, anything else runs (a publish: PublishButton)
     retry:
-      job?.kind === 'publish' ? (
-        <Btn
-          variant="primary"
-          size="lg"
-          className={big}
-          icon={RotateCcw}
-          act={A.publish}
-          armed={armed === 'retry'}
-          onClick={() => arm('retry', () => void A.publish.run())}
-        >
-          {armed === 'retry' ? confirmPub : 'Try again'}
-        </Btn>
-      ) : job?.kind === 'post' || job?.kind === 'approve' ? (
+      job?.kind === 'post' || job?.kind === 'approve' ? (
         <Btn
           variant="primary"
           size="lg"
@@ -639,39 +612,6 @@ export function usePrThread({
       <Btn variant="primary" size="lg" className={big} icon={Wand} act={A.fix}>
         {waiting ? `Fix the ${waiting === 1 ? 'thread' : `${waiting} threads`}` : 'Do the work left'}
       </Btn>
-    ),
-    publish: (
-      <>
-        <Btn
-          variant="primary"
-          size="lg"
-          className={`${big} !bg-ok !text-white shadow-e1`}
-          icon={Upload}
-          act={A.publish}
-          armed={armed === 'publish'}
-          onClick={publish}
-        >
-          {armed === 'publish' ? confirmPub : pubLabel}
-        </Btn>
-        {pr.behindBase && below && (
-          <Btn
-            variant="quiet"
-            size="lg"
-            className={big}
-            icon={Layers}
-            act={A.publishRebased}
-            armed={armed === 'publish-rebased'}
-            onClick={() => arm('publish-rebased', () => void A.publishRebased.run())}
-            title={`#${below.number} below moved past this branch. Rebase onto it first (a force-push with lease of this branch only), then push and reply.`}
-          >
-            {armed === 'publish-rebased' ? (
-              <ArmLabel>Confirm rebase &amp; push</ArmLabel>
-            ) : (
-              `Rebase on #${below.number}, then push`
-            )}
-          </Btn>
-        )}
-      </>
     ),
     post: (
       <Findings
@@ -742,17 +682,6 @@ export function usePrThread({
     fix: (
       <Btn key="fix" variant="bare" className={linkCls} act={A.fix}>
         Fix the threads
-      </Btn>
-    ),
-    publish: (
-      <Btn
-        key="publish"
-        variant="bare"
-        className={armed === 'publish' ? 'font-semibold text-accent-text' : linkCls}
-        act={A.publish}
-        onClick={publish}
-      >
-        {armed === 'publish' ? confirmPub : pubLabel}
       </Btn>
     ),
     post: (

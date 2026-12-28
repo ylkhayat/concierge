@@ -41,7 +41,7 @@ export type FlowAction =
   | 'answer'
   | 'cancel'
   | 'retry'
-  | 'fix-ci' // an agent reads the failing checks, fixes the cause and commits (Push & reply sends it)
+  | 'fix-ci' // an agent reads the failing checks, fixes the cause and commits (Publish sends it)
   | 'read' // what waits on you needs no answer (a status note): counted as read, without a run
   | 'retry-op'
   | 'dismiss-op' // a tool run (Smart rebase, re-run checks…): run it again, or put the failure away
@@ -227,7 +227,7 @@ export const workLeft = (left: string[]): Said | undefined =>
  */
 /**
  * Feedback newer than everything held for Publish (fixes, drafted replies) and than the stack agent's word: the PR's
- * own state, threads waiting on you, wins over "waits for Publish". A PR read "Smart publish the stack" with ten new
+ * own state, threads waiting on you, wins over "waits for Publish". A PR read "Publish" with ten new
  * threads waiting, because two older drafts were still held.
  */
 export const feedbackIsNewer = (feedbackAt: string | undefined, held: { at: string }[], saidAt?: string) =>
@@ -459,7 +459,7 @@ function mine(f: FlowIn): Flow {
     return {
       state: 'fixed',
       step: 3,
-      why: 'The last run committed a fix that is not on GitHub yet. Push & reply publishes it.',
+      why: 'The last run committed a fix that is not on GitHub yet. Publish sends it.',
       next: 'publish',
       also: [],
     }
@@ -547,7 +547,7 @@ function mine(f: FlowIn): Flow {
   return {
     state: 'needs-fix',
     step: 3,
-    why: `${j!.kind === 'publish' ? 'Nothing was fixed yet, so the push sent nothing. ' : f.crit?.known && !critUp ? 'crit is down. ' : ''}${waits}. The agent applies the fixes, commits locally and drafts the replies; nothing is pushed until you click Push & reply.`,
+    why: `${j!.kind === 'publish' ? 'Nothing was fixed yet, so the push sent nothing. ' : f.crit?.known && !critUp ? 'crit is down. ' : ''}${waits}. The agent applies the fixes, commits locally and drafts the replies; nothing is pushed until you press Publish.`,
     next: 'fix',
     also: [...(f.crit?.known && !critUp ? ['restart-crit' as const] : critUp ? ['crit' as const] : []), 'read'],
   }

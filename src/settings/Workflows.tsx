@@ -54,11 +54,11 @@ export function Workflows({
         <Group {...{ title: 'Publishing' }} hint="Whether an agent's work leaves this machine without your click.">
           <Row
             icon={Upload}
-            {...{ title: 'The agent may publish' }}
+            {...{ title: 'Agents may publish' }}
             hint={
               health.publish
-                ? 'On: what you start by talking is pushed and posted when its run ends.'
-                : 'Off: nothing an agent does leaves this machine. Your own Publish still works.'
+                ? 'Agents push fixes and post replies without your press, when a run you started ends.'
+                : 'Off: nothing leaves until you press Publish.'
             }
             more="Off, agents and automations commit and draft locally only: no push, no GitHub or Linear write. On, a run you started by talking publishes its fixes and replies when it ends; runs that start by themselves still wait for you."
           >

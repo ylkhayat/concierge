@@ -58,7 +58,7 @@ export const DeskSay = v.looseObject({ text, here: text, model: v.optional(Model
 /** POST /frontdesk/:id: the person's say on a routed message: send it there (to: a journey key; part: one PR of it), cancel it, or send it now. */
 export const DeskMove = v.looseObject({ to: text, part: text, cancel: flag, now: flag })
 /** POST /settings: what Settings keeps (null for no daily budget). */
-// publish: the switch "the agent may publish" (server/publish.ts); an older page never sends it, and it stays as it is
+// publish: the switch "agents may publish" (server/publish.ts); an older page never sends it, and it stays as it is
 export const SettingsBody = v.looseObject({
   timezone: text,
   jobMachine: text,

@@ -193,7 +193,7 @@ export function ScenarioBar({
           <span className={line ? 'min-w-0 truncate text-fg-2' : 'basis-full text-fg-2 @mid:basis-auto'}>
             {line
               ? 'A first draft: Apply puts it in the plan'
-              : 'A first draft. Two steps from here: Apply puts it in the plan, then Publish sends it to Linear. Ask below for changes first if you like.'}
+              : 'A first draft. Two steps from here: Apply puts it in the plan, then Send to Linear makes the tickets. Ask below for changes first if you like.'}
           </span>
         )}
         {!line && i.cut.length > 0 && (

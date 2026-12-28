@@ -207,7 +207,7 @@ export function cardsIn(message: string): Cards | undefined {
   return fields && cardsOf(fields)
 }
 
-/** Without what pushes or posts: on your own PRs that is Smart publish's, one button, never an agent's step (it can't
+/** Without what pushes or posts: on your own PRs that is Publish's, one button, never an agent's step (it can't
  *  push; ticked, it found nothing landed and asked again). The rest (fixes, decisions) stays. */
 export const noPublish = (n: NextSteps): NextSteps => ({
   ...n,

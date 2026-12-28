@@ -1,4 +1,4 @@
-// "The agent may publish" (server/publish.ts), as one control: read-only (off) or publishing on. Off is the default and
+// "Agents may publish" (server/publish.ts), as one control: read-only (off) or publishing on. Off is the default and
 // what a missing or unreadable setting means. Turning it on asks on the control itself (the kit's Confirm: a second
 // press); turning it off is immediate. Both words are laid in the same place, so the control is as wide in either state
 // and nothing beside it moves. Shown only where the server holds runs to it (`publishGate`).
@@ -12,10 +12,10 @@ import { queryClient } from '../query.ts'
 import { KEYS } from '../shortcuts.ts'
 
 export const PUBLISH_KEY = KEYS.publish
-export const PUBLISH_ASK = 'The agent will push and post without asking. Turn on?'
+export const PUBLISH_ASK = 'Agents will push and post without your press. Turn on?'
 export const PUBLISH_TIP = {
-  off: 'Read-only: nothing an agent does leaves this machine. Your own Publish still works.',
-  on: 'Publishing on: what you start by talking is pushed and posted when its run ends.',
+  off: 'Agents may publish: off. Nothing leaves until you press Publish.',
+  on: 'Agents may publish: on. They push fixes and post replies without your press, when a run you started ends.',
 }
 
 /** The switch as the server has it: undefined while unread or where nothing holds runs to it. */
@@ -34,7 +34,7 @@ const Words = ({ on }: { on: boolean }) => (
       Read-only
     </span>
     <span aria-hidden={!on || undefined} className={`col-start-1 row-start-1 ${on ? '' : 'invisible'}`}>
-      Publishing on
+      May publish
     </span>
   </span>
 )
@@ -70,7 +70,7 @@ export function PublishSwitch({
       icon={Upload}
       role="switch"
       aria-checked
-      tip={`${PUBLISH_TIP.on} Click to make it read-only.`}
+      tip={`${PUBLISH_TIP.on} Click to turn it off.`}
       act={save}
       onClick={() => void save.run(false)}
     >
@@ -84,7 +84,7 @@ export function PublishSwitch({
       aria-checked={false}
       tip={PUBLISH_TIP.off}
       confirm="Turn on?"
-      detail="The agent will push and post without asking."
+      detail="Agents will push and post without your press."
       run={() => save.run(true)}
     >
       <Words on={false} />

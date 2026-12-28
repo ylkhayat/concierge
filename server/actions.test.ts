@@ -60,8 +60,8 @@ test("what a restart cut runs again once: a stack's run as one, each of its PRs 
     ['o/r#12', op('smart-rebase', 'Smart rebase (stack of 3)', { scope: 'stack' })],
     ['o/r#13', op('smart-rebase', 'Smart rebase (stack of 3)', { scope: 'stack' })],
     ['o/r#20', op('smart-rebase', 'Smart rebase', { scope: 'this' })],
-    ['o/r#31', op('publish', 'Smart publish (stack of 2)')],
-    ['o/r#32', op('publish', 'Smart publish (stack of 2)')],
+    ['o/r#31', op('publish', 'Publish (stack of 2)')],
+    ['o/r#32', op('publish', 'Publish (stack of 2)')],
     ['o/r#40', op('rerun-ci', 'Re-run failed checks', { scope: 'this' })], // not one that resumes by itself
     ['o/r#41', op('smart-rebase', 'Smart rebase', { interrupted: false })], // failed on its own: yours to retry
     ['o/r#42', op('smart-rebase', 'Smart rebase', { state: 'done' })],

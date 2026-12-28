@@ -125,12 +125,12 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
                     : d?.url
                       ? 'This is on the Linear project'
                       : d?.linear
-                        ? 'It goes to Linear when you publish'
+                        ? 'It goes to Linear when you send it'
                         : 'Kept in Concierge for now'
                 }
               >
                 <Badge tone={held ? 'accent' : 'neutral'}>
-                  {held ? 'Held until you publish' : d?.url ? 'In Linear' : d?.linear ? 'Not published' : 'Kept here'}
+                  {held ? 'Held until you send it' : d?.url ? 'In Linear' : d?.linear ? 'Not sent' : 'Kept here'}
                 </Badge>
               </Tip>
               {d?.url && (

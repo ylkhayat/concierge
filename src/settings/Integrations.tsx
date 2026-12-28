@@ -57,7 +57,7 @@ function GitHub({ go }: { go: (t: SettingsTab) => void }) {
     <>
       <Lead
         does="Concierge reads your pull requests, their reviews and their checks."
-        writes="It writes (reviews, replies, pushes) only when you publish, or when publishing is on."
+        writes="It writes (reviews, replies, pushes) only when you publish, or when agents may publish."
       />
       <SharedKeys only={(n) => n === 'GITHUB_TOKEN'} heading="Sign-in" />
       <div className={LIST}>

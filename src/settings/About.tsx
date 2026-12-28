@@ -221,9 +221,9 @@ export function HowItWorks({
         { k: 'On', v: who('revise'), at: 'accounts', tip: 'The account that works on your PRs.' },
         {
           k: 'Then',
-          v: 'threads in crit, fixes drafted; Push & reply publishes',
+          v: 'threads in crit, fixes drafted; Publish sends them',
           at: 'workflows',
-          tip: 'It never pushes or replies before you press Push & reply.',
+          tip: 'It never pushes or replies before you press Publish.',
         },
       ],
     },
@@ -332,7 +332,7 @@ export function HowItWorks({
         },
         {
           k: 'Then',
-          v: 'a live map you edit; Publish to Linear when you say so. Not its lead: tickets only',
+          v: 'a live map you edit; sent to Linear when you say so. Not its lead: tickets only',
           at: 'roles',
           tip: 'If you lead the project, the agent may propose a new vision, applied only when you accept it.',
         },
