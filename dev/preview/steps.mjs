@@ -46,6 +46,7 @@ async function arrive(s, { js, settle }) {
   await sleep(300)
   before = await js(STAND(s))
   if (await js(here)) return early
+  await js(`fetch('/api/arrive', { method: 'POST', body: '{}' }).then((r) => r.ok)`) // (the mock holds the lists until now)
   for (let i = 0; i < 100 && !(await js(here)); i++) await sleep(150)
   if (!(await js(here))) return [{ rule: 'error', say: `${s.wait} did not arrive` }]
   await settle(300, 4000)

@@ -5,8 +5,8 @@
 //   ?mock=inbox-away   the same, with one set aside and one snoozed
 //   ?mock=inbox-calm   only what moves without you: nothing needs you
 //   ?mock=inbox-none   no work at all, as on a new install
-//   ?mock=inbox-late, inbox-calmlate and inbox-nonelate   the first, the calm and the empty one, and the lists arrive 6 s late (what the page
-//                      holds while it is read, and that nothing moves when they come)
+//   ?mock=inbox-late, inbox-calmlate, inbox-nonelate   the first, the calm and the empty one, and the lists arrive late
+//                      (what the page holds while it is read, and that nothing moves when they come)
 // Setting aside and snoozing do what the server's do, for the page that asked: a page loaded again starts over.
 import { listPrs, listTickets, mockRun } from './lists.mjs'
 
@@ -206,8 +206,15 @@ function make(mode) {
   return all
 }
 
-/** How long a page's lists take to come, in ms. */
-export const inboxLate = (mode) => (/late$/.test(mode ?? '') ? 6000 : 0)
+const held = new Map() // by mode: what lets the lists of its pages go
+/** Lists that come late: there once the page's step asks for them (steps.mjs `wait`, a POST of /arrive), or after 20 s
+ *  for whoever only looks. By the page's word and not by a time, so a slow machine sees them arrive as a fast one does. */
+export const inboxLate = (mode) =>
+  /late$/.test(mode ?? '') &&
+  new Promise((go) => {
+    held.set(mode, [...(held.get(mode) ?? []), go])
+    setTimeout(go, 20_000).unref()
+  })
 /** Which of the lists above a request's page is on; none: the pages' own. */
 export const inboxMode = (req) => /[?&]mock=(inbox(?:-\w+)?)\b/.exec(req.headers.referer ?? '')?.[1]
 const open = new Map() // by mode: the lists as that page has left them, and how it is told
@@ -219,6 +226,11 @@ export function inboxLists(mode, tell) {
 }
 /** A write from such a page: { status, body }, a promise that never ends (slow), or nothing (not one of these). */
 export function inboxWrite(mode, path, body) {
+  if (path === '/arrive') {
+    for (const go of held.get(mode) ?? []) go()
+    held.delete(mode)
+    return { status: 200, body: { ok: true } }
+  }
   if (mode === 'inbox-slow') return new Promise(() => {})
   if (mode === 'inbox-fail')
     return { status: 409, body: { error: 'Someone pushed to the branch since: read it again, then publish.' } }

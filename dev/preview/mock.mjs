@@ -1500,7 +1500,7 @@ const mock = http
         hasKey: true,
       })
       const inbox = inboxMode(req) // the Inbox's own thirty (mock/inbox.mjs)
-      if (inboxLate(inbox)) await new Promise((r) => setTimeout(r, inboxLate(inbox)))
+      await inboxLate(inbox)
       // the signals, by the server's own rules (server/signals.ts): after the lists, and again when the desk or a list changes
       res.signals = () =>
         ev(
