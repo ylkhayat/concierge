@@ -4,7 +4,25 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as predicates from './audit/predicates.ts'
-import { FIELD_MIN, isMarkdown, movedOf, SCREEN_RULES, tooNarrow } from './audit/predicates.ts'
+import { FIELD_MIN, isMarkdown, movedOf, sameCount, SCREEN_RULES, signal, tooNarrow } from './audit/predicates.ts'
+
+test('signal: one name in one scope shows one number, and a fault names both places', () => {
+  const at = (cls: string, name: string, scope: string, textContent: string, shown = true) => ({
+    tagName: 'SPAN',
+    textContent,
+    parentElement: null,
+    checkVisibility: () => shown,
+    getAttribute: (a: string) => ({ class: cls, 'data-signal': name, 'data-scope': scope })[a] ?? null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 9, bottom: 9 }),
+  })
+  const faults = (...els: object[]) => signal({ querySelectorAll: () => els } as unknown as ParentNode)
+  assert.deepEqual(faults(at('a', 'needs-you', 'all', '3'), at('b', 'needs-you', 'all', '3 need you')), [])
+  assert.deepEqual(faults(at('a', 'needs-you', 'all', '3'), at('b', 'needs-you', 'pr', '2')), [])
+  assert.deepEqual(faults(at('a', 'needs-you', 'all', '3'), at('b', 'needs-you', 'all', '1', false)), [])
+  const [f, ...more] = faults(at('a', 'needs-you', 'all', '3'), at('b', 'needs-you', 'all', '1 needs you'))
+  assert.deepEqual([f.at, more], [['span.a', 'span.b'], []])
+  assert.ok(sameCount('99+', '140 working') && !sameCount('99+', '98') && !sameCount('9', '99+'))
+})
 
 test('markdown: a heading or bold shown as it was written', () => {
   for (const s of [

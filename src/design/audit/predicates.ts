@@ -21,6 +21,7 @@
 //   centre   a control that is one glyph and no words, whose glyph is not in its middle
 //   field    a field to write in is narrower than FIELD_MIN: what stands beside it took its room
 //   markdown words are shown as the Markdown they were written in (`## `, `**bold**`), not as what it says
+//   signal   one signal (`data-signal`, shared/signals.ts) shows two numbers in one scope on one screen
 //   push     opening a control (a select, a menu, a popover) moved what is around it: a list opens over the page. The
 //            one rule that acts: it presses each control that says it opens something, looks, and closes it again
 // Lengths are the window's pixels (getBoundingClientRect); a token's length is multiplied by the page's zoom.
@@ -29,7 +30,19 @@
 import { cutBoxes } from '../../dev/stressCheck.ts'
 
 export type Rule =
-  'over' | 'overlap' | 'clip' | 'gap' | 'cover' | 'measure' | 'dock' | 'pad' | 'centre' | 'field' | 'markdown' | 'push'
+  | 'over'
+  | 'overlap'
+  | 'clip'
+  | 'gap'
+  | 'cover'
+  | 'measure'
+  | 'dock'
+  | 'pad'
+  | 'centre'
+  | 'field'
+  | 'markdown'
+  | 'signal'
+  | 'push'
 
 /** The rules a screen is asked, by the name of their function here (dev/preview/invariants.mjs, sizes.mjs; `over` and
  *  `clip` they ask in their own way). `push` is last: it presses things. */
@@ -43,6 +56,7 @@ export const SCREEN_RULES = [
   'centre',
   'field',
   'markdown',
+  'signal',
   'push',
 ] as const satisfies readonly Rule[]
 export type Fault = {
@@ -1011,6 +1025,33 @@ export async function push(root: ParentNode = document): Promise<Fault[]> {
   return out
 }
 
+/** Whether two drawn counts say the same: their first number, a cap ("99+") agreeing with anything from it up. */
+export function sameCount(a: string, b: string): boolean {
+  const read = (s: string) => ({ n: Number(s.match(/\d+/)?.[0] ?? NaN), cap: /\d\+/.test(s) })
+  const x = read(a),
+    y = read(b)
+  return x.n === y.n || (x.cap && y.n >= x.n) || (y.cap && x.n >= y.n)
+}
+/** One name and one scope, one number: every other place that draws it is held against the first. */
+export function signal(root: ParentNode = document): Fault[] {
+  const out: Fault[] = []
+  const first = new Map<string, Element>()
+  for (const el of root.querySelectorAll('[data-signal]')) {
+    if (!seen(el)) continue
+    const name = `${el.getAttribute('data-signal')} (${el.getAttribute('data-scope') ?? 'all'})`
+    const was = first.get(name)
+    if (!was) first.set(name, el)
+    else if (!sameCount(was.textContent ?? '', el.textContent ?? ''))
+      out.push({
+        rule: 'signal',
+        say: `${name} is "${was.textContent}" at ${pathOf(was)} and "${el.textContent}" at ${pathOf(el)}`,
+        at: [pathOf(was), pathOf(el)],
+        box: boxOf(el.getBoundingClientRect()),
+      })
+  }
+  return out
+}
+
 /** The rules that need nothing but the page, in one call. (`overlap` lifts `inert` for its one measurement, `clip` is
  *  the kit's own, stressCheck.ts cutWords, and `push` presses things: a caller that wants those asks for them.) */
 export function audit(root: ParentNode = document): Fault[] {
@@ -1024,5 +1065,6 @@ export function audit(root: ParentNode = document): Fault[] {
     ...centre(root),
     ...field(root),
     ...markdown(root),
+    ...signal(root),
   ]
 }

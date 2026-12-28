@@ -29,6 +29,7 @@
 //   centre   a control that is one glyph and no words, whose glyph is not in its middle
 //   field    a field to write in is too narrow to write in: what stands beside it took its room
 //   markdown words are shown as the Markdown they were written in
+//   signal   one signal shows two numbers in one scope on one screen
 //   push     opening a list, a menu or a popover moved what is around it (every control of the page that says it
 //            opens one is pressed and closed again; and the presses of the screen's own steps, steps.mjs)
 // (from overlap on, but for clip, they are src/design/audit/predicates.ts, whose header says each in full.)
@@ -215,6 +216,6 @@ console.log(
 )
 if (bad.length)
   console.log(
-    'over: something is wider than its pane (min-w-0, truncate, or a container query). shift: reserve the place while it loads (Skeleton, a fixed height). box: the page must not place the chat box. overlap: a pane or card lies on a part of another: give each its own grid area, or let the upper one cover the lower one whole. clip: words are cut with no ellipsis: let them wrap, or cut them with `truncate`. gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). field: give the field a least width and let its row wrap. markdown: draw the words with the Markdown part of the app. push: what a control opens lies over the page (Select, Menu, Pop). error: read the line above.',
+    'over: something is wider than its pane (min-w-0, truncate, or a container query). shift: reserve the place while it loads (Skeleton, a fixed height). box: the page must not place the chat box. overlap: a pane or card lies on a part of another: give each its own grid area, or let the upper one cover the lower one whole. clip: words are cut with no ellipsis: let them wrap, or cut them with `truncate`. gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). field: give the field a least width and let its row wrap. markdown: draw the words with the Markdown part of the app. signal: draw the number with Count (src/design/Count.tsx), never one worked out in the page. push: what a control opens lies over the page (Select, Menu, Pop). error: read the line above.',
   )
 process.exit(bad.length ? 1 : 0)
