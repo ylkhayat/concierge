@@ -6,6 +6,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { guard } from '../dev/preview/chrome.mjs'
 
 // One run on a machine at a time: each starts a preview and a browser at five widths, and several at once (agents in
 // their worktrees, a person in a terminal) made the machine swap until screens failed for want of time. A run waits
@@ -82,5 +83,8 @@ if (!up) {
 // (pnpm verify:sweep is this script with --sweep: the generated states at swept sizes, dev/preview/sizes.mjs)
 const args = process.argv.slice(2)
 const script = args[0] === '--sweep' ? 'dev/preview/sizes.mjs' : 'dev/preview/invariants.mjs'
-const run = spawn('node', [script, ...args.filter((a) => a !== '--sweep')], { env, stdio: 'inherit' })
+// the checks end with this script however it ends, a kill included: left alone they went on driving a browser against
+// a preview that was gone, outside the queue (dev/preview/chrome.mjs guard)
+const run = guard(spawn('node', [script, ...args.filter((a) => a !== '--sweep')], { env, stdio: 'inherit' }))
+kids.push(run)
 run.on('exit', (code) => process.exit(code ?? 1))
