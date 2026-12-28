@@ -714,7 +714,8 @@ export function WorkLayout({
                 {publish?.stage === 'failed' && <span className="work-say-why">{publish.why}</span>}
                 <span className="work-say-own">
                   <b>{say.lead}</b>
-                  {say.rest && ` · ${say.rest}`}
+                  {say.rest && ' · '}
+                  {say.rest}
                 </span>
               </p>
             </Tip>
