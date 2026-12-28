@@ -22,6 +22,7 @@ import { usePressed } from './acts.ts'
 import { useCurrent } from './current.ts'
 import { RowButton, useRowPublish } from './RowButton.tsx'
 import { plainClick } from './Rows.tsx'
+import { useItems } from './useInbox.ts'
 import { useVerbs, type Facts } from './useVerb.ts'
 import type { Item } from './waiting.ts'
 
@@ -196,6 +197,7 @@ export function Preview({
 }) {
   const cur = useCurrent(),
     verbs = useVerbs(focus),
+    any = !!useItems(focus)?.length,
     item = cur?.item
   const { error } = usePressed(item?.key, item?.state.state ?? '')
   const at = item && verbs(item),
@@ -206,14 +208,25 @@ export function Preview({
         <SkeletonText blocks={2} />
       </section>
     )
-  if (!item) return null // (nothing listed: the list has the room, shell.css)
+  if (!item)
+    return (
+      <section aria-label="What its button does" className="pv">
+        <p className="pv-rest">
+          {any
+            ? 'Nothing is likely to need you soon.'
+            : 'The work you are on shows here: what its button will do, and what it will send, before you press it.'}
+        </p>
+      </section>
+    )
   const { of, verb } = verbs(item),
     open = (i: Item) => onOpen(i.open)
+  const { soon } = item // (you are on no row: it is only shown, with nothing to press but the way to its page)
   const left = 'gone' in item && item.gone // it left the open headings: its state says why, there is nothing to press
   return (
-    <section aria-label={`${item.ref}: what its button does`} className="pv">
+    <section aria-label={soon ? `Next up: ${item.ref}` : `${item.ref}: what its button does`} className="pv">
       <div key={item.key} className="pv-in">
         <header className="pv-head">
+          {soon && <p className="pv-soon">Next up: {soon}</p>}
           <p className="pv-from">
             {item.ref}
             {item.from && ` · ${item.from}`}
@@ -228,13 +241,13 @@ export function Preview({
             <span className="flex-1" />
             <Button variant="ghost" onClick={() => open(item)}>
               Open
-              <Kbd keys={K.inboxOpen} />
+              {!soon && <Kbd keys={K.inboxOpen} />}
             </Button>
-            {(pub || (!left && verb.word !== 'Open')) && (
+            {!soon && (pub || (!left && verb.word !== 'Open')) && (
               <RowButton item={item} verb={verb} pub={pub} words="beside" onOpen={open} size="md" />
             )}
           </div>
-          {pub ? (
+          {soon ? null : pub ? (
             <PublishSay pub={pub} whole className="pv-say" />
           ) : (
             !left && verb.tip && verb.word !== 'Open' && <p className="pv-tip">{verb.off ?? `${verb.tip}.`}</p>

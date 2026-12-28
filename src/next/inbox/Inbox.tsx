@@ -15,7 +15,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActBtn, Button, IconButton } from '../../design/Button.tsx'
 import { Count } from '../../design/Count.tsx'
 import { Empty } from '../../design/Empty.tsx'
@@ -138,45 +138,6 @@ function LevelNote() {
     </aside>
   )
 }
-
-const CALM = 'inbox-calm'
-/** Whether the Inbox was calm when it was last seen here: what it holds while it is read again (the list and its pane,
- *  or the block in the middle), so the page it becomes is in the place it is waited for. */
-const wasCalm = () => {
-  try {
-    return localStorage.getItem(CALM) === '1'
-  } catch {
-    return false
-  }
-}
-const keepCalm = (is: boolean) => {
-  try {
-    if (is) localStorage.setItem(CALM, '1')
-    else localStorage.removeItem(CALM)
-  } catch {
-    /* private window */
-  }
-}
-/** How many headings stand under the calm block, for its place (inbox.css `--under`). */
-const under = (n: number) => ({ '--under': n }) as CSSProperties
-/** The calm block while it is read: its mark, its two lines, its button, and the headings under it. */
-const CalmReading = () => (
-  <div aria-busy="true" aria-label="Reading what needs you" className="inbox-calm" style={under(3)}>
-    <div className="state inbox-calm-skel">
-      <span className="skel-bar" />
-      <span className="skel-bar" />
-      <span className="skel-bar" />
-      <span className="skel-bar" />
-    </div>
-    <div className="inbox-closed">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="inbox-shut-skel">
-          <span className="skel-bar w-24" />
-        </div>
-      ))}
-    </div>
-  </div>
-)
 
 /** "6 waiting on you · 26 are moving without you": the sums of the headings under it. */
 function InboxSum({ scope }: { scope: Scope }) {
@@ -320,13 +281,16 @@ export function Inbox({
 }) {
   const read = useItems(focus),
     plans = useReadyPlans(),
-    all = plans && read, // with the ready plans, so their lines never arrive after the rest
     now = useNow(),
     connected = useConnected(),
     verbs = useVerbs(focus),
     left = useLeft(),
     scope = useMemo(() => ({ repo: focus }), [focus]),
-    next = useNext(scope)
+    next = useNext(scope),
+    said = useSignal('moving', scope) !== undefined,
+    // with the ready plans, so their lines never arrive after the rest; and where nothing needs you, with the numbers
+    // its sentence and the pane beside it are made of
+    all = plans && (said || read?.some((i) => !i.away && isYours(i))) ? read : undefined
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set()),
     [awayOpen, setAwayOpen] = useState(false),
     [at, setAt] = useState<{ key?: string; i: number }>({ i: 0 })
@@ -363,13 +327,8 @@ export function Inbox({
         }
       : undefined
   }
-  // nothing needs you: that is the page, said once, in the middle of it; what moves by itself is under it
-  const calm = !!all && !rows.length && !plans?.length,
-    [before] = useState(wasCalm),
-    centred = all ? calm : before
-  useEffect(() => {
-    if (all) keepCalm(calm)
-  }, [all, calm])
+  // nothing needs you: said once, where the rows would be; what moves by itself is under it
+  const calm = !!all && !rows.length && !plans?.length
   const pill = open.pill || (unfolded.size ? shut.pill : '')
   const letIn = () => {
     open.letIn()
@@ -418,8 +377,10 @@ export function Inbox({
     'inbox',
     useMemo(() => all && open.held.rows.map((r) => ({ ...r, key: r.lead.key })), [all, open.held.rows]),
   )
-  // (no pane beside a calm page, also with a closed heading unfolded: the page would jump aside)
-  useSayCurrent(useMemo(() => (centred ? [] : all && (cur ? [cur] : [])), [all, cur, centred]))
+  // on no row: the pane shows what is likely to need you next, and says so
+  const soon = !cur && next ? nowOf.get(next.key) : undefined,
+    why = next?.why
+  useSayCurrent(useMemo(() => all && (cur ? [cur] : soon ? [{ ...soon, soon: why }] : []), [all, cur, soon, why]))
 
   // Publish of the row you are on, for the keys: the press its button and the pane's show
   const curFacts = cur && verbs(cur),
@@ -493,11 +454,11 @@ export function Inbox({
             <InboxRow
               item={r}
               facts={verbs(r)}
-              beside={selected ? selected === r.open : beside && !calm && cur?.key === r.key}
+              beside={selected ? selected === r.open : beside && cur?.key === r.key}
               on={!selected ? cur?.key === r.key : selected === r.open}
               now={now}
               href={hrefOf(r.open)}
-              onPick={() => (beside && !calm && !selected && cur?.key !== r.key ? goTo(r) : openIt(r))}
+              onPick={() => (beside && !selected && cur?.key !== r.key ? goTo(r) : openIt(r))}
               onOpen={openIt}
             />
           )}
@@ -552,11 +513,7 @@ export function Inbox({
       </header>
       <div className="inbox-room" {...open.bind}>
         <div className="list-scroll">
-          <div
-            key={centred ? 'calm' : 'list'}
-            ref={list}
-            className={`work-rows ${centred ? 'lcol' : ''} ${all ? '' : 'h-full'}`}
-          >
+          <div ref={list} className={`work-rows ${all ? '' : 'h-full'}`}>
             {!all ? (
               lost ? (
                 <div role="alert" className="state-line">
@@ -565,16 +522,11 @@ export function Inbox({
                     Try again
                   </Button>
                 </div>
-              ) : before ? (
-                <CalmReading />
               ) : (
                 <Reading label="Reading what needs you" />
               )
             ) : (
-              <div
-                className={calm ? 'inbox-calm' : undefined}
-                style={calm ? under(closed.length + (away.length ? 1 : 0)) : undefined}
-              >
+              <>
                 {calm &&
                   (all.length ? (
                     <Calm
@@ -665,39 +617,35 @@ export function Inbox({
                     )}
                   </section>
                 )}
-              </div>
+              </>
             )}
           </div>
         </div>
       </div>
       {/* the keys, where there are any to press; on the row you are on Enter's is beside its button */}
-      {(!all || !!walk.length || calm) && (
-        <p aria-hidden className="inbox-keys" data-empty={walk.length ? undefined : ''}>
-          {!selected && all && !!walk.length && (
-            <>
-              <span>
-                <Kbd keys={K.listMoveArrows} /> move
-              </span>
-              {curVerb && (
-                <span>
-                  <Kbd keys={K.listOpen} /> {curVerb.word.toLowerCase().replace(/\bci\b/, 'CI')}
-                </span>
-              )}
-              <span>
-                <Kbd keys={K.inboxOpen} /> open
-              </span>
-              <span>
-                <Kbd keys={K.inboxAside} /> set aside
-              </span>
-              <span>
-                <Kbd keys={K.inboxSnooze} /> snooze
-              </span>
-              {nextUndo() !== undefined && (
-                <span>
-                  <Kbd keys={K.inboxUndo} /> undo
-                </span>
-              )}
-            </>
+      {!selected && all && !!walk.length && (
+        <p aria-hidden className="inbox-keys">
+          <span>
+            <Kbd keys={K.listMoveArrows} /> move
+          </span>
+          {curVerb && (
+            <span>
+              <Kbd keys={K.listOpen} /> {curVerb.word.toLowerCase().replace(/\bci\b/, 'CI')}
+            </span>
+          )}
+          <span>
+            <Kbd keys={K.inboxOpen} /> open
+          </span>
+          <span>
+            <Kbd keys={K.inboxAside} /> set aside
+          </span>
+          <span>
+            <Kbd keys={K.inboxSnooze} /> snooze
+          </span>
+          {nextUndo() !== undefined && (
+            <span>
+              <Kbd keys={K.inboxUndo} /> undo
+            </span>
           )}
         </p>
       )}

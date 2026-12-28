@@ -35,52 +35,16 @@
 .inbox-closed {
   padding-block-start: var(--s-1);
 }
-/* the list's room, measured, so that the calm page can stand in its middle */
+/* the list's room */
 .inbox-room {
   flex: 1;
   min-height: 0;
-  container: inbox-room / size;
 }
-/* nothing needs you: the words and the headings under them, together in the middle. Where they start is reckoned from
-   the headings while closed (`--under` of them), so unfolding one moves nothing above it */
-.inbox-calm {
-  --said: 220px;
-  padding-block: max(var(--s-2), calc((100cqh - var(--said) - var(--under) * var(--row-h)) / 2)) var(--s-4);
-}
-.inbox-calm .state-title {
+.inbox .state-title {
   font-size: var(--fs-heading);
   line-height: var(--lh-heading);
 }
-/* (each bar the height of what it stands for: the mark, the two lines, the button) */
-.inbox-calm-skel > .skel-bar {
-  width: 280px;
-  max-width: 100%;
-}
-.inbox-calm-skel > .skel-bar:first-child {
-  width: 20px;
-  height: 20px;
-  margin-bottom: var(--s-2);
-}
-.inbox-calm-skel > .skel-bar:nth-child(2) {
-  width: 144px;
-  height: 16px;
-  margin-block: var(--s-1);
-}
-.inbox-calm-skel > .skel-bar:nth-child(3) {
-  margin-block: var(--s-15);
-}
-.inbox-calm-skel > .skel-bar:last-child {
-  width: 96px;
-  height: var(--ctl-md);
-  margin-top: var(--s-3);
-}
-.inbox-shut-skel {
-  display: flex;
-  align-items: center;
-  height: var(--row-h);
-  padding-inline: var(--pane-pad);
-}
-.inbox-calm .state-hint {
+.inbox .state-hint {
   text-wrap: balance;
 }
 .inbox-calm-said > svg {
@@ -122,10 +86,6 @@
   align-items: center;
   gap: var(--s-15);
 }
-/* (nothing to press: its room is kept, its line is not drawn) */
-.inbox-keys[data-empty] {
-  box-shadow: none;
-}
 /* a narrow window: the count on a line of its own, and no keys to name */
 .shell[data-arr='narrow'] .inbox-head {
   padding-block: var(--s-2);
@@ -164,6 +124,10 @@
   font-size: var(--fs-small);
   line-height: var(--lh-small);
 }
+.pv-rest {
+  max-width: var(--measure);
+  text-wrap: balance;
+}
 .pv-in {
   display: grid;
   gap: var(--s-4);
@@ -176,6 +140,9 @@
 .pv-from,
 .pv-title {
   overflow-wrap: anywhere;
+}
+.pv-soon {
+  color: var(--fg-2);
 }
 .pv-title:hover {
   text-decoration: underline;

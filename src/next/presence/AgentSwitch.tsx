@@ -44,7 +44,6 @@ export function AgentPulse({ desk, onOpen }: { desk: Desk; onOpen: () => void })
   const said = told === 'desk' ? 'Front desk' : toldRow && `${toldRow.task} · ${toldRow.domain}`
   // until the server has said the numbers, the line says nothing about them: "No agent at work" would be a guess
   const known = working !== undefined
-  if (!words && !rows.length) return null
   return (
     <Button
       variant="ghost"

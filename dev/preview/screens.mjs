@@ -71,16 +71,17 @@ export const SCREENS = [
   ],
   ['inbox', 'inbox-none', '/inbox?mock=inbox-none', 'developer'],
   // a first visit, the lists on their way: the chat box, the list's name and its foot stand where they will, whether
-  // rows come or nothing needs you
+  // rows come, nothing needs you or there is no work
   ...[
     ['inbox-first', 'inbox-late', '.wrow'],
-    ['inbox-first-calm', 'inbox-calmlate', '.inbox-calm'],
+    ['inbox-first-calm', 'inbox-calmlate', '.inbox-calm-said'],
+    ['inbox-first-none', 'inbox-nonelate', '.inbox .state'],
   ].map(([name, mock, wait]) => [
     'inbox',
     name,
     `/inbox?mock=${mock}`,
     'developer',
-    [{ wait, still: ['.work-box', '.inbox-head > h1', '.inbox-keys'], starts: ['.agent-pulse'] }],
+    [{ wait, still: ['.work-box', '.inbox-head > h1', '.level-note', '.pv'], starts: ['.agent-pulse'] }],
   ]),
   // the shell in a phone's width (a phone itself opens the phone's app), at that width only
   ['inbox', 'inbox-phone', '/inbox?desktop=1&mock=inbox', 'developer', undefined, [390]],

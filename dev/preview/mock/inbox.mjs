@@ -5,7 +5,7 @@
 //   ?mock=inbox-away   the same, with one set aside and one snoozed
 //   ?mock=inbox-calm   only what moves without you: nothing needs you
 //   ?mock=inbox-none   no work at all, as on a new install
-//   ?mock=inbox-late and ?mock=inbox-calmlate   the first and the calm one, and the lists arrive 6 s late (what the page
+//   ?mock=inbox-late, inbox-calmlate and inbox-nonelate   the first, the calm and the empty one, and the lists arrive 6 s late (what the page
 //                      holds while it is read, and that nothing moves when they come)
 // Setting aside and snoozing do what the server's do, for the page that asked: a page loaded again starts over.
 import { listPrs, listTickets, mockRun } from './lists.mjs'
@@ -193,7 +193,7 @@ const ticket = ([id, title, min, { run: r, ...more }]) => ({
 })
 function make(mode) {
   if (!listPrs.length) return { prs: [], tickets: [] }
-  if (mode === 'inbox-none') return { prs: [], tickets: [] }
+  if (/^inbox-none/.test(mode)) return { prs: [], tickets: [] }
   if (/^inbox-calm/.test(mode)) return { prs: MOVING.map(pr(true)), tickets: [] }
   const all = {
     prs: [...[...YOURS, ...MOVING].map(pr(true)), ...STACK.map(pr(true, stackOf)), ...THEIRS.map(pr(false))],

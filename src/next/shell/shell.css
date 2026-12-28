@@ -61,7 +61,7 @@
   /* what a page keeps free at the end of its scroll. The page ends where the chat box's row starts (the rows below), so
      it is only air: what does lie over the page, a tall draft or a card over the box, adds its own height (.dock-clear) */
   --dock-room: var(--s-6);
-  --desk-room: 60px; /* the agents strip's band at the foot of the list column (dock.css) */
+  --desk-room: var(--bar-h); /* the agents' line at the foot of the list column */
   display: grid;
   grid-template-columns:
     [rail-start] var(--shell-rail) [rail-end list-start] var(--shell-list)
@@ -139,7 +139,7 @@
 }
 /* A LIST WITH A PANE: a list page with nothing open (`data-beside` on the body). The list column is wider, and that is
    all: the pane, which says more of the row you are on, is the page (`main`), and the chat box is centred in `dock` as
-   ever, so it stands under the pane. The list runs to the window's foot, over the agents strip's line.
+   ever, so it stands under the pane.
    The columns are the page's, not the answer's: they are the same while the list is read, with rows, and with none, so
    nothing that stands in them (the box, the list's name, its foot) moves when the list arrives or empties */
 .shell[data-arr='wide']:has(.shell-body[data-beside]) {
@@ -147,26 +147,6 @@
 }
 .shell[data-arr='ultra']:has(.shell-body[data-beside]) {
   --shell-list: clamp(600px, 50% - 214px, 1120px);
-}
-.shell-body[data-beside] > .shell-list {
-  padding-bottom: var(--desk-room);
-}
-.shell-body[data-beside] > .shell-list .list-scroll {
-  padding-bottom: var(--s-3);
-}
-/* with nothing listed there is no pane (`.pv`) and the page beside the list is empty: the list keeps its column, and its
-   head and what it says are as wide as both, down to the chat box's row */
-.shell-body[data-beside]:not(:has(.pv)) > .shell-list {
-  box-shadow: none;
-}
-.shell-body[data-beside]:not(:has(.pv)) > .shell-list > .inbox > :is(.inbox-head, .inbox-room) {
-  width: calc(100vw - var(--shell-rail));
-}
-.shell-body[data-beside]:not(:has(.pv)) > .shell-list > .inbox > .inbox-room {
-  margin-bottom: calc(var(--dock-h) - var(--desk-room) - var(--bar-h));
-}
-.shell-body[data-beside]:not(:has(.pv)) > .shell-list + .shell-main {
-  display: none;
 }
 /* ── Focus: the pane of the open item has the room (work/paneFocus.ts says when; the page sets nothing here) ───────
    `data-focus="main"` on the shell. The grid's TRACKS do not change, so the `dock` area, the chat box in it and the
@@ -210,16 +190,33 @@
 .shell-body[data-listed] > .dock-row > .dock-watch {
   display: none;
 }
-/* with a front desk the agents strip stands at the list column's foot (dock.css): the list ends its scroll clear of it,
-   and it stands over the level's note while that is there */
-.shell:has(.dock-watch[data-desk]) .shell-body:not([data-beside]) > .shell-list .list-scroll {
+/* the foot of the list column, on every page with a list: one row or two of one height, each under one rule as wide as the
+   column. The list ends over it, and the last row is the agents' line, which is always there (AgentSwitch.tsx) */
+.shell-body > .shell-list {
   padding-bottom: var(--desk-room);
 }
-.shell:has(.shell-body:not([data-beside]) > .shell-list .level-note)
-  :is(.shell-list:not(.hidden), .shell[data-focus='main'] .shell-list)
+.shell:is([data-arr='wide'], [data-arr='ultra']) .dock-row > .dock-watch[data-desk] {
+  --desk-foot: calc(
+    (var(--desk-room) - var(--ctl-md)) / 2
+  ); /* (in the middle of its row; the same place with no list) */
+}
+.shell:is([data-arr='wide'], [data-arr='ultra'])
+  .shell-body[data-listed]
+  > .shell-list:not(.hidden)
   ~ .dock-row
-  > .dock-watch[data-watch][data-desk] {
-  bottom: var(--pane-head-h);
+  > .dock-watch[data-desk] {
+  display: flex;
+  width: calc(100% - 1px); /* (less the column's own hairline) */
+  max-width: none;
+  height: var(--desk-room);
+  bottom: 0;
+  align-items: center;
+  padding-bottom: 0;
+  background: none;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.shell-body[data-listed] > .dock-row > .dock-watch[data-desk] > .desk-cell {
+  display: flex; /* (the line is its control's own box, so the middle of one is the middle of the other) */
 }
 
 /* ── The rail (mid, wide): icons on a 56px strip, 36px targets; the tip names the place and its keys ─────────────── */
@@ -700,7 +697,7 @@ button.lstack-head {
   display: flex;
   align-items: center;
   gap: var(--s-1);
-  height: var(--pane-head-h);
+  height: var(--bar-h);
 }
 /* ⌘K (src/components/CommandPalette.tsx): 640px at 12vh, the overlay material, a dim with no blur (recipes.css); a 48px
    search row, 28px group headings, 36px rows, a 32px foot of keys. Its rise in and out is the old palette's (index.css) */

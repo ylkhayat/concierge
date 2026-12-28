@@ -4,11 +4,13 @@ import { useHeldRows, usePublishHeld } from './heldStore.ts'
 import type { Item } from './waiting.ts'
 
 const NAME = 'inbox:row'
-/** The row you are on; none when nothing is listed; undefined while the list reads. */
-export const useCurrent = (): { item?: Item } | undefined => {
-  const rows = useHeldRows<Item>(NAME)
+/** What the pane beside the list shows: the row you are on; or, on none, what is likely to need you next (`soon`: why). */
+export type Current = Item & { soon?: string }
+/** What the pane shows; no item when there is neither; undefined while the list reads. */
+export const useCurrent = (): { item?: Current } | undefined => {
+  const rows = useHeldRows<Current>(NAME)
   return rows && { item: rows[0] }
 }
-export const useSayCurrent = (rows: readonly Item[] | undefined) => usePublishHeld(NAME, rows)
+export const useSayCurrent = (rows: readonly Current[] | undefined) => usePublishHeld(NAME, rows)
 
 export const keys: { on?: (e: KeyboardEvent) => boolean } = {}

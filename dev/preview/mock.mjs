@@ -4591,7 +4591,7 @@ function deskKnown() {
 function runningNow(req) {
   // (a page of ?desk=n agents, or a quiet one: the runs are those of its ledger)
   if (mockOf(req) === 'quiet' || /[?&]desk=\d/.test(req.headers.referer ?? '')) return runningOf(deskOf(req))
-  if (mockOf(req) === 'empty') return nothing('/running')
+  if (mockOf(req) === 'empty' || /^inbox-none/.test(inboxMode(req) ?? '')) return nothing('/running')
   const planning = /[?&]mock=planning\b/.test(req.headers.referer ?? '')
   const shown = (v) =>
     planning
@@ -4901,7 +4901,7 @@ function runningNow(req) {
 function deskOf(req) {
   const mode = mockOf(req),
     inbox = inboxMode(req) // (the Inbox's own pages with nothing that needs you: no agent asks there either)
-  if (mode === 'empty' || inbox === 'inbox-none') return []
+  if (mode === 'empty' || /^inbox-none/.test(inbox ?? '')) return []
   const asked = /[?&]desk=(\d+)/.exec(req.headers.referer ?? '')?.[1]
   if (process.env.MOCK_DESK === 'off' && !asked) return []
   const all = deskLedger(Number(asked ?? process.env.MOCK_DESK ?? 4))
