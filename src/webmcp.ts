@@ -3,7 +3,7 @@
 // ticket, or answer an agent, from the page as it is. Nothing happens where the browser has no WebMCP.
 import { useEffect, useRef } from 'react'
 import { api, type PrView, type TicketView } from './lib.ts'
-import { waiting } from './components/PrList.tsx'
+import { entriesOf, isYours } from '../shared/inbox.ts'
 
 type Tool = {
   name: string
@@ -39,15 +39,15 @@ export function useWebMcp(live: {
       {
         name: 'concierge_waiting',
         description:
-          'What waits on the user in Concierge right now: pull requests whose agent asks them something or that need their review, and tickets whose agent needs them. Read-only.',
+          'What waits on the user in Concierge right now: pull requests and tickets with fixes ready to publish, with a question or something to review or decide, or that failed. Read-only.',
         inputSchema: { type: 'object', properties: {} },
         execute: async () => {
           const { prs = [], tickets } = now.current
-          const p = prs
-            .filter((x) => !x.closed && waiting(x))
-            .map((x) => `PR #${x.number} (${x.repo}) "${x.title}": ${x.flow?.why ?? x.status}`)
-          const t = tickets.filter((x) => x.bucket === 'needs-you').map((x) => `Ticket ${x.id} "${x.title}"`)
-          return text([...p, ...t].join('\n') || 'Nothing waits on the user.')
+          const mine = entriesOf(prs, tickets).filter((e) => isYours(e) && !e.away) // what the Inbox lists open
+          const lines = mine.map(
+            (e) => `${e.kind === 'pr' ? 'PR' : 'Ticket'} ${e.ref} (${e.repo}) "${e.title}": ${e.why}`,
+          )
+          return text(lines.join('\n') || 'Nothing waits on the user.')
         },
       },
       {

@@ -49,6 +49,7 @@ import { sayHeld } from '../../shared/publish.ts'
 import { Count } from '../design/Count.tsx'
 import { useSignals } from '../signals.ts'
 import { HEADING_SIGNAL, prStack, saySignal, ticketStack, type Scope } from '../../shared/signals.ts'
+import { entriesOf, isYours } from '../../shared/inbox.ts'
 import { GROUPS, mostPressing, stateOfPr, stateOfTicket, tallyOf } from '../../shared/workState.ts'
 import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
@@ -126,6 +127,9 @@ export function StackPage({
   // the panel opens on what waits on you, when anything does; you move between them, never both at once
   const asks = members.filter((p) => waiting(p) || !!askOf(p)),
     working = members.filter((p) => busy(p) || !!p.stackWorking) // its own run, or a helper of the stack's run on it now
+  // the pull requests the stack's `waiting-on-you` counts, by name
+  const yours = entriesOf(members, []).filter(isYours),
+    only = members.find((p) => p.id === yours[0]?.id)
   // no agent has looked at them yet: started bottom first, each after the one below it (it reads what that one found)
   const standings = members.length
     ? members.map((p) => stateOfPr(p).state)
@@ -431,15 +435,15 @@ export function StackPage({
           </div>
         )}
       </div>
-    ) : card && !readyN && !landingNow.length ? undefined : asks.length === 1 && !readyN && !landingNow.length ? (
+    ) : card && !readyN && !landingNow.length ? undefined : yours.length === 1 && !readyN && !landingNow.length ? (
       <Button
         variant="bare"
-        onClick={() => onSelect(asks[0].id)}
+        onClick={() => onSelect(yours[0].id)}
         className="card flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-small transition-colors hover:bg-hover"
       >
         <span className="size-1.5 shrink-0 rounded-full bg-wait" />
         <span className="min-w-0 flex-1 truncate text-fg-1">
-          Only #{asks[0].number} waits on you: {askOf(asks[0]) ?? asks[0].flow.why}
+          Only {yours[0].ref} waits on you: {(only && askOf(only)) ?? yours[0].why}
         </span>
         <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">
           Open
@@ -668,7 +672,7 @@ export function StackPage({
             stops={stops}
             next={stackNext}
             replyUrl={`/stacks/${encodeURIComponent(anchor.id)}/reply`}
-            idle={asks.length ? `Waits on you: ${asks.map((p) => `#${p.number}`).join(', ')}` : undefined}
+            idle={yours.length ? `Waits on you: ${yours.map((e) => e.ref).join(', ')}` : undefined}
             action={ownNode}
             ownPublish={pub.on}
           />
