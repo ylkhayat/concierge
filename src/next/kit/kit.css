@@ -272,7 +272,7 @@
 }
 /* a finger: the button is the height of one */
 @media (pointer: coarse) {
-  .wrow-act > :is(button, a),
+  .wrow-act :is(button, a),
   .wrow-menu > button {
     min-height: var(--ctl-lg);
   }
@@ -422,7 +422,8 @@
   font-weight: 400;
 }
 /* the button of a row, through what its press comes to: every word it may say is laid in one place, so it is as wide as
-   the longest and nothing beside it moves. Publish has the colour of what waits for it; it is the one button that does */
+   the longest and nothing beside it moves. (Publish is
+   a button of its own: design/PublishButton.tsx) */
 .wact {
   flex: none;
 }
@@ -436,14 +437,4 @@
   justify-content: center;
   gap: var(--s-1);
   white-space: nowrap;
-}
-.wact.wact[data-look='publish'] {
-  background: var(--st-publish);
-  color: var(--on-publish);
-}
-@media (any-hover: hover) {
-  .wact.wact[data-look='publish']:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--st-publish) 88%, var(--fg-1));
-    color: var(--on-publish);
-  }
 }

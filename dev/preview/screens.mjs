@@ -36,7 +36,7 @@ export const SCREENS = [
     'inbox-publish-sure',
     '/inbox?mock=inbox',
     'developer',
-    [{ press: '.wact[data-look=publish]', says: '#121' }],
+    [{ press: '.wrow-act .btn-publish', says: '#121' }],
   ],
   ['inbox', 'inbox-pending', '/inbox?mock=inbox-slow', 'developer', [{ press: '.wact', says: '#119' }]],
   ['inbox', 'inbox-done', '/inbox?mock=inbox', 'developer', [{ press: '.wact', says: '#119' }]],
@@ -213,9 +213,10 @@ export const SCREENS = [
   ...[
     ['pr', '/review?mock=states', '#acme/app%23901', '.work-primary button'],
     ['stack', '/review?mock=states', '#stack:acme/app%23941', '.work-primary button'],
-    ['row', '/review?list=mine&mock=states', '', '.lrow-act button'],
+    ['row', '/review?list=mine&mock=states', '', '.wrow-act .btn-publish'],
+    ['line', '/review?list=mine&mock=states', '', '.lstack-line .btn-publish'],
   ].flatMap(([on, page, item, press]) => {
-    const go = { press, says: 'Publish' }
+    const go = { press, says: on === 'line' ? 'Publish 3 PRs' : 'Publish' }
     return [
       ['publish', `publish-${on}`, `${page}${item}`, 'developer'],
       ['publish', `publish-${on}-armed`, `${page}${item}`, 'developer', [go]],
@@ -225,10 +226,23 @@ export const SCREENS = [
         `publish-${on}-${s}`,
         `${page}-${s}${item}`,
         'developer',
-        [go, { press, says: 'Publish', inPlace: true }],
+        [go, { ...go, inPlace: true }],
       ]),
     ]
   }),
+  // and on the phone: a row of its list, a stack's line there, its page
+  ...[
+    ['row', '', '.ios-cell-act .btn-publish', '#901'],
+    ['line', '', '.ios-cell-act .btn-publish', 'Publish 3 PRs'],
+    ['pr', '#acme/app%23901', '.btn-publish', 'Publish'],
+  ].map(([on, item, press, says]) => [
+    'publish',
+    `publish-phone-${on}-armed`,
+    `/review?mock=states${item}`,
+    'developer',
+    [...(item ? [] : [{ press: 'button', says: 'Mine', inPlace: true }]), { press, says }],
+    'phone',
+  ]),
   // and in the header of its page
   ...[902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 932, 933].map((n) => [
     'states',

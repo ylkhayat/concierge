@@ -28,14 +28,15 @@ const of = (state: string, facts: Of) =>
     facts,
   )
 
-test('Publish is the write the stack page makes, asked once more, and says what it sends', () => {
+test('Publish is its own button, also for one that failed; the row writes nothing itself', () => {
   const v = of('publish', { pr: pr({ held: { fixes: 2, replies: 1 } }) })
-  assert.deepEqual(v.write, { path: '/stacks/publish', body: { pr: 'acme/app#7' } })
-  assert.ok(v.sure)
-  assert.match(v.tip, /2 fixes and 1 reply/)
-  // a stack's is one Publish: it counts what every pull request of it holds
-  const members = [pr({ held: { fixes: 2, replies: 1 } }), pr({ id: 'acme/app#8', held: { fixes: 1, replies: 0 } })]
-  assert.match(of('publish', { pr: members[0], members }).tip, /3 fixes and 1 reply/)
+  assert.equal(v.look, 'publish')
+  assert.equal(v.write, undefined)
+  const broke = pr({
+    job: { kind: 'publish', state: 'failed' },
+    flow: { state: 'failed', next: 'retry', why: 'refused' },
+  })
+  assert.equal(of('failed', { pr: broke }).look, 'publish')
 })
 
 test("a step the row may take is its page's own write; one that needs your eyes opens the page", () => {
@@ -53,7 +54,6 @@ test('stopping an agent is asked once more; with no machine for the repository n
   assert.ok(stop.sure)
   const why = 'No machine online for its repository'
   assert.equal(of('threads', { pr: pr({ awaiting: 1, flow: { next: 'run' } }), held: why }).off, why)
-  assert.equal(of('publish', { pr: pr(), held: why }).off, why)
 })
 
 test("a ticket's failed run starts again through the run's own start", () => {

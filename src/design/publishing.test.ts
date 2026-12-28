@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { publishMachine, type Sent } from './publishing.ts'
+import { publishMachine, publishStore, type Sent } from './publishing.ts'
 
 const rig = () => {
   const all: Sent[] = [],
@@ -65,4 +65,35 @@ test('a land started elsewhere shows here too', () => {
   m.server({ ...held, running: true })
   m.server(undefined)
   assert.deepEqual(at(), { phase: 'published', did: '2 fixes pushed' })
+})
+
+test('every button of one Publish shows the one press, and what one sent another does not send again', () => {
+  let t = 0
+  const due: (() => void)[] = []
+  const s = publishStore({ set: (f) => due.push(f), clear: () => {}, now: () => t })
+  const seen: string[] = []
+  const leave = s.hear(() => seen.push(`row ${s.get().armed}`))
+  s.hear(() => seen.push(`pane ${s.get().armed}`))
+  s.server(held)
+  assert.equal(s.press('Publish'), false)
+  assert.deepEqual(seen.slice(-2), ['row true', 'pane true'])
+  t = 100
+  assert.equal(s.press('Publish'), false) // (a double-click is one press)
+  t = 1000
+  assert.equal(s.press('Publish'), true)
+  assert.equal(s.press('Publish'), false)
+  assert.equal(s.go('Publish'), false)
+  assert.equal(s.get().sent.phase, 'sent')
+  leave()
+})
+
+test('a Publish nobody shows any more is not left armed', () => {
+  const s = publishStore({ set: () => 0, clear: () => {}, now: () => 0 })
+  const a = s.hear(() => {}),
+    b = s.hear(() => {})
+  s.press('Publish', true)
+  a()
+  assert.equal(s.get().armed, true)
+  b()
+  assert.equal(s.get().armed, false)
 })

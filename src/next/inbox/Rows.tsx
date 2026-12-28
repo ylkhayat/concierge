@@ -118,6 +118,7 @@ export function Section({
   pickOf,
   left,
   actOf,
+  stackAct,
 }: {
   heading: string
   count?: CountOf
@@ -128,6 +129,8 @@ export function Section({
   onOpen: (item: Shown) => void
   pickOf?: (item: Shown) => Pick
   actOf?: (item: Shown) => ReactNode // the row's one step, as a button (nothing: the step is on its page)
+  /** a stack's own step (its Publish), on the line over its rows; on its row where it stands alone under a heading */
+  stackAct?: (rows: Shown[]) => ReactNode
   left?: string // Work: what a row that left the list says in place of its words (it can't be opened any more)
 }) {
   // Work: a stack of two or more is one group: a line that opens the whole stack's page, then its pull requests under
@@ -135,7 +138,7 @@ export function Section({
   const out: ReactNode[] = []
   for (let at = 0; at < rows.length; at++) {
     const i = rows[at]
-    const row = (x: Shown) => (
+    const row = (x: Shown, alone?: boolean) => (
       <Row
         key={x.key}
         item={x}
@@ -145,7 +148,7 @@ export function Section({
         onOpen={() => onOpen(x)}
         pick={pickOf?.(x)}
         left={left}
-        act={actOf?.(x)}
+        act={actOf?.(x) ?? (alone && x.stack ? stackAct?.([x]) : undefined)}
       />
     )
     // (one of its rows may stand under another heading: the group is the rows that follow on, not the next `of`)
@@ -153,7 +156,7 @@ export function Section({
     while (i.stack && rows[end]?.stack?.of === i.stack.of && rows[end].stack!.n > rows[end - 1].stack!.n) end++
     const group = end - at > 1 && !pickOf ? rows.slice(at, end) : undefined
     if (!group) {
-      out.push(row(i))
+      out.push(row(i, true))
       continue
     }
     at += group.length - 1
@@ -161,18 +164,21 @@ export function Section({
     const open = group.some((x) => selected === `stack:${x.id}` || selected === `stack:ticket:${x.id}`)
     out.push(
       <li key={`stack:${i.key}`}>
-        <a
-          href={hrefOf(stackId)}
-          aria-current={open ? 'true' : undefined}
-          aria-label={`Stack of ${i.stack!.of}: open the whole stack`}
-          onClick={plainClick(() => onOpen({ ...i, id: stackId }))}
-          className={`lstack-head ${open ? 'sel-row' : ''}`}
-        >
-          <Layers aria-hidden />
-          <span className="min-w-0 flex-1 truncate">Stack of {i.stack!.of}</span>
-          <ChevronRight aria-hidden className="lstack-go text-fg-4" />
-        </a>
-        <ul className="lstack-rows">{group.map(row)}</ul>
+        <div className="lstack-line">
+          <a
+            href={hrefOf(stackId)}
+            aria-current={open ? 'true' : undefined}
+            aria-label={`Stack of ${i.stack!.of}: open the whole stack`}
+            onClick={plainClick(() => onOpen({ ...i, id: stackId }))}
+            className={`lstack-head ${open ? 'sel-row' : ''}`}
+          >
+            <Layers aria-hidden />
+            <span className="min-w-0 flex-1 truncate">Stack of {i.stack!.of}</span>
+            <ChevronRight aria-hidden className="lstack-go text-fg-4" />
+          </a>
+          {stackAct?.(group)}
+        </div>
+        <ul className="lstack-rows">{group.map((x) => row(x))}</ul>
       </li>,
     )
   }

@@ -1260,7 +1260,7 @@ const mock = http
       const r = await inboxWrite(inboxMode(req), p, await bodyOf(req))
       return json(res, r.body, r.status)
     }
-    if (req.method === 'POST' && ['/snooze', '/aside', '/stacks/publish'].includes(p)) return json(res, { ok: true })
+    if (req.method === 'POST' && ['/snooze', '/aside'].includes(p)) return json(res, { ok: true })
     if (req.method === 'POST' && p === '/review/run') return json(res, { ok: true })
     // a page opened with ?send=hangs or ?send=fails: what the box sends is never answered, or refused with a reason
     if (req.method === 'POST' && /^\/(prs\/[^/]+\/reply|exec\/tickets\/[^/]+\/steer|frontdesk)$/.test(p)) {

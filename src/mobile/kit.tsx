@@ -292,6 +292,7 @@ export function Cell({
   onClick,
   href,
   acts,
+  act,
   chevron = true,
   strong,
   disabled,
@@ -305,6 +306,8 @@ export function Cell({
   onClick?: () => void
   href?: string
   acts?: RowAct[]
+  /** the row's one step, a button at its end (it moves with the row when that is swiped) */
+  act?: ReactNode
   chevron?: boolean
   strong?: boolean
   disabled?: boolean
@@ -400,8 +403,8 @@ export function Cell({
             </span>
           )}
         </span>
-        {trail !== undefined && <span className="ios-trail ios-sub">{trail}</span>}
-        {chevron && (onClick || href) && <ChevronRight aria-hidden className="ios-chev" />}
+        {trail !== undefined && !act && <span className="ios-trail ios-sub">{trail}</span>}
+        {chevron && !act && (onClick || href) && <ChevronRight aria-hidden className="ios-chev" />}
       </span>
     </>
   )
@@ -412,7 +415,7 @@ export function Cell({
     ...swipe,
   }
   return (
-    <li className="ios-cell">
+    <li className="ios-cell" data-act={act ? '' : undefined}>
       {max > 0 && x < 0 && (
         <div className="ios-acts">
           {acts!.map((a) =>
@@ -460,6 +463,11 @@ export function Cell({
         <Tap {...faceProps} onClick={tap} disabled={disabled || (!onClick && !max)}>
           {face}
         </Tap>
+      )}
+      {act && (
+        <span className="ios-cell-act" data-dragging={faceProps['data-dragging']} style={faceProps.style}>
+          {act}
+        </span>
       )}
     </li>
   )

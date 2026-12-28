@@ -216,7 +216,8 @@ function Any({
       type={type}
       aria-label={label}
       {...rest}
-      data-act={act || busy !== undefined ? (b ? 'pending' : d ? 'done' : err ? 'failed' : 'idle') : undefined}
+      // (else what the caller says of itself stands: PublishButton shows its own way, and is not marked busy over it)
+      {...((act || busy !== undefined) && { 'data-act': b ? 'pending' : d ? 'done' : err ? 'failed' : 'idle' })}
       aria-busy={b || undefined}
       // not `disabled` while pending: that look (40%) reads as "can't", and it would drop the focus a keyboard user has on it
       onClick={(e) => {

@@ -37,14 +37,14 @@ import { isLeft, untilSays, type Left } from './away.ts'
 import { bringBack, broughtBack, forget, nextUndo, putAway, undoLast, useLeft } from './awayStore.ts'
 import { keys, useSayCurrent } from './current.ts'
 import { usePublishHeld } from './heldStore.ts'
-import { doVerb, RowButton } from './RowButton.tsx'
+import { doVerb, RowButton, useRowPublish } from './RowButton.tsx'
 import { plainClick, Reading } from './Rows.tsx'
 import { SkillPlans, useReadyPlans } from './SkillPlans.tsx'
 import { AwayMenu, SnoozeButton } from './SnoozeButton.tsx'
 import { useHeldList } from './useHeldList.ts'
 import { useItems } from './useInbox.ts'
 import { useVerbs } from './useVerb.ts'
-import type { Verb } from './verb.ts'
+import type { Facts } from './useVerb.ts'
 import { awaySays, closedGroups, hintOf, inList, isYours, type Item } from './waiting.ts'
 import './inbox.css'
 
@@ -214,22 +214,26 @@ const UNDO_FOR = 8000 // ms a line that can be undone keeps its place once the l
 /** One row, with its press, its keys and the two ways to put it away. */
 function InboxRow({
   item,
-  verb,
+  facts: { of, verb },
   on,
+  beside,
   now,
   href,
   onPick,
   onOpen,
 }: {
   item: Row
-  verb: Verb
+  facts: Facts
   on: boolean
+  /** what stands beside the list (the pane, or its page) says what this row's button will do */
+  beside: boolean
   now: number
   href: string
   onPick: () => void
   onOpen: (i: Item) => void
 }) {
-  const { error } = usePressed(item.key, item.state.state)
+  const { error } = usePressed(item.key, item.state.state),
+    pub = useRowPublish(of, verb)
   return (
     <WorkRow
       lead={<StateMark state={item.state.state} />}
@@ -238,7 +242,7 @@ function InboxRow({
       from={item.from}
       word={<span className={stateText(item.state.state)}>{wordOf(item.state)}</span>}
       age={short(item.at, now)}
-      fail={error}
+      fail={error ?? pub?.why}
       current={on}
       link={{
         href,
@@ -247,7 +251,11 @@ function InboxRow({
         onClick: plainClick(onPick),
       }}
       // (it left the open headings: its state says why, and there is nothing to press until the list is let in)
-      act={!item.gone && <RowButton item={item} verb={verb} onOpen={onOpen} reach={on} />}
+      act={
+        (pub || !item.gone) && (
+          <RowButton item={item} verb={verb} pub={pub} words={beside ? 'beside' : 'ask'} onOpen={onOpen} reach={on} />
+        )
+      }
       keys={!item.gone && <Kbd keys={K.listOpen} />}
       menu={!item.gone && <AwayMenu item={item} now={now} />}
       more={
@@ -394,7 +402,10 @@ export function Inbox({
     key === undefined ? null : list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
   const goTo = (r: Row | undefined, focusIt = true) => {
     if (!r) return
-    if (r.key !== cur?.key) letGo(cur?.key)
+    if (r.key !== cur?.key) {
+      letGo(cur?.key)
+      curPub?.disarm()
+    }
     setAt({ key: r.key, i: walk.indexOf(r) })
     if (!focusIt) return
     const el = linkOf(r.key)
@@ -410,19 +421,26 @@ export function Inbox({
   // (no pane beside a calm page, also with a closed heading unfolded: the page would jump aside)
   useSayCurrent(useMemo(() => (centred ? [] : all && (cur ? [cur] : [])), [all, cur, centred]))
 
+  // Publish of the row you are on, for the keys: the press its button and the pane's show
+  const curFacts = cur && verbs(cur),
+    curPub = useRowPublish(curFacts?.of, curFacts?.verb)
   const onKey = useStable((e: KeyboardEvent): boolean => {
     if (document.querySelector(':popover-open')) return false // a menu has the keys
     const i = cur ? walk.indexOf(cur) : -1
     if (e.key === 'j' || e.key === 'ArrowDown') goTo(walk[Math.min(i + 1, walk.length - 1)])
     else if (e.key === 'k' || e.key === 'ArrowUp') goTo(walk[Math.max(i - 1, 0)])
     else if (e.key === K.inboxUndo) return !!undoLast()
-    else if (e.key === 'Escape') return letGo(cur?.key)
-    else if (!cur) return false
+    else if (e.key === 'Escape') {
+      if (curPub?.stage !== 'armed') return letGo(cur?.key)
+      curPub.disarm()
+    } else if (!cur) return false
     else if (e.key === 'Enter') {
       // on another control Enter is that control's
       const el = document.activeElement
       if (el && el !== document.body && !el.matches('[data-inbox-row]')) return false
-      if (!cur.gone && !e.repeat) doVerb(cur, verbs(cur).verb, openIt, true)
+      if (e.repeat) return true
+      if (curPub) curPub.press(true)
+      else if (!cur.gone) doVerb(cur, verbs(cur).verb, openIt, true)
     } else if (e.key === K.inboxOpen) openIt(cur)
     else if (cur.gone) return false
     else if (e.key === K.inboxAside) {
@@ -462,13 +480,20 @@ export function Inbox({
     rs.map((r) => {
       const l = leftOf(r)
       return (
-        <li key={r.key}>
+        <li
+          key={r.key}
+          // a press on a row's Publish is on that row: the pane beside says what it will send
+          onFocus={(e) =>
+            (e.target as Element).matches('[data-pub]') && r.key !== cur?.key && !selected && goTo(r, false)
+          }
+        >
           {l ? (
             <LeftRow item={nowOf.get(r.key) ?? r} left={l} last={nextUndo() === r.key} />
           ) : (
             <InboxRow
               item={r}
-              verb={verbs(r).verb}
+              facts={verbs(r)}
+              beside={selected ? selected === r.open : beside && !calm && cur?.key === r.key}
               on={!selected ? cur?.key === r.key : selected === r.open}
               now={now}
               href={hrefOf(r.open)}

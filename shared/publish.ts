@@ -28,6 +28,9 @@ export type Publishing = {
   does: string
   /** what it leaves as it is: "#110 is restacked on top, unchanged." */
   also?: string
+  /** the pull requests whose fixes it pushes, and those whose replies it posts (ids) */
+  lands: string[]
+  posts: string[]
   /** what it did, once it has: "2 fixes pushed · 3 replies posted" */
   did: string
   /** it can't go now, and why ("#922 is still being worked on") */
@@ -120,6 +123,8 @@ export function publishOf(p: PublishFacts, all: PublishFacts[], ready = false): 
         label: 'Publish',
         held: count(behind.length, 'branch behind', 'branches behind'),
         does: `Restack ${sayPrs(behind.map((x) => x.number))} on the pull request below it. There is nothing to post.`,
+        lands: [],
+        posts: [],
         did: `${sayPrs(behind.map((x) => x.number))} restacked`,
       }
     const held = sum(heldBy.map((x) => x.held!))
@@ -130,6 +135,8 @@ export function publishOf(p: PublishFacts, all: PublishFacts[], ready = false): 
       label: 'Publish',
       held: sayHeld(held),
       does: sentence([{ number: p.number, held }]),
+      lands: heldBy.map((x) => x.id),
+      posts: heldBy.map((x) => x.id),
       did: past(held),
       ...(!running &&
         some(held) &&
@@ -162,6 +169,8 @@ export function publishOf(p: PublishFacts, all: PublishFacts[], ready = false): 
     label: on.length > 1 ? `Publish ${on.length} PRs` : 'Publish',
     held: sayHeld(total),
     does: sentence(on),
+    lands: on.filter((x) => x.held.fixes).map((x) => x.id),
+    posts: on.filter((x) => x.held.replies).map((x) => x.id),
     did: past(total),
     ...(also.length && { also: also.join(' ') }),
   }

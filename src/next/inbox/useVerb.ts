@@ -23,6 +23,7 @@ export function useVerbs(focus?: string): (item: Item) => Facts {
       const of: Of = {
         pr,
         ticket,
+        prs,
         members: item.members.flatMap((k) => (k.startsWith('pr:') ? (byPr.get(k.slice(3)) ?? []) : [])),
         group: ticket && RULES.ticketGroup(ticket),
         held: repo ? held[repo] : undefined,

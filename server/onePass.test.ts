@@ -123,8 +123,15 @@ test('a pull request says how many fixes and replies are held for Publish, and n
   const drafts = draftsFor(state.replies, p.id).length
   assert.deepEqual(feedbackOf(p.id).held, { fixes: 0, replies: drafts })
   state.fixes = {
-    a: { id: 'a', pr: p.id, state: 'pending', commits: ['1', '2'], at: '2026-12-01T10:00:00Z' },
-    b: { id: 'b', pr: p.id, state: 'landed', commits: ['3'], at: '2026-12-01T10:00:00Z' },
+    a: {
+      id: 'a',
+      pr: p.id,
+      state: 'pending',
+      commits: ['1', '2'],
+      subjects: ['One', 'Two'],
+      at: '2026-12-01T10:00:00Z',
+    },
+    b: { id: 'b', pr: p.id, state: 'landed', commits: ['3'], subjects: ['Three'], at: '2026-12-01T10:00:00Z' },
   } as never
   assert.deepEqual(feedbackOf(p.id).held, { fixes: 2, replies: drafts })
   assert.equal(feedbackOf('no/such#1').held, undefined)

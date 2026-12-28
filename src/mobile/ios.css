@@ -346,6 +346,27 @@
   -webkit-user-select: none;
   user-select: none;
 }
+/* a row's one step, at its end: beside the row's words, not in them (a button holds no button) */
+.ios-cell[data-act] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+.ios-cell-act {
+  position: relative;
+  z-index: var(--z-over);
+  display: flex;
+  align-items: center;
+  padding-inline-end: var(--s-4);
+  background: var(--ios-cell);
+  transition: translate var(--dur-slow) var(--ios-curve);
+}
+.ios-cell + .ios-cell > .ios-cell-act {
+  box-shadow: inset 0 0.5px 0 var(--ios-sep);
+}
+.ios-cell-act[data-dragging] {
+  transition: none;
+}
 a.ios-face {
   color: inherit;
   text-decoration: none;

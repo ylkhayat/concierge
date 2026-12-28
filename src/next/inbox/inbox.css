@@ -183,6 +183,10 @@
 .pv-tip {
   color: var(--fg-3);
 }
+/* what Publish will send, is sending or sent: as tall as its sentence from the start, so arming it moves nothing under it */
+.pv-say {
+  min-height: calc(var(--lh-meta) * 2);
+}
 .pv-do {
   display: flex;
   flex-wrap: wrap;

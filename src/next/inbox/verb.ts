@@ -4,7 +4,7 @@
 import type { PrView, TicketView } from '../../../server/index.ts'
 import { actionOf } from '../../../shared/workState.ts'
 import { prRowDo, ticketRowDo } from '../work/rowAct.ts'
-import { heldSays, type Item } from './waiting.ts'
+import type { Item } from './waiting.ts'
 
 export type Verb = {
   word: string
@@ -36,12 +36,8 @@ const opens = (word: string | undefined, id: string): Verb =>
     ? { word, tip: ON_PAGE[word], look: 'act', open: id }
     : { word: 'Open', tip: 'Opens its page', look: 'soft', open: id }
 
-const publishSays = (h: { fixes: number; replies: number }) => {
-  const what = heldSays(h).replace(' · ', ' and ') || 'what is held here'
-  return h.fixes && h.replies
-    ? `Sends ${what} to GitHub: the fixes in one push, then the replies`
-    : `Sends ${what} to GitHub`
-}
+/** Publish has its own button (design/PublishButton.tsx), which says what it sends, asks once more and sends it. */
+const PUBLISH: Verb = { word: 'Publish', tip: '', look: 'publish' }
 
 /** What a row's facts are read from: the entries it stands for. */
 export type Of = {
@@ -49,6 +45,8 @@ export type Of = {
   ticket?: TicketView
   /** a stack's pull requests in the row, bottom first */
   members?: PrView[]
+  /** every pull request the app reads: a stack's Publish is said from all of its own */
+  prs?: PrView[]
   /** a ticket's group in Ship (ExecList groupOf) */
   group?: string
   /** why nothing can run for its repository now (no machine online) */
@@ -65,22 +63,7 @@ export function verbOf(item: Pick<Item, 'state' | 'lead'>, of: Of): Verb {
   if (pr) {
     const at = (path: string) => `/prs/${enc(pr.id)}/${path}`
     const stack = members.length > 1
-    if (state === 'publish') {
-      const all = (stack ? members : [pr]).reduce(
-        (n, p) => ({ fixes: n.fixes + (p.held?.fixes ?? 0), replies: n.replies + (p.held?.replies ?? 0) }),
-        { fixes: 0, replies: 0 },
-      )
-      return {
-        word: 'Publish',
-        busy: 'Sending',
-        done: 'Publishing',
-        sure: 'Publish now',
-        look: 'publish',
-        tip: publishSays(all),
-        write: { path: '/stacks/publish', body: { pr: pr.id } },
-        ...off,
-      }
-    }
+    if (state === 'publish') return PUBLISH
     if (state === 'approved')
       return { word: word!, tip: 'Opens the pull request on GitHub, where you merge it', look: 'act', href: pr.url }
     if (state === 'rebase' && pr.mine)
@@ -122,8 +105,8 @@ export function verbOf(item: Pick<Item, 'state' | 'lead'>, of: Of): Verb {
       }
     }
     const d = state === 'reviewed' ? undefined : prRowDo(pr, of.lacks)
-    // (Publish has its own button, design/PublishButton.tsx: a row that holds something is in the publish state above)
-    if (!d || d.key === 'publish') return opens(pr.mine && state === 'reviewed' ? undefined : word, pr.id)
+    if (d?.key === 'publish') return state === 'failed' ? PUBLISH : opens(word, pr.id) // (one that failed is pressed again)
+    if (!d) return opens(pr.mine && state === 'reviewed' ? undefined : word, pr.id)
     const asks = d.key === 'rerequest'
     return {
       word: word!,

@@ -6,10 +6,12 @@ import { GitCommitHorizontal } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { HeldPr } from '../../../server/held.ts'
 import type { PrView } from '../../../server/index.ts'
+import type { Publishing } from '../../../shared/publish.ts'
 import { Button } from '../../design/Button.tsx'
 import { ErrorState } from '../../design/Empty.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
 import { K } from '../../design/shortcuts.ts'
+import { PublishSay } from '../../design/PublishButton.tsx'
 import { SkeletonText } from '../../design/Skeleton.tsx'
 import { StateChip } from '../../design/StateMark.tsx'
 import { useNow } from '../../lib.ts'
@@ -18,7 +20,7 @@ import { ago } from '../../time.ts'
 import { SectionLabel } from '../kit/Row.tsx'
 import { usePressed } from './acts.ts'
 import { useCurrent } from './current.ts'
-import { RowButton } from './RowButton.tsx'
+import { RowButton, useRowPublish } from './RowButton.tsx'
 import { plainClick } from './Rows.tsx'
 import { useVerbs, type Facts } from './useVerb.ts'
 import type { Item } from './waiting.ts'
@@ -44,8 +46,9 @@ const Said = ({ who, at, quote, children }: { who?: string; at?: string; quote?:
   </li>
 )
 
-/** The fixes and the replies one Publish sends: of the whole stack, where it is one. */
-function Held({ pr }: { pr: PrView }) {
+/** The fixes and the replies one Publish sends: of the whole stack, where it is one, less what stays held (its sentence
+ *  says which: shared/publish.ts). */
+function Held({ pr, view }: { pr: PrView; view?: Publishing }) {
   // (another count is another answer: what is held changed)
   const q = useApi<{ prs: HeldPr[] }>(`/prs/${encodeURIComponent(pr.id)}/held?of=${pr.held?.fixes}.${pr.held?.replies}`)
   if (!q.data)
@@ -55,9 +58,10 @@ function Held({ pr }: { pr: PrView }) {
       <SkeletonText blocks={2} />
     )
   const { prs } = q.data,
-    many = prs.length > 1
-  const fixes = prs.flatMap((p) => p.fixes.map((f) => ({ ...f, of: p.number }))),
-    replies = prs.flatMap((p) => p.replies.map((r) => ({ ...r, of: p.number })))
+    many = prs.length > 1,
+    goes = (ids: string[] | undefined, p: HeldPr) => !ids || ids.includes(p.id)
+  const fixes = prs.filter((p) => goes(view?.lands, p)).flatMap((p) => p.fixes.map((f) => ({ ...f, of: p.number }))),
+    replies = prs.filter((p) => goes(view?.posts, p)).flatMap((p) => p.replies.map((r) => ({ ...r, of: p.number })))
   return (
     <div className="pv-parts">
       {fixes.length > 0 && (
@@ -127,11 +131,11 @@ function Threads({ pr }: { pr: PrView }) {
   )
 }
 
-function Body({ item, of }: { item: Item; of: Facts['of'] }) {
+function Body({ item, of, view }: { item: Item; of: Facts['of']; view?: Publishing }) {
   const { pr, ticket } = of,
     now = useNow(),
     { state } = item.state
-  if (state === 'publish' && pr) return <Held pr={pr} />
+  if (state === 'publish' && pr) return <Held pr={pr} view={view} />
   const error = pr ? pr.job?.state === 'failed' && pr.job.error : ticket?.run?.state === 'failed' && ticket.run.error
   const asked = state === 'asks' ? ticket?.lastComment : undefined
   const red = state === 'ci' ? pr?.ci?.failing : undefined
@@ -194,6 +198,8 @@ export function Preview({
     verbs = useVerbs(focus),
     item = cur?.item
   const { error } = usePressed(item?.key, item?.state.state ?? '')
+  const at = item && verbs(item),
+    pub = useRowPublish(at?.of, at?.verb)
   if (!cur)
     return (
       <section aria-label="What its button does" aria-busy="true" className="pv">
@@ -224,16 +230,22 @@ export function Preview({
               Open
               <Kbd keys={K.inboxOpen} />
             </Button>
-            {!left && verb.word !== 'Open' && <RowButton item={item} verb={verb} onOpen={open} size="md" />}
+            {(pub || (!left && verb.word !== 'Open')) && (
+              <RowButton item={item} verb={verb} pub={pub} words="beside" onOpen={open} size="md" />
+            )}
           </div>
-          {!left && verb.word !== 'Open' && <p className="pv-tip">{verb.off ?? `${verb.tip}.`}</p>}
+          {pub ? (
+            <PublishSay pub={pub} whole className="pv-say" />
+          ) : (
+            !left && verb.tip && verb.word !== 'Open' && <p className="pv-tip">{verb.off ?? `${verb.tip}.`}</p>
+          )}
           {error && (
             <p role="alert" className="pv-tip text-fail-text">
               {error}
             </p>
           )}
         </header>
-        <Body item={item} of={of} />
+        <Body item={item} of={of} view={pub?.view} />
       </div>
     </section>
   )

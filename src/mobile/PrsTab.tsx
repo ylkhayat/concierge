@@ -1,8 +1,8 @@
 // Pull requests: to review and yours, a segmented control between the two (each with what waits on you), then the
 // headings of the desktop's list, what is all clear folded. A row swipes left for Stop, Merge,
 // Explain or GitHub.
-import { CircleEllipsis, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { CircleEllipsis, Layers, Sparkles } from 'lucide-react'
+import { Fragment, useState } from 'react'
 import { short } from '../time.ts'
 import { useSettled } from '../settle.ts'
 import type { PrView } from '../lib.ts'
@@ -12,8 +12,34 @@ import { useSignal } from '../signals.ts'
 import { orderOf, stateOfPr } from '../../shared/workState.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Badge, Cell, Group, NavIcon, Screen, Segmented, SkeletonGroup } from './kit.tsx'
+import { StackPublish } from '../next/work/RowAct.tsx'
+import { PublishButton } from '../design/PublishButton.tsx'
+import { usePublishPr } from '../publishing.ts'
 import { keep, kept, repoOf, usePrActs, type Toast } from './parts.tsx'
 import { on } from './TicketsTab.tsx'
+
+const inStack = (p: PrView) => (p.stack?.length ?? 0) > 1
+const stackOf = (p: PrView) => (inStack(p) ? `${p.repo}#${p.stack![0].number}` : p.id)
+/** Ready rows by what they are published with, a stack's together, in the order the list has them. */
+function together(rows: PrView[]): PrView[][] {
+  const by = new Map<string, PrView[]>()
+  for (const p of rows) by.set(stackOf(p), [...(by.get(stackOf(p)) ?? []), p])
+  return [...by.values()]
+}
+
+/** A stack's line over its ready rows: what its one Publish sends, and that button. Its rows say only what they hold. */
+function StackLine({ of, prs, onOpen }: { of: PrView[]; prs: PrView[]; onOpen: (id: string) => void }) {
+  const p = of[0]
+  return (
+    <Cell
+      icon={Layers}
+      text={`Stack of ${p.stack!.length}`}
+      sub={`${repoOf(p)} · ${of.length} ready`}
+      onClick={() => onOpen(p.id)}
+      act={<StackPublish pr={p} prs={prs} ready size="md" />}
+    />
+  )
+}
 
 export function PrRow({
   p,
@@ -26,7 +52,8 @@ export function PrRow({
   toast: Toast
   onOpen: (id: string) => void
 }) {
-  const acts = usePrActs(p, toast)
+  const acts = usePrActs(p, toast),
+    pub = usePublishPr(p, [p])
   const stack = p.stack ? ` · ${p.stack.findIndex((s) => s.number === p.number) + 1}/${p.stack.length}` : ''
   return (
     <Cell
@@ -41,6 +68,9 @@ export function PrRow({
       }
       onClick={() => onOpen(p.id)}
       acts={acts}
+      act={
+        !p.closed && !inStack(p) && pub.on ? <PublishButton pub={pub} words="float" of={`#${p.number}`} /> : undefined
+      }
     />
   )
 }
@@ -149,7 +179,18 @@ export function PrsTab({
         <>
           {groups.map((g) => (
             <Group key={g.t} head={g.t} n={g.rows.length} folded={g.t === 'All clear'}>
-              {g.rows.map(row)}
+              {mine && g.t === 'Ready to publish'
+                ? together(g.rows).map((of) =>
+                    inStack(of[0]) ? (
+                      <Fragment key={stackOf(of[0])}>
+                        <StackLine of={of} prs={prs} onOpen={onOpen} />
+                        {of.map(row)}
+                      </Fragment>
+                    ) : (
+                      row(of[0])
+                    ),
+                  )
+                : g.rows.map(row)}
             </Group>
           ))}
         </>

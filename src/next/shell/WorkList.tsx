@@ -14,7 +14,7 @@ import { useView } from '../live.tsx'
 import { useAct } from '../../act.ts'
 import { groupedTickets, groupOf } from '../../components/ExecList.tsx'
 import { missingTitle } from '../../components/Missing.tsx'
-import { RowAct } from '../work/RowAct.tsx'
+import { RowAct, StackPublish } from '../work/RowAct.tsx'
 import { prRowDo, ticketRowDo } from '../work/rowAct.ts'
 import { grouped, type Tab } from '../../components/PrList.tsx'
 import { Button, IconButton } from '../../design/Button.tsx'
@@ -167,6 +167,23 @@ export function WorkList({
           : t && ticketRowDo(t, groupOf(t).id)
         return d && <RowAct d={d} />
       }
+  // a stack's Publish, on its line: its ready rows carry none of their own
+  const stackAct =
+    selecting || kind !== 'pr'
+      ? undefined
+      : (rows: Line[]) => {
+          const p = prOf(rows[0].id)
+          return (
+            p?.mine &&
+            prs && (
+              <StackPublish
+                pr={p}
+                prs={prs}
+                ready={rows.some((r) => ['publish', 'publishing'].includes(r.state.state))}
+              />
+            )
+          )
+        }
   const toggle = (id: string) => {
     const why = blocked(id)
     if (why) {
@@ -363,6 +380,7 @@ export function WorkList({
                   }}
                   pickOf={pickOf}
                   actOf={actOf}
+                  stackAct={stackAct}
                   left={kind === 'pr' ? 'Merged or closed: leaving the list' : 'Done or handed over: leaving the list'}
                 />
               ))}

@@ -2,6 +2,8 @@
 // press's own answer only says that the land started; the land ends later, and the server says so on the pull request.
 // So: sent (the press is on its way, or the land has not shown yet), running (the server says it lands), published (it
 // was seen to end: said for a moment, then the button goes or offers what is left), refused (back to rest, with why).
+import { armMachine } from './confirm.ts'
+
 type Timers = { set: (f: () => void, ms: number) => unknown; clear: (t: unknown) => void }
 const clock: Timers = {
   set: (f, ms) => setTimeout(f, ms),
@@ -61,4 +63,70 @@ export function publishMachine(emit: (s: Sent) => void, timers: Timers = clock) 
     },
     stop: () => timers.clear(t),
   }
+}
+
+export const ARMED_MS = 8000 // longer than a yes or a no: there is a sentence to read (recipes.css pub-drain lasts as long)
+
+/** One Publish, however many buttons show it. */
+export type Shown = {
+  armed: boolean
+  /** armed from the keyboard: no timer runs, so nothing drains */
+  held: boolean
+  /** the reason of the last failure has been read, or was there before you pressed */
+  read: boolean
+  /** what the button was called when it was pressed */
+  asked?: string
+  sent: Sent
+}
+const REST: Shown = { armed: false, held: false, read: true, sent: { phase: 'rest' } }
+
+/** The state of one Publish: a row, the pane beside it, a stack's line and the page all show this one, so a press on
+ *  any of them moves them all, and what one has sent another cannot send again. */
+export function publishStore(timers?: Timers & { now: () => number }) {
+  let now = REST
+  const heard = new Set<() => void>()
+  const put = (more: Partial<Shown>) => {
+    now = { ...now, ...more }
+    heard.forEach((f) => f())
+  }
+  const arm = armMachine((armed) => put({ armed }), ARMED_MS, timers),
+    land = publishMachine((sent) => put({ sent }), timers)
+  const under = () => now.sent.phase === 'sent' || now.sent.phase === 'running'
+  const store = {
+    get: () => now,
+    hear: (f: () => void) => {
+      heard.add(f)
+      return () => {
+        heard.delete(f)
+        // (nobody shows it any more: it is not left armed for whoever comes next)
+        if (!heard.size) arm.disarm()
+      }
+    },
+    disarm: () => arm.disarm(),
+    reading: () => now.read || put({ read: true }),
+    /** A press: the first arms it, the second says true, once: send it. */
+    press(label: string, keyboard = false): boolean {
+      if (now.sent.phase !== 'rest') return false
+      if (!now.armed) put({ held: keyboard })
+      return arm.press(keyboard) && store.go(label)
+    },
+    /** As if pressed twice. */
+    go(label: string): boolean {
+      if (under()) return false
+      arm.disarm()
+      put({ read: false, asked: label })
+      land.sent()
+      return true
+    },
+    answered: land.answered,
+    refused: land.refused,
+    server: land.server,
+  }
+  return store
+}
+const stores = new Map<string, ReturnType<typeof publishStore>>()
+export function storeOf(key: string) {
+  const s = stores.get(key) ?? publishStore()
+  stores.set(key, s)
+  return s
 }
