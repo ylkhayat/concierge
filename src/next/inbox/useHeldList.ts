@@ -6,7 +6,12 @@ import { hold, pillOf, type Held, type Keyed } from './hold.ts'
 
 const LOOK_AWAY = 2000 // ms the list is left alone before what waited out is let in
 
-export function useHeldList<T extends Keyed & { section?: string }>(live: T[] | undefined, of: string) {
+/** `wait`: how long it is left alone before what waits out is let in (longer while it says something you can undo). */
+export function useHeldList<T extends Keyed & { section?: string }>(
+  live: T[] | undefined,
+  of: string,
+  wait = LOOK_AWAY,
+) {
   // what is on screen, in the order it was last let in; the first answer is shown as it comes, and so is another list
   // (a different repository, filter or tab: a different list, not this one changing)
   const [shown, setShown] = useState<{ of: string; rows: T[] }>()
@@ -37,9 +42,9 @@ export function useHeldList<T extends Keyed & { section?: string }>(live: T[] | 
   const reading = over || within
   useEffect(() => {
     if (!held.pending || reading) return
-    const t = setTimeout(letIn, LOOK_AWAY)
+    const t = setTimeout(letIn, wait)
     return () => clearTimeout(t)
-  }, [held.pending, reading]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [held.pending, reading, wait]) // eslint-disable-line react-hooks/exhaustive-deps
   return {
     held,
     pill: pillOf(held),

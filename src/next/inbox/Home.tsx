@@ -1,8 +1,8 @@
-// The home pane: what stands beside the list when nothing is open (wide windows). One centred block, no card: "start
+// The home pane: what stands beside Work's list when nothing is open (wide windows). One centred block, no card: "start
 // here" is the first row of the list that is ON SCREEN (the held list, so the pane and the list never disagree while
 // the "2 new" pill waits), why it waits and the one button; under a hairline, the next three as one-line rows. Every
 // part has its height whatever it holds (a two-line title's room, three rows' room), so the block never grows, shrinks
-// or moves as the list is read. The Inbox and Work both draw theirs from `HomePane`.
+// or moves as the list is read. Work's; the Inbox has the pane of its row (Preview.tsx).
 import { K } from '../../design/shortcuts.ts'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
@@ -11,11 +11,8 @@ import { Kbd } from '../../design/Kbd.tsx'
 import { short } from '../../time.ts'
 import { useNow } from '../../lib.ts'
 import { ListRow, SectionLabel } from '../kit/Row.tsx'
-import { useHeldRows } from './heldStore.ts'
 import { Calm } from './Inbox.tsx'
 import { plainClick, type Shown } from './Rows.tsx'
-import { useCounts } from './useInbox.ts'
-import type { Item } from './waiting.ts'
 
 export function HomePane<T extends Shown>({
   rows,
@@ -129,39 +126,5 @@ export function HomePane<T extends Shown>({
         </p>
       </section>
     </div>
-  )
-}
-
-type Held = Item & { gone?: boolean }
-
-/** The Inbox's: the first thing that waits on you, then the next three; when nothing waits, the page's one message. */
-export function Home({
-  focus,
-  hrefOf,
-  onOpen,
-  onWork,
-}: {
-  focus?: string
-  hrefOf: (id: string) => string
-  onOpen: (item: Item) => void
-  onWork: () => void
-}) {
-  const rows = useHeldRows<Held>('inbox'),
-    counts = useCounts(focus)
-  return (
-    <HomePane
-      rows={rows}
-      hrefOf={hrefOf}
-      onOpen={onOpen}
-      next="Up next"
-      keys
-      note={counts.known && counts.shipped > 0 ? `${counts.shipped} shipped today` : undefined}
-      empty={{
-        heading: 'You are caught up',
-        line: counts.known && counts.shipped > 0 ? `${counts.shipped} shipped today` : 'Nothing is waiting on you', // always a line: the block's shape is the same as Work's
-        action: 'See all work',
-        onAction: onWork,
-      }}
-    />
   )
 }

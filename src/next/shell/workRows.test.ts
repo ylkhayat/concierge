@@ -5,9 +5,6 @@ import type { Rules } from '../inbox/waiting.ts'
 import { prRows, prWhy, rowCount, sectionsOf, ticketRows, ticketWhy, unitCount } from './workRows.ts'
 
 const rules: Rules = {
-  waiting: (p) =>
-    !p.aside &&
-    (p.mine ? p.status === 'new' || p.status === 'approved' : p.status === 'ready' || p.status === 'in-review'),
   ticketGroup: (t) => (t.busy ? 'running' : t.bucket),
 }
 const pr = (number: number, more: Partial<PrView> = {}): PrView =>
@@ -81,7 +78,7 @@ test("sections keep the list's order, empty ones are left out, and rows carry th
     { group: { title: 'Running' }, units: [] },
     { group: { title: 'Not started' }, units: [[pr(2, { status: 'new' }), pr(3, { status: 'no-checkout' })]] },
   ]
-  const rows = prRows(groups, rules)
+  const rows = prRows(groups)
   assert.deepEqual(
     rows.map((s) => [s.title, s.rows.length]),
     [
@@ -122,13 +119,10 @@ test('what the agent asks and what failed stand under their own heading, whereve
     cut = pr(106, { status: 'interrupted' })
   const shape = (rows: ReturnType<typeof prRows>) => rows.map((s) => [s.title, s.rows.map((r) => r.id.split('#')[1])])
   // no such heading yet: made, before the ones that come after it, after what waits for Publish
-  let rows = prRows(
-    [
-      { group: { title: 'Ready to publish' }, units: [[pr(1, { mine: true, status: 'to-publish' }), q]] },
-      { group: { title: 'Working' }, units: [[failed]] },
-    ],
-    rules,
-  )
+  let rows = prRows([
+    { group: { title: 'Ready to publish' }, units: [[pr(1, { mine: true, status: 'to-publish' }), q]] },
+    { group: { title: 'Working' }, units: [[failed]] },
+  ])
   assert.deepEqual(shape(rows), [
     ['Ready to publish', ['1']],
     ['Needs you', ['102']],
@@ -136,13 +130,10 @@ test('what the agent asks and what failed stand under their own heading, whereve
   ])
   assert.equal(rows[1].rows[0].section, 'Needs you')
   // one already: the row joins it, and leaves where it sat
-  rows = prRows(
-    [
-      { group: { title: 'Bookmarked' }, units: [[q], [idle]] },
-      { group: { title: 'Needs you' }, units: [[listed], [cut]] },
-    ],
-    rules,
-  )
+  rows = prRows([
+    { group: { title: 'Bookmarked' }, units: [[q], [idle]] },
+    { group: { title: 'Needs you' }, units: [[listed], [cut]] },
+  ])
   assert.deepEqual(shape(rows), [
     ['Bookmarked', ['103']],
     ['Needs you', ['104', '106', '102']],
@@ -172,7 +163,7 @@ test('every count equals the rows under it: a heading, and the list as a whole',
     },
     { group: { title: 'Done' }, units: [[pr(3, { mine: true, closed: true, merged: true })]] },
   ]
-  const rows = prRows(groups, rules)
+  const rows = prRows(groups)
   assert.deepEqual(
     sectionsOf(rows.flatMap((s) => s.rows)).map((s) => s.rows.length),
     rows.map((s) => s.rows.length),

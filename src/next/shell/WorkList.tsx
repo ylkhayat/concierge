@@ -73,7 +73,7 @@ export function WorkList({
     () =>
       kind === 'pr'
         ? prs
-          ? prRows(grouped(prs, query, tab), RULES)
+          ? prRows(grouped(prs, query, tab))
           : undefined
         : ticketRows(groupedTickets(scoped, query), RULES),
     [kind, prs, scoped, query, tab],
@@ -317,7 +317,7 @@ export function WorkList({
         >
           {/* (the rows are as tall as they are: a box of the list's own height let them run over its foot, under the
               agents strip, with the scroll's clear room not counted) */}
-          <div className={`lcol ${listState === 'ready' ? '' : 'h-full'}`}>
+          <div className={`lcol work-rows ${listState === 'ready' ? '' : 'h-full'}`}>
             {/* reading, nothing here, or the rows: one box (the reading and the empty states take the list's height) */}
             <Slot
               hold={false}

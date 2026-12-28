@@ -85,10 +85,10 @@ import { Caught } from '../ui/Caught.tsx'
 import { label, VERSION } from '../version.ts'
 import { VIEWS } from '../views.ts'
 import { useWebMcp } from '../webmcp.ts'
-import { Home } from './inbox/Home.tsx'
 import { Calm, Inbox } from './inbox/Inbox.tsx'
 import { inboxFrom, needsOf } from './inbox/useInbox.ts'
-import type { Item } from './inbox/waiting.ts'
+import { keys as inboxKeys } from './inbox/current.ts'
+import { Preview } from './inbox/Preview.tsx'
 import { Open, type Opened } from './shell/Open.tsx'
 import { rowsOf, summaryOf } from './presence/agentRows.ts'
 import type { FrontDesk } from '../../shared/frontDesk.ts'
@@ -512,6 +512,8 @@ export function NextApp() {
     if (chord.current && Date.now() - chord.current < 900 && e.key in chords) {
       chord.current = 0
       chords[e.key]()
+    } else if (dest === 'inbox' && !selected && inboxKeys.on?.(e)) {
+      // the Inbox's own: the row you are on, its button, putting it away (inbox/Inbox.tsx)
     } else if (listed && (down || up) && !document.querySelector(':popover-open')) {
       const rows = [...document.querySelectorAll<HTMLElement>('[data-inbox-row]')]
       if (dest === 'inbox' || rows.length) {
@@ -849,7 +851,6 @@ export function NextApp() {
   const backLabel = dest === 'inbox' ? 'Inbox' : 'Work' // where the way back goes: the list's own name
   const hrefOf = (id: string) => pathOf('inbox', id)
   const workHref = (id: string) => pathOf('work', id)
-  const openItem = (i: Item) => select(i.id)
   const codebaseRepo =
     dest === 'codebase' ? (selected ?? (focus && repos.includes(focus) ? focus : repos[0])) : undefined
   const awayFocus = listed && !!focus && away.has(focus)
@@ -861,9 +862,8 @@ export function NextApp() {
       selected={selected}
       beside={beside}
       hrefOf={hrefOf}
-      onOpen={openItem}
+      onOpen={select}
       onWork={() => go('work')}
-      onAgents={basic ? undefined : () => go('agents')}
       onAllRepos={() => setFocus(undefined)}
     />
   ) : (
@@ -982,7 +982,11 @@ export function NextApp() {
         <BudgetBanner onAdjust={() => setSettingsOpen('limits')} />
         {/* the frame's areas (shell.css): list | main over list | dock. The list column runs to the window's foot; the chat
             box is in the shell's own `dock` area, the same place on every page */}
-        <div className="shell-body" data-listed={listed ? '' : undefined}>
+        <div
+          className="shell-body"
+          data-listed={listed ? '' : undefined}
+          data-inbox={dest === 'inbox' && beside && !selected && !settingsOpen && !awayFocus ? '' : undefined}
+        >
           {beside && listed && !awayFocus && (
             <aside className={`shell-list ${settingsOpen || focused ? 'hidden' : ''}`}>
               <Caught what="The list" at={dest}>
@@ -1048,7 +1052,7 @@ export function NextApp() {
                           home={
                             beside ? (
                               dest === 'inbox' ? (
-                                <Home focus={focus} hrefOf={hrefOf} onOpen={openItem} onWork={() => go('work')} />
+                                <Preview focus={focus} hrefOf={hrefOf} onOpen={select} />
                               ) : (
                                 <WorkHome
                                   kind={kind}

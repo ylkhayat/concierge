@@ -70,3 +70,346 @@
   top: var(--s-15);
   right: var(--s-15);
 }
+
+/* --- Row.tsx, WorkRow: a piece of work in a list ------------------------------------------------------------------- */
+/* the list measures itself: its rows are laid by its own width, in one of three ways */
+.work-rows {
+  container: list / inline-size;
+
+  --more-w: 52px; /* two icon buttons */
+  --act-w: 160px; /* the longest action of the table (shared/workState.ts) with its key */
+  --id-w: 56px;
+  --word-w: 132px;
+}
+.wrow {
+  display: grid;
+  grid-template: 'lead title meta more act' minmax(var(--row-h), auto) / 18px minmax(0, 1fr) auto var(--more-w) var(
+      --act-w
+    );
+  align-items: center;
+  column-gap: var(--s-2);
+  min-width: 0;
+  margin-inline: calc(var(--pane-pad) - var(--s-2));
+  padding-inline: var(--s-2);
+  border-radius: var(--radius-ctl);
+  color: var(--fg-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  cursor: default;
+  transition: background-color var(--dur) var(--ease-state);
+}
+@media (any-hover: hover) {
+  .wrow:hover {
+    background: var(--surface-hover);
+  }
+}
+.wrow[data-current] {
+  background: var(--sel-fill);
+}
+.wrow[data-picked] {
+  background: var(--sel-wash);
+}
+.wrow[data-dim] > .wrow-link {
+  opacity: 0.55;
+}
+/* the link is the whole row, on the row's own lines; the buttons stand over it */
+.wrow-link {
+  grid-area: 1 / 1 / -1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  align-items: center;
+  margin-inline: calc(var(--s-2) * -1);
+  padding-inline: var(--s-2);
+  border-radius: inherit;
+  color: inherit;
+  outline: none;
+}
+.wrow-lead {
+  grid-area: lead;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: var(--lh-small);
+}
+.wrow-title {
+  grid-area: title;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.wrow-id {
+  flex: none;
+  width: var(--id-w);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.wrow-title > b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-1);
+  font-weight: var(--font-weight-medium);
+}
+.wrow[data-quiet] .wrow-title > b {
+  color: var(--fg-2);
+  font-weight: 400;
+}
+/* (it gives way first: the title is cut only when nothing of this is left) */
+.wrow-title > .wrow-from {
+  flex: 1 100000 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-4);
+  font-size: var(--fs-meta);
+}
+.wrow-meta {
+  grid-area: meta;
+  display: grid;
+  grid-template-columns: var(--word-w) 36px;
+  align-items: center;
+  column-gap: var(--s-2);
+  min-width: 0;
+}
+.wrow-meta > .wrow-from {
+  display: none;
+}
+.wrow-word {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-medium);
+}
+.wrow-age {
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+/* (on one line it takes the place of the word and the age it speaks over, and more lines when it needs them) */
+.wrow-fail {
+  color: var(--st-fail-text);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  overflow-wrap: anywhere;
+}
+.wrow-meta > .wrow-fail {
+  grid-column: 1 / -1;
+  padding-block-end: var(--s-1);
+}
+.wrow-more,
+.wrow-act {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  pointer-events: none;
+}
+.wrow-more > *,
+.wrow-act > * {
+  pointer-events: auto;
+}
+.wrow-more {
+  grid-area: more;
+  gap: var(--s-05);
+}
+.wrow-act {
+  grid-area: act;
+  gap: var(--s-15);
+}
+.wrow-keys,
+.wrow:not([data-current], :hover, :focus-within) > .wrow-more {
+  visibility: hidden;
+}
+.wrow[data-current] > .wrow-act > .wrow-keys {
+  visibility: visible;
+}
+.wrow-gone {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--row-h);
+  padding-inline: var(--pane-pad);
+  color: var(--fg-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+/* rows on their way: the row's own height and marks, still */
+.lskel {
+  display: grid;
+  grid-template: 'lead title' var(--row-h) / 18px minmax(0, 1fr);
+  column-gap: var(--s-2);
+  align-items: center;
+  padding-inline: var(--pane-pad);
+}
+.lskel > :first-child {
+  width: 16px;
+  height: 16px;
+  margin-inline: auto;
+}
+.lskel > :last-child {
+  display: none;
+}
+@media (hover: none) {
+  .wrow > .wrow-more {
+    visibility: visible;
+  }
+}
+/* a heading that folds */
+.wgroup {
+  min-width: 0;
+  color: var(--fg-2);
+  font-size: var(--fs-meta);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--lh-meta);
+}
+.wgroup[data-open] {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-over);
+  background: var(--bg-app);
+  color: var(--fg-3);
+}
+.wgroup-hit.row {
+  gap: var(--s-15);
+  width: calc(100% + 16px - 2 * var(--pane-pad));
+  color: inherit;
+  font: inherit;
+}
+.wgroup-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--fg-3);
+  transition: rotate var(--dur) var(--ease-state);
+}
+.wgroup[data-open] .wgroup-mark {
+  rotate: 90deg;
+}
+.wgroup .count {
+  color: var(--fg-4);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.wgroup-hint {
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-4);
+  font-weight: 400;
+}
+/* the title over the state, the action at the right of both */
+@container list (max-width: 899.98px) {
+  .lskel {
+    grid-template: 'lead title' auto '. meta' auto / 18px minmax(0, 1fr);
+    align-content: center;
+    row-gap: var(--s-2);
+    height: var(--row-h-2);
+  }
+  .lskel > :last-child {
+    display: block;
+    grid-column: 2;
+  }
+  .wrow {
+    grid-template: 'lead title more act' auto 'lead meta more act' auto / 18px minmax(0, 1fr) auto auto;
+    align-content: center;
+    min-height: var(--row-h-2);
+    padding-block: var(--s-15);
+  }
+  .wrow-link {
+    margin-block: calc(var(--s-15) * -1);
+    padding-block: var(--s-15);
+  }
+  .wrow-link > .wrow-lead {
+    align-self: start;
+  }
+  .wrow-id {
+    width: auto;
+  }
+  .wrow-title > .wrow-from {
+    display: none;
+  }
+  /* a dot before each part but the first of its line: the line's own start clips it, so a line that wraps never
+     begins or ends with one */
+  .wrow-meta {
+    display: flex;
+    flex-wrap: wrap;
+    margin-inline-start: calc(var(--s-3) * -1);
+    clip-path: inset(0 0 0 var(--s-3));
+    column-gap: 0;
+    font-size: var(--fs-meta);
+    line-height: var(--lh-meta);
+  }
+  .wrow-meta > * {
+    position: relative;
+    padding-inline-start: var(--s-3);
+  }
+  .wrow-meta > *::before {
+    position: absolute;
+    inset-inline-start: var(--s-1);
+    color: var(--fg-4);
+    font-weight: 400;
+    content: '·';
+  }
+  .wrow-meta > .wrow-from {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wrow-meta > .wrow-fail {
+    flex-basis: 100%;
+    padding-block-end: 0;
+  }
+  .wrow-gone {
+    min-height: var(--row-h-2);
+  }
+}
+/* the title has the line; the action comes down beside the state */
+@container list (max-width: 559.98px) {
+  .wrow {
+    grid-template: 'lead title title' auto 'lead meta act' auto / 18px minmax(0, 1fr) auto;
+    row-gap: var(--s-05);
+  }
+  .wrow-more,
+  .wrow-keys,
+  .wgroup-hint {
+    display: none;
+  }
+}
+/* a finger: the button is the height of one */
+@media (pointer: coarse) {
+  .wrow-act > :is(button, a) {
+    min-height: var(--ctl-lg);
+  }
+}
+/* the button of a row, through what its press comes to: every word it may say is laid in one place, so it is as wide as
+   the longest and nothing beside it moves. Publish has the colour of what waits for it; it is the one button that does */
+.wact {
+  flex: none;
+}
+.wact > .swap > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-1);
+  white-space: nowrap;
+}
+.wact.wact[data-look='publish'] {
+  background: var(--st-publish);
+  color: var(--on-publish);
+}
+@media (any-hover: hover) {
+  .wact.wact[data-look='publish']:hover:not(:disabled) {
+    background: color-mix(in oklch, var(--st-publish) 88%, var(--fg-1));
+    color: var(--on-publish);
+  }
+}

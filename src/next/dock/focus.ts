@@ -12,7 +12,10 @@ export type Spot = { page: string; item: boolean; pr: boolean }
 export function pageKeys(at: Spot): ReadonlySet<string> {
   const live = Object.values(SHORTCUTS).filter(
     (s) =>
-      (s.where === 'everywhere' || s.where === 'list' || (s.where === 'item' && at.item)) &&
+      // (the Inbox's own keys act on its rows, which stand still behind an open item: there they are letters)
+      (s.where === 'everywhere' ||
+        (s.where === 'list' && !(at.item && s.page === 'inbox')) ||
+        (s.where === 'item' && at.item)) &&
       (!s.page || s.page === at.page || (s.page === 'pr' && at.pr)) &&
       !s.typing &&
       s.verb !== 'write',
@@ -81,11 +84,16 @@ export function escAction(f: {
   return f.focused ? 'blur' : 'none'
 }
 
+/** Where the page's list has the keyboard, not the box: the Inbox with nothing open is worked with bare keys (its row's
+ *  Enter, E, H …), so arriving there takes no focus. A letter it has no use for, `c` and a click still go to the box. */
+const LIST_HAS_KEYS = 'app:inbox'
+
 /** What changed between two renders of the dock, as the reason to take the focus (the first that applies). */
 export function changeOf(
   was: { key: string; mode: string; place: string } | undefined,
   now: { key: string; mode: string; place: string },
 ): Reason | undefined {
+  if (now.key === LIST_HAS_KEYS) return undefined
   if (!was) return 'mount'
   if (was.key !== now.key) return 'target'
   if (was.mode !== now.mode) return 'mode'

@@ -93,6 +93,8 @@ const KNOWN_VERBS: Record<string, string[]> = {
   k: ['move', 'open'], // the list's "up"; a PR's Check
   left: ['move', 'sibling'], // a column, a step of a tour; on an item the pane beside
   right: ['move', 'sibling'],
+  h: ['drop', 'move'], // the Inbox snoozes; Standup's column to the left
+  z: ['toggle', 'undo'], // the Inbox brings back what was put away; an item gives a pane the room
   'alt+up': ['move', 'reorder'], // the agents; an account's place in Settings
   'alt+down': ['move', 'reorder'],
 }

@@ -6,7 +6,7 @@ import { Confirm } from '../../design/Confirm.tsx'
 import { useBasic } from '../../level.ts'
 import { api } from '../../lib.ts'
 import { refresh, useApi } from '../../query.ts'
-import { SectionLabel } from '../kit/Row.tsx'
+import { SectionLabel, WorkRow } from '../kit/Row.tsx'
 import { openSkill } from '../../components/skillHealth/openSkill.ts'
 import type { ReadyView } from '../../components/skillHealth/AutoBudget.tsx'
 import type { Ready } from '../../../server/skillAuto.ts'
@@ -30,43 +30,35 @@ export function SkillPlans({ plans }: { plans: Ready[] }) {
       <SectionLabel className="lsection">Skills</SectionLabel>
       <ul>
         {plans.map((r) => (
-          <li key={r.key} className="relative">
-            <a
-              href={basic ? undefined : '/skills'}
-              onClick={basic ? undefined : plainClick(() => openSkill.want(r.name))}
-              className="lrow"
-              style={{ paddingRight: 96 }} // Open PR sits there, over the row's end
-            >
-              <span aria-hidden className="lrow-lead">
-                <span className="lrow-dot bg-fg-4" />
-              </span>
-              <span className="lrow-title">{readyWords(r)}</span>
-              <span className="lrow-meta">
-                <Sparkles aria-hidden className="lrow-kind" />
-                <span className="lrow-ref">plan</span>
-                <span className="lrow-why">
-                  {r.edits} edit{r.edits === 1 ? '' : 's'}
-                </span>
-              </span>
-            </a>
-            <span className="absolute top-1/2 right-pane-pad -translate-y-1/2">
-              <Confirm
-                variant="ghost"
-                size="sm"
-                confirm="Open PR?"
-                detail="One commit, opened as a pull request"
-                run={() =>
-                  api('/skills/health/approve', { key: r.key, how: 'pr', confirm: true }).then(
-                    (x: { error?: string }) => {
-                      if (x?.error) throw new Error(x.error)
-                      refresh('/skills/ready')
-                    },
-                  )
-                }
-              >
-                Open PR
-              </Confirm>
-            </span>
+          <li key={r.key}>
+            <WorkRow
+              lead={<Sparkles className="size-3.5 text-fg-4" />}
+              id="Plan"
+              name={readyWords(r)}
+              from={`${r.edits} edit${r.edits === 1 ? '' : 's'}`}
+              link={{
+                href: basic ? undefined : '/skills',
+                onClick: basic ? undefined : plainClick(() => openSkill.want(r.name)),
+              }}
+              act={
+                <Confirm
+                  variant="ghost"
+                  size="sm"
+                  confirm="Open PR?"
+                  detail="One commit, opened as a pull request"
+                  run={() =>
+                    api('/skills/health/approve', { key: r.key, how: 'pr', confirm: true }).then(
+                      (x: { error?: string }) => {
+                        if (x?.error) throw new Error(x.error)
+                        refresh('/skills/ready')
+                      },
+                    )
+                  }
+                >
+                  Open PR
+                </Confirm>
+              }
+            />
           </li>
         ))}
       </ul>

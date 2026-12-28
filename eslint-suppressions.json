@@ -954,22 +954,7 @@
       "count": 1
     }
   },
-  "src/next/inbox/Inbox.tsx": {
-    "design/no-eslint-disable": {
-      "count": 1
-    }
-  },
-  "src/next/inbox/SkillPlans.tsx": {
-    "design/no-position-class": {
-      "count": 1
-    }
-  },
   "src/next/inbox/useHeldList.ts": {
-    "design/no-eslint-disable": {
-      "count": 1
-    }
-  },
-  "src/next/inbox/useInbox.ts": {
     "design/no-eslint-disable": {
       "count": 1
     }

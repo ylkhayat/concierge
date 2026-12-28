@@ -1,3 +1,4 @@
+import { setAside as putAside } from '../aside.ts'
 import { useAway } from '../away.ts'
 import { Swap } from '../design/Swap.tsx'
 import { hrefOf, linkTo } from '../links.ts'
@@ -205,7 +206,7 @@ export const GROUPS: Group[] = [
 /** A ticket that waits on you, as every count of them says it (the rail's badge, the page's chip, Today): it needs
  *  you or is to tend, and isn't dimmed or set aside. One definition, so the numbers agree wherever they are shown. */
 export const WAITS = ['needs-you', 'tend', 'failed']
-export const ticketWaits = (t: TicketView) => !t.dimmed && !t.aside && WAITS.includes(groupOf(t).id)
+export const ticketWaits = (t: TicketView) => !t.dimmed && !t.aside && !t.snoozed && WAITS.includes(groupOf(t).id)
 export const groupOf = (t: TicketView) => GROUPS.find((g) => g.match(t))!
 
 /** The list's sections, by who acts next, so its top always says where to look: you, the agents, nobody yet. */
@@ -451,7 +452,7 @@ export function ExecList({
     const keys = on
       ? [whole && t.stack ? `stack:ticket:${t.stack.key}` : `ticket:${t.id}`]
       : [...ids.map((id) => `ticket:${id}`), ...(t.stack ? [`stack:ticket:${t.stack.key}`] : [])]
-    Promise.all(keys.map((key) => api('/aside', { key, on }))).then(
+    putAside(keys, on).then(
       () =>
         toast(
           on

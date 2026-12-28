@@ -42,8 +42,8 @@ function liveEvents(
   scope?: string,
 ): Pick<EventSource, 'addEventListener' | 'close'> & { onopen: (() => void) | null; onerror: (() => void) | null } {
   const url = `/api/events${scope ? `?scope=${scope}` : ''}` // tabs share one stream per scope: the worker's name says which
-  // (in the preview a page opened with ?mock=states streams on its own: the mock knows it by its address, a worker has none)
-  const alone = import.meta.env.DEV && new URLSearchParams(location.search).get('mock') === 'states'
+  // (in the preview a page opened with ?mock=states or ?mock=inbox… streams on its own: the mock knows it by its address, a worker has none)
+  const alone = import.meta.env.DEV && /^(states|inbox)/.test(new URLSearchParams(location.search).get('mock') ?? '')
   if (alone || typeof SharedWorker === 'undefined') return new EventSource(url) as never
   const t = Object.assign(new EventTarget(), {
     onopen: null as (() => void) | null,

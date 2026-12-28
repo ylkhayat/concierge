@@ -107,6 +107,11 @@ const DEFS = {
   listOpen: d('enter', 'Open the row you are on', 'open', 'list'),
   listFilter: d('/', 'Filter the list', 'find', 'list'),
   listOut: d('esc', 'Back to the list, clear the filter', 'out', 'list'),
+  // the Inbox: the row you are on, without opening it (Enter presses its button there)
+  inboxOpen: d('o', 'Open the row you are on', 'open', 'list', { page: 'inbox' }),
+  inboxAside: d('e', 'Set it aside', 'drop', 'list', { page: 'inbox' }),
+  inboxSnooze: d('h', 'Snooze it', 'drop', 'list', { page: 'inbox' }),
+  inboxUndo: d('z', 'Bring back the last one put away', 'undo', 'list', { page: 'inbox' }),
   // Standup
   dayPrev: d('[', 'The day before', 'sibling', 'list', { page: 'standup' }),
   dayNext: d(']', 'The day after', 'sibling', 'list', { page: 'standup' }),

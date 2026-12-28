@@ -49,7 +49,7 @@ export function ShellBoot() {
       </header>
       <div className="relative min-h-0 flex-1">
         <div className="list-scroll">
-          <div className="lcol h-full">
+          <div className="lcol work-rows h-full">
             <Reading />
           </div>
         </div>

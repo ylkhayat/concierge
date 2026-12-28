@@ -1,3 +1,4 @@
+import { setAside } from '../aside.ts'
 import { Tabs } from './Tabs.tsx'
 import { Swap } from '../design/Swap.tsx'
 import { useAway } from '../away.ts'
@@ -57,6 +58,7 @@ export const tabOf = (p: PrView): Tab => (p.mine ? 'mine' : 'review')
 /** What counts toward a tab's badge: work that is waiting on you. */
 export const waiting = (p: PrView) =>
   !p.aside &&
+  !p.snoozed &&
   (p.mine ? p.status === 'new' || p.status === 'approved' : p.status === 'ready' || p.status === 'in-review')
 
 /** "repo#bottom" for PRs in a stack: members share it. */
@@ -164,7 +166,7 @@ export function PrList({
       const keys = on
         ? [stack ? `stack:${stackKey(p)}` : `pr:${p.id}`]
         : [`pr:${p.id}`, ...(p.stack ? [`stack:${stackKey(p)}`] : [])]
-      return Promise.all(keys.map((key) => api('/aside', { key, on }))).then(
+      return setAside(keys, on).then(
         () => toast(on ? `${said} set aside: it waits at the foot of the list` : `${said} is back`),
         (e: Error) => {
           setOver((o) => ({ ...o, ...Object.fromEntries(ids.map((id) => [id, { ...o[id], aside: !on }])) }))

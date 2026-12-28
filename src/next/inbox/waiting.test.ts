@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PrView, TicketView } from '../../../server/index.ts'
-import { lookOf } from '../../../shared/workState.ts'
-import { inboxOf, needsYou, summaryOf, shippedToday, thenOf, toReview, type Rank, type Rules } from './waiting.ts'
+import {
+  awaySays,
+  calmOf,
+  closedGroups,
+  entriesOf,
+  hintOf,
+  inList,
+  isYours,
+  likelyNext,
+  needsOf,
+  sumOf,
+  unitsOf,
+  type Rules,
+} from './waiting.ts'
 
-// the lists' own rules, as they stand in PrList.tsx (waiting) and ExecList.tsx (groupOf)
+// the lists' own rule, as it stands in ExecList.tsx (groupOf)
 const rules: Rules = {
-  waiting: (p) =>
-    !p.aside &&
-    (p.mine ? p.status === 'new' || p.status === 'approved' : p.status === 'ready' || p.status === 'in-review'),
   ticketGroup: (t) =>
     t.busy
       ? 'running'
@@ -33,227 +42,140 @@ const pr = (number: number, more: Partial<PrView> = {}): PrView =>
   }) as PrView
 const ticket = (id: string, bucket: string, more: Partial<TicketView> = {}): TicketView =>
   ({ id, title: `Ticket ${id}`, bucket, busy: false, prs: [], updatedAt: at(30), ...more }) as unknown as TicketView
-const keys = (prs: PrView[], tickets: TicketView[]) => inboxOf(prs, tickets, rules).map((i) => i.key)
+const flow = (state: string, more = {}) => ({ state, step: 3, why: '', also: [], ...more }) as unknown as PrView['flow']
+const held = (n: number, more: Partial<PrView> = {}) =>
+  pr(n, { mine: true, status: 'to-publish', held: { fixes: 2, replies: 1 }, ...more })
+const working = (n: number, more: Partial<PrView> = {}) =>
+  pr(n, { mine: true, status: 'preparing', flow: flow('working'), ...more })
+const items = (prs: PrView[], tickets: TicketView[] = []) => unitsOf(entriesOf(prs, tickets, rules))
+const NOW = Date.UTC(2026, 0, 10, 12, 0)
+const stackOf = (...ns: number[]) => ns.map((number) => ({ repo: 'acme/app', number })) as PrView['stack']
 
-test('the order is who is asked first: a question, a failed run, your PR, a review, a ticket to start', () => {
-  const prs = [
-    pr(1, { status: 'ready' }), // waits for your review
-    pr(2, { mine: true, status: 'new', awaiting: 2 }), // your PR has feedback
-    pr(3, { status: 'failed', flow: { state: 'failed', step: 1, why: '', also: [] } }), // its run failed
-    pr(4, { status: 'ready', flow: { state: 'asks', step: 3, why: '', also: [] } }), // the agent asks
-  ]
-  const tickets = [ticket('AC-1', 'todo'), ticket('AC-2', 'needs-you')]
-  assert.deepEqual(
-    inboxOf(prs, tickets, rules).map((i) => [i.rank, i.key]),
+test('what is ready to publish is first, then what needs you, then what failed; newest first within a state', () => {
+  const all = items(
     [
-      ['asks', 'pr:acme/app#4'],
-      ['asks', 'ticket:AC-2'],
-      ['failed', 'pr:acme/app#3'],
-      ['yours', 'pr:acme/app#2'],
-      ['review', 'pr:acme/app#1'],
-      ['start', 'ticket:AC-1'],
+      pr(1, { mine: true, status: 'failed', flow: flow('failed') }),
+      pr(2, { mine: true, status: 'new', awaiting: 2 }),
+      pr(3, { mine: true, status: 'ready', flow: flow('asks') }),
+      held(9),
+      held(4),
+      working(5),
+    ],
+    [ticket('AC-1', 'needs-you')],
+  )
+  assert.deepEqual(
+    all.map((i) => [i.group, i.key]),
+    [
+      ['Ready to publish', 'pr:acme/app#4'],
+      ['Ready to publish', 'pr:acme/app#9'],
+      ['Needs you', 'pr:acme/app#3'],
+      ['Needs you', 'ticket:AC-1'],
+      ['Needs you', 'pr:acme/app#2'],
+      ['Failing', 'pr:acme/app#1'],
+      ['Working', 'pr:acme/app#5'],
     ],
   )
+  assert.equal(needsOf(all), 6)
+  assert.equal(sumOf(all), '6 need you · 1 is moving without you')
 })
 
-test('newest first within a rank, PRs and tickets together', () => {
-  const prs = [
-    pr(1, { status: 'ready', updatedAt: at(50) }),
-    pr(2, { status: 'ready', updatedAt: at(5) }),
-    pr(3, { status: 'in-review', updatedAt: at(20) }),
-  ]
-  assert.deepEqual(
-    keys(prs, []),
-    ['pr:acme/app#2', 'pr:acme/app#1', 'pr:acme/app#3'],
-    'a review you are partway through is up next, after the ones that wait',
-  )
-  const asks = [
-    ticket('AC-1', 'needs-you', { updatedAt: at(90), lastComment: { at: at(1) } as TicketView['lastComment'] }),
-    ticket('AC-2', 'needs-you', { updatedAt: at(10) }),
-  ]
-  assert.deepEqual(
-    keys([pr(4, { updatedAt: at(5), flow: { state: 'asks', step: 3, why: '', also: [] } })], asks),
-    ['ticket:AC-1', 'pr:acme/app#4', 'ticket:AC-2'],
-    'a question is as new as the comment that asked it',
-  )
-})
-
-test('one row for one thing: the first rule that fits wins', () => {
-  // your PR, approved, with red CI, whose agent asks: it is a question, once
-  const both = pr(1, { mine: true, status: 'approved', flow: { state: 'asks', step: 3, why: '', also: [] } })
-  assert.deepEqual(
-    inboxOf([both], [], rules).map((i) => i.rank),
-    ['asks'],
-  )
-  // a PR and a ticket with the same name stay two rows
-  assert.equal(new Set(keys([pr(1, { status: 'ready' })], [ticket('acme/app#1', 'needs-you')])).size, 2)
-})
-
-test('what an agent has, what is done and what you put aside is not in it', () => {
-  const prs = [
-    pr(1, { status: 'preparing' }),
-    pr(2, { status: 'queued', mine: true }),
-    pr(3, { status: 'ready', closed: true }),
-    pr(4, { status: 'ready', aside: true }),
-    pr(5, { status: 'reviewed' }),
-    pr(6, { mine: true, status: 'clear' }),
-  ]
-  const tickets = [
-    ticket('AC-1', 'needs-you', { busy: true }),
-    ticket('AC-2', 'tend', { dimmed: true }),
-    ticket('AC-3', 'needs-you', { aside: true }),
-    ticket('AC-4', 'in-progress'),
-    ticket('AC-5', 'shipped'),
-    ticket('AC-6', 'backlog'),
-  ]
-  assert.deepEqual(keys(prs, tickets), [])
-})
-
-test('a ticket is yours to start only while nothing has touched it', () => {
-  const tickets = [
-    ticket('AC-1', 'todo'),
-    ticket('AC-2', 'todo', { queued: { at: at(1) } as unknown as TicketView['queued'] }),
-    ticket('AC-3', 'todo', { prs: [{ repo: 'acme/app', number: 9 }] as TicketView['prs'] }),
-    ticket('AC-4', 'todo', { run: { state: 'done' } as TicketView['run'] }),
-  ]
-  assert.deepEqual(keys([], tickets), ['ticket:AC-1'])
-})
-
-test('what waits on you is amber, never the blue of an agent at work', () => {
-  const tone = (p: PrView) => lookOf(inboxOf([p], [], rules)[0].state.state).tone
-  assert.equal(tone(pr(1, { status: 'ready' })), 'wait')
-  assert.equal(tone(pr(1, { mine: true, status: 'new', awaiting: 1 })), 'wait')
-})
-
-test('why it waits is said in plain words', () => {
-  const why = (prs: PrView[], tickets: TicketView[] = []) => inboxOf(prs, tickets, rules)[0]?.why
-  assert.equal(why([pr(1, { status: 'ready' })]), 'Ready for you')
-  assert.equal(why([pr(1, { status: 'in-review' })]), 'Ready for you · partway through')
-  assert.equal(why([pr(1, { mine: true, status: 'new', awaiting: 2, unresolved: 3 })]), 'Threads to answer · 2')
-  assert.equal(why([pr(1, { mine: true, status: 'new' })]), 'Threads to answer · in the review itself')
-  assert.equal(why([pr(1, { mine: true, status: 'approved' })]), 'Approved')
+test('a row says where it is from and what is worth knowing first', () => {
+  const from = (p: PrView) => items([p])[0].from
+  assert.equal(from(held(1)), 'app · 2 fixes · 1 reply')
+  assert.equal(from(pr(2, { mine: true, status: 'new', awaiting: 4 })), 'app · 4 threads')
   assert.equal(
-    why([pr(1, { mine: true, status: 'reviewed', flow: { state: 'ci-failed', step: 3, why: '', also: [] } })]),
-    'CI failing',
-  )
-  assert.equal(why([pr(1, { status: 'interrupted' })]), 'Interrupted')
-  assert.equal(why([], [ticket('AC-1', 'needs-you')]), 'Asks you')
-  assert.equal(
-    why([], [ticket('AC-1', 'in-progress', { run: { state: 'failed', phase: 'checking' } as TicketView['run'] })]),
-    'Failed · while running checks',
-  )
-  assert.equal(why([], [ticket('AC-1', 'todo', { run: { state: 'failed' } as TicketView['run'] })]), 'Failed')
-  assert.equal(
-    why([], [ticket('AC-1', 'tend', { pr: { ci: 'success', openThreads: 2 } as TicketView['pr'] })]),
-    'Threads to answer · 2',
-  )
-  assert.equal(
-    why([], [ticket('AC-1', 'tend', { pr: { ci: 'failure', openThreads: 1 } as TicketView['pr'] })]),
-    'CI failing · 1 thread to answer',
-  )
-  for (const i of inboxOf(
-    [pr(1, { status: 'ready' }), pr(2, { mine: true, status: 'new' })],
-    [ticket('AC-1', 'tend'), ticket('AC-2', 'todo')],
-    rules,
-  ))
-    assert.ok(i.why && !/undefined|null|NaN/.test(i.why), i.why)
-})
-
-test('a row says where it lives, short', () => {
-  assert.deepEqual(
-    inboxOf([pr(12, { status: 'ready' })], [ticket('AC-7', 'needs-you')], rules)
-      .map((i) => i.ref)
-      .sort(),
-    ['AC-7', 'app#12'],
-  )
-})
-
-test('what shipped today is counted from the lists', () => {
-  const now = Date.UTC(2026, 0, 10, 12, 0)
-  assert.equal(
-    shippedToday(
-      [
-        pr(1, { mine: true, merged: true, closedAt: new Date(now - 3600e3).toISOString() }),
-        pr(2, { mine: true, merged: true, closedAt: new Date(now - 3 * 86400e3).toISOString() }),
-        pr(3, { merged: true, closedAt: new Date(now).toISOString() }),
-        pr(4, { mine: true, closed: true, closedAt: new Date(now).toISOString() }),
-      ],
-      [
-        ticket('AC-1', 'closed', { closed: true, doneAt: new Date(now - 60e3).toISOString(), stateType: 'completed' }),
-        ticket('AC-2', 'closed', { closed: true, doneAt: new Date(now - 60e3).toISOString(), stateType: 'canceled' }),
-      ],
-      now,
+    from(
+      pr(3, {
+        mine: true,
+        status: 'ci-failed',
+        ci: { sha: 'x', state: 'failure', failing: ['unit', 'e2e', 'lint'] } as PrView['ci'],
+      }),
     ),
-    2,
+    'app · unit, e2e and 1 more',
   )
 })
 
-test('what is owed now is counted; what is up next is not', () => {
-  const items = inboxOf(
-    [pr(1, { status: 'ready' }), pr(2, { status: 'in-review' }), pr(3, { mine: true, status: 'approved' })],
-    [ticket('AC-1', 'todo'), ticket('AC-2', 'needs-you')],
-    rules,
-  )
+test('a stack is one row, under the pull request whose move it is, and counts as one', () => {
+  const stack = stackOf(11, 12, 13)
+  const all = items([
+    working(11, { stack }),
+    pr(13, { mine: true, status: 'ci-failed', stack }),
+    held(12, { stack }),
+    held(20),
+  ])
+  assert.equal(all.length, 2)
+  const s = all.find((i) => i.kind === 'stack')!
+  assert.equal(s.key, 'stack:acme/app#11')
+  assert.equal(s.lead.id, 'acme/app#12')
+  assert.equal(s.group, 'Ready to publish')
+  assert.deepEqual(s.members, ['pr:acme/app#11', 'pr:acme/app#12', 'pr:acme/app#13'])
+  assert.match(s.from, /^app · stack of 3 · /)
+  assert.equal(needsOf(all), 2)
+})
+
+test("a ticket that only says what its pull request says is that pull request's row", () => {
+  const own = {
+    prs: [{ repo: 'acme/app', number: 1 }] as TicketView['prs'],
+    pr: { openThreads: 2 } as TicketView['pr'],
+  }
   assert.deepEqual(
-    needsYou(items).map((i) => i.key),
-    ['ticket:AC-2', 'pr:acme/app#3'],
-  )
-  assert.deepEqual(
-    toReview(items).map((i) => i.key),
+    items([pr(1, { mine: true, status: 'new', awaiting: 2 })], [ticket('AC-1', 'tend', own)]).map((i) => i.key),
     ['pr:acme/app#1'],
-    'a review asked of you is its own section, counted apart',
   )
+  // its pull request is not listed here: the ticket is the row
   assert.deepEqual(
-    items.slice(3).map((i) => i.key),
-    ['pr:acme/app#2', 'ticket:AC-1'],
-    'up next comes under, in rank order',
+    items([], [ticket('AC-1', 'tend', own)]).map((i) => i.key),
+    ['ticket:AC-1'],
   )
+  // it asks for itself: both are
+  assert.equal(items([pr(1, { mine: true, status: 'new', awaiting: 2 })], [ticket('AC-1', 'needs-you', own)]).length, 2)
 })
 
-test("the home pane gets one line per kind under each counted section, and its sums are the list's own counts", () => {
-  const items = inboxOf(
-    [
-      pr(1, { status: 'ready' }),
-      pr(3, { mine: true, status: 'approved' }),
-      pr(4, { mine: true, status: 'new', awaiting: 2 }),
-      pr(5, { mine: true, status: 'new', awaiting: 1 }),
-    ],
-    [ticket('AC-1', 'todo'), ticket('AC-2', 'needs-you'), ticket('AC-3', 'needs-you')],
-    rules,
-  )
-  const s = summaryOf(items)
+test('what is closed, dismissed or not begun is not here', () => {
   assert.deepEqual(
-    s.map((g) => [g.title, g.n]),
-    [
-      ['Needs you', needsYou(items).length],
-      ['To review', 1],
-    ],
-  )
-  assert.deepEqual(
-    s[0].kinds.map((k) => [k.label, k.n, k.first.id]),
-    [
-      ['Asks you', 2, 'AC-2'],
-      ['Approved', 1, 'acme/app#3'],
-      ['Threads to answer', 2, 'acme/app#4'],
-    ],
-  )
-  assert.equal(
-    s[0].kinds.reduce((n, k) => n + k.n, 0),
-    s[0].n,
-  )
-  assert.deepEqual(
-    summaryOf(inboxOf([], [ticket('AC-1', 'todo')], rules)),
+    items([held(1, { closed: true }), held(2, { dismissed: true } as never)], [ticket('AC-1', 'todo')]),
     [],
-    'what could be started is not something that waits',
   )
 })
 
-test('the home pane says what comes after the first item in one plain sentence', () => {
-  const at = (...ranks: Rank[]) => ranks.map((rank) => ({ rank }))
-  assert.equal(thenOf([]), '')
-  assert.equal(
-    thenOf(at('asks', 'asks', 'asks', 'asks', 'failed', 'yours', 'yours', 'yours', 'yours', 'yours')),
-    'then 4 more questions, 1 failed run, 5 PRs with feedback',
+test('set aside and snoozed are out of the list and its counts, and said at the foot', () => {
+  const all = items([
+    held(1, { aside: true }),
+    held(2, { snoozed: { until: at(-60) } as PrView['snoozed'] }),
+    held(3, { snoozed: {} as PrView['snoozed'] }),
+    held(4),
+  ])
+  assert.deepEqual(
+    inList(all).map((i) => i.key),
+    ['pr:acme/app#4'],
   )
-  assert.equal(thenOf(at('start')), 'then 1 more ticket to start')
+  assert.equal(needsOf(all), 1)
+  assert.equal(awaySays(all), 'Set aside 1 · Snoozed 2')
+  assert.equal(awaySays(items([held(4)])), '')
+})
+
+test('part of a stack put away leaves the rest a row of its own', () => {
+  const stack = stackOf(1, 2, 3)
+  const all = items([held(1, { stack, aside: true }), held(2, { stack }), held(3, { stack })])
+  assert.deepEqual(
+    inList(all).map((i) => i.members),
+    [['pr:acme/app#2', 'pr:acme/app#3']],
+  )
+  assert.equal(needsOf(all), 1)
+})
+
+test('the closed headings say what comes of them next', () => {
+  const all = items([
+    working(5, { updatedAt: at(50) }),
+    working(6, { flow: flow('working', { waits: 'CI' }), updatedAt: at(5) }),
+    pr(7, { mine: true, status: 'approved', reviewDecision: 'APPROVED' }),
+  ])
+  const by = Object.fromEntries(closedGroups(all).map((g) => [g.group, hintOf(g.group, g.items, NOW)]))
+  assert.equal(by.Working, 'next is likely #6: CI is running') // (a check ends by itself, before an agent does)
+  assert.equal(by['All clear'], '1 approved, to merge on GitHub')
+  assert.equal(all.filter(isYours).length, 0)
+  assert.equal(sumOf(all), 'Nothing needs you · 3 are moving without you')
+  assert.equal(calmOf(all, NOW), '2 pieces of work are in hand. The next is likely #6: CI is running.')
+  assert.equal(calmOf([], NOW), 'No agent is working and no review is out.')
+  assert.equal(likelyNext([]), undefined)
 })

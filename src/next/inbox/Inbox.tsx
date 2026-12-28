@@ -1,34 +1,41 @@
-// The Inbox: home. One list of everything that waits on you, pull requests and tickets together, ranked (waiting.ts),
-// one row each, and one quiet line for the agents at work. It holds still while you read it (hold.ts): what the live
-// lists would add or move waits behind a pill at the top, out of the flow, until you press it or look away.
-import { useView } from '../live.tsx'
-import { useHeld } from '../../held.ts'
-import { missingTitle } from '../../components/Missing.tsx'
-import { RowAct } from '../work/RowAct.tsx'
-import { prRowDo, ticketRowDo } from '../work/rowAct.ts'
-import { Check, RotateCw, Sparkles, X, type LucideIcon } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { Button } from '../../design/Button.tsx'
+// The Inbox: every open piece of work, what needs you first (waiting.ts). Three headings are open, each row with the one
+// thing to do with it on it: what is ready to publish, what needs you, what failed. The others are one line each, with
+// how many and what comes next. It holds still while you read it (hold.ts): a row that was acted on says so in its
+// place, and what the live lists would add or move waits behind a pill until you press it or look away.
+// It is worked from the keyboard: the row you are on is filled, Enter presses its button, and the keys at the foot do
+// the rest (`onKey`). Beside it, where there is room, a pane says what that button will do (Preview.tsx).
+import { Archive, AlarmClock, Check, ChevronRight, RotateCw, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ActBtn, Button, IconButton } from '../../design/Button.tsx'
 import { Empty } from '../../design/Empty.tsx'
+import { Kbd } from '../../design/Kbd.tsx'
+import { K } from '../../design/shortcuts.ts'
+import { StateMark, stateText } from '../../design/StateMark.tsx'
 import { useBasic } from '../../level.ts'
-import { ago, useNow } from '../../lib.ts'
-import { useConnected, useHealthOf } from '../../live.ts'
+import { useNow, useStable } from '../../lib.ts'
+import { useConnected } from '../../live.ts'
+import { short } from '../../time.ts'
+import { wordOf } from '../../../shared/workState.ts'
 import { useLevelSwitch } from '../kit/LevelSwitch.tsx'
+import { GoneRow, GroupHead, WorkRow } from '../kit/Row.tsx'
+import { sectionsOf } from '../shell/workRows.ts'
+import { letGo, usePressed } from './acts.ts'
+import { isLeft, untilSays, type Left } from './away.ts'
+import { bringBack, broughtBack, forget, nextUndo, putAway, undoLast, useLeft } from './awayStore.ts'
+import { keys, useSayCurrent } from './current.ts'
 import { usePublishHeld } from './heldStore.ts'
-import { useHeldList } from './useHeldList.ts'
-import { plainClick, Reading, Section } from './Rows.tsx'
-import { RULES, useInbox } from './useInbox.ts'
-import { isNext, isReview, type Item } from './waiting.ts'
+import { doVerb, RowButton } from './RowButton.tsx'
+import { plainClick, Reading } from './Rows.tsx'
 import { SkillPlans, useReadyPlans } from './SkillPlans.tsx'
+import { SnoozeButton } from './SnoozeButton.tsx'
+import { useHeldList } from './useHeldList.ts'
+import { useItems } from './useInbox.ts'
+import { useVerbs } from './useVerb.ts'
+import type { Verb } from './verb.ts'
+import { awaySays, calmOf, closedGroups, hintOf, inList, isYours, sumOf, type Item } from './waiting.ts'
+import './inbox.css'
 
 const GIVE_UP = 8000 // ms without the live connection before the wait is said to have failed
-
-/** "synced 2 minutes ago", from the last read of GitHub; nothing until one happened. */
-export function useSynced(): string {
-  const at = useHealthOf((h) => h.lastPollAt),
-    now = useNow()
-  return at ? `synced ${ago(at, now)}` : ''
-}
 
 export { plainClick }
 
@@ -119,6 +126,92 @@ function LevelNote() {
   )
 }
 
+type Row = Item & { section: string; gone?: boolean }
+const placed = (i: Item): Row => ({ ...i, section: i.group })
+const asNow = (rows: Row[], now: Map<string, Item>) =>
+  rows.map((r): Row => {
+    const is = r.gone && now.get(r.key)
+    return is ? { ...is, section: r.section, gone: true } : r
+  })
+const UNDO_FOR = 8000 // ms a line that can be undone keeps its place once the list is left alone
+
+/** One row, with its press, its keys and the two ways to put it away. */
+function InboxRow({
+  item,
+  verb,
+  on,
+  now,
+  href,
+  onPick,
+  onOpen,
+}: {
+  item: Row
+  verb: Verb
+  on: boolean
+  now: number
+  href: string
+  onPick: () => void
+  onOpen: (i: Item) => void
+}) {
+  const { error } = usePressed(item.key, item.state.state)
+  return (
+    <WorkRow
+      lead={<StateMark state={item.state.state} />}
+      id={item.ref}
+      name={item.title}
+      from={item.from}
+      word={<span className={stateText(item.state.state)}>{wordOf(item.state)}</span>}
+      age={short(item.at, now)}
+      fail={error}
+      current={on}
+      link={{
+        href,
+        'data-inbox-row': item.open,
+        'data-key': item.key,
+        onClick: plainClick(onPick),
+      }}
+      // (it left the open headings: its state says why, and there is nothing to press until the list is let in)
+      act={!item.gone && <RowButton item={item} verb={verb} onOpen={onOpen} reach={on} />}
+      keys={!item.gone && <Kbd keys={K.listOpen} />}
+      more={
+        !item.gone && (
+          <>
+            <IconButton
+              icon={Archive}
+              size="sm"
+              label="Set aside"
+              keys={K.inboxAside}
+              tabIndex={on ? undefined : -1}
+              onClick={() => void putAway(item, 'aside')}
+            />
+            <SnoozeButton item={item} now={now} reach={on} />
+          </>
+        )
+      }
+    />
+  )
+}
+
+/** Where a row was: what became of it, and the way back. */
+const LeftRow = ({ item, left, last }: { item: Item; left: Left; last: boolean }) => (
+  <GoneRow
+    icon={left.says.startsWith('Snoozed') ? <AlarmClock className="size-3.5" /> : <Archive className="size-3.5" />}
+    act={
+      <ActBtn
+        variant="ghost"
+        size="sm"
+        keys={K.inboxUndo}
+        run={() => bringBack(item, left.says.startsWith('Snoozed') ? 'snoozed' : 'aside')}
+      >
+        Undo
+        {last && <Kbd keys={K.inboxUndo} className="inbox-key" />}
+      </ActBtn>
+    }
+  >
+    {`${left.says}: ${left.ref} ${left.title}`}
+  </GoneRow>
+)
+
 export function Inbox({
   focus,
   selected,
@@ -130,93 +223,217 @@ export function Inbox({
 }: {
   focus?: string
   selected?: string
-  beside: boolean // the home pane stands beside the list (it says "caught up", so the list does not)
+  /** a pane stands beside the list: a press on a row shows it there, and a second one opens it */
+  beside: boolean
   hrefOf: (id: string) => string
-  onOpen: (item: Item) => void
+  onOpen: (id: string) => void
   onWork: () => void
-  onAgents?: () => void // (unused: the agents at work are said once, by the dock's watch at the list's foot)
   onAllRepos: () => void
 }) {
-  const lists = useInbox(focus),
+  const read = useItems(focus),
     plans = useReadyPlans(),
-    live = plans && lists, // read with the ready plans, so their lines never arrive after the rest
+    all = plans && read, // with the ready plans, so their lines never arrive after the rest
     now = useNow(),
-    synced = useSynced(),
-    connected = useConnected()
-  const { held, pill, letIn, bind } = useHeldList(live, focus ?? '')
-  usePublishHeld('inbox', live ? held.rows : undefined) // the home pane beside reads what is drawn
-  // the lists never came and the connection is down: said, instead of rows that wait for ever
-  const [lost, setLost] = useState(false)
+    connected = useConnected(),
+    verbs = useVerbs(focus),
+    left = useLeft()
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set()),
+    [awayOpen, setAwayOpen] = useState(false),
+    [at, setAt] = useState<{ key?: string; i: number }>({ i: 0 })
+  const yours = useMemo(() => all && inList(all).filter(isYours).map(placed), [all]),
+    closed = useMemo(() => (all ? closedGroups(all) : []), [all]),
+    away = useMemo(() => all?.filter((i) => i.away) ?? [], [all])
+  const wait = left.size ? UNDO_FOR : undefined
+  const open = useHeldList(yours, focus ?? '', wait)
+  const shut = useHeldList(
+    useMemo(
+      () => (all ? closed.filter((g) => unfolded.has(g.group)).flatMap((g) => g.items.map(placed)) : undefined),
+      [all, closed, unfolded],
+    ),
+    `${focus ?? ''}|${[...unfolded].join()}`,
+    wait,
+  )
+  // a row that left its heading but is still somewhere is drawn as it is now, in its place
+  const nowOf = useMemo(() => {
+    const m = new Map<string, Item>()
+    for (const i of all ?? []) if (!m.has(i.key) || !i.away) m.set(i.key, i)
+    return m
+  }, [all])
+  const rows = useMemo(() => asNow(open.held.rows, nowOf), [open.held.rows, nowOf]),
+    below = useMemo(() => asNow(shut.held.rows, nowOf), [shut.held.rows, nowOf])
+  const leftOf = (r: Row): Left | undefined => {
+    const l = left.get(r.key)
+    if (isLeft(l, !r.gone, Date.now())) return l
+    return r.gone && r.away
+      ? {
+          says: r.away.how === 'aside' ? 'Set aside' : `Snoozed ${untilSays(r.away.until)}`,
+          title: r.title,
+          ref: r.ref,
+          done: 1,
+        }
+      : undefined
+  }
+  const pill = open.pill || (unfolded.size ? shut.pill : '')
+  const letIn = () => {
+    open.letIn()
+    shut.letIn()
+  }
+  // what was brought back is let in at once: it is what you asked for
   useEffect(() => {
-    if (live || connected) {
+    const k = broughtBack()
+    if (!k || !yours?.some((r) => r.key === k)) return
+    broughtBack(true)
+    setAt({ key: k, i: 0 })
+    if (!open.held.rows.some((r) => r.key === k && !r.gone)) letIn()
+  })
+  // (the line of a row that the list let go of is forgotten with it)
+  useEffect(() => forget(new Set([...rows, ...below].map((r) => r.key))))
+
+  // ── the row you are on ─────────────────────────────────────────────────────────────────────────────────────────────
+  const walk = [...rows, ...below].filter((r) => !leftOf(r))
+  const cur = walk.find((r) => r.key === at.key) ?? walk[Math.min(at.i, walk.length - 1)]
+  // back from an item, you are on its row
+  const was = useRef(selected)
+  useEffect(() => {
+    const id = selected ?? was.current
+    was.current = selected
+    const r = id === undefined ? undefined : walk.find((x) => x.open === id)
+    if (r && r.key !== at.key) setAt({ key: r.key, i: walk.indexOf(r) })
+  })
+  const list = useRef<HTMLDivElement>(null)
+  const linkOf = (key?: string) =>
+    key === undefined ? null : list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
+  const goTo = (r: Row | undefined, focusIt = true) => {
+    if (!r) return
+    if (r.key !== cur?.key) letGo(cur?.key)
+    setAt({ key: r.key, i: walk.indexOf(r) })
+    if (!focusIt) return
+    const el = linkOf(r.key)
+    el?.focus({ preventScroll: true })
+    el?.closest('.wrow')?.scrollIntoView({ block: 'nearest' })
+  }
+  const openIt = (i: Item) => onOpen(i.open)
+  // the assistant beside starts from the first row drawn, by its own work's key
+  usePublishHeld(
+    'inbox',
+    useMemo(() => all && open.held.rows.map((r) => ({ ...r, key: r.lead.key })), [all, open.held.rows]),
+  )
+  useSayCurrent(useMemo(() => all && (cur ? [cur] : []), [all, cur]))
+
+  const onKey = useStable((e: KeyboardEvent): boolean => {
+    if (document.querySelector(':popover-open')) return false // a menu has the keys
+    const i = cur ? walk.indexOf(cur) : -1
+    if (e.key === 'j' || e.key === 'ArrowDown') goTo(walk[Math.min(i + 1, walk.length - 1)])
+    else if (e.key === 'k' || e.key === 'ArrowUp') goTo(walk[Math.max(i - 1, 0)])
+    else if (e.key === K.inboxUndo) return !!undoLast()
+    else if (e.key === 'Escape') return letGo(cur?.key)
+    else if (!cur) return false
+    else if (e.key === 'Enter') {
+      // on another control Enter is that control's
+      const el = document.activeElement
+      if (el && el !== document.body && !el.matches('[data-inbox-row]')) return false
+      if (!cur.gone && !e.repeat) doVerb(cur, verbs(cur).verb, openIt, true)
+    } else if (e.key === K.inboxOpen) openIt(cur)
+    else if (cur.gone) return false
+    else if (e.key === K.inboxAside) {
+      const next = walk[i + 1] ?? walk[i - 1]
+      void putAway(cur, 'aside')
+      goTo(next)
+    } else if (e.key === K.inboxSnooze) {
+      const b = list.current?.querySelector<HTMLElement>(`[data-snooze="${CSS.escape(cur.key)}"]`)
+      if (!b?.offsetParent) return false
+      b.click()
+    } else return false
+    return true
+  })
+  useEffect(() => {
+    keys.on = onKey
+    return () => {
+      keys.on = undefined
+    }
+  }, [onKey])
+
+  // the lists never came and the connection is down: said, instead of rows that wait for ever
+  const [lost, setLost] = useState(false),
+    here = !!all
+  useEffect(() => {
+    if (here || connected) {
       setLost(false)
       return
     }
     const t = setTimeout(() => setLost(true), GIVE_UP)
     return () => clearTimeout(t)
-  }, [!!live, connected]) // eslint-disable-line react-hooks/exhaustive-deps
-  // a row's one step, without opening it: the same as in Work's lists (work/rowAct.ts)
-  const { prs, tickets } = useView(selected, focus),
-    heldRepos = useHeld()
-  const actOf = (r: { kind: 'pr' | 'ticket'; id: string }) => {
-    const p = r.kind === 'pr' ? prs?.find((x) => x.id === r.id) : undefined,
-      t = r.kind === 'ticket' ? tickets.find((x) => x.id === r.id) : undefined
-    if ((p && heldRepos[p.repo]) || (t?.repo && heldRepos[t.repo])) return undefined
-    const d = p
-      ? prRowDo(p, p.missing.length ? missingTitle(p.missing) : undefined)
-      : t && ticketRowDo(t, RULES.ticketGroup(t))
-    return d && <RowAct d={d} />
+  }, [here, connected])
+
+  const draw = (rs: Row[]) =>
+    rs.map((r) => {
+      const l = leftOf(r)
+      return (
+        <li key={r.key}>
+          {l ? (
+            <LeftRow item={nowOf.get(r.key) ?? r} left={l} last={nextUndo() === r.key} />
+          ) : (
+            <InboxRow
+              item={r}
+              verb={verbs(r).verb}
+              on={!selected ? cur?.key === r.key : selected === r.open}
+              now={now}
+              href={hrefOf(r.open)}
+              onPick={() => (beside && !selected && cur?.key !== r.key ? goTo(r) : openIt(r))}
+              onOpen={openIt}
+            />
+          )}
+        </li>
+      )
+    })
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set())
+  const flip = (set: ReadonlySet<string>, k: string) => {
+    const next = new Set(set)
+    if (!next.delete(k)) next.add(k)
+    return next
   }
-  const sec = {
-    selected,
-    hrefOf,
-    now,
-    actOf,
-    onOpen: (i: { key: string }) => onOpen(held.rows.find((r) => r.key === i.key)!),
-  }
-  const owed = held.rows.filter((r) => !isNext(r) && !isReview(r)),
-    asked = held.rows.filter(isReview)
-  const later = useMemo(() => held.rows.filter(isNext).map((r) => ({ ...r, quiet: true })), [held.rows])
+  const curVerb = cur && !cur.gone ? verbs(cur).verb : undefined
 
   return (
-    <section aria-label="Inbox" className="list-pane">
-      <header className="shrink-0">
-        <div className="lcol list-head">
-          <h1 className="type-heading">Inbox</h1>
-          {/* what waits out: in the heading's row, over nothing the list holds, so pressing it is the only thing that moves a row */}
-          <span aria-live="polite" className="flex min-w-0 flex-1 justify-end">
-            <Button
-              variant="quiet"
-              size="sm"
-              icon={RotateCw}
-              onClick={letIn}
-              tabIndex={pill ? 0 : -1}
-              className={`shrink-0 transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-              tip="Show the list as it is now"
-              tipSide="bottom"
-            >
-              {pill || 'Up to date'}
-            </Button>
-          </span>
-          {focus && (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={X}
-              onClick={onAllRepos}
-              tip={`Only ${focus} is listed. Show every repository`}
-              tipSide="bottom"
-            >
-              {focus.split('/')[1] ?? focus}
-            </Button>
-          )}
-        </div>
+    <section aria-label="Inbox" className="inbox">
+      <header className="inbox-head">
+        <h1 className="type-heading">Inbox</h1>
+        <p className="inbox-sum">{all && sumOf(all)}</p>
+        {/* what waits out: in the heading's row, over nothing the list holds, so pressing it is the only thing that moves a row */}
+        <span aria-live="polite" className="inbox-pill">
+          <Button
+            variant="quiet"
+            size="sm"
+            icon={RotateCw}
+            onClick={letIn}
+            tabIndex={pill ? 0 : -1}
+            className={`shrink-0 transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+            tip="Show the list as it is now"
+            tipSide="bottom"
+          >
+            {pill || 'Up to date'}
+          </Button>
+        </span>
+        {focus && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={X}
+            onClick={onAllRepos}
+            tip={`Only ${focus} is listed. Show every repository`}
+            tipSide="bottom"
+          >
+            {focus.split('/')[1] ?? focus}
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" onClick={onWork} className="inbox-all">
+          See all work
+        </Button>
       </header>
-      <div className="relative min-h-0 flex-1" {...bind}>
+      <div className="min-h-0 flex-1" {...open.bind}>
         <div className="list-scroll">
-          {/* (rows are as tall as they are, so the scroll ends clear of the agents strip; a state takes the list's height) */}
-          <div className={`lcol ${live && (held.rows.length || plans?.length) ? '' : 'h-full'}`}>
-            {!live ? (
+          <div ref={list} className={`work-rows ${!all ? 'h-full' : cur ? '' : 'lcol'}`}>
+            {!all ? (
               lost ? (
                 <div role="alert" className="state-line">
                   <span className="min-w-0 flex-1 text-fg-2">Concierge is not answering</span>
@@ -227,33 +444,117 @@ export function Inbox({
               ) : (
                 <Reading label="Reading what needs you" />
               )
-            ) : held.rows.length ? (
-              <>
-                {/* three sections: what needs you (the one number: the rail's badge and the tab's title), the reviews asked of you, what is next */}
-                {owed.length ? (
-                  <Section heading="Needs you" count={owed.filter((r) => !r.gone).length} rows={owed} {...sec} />
-                ) : (
-                  <Calm quiet heading="Nothing needs you now" />
-                )}
-                {asked.length > 0 && (
-                  <Section heading="To review" count={asked.filter((r) => !r.gone).length} rows={asked} {...sec} />
-                )}
-                <SkillPlans plans={plans!} />
-                {later.length > 0 && <Section heading="Up next" rows={later} {...sec} />}
-              </>
-            ) : plans?.length ? (
-              <SkillPlans plans={plans} />
-            ) : beside ? (
-              // the pane beside says it (one message for the page): here only the heading and one quiet line
-              <Calm quiet heading="Nothing needs you" />
             ) : (
-              <div className="flex h-full items-center justify-center">
-                <Calm heading="You are caught up" line={synced} action="See all work" onAction={onWork} />
-              </div>
+              <>
+                {!rows.length && (
+                  <Calm
+                    className="inbox-calm"
+                    heading="Nothing needs you"
+                    line={calmOf(all, now)}
+                    action="See all work"
+                    onAction={onWork}
+                  />
+                )}
+                {sectionsOf(rows).map((s) => (
+                  <section key={s.title}>
+                    <GroupHead
+                      count={s.rows.filter((r) => !r.gone && !leftOf(r)).length}
+                      open={!folded.has(s.title)}
+                      onToggle={() => setFolded((f) => flip(f, s.title))}
+                    >
+                      {s.title}
+                    </GroupHead>
+                    {!folded.has(s.title) && <ul>{draw(s.rows)}</ul>}
+                  </section>
+                ))}
+                <SkillPlans plans={plans!} />
+                <div className="inbox-closed">
+                  {closed.map((g) => (
+                    <section key={g.group}>
+                      <GroupHead
+                        count={g.items.length}
+                        hint={hintOf(g.group, g.items, now)}
+                        open={unfolded.has(g.group)}
+                        onToggle={() => setUnfolded((u) => flip(u, g.group))}
+                      >
+                        {g.group}
+                      </GroupHead>
+                      {unfolded.has(g.group) && <ul>{draw(below.filter((r) => r.section === g.group))}</ul>}
+                    </section>
+                  ))}
+                </div>
+                {away.length > 0 && (
+                  <section aria-label="Set aside and snoozed" className="inbox-away">
+                    <Button
+                      variant="row"
+                      aria-expanded={awayOpen}
+                      onClick={() => setAwayOpen((o) => !o)}
+                      className="inbox-away-hit"
+                    >
+                      {awaySays(away)}
+                      <ChevronRight aria-hidden className={awayOpen ? 'rotate-90' : ''} />
+                    </Button>
+                    {awayOpen && (
+                      <ul>
+                        {away.map((i) => (
+                          <li key={`${i.away!.how}:${i.key}`}>
+                            <WorkRow
+                              quiet
+                              lead={<StateMark state={i.state.state} />}
+                              id={i.ref}
+                              name={i.title}
+                              from={i.away!.how === 'aside' ? '' : untilSays(i.away!.until)}
+                              word={i.away!.how === 'aside' ? 'Set aside' : 'Snoozed'}
+                              age={short(i.at, now)}
+                              link={{ href: hrefOf(i.open), onClick: plainClick(() => openIt(i)) }}
+                              act={
+                                <ActBtn variant="ghost" size="sm" run={() => bringBack(i, i.away!.how)}>
+                                  Bring back
+                                </ActBtn>
+                              }
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+              </>
             )}
           </div>
         </div>
       </div>
+      {/* the keys, where there are any to press; on the row you are on Enter's is beside its button */}
+      {!(all && !walk.length) && (
+        <p aria-hidden className="inbox-keys">
+          {!selected && all && (
+            <>
+              <span>
+                <Kbd keys={K.listMoveArrows} /> move
+              </span>
+              {curVerb && (
+                <span>
+                  <Kbd keys={K.listOpen} /> {curVerb.word.toLowerCase().replace(/\bci\b/, 'CI')}
+                </span>
+              )}
+              <span>
+                <Kbd keys={K.inboxOpen} /> open
+              </span>
+              <span>
+                <Kbd keys={K.inboxAside} /> set aside
+              </span>
+              <span>
+                <Kbd keys={K.inboxSnooze} /> snooze
+              </span>
+              {nextUndo() !== undefined && (
+                <span>
+                  <Kbd keys={K.inboxUndo} /> undo
+                </span>
+              )}
+            </>
+          )}
+        </p>
+      )}
       <LevelNote />
     </section>
   )

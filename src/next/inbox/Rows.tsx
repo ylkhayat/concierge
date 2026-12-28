@@ -1,17 +1,14 @@
-// The list's one row, its heading and its skeleton: the Inbox and Work both draw their lists from these, so the two
-// places look like one product. A row is a link of ONE height: beside the open item (or in a narrow window) 52px, the
-// title on one line over its meta line (kind, id, why); with the list alone on a wider pane, 36px in columns. Which
-// one is the list pane's own container query (shell.css: .lrow), so nothing is measured and nothing is drawn twice.
-// The gutter holds one glyph: the mark of its state, the check that replaces it, or the box in select mode. The state's
-// word follows in the same colour (shared/workState.ts); no edge of a row ever says a state.
-import { Check, ChevronRight, CircleDot, GitPullRequest, Layers } from 'lucide-react'
+// Work's list: its rows (the kit's WorkRow, as the Inbox's are, laid by the list's own width) with what only Work has,
+// a box to tick in select mode and the rows of a stack under one line that opens it; its headings; and the still rows
+// both lists show while they are read.
+import { Check, ChevronRight, Layers } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
-import { SectionLabel } from '../kit/Row.tsx'
+import { SectionLabel, WorkRow } from '../kit/Row.tsx'
 import { short } from '../../time.ts'
 import { StateMark, stateText } from '../../design/StateMark.tsx'
 import { wordOf, type Standing } from '../../../shared/workState.ts'
 
-/** What a row says: the inbox's items are this, and so are Work's lines. */
+/** What a row says. */
 export type Line = {
   key: string
   kind: 'pr' | 'ticket'
@@ -21,7 +18,7 @@ export type Line = {
   why: string // the state in words, with what belongs beside it
   at: string
   ref: string
-  quiet?: boolean // "Up next", or finished: the same row, quieter
+  quiet?: boolean // finished: the same row, quieter
   section?: string // Work: the heading it sits under (held with the row)
   stack?: { n: number; of: number } // Work: its place in its stack (rows of one stack follow each other, bottom first)
 }
@@ -54,31 +51,17 @@ export function Row({
   onOpen: () => void
   pick?: Pick
   left?: string
-  /** the row's one step, as a button (work/RowAct.tsx): beside the link, never in it; always in sight, at the
-   *  row's end, where the age would be. Not in select mode, not on a row that left the list */
+  /** the row's one step, as a button (work/RowAct.tsx). Not in select mode, not on a row that left the list */
   act?: ReactNode
 }) {
-  const Kind = item.kind === 'pr' ? GitPullRequest : CircleDot
   // it left this list and there is nothing to open (Work: merged or closed): the row says so and is not a link
   const dead = !!item.gone && !!left
+  const place = item.stack && `${item.stack.n} of ${item.stack.of}`
   return (
-    <li className="lrow-li">
-      <a
-        href={dead ? undefined : href}
-        data-inbox-row={item.id}
-        aria-current={on && !pick ? 'true' : undefined}
-        onClick={dead ? undefined : plainClick(onOpen)}
-        role={pick ? 'checkbox' : undefined}
-        aria-checked={pick ? pick.on : undefined}
-        aria-disabled={dead || (pick && !pick.ok) ? true : undefined}
-        data-quiet={item.quiet ? '' : undefined}
-        data-picked={pick?.on ? '' : undefined}
-        data-dim={item.gone || (pick && !pick.ok) ? '' : undefined}
-        className={`lrow ${on && !pick ? 'sel-row' : ''}`}
-      >
-        {/* one 18px place: the state's mark, the check that replaces it, or in select mode the box */}
-        <span aria-hidden className="lrow-lead">
-          {pick ? (
+    <li>
+      <WorkRow
+        lead={
+          pick ? (
             <span
               className={`grid size-3.5 place-items-center rounded-chip ${pick.on ? 'bg-accent text-on-accent' : 'bg-fill-strong'}`}
             >
@@ -88,36 +71,35 @@ export function Row({
             <Check className="size-3 text-ok-text" />
           ) : (
             <StateMark state={item.state.state} />
-          )}
-        </span>
-        <span className="lrow-title">{item.title}</span>
-        <span className="lrow-age">{short(item.at, now)}</span>
-        {/* its kind and its place first, then its words: when the words change the place stays where it is */}
-        <span className="lrow-meta">
-          <Kind aria-hidden className="lrow-kind" />
-          <span className="lrow-ref">{item.ref}</span>
-          {item.stack && (
-            <span className="lrow-stack" aria-label={`Part ${item.stack.n} of a stack of ${item.stack.of}`}>
-              <Layers aria-hidden />
-              {item.stack.n}/{item.stack.of}
-            </span>
-          )}
-          <span className="lrow-why">
-            {dead ? (
-              left
-            ) : pick && !pick.ok && pick.why ? (
-              pick.why
-            ) : (
-              <>
-                <span className={`lrow-word ${stateText(item.state.state)}`}>{wordOf(item.state)}</span>
-                {item.state.note && ` · ${item.state.note}`}
-              </>
-            )}
-            {item.gone && !dead && <span className="sr-only"> (no longer waits on you)</span>}
-          </span>
-        </span>
-      </a>
-      {act && !pick && !item.gone && <span className="lrow-act">{act}</span>}
+          )
+        }
+        id={item.ref}
+        name={item.title}
+        from={[place, item.state.note].filter(Boolean).join(' · ')}
+        word={
+          dead ? (
+            left
+          ) : pick && !pick.ok && pick.why ? (
+            pick.why
+          ) : (
+            <span className={stateText(item.state.state)}>{wordOf(item.state)}</span>
+          )
+        }
+        age={short(item.at, now)}
+        act={pick || item.gone ? undefined : act}
+        open={on && !pick}
+        quiet={item.quiet}
+        dim={!!item.gone || (!!pick && !pick.ok)}
+        picked={pick?.on}
+        link={{
+          href: dead ? undefined : href,
+          'data-inbox-row': item.id,
+          onClick: dead ? undefined : plainClick(onOpen),
+          role: pick ? 'checkbox' : undefined,
+          'aria-checked': pick ? pick.on : undefined,
+          'aria-disabled': dead || (pick && !pick.ok) ? true : undefined,
+        }}
+      />
     </li>
   )
 }
@@ -214,7 +196,6 @@ export const Reading = ({ label = 'Reading the list', rows = 8 }: { label?: stri
       <div key={i} className="lskel">
         <span className="skel-bar" />
         <span className={`skel-bar ${BAR[i % BAR.length]}`} />
-        <span className="skel-bar" />
         <span className="skel-bar w-1/4" />
       </div>
     ))}

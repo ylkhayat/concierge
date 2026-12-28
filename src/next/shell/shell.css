@@ -136,6 +136,30 @@
 .shell-list:not(.hidden) + .shell-main {
   grid-area: main;
 }
+/* the Inbox with nothing open: its list and the pane that says what the row's button will do share the page's row, the
+   chat box's row under both (the box is where it is on every page). The list ends where the chat box starts in an
+   ultra window. With nothing listed there is no pane, and the list has the row */
+.shell-body[data-inbox] {
+  --inbox-list: max(54%, 584px); /* (its rows keep their two buttons beside them) */
+}
+.shell[data-arr='ultra'] .shell-body[data-inbox] {
+  --inbox-list: clamp(600px, 50% - 214px, 1120px);
+}
+.shell-body[data-inbox] > .shell-list {
+  grid-area: 1 / list-start / 2 / main-end;
+  box-shadow: none;
+}
+.shell-body[data-inbox] > .shell-list + .shell-main {
+  display: none;
+}
+.shell-body[data-inbox]:has(.pv) > .shell-list {
+  width: var(--inbox-list);
+}
+.shell-body[data-inbox]:has(.pv) > .shell-list + .shell-main {
+  display: flex;
+  grid-area: 1 / list-start / 2 / main-end;
+  margin-inline-start: var(--inbox-list);
+}
 /* ── Focus: the pane of the open item has the room (work/paneFocus.ts says when; the page sets nothing here) ───────
    `data-focus="main"` on the shell. The grid's TRACKS do not change, so the `dock` area, the chat box in it and the
    agents strip at the list track's foot are where they were. What changes is who is drawn in the tracks:
@@ -448,8 +472,7 @@
 }
 
 /* ── A list pane (the Inbox, Work): a 48px header, an optional 40px bar, the rows, a 36px foot. The pane is its own
-   container: from 640px of its own width (the list alone, mid) a row is one 36px line in columns on a centred column;
-   under it (beside the open item, or narrow) a row is 52px, a title over its meta line. Every row one height. */
+   container, and its rows (kit.css, `work-rows`) are laid by its width. */
 .list-pane {
   container: list / inline-size;
   display: flex;
@@ -540,134 +563,6 @@
   z-index: var(--z-over);
   background: var(--bg-app);
 }
-.lrow {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  grid-template-rows: 20px 16px;
-  grid-template-areas: 'lead title age' '. meta meta';
-  column-gap: var(--s-2);
-  align-content: center;
-  align-items: center;
-  height: var(--row-h-2);
-  min-width: 0;
-  margin-inline: calc(var(--pane-pad) - var(--s-2));
-  padding-inline: var(--s-2);
-  border-radius: var(--radius-ctl);
-  color: var(--fg-3);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
-  cursor: default;
-  outline-offset: -2px;
-  transition: background-color var(--dur) var(--ease-state);
-}
-@media (any-hover: hover) {
-  a.lrow[href]:hover:not(.sel-row) {
-    background: var(--surface-hover);
-  }
-}
-.lrow-li {
-  display: grid;
-}
-.lrow-li > .lrow {
-  grid-area: 1 / 1;
-}
-/* the row's one step: always in sight (a step nobody sees is not taken), at the end of the row, in a place the
-   row keeps for it: the words end before it, and the age gives it its place */
-.lrow-act {
-  grid-area: 1 / 1;
-  justify-self: end;
-  align-self: center;
-  margin-inline-end: var(--pane-pad);
-}
-.lrow-li:has(.lrow-act) > .lrow {
-  padding-inline-end: calc(var(--s-8) * 2 + var(--s-6));
-}
-.lrow-li:has(.lrow-act) .lrow-age {
-  display: none;
-}
-.lrow[data-picked] {
-  background: var(--sel-wash);
-}
-.lrow[data-dim] {
-  opacity: 0.5;
-}
-.lrow-lead {
-  grid-area: lead;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-}
-.lrow-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-}
-.lrow-title {
-  grid-area: title;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--fg-1);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  font-weight: var(--font-weight-medium);
-  letter-spacing: -0.006em;
-}
-.lrow[data-quiet] .lrow-title {
-  color: var(--fg-2);
-  font-weight: 400;
-}
-.lrow-age {
-  grid-area: age;
-  padding-left: var(--s-2);
-  color: var(--fg-4);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.lrow-meta {
-  grid-area: meta;
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--s-15);
-}
-.lrow-kind {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  color: var(--fg-4);
-}
-.lrow-ref {
-  flex: none;
-  color: var(--fg-3);
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-}
-.lrow-stack {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  color: var(--fg-4);
-  font-size: var(--fs-micro);
-  font-variant-numeric: tabular-nums;
-}
-.lrow-stack > svg {
-  width: 12px;
-  height: 12px;
-}
-.lrow-why {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* the state's word, in its colour (stateText); what belongs beside it stays quiet */
-.lrow-word {
-  font-weight: var(--font-weight-medium);
-}
 /* a stack: one 32px line that opens the whole stack, then its rows under a hairline rail */
 .lstack-head {
   display: flex;
@@ -721,68 +616,7 @@ button.lstack-head {
   box-shadow: inset 1px 0 0 var(--line);
   --pane-pad: 12px;
 }
-/* rows on their way: the row's own height and marks, still */
-.lskel {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 24px;
-  grid-template-rows: 20px 16px;
-  column-gap: var(--s-2);
-  align-content: center;
-  align-items: center;
-  height: var(--row-h-2);
-  padding-inline: var(--pane-pad);
-}
-.lskel > :nth-child(1) {
-  width: 16px;
-  height: 16px;
-  margin: 0 auto;
-}
-.lskel > :nth-child(4) {
-  grid-column: 2;
-}
-@container list (min-width: 640px) {
-  .lrow {
-    grid-template-columns: 18px 16px 72px minmax(0, 1fr) fit-content(280px) 40px;
-    grid-template-rows: 100%;
-    grid-template-areas: 'lead kind ref title why age';
-    height: var(--row-h);
-  }
-  .lrow-meta {
-    display: contents;
-  }
-  .lrow-kind {
-    grid-area: kind;
-    width: 14px;
-    height: 14px;
-    justify-self: center;
-  }
-  .lrow-ref {
-    grid-area: ref;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .lrow-why {
-    grid-area: why;
-    text-align: right;
-  }
-  .lrow-stack {
-    display: none;
-  }
-  .lrow-age {
-    padding-left: 0;
-  }
-  .lskel {
-    grid-template-rows: 100%;
-    height: var(--row-h);
-  }
-  .lskel > :nth-child(4) {
-    display: none;
-  }
-}
-
-/* ── The home pane: what stands beside the list with nothing open. One block, no card, a third of the way down (the
-   Inbox's and Work's alike, so switching between them moves nothing). From 1300px of its own width the next three
+/* ── The home pane: what stands beside Work's list with nothing open. One block, no card, a third of the way down. From 1300px of its own width the next three
    stand in a second column, so a wide pane is not one narrow strip in the middle ───────────────────────────────── */
 .home {
   container: home / inline-size;

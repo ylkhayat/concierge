@@ -6,7 +6,8 @@
 //   slots    fixed widths at the right: an id, a count, an age (tabular figures)
 //   actions  the row's own controls: shown on hover, on focus and on touch (they keep their place: `reveal`)
 // The open row (`current`) is a neutral fill, no ring. The whole row is the target.
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
 import './kit.css'
 
@@ -93,6 +94,158 @@ export function ListRow({
     </div>
   )
 }
+
+/** The heading of a group of rows that folds: its name, how many are under it, and while it is folded what comes of it
+ *  next (`hint`). Unfolded it stays at the top of the list while its rows pass under it. */
+export const GroupHead = ({
+  children,
+  count,
+  hint,
+  open,
+  onToggle,
+}: {
+  children: string
+  count?: number
+  hint?: string
+  open: boolean
+  onToggle: () => void
+}) => (
+  <h2 className="wgroup" data-open={open ? '' : undefined}>
+    <Button
+      variant="row"
+      data-size={open ? 'sm' : undefined}
+      aria-expanded={open}
+      onClick={onToggle}
+      className="wgroup-hit"
+    >
+      <ChevronRight aria-hidden className="wgroup-mark" />
+      <span className="shrink-0">{children}</span>
+      {count !== undefined && <span className="count">{count}</span>}
+      {!open && hint && <span className="wgroup-hint">{hint}</span>}
+    </Button>
+  </h2>
+)
+
+/**
+ * A piece of work in a list: the mark of its state, which it is, its title, the state's word, and the one thing to do
+ * with it. Its list (`work-rows`, kit.css) is measured, never the window, and lays every row of it in one of three ways:
+ *   from 900px   one line, in columns
+ *   from 560px   the title over the state, the action at the right of both
+ *   under it     the title has the line, and the action stands beside the state
+ * The title is the last thing to be cut: `from` gives way before it. A failure (`fail`) takes a line of its own and is
+ * never cut. The row you are on (`current`) is a fill, as a row under the pointer is; no edge ever says anything.
+ * The whole row is a link; its buttons lie over it, beside its words.
+ */
+export function WorkRow({
+  lead,
+  id,
+  name,
+  from,
+  word,
+  age,
+  fail,
+  act,
+  keys,
+  more,
+  current,
+  open,
+  quiet,
+  dim,
+  picked,
+  className = '',
+  link,
+}: {
+  lead: ReactNode
+  /** which one it is: #107, AC-12 */
+  id: ReactNode
+  name: string
+  /** where it is from and what is worth knowing first: "app · 2 fixes · 3 replies" */
+  from?: ReactNode
+  /** the state's word, in its colour */
+  word?: ReactNode
+  age?: string
+  /** why the last press did not go through */
+  fail?: string
+  /** its one action, a button */
+  act?: ReactNode
+  /** the key that presses it, shown beside it on the row you are on; every row keeps its place */
+  keys?: ReactNode
+  /** the quieter ones (set aside, snooze): seen on the row you are on and under the pointer */
+  more?: ReactNode
+  current?: boolean
+  /** its page is open beside the list */
+  open?: boolean
+  quiet?: boolean
+  dim?: boolean
+  picked?: boolean
+  className?: string
+  link: {
+    href?: string
+    onClick?: (e: MouseEvent) => void
+    role?: string
+    'aria-checked'?: boolean
+    'aria-disabled'?: boolean
+  } & { [k: `data-${string}`]: string | undefined }
+}) {
+  return (
+    <div
+      data-current={current || open ? '' : undefined}
+      data-quiet={quiet ? '' : undefined}
+      data-dim={dim ? '' : undefined}
+      data-picked={picked ? '' : undefined}
+      className={`wrow ${className}`}
+    >
+      <a {...link} aria-current={open ? 'true' : undefined} className="wrow-link">
+        <span aria-hidden className="wrow-lead">
+          {lead}
+        </span>
+        <span className="wrow-title">
+          <span className="wrow-id">{id}</span>
+          <b>{name}</b>
+          {from && (
+            <span aria-hidden className="wrow-from">
+              {from}
+            </span>
+          )}
+        </span>
+        <span className="wrow-meta">
+          {word && <span className="wrow-word">{word}</span>}
+          {age && <span className="wrow-age">{age}</span>}
+          {from && <span className="wrow-from">{from}</span>}
+          {fail && (
+            <span role="alert" className="wrow-fail">
+              {fail}
+            </span>
+          )}
+        </span>
+      </a>
+      {more && <span className="wrow-more">{more}</span>}
+      {(act || keys) && (
+        <span className="wrow-act">
+          {keys && (
+            <span aria-hidden className="wrow-keys">
+              {keys}
+            </span>
+          )}
+          {act}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** A line where a row was, at the row's height: what became of it, and the way back. */
+export const GoneRow = ({ icon, children, act }: { icon: ReactNode; children: string; act?: ReactNode }) => (
+  <div className="wrow-gone">
+    <span aria-hidden className="wrow-lead">
+      {icon}
+    </span>
+    <span role="status" className="min-w-0 flex-1 truncate">
+      {children}
+    </span>
+    {act}
+  </div>
+)
 
 /** The name over a group of rows: one casing, its count after it, an optional control at the right. */
 export const SectionLabel = ({

@@ -130,9 +130,12 @@ test('a page keeps the keys that act on it, and only there', () => {
     ['agents', 'xo'],
     ['standup', 'cths123'],
     ['plans', 'ni'],
+    ['inbox', 'oehz'],
   ])
     for (const key of keys) assert.equal(keyAction(k(key, {}, on(page))), 'none', `${key} in ${page}`)
-  for (const key of 'xnthz') assert.equal(keyAction(k(key, {}, on('inbox'))), 'type', key)
+  for (const key of 'xnt') assert.equal(keyAction(k(key, {}, on('inbox'))), 'type', key)
+  // (with an item open over the Inbox its list is not what the keys act on)
+  for (const key of 'eh') assert.equal(keyAction(k(key, {}, { page: 'inbox', item: true, pr: false })), 'type', key)
   assert.equal(keyAction(k('c', {}, on('inbox'))), 'focus')
 })
 test('never over a field, a dialog, a popover, a tour, a key-owning control, a chord or a modifier', () => {
@@ -178,6 +181,11 @@ test('what changed picks the reason; nothing changed, no focus', () => {
   assert.equal(changeOf(a, { ...a, key: 'pr:2' }), 'target')
   assert.equal(changeOf(a, { ...a, mode: 'board' }), 'mode')
   assert.equal(changeOf(a, { ...a, place: 'activity:check' }), 'place')
+  // the Inbox with nothing open is worked with bare keys: arriving there leaves the keyboard to its list
+  const inbox = { key: 'app:inbox', mode: 'app', place: '' }
+  assert.equal(changeOf(undefined, inbox), undefined)
+  assert.equal(changeOf(a, inbox), undefined)
+  assert.equal(changeOf(inbox, a), 'target')
 })
 test('Esc: menu, then Back, then leave (the draft stays)', () => {
   assert.equal(escAction({ menu: true, note: true, focused: true }), 'close-menu')

@@ -80,7 +80,7 @@
   },
   "src/next/shell/shell.css": {
     "declaration-property-value-disallowed-list": {
-      "count": 10
+      "count": 9
     },
     "design/no-position": {
       "count": 4

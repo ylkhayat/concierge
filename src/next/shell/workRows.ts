@@ -7,14 +7,13 @@ import {
   GROUPS,
   sayStanding,
   stateOfPr,
-  stateOfTicket,
   wordOf,
   type AnyState,
   type Standing,
 } from '../../../shared/workState.ts'
 import { phaseDoing } from '../../phases.ts'
 import type { Line } from '../inbox/Rows.tsx'
-import { prRow, ticketRow, type Rules } from '../inbox/waiting.ts'
+import { ticketStanding, type Rules } from '../inbox/waiting.ts'
 
 export type Rows = { title: string; rows: Line[] }[]
 
@@ -33,13 +32,11 @@ export const prWhy = (p: PrView): Said => said(stateOfPr(p))
 
 /** Where a ticket stands: the Inbox's words for what is in it, and while an agent works, the phase it is in. */
 export function ticketWhy(t: TicketView, rules: Rules, doing: (phase?: string) => string = phaseDoing): Said {
-  const r = ticketRow(t, rules)
-  if (r) return { state: r.state, why: r.why }
-  const at = stateOfTicket(t, rules.ticketGroup(t))
-  const phase = t.busy ? (t.run?.phases?.[t.id] ?? t.run?.phase) : undefined
-  // Linear's own word where it says more than "In progress"
-  const more = phase ? doing(phase).toLowerCase() : at.state === 'done' ? t.state : undefined
-  return said(more && more.toLowerCase() !== wordOf(at).toLowerCase() ? { ...at, note: more } : at)
+  const at = ticketStanding(t, rules, doing)
+  // Linear's own word where it says more than "Done"
+  if (at.state === 'done' && t.state && t.state.toLowerCase() !== wordOf(at).toLowerCase())
+    return said({ ...at, note: t.state })
+  return said(at)
 }
 
 /** What the agent asks and what failed is under its own heading wherever the list sat it (Bookmarked, a stack that
@@ -61,9 +58,9 @@ function pulled(sections: Rows, owed: Map<string, string>): Rows {
   }
   return out.filter((s) => s.rows.length)
 }
-/** The heading of a row the Inbox ranks as a question or a failed run. */
-const headingOwed = (r?: { rank: string; state: Standing }) =>
-  r && (r.rank === 'asks' || r.rank === 'failed') ? groupOfState(r.state.state) : undefined
+/** The heading a question or a failed run is put under, unless you put it away. */
+const headingOwed = ({ state }: Standing, away?: boolean) =>
+  !away && (state === 'asks' || state === 'failed' || state === 'cut') ? groupOfState(state) : undefined
 
 /** Sections of rows from the lists' own sections: what each says is `line`, and where it must stand instead `owes`. */
 function rowsOf<T>(
@@ -90,7 +87,7 @@ function rowsOf<T>(
 }
 
 /** The sections of one tab's pull requests, in the list's order, with no empty section. */
-export const prRows = (sections: { group: { title: string }; units: PrView[][] }[], rules: Rules): Rows =>
+export const prRows = (sections: { group: { title: string }; units: PrView[][] }[]): Rows =>
   rowsOf(
     sections.map((s) => ({ title: s.group.title, units: s.units })),
     (p) => ({
@@ -102,7 +99,7 @@ export const prRows = (sections: { group: { title: string }; units: PrView[][] }
       ref: `${short(p.repo)}#${p.number}`,
       ...prWhy(p),
     }),
-    (p) => headingOwed(prRow(p, rules)),
+    (p) => headingOwed(stateOfPr(p), p.aside),
   )
 
 /** The same for tickets. */
@@ -118,7 +115,7 @@ export const ticketRows = (sections: { tier: { title: string }; units: TicketVie
       ref: t.id,
       ...ticketWhy(t, rules),
     }),
-    (t) => headingOwed(ticketRow(t, rules)),
+    (t) => headingOwed(ticketStanding(t, rules), t.aside || t.dimmed),
   )
 
 /** Rows in sections, from a flat list that carries its section (what the held list gives back): consecutive rows of one
