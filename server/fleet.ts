@@ -9,7 +9,7 @@ export type Fleet = {
   machine?: string // this machine's name, among several
   reach?: { from: string; to: string } // a page opened at <from>… reaches this machine at <to>… (a shared link)
   view?(): Promise<Record<string, unknown>> // the machines, for Settings → About
-  watch?(raise: (id: string, title: string, text?: string) => void): void // its own alerts, raised and cleared
+  watch?(raise: (id: string, title: string, text?: string) => void): void // what is wrong with its own machines, said and taken back (Settings → Machines)
   carry?(): Carry | undefined // the mailbox, once this machine is connected to one
   mailbox?: MailboxSetup
 }

@@ -7,7 +7,8 @@ import type { ReactNode } from 'react'
 import type { HeldPr } from '../../../server/held.ts'
 import type { PrView } from '../../../server/index.ts'
 import type { Publishing } from '../../../shared/publish.ts'
-import { Button } from '../../design/Button.tsx'
+import { JOIN_MS, type SetupItem } from '../../../shared/setup.ts'
+import { ActBtn, Button } from '../../design/Button.tsx'
 import { ErrorState } from '../../design/Empty.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
 import { K } from '../../design/shortcuts.ts'
@@ -16,8 +17,10 @@ import { SkeletonText } from '../../design/Skeleton.tsx'
 import { StateChip } from '../../design/StateMark.tsx'
 import { useNow } from '../../lib.ts'
 import { useApi } from '../../query.ts'
+import { decideJoin } from '../../settings/joins.ts'
+import { openSetup } from '../../setup.ts'
 import { ago } from '../../time.ts'
-import { SectionLabel } from '../kit/Row.tsx'
+import { Properties, Property, SectionLabel } from '../kit/Row.tsx'
 import { usePressed } from './acts.ts'
 import { useCurrent } from './current.ts'
 import { RowButton, useRowPublish } from './RowButton.tsx'
@@ -132,10 +135,47 @@ function Threads({ pr }: { pr: PrView }) {
   )
 }
 
+/** What is wrong with Concierge itself: a machine that asks to join, with the code its screen must show; else its words. */
+function SetupBody({ at }: { at: SetupItem }) {
+  const now = useNow(),
+    { join } = at
+  if (!join)
+    return (
+      <div className="pv-parts">
+        <p className="pv-why wrap-anywhere">{at.text}</p>
+      </div>
+    )
+  const left = Math.max(1, Math.ceil((Date.parse(join.at) + JOIN_MS - now) / 60_000))
+  return (
+    <div className="pv-parts">
+      <p className="pv-why">{at.text}</p>
+      <p className="pv-code">
+        <b>{join.code}</b>
+        <span>The same code must be on its screen now.</span>
+      </p>
+      <Part name="Who asks">
+        <Properties>
+          <Property name="Tailscale login">{join.login ?? 'Not known'}</Property>
+          <Property name="Address">{join.ip}</Property>
+        </Properties>
+      </Part>
+      <Part name="What it gets">
+        <p className="text-fg-2">The machine key and your shared keys.</p>
+      </Part>
+      <Part name="If you do nothing">
+        <p className="text-fg-2">
+          The request ends in {left} minute{left === 1 ? '' : 's'}. The machine can ask again.
+        </p>
+      </Part>
+    </div>
+  )
+}
+
 function Body({ item, of, view }: { item: Item; of: Facts['of']; view?: Publishing }) {
   const { pr, ticket } = of,
     now = useNow(),
     { state } = item.state
+  if (of.setup) return <SetupBody at={of.setup} />
   if (state === 'publish' && pr) return <Held pr={pr} view={view} />
   const error = pr ? pr.job?.state === 'failed' && pr.job.error : ticket?.run?.state === 'failed' && ticket.run.error
   const asked = state === 'asks' ? ticket?.lastComment : undefined
@@ -198,6 +238,7 @@ export function Preview({
   const cur = useCurrent(),
     verbs = useVerbs(focus),
     any = !!useItems(focus)?.length,
+    now = useNow(),
     item = cur?.item
   const { error } = usePressed(item?.key, item?.state.state ?? '')
   const at = item && verbs(item),
@@ -219,30 +260,40 @@ export function Preview({
       </section>
     )
   const { of, verb } = verbs(item),
-    open = (i: Item) => onOpen(i.open)
+    { setup } = of,
+    open = (i: Item) => (setup ? void openSetup(setup) : onOpen(i.open))
   const { soon } = item // (you are on no row: it is only shown, with nothing to press but the way to its page)
-  const left = 'gone' in item && item.gone // it left the open headings: its state says why, there is nothing to press
+  const left = ('gone' in item && item.gone) || (item.kind === 'setup' && !setup) // it left the open headings: its state says why, there is nothing to press
   return (
-    <section aria-label={soon ? `Next up: ${item.ref}` : `${item.ref}: what its button does`} className="pv">
+    <section
+      aria-label={soon ? `Next up: ${item.ref}` : `${item.ref || item.title}: what its button does`}
+      className="pv"
+    >
       <div key={item.key} className="pv-in">
         <header className="pv-head">
           {soon && <p className="pv-soon">Next up: {soon}</p>}
           <p className="pv-from">
-            {item.ref}
-            {item.from && ` · ${item.from}`}
+            {item.kind === 'setup' ? `Setup · ${ago(item.at, now)}` : item.ref}
+            {item.kind !== 'setup' && item.from && ` · ${item.from}`}
           </p>
           <h2 className="type-title">
-            <a href={hrefOf(item.open)} onClick={plainClick(() => open(item))} className="pv-title">
+            <a href={setup ? undefined : hrefOf(item.open)} onClick={plainClick(() => open(item))} className="pv-title">
               {item.title}
             </a>
           </h2>
           <div className="pv-do">
             <StateChip at={item.state} />
             <span className="flex-1" />
-            <Button variant="ghost" onClick={() => open(item)}>
-              Open
-              {!soon && <Kbd keys={K.inboxOpen} />}
-            </Button>
+            {setup?.join && !left ? (
+              <ActBtn variant="ghost" run={() => decideJoin(setup.join!.id, false)}>
+                Deny
+              </ActBtn>
+            ) : (
+              <Button variant="ghost" onClick={() => open(item)}>
+                Open
+                {!soon && <Kbd keys={K.inboxOpen} />}
+              </Button>
+            )}
             {!soon && (pub || (!left && verb.word !== 'Open')) && (
               <RowButton item={item} verb={verb} pub={pub} words="beside" onOpen={open} size="md" />
             )}

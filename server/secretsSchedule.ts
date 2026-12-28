@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { Hono as App } from 'hono'
-import { condition } from './alerts.ts'
+import { condition } from './conditions.ts'
 import { userConfig } from './config.ts'
 import { every } from './every.ts'
 import { CONFIG_DIR } from './paths.ts'
@@ -47,8 +47,8 @@ type Where = {
   told?: (problem: string | undefined) => void
 }
 
-/** The alert while backups can't be written: raised once, cleared by the next one that is. */
-export const backupProblem = (problem: string | undefined) => condition('secrets-backup', 'Keys backup', problem)
+/** Said while backups can't be written, over with the next one that is. */
+export const backupProblem = (problem: string | undefined) => condition('secrets-backup', problem)
 
 // a file error names the file it was writing, which has the time in it: without it, every try reads the same
 const reasonOf = (e: NodeJS.ErrnoException) => (e.code ? e.message.split(', ')[0] : e.message)

@@ -25,7 +25,8 @@ import {
 } from '../exec.ts'
 import { stepHash, type NextSteps } from '../next.ts'
 import { pendingOf } from '../reply.ts'
-import { alertAs, condition, seeAlerts, storageAlert, whenAlerts } from '../alerts.ts'
+import { alertAs, seeAlerts, whenAlerts } from '../alerts.ts'
+import { condition, conditions, storageCondition, whenConditions } from '../conditions.ts'
 import { ciChange, gistOf, watchEndOf, type Source } from '../../shared/alerts.ts'
 import { randomUUID } from 'node:crypto'
 import { fleet } from '../fleet.ts'
@@ -50,7 +51,19 @@ import {
 import { condEnding, condFromCheck, condLabel, factsOf } from '../conds.ts'
 import { condOf, goWake, planGo, prForStep, type Direction, type Go, type GoState, type StepCtx } from '../moves.ts'
 import { slot } from '../roles.ts'
-import { config, heldOnCopy, jobs, save, state, type ExecRun, type Job, type Pr, STATE_DIR } from '../store.ts'
+import {
+  config,
+  heldOnCopy,
+  jobs,
+  overBudget,
+  save,
+  spentToday,
+  state,
+  type ExecRun,
+  type Job,
+  type Pr,
+  STATE_DIR,
+} from '../store.ts'
 import { createHash } from 'node:crypto'
 import { every } from '../every.ts'
 import { unawaited } from '../unawaited.ts'
@@ -92,18 +105,21 @@ export const refusedNote = (r: { refused?: string[] }) =>
   r.refused?.length
     ? `${r.refused.length} command${r.refused.length > 1 ? 's' : ''} refused (${r.refused[0].slice(0, 90)}${r.refused.length > 1 ? ', …' : ''})`
     : ''
-// the plan's window near its end: say so once, and that it clears itself when the window resets
+// the plan's window near its end, and the day's budget: each is over by itself, when the window resets or the day ends
 export const planAlert = () => {
-  const s = planSpent()
+  // (where another account stands in, or could, the condition of the accounts says it: one line, not two)
+  const s = conditions().some((c) => c.id === 'accounts' || c.id === 'stand-in') ? undefined : planSpent()
+  condition('plan', s && `Agents are paused: ${spentText(s)}. They pick up where they left off after that.`)
   condition(
-    'plan',
-    'Claude plan',
-    s && `Agents are paused: ${spentText(s)}. They pick up where they left off after that.`,
+    'budget',
+    overBudget()
+      ? `$${spentToday().toFixed(2)} of $${state.settings.dailyBudgetUsd} is spent. Queued runs wait until tomorrow, or until the budget is higher.`
+      : undefined,
   )
 }
-// the room left on the disk the state is on (one statfs), and whether saves get through: alerts.ts storageAlert
+// the room left on the disk the state is on (one statfs), and whether saves get through: conditions.ts storageCondition
 const diskAlert = async () =>
-  storageAlert(
+  storageCondition(
     await statfs(STATE_DIR)
       .then((d) => d.bavail * d.bsize)
       .catch(() => undefined),
@@ -1260,6 +1276,7 @@ export async function checkWatches() {
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startAlertsFeed() {
   whenAlerts(() => bus.emit('alerts'))
+  whenConditions(() => bus.emit('setup'))
   // gone features leave no state: Linear releases by merge (Linear's own release integration does that, from CI) with its
   // alert, auto-exec (tickets start when you run them), and a suggested verdict (the review skill proposes one)
   {
@@ -1271,7 +1288,7 @@ export function startAlertsFeed() {
   bus.on('health', planAlert)
   every('plan alert', planAlert, 60_000)
   bus.on('held', (short: boolean) =>
-    condition('memory', 'Memory', short ? 'Runs are waiting: under 1.5 GB of memory free on this machine' : undefined),
+    condition('memory', short ? 'Runs are waiting: under 1.5 GB of memory free on this machine' : undefined),
   )
   every('storage alert', diskAlert, 60_000)
   // a run starting answers whatever its item was waiting on: the alert stops asking for you

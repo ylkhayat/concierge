@@ -26,7 +26,8 @@ import { saySignal } from '../../../shared/signals.ts'
 import { countsOf, groupsOf, startFilter, type Filter, type Group, type Line } from './alertRows.ts'
 import { NavParts } from './Rail.tsx'
 import { setNotify, useNotifier, usePermission, usePrefs, writePrefs } from './notify.ts'
-import { CODES_MATCH, decideJoin, useJoins } from '../../settings/joins.ts'
+import { CODES_MATCH } from '../../settings/codes.ts'
+import { decideJoin, useJoins } from '../../settings/joins.ts'
 import type { SettingsTab } from '../../settings/shared.ts'
 
 /** Marks alerts seen: the ones named, or all of them. */

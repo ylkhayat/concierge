@@ -83,6 +83,44 @@ export const SCREENS = [
     'developer',
     [{ press: '.wgroup-hit', says: 'Working', inPlace: true }],
   ],
+  // what is wrong with Concierge itself is first: a machine that asks to join (approved with a second press), a broken
+  // sign-in beside it, and a sign-in alone where nothing of the work needs you
+  ['inbox', 'inbox-setup-join', '/inbox?mock=inbox-join', 'developer'],
+  [
+    'inbox',
+    'inbox-setup-join-sure',
+    '/inbox?mock=inbox-join',
+    'developer',
+    [
+      { press: '.wrow-act button', says: 'Approve', inPlace: true },
+      { there: '.wrow-act button', says: 'Codes match' },
+    ],
+  ],
+  [
+    'inbox',
+    'inbox-setup-join-in',
+    '/inbox?mock=inbox-join',
+    'developer',
+    [
+      { press: '.wrow-act button', says: 'Approve' },
+      { press: '.wrow-act button', says: 'Codes match', inPlace: true },
+      { there: '.inbox', says: 'No longer waits' },
+    ],
+  ],
+  ['inbox', 'inbox-setup-signin', '/inbox?mock=inbox-signin', 'developer'],
+  // the title of its pane opens the place it is put right, though Basic does not list it
+  [
+    'inbox',
+    'inbox-setup-join-open',
+    '/inbox?mock=inbox-join',
+    'developer',
+    [
+      { press: '.pv-title', says: 'harbor-mini', inPlace: true },
+      { there: 'main', says: 'Who can open it' },
+    ],
+    [1440],
+  ],
+  ['settings', 'settings-machines-to-know', '/inbox?settings=machines&mock=toknow', 'developer'],
   // an agent that stopped responding needs you: asked what it is doing from its row, and its preview says what that does
   ['inbox', 'inbox-silent', '/inbox?mock=inbox-silent', 'developer'],
   [

@@ -17,6 +17,7 @@ import { request } from 'node:http'
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { JOIN_MS, type JoinAsk } from '../shared/setup.ts'
 import { alertAs, seeAlerts } from './alerts.ts'
 import { fleet } from './fleet.ts'
 import { token } from './machines.ts'
@@ -96,12 +97,18 @@ type Join = {
   rekey?: boolean
 }
 const joins = new Map<string, Join>()
+let changed: () => void = () => {}
+/** Told when a machine asks, or was answered. */
+export const whenJoins = (f: () => void) => {
+  changed = f
+}
 // The asks are kept in a small file beside the state (this machine's own: never replicated, mode 0600), so a restart
 // (an update swaps the container) doesn't lose an ask the asking machine is waiting on, or one you haven't answered. It
 // holds what the Map holds: names, addresses, codes, who decided: no key (a setup is made when it is asked for).
-const LIVE_MS = 30 * 60_000
+const LIVE_MS = JOIN_MS
 const FILE = join(STATE_DIR, 'joins.json')
 function save() {
+  changed()
   try {
     const live = [...joins.values()].filter((j) => Date.now() - j.at < LIVE_MS)
     mkdirSync(STATE_DIR, { recursive: true })
@@ -306,7 +313,7 @@ const decided = new Map<string, (() => void)[]>()
  */
 export async function status(id: string, ip: string, wait = 0) {
   const j = joins.get(id)
-  if (!j || j.ip !== ip || Date.now() - j.at > 30 * 60_000) throw new Error('no such ask (asked over 30 minutes ago?)')
+  if (!j || j.ip !== ip || Date.now() - j.at > LIVE_MS) throw new Error('no such ask (asked over 30 minutes ago?)')
   if (j.state === 'waiting' && wait > 0) {
     await new Promise<void>((resolve) => {
       const t = setTimeout(done, Math.min(wait, 55) * 1000)
@@ -330,11 +337,19 @@ export async function status(id: string, ip: string, wait = 0) {
   }
 }
 
-/** The asks waiting for you (Settings → Machines). */
-export const waiting = () =>
+/** The asks waiting for you (the Inbox's Setup, and Settings → Machines): each for its 30 minutes. */
+export const waiting = (now = Date.now()): JoinAsk[] =>
   [...joins.values()]
-    .filter((j) => j.state === 'waiting' && Date.now() - j.at < 30 * 60_000)
-    .map(({ id, name, ip, login, code, at }) => ({ id, name, ip, login, code, at }))
+    .filter((j) => j.state === 'waiting' && now - j.at < LIVE_MS)
+    .map(({ id, name, ip, login, code, at, rekey }) => ({
+      id,
+      name,
+      ip,
+      login,
+      code,
+      at: new Date(at).toISOString(),
+      ...(rekey && { rekey }),
+    }))
 export function decide(id: string, approve: boolean) {
   const j = joins.get(id)
   if (!j || j.state !== 'waiting') throw new Error('no such ask')

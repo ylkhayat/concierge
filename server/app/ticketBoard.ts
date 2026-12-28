@@ -25,7 +25,7 @@ import {
 import { execCommand, gate, repoFor, settledIn, stackOrder, ticketStacks, type TicketStack } from '../exec.ts'
 import { sentryEnv, sentryRef, textEnv, type Env } from '../envOf.ts'
 import { activeHandover, mainOf, type TicketHandover } from '../handover.ts'
-import { condition } from '../alerts.ts'
+import { condition } from '../conditions.ts'
 import { pins } from '../pins.ts'
 import { homedir } from 'node:os'
 import { fleet } from '../fleet.ts'
@@ -834,23 +834,27 @@ export async function loginNotice() {
       ...Object.values(config.repoAccounts ?? {}),
     ].filter(Boolean) as string[],
   )
-  const lines = [...where]
-    .filter(([id]) => used.has(id))
-    .map(
-      ([id, ms]) =>
-        `${accountOf(id).label} isn't signed in on ${ms.join(' and ')}: ${
-          accountToken(id)
-            ? 'its runs there use its fallback token, without its claude.ai connectors'
-            : accountOf(id).kind === 'claude'
-              ? 'that machine takes none of its work (add a fallback token so it never stops)'
-              : 'that machine takes none of its work'
-        }`,
-    )
+  const off = [...where].filter(([id]) => used.has(id))
+  const lines = off.map(
+    ([id, ms]) =>
+      `${accountOf(id).label} isn't signed in on ${ms.join(' and ')}: ${
+        accountToken(id)
+          ? 'its runs there use its fallback token, without its claude.ai connectors'
+          : accountOf(id).kind === 'claude'
+            ? 'that machine takes none of its work (add a fallback token so it never stops)'
+            : 'that machine takes none of its work'
+      }`,
+  )
   condition(
     'login-lapsed',
-    'Accounts',
     lines.length
-      ? `${lines.join('; ')}. Sign in again: Settings → Accounts → the account → Sign in on the machine.`
+      ? {
+          title:
+            off.length === 1
+              ? `${accountOf(off[0][0]).label} is signed out on ${off[0][1].join(' and ')}`
+              : `${off.length} accounts are signed out`,
+          text: `${lines.join('; ')}.`,
+        }
       : undefined,
   )
 }
@@ -955,7 +959,6 @@ export const readIdentities = () =>
     const twins = accounts().filter((a) => a.kind === 'claude' && twinOf(a.id))
     condition(
       'same-plan',
-      'Claude accounts',
       twins.length
         ? `${twins.map((a) => a.label).join(' and ')} are signed in as the same claude.ai account (${identityOf(twins[0].id)!.slice(6).split('|')[0]}), so they share one plan. Sign one in to another account (Settings → Accounts → Sign in again, approved in a browser signed in to that account).`
         : undefined,

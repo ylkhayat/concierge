@@ -14,7 +14,8 @@ import { UPDATE_STEPS as STEPS, type UpdateView } from '../components/StatusChip
 import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
-import { CODES_MATCH, decideJoin, useJoins } from './joins.ts'
+import { CODES_MATCH } from './codes.ts'
+import { decideJoin, useJoins } from './joins.ts'
 import { type Toast } from './shared.ts'
 
 /**

@@ -4,11 +4,14 @@
 //   ?mock=inbox-fail   the same, and every write is refused with a reason
 //   ?mock=inbox-away   the same, with one set aside and one snoozed
 //   ?mock=inbox-silent the same, and one agent stopped responding in the middle of its turn
+//   ?mock=inbox-join   the same, a machine asks to join and a sign-in broke: both under Setup
+//   ?mock=inbox-signin nothing of the work needs you, and a sign-in broke
 //   ?mock=inbox-calm   only what moves without you: nothing needs you
 //   ?mock=inbox-none   no work at all, as on a new install
 //   ?mock=inbox-late, inbox-calmlate, inbox-nonelate   the first, the calm and the empty one, and the lists arrive late
 //                      (what the page holds while it is read, and that nothing moves when they come)
 // Setting aside and snoozing do what the server's do, for the page that asked: a page loaded again starts over.
+import { setupOf } from '../../../shared/setup.ts'
 import { listPrs, listTickets, mockRun } from './lists.mjs'
 
 const ago = (min) => new Date(Date.now() - min * 60e3).toISOString()
@@ -192,10 +195,28 @@ const ticket = ([id, title, min, { run: r, ...more }]) => ({
   run: r && mockRun(id, { ...r, endedAt: ago(min) }),
   ...more,
 })
+const SIGN_IN = {
+  id: 'login-lapsed',
+  key: 'login-lapsed',
+  at: ago(40),
+  title: 'Claude account “Team” is signed out',
+  text: 'Its runs use its spare token, without the claude.ai connectors.',
+}
+const JOIN = { id: 'x1', name: 'harbor-mini', ip: '100.101.102.104', login: 'sam@acme.com', code: '4821', at: ago(2) }
 function make(mode) {
+  return { holds: [], joins: [], ...setupIn(mode), ...listsIn(mode) }
+}
+const setupIn = (mode) =>
+  mode === 'inbox-join' ? { holds: [SIGN_IN], joins: [JOIN] } : mode === 'inbox-signin' ? { holds: [SIGN_IN] } : {}
+/** What GET /conditions answers such a page. */
+export const inboxSetup = (mode) => {
+  const l = open.get(mode)?.lists ?? make(mode)
+  return setupOf(l.holds, l.joins)
+}
+function listsIn(mode) {
   if (!listPrs.length) return { prs: [], tickets: [] }
   if (/^inbox-none/.test(mode)) return { prs: [], tickets: [] }
-  if (/^inbox-calm/.test(mode)) return { prs: MOVING.map(pr(true)), tickets: [] }
+  if (/^inbox-(calm|signin)/.test(mode)) return { prs: MOVING.map(pr(true)), tickets: [] }
   const all = {
     prs: [...[...YOURS, ...MOVING].map(pr(true)), ...STACK.map(pr(true, stackOf)), ...THEIRS.map(pr(false))],
     tickets: TICKETS.map(ticket),
@@ -248,6 +269,10 @@ export function inboxWrite(mode, path, body) {
       if (path === '/aside') x.aside = body.on
       else x.snoozed = body.on ? { ...(body.until && { until: body.until }) } : undefined
     }
+    at.tell(at.lists)
+  }
+  if (path.startsWith('/machines/joins/') && at) {
+    at.lists.joins = []
     at.tell(at.lists)
   }
   return { status: 200, body: { ok: true } }

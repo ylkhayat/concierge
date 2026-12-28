@@ -30,7 +30,7 @@ import {
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { CLAUDE_HOME, sessionDir } from './agentHome.ts'
-import { alertAs, alerts } from './alerts.ts'
+import { condition, happened } from './conditions.ts'
 import { reloadConfig } from './config.ts'
 import { signInFile } from './signinRules.ts'
 import { settingsSync } from './settingsSync.ts'
@@ -168,10 +168,7 @@ function refuseApart(name: string | undefined, seq: number, theirEpoch?: string)
     : `${me} runs on a state that lost changes ${by} had taken`
   const text = `${since}. What was done before that and is not in it is still on ${by} (it took ${me}'s changes up to ${seq}). Nothing is replaced: ${me} keeps its state, ${by} keeps its own and no longer follows. You choose which to go on with. For ${by}'s: stop Concierge on ${me}, let ${by} take over, then start ${me} again: it takes ${by}'s, and keeps what it had in its snapshots folder (before-replace). For ${me}'s: stop Concierge on ${by}, move its ${name ? `state.${name}.db` : 'state database'} (and the -wal and -shm files beside it) to another folder, and start it again: it takes ${me}'s.`
   console.warn(`replica: ${text}`)
-  alertAs(
-    { kind: 'system', id: 'state-apart', label: 'Machines', title: `${me} and ${by} each have work the other lacks` },
-    { action: 'degraded', tone: 'warn', needs: true, source: { kind: 'machine', name: me }, text },
-  )
+  condition('state-apart', { title: `${me} and ${by} each have work the other lacks`, text }, by)
 }
 
 /**
@@ -226,6 +223,11 @@ export function changesSince(
     throw new Error(
       `its state lost changes this machine took from it, or went another way since (its change log is at ${head}, this machine has ${since} of it): not taken. Each keeps its own`,
     )
+  }
+  // (it follows again: what was apart is settled, whichever way you chose)
+  if (by && fleet.mayWrite()) {
+    condition('state-apart', undefined, by)
+    for (const k of refusedTo) if (k.startsWith(`${by}|`)) refusedTo.delete(k)
   }
   const rows = jobs.changedSince(jobsSince, 501),
     more = rows.length > 500,
@@ -438,7 +440,7 @@ function whatReplaced(from: string, n: number, again: boolean, taken?: Record<st
     return `${me} held work ${from} had never taken (${lacks}), and ${from} runs Concierge now, so ${me} took ${from}'s state whole: ${n} of its entries differed.`
 }
 /**
- * What was replaced on a machine is said where you look: on the one that runs Concierge, whose alerts every machine has.
+ * What was replaced on a machine is said where you look: on the one that runs Concierge, whose state every machine has.
  * A follower saves nothing in the state, so it keeps the notice beside it, through a restart, shows it itself, and sends
  * it with its question until the machine it follows says it has it (or until it runs Concierge itself).
  */
@@ -447,13 +449,7 @@ const notices = () => JSON.parse(db.getKv('notices') || '[]') as Notice[]
 const keepNotices = (l: Notice[]) => db.setKv('notices', JSON.stringify(l.slice(-10)))
 /** Said here, once: sent again (an answer that never came), it is the same one. */
 function show({ machine, from, text }: Notice) {
-  const id = 'state-differed'
-  if (alerts().some((a) => a.key === `system:${id}` && a.updates.some((u) => u.text === text))) return
-  console.warn(`replica: ${text}`)
-  alertAs(
-    { kind: 'system', id, label: 'Machines', title: `${machine} and ${from} held different states` },
-    { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: machine }, text },
-  )
+  if (happened('state-differed', `${machine} and ${from} held different states`, text)) console.warn(`replica: ${text}`)
 }
 /** Notices of a follower, or this machine's own: how many are in the state from here on (none: it may not save now). */
 function hear(l: unknown): number {
@@ -461,7 +457,7 @@ function hear(l: unknown): number {
   for (const n of l.slice(0, 10) as Partial<Notice>[])
     if (NAME.test(String(n?.machine)) && NAME.test(String(n?.from)) && typeof n.text === 'string')
       show({ machine: n.machine!, from: n.from!, text: n.text.slice(0, 2000) })
-  return saveFirst('alerts') ? l.length : 0
+  return saveFirst('conditions') ? l.length : 0
 }
 /** What this machine holds is `from`'s state, as of the answer `r`: nothing here is only its own any more. */
 function inStep(from: string, r: Changes) {
@@ -723,10 +719,7 @@ async function takeBack(newest: { name: string; base: string; epoch?: string; se
   tookBack(r.took)
   const text = `${me} ${lost ? 'had lost the last changes of its state (it stopped before they were on its disk)' : 'started from an older copy of its state'}, so it took ${newest.name}'s back: the newest among the machines. What only ${me} had (its last changes before it stopped, and what it did since it started) is not in it; what it started from is kept: ${r.copy ? `${basename(r.copy)}, in its snapshots folder` : 'nowhere, no copy could be made'}.`
   console.log(`replica: ${text}`)
-  alertAs(
-    { kind: 'system', id: 'state-taken-back', label: 'Machines', title: `${me} started from an older state` },
-    { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: me }, text },
-  )
+  happened('state-taken-back', `${me} started from an older state`, text)
   // (the state is whole from the first answer: a page of these that doesn't come is said, and undoes nothing)
   try {
     while (r.more || r.jobsMore || r.conductorsMore) r = await take(newest.name, newest.base, still)

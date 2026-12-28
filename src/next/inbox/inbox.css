@@ -177,6 +177,28 @@
 .pv-why {
   color: var(--fg-2);
 }
+/* the code a machine shows while it asks to join: read across the room, and told apart digit by digit */
+.pv-code {
+  display: grid;
+  gap: var(--s-1);
+  justify-items: center;
+  padding: var(--s-4);
+  border-radius: var(--radius-ctl);
+  background: var(--fill);
+  color: var(--fg-2);
+  text-align: center;
+}
+.pv-code > b {
+  color: var(--fg-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-page);
+  line-height: 1.2;
+  letter-spacing: 0.25em;
+  text-indent: 0.25em;
+}
+.pv-part .prop {
+  padding-inline: 0;
+}
 .pv-fix {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;

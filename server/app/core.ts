@@ -7,7 +7,8 @@ import { ghBudget, githubTraffic, outside, poll, slowedUntil } from '../github.t
 import { hookLive } from '../hooks.ts'
 import { trackTurns } from '../turns.ts'
 import { decisionsOnly, noPublish, type NextSteps } from '../next.ts'
-import { alertAs, condition } from '../alerts.ts'
+import { alertAs } from '../alerts.ts'
+import { condition, lasting } from '../conditions.ts'
 import { outsideAction } from '../../shared/alerts.ts'
 import { pins } from '../pins.ts'
 import { fleet } from '../fleet.ts'
@@ -435,7 +436,6 @@ export let pollAgain = false
 export const setPollAgain = (v: boolean) => {
   pollAgain = v
 }
-let lapsedSeen = state.claudeLoginLapsed // a lapse already known at start was alerted before
 let followed = false
 export let lastPollAt = 0
 export let lastFullAt = 0 // the last full sync (every repository read, hooked or not)
@@ -489,21 +489,18 @@ async function syncNow(light: boolean) {
   } catch (e) {
     health.pollError = whyFailed(e)
   }
-  condition('github', 'GitHub sync', health.pollError && `GitHub sync is failing: ${health.pollError.slice(0, 160)}`)
-  if (state.claudeLoginLapsed && state.claudeLoginLapsed !== lapsedSeen) {
-    lapsedSeen = state.claudeLoginLapsed
-    alertAs(
-      { kind: 'system', id: 'claude-login', label: 'Claude sign-in', title: 'Claude sign-in' },
-      {
-        action: 'signin-broken',
-        tone: 'warn',
-        needs: true,
-        source: { kind: 'concierge', name: 'Claude' },
-        detail: 'agents use the token instead: sign in again',
-        text: 'The claude.ai sign-in stopped working: agents use the token instead. Sign in again under Settings → Accounts.',
-      },
-    )
-  }
+  // (one that fails for a minute is over before you could look)
+  condition(
+    'github',
+    lasting(
+      'github',
+      health.pollError
+        ? `The last sync failed: ${health.pollError.slice(0, 160)}. The lists are as they were before it.`
+        : undefined,
+      3 * 60_000,
+    ),
+  )
+  condition('claude-login', state.claudeLoginLapsed && 'Agents use the token instead.')
   dropClosed()
   pump()
 }

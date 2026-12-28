@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import type { PrView, TicketView } from '../../../server/index.ts'
 import { missingTitle } from '../../components/Missing.tsx'
 import { useHeld } from '../../held.ts'
+import { useSetup } from '../../setup.ts'
 import { useView } from '../live.tsx'
 import { RULES } from './useInbox.ts'
 import { verbOf, type Of, type Verb } from './verb.ts'
@@ -12,7 +13,8 @@ import type { Item } from './waiting.ts'
 export type Facts = { of: Of; verb: Verb }
 export function useVerbs(focus?: string): (item: Item) => Facts {
   const { prs, tickets } = useView(undefined, focus),
-    held = useHeld()
+    held = useHeld(),
+    setup = useSetup()
   return useMemo(() => {
     const byPr = new Map<string, PrView>(prs?.map((p) => [p.id, p])),
       byTicket = new Map<string, TicketView>(tickets.map((t) => [t.id, t]))
@@ -21,6 +23,7 @@ export function useVerbs(focus?: string): (item: Item) => Facts {
         ticket = item.lead.kind === 'ticket' ? byTicket.get(item.lead.id) : undefined,
         repo = pr?.repo ?? ticket?.repo
       const of: Of = {
+        setup: item.kind === 'setup' ? setup?.find((s) => s.key === item.id) : undefined,
         pr,
         ticket,
         prs,
@@ -31,5 +34,5 @@ export function useVerbs(focus?: string): (item: Item) => Facts {
       }
       return { of, verb: verbOf(item, of) }
     }
-  }, [prs, tickets, held])
+  }, [prs, tickets, held, setup])
 }

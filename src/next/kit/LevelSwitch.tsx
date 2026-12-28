@@ -11,26 +11,28 @@ import { refresh } from '../../query.ts'
 import { toast } from '../../toast.ts'
 import { KeptList } from '../../settings/Kept.tsx'
 
+/** To a level, with what is said once it is there; `kept`: the settings made in Advanced that go on applying. */
+export const toLevel = (l: Level, kept?: Custom[], onBasic?: () => void) =>
+  setLevel(l).then(
+    () => {
+      refresh('/level')
+      if (l === 'basic') onBasic?.()
+      toast(
+        l === 'advanced'
+          ? 'Advanced: every control is back'
+          : kept?.length
+            ? `Basic: your ${kept.length} custom setting${kept.length === 1 ? '' : 's'} still apply`
+            : 'Basic: Concierge decides the rest',
+        'ok',
+        { undo: () => void setLevel(l === 'advanced' ? 'basic' : 'advanced') },
+      )
+    },
+    (e: Error) => toast(`Couldn't switch: ${e.message}`, 'error'),
+  )
 /** The level's switch: `ask(l)` asks for it (with the dialog when it must), `dialog` is to be rendered once. */
 export function useLevelSwitch(onBasic?: () => void) {
   const [kept, setKept] = useState<Custom[]>()
-  const to = (l: Level) =>
-    setLevel(l).then(
-      () => {
-        refresh('/level')
-        if (l === 'basic') onBasic?.()
-        toast(
-          l === 'advanced'
-            ? 'Advanced: every control is back'
-            : kept?.length
-              ? `Basic: your ${kept.length} custom setting${kept.length === 1 ? '' : 's'} still apply`
-              : 'Basic: Concierge decides the rest',
-          'ok',
-          { undo: () => void setLevel(l === 'advanced' ? 'basic' : 'advanced') },
-        )
-      },
-      (e: Error) => toast(`Couldn't switch: ${e.message}`, 'error'),
-    )
+  const to = (l: Level) => toLevel(l, kept, onBasic)
   const ask = async (l: Level) => {
     if (l === 'advanced') return void to(l)
     const cs = ((await api('/level').catch(() => undefined)) as { customs?: Custom[] } | undefined)?.customs ?? []

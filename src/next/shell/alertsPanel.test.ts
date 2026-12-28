@@ -43,7 +43,7 @@ test('a machine that asks to join: its row says the code to compare, and Approve
   const html = draw([waits])
   assert.match(html, /code 4821/)
   // (both labels are laid in the button: the second is what its armed press says)
-  assert.deepEqual(approves(html), ['ApproveConfirm: codes match'])
+  assert.deepEqual(approves(html), ['ApproveCodes match'])
   assert.match(html, /Only if the screen of mini-server shows 4821/)
 })
 

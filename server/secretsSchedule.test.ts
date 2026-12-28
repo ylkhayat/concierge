@@ -63,36 +63,29 @@ test('a change to the keys file is backed up once it has been still for a turn',
   assert.equal(b.list().length, 2)
 })
 
-test('a backup that can’t be written is one alert, whatever its tries, and clears once one is written', async () => {
+test('a backup that can’t be written is one condition, whatever its tries, and over once one is written', async () => {
   const { root, file, identity } = await setup()
   const recipient = await identityToRecipient(identity)
   const dir = join(root, 'closed', 'backups')
   writeFileSync(join(root, 'closed'), '') // a file where the folder should be: nothing can be made in it
   let key: string | undefined = recipient
   const b = makeBackups({ file: () => file, dir: () => dir, recipient: () => key, told: backupProblem })
-  const updates = () => state.alerts?.['system:secrets-backup']?.updates ?? []
+  const said = () => state.conditions?.['secrets-backup']
   await b.tick()
   for (let i = 0; i < 3; i++) await assert.rejects(b.tick())
   await assert.rejects(b.run(new Date('2026-01-01T00:00:00Z'))) // another name, the same problem
-  assert.deepEqual(
-    updates().map((u) => u.tone),
-    ['warn'],
-  )
-  assert.match(updates()[0].text, /keys.*backups.*ENOTDIR/)
+  assert.match(said()?.text ?? '', /keys.*backups.*ENOTDIR/)
   rmSync(join(root, 'closed'))
   await b.tick()
-  assert.deepEqual(
-    updates().map((u) => u.tone),
-    ['warn', 'ok'],
-  )
+  assert.equal(said(), undefined)
   // and the same when there is no backup to make any more
   rmSync(join(root, 'closed'), { recursive: true })
   writeFileSync(join(root, 'closed'), '')
   await assert.rejects(b.run())
-  assert.equal(updates().at(-1)?.tone, 'warn')
+  assert.ok(said())
   key = undefined
   await b.tick()
-  assert.equal(updates().at(-1)?.tone, 'ok')
+  assert.equal(said(), undefined)
 })
 
 test('the GET route returns only .age bytes and refuses paths', async () => {

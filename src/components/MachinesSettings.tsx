@@ -6,12 +6,14 @@ import { Stack } from '../design/layout/Stack.tsx'
 import { Cluster } from '../design/layout/Cluster.tsx'
 import { Swap } from '../design/Swap.tsx'
 import { Alignment, NearbyMachines } from './NearbyMachines.tsx'
-import { HardDrive, Laptop, Cpu, MemoryStick, Bot, Server, ShieldCheck, Pencil } from 'lucide-react'
+import { HardDrive, Info, Laptop, Cpu, MemoryStick, Bot, Server, ShieldCheck, Pencil } from 'lucide-react'
 import { setMachineNames, useMachineName } from '../machineNames.ts'
 import { Select } from '../design/Menu.tsx'
 import { Aside, useInAside } from '../settings/Aside.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
-import { api } from '../lib.ts'
+import { api, useNow } from '../lib.ts'
+import { useConditions } from '../setup.ts'
+import { Group, Row } from '../ui/settings.tsx'
 import { useArm } from '../arm.tsx'
 import { ago } from '../time.ts'
 import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
@@ -231,6 +233,22 @@ const Badge = ({ children, tone = 'muted' }: { children: ReactNode; tone?: keyof
   <span className={`rounded-full px-2 py-0.5 text-micro font-semibold ${BADGE[tone]}`}>{children}</span>
 )
 
+/** What is worth knowing of the machines and stops nothing (shared/setup.ts): what does is a row of the Inbox's Setup. */
+function ToKnow() {
+  const all = useConditions().data?.machines ?? [],
+    now = useNow()
+  if (!all.length) return null
+  return (
+    <Group title="To know" hint="Nothing here needs you now.">
+      {all.map((c) => (
+        <Row key={c.key} icon={Info} title={c.title} hint={c.text}>
+          <span className="shrink-0 text-meta text-fg-4">{ago(c.at, now)}</span>
+        </Row>
+      ))}
+    </Group>
+  )
+}
+
 export function MachinesSettings() {
   const called = useMachineName()
   const [v, setV] = useState<View>()
@@ -253,7 +271,8 @@ export function MachinesSettings() {
   }, [])
   const slots = useAct((n: number) => api('/machines', { workSlots: n }).then(read))
 
-  if (!v)
+  const known = useConditions() // (with the machines, so its lines never push them down)
+  if (!v || (!known.data && !known.error))
     return fail ? (
       <p className="rounded-ctl px-3.5 py-3 text-small text-fail-text ring-1 ring-line">
         Couldn&apos;t read the machines: {fail}
@@ -291,6 +310,7 @@ export function MachinesSettings() {
 
   return (
     <section className="space-y-3">
+      <ToKnow />
       <NearbyMachines />
       {v.several && <Alignment />}
       {v.several && (

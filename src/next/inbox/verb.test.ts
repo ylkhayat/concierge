@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PrView, TicketView } from '../../../server/index.ts'
 import type { Standing } from '../../../shared/workState.ts'
+import { setupOf } from '../../../shared/setup.ts'
 import { verbOf, type Of } from './verb.ts'
 
 const pr = (more: object = {}) =>
@@ -67,4 +68,17 @@ test("a ticket's failed run starts again through the run's own start", () => {
   const v = of('failed', { ticket, group: 'failed' })
   assert.deepEqual(v.write, { path: '/exec', body: { ids: ['AC-1'] }, start: true })
   assert.equal(of('asks', { ticket, group: 'needs-you' }).open, 'AC-1')
+})
+
+test('a machine is let in only by a second press that says the codes match; what else is wrong opens where it is put right', () => {
+  const at = '2026-01-10T12:00:00Z'
+  const [ask, plan] = setupOf(
+    [{ id: 'claude-login', key: 'claude-login', at, text: 'why' }],
+    [{ id: 'j1', name: 'mini', ip: '1', code: '4821', at }],
+  )
+  const join = of('joining', { setup: ask })
+  assert.deepEqual([join.word, join.sure], ['Approve', 'Codes match'])
+  assert.deepEqual(join.write, { path: '/machines/joins/j1', body: { approve: true } })
+  const sign = of('signin', { setup: plan })
+  assert.deepEqual([sign.word, sign.write, sign.open], ['Sign in', undefined, 'accounts'])
 })

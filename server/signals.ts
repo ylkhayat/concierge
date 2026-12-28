@@ -36,6 +36,10 @@ export type Records = {
   runs: readonly AgentRun[]
   routed: readonly Pick<Routed, 'verdict'>[]
   alerts?: readonly AlertSeen[]
+  /** what Setup lists (shared/setup.ts), and the repositories Concierge works in: it belongs to none, so it is under
+   *  every one */
+  setup?: readonly unknown[]
+  repos?: readonly string[]
   now: number
 }
 
@@ -51,7 +55,8 @@ export function signalsOf(r: Records): Signals {
     const c = (counts[scopeKey(scope)] ??= {})
     c[name] = (c[name] ?? 0) + n
   }
-  const repos = new Set([...r.prs, ...r.tickets].flatMap((x) => (x.repo ? [x.repo] : [])))
+  const repos = new Set([...(r.repos ?? []), ...[...r.prs, ...r.tickets].flatMap((x) => (x.repo ? [x.repo] : []))])
+  const setup = r.setup?.length ?? 0
   const shipped = shippedToday(r.prs, r.tickets, r.now)
   for (const repo of [undefined, ...repos])
     for (const list of LISTS) {
@@ -66,7 +71,8 @@ export function signalsOf(r: Records): Signals {
       for (const g of GROUPS)
         add(HEADING_SIGNAL[g], scope, units.filter((u) => (list ? listHeading(u) : u.group) === g).length)
       const yours = units.filter(isYours).length
-      add('waiting-on-you', scope, yours)
+      if (!list) add('setup', scope, setup)
+      add('waiting-on-you', scope, yours + (list ? 0 : setup))
       add('moving', scope, units.length - yours)
       const soon = likelyNext(rows)
       if (soon) {

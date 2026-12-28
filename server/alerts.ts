@@ -1,10 +1,10 @@
 // In-app alerts: one per item (a PR or a ticket), holding its latest updates, so the page can toast what happened
 // and keep a short inbox of it. "you" updates need you (an agent asks, a run failed, feedback came in) and stay.
 import { sentence, type Action, type AlertTone, type Source } from '../shared/alerts.ts'
-import { failedSaves, save, state, STATE_DIR } from './store.ts'
+import { save, state } from './store.ts'
 
 export type { AlertTone }
-// system: Concierge itself (GitHub sync, the Claude login, the queue held): it clears itself once fixed
+// system: of no piece of work (a machine that joins, the skills). What is wrong with Concierge itself is a condition (conditions.ts)
 export type AlertKind = 'pr' | 'ticket' | 'system'
 export type Alert = {
   key: string
@@ -82,54 +82,6 @@ export function alert(target: Target, text: string, tone: AlertTone = 'info', pi
 export function alertAs(target: Target, a: Meta & { action: Action; tone: AlertTone; pin?: boolean; text?: string }) {
   const { action, tone, pin, text, ...meta } = a
   alert(target, text ?? sentence(action, meta.source, meta.detail), tone, pin, { action, ...meta })
-}
-
-/**
- * A condition of Concierge itself, on or off: raised once when it starts ("GitHub sync is failing: …"), and resolved
- * (an ok update, marked seen) once it's gone. Calling it every poll is fine: nothing repeats while nothing changes.
- */
-export function condition(id: string, label: string, problem: string | undefined) {
-  const key = `system:${id}`,
-    a = state.alerts?.[key]
-  const open = !!a && a.updates.at(-1)?.tone === 'warn'
-  const source: Source = { kind: 'concierge', name: label }
-  if (problem && (!open || a!.updates.at(-1)!.text !== problem))
-    alertAs(
-      { kind: 'system', id, label, title: label },
-      { action: 'degraded', tone: 'warn', source, detail: problem, text: problem },
-    )
-  else if (!problem && open) {
-    alertAs(
-      { kind: 'system', id, label, title: label },
-      { action: 'recovered', tone: 'ok', source, text: 'Back to normal' },
-    )
-    seeAlerts([key])
-  }
-}
-
-// room on the state's disk: said under the first, and until there is the second again (a disk that stays near the
-// line is one alert, not one each time it crosses it)
-const GB = 1024 ** 3,
-  LOW = 10 * GB,
-  ROOM = 12 * GB
-let low = false
-/**
- * Where the state is kept, as one condition: its disk has little room left (`free`: bytes; undefined when that can't
- * be read, which says nothing), or saves keep failing (store.ts failedSaves: a save or two may be a moment's trouble).
- * Resolved once there is room and a save got through.
- */
-export function storageAlert(free: number | undefined) {
-  if (free !== undefined) low = free < (low ? ROOM : LOW)
-  const failing = failedSaves()
-  condition(
-    'storage',
-    'Storage',
-    failing && failing.n >= 3
-      ? `The state is not being saved (${failing.why.slice(0, 160)}): what changes now is held in memory, and written as soon as a save gets through. Look at the disk of ${STATE_DIR}.`
-      : low
-        ? `Under 10 GB left on the disk of ${STATE_DIR}: once it is full, nothing is saved. Make room on it.`
-        : undefined,
-  )
 }
 
 /** Newest first. */

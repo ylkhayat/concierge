@@ -10,7 +10,8 @@ import { live } from '../live.ts'
 import { createLog, startBeat } from '../eventLog.ts'
 import { resumeInterrupted, runAction } from '../actions.ts'
 import { forgetTickets } from '../linear.ts'
-import { alertAs, alerts, condition } from '../alerts.ts'
+import { alertAs, alerts } from '../alerts.ts'
+import { condition } from '../conditions.ts'
 import { gistOf } from '../../shared/alerts.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -531,8 +532,8 @@ export function startStream() {
   every('retention', expireNow, 86400_000)
   setTimeout(() => void copyState(), 10 * 60_000).unref()
   every('state snapshot', copyState, 6 * 3600_000)
-  // several machines (fleet.ts): their own alerts, such as the sync between them being down
-  fleet.watch?.(condition)
+  // several machines (fleet.ts): what an extension says of its own, such as the sync between them being down
+  fleet.watch?.((id, title, text) => condition('fleet', text && { title, text }, id))
   // several machines: this one also runs agents another machine (the control plane) sends it (machines.ts)
   // a machine whose claude CLI was repaired into Concierge's own folder keeps using that copy (cliRepair.ts)
   void import('../cliRepair.ts').then((m) => m.useOwnIfBroken()).catch(() => {})

@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process'
 import { stale } from '../live.ts'
 import { critOfPr, deliberateNote, ownReviewFile, normsOf, refreshCrit, statusOf } from '../crit.ts'
 import { addException, exceptionsOf } from '../norms.ts'
-import { condition } from '../alerts.ts'
+import { condition, lasting } from '../conditions.ts'
 import { fleet } from '../fleet.ts'
 import { machines, matrix } from '../machines.ts'
 import { accountToken, accountTokenAt } from '../sharedEnv.ts'
@@ -209,9 +209,8 @@ export function startLogins() {
       }
       condition(
         'logins',
-        'Accounts',
         off.length
-          ? `${off.join('; ')}. That machine takes none of the account's work until it signs in again as its login, or you make its login the account's (Settings → Accounts).`
+          ? `${off.join('; ')}. That machine takes none of the account's work until it signs in again as its login, or you make its login the account's.`
           : undefined,
       )
     },
@@ -245,7 +244,21 @@ export function startLogins() {
     () => {
       if (!fleet.machine || fleet.elsewhere()) return
       const m = matrix(),
-        now = JSON.stringify(m.map((r) => [r.repo, r.order]))
+        none = m.filter((r) => !r.order.length && r.why)
+      condition(
+        'placement',
+        lasting(
+          'placement',
+          none.length
+            ? {
+                title: `No machine can work on ${none.map((r) => r.repo.split('/')[1] ?? r.repo).join(', ')}`,
+                text: `${none.map((r) => `${r.repo}: ${r.why}`).join('; ')}. Its reviews and runs wait until one can.`,
+              }
+            : undefined,
+          2 * 60_000,
+        ),
+      )
+      const now = JSON.stringify(m.map((r) => [r.repo, r.order]))
       if (now === placedAs) return
       if (placedAs)
         console.log(

@@ -76,6 +76,23 @@ test('a machine joins: asks, waits for approval with a code, then gets its setup
   }
 })
 
+test('a machine that asks to join is in Setup with its code, for 30 minutes or until you answer', async () => {
+  const { setupNow } = await import('./conditions.ts')
+  const { setupOf } = await import('../shared/setup.ts')
+  const asked = (await join_.ask({ name: 'mini' }, '127.0.0.1')) as { id: string; code: string }
+  const [row] = setupNow()
+  assert.equal(row.title, 'mini asks to join')
+  assert.equal(row.act, 'Approve')
+  assert.equal(row.join?.code, asked.code)
+  assert.equal(setupOf([], join_.waiting(Date.now() + 29 * 60_000)).length, 1)
+  assert.deepEqual(setupOf([], join_.waiting(Date.now() + 31 * 60_000)), [])
+  let told = 0
+  join_.whenJoins(() => told++)
+  join_.decide(asked.id, false)
+  assert.ok(told)
+  assert.deepEqual(setupNow(), [])
+})
+
 test('whois: only a Tailscale address can be vouched for, and a tagged node is never yours', async () => {
   assert.deepEqual(await join_.whoIs('127.0.0.1'), { mine: false })
   assert.deepEqual(await join_.whoIs('::ffff:192.168.1.4'), { mine: false })

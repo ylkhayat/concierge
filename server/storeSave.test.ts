@@ -116,30 +116,26 @@ test('a save of which only a part landed: that part is not written twice, and th
   }
 })
 
-test('saves that keep failing are an alert, resolved by the first one that gets through', async () => {
-  const { alerts, storageAlert } = await import('./alerts.ts')
+test('saves that keep failing are a condition, over with the first one that gets through', async () => {
+  const { conditions, storageCondition } = await import('./conditions.ts')
   const room = 200 * 1024 ** 3,
-    said = () =>
-      alerts()
-        .find((x) => x.key === 'system:storage')
-        ?.updates.at(-1)
+    said = () => conditions().find((x) => x.key === 'storage')
   const restore = refuse('write', 3)
   try {
     state.prs['a/b#7'] = pr('a/b#7', 'seven')
     assert.throws(() => saveNow())
     assert.throws(() => saveNow())
-    storageAlert(room)
+    storageCondition(room)
     assert.equal(said(), undefined) // twice may be a moment's trouble
     assert.throws(() => saveNow())
     assert.equal(failedSaves()?.n, 3)
-    storageAlert(room)
-    assert.equal(said()?.tone, 'warn')
-    assert.match(said()!.text, /^The state is not being saved \(database or disk is full\)/)
+    storageCondition(room)
+    assert.match(said()?.text ?? '', /^The state is not being saved \(database or disk is full\)/)
     saveNow()
     assert.equal(failedSaves(), undefined)
     assert.equal(onDisk('prs/a/b#7')?.title, 'seven')
-    storageAlert(room)
-    assert.equal(said()?.tone, 'ok')
+    storageCondition(room)
+    assert.equal(said(), undefined)
   } finally {
     restore()
   }

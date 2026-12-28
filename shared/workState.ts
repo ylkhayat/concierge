@@ -103,6 +103,11 @@ const REST = {
   merged: { word: 'Merged', tone: 'ok', mark: line('Check') },
   closed: { word: 'Closed', tone: 'idle', mark: line('CircleSlash') },
   done: { word: 'Done', tone: 'idle', mark: line('Check') },
+  // of Concierge itself, no piece of work (setup.ts): its rows under Setup
+  joining: { word: 'Asks to join', tone: 'wait', mark: line('KeyRound') },
+  signin: { word: 'Sign-in broke', tone: 'fail', mark: TRIANGLE },
+  halted: { word: 'Stops work', tone: 'fail', mark: TRIANGLE },
+  decide: { word: 'Needs a decision', tone: 'wait', mark: line('TriangleAlert') },
 } satisfies Record<string, Look>
 export type RestId = keyof typeof REST
 export type AnyState = StateId | RestId

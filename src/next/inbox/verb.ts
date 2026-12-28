@@ -4,6 +4,9 @@
 import type { PrView, TicketView } from '../../../server/index.ts'
 import { actionOf } from '../../../shared/workState.ts'
 import { prRowDo, ticketRowDo } from '../work/rowAct.ts'
+import type { SetupItem } from '../../../shared/setup.ts'
+import { inSettings } from '../../copy.ts'
+import { CODES_MATCH } from '../../settings/codes.ts'
 import type { Item } from './waiting.ts'
 
 export type Verb = {
@@ -41,6 +44,7 @@ const PUBLISH: Verb = { word: 'Publish', tip: '', look: 'publish' }
 
 /** What a row's facts are read from: the entries it stands for. */
 export type Of = {
+  setup?: SetupItem
   pr?: PrView
   ticket?: TicketView
   /** a stack's pull requests in the row, bottom first */
@@ -58,7 +62,19 @@ export type Of = {
 export function verbOf(item: Pick<Item, 'state' | 'lead'>, of: Of): Verb {
   const { state } = item.state,
     word = actionOf(state),
-    { pr, ticket, members = [], held } = of
+    { setup, pr, ticket, members = [], held } = of
+  if (setup?.join)
+    return {
+      word: setup.act,
+      busy: 'Approving',
+      done: 'Approved',
+      sure: CODES_MATCH,
+      look: 'act',
+      tip: 'Lets it in, once you say again that the codes match',
+      write: { path: `/machines/joins/${enc(setup.join.id)}`, body: { approve: true } },
+    }
+  if (setup)
+    return { word: setup.act, tip: `Opens ${inSettings(setup.page)}`, look: setup.act === 'Open' ? 'soft' : 'act', open: setup.page } // prettier-ignore
   const off = held && { off: held }
   const quiet = (pr ?? ticket)?.silent
   if (state === 'silent' && quiet)

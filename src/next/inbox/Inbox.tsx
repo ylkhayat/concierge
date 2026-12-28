@@ -26,8 +26,10 @@ import { useBasic } from '../../level.ts'
 import { useNow, useStable } from '../../lib.ts'
 import { useConnected } from '../../live.ts'
 import { short } from '../../time.ts'
+import { SETUP, setupRows } from '../../../shared/setup.ts'
 import { HEADING_SIGNAL, type Scope } from '../../../shared/signals.ts'
 import { wordOf, type GroupName } from '../../../shared/workState.ts'
+import { openSetup, useSetup } from '../../setup.ts'
 import { useNext, useSignal } from '../../signals.ts'
 import { useLevelSwitch } from '../kit/LevelSwitch.tsx'
 import { GoneRow, GroupHead, WorkRow } from '../kit/Row.tsx'
@@ -164,7 +166,8 @@ export function CalmLine({ scope }: { scope: Scope }) {
 }
 
 type Row = Item & { section: string; gone?: boolean }
-const placed = (i: Item): Row => ({ ...i, section: i.group })
+const placed = (i: Item): Row => ({ ...i, section: i.kind === 'setup' ? SETUP : i.group })
+const signalOf = (heading: string) => (heading === SETUP ? 'setup' : HEADING_SIGNAL[heading as GroupName])
 const asNow = (rows: Row[], now: Map<string, Item>) =>
   rows.map((r): Row => {
     const is = r.gone && now.get(r.key)
@@ -189,12 +192,13 @@ function InboxRow({
   /** what stands beside the list (the pane, or its page) says what this row's button will do */
   beside: boolean
   now: number
-  href: string
+  href?: string
   onPick: () => void
   onOpen: (i: Item) => void
 }) {
   const { error } = usePressed(item.key, item.state.state),
-    pub = useRowPublish(of, verb)
+    pub = useRowPublish(of, verb),
+    puts = item.kind !== 'setup'
   return (
     <WorkRow
       lead={<StateMark state={item.state.state} />}
@@ -218,20 +222,25 @@ function InboxRow({
         )
       }
       keys={!item.gone && <Kbd keys={K.listOpen} />}
-      menu={!item.gone && <AwayMenu item={item} now={now} />}
+      menu={!item.gone && puts && <AwayMenu item={item} now={now} />}
+      // (with none to put away its place stays, so the states of the list start at one place)
       more={
-        !item.gone && (
-          <>
-            <IconButton
-              icon={Archive}
-              size="sm"
-              label="Set aside"
-              keys={K.inboxAside}
-              tabIndex={on ? undefined : -1}
-              onClick={() => void putAway(item, 'aside')}
-            />
-            <SnoozeButton item={item} now={now} reach={on} />
-          </>
+        puts ? (
+          !item.gone && (
+            <>
+              <IconButton
+                icon={Archive}
+                size="sm"
+                label="Set aside"
+                keys={K.inboxAside}
+                tabIndex={on ? undefined : -1}
+                onClick={() => void putAway(item, 'aside')}
+              />
+              <SnoozeButton item={item} now={now} reach={on} />
+            </>
+          )
+        ) : (
+          <span />
         )
       }
     />
@@ -281,6 +290,7 @@ export function Inbox({
 }) {
   const read = useItems(focus),
     plans = useReadyPlans(),
+    setup = useSetup(),
     now = useNow(),
     connected = useConnected(),
     verbs = useVerbs(focus),
@@ -290,11 +300,13 @@ export function Inbox({
     said = useSignal('moving', scope) !== undefined,
     // with the ready plans, so their lines never arrive after the rest; and where nothing needs you, with the numbers
     // its sentence and the pane beside it are made of
-    all = plans && (said || read?.some((i) => !i.away && isYours(i))) ? read : undefined
+    all = plans && setup && (said || read?.some((i) => !i.away && isYours(i))) ? read : undefined
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set()),
     [awayOpen, setAwayOpen] = useState(false),
     [at, setAt] = useState<{ key?: string; i: number }>({ i: 0 })
-  const yours = useMemo(() => all && inList(all).filter(isYours).map(placed), [all]),
+  // what is wrong with Concierge itself is first: it is rare, and it holds the work back
+  const ours = useMemo(() => setupRows(setup ?? []), [setup]),
+    yours = useMemo(() => all && [...ours, ...inList(all).filter(isYours)].map(placed), [all, ours]),
     closed = useMemo(() => (all ? closedGroups(all) : []), [all]),
     away = useMemo(() => all?.filter((i) => i.away) ?? [], [all])
   const wait = left.size ? UNDO_FOR : undefined
@@ -310,12 +322,13 @@ export function Inbox({
   // a row that left its heading but is still somewhere is drawn as it is now, in its place
   const nowOf = useMemo(() => {
     const m = new Map<string, Item>()
-    for (const i of all ?? []) if (!m.has(i.key) || !i.away) m.set(i.key, i)
+    for (const i of [...ours, ...(all ?? [])]) if (!m.has(i.key) || !i.away) m.set(i.key, i)
     return m
-  }, [all])
+  }, [all, ours])
   const rows = useMemo(() => asNow(open.held.rows, nowOf), [open.held.rows, nowOf]),
     below = useMemo(() => asNow(shut.held.rows, nowOf), [shut.held.rows, nowOf])
   const leftOf = (r: Row): Left | undefined => {
+    if (r.kind === 'setup') return undefined
     const l = left.get(r.key)
     if (isLeft(l, !r.gone, Date.now())) return l
     return r.gone && r.away
@@ -346,7 +359,7 @@ export function Inbox({
   useEffect(() => forget(new Set([...rows, ...below].map((r) => r.key))))
 
   // ── the row you are on ─────────────────────────────────────────────────────────────────────────────────────────────
-  const walk = [...rows, ...below].filter((r) => !leftOf(r))
+  const walk = [...rows, ...below].filter((r) => !leftOf(r) && !(r.kind === 'setup' && r.gone))
   // (nothing needs you: a heading you unfold puts you on none of its rows, so Enter stops no agent you did not choose)
   const chosen = walk.find((r) => r.key === at.key),
     cur = chosen ?? (rows.length ? walk[Math.min(at.i, walk.length - 1)] : undefined)
@@ -373,11 +386,18 @@ export function Inbox({
     el?.focus({ preventScroll: true })
     el?.closest('.wrow')?.scrollIntoView({ block: 'nearest' })
   }
-  const openIt = (i: Item) => onOpen(i.open)
+  const openIt = (i: Item) => {
+    const s = i.kind === 'setup' ? setup?.find((x) => x.key === i.id) : undefined
+    if (s) void openSetup(s)
+    else onOpen(i.open)
+  }
   // the assistant beside starts from the first row drawn, by its own work's key
   usePublishHeld(
     'inbox',
-    useMemo(() => all && open.held.rows.map((r) => ({ ...r, key: r.lead.key })), [all, open.held.rows]),
+    useMemo(
+      () => all && open.held.rows.flatMap((r) => (r.kind === 'setup' ? [] : { ...r, key: r.lead.key })),
+      [all, open.held.rows],
+    ),
   )
   // on no row: the pane shows what is likely to need you next, and says so
   const soon = !cur && next ? nowOf.get(next.key) : undefined,
@@ -405,7 +425,8 @@ export function Inbox({
       if (curPub) curPub.press(true)
       else if (!cur.gone) doVerb(cur, verbs(cur).verb, openIt, true)
     } else if (e.key === K.inboxOpen) openIt(cur)
-    else if (cur.gone) return false
+    else if (cur.gone || cur.kind === 'setup')
+      return false // (what is wrong with Concierge itself is not put away)
     else if (e.key === K.inboxAside) {
       const next = walk[i + 1] ?? walk[i - 1]
       void putAway(cur, 'aside')
@@ -450,7 +471,9 @@ export function Inbox({
             (e.target as Element).matches('[data-pub]') && r.key !== cur?.key && !selected && goTo(r, false)
           }
         >
-          {l ? (
+          {r.kind === 'setup' && r.gone ? (
+            <GoneRow icon={<Check className="size-3.5" />}>{`No longer waits: ${r.title}`}</GoneRow>
+          ) : l ? (
             <LeftRow item={nowOf.get(r.key) ?? r} left={l} last={nextUndo() === r.key} />
           ) : (
             <InboxRow
@@ -459,7 +482,7 @@ export function Inbox({
               beside={selected ? selected === r.open : beside && cur?.key === r.key}
               on={!selected ? cur?.key === r.key : selected === r.open}
               now={now}
-              href={hrefOf(r.open)}
+              href={r.kind === 'setup' ? undefined : hrefOf(r.open)}
               onPick={() => (beside && !selected && cur?.key !== r.key ? goTo(r) : openIt(r))}
               onOpen={openIt}
             />
@@ -530,7 +553,7 @@ export function Inbox({
             ) : (
               <>
                 {calm &&
-                  (all.length ? (
+                  (all.length || setup?.length ? (
                     <Calm
                       heading="Nothing needs you"
                       line={<CalmLine scope={scope} />}
@@ -558,7 +581,7 @@ export function Inbox({
                 {sectionsOf(rows).map((s) => (
                   <section key={s.title}>
                     <GroupHead
-                      count={{ name: HEADING_SIGNAL[s.title as GroupName], scope }}
+                      count={{ name: signalOf(s.title), scope }}
                       open={!folded.has(s.title)}
                       onToggle={() => setFolded((f) => flip(f, s.title))}
                     >
@@ -640,12 +663,16 @@ export function Inbox({
               <span>
                 <Kbd keys={K.inboxOpen} /> open
               </span>
-              <span>
-                <Kbd keys={K.inboxAside} /> set aside
-              </span>
-              <span>
-                <Kbd keys={K.inboxSnooze} /> snooze
-              </span>
+              {cur.kind !== 'setup' && (
+                <>
+                  <span>
+                    <Kbd keys={K.inboxAside} /> set aside
+                  </span>
+                  <span>
+                    <Kbd keys={K.inboxSnooze} /> snooze
+                  </span>
+                </>
+              )}
             </>
           )}
           {nextUndo() !== undefined && (

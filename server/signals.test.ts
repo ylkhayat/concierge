@@ -43,6 +43,13 @@ const tickets = 'needs-you tend todo in-progress stalled shipped handed closed'
   .split(' ')
   .map((b, i) => ticket(`AC-${i}`, b, i % 2 ? { repo: 'acme/app' } : {}))
 
+test('Setup is counted in every list-less scope, a repository with no work too, and in what waits on you', () => {
+  const none = signalsOf({ prs: [], tickets: [], runs: [], routed: [], setup: [{}, {}], repos: ['acme/app'], now: NOW })
+  assert.deepEqual(none.counts.all, { setup: 2, 'waiting-on-you': 2 })
+  assert.deepEqual(none.counts['acme/app'], { setup: 2, 'waiting-on-you': 2 })
+  assert.equal(none.counts['all pr'], undefined) // (the lists of the work hold none of it)
+})
+
 test("the Inbox's rows under a heading and that heading's signal are one set", () => {
   // a stack, one bookmarked, one set aside, one snoozed: each a way the numbers used to part
   const stack = [1, 3, 5].map((number) => ({ number }))

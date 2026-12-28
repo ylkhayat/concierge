@@ -8,7 +8,8 @@ import { stale } from '../live.ts'
 import { storybookFile } from '../visuals.ts'
 import { compress } from 'hono/compress'
 import { createGzip, constants as zconst } from 'node:zlib'
-import { alertAs, condition } from '../alerts.ts'
+import { alertAs } from '../alerts.ts'
+import { condition } from '../conditions.ts'
 import { fleet } from '../fleet.ts'
 import { behind, overdue, readLatest, type Running } from '../versions.ts'
 import { machines, ask, onCameBack, type Stats } from '../machines.ts'
@@ -185,7 +186,6 @@ export async function alignAll(only?: string) {
   const mine = alignment.items.filter((x) => x.state === 'needs-you')
   condition(
     'alignment',
-    'Machines',
     mine.length
       ? `${mine.length} thing${mine.length === 1 ? '' : 's'} only you can do to align your machines: ${mine
           .slice(0, 3)
@@ -255,7 +255,6 @@ export async function checkVersions() {
   const late = all.filter((m) => overdue(m))
   condition(
     'versions',
-    'Updates',
     late.length
       ? `Not on the latest commit: ${late.map((m) => `${m.name} (runs ${m.version ?? 'an older build'}${behind(m).includes('fleet') ? `, fleet ${m.fleet ?? 'older'}` : ''})`).join(', ')}. Its update log (Settings → Machines) says why.`
       : undefined,
@@ -511,14 +510,22 @@ export function startAlign() {
       const moved = r.filter((x) => x.using !== x.chosen),
         stuck = r.filter((x) => x.stuck)
       const names = (xs: typeof r) => [...new Set(xs.map((x) => x.chosenLabel))].join(' and ')
-      const text = moved.length
-        ? `${names(moved)} can't take work now (${moved[0].why ?? 'its limit or budget'}): ${[...new Set(moved.map((x) => x.label))].join(' and ')} stands in` +
-          (stuck.length ? `; ${names(stuck)} work waits` : '')
-        : stuck.length
-          ? `${names(stuck)} can't take work now (${stuck[0].why}) and nothing is set to stand in: its work waits (Settings → Accounts)`
+      // work that waits is yours to put right; where another account stands in, nothing waits
+      const waits = stuck.length
+          ? {
+              title: `${names(stuck)} can't take work now`,
+              text: `${stuck[0].why ?? 'Its limit or budget is reached'}. Nothing is set to stand in, so its work waits.`,
+            }
+          : undefined,
+        stands = moved.length
+          ? `${names(moved)} can't take work now (${moved[0].why ?? 'its limit or budget'}): ${[...new Set(moved.map((x) => x.label))].join(' and ')} stands in.`
           : undefined
-      if (!first) console.log(`accounts: ${text ?? 'every kind of work is back on its own account'}`)
-      condition('accounts', 'Accounts', text)
+      if (!first)
+        console.log(
+          `accounts: ${[stands, waits?.text].filter(Boolean).join(' ') || 'every kind of work is back on its own account'}`,
+        )
+      condition('accounts', waits)
+      condition('stand-in', stands)
       bus.emit('health')
     },
     30_000,

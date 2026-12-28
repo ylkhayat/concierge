@@ -94,10 +94,10 @@ export type Entry = {
 }
 /** A row: an entry, or a stack shown by the entry whose move it is (`key`, `kind` and the members say it is one). */
 export type Item = Omit<Entry, 'kind' | 'stack' | 'run'> & {
-  kind: 'pr' | 'ticket' | 'stack'
+  kind: 'pr' | 'ticket' | 'stack' | 'setup' // setup: of Concierge itself (setup.ts setupRows)
   from: string // where it lives and the detail: "app · 2 fixes · 3 replies"
   open: string // what opening it opens: its own page, or the stack's
-  lead: Pick<Entry, 'key' | 'kind' | 'id'> // whose state, title and action the row has
+  lead: { key: string; kind: Entry['kind'] | 'setup'; id: string } // whose state, title and action the row has
   members: string[] // the entries' keys, bottom first (one, but for a stack)
   puts: string[] // every key it may have been put away by: its own, its stack's, its members'
 }

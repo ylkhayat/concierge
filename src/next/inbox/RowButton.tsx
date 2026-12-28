@@ -64,7 +64,7 @@ export function RowButton({
       busy={false} // (it draws its own moments: the ring over the words would hide what they say)
       data-press={now.phase === 'rest' && now.error ? 'failed' : now.phase}
       data-armed={now.phase === 'sure' || undefined}
-      aria-label={`${verb[now.phase === 'pending' ? 'busy' : now.phase === 'done' ? 'done' : now.phase === 'sure' ? 'sure' : 'word']}: ${item.ref}`}
+      aria-label={`${verb[now.phase === 'pending' ? 'busy' : now.phase === 'done' ? 'done' : now.phase === 'sure' ? 'sure' : 'word']}: ${item.ref || item.title}`}
       aria-disabled={!!verb.off || undefined}
       tabIndex={reach ? undefined : -1}
       tip={verb.off ?? verb.tip}

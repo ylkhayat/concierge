@@ -391,6 +391,7 @@ type State = {
   assistant?: import('./assistant.ts').Use // what the assistant spent a day (its own cap) and when the last hour's questions were asked (assistant.ts)
   upstreamTold?: { at: string; behind: number } // a fork: when it was last told the original repo moved on (index.ts)
   alerts?: Record<string, import('./alerts.ts').Alert> // in-app alerts, one per PR or ticket (alerts.ts)
+  conditions?: Record<string, import('../shared/setup.ts').Holds> // what is not as it should be in Concierge itself now (conditions.ts)
   connected?: string[] // connector fixes applied (e.g. Linear by API key), re-applied when the container is rebuilt
   usage?: import('./usage.ts').Usage // the Claude plan's windows, as the agents last reported them
   skillAdvice?: {
@@ -851,7 +852,7 @@ export const changedAt = () => changed
  */
 /**
  * A copy of the state as it is, kept before it is replaced whole by another machine's: its file. The last three are
- * kept, and of the seven before them each one an alert names (here, or not told yet: replica.ts notices): you may
+ * kept, and of the seven before them each one a condition names (here, or not told yet: replica.ts notices): you may
  * still need it.
  */
 export function keepBeforeReplace(): string {
@@ -861,7 +862,7 @@ export function keepBeforeReplace(): string {
   return file
 }
 const keepNamed = () => {
-  const said = JSON.stringify(Object.values(state.alerts ?? {}).map((a) => a.updates)) + (db.getKv('notices') ?? '')
+  const said = JSON.stringify(Object.values(state.conditions ?? {}).map((c) => c.text)) + (db.getKv('notices') ?? '')
   keepThree('before-replace', (f, back) => back < 10 && said.includes(f))
 }
 /** The same copy, made beside the server (db.ts snapshotAside): for a machine that saves nothing of its own meanwhile. */

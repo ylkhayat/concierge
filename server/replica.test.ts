@@ -391,8 +391,8 @@ test(
         // mac compared its whole state with win's again: in step, on win's new log
         await until(async () => (await mac.ask()).status.caughtUp)
       }
-      // said where alerts are read, and what win started from is kept
-      assert.match((await win.ask()).alerts.join(' '), /older copy of its state.*mac/)
+      // said where you look, and what win started from is kept
+      assert.match((await win.ask()).said.join(' '), /older copy of its state.*mac/)
       assert.ok(readdirSync(join(win.state, 'snapshots')).some((f) => f.startsWith('before-replace.')))
       // and they go on in step: what win does next reaches mac
       win.set('o/r#3', { title: 'after' })
@@ -485,7 +485,7 @@ test(
       await until(async () => !(await win.ask()).prs['o/r#4'])
       const s = await win.ask()
       assert.deepEqual(s.prs, (await mac.ask()).prs)
-      assert.match(s.alerts.join(' '), /win held work mac had never taken \(its own\).*2 of its entries differed/)
+      assert.match(s.said.join(' '), /win held work mac had never taken \(its own\).*2 of its entries differed/)
       const was = kept(win).at(-1)! // (as it was before anything of mac's was written)
       assert.deepEqual([was['o/r#4'], was['o/r#5']], ['saved on win after mac took over', undefined])
       await until(async () => (await win.ask()).status.caughtUp)
@@ -531,8 +531,8 @@ test(
       assert.equal(m.prs['o/r#3'], undefined)
       assert.equal(w.prs['o/r#3']?.title, 'done since, 11', 'and what win did since stays')
       assert.equal(w.prs['o/r#2'], undefined)
-      assert.equal(w.alerts.filter((t: string) => /is not in it is still on mac/.test(t)).length, 1)
-      assert.match(w.alerts.join(' '), /state\.win\.db\.\d{4}-\d\d-\d\d\.db/) // the copy it started from
+      assert.equal(w.said.filter((t: string) => /is not in it is still on mac/.test(t)).length, 1)
+      assert.match(w.said.join(' '), /state\.win\.db\.\d{4}-\d\d-\d\d\.db/) // the copy it started from
       // a follower on the version before says no name, and is sent nothing either
       const asked = await fetch('http://127.0.0.1:27871/x/replica', {
         method: 'POST',
@@ -588,7 +588,7 @@ test(
       const s = await win.ask()
       assert.equal(s.prs['o/r#1']?.title, 'yesterday')
       assert.equal(s.held, false) // mac answered: nothing to wait for
-      assert.deepEqual(s.alerts, [])
+      assert.deepEqual(s.said, [])
     } finally {
       win.p.kill()
       mac.p.kill()
@@ -624,7 +624,7 @@ test(
       })
       const s = await win.ask()
       assert.equal(s.held, false)
-      assert.match(s.alerts.join(' '), /lost the last changes of its state.*took mac's back/)
+      assert.match(s.said.join(' '), /lost the last changes of its state.*took mac's back/)
     } finally {
       win.p.kill()
       mac.p.kill()
@@ -693,7 +693,7 @@ test(
         assert.equal(s.prs['o/r#1']?.title, 'today')
         return /each keeps its own/i.test(s.status.stateError ?? '')
       })
-      assert.match((await win.ask()).alerts.join(' '), /is still on mac/)
+      assert.match((await win.ask()).said.join(' '), /is still on mac/)
     } finally {
       win.p.kill()
       mac.p.kill()
@@ -896,7 +896,7 @@ test(
       await until(async () => (await win.ask()).status.caughtUp)
       assert.equal((await mac.ask()).patches.f1, patch)
       assert.equal((await win.ask()).patches.f1, patch)
-      assert.deepEqual([...(await mac.ask()).alerts, ...(await win.ask()).alerts], [])
+      assert.deepEqual([...(await mac.ask()).said, ...(await win.ask()).said], [])
     } finally {
       win.p.kill()
       mac.p.kill()
@@ -1061,8 +1061,8 @@ test(
       assert.deepEqual([m.prs['o/r#2']?.title, m.prs['o/r#3']], ['approved, 4', undefined])
       assert.deepEqual([w.prs['o/r#2'], w.prs['o/r#3']?.title], [undefined, 'since, 39'])
       assert.equal(w.held, false)
-      assert.equal(w.alerts.length, 1)
-      assert.match(w.alerts[0], /win lost its last changes.*still on mac/)
+      assert.equal(w.said.length, 1)
+      assert.match(w.said[0], /win lost its last changes.*still on mac/)
       assert.ok((await askWin(27991, token, { ...inStep, mark: inStepMark, speaks: 3 })).changes.length)
 
       // still so after win started again, and once its log no longer has that change
@@ -1071,7 +1071,7 @@ test(
       d.prepare('DELETE FROM changes WHERE seq <= ?').run(since + 1)
       d.close()
       win = await machine('win', 27991, 27992, 'mac', token, lease, {}, win.root)
-      await until(async () => (await win.ask()).alerts.length > 0)
+      await until(async () => (await win.ask()).said.length > 0)
       const mark = kv(mac, 'mac', 'mark:win')!.split(' ')[1]
       assert.match((await askWin(27991, token, { since, epoch, mark, speaks: 3 })).error, /Each keeps its own/)
       assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 4')
@@ -1125,7 +1125,7 @@ test(
         assert.ok(kv(mac, 'mac', 'mark:win')) // (from the first answer on, it has one)
       }
       const w = await win.ask()
-      assert.deepEqual([w.held, w.alerts, (await mac.ask()).alerts], [false, [], []])
+      assert.deepEqual([w.held, w.said, (await mac.ask()).said], [false, [], []])
       assert.equal(kv(win, 'win', 'refused'), undefined)
     } finally {
       win.p.kill()
@@ -1164,7 +1164,7 @@ const inStep = async (m: Machine, title: string, key = 'o/r#1') => {
   return s.prs[key]?.title === title && s.status.caughtUp
 }
 const quietly = async (...ms: Machine[]) => {
-  for (const m of ms) assert.deepEqual((await m.ask()).alerts, [])
+  for (const m of ms) assert.deepEqual((await m.ask()).said, [])
 }
 /** `m` holds `title`, and loses it with the power: stopped, its file is what it was before. */
 const loses = async (
@@ -1221,7 +1221,7 @@ test(
       f.mac = await f.start.mac(mac.root)
       await until(async () => /Each keeps its own/.test((await f.mac.ask()).status.stateError ?? ''))
       assert.equal((await f.mac.ask()).prs['o/r#4'].title, 'lost, 2')
-      assert.match((await win.ask()).alerts.join(' '), /still on mac/)
+      assert.match((await win.ask()).said.join(' '), /still on mac/)
     } finally {
       win.p.kill()
       mac.p.kill()
@@ -1264,8 +1264,8 @@ test(
         win.set('o/r#3', { title: how })
         await until(async () => (await inStep(mac, how, 'o/r#3')) && (await inStep(pi, how, 'o/r#3')))
         assert.equal((await pi.ask()).prs['o/r#2'].title, `${how}, 19`)
-        assert.deepEqual((await win.ask()).alerts, (await mac.ask()).alerts)
-        assert.ok(!(await win.ask()).alerts.some((a: string) => /still on/.test(a)))
+        assert.deepEqual((await win.ask()).said, (await mac.ask()).said)
+        assert.ok(!(await win.ask()).said.some((a: string) => /still on/.test(a)))
       }
 
       // pi alone has the lost changes and is off through the failover: nobody replaces them
@@ -1289,7 +1289,7 @@ test(
       pi = await f.start.pi(pi.root)
       await until(async () => /Each keeps its own/.test((await pi.ask()).status.stateError ?? ''))
       assert.equal((await pi.ask()).prs['o/r#7'].title, 'only pi, 3')
-      assert.match((await win.ask()).alerts.join(' '), /still on pi/)
+      assert.match((await win.ask()).said.join(' '), /still on pi/)
     } finally {
       for (const m of [win, mac, pi]) m.p.kill()
     }
@@ -1393,8 +1393,8 @@ test(
       await until(() => inStep(mac, 'back on win', 'o/r#3'))
       await until(async () => !(await mac.ask()).prs['o/r#9'])
       assert.ok(kept(mac).some((c) => c['o/r#9'] === 'late'))
-      assert.match((await mac.ask()).alerts.join(' '), /mac held work win had never taken/)
-      await until(async () => /mac held work win had never taken/.test((await win.ask()).alerts.join(' '))) // (where you look)
+      assert.match((await mac.ask()).said.join(' '), /mac held work win had never taken/)
+      await until(async () => /mac held work win had never taken/.test((await win.ask()).said.join(' '))) // (where you look)
     } finally {
       win.p.kill()
       mac.p.kill()
@@ -1447,14 +1447,14 @@ test(
       // one that says what it took is exact is held to it
       const sure = await askWin(28051, f.token, { ...took, by: 'po', speaks: 3 })
       assert.match(sure.error, /Each keeps its own/)
-      const said = (await win.ask()).alerts.length
+      const said = (await win.ask()).said.length
       // updated: in step, and exact from then on
       pi = await f.start.pi(pi.root)
       await until(() => inStep(pi, 'back on win, 4', 'o/r#3'))
       await until(async () => kv(pi, 'pi', 'epoch:win') === kv(win, 'win', 'epoch') && !!kv(pi, 'pi', 'exact'))
       win.set('o/r#3', { title: 'and on' })
       await until(() => inStep(pi, 'and on', 'o/r#3'))
-      assert.equal((await win.ask()).alerts.length, said)
+      assert.equal((await win.ask()).said.length, said)
       assert.equal((await pi.ask()).status.stateError, undefined)
     } finally {
       for (const m of [win, mac, pi]) m.p.kill()
@@ -1487,17 +1487,17 @@ test(
       win = await f.start.win(win.root)
       win.set('o/r#3', { title: 'win again' })
       await until(() => inStep(pi, 'win again', 'o/r#3'))
-      await until(async () => (await pi.ask()).alerts.some((a: string) => /^pi .*had never taken/.test(a))) // (its state is taken whole at the second look)
+      await until(async () => (await pi.ask()).said.some((a: string) => /^pi .*had never taken/.test(a))) // (its state is taken whole at the second look)
       assert.ok(kept(pi).some((c) => c['o/r#2'] === 'mac worked, 9'))
-      assert.match((await pi.ask()).alerts.join(' '), /held work win had never taken \(mac's\)/)
+      assert.match((await pi.ask()).said.join(' '), /held work win had never taken \(mac's\)/)
       mac = await f.start.mac(mac.root)
       await until(() => inStep(mac, 'win again', 'o/r#3'))
-      await until(async () => (await mac.ask()).alerts.some((a: string) => /^mac .*had never taken/.test(a))) // (its state is taken whole at the second look)
+      await until(async () => (await mac.ask()).said.some((a: string) => /^mac .*had never taken/.test(a))) // (its state is taken whole at the second look)
       assert.ok(kept(mac).some((c) => c['o/r#2'] === 'mac worked, 9'))
-      assert.match((await mac.ask()).alerts.join(' '), /held work win had never taken \(its own/)
+      assert.match((await mac.ask()).said.join(' '), /held work win had never taken \(its own/)
       // and win, where you look, says both
       await until(async () => {
-        const said = (await win.ask()).alerts.join(' ')
+        const said = (await win.ask()).said.join(' ')
         return /pi held work win had never taken \(mac's\)/.test(said) && /mac held .*\(its own\)/.test(said)
       })
     } finally {
@@ -1534,7 +1534,7 @@ test(
       mac = await f.start.mac(mac.root)
       await until(() => inStep(mac, 'win again', 'o/r#3'))
       assert.equal((await mac.ask()).prs['o/r#2'].title, 'mac worked, 9')
-      assert.doesNotMatch((await mac.ask()).alerts.join(' '), /had never taken/)
+      assert.doesNotMatch((await mac.ask()).said.join(' '), /had never taken/)
     } finally {
       for (const m of [win, mac, pi]) m.p.kill()
     }
@@ -1547,8 +1547,8 @@ test(
   async () => {
     const f = await pair(28081)
     let { win, mac } = f
-    const named = (alerts: string[]) =>
-      alerts.flatMap((a) => /snapshots folder: (before-replace\.\S+\.db)\./.exec(a)?.[1] ?? [])
+    const named = (said: string[]) =>
+      said.flatMap((a) => /snapshots folder: (before-replace\.\S+\.db)\./.exec(a)?.[1] ?? [])
     const differ = async (n: number) => {
       // mac works alone, and win never takes it
       await stopped(win)
@@ -1575,14 +1575,14 @@ test(
       d.close()
       for (let i = 0; i < 2; i++) {
         mac = await f.start.mac(mac.root)
-        await until(async () => (await mac.ask()).alerts.includes(kept0.text))
+        await until(async () => (await mac.ask()).said.includes(kept0.text))
         await stopped(mac)
         assert.match(kv(mac, 'mac', 'notices')!, /mac was replaced/)
       }
       // one that knows: it is in its state, once, and then in every machine's
       win = await f.start.win(win.root)
       mac = await f.start.mac(mac.root)
-      const has = async (m: Machine) => (await m.ask()).alerts.filter((a: string) => a === kept0.text).length
+      const has = async (m: Machine) => (await m.ask()).said.filter((a: string) => a === kept0.text).length
       await until(async () => (await has(win)) === 1 && kv(mac, 'mac', 'notices') === '[]')
       await stopped(win)
       win = await f.start.win(win.root)
@@ -1590,7 +1590,7 @@ test(
       await until(async () => (await has(mac)) === 1)
       // the copies it names stay, though more than three are made. (what `differ` left the first time is one: replaced when
       // both were on again)
-      const saysOf = (n: number) => until(async () => named((await win.ask()).alerts).length === n)
+      const saysOf = (n: number) => until(async () => named((await win.ask()).said).length === n)
       await saysOf(1)
       for (let n = 1; n <= 5; n++) {
         await differ(n)
@@ -1599,7 +1599,7 @@ test(
         await saysOf(n + 1)
       }
       const files = readdirSync(join(mac.state, 'snapshots'))
-      for (const c of named((await win.ask()).alerts)) assert.ok(files.includes(c), c)
+      for (const c of named((await win.ask()).said)) assert.ok(files.includes(c), c)
       for (let n = 0; n <= 5; n++)
         assert.ok(
           kept(mac).some((c) => c['o/r#9'] === `late, ${n}`),
@@ -1707,10 +1707,8 @@ for (const also of [false, true])
         mac = await f.start.mac(mac.root)
         await until(() => inStep(mac, 'seen by win'))
         for (const m of [mac, win])
-          await until(async () =>
-            /mac held work win had never taken \(its own\)/.test((await m.ask()).alerts.join(' ')),
-          )
-        const said = (await win.ask()).alerts as string[]
+          await until(async () => /mac held work win had never taken \(its own\)/.test((await m.ask()).said.join(' ')))
+        const said = (await win.ask()).said as string[]
         assert.equal(said.length, 1)
         // the copy it names has what was replaced
         const copy = /snapshots folder: (before-replace\.\S+\.db)\./.exec(said[0])![1]
@@ -1807,7 +1805,7 @@ for (const [i, then] of (['an older value of it', 'nothing new'] as const).entri
         if (then !== 'nothing new') head = 8
         writeFileSync(lease, 'win')
         await until(async () => (await mac.ask()).prs['o/r#1'].title === 'on win')
-        await until(async () => /held work win had never taken \(its own\)/.test((await mac.ask()).alerts.join(' ')))
+        await until(async () => /held work win had never taken \(its own\)/.test((await mac.ask()).said.join(' ')))
         assert.ok(kept(mac).some((c) => c['o/r#1'] === 'late'))
       } finally {
         letGo()

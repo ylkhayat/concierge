@@ -1,4 +1,4 @@
-import { heldOf, inboxLate, inboxLists, inboxMode, inboxPrs, inboxWrite } from './mock/inbox.mjs'
+import { heldOf, inboxLate, inboxLists, inboxMode, inboxPrs, inboxSetup, inboxWrite } from './mock/inbox.mjs'
 import { published, statePrs } from './mock/states.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 // A made-up API for looking at the UI without a server: node dev/preview/mock.mjs (port 4799). Plans, roles and the few
@@ -1336,7 +1336,7 @@ const mock = http
       const mode = inboxMode(req)
       return json(res, heldOf(decodeURIComponent(p.split('/')[2]), mode ? inboxPrs(mode) : [...listPrs, ...statePrs]))
     }
-    if (req.method === 'POST' && inboxMode(req)) {
+    if (req.method === 'POST' && p !== '/config' && inboxMode(req)) {
       const r = await inboxWrite(inboxMode(req), p, await bodyOf(req))
       return json(res, r.body, r.status)
     }
@@ -1590,6 +1590,7 @@ const mock = http
             runs: runningNow(req).runs,
             routed: deskState.routed,
             alerts: mockOf(req) === 'empty' ? [] : alertsNow(),
+            setup: inbox ? inboxSetup(inbox) : [],
             now: Date.now(),
           }),
         )
@@ -1598,6 +1599,7 @@ const mock = http
         inboxLists(inbox, (l) => {
           ev('prs', l.prs)
           ev('exec', board(l.tickets))
+          ev('stale', ['/conditions'])
           res.signals()
         })
       // ?mock=states: every state of a piece of work, once (mock/states.mjs); empty, quiet: mock/empty.mjs
@@ -4119,6 +4121,27 @@ const mock = http
       if (p === '/access')
         return json(res, { logins: ['me@acme.com', 'sam@acme.com'], you: 'me@acme.com', proxied: true, fromEnv: [] })
       // (MOCK_ALERTS=1: the machine its alert says is asking; else none)
+      // what is wrong with Concierge itself: under Setup on the Inbox's own pages, and the rest on Settings → Machines
+      if (p === '/conditions')
+        return json(res, {
+          setup: inboxMode(req) ? inboxSetup(inboxMode(req)) : [],
+          machines: /[?&]mock=toknow\b/.test(req.headers.referer ?? '')
+            ? [
+                {
+                  key: 'memory',
+                  title: 'Memory is short',
+                  text: 'Runs are waiting: under 1.5 GB of memory free on this machine',
+                  at: ago(12),
+                },
+                {
+                  key: 'versions',
+                  title: 'A machine runs an older version',
+                  text: 'Not on the latest commit: studio (runs 4be1f02). Its update log (Settings → Machines) says why.',
+                  at: ago(190),
+                },
+              ]
+            : [],
+        })
       if (p === '/machines/joins')
         return json(res, {
           joins:

@@ -48,7 +48,7 @@ process.stdin.on('data', (c: string) => {
           prs: state.prs,
           patches: Object.fromEntries(Object.values(state.fixes ?? {}).map((f) => [f.id, patchOf(f)])),
           held: heldOnCopy(),
-          alerts: Object.values(state.alerts ?? {}).flatMap((a) => a.updates.map((u) => u.text)),
+          said: Object.values(state.conditions ?? {}).map((c) => c.text),
         }) + '\n',
       )
   }

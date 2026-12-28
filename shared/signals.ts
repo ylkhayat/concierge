@@ -3,6 +3,7 @@
 // and a page only draws it (src/signals.ts useSignal, src/design/Count.tsx). A new cue is a line here and its rule
 // there, never a number worked out in a component.
 import type { AgentSection } from './agents.ts'
+import type { Item } from './inbox.ts'
 import type { GroupName } from './workState.ts'
 
 type Said = { counts: string; one: string; many: string }
@@ -10,9 +11,14 @@ type Said = { counts: string; one: string; many: string }
 export const SIGNALS = {
   'waiting-on-you': {
     counts:
-      'Pieces of work whose move is yours: ready to publish, needs you and failing, together. The Inbox lists them.',
+      'Things whose move is yours: ready to publish, needs you, failing and setup, together. The Inbox lists them.',
     one: 'waiting on you',
     many: 'waiting on you',
+  },
+  setup: {
+    counts: 'Things of Concierge itself that stop work or wait for you: a machine that asks to join, a broken sign-in.',
+    one: 'setup',
+    many: 'setup',
   },
   moving: {
     counts: 'Pieces of work that ask nothing of you: working, with reviewers and all clear, together.',
@@ -25,7 +31,8 @@ export const SIGNALS = {
     many: 'ready to publish',
   },
   'needs-you': {
-    counts: 'Pieces of work under the heading Needs you: a question, threads, a review, a rebase, a run that was cut.',
+    counts:
+      'Pieces of work under the heading Needs you: a question, threads, a review, a rebase, a run that was cut or stopped responding.',
     one: 'needs you',
     many: 'need you',
   },
@@ -138,7 +145,7 @@ export const AGENT_SIGNAL = {
 } as const satisfies Partial<Record<AgentSection, SignalName>>
 /** Signals that are sums, and what they are the sum of: a screen that shows both must agree (audit/predicates.ts). */
 export const SUMS: Partial<Record<SignalName, readonly SignalName[]>> = {
-  'waiting-on-you': ['ready-to-publish', 'needs-you', 'failing'],
+  'waiting-on-you': ['setup', 'ready-to-publish', 'needs-you', 'failing'],
   moving: ['working', 'with-reviewers', 'all-clear'],
   'agents-now': Object.values(AGENT_SIGNAL),
 }
@@ -156,7 +163,7 @@ export const prStack = (p: { repo: string; number: number; stack?: { number: num
 export const ticketStack = (key: string) => `ticket:${key}`
 
 /** What is likely to need you next, though nothing about it does now: which piece of work, and why it is the one. */
-export type Next = { key: string; kind: 'pr' | 'ticket' | 'stack'; id: string; ref: string; title: string; why: string }
+export type Next = { key: string; kind: Item['kind']; id: string; ref: string; title: string; why: string }
 
 /** The signals as they are sent: by scope (scopeKey), a count that is 0 left out. */
 export type Signals = {

@@ -158,8 +158,8 @@ export function WorkRow({
   link,
 }: {
   lead: ReactNode
-  /** which one it is: #107, AC-12 */
-  id: ReactNode
+  /** which one it is: #107, AC-12 (none: its title starts there) */
+  id?: ReactNode
   name: string
   /** where it is from and what is worth knowing first: "app · 2 fixes · 3 replies" */
   from?: ReactNode
@@ -204,7 +204,7 @@ export function WorkRow({
           {lead}
         </span>
         <span className="wrow-title">
-          <span className="wrow-id">{id}</span>
+          {id && <span className="wrow-id">{id}</span>}
           <b>{name}</b>
           {from && (
             <span aria-hidden className="wrow-from">

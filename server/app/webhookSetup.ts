@@ -6,7 +6,8 @@ import { watch as fsWatch } from 'node:fs'
 import { join } from 'node:path'
 import { stale } from '../live.ts'
 import { tokenChanged } from '../github.ts'
-import { alertAs, condition } from '../alerts.ts'
+import { alertAs } from '../alerts.ts'
+import { condition } from '../conditions.ts'
 import { runs, totals } from '../lifecycle.ts'
 import { fleet } from '../fleet.ts'
 import { latestHeads, readLatest } from '../versions.ts'
@@ -155,7 +156,6 @@ export function startWebhookSetup() {
         const mins = outOfStep ? Math.round((Date.now() - outOfStep) / 60_000) : 0
         condition(
           'replica',
-          'Machines in step',
           mins >= 5
             ? `Not in step with ${r.following} for ${mins} minutes${r.stateError ? ` (${r.stateError})` : ''}: what happens there doesn't reach this machine`
             : undefined,
