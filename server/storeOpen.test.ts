@@ -65,15 +65,15 @@ const child = (code: string, args: string[], o: Parameters<typeof spawn>[2]) => 
   p.on('close', () => children.delete(p))
   return p
 }
-type Start = { code: number | null; prs?: Record<string, { title: string }>; err: string }
+type Start = { code: number | null; prs?: Record<string, { title: string }>; held?: boolean; err: string }
 /**
  * The store loaded in a process of its own, as a start of the server loads it: how it ended, the PRs it then held (the
  * one line of JSON it prints, among whatever the store logs), and its error output. `said`: called with that output as it grows.
  */
 function start(home: string, env: Record<string, string> = {}, said: (err: string) => void = () => {}) {
   const p = child(
-    `const { state } = await import(${JSON.stringify(STORE)})
-     process.stdout.write('\\n' + JSON.stringify({ prs: state.prs }) + '\\n', () => process.exit(0))`,
+    `const { state, heldOnCopy } = await import(${JSON.stringify(STORE)})
+     process.stdout.write('\\n' + JSON.stringify({ prs: state.prs, held: heldOnCopy() }) + '\\n', () => process.exit(0))`,
     [],
     {
       env: { PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: home, XDG_CONFIG_HOME: join(home, 'config'), ...env },
@@ -87,7 +87,7 @@ function start(home: string, env: Record<string, string> = {}, said: (err: strin
   return new Promise<Start>((done) =>
     p.on('close', (code) => {
       const line = out.split('\n').find((l) => l.startsWith('{"prs":'))
-      done({ code, prs: line ? JSON.parse(line).prs : undefined, err })
+      done({ code, ...(line && JSON.parse(line)), err })
     }),
   )
 }
@@ -149,6 +149,7 @@ test(
       assert.equal(r.prs?.['o/r#1']?.title, 'yesterday')
       assert.equal(asides(f.dir).filter((x) => /^state\.db\.unreadable-\d+$/.test(x)).length, 1)
       assert.match(r.err, /set aside/)
+      assert.equal(r.held, false) // one machine: nobody has a newer state to wait for
       assert.equal(titleIn(f.file), 'yesterday')
     }
   },

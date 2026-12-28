@@ -82,7 +82,7 @@ test('following a machine on the version before (it still sends them in its stat
     applyRemote([
       { key: 'ticketRefs/B-1', value: ticket('B-1', 'from the old holder') },
       { key: 'prs/o/r#2', value: JSON.stringify({ id: 'o/r#2', title: 'two' }) },
-    ]),
+    ]).length,
     2,
   )
   assert.equal(state.ticketRefs?.['B-1']?.title, 'from the old holder')
@@ -98,13 +98,13 @@ test('following a machine on the version before (it still sends them in its stat
     applyRemote([
       { key: 'ticketRefs/B-1', value: null },
       { key: 'ticketRefs/A-1', value: null },
-    ]),
+    ]).length,
     0,
   )
   assert.equal(state.ticketRefs?.['B-1']?.title, 'from the old holder')
   assert.ok(state.ticketRefs?.['A-1'])
   // the same value again changes nothing
-  assert.equal(applyRemote([{ key: 'ticketRefs/B-1', value: ticket('B-1', 'from the old holder') }]), 0)
+  assert.equal(applyRemote([{ key: 'ticketRefs/B-1', value: ticket('B-1', 'from the old holder') }]).length, 0)
 })
 
 test('taking every entry from a machine on the version before: its tickets go to the cache, the entries become exactly its others', () => {

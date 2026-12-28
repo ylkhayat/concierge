@@ -4,7 +4,8 @@
 //   the state  a follower asks the holder for its change log since the last change it has (db.ts), every 2s, and
 //              applies it (store.ts applyRemote). A run's update is one entry, a few kilobytes. A follower too far
 //              behind (or new) takes every entry once. A holder that started from an older copy of its state sends
-//              nothing of it: it first takes the newest state back from the machines that followed it.
+//              nothing of it: it first takes the newest state back from the machines that followed it (leaveCopy). One
+//              that worked on before they could be asked never replaces theirs by its own, nor its own by theirs.
 //   files      what agents and the app write beside the state and that the other machine needs to go on where this
 //              one stopped: run logs, explanations, drafts, the skills' notes, the settings, and Concierge's Claude
 //              sessions (so a run continues in the same conversation there). Each machine keeps an index of those
@@ -37,7 +38,21 @@ import { fleet } from './fleet.ts'
 import { token } from './machines.ts'
 import { CONFIG_DIR, STATE_DIR } from './paths.ts'
 import { CLONES } from './config.ts'
-import { applyRemote, changedAt, conductors, db, jobs, keepBeforeReplace } from './store.ts'
+import {
+  applyRemote,
+  changedAt,
+  conductors,
+  db,
+  goOnFromCopy,
+  heldOnCopy,
+  jobs,
+  keepBeforeReplace,
+  leftCopy,
+  saveNow,
+  startedFromCopy,
+  tookBack,
+} from './store.ts'
+import { against, newestFirst, replaced, takenBack } from './lineage.ts'
 import type { Conductor } from './conductors.ts'
 import type { Job } from './jobs.ts'
 import { call, staleSource } from './worker.ts'
@@ -61,15 +76,8 @@ export async function peers(): Promise<{ name: string; base: string; active?: bo
 }
 
 // --- the state: follow the holder's change log -----------------------------------------------------------------------
-/**
- * This database's identity: a follower that has another one's numbers starts over (it was recreated). `<id>`, then
- * `<id>/<n>` once its machine took its state back n times (takeBack): the same database, later, compared whole again.
- */
+/** This database's identity (lineage.ts): a follower that has another one's numbers starts over (it was recreated). */
 const epoch = () => db.getKv('epoch') ?? (db.setKv('epoch', randomUUID()), db.getKv('epoch')!)
-const lineage = (epoch = '') => {
-  const [id, n = '0'] = epoch.split('/')
-  return { id, n: Number(n) }
-}
 type Changes = {
   epoch: string
   head: number
@@ -85,32 +93,46 @@ type Changes = {
   conductorsMore?: boolean
 }
 
+const refusedTo = new Set<string>() // the machines (and what each had taken) this one said it won't send its state to
 /**
- * A change log further back than what a follower took from it: the same database, from before a time it took its state
- * back, or with fewer changes than the follower has. It went back: its machine started from an older copy (store.ts
- * openDb), which keeps the log's identity and none of its changes. What it holds would undo, on the follower, all that
- * happened since that copy. So a follower does not take it, and the machine takes the newest state back before it sends
- * its own (takeBack).
+ * A machine asked for this one's changes and has some this one lost. Sending it this state would replace those, and
+ * taking its state would replace what was done here since: neither is done, each keeps what it has, and you are told.
  */
-export const wentBack = (log: { epoch: string; head: number }, taken: { epoch?: string; seq: number }) => {
-  const a = lineage(log.epoch),
-    b = lineage(taken.epoch)
-  return a.id === b.id && (a.n < b.n || (a.n === b.n && log.head < taken.seq))
+function refuseApart(name: string | undefined, seq: number, theirEpoch?: string) {
+  const by = name ?? 'the other machine' // (one on the version before doesn't say)
+  const key = `${by}|${theirEpoch}`
+  if (refusedTo.has(key)) return
+  refusedTo.add(key)
+  const me = fleet.machine,
+    from = startedFromCopy()
+  const since = from
+    ? `${me} started from an older copy of its state (${from.copy ? `${from.copy}, ` : ''}${from.at}) and worked on from it`
+    : `${me} runs on a state that lost changes ${by} had taken`
+  const text = `${since}. What was done before that and is not in it is still on ${by} (it took ${me}'s changes up to ${seq}). Nothing is replaced: ${me} keeps its state, ${by} keeps its own and no longer follows. You choose which to go on with. For ${by}'s: stop Concierge on ${me}, let ${by} take over, then start ${me} again: it takes ${by}'s, and keeps what it had in its snapshots folder (before-replace). For ${me}'s: stop Concierge on ${by}, move its ${name ? `state.${name}.db` : 'state database'} (and the -wal and -shm files beside it) to another folder, and start it again: it takes ${me}'s.`
+  console.warn(`replica: ${text}`)
+  alertAs(
+    { kind: 'system', id: 'state-apart', label: 'Machines', title: `${me} and ${by} each have work the other lacks` },
+    { action: 'degraded', tone: 'warn', needs: true, source: { kind: 'machine', name: me }, text },
+  )
 }
 
 /** The holder's side: what changed after `since` (or every entry, when the follower is new or too far behind). */
-export function changesSince(since: number, theirEpoch?: string, jobsSince = 0, conductorsSince = 0): Changes {
+export function changesSince(
+  since: number,
+  theirEpoch?: string,
+  jobsSince = 0,
+  conductorsSince = 0,
+  by?: string,
+): Changes {
+  // (each error here is read by the machine that asked, beside this one's name)
+  if (heldOnCopy() && fleet.mayWrite())
+    throw new Error('it started from a copy of its state, and asks for the newest before it sends its own')
   const head = db.head(),
     mine = epoch()
-  if (wentBack({ epoch: mine, head }, { epoch: theirEpoch, seq: since })) {
-    // (read by the machine that asked, beside this one's name)
-    const older = `its state is older than what this machine took from it (its change log is at ${head}, this machine has ${since} of it)`
-    if (!fleet.mayWrite()) throw new Error(`${older}: not taken`)
-    takeBack()
+  if (against({ epoch: mine, head }, { epoch: theirEpoch, seq: since }) !== 'in') {
+    if (fleet.mayWrite()) refuseApart(by, since, theirEpoch)
     throw new Error(
-      notTaken
-        ? `${older}, and it couldn't take the newest back: ${notTaken}`
-        : `${older}: it takes the newest back first`,
+      `its state is older than what this machine took from it, or went another way since (its change log is at ${head}, this machine has ${since} of it): not taken. Each keeps its own`,
     )
   }
   const rows = jobs.changedSince(jobsSince, 501),
@@ -119,7 +141,7 @@ export function changesSince(since: number, theirEpoch?: string, jobsSince = 0, 
   const crows = conductors.changedSince(conductorsSince, 501)
   Object.assign(extra, { conductors: crows.slice(0, 500), ...(crows.length > 500 && { conductorsMore: true }) })
   Object.assign(extra, { digest: db.digest() })
-  if (!since || theirEpoch !== mine || since < db.oldest() - 1)
+  if (!since || theirEpoch !== mine || since < (db.oldest() || head + 1) - 1)
     return { epoch: mine, head, upto: head, full: [...db.all()], ...extra }
   const got = db.since(since)
   const upto = got.at(-1)?.seq ?? since
@@ -163,6 +185,7 @@ async function take(from: string, base: string) {
     {
       since,
       epoch: known,
+      by: fleet.machine,
       jobsSince: Number(db.getKv(`jobs:${from}`) ?? 0),
       conductorsSince: Number(db.getKv(`conductors:${from}`) ?? 0),
     },
@@ -172,13 +195,13 @@ async function take(from: string, base: string) {
   // not applied. An answer without a term (an older machine) is taken as before
   if (staleSource(r.term))
     throw new Error(`${from} answers from term ${r.term}, behind the one this machine knows: not taken`)
-  let differed = 0 // of a whole state: how many entries here were not as they are there
+  // (a machine on the version before sends its state all the same)
+  if (against(r, { epoch: known, seq: since }) !== 'in')
+    throw new Error(
+      `${from}'s state is older than what this machine took from it (its change log is at ${r.head}, this machine has ${since} of it): not taken`,
+    )
+  let took: string[] = [] // of a whole state: the entries that were not here as they are there
   if (r.full) {
-    // (a machine on the version before sends its whole state when asked from further on than its change log goes)
-    if (wentBack({ epoch: r.epoch, head: r.head }, { epoch: known, seq: since }))
-      throw new Error(
-        `${from}'s state is older than what this machine took from it (its change log is at ${r.head}, this machine has ${since} of it): not taken`,
-      )
     const ours = db.all().size
     if (wouldEmpty(ours, r.full.length))
       throw new Error(
@@ -189,9 +212,11 @@ async function take(from: string, base: string) {
       try {
         keepBeforeReplace()
       } catch (e) {
+        // what a machine on an older copy holds may be nowhere else: not replaced without a copy
+        if (startedFromCopy()) throw e
         console.warn(`replica: couldn't keep a copy before taking ${from}'s state: ${(e as Error).message}`)
       }
-    differed = applyRemote([], new Map(r.full))
+    took = applyRemote([], new Map(r.full))
     console.log(`replica: took all ${r.full.length} entries from ${from}`)
   } else if (r.changes?.length) applyRemote(r.changes)
   if (r.jobs?.length) {
@@ -204,9 +229,10 @@ async function take(from: string, base: string) {
   }
   db.setKv(`applied:${from}`, String(r.upto))
   db.setKv(`epoch:${from}`, r.epoch)
-  return { ...r, differed }
+  return { ...r, took }
 }
 async function pullState() {
+  if (heldOnCopy() && fleet.mayWrite()) return leaveCopy()
   const from = fleet.elsewhere()
   if (!from) {
     follow.from = undefined
@@ -218,10 +244,14 @@ async function pullState() {
     return
   }
   try {
+    // worked on from a copy, and now following: the other's state is taken whole, never change by change into this
+    // one, so the copy kept of this one is what it was
+    const apart = startedFromCopy()?.went
+    if (apart) db.setKv(`applied:${from}`, '0')
     // a long backlog in pages of 2000, then wait for the next tick
-    for (let round = 0, again = false, differed = 0; round < 50; round++) {
+    for (let round = 0, again = !!apart, differed = 0; round < 50; round++) {
       const r = await take(from, peer.base)
-      if (again) differed += r.differed
+      if (again) differed += r.took.length
       if (r.more || r.jobsMore || r.conductorsMore) {
         Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
         continue
@@ -245,12 +275,19 @@ async function pullState() {
       // (nothing differed: only in what that machine counts and this one keeps elsewhere)
       if (differed) {
         const me = fleet.machine
-        const text = `${me} was at the same change as ${from} without holding the state ${from} has, so it took ${from}'s whole state again: ${differed} of its entries differed. What it held is kept in its snapshots folder (before-replace).`
+        const text = apart
+          ? `${me} had worked on from an older copy of its state since ${apart}, and ${from} runs Concierge now, so ${me} took ${from}'s state whole: ${differed} of its entries differed. What ${me} held is kept in its snapshots folder (before-replace).`
+          : `${me} was at the same change as ${from} without holding the state ${from} has, so it took ${from}'s whole state again: ${differed} of its entries differed. What it held is kept in its snapshots folder (before-replace).`
         console.warn(`replica: ${text}`)
         alertAs(
           { kind: 'system', id: 'state-differed', label: 'Machines', title: `${me} and ${from} held different states` },
           { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: me }, text },
         )
+      }
+      // in step, so what a copy lacked is here: this database holds that machine's state now
+      if (startedFromCopy()) {
+        db.setKv('epoch', replaced(epoch()))
+        leftCopy()
       }
       Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
       break
@@ -260,57 +297,69 @@ async function pullState() {
   }
 }
 
+// how long a machine that started from a copy waits for one that is off, or on the version before and can't say, before
+// it works on without its word (the variable is for tests)
+const COPY_WAIT_MS = Number(process.env.DECK_COPY_WAIT_MS) || 30_000
+let askingSince = 0
 /**
- * This machine runs Concierge on a state older than its followers have (wentBack): each one online would take it
- * within seconds. Every other machine is asked how much of this one's change log it has, and the state of the one that
- * has the most is taken whole, as a follower takes one (what is here is kept aside first). The change log then goes on
- * as the same database one time on: every follower compares its whole state with this once, and a copy from before,
- * should this machine start from one again, is still known as older.
+ * This machine runs Concierge on a copy of its state, and has started nothing on it (store.ts OnCopy). Every other
+ * machine is asked how much of this one's change log it has. One that has what the copy lacks: its state is taken back.
+ * All answered and none has: nothing more is to be had, and this one works on. One that didn't answer is asked again
+ * at the next tick, for COPY_WAIT_MS.
  */
-let takingBack: Promise<void> | undefined,
-  notTaken = '' // why the last try failed: told to the followers it refuses, and logged once
-function takeBack() {
-  takingBack ??= (async () => {
-    const log = { epoch: epoch(), head: db.head() },
-      me = fleet.machine
-    const has = await Promise.all(
-      (await peers()).map(async (p) => ({
-        ...p,
-        ...(await call<{ epoch?: string; applied: number }>(
-          p.base,
-          token(),
-          'POST',
-          '/x/replica-of',
-          { of: me },
-          10_000,
-        ).catch(() => ({ epoch: undefined, applied: 0 }))), // off, or on the version before: it can't say
-      })),
-    )
-    const [newest] = has
-      .filter((h) => wentBack(log, { epoch: h.epoch, seq: h.applied }))
-      .sort((a, b) => lineage(b.epoch).n - lineage(a.epoch).n || b.applied - a.applied)
-    if (!newest)
-      throw new Error("no other machine says how much of this state it has (one on the version before can't)")
-    // all of it, whatever this copy has of that machine's own change log
-    for (const k of ['applied', 'jobs', 'conductors']) db.setKv(`${k}:${newest.name}`, '0')
-    for (let r = await take(newest.name, newest.base); r.more || r.jobsMore || r.conductorsMore;)
-      r = await take(newest.name, newest.base)
-    db.setKv('epoch', `${lineage(log.epoch).id}/${lineage(newest.epoch).n + 1}`)
-    notTaken = ''
-    const text = `${me} started from an older copy of its state, so it took ${newest.name}'s back: the newest among the machines. What only ${me} had (its last changes before it stopped, and what it did since it started) is not in it; what it started from is kept in its snapshots folder (before-replace).`
-    console.log(`replica: ${text}`)
-    alertAs(
-      { kind: 'system', id: 'state-taken-back', label: 'Machines', title: `${me} started from an older state` },
-      { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: me }, text },
-    )
-  })()
-    .catch((e: Error) => {
-      if (e.message !== notTaken) console.warn(`replica: couldn't take the newest state back: ${e.message}`)
-      notTaken = e.message
-    })
-    .finally(() => {
-      takingBack = undefined
-    })
+async function leaveCopy() {
+  askingSince ||= Date.now()
+  const log = { epoch: db.getKv('epoch'), head: db.head() }
+  const asked = await Promise.all(
+    (await peers()).map((p) =>
+      call<{ epoch?: string; applied: number }>(p.base, token(), 'POST', '/x/replica-of', { of: fleet.machine }).then(
+        (r) => ({ ...p, epoch: r.epoch, seq: r.applied }),
+        () => p.name,
+      ),
+    ),
+  )
+  const silent = asked.filter((a) => typeof a === 'string'),
+    [newest] = asked
+      .filter((a) => typeof a !== 'string')
+      .filter((a) => against(log, a) === 'ahead')
+      .sort(newestFirst)
+  if (!fleet.mayWrite()) return // (the lease moved meanwhile: this machine follows)
+  let why = silent.length ? `${silent.join(', ')} didn't say what it has` : 'no other machine has a newer one'
+  if (newest)
+    try {
+      return await takeBack(newest)
+    } catch (e) {
+      why = `couldn't take ${newest.name}'s: ${(e as Error).message}`
+    }
+  if ((newest || silent.length) && Date.now() - askingSince < COPY_WAIT_MS) return
+  goOnFromCopy()
+  console.warn(`replica: ${fleet.machine} works on from the copy of its state it started from (${why})`)
+}
+/**
+ * The state of `newest` taken whole, as a follower takes one (what is here is kept aside first). The change log then
+ * goes on as the same database one time on: every follower compares its whole state with this once, one that has more
+ * of the lost changes than `newest` had is known, and so is a copy from before, should this machine start from one again.
+ */
+async function takeBack(newest: { name: string; base: string; epoch?: string; seq: number }) {
+  const me = fleet.machine
+  saveNow() // what changed here and is not written yet is part of what is replaced (and kept), not a change to what comes
+  // all of it, whatever this copy has of that machine's own change log
+  for (const k of ['applied', 'jobs', 'conductors']) db.setKv(`${k}:${newest.name}`, '0')
+  let r = await take(newest.name, newest.base)
+  db.setKv('epoch', takenBack(epoch(), newest.epoch!, newest.seq))
+  tookBack(r.took)
+  const text = `${me} started from an older copy of its state, so it took ${newest.name}'s back: the newest among the machines. What only ${me} had (its last changes before it stopped, and what it did since it started) is not in it; what it started from is kept in its snapshots folder (before-replace).`
+  console.log(`replica: ${text}`)
+  alertAs(
+    { kind: 'system', id: 'state-taken-back', label: 'Machines', title: `${me} started from an older state` },
+    { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: me }, text },
+  )
+  // (the state is whole from the first answer: a page of these that doesn't come is said, and undoes nothing)
+  try {
+    while (r.jobsMore || r.conductorsMore) r = await take(newest.name, newest.base)
+  } catch (e) {
+    console.warn(`replica: not all of ${newest.name}'s jobs came with its state: ${(e as Error).message}`)
+  }
 }
 
 // --- files: an index of what may travel, and a pull of what is newer elsewhere --------------------------------------
@@ -763,12 +812,24 @@ export const replicaExtras = {
     if (!b.token || !/^[0-9a-f]{64}$/.test(b.token)) throw new Error('bad key')
     await writeAtomic(join(STATE_DIR, 'worker-token'), b.token + '\n', 0o600)
   },
-  replica: async (b: { since?: number; epoch?: string; jobsSince?: number; conductorsSince?: number }) => ({
-    ...changesSince(Number(b.since) || 0, b.epoch, Number(b.jobsSince) || 0, Number(b.conductorsSince) || 0),
+  replica: async (b: {
+    since?: number
+    epoch?: string
+    by?: string
+    jobsSince?: number
+    conductorsSince?: number
+  }) => ({
+    ...changesSince(
+      Number(b.since) || 0,
+      b.epoch,
+      Number(b.jobsSince) || 0,
+      Number(b.conductorsSince) || 0,
+      b.by && NAME.test(b.by) ? b.by : undefined, // (a machine on the version before doesn't say)
+    ),
     term: fleet.term?.(),
   }),
-  // how much of another machine's change log this one has taken, and under which identity: what a machine whose state
-  // went back asks every other one, to take the newest back (takeBack)
+  // how much of another machine's change log this one has taken, and under which identity: what a machine that
+  // started from an older copy of its state asks every other one, to take the newest back (leaveCopy)
   'replica-of': async (b: { of?: string }) => {
     if (!b.of || !NAME.test(b.of)) throw new Error('bad name')
     return { epoch: db.getKv(`epoch:${b.of}`), applied: Number(db.getKv(`applied:${b.of}`) ?? 0) }

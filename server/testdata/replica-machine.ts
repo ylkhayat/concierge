@@ -13,7 +13,7 @@ if (process.env.WHOLE_SECONDS) {
 }
 const { serve } = await import('../machines.ts')
 const { replicaExtras, replicaStatus } = await import('../replica.ts')
-const { state, save, saveNow, snapshotNow } = await import('../store.ts')
+const { state, save, saveNow, snapshotNow, heldOnCopy } = await import('../store.ts')
 serve(
   () => 1,
   async () => ({ cpu: 0, mb: 0 }),
@@ -43,6 +43,7 @@ process.stdin.on('data', (c: string) => {
         JSON.stringify({
           status: replicaStatus(),
           prs: state.prs,
+          held: heldOnCopy(),
           alerts: Object.values(state.alerts ?? {}).flatMap((a) => a.updates.map((u) => u.text)),
         }) + '\n',
       )

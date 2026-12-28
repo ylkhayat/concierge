@@ -435,11 +435,19 @@ export class StateDb {
   get raw(): DatabaseSync {
     return this.db
   }
-  /** The last change's number (0: none yet). */
+  /** The last change's number (0: none yet), also where the log itself was left out (a copy: snapshot). */
   head(): number {
-    return (this.db.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM changes').get() as { n: number }).n
+    return (
+      this.db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM sqlite_sequence WHERE name = 'changes'").get() as {
+        n: number
+      }
+    ).n
   }
-  /** The oldest change still kept (a follower behind it takes every entry). */
+  /** Whether this file is a copy (snapshot) nothing was written to since: it had changes, and its log holds none. */
+  get isCopy(): boolean {
+    return this.head() > 0 && this.oldest() === 0
+  }
+  /** The oldest change still kept, 0 when none is (a follower behind it takes every entry). */
   oldest(): number {
     return (this.db.prepare('SELECT COALESCE(MIN(seq), 0) AS n FROM changes').get() as { n: number }).n
   }

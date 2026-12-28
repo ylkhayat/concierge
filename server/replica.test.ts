@@ -16,6 +16,7 @@ import {
   existsSync,
 } from 'node:fs'
 import { createServer } from 'node:http'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -105,6 +106,35 @@ function machine(
     },
   }))
 }
+/** Its database damaged while it is stopped: its next start sets it aside for the newest daily copy (store.ts fromCopy). */
+function damage(m: Machine, name: string) {
+  for (const ext of ['-wal', '-shm']) rmSync(join(m.state, `state.${name}.db${ext}`), { force: true })
+  writeFileSync(join(m.state, `state.${name}.db`), 'not a database: '.repeat(64))
+}
+const kv = (m: Machine, name: string, k: string) => {
+  const d = new DatabaseSync(join(m.state, `state.${name}.db`), { readOnly: true })
+  try {
+    return (d.prepare('SELECT v FROM kv WHERE k = ?').get(k) as { v: string } | undefined)?.v
+  } finally {
+    d.close()
+  }
+}
+/** The PRs' titles in each copy it kept of a state it replaced whole. */
+const kept = (m: Machine) =>
+  readdirSync(join(m.state, 'snapshots'))
+    .filter((f) => f.startsWith('before-replace.'))
+    .map((f) => {
+      const d = new DatabaseSync(join(m.state, 'snapshots', f), { readOnly: true })
+      try {
+        const rows = d.prepare("SELECT key, value FROM entries WHERE key LIKE 'prs/%'").all() as Record<
+          string,
+          string
+        >[]
+        return Object.fromEntries(rows.map((r) => [r.key.slice(4), JSON.parse(r.value).title]))
+      } finally {
+        d.close()
+      }
+    })
 const stopped = (m: Machine) =>
   new Promise((ok) => {
     m.p.once('exit', ok)
@@ -429,6 +459,106 @@ test(
       assert.match(s.alerts.join(' '), /without holding the state mac has.*1 of its entries differed/)
       assert.ok(readdirSync(join(win.state, 'snapshots')).some((f) => f.startsWith('before-replace.')))
       await until(async () => (await win.ask()).status.caughtUp)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a machine that worked on from an older copy while its follower was off replaces nothing on it: each keeps its state, it is said once, and the one you go on with is taken whole',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'f'.repeat(64),
+      lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder'),
+      quick = { DECK_COPY_WAIT_MS: '600' }
+    writeFileSync(lease, 'win')
+    let win = await machine('win', 47871, 47872, 'mac', token, lease)
+    let mac = await machine('mac', 47872, 47871, 'win', token, lease)
+    try {
+      win.set('o/r#1', { title: 'yesterday' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
+      await win.copy()
+      win.set('o/r#1', { title: 'today: approved' })
+      win.set('o/r#2', { title: 'a fix taken today' })
+      await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'a fix taken today')
+      await stopped(mac)
+      await stopped(win)
+      damage(win, 'win')
+      win = await machine('win', 47871, 47872, 'mac', token, lease, quick, win.root)
+      // mac is off: win holds its runs a while for its word, then works on from the copy
+      assert.equal((await win.ask()).held, true)
+      await until(async () => !(await win.ask()).held)
+      // well past the last change mac had of it
+      for (let i = 0; i < 12; i++) win.set('o/r#3', { title: `done since, ${i}` })
+      await until(async () => (await win.ask()).prs['o/r#3']?.title === 'done since, 11')
+      mac = await machine('mac', 47872, 47871, 'win', token, lease, quick, mac.root)
+      await until(async () => /each keeps its own/i.test((await mac.ask()).status.stateError ?? ''))
+      await new Promise((r) => setTimeout(r, 800)) // some more turns: it stays so
+      const [w, m] = [await win.ask(), await mac.ask()]
+      assert.equal(m.prs['o/r#2']?.title, 'a fix taken today', 'what only mac still has stays')
+      assert.equal(m.prs['o/r#3'], undefined)
+      assert.equal(w.prs['o/r#3']?.title, 'done since, 11', 'and what win did since stays')
+      assert.equal(w.prs['o/r#2'], undefined)
+      assert.equal(w.alerts.filter((t: string) => /is not in it is still on mac/.test(t)).length, 1)
+      assert.match(w.alerts.join(' '), /state\.win\.db\.\d{4}-\d\d-\d\d\.db/) // the copy it started from
+      // a follower on the version before says no name, and is sent nothing either
+      const asked = await fetch('http://127.0.0.1:47871/x/replica', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          since: Number(kv(mac, 'mac', 'applied:win')),
+          epoch: kv(mac, 'mac', 'epoch:win'),
+        }),
+      })
+      assert.ok(!asked.ok)
+      // you go on with mac's: it takes over, and win takes its state whole, keeping what it had
+      await stopped(win)
+      writeFileSync(lease, 'mac')
+      win = await machine('win', 47871, 47872, 'mac', token, lease, quick, win.root)
+      await until(async () => {
+        const s = await win.ask()
+        return (
+          s.prs['o/r#2']?.title === 'a fix taken today' && !s.prs['o/r#3'] && s.status.applied === s.status.sourceHead
+        )
+      })
+      assert.ok(kept(win).some((s) => s['o/r#3'] === 'done since, 11' && s['o/r#1'] === 'yesterday'))
+      // and they are two machines on one state again, whichever holds it
+      writeFileSync(lease, 'win')
+      win.set('o/r#4', { title: 'together again' })
+      await until(async () => (await mac.ask()).prs['o/r#4']?.title === 'together again')
+      assert.equal((await mac.ask()).prs['o/r#2']?.title, 'a fix taken today')
+      assert.equal((await mac.ask()).status.stateError, undefined)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a machine that starts from a copy newer than what its follower has does not go back to it: the follower catches up',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'n'.repeat(64)
+    let win = await machine('win', 47881, 47882, 'mac', token)
+    let mac = await machine('mac', 47882, 47881, 'win', token)
+    try {
+      win.set('o/r#1', { title: 'last week' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'last week')
+      await stopped(mac)
+      win.set('o/r#1', { title: 'yesterday' })
+      await win.copy()
+      await stopped(win)
+      damage(win, 'win')
+      mac = await machine('mac', 47882, 47881, 'win', token, undefined, {}, mac.root)
+      win = await machine('win', 47881, 47882, 'mac', token, undefined, {}, win.root)
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
+      const s = await win.ask()
+      assert.equal(s.prs['o/r#1']?.title, 'yesterday')
+      assert.equal(s.held, false) // mac answered: nothing to wait for
+      assert.deepEqual(s.alerts, [])
     } finally {
       win.p.kill()
       mac.p.kill()

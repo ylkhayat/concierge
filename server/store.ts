@@ -16,6 +16,7 @@ import {
 } from './lifecycle.ts'
 import { fleet } from './fleet.ts'
 import { mine } from './perMachine.ts'
+import { forked } from './lineage.ts'
 import { drop, emptyMeta, entriesOf, merge, put, type Meta } from './merge.ts'
 import { Saver } from './saves.ts'
 import { damaged, StateDb, UNFINISHED } from './db.ts'
@@ -503,6 +504,7 @@ function openDb(): StateDb {
     }
   }
 }
+let copyName: string | undefined // the copy this start put in the place of a damaged file
 /** The newest copy that is sound, in the place of a state file SQLite found damaged (`why`), which is set aside. */
 function fromCopy(why: string): StateDb {
   const aside = `${DB_FILE}.unreadable-${Date.now()}`
@@ -511,6 +513,7 @@ function fromCopy(why: string): StateDb {
     try {
       copyFileSync(join(SNAPSHOTS, snap), DB_FILE)
       const d = open()
+      copyName = snap
       console.error(
         `state: ${DB_FILE} can't be used (${why}). It is set aside as ${aside}, and the state starts from the copy ${snap}: what changed after that copy was made is not in it.`,
       )
@@ -533,6 +536,36 @@ function fromCopy(why: string): StateDb {
   )
 }
 export const db = openDb()
+/**
+ * This machine, one of several, runs on a copy of its state (put there by fromCopy, or by hand), so another machine
+ * may have what came after it. Kept in the database until this machine holds a newer state again: a restart in between
+ * changes nothing. Two times in its life:
+ *   held  the other machines are asked for the newest state first (replica.ts leaveCopy). No run starts meanwhile: one
+ *         that did would work on what may be done already, and lose its result when the newer state comes
+ *   went  nobody had a newer one, or nobody who could say in time: this machine works on from the copy, so its state
+ *         and one with what the copy lacks are two from here on, and neither replaces the other by itself
+ */
+export type OnCopy = { at: string; copy?: string; went?: string }
+let onCopy = JSON.parse(db.getKv('copy') || 'null') as OnCopy | null
+const setOnCopy = (c: OnCopy | null) => {
+  onCopy = c
+  db.setKv('copy', c ? JSON.stringify(c) : '')
+}
+if (db.isCopy) {
+  // the change log goes on where the copy's stopped: marked, so a machine that took what came after is known (lineage.ts)
+  const epoch = db.getKv('epoch')
+  if (epoch) db.setKv('epoch', forked(epoch, db.head()))
+  if (fleet.machine) setOnCopy({ at: new Date().toISOString(), ...(copyName && { copy: copyName }) })
+}
+export const startedFromCopy = () => onCopy
+export const heldOnCopy = () => !!onCopy && !onCopy.went
+/** Work on from the copy: see OnCopy. */
+export function goOnFromCopy() {
+  if (onCopy) setOnCopy({ ...onCopy, went: new Date().toISOString() })
+}
+if (!fleet.machine) goOnFromCopy() // one machine: nobody to ask
+/** This machine holds another one's newer state whole: it is on its copy no more. */
+export const leftCopy = () => setOnCopy(null)
 // What can be read again for free is kept in the database's cache table, not in the entries (db.ts cache*): it is saved
 // and loaded with the state as before, but stays out of the change log, so it is not sent to the other machines, and
 // each row lapses when it hasn't been written for as long as its kind allows. Only what costs nothing to read again
@@ -761,6 +794,7 @@ export const changedAt = () => changed
 export function keepBeforeReplace() {
   timed('copy of the state before it is replaced', () => keepCopy(db, 'before-replace'))
 }
+/** Returns the keys of the entries it changed here. */
 export function applyRemote(got: { key: string; value: string | null }[], full?: Map<string, string>) {
   return full ? timed("another machine's whole state, taken", () => applyChanges(got, full)) : applyChanges(got)
 }
@@ -802,7 +836,7 @@ function applyChanges(got: { key: string; value: string | null }[], full?: Map<s
     changed = Date.now()
     onMerged(applied.map((c) => c.key))
   }
-  return applied.length
+  return applied.map((c) => c.key)
 }
 
 export const today = () => new Date().toLocaleDateString('en-CA') // local YYYY-MM-DD
@@ -911,17 +945,24 @@ function restore(entity: 'job' | 'exec', id: string, runId: string, run: Job | E
         !run.error && { error: 'It ended just before a restart and its result was not saved. Run it again.' }),
     } as Partial<Job & ExecRun>)
 }
-// the runs this copy of the state calls running, as they were loaded: each is looked at once, by the machine that may write
-const wereRunning: { entity: 'job' | 'exec'; id: string; runId: string; startedAt?: string }[] = [
+const runningNow = () => [
   ...Object.values(state.prs).flatMap((p) =>
     p.job?.state === 'running'
-      ? [{ entity: 'job' as const, id: p.id, runId: p.job.queuedAt, startedAt: p.job.startedAt }]
+      ? [{ key: `prs/${p.id}`, entity: 'job' as const, id: p.id, runId: p.job.queuedAt, startedAt: p.job.startedAt }]
       : [],
   ),
   ...Object.values(state.execs)
     .filter((r) => r.state === 'running')
-    .map((r) => ({ entity: 'exec' as const, id: r.ids.join(' → '), runId: r.id, startedAt: r.startedAt })),
+    .map((r) => ({
+      key: `execs/${r.id}`,
+      entity: 'exec' as const,
+      id: r.ids.join(' → '),
+      runId: r.id,
+      startedAt: r.startedAt,
+    })),
 ]
+// the runs this copy of the state calls running, as they were loaded: each is looked at once, by the machine that may write
+const wereRunning = runningNow()
 /**
  * Pick up the runs a restart cut, on the machine that may write the state, and only there. One that starts while
  * another holds the lease has that one's runs in its copy, with their processes behind them: picked up here, each
@@ -934,6 +975,7 @@ export function recoverRuns(): boolean {
   // holds the lease and when it does not know yet, so that word can't tell them apart. Asked later, a run the holder's
   // entries have replaced since no longer matches below and is left alone)
   if (!fleet.mayWrite()) return !wereRunning.length
+  if (heldOnCopy()) return false // (the newer state may say what became of them)
   // only a run that is really still open is picked up: the event log is asked first (lifecycle.ts atBoot), since this
   // machine's copy of the state may be behind what another machine, or this one just before it stopped, already said
   const said = wereRunning.length ? lastWords() : new Map<string, LastWord>()
@@ -946,31 +988,37 @@ export function recoverRuns(): boolean {
   return true
 }
 recoverRuns()
-for (const pr of Object.values(state.prs)) {
-  if (pr.explain?.state === 'running')
-    transition('explain', pr.id, pr.explain.queuedAt, pr.explain, 'queued', 'restart')
+/** What else was going when the state was last saved, and has nothing behind it here. `among`: only these entries (all). */
+function recoverOthers(among?: Set<string>) {
+  const ours = <T>(map: string, all: Record<string, T> | undefined) =>
+    Object.entries(all ?? {}).filter(([id]) => !among || among.has(`${map}/${id}`))
+  for (const [, pr] of ours('prs', state.prs)) {
+    if (pr.explain?.state === 'running')
+      transition('explain', pr.id, pr.explain.queuedAt, pr.explain, 'queued', 'restart')
+  }
+  for (const [repo, t] of ours('base', state.base)) {
+    if (t.state === 'running') transition('base', repo, t.queuedAt, t, 'queued', 'restart')
+  }
+  // Design's runs (a PR's capture, a repository's Storybook and map) don't outlive this process: one caught mid-run by
+  // a restart says so, so its page offers it again instead of showing it running forever. A queued one starts as usual
+  for (const t of [
+    ...ours('prs', state.prs).map(([, p]) => p.visuals),
+    ...ours('visualsSetup', state.visualsSetup).map(([, t]) => t),
+    ...ours('designChats', state.designChats).map(([, t]) => t),
+  ]) {
+    if (t?.state === 'running')
+      Object.assign(t, {
+        state: 'failed',
+        error: 'A restart interrupted it: start it again (it goes on where it was)',
+        endedAt: new Date().toISOString(),
+      })
+  }
 }
+recoverOthers()
 for (const r of Object.values(state.execs)) {
   delete r.planning // its plan was being made by the server that stopped: nothing would ever say it is in, so it starts without one
   if (r.state === 'interrupted' && !r.startedAt)
     transition('exec', r.ids.join(' → '), r.id, r, 'queued', 'never started')
-}
-for (const [repo, t] of Object.entries(state.base)) {
-  if (t.state === 'running') transition('base', repo, t.queuedAt, t, 'queued', 'restart')
-}
-// Design's runs (a PR's capture, a repository's Storybook and map) don't outlive this process: one caught mid-run by
-// a restart says so, so its page offers it again instead of showing it running forever. A queued one starts as usual
-for (const t of [
-  ...Object.values(state.prs).map((p) => p.visuals),
-  ...Object.values(state.visualsSetup ?? {}),
-  ...Object.values(state.designChats ?? {}),
-]) {
-  if (t?.state === 'running')
-    Object.assign(t, {
-      state: 'failed',
-      error: 'A restart interrupted it: start it again (it goes on where it was)',
-      endedAt: new Date().toISOString(),
-    })
 }
 for (const d of Object.values(state.tokenDrafts ?? {})) delete d.busy // a quick answer a restart cut off
 
@@ -1112,6 +1160,23 @@ export function saveFirst(...keys: string[]): boolean {
 let onMerged: (keys: string[]) => void = () => {}
 export const afterMerge = (f: (keys: string[]) => void) => {
   onMerged = f
+}
+
+/** Told which entries were replaced when this machine took the newest state back: what still works for one is stopped. */
+export const onTookBack: ((keys: string[]) => void)[] = []
+/**
+ * The newest state was taken back whole, in the place of the copy this machine started from; `keys`: the entries that
+ * replaced. What they say was going has nothing behind it here: it is picked up as after a restart (recoverRuns, which
+ * is asked until it did).
+ */
+export function tookBack(keys: string[]) {
+  for (const f of onTookBack) f(keys)
+  jobs.recover(['run'], 'done') // (the leases this machine held when it stopped came back with that state: as at a start)
+  const among = new Set(keys)
+  wereRunning.push(...runningNow().filter((r) => among.has(r.key)))
+  recoverOthers(among)
+  leftCopy()
+  save()
 }
 
 /** A rebase of this PR made here and held for Publish: only while GitHub's head is still the one it was made from. */
