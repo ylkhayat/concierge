@@ -75,6 +75,21 @@ test('the server starts in an empty home and answers', async () => {
       const r = await fetch(`http://127.0.0.1:${port}${path}`)
       assert.equal(r.status, 200, `${path} answered ${r.status}: ${(await r.text()).slice(0, 300)}`)
     }
+    // a page is told the signals with its first load, and again whole when it comes back (its last id said)
+    for (const q of ['', '?last=gone:1']) {
+      const ac = new AbortController()
+      const r = await fetch(`http://127.0.0.1:${port}/api/events${q}`, { signal: ac.signal })
+      let got = ''
+      const slow = setTimeout(() => ac.abort(), 10_000)
+      for await (const part of r.body!) {
+        got += Buffer.from(part).toString()
+        if (/event: signals\ndata: .*\n\n/.test(got)) break
+      }
+      clearTimeout(slow)
+      ac.abort()
+      assert.deepEqual(JSON.parse(/event: signals\ndata: (.*)\n/.exec(got)![1]), { counts: {}, next: {} })
+      assert.ok(got.indexOf('event: exec') < got.indexOf('event: signals'), 'after the lists they count')
+    }
     // the pages: a path relative to the file broke when the code moved a folder down, and every page answered 404
     if (existsSync(new URL('../dist/index.html', import.meta.url))) {
       const page = await fetch(`http://127.0.0.1:${port}/plans`)
