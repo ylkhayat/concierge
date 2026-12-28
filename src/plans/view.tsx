@@ -959,7 +959,7 @@ export function PlanView({
                 <>
                   <ApplyDraft
                     quiet
-                    short={tracks?.tight}
+                    short={tracks?.short}
                     p={p}
                     whatIf={whatIf}
                     people={people}

@@ -37,6 +37,8 @@ test('the head is tight until the box less the list has room for all its words',
   assert.equal(tracksOf(HEAD_FULL + 240 - 1).tight, true)
   assert.equal(tracksOf(HEAD_FULL + 240).tight, false)
   assert.equal(tracksOf(1384).tight, false)
+  assert.equal(tracksOf(1384).short, true) // (its Apply is one word there, so the verdict's chip is whole)
+  assert.equal(tracksOf(2480).short, false)
   assert.equal(tracksOf(2480).tight, false)
 })
 

@@ -38,7 +38,7 @@ export function ApplyDraft({
   gh?: boolean
   /** beside the page's Publish, which covers more: outlined, not the primary */
   quiet?: boolean
-  /** a head with little room (tracks.ts `tight`): one word, the rest in its tooltip, so the plan's name keeps its place */
+  /** a head with little room (tracks.ts `short`): one word, the rest in its tooltip, so the plan's name keeps its place */
   short?: boolean
 }) {
   // Apply changes the plan alone: what its tracker gets waits for Write (server/planSync.ts; `pending` says the server

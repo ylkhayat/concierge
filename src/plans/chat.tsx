@@ -212,7 +212,7 @@ export function Chat({
         </Part>
       ))}
       <div className="border-t border-line px-4 pt-3">
-        <Row label={`${answers.length} of ${asks.length} answered`}>
+        <Row label={`${answers.length}/${asks.length} picked`}>
           {answers.length < asks.length && asks.some((x) => x.pick !== undefined) && (
             <Button variant="ghost" size="sm" onClick={() => setPicks((x) => ({ ...picksOf(asks), ...x }))}>
               Take its picks

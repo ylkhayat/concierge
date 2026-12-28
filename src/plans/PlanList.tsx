@@ -151,7 +151,7 @@ export function PlanList({
         primary={
           <Menu
             variant="primary"
-            size="md"
+            size="sm"
             icon={Plus}
             side="bottom"
             align="end"

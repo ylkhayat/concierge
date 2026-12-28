@@ -433,6 +433,13 @@
   min-width: 10ch; /* "12 changes": a pane at its least width says the count alone, whole */
   contain: inline-size;
 }
+/* a pane this wide holds the whole sentence beside its buttons: it takes the room its words need */
+@container planpane (min-width: 900px) {
+  .strip-say {
+    flex: 0 1 auto;
+    contain: none;
+  }
+}
 /* said only while the pane has the room: the first words of the sentence, and the word beside the bin (its name is
    the button's label and its tooltip) */
 .strip-lead,
