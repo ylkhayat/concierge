@@ -72,31 +72,43 @@
 }
 
 /* --- Row.tsx, WorkRow: a piece of work in a list ------------------------------------------------------------------- */
-/* the list measures itself: its rows are laid by its own width, in one of three ways */
+/* the list measures itself: its rows are laid by its own width, never the window's.
+     under 700px  the title has the line; the state and the action share the one under it
+     from 700px   the words, and the action at the right of them, at one place in every row. The words are the title and
+                  the state: beside each other where both have their room, else the state goes under the title. No width
+                  is written for that: the two wrap, and their room is the same in every row, so all of them do or none
+   A pointer has set aside and snooze as two buttons on the row it is on; where nothing hovers, and in a phone's window,
+   one button that is always there opens both */
 .work-rows {
   container: list / inline-size;
 
+  --lead-w: 18px;
   --more-w: 52px; /* two icon buttons */
   --act-w: 160px; /* the longest action of the table (shared/workState.ts) with its key */
-  --id-w: 56px;
-  --word-w: 132px;
+  --id-w: 44px; /* #1234 and AC-12: titles start at one place */
+  --title-w: 400px; /* the room a title is given before the state may stand beside it */
+  --state-w: 320px; /* the state, its age and where it is from */
 }
 .wrow {
   display: grid;
-  grid-template: 'lead title meta more act' minmax(var(--row-h), auto) / 18px minmax(0, 1fr) auto var(--more-w) var(
-      --act-w
-    );
+  grid-template: 'lead title title title' auto 'lead meta menu act' auto / var(--lead-w) minmax(0, 1fr) auto auto;
+  align-content: center;
   align-items: center;
   column-gap: var(--s-2);
   min-width: 0;
+  min-height: var(--row-h-2);
   margin-inline: calc(var(--pane-pad) - var(--s-2));
-  padding-inline: var(--s-2);
+  padding: var(--s-1) var(--s-2);
   border-radius: var(--radius-ctl);
   color: var(--fg-3);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   cursor: default;
   transition: background-color var(--dur) var(--ease-state);
+}
+/* (no such buttons in this list: no room for them) */
+.wrow:not(:has(> .wrow-more)) {
+  --more-w: 0px;
 }
 @media (any-hover: hover) {
   .wrow:hover {
@@ -119,17 +131,19 @@
   grid-template-columns: subgrid;
   grid-template-rows: subgrid;
   align-items: center;
-  margin-inline: calc(var(--s-2) * -1);
-  padding-inline: var(--s-2);
+  margin: calc(var(--s-1) * -1) calc(var(--s-2) * -1);
+  padding: var(--s-1) var(--s-2);
   border-radius: inherit;
   color: inherit;
   outline: none;
 }
 .wrow-lead {
   grid-area: lead;
+  align-self: start;
   display: grid;
+  flex: none;
   place-items: center;
-  width: 18px;
+  width: var(--lead-w);
   height: var(--lh-small);
 }
 .wrow-title {
@@ -141,7 +155,6 @@
 }
 .wrow-id {
   flex: none;
-  width: var(--id-w);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -158,49 +171,50 @@
   color: var(--fg-2);
   font-weight: 400;
 }
-/* (it gives way first: the title is cut only when nothing of this is left) */
+/* (said once, with the state) */
 .wrow-title > .wrow-from {
-  flex: 1 100000 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--fg-4);
-  font-size: var(--fs-meta);
-}
-.wrow-meta {
-  grid-area: meta;
-  display: grid;
-  grid-template-columns: var(--word-w) 36px;
-  align-items: center;
-  column-gap: var(--s-2);
-  min-width: 0;
-}
-.wrow-meta > .wrow-from {
   display: none;
 }
-.wrow-word {
+/* a dot before each part but the first of its line: the line's own start clips it, so a line that wraps never begins or
+   ends with one */
+.wrow-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  margin-inline-start: calc(var(--s-3) * -1);
+  clip-path: inset(0 0 0 var(--s-3));
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+.wrow-meta > * {
+  position: relative;
+  max-width: 100%;
+  padding-inline-start: var(--s-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.wrow-meta > *::before {
+  position: absolute;
+  inset-inline-start: var(--s-1);
+  color: var(--fg-4);
+  font-weight: 400;
+  content: '·';
+}
+.wrow-word {
   font-weight: var(--font-weight-medium);
 }
 .wrow-age {
-  white-space: nowrap;
-  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
-  text-align: end;
 }
-/* (on one line it takes the place of the word and the age it speaks over, and more lines when it needs them) */
-.wrow-fail {
-  color: var(--st-fail-text);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
-  overflow-wrap: anywhere;
-}
+/* (a line of its own, and never cut) */
 .wrow-meta > .wrow-fail {
-  grid-column: 1 / -1;
-  padding-block-end: var(--s-1);
+  flex: 1 0 100%;
+  color: var(--st-fail-text);
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .wrow-more,
 .wrow-menu,
@@ -217,29 +231,60 @@
   pointer-events: auto;
 }
 .wrow-more {
+  display: none;
   grid-area: more;
   gap: var(--s-05);
+  height: var(--lh-small); /* (its buttons are taller than the title's line, and do not make it so) */
 }
 .wrow-menu {
-  display: none;
   grid-area: menu;
 }
 .wrow-act {
   grid-area: act;
   gap: var(--s-15);
 }
-.wrow-keys,
-.wrow:not([data-current], :hover, :focus-within) > .wrow-more {
-  visibility: hidden;
+.wrow-keys {
+  display: none;
 }
-.wrow[data-current] > .wrow-act > .wrow-keys {
-  visibility: visible;
+@media (hover: hover) {
+  .wrow:where(:has(> .wrow-more):not([data-arr='narrow'] *)) {
+    grid-template: 'lead title title more' auto 'lead meta act act' auto / var(--lead-w) minmax(0, 1fr) auto var(
+        --more-w
+      );
+  }
+  .wrow:not([data-arr='narrow'] *) > .wrow-menu {
+    display: none;
+  }
+  .wrow:not([data-arr='narrow'] *) > .wrow-more {
+    display: flex;
+  }
+  .wrow:not([data-arr='narrow'] *) > .wrow-act > .wrow-keys {
+    display: inline;
+  }
+  .wrow:not([data-current]) > .wrow-act > .wrow-keys,
+  .wrow:not([data-current], :hover, :focus-within) > .wrow-more {
+    visibility: hidden;
+  }
+  /* (the first line ends with those two only while they show: until then the title has their room too) */
+  .wrow:not([data-current], :hover, :focus-within) .wrow-title {
+    grid-column-end: -1;
+  }
+}
+/* a finger: the button is the height of one */
+@media (pointer: coarse) {
+  .wrow-act > :is(button, a),
+  .wrow-menu > button {
+    min-height: var(--ctl-lg);
+  }
+  .wrow-menu > button {
+    min-width: var(--ctl-lg);
+  }
 }
 .wrow-gone {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  min-height: var(--row-h);
+  min-height: var(--row-h-2);
   padding-inline: var(--pane-pad);
   color: var(--fg-3);
   font-size: var(--fs-small);
@@ -248,9 +293,11 @@
 /* rows on their way: the row's own height and marks, still */
 .lskel {
   display: grid;
-  grid-template: 'lead title' var(--row-h) / 18px minmax(0, 1fr);
-  column-gap: var(--s-2);
+  grid-template: 'lead title' auto '. meta' auto / var(--lead-w) minmax(0, 1fr);
+  align-content: center;
   align-items: center;
+  gap: var(--s-2);
+  height: var(--row-h-2);
   padding-inline: var(--pane-pad);
 }
 .lskel > :first-child {
@@ -259,11 +306,74 @@
   margin-inline: auto;
 }
 .lskel > :last-child {
-  display: none;
+  grid-column: 2;
 }
-@media (hover: none) {
-  .wrow > .wrow-more {
-    visibility: visible;
+@container list (min-width: 700px) {
+  .wrow {
+    grid-template: 'words more act' auto / minmax(0, 1fr) var(--more-w) var(--act-w);
+    min-height: 0;
+    padding-block: var(--s-2);
+  }
+  .wrow-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    column-gap: var(--s-2);
+    margin-block: calc(var(--s-2) * -1);
+    padding-block: var(--s-2);
+    padding-inline-end: calc(var(--more-w) + var(--act-w) + 3 * var(--s-2));
+  }
+  /* (beside the state it takes what is over, so that the states start at one place; the state takes a line it has alone) */
+  .wrow-title {
+    flex: 1000 1 var(--title-w);
+  }
+  .wrow-id {
+    min-width: var(--id-w);
+  }
+  .wrow-meta {
+    flex: 1 1 var(--state-w);
+    margin-inline-start: calc(var(--lead-w) + var(--s-2) - var(--s-3));
+  }
+  .wrow-meta > :not(.wrow-from, .wrow-fail) {
+    flex: none;
+  }
+  .wrow-meta > .wrow-from {
+    flex: 1 1 0;
+  }
+  /* (its bars wrap as the words they stand for do, so the rows that come are as tall) */
+  .lskel {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s-2);
+    height: auto;
+    padding-block: var(--s-2);
+    padding-inline-end: calc(var(--pane-pad) + var(--more-w) + var(--act-w) + 2 * var(--s-2));
+  }
+  .lskel > :first-child {
+    flex: none;
+    width: var(--lead-w);
+    margin-inline: 0;
+    margin-block: var(--s-05); /* (16px on a line of 20) */
+  }
+  .lskel > :nth-child(2) {
+    flex: 1000 1 var(--title-w);
+    margin-block: calc((var(--lh-small) - 1cap) / 2);
+    clip-path: inset(0 40% 0 0 round var(--radius-chip));
+  }
+  .lskel:nth-child(even) > :nth-child(2) {
+    clip-path: inset(0 55% 0 0 round var(--radius-chip));
+  }
+  .lskel > :last-child {
+    flex: 1 1 var(--state-w);
+    margin-inline-start: calc(var(--lead-w) + var(--s-2));
+    clip-path: inset(0 40% 0 0 round var(--radius-chip));
+  }
+  /* (a button is taller than a line, and does not make the row so) */
+  .wrow-act {
+    height: var(--lh-small);
+  }
+  .wrow > .wrow-menu {
+    grid-area: more;
   }
 }
 /* a heading that folds */
@@ -310,99 +420,6 @@
   white-space: nowrap;
   color: var(--fg-4);
   font-weight: 400;
-}
-/* the title over the state, the action at the right of both */
-@container list (max-width: 899.98px) {
-  .lskel {
-    grid-template: 'lead title' auto '. meta' auto / 18px minmax(0, 1fr);
-    align-content: center;
-    row-gap: var(--s-2);
-    height: var(--row-h-2);
-  }
-  .lskel > :last-child {
-    display: block;
-    grid-column: 2;
-  }
-  .wrow {
-    grid-template: 'lead title more act' auto 'lead meta more act' auto / 18px minmax(0, 1fr) auto auto;
-    align-content: center;
-    min-height: var(--row-h-2);
-    padding-block: var(--s-15);
-  }
-  .wrow-link {
-    margin-block: calc(var(--s-15) * -1);
-    padding-block: var(--s-15);
-  }
-  .wrow-link > .wrow-lead {
-    align-self: start;
-  }
-  .wrow-id {
-    width: auto;
-  }
-  .wrow-title > .wrow-from {
-    display: none;
-  }
-  /* a dot before each part but the first of its line: the line's own start clips it, so a line that wraps never
-     begins or ends with one */
-  .wrow-meta {
-    display: flex;
-    flex-wrap: wrap;
-    margin-inline-start: calc(var(--s-3) * -1);
-    clip-path: inset(0 0 0 var(--s-3));
-    column-gap: 0;
-    font-size: var(--fs-meta);
-    line-height: var(--lh-meta);
-  }
-  .wrow-meta > * {
-    position: relative;
-    padding-inline-start: var(--s-3);
-  }
-  .wrow-meta > *::before {
-    position: absolute;
-    inset-inline-start: var(--s-1);
-    color: var(--fg-4);
-    font-weight: 400;
-    content: '·';
-  }
-  .wrow-meta > .wrow-from {
-    display: block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .wrow-meta > .wrow-fail {
-    flex-basis: 100%;
-    padding-block-end: 0;
-  }
-  .wrow-gone {
-    min-height: var(--row-h-2);
-  }
-}
-/* the title has the line; the action comes down beside the state */
-@container list (max-width: 559.98px) {
-  .wrow {
-    grid-template: 'lead title title title' auto 'lead meta menu act' auto / 18px minmax(0, 1fr) auto auto;
-    row-gap: var(--s-05);
-  }
-  .wrow-more,
-  .wrow-keys,
-  .wgroup-hint {
-    display: none;
-  }
-  .wrow-menu {
-    display: flex;
-  }
-}
-/* a finger: the button is the height of one */
-@media (pointer: coarse) {
-  .wrow-act > :is(button, a),
-  .wrow-menu > button {
-    min-height: var(--ctl-lg);
-  }
-  .wrow-menu > button {
-    min-width: var(--ctl-lg);
-  }
 }
 /* the button of a row, through what its press comes to: every word it may say is laid in one place, so it is as wide as
    the longest and nothing beside it moves. Publish has the colour of what waits for it; it is the one button that does */
