@@ -375,6 +375,7 @@ type State = {
   drafts?: Record<string, import('./drafts.ts').Draft> // tasks held in Concierge until they are published (drafts.ts)
   fixes?: Record<string, import('./fixes.ts').Fix> // the fix ledger: what Publish lands, as patches Concierge owns (fixes.ts)
   background?: Record<string, import('./background.ts').BgTask[]> // what agents started in the background, per run key
+  runs?: import('./runRecord.ts').Runs // every agent run of the last month, one record each (runRecord.ts)
   claudeLogin?: boolean // agents run on your full claude.ai login (its connectors come with it), not the model-only token
   claudeLoginLapsed?: string // when that login last stopped working (agents fell back to the token)
   onboardingStep?: string // the onboarding step you were on last (its id): a reload, another browser or a rebuild opens it there

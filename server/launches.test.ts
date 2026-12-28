@@ -2,7 +2,20 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { EventEmitter } from 'node:events'
 import { isTimeout } from './errors.ts'
-import { endLate, forWork, launched, launchesNow, LIMIT_MS, listed } from './launches.ts'
+import { PassThrough } from 'node:stream'
+import {
+  endLate,
+  forWork,
+  launched,
+  launchesNow,
+  launchOf,
+  LIMIT_MS,
+  listed,
+  QUIET_MS,
+  quietOf,
+  watchers,
+  type Line,
+} from './launches.ts'
 
 test('a run is in the register from its start to its end, once', () => {
   const before = launchesNow().length
@@ -70,4 +83,57 @@ test('a run that passes the limit of its purpose is ended, and whoever waits get
   assert.ok(isTimeout(late.said[0]))
   for (const r of [ended, agent, unsaid]) assert.deepEqual([r.child.killed, r.said], [0, []])
   assert.equal(LIMIT_MS.agent, undefined) // a pull request's or a ticket's run keeps the limits of its own watch
+})
+
+test('a run’s stream is read beside its caller: no line is lost to the caller, and its last step and answer are known', async () => {
+  const seen: string[] = [],
+    heard: Line[] = [],
+    w = {
+      started: () => void seen.push('started'),
+      said: (_: unknown, m: Line) => void heard.push(m),
+      ended: (_: unknown, e?: Error) => void seen.push(`ended ${e?.message ?? 'well'}`),
+    }
+  watchers.push(w)
+  const out = new PassThrough(),
+    line = (m: object) => out.write(`${JSON.stringify(m)}\n`)
+  const end = launched({ purpose: 'agent', provider: 'claude', key: 'acme/app#7', out })
+  line({ type: 'system', subtype: 'init' })
+  await new Promise((r) => setTimeout(r, 5))
+  assert.equal(heard.length, 0) // (nobody reads it yet: it waits in the pipe)
+  let got = ''
+  out.on('data', (c) => (got += c))
+  line({
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'pnpm test' } }] },
+  })
+  line({
+    type: 'assistant',
+    parent_tool_use_id: 'x',
+    message: { content: [{ type: 'tool_use', name: 'Read', input: {} }] },
+  })
+  await new Promise((r) => setTimeout(r, 5))
+  const l = launchOf('acme/app#7')!
+  assert.equal(got.split('\n').length - 1, 3)
+  assert.equal(heard.length, 3)
+  assert.equal(l.did, 'pnpm test') // (its own step, not its helper's)
+  l.asked = { at: new Date().toISOString() }
+  line({ type: 'assistant', message: { content: [{ type: 'text', text: 'The suite is slow.' }] } })
+  await new Promise((r) => setTimeout(r, 5))
+  assert.equal(l.asked.answer, 'The suite is slow.')
+  end(new Error('it broke'))
+  assert.deepEqual(seen, ['started', 'ended it broke'])
+  watchers.splice(watchers.indexOf(w), 1)
+})
+
+test('a run silent in the middle of its turn is not responding; one whose turn is over only waits', () => {
+  const end = launched({ purpose: 'agent', provider: 'claude', key: 'acme/app#8' })
+  const l = launchOf('acme/app#8')!,
+    from = Date.parse(l.heardAt)
+  l.did = 'pnpm test'
+  assert.equal(quietOf(l, from + QUIET_MS - 1), undefined)
+  assert.deepEqual(quietOf(l, from + QUIET_MS), { since: l.heardAt, did: 'pnpm test' })
+  l.resting = true
+  assert.equal(quietOf(l, from + QUIET_MS), undefined)
+  end()
+  assert.equal(launchOf('acme/app#8'), undefined)
 })

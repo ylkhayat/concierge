@@ -17,6 +17,7 @@ export type Finding = {
     | 'two-drivers'
     | 'stuck-plan'
     | 'run-no-process'
+    | 'open-record'
   key: string
   what: string
   fix?:
@@ -25,6 +26,7 @@ export type Finding = {
     | { kind: 'cancel-run'; run: string }
     | { kind: 'resume-plan'; plan: string }
     | { kind: 'pick-up'; run: string }
+    | { kind: 'end-record'; record: string }
 }
 
 type Holder = { state: string; closed?: boolean }
@@ -44,6 +46,8 @@ export type Facts = {
   /** each run in state `running` (a PR's id, or exec:<run>), and for how long nothing has been behind it: no process, no
    *  entry in the launcher's register, no lease another machine holds (0: something is) */
   runs?: { key: string; bareMs: number }[]
+  /** each Run record still open (runRecord.ts) with nothing at work behind it (run/records.ts looseRecords) */
+  records?: { id: string; key?: string; task: string; title: string }[]
 }
 
 const LIVE = new Set(['running', 'queued'])
@@ -87,6 +91,14 @@ export function audit(f: Facts, now = Date.now()): Finding[] {
         what: `It shows as running, but nothing has been behind it for ${Math.round(r.bareMs / 60_000)} minutes`,
         fix: { kind: 'pick-up', run: r.key },
       })
+  // a Run record left open by a server that ended before its run did: it would read as at work for ever
+  for (const r of f.records ?? [])
+    out.push({
+      rule: 'open-record',
+      key: r.key ?? r.id,
+      what: `The record of a run (${r.task}: ${r.title}) is still open, but the run is gone`,
+      fix: { kind: 'end-record', record: r.id },
+    })
   // a watch or job of a go whose holder is gone, closed or stopped: it would wake a run nobody waits for
   for (const w of Object.values(f.watches)) {
     const h = f.holder(w.key)

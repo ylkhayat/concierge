@@ -34,6 +34,7 @@ export function settled(key: string, v: unknown, now = Date.now()): boolean {
   if (!isMap(v)) return false
   const busy = (s: unknown) => s === 'queued' || s === 'running'
   const old = (at: unknown, ms: number) => typeof at === 'string' && now - Date.parse(at) > ms
+  if (key.startsWith('runs/')) return old(v.endedAt, 60 * 60_000)
   if (key.startsWith('execs/')) return !busy(v.state) && !v.planning && old(v.endedAt ?? v.queuedAt, 15 * 60_000)
   if (key.startsWith('prs/')) {
     const job = v.job as { state?: unknown } | undefined,

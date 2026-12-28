@@ -52,6 +52,7 @@ import { driveKey } from './handoff.ts'
 import { ticketsOf } from './linked.ts'
 import { rerequestReviews } from './logins.ts'
 import { pr } from './scopeView.ts'
+import { endLoose, looseRecords } from '../run/records.ts'
 import { driveStack, sendReply, stackRunOf } from './stackMoves.ts'
 import { ticketViews } from './ticketBoard.ts'
 import { explainedOf } from './webhookSetup.ts'
@@ -83,6 +84,7 @@ export const auditFacts = (): AuditFacts => ({
         .map((p) => ({ id: p.id, title: p.title, working: planWorking(p.id) })),
   // (only on the machine that may write the state: elsewhere a run's process is on another machine's side)
   runs: fleet.mayWrite() ? bareRuns() : [],
+  records: fleet.mayWrite() ? looseRecords() : [],
   // per branch, not per whole Work: each of your open PRs with its tickets' runs and its stack's run. Tickets of one
   // stack built at the same time, each by its own run on its own branch, are one Work with several runs by design.
   // Only what is really running: a queued run has no session at work yet (a PR run queued behind its ticket's or its
@@ -107,6 +109,11 @@ export async function auditTick() {
     if (f.fix?.kind === 'resume-plan') {
       resumeCut(f.fix.plan) // (it says so in the plan's own conversation, and saves)
       console.log(`audit: ${f.what}; run again`)
+      continue
+    }
+    if (f.fix?.kind === 'end-record') {
+      endLoose(f.fix.record) // (nothing of the work changed: no line in its feed)
+      console.log(`audit: ${f.what}; closed`)
       continue
     }
     const where = f.key.startsWith('exec:') ? f.key : `pr:${f.key}`

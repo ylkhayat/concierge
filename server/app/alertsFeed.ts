@@ -57,6 +57,7 @@ import { unawaited } from '../unawaited.ts'
 import { assertCommand, gateOn, publishOn } from '../publish.ts'
 import { ASK, continueExec, pushGrant, stepsFor } from './answers.ts'
 import { driveKey, holdWords } from './handoff.ts'
+import { tookDirection } from '../run/records.ts'
 import { treeChain } from './selfCheck.ts'
 import { AUTO_GO_ON, driveStack, runOffer, sendReply } from './stackMoves.ts'
 import { execBoard, pollTickets } from './ticketBoard.ts'
@@ -896,6 +897,7 @@ export async function goWith(
   for (const r of Object.values(state.execs))
     if (r.role === 'side' && r.parent === key && (r.state === 'running' || r.state === 'queued')) cancelExec(r.id)
   // shown from the start: every step it will run marked starting, so the card answers the click at once
+  tookDirection(key, d.title, at) // (before its agent is woken: it is the run that ended which offered it)
   ;(state.goes ??= {})[key] = g
   g.steps.push(...plan.side.map((m) => ({ i: m.i, act: m.act, text: m.text, state: 'started' as const })))
   save(`goes/${key}`) // before any of it is run

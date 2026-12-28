@@ -45,6 +45,7 @@ import { modelNote, pickOf } from '../routes/models.ts'
 import { TicketWords, Words } from '../../shared/api.ts'
 import { dropLeases, goWith, liveGo } from './alertsFeed.ts'
 import { ASK, OWN_PR, type Offer, REPLY_NOTE, continueExec, stepsFor, stepsKnown } from './answers.ts'
+import { tookDirection } from '../run/records.ts'
 import { busyPr } from './drive.ts'
 import {
   GONE,
@@ -811,6 +812,8 @@ export function startStackMoves() {
         }
       }),
     }
+    const sr = stackRunOf(p)
+    if (sr) tookDirection(`exec:${sr.id}`, d.title, g.at)
     ;(state.goes ??= {})[key] = g as unknown as Go
     note(`pr:${p.id}`, {
       at: g.at,

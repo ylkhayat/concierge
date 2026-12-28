@@ -68,6 +68,7 @@ import { busyUnder, newRun, watch as watchBackground } from '../background.ts'
 import { lookAt, machines, markFull, onRoom, signInFor, token, whyNowhere } from '../machines.ts'
 import { brokenCli, mayHeal, type Repaired } from '../cliRepair.ts'
 import { remoteAgent } from '../worker.ts'
+import { forWork, launched } from '../launches.ts'
 import { recordReplies, repliesIn } from '../replies.ts'
 import { conclude, threadsIn } from '../threads.ts'
 import { applyNotes, notesIn } from '../notes.ts'
@@ -654,7 +655,8 @@ export function runAgent(o: {
   onNote?: boolean // you started it by talking: with publishing on, it is told Concierge publishes what it marks (publish.ts ON_NOTE)
   kind?: RunKind // what kind of run it is: its set of connectors in its repository (connectorSets.ts); none: every one
 }) {
-  noGrant(() => runAgentNow(o))
+  // (its words for the register of what is at work, launches.ts: a capture or a setup is named by them)
+  noGrant(() => forWork({ label: o.label }, () => runAgentNow(o)))
 }
 export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   newRun(o.key) // what ended in the background before is history; what still runs stays in view
@@ -696,20 +698,29 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
     }
     return child
   }
+  // one on another machine is in this machine's register too (launches.ts): it is this one that has the run
+  const registered = (child: ReturnType<typeof remoteAgent>) => {
+    const ended = launched({ purpose: 'agent', provider, key: o.key, out: child.stdout })
+    child.once('close', () => ended())
+    child.once('error', ended)
+    return child
+  }
   const start = (args: string[], stdin: boolean) =>
     m
       ? collected(
-          remoteAgent(m.name, m.base, token(), {
-            provider,
-            args,
-            cwd: o.cwd,
-            stdin,
-            label: o.label,
-            untrusted: o.untrusted,
-            sideOnly: o.sideOnly,
-            runFor: o.key,
-            publish,
-          }),
+          registered(
+            remoteAgent(m.name, m.base, token(), {
+              provider,
+              args,
+              cwd: o.cwd,
+              stdin,
+              label: o.label,
+              untrusted: o.untrusted,
+              sideOnly: o.sideOnly,
+              runFor: o.key,
+              publish,
+            }),
+          ),
         )
       : collected(
           spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, {

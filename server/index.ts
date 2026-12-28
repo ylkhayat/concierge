@@ -12,6 +12,7 @@ export * from './app/webhookSetup.ts'
 export * from './app/ticketBoard.ts'
 export * from './app/logins.ts'
 export * from './app/drive.ts'
+export * from './app/runs.ts'
 export * from './app/selfCheck.ts'
 export * from './app/answers.ts'
 export * from './app/drivers.ts'
@@ -27,6 +28,7 @@ import { startTicketHandover } from './app/ticketHandover.ts'
 import { startWorks } from './app/works.ts'
 import { startScopeView } from './app/scopeView.ts'
 import { startWebhookSetup } from './app/webhookSetup.ts'
+import { startRuns } from './app/runs.ts'
 import { startTicketBoard } from './app/ticketBoard.ts'
 import { startLogins } from './app/logins.ts'
 import { startDrive } from './app/drive.ts'
@@ -58,6 +60,7 @@ startWorks()
 startScopeView()
 startWebhookSetup()
 startTicketBoard()
+startRuns()
 startLogins()
 startDrive()
 startConductor()

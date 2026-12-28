@@ -265,8 +265,10 @@ type Thing = { state: RunState; error?: string }
 export let stateEpoch = 0
 /** Told of each move (store.ts: a run that is going holds a job, jobs.ts, until it leaves `running`). */
 export const onTransition: Array<
-  (entity: Entity, id: string, run: string, from: RunState | undefined, to: RunState) => void
+  (entity: Entity, id: string, run: string, from: RunState | undefined, to: RunState, facts: RunFacts) => void
 > = []
+/** What a move says of the run: what its last part cost, the skills it used, how often you steered it. */
+type RunFacts = Pick<RunEvent, 'kind' | 'costUsd' | 'turns' | 'refused' | 'skills' | 'steers'>
 export function transition<T extends Thing>(
   entity: Entity,
   id: string,
@@ -275,7 +277,7 @@ export function transition<T extends Thing>(
   to: RunState,
   cause: string,
   extra: Partial<T> = {},
-  facts: Pick<RunEvent, 'kind' | 'costUsd' | 'turns' | 'refused' | 'skills' | 'steers'> = {},
+  facts: RunFacts = {},
 ): T {
   const from = thing.state
   const ok = legal(from, to)
@@ -294,7 +296,7 @@ export function transition<T extends Thing>(
     ...(to === 'failed' || to === 'interrupted' ? { error: thing.error?.slice(0, 300) } : {}),
     ...(ok ? {} : { illegal: true as const }),
   })
-  for (const f of onTransition) f(entity, id, run, from, to)
+  for (const f of onTransition) f(entity, id, run, from, to, facts)
   return thing
 }
 

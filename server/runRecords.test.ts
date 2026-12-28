@@ -1,0 +1,162 @@
+// The Run records written as runs happen: through the runner, against a stand-in CLI (no model is called) that says
+// what a real one says on its stream. What is held here: one record per run whatever its processes, what it says once
+// it ended, and that nothing is left open behind a server that went.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+
+const tmp = mkdtempSync(join(tmpdir(), 'rd-runs-'))
+process.env.XDG_STATE_HOME = join(tmp, 'state')
+process.env.XDG_CONFIG_HOME = join(tmp, 'config')
+process.env.HOME = join(tmp, 'home')
+process.env.DECK_STANDBY = '0'
+process.env.DECK_SORT_MS = '100'
+for (const k of ['DECK_MACHINE', 'DECK_ROLE', 'DECK_SLOTS', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'])
+  delete process.env[k]
+for (const d of ['state', 'home', 'bin', 'repo']) mkdirSync(join(tmp, d), { recursive: true })
+execFileSync('git', ['init', '-q', join(tmp, 'repo')])
+writeFileSync(
+  join(tmp, 'bin', 'claude'),
+  `#!/usr/bin/env node
+const args = process.argv.slice(2), out = (m) => console.log(JSON.stringify(m))
+if (args.includes('--version')) { console.log('0.0.0'); process.exit(0) }
+if (args.includes('--json-schema')) { out({ type: 'result', is_error: false, structured_output: { route: 'change' }, total_cost_usd: 0 }); process.exit(0) }
+process.stdin.on('data', () => {}); process.stdin.on('end', () => process.exit(0))
+out({ type: 'system', subtype: 'init', session_id: 'conv-1', mcp_servers: [] })
+const tour = JSON.stringify({ tour: [{ at: 'problem', say: 'It starts here' }, { at: 'checks', say: 'And ends here' }] })
+const text = 'It is fixed.\\n\\n\`\`\`board\\n' + tour + '\\n\`\`\`\\n\\n\`\`\`deck-next\\n{"state":"waiting","directions":[{"title":"Publish it","recommended":true,"steps":[{"act":"agent","text":"Go on","need":"must"}]},{"title":"Split it","steps":[{"act":"agent","text":"Split","need":"must"}]}]}\\n\`\`\`'
+setTimeout(() => {
+  out({ type: 'assistant', message: { model: 'big-1', content: [{ type: 'text', text }], usage: { input_tokens: 1000, cache_read_input_tokens: 60000, output_tokens: 1000 } } })
+  out({ type: 'result', subtype: 'success', is_error: false, num_turns: 3, result: text, session_id: 'conv-1', total_cost_usd: 0.5, modelUsage: { 'big-1': { contextWindow: 100000 } } })
+  setTimeout(() => process.exit(0), 100)
+}, 100)
+`,
+)
+chmodSync(join(tmp, 'bin', 'claude'), 0o755)
+process.env.PATH = `${join(tmp, 'bin')}:${process.env.PATH}`
+
+const { state, config } = await import('./store.ts')
+const runner = await import('./runner.ts')
+const { keepRuns, looseRecords, endLoose, refreshRuns, tookDirection } = await import('./run/records.ts')
+const { audit } = await import('./audit.ts')
+const { launched } = await import('./launches.ts')
+config.repos['acme/app'] = join(tmp, 'repo')
+keepRuns()
+keepRuns() // (listening twice is listening once)
+after(() => {
+  runner.stopAll()
+  setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref()
+})
+const until = async <T>(f: () => T | undefined | false): Promise<T> => {
+  const end = Date.now() + 10_000
+  for (;;) {
+    const v = f()
+    if (v) return v
+    if (Date.now() > end) throw new Error('timed out')
+    await new Promise((r) => setTimeout(r, 10))
+  }
+}
+const pr = (state.prs['acme/app#1'] = {
+  id: 'acme/app#1',
+  repo: 'acme/app',
+  number: 1,
+  title: 'Retry the export',
+  url: 'https://github.com/acme/app/pull/1',
+  head: 'b1',
+  base: 'main',
+  headSha: 'a'.repeat(40),
+  mine: true,
+  closed: false,
+} as never) as import('./store.ts').Pr
+const all = () => Object.values(state.runs ?? {})
+
+test('a run has one record: what it was asked, its words, what it offered and showed, its cost and how full it is', async () => {
+  runner.enqueue(pr, 'reply', 'please retry the export with backoff', 'please retry the export')
+  await until(() => all().find((r) => !r.endedAt))
+  const r = await until(() => all().find((x) => x.endedAt))
+  await new Promise((f) => setTimeout(f, 200))
+  refreshRuns()
+  assert.equal(all().length, 1)
+  assert.deepEqual(
+    [r.key, r.work, r.task, r.title, r.asked, r.ended, r.said],
+    [
+      'acme/app#1',
+      'pr:acme/app#1',
+      'Follow-up',
+      'Retry the export',
+      { text: 'please retry the export', by: 'you' },
+      'done',
+      'It is fixed.',
+    ],
+  )
+  assert.deepEqual([r.session, r.costUsd, r.turns, r.context], ['conv-1', 0.5, 3, { used: 62_000, of: 100_000 }])
+  assert.deepEqual(r.offered, [{ title: 'Publish it', pick: true }, { title: 'Split it' }])
+  assert.deepEqual(
+    r.showed?.map((s) => [s.kind, s.title, s.kind === 'tour' && s.steps.length]),
+    [['tour', 'please retry the export', 2]],
+  )
+  tookDirection('acme/app#1', 'Split it', 'T')
+  refreshRuns()
+  assert.equal(r.offered![1].took, 'T')
+})
+
+test('another run of the same work is a record of its own, and the first stays', async () => {
+  runner.enqueue(pr, 'reply', 'and again', 'and again')
+  await until(() => all().filter((x) => x.endedAt).length === 2)
+  assert.deepEqual(
+    all()
+      .map((r) => r.asked?.text)
+      .sort(),
+    ['and again', 'please retry the export'],
+  )
+})
+
+test('a run of another kind has one too, about the work it names; a quick call has none', () => {
+  const before = all().length
+  launched({ purpose: 'small', provider: 'claude', work: { label: 'Naming it' } })()
+  launched({ purpose: 'assistant', provider: 'claude' })()
+  launched({ provider: 'claude' })()
+  assert.equal(all().length, before)
+  const end = launched({
+    purpose: 'discussion',
+    provider: 'claude',
+    work: { label: 'Discussing the intent', about: 'pr:acme/app#1', asked: 'Why?' },
+  })
+  const r = all().at(-1)!
+  assert.deepEqual(
+    [r.task, r.work, r.title, r.asked],
+    ['Discuss', 'pr:acme/app#1', 'Retry the export', { text: 'Why?', by: 'you' }],
+  )
+  assert.deepEqual(looseRecords(), []) // (its process is behind it)
+  end(new Error('it ended with code 1'))
+  assert.deepEqual([r.ended, r.error], ['failed', 'it ended with code 1'])
+})
+
+test('a record left open by a server that went is found by the self-check and closed', () => {
+  state.runs!['run:left'] = {
+    id: 'run:left',
+    task: 'Plan',
+    title: 'Exports',
+    provider: 'claude',
+    at: new Date().toISOString(),
+  }
+  const found = audit({
+    goes: {},
+    watches: {},
+    replies: {},
+    holder: () => undefined,
+    running: () => false,
+    sides: [],
+    records: looseRecords(),
+  })
+  assert.deepEqual(
+    found.map((f) => [f.rule, f.fix]),
+    [['open-record', { kind: 'end-record', record: 'run:left' }]],
+  )
+  endLoose('run:left')
+  assert.equal(state.runs!['run:left'].ended, 'interrupted')
+  assert.deepEqual(looseRecords(), [])
+})

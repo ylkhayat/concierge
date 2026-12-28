@@ -7,13 +7,47 @@
 // run started inside `fn` that work (through awaits too), so a call ten functions down needs no new parameter.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { EventEmitter } from 'node:events'
+import type { Readable } from 'node:stream'
 import { timedOut } from './errors.ts'
 import type { Purpose } from './launch.ts'
 import { stale } from './live.ts'
 
-/** What a run works for: `key` names the thing as the list of runs does (a PR's id, exec:<run>, plan:<id>), `label` says it. */
-export type Work = { key?: string; label?: string }
-export type Launch = { id: string; purpose: string; provider: string; at: string; work?: Work }
+/** What a run works for: `key` names the thing as the list of runs does (a PR's id, exec:<run>, plan:<id>), `label` says
+ *  it. `about`: the piece of work it is about (`pr:<id>`, `ticket:<id>`), when it runs beside that work's own agent;
+ *  `asked`: the words it was started with. */
+export type Work = { key?: string; label?: string; about?: string; asked?: string }
+/** `heardAt`: when it last said or did something. `did`: its last step. `resting`: its turn is over, so its silence says
+ *  nothing. `asked`: you asked what it is doing, and what it said to that. */
+export type Launch = {
+  id: string
+  purpose: string
+  provider: string
+  at: string
+  heardAt: string
+  work?: Work
+  did?: string
+  resting?: boolean
+  asked?: { at: string; answer?: string; answeredAt?: string }
+}
+/** One line of a run's own stream, parsed (Claude Code's stream-json, or another tool's translated to it). */
+export type Line = {
+  type?: string
+  subtype?: string
+  parent_tool_use_id?: string | null
+  message?: {
+    model?: string
+    content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[]
+    usage?: Record<string, number>
+  }
+  [k: string]: unknown
+}
+/** Told of each run as it starts, speaks and ends (run/records.ts keeps the Run records from it). `raw`: the line as written. */
+export type Watcher = {
+  started?: (l: Launch) => void
+  said?: (l: Launch, m: Line, raw: string) => void
+  ended?: (l: Launch, failed?: Error) => void
+}
+export const watchers: Watcher[] = []
 
 const live = new Map<string, Launch>()
 const ctx = new AsyncLocalStorage<Work>()
@@ -26,25 +60,95 @@ export const forWork = <T>(work: Work, fn: () => T): T => ctx.run(work, fn)
 export const listed = (l: Launch) => l.purpose !== 'small' || !!l.work
 
 /** A run started: returns what to call when it ends. `key`: what it works for, when the caller knows it itself. A
- *  caller that says no purpose is a probe or a quick call (`small`). */
-export function launched(l: { purpose?: string; provider: string; key?: string }): () => void {
+ *  caller that says no purpose is a probe or a quick call (`small`). `out`: what it writes, read here for what every
+ *  run says of itself (when it last spoke, its last step). */
+export function launched(l: {
+  purpose?: string
+  provider: string
+  key?: string
+  work?: Work
+  out?: Readable
+}): (e?: unknown) => void {
   const id = `l${++n}`,
-    said = ctx.getStore(),
-    key = l.key ?? said?.key,
-    work = said || key ? { ...(key && { key }), ...(said?.label && { label: said.label }) } : undefined
+    ours = ctx.getStore() ?? l.work,
+    { key: said, ...more } = { ...ctx.getStore(), ...l.work },
+    key = l.key ?? said,
+    work: Work | undefined = ours || key ? { ...more, ...(key && { key }) } : undefined,
+    at = new Date().toISOString()
   const row: Launch = {
     id,
     purpose: l.purpose ?? 'small',
     provider: l.provider,
-    at: new Date().toISOString(),
+    at,
+    heardAt: at,
     ...(work && { work }),
   }
   live.set(id, row)
+  // (one that says no purpose is another machine's run, started for it here, or a probe: that machine keeps its record)
+  const told = l.purpose && listed(row) ? watchers : []
   if (listed(row)) stale('/running', '/frontdesk')
-  return () => {
-    if (live.delete(id) && listed(row)) stale('/running', '/frontdesk')
+  for (const w of told) w.started?.(row)
+  if (l.out && listed(row)) hear(row, l.out, told)
+  return (e) => {
+    if (!live.delete(id)) return
+    if (listed(row)) stale('/running', '/frontdesk')
+    for (const w of told) w.ended?.(row, e instanceof Error ? e : undefined)
   }
 }
+
+const words = (v: unknown) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, 160) : '')
+/** A step of a run in a few words: its command, or the file or the thing it is on. */
+const stepOf = (c: { name?: string; input?: Record<string, unknown> }) => {
+  const i = c.input ?? {}
+  return [i.command, i.file_path, i.pattern, i.description, i.skill, i.url].map(words).find(Boolean) ?? words(c.name)
+}
+/** Read a run's stream beside whoever started it. Only from when they read it: a listener of ours alone would start the
+ *  stream, and the first lines would be gone before they listened. */
+function hear(row: Launch, out: Readable, told: Watcher[]) {
+  let buf = ''
+  const on = (chunk: Buffer | string) => {
+    row.heardAt = new Date().toISOString()
+    buf += chunk
+    const lines = buf.split('\n')
+    buf = lines.pop()!
+    for (const raw of lines) {
+      // (a part of a message still being written: the whole message follows)
+      if (!raw.startsWith('{') || raw.startsWith('{"type":"stream_event"')) continue
+      let m: Line
+      try {
+        m = JSON.parse(raw) as Line
+      } catch {
+        continue
+      }
+      if (m.type === 'result') row.resting = true
+      if (m.type === 'assistant' && !m.parent_tool_use_id) {
+        row.resting = false
+        for (const c of m.message?.content ?? []) {
+          if (c.type === 'tool_use') row.did = stepOf(c)
+          else if (c.type === 'text' && c.text?.trim() && row.asked && !row.asked.answer)
+            Object.assign(row.asked, { answer: c.text.trim().slice(0, 600), answeredAt: row.heardAt })
+        }
+      }
+      for (const w of told) w.said?.(row, m, raw)
+    }
+  }
+  const wait = (event: string | symbol) => {
+    if (event !== 'data') return
+    out.off('newListener', wait)
+    out.on('data', on)
+  }
+  out.on('newListener', wait)
+}
+
+/** How long a run may say nothing before it reads as not responding: a turn's longest quiet step (a test suite, a long
+ *  answer being thought out) is mostly shorter. Sooner than what stops it by itself (run/oneRun.ts HANG_MS). */
+export const QUIET_MS = 9 * 60_000
+/** A run gone silent in the middle of its turn: since when, and what it did last. */
+export const quietOf = (l: Launch, now = Date.now()): { since: string; did?: string } | undefined =>
+  !l.resting && now - Date.parse(l.heardAt) >= QUIET_MS ? { since: l.heardAt, ...(l.did && { did: l.did }) } : undefined
+/** The run at work under this key. */
+export const launchOf = (key: string): Launch | undefined =>
+  [...live.values()].findLast((l) => l.work?.key === key && l.purpose !== 'small')
 
 /** The runs at work now, oldest first. */
 export const launchesNow = (): Launch[] => [...live.values()]

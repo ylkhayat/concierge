@@ -1024,11 +1024,14 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
   // child's env gains envForRun's, and the run is watched so its live cost can stop it past its own cap. Otherwise
   // this is spawnProcess, untouched (no env change, no signal change).
   // every run is in the register of what is at work from here to its end (launches.ts)
-  const ended = launched({ purpose: opts.purpose, provider: p, key: opts.runFor })
+  const endOf = (code: number | null) => (code ? new Error(`it ended with code ${code}`) : undefined)
+  const registered = (out: Readable) =>
+    launched({ purpose: opts.purpose, provider: p, key: opts.runFor, work: opts.work, out })
   const run = telemetryRunEnv(opts.runId, kindOf(p))
   if (!run) {
-    const plain = spawnProcess(p, args, opts)
-    plain.once('close', ended)
+    const plain = spawnProcess(p, args, opts),
+      ended = registered(plain.stdout)
+    plain.once('close', (code) => ended(endOf(code)))
     plain.once('error', ended)
     endLate(plain, opts.purpose, opts.limitMs)
     return plain
@@ -1046,8 +1049,9 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
     abort: () => ctrl.abort(),
     ...(opts.runFor && { for: opts.runFor }),
   })
+  const ended = registered(child.stdout)
   child.once('close', stop)
-  child.once('close', ended)
+  child.once('close', (code) => ended(endOf(code)))
   child.once('error', ended)
   endLate(child, opts.purpose, opts.limitMs)
   return child
@@ -1062,6 +1066,7 @@ type AgentOpts = {
   publish?: boolean // whether this run may publish (publish.ts); left out: what the switch says now (no click's grant)
   runId?: string // the run this child works for (telemetry.ts tags its numbers with it); left out: a new one
   runFor?: string // the Concierge run it works for (a PR's id, exec:<run>): its speed is read by it (telemetry.ts ratesNow)
+  work?: import('./launches.ts').Work // what else its caller says of the work, for its record (runRecord.ts)
 }
 // the end-of-turn check a run's Stop hook runs (exec.ts stopHook): this machine's node and its copy of the script
 export const stopCheckEnv = {

@@ -730,6 +730,12 @@ export function say(
   // what the other discussion settled goes with every message: it may have moved since
   const prompt = `${first ? `${context}\n\n---\n\n` : ''}${shared ? `Settled in the other discussion:\n${shared}\n\n---\n\n` : ''}${text}`
   const sessionId = d.sessionId ?? randomUUID()
+  // (for the launcher's register, launches.ts: what it is about and what you asked)
+  const work = {
+    label: topic === 'intent' ? 'Discussing the intent' : 'Discussing how it works',
+    about: target,
+    asked: text,
+  }
   const child = spawnAgent(
     providerFor('review'),
     [
@@ -767,7 +773,7 @@ export function say(
       '1',
       ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
     ],
-    { cwd: cwd ?? tmpdir(), env: { ...process.env, ...QUIET }, purpose: 'discussion' },
+    { cwd: cwd ?? tmpdir(), env: { ...process.env, ...QUIET }, purpose: 'discussion', work },
   )
   let out = '',
     err = ''
