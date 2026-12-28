@@ -226,9 +226,12 @@ function Bank({ toast }: { toast: Toast }) {
     was?: string
   }>()
   const { armed, arm } = useArm() // removing one drops its key: a second click
-  useEffect(() => {
-    api('/bank').then(setB, () => setB({ only: false, servers: [] }))
-  }, [])
+  const [failed, setFailed] = useState<Error>()
+  const read = () => {
+    setFailed(undefined)
+    void api('/bank').then(setB, setFailed)
+  }
+  useEffect(read, [])
   const post = (path: string, body: object, said: string) =>
     api(path, body).then((v: BankView) => {
       setB(v)
@@ -266,7 +269,7 @@ function Bank({ toast }: { toast: Toast }) {
       ),
     { onDone: () => setForm(undefined) },
   )
-  if (!b) return <Skeleton rows={2} />
+  if (!b) return <Skeleton rows={2} error={failed} retry={read} />
   const field = 'field min-w-0 flex-1 text-small'
   return (
     <div className="space-y-2">
@@ -806,14 +809,14 @@ type AccountConn = { name: string; status: Connection['status']; via: 'claude.ai
 /** A tab per account; the first Claude account's connectors can be fixed here (a key, a login), the others' only listed. */
 function PerAccount({ toast }: { toast: Toast }) {
   const [accounts, setAccounts] = useState<AccountRow[]>()
-  const [tab, setTab] = useState('claude')
-  useEffect(() => {
-    api('/providers').then(
-      (r: { accounts: AccountRow[] }) => setAccounts(r.accounts),
-      () => setAccounts([]),
-    )
-  }, [])
-  if (!accounts) return <Skeleton rows={3} />
+  const [tab, setTab] = useState('claude'),
+    [failed, setFailed] = useState<Error>()
+  const read = () => {
+    setFailed(undefined)
+    void api('/providers').then((r: { accounts: AccountRow[] }) => setAccounts(r.accounts), setFailed)
+  }
+  useEffect(read, [])
+  if (!accounts) return <Skeleton rows={3} error={failed} retry={read} />
   const a = accounts.find((x) => x.id === tab) ?? accounts[0]
   if (!a)
     return (
@@ -838,11 +841,16 @@ function PerAccount({ toast }: { toast: Toast }) {
 /** Another account's connectors, as its own sign-in has them: listed, with what to do about the ones that don't work. */
 function AccountList({ a, toast }: { a: AccountRow; toast: Toast }) {
   const [list, setList] = useState<AccountConn[]>()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(false),
+    [failed, setFailed] = useState<Error>()
   const read = (fresh = false) => {
     setBusy(true)
+    setFailed(undefined)
     return api(`/accounts/${encodeURIComponent(a.id)}/connections${fresh ? '?fresh=1' : ''}`)
-      .then(setList, () => setList([]))
+      .then(setList, (e: Error) => {
+        setList(undefined)
+        setFailed(e)
+      })
       .finally(() => setBusy(false))
   }
   const [w, again] = useWhere(a.id)
@@ -850,7 +858,7 @@ function AccountList({ a, toast }: { a: AccountRow; toast: Toast }) {
     setList(undefined)
     void read()
   }, [a.id])
-  if (!list) return <Skeleton />
+  if (!list) return <Skeleton error={failed} retry={() => void read()} />
   const how =
     a.kind === 'claude'
       ? `A claude.ai connector is connected on claude.ai, signed in as ${a.label}'s account; a Claude Code one logs in here, into ${a.label}'s own folder.`
@@ -924,11 +932,14 @@ function AccountList({ a, toast }: { a: AccountRow; toast: Toast }) {
 
 function Services({ toast }: { toast: Toast }) {
   const [list, setList] = useState<Connection[]>()
-  const [custom, setCustom] = useState<string[]>([])
-  useEffect(() => {
-    api('/connections').then(setList, () => setList([]))
-    api('/connections/custom').then(setCustom, () => {})
-  }, [])
+  const [custom, setCustom] = useState<string[]>([]),
+    [failed, setFailed] = useState<Error>()
+  const read = () => {
+    setFailed(undefined)
+    void api('/connections').then(setList, setFailed)
+    void api('/connections/custom').then(setCustom, () => {})
+  }
+  useEffect(read, [])
   const [w, again] = useWhere('claude')
   const { scope, owners, keep, isOn, toggle } = useScope(toast)
   const drop = (name: string) =>
@@ -937,7 +948,7 @@ function Services({ toast }: { toast: Toast }) {
       setCustom((c) => c.filter((x) => x !== name))
       toast(`${name} removed`)
     })
-  if (!list) return <Skeleton rows={7} />
+  if (!list) return <Skeleton rows={7} error={failed} retry={read} />
   return (
     <div className="space-y-2">
       <SignedInOn
@@ -1413,7 +1424,11 @@ export function ClaudeAccount({ toast }: { toast: Toast }) {
 function Azure({ toast }: { toast: Toast }) {
   const [st, setSt] = useState<{ signedIn: boolean; user?: string; subscription?: string }>()
   const [got, setGot] = useState<{ code: string; url: string }>()
-  const read = () => api('/azure').then(setSt, () => {})
+  const [failed, setFailed] = useState<Error>()
+  const read = () => {
+    setFailed(undefined)
+    void api('/azure').then(setSt, setFailed)
+  }
   useEffect(() => {
     read()
   }, [])
@@ -1441,7 +1456,7 @@ function Azure({ toast }: { toast: Toast }) {
     return () => clearInterval(t)
   }, [got])
   const start = useAct(() => api('/azure/login', {}), { onDone: setGot })
-  if (!st) return <Skeleton rows={1} />
+  if (!st) return <Skeleton rows={1} error={failed} retry={read} />
   if (got)
     return (
       <div className="space-y-1.5 text-small text-fg-3">

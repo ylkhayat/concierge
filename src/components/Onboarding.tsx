@@ -134,7 +134,7 @@ export function Onboarding({
   const [sourcesAt, setSourcesAt] = useState(0)
   useEffect(() => {
     void Promise.all((['review', 'revise', 'exec'] as const).map((w) => skillsFor(w))).then(([review, revise, exec]) =>
-      setFound({ review, revise, exec }),
+      setFound({ review: review ?? [], revise: revise ?? [], exec: exec ?? [] }),
     )
   }, [sourcesAt])
   const guess = {

@@ -1271,8 +1271,9 @@ export function Turns({ pr }: { pr: PrView }) {
   type T = { at: string; to: string; lines: { kind: keyof typeof TURN; text: string; who?: string; url?: string }[] }
   // cached per push: they only change when it does
   const q = useApi<{ turns: T[] }>(`/prs/${enc(pr.id)}/turns?at=${pr.headSha}`, { staleTime: Infinity })
-  const turns = q.data?.turns ?? (q.isError ? [] : undefined)
-  if (!turns) return <Skeleton lines={5} size="body" className="px-5 py-4" />
+  const turns = q.data?.turns
+  if (!turns)
+    return <Skeleton lines={5} size="body" className="px-5 py-4" error={q.error} retry={() => void q.refetch()} />
   if (!turns.length)
     return (
       <p className="px-5 py-6 text-small text-fg-3">

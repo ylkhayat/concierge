@@ -503,15 +503,26 @@ export function ProjectPane({
         {/* (the pane holds the place: only the state shown takes room) */}
         <Slot
           hold={false}
-          state={q.isLoading || orgsQ.isLoading ? 'loading' : q.error ? 'failed' : !list.length ? 'empty' : 'ready'}
+          state={
+            q.isLoading || orgsQ.isLoading
+              ? 'loading'
+              : (q.error ?? orgsQ.error)
+                ? 'failed'
+                : !list.length
+                  ? 'empty'
+                  : 'ready'
+          }
           rows={6}
           size="2"
           failed={
             <ErrorState
               quiet
               {...{ title: "Couldn't load the projects" }}
-              error={q.error}
-              retry={() => void q.refetch()}
+              error={q.error ?? orgsQ.error}
+              retry={() => {
+                void orgsQ.refetch()
+                void q.refetch()
+              }}
             />
           }
           empty={

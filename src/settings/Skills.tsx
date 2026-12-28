@@ -50,7 +50,7 @@ export function FeatureSkills({
   }, [])
   const set = (key: string, name: string, label: string) =>
     saveConfig({ skills: { [key]: name } }, `${label}: ${name || 'default'}`).then(() => refresh('/method'))
-  if (!q.data) return <Skeleton rows={4} />
+  if (!q.data) return <Skeleton rows={4} error={q.error} retry={() => void q.refetch()} />
   const features = q.data.features
   const tracks = [...new Set(features.map((f) => f.track ?? ''))].filter((t) => !only || only.includes(t))
   // the skills a feature can run: the one it runs now and its default first (found or not), then the setup's
@@ -332,18 +332,25 @@ export const MODES: [Mode, string, string][] = [
 export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
   const called = useMachineName()
   const [skills, setSkills] = useState<OrgSkill[]>()
-  const [more, setMore] = useState(false)
-  useEffect(() => {
-    api('/org-skills?fresh=1').then(setSkills, () => setSkills([]))
-  }, [])
+  const [more, setMore] = useState(false),
+    [failed, setFailed] = useState<Error>()
+  const read = () => {
+    setFailed(undefined)
+    void api('/org-skills?fresh=1').then(setSkills, setFailed)
+  }
+  useEffect(read, [])
   // quiet (the current design): nothing until there are some, as before the tabs
   if (quiet && !skills?.length) return null
-  if (!skills) return <Skeleton rows={3} />
+  if (!skills) return <Skeleton rows={3} error={failed} retry={read} />
   const setMode = (s: OrgSkill, mode: Mode) => {
-    setSkills(skills.map((x) => (x.name === s.name ? { ...x, mode } : x)))
+    const put = (to: Mode) => setSkills((l) => l?.map((x) => (x.name === s.name ? { ...x, mode: to } : x)))
+    put(mode)
     api(`/org-skills/${encodeURIComponent(s.name)}/mode`, { mode }).then(
       () => toast(`${s.name}: ${MODES.find(([m]) => m === mode)![1].toLowerCase()}`),
-      (e: Error) => toast(e.message, 'error'),
+      (e: Error) => {
+        put(s.mode) // the write failed: as it was
+        toast(e.message, 'error')
+      },
     )
   }
   const ours = skills.filter((s) => s.company),
@@ -385,7 +392,7 @@ export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
               className="inline-flex items-center gap-1"
             >
               {called(m)}
-              {how === 'mirror' && ' (via deck)'}
+              {how === 'mirror' && ' (through Concierge)'}
             </span>
           ))}
           {s.used && <span className="truncate">last in {s.used.lastFor}</span>}
@@ -438,7 +445,7 @@ export type FoundSkill = {
   args: { word: string; token?: string }[]
 }
 
-export const skillCache = new Map<string, Promise<FoundSkill[]>>()
+export const skillCache = new Map<string, Promise<FoundSkill[] | undefined>>()
 
 /** Read the skills again on the next ask: a skill source was added or taken off. */
 export const forgetSkills = () => skillCache.clear()
@@ -447,7 +454,8 @@ export const skillsFor = (work: string) => {
   if (!skillCache.has(work))
     skillCache.set(
       work,
-      api(`/skills?work=${work}`).catch(() => []),
+      // a read that failed is not "none": nothing is known yet, and the next ask reads again
+      api(`/skills?work=${work}`).catch(() => void skillCache.delete(work)),
     )
   return skillCache.get(work)!
 }
