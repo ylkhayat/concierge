@@ -14,10 +14,17 @@ import type { Pub } from '../../design/PublishButton.tsx'
 import { lookOf, wordOf, type Standing } from '../../../shared/workState.ts'
 import { useBasic } from '../../level.ts'
 import { api, enc, param, setParam, type Activity, type PrView } from '../../lib.ts'
-import { useFeed } from '../../live.ts'
+import { useFeed, useFeedLoading } from '../../live.ts'
 import { refresh, useApi } from '../../query.ts'
 import { COST } from '../../thread/cards.ts'
-import { useDiscussions, useWork, useWorkFeed, withTurns, type Discussions } from '../../thread/Discussion.tsx'
+import {
+  useDiscussions,
+  useWork,
+  useWorkFeed,
+  useWorkLoading,
+  withTurns,
+  type Discussions,
+} from '../../thread/Discussion.tsx'
 import { Board } from './Board.tsx'
 import { concernsOf } from './feedback.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
@@ -90,7 +97,12 @@ export function StackLayout<Id extends string>({
   const own = useFeed(bottom?.id)
   const feed = useWorkFeed(member, work, withTurns(own, talks.d))
   // (the same read as the run's feed below it: the live stream refreshes it at each step)
-  const run = useApi<Activity[]>(drive ? `/exec/${drive.id}/activity?end=${drive.live ? 0 : 1}` : undefined).data
+  const runQ = useApi<Activity[]>(drive ? `/exec/${drive.id}/activity?end=${drive.live ? 0 : 1}` : undefined),
+    run = runQ.data
+  // (every part of the conversation: shown at the first of them, it grew under the reader as the others came)
+  const feedLoading = useFeedLoading(bottom?.id ?? ''),
+    partsLoading = useWorkLoading(member, work),
+    loading = feedLoading || partsLoading || talks.wait || runQ.isLoading
   const working = !!drive?.live || members.some((p) => p.status === 'preparing' || p.status === 'posting')
   // the pointer on the board walks with the stack agent's run while it works, else with the stack's feed
   const pointed = drive?.live && run ? run : feed
@@ -213,6 +225,7 @@ export function StackLayout<Id extends string>({
     <WorkLayout
       frame={frame}
       subject={subject}
+      loading={loading}
       back={back}
       crumb={crumb}
       name={name}

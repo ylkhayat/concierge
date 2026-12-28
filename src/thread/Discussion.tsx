@@ -173,14 +173,20 @@ export function WorkStrip({
   )
 }
 
+const partsOf = (member: string, work: WorkView | undefined) =>
+  !!work && work.members.length > 1 ? `/works/feed?member=${encodeURIComponent(member)}` : undefined
+/** Whether the other parts of its conversation are still on their way: which there are, then what they said. */
+export function useWorkLoading(member: string, work: WorkView | undefined): boolean {
+  const which = useApi<WorkView>(`/works?member=${encodeURIComponent(member)}`).isLoading,
+    said = useApi(partsOf(member, work)).isLoading
+  return which || said
+}
+
 /** One chat for the whole Work: this part's own conversation and the other parts', in the order things happened, with
  *  a line wherever it moves from one part to another. Alone (no other parts), just its own. */
 export function useWorkFeed(member: string, work: WorkView | undefined, own: Activity[]): Activity[] {
   const shared = !!work && work.members.length > 1
-  const others = useApi<(Activity & { part?: string })[]>(
-    shared ? `/works/feed?member=${encodeURIComponent(member)}` : undefined,
-    { refetchInterval: 60_000 },
-  ).data
+  const others = useApi<(Activity & { part?: string })[]>(partsOf(member, work), { refetchInterval: 60_000 }).data
   return useMemo(() => {
     if (!shared || !others?.length) return own
     const here = work!.members.find((m) => m.key === member)?.label ?? 'here'

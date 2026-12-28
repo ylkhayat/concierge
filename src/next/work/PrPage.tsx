@@ -86,6 +86,7 @@ import {
   useDiscussions,
   useWork,
   useWorkFeed,
+  useWorkLoading,
   withTurns,
   WorkStrip,
   type Discussions,
@@ -237,6 +238,9 @@ export function NextPrThread(given: PrThreadProps) {
     mine: pr.mine,
   })
   // one chat for the whole Work: this PR's conversation and its other parts' (its ticket, its stack)
+  // (shown whole: at the first of its parts, the conversation grew under the reader as the others came)
+  const partsLoading = useWorkLoading(`pr:${pr.id}`, work),
+    chatLoading = feedLoading || partsLoading || prTalks.wait || (!!stack && stackTalks.wait)
   const all = useWorkFeed(`pr:${pr.id}`, work, withTurns(feed, prTalks.d, stack ? stackTalks.d : undefined))
   const count = all.filter((a) => a.kind !== 'section').length
   const intent = talks.d?.intent
@@ -1444,7 +1448,7 @@ export function NextPrThread(given: PrThreadProps) {
       <WorkLayout
         frame={frame}
         subject={pr.id}
-        loading={feedLoading}
+        loading={chatLoading}
         held={held}
         follow={`${pr.id}:${count}:${pr.status}:${next}`}
         back={{ label: 'All reviews', go: onBack }}

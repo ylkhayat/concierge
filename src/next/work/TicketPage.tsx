@@ -66,6 +66,7 @@ import {
   useDiscussions,
   useWork,
   useWorkFeed,
+  useWorkLoading,
   withTurns,
   WorkStrip,
   type Discussions,
@@ -174,6 +175,9 @@ export function NextTicketThread(given: TicketThreadProps) {
   const work = useWork(`ticket:${t.id}`)
   const target = work && work.members.length > 1 ? work.target : `ticket:${t.id}`
   const talks = useDiscussions(target, `ticket:${t.id}`)
+  // (shown whole: at the first of its parts, the conversation grew under the reader as the others came)
+  const partsLoading = useWorkLoading(`ticket:${t.id}`, work),
+    chatLoading = feedLoading || partsLoading || talks.wait
   const all = useWorkFeed(`ticket:${t.id}`, work, withTurns(feed, talks.d)) // one conversation: the run's work and the discussions' turns
   const count = all.filter((a) => a.kind !== 'section').length
   const intent = talks.d?.intent
@@ -943,7 +947,7 @@ export function NextTicketThread(given: TicketThreadProps) {
       <WorkLayout
         frame={frame}
         subject={t.id}
-        loading={feedLoading}
+        loading={chatLoading}
         held={held}
         follow={`${t.id}:${count}:${t.busy}:${next}`}
         back={props.onBack && { label: 'All tickets', go: props.onBack }}
