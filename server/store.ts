@@ -1067,10 +1067,12 @@ save()
 export function saveFirst(...keys: string[]): boolean {
   touch(...keys)
   if (fence()) return false
-  const c = saver.changes()
-  if (c.length) {
-    write(c)
-    changed = Date.now()
+  // the save every other one is (flush): what it wrote is marked written, and one that fails counts and is tried again
+  try {
+    if (flush()) changed = Date.now()
+  } catch (e) {
+    schedule()
+    throw e
   }
   return true
 }

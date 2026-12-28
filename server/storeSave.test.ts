@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-save-'))
-const { db, failedSaves, save, saveNow, state, touch } = await import('./store.ts')
+const { db, failedSaves, save, saveFirst, saveNow, state, touch } = await import('./store.ts')
 const pr = (id: string, title: string) => ({ id, title, closed: false }) as never
 const onDisk = (key: string) => {
   const j = db.all().get(key)
@@ -143,4 +143,15 @@ test('saves that keep failing are an alert, resolved by the first one that gets 
   } finally {
     restore()
   }
+})
+
+test('an entry written at once is written once: the save that follows does not write it again', () => {
+  saveNow() // (whatever the tests before left unwritten)
+  state.prs['a/b#9'] = pr('a/b#9', 'nine')
+  const head = db.head()
+  assert.equal(saveFirst('prs/a/b#9'), true)
+  assert.equal(onDisk('prs/a/b#9').title, 'nine')
+  assert.equal(db.head(), head + 1)
+  saveNow()
+  assert.equal(db.head(), head + 1) // nothing changed since, so no second change in the log
 })
