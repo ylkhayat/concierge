@@ -8,13 +8,12 @@ import { used as logUse } from '../kit/usage.ts'
 // (boxes inside a component or a box, notes on a box, links between boxes; temporary ones dashed, gone once the talk
 // moved on) comes from its own ```board block when you ask from here (shared/board.ts), and always from what its words
 // name (whiteboard.ts autoOps). Every exchange is a pin on its box; many on one box are one pill with a count.
-// Keys on the board: a click opens or closes a box, a double click or f focuses it, Esc steps back out, 0 fits all,
+// Keys on the board: a click opens or closes a box, a double click or f focuses it, Esc steps back out, 0 shows the whole map,
 // the arrows move between boxes and Enter opens the exchange on the one you are on.
-// The board is moved and scaled like any map (useBoardView.ts, view.ts): drag the empty field or scroll to pan, pinch
-// or ctrl/cmd + wheel to zoom toward the pointer, + and - step the scale, Shift + an arrow pans, 0 or a double click on
-// the empty field fits; the same three (out, in, fit) are in the board's head. Everything laid out in the map's own
-// coordinates is in ONE layer (.xb-view) that carries the view; the agent's pointer and what it says stand over the
-// board's head, outside that layer, and are given the same place and scale on every frame, so they go where the map goes.
+// The map is whole in its field and stays there (useMapFit.ts): it is not panned or zoomed. A part is looked at by opening
+// its box, and what is not a box of the map is a page beside it (boardPages.ts): ← and →, or a swipe, turn the page.
+// Everything laid out in the map's own coordinates is in ONE layer (.xb-view), scaled where the map is larger than the
+// field; the agent's pointer and what it says stand over the board's head, outside that layer, at the same place.
 // Under the map (a PR) is its lane: ONE line folded (the default: what is picked, or where the work stands and the one next
 // action), open on `d` or its chevron to what the map does not already say (a picked box open on the map with its Given /
 // Does / Gives: its threads, proof, links, iterations; with none of those the toggle is off). The choice is remembered per
@@ -69,9 +68,6 @@ import {
   SquareDashed,
   SquareKanban,
   Target,
-  ZoomIn,
-  ZoomOut,
-  Scan,
   type LucideIcon,
 } from 'lucide-react'
 import {
@@ -111,7 +107,7 @@ import type { RunRecord } from '../../../server/runRecord.ts'
 import { Tip } from '../../design/Tip.tsx'
 import { BoardHead } from './BoardHead.tsx'
 import { BoxNotes, NotePin } from './BoxNotes.tsx'
-import { DOMAIN, MAP, pageAt, pageBeside, pagesOf, sideOf } from './boardPages.ts'
+import { DOMAIN, MAP, pageAt, pageBeside, pagesOf, pulled, sideOf, type Pull } from './boardPages.ts'
 import type { Pager } from './useBoardPage.ts'
 import {
   autoOps,
@@ -185,8 +181,8 @@ import { NotesCtx, NotesOpenCtx, roomFor } from './notes.ts'
 import { ROUND_WORD, settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
-import { boundsOf, HOME, K_MAX, K_STEP, PAN_STEP, toField, type View as MapView } from './view.ts'
-import { useBoardView } from './useBoardView.ts'
+import { boundsOf, HOME, toField, type View as MapView } from './view.ts'
+import { useMapFit } from './useMapFit.ts'
 import './board.css'
 
 const SIDE_W = 320 // the lane as a panel on the board's right
@@ -1766,15 +1762,7 @@ export function Board({
         'up' | 'down' | 'left' | 'right'
       >
     )[e.key]
-    if (dir && e.shiftKey) {
-      // Shift + an arrow: the map goes that way (you look further that way)
-      e.preventDefault()
-      e.stopPropagation()
-      pan.panBy(
-        dir === 'left' ? PAN_STEP : dir === 'right' ? -PAN_STEP : 0,
-        dir === 'up' ? PAN_STEP : dir === 'down' ? -PAN_STEP : 0,
-      )
-    } else if (dir) {
+    if (dir) {
       // ← and → are the boxes' while one is picked or holds the focus, else they turn the page (WorkLayout.tsx)
       if ((dir === 'left' || dir === 'right') && !picking && !(e.target as HTMLElement).closest('.xb-hit')) return
       e.preventDefault()
@@ -1785,7 +1773,6 @@ export function Board({
         requestAnimationFrame(() => {
           const hit = root.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(to)}"] > .xb-hit`)
           hit?.focus({ preventScroll: true })
-          if (hit) pan.reveal(pan.pageToMap(hit.getBoundingClientRect())) // (a box the keys reach out of view comes into it)
         })
       }
     } else if (e.key === 'f' && (cur ?? on)) {
@@ -1803,13 +1790,6 @@ export function Board({
     } else if (e.key === '0') {
       e.preventDefault()
       fitAll()
-      pan.fit()
-    } else if (e.key === '+' || e.key === '=') {
-      e.preventDefault()
-      pan.zoomBy(K_STEP)
-    } else if (e.key === '-' || e.key === '_') {
-      e.preventDefault()
-      pan.zoomBy(1 / K_STEP)
     } else if (e.key === 'd' && laneMode && canOpen) {
       e.preventDefault()
       setLane(!laneOpen)
@@ -2435,8 +2415,8 @@ export function Board({
     stack.setHeight(laneMode && dockH ? dockH : 0)
     return () => stack.setHeight(0)
   }, [laneMode, dockH])
-  // (the pointer and what it says are drawn over the field, outside the map's layer (the pointer reaches the head's
-  // lens switch): the view gives them their place and scale on every frame of a pan or a zoom)
+  // (the pointer and what it says are drawn over the field, outside the map's layer (the pointer reaches the
+  // head): the view gives them their place and scale on every frame of its move)
   const viewNow = useRef<MapView>(HOME),
     rePut = useRef(() => {})
   // --- the view: the map moved and scaled (useBoardView.ts). Its field ends above the lane where the lane lies over the
@@ -2460,53 +2440,93 @@ export function Board({
     laneMode && !side && dockH !== undefined ? Math.max(0, dockH - FOLD_H) : 0,
     Math.max(0, cardOver - (laneMode ? FOLD_H : 0)),
   )
-  const pan = useBoardView({
+  const fit = useMapFit({
     stage: root,
     layer,
-    ground: outer,
     bounds,
     size: { w: area.w, h: Math.max(0, area.h - laneOver) },
     laid: { w: fieldW, h: boardH },
     top: map ? MAP_HEAD : 0,
     pad: PAD,
-    resetKey: `${subject}|${laid.zoom ?? ''}`,
     ready: area.w > 0 && !loading,
     onView: (v) => {
       viewNow.current = v
       rePut.current()
     },
-    onTake: () => camera.current && cameras.took(camera.current),
     measure: () => root.current?.getBoundingClientRect(),
   })
-  // the map is a camera a guide's cursor may ask to show a box (cursor/camera.ts): it goes there as one move with the pointer
-  const panNow = useRef(pan)
-  panNow.current = pan
-  const camera = useRef<Camera>(undefined)
+  // two fingers sideways on a trackpad turn the page, one page for one swipe (a finger on a touch screen: WorkLayout.tsx).
+  // What scrolls sideways under them keeps them
   useEffect(() => {
     const el = root.current
     if (!el) return
+    let pull: Pull = { x: 0, y: 0 },
+      rest: ReturnType<typeof setTimeout> | undefined
+    const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || (!pull.done && Math.abs(e.deltaX) <= Math.abs(e.deltaY))) return
+      for (let x = e.target as HTMLElement | null; x && x !== el; x = x.parentElement)
+        if (x.scrollWidth > x.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(x).overflowX)) return
+      e.preventDefault() // (or the browser goes back a page of its own)
+      clearTimeout(rest)
+      rest = setTimeout(() => (pull = { x: 0, y: 0 }), 160)
+      const was = pull.done
+      const now = pulled(pull, e.deltaX, e.deltaY)
+      pull = now
+      if (!was && now.by) pager.turner.current?.(now.by)
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      clearTimeout(rest)
+      el.removeEventListener('wheel', wheel)
+    }
+  }, [])
+  // a guide's cursor asks the Board to show a box or a card (cursor/camera.ts): the Board turns to its page and the
+  // pointer goes to where it will be. Turning a page yourself takes the Board back from the guide
+  const camera = useRef<Camera>(undefined),
+    showing = useRef<string>(undefined)
+  const showEl = useRef((_: Element) => {})
+  showEl.current = (box) => {
+    const key = box.closest<HTMLElement>('[data-key]')?.dataset.key,
+      to = pageOf(key)
+    if (to !== page) {
+      showing.current = to
+      turnTo(to)
+    }
+    if (to === DOMAIN) box.scrollIntoView({ block: 'center' })
+  }
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    // how far the page it shows something on still has to slide
+    let at: Element | null = null
+    const off = () => (at ? at.getBoundingClientRect().left - el.getBoundingClientRect().left : 0)
     const c: Camera = {
       root: el,
+      page: (box) => box.closest('.bp-page'),
       show: (box) => {
-        const dock = document.querySelector('.dock-row .work-box')?.getBoundingClientRect(),
-          f = el.getBoundingClientRect(),
-          z = el.offsetWidth ? f.width / el.offsetWidth || 1 : 1
-        // (the chat box stands over the field's foot: a step is shown above it)
-        const foot = dock && dock.left < f.right && dock.right > f.left ? Math.max(0, (f.bottom - dock.top) / z) : 0
-        panNow.current.frame(panNow.current.pageToMap(box.getBoundingClientRect()), { foot })
+        at = box.closest('.bp-page')
+        showEl.current(box)
       },
-      ahead: (r) => panNow.current.ahead(r),
-      pace: (p) => panNow.current.pace(p),
-      settle: () => panNow.current.settle(),
-      moving: () => panNow.current.moving(),
+      // (a rectangle the browser gives is not spread: its sides are not its own fields)
+      ahead: (r) => ({ left: r.left - off(), top: r.top, width: r.width, height: r.height }),
+      pace: () => {},
+      settle: () => {},
+      moving: () => Math.abs(off()) > 1,
     }
     camera.current = c
-    const off = cameras.add(c)
+    const gone = cameras.add(c)
     return () => {
-      off()
+      gone()
       camera.current = undefined
     }
   }, [area.w > 0])
+  const pageWas = useRef(page)
+  useEffect(() => {
+    if (pageWas.current === page) return
+    pageWas.current = page
+    if (showing.current !== page && camera.current) cameras.took(camera.current)
+    showing.current = undefined
+  }, [page])
   const h = Math.min(boxH, BOX_MAX, boardH - 24)
   const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
@@ -2663,7 +2683,7 @@ export function Board({
         .map((e) => e.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.height > 0)
         // (in the map's own coordinates: the page's zoom and the board's view are both taken out)
-        .map((r) => pan.pageToMap(r))
+        .map((r) => fit.pageToMap(r))
         .map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) }))
       setObst((o) => (JSON.stringify(o) === JSON.stringify(rs) ? o : rs))
     }
@@ -2676,7 +2696,7 @@ export function Board({
       mo.disconnect()
       window.removeEventListener('resize', read)
     }
-  }, [!!tour, area.w, area.h, dockH, pan.rest]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!tour, area.w, area.h, dockH, laneOver]) // eslint-disable-line react-hooks/exhaustive-deps
   // the pointer's tip and the bubble from the node's ONE rectangle, in one call (tourPlayer.ts anchorOf): they cannot part
   const anchor =
     tour && map && onRect && restT !== undefined
@@ -2736,8 +2756,7 @@ export function Board({
   rePut.current = () => {
     if (drawn.current) put(drawn.current)
   }
-  // the box the agent is on (a tour's step, the exchange it turned to, a change it plays), or the one you picked: out
-  // of view, the view travels to it. The agent's move leaves a pan or zoom of yours made a moment ago where it is
+  // the agent is showing something: a tour's step, the exchange it turned to, a change it plays
   const agentOn = !!tour || pick?.at === 'talk' || playing
   // an agent at work on this item shows as its pointer too, saying what it does: but only once the page has stood a
   // moment (a reload never flashes one), and it comes and goes smoothly (board.css)
@@ -2750,15 +2769,6 @@ export function Board({
   }, [subject, loading])
   // (on the page it is about: on another one it says nothing)
   const ptrOn = (agentOn || (stood && ptr.mode !== 'idle')) && pageOf(on) === page
-  useEffect(() => {
-    if (!r || loading || !area.w || !onMap) return
-    if (agentOn) pan.reveal(r, { agent: true })
-    else if (pick?.at === 'node') pan.reveal(r)
-  }, [on, agentOn, pick?.at, pick?.key, r?.x, r?.y, r?.w, r?.h, area.w, area.h, laneOver, loading])
-  // a tour is laid out for the map as it opens (its bubble's room is the field's): it starts from there
-  useEffect(() => {
-    if (tour) pan.home({ agent: true })
-  }, [tour?.key])
   useLayoutEffect(() => {
     if (!tripOn.current) put(goal.current)
   })
@@ -3432,40 +3442,6 @@ export function Board({
   const maker = !onMap ? makerAt(shownLaid.items, (k) => visual[k] === 'making') : undefined
   const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined,
     zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
-  // the view's three controls, in the board's head: out, in, the whole map (their keys in their tips)
-  const viewCtl = (
-    <div className="xb-zoom" role="group" aria-label="Zoom">
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={ZoomOut}
-        label="Zoom out"
-        keys={K.boardZoomOut}
-        tipSide="bottom"
-        disabled={pan.rest.k <= pan.min + 0.001}
-        onClick={() => pan.zoomBy(1 / K_STEP)}
-      />
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={ZoomIn}
-        label="Zoom in"
-        keys={K.boardZoomIn}
-        tipSide="bottom"
-        disabled={pan.rest.k >= K_MAX - 0.001}
-        onClick={() => pan.zoomBy(K_STEP)}
-      />
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={Scan}
-        label="Fit"
-        keys={K.boardFit}
-        tipSide="bottom"
-        onClick={() => pan.fit()}
-      />
-    </div>
-  )
   // the way back on the map: the whole work › the term in view › the part opened in it, each a click back to it
   const wayBack = () => {
     const top = tree.roots[0],
@@ -3549,7 +3525,6 @@ export function Board({
             ) : (
               map && <Outdated />
             )}
-            {fieldW >= 1100 && viewCtl}
           </>
         )
       }

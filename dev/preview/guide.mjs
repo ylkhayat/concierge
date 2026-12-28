@@ -1,8 +1,7 @@
 // A guide walking the Board, recorded frame by frame in a real browser: the proof that its motion is one smooth thing, and the
 // regression check that keeps it so.   node dev/preview/guide.mjs
 // (the mock + the preview running: MOCK_LIST=12 node dev/preview/mock.mjs; npx vite --config dev/preview/vite.config.mjs)
-// Env: PREVIEW_PORT (5199), CDP_PORT (9338), G_W (1440), G_H (900), G_THEME (dark), G_VIEW (`k,x,y`: the map opened zoomed and
-//   panned, so steps are out of the field), G_OUT (a folder: frames.json, the table), G_SHOTS (a folder: stills of a trip under
+// Env: PREVIEW_PORT (5199), CDP_PORT (9338), G_W (1440), G_H (900), G_THEME (dark), G_OUT (a folder: frames.json, the table), G_SHOTS (a folder: stills of a trip under
 //   way, an arrival, each interruption; a run that takes stills is not judged, a capture stops the page for longer than a frame),
 //   G_REDUCED=1 (prefers-reduced-motion), G_JUDGE=0 (print only).
 // It asks "guide me through the board" (the mock: five boxes far apart), and every animation frame writes down where the
@@ -13,7 +12,7 @@
 //   opposing  frames where the map moves and the pointer gets FARTHER from where it is going (the two fight)
 //   lost      steps that end with the box pointed at out of the field, or the bubble out of it
 // The parts: the walk by itself, then (a) next pressed while a trip is under way, (b) another step picked while under way,
-// (c) the person pans, then zooms, while under way (the guide must give way at once and offer the way back), (d) Stop while
+// (c) the person turns the page while under way (the guide must give way at once and offer the way back), (d) Stop while
 // under way. It exits 1 when one of them jumps, opposes, loses a step or does not hold the frame budget.
 import { launch } from './chrome.mjs'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -24,7 +23,6 @@ const port = process.env.PREVIEW_PORT ?? 5199,
 const W = +(process.env.G_W ?? 1440),
   H = +(process.env.G_H ?? 900),
   THEME = process.env.G_THEME ?? 'dark',
-  VIEW = process.env.G_VIEW,
   OUT = process.env.G_OUT,
   SHOTS = process.env.G_SHOTS,
   JUDGE = process.env.G_JUDGE !== '0' && !SHOTS,
@@ -179,7 +177,7 @@ const arrived = async (label) => {
   return s
 }
 
-const q = new URLSearchParams({ pane: 'board', ...(VIEW && { view: VIEW }) })
+const q = new URLSearchParams({ pane: 'board' })
 await send('Page.navigate', { url: `http://localhost:${port}/review?${q}#${encodeURIComponent(PR)}` })
 for (let i = 0; i < 60 && !(await ev(`!!document.querySelector('.xb-stage [data-node]')`)); i++) await sleep(250)
 await sleep(1500)
@@ -256,10 +254,10 @@ await ev(`document.querySelectorAll('.cur .xb-say-step')[0]?.click()`)
 await settle()
 s = await arrived('(b) another step picked under way')
 check('(b) it is on step 1', s.step === 0, s.step)
-// ── (c) the person pans, then zooms, while under way ──
+// ── (c) the person turns the page while under way ──
 const mid = { x: Math.round(s.stage.x + s.stage.w * 0.5), y: Math.round(s.stage.y + s.stage.h * 0.45) }
 const hands = [] // when the person's own hand moved the map: those moves of the map are theirs, not the guide's
-const wheel = async (dx, dy, modifiers = 0) => {
+const wheel = async (dx, dy) => {
   const t0 = await ev('performance.now()')
   for (let i = 0; i < 8; i++) {
     await send('Input.dispatchMouseEvent', {
@@ -268,46 +266,28 @@ const wheel = async (dx, dy, modifiers = 0) => {
       y: mid.y,
       deltaX: dx,
       deltaY: dy,
-      modifiers,
     })
     await sleep(16)
   }
   hands.push([t0 - 20, (await ev('performance.now()')) + 60])
 }
-await mark('c:pan')
+const pageNow = () => ev(`new URLSearchParams(location.search).get('page')`)
+await mark('c:turn')
 await key('ArrowRight')
 await sleep(MID)
-await wheel(-30, -24)
-const panned = await ev(`window.__gm.f.at(-1).slice(5, 8)`)
+await wheel(30, 0) // (two fingers sideways on a trackpad: the next page)
 await sleep(500)
 await settle()
-const after = await ev(`window.__gm.f.at(-1).slice(5, 8)`)
-check(
-  '(c) the pan is the person’s: the guide does not take the map back',
-  Math.hypot(after[0] - panned[0], after[1] - panned[1]) < 2 && Math.abs(after[2] - panned[2]) < 0.002,
-  { panned, after },
-)
+check('(c) the page is the person’s: the guide does not turn it back', (await pageNow()) === 'domain', await pageNow())
 s = await stand()
 if (process.env.G_DEBUG) console.log(await ev(`document.querySelector('.cur .xb-say')?.outerHTML.slice(0, 1500)`))
-await shot('4-given-way-after-a-pan')
+await shot('4-given-way-after-a-turn')
 check('(c) the bubble offers the way back to the guide', s.back, s.back)
 await mark('c:return')
 await ev(`document.querySelector('.cur [data-back]')?.click()`)
 await settle()
 await arrived('(c) back to the guide')
-await mark('c:zoom')
-await key('ArrowRight')
-await sleep(MID)
-await wheel(0, -40, 2) // (ctrl + wheel: a pinch)
-const zoomed = await ev(`window.__gm.f.at(-1).slice(5, 8)`)
-await sleep(500)
-await settle()
-const afterZ = await ev(`window.__gm.f.at(-1).slice(5, 8)`)
-check('(c) the zoom is the person’s too', Math.abs(afterZ[2] - zoomed[2]) < 0.002, { zoomed, afterZ })
-await mark('c:return2')
-await ev(`document.querySelector('.cur [data-back]')?.click()`)
-await settle()
-await arrived('(c) back to the guide after the zoom')
+check('(c) and it turned to its page again', !(await pageNow()), await pageNow())
 // ── (d) Stop while under way ──
 await mark('d:stop')
 await key('ArrowRight')
@@ -421,7 +401,7 @@ for (const { name, rows } of parts) {
   all.jumps += o.jumps
   all.opposing += o.opposing
 }
-console.log(`\n${W}×${H} ${THEME}${VIEW ? ` view ${VIEW}` : ''}${process.env.G_REDUCED ? ' reduced motion' : ''}`)
+console.log(`\n${W}×${H} ${THEME}${process.env.G_REDUCED ? ' reduced motion' : ''}`)
 console.log('part         frames  late  slowest  jumps  opposing  turning  sharpest change of speed (px a frame)')
 for (const o of table)
   console.log(
@@ -444,12 +424,9 @@ check(`the frame budget holds (at most ${BUDGET * 100}% of frames late)`, share 
 check('zero layout shift', shift === 0, { shift, shifted })
 check('no page errors', errors.length === 0, errors.slice(0, 2))
 if (OUT) {
-  const tag = `${W}-${THEME}${VIEW ? '-zoomed' : ''}${process.env.G_REDUCED ? '-reduced' : ''}`
+  const tag = `${W}-${THEME}${process.env.G_REDUCED ? '-reduced' : ''}`
   writeFileSync(join(OUT, `frames-${tag}.json`), JSON.stringify({ marks, f }))
-  writeFileSync(
-    join(OUT, `numbers-${tag}.json`),
-    JSON.stringify({ W, H, THEME, VIEW, table, all, lost, shift }, null, 1),
-  )
+  writeFileSync(join(OUT, `numbers-${tag}.json`), JSON.stringify({ W, H, THEME, table, all, lost, shift }, null, 1))
 }
 console.log(JUDGE ? (bad ? `${bad} FAILED` : 'all ok') : 'not judged')
 process.exit(JUDGE && bad ? 1 : 0)

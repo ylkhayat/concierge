@@ -3,7 +3,7 @@
 // on the boxes it has shown, and the way it came. It takes no room and no focus: nothing under it ever moves.
 //
 // HOW IT MOVES (follow.ts: one follower for the pointer, one for where the bubble hangs from it). A step is ANNOUNCED first: its
-// box lights, and a moment later the pointer leaves. Where the box is in a camera (camera.ts: the Board's map) the camera is
+// box lights, and a moment later the pointer leaves. Where the box is in a camera (camera.ts: the Board, the Codebase map) the camera is
 // asked to show it, and the pointer goes to where the box WILL be, at the camera's own pace: the two leave together and arrive
 // together. A new step while under way bends the move from where it is and how fast it goes; it never restarts and never cuts.
 // At rest the pointer is ON its box: it rides it rigidly through a scroll, a resize or your own pan.
@@ -257,7 +257,7 @@ function Drawn({ s, hue, leaving }: { s: On; hue: number | undefined; leaving: b
             next = after && s.phase === 'tour' ? s.tour.find(after.at) : undefined
           // (in a camera's field: of the sides that fit, the one that covers least of the map's other boxes)
           const others = cam
-            ? [...cam.root.querySelectorAll('[data-node]')]
+            ? [...(cam.page?.(here) ?? cam.root).querySelectorAll('[data-node]')]
                 .filter((e) => e !== here && !e.contains(here) && !here.contains(e))
                 .map((e) => (e.classList.contains('xb-region') ? { ...ahead(e), h: 34 } : headOf(ahead(e))))
             : undefined

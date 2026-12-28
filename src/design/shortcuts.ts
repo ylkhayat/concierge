@@ -37,8 +37,6 @@ export type Verb =
   | 'play'
   | 'pin'
   | 'fit'
-  | 'zoom' // the map nearer or farther
-  | 'pan' // the map under the field
   | 'reorder'
   | 'text' // a character with a meaning in the text being typed
 
@@ -167,11 +165,8 @@ const DEFS = {
   boardPlay: d('space', 'Play one case through it', 'play', 'board'),
   boardDiff: d('d', 'Open the diff', 'open', 'board'),
   boardFocus: d('f', 'Focus the box', 'fit', 'board'),
-  boardFit: d('0', 'Fit the whole board', 'fit', 'board'),
+  boardFit: d('0', 'The whole map', 'fit', 'board'),
   boardOut: d('esc', 'Step out', 'out', 'board'),
-  boardZoomIn: d('+ / =', 'Zoom in', 'zoom', 'board'),
-  boardZoomOut: d('-', 'Zoom out', 'zoom', 'board'),
-  boardPan: d('shift+left / shift+right / shift+up / shift+down', 'Move the map', 'pan', 'board'),
 
   // ── typing in the chat box ────────────────────────────────────────────────────────────────────────────────────────
   chatSend: d('enter', 'Send', 'send', 'chat', TYPING),

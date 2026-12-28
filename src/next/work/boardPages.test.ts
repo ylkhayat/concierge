@@ -11,7 +11,9 @@ import {
   pageOfLink,
   pagesOf,
   sideOf,
+  pulled,
   swipeOf,
+  type Pull,
 } from './boardPages.ts'
 
 const PICS = [
@@ -80,4 +82,17 @@ test('the page in the URL: said when it is not the one the Board opens on, and a
   assert.equal(pageOfLink('origin', 'board'), 'origin')
   assert.equal(pageOfLink(undefined, 'domain'), DOMAIN)
   assert.equal(pageOfLink(undefined, 'board'), undefined)
+})
+
+test('two fingers on a trackpad turn one page, however long they glide', () => {
+  let at: Pull = { x: 0, y: 0 }
+  const turns: number[] = []
+  for (let i = 0; i < 40; i++) {
+    const r = pulled(at, 12, i % 2)
+    if (!at.done && r.by) turns.push(r.by)
+    at = r
+  }
+  assert.deepEqual(turns, [1])
+  assert.equal(pulled({ x: -55, y: 0 }, -20, 0).by, -1)
+  assert.equal(pulled({ x: 40, y: 80 }, 40, 40).by, undefined, 'a scroll down that drifts is no swipe')
 })

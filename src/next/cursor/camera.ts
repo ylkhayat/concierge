@@ -1,11 +1,13 @@
-// A surface that is moved to show things (the Board: a map panned and scaled) is a CAMERA, and says so here. A guide's
+// A surface that is moved to show things (the Codebase map, panned and scaled; the Board, whose pages turn) is a CAMERA, and says so here. A guide's
 // cursor (Cursor.tsx) asks the camera its step is in to show it, and then goes where the step WILL be: the map and the pointer
-// leave together and arrive together, one move. The camera says when your own hand took it (a drag, the wheel, a pinch): the
+// leave together and arrive together, one move. The camera says when your own hand took it (a drag, the wheel, a pinch, a page turned): the
 // guide then gives way at once, and offers the way back. Nothing here knows the Board; the Board knows nothing of guides.
 export type PageRect = { left: number; top: number; width: number; height: number }
 export type Camera = {
   /** the field it shows things in: what is outside it is not seen */
   root: Element
+  /** the part of it an element is on, where it has several (the Board's pages): what stands around it is there */
+  page?: (el: Element) => Element | null
   /** Bring an element of the field comfortably into view. Called again while under way, the move bends to the new place. */
   show: (el: Element) => void
   /** Where a rectangle of the page will be once the camera is at rest. */

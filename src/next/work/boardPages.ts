@@ -52,3 +52,14 @@ export const arrowsAre = (o: { touring?: boolean; picked?: boolean }): 'step' | 
 /** A finger or a trackpad that went sideways: which way the pages go, or none. `least`: how far counts as a swipe. */
 export const swipeOf = (dx: number, dy: number, least = 60): 1 | -1 | undefined =>
   Math.abs(dx) > least && Math.abs(dx) > 2 * Math.abs(dy) ? (dx < 0 ? 1 : -1) : undefined
+
+/** Two fingers on a trackpad send many small steps, and go on sending while they glide out: they are added up until they
+ *  are a swipe, which turns ONE page (`by`), then nothing more until they have rested (the caller starts anew). */
+export type Pull = { x: number; y: number; done?: boolean }
+export function pulled(was: Pull, dx: number, dy: number): Pull & { by?: 1 | -1 } {
+  if (was.done) return was
+  const x = was.x + dx,
+    y = was.y + dy,
+    by = swipeOf(-x, y) // (a wheel's step to the right shows what is on the right: the next page)
+  return by ? { x, y, by, done: true } : { x, y }
+}
