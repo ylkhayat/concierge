@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { publishMachine, publishStore, type Sent } from './publishing.ts'
+import { leftBy, publishMachine, publishStore, type Sent } from './publishing.ts'
 
 const rig = () => {
   const all: Sent[] = [],
@@ -96,4 +96,30 @@ test('a Publish nobody shows any more is not left armed', () => {
   assert.equal(s.get().armed, true)
   b()
   assert.equal(s.get().armed, false)
+})
+
+test('a press anywhere but on a button of the same Publish lets go of it: a tap away is the way out on a phone', () => {
+  const s = publishStore({ set: () => 0, clear: () => {}, now: () => 0 })
+  s.hear(() => {})
+  const page = new EventTarget() as Document
+  let under: string | null = null // the Publish whose button is under the finger, if any
+  Object.assign(page, { closest: () => under && { getAttribute: () => under } })
+  const tap = () => page.dispatchEvent(new Event('pointerdown'))
+  s.press('Publish')
+  const off = leftBy(page, 'mine', s)
+  under = 'mine'
+  tap()
+  assert.equal(s.get().armed, true, 'its own button: the second press is still to come')
+  under = null
+  tap()
+  assert.equal(s.get().armed, false, 'the page')
+  s.press('Publish')
+  under = 'another'
+  tap()
+  assert.equal(s.get().armed, false, 'the button of another Publish')
+  s.press('Publish')
+  off()
+  under = null
+  tap()
+  assert.equal(s.get().armed, true, 'no longer listened for')
 })

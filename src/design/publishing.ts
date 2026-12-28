@@ -130,3 +130,15 @@ export function storeOf(key: string) {
   stores.set(key, s)
   return s
 }
+
+/** A press anywhere but on a button of this Publish lets go of it, and its reason is read. Heard until the answer is
+ *  called. */
+export function leftBy(page: Document, key: string, s: Pick<ReturnType<typeof publishStore>, 'disarm' | 'reading'>) {
+  const off = (e: Event) => {
+    if ((e.target as Element | null)?.closest?.('[data-pub]')?.getAttribute('data-pub') === key) return
+    s.disarm()
+    s.reading()
+  }
+  page.addEventListener('pointerdown', off)
+  return () => page.removeEventListener('pointerdown', off)
+}

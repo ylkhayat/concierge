@@ -15,7 +15,7 @@ import { Button } from './Button.tsx'
 import { hide, showAt } from './pop.ts'
 import { Spinner } from './Spinner.tsx'
 import { Tip } from './Tip.tsx'
-import { ARMED_MS, storeOf } from './publishing.ts'
+import { ARMED_MS, leftBy, storeOf } from './publishing.ts'
 
 type Stage = 'rest' | 'armed' | 'publishing' | 'published' | 'failed'
 export type Pub = {
@@ -76,16 +76,11 @@ export function usePublishing(
   const unread = !!why && !read
   useEffect(() => {
     if (!armed && !unread) return
-    const off = (e: PointerEvent) => {
-      if ((e.target as Element | null)?.closest?.('[data-pub]')?.getAttribute('data-pub') === key) return
-      store.disarm()
-      store.reading()
-    }
     const t = unread ? setTimeout(store.reading, ARMED_MS) : undefined
-    document.addEventListener('pointerdown', off)
+    const deaf = leftBy(document, key, store)
     return () => {
       clearTimeout(t)
-      document.removeEventListener('pointerdown', off)
+      deaf()
     }
   }, [armed, unread, key, store])
   const go = () => {
@@ -117,16 +112,19 @@ export function usePublishing(
   }
 }
 
+/** The way out of a pressed Publish, as the device has it: seen in the sentence, and heard. */
+const leaving = () =>
+  matchMedia('(hover: none), (pointer: coarse)').matches
+    ? { say: 'tap away', hear: 'A tap elsewhere' }
+    : { say: 'Esc', hear: 'Escape' }
+
 /** What is said beside the button, by where it stands. */
 function Said({ pub, id, whole }: { pub: Pub; id?: string; whole?: boolean }) {
   const { view, stage } = pub
   if (stage === 'armed' && view)
     return (
       <span key={stage} id={id}>
-        <b>{view.does}</b> {view.also}{' '}
-        <span className="pub-again">
-          Press again<span className="pub-esc">, or Esc</span>.
-        </span>
+        <b>{view.does}</b> {view.also} <span className="pub-again">Press again, or {leaving().say}.</span>
       </span>
     )
   if (stage === 'publishing') return <span key={stage}>{view?.step ?? pub.did ?? 'On its way'}</span>
@@ -197,7 +195,10 @@ export function PublishButton({
   const float =
     apart && (here || words === 'ask') && (stage === 'armed' || (words === 'float' && stage === 'failed' && !pub.read))
   useEffect(() => {
-    if (float && note.current && el.current) showAt(note.current, el.current, { side: 'bottom', align: 'end' })
+    // (a row under the page that was opened from it, on the phone: the page says it, and this would lie over that)
+    const covered = el.current?.closest('[aria-hidden="true"]')
+    if (float && !covered && note.current && el.current)
+      showAt(note.current, el.current, { side: 'bottom', align: 'end' })
     else hide(note.current)
   }, [float, stage, el])
   if (!pub.on) return null
@@ -269,7 +270,7 @@ export function PublishButton({
       </Tip>
       <span role="status" className="sr-only">
         {stage === 'armed' && view
-          ? `${view.does} ${view.also ?? ''} Press again to publish. Escape cancels.`
+          ? `${view.does} ${view.also ?? ''} Press again to publish. ${leaving().hear} cancels.`
           : stage === 'publishing'
             ? 'Publishing'
             : stage === 'published'

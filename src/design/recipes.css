@@ -147,14 +147,6 @@
   height: 14px;
   flex: none;
 }
-.pub-esc {
-  white-space: nowrap;
-}
-@media (hover: none), (pointer: coarse) {
-  .pub-esc {
-    display: none;
-  }
-}
 .pub-again {
   color: var(--st-publish-text);
   white-space: nowrap;
