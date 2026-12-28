@@ -2954,23 +2954,35 @@ const mock = http
     if (p === '/standup/days') return json(res, { at: [] })
     // the Board's Domain page: #104, #107 and #110 have their record, every other PR's is being written. A page opened with
     // ?mock=domain-plain: with nothing to decide, no screens and no words; domain-writing: being written; domain-old:
-    // written for an earlier commit; domain-ask: none until it is asked for, then written in two seconds
+    // written for an earlier commit; domain-ask: none until it is asked for, then written in two seconds; domain-none:
+    // none, and asked for it is being written for good; domain-failed, domain-oldfailed: the write failed, with none and
+    // with an older one
     if (/^\/prs\/[^/]+\/domain$/.test(p)) {
       const how = /[?&]mock=domain-(\w+)/.exec(req.headers.referer ?? '')?.[1],
         plain = { ...mockDomain, questions: [], screens: [], glossary: [] }
+      if (req.method === 'POST' && /failed$/.test(how ?? '')) return json(res, { ok: true, writing: false })
       if (req.method === 'POST') {
-        domainAsked = Date.now()
+        domainAsked = how === 'none' ? Infinity : Date.now()
         setTimeout(() => {
           for (const r of pages) r.write(`event: stale\ndata: ${JSON.stringify([p])}\n\n`)
         }, 2100)
         return json(res, { ok: true })
       }
       const age = Date.now() - domainAsked,
-        writing = how === 'writing' || !/#(104|107|110)\//.test(decodeURIComponent(p)) || (how === 'ask' && age < 2000)
+        none = how === 'failed' || how === 'none',
+        writing =
+          how === 'writing' ||
+          (how === 'none' && domainAsked === Infinity) ||
+          !/#(104|107|110)\//.test(decodeURIComponent(p)) ||
+          (how === 'ask' && age < 2000)
       return json(res, {
-        domain: writing || (how === 'ask' && !domainAsked) ? null : how === 'plain' ? plain : mockDomain,
-        stale: how === 'old',
+        domain: writing || none || (how === 'ask' && !domainAsked) ? null : how === 'plain' ? plain : mockDomain,
+        stale: how === 'old' || how === 'oldfailed',
         writing,
+        most: 0.6,
+        ...(/failed$/.test(how ?? '') && {
+          failed: 'Today’s budget is reached: this waits until tomorrow or a higher budget',
+        }),
         explained: true,
       })
     }

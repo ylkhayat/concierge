@@ -26,6 +26,7 @@ import { Btn, Button } from '../../design/Button.tsx'
 import { ErrorState } from '../../design/Empty.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { SkeletonBox } from '../../design/Skeleton.tsx'
+import { useBasic } from '../../level.ts'
 import { attrsOf, type Address } from '../../../shared/boardAddress.ts'
 import { NotePin } from './BoxNotes.tsx'
 import { besideOf, type Change, type DomainCard, type DomainPart, type PartId } from './domainCards.ts'
@@ -256,6 +257,11 @@ function DomainStands({ of }: { of: DomainRead }) {
     )
   return (
     <span className="dp-end">
+      {of.read.failed && (
+        <span role="alert" className="dp-why">
+          Not written again: {of.read.failed}
+        </span>
+      )}
       <span className="dp-stands" data-old={of.read.stale ? '' : undefined}>
         {of.read.stale ? 'Written for an earlier commit' : 'Written for this commit'}
       </span>
@@ -270,14 +276,22 @@ function DomainStands({ of }: { of: DomainRead }) {
 
 /** Not there yet: the page's own shape, still, with one line that says what is going on. */
 function Waiting({ of }: { of: DomainRead }) {
+  const basic = useBasic()
   return (
     <div className="dp" aria-busy={!of.stopped}>
       {of.stopped ? (
         <p className="dp-lead">
-          Not written.
+          {of.read?.failed ? (
+            <span role="alert" className="dp-why">
+              Not written: {of.read.failed}
+            </span>
+          ) : (
+            'Not written for this commit.'
+          )}
           <Btn size="sm" variant="outline" act={of.ask}>
-            Write it
+            {of.read?.failed ? 'Try again' : 'Write it'}
           </Btn>
+          {!basic && of.read?.most !== undefined && <span>It costs ${of.read.most.toFixed(2)} at most.</span>}
         </p>
       ) : (
         <p className="dp-lead" role="status">

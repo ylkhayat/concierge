@@ -782,7 +782,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   // the ticket in the words of the business. (A ticket keeps no notes: an answer goes to its agent from the box)
   const domain = useBoardDomain(`/exec/tickets/${encodeURIComponent(t.id)}/domain`, {
     eye: lens.domain,
-    on: slide === 'board' && pager.at === DOMAIN,
+    asked: slide === 'board' && pager.at === DOMAIN && pager.asked,
     onAnswer: (q) => {
       appendDraft(`ticket:${t.id}`, `About “${q.title}”: `)
       requestAnimationFrame(() => focusDock('mode'))

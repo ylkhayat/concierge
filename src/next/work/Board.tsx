@@ -836,7 +836,7 @@ export function Board({
   const pageNow = useRef(page)
   pageNow.current = page
   const turnTo = (id: string) => {
-    if (pageAt(id, pages).id !== pageNow.current) pager.go(id)
+    if (pageAt(id, pages).id !== pageNow.current) pager.go(id, true)
   }
   // the page a box is read on: its own for a picture, the domain's for one of its cards, else the map
   const pageOf = (k?: string) =>
@@ -844,7 +844,7 @@ export function Board({
   useLayoutEffect(() => {
     pager.turner.current = (by) => {
       const to = pageBeside(pageNow.current, by, pages)
-      if (to) pager.go(to.id)
+      if (to) pager.go(to.id, true)
       return !!to
     }
     return () => {
@@ -3523,7 +3523,7 @@ export function Board({
     <BoardHead
       pages={pages}
       at={page}
-      go={turnTo}
+      go={(id) => pager.go(id)}
       left={map && onMap && wayBack()}
       right={
         onMap && (

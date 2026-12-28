@@ -2,7 +2,7 @@
 // terms (domain-driven design): the bounded contexts it touches, the entities and rules that change, the user's journey
 // before and after, the screens and states people see, and the words the business uses. Written once per commit from
 // what is already known (the explanation, the description, the tickets), so it costs one short call, and is kept.
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { method } from './method.ts'
 import { haiku } from './next.ts'
@@ -68,6 +68,33 @@ const SCHEMA = {
 const dir = join(STATE_DIR, 'domain')
 const file = (id: string) => join(dir, `${id.replace(/[^\w.-]+/g, '_')}.json`)
 const kept = new Map<string, Domain>()
+/** The most one write may cost: it is stopped there. */
+export const DOMAIN_MOST_USD = 0.6
+// a write that failed, and for which commit: said on the page, and not tried again by opening it (a file: past a restart)
+type Failed = { headSha: string; why: string }
+const failed = new Map<string, Failed | undefined>()
+const failFile = (id: string) => file(id).replace(/\.json$/, '.failed.json')
+/** Why the last write for this commit failed; none once it is written, or for another head. */
+export async function domainFailed(id: string, headSha: string): Promise<string | undefined> {
+  if (!failed.has(id))
+    failed.set(
+      id,
+      await readFile(failFile(id), 'utf8').then(
+        (t) => JSON.parse(t) as Failed,
+        () => undefined,
+      ),
+    )
+  const f = failed.get(id)
+  return f?.headSha === headSha ? f.why : undefined
+}
+/** Whether a write starts: not beside one at work, nor over a record of this commit. `auto`: the page asks because it was
+ *  opened, not the person: then neither over an older record nor again after a failure. */
+export async function mayWrite(id: string, headSha: string, auto: boolean): Promise<boolean> {
+  if (writing.has(id)) return false
+  const d = await domainOf(id)
+  if (d && (auto || d.headSha === headSha)) return false
+  return !auto || !(await domainFailed(id, headSha))
+}
 const writing = new Set<string>()
 
 /** The kept lens of a PR (any commit: `stale` when it was written for an older one). */
@@ -94,16 +121,26 @@ export function writeDomain(
   if (writing.has(id)) return
   writing.add(id)
   method('explainDomain', 'Return only the structured output.')
-    .then((system) => haiku<Omit<Domain, 'headSha' | 'at' | 'costUsd'>>(context, SCHEMA, system, 0.6, 'sonnet'))
+    .then((system) =>
+      haiku<Omit<Domain, 'headSha' | 'at' | 'costUsd'>>(context, SCHEMA, system, DOMAIN_MOST_USD, 'sonnet'),
+    )
     .then(async (r) => {
       const d: Domain = { ...r.out, headSha, at: new Date().toISOString(), costUsd: r.costUsd }
       kept.set(id, d)
+      failed.set(id, undefined)
       await mkdir(dir, { recursive: true })
       await writeFile(file(id), JSON.stringify(d))
+      await rm(failFile(id), { force: true })
       writing.delete(id) // (before it is said: the page that is told reads it again at once)
       done(r)
     })
-    .catch((e: Error) => {
+    .catch(async (e: Error) => {
+      const f = { headSha, why: e.message.trim().slice(0, 300) || 'The run failed' }
+      failed.set(id, f)
+      // (kept in memory whatever the disk says)
+      await mkdir(dir, { recursive: true })
+        .then(() => writeFile(failFile(id), JSON.stringify(f)))
+        .catch(() => {})
       writing.delete(id)
       fail(e)
     })

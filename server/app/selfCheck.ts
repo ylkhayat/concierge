@@ -1,4 +1,5 @@
 // --- Concierge checks itself (audit.ts): what must never be true is found, said once on the PR or run it is about, and
+import { type Context } from 'hono'
 import { fixRef } from '../side.ts'
 import { scanSkills } from '../skillScan.ts'
 import { asRun } from '../work.ts'
@@ -27,7 +28,7 @@ import { audit, type Facts as AuditFacts } from '../audit.ts'
 import { busyNow } from '../load.ts'
 import { ciRed } from '../flow.ts'
 import { ciAsk } from '../ci.ts'
-import { domainOf, writeDomain, writingDomain } from '../domain.ts'
+import { DOMAIN_MOST_USD, domainFailed, domainOf, mayWrite, writeDomain, writingDomain } from '../domain.ts'
 import { pendingFor } from '../fixes.ts'
 import { groupBy, perPass } from '../onePass.ts'
 import { draftsFor, postReplies } from '../replies.ts'
@@ -508,20 +509,48 @@ export function startSelfCheck() {
   // (plans.ts flowTick); only where the state is written (one machine of a fleet)
   every('plan flow', () => (fleet.elsewhere() ? undefined : flowTick().catch(() => {})), 10 * 60_000)
   // the product lens (Product and Design roles): kept per PR, written on request from what is already known
+  const domainRead = async (key: string, sha: string) => {
+    const d = await domainOf(key),
+      why = await domainFailed(key, sha)
+    return {
+      domain: d ?? null,
+      stale: !!d && d.headSha !== sha,
+      writing: writingDomain(key),
+      most: DOMAIN_MOST_USD,
+      ...(why && { failed: why }),
+    }
+  }
+  // (`auto`: the page asks because it was opened on it, not the person with its button)
+  const askedBy = async (c: Context) => {
+    const b = (await c.req.json().catch(() => ({}))) as { pr?: string; auto?: unknown } | null
+    return { pr: b?.pr, auto: b?.auto === true }
+  }
+  const writeRecord = (key: string, sha: string, path: string, context: string) =>
+    writeDomain(
+      key,
+      sha,
+      context,
+      (r) => {
+        addSpend(r.costUsd, r.provider, r.tokens)
+        save()
+        bus.emit('health')
+        stale(path)
+      },
+      (e) => {
+        console.error(`domain ${key}: ${e.message}`)
+        stale(path)
+      },
+    )
   app.get('/prs/:id/domain', async (c) => {
     const p = pr(c.req.param('id'))
     if (!p) return c.json({ error: 'unknown PR' }, 404)
-    const d = await domainOf(p.id)
-    return c.json({
-      domain: d ?? null,
-      stale: !!d && d.headSha !== p.headSha,
-      writing: writingDomain(p.id),
-      explained: !!loadOverlay(p),
-    })
+    return c.json({ ...(await domainRead(p.id, p.headSha)), explained: !!loadOverlay(p) })
   })
   app.post('/prs/:id/domain', async (c) => {
     const p = pr(c.req.param('id'))
     if (!p) return c.json({ error: 'unknown PR' }, 404)
+    const { auto } = await askedBy(c)
+    if (!(await mayWrite(p.id, p.headSha, auto))) return c.json({ ok: true, writing: writingDomain(p.id) })
     const tickets =
       ticketsOf(p)
         .map((t) => `- ${t.id} ${t.title}\n${t.description.slice(0, 2000)}`)
@@ -529,22 +558,8 @@ export function startSelfCheck() {
     const context =
       `The change: "${p.title}" in ${p.repo}.\n\nIts description:\n${(p.body ?? '').slice(0, 4000) || '(none)'}\n\nThe tickets it names:\n${tickets}` +
       `\n\nWhat an engineer's explanation of it says:\n${await explainedOf(p.id)}`
-    writeDomain(
-      p.id,
-      p.headSha,
-      context,
-      (r) => {
-        addSpend(r.costUsd, r.provider, r.tokens)
-        save()
-        bus.emit('health')
-        stale(`/prs/${encodeURIComponent(p.id)}/domain`)
-      },
-      (e) => {
-        console.error(`domain ${p.id}: ${e.message}`)
-        stale(`/prs/${encodeURIComponent(p.id)}/domain`)
-      },
-    )
-    return c.json({ ok: true })
+    writeRecord(p.id, p.headSha, `/prs/${encodeURIComponent(p.id)}/domain`, context)
+    return c.json({ ok: true, writing: true })
   })
   // a whole stack's product lens: one, written from all its PRs (the key is its bottom's: `stack:<repo>#<n>`)
   const stackOf = (id: string) => {
@@ -583,12 +598,13 @@ export function startSelfCheck() {
   app.get('/stacks/domain', async (c) => {
     const s = stackOf(c.req.query('pr') ?? '')
     if (!s) return c.json({ error: 'unknown PR' }, 404)
-    const d = await domainOf(s.key)
-    return c.json({ domain: d ?? null, stale: !!d && d.headSha !== s.sha, writing: writingDomain(s.key) })
+    return c.json(await domainRead(s.key, s.sha))
   })
   app.post('/stacks/domain', async (c) => {
-    const s = stackOf(((await c.req.json().catch(() => ({}))) as { pr?: string }).pr ?? '')
+    const { pr: of, auto } = await askedBy(c)
+    const s = stackOf(of ?? '')
     if (!s) return c.json({ error: 'unknown PR' }, 404)
+    if (!(await mayWrite(s.key, s.sha, auto))) return c.json({ ok: true, writing: writingDomain(s.key) })
     const parts = await Promise.all(
       s.ps.map(async (p, i) => {
         const tickets = ticketsOf(p)
@@ -601,32 +617,14 @@ export function startSelfCheck() {
       }),
     )
     const context = `A stack of ${s.ps.length} changes in ${s.ps[0]?.repo}, bottom first, read as one piece of work:\n\n${parts.join('\n\n')}`
-    writeDomain(
-      s.key,
-      s.sha,
-      context,
-      (r) => {
-        addSpend(r.costUsd, r.provider, r.tokens)
-        save()
-        bus.emit('health')
-        stale('/stacks/domain')
-      },
-      (e) => {
-        console.error(`domain ${s.key}: ${e.message}`)
-        stale('/stacks/domain')
-      },
-    )
-    return c.json({ ok: true })
+    writeRecord(s.key, s.sha, '/stacks/domain', context)
+    return c.json({ ok: true, writing: true })
   })
   app.get('/exec/tickets/:id/domain', async (c) => {
     const t = ticketViews().find((x) => x.id === c.req.param('id'))
     if (!t) return c.json({ error: 'No such ticket' }, 404)
-    const key = `ticket:${t.id}`,
-      d = await domainOf(key)
     return c.json({
-      domain: d ?? null,
-      stale: !!d && d.headSha !== ticketVersion(t),
-      writing: writingDomain(key),
+      ...(await domainRead(`ticket:${t.id}`, ticketVersion(t))),
       explained: t.prs.some((x) => {
         const p = state.prs[`${x.repo}#${x.number}`]
         return !!p && !!loadOverlay(p)
@@ -636,28 +634,17 @@ export function startSelfCheck() {
   app.post('/exec/tickets/:id/domain', async (c) => {
     const t = ticketViews().find((x) => x.id === c.req.param('id'))
     if (!t) return c.json({ error: 'No such ticket' }, 404)
+    const { auto } = await askedBy(c)
+    if (!(await mayWrite(`ticket:${t.id}`, ticketVersion(t), auto)))
+      return c.json({ ok: true, writing: writingDomain(`ticket:${t.id}`) })
     const explained = await Promise.all(
       t.prs.map(async (x) => `#${x.number}: ${await explainedOf(`${x.repo}#${x.number}`)}`),
     )
     const context =
       `The change: the ticket ${t.id} "${t.title}".\n\nThe ticket:\n${t.description.slice(0, 5000) || '(no description)'}` +
       `\n\nIts pull requests, as an engineer's explanation describes them:\n${explained.join('\n\n') || '(none yet: read only the ticket)'}`
-    writeDomain(
-      `ticket:${t.id}`,
-      ticketVersion(t),
-      context,
-      (r) => {
-        addSpend(r.costUsd, r.provider, r.tokens)
-        save()
-        bus.emit('health')
-        stale(`/exec/tickets/${encodeURIComponent(t.id)}/domain`)
-      },
-      (e) => {
-        console.error(`domain ${t.id}: ${e.message}`)
-        stale(`/exec/tickets/${encodeURIComponent(t.id)}/domain`)
-      },
-    )
-    return c.json({ ok: true })
+    writeRecord(`ticket:${t.id}`, ticketVersion(t), `/exec/tickets/${encodeURIComponent(t.id)}/domain`, context)
+    return c.json({ ok: true, writing: true })
   })
   app.get('/prs/:id/turns', (c) => {
     const p = pr(c.req.param('id'))

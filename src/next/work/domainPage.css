@@ -28,6 +28,10 @@
   gap: var(--s-2);
   margin-inline-start: auto;
 }
+.dp-why {
+  min-width: 0;
+  color: var(--st-fail-text);
+}
 .dp-parts {
   display: grid;
   align-items: start;

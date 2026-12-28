@@ -1290,7 +1290,7 @@ export function NextPrThread(given: PrThreadProps) {
   )
   const domain = useBoardDomain(`/prs/${enc(pr.id)}/domain`, {
     eye: hats.domain,
-    on: slide === 'board' && pager.at === DOMAIN,
+    asked: slide === 'board' && pager.at === DOMAIN && pager.asked,
     answering: answerTo?.key,
     onAnswer: (q) => {
       setAnswerTo({ key: q.key, title: q.title })

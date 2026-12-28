@@ -333,6 +333,35 @@ export const SCREENS = [
   ['frame', 'pr-107-domain-plain', '/review?pane=board&page=domain&mock=domain-plain#acme/app%23107', 'product'],
   ['frame', 'pr-107-domain-writing', '/review?pane=board&page=domain&mock=domain-writing#acme/app%23107', 'product'],
   ['frame', 'pr-107-domain-old', '/review?pane=board&page=domain&mock=domain-old#acme/app%23107', 'design'],
+  // reached with →: not written by passing through, and a button writes it; a write that failed, and one over an older one
+  [
+    'frame',
+    'pr-107-domain-passed',
+    '/review?pane=board&mock=domain-none#acme/app%23107',
+    'developer',
+    [
+      { key: 'ArrowRight', still: '.dock .work-box' },
+      { there: '.dp-lead', says: 'Not written for this commit' },
+      { there: '.dp-lead button', says: 'Write it' },
+    ],
+  ],
+  [
+    'frame',
+    'pr-107-domain-failed',
+    '/review?pane=board&page=domain&mock=domain-failed#acme/app%23107',
+    'product',
+    [
+      { there: '.dp-lead', says: 'budget is reached' },
+      { there: '.dp-lead button', says: 'Try again' },
+    ],
+  ],
+  [
+    'frame',
+    'pr-107-domain-old-failed',
+    '/review?pane=board&page=domain&mock=domain-oldfailed#acme/app%23107',
+    'product',
+    [{ there: '.dp-lead', says: 'budget is reached' }],
+  ],
   ['frame', 'pr-107-domain-tour', '/review?pane=board&replay=job%3Aacme%2Fapp%23107%3A1~0#acme/app%23107', 'product'],
   [
     'frame',

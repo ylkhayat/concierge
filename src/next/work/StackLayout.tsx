@@ -173,7 +173,7 @@ export function StackLayout<Id extends string>({
   // the whole stack in the words of the business, one record for all its pull requests
   const domain = useBoardDomain(bottom && `/stacks/domain?pr=${enc(bottom.id)}`, {
     eye: hats.domain,
-    on: slide === 'board' && pager.at === DOMAIN,
+    asked: slide === 'board' && pager.at === DOMAIN && pager.asked,
     post: { path: '/stacks/domain', body: { pr: bottom?.id } },
     onAnswer: (q) => {
       bottom && appendDraft(`stack:${bottom.id}`, `About “${q.title}”: `)
