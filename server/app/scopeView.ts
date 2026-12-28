@@ -76,7 +76,7 @@ export const OPEN_ON_HELD =
   /^(read|dismiss|op\/dismiss|cancel|background\/stop|domain|resume-terminal|threads\/\d+\/turns(\/[^/]+\/drop)?|notes(\/[^/]+\/drop)?)$/
 export async function heldTarget(c: { req: { path: string; json: <T>() => Promise<T> } }): Promise<string | undefined> {
   const m = c.req.path.match(
-    /^\/api\/(?:prs\/([^/]+)\/(.+)|exec\/tickets\/([^/]+)\/(actions|steer)|exec\/([^/]+)\/(reply|steer)|exec\/(action|plan)|stacks\/(say|drive))$/,
+    /^\/api\/(?:prs\/([^/]+)\/(.+)|exec\/tickets\/([^/]+)\/(actions|steer)|exec\/([^/]+)\/(reply|steer)|exec\/(action|plan)|stacks\/(say|drive)|runs\/([^/]+)\/continue)$/,
   )
   if (!m) return undefined
   const body = () =>
@@ -85,23 +85,29 @@ export async function heldTarget(c: { req: { path: string; json: <T>() => Promis
       .catch(() => ({}) as { id?: unknown; ids?: unknown; pr?: unknown })
   const ticketRepo = (id: unknown) =>
     typeof id === 'string' ? ticketViews().find((t) => t.id === id)?.repo : undefined
+  const repoOfRun = (id: string) => {
+    const r = state.runs?.[id]
+    return r?.repo ?? (r?.key && state.prs[r.key]?.repo)
+  }
   const repos: (string | undefined)[] = m[1]
     ? OPEN_ON_HELD.test(m[2])
       ? []
       : [repoOfPr(decodeURIComponent(m[1]))]
-    : m[3]
-      ? [ticketRepo(decodeURIComponent(m[3]))]
-      : m[5]
-        ? [state.execs[m[5]]?.repo]
-        : m[7] === 'action'
-          ? [ticketRepo((await body()).id)]
-          : m[7] === 'plan'
-            ? [((await body()).ids as unknown[] | undefined) ?? []].flat().map(ticketRepo)
-            : m[8] === 'say'
-              ? [((await body()).ids as unknown[] | undefined) ?? []]
-                  .flat()
-                  .map((id) => (typeof id === 'string' ? repoOfPr(id) : undefined))
-              : [typeof (await body()).pr === 'string' ? repoOfPr((await body()).pr as string) : undefined]
+    : m[9]
+      ? [repoOfRun(decodeURIComponent(m[9]))]
+      : m[3]
+        ? [ticketRepo(decodeURIComponent(m[3]))]
+        : m[5]
+          ? [state.execs[m[5]]?.repo]
+          : m[7] === 'action'
+            ? [ticketRepo((await body()).id)]
+            : m[7] === 'plan'
+              ? [((await body()).ids as unknown[] | undefined) ?? []].flat().map(ticketRepo)
+              : m[8] === 'say'
+                ? [((await body()).ids as unknown[] | undefined) ?? []]
+                    .flat()
+                    .map((id) => (typeof id === 'string' ? repoOfPr(id) : undefined))
+                : [typeof (await body()).pr === 'string' ? repoOfPr((await body()).pr as string) : undefined]
   for (const r of repos) {
     const why = r && heldWhy(r)
     if (why) return why

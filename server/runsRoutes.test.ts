@@ -13,6 +13,8 @@ const { state } = await import('./store.ts')
 state.settings.dailyBudgetUsd = 0
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them
 const { app } = await import('./app/works.ts')
+const { heldTarget } = await import('./app/scopeView.ts')
+const { fleet } = await import('./fleet.ts')
 const { startRuns } = await import('./app/runs.ts')
 startRuns()
 after(() => setTimeout(() => process.exit(0), 50).unref()) // (the app's parts keep timers of their own)
@@ -33,6 +35,7 @@ state.runs = {
   'job:acme/app#1:a': { ...run, id: 'job:acme/app#1:a', key: 'acme/app#1', work: 'pr:acme/app#1', session: 's' },
   'run:plan': { ...run, id: 'run:plan', key: 'plan:p1', work: 'plan:p1' },
 }
+Object.assign(state, { works: {}, workOf: {} })
 const call = async (path: string, body?: unknown) => {
   const r = await app.request(
     `/api${path}`,
@@ -55,6 +58,47 @@ test('no second agent starts beside one at work, and a run with no agent to go o
   assert.deepEqual([busy, why.error], [409, 'An agent is at work on this already.'])
   assert.equal((await call('/runs/run%3Aplan/continue', {}))[0], 409)
   assert.equal((await call('/runs/nope/continue', {}))[0], 404)
+})
+const settled = () => {
+  state.prs['acme/app#1'].job!.state = 'done'
+}
+test('nothing goes on for an application no machine can work on now, as with any other start', async () => {
+  settled()
+  const to = (path: string) => heldTarget({ req: { path, json: async () => ({}) as never } })
+  fleet.machine = 'here'
+  assert.match((await to(`/api/runs/${id}/continue`)) ?? '', /machine|online|checkout|checked out/)
+  assert.equal(await to(`/api/runs/${id}`), undefined) // (reading it is open)
+  assert.equal(await to('/api/runs/nope/continue'), undefined)
+  delete fleet.machine
+})
+test('one run is gone on from once: the act is written down before it, and a repeat once that run ended is refused', async () => {
+  settled()
+  const key = 'continue:job:acme/app#1:a'
+  assert.deepEqual(await call(`/runs/${id}/continue`, {}), [200, { how: 'new' }])
+  assert.ok(state.effects![key])
+  const queued = state.prs['acme/app#1'].job!.queuedAt
+  settled()
+  state.runs!['job:acme/app#1:b'] = {
+    ...run,
+    id: 'job:acme/app#1:b',
+    key: 'acme/app#1',
+    work: 'pr:acme/app#1',
+    at: new Date().toISOString(),
+  }
+  const [no, why] = await call(`/runs/${id}/continue`, {})
+  assert.equal(no, 409)
+  assert.match(String(why.error), /already/)
+  assert.equal(state.prs['acme/app#1'].job!.queuedAt, queued) // (nothing started)
+  // the run it started never began (stopped in the queue, a restart in between): it may be gone on from again
+  delete state.runs!['job:acme/app#1:b']
+  assert.equal((await call(`/runs/${id}/continue`, {}))[0], 200)
+  settled()
+  // one refused leaves nothing written: once what stood in its way is gone, it goes
+  delete state.effects![key]
+  state.prs['acme/app#1'].closed = true
+  assert.equal((await call(`/runs/${id}/continue`, {}))[0], 409)
+  assert.equal(state.effects![key], undefined)
+  state.prs['acme/app#1'].closed = false
 })
 test('a run that is not at work can’t be asked', async () => {
   assert.deepEqual(await call('/running/ask', { key: 'acme/app#1' }), [409, { error: 'It is no longer at work.' }])

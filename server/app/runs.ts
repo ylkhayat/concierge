@@ -3,10 +3,11 @@
 import { every } from '../every.ts'
 import { fleet } from '../fleet.ts'
 import { endLoose, keepRuns, looseRecords, refreshRuns } from '../run/records.ts'
-import { state } from '../store.ts'
+import { save, state } from '../store.ts'
 import { askNow, goOn, onward } from '../run/onward.ts'
 import { bodyOf } from '../routes/validate.ts'
 import { AskBody } from '../../shared/api.ts'
+import { once } from './alertsFeed.ts'
 import { AFTER_NOTE, REPLY_NOTE } from './answers.ts'
 import { driverFor, isLive, liveFor } from './drivers.ts'
 import { execBoard } from './ticketBoard.ts'
@@ -31,8 +32,20 @@ export function startRuns() {
     // (one agent per piece of work: its pull request's, or its ticket's, may be the one at work)
     const d = r.key ? (liveFor(r.key) ?? driverFor(r.key)) : undefined
     if (d && isLive(d)) return c.json({ error: 'An agent is at work on this already.' }, 409)
+    // (once: the key is written before the run starts. A press sent again after that run ended would start another; one
+    // whose run never began, stopped in the queue or cut by a restart, may be pressed again)
+    const key = `continue:${r.id}`,
+      at = state.effects?.[key],
+      first = once(key)
+    if (!first && Object.values(state.runs ?? {}).some((x) => x.key && x.work === r.work && x.at >= at!))
+      return c.json({ error: 'A run went on from this one already. Open the latest one to go on from there.' }, 409)
     const went = goOn(r, { pr: REPLY_NOTE, exec: AFTER_NOTE })
-    return 'error' in went ? c.json(went, 409) : c.json(went)
+    if (!('error' in went)) return c.json(went)
+    if (first) {
+      delete state.effects![key] // nothing started
+      save(`effects/${key}`)
+    }
+    return c.json(went, 409)
   })
   // a run gone silent is asked what it is doing; what it says to that is on its line (GET /running)
   app.post('/running/ask', async (c) => {
