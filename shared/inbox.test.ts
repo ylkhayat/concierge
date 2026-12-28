@@ -247,3 +247,9 @@ test('what shipped today is counted from the lists', () => {
   )
   assert.deepEqual([shipped.prs.map((p) => p.number), shipped.tickets.map((t) => t.id)], [[1], ['AC-1']])
 })
+
+test('a run that failed on a ticket still in triage or in the backlog is under Failing as well', () => {
+  for (const bucket of ['triage', 'backlog', 'todo'])
+    assert.equal(ticketGroupOf({ bucket, run: { state: 'failed' } }), 'failed', bucket)
+  assert.equal(ticketGroupOf({ bucket: 'closed', run: { state: 'failed' } }), 'closed')
+})

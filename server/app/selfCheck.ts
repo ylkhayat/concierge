@@ -6,8 +6,6 @@ import { asRun } from '../work.ts'
 import { ops, landStack, runAction, setAlignGate } from '../actions.ts'
 import { ghSend, gh } from '../github.ts'
 import { cachedStackTour, makeStackTour, writingStackTour } from '../stackTour.ts'
-import { alertAs } from '../alerts.ts'
-import { gistOf } from '../../shared/alerts.ts'
 import { fleet } from '../fleet.ts'
 import { heldWhy } from '../machines.ts'
 import {
@@ -46,7 +44,7 @@ import { conductorRoutes } from '../routes/conductor.ts'
 import { flowTick, planWorking, resumeCut } from '../plans.ts'
 import { every } from '../every.ts'
 import { publishWhenDone } from '../publish.ts'
-import { endWatch, once, prTarget } from './alertsFeed.ts'
+import { endWatch, once } from './alertsFeed.ts'
 import { planOf } from './drive.ts'
 import { branchRuns } from './drivers.ts'
 import { driveKey } from './handoff.ts'
@@ -55,9 +53,37 @@ import { rerequestReviews } from './logins.ts'
 import { pr } from './scopeView.ts'
 import { endLoose, looseRecords } from '../run/records.ts'
 import { driveStack, sendReply, stackRunOf } from './stackMoves.ts'
-import { ticketViews } from './ticketBoard.ts'
+import { execHub, ticketViews } from './ticketBoard.ts'
+import { prsHub } from './stream.ts'
+import { entriesOf } from '../../shared/inbox.ts'
 import { explainedOf } from './webhookSetup.ts'
 import { app } from './works.ts'
+
+/** The runs that need you to know, with where the Inbox lists their work: its own line, or a ticket's pull request's. */
+function troubleNow(): AuditFacts['trouble'] {
+  const prs = prsHub.list(),
+    tickets = execHub.tickets()
+  const at = new Map(entriesOf(prs, tickets).map((e) => [e.key, e.group]))
+  return [
+    ...prs
+      .filter((p) => !p.closed && !p.dismissed)
+      .flatMap((p) => {
+        const how = howOf(p.silent, p.flow.state === 'asks', p.job?.state === 'failed')
+        return how ? [{ key: p.id, work: `#${p.number}`, how, group: at.get(`pr:${p.id}`) }] : []
+      }),
+    // (one handed over is someone else's now)
+    ...tickets
+      .filter((t) => t.run && !['closed', 'handed'].includes(t.bucket))
+      .flatMap((t) => {
+        const how = howOf(t.silent, t.bucket === 'needs-you', !t.busy && t.run!.state === 'failed')
+        const group =
+          at.get(`ticket:${t.id}`) ?? t.prs.map((p) => at.get(`pr:${p.repo}#${p.number}`)).find((g) => g !== undefined)
+        return how ? [{ key: `exec:${t.run!.id}`, work: t.id, how, group }] : []
+      }),
+  ]
+}
+const howOf = (silent: unknown, asks: boolean, failed: boolean) =>
+  silent ? ('silent' as const) : asks ? ('asks' as const) : failed ? ('failed' as const) : undefined
 
 // put right where one answer is safe (a step with nothing behind it fails, so it can be retried; an orphan watch, job
 // or side quest ends). GET /api/audit lists what it finds now, changing nothing
@@ -86,6 +112,7 @@ export const auditFacts = (): AuditFacts => ({
   // (only on the machine that may write the state: elsewhere a run's process is on another machine's side)
   runs: fleet.mayWrite() ? bareRuns() : [],
   records: fleet.mayWrite() ? looseRecords() : [],
+  trouble: troubleNow(),
   // per branch, not per whole Work: each of your open PRs with its tickets' runs and its stack's run. Tickets of one
   // stack built at the same time, each by its own run on its own branch, are one Work with several runs by design.
   // Only what is really running: a queued run has no session at work yet (a PR run queued behind its ticket's or its
@@ -195,14 +222,6 @@ export async function publishStack(p: Pr): Promise<{ landing: number[]; posting:
   const began = new Date().toISOString()
   void landStack(upTo)
     .then((op) => {
-      for (const m of upTo.slice(0, 1))
-        alertAs(prTarget(m), {
-          action: op.state === 'done' ? 'published' : 'publish-failed',
-          tone: op.state === 'done' ? 'ok' : 'warn',
-          needs: op.state !== 'done',
-          source: { kind: 'concierge', name: 'Publish' },
-          detail: op.state === 'done' ? (upTo.length > 1 ? `${upTo.length} PRs` : undefined) : gistOf(op.error, 80),
-        })
       if (op.state !== 'done') return
       // a fix that couldn't go on (the PR changed under it) was left out, so the push never waited: its PR's agent redoes
       // it on the PR as it is now, and the next Publish lands that

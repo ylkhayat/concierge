@@ -63,7 +63,7 @@ export type InboxTicket = Omit<TicketFacts, 'run'> & {
 export const ticketGroupOf = (t: TicketFacts): string =>
   t.busy
     ? 'running'
-    : !t.queued && t.run?.state === 'failed' && ['in-progress', 'stalled', 'todo'].includes(t.bucket)
+    : !t.queued && t.run?.state === 'failed' && ['in-progress', 'stalled', 'todo', 'triage', 'backlog'].includes(t.bucket)
       ? 'failed'
       : t.bucket
 

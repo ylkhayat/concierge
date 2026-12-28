@@ -18,6 +18,7 @@ export type Finding = {
     | 'stuck-plan'
     | 'run-no-process'
     | 'open-record'
+    | 'unseen-trouble'
   key: string
   what: string
   fix?:
@@ -48,6 +49,9 @@ export type Facts = {
   runs?: { key: string; bareMs: number }[]
   /** each Run record still open (runRecord.ts) with nothing at work behind it (run/records.ts looseRecords) */
   records?: { id: string; key?: string; task: string; title: string }[]
+  /** each run (a PR's id, or exec:<run>) that failed, asks or stopped responding, on open work that is yours to deal with,
+   *  and the heading of the Inbox its work is under (none: it is nowhere) */
+  trouble?: { key: string; work: string; how: 'failed' | 'asks' | 'silent'; group?: string }[]
 }
 
 const LIVE = new Set(['running', 'queued'])
@@ -99,6 +103,16 @@ export function audit(f: Facts, now = Date.now()): Finding[] {
       what: `The record of a run (${r.task}: ${r.title}) is still open, but the run is gone`,
       fix: { kind: 'end-record', record: r.id },
     })
+  // a run that failed, asks you something or stopped responding, whose work is under no heading of the Inbox: nothing
+  // else tells you, so nobody would ever deal with it
+  const HOW = { failed: 'failed', asks: 'asks you something', silent: 'stopped responding' }
+  for (const t of f.trouble ?? [])
+    if (!t.group)
+      out.push({
+        rule: 'unseen-trouble',
+        key: t.key,
+        what: `The run of ${t.work} ${HOW[t.how]}, but the Inbox lists it nowhere`,
+      })
   // a watch or job of a go whose holder is gone, closed or stopped: it would wake a run nobody waits for
   for (const w of Object.values(f.watches)) {
     const h = f.holder(w.key)

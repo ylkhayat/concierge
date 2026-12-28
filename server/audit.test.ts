@@ -196,3 +196,24 @@ test('a run that shows as running with nothing behind it is picked up, once that
     [['run-no-process', 'exec:e1', { kind: 'pick-up', run: 'exec:e1' }]],
   )
 })
+
+test('a run that failed, asks or is silent, and is under no heading of the Inbox, is a fault; one that is listed is not', () => {
+  const f = audit(
+    facts({
+      trouble: [
+        { key: 'acme/app#1', work: '#1', how: 'failed', group: 'Failing' },
+        { key: 'acme/app#2', work: '#2', how: 'silent' },
+        { key: 'exec:r1', work: 'AC-1', how: 'failed' },
+        { key: 'exec:r2', work: 'AC-2', how: 'asks' },
+      ],
+    }),
+  )
+  assert.deepEqual(
+    f.map((x) => [x.rule, x.key, x.fix]),
+    [
+      ['unseen-trouble', 'acme/app#2', undefined],
+      ['unseen-trouble', 'exec:r1', undefined],
+      ['unseen-trouble', 'exec:r2', undefined],
+    ],
+  )
+})
