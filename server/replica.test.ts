@@ -1439,3 +1439,75 @@ test(
     }
   },
 )
+
+test(
+  'a machine with an older state takes over: whoever holds work of a third one that it never took says so, that third one too',
+  { timeout: 90_000 },
+  async () => {
+    const f = await pair(48061)
+    let { win, mac } = f
+    const pi = await f.start.pi()
+    try {
+      win.set('o/r#1', { title: 'first' })
+      await until(async () => (await inStep(mac, 'first')) && (await inStep(pi, 'first')))
+      await loses(win, 'win', f.start.win, async (w) => {
+        await until(async () => (await inStep(mac, 'first')) && (await inStep(pi, 'first')))
+        await stopped(mac)
+        for (let i = 0; i < 5; i++) w.set('o/r#6', { title: `pi alone, ${i}` })
+        await until(() => inStep(pi, 'pi alone, 4', 'o/r#6'))
+      })
+      f.lease('mac')
+      mac = await f.start.mac(mac.root)
+      for (let i = 0; i < 10; i++) mac.set('o/r#2', { title: `mac worked, ${i}` })
+      await until(() => inStep(pi, 'mac worked, 9', 'o/r#2'))
+      await stopped(mac)
+      f.lease('win')
+      win = await f.start.win(win.root)
+      win.set('o/r#3', { title: 'win again' })
+      await until(() => inStep(pi, 'win again', 'o/r#3'))
+      assert.ok(kept(pi).some((c) => c['o/r#2'] === 'mac worked, 9'))
+      assert.match((await pi.ask()).alerts.join(' '), /held work win had never taken \(mac's\)/)
+      mac = await f.start.mac(mac.root)
+      await until(() => inStep(mac, 'win again', 'o/r#3'))
+      assert.ok(kept(mac).some((c) => c['o/r#2'] === 'mac worked, 9'))
+      assert.match((await mac.ask()).alerts.join(' '), /held work win had never taken \(its own/)
+    } finally {
+      for (const m of [win, mac, pi]) m.p.kill()
+    }
+  },
+)
+
+test(
+  'a machine that takes the newest state back from another holds what that one had of every machine: whose work is in it is not told it was replaced',
+  { timeout: 90_000 },
+  async () => {
+    const f = await pair(48071)
+    let { win, mac } = f
+    const pi = await f.start.pi()
+    // (win asks pi too)
+    writeFileSync(join(win.state, 'hosts', 'pi.json'), JSON.stringify({ worker: 'http://127.0.0.1:48073' }))
+    try {
+      win.set('o/r#1', { title: 'first' })
+      await until(async () => (await inStep(mac, 'first')) && (await inStep(pi, 'first')))
+      await loses(win, 'win', f.start.win, async (w) => {
+        w.set('o/r#1', { title: 'second' })
+        await until(async () => (await inStep(mac, 'second')) && (await inStep(pi, 'second')))
+      })
+      f.lease('mac')
+      await until(async () => (await mac.ask()).status.following === undefined)
+      for (let i = 0; i < 10; i++) mac.set('o/r#2', { title: `mac worked, ${i}` })
+      await until(() => inStep(pi, 'mac worked, 9', 'o/r#2'))
+      await stopped(mac)
+      f.lease('win')
+      win = await f.start.win(win.root)
+      await until(async () => (await win.ask()).prs['o/r#2']?.title === 'mac worked, 9')
+      win.set('o/r#3', { title: 'win again' })
+      mac = await f.start.mac(mac.root)
+      await until(() => inStep(mac, 'win again', 'o/r#3'))
+      assert.equal((await mac.ask()).prs['o/r#2'].title, 'mac worked, 9')
+      assert.doesNotMatch((await mac.ask()).alerts.join(' '), /had never taken/)
+    } finally {
+      for (const m of [win, mac, pi]) m.p.kill()
+    }
+  },
+)
