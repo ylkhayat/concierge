@@ -8,6 +8,16 @@ import type { Slot } from '../../server/pool.ts'
 import type { PrView } from '../lib.ts'
 import { useApi } from '../query.ts'
 import { plain } from '../components/StackNav.tsx'
+import { StateMark, stateText } from '../design/StateMark.tsx'
+import {
+  groupOfState,
+  GROUPS,
+  mostPressing,
+  stateOfPr,
+  wordOf,
+  type AnyState,
+  type Standing,
+} from '../../shared/workState.ts'
 
 /** A hover card on its anchor (a popover, so the pane's scroll never clips it): what a dot is, in a few lines. */
 export function Tip({ card, children, className = '' }: { card: ReactNode; children: ReactNode; className?: string }) {
@@ -72,14 +82,20 @@ const Facts = ({ rows }: { rows: [string, ReactNode | false | undefined][] }) =>
   )
 const short = (m: string) => m.split(/[\s-]/)[0]
 
-const CI = { label: 'CI failing', dot: 'bg-fail', text: 'text-fail-text' } // yours, because its checks fail: red, not the orange of a question
-const LANE: Record<Lane, { label: string; dot: string; text: string; num?: string }> = {
-  busy: { label: 'working', dot: 'bg-run animate-pulse', text: 'text-run-text' },
-  landing: { label: 'landing', dot: 'bg-run animate-pulse ring-2 ring-run/30', text: 'text-run-text' },
-  todo: { label: 'next', dot: 'bg-surface-1 ring-2 ring-run', text: 'text-run-text', num: 'text-run-text' },
-  yours: { label: 'yours', dot: 'bg-wait', text: 'text-wait-text' },
-  ready: { label: 'ready', dot: 'bg-accent', text: 'text-accent-text' },
-  done: { label: 'done', dot: 'bg-ok', text: 'text-fg-4' },
+/** Where a PR of the stack stands (shared/workState.ts), as the pipeline has it now: what it is doing in the plan comes
+ *  before its own state, and a helper of the stack's run before both. */
+const LANE: Partial<Record<Lane, AnyState>> = {
+  landing: 'publishing',
+  busy: 'working',
+  todo: 'queued',
+  ready: 'publish',
+}
+const standingIn = (p: PrView): Standing => {
+  const h = p.stackHelper
+  if (h && h.state !== 'done' && p.lane !== 'landing') return { state: h.state === 'working' ? 'working' : 'queued' }
+  const own = stateOfPr(p),
+    lane = p.lane && LANE[p.lane]
+  return lane && !(lane === 'working' && groupOfState(own.state) === 'Working') ? { state: lane } : own
 }
 // being checked right now: a checker helper on it, or a check its agent runs (typecheck, tests, lint)
 const CHECKER = /\b(check|verif|review)/i,
@@ -105,11 +121,6 @@ const PHASE: Record<string, { label: string; text: string }> = {
   unchanged: { label: 'up to date', text: 'text-fg-3' },
   pushing: { label: 'pushing…', text: 'text-run-text' },
   landed: { label: 'landed', text: 'text-ok-text' },
-}
-// the stack run's helper on a PR (its parent, the stack's agent, started it): it says what the row is doing over the lane
-const HELPER = {
-  working: { label: 'agent working', dot: 'bg-run animate-pulse', text: 'text-run-text' },
-  waiting: { label: 'agent waits for a slot', dot: 'bg-surface-1 ring-2 ring-fg-4', text: 'text-fg-3' },
 }
 // how long a finished agent stays on the board, dimmed, before its branch is taken off
 const FADE_MS = 60_000
@@ -153,9 +164,9 @@ function Branches({ h, now, depth = 0 }: { h?: Node; now: number; depth?: number
 }
 const STOP: Partial<Record<Lane, string>> = {
   busy: 'working',
-  landing: 'landing',
-  todo: 'steps to go',
-  yours: 'waits on you',
+  landing: 'publishing',
+  todo: 'queued',
+  yours: 'needs you',
 }
 
 export function Circuit({
@@ -255,7 +266,7 @@ export function Circuit({
           title={`The stack's agent: ${members.filter((p) => p.stackHelper?.state === 'working').length} helpers out, running ${ago(root.since, now)}`}
         >
           <span className={`${NUM} font-mono text-meta text-run-text`}>stack</span>
-          <span className="flex w-4 justify-center">
+          <span className="flex w-5 justify-center">
             <span className="size-2.5 rounded-chip bg-run animate-pulse" />
           </span>
           <span className="shrink-0 font-medium text-fg-1">The stack's agent</span>
@@ -268,7 +279,7 @@ export function Circuit({
           <span className={`${NUM} truncate font-mono text-meta text-fg-4`} title={base}>
             {base}
           </span>
-          <span className="flex h-full w-4 flex-col items-center">
+          <span className="flex h-full w-5 flex-col items-center">
             <span className="flex-1" />
             <span className={`size-1.5 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} />
             <span className={wire(!!members[0] && land.has(members[0].id))} />
@@ -279,7 +290,7 @@ export function Circuit({
             last = r.i + 1 >= members.length,
             next = members[r.i + 1]
           const rail = (node: React.ReactNode) => (
-            <span className="flex w-4 shrink-0 flex-col items-center">
+            <span className="flex w-5 shrink-0 flex-col items-center">
               <span className={wire(lit)} />
               {node}
               <span className={last ? 'flex-1' : wire(!!next && land.has(next.id))} />
@@ -287,9 +298,8 @@ export function Circuit({
           )
           const p = r.p,
             h = p.stackHelper,
-            l =
-              (h && h.state !== 'done' && p.lane !== 'landing' && HELPER[h.state]) ||
-              (p.flow.state === 'ci-failed' && p.lane === 'yours' ? CI : LANE[p.lane ?? 'done'])
+            at = standingIn(p),
+            l = { label: wordOf(at), text: stateText(at.state) }
           const wts = pool.filter((x) => holds(x, p)).sort((a, b) => Number(b.busy) - Number(a.busy))
           const checking = checkingOf(h),
             mine = ownOf(p)
@@ -303,7 +313,7 @@ export function Circuit({
                 {checking
                   ? 'being checked'
                   : p.lane === 'landing'
-                    ? `landing: ${PHASE[p.op?.phase ?? '']?.label ?? 'queued'}`
+                    ? [l.label, PHASE[p.op?.phase ?? '']?.label].filter(Boolean).join(': ')
                     : l.label}
               </span>
               <Facts
@@ -361,17 +371,7 @@ export function Circuit({
                 </Tip>
                 {rail(
                   <Tip card={card} className="my-0.5 flex">
-                    {wt ? (
-                      <span
-                        className={`flex size-4 shrink-0 items-center justify-center rounded-full text-micro font-semibold leading-none tabular-nums ${l.dot.replace(' animate-pulse', '')} ${('num' in l && l.num) || 'text-white'} ${checking ? 'ring-2 ring-accent/50' : ''}`}
-                      >
-                        {wt.slot}
-                      </span>
-                    ) : (
-                      <span
-                        className={`size-2.5 shrink-0 rounded-full ${l.dot} ${checking ? 'ring-2 ring-accent/50' : ''}`}
-                      />
-                    )}
+                    <StateMark state={at.state} n={wt?.slot} />
                   </Tip>,
                 )}
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -394,7 +394,7 @@ export function Circuit({
                     {checking
                       ? 'being checked'
                       : p.lane === 'landing'
-                        ? (PHASE[p.op?.phase ?? '']?.label ?? 'queued')
+                        ? (PHASE[p.op?.phase ?? '']?.label ?? l.label)
                         : l.label}
                   </span>
                 </span>
@@ -404,17 +404,17 @@ export function Circuit({
         })}
       </ol>
       <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-3 text-meta text-fg-3">
-        {(['busy', 'todo', 'yours', 'ready', 'done'] as const)
-          .filter((k) => plan.counts[k])
-          .map((k) => (
-            <span key={k} className="inline-flex items-center gap-1">
-              <span className={`size-2 rounded-full ${LANE[k].dot.replace(' animate-pulse', '')}`} />
-              <b className="font-medium tabular-nums text-fg-1">{plan.counts[k]}</b> {LANE[k].label}
+        {GROUPS.map((g) => ({ g, all: members.map((p) => standingIn(p).state).filter((s) => groupOfState(s) === g) }))
+          .filter((x) => x.all.length)
+          .map(({ g, all }) => (
+            <span key={g} className="inline-flex items-center gap-1.5">
+              <StateMark state={mostPressing(all)!} />
+              <b className="font-medium tabular-nums text-fg-1">{all.length}</b> {g.toLowerCase()}
             </span>
           ))}
         {plan.sides.length > 0 && (
           <span className="inline-flex items-center gap-1">
-            <span className="size-2 rounded-full bg-accent/70" />
+            <span className="size-2 rounded-full bg-publish/70" />
             <b className="font-medium tabular-nums text-fg-1">{plan.sides.length}</b> to land
           </span>
         )}
