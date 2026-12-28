@@ -113,7 +113,7 @@ function LevelNote() {
   return (
     <aside aria-label="About Basic" className="level-note">
       {/* one line: what it is, the way to Advanced, and the way to dismiss it (the list's rows end above it) */}
-      <div className="lcol px-pane-pad">
+      <div className="px-pane-pad">
         <Sparkles aria-hidden className="mr-1 size-4 shrink-0 text-accent-text" />
         <span className="min-w-0 flex-1 truncate text-fg-1">Concierge starts in Basic</span>
         <Button
@@ -135,6 +135,45 @@ function LevelNote() {
     </aside>
   )
 }
+
+const CALM = 'inbox-calm'
+/** Whether the Inbox was calm when it was last seen here: what it holds while it is read again (the list and its pane,
+ *  or the block in the middle), so the page it becomes is in the place it is waited for. */
+const wasCalm = () => {
+  try {
+    return localStorage.getItem(CALM) === '1'
+  } catch {
+    return false
+  }
+}
+const keepCalm = (is: boolean) => {
+  try {
+    if (is) localStorage.setItem(CALM, '1')
+    else localStorage.removeItem(CALM)
+  } catch {
+    /* private window */
+  }
+}
+/** How many headings stand under the calm block, for its place (inbox.css `--under`). */
+const under = (n: number) => ({ '--under': n }) as CSSProperties
+/** The calm block while it is read: its mark, its two lines, its button, and the headings under it. */
+const CalmReading = () => (
+  <div aria-busy="true" aria-label="Reading what needs you" className="inbox-calm" style={under(3)}>
+    <div className="state inbox-calm-skel">
+      <span className="skel-bar" />
+      <span className="skel-bar" />
+      <span className="skel-bar" />
+      <span className="skel-bar" />
+    </div>
+    <div className="inbox-closed">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="inbox-shut-skel">
+          <span className="skel-bar w-24" />
+        </div>
+      ))}
+    </div>
+  </div>
+)
 
 type Row = Item & { section: string; gone?: boolean }
 const placed = (i: Item): Row => ({ ...i, section: i.group })
@@ -290,7 +329,12 @@ export function Inbox({
       : undefined
   }
   // nothing needs you: that is the page, said once, in the middle of it; what moves by itself is under it
-  const calm = !!all && !rows.length && !plans?.length
+  const calm = !!all && !rows.length && !plans?.length,
+    [before] = useState(wasCalm),
+    centred = all ? calm : before
+  useEffect(() => {
+    if (all) keepCalm(calm)
+  }, [all, calm])
   const pill = open.pill || (unfolded.size ? shut.pill : '')
   const letIn = () => {
     open.letIn()
@@ -337,7 +381,7 @@ export function Inbox({
     useMemo(() => all && open.held.rows.map((r) => ({ ...r, key: r.lead.key })), [all, open.held.rows]),
   )
   // (no pane beside a calm page, also with a closed heading unfolded: the page would jump aside)
-  useSayCurrent(useMemo(() => all && (cur && !calm ? [cur] : []), [all, cur, calm]))
+  useSayCurrent(useMemo(() => (centred ? [] : all && (cur ? [cur] : [])), [all, cur, centred]))
 
   const onKey = useStable((e: KeyboardEvent): boolean => {
     if (document.querySelector(':popover-open')) return false // a menu has the keys
@@ -445,7 +489,7 @@ export function Inbox({
             {focus.split('/')[1] ?? focus}
           </Button>
         )}
-        {!calm && (
+        {!centred && (
           <Button variant="ghost" size="sm" onClick={onWork} className="inbox-all">
             See all work
           </Button>
@@ -453,7 +497,11 @@ export function Inbox({
       </header>
       <div className="inbox-room" {...open.bind}>
         <div className="list-scroll">
-          <div ref={list} className={`work-rows ${!all ? 'h-full' : calm ? 'lcol' : ''}`}>
+          <div
+            key={centred ? 'calm' : 'list'}
+            ref={list}
+            className={`work-rows ${centred ? 'lcol' : ''} ${all ? '' : 'h-full'}`}
+          >
             {!all ? (
               lost ? (
                 <div role="alert" className="state-line">
@@ -462,13 +510,15 @@ export function Inbox({
                     Try again
                   </Button>
                 </div>
+              ) : before ? (
+                <CalmReading />
               ) : (
                 <Reading label="Reading what needs you" />
               )
             ) : (
               <div
                 className={calm ? 'inbox-calm' : undefined}
-                style={calm ? ({ '--under': closed.length + (away.length ? 1 : 0) } as CSSProperties) : undefined}
+                style={calm ? under(closed.length + (away.length ? 1 : 0)) : undefined}
               >
                 {calm &&
                   (all.length ? (

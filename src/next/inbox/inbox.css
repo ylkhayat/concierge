@@ -51,6 +51,35 @@
   font-size: var(--fs-heading);
   line-height: var(--lh-heading);
 }
+/* (each bar the height of what it stands for: the mark, the two lines, the button) */
+.inbox-calm-skel > .skel-bar {
+  width: 280px;
+  max-width: 100%;
+}
+.inbox-calm-skel > .skel-bar:first-child {
+  width: 20px;
+  height: 20px;
+  margin-bottom: var(--s-2);
+}
+.inbox-calm-skel > .skel-bar:nth-child(2) {
+  width: 144px;
+  height: 16px;
+  margin-block: var(--s-1);
+}
+.inbox-calm-skel > .skel-bar:nth-child(3) {
+  margin-block: var(--s-15);
+}
+.inbox-calm-skel > .skel-bar:last-child {
+  width: 96px;
+  height: var(--ctl-md);
+  margin-top: var(--s-3);
+}
+.inbox-shut-skel {
+  display: flex;
+  align-items: center;
+  height: var(--row-h);
+  padding-inline: var(--pane-pad);
+}
 .inbox-calm-said > svg {
   color: var(--st-ok);
 }
