@@ -619,7 +619,7 @@ export function Copies({
       {settle?.fate === 'blocked' ? (
         <span className="shrink-0">
           <Button variant="ghost" size="sm" act={retry}>
-            Retry
+            Try again
           </Button>
         </span>
       ) : (

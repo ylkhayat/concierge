@@ -5,7 +5,7 @@
 //
 // It is drawn from one recipe (`.state`, `.state-line` in frame.css): no tile behind the icon, one line and
 // at most one action; `align="start"` for a reading pane (left edge of the pane's text). `ErrorState` is the same
-// shape for a read that failed: what failed in a sentence, and Retry. `EmptyState` is `Empty` under the name the
+// shape for a read that failed: what failed in a sentence, and Try again. `EmptyState` is `Empty` under the name the
 // overhaul's documents use.
 import { CircleAlert, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -53,7 +53,7 @@ export const EmptyState = Empty
 const say = (e: unknown) => (e instanceof Error ? e.message : typeof e === 'string' ? e : undefined)
 
 /** A read that failed, in the place and at the size of what it was reading: what failed, why on one line when known,
- *  and the one way on (Retry). `quiet`: a row tall, for a section of a list. */
+ *  and the one way on (Try again). `quiet`: a row tall, for a section of a list. */
 export function ErrorState({
   title,
   error,
@@ -73,7 +73,7 @@ export function ErrorState({
 }) {
   const again = retry && (
     <Button variant={quiet ? 'ghost' : 'quiet'} size="sm" onClick={retry}>
-      Retry
+      Try again
     </Button>
   )
   return quiet ? (
