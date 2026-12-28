@@ -40,6 +40,8 @@ export function replaced(epoch: string): string {
   return `${id}/${replacedAt}`
 }
 let replacedAt = 0
+/** Whether two identities are of one line: one database, not replaced by another state in between. Its numbers go on. */
+export const sameLine = (a: string, b: string) => sameDatabase(a, b) && parse(a).n === parse(b).n
 export const sameDatabase = (a: string, b: string) => parse(a).id === parse(b).id
 
 export type Taken = { epoch?: string; seq: number }

@@ -1341,3 +1341,41 @@ test(
     }
   },
 )
+
+test(
+  'work a follower did while it ran Concierge, that the machine it follows never took, is not replaced without a word; a new machine that only takes a state has nothing to say',
+  { timeout: 90_000 },
+  async () => {
+    const f = await pair(48041)
+    let { win } = f
+    const { mac } = f
+    try {
+      win.set('o/r#1', { title: 'first' })
+      await until(() => inStep(mac, 'first'))
+      await quietly(win, mac) // mac was new: what it began with is nobody's work
+      await loses(win, 'win', f.start.win, async (w) => {
+        for (let i = 0; i < 5; i++) w.set('o/r#1', { title: `win, ${i}` })
+        await until(() => inStep(mac, 'win, 4'))
+      })
+      f.lease('mac')
+      await until(async () => (await mac.ask()).status.following === undefined)
+      for (let i = 0; i < 20; i++) mac.set('o/r#2', { title: `mac, ${i}` })
+      win = await f.start.win(win.root)
+      await until(() => inStep(win, 'mac, 19', 'o/r#2'))
+      await quietly(win, mac)
+      await stopped(win)
+      mac.set('o/r#9', { title: 'late' })
+      await until(async () => (await mac.ask()).prs['o/r#9']?.title === 'late')
+      f.lease('win')
+      win = await f.start.win(win.root)
+      win.set('o/r#3', { title: 'back on win' })
+      await until(() => inStep(mac, 'back on win', 'o/r#3'))
+      assert.equal((await mac.ask()).prs['o/r#9'], undefined)
+      assert.ok(kept(mac).some((c) => c['o/r#9'] === 'late'))
+      assert.match((await mac.ask()).alerts.join(' '), /mac held work win had never taken/)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)

@@ -443,8 +443,11 @@ export class StateDb {
   get empty() {
     return !this.db.prepare('SELECT 1 AS x FROM entries LIMIT 1').get()
   }
-  /** Write changes in one transaction: each entry set (JSON) or deleted (null), and logged. */
-  write(changes: { key: string; value: string | null }[], at = new Date().toISOString()) {
+  /**
+   * Write changes in one transaction: each entry set (JSON) or deleted (null), and logged. `own`: this machine's own
+   * work, not what it takes from another: the number of the last such change is kept with it (ownWork).
+   */
+  write(changes: { key: string; value: string | null }[], at = new Date().toISOString(), own = false) {
     if (!changes.length) return
     const set = this.db.prepare(
       'INSERT INTO entries (key, value, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at',
@@ -458,6 +461,7 @@ export class StateDb {
         else set.run(c.key, c.value, at)
         log.run(c.key, c.value, at)
       }
+      if (own) this.setKv('own', String(this.head()))
       this.db.exec('COMMIT')
     } catch (e) {
       this.db.exec('ROLLBACK')
@@ -553,6 +557,14 @@ export class StateDb {
     return mark
   }
   private marked?: { seq: number; mark: string }
+  /** The last change that was this machine's own work, since it last held another one's state (0: none). */
+  get ownWork(): number {
+    return Number(this.getKv('own') ?? 0)
+  }
+  /** What is here is another machine's state now, and none of it this one's own work any more. */
+  noOwnWork() {
+    if (this.ownWork) this.setKv('own', '0')
+  }
   /** What is kept under `<name>:<of>`, by `of` ("applied:mac": what this machine took of mac's log). */
   kvOf(name: string): [string, string][] {
     return (

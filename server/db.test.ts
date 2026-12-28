@@ -409,3 +409,21 @@ test('a change in one value: the same for as long as it is kept, another for any
   assert.notEqual(other.markOf(1), 'eeb976c2d9acea5cd27cb34ae122c9fa')
   other.close()
 })
+
+test('the last change that was own work is known, whatever came from another machine since', () => {
+  const d = new StateDb(':memory:')
+  d.write([{ key: 'a', value: '1' }])
+  assert.equal(d.ownWork, 0)
+  d.write(
+    [
+      { key: 'b', value: '1' },
+      { key: 'c', value: '1' },
+    ],
+    undefined,
+    true,
+  )
+  d.write([{ key: 'd', value: '1' }])
+  assert.equal(d.ownWork, 3)
+  d.noOwnWork()
+  assert.equal(d.ownWork, 0)
+})

@@ -1,7 +1,17 @@
 // What a follower took from a change log, against that log after its machine started from an older copy of its state.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { against, forked, newestFirst, replaced, rewritten, sameDatabase, takenBack, untold } from './lineage.ts'
+import {
+  against,
+  forked,
+  newestFirst,
+  replaced,
+  rewritten,
+  sameDatabase,
+  takenBack,
+  untold,
+  sameLine,
+} from './lineage.ts'
 
 test('a follower ahead of a log that did not fork: the log went back', () => {
   const at = (epoch: string, head: number, theirs: string | undefined, seq: number) =>
@@ -105,6 +115,10 @@ test('a log that lost its last changes and worked on past them is told by the ch
   assert.ok(rewritten({ epoch: forked('e', 100), mark: 'another' }, taken))
 })
 
+test('two identities are of one line when nothing took the place of the database in between', () => {
+  assert.ok(sameLine('e', 'e') && sameLine('e/2', forked('e/2', 5)))
+  assert.ok(!sameLine('e', 'e/1') && !sameLine('e/1', 'f/1'))
+})
 test('a database that holds again, from another machine, what it had lost: whoever took no more of it than that one follows on, one that took more is known', () => {
   const mine = forked('e/3', 40),
     now = takenBack('e/1', 100, mine)

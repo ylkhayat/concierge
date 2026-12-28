@@ -688,10 +688,11 @@ setInterval(() => {
 function write(
   changes: { key: string; value: string | null }[],
   landed: (written: { key: string; value: string | null }[]) => void = () => {},
+  own = true, // (db.ts ownWork)
 ) {
   const cached = changes.filter((c) => isCached(c.key)),
     entries = apart(cached.length ? changes.filter((c) => !isCached(c.key)) : changes)
-  db.write(entries)
+  db.write(entries, undefined, own)
   for (const c of entries) if (c.key.startsWith('fixes/')) delete state.fixes?.[c.key.slice(6)]?.patch
   landed(entries.filter((c) => !isPatch(c.key)))
   if (!cached.length) return
@@ -828,6 +829,7 @@ if (db.empty && last.size) {
   write(
     [...last].map(([key, value]) => ({ key, value })),
     (written) => written.forEach((c) => last.set(c.key, c.value!)),
+    false, // (what a new machine begins with is nobody's work)
   )
   console.log(`state: moved ${last.size} entries into ${mine('state.db')}`)
 }
