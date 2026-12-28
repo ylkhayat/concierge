@@ -69,7 +69,9 @@ export function Workflows({
       {part === 'views' && setup && (
         <Group
           {...{ title: 'Views' }}
-          hint={'Which halves of Concierge you use: pull requests, tickets, or both. Work lists the ones you keep on.'}
+          hint={
+            'Which halves of Concierge you use: pull requests, tickets, or both. Work lists the ones you keep on; one always stays on.'
+          }
         >
           {(['review', 'exec'] as const).map((w) => {
             const on = setup.config.workspaces.includes(w)
@@ -195,13 +197,16 @@ export function WorkflowCards({
               ? 'As soon as your review is requested'
               : 'When you start it on the pull request',
             end: (
-              <Toggle
-                label="Auto-review"
-                on={!!health?.autoStart}
-                onChange={(on) =>
-                  save('/auto-start', { on }, on ? 'Auto-review on' : 'Auto-review off').catch(() => {})
-                }
-              />
+              <span className="flex items-center gap-2 text-meta text-fg-3">
+                Auto-review
+                <Toggle
+                  label="Auto-review"
+                  on={!!health?.autoStart}
+                  onChange={(on) =>
+                    save('/auto-start', { on }, on ? 'Auto-review on' : 'Auto-review off').catch(() => {})
+                  }
+                />
+              </span>
             ),
             onSave: (v: string) => saveConfig({ review: v }, 'Review command saved'),
           },

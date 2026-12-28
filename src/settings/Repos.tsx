@@ -19,6 +19,7 @@ import { useBasic } from '../level.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
+import { inSettings } from '../copy.ts'
 import type { SetupView } from '../../server/index.ts'
 import { api, type Health } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
@@ -1012,7 +1013,7 @@ export function WorkspaceTeams({
   if (!setup.linearKey)
     return (
       <p className="px-4 py-3 text-small text-fg-3">
-        Linear isn't connected: paste a Linear API key under Machines → Shared keys.
+        Linear isn't connected: paste a Linear API key in {inSettings('connections')}.
       </p>
     )
   if (teamsQ.isLoading)
