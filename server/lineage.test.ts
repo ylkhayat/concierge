@@ -104,3 +104,14 @@ test('a log that lost its last changes and worked on past them is told by the ch
   // a fork after that change: still the same line up to it
   assert.ok(rewritten({ epoch: forked('e', 100), mark: 'another' }, taken))
 })
+
+test('a database that holds again, from another machine, what it had lost: whoever took no more of it than that one follows on, one that took more is known', () => {
+  const mine = forked('e/3', 40),
+    now = takenBack('e/1', 100, mine)
+  assert.ok(now.startsWith('e/4/'))
+  assert.equal(against({ epoch: now, head: 130 }, { epoch: 'e/1', seq: 100 }), 'in')
+  assert.equal(against({ epoch: now, head: 130 }, { epoch: 'e/1', seq: 80 }), 'in')
+  assert.equal(against({ epoch: now, head: 130 }, { epoch: 'e/1', seq: 101 }), 'apart')
+  // its own numbers were used again by then: they say nothing about what was taken before
+  assert.ok(!rewritten({ epoch: now, mark: 'another' }, { epoch: 'e/1', mark: 'as taken' }))
+})

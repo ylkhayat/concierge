@@ -22,10 +22,13 @@ export function forked(epoch: string, at: number): string {
   const { id, n, forks } = parse(epoch)
   return [id, n, ...forks, forkAt(at)].join('/')
 }
-/** The identity of a database once it holds the state another machine took from its log `taken`, up to change `at`. */
-export function takenBack(taken: string, at: number): string {
+/**
+ * The identity of a database once it holds the state another machine took from its log `taken`, up to change `at`.
+ * `mine`: the one it had, when that may be a later one.
+ */
+export function takenBack(taken: string, at: number, mine = taken): string {
   const { id, n, forks } = parse(taken)
-  return [id, n + 1, ...forks, forkAt(at)].join('/')
+  return [id, Math.max(n, parse(mine).n) + 1, ...forks, forkAt(at)].join('/')
 }
 /**
  * The identity of this database once it holds all of another machine's state: its followers compare theirs whole, once.

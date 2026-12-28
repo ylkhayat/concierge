@@ -1112,3 +1112,165 @@ test(
     }
   },
 )
+
+/** win and mac, and a lease that moves between them. */
+const pair = async (port: number) => {
+  const token = 'c'.repeat(64),
+    lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
+  writeFileSync(lease, 'win')
+  const start = {
+    win: (root?: string) => machine('win', port, port + 1, 'mac', token, lease, {}, root),
+    mac: (root?: string) => machine('mac', port + 1, port, 'win', token, lease, {}, root),
+    // a third one: it knows of both, and is told apart from them by its own port
+    pi: async (root?: string) => {
+      const pi = root ?? mkdtempSync(join(tmpdir(), 'rd-replica-pi-'))
+      const hosts = join(pi, 'state', 'concierge', 'hosts')
+      mkdirSync(hosts, { recursive: true })
+      writeFileSync(join(hosts, 'mac.json'), JSON.stringify({ worker: `http://127.0.0.1:${port + 1}` }))
+      return machine('pi', port + 2, port, 'win', token, lease, {}, pi)
+    },
+  }
+  return {
+    token,
+    lease: (to: string) => writeFileSync(lease, to),
+    start,
+    win: await start.win(),
+    mac: await start.mac(),
+  }
+}
+const inStep = async (m: Machine, title: string, key = 'o/r#1') => {
+  const s = await m.ask()
+  return s.prs[key]?.title === title && s.status.caughtUp
+}
+const quietly = async (...ms: Machine[]) => {
+  for (const m of ms) assert.deepEqual((await m.ask()).alerts, [])
+}
+/** `m` holds `title`, and loses it with the power: stopped, its file is what it was before. */
+const loses = async (
+  m: Machine,
+  name: string,
+  start: (root?: string) => Promise<Machine>,
+  write: (m: Machine) => Promise<void>,
+) => {
+  await stopped(m)
+  const putBack = fileOf(m, name)
+  const again = await start(m.root)
+  await write(again)
+  await stopped(again)
+  putBack()
+}
+
+test(
+  'a machine that lost its last changes, followed the one that had them and runs Concierge again is followed as before, each time',
+  { timeout: 120_000 },
+  async () => {
+    const f = await pair(48011)
+    let { win } = f
+    const { mac } = f
+    try {
+      win.set('o/r#1', { title: 'first' })
+      await until(() => inStep(mac, 'first'))
+      for (const round of [1, 2]) {
+        await loses(win, 'win', f.start.win, async (w) => {
+          for (let i = 0; i < 5; i++) w.set('o/r#1', { title: `round ${round}, ${i}` })
+          await until(() => inStep(mac, `round ${round}, 4`))
+        })
+        f.lease('mac')
+        await until(async () => (await mac.ask()).status.following === undefined)
+        for (let i = 0; i < 20; i++) mac.set('o/r#2', { title: `on mac, ${round}.${i}` })
+        win = await f.start.win(win.root)
+        await until(() => inStep(win, `on mac, ${round}.19`, 'o/r#2'))
+        assert.equal((await win.ask()).prs['o/r#1'].title, `round ${round}, 4`)
+        f.lease('win')
+        await until(async () => (await win.ask()).status.following === undefined)
+        win.set('o/r#3', { title: `back on win, ${round}` })
+        await until(() => inStep(mac, `back on win, ${round}`, 'o/r#3'))
+        await quietly(win, mac)
+        assert.equal(kv(win, 'win', 'refused'), undefined)
+      }
+      // and a loss after the return is still one: mac is off while win writes past what it lost
+      await loses(win, 'win', f.start.win, async (w) => {
+        for (let i = 0; i < 3; i++) w.set('o/r#4', { title: `lost, ${i}` })
+        await until(() => inStep(mac, 'lost, 2', 'o/r#4'))
+        await stopped(mac)
+      })
+      win = await f.start.win(win.root)
+      for (let i = 0; i < 20; i++) win.set('o/r#5', { title: `past it, ${i}` })
+      await until(async () => (await win.ask()).prs['o/r#5']?.title === 'past it, 19')
+      f.mac = await f.start.mac(mac.root)
+      await until(async () => /Each keeps its own/.test((await f.mac.ask()).status.stateError ?? ''))
+      assert.equal((await f.mac.ask()).prs['o/r#4'].title, 'lost, 2')
+      assert.match((await win.ask()).alerts.join(' '), /still on mac/)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+      f.mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a third machine through a loss, a failover and a return: one that was off all the while is followed on, one that followed too, and one that alone has a lost change is not overwritten',
+  { timeout: 120_000 },
+  async () => {
+    const f = await pair(48021)
+    let { win, mac } = f
+    let pi = await f.start.pi()
+    try {
+      win.set('o/r#1', { title: 'first' })
+      await until(async () => (await inStep(mac, 'first')) && (await inStep(pi, 'first')))
+      for (const how of ['off all the while', 'on, and ahead of mac'] as const) {
+        await loses(win, 'win', f.start.win, async (w) => {
+          w.set('o/r#1', { title: how })
+          await until(async () => (await inStep(mac, how)) && (await inStep(pi, how)))
+          if (how === 'off all the while') return stopped(pi) as Promise<void>
+          // pi takes changes mac never gets
+          await stopped(mac)
+          for (let i = 0; i < 4; i++) w.set('o/r#6', { title: `pi alone, ${i}` })
+          await until(() => inStep(pi, 'pi alone, 3', 'o/r#6'))
+        })
+        f.lease('mac')
+        if (how !== 'off all the while') mac = await f.start.mac(mac.root)
+        await until(async () => (await mac.ask()).status.following === undefined)
+        for (let i = 0; i < 20; i++) mac.set('o/r#2', { title: `${how}, ${i}` })
+        win = await f.start.win(win.root)
+        await until(() => inStep(win, `${how}, 19`, 'o/r#2'))
+        // (it follows mac: what mac never had is said and kept aside, and its state is mac's from then on)
+        if (how !== 'off all the while') await until(() => inStep(pi, `${how}, 19`, 'o/r#2'))
+        f.lease('win')
+        await until(async () => (await win.ask()).status.following === undefined)
+        if (how === 'off all the while') pi = await f.start.pi(pi.root)
+        win.set('o/r#3', { title: how })
+        await until(async () => (await inStep(mac, how, 'o/r#3')) && (await inStep(pi, how, 'o/r#3')))
+        assert.equal((await pi.ask()).prs['o/r#2'].title, `${how}, 19`)
+        assert.deepEqual((await win.ask()).alerts, (await mac.ask()).alerts)
+        assert.ok(!(await win.ask()).alerts.some((a: string) => /still on/.test(a)))
+      }
+
+      // pi alone has the lost changes and is off through the failover: nobody replaces them
+      await loses(win, 'win', f.start.win, async (w) => {
+        w.set('o/r#1', { title: 'last' })
+        await until(async () => (await inStep(mac, 'last')) && (await inStep(pi, 'last')))
+        await stopped(mac)
+        for (let i = 0; i < 4; i++) w.set('o/r#7', { title: `only pi, ${i}` })
+        await until(() => inStep(pi, 'only pi, 3', 'o/r#7'))
+        await stopped(pi)
+      })
+      f.lease('mac')
+      mac = await f.start.mac(mac.root)
+      for (let i = 0; i < 20; i++) mac.set('o/r#2', { title: `without pi, ${i}` })
+      win = await f.start.win(win.root)
+      await until(() => inStep(win, 'without pi, 19', 'o/r#2'))
+      f.lease('win')
+      await until(async () => (await win.ask()).status.following === undefined)
+      win.set('o/r#3', { title: 'without pi' })
+      await until(() => inStep(mac, 'without pi', 'o/r#3'))
+      pi = await f.start.pi(pi.root)
+      await until(async () => /Each keeps its own/.test((await pi.ask()).status.stateError ?? ''))
+      assert.equal((await pi.ask()).prs['o/r#7'].title, 'only pi, 3')
+      assert.match((await win.ask()).alerts.join(' '), /still on pi/)
+    } finally {
+      for (const m of [win, mac, pi]) m.p.kill()
+    }
+  },
+)

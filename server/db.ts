@@ -540,6 +540,15 @@ export class StateDb {
     return mark
   }
   private marked?: { seq: number; mark: string }
+  /** What is kept under `<name>:<of>`, by `of` ("applied:mac": what this machine took of mac's log). */
+  kvOf(name: string): [string, string][] {
+    return (
+      this.db.prepare('SELECT k, v FROM kv WHERE k > ? AND k < ?').all(`${name}:`, `${name};`) as {
+        k: string // ":" is followed by ";"
+        v: string
+      }[]
+    ).map((r) => [r.k.slice(name.length + 1), r.v])
+  }
   /** The entries after `key`, in the order of their keys, until they hold PAGE characters. None: that was the last. */
   page(key: string): [string, string][] {
     return upTo(

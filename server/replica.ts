@@ -98,6 +98,8 @@ const epoch = () => db.getKv('epoch') ?? (db.setKv('epoch', randomUUID()), db.ge
  *   2  a whole state is said by its size, and asked for in pages (pageAfter). One that doesn't know is sent it in one answer
  */
 const SPEAKS = 2
+/** What a machine's state holds of another one's change log: up to change `seq`, as that one said it (`mark`). */
+type Claim = { epoch: string; seq: number; mark?: string }
 type Changes = {
   speaks?: number
   epoch: string
@@ -111,6 +113,7 @@ type Changes = {
   proc?: string // with `count`: the start of that machine that answers, as in each page
   mark?: string // the change `upto`, in one value (db.ts markOf): sent back with the next question
   digest?: string // what the entries there hold (db.ts digest), to compare once a follower is at `head`
+  taken?: Record<string, Claim> // what is in the state there of every other machine's log, once a follower is at `head`
   jobs?: Job[] // the holder's job rows changed after the follower's `jobsSince` (jobs.ts: not in the change log)
   jobsMore?: boolean
   conductors?: Conductor[] // the holder's conductor rows changed after the follower's `conductorsSince` (conductors.ts: not in the change log)
@@ -203,6 +206,7 @@ export function changesSince(
       head,
       upto: head,
       mark: db.markOf(head),
+      taken: claims(),
       ...(speaks >= 2 && { count: db.count(), proc }),
       full:
         speaks >= 2
@@ -223,6 +227,7 @@ export function changesSince(
     upto,
     mark: db.markOf(upto),
     more: upto < head,
+    ...(upto === head && { taken: claims() }),
     changes: asIs
       ? got.map(({ key, value }) => ({ key, value }))
       : together(
@@ -279,6 +284,47 @@ async function pages(from: string, base: string, first: Changes) {
 const markTaken = (from: string, seq: number): string | undefined => {
   const [at, mark] = (db.getKv(`mark:${from}`) ?? '').split(' ')
   return Number(at) === seq ? mark : undefined
+}
+const claims = (): Record<string, Claim> =>
+  Object.fromEntries(
+    db.kvOf('applied').flatMap(([of, applied]) => {
+      const epoch = db.getKv(`epoch:${of}`),
+        seq = Number(applied)
+      return epoch && seq ? [[of, { epoch, seq, mark: markTaken(of, seq) }]] : []
+    }),
+  )
+/** Whether this machine's log lacks what another one took of it. */
+const lostSince = (c: Claim) => {
+  const mine = epoch()
+  return (
+    against({ epoch: mine, head: db.head() }, c) !== 'in' ||
+    rewritten({ epoch: mine, mark: c.mark && db.markOf(c.seq) }, c)
+  )
+}
+/**
+ * This machine holds `from`'s state, entry for entry: so it holds of every machine's log what `from` does, no more and
+ * no less, whatever it had taken of them itself. That goes for its own log too. If it had lost changes that `from` took
+ * (it stopped with the power, and `from` went on), they are back, though under other numbers: its log goes on as the
+ * same database one time on, from the last change `from` took. Else, once it runs Concierge again, its followers would
+ * hold changes its log no longer tells of, and be refused for having what it has too. One that took more of the lost
+ * changes than `from` did is still known by that.
+ */
+function sameAs(from: string, taken: Record<string, Claim>) {
+  for (const [of, c] of Object.entries(taken)) {
+    if (of === fleet.machine) {
+      if (lostSince(c)) db.setKv('epoch', takenBack(c.epoch, c.seq, epoch()))
+      continue
+    }
+    if (of === from || !NAME.test(of)) continue
+    const mark = c.mark ? `${c.seq} ${c.mark}` : ''
+    // (the number last: a stop between two of these leaves the one it had, or a mark of another number, which says nothing)
+    if ((db.getKv(`mark:${of}`) ?? '') !== mark) db.setKv(`mark:${of}`, mark)
+    if (db.getKv(`epoch:${of}`) !== c.epoch) db.setKv(`epoch:${of}`, c.epoch)
+    if (db.getKv(`applied:${of}`) !== String(c.seq)) db.setKv(`applied:${of}`, String(c.seq))
+  }
+  // one `from` holds nothing of, this machine holds nothing of either: compared whole, should it run Concierge next
+  for (const [of, applied] of db.kvOf('applied'))
+    if (of !== from && of !== fleet.machine && !taken[of] && applied !== '0') db.setKv(`applied:${of}`, '0')
 }
 /**
  * One answer from `from`'s change log, taken here: what changed there after the last change this machine has of it, or
@@ -381,8 +427,9 @@ async function pullState() {
     let apart = startedFromCopy()?.went
     if (apart) db.setKv(`applied:${from}`, '0')
     // a long backlog in pages of 2000, then wait for the next tick
-    for (let round = 0, again = false, differed = 0; round < 50; round++) {
+    for (let round = 0, again = false, differed = 0, whole = false; round < 50; round++) {
       const r = await take(from, peer.base, () => fleet.elsewhere() === from)
+      whole ||= r.whole
       if (r.whole && startedFromCopy()) {
         // what a copy lacked is here: this database holds that machine's state now. From this first answer on, whatever
         // comes of the pages after it: taken whole again, what this machine did would leave the few copies kept
@@ -400,7 +447,10 @@ async function pullState() {
       // never took). The whole state is taken again, once, what is here kept aside as for any whole copy; and said
       // (a machine on the version before the patches were apart holds the same in other entries: not compared)
       const unlike = !!r.speaks && !!r.digest && r.digest !== db.digest() && !unlikes.has(from)
-      if (unlike && !r.whole && !again) {
+      // (a loss of its own is put right by that machine's whole state, whatever comparing the two says)
+      const same = whole || (!!r.digest && r.digest === db.digest())
+      const mine = fleet.machine ? r.taken?.[fleet.machine] : undefined
+      if ((unlike || (!same && mine && lostSince(mine))) && !whole && !again) {
         db.setKv(`applied:${from}`, '0')
         again = true
         continue
@@ -427,6 +477,7 @@ async function pullState() {
         db.setKv('epoch', replaced(epoch()))
         leftCopy()
       }
+      if (same && r.taken) sameAs(from, r.taken)
       Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
       break
     }
