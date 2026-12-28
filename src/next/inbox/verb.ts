@@ -122,7 +122,8 @@ export function verbOf(item: Pick<Item, 'state' | 'lead'>, of: Of): Verb {
       }
     }
     const d = state === 'reviewed' ? undefined : prRowDo(pr, of.lacks)
-    if (!d) return opens(pr.mine && state === 'reviewed' ? undefined : word, pr.id)
+    // (Publish has its own button, design/PublishButton.tsx: a row that holds something is in the publish state above)
+    if (!d || d.key === 'publish') return opens(pr.mine && state === 'reviewed' ? undefined : word, pr.id)
     const asks = d.key === 'rerequest'
     return {
       word: word!,
