@@ -2,7 +2,7 @@
 // line here is a call an existing path already makes: enqueueExec / enqueue (start), tell / sendReply (words), driveStack
 // (the stack's one agent), restackChain, landStack under withGrant, cancelExec / cancel (stop, SIGTERM through the
 // children registry). Nothing here starts a process of its own.
-import { config, conductors, jobs, save, state, type ExecRun, type Pr } from './store.ts'
+import { config, conductors, heldOnCopy, jobs, save, state, type ExecRun, type Pr } from './store.ts'
 import { bus, cancel, cancelExec, children, enqueue, enqueueExec, note, ticketBusy, tell } from './runner.ts'
 import { fleet } from './fleet.ts'
 import { levelOf } from './level.ts'
@@ -227,5 +227,6 @@ export function startConductor() {
   }
   bus.on('change', wake)
   bus.on('exec', wake)
-  every('conductor', () => engine.processDue(), 3_000, 0)
+  // (not on an older copy of the state while the newest is asked for: a step due there may be done)
+  every('conductor', () => (heldOnCopy() ? 0 : engine.processDue()), 3_000, 0)
 }

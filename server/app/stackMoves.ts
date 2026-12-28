@@ -31,7 +31,7 @@ import { repair } from '../fixes.ts'
 import type { Now } from '../contract.ts'
 import { withDirections, type Go } from '../moves.ts'
 import { slot } from '../roles.ts'
-import { config, save, state, type ExecRun, type Pr, addSpend } from '../store.ts'
+import { config, heldOnCopy, save, state, type ExecRun, type Pr, addSpend } from '../store.ts'
 import { sendHeld } from '../threads.ts'
 import { cachedStackCheck, partOf } from '../stackCheck.ts'
 import { directionOf } from '../stackDirection.ts'
@@ -226,7 +226,8 @@ export async function stackView(p: Pr) {
  */
 export let stackAdvancing = false
 export async function stackAdvance() {
-  if (stackAdvancing) return
+  // (on an older copy of the state, the newest asked for: what waits here may be done already)
+  if (stackAdvancing || heldOnCopy()) return
   stackAdvancing = true
   try {
     for (const [key, raw] of Object.entries(state.goes ?? {})) {

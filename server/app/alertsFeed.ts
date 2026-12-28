@@ -50,7 +50,7 @@ import {
 import { condEnding, condFromCheck, condLabel, factsOf } from '../conds.ts'
 import { condOf, goWake, planGo, prForStep, type Direction, type Go, type GoState, type StepCtx } from '../moves.ts'
 import { slot } from '../roles.ts'
-import { config, jobs, save, state, type ExecRun, type Job, type Pr, STATE_DIR } from '../store.ts'
+import { config, heldOnCopy, jobs, save, state, type ExecRun, type Job, type Pr, STATE_DIR } from '../store.ts'
 import { createHash } from 'node:crypto'
 import { every } from '../every.ts'
 import { unawaited } from '../unawaited.ts'
@@ -371,7 +371,8 @@ export function deliverTo(key: string, text: string): boolean {
 }
 /** What is still owed is tried again: the ticket that was busy is free now. One with nobody left to tell is dropped. */
 export function flushOutbox() {
-  if (fleet.elsewhere()) return
+  // (on an older copy of the state, the newest asked for: these may have been told already)
+  if (fleet.elsewhere() || heldOnCopy()) return
   for (const j of jobs.claim({ kinds: ['wake'], limit: 100 })) {
     const { key, text } = j.payload as Wake
     const r = key.startsWith('exec:') ? state.execs[key.slice(5)] : undefined
@@ -1217,6 +1218,7 @@ export function dropWaits() {
   bus.emit('change')
 }
 export async function checkWatches() {
+  if (heldOnCopy()) return // (as flushOutbox: its jobs may have run, and its watches ended)
   dropWaits()
   if (fleet.elsewhere() || checkingWatches || !Object.keys(state.watches ?? {}).length) return
   checkingWatches = true

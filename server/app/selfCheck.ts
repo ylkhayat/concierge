@@ -34,7 +34,7 @@ import { draftsFor, postReplies } from '../replies.ts'
 import { tick as graphTick } from '../codeGraph.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, type Owner } from '../roles.ts'
 import { checkedOut } from '../setup.ts'
-import { config, save, state, type ExecRun, type StackRef, type Pr, addSpend } from '../store.ts'
+import { config, heldOnCopy, save, state, type ExecRun, type StackRef, type Pr, addSpend } from '../store.ts'
 import { cachedStackCheck, checkingStack, checkStack } from '../stackCheck.ts'
 import { directionOf, setDirection } from '../stackDirection.ts'
 import { planStack, type PlanItem } from '../stackPlan.ts'
@@ -166,6 +166,11 @@ export async function postHeld(held: Pr[]) {
 }
 export async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number[] } | { error: string }> {
   const key = driveKey(p)
+  if (heldOnCopy())
+    return {
+      error:
+        'This machine runs on an older copy of its state and asks the others for the newest: try again in a moment',
+    }
   if (publishing.has(key)) return { error: 'The stack is publishing already' }
   publishing.add(key) // a land being planned: its locks are taken the moment it starts (landStack), this covers the look before
   const { plan } = planOf(p)
