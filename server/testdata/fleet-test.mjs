@@ -13,7 +13,8 @@ export default {
   machine: me,
   elsewhere: () => {
     const h = holder()
-    return h && h !== me ? h : undefined
+    // (as the real extension: a name while it does not know yet, too. Only mayWrite says this machine is the one)
+    return h === me ? undefined : (h ?? 'the machine that runs Concierge')
   },
   mayWrite: () => holder() === me,
 }

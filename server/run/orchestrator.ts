@@ -1143,7 +1143,7 @@ export function startOrchestrator() {
   // does. Their feeds are read first: one that continues is told what it already sent, from its feed
   if (!recoverRuns()) {
     const asking = setInterval(() => {
-      if (!fleet.mayWrite() && !fleet.elsewhere()) return
+      if (!fleet.mayWrite()) return // (not yet, or another machine holds the lease: asked again, cheaply)
       clearInterval(asking)
       void Promise.all(runsNow().map((r) => loadActivity(r.key).catch(() => {}))).then(() => {
         recoverRuns()

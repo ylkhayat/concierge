@@ -920,9 +920,10 @@ const wereRunning: { entity: 'job' | 'exec'; id: string; runId: string; startedA
  * yet (the lease is read after the start) is asked again. True: nothing is left to look at.
  */
 export function recoverRuns(): boolean {
-  if (fleet.elsewhere())
-    wereRunning.length = 0 // they are the other machine's: what it says of them comes with its entries (replica.ts)
-  else if (!fleet.mayWrite()) return !wereRunning.length
+  // (a machine that may not write keeps the list and is asked again: the fleet names "another machine" both when one
+  // holds the lease and when it does not know yet, so that word can't tell them apart. Asked later, a run the holder's
+  // entries have replaced since no longer matches below and is left alone)
+  if (!fleet.mayWrite()) return !wereRunning.length
   // only a run that is really still open is picked up: the event log is asked first (lifecycle.ts atBoot), since this
   // machine's copy of the state may be behind what another machine, or this one just before it stopped, already said
   const said = wereRunning.length ? lastWords() : new Map<string, LastWord>()
