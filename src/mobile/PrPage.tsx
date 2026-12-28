@@ -261,19 +261,12 @@ export function PrPage({
           )}
           <Group>
             <Cell icon={ArrowUpRight} text="Open on GitHub" href={pr.url} chevron={false} />
-            {crit ? (
+            {crit && (
               <Cell
                 icon={MessagesSquare}
                 text={pr.mine ? 'Fix in crit' : 'Review in crit'}
                 href={crit}
                 chevron={false}
-              />
-            ) : (
-              <Cell
-                icon={MessagesSquare}
-                text={<span className="ios-dim">crit isn't running</span>}
-                chevron={false}
-                disabled
               />
             )}
           </Group>

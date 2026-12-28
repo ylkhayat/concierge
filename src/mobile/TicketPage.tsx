@@ -149,14 +149,9 @@ export function TicketPage({
             <div className="ios-tinted space-y-2" data-tone="wait">
               <p className="ios-headline text-wait-text">It asks on Linear</p>
               <Md text={t.lastComment!.body.slice(0, 1500)} className="!text-reading [&_p]:!my-1" />
-              <a
-                href={t.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 ios-sub font-semibold text-wait-text"
-              >
+              <a href={t.url} target="_blank" rel="noreferrer" className="ios-btn ios-body text-wait-text">
                 Answer on Linear
-                <ArrowUpRight className="size-4" />
+                <ArrowUpRight aria-hidden />
               </a>
             </div>
           )}
