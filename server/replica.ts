@@ -96,13 +96,34 @@ const epoch = () => db.getKv('epoch') ?? (db.setKv('epoch', randomUUID()), db.ge
  * two versions can follow each other while an update goes round:
  *   1  a fix's patch text is an entry of its own (patches.ts). One that doesn't know is sent whole fixes
  *   2  a whole state is said by its size, and asked for in pages (pageAfter). One that doesn't know is sent it in one answer
+ *   3  what a machine says it took of a log is exact: it lets go of what it has no more (sameAs). One that doesn't goes
+ *      on saying it took changes that another machine's state has replaced since. So it is judged by the numbers and the
+ *      digest alone, as the version before did it: never by a mark, nor by a log's move to another line (sameAs)
  */
-const SPEAKS = 2
+const SPEAKS = 3
+/**
+ * What this machine says it speaks when it asks: 3 only while what it took is exact. It is from the first time in step
+ * with a machine that says what it took itself, until a version from before runs here again: that one writes what it took
+ * and not that it is exact (the numbers are kept beside, to see it).
+ */
+const exact = () => db.getKv('exact') === allTaken()
+const allTaken = () => JSON.stringify(db.kvOf('applied'))
+const setExact = (is: boolean) => {
+  const v = is ? allTaken() : ''
+  if ((db.getKv('exact') ?? '') !== v) db.setKv('exact', v)
+}
+/** This log's identity as one that speaks less than 3 knows it: the one it had before sameAs moved it. */
+const before = () => {
+  const m = JSON.parse(db.getKv('moved') || 'null') as { now: string; was: string } | null
+  return m && m.now === epoch() ? m.was : epoch()
+}
+const epochFor = (speaks: number) => (speaks >= 3 ? epoch() : before())
 /** What a machine's state holds of another one's change log: up to change `seq`, as that one said it (`mark`). */
 type Claim = { epoch: string; seq: number; mark?: string }
 type Changes = {
   speaks?: number
   epoch: string
+  identity?: string // the log's own, where `epoch` is the one a machine that speaks less than 3 knows
   head: number
   upto: number
   term?: number
@@ -173,9 +194,13 @@ export function changesSince(
   const held = 'its state is an older one of its own: it asks for the newest before it sends its own'
   if (heldOnCopy() && fleet.mayWrite()) throw new Error(held) // (before epoch(): a copy that has no identity gets none here)
   const head = db.head(),
-    mine = epoch(),
+    mine = epochFor(speaks),
     log = { epoch: mine, head },
     taken = { epoch: theirEpoch, seq: since }
+  // This log moved to another line, and this machine may not know what it still has of the one before. Under that one's
+  // numbers it is further on: nothing lost, and nothing to choose. Once this log has as many, the digests settle it
+  if (mine !== epoch() && since > head && against(log, taken) !== 'in')
+    throw new Error(`its change log is at ${head}, and this machine has ${since} of it: asked again as it goes on`)
   // Marked whoever holds the lease, or before that is known: the first save may take the log past what this follower has.
   // (the number of a log no further than that, under an older identity: what was lost had the newer one in it. One that
   // is further on has worked since, so that is for you to choose)
@@ -186,7 +211,7 @@ export function changesSince(
   }
   // (worked on from a copy older than its first follower: that one took changes under an identity the copy never had)
   const unknown = !!startedFromCopy()?.went && !!since && !!theirEpoch && !sameDatabase(mine, theirEpoch)
-  if (unknown || said !== 'in' || wentPast(since, theirEpoch, mark)) {
+  if (unknown || said !== 'in' || (speaks >= 3 && wentPast(since, theirEpoch, mark))) {
     if (fleet.mayWrite()) refuseApart(by, since, theirEpoch)
     throw new Error(
       `its state lost changes this machine took from it, or went another way since (its change log is at ${head}, this machine has ${since} of it): not taken. Each keeps its own`,
@@ -194,7 +219,13 @@ export function changesSince(
   }
   const rows = jobs.changedSince(jobsSince, 501),
     more = rows.length > 500,
-    extra = { speaks: SPEAKS, proc, jobs: rows.slice(0, 500), ...(more && { jobsMore: true }) }
+    extra = {
+      speaks: SPEAKS,
+      proc,
+      ...(mine !== epoch() && { identity: epoch() }),
+      jobs: rows.slice(0, 500),
+      ...(more && { jobsMore: true }),
+    }
   const crows = conductors.changedSince(conductorsSince, 501)
   Object.assign(extra, { conductors: crows.slice(0, 500), ...(crows.length > 500 && { conductorsMore: true }) })
   // (one that is sent whole fixes holds other entries than these: nothing to compare)
@@ -245,10 +276,10 @@ type Page = { epoch: string; head: number; proc: string; part: [string, string][
  * the head said with the count before any of it is used (pages): it holds every change made while the pages were read,
  * and an entry set again to what it is changes nothing.
  */
-export function pageAfter(after: string): Page {
+export function pageAfter(after: string, speaks = SPEAKS): Page {
   if (heldOnCopy() && fleet.mayWrite())
     throw new Error('its state is an older one of its own: it asks for the newest before it sends its own')
-  return { epoch: epoch(), head: db.head(), proc, part: db.page(after) }
+  return { epoch: epochFor(speaks), head: db.head(), proc, part: db.page(after) }
 }
 
 /**
@@ -272,14 +303,20 @@ const follow = {
  * a state nobody ever had, and keep it if the other one were gone by the next question. `log`: that question, asked of
  * the same start of that machine. With it, the last answer: the moment the state is of.
  */
-async function pages(from: string, base: string, first: Changes, log: (since: Changes) => Promise<Changes>) {
+async function pages(
+  from: string,
+  base: string,
+  first: Changes,
+  speaks: number,
+  log: (since: Changes) => Promise<Changes>,
+) {
   const anew = () =>
     new Error(`${from} started again, or gave way to another, while its state was read: asked for anew`)
   // (a machine that may save writes nothing before it has all of it: its own log would run on for a state it has not taken)
   const all = new Incoming(db, fleet.mayWrite() ? undefined : PATCHES)
   let moved = false
   for (let after = ''; ;) {
-    const p = await call<Page>(base, token(), 'POST', '/x/replica-page', { after }, 60_000)
+    const p = await call<Page>(base, token(), 'POST', '/x/replica-page', { after, speaks }, 60_000)
     if (staleSource(p.term) || p.proc !== first.proc || p.epoch !== first.epoch) throw anew()
     moved ||= p.head !== first.head
     const last = p.part.at(-1)
@@ -326,7 +363,12 @@ const lostSince = (c: Claim) => against({ epoch: epoch(), head: db.head() }, c) 
 function sameAs(from: string, taken: Record<string, Claim>) {
   for (const [of, c] of Object.entries(taken)) {
     if (of === fleet.machine) {
-      if (lostSince(c)) db.setKv('epoch', takenBack(c.epoch, c.seq, epoch()))
+      if (lostSince(c)) {
+        const was = before(),
+          now = takenBack(c.epoch, c.seq, epoch())
+        db.setKv('moved', JSON.stringify({ now, was }))
+        db.setKv('epoch', now)
+      }
       continue
     }
     if (of === from || !NAME.test(of)) continue
@@ -386,7 +428,9 @@ function sayReplaced(from: string, n: number, again: boolean, taken?: Record<str
  */
 async function take(from: string, base: string, still: () => boolean, say: (n: number, r: Changes) => void = () => {}) {
   const since = Number(db.getKv(`applied:${from}`) ?? 0),
-    known = db.getKv(`epoch:${from}`)
+    known = db.getKv(`epoch:${from}`),
+    sure = exact(),
+    speaks = sure ? SPEAKS : 2
   const ask = (had: { since: number; epoch?: string; mark?: string }) =>
     call<Changes>(
       base,
@@ -396,7 +440,7 @@ async function take(from: string, base: string, still: () => boolean, say: (n: n
       {
         ...had,
         by: fleet.machine,
-        speaks: SPEAKS,
+        speaks,
         jobsSince: Number(db.getKv(`jobs:${from}`) ?? 0),
         conductorsSince: Number(db.getKv(`conductors:${from}`) ?? 0),
       },
@@ -422,7 +466,7 @@ async function take(from: string, base: string, still: () => boolean, say: (n: n
       )
     const got = r.full
       ? undefined
-      : await pages(from, base, r, (at) => ask({ since: at.upto, epoch: at.epoch, mark: at.mark }))
+      : await pages(from, base, r, speaks, (at) => ask({ since: at.upto, epoch: at.epoch, mark: at.mark }))
     if (got) r = got.at
     // replaced whole: what is here is kept aside first (the last three such copies, in snapshots/). A machine that may
     // save makes it on the spot: nothing it saves then falls between the copy and the state that takes its place
@@ -457,6 +501,7 @@ async function take(from: string, base: string, still: () => boolean, say: (n: n
   if (r.mark && r.mark !== markTaken(from, r.upto)) db.setKv(`mark:${from}`, `${r.upto} ${r.mark}`)
   db.setKv(`applied:${from}`, String(r.upto))
   db.setKv(`epoch:${from}`, r.epoch)
+  if (sure) setExact(true) // (as before: only that number is new)
   return { ...r, whole: count !== undefined, took }
 }
 async function pullState() {
@@ -519,8 +564,12 @@ async function pullState() {
         db.setKv('epoch', replaced(epoch()))
         leftCopy()
       }
-      if (same) db.noOwnWork()
-      if (same && r.taken) sameAs(from, r.taken)
+      if (same) {
+        db.noOwnWork()
+        if (r.identity) db.setKv(`epoch:${from}`, r.identity)
+        if (r.taken) sameAs(from, r.taken)
+        setExact(!!r.taken) // (one on the version before doesn't say what it took: this machine can't tell what it has)
+      }
       Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
       break
     }
@@ -1076,7 +1125,10 @@ export const replicaExtras = {
     ),
     term: fleet.term?.(),
   }),
-  'replica-page': async (b: { after?: string }) => ({ ...pageAfter(String(b.after ?? '')), term: fleet.term?.() }),
+  'replica-page': async (b: { after?: string; speaks?: number }) => ({
+    ...pageAfter(String(b.after ?? ''), Number(b.speaks) || SPEAKS),
+    term: fleet.term?.(),
+  }),
   // how much of another machine's change log this one has taken, and under which identity: what a machine that
   // started from an older copy of its state asks every other one, to take the newest back (leaveCopy)
   'replica-of': async (b: { of?: string }) => {

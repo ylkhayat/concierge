@@ -1042,7 +1042,7 @@ test(
       assert.equal(w.held, false)
       assert.equal(w.alerts.length, 1)
       assert.match(w.alerts[0], /win lost its last changes.*still on mac/)
-      assert.ok((await askWin(47991, token, { ...inStep, mark: inStepMark, speaks: 2 })).changes.length)
+      assert.ok((await askWin(47991, token, { ...inStep, mark: inStepMark, speaks: 3 })).changes.length)
 
       // still so after win started again, and once its log no longer has that change
       await stopped(win)
@@ -1052,7 +1052,7 @@ test(
       win = await machine('win', 47991, 47992, 'mac', token, lease, {}, win.root)
       await until(async () => (await win.ask()).alerts.length > 0)
       const mark = kv(mac, 'mac', 'mark:win')!.split(' ')[1]
-      assert.match((await askWin(47991, token, { since, epoch, mark, speaks: 2 })).error, /Each keeps its own/)
+      assert.match((await askWin(47991, token, { since, epoch, mark, speaks: 3 })).error, /Each keeps its own/)
       assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 4')
 
       // you go on with mac's: win takes it whole, and keeps what it had
@@ -1376,6 +1376,66 @@ test(
     } finally {
       win.p.kill()
       mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a third machine on the version before, or just updated from it, is not refused for changes it has no more: it is judged by the numbers and the digest, until it can say what it has',
+  { timeout: 90_000 },
+  async () => {
+    const f = await pair(48051)
+    let { win, mac } = f
+    let pi = await f.start.pi()
+    try {
+      win.set('o/r#1', { title: 'first' })
+      await until(async () => (await inStep(mac, 'first')) && (await inStep(pi, 'first')))
+      await loses(win, 'win', f.start.win, async (w) => {
+        w.set('o/r#1', { title: 'second' })
+        await until(async () => (await inStep(mac, 'second')) && (await inStep(pi, 'second')))
+        await stopped(mac)
+        w.set('o/r#6', { title: 'pi alone' })
+        await until(() => inStep(pi, 'pi alone', 'o/r#6'))
+      })
+      const took = { since: Number(kv(pi, 'pi', 'applied:win')), epoch: kv(pi, 'pi', 'epoch:win')! }
+      f.lease('mac')
+      mac = await f.start.mac(mac.root)
+      mac.set('o/r#2', { title: 'on mac' })
+      win = await f.start.win(win.root)
+      await until(async () => (await inStep(win, 'on mac', 'o/r#2')) && (await inStep(pi, 'on mac', 'o/r#2')))
+      // pi as the version before leaves it: it followed mac, and still says what it once took of win
+      await stopped(pi)
+      const d = new DatabaseSync(join(pi.state, 'state.pi.db'))
+      d.exec("DELETE FROM kv WHERE k = 'exact' OR k LIKE 'mark:%'")
+      const put = d.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+      put.run('applied:win', String(took.since))
+      put.run('epoch:win', took.epoch)
+      d.close()
+      f.lease('win')
+      await until(async () => (await win.ask()).status.following === undefined)
+      // it may be further on than win's log, for as long as win does nothing: not a loss either
+      const early = await askWin(48051, f.token, { since: 99, epoch: took.epoch, by: 'pi' })
+      assert.match(early.error, /asked again as it goes on/)
+      for (let i = 0; i < 5; i++) win.set('o/r#3', { title: `back on win, ${i}` })
+      await until(() => inStep(mac, 'back on win, 4', 'o/r#3'))
+      // on the version before: it is told the identity it knows, and goes on by changes
+      const old = await askWin(48051, f.token, { ...took, by: 'pi' })
+      assert.equal(old.error, undefined)
+      assert.equal(old.epoch, took.epoch)
+      // one that says what it took is exact is held to it
+      const sure = await askWin(48051, f.token, { ...took, by: 'po', speaks: 3 })
+      assert.match(sure.error, /Each keeps its own/)
+      const said = (await win.ask()).alerts.length
+      // updated: in step, and exact from then on
+      pi = await f.start.pi(pi.root)
+      await until(() => inStep(pi, 'back on win, 4', 'o/r#3'))
+      await until(async () => kv(pi, 'pi', 'epoch:win') === kv(win, 'win', 'epoch') && !!kv(pi, 'pi', 'exact'))
+      win.set('o/r#3', { title: 'and on' })
+      await until(() => inStep(pi, 'and on', 'o/r#3'))
+      assert.equal((await win.ask()).alerts.length, said)
+      assert.equal((await pi.ask()).status.stateError, undefined)
+    } finally {
+      for (const m of [win, mac, pi]) m.p.kill()
     }
   },
 )
