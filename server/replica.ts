@@ -78,6 +78,7 @@ type Changes = {
   more?: boolean
   changes?: { key: string; value: string | null }[]
   full?: [string, string][]
+  digest?: string // what the entries there hold (db.ts digest), to compare once a follower is at `head`
   jobs?: Job[] // the holder's job rows changed after the follower's `jobsSince` (jobs.ts: not in the change log)
   jobsMore?: boolean
   conductors?: Conductor[] // the holder's conductor rows changed after the follower's `conductorsSince` (conductors.ts: not in the change log)
@@ -117,6 +118,7 @@ export function changesSince(since: number, theirEpoch?: string, jobsSince = 0, 
     extra = { jobs: rows.slice(0, 500), ...(more && { jobsMore: true }) }
   const crows = conductors.changedSince(conductorsSince, 501)
   Object.assign(extra, { conductors: crows.slice(0, 500), ...(crows.length > 500 && { conductorsMore: true }) })
+  Object.assign(extra, { digest: db.digest() })
   if (!since || theirEpoch !== mine || since < db.oldest() - 1)
     return { epoch: mine, head, upto: head, full: [...db.all()], ...extra }
   const got = db.since(since)
@@ -138,6 +140,7 @@ export function changesSince(since: number, theirEpoch?: string, jobsSince = 0, 
  */
 export const wouldEmpty = (ours: number, theirs: number) => ours >= 50 && theirs < ours / 10
 
+const unlikes = new Set<string>() // machines whose whole state, taken, was still not what they said they hold
 const follow = {
   from: undefined as string | undefined,
   head: 0,
@@ -169,6 +172,7 @@ async function take(from: string, base: string) {
   // not applied. An answer without a term (an older machine) is taken as before
   if (staleSource(r.term))
     throw new Error(`${from} answers from term ${r.term}, behind the one this machine knows: not taken`)
+  let differed = 0 // of a whole state: how many entries here were not as they are there
   if (r.full) {
     // (a machine on the version before sends its whole state when asked from further on than its change log goes)
     if (wentBack({ epoch: r.epoch, head: r.head }, { epoch: known, seq: since }))
@@ -187,7 +191,7 @@ async function take(from: string, base: string) {
       } catch (e) {
         console.warn(`replica: couldn't keep a copy before taking ${from}'s state: ${(e as Error).message}`)
       }
-    applyRemote([], new Map(r.full))
+    differed = applyRemote([], new Map(r.full))
     console.log(`replica: took all ${r.full.length} entries from ${from}`)
   } else if (r.changes?.length) applyRemote(r.changes)
   if (r.jobs?.length) {
@@ -200,7 +204,7 @@ async function take(from: string, base: string) {
   }
   db.setKv(`applied:${from}`, String(r.upto))
   db.setKv(`epoch:${from}`, r.epoch)
-  return r
+  return { ...r, differed }
 }
 async function pullState() {
   const from = fleet.elsewhere()
@@ -215,10 +219,41 @@ async function pullState() {
   }
   try {
     // a long backlog in pages of 2000, then wait for the next tick
-    for (let round = 0; round < 50; round++) {
+    for (let round = 0, again = false, differed = 0; round < 50; round++) {
       const r = await take(from, peer.base)
+      if (again) differed += r.differed
+      if (r.more || r.jobsMore || r.conductorsMore) {
+        Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
+        continue
+      }
+      // At the same change as that machine, and not the same state: the numbers only say how much of its log was
+      // taken, not that both started from the same entries (after a takeover, each may have saved what the other
+      // never took). The whole state is taken again, once, what is here kept aside as for any whole copy; and said
+      const unlike = !!r.digest && r.digest !== db.digest() && !unlikes.has(from)
+      if (unlike && !r.full && !again) {
+        db.setKv(`applied:${from}`, '0')
+        again = true
+        continue
+      }
+      // (a whole copy that still differs: that machine counts entries this one keeps elsewhere. Not asked again and again)
+      if (unlike) {
+        unlikes.add(from)
+        console.warn(
+          `replica: ${from}'s whole state, taken, is still not what it says it holds: not compared with it again`,
+        )
+      }
+      // (nothing differed: only in what that machine counts and this one keeps elsewhere)
+      if (differed) {
+        const me = fleet.machine
+        const text = `${me} was at the same change as ${from} without holding the state ${from} has, so it took ${from}'s whole state again: ${differed} of its entries differed. What it held is kept in its snapshots folder (before-replace).`
+        console.warn(`replica: ${text}`)
+        alertAs(
+          { kind: 'system', id: 'state-differed', label: 'Machines', title: `${me} and ${from} held different states` },
+          { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: me }, text },
+        )
+      }
       Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
-      if (!r.more && !r.jobsMore && !r.conductorsMore) break
+      break
     }
   } catch (e) {
     Object.assign(follow, { from, error: (e as Error).message })

@@ -244,3 +244,31 @@ test('the check lists what SQLite finds wrong with the file; a check that could 
     (e) => !damaged(e),
   )
 })
+
+test('the digest is the same for the same entries, however they came to be, and another one for any other entry', () => {
+  const a = fresh(),
+    b = fresh()
+  const empty = a.digest()
+  a.write([
+    { key: 'prs/x#1', value: '{"n":1}' },
+    { key: 'prs/x#2', value: '{"n":2}' },
+  ])
+  b.write([{ key: 'prs/x#2', value: '{"n":2}' }]) // asked only after its first write: read from the table
+  b.write([{ key: 'prs/x#1', value: '{"n":0}' }])
+  assert.notEqual(a.digest(), b.digest())
+  b.write([{ key: 'prs/x#1', value: '{"n":1}' }]) // kept up with each write from here
+  assert.equal(a.digest(), b.digest())
+  b.write([{ key: 'prs/x#3', value: '{"n":1}' }])
+  assert.notEqual(a.digest(), b.digest())
+  b.replace(a.all())
+  assert.equal(a.digest(), b.digest())
+  a.write([
+    { key: 'prs/x#1', value: null },
+    { key: 'prs/x#2', value: null },
+  ])
+  assert.equal(a.digest(), empty)
+  // a value under another key is another state
+  a.write([{ key: 'k', value: '1' }])
+  b.replace(new Map([['k1', '']]))
+  assert.notEqual(a.digest(), b.digest())
+})

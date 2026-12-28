@@ -392,3 +392,46 @@ test(
     }
   },
 )
+
+test(
+  'two machines at the same change that hold different states are found out: the follower takes the whole state again, and says so',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'd'.repeat(64),
+      dir = mkdtempSync(join(tmpdir(), 'rd-lease-')),
+      [winSees, macSees] = [join(dir, 'win'), join(dir, 'mac')] // who holds the lease, as each machine sees it
+    const lease = (holder: string, files = [winSees, macSees]) => files.forEach((f) => writeFileSync(f, holder))
+    lease('win')
+    const win = await machine('win', 47861, 47862, 'mac', token, winSees)
+    const mac = await machine('mac', 47862, 47861, 'win', token, macSees)
+    const has = async (m: Machine, key: string) => until(async () => !!(await m.ask()).prs[key])
+    try {
+      // each has followed the other once: from here they go on by changes, never by a whole copy
+      win.set('o/r#1', { title: 'from win' })
+      await has(mac, 'o/r#1')
+      lease('mac')
+      mac.set('o/r#2', { title: 'from mac' })
+      await has(win, 'o/r#2')
+      lease('win')
+      win.set('o/r#3', { title: 'win again' })
+      await has(mac, 'o/r#3')
+      // mac takes over while win, cut off, still runs: win saves a change no machine ever takes
+      lease('mac', [macSees])
+      win.set('o/r#4', { title: 'saved on win after mac took over' })
+      mac.set('o/r#5', { title: 'from mac, the holder' })
+      await has(win, 'o/r#4')
+      // win sees who holds, and follows mac from the last change it has of it: in step by the numbers
+      lease('mac', [winSees])
+      await has(win, 'o/r#5')
+      await until(async () => !(await win.ask()).prs['o/r#4'])
+      const s = await win.ask()
+      assert.deepEqual(s.prs, (await mac.ask()).prs)
+      assert.match(s.alerts.join(' '), /without holding the state mac has.*1 of its entries differed/)
+      assert.ok(readdirSync(join(win.state, 'snapshots')).some((f) => f.startsWith('before-replace.')))
+      await until(async () => (await win.ask()).status.caughtUp)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)

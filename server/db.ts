@@ -4,6 +4,7 @@
 // the last change it has (replica.ts): a run's update moves a few kilobytes, not the 7 MB file a file sync re-sent.
 // Only the machine holding the lease writes its own changes (fleet.ts); the others apply what they pull, and log it too,
 // so whichever machine holds the lease next can be followed the same way.
+import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { MIGRATIONS, type Migration } from './migrations/index.ts'
 
@@ -280,6 +281,7 @@ export class StateDb {
       this.db.exec('ROLLBACK')
       throw e
     }
+    this.sums = undefined // (read again when next asked)
     return rows.length
   }
 
@@ -360,8 +362,41 @@ export class StateDb {
       this.db.exec('ROLLBACK')
       throw e
     }
+    if (this.sums) for (const c of changes) this.mix(c.key, c.value)
     // the log is trimmed now and then, not on every write
     if (Date.now() - this.trimmedAt > TRIM_EVERY) this.trim()
+  }
+  /**
+   * What the entries hold, in one value: two machines with the same entries have the same one, whatever order they
+   * were written in (each entry's hash, combined by xor). Read once from the table, then kept up with every write:
+   * asking costs nothing, where hashing a large state each time took a fraction of a second.
+   */
+  digest(): string {
+    if (!this.sums) {
+      this.sums = new Map()
+      this.sum.fill(0)
+      const rows = this.db.prepare('SELECT key, value FROM entries').iterate() as Iterable<{
+        key: string
+        value: string
+      }>
+      for (const r of rows) this.mix(r.key, r.value)
+    }
+    return this.sum.toString('hex')
+  }
+  private sums?: Map<string, Buffer> // each entry's hash, once digest() was asked
+  private sum = Buffer.alloc(32)
+  private mix(key: string, value: string | null) {
+    const xor = (h: Buffer) => {
+      for (let i = 0; i < 32; i++) this.sum[i] ^= h[i]
+    }
+    const was = this.sums!.get(key)
+    if (was) xor(was)
+    if (value === null) this.sums!.delete(key)
+    else {
+      const h = createHash('sha256').update(key).update('\0').update(value).digest()
+      this.sums!.set(key, h)
+      xor(h)
+    }
   }
   /** Make the entries exactly these (a follower that was too far behind takes every entry), logged as changes. */
   replace(entries: Map<string, string>, at = new Date().toISOString()) {
