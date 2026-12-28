@@ -77,27 +77,23 @@ export function goOn(r: RunRecord, notes: { pr: string; exec: string }): { how: 
   const p = r.id.startsWith('job:') ? state.prs[r.key!] : undefined
   if (p) {
     if (p.job?.state === 'queued' || p.job?.state === 'running') return busy
+    // (it goes on as pressed: not sorted into an answer, and not started short for being long and cold, as typed words are)
+    const route = 'change' as const
     // what it is handed if its conversation can't go on: its own last words, not those of a run after it
-    const last = { lastWords: r.said, lastSteps: undefined, lastEndedAt: r.endedAt }
-    enqueue(
-      p,
-      'reply',
-      words + notes.pr,
-      said,
-      undefined,
-      anew
-        ? { sessionId: randomUUID(), resumed: false, sessionCostBefore: 0, ...last }
-        : p.job?.sessionId === r.session
-          ? undefined // (the one its next run resumes anyway)
-          : {
-              sessionId: r.session!,
-              resumed: true,
-              sessionCostBefore: spent(r),
-              ...last,
-              provider: r.provider as ProviderId,
-              ...(r.machine && { machine: r.machine }),
-            },
-    )
+    const last = { lastWords: r.said, lastSteps: undefined, lastEndedAt: r.endedAt, route }
+    const talk = anew
+      ? { sessionId: randomUUID(), resumed: false, sessionCostBefore: 0, ...last }
+      : p.job?.sessionId === r.session
+        ? { route } // (the one its next run resumes anyway)
+        : {
+            sessionId: r.session!,
+            resumed: true,
+            sessionCostBefore: spent(r),
+            ...last,
+            provider: r.provider as ProviderId,
+            ...(r.machine && { machine: r.machine }),
+          }
+    enqueue(p, 'reply', words + notes.pr, said, undefined, talk)
     if (anew) letGo([p.id])
     // (the runner starts none while the last one's process is still closing on its queue)
     return (p.job?.state as string | undefined) === 'queued' || (p.job?.state as string | undefined) === 'running'

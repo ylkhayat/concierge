@@ -327,6 +327,20 @@ test('an older conversation is told its own last words when it can’t be resume
   await until(() => pr.job!.state === 'done')
 })
 
+test('Continue goes on in the conversation itself, also when it cost a lot and went cold', async () => {
+  // (a reply typed then starts a short one from the last report instead)
+  const cold = new Date(Date.now() - 3600_000).toISOString()
+  state.sessions[pr.id] = { id: 'conv-0', total: 20 }
+  assert.deepEqual(goOn({ ...first(), session: 'conv-0', endedAt: cold }, notes), { how: 'continue' })
+  await until(() => pr.job!.state === 'done')
+  assert.deepEqual(lastStart(), { id: 'conv-0', resumed: true })
+  // the one its next run resumes anyway
+  Object.assign(pr.job!, { endedAt: cold, sessionCostUsd: 20 })
+  assert.deepEqual(goOn({ ...first(), session: 'conv-0', endedAt: cold }, notes), { how: 'continue' })
+  await until(() => pr.job!.state === 'done')
+  assert.deepEqual(lastStart(), { id: 'conv-0', resumed: true })
+})
+
 test('a closed pull request offers no way on, and a run that is not at work can’t be asked', () => {
   pr.closed = true
   assert.equal(onward(first()), undefined)

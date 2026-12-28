@@ -61,7 +61,7 @@ export const sameProvider = (s: { provider?: ProviderId } | undefined, p: Provid
   !!s && (s.provider ?? 'claude') === p
 
 type OwnSession = Pick<
-  NonNullable<Pr['job']>,
+  Partial<NonNullable<Pr['job']>>,
   | 'sessionId'
   | 'resumed'
   | 'sessionCostBefore'
@@ -70,6 +70,7 @@ type OwnSession = Pick<
   | 'lastWords' // (what that conversation said last, not the PR's latest run)
   | 'lastSteps'
   | 'lastEndedAt'
+  | 'route' // (already known: not sorted, and not started short from its last report)
 >
 // `talk`: the conversation this run goes on in, when it is not the PR's latest (one opened from Earlier, or a new one)
 export function enqueue(
