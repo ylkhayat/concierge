@@ -14,6 +14,7 @@ import {
   CircleEllipsis,
   CircleSlash,
   Clock,
+  ClockAlert,
   CornerUpRight,
   GitMerge,
   GitPullRequestArrow,
@@ -33,6 +34,7 @@ import { GIVES, GIVES_WORDS, isLong } from './layout/give.ts'
 import { TONE } from './tone.ts'
 
 const GLYPH: Record<string, LucideIcon> = {
+  ClockAlert,
   Check,
   CheckCheck,
   Circle,

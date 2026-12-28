@@ -37,13 +37,17 @@ export type Run = {
   session?: string // its Claude session, for the resume command (newer servers)
   task?: string // what it is for, in a word or two: Revise, Ship (newer servers)
   repo?: string
+  /** it says nothing in the middle of its turn: since when, and what it did last (server/launches.ts quietOf) */
+  quiet?: { since: string; did?: string }
+  /** you asked what it is doing, and what it said to that */
+  asked?: { at: string; answer?: string; answeredAt?: string }
 }
 export type Held = Slot & { pr?: string; label?: string; run?: string }
 export type Host = { name: string; up: boolean; here: boolean }
 /** What the Inbox says about a run's work: its key there (pr:<id> / ticket:<id>), how it ranks, and why in words. */
 export type Asked = { key: string; rank: string; why: string }
 
-export type Mark = 'working' | 'queued' | 'watching' | 'job' | 'finished' | 'failed' | 'asks'
+export type Mark = 'working' | 'queued' | 'watching' | 'job' | 'finished' | 'failed' | 'asks' | 'silent'
 export const SECTIONS = [
   { id: 'needs', label: 'Needs you' },
   { id: 'working', label: 'Working' },
@@ -137,7 +141,7 @@ export function rowsOf(runs: Run[], slots: Held[], asked: Asked[] = []): AgentRo
     const slot = heldBy(run, slots),
       where = [run.machine ?? slot?.machine, slot ? poolName(slot) : undefined].filter(Boolean).join(', ') || undefined
     const section: SectionId =
-      ask || jobFailed
+      ask || jobFailed || run.quiet
         ? 'needs'
         : run.state === 'running'
           ? 'working'
@@ -153,17 +157,19 @@ export function rowsOf(runs: Run[], slots: Held[], asked: Asked[] = []): AgentRo
         ? 'failed'
         : ask
           ? 'asks'
-          : section === 'working'
-            ? 'working'
-            : section === 'queued'
-              ? 'queued'
-              : section === 'waiting'
-                ? job
-                  ? 'job'
-                  : watch
-                    ? 'watching'
-                    : 'job'
-                : 'finished'
+          : run.quiet
+            ? 'silent'
+            : section === 'working'
+              ? 'working'
+              : section === 'queued'
+                ? 'queued'
+                : section === 'waiting'
+                  ? job
+                    ? 'job'
+                    : watch
+                      ? 'watching'
+                      : 'job'
+                  : 'finished'
     const parentRef = run.parent
       ? (refs.get(run.parent) ?? (run.parent.includes('#') ? `#${run.parent.split('#')[1]}` : undefined))
       : undefined
@@ -240,6 +246,11 @@ export function lineOf(r: AgentRow, now: number): string {
   }
   if (r.ask) parts.push(r.ask.why)
   else if (failed) parts.push(`Its job failed: ${failed.run}`)
+  else if (run.quiet)
+    parts.push(
+      `Nothing from it for ${elapsed(run.quiet.since, now)}`,
+      ...(run.quiet.did ? [`last: ${run.quiet.did}`] : []),
+    )
   else if (run.state === 'running')
     parts.push(run.doing ?? 'Working', ...(r.where ? [r.where] : []), ...(help ? [help] : []))
   else if (run.state === 'queued') parts.push('Queued')
@@ -254,6 +265,10 @@ export function lineOf(r: AgentRow, now: number): string {
 }
 /** A row's quiet phrase after its title: what it does now, in a few words (where it runs and for how long are the
  *  row's own columns, so they are not said here). */
+const silentWords = (run: Run, now = Date.now()) =>
+  [`nothing for ${elapsed(run.quiet!.since, now)}`, run.quiet!.did && `last: ${run.quiet!.did}`]
+    .filter(Boolean)
+    .join(', ')
 export function hintOf(r: AgentRow): string {
   if (r.vanishedAt) return 'Finished just now'
   const run = r.run,
@@ -263,6 +278,7 @@ export function hintOf(r: AgentRow): string {
   const cmds = Math.max(0, run.tasks - (run.helpers ?? 0))
   if (r.ask) return r.ask.why
   if (failed) return `Its job failed: ${failed.run}`
+  if (run.quiet) return silentWords(run)
   if (run.state === 'running')
     return [run.doing ?? 'Working', run.helpers ? n(run.helpers, 'helper') : ''].filter(Boolean).join(' · ')
   if (run.state === 'queued') return 'Queued'
@@ -283,6 +299,8 @@ export function standingOf(r: AgentRow): Standing {
       return { state: 'failed' }
     case 'asks':
       return { state: 'asks' }
+    case 'silent':
+      return { state: 'silent' }
     case 'working':
       return { state: 'working' }
     case 'queued':
@@ -305,6 +323,9 @@ export const repoShort = (repo?: string) => repo?.split('/').pop() ?? ''
 export const noteOf = (r: AgentRow): string => {
   // ("Failed · while running checks": its word is in the row's state already)
   const doing = r.mark === 'queued' || r.vanishedAt ? '' : hintOf(r).replace(/^(failed|asks you|working)( · |$)/i, '')
+  // (what it said when you asked says more than its last step)
+  const said = r.mark === 'working' && r.run.asked?.answer
+  if (said) return [repoShort(r.run.repo), `it says: ${said}`].filter(Boolean).join(' · ')
   return [repoShort(r.run.repo), /^finished$/i.test(doing) ? '' : doing].filter(Boolean).join(' · ')
 }
 
@@ -324,17 +345,19 @@ export const stateWord = (r: AgentRow): string =>
     ? 'Finished'
     : r.mark === 'failed'
       ? 'Failed'
-      : r.mark === 'asks'
-        ? 'Asked you'
-        : r.mark === 'working'
-          ? 'Working'
-          : r.mark === 'queued'
-            ? 'Queued'
-            : r.mark === 'watching'
-              ? 'Watching'
-              : r.mark === 'job'
-                ? 'Running a job'
-                : 'Finished'
+      : r.mark === 'silent'
+        ? 'Not responding'
+        : r.mark === 'asks'
+          ? 'Asked you'
+          : r.mark === 'working'
+            ? 'Working'
+            : r.mark === 'queued'
+              ? 'Queued'
+              : r.mark === 'watching'
+                ? 'Watching'
+                : r.mark === 'job'
+                  ? 'Running a job'
+                  : 'Finished'
 
 /** The sentence beside the heading: "3 working · 1 queued · 2 of 4 worktrees in use". */
 export function summaryOf(runs: Run[], slots: Held[]): string {

@@ -201,7 +201,7 @@ import {
   variantOf,
 } from './mock/explain.mjs'
 import { conductorMock } from './mock/conductor.mjs'
-import { history, PICTURE, records } from './mock/runs.mjs'
+import { history, PICTURE, recordOf } from './mock/runs.mjs'
 const STARTED = Date.now()
 const DROPPED = { at: 0 } // MOCK_EVENTS_DROP: when the streams were cut (-1: armed)
 const EVENT_SEQ = { n: 1 } // the stream's ids, as the server numbers its patches
@@ -2112,9 +2112,13 @@ const mock = http
     }
     // the runs that ended (mock/runs.mjs), and one of them whole
     if (p === '/agents/history') return json(res, history())
+    const goOn = /^\/runs\/([^/]+)\/continue$/.exec(p)
+    if (goOn && req.method === 'POST')
+      return setTimeout(() => json(res, { how: recordOf(decodeURIComponent(goOn[1]))?.on?.how ?? 'continue' }), 600)
+    if (p === '/running/ask' && req.method === 'POST') return setTimeout(() => json(res, { ok: true }), 600)
     const past = /^\/runs\/([^/]+)$/.exec(p)
     if (past) {
-      const r = records.find((x) => x.id === decodeURIComponent(past[1]))
+      const r = recordOf(decodeURIComponent(past[1]))
       return r ? json(res, r) : json(res, { error: 'That run is no longer kept' }, 404)
     }
     if (p === '/assistant/kept')
@@ -3641,6 +3645,9 @@ const mock = http
             {
               machine: 'studio',
               doing: 'Implementing',
+              ...(/mock=silent/.test(req.headers.referer ?? '') && {
+                quiet: { since: ago(12), did: 'ran `pnpm test server/mail`' },
+              }),
               costUsd: 0.62,
               session: 'mock-session-2',
               tasks: 1,

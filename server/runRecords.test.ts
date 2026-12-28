@@ -160,3 +160,49 @@ test('a record left open by a server that went is found by the self-check and cl
   assert.equal(state.runs!['run:left'].ended, 'interrupted')
   assert.deepEqual(looseRecords(), [])
 })
+
+const { askNow, goOn, onward } = await import('./run/onward.ts')
+const notes = { pr: ' (pr)', exec: ' (exec)' }
+const keep = () => {
+  const at = join(tmp, 'home', '.claude', 'projects', 'x')
+  mkdirSync(at, { recursive: true })
+  writeFileSync(join(at, 'conv-1.jsonl'), '')
+}
+const first = () => state.runs![Object.keys(state.runs!).find((k) => k.startsWith('job:'))!]
+
+test('a run whose conversation is kept goes on in it; one whose conversation is gone starts anew from its summary', async () => {
+  const r = first()
+  assert.deepEqual(onward(r), { how: 'new', why: 'gone', full: 0.62 })
+  keep()
+  assert.deepEqual(onward(r), { how: 'continue', full: 0.62 })
+  assert.deepEqual(onward({ ...r, context: { used: 95, of: 100 } }), { how: 'new', why: 'full', full: 0.95 })
+  assert.equal(onward({ ...r, id: 'run:x' }), undefined) // (a plan's or a discussion's: no agent to go on with)
+
+  assert.deepEqual(goOn(r, notes), { how: 'continue' })
+  assert.deepEqual([pr.job!.sessionId, pr.job!.said], ['conv-1', 'Continue from where you stopped'])
+  assert.deepEqual(goOn(r, notes), { error: 'An agent is at work on this already.' })
+  await until(() => pr.job!.state === 'done')
+
+  assert.deepEqual(goOn({ ...r, context: { used: 95, of: 100 } }, notes), { how: 'new' })
+  assert.notEqual(pr.job!.sessionId, 'conv-1')
+  assert.equal(pr.job!.resumed, false)
+  assert.match(pr.job!.prompt!, /You take its place[^]*please retry the export[^]*It is fixed\./)
+  await until(() => pr.job!.state === 'done')
+})
+
+test('an older conversation than the last is the one it goes on in, and what it cost so far is not counted again', async () => {
+  const r = { ...first(), session: 'conv-0', costUsd: 0.2 }
+  state.runs!['job:acme/app#1:old'] = { ...r, id: 'job:acme/app#1:old' }
+  writeFileSync(join(tmp, 'home', '.claude', 'projects', 'x', 'conv-0.jsonl'), '')
+  assert.deepEqual(goOn(r, notes), { how: 'continue' })
+  assert.deepEqual([pr.job!.sessionId, pr.job!.sessionCostBefore], ['conv-0', 0.2])
+  await until(() => pr.job!.state === 'done')
+})
+
+test('a closed pull request offers no way on, and a run that is not at work can’t be asked', () => {
+  pr.closed = true
+  assert.equal(onward(first()), undefined)
+  assert.ok('error' in goOn(first(), notes))
+  pr.closed = false
+  assert.deepEqual(askNow('acme/app#1'), { error: 'It is no longer at work.' })
+})

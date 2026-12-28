@@ -4,7 +4,7 @@
 const ago = (min) => new Date(Date.now() - min * 60_000).toISOString()
 const SEAT = 'fix(billing): handles a paused seat before it changes the proration path'
 const rec = (o) => ({ provider: 'claude', machine: 'macbookpro', ended: 'done', ...o })
-export const records = [
+const records = [
   rec({
     id: 'job:acme/app#104:1',
     key: 'acme/app#104',
@@ -151,6 +151,17 @@ const before = (n, kind, id, title, task, how, min, now) => ({
   costUsd: 0.41,
   ...(now && { now }),
 })
+/** One of them whole, with the way on from it: in its conversation, or a new one (it is full, or it is gone). */
+const ON = {
+  'job:acme/app#104:1': { how: 'continue', full: 0.62 },
+  'job:acme/app#104:2': { how: 'new', why: 'full', full: 0.94 },
+  'job:acme/app#104:3': { how: 'continue' },
+  'exec:AC-207:r7': { how: 'new', why: 'gone' },
+}
+export const recordOf = (id) => {
+  const r = records.find((x) => x.id === id)
+  return r && { ...r, ...(ON[id] && { on: ON[id] }) }
+}
 export const history = () =>
   [
     {

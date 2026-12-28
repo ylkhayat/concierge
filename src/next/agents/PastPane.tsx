@@ -4,14 +4,17 @@
 import { ArrowUpRight, Check, Image as ImageIcon, Play } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Past } from '../../../server/agentHistory.ts'
-import type { RunJob, RunRecord, Shown } from '../../../server/runRecord.ts'
+import type { Onward as RunOnward, RunJob, RunRecord, Shown } from '../../../server/runRecord.ts'
 import { Button } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import { Coded } from '../../design/Coded.tsx'
 import { SkeletonText } from '../../design/Skeleton.tsx'
 import { StateChip } from '../../design/StateMark.tsx'
 import { Md } from '../../components/Md.tsx'
-import { useApi } from '../../query.ts'
+import { refresh, useApi } from '../../query.ts'
+import { useAct } from '../../act.ts'
+import { api } from '../../lib.ts'
+import { Meter } from '../../design/Meter.tsx'
 import { Visual } from '../work/Visual.tsx'
 import '../work/board.css'
 import { hostName } from './agentRows.ts'
@@ -169,6 +172,42 @@ export const PastWait = () => (
   </div>
 )
 
+/** How full its conversation is, and the one way on: in it, or with a new agent told what it left. */
+function Onward({ r, on }: { r: RunRecord; on: RunOnward }) {
+  const go = useAct(() => api(`/runs/${encodeURIComponent(r.id)}/continue`, {}), { onDone: () => refresh('/running') })
+  const offer = on.how === 'new' ? 'Start a new one from its summary' : 'Continue this agent'
+  const [went, setWent] = useState(false)
+  const pct = on.full === undefined ? undefined : Math.round(on.full * 100)
+  const says =
+    on.why === 'gone'
+      ? 'Its conversation is no longer kept.'
+      : on.why === 'full'
+        ? `Its context is ${pct}% full: a new agent does better.`
+        : pct === undefined
+          ? 'Its conversation is kept.'
+          : `Its context is ${pct}% full.`
+  return (
+    <footer className="ag-onward">
+      <div className="ag-context">
+        {pct !== undefined && on.why !== 'gone' && (
+          <Meter label="Context" value={pct} tone={on.why === 'full' ? 'wait' : 'accent'} valueText={`${pct}% full`} />
+        )}
+        <p className="text-meta text-fg-2">{went ? 'It is under Now.' : says}</p>
+      </div>
+      <Button
+        variant="primary"
+        act={go}
+        why="above"
+        busyText={on.how === 'new' ? 'Starting it' : 'Continuing'}
+        disabled={went}
+        onClick={() => void go.run().then((v) => v && setWent(true))}
+      >
+        {offer}
+      </Button>
+    </footer>
+  )
+}
+
 export function PastPane({
   p,
   latest,
@@ -189,7 +228,7 @@ export function PastPane({
   /** walk a tour it showed again, on its work's Board: which of what it showed */
   onReplay?: (n: number) => void
 }) {
-  const q = useApi<RunRecord>(p.record ? `/runs/${encodeURIComponent(p.key)}` : undefined),
+  const q = useApi<RunRecord & { on?: RunOnward }>(p.record ? `/runs/${encodeURIComponent(p.key)}` : undefined),
     r = q.data,
     guide = p.kind === 'guide'
   return (
@@ -256,6 +295,7 @@ export function PastPane({
           </div>
         )}
       </div>
+      {r?.on && <Onward r={r} on={r.on} />}
     </div>
   )
 }

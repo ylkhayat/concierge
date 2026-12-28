@@ -44,6 +44,8 @@ import {
   type Run,
   type Watch,
 } from './agentRows.ts'
+import { Coded } from '../../design/Coded.tsx'
+import { AskRun } from './Now.tsx'
 import { slotName, type GNode, type Graph, type KidNode } from './graph.ts'
 import { Ring } from './Graph.tsx'
 import { SectionLabel } from '../kit/Row.tsx'
@@ -70,6 +72,7 @@ const TONE_OF: Record<Mark, Tone> = {
   finished: 'ok',
   failed: 'fail',
   asks: 'wait',
+  silent: 'wait',
 }
 const canOpen = (r: AgentRow) => r.run.kind === 'pr' || (r.ref !== 'stack' && r.ref !== 'run')
 
@@ -327,8 +330,22 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
         />
       </div>
       <Block name="Now" className="mt-1">
-        <p className="line-clamp-2 min-h-10 text-small text-fg-2">{lineOf(row, now)}</p>
+        <p className="line-clamp-2 min-h-10 text-small text-fg-2">
+          <Coded text={lineOf(row, now)} />
+        </p>
+        {run.quiet && (
+          <div className="mt-2 flex">
+            <AskRun run={run} toast={toast} />
+          </div>
+        )}
       </Block>
+      {run.asked && (
+        <Block name="You asked what it is doing">
+          <p className="break-words text-small text-fg-1">
+            {run.asked.answer ?? 'No answer yet. It answers between two of its steps.'}
+          </p>
+        </Block>
+      )}
       <Steps run={run} />
       {(holds.length > 0 || kids.length > 0 || parent) && (
         <Block name="Holds and started">

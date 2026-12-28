@@ -91,6 +91,7 @@ export const STATE_IDS = Object.keys(TABLE) as StateId[]
 const REST = {
   replanning: { word: 'Re-planning', tone: 'run', mark: RING },
   quiet: { word: 'Gone quiet', tone: 'wait', mark: line('Moon') },
+  silent: { word: 'Not responding', tone: 'wait', mark: line('ClockAlert') },
   progress: { word: 'In progress', tone: 'idle', mark: line('CircleDot') },
   notstarted: { word: 'Not started', tone: 'idle', mark: line('Circle') },
   later: { word: 'Not planned yet', tone: 'idle', mark: line('CircleEllipsis') },

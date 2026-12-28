@@ -255,7 +255,7 @@ export function Ring({ row }: { row: AgentRow; size?: string }) {
     <Dot tone="run" live />
   ) : m === 'queued' ? (
     <Dot tone="idle" hollow />
-  ) : m === 'asks' ? (
+  ) : m === 'asks' || m === 'silent' ? (
     <Dot tone="wait" />
   ) : m === 'failed' ? (
     <Dot tone="fail" />
@@ -266,7 +266,15 @@ export function Ring({ row }: { row: AgentRow; size?: string }) {
   )
 }
 const askWord = (r: AgentRow) =>
-  r.vanishedAt ? undefined : r.mark === 'asks' ? 'asks you' : r.mark === 'failed' ? 'failed' : undefined
+  r.vanishedAt
+    ? undefined
+    : r.mark === 'asks'
+      ? 'asks you'
+      : r.mark === 'silent'
+        ? 'not responding'
+        : r.mark === 'failed'
+          ? 'failed'
+          : undefined
 
 /** What a run works on, as the lists show it: a pull request, a ticket, a stack, a side quest, or a run of its own. */
 export const workKind = (

@@ -60,7 +60,16 @@ export function remember(keys: string[], id: string, total: number, provider: Pr
 export const sameProvider = (s: { provider?: ProviderId } | undefined, p: ProviderId) =>
   !!s && (s.provider ?? 'claude') === p
 
-export function enqueue(pr: Pr, kind: JobKind = 'review', prompt?: string, said?: string, after?: string) {
+type OwnSession = Pick<NonNullable<Pr['job']>, 'sessionId' | 'resumed' | 'sessionCostBefore' | 'provider' | 'machine'>
+// `talk`: the conversation this run goes on in, when it is not the PR's latest (one opened from Earlier, or a new one)
+export function enqueue(
+  pr: Pr,
+  kind: JobKind = 'review',
+  prompt?: string,
+  said?: string,
+  after?: string,
+  talk?: OwnSession,
+) {
   // your words for a PR whose run is back in the queue (it was requeued just as they were due): kept with it, never dropped
   if (pr.job?.state === 'queued' && kind === 'reply' && said) {
     ;(pr.job.heldWords ??= []).push(said)
@@ -146,6 +155,7 @@ export function enqueue(pr: Pr, kind: JobKind = 'review', prompt?: string, said?
             0,
         }
   if (provider !== 'claude') pr.job.provider = provider
+  if (talk) Object.assign(pr.job, talk)
   const picked = said ? takenPick() : undefined // a model picked by hand for the message that started this run (modelChoice.ts)
   if (picked) pr.job.pick = picked
   if (said) pr.job.said = said

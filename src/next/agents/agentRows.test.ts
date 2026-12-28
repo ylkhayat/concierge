@@ -276,4 +276,20 @@ test('a row says how its run stands in the words every list uses, what it is for
   assert.equal(at({ watches: [{ check: 'CI on #1', then: 'revise', until }] })[0], 'Waiting for CI')
   assert.equal(at({ watches: [{ check: 'x', then: 'y', until, run: 'pnpm eval' }] })[0], 'Waiting for a job')
   assert.equal(at({ tasks: 1 })[0], 'Waiting for a command')
+  // silent in the middle of its turn: it needs you; once it said what it is doing, that is what its row says
+  const quiet = { since: new Date(Date.now() - 12 * 60_000).toISOString(), did: 'ran `pnpm test`' }
+  assert.deepEqual(at({ state: 'running', quiet }), [
+    'Not responding',
+    'Work',
+    'nothing for 12m, last: ran `pnpm test`',
+  ])
+  assert.equal(
+    rowsOf([{ key: 'k', kind: 'pr', id: 'a/b#1', label: '#1 x', state: 'running', tasks: 0, ended: 0, quiet }], [])[0]
+      .section,
+    'needs',
+  )
+  assert.equal(
+    at({ state: 'running', asked: { at: until, answer: 'Waiting on the suite' } })[2],
+    'it says: Waiting on the suite',
+  )
 })

@@ -133,6 +133,8 @@ export function enqueueExec(
     step?: string
     attempt?: number
   },
+  /** in a new conversation, whatever the ticket had before */
+  anew = false,
 ): ExecRun | undefined {
   if (
     !ids.length ||
@@ -146,7 +148,7 @@ export function enqueueExec(
   const provider = action?.resume
     ? (Object.values(state.execs).find((r) => r.sessionId === action.resume)?.provider ?? 'claude')
     : providerFor('exec', repo)
-  const was = action?.resume ? undefined : sessionOf(ids[0]),
+  const was = action?.resume || anew ? undefined : sessionOf(ids[0]),
     own = sameProvider(was, provider) ? was : undefined
   const as = currentRole()
   const run: ExecRun = {

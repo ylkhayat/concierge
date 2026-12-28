@@ -79,8 +79,13 @@
   gap: var(--s-1);
   min-width: 88px;
 }
+/* (the age's column, the gap after it, and its own) */
+.ag-acts[data-two] {
+  min-width: calc(64px + var(--s-2) + 88px);
+}
 @container stage (max-width: 859.98px) {
-  .ag-acts {
+  .ag-acts,
+  .ag-acts[data-two] {
     min-width: 0;
   }
 }
@@ -155,6 +160,24 @@
   min-height: 0;
   padding: var(--s-4) var(--pane-pad) var(--s-6);
   overflow-y: auto;
+}
+/* its foot: how full its conversation is, and the way on */
+.ag-onward {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-3) var(--pane-pad);
+  border-top: 1px solid var(--line);
+}
+.ag-context {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: var(--s-15);
+  min-width: 0;
 }
 .ag-past-cols {
   display: grid;

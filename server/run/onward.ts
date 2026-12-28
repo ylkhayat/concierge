@@ -1,0 +1,111 @@
+// Going on with a run that ended (the Agents page's Continue): in its own conversation while that is there and has
+// room, else a new agent on the same work, told what the last one left (runRecord.ts onwardOf decides which). And a
+// run that went silent is asked what it is doing, in the middle of its turn.
+import { randomUUID } from 'node:crypto'
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fleet } from '../fleet.ts'
+import { launchOf } from '../launches.ts'
+import type { ProviderId } from '../providers.ts'
+import { onwardOf, summaryFor, type Onward, type RunRecord } from '../runRecord.ts'
+import { state } from '../store.ts'
+import { enqueueExec, ticketBusy } from './execRuns.ts'
+import { folderOf, isClaudeCode } from './orchestrator.ts'
+import { tellNow } from './prRuns.ts'
+import { enqueue } from './sessions.ts'
+
+/** Its conversation can be resumed. Claude Code's are files that are cleaned up after a while: looked for where they
+ *  are kept. One held by another machine or another tool is taken to be there: a run that finds it gone starts anew by
+ *  itself, handed what was said last (prRuns.ts, execRuns.ts). */
+export function sessionThere(r: RunRecord): boolean {
+  if (!r.session) return false
+  if (!isClaudeCode(r.provider as ProviderId) || (r.machine && r.machine !== (fleet.machine ?? r.machine))) return true
+  const at = join(folderOf(r.provider as ProviderId), 'projects')
+  try {
+    return readdirSync(at).some((dir) => existsSync(join(at, dir, `${r.session}.jsonl`)))
+  } catch {
+    return false
+  }
+}
+const execOf = (r: RunRecord) => (r.key?.startsWith('exec:') ? state.execs[r.key.slice(5)] : undefined)
+/** What its page offers: nothing for a run with no agent to go on with (a plan's, a review of your words, a stack's). */
+export function onward(r: RunRecord): Onward | undefined {
+  if (!r.id.startsWith('job:') && !r.id.startsWith('exec:')) return undefined
+  if (r.id.startsWith('job:')) {
+    const p = r.key ? state.prs[r.key] : undefined
+    if (!p || p.closed) return undefined
+  } else {
+    const x = execOf(r)
+    if (!x || x.role === 'stack' || x.ids.some((id) => /^(STACK|SIDE)-/.test(id))) return undefined
+  }
+  return onwardOf(r, sessionThere(r))
+}
+/** What its conversation has cost so far: the next run of it reports a running total. */
+const spent = (r: RunRecord) =>
+  Object.values(state.runs ?? {}).reduce((n, x) => n + (x.session === r.session ? (x.costUsd ?? 0) : 0), 0)
+
+const GO_ON = 'Continue from where you stopped. Read the work as it is now first: it may have moved since.'
+/** Go on with it. `notes`: what the words of a person carry after them, for each kind of run. Returns why it can't. */
+export function goOn(r: RunRecord, notes: { pr: string; exec: string }): { how: Onward['how'] } | { error: string } {
+  const on = onward(r)
+  if (!on) return { error: 'Nothing can go on from this run: its work is closed, or it had none.' }
+  const anew = on.how === 'new',
+    words = anew ? summaryFor(r) : GO_ON,
+    said = anew ? `Take over from the ${r.task} run that ended, from its summary` : 'Continue from where you stopped'
+  const busy = { error: 'An agent is at work on this already.' }
+  const p = r.id.startsWith('job:') ? state.prs[r.key!] : undefined
+  if (p) {
+    if (p.job?.state === 'queued' || p.job?.state === 'running') return busy
+    enqueue(
+      p,
+      'reply',
+      words + notes.pr,
+      said,
+      undefined,
+      anew
+        ? { sessionId: randomUUID(), resumed: false, sessionCostBefore: 0 }
+        : p.job?.sessionId === r.session
+          ? undefined // (the one its next run resumes anyway)
+          : {
+              sessionId: r.session!,
+              resumed: true,
+              sessionCostBefore: spent(r),
+              provider: r.provider as ProviderId,
+              ...(r.machine && { machine: r.machine }),
+            },
+    )
+    // (the runner starts none while the last one's process is still closing on its queue)
+    return (p.job?.state as string | undefined) === 'queued' || (p.job?.state as string | undefined) === 'running'
+      ? { how: on.how }
+      : busy
+  }
+  const run = execOf(r)!
+  if (run.ids.some(ticketBusy)) return busy
+  const next = enqueueExec(
+    run.ids,
+    run.repo,
+    false,
+    {
+      label: anew ? 'Taking over' : 'Continuing',
+      prompt: words + notes.exec,
+      said,
+      allowedTools: run.allowedTools,
+      byYou: true,
+      ...(!anew && { resume: r.session, costBefore: spent(r) }),
+    },
+    anew,
+  )
+  return next ? { how: on.how } : { error: 'Its repository is not set up here any more.' }
+}
+
+const ASK =
+  'A question from me, in the middle of your work: what are you doing right now, and what are you waiting for? Answer in one or two sentences, then carry on.'
+/** Ask a run at work what it is doing. The answer is read off its stream (launches.ts). Returns why it can't be asked. */
+export function askNow(key: string): { error: string } | undefined {
+  const l = launchOf(key)
+  if (!l) return { error: 'It is no longer at work.' }
+  if (!tellNow(key, ASK, 'You asked what it is doing'))
+    return { error: 'This agent takes no words in the middle of its run. You can stop it.' }
+  l.asked = { at: new Date().toISOString() }
+  return undefined
+}

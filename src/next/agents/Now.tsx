@@ -4,6 +4,7 @@
 import { Square } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { api } from '../../lib.ts'
+import { refresh } from '../../query.ts'
 import { useAct } from '../../act.ts'
 import { useArm } from '../../arm.tsx'
 import { baseOf } from '../../components/Running.tsx'
@@ -68,6 +69,31 @@ export function StopRun({ run, toast }: { run: AgentRow['run']; toast: Toast }) 
   )
 }
 
+/** Ask a run gone silent what it is doing: told to it between its steps, its answer is on its line and in its pane. */
+export function AskRun({ run, toast, short }: { run: AgentRow['run']; toast: Toast; short?: boolean }) {
+  const ask = useAct(() => api('/running/ask', { key: run.key }), {
+    onDone: () => refresh('/running'),
+    onError: (e) => toast(e.message, 'error'),
+  })
+  const words = short ? 'Ask' : 'Ask what it is doing' // (by where it stands: a row has room for one)
+  const waits = !!run.asked && !run.asked.answer
+  return (
+    <Button
+      variant="quiet"
+      size="sm"
+      act={ask}
+      why="none"
+      busyText="Asking"
+      disabled={waits}
+      label="Ask what it is doing"
+      tip={waits ? 'Asked: it answers between two of its steps' : short ? 'Ask what it is doing' : undefined}
+      onClick={() => void ask.run()}
+    >
+      {words}
+    </Button>
+  )
+}
+
 export function AgentList({
   rows,
   sel,
@@ -105,6 +131,13 @@ export function AgentList({
   const sections = sectionsOf(here.filter((r) => (!pinned || r.section === pinned) && hit(r)))
   const actionsOf = (r: AgentRow): ReactNode => {
     if (r.vanishedAt) return undefined
+    if (r.mark === 'silent')
+      return (
+        <>
+          <AskRun run={r.run} toast={toast} short />
+          {r.run.kind !== 'plan' && r.run.kind !== 'other' && <StopRun run={r.run} toast={toast} />}
+        </>
+      )
     if (r.section === 'needs' && canOpen(r))
       return (
         <Button variant="quiet" size="sm" onClick={() => onOpen(r)}>
@@ -169,18 +202,23 @@ export function AgentList({
                 {...{ title: <Named task={taskOf(r)} refer={r.ref} title={r.title} /> }}
                 label={plainWords(`${taskOf(r)} ${r.ref} ${r.title}, ${wordOf(at)}`)}
                 {...(narrow
-                  ? { size: '2' as const, sub: <Under at={at} rest={[age, note]} /> }
+                  ? { size: '2' as const, sub: <Under at={at} rest={[r.mark === 'silent' ? undefined : age, note]} /> }
                   : {
-                      hint: note,
+                      hint: <Coded text={note} />,
                       slots: [
                         { w: 144, node: <StateWord at={at} />, align: 'start' as const, key: 'state' },
-                        { w: 64, node: age, key: 'age' },
+                        // (two controls take the age's place: it says for how long it has been silent instead)
+                        ...(r.mark === 'silent' ? [] : [{ w: 64, node: age, key: 'age' }]),
                       ],
                     })}
                 current={sel === `a:${r.key}`}
                 onClick={() => onPick(`a:${r.key}`)}
                 shown
-                actions={<span className="ag-acts">{actionsOf(r)}</span>}
+                actions={
+                  <span className="ag-acts" data-two={r.mark === 'silent' || undefined}>
+                    {actionsOf(r)}
+                  </span>
+                }
               />
             )
           })}
