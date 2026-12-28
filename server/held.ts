@@ -42,15 +42,16 @@ const commitsOf = (patch: string) => patch.split(/^(?=From [0-9a-f]{40} )/m).fil
 
 export const fixesOf = (pending: Pick<Fix, 'subjects' | 'patch'>[]): HeldFix[] =>
   pending.flatMap((f) => {
-    const parts = commitsOf(f.patch)
+    const parts = commitsOf(f.patch),
+      said = f.subjects ?? [] // (a record of an older server may name none)
     // (a patch that does not split as its subjects say is shown as one)
-    if (parts.length !== f.subjects.length) return [{ subject: f.subjects[0] ?? 'A fix', ...sizeOf(f.patch) }]
-    return parts.map((p, i) => ({ subject: f.subjects[i], ...sizeOf(p) }))
+    if (parts.length !== said.length) return [{ subject: said[0] ?? 'A fix', ...sizeOf(f.patch) }]
+    return parts.map((p, i) => ({ subject: said[i], ...sizeOf(p) }))
   })
 
 /** How many of each a pull request has, as the preview will list them. */
 export const countsOf = (pending: Pick<Fix, 'subjects'>[], drafts: unknown[]) => ({
-  fixes: pending.reduce((n, f) => n + Math.max(1, f.subjects.length), 0),
+  fixes: pending.reduce((n, f) => n + Math.max(1, f.subjects?.length ?? 1), 0),
   replies: drafts.length,
 })
 
