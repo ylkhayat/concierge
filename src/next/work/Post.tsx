@@ -54,7 +54,7 @@ export function choicesOf(found: number): Choice[] {
       event: 'APPROVE',
       drop: true,
       label: 'Approve without them',
-      hint: 'Approves with only your note. The findings stay in crit, unposted',
+      hint: 'Approves with only your note. The findings stay here, unposted',
       icon: Check,
     },
   ]
@@ -68,11 +68,15 @@ const same = (a: Verdict, b: Verdict) => a.event === b.event && !!a.drop === !!b
 
 export function PostDialog({
   pr,
+  found,
+  dropped = 0,
   pick,
   onClose,
   toast,
 }: {
   pr: PrView
+  found: number // the findings that go out, as the button that opened this says them
+  dropped?: number // the ones you left out
   pick?: Verdict
   onClose: () => void
   toast: (m: string, tone?: 'ok' | 'error') => void
@@ -80,7 +84,6 @@ export function PostDialog({
   const [note, setNote] = useDraft(`submit:${pr.id}`)
   const [gif, setGif] = useState(''),
     [which, setWhich] = useState('')
-  const found = pr.crit?.aiComments ?? 0
   const all = choicesOf(found)
   const first = all.find((c) => pick && same(c, pick)) ?? all[0]
   const rest = all.filter((c) => c !== first)
@@ -121,8 +124,8 @@ export function PostDialog({
       {...named(
         `Decide on #${pr.number}`,
         found
-          ? `${found} finding${found === 1 ? '' : 's'} from the review. Nothing reaches GitHub before you press one of the three.`
-          : 'The review found nothing to flag. Nothing reaches GitHub before you press.',
+          ? `${found} finding${found === 1 ? '' : 's'} from the review${dropped ? `, ${dropped} dropped` : ''}. Nothing reaches GitHub before you press one of the three.`
+          : `${dropped ? 'You dropped every finding of the review' : 'The review found nothing to flag'}. Nothing reaches GitHub before you press.`,
       )}
       open
       onClose={onClose}

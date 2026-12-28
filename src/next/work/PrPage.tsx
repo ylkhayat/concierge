@@ -497,7 +497,8 @@ export function NextPrThread(given: PrThreadProps) {
   // the findings: listed under the Board's map; how many go out is the server's to say (crit's own review: its counts)
   const ofPr = { pr: pr.id },
     kept = useSignal('findings-to-post', ofPr) ?? 0,
-    keptBlocking = useSignal('findings-blocking', ofPr) ?? 0
+    keptBlocking = useSignal('findings-blocking', ofPr) ?? 0,
+    leftOut = useSignal('findings-dropped', ofPr) ?? 0
   const ownRead = !pr.mine && !!pr.crit?.findings
   const found = ownRead ? kept : (pr.crit?.aiComments ?? 0),
     blocking = ownRead ? keptBlocking : (pr.crit?.blocking ?? 0)
@@ -1571,7 +1572,16 @@ export function NextPrThread(given: PrThreadProps) {
       <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>
         {dlg === 'details' && <DetailList items={metaItems} />}
       </Details>
-      {submit && <PostDialog pr={pr} pick={submit} onClose={() => setSubmit(undefined)} toast={toast} />}
+      {submit && (
+        <PostDialog
+          pr={pr}
+          found={found}
+          dropped={leftOut}
+          pick={submit}
+          onClose={() => setSubmit(undefined)}
+          toast={toast}
+        />
+      )}
     </>
   )
 }

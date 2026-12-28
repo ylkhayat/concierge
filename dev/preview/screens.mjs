@@ -175,6 +175,17 @@ export const SCREENS = [
       { there: '.fd-list > li:nth-child(2) .fd-row[data-on]' },
     ],
   ],
+  // posting it: the dialog says what goes out as its button does (#104 has one of five dropped)
+  [
+    'work-more',
+    'pr-104-findings-post',
+    '/review?pane=board&mock=findings#acme/app%23104',
+    'developer',
+    [
+      { press: 'button', says: 'Post review' },
+      { there: 'dialog[open]', says: '4 findings from the review, 1 dropped' },
+    ],
+  ],
   ['work-more', 'pr-104-findings-no-map', '/review?pane=check#acme/app%23104', 'developer'],
   ['work-more', 'pr-102-findings-ways', '/review?pane=check&mock=check#acme/app%23102', 'developer'],
   ['work-more', 'pr-102-findings-lane', '/review?pane=check&lane=open&mock=check#acme/app%23102', 'developer'],
