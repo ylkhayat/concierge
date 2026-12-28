@@ -76,11 +76,13 @@ import { slot } from '../roles.ts'
 import { suggestCompliance } from '../complianceScan.ts'
 import { allowed as allowedLogins } from '../access.ts'
 import { missingError, missingFor, skillFile } from '../setup.ts'
-import { launchesNow, listed, PURPOSE_DOING } from '../launches.ts'
+import { launchesNow, launchOf, listed, PURPOSE_DOING, quietOf } from '../launches.ts'
 import { config, save, slow, state, type ExecRun, addSpend } from '../store.ts'
 import { tailnetOwner } from '../tailscale.ts'
 import { runs as pastRuns, stateEpoch } from '../lifecycle.ts'
-import { moreOf, pastOf } from '../agentHistory.ts'
+import { pastOf } from '../agentHistory.ts'
+import { execTask, jobTask, PURPOSE_TASK } from '../runRecord.ts'
+import { stateOfPr } from '../../shared/workState.ts'
 import { shq } from '../shell.ts'
 import { connectionsRoutes } from '../routes/connections.ts'
 import { codebaseRoutes } from '../routes/codebase.ts'
@@ -94,7 +96,7 @@ import { settingsRoutes } from '../routes/settings.ts'
 import { dropLeases, shipTogether, startBatch, wakeKey } from './alertsFeed.ts'
 import { alignLater, pushConnectors } from './align.ts'
 import { continueExec } from './answers.ts'
-import { type Queued, doPoll, healthView } from './core.ts'
+import { type Queued, doPoll, healthView, views } from './core.ts'
 import { liveFor, replanningWhy } from './drivers.ts'
 import { type Linked, linksOfTicket } from './linked.ts'
 import { awayHere, scopeOf } from './scopeView.ts'
@@ -1010,6 +1012,8 @@ export function runningRuns() {
     costUsd?: number
     kids: ReturnType<typeof kidsOf>
     session?: string
+    task?: string // what it is for, in a word or two: Revise, Ship (runRecord.ts)
+    repo?: string
   }[] = []
   // parent: whom a side quest works for (it is drawn under it); helpers: the agents it fanned out, still at work
   const add = (
@@ -1025,6 +1029,8 @@ export function runningRuns() {
     doing?: string,
     costUsd?: number,
     session?: string,
+    task?: string,
+    repo?: string,
   ) => {
     const l = live(key),
       helpers = l.filter((t) => t.kind === 'agent' && !t.endedAt).length
@@ -1046,6 +1052,8 @@ export function runningRuns() {
       watches: watchesOf(key),
       kids: kidsOf(key),
       ...(session && { session }),
+      ...(task && { task }),
+      ...(repo && { repo }),
     })
   }
   for (const p of Object.values(state.prs)) {
@@ -1065,6 +1073,8 @@ export function runningRuns() {
         on ? JOB_DOING[j!.kind] : undefined,
         j?.sessionCostUsd,
         j?.sessionId,
+        j && jobTask(j),
+        p.repo,
       )
   }
   for (const r of Object.values(state.execs)) {
@@ -1084,6 +1094,8 @@ export function runningRuns() {
         on && r.state === 'running' && r.phase ? phaseDoing(r.phase) : undefined,
         r.costUsd,
         r.sessionId,
+        execTask(r),
+        r.repo,
       )
   }
   // a planner at work on a plan: an agent as any other, so the chat box of its page and the count of agents say it
@@ -1102,6 +1114,7 @@ export function runningRuns() {
         'Planning',
         undefined,
         p.sessionId,
+        'Plan',
       )
   // every other model run of this process (launches.ts): one its own engine lists above is found by what it works
   // for; a pull request with a run and no job is listed as that pull request's; the rest by what they are for
@@ -1110,6 +1123,7 @@ export function runningRuns() {
     if (runs.some((r) => r.key === key)) continue
     const pr = state.prs[key],
       doing = PURPOSE_DOING[l.purpose] ?? 'Working'
+    const task = PURPOSE_TASK[l.purpose]
     if (pr)
       add(
         key,
@@ -1122,8 +1136,27 @@ export function runningRuns() {
         undefined,
         undefined,
         l.work?.label || doing,
+        undefined,
+        undefined,
+        task,
+        pr.repo,
       )
-    else add(key, 'other', l.id, l.work?.label || doing, 'running', l.at, undefined, undefined, undefined, doing)
+    else
+      add(
+        key,
+        'other',
+        l.id,
+        l.work?.label || doing,
+        'running',
+        l.at,
+        undefined,
+        undefined,
+        undefined,
+        doing,
+        undefined,
+        undefined,
+        task,
+      )
   }
   return runs
 }
@@ -1437,27 +1470,17 @@ export function startTicketBoard() {
     void pollTickets()
     return c.json({ id: r.id })
   })
-  // the agents no longer at work (agentHistory.ts): the runs that ended and the guide's kept answers, for "Earlier"
+  // the agents no longer at work (agentHistory.ts), for "Earlier": a line each
   app.get('/agents/history', async (c) => {
     const days = Math.min(90, Number(c.req.query('days')) || 30)
     const tickets = new Map(ticketViews().map((t) => [t.id, t.title]))
     const kept = (state.assistant?.kept ?? []).filter((k) => Date.now() - k.at < days * 864e5)
+    const prs = new Map(views().map((v) => [v.id, stateOfPr(v).state]))
     return c.json(
-      pastOf(await pastRuns(days), kept, {
+      pastOf(Object.values(state.runs ?? {}), await pastRuns(days), kept, {
         pr: (id) => state.prs[id]?.title,
         ticket: (id) => tickets.get(id),
-        // what the state still holds of that run: only while it is the work's latest (a PR keeps one job, a ticket its runs)
-        more: (r) => {
-          const job = r.entity === 'job' ? state.prs[r.id]?.job : undefined
-          const rec = r.entity === 'job' ? (job?.queuedAt === r.run ? job : undefined) : state.execs[r.run]
-          return rec
-            ? moreOf({
-                summary: rec.summary,
-                directions: rec.next?.directions,
-                tasks: state.background?.[r.entity === 'job' ? r.id : `exec:${r.run}`],
-              })
-            : undefined
-        },
+        now: (id) => prs.get(id),
       }),
     )
   })
@@ -1496,8 +1519,14 @@ export function startTicketBoard() {
       { name: fleet.machine ?? 'this machine', up: true, here: true },
       ...[...machines.values()].map((m) => ({ name: m.name, up: !!m.status, here: false })),
     ]
+    // one that says nothing in the middle of its turn, and what it answered when you asked (launches.ts)
+    const heard = runs.map((r) => {
+      const l = r.state === 'running' ? launchOf(r.key) : undefined,
+        quiet = l && quietOf(l)
+      return { ...r, ...(quiet && { quiet }), ...(l?.asked && { asked: l.asked }) }
+    })
     return c.json({
-      runs: runs.sort(
+      runs: heard.sort(
         (a, b) =>
           Number(b.state !== 'done') - Number(a.state !== 'done') || (b.since ?? '').localeCompare(a.since ?? ''),
       ),

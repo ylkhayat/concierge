@@ -18,14 +18,70 @@
 .ag-side .row-hit {
   padding-left: 28px;
 }
-/* the list's width (its own stage) decides what a row keeps: a narrow list drops where each run is */
-@container stage (max-width: 699.98px) {
-  .row-slot:has(> .ag-where),
-  .ag-list .row-title + .row-slot {
-    display: none;
-  }
-  .ag-list .row-title {
-    flex: 1 1 0;
+/* the two headings of the list, Now and Earlier: a step over the names of their parts */
+.ag-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: var(--row-h);
+  min-width: 0;
+  margin-top: var(--s-2);
+  padding-inline: var(--pane-pad);
+  color: var(--fg-1);
+  font-size: var(--fs-small);
+  font-weight: var(--font-weight-medium);
+}
+/* (the button's own padding hangs out, so its chevron stands where the rows' marks do) */
+.ag-fold {
+  margin-left: calc(-1 * var(--s-2));
+  color: inherit;
+}
+.ag-chev {
+  transition: rotate var(--dur) var(--ease-out, ease-out);
+}
+.ag-chev[data-open] {
+  rotate: 90deg;
+}
+/* a run's name: what it is for in a column of its own, so the work under one another lines up, then the work */
+.ag-row .row-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+.ag-row .row-title.block {
+  display: flex;
+}
+.ag-task {
+  flex: none;
+  min-width: 52px;
+  font-weight: var(--font-weight-semibold, 600);
+}
+.ag-ref {
+  flex: none;
+  color: var(--fg-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+}
+.ag-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the runs of a piece of work, one step in under it */
+.ag-under {
+  margin-left: calc(var(--pane-pad) + var(--s-3));
+}
+/* a row's control has its place whether the row has one or not: the ages and states stay in line */
+.ag-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-1);
+  min-width: 88px;
+}
+@container stage (max-width: 859.98px) {
+  .ag-acts {
+    min-width: 0;
   }
 }
 .ag-empty {
@@ -41,6 +97,148 @@
   .ag-panes > .pane-side {
     width: var(--list-w-ultra);
   }
+}
+
+/* a run that ended is read beside the list: it takes the larger share */
+@container stage (min-width: 700px) {
+  .ag-looking-back > .pane-main {
+    flex: 1 1 0;
+  }
+  .ag-looking-back > .pane-side {
+    flex: 1 1 0;
+    width: auto;
+  }
+}
+@container stage (min-width: 1700px) {
+  .ag-looking-back > .pane-side {
+    flex-grow: 1.5;
+  }
+}
+.ag-past {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  height: 100%;
+}
+.ag-past-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--pane-pad);
+  border-bottom: 1px solid var(--line);
+}
+.ag-past-head h2 {
+  color: var(--fg-1);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+.ag-past-task {
+  margin-right: var(--s-1);
+  color: var(--fg-3);
+  font-weight: 400;
+}
+.ag-past-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  margin-top: var(--s-1);
+  color: var(--fg-2);
+  font-size: var(--fs-small);
+}
+.ag-past-body {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: var(--s-4) var(--pane-pad) var(--s-6);
+  overflow-y: auto;
+}
+.ag-past-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-6);
+}
+@container stage (min-width: 1100px) {
+  .ag-past-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ag-past-cols > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-width: 0;
+}
+.ag-sect {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.ag-sect > h3 {
+  color: var(--fg-1);
+  font-size: var(--fs-meta);
+  font-weight: var(--font-weight-medium);
+}
+.ag-asked {
+  max-width: var(--measure);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--radius-ctl);
+  background: var(--fill);
+  color: var(--fg-1);
+  font-size: var(--fs-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ag-said {
+  max-width: var(--measure);
+}
+.ag-ways > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--row-h);
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--radius-ctl);
+  color: var(--fg-2);
+  font-size: var(--fs-small);
+}
+.ag-ways > li[data-took] {
+  background: var(--fill);
+  color: var(--fg-1);
+  font-weight: var(--font-weight-medium);
+}
+.ag-took {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--st-ok-text, var(--fg-2));
+  font-size: var(--fs-meta);
+  font-weight: 400;
+}
+.ag-jobs > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  min-height: var(--row-h-sm);
+}
+.ag-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--s-3);
+  font-size: var(--fs-small);
+}
+.ag-facts dt {
+  color: var(--fg-3);
+  font-size: var(--fs-meta);
+}
+.ag-facts dd {
+  color: var(--fg-1);
+  font-weight: var(--font-weight-medium);
 }
 
 /* the graph's boxes, on the Board's dotted ground (frame.css .ground): a machine and an agent are soft boxes (.soft-box),

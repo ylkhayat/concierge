@@ -1,138 +1,148 @@
-// Earlier: the agents no longer at work, under the ones that are (GET /agents/history, server/agentHistory.ts). One
-// row per run that ended and per answer the guide gave. A row opens that agent in the inspector (PastPane.tsx): how it
-// ended, what it left, and the one way on (continue it in its own session, or walk a guide's tour again).
-import { Play } from 'lucide-react'
+// Earlier: the runs that ended, under the ones at work (GET /agents/history, server/agentHistory.ts), by the work they
+// were for, the newest work first. A piece of work is one line that opens on its runs; a run opens beside the list
+// (PastPane.tsx). An answer of the guide, or a run for no work in particular, is its own line.
+import { ChevronRight } from 'lucide-react'
+import { useState } from 'react'
 import type { Past } from '../../../server/agentHistory.ts'
-import { IconButton } from '../../design/Button.tsx'
+import { Button } from '../../design/Button.tsx'
 import { Coded } from '../../design/Coded.tsx'
 import { plainWords } from '../../design/codeWords.ts'
 import { SkeletonRows } from '../../design/Skeleton.tsx'
-import { useApi, useLive } from '../../query.ts'
-import { ListRow, SectionLabel } from '../kit/Row.tsx'
-import { elapsed } from './agentRows.ts'
-import { byWork } from './past.ts'
+import { StateMark } from '../../design/StateMark.tsx'
+import { wordOf } from '../../../shared/workState.ts'
+import { ListRow } from '../kit/Row.tsx'
+import { repoShort } from './agentRows.ts'
+import { byWork, dayOf, dayTime, endState, endWords, pastMatches, thisWeek, workState } from './past.ts'
+import { Heading } from './Part.tsx'
+import { Named, StateWord, Under } from './Now.tsx'
 
-export const TONE: Record<Past['ended'], string> = {
-  done: 'bg-ok',
-  failed: 'bg-fail',
-  cancelled: 'bg-fg-4',
-  interrupted: 'bg-wait',
-}
-export const ENDED: Record<Past['ended'], string> = {
-  done: 'Finished',
-  failed: 'Failed',
-  cancelled: 'Stopped',
-  interrupted: 'Cut off',
-}
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
-export const mins = (ms: number) =>
-  ms < 90_000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.round(ms / 60_000)}m`
-
-/** What a row says after its title: how it ended, then what is worth knowing of it, each once. */
-export function pastHint(p: Past): string {
-  if (p.kind === 'guide') return p.tour ? `Answered with a tour of ${n(p.tour, 'step')}` : 'Answered in words'
-  return [
-    `${ENDED[p.ended]}${p.ended === 'failed' && p.error ? `: ${p.error.split('\n')[0]}` : ''}`,
-    p.ms && `ran ${mins(p.ms)}`,
-    p.steers && `steered ${p.steers}×`,
-    p.skills?.length && n(p.skills.length, 'skill'),
-  ]
-    .filter(Boolean)
-    .join(' · ')
+const WHEN = 160 // the day's column: as wide as Now's age and control, so the states stand in one line
+const PAGE = 20 // works drawn before "Show more"
+const GONE: Partial<Record<Past['kind'], string>> = {
+  pr: 'A pull request no longer listed',
+  ticket: 'A ticket no longer listed',
 }
-export const pastMatches = (p: Past, words: string) =>
-  !words ||
-  `${p.ref} ${p.title} ${p.what} ${pastHint(p)} ${p.repo ?? ''}`.toLowerCase().replace(/#/g, '').includes(words)
+export const titleOf = (p: Past) => p.title || GONE[p.kind] || 'A run'
 
 export function Earlier({
+  list,
+  loading,
   now,
-  basic,
   words,
+  narrow,
   current,
   onPick,
-  onReplay,
 }: {
+  list?: Past[]
+  loading: boolean
   now: number
-  basic: boolean
   words: string
-  /** the key of the one open in the inspector */
+  /** a row takes two lines */
+  narrow: boolean
+  /** the key of the one open beside the list */
   current?: string
   onPick: (p: Past) => void
-  onReplay: (repo: string, q: string, kept: string) => void
 }) {
-  const q = useApi<Past[]>('/agents/history')
-  useLive(['/running'], () => q.refetch(), 60_000) // a run that ends leaves the list above and comes here
-  if (!q.data)
-    return q.isLoading ? (
+  // the newest work is open; what you open or close stays so
+  const [hand, setHand] = useState<Record<string, boolean>>({})
+  const [most, setMost] = useState(PAGE)
+  if (!list)
+    return loading ? (
       <section aria-label="Earlier" aria-busy>
-        <SectionLabel>Earlier</SectionLabel>
-        <SkeletonRows rows={3} />
+        <Heading>Earlier</Heading>
+        <SkeletonRows rows={6} />
       </section>
     ) : null
-  // one row per piece of work: its latest run, with how many it had (the others are listed where it opens)
-  const rows = byWork(q.data).filter((w) => w.runs.some((p) => pastMatches(p, words)))
-  if (!rows.length) return null
+  const works = byWork(list).filter((w) => w.runs.some((p) => pastMatches(p, words)))
+  if (!works.length) return null
+  const first = works.find((w) => !w.alone)
+  const run = (p: Past, latest: boolean, under: boolean) => {
+    const at = endState(p, latest),
+      when = dayTime(p.at, now),
+      ended = endWords(p)
+    return (
+      <ListRow
+        key={p.key}
+        className={`ag-row ${under ? 'ag-under' : ''}`}
+        lead={<StateMark state={at} />}
+        {...{
+          title: under ? (
+            <>
+              <span className="ag-task">{p.task}</span>
+              <span className="ag-title font-normal text-fg-2">
+                <Coded text={ended} />
+              </span>
+            </>
+          ) : (
+            <Named task={p.task} title={titleOf(p)} />
+          ),
+        }}
+        label={plainWords(`${p.task} ${under ? ended : titleOf(p)}, ${wordOf(at)}, ${when}`)}
+        {...(narrow
+          ? { size: '2' as const, sub: <Under at={at} rest={[when, under ? undefined : repoShort(p.repo)]} /> }
+          : {
+              hint: under ? '' : repoShort(p.repo),
+              slots: [
+                { w: 144, node: <StateWord at={at} />, align: 'start' as const, key: 'state' },
+                { w: WHEN, node: when, key: 'when' },
+              ],
+            })}
+        current={p.key === current}
+        onClick={() => onPick(p)}
+      />
+    )
+  }
   return (
     <section aria-label="Earlier">
-      <SectionLabel count={rows.length}>Earlier</SectionLabel>
-      {rows.map(({ latest: p, runs, costUsd }) => (
-        <ListRow
-          key={p.key}
-          lead={<span aria-hidden className={`size-2 rounded-full ${TONE[p.ended]}`} />}
-          {...{
-            title: (
-              <>
-                <span className="mr-2 font-mono text-meta font-normal text-fg-3">{p.ref}</span>
-                <Coded
-                  text={p.title || (p.kind === 'pr' ? 'A pull request no longer listed' : 'A ticket no longer listed')}
-                />
-              </>
-            ),
-          }}
-          label={plainWords(`${p.ref} ${p.title}`)}
-          hint={p.kind === 'guide' ? pastHint(p) : undefined}
-          slots={[
-            // how it ended, in a column of its own: said whole on every row, whatever the title's length
-            ...(p.kind === 'guide'
-              ? []
-              : [
-                  {
-                    w: 144,
-                    node: (
-                      <span className="ag-where">
-                        {ENDED[p.ended]}
-                        {runs.length > 1 && ` · ${runs.length} runs`}
-                      </span>
-                    ),
-                    align: 'start' as const,
-                    key: 'ended',
-                  },
-                ]),
-            {
-              w: 96,
-              node: <span className="ag-where">{p.kind === 'guide' ? p.repo : p.what}</span>,
-              align: 'start',
-              key: 'what',
-            },
-            { w: 64, node: elapsed(p.at, now), key: 'when' },
-            ...(basic ? [] : [{ w: 56, node: costUsd != null ? `$${costUsd.toFixed(2)}` : '', key: 'cost' }]),
-          ]}
-          current={runs.some((r) => r.key === current)}
-          onClick={() => onPick(p)}
-          actions={
-            p.kind === 'guide' && p.tour ? (
-              <IconButton
-                size="sm"
-                icon={Play}
-                label="Walk its tour again"
-                onClick={() => onReplay(p.repo ?? '', p.title, p.id)}
-              />
-            ) : (
-              <span aria-hidden className="size-6" />
-            )
-          }
-        />
-      ))}
+      <Heading note={`${n(thisWeek(list, now), 'run')} this week, by the work they were for`}>Earlier</Heading>
+      {works.slice(0, most).map((w) => {
+        const p = w.latest
+        if (w.alone) return run(p, true, false)
+        const k = `${p.kind}:${p.id}`,
+          open = hand[k] ?? (w === first || w.runs.some((r) => r.key === current)),
+          at = workState(w),
+          runs = n(w.runs.length, 'run'),
+          day = dayOf(p.at, now)
+        return (
+          <div key={k}>
+            <ListRow
+              className="ag-row"
+              data-work={k}
+              lead={<ChevronRight aria-hidden data-open={open || undefined} className="ag-chev size-3.5" />}
+              {...{
+                title: (
+                  <>
+                    <span className="ag-ref">{p.ref}</span>
+                    <span className="ag-title">
+                      <Coded text={titleOf(p)} />
+                    </span>
+                  </>
+                ),
+              }}
+              label={plainWords(`${p.ref} ${titleOf(p)}, ${runs}, ${wordOf(at)}, ${open ? 'open' : 'closed'}`)}
+              {...(narrow
+                ? { size: '2' as const, sub: <Under at={at} rest={[runs, day]} /> }
+                : {
+                    slots: [
+                      { w: 64, node: runs, key: 'runs' },
+                      { w: 144, node: <StateWord at={at} />, align: 'start' as const, key: 'state' },
+                      { w: WHEN, node: day, key: 'day' },
+                    ],
+                  })}
+              onClick={() => setHand((h) => ({ ...h, [k]: !open }))}
+            />
+            {open && w.runs.map((r, i) => run(r, i === 0, true))}
+          </div>
+        )
+      })}
+      {works.length > most && (
+        <div className="px-pane-pad py-2">
+          <Button variant="ghost" size="sm" onClick={() => setMost((m) => m + PAGE)}>
+            {`Show ${Math.min(PAGE, works.length - most)} more`}
+          </Button>
+        </div>
+      )}
     </section>
   )
 }

@@ -3,6 +3,7 @@
 // Nothing here knows a screen. The words are for the owner, never jargon: "Watching CI on #6001, then revise".
 import type { Slot } from '../../../server/pool.ts'
 import { short } from '../../time.ts'
+import type { Standing } from '../../../shared/workState.ts'
 
 export type Watch = {
   id?: string
@@ -34,6 +35,8 @@ export type Run = {
   costUsd?: number
   kids?: import('./graph.ts').Kid[] // what it started, a helper's own under it (newer servers)
   session?: string // its Claude session, for the resume command (newer servers)
+  task?: string // what it is for, in a word or two: Revise, Ship (newer servers)
+  repo?: string
 }
 export type Held = Slot & { pr?: string; label?: string; run?: string }
 export type Host = { name: string; up: boolean; here: boolean }
@@ -44,8 +47,8 @@ export type Mark = 'working' | 'queued' | 'watching' | 'job' | 'finished' | 'fai
 export const SECTIONS = [
   { id: 'needs', label: 'Needs you' },
   { id: 'working', label: 'Working' },
-  { id: 'queued', label: 'Queued' },
   { id: 'waiting', label: 'Waiting' },
+  { id: 'queued', label: 'Queued' },
   { id: 'finished', label: 'Recent' },
 ] as const
 export type SectionId = (typeof SECTIONS)[number]['id']
@@ -268,6 +271,41 @@ export function hintOf(r: AgentRow): string {
   if (cmds) return `${n(cmds, 'command')} in the background`
   if (run.helpers) return `${n(run.helpers, 'helper agent')} at work`
   return run.ended ? `Finished · ${n(run.ended, 'command')} ended` : 'Finished'
+}
+
+/** How a run stands, in the words and the mark every list uses (shared/workState.ts). */
+export function standingOf(r: AgentRow): Standing {
+  if (r.vanishedAt) return { state: 'done' }
+  const watch = r.run.watches?.find((w) => !w.run),
+    job = r.run.watches?.some((w) => w.run)
+  switch (r.mark) {
+    case 'failed':
+      return { state: 'failed' }
+    case 'asks':
+      return { state: 'asks' }
+    case 'working':
+      return { state: 'working' }
+    case 'queued':
+      return { state: 'queued' }
+    case 'finished':
+      return { state: 'done' }
+    default:
+      return {
+        state: 'waiting',
+        what: job ? 'a job' : watch ? (/\bCI\b/.test(watch.check) ? 'CI' : 'a check') : 'a command',
+      }
+  }
+}
+/** What a run is for, in a word or two. A server from before it said so: by its kind. */
+export const taskOf = (r: AgentRow): string =>
+  r.run.task ?? (r.run.kind === 'plan' ? 'Plan' : r.run.kind === 'exec' ? 'Ship' : 'Work')
+/** A repository's short name: "app", never "acme/app". */
+export const repoShort = (repo?: string) => repo?.split('/').pop() ?? ''
+/** The quiet words of a row: the repository, then what it does, when its state's word does not say that already. */
+export const noteOf = (r: AgentRow): string => {
+  // ("Failed · while running checks": its word is in the row's state already)
+  const doing = r.mark === 'queued' || r.vanishedAt ? '' : hintOf(r).replace(/^(failed|asks you|working)( · |$)/i, '')
+  return [repoShort(r.run.repo), /^finished$/i.test(doing) ? '' : doing].filter(Boolean).join(' · ')
 }
 
 /** What the row shows in its place column: "macbookpro · pool 1", or the machine alone. */

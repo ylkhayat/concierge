@@ -11,12 +11,16 @@ import {
   machineTone,
   placeOf,
   rowsOf,
+  noteOf,
+  standingOf,
+  taskOf,
   sectionsOf,
   summaryOf,
   VANISH_MS,
   type Held,
   type Run,
 } from './agentRows.ts'
+import { wordOf } from '../../../shared/workState.ts'
 
 const NOW = Date.UTC(2026, 0, 10, 12, 0)
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString()
@@ -54,7 +58,7 @@ test('sections come in a fixed order, and only the ones with rows are there', ()
   const s = sectionsOf(arrange(rowsOf(runs, [], [{ key: 'pr:acme/web#4', rank: 'asks', why: 'Asked you a question' }])))
   assert.deepEqual(
     s.map((x) => `${x.id}:${x.count}`),
-    ['needs:1', 'working:1', 'queued:1', 'waiting:2'],
+    ['needs:1', 'working:1', 'waiting:2', 'queued:1'],
   )
 })
 
@@ -124,11 +128,11 @@ test('the sentence under a row, for each state', () => {
   assert.deepEqual(got, [
     'working:#1:Reviewing · macbookpro, pool 1 · 1 helper',
     'working:#8:Working',
-    'queued:#2:Queued',
     'waiting:#3:Watching CI on #1, then revise · gives up in 1h 00m',
     'waiting:#4:1 command running in the background',
     'waiting:#5:3 commands running in the background',
     'waiting:#7:Running a job: pnpm eval, on studio · gives up in 5m',
+    'queued:#2:Queued',
     'finished:#6:Finished 3h ago · 1 command ended',
   ])
 })
@@ -252,4 +256,24 @@ test('a machine that is down is quiet, unless jobs are meant to run on it', () =
   assert.equal(machineTone({ up: true, jobs: false }), 'ok')
   assert.equal(machineTone({ up: false, jobs: false }), 'idle')
   assert.equal(machineTone({ up: false, jobs: true }), 'wait')
+})
+
+test('a row says how its run stands in the words every list uses, what it is for, and where it is', () => {
+  const at = (o: Partial<Run>) => {
+    const [r] = rowsOf(
+      [{ key: 'k', kind: 'pr', id: 'acme/app#1', label: '#1 x', state: 'done', tasks: 0, ended: 0, ...o }],
+      [],
+    )
+    return [wordOf(standingOf(r)), taskOf(r), noteOf(r)]
+  }
+  const until = '2030-01-01T00:00:00Z'
+  assert.deepEqual(at({ state: 'running', task: 'Revise', repo: 'acme/app', doing: 'Revising' }), [
+    'Working',
+    'Revise',
+    'app · Revising',
+  ])
+  assert.deepEqual(at({ state: 'queued', repo: 'acme/app' }), ['Queued', 'Work', 'app'])
+  assert.equal(at({ watches: [{ check: 'CI on #1', then: 'revise', until }] })[0], 'Waiting for CI')
+  assert.equal(at({ watches: [{ check: 'x', then: 'y', until, run: 'pnpm eval' }] })[0], 'Waiting for a job')
+  assert.equal(at({ tasks: 1 })[0], 'Waiting for a command')
 })

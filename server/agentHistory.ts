@@ -1,9 +1,11 @@
-// The agents that are no longer at work, for the Agents page's "Earlier": one line per run that ended (a pull
-// request's, a ticket's) and per answer the guide gave, the newest first. Nothing new is stored for it: the runs are
-// the event log's (lifecycle.ts `runs`), the guide's answers are the ones it keeps to walk again (assistant.ts
-// `Kept`). A run's line opens its pull request or ticket, where its conversation is and where your next words go on
-// in its own session; a guide's line walks its tour again, with no model.
+// The agents that are no longer at work, for the Agents page's "Earlier": one line per run that ended and per answer
+// the guide gave, the newest first. A run's line is its record's (runRecord.ts); one from before records were kept is
+// read from the event log (lifecycle.ts `runs`), which says less of it; the guide's answers are the ones it keeps to
+// walk again (assistant.ts `Kept`). A line is what a list needs: the whole record is read when one is opened
+// (GET /runs/:id).
 import type { Kept } from './assistant.ts'
+import type { AnyState } from '../shared/workState.ts'
+import { execTask, jobTask, type RunRecord } from './runRecord.ts'
 
 /** A run of the event log, as `runs()` gives it (only what is read here). */
 export type PastRun = {
@@ -20,15 +22,16 @@ export type PastRun = {
   steers?: number
   error?: string
 }
+export type PastKind = 'pr' | 'ticket' | 'plan' | 'guide' | 'other'
 export type Past = {
-  key: string
-  kind: 'pr' | 'ticket' | 'guide'
-  /** what a press opens: the PR's id, the ticket's id, or the kept answer's id */
+  key: string // a record's id, `guide:<id>`, or what the event log names the run by
+  kind: PastKind
+  /** the piece of work: the PR's id, the ticket's id, the plan's; the kept answer's id */
   id: string
-  ref: string // "#102", "AC-200", "guide"
+  ref: string // "#102", "AC-200", "guide"; '' when it was for no work in particular
   title: string
-  /** the kind of work, in a word: revise, review, implement, guide */
-  what: string
+  /** what it was for, in a word or two: Revise, Ship, Tour */
+  task: string
   ended: 'done' | 'failed' | 'cancelled' | 'interrupted'
   at: string // ISO: when it ended
   ms?: number // how long it ran
@@ -37,63 +40,72 @@ export type Past = {
   skills?: string[]
   steers?: number
   error?: string
-  /** its last words, the next moves it offered and the commands it left running, when the run is still the work's
-   *  latest (an older run's are gone with the run that replaced it) */
-  said?: string
-  offered?: { title: string; pick?: boolean }[]
-  commands?: { cmd: string; ended: 'running' | 'ended' | 'stopped' }[]
-  /** a guide's: the repository it was asked on, and how many steps its tour has */
+  left?: RunRecord['left']
+  /** how its pull request stands now, in the words of every list; none: no longer listed, or a ticket's */
+  now?: AnyState
+  /** its record is kept: it can be opened whole */
+  record?: true
   repo?: string
+  /** how many steps a guide's tour has */
   tour?: number
 }
-export type More = Pick<Past, 'said' | 'offered' | 'commands'>
 export type Titles = {
   pr: (id: string) => string | undefined
   ticket: (id: string) => string | undefined
-  /** what the state still holds of that run (the route reads it: app/ticketBoard.ts) */
-  more?: (r: PastRun) => More | undefined
-}
-export const SAID_MAX = 600
-/** A run's record as the page needs it: its last words cut at a sentence, its directions by title, its commands by how they ended. */
-export function moreOf(rec: {
-  summary?: string
-  directions?: { title: string; recommended?: boolean }[]
-  tasks?: { cmd: string; kind: string; endedAt?: string; stoppedAt?: string; parent?: string }[]
-}): More | undefined {
-  const text = rec.summary?.trim() ?? ''
-  const said = text.length > SAID_MAX ? `${text.slice(0, SAID_MAX).replace(/\s+\S*$/, '')}…` : text
-  const offered = (rec.directions ?? [])
-    .slice(0, 6)
-    .map((d) => ({ title: d.title, ...(d.recommended && { pick: true }) }))
-  const commands = (rec.tasks ?? [])
-    .filter((t) => t.kind !== 'agent' && !t.parent)
-    .slice(-8)
-    .map((t) => ({
-      cmd: t.cmd.split('\n')[0].slice(0, 160),
-      ended: t.stoppedAt ? ('stopped' as const) : t.endedAt ? ('ended' as const) : ('running' as const),
-    }))
-  const m = { ...(said && { said }), ...(offered.length && { offered }), ...(commands.length && { commands }) }
-  return Object.keys(m).length ? m : undefined
+  now?: (pr: string) => AnyState | undefined
 }
 
 const ENDED = new Set(['done', 'failed', 'cancelled', 'interrupted'])
-export const PAST_MAX = 100
+export const PAST_MAX = 400
 
-export function pastOf(runs: PastRun[], kept: Kept[], titles: Titles): Past[] {
-  const out: Past[] = []
-  for (const r of runs) {
+/** What a piece of work is called on a line: its kind, id and short name. */
+export function workRef(work: string | undefined): Pick<Past, 'kind' | 'id' | 'ref'> {
+  const [, kind, id] = /^(pr|ticket|plan):(.+)$/.exec(work ?? '') ?? []
+  if (kind === 'pr') return { kind, id, ref: `#${id.split('#').pop()}` }
+  if (kind === 'ticket') return { kind, id, ref: id }
+  if (kind === 'plan') return { kind, id, ref: 'Plan' }
+  return { kind: 'other', id: '', ref: '' }
+}
+function ofRecord(r: RunRecord, titles: Titles): Past {
+  const w = workRef(r.work),
+    ms = Date.parse(r.endedAt!) - Date.parse(r.at)
+  return {
+    key: r.id,
+    ...w,
+    id: w.id || r.id,
+    title: (w.kind === 'pr' ? titles.pr(w.id) : w.kind === 'ticket' ? titles.ticket(w.id) : undefined) ?? r.title,
+    task: r.task,
+    ended: r.ended ?? 'interrupted',
+    at: r.endedAt!,
+    ...(ms > 0 && { ms }),
+    ...(r.costUsd != null && { costUsd: r.costUsd }),
+    ...(r.turns != null && { turns: r.turns }),
+    ...(r.skills?.length && { skills: r.skills }),
+    ...(r.steers && { steers: r.steers }),
+    ...(r.error && { error: r.error }),
+    ...(r.left && { left: r.left }),
+    ...(r.repo && { repo: r.repo }),
+    record: true,
+  }
+}
+
+export function pastOf(records: RunRecord[], log: PastRun[], kept: Kept[], titles: Titles): Past[] {
+  const out = records.filter((r) => r.endedAt).map((r) => ofRecord(r, titles)),
+    have = new Set(records.map((r) => r.id))
+  for (const r of log) {
     if (!ENDED.has(r.to) || (r.entity !== 'job' && r.entity !== 'exec')) continue
-    const pr = r.entity === 'job'
+    const pr = r.entity === 'job',
+      key = `${r.entity}:${r.id}:${r.run}`
     const first = pr ? r.id : r.id.split(' → ')[0]
-    if (!first) continue
+    if (!first || have.has(key)) continue
     const ms = r.startedAt ? Date.parse(r.at) - Date.parse(r.startedAt) : NaN
     out.push({
-      key: `${r.entity}:${r.id}:${r.run}`,
+      key,
       kind: pr ? 'pr' : 'ticket',
       id: first,
       ref: pr ? `#${first.split('#').pop()}` : r.id.replaceAll(' → ', ', '),
       title: (pr ? titles.pr(first) : titles.ticket(first)) ?? '',
-      what: r.kind ?? (pr ? 'run' : 'implement'),
+      task: pr ? jobTask({ kind: r.kind ?? 'Work' }) : execTask({}),
       ended: r.to as Past['ended'],
       at: r.at,
       ...(ms > 0 && { ms }),
@@ -102,7 +114,6 @@ export function pastOf(runs: PastRun[], kept: Kept[], titles: Titles): Past[] {
       ...(r.skills?.length && { skills: r.skills }),
       ...(r.steers && { steers: r.steers }),
       ...(r.error && { error: r.error.slice(0, 300) }),
-      ...titles.more?.(r),
     })
   }
   for (const k of kept)
@@ -112,12 +123,16 @@ export function pastOf(runs: PastRun[], kept: Kept[], titles: Titles): Past[] {
       id: k.id,
       ref: 'guide',
       title: k.q,
-      what: 'guide',
+      task: k.tour?.length ? 'Tour' : 'Answer',
       ended: 'done',
       at: new Date(k.at).toISOString(),
       ...(k.usd > 0 && { costUsd: k.usd }),
       repo: k.repo,
       ...(k.tour?.length && { tour: k.tour.length }),
     })
+  for (const p of out) {
+    const now = p.kind === 'pr' ? titles.now?.(p.id) : undefined
+    if (now) p.now = now
+  }
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, PAST_MAX)
 }

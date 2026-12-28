@@ -4,7 +4,7 @@
 // or (ultra) a pane of their own (Machines.tsx). The graph (graph.ts lays it out, Graph.tsx draws it) is the other view
 // of the same runs, a toggle in the header. The page never scrolls: the list does, inside itself. The words and the
 // order of the runs are agentRows.ts's.
-import { ArrowUpRight, Bot, Check, List, Network, X } from 'lucide-react'
+import { Bot, Check, List, Network, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, param, setParam, useNow } from '../../lib.ts'
 import { useAct } from '../../act.ts'
@@ -12,9 +12,8 @@ import { useApi, useLive } from '../../query.ts'
 import { useBasic } from '../../level.ts'
 import { baseOf, type Task } from '../../components/Running.tsx'
 import { atLeast, useBand } from '../../design/bands.ts'
-import { Button, IconButton } from '../../design/Button.tsx'
+import { Button } from '../../design/Button.tsx'
 import { Chip } from '../../design/Chip.tsx'
-import { Dot } from '../../design/Dot.tsx'
 import { Empty, ErrorState } from '../../design/Empty.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { SearchField } from '../../design/SearchField.tsx'
@@ -23,23 +22,21 @@ import { SkeletonRows } from '../../design/Skeleton.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import type { Tone } from '../../design/tone.ts'
 import { Bar, Page } from '../kit/Page.tsx'
-import { PageHead, useRowKeys } from '../kit/PageHead.tsx'
+import { PageHead, useBoxWidth, useRowKeys } from '../kit/PageHead.tsx'
 import { Panes, PaneScroll } from '../kit/Panes.tsx'
-import { ListRow, SectionLabel } from '../kit/Row.tsx'
 import { Earlier } from './Earlier.tsx'
+import { AgentList } from './Now.tsx'
+import { Heading } from './Part.tsx'
+import { thisWeek } from './past.ts'
 import { useInbox } from '../inbox/useInbox.ts'
 import { DOCK_ROOM } from '../dock/place.ts' // (the air at the page's foot: the graph is laid out above it)
 import { useDockVerbs, type Subject } from '../dock/verbs.ts'
 import {
   arrange,
-  elapsed,
   heldBy,
-  hintOf,
   keepVanished,
   machinesOf,
-  placeOf,
   rowsOf,
-  sectionsOf,
   SECTIONS,
   type AgentRow,
   type Held,
@@ -48,9 +45,9 @@ import {
   type SectionId,
 } from './agentRows.ts'
 import { holdKids, layout, lineage, step, STRIP_UNDER, type Dir, type GNode, type Kid } from './graph.ts'
-import { GraphView, Ring, type Proc } from './Graph.tsx'
+import { GraphView, type Proc } from './Graph.tsx'
 import { Inspector, type Ctx } from './Inspector.tsx'
-import { PastPane } from './PastPane.tsx'
+import { PastPane, PastWait } from './PastPane.tsx'
 import type { Past } from '../../../server/agentHistory.ts'
 import { MachinesPane, MachineStrip } from './Machines.tsx'
 import './agents.css'
@@ -58,6 +55,7 @@ import './agents.css'
 type Data = { runs: Run[]; slots: Held[]; jobs?: { on: string; hosts: Host[] } }
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 type View = 'list' | 'graph'
+const ONE_LINE = 860 // px of list from which a row says all of itself on one line
 const READ_MS = 4000 // how long the Inbox's word is waited for before the agents are drawn without it
 const VIEW_KEY = 'agents.view'
 const DENSE = { comfortable: 0, compact: 1, dots: 2 } as const // how much a density folds: less is roomier
@@ -133,6 +131,7 @@ export function Agents({
     filterBox = useRef<HTMLInputElement>(null)
   const [canvasEl, setCanvasEl] = useState<HTMLDivElement | null>(null)
   const band = useBand(root) ?? 'wide'
+  const twoLines = useBoxWidth(listBox) < ONE_LINE
   const size = useBoxSize(canvasEl)
   const [view, setViewState] = useState<View>(storedView)
   const setView = (v: View) => {
@@ -218,7 +217,10 @@ export function Agents({
   // (kept in the address, `earlier`: a link to it opens it, and a reload keeps it)
   const [pastKey, setPastKey] = useState(() => param('earlier'))
   const history = useApi<Past[]>('/agents/history')
+  useLive(['/agents', '/running'], () => history.refetch(), 60_000) // a run that ends leaves Now and comes here
   const past = pastKey ? history.data?.find((p) => p.key === pastKey) : undefined
+  // (a link to one opens its pane at once, before the list that has it is read: nothing moves when it comes)
+  const looking = !!past || (!!pastKey && history.isLoading)
   const setPast = (p?: Past) => {
     setPastKey(p?.key)
     setParam('earlier', p?.key)
@@ -411,6 +413,7 @@ export function Agents({
   // a pick the data no longer has (an agent that left a while ago, a worktree gone): nothing is open
   const shown = !!sel && !!ctx && (g!.byId.has(sel) || (sel.startsWith('a:') && !!selRow))
   const live = rows?.filter((r) => !r.vanishedAt) ?? []
+  const nowCount = rows ? live.filter((r) => r.section !== 'finished').length : ''
   const nFail = live.filter((r) => r.mark === 'failed').length,
     nAsks = live.filter((r) => r.mark === 'asks').length
   const jobsDown = machines?.find((m) => m.jobs && !m.up)
@@ -421,12 +424,11 @@ export function Agents({
       : jobsDown
         ? { tone: 'wait', label: `${jobsDown.name.split('.')[0]} is down: jobs can't run` }
         : undefined
-  // Waiting is a hollow ring, as in the rows: it does not share Working's dot
-  const DOT: Record<SectionId, Tone | undefined> = {
+  const DOT: Record<SectionId, Tone> = {
     needs: 'wait',
     working: 'run',
     queued: 'idle',
-    waiting: undefined,
+    waiting: 'run',
     finished: 'ok',
   }
 
@@ -437,23 +439,35 @@ export function Agents({
       <PastPane
         key={past.key}
         p={past}
-        runs={(history.data ?? []).filter((r) => r.kind !== 'guide' && r.kind === past.kind && r.id === past.id)}
-        onPick={setPast}
+        latest={!history.data?.some((r) => r.kind === past.kind && r.id === past.id && r.at > past.at)}
         now={now}
         basic={basic}
         close={close}
-        onGo={() =>
-          past.kind === 'pr'
-            ? onOpenPr(past.id)
-            : past.kind === 'ticket'
-              ? onOpenTicket(past.id)
-              : onReplay(past.repo ?? '', past.title, past.id)
+        onGo={
+          past.kind === 'other'
+            ? undefined
+            : () =>
+                past.kind === 'pr'
+                  ? onOpenPr(past.id)
+                  : past.kind === 'ticket'
+                    ? onOpenTicket(past.id)
+                    : past.kind === 'plan'
+                      ? onOpenPlan(past.id)
+                      : onReplay(past.repo ?? '', past.title, past.id)
         }
       />
     )
+  const shut = <Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setPast(undefined)} />
   const sheet = band === 'narrow' && (shown || !!past)
-  const machinesPane = !graph && atLeast(band, 'ultra')
-  const inspector = sheet ? undefined : past ? pastPane() : shown ? <Inspector sel={sel} ctx={ctx!} /> : undefined
+  const wideMachines = !graph && atLeast(band, 'ultra'),
+    machinesPane = wideMachines && !looking // (a past run takes the room beside the list)
+  const inspector = sheet ? undefined : past ? (
+    pastPane(shut)
+  ) : looking ? (
+    <PastWait />
+  ) : shown ? (
+    <Inspector sel={sel} ctx={ctx!} />
+  ) : undefined
 
   const body = graph ? (
     <div
@@ -526,10 +540,10 @@ export function Agents({
     </div>
   ) : (
     <div ref={listBox} className="stage flex min-h-0 flex-1 flex-col">
-      {!machinesPane && (
+      {!wideMachines && (
         <MachineStrip machines={machines} sel={sel} onPick={(id) => choose(id === sel ? undefined : id)} />
       )}
-      <PaneScroll dock className="ag-list">
+      <PaneScroll dock>
         {/* (the pane holds the place: only the state shown takes room) */}
         <Slot
           hold={false}
@@ -545,11 +559,14 @@ export function Agents({
             />
           }
         >
+          <Heading note={nowCount}>Now</Heading>
           <AgentList
             rows={rows ?? []}
             sel={sel}
             now={now}
-            basic={basic}
+            narrow={twoLines}
+            toast={toast}
+            canOpen={canOpen}
             pinned={pinned}
             words={words}
             onPick={(id) => choose(id === sel ? undefined : id)}
@@ -562,8 +579,10 @@ export function Agents({
           />
           {!pinned && (
             <Earlier
+              list={history.data}
+              loading={history.isLoading}
               now={now}
-              basic={basic}
+              narrow={twoLines}
               words={words}
               current={past?.key}
               onPick={(p) => {
@@ -571,7 +590,6 @@ export function Agents({
                 setPick(undefined)
                 setPast(past?.key === p.key ? undefined : p)
               }}
-              onReplay={onReplay}
             />
           )}
         </Slot>
@@ -582,7 +600,9 @@ export function Agents({
   // the filters: in the heading where it has the room (nothing under it moves as agents start and stop), else in a bar
   // of their own, which the field fills while no agent is there to filter by its state
   const roomy = atLeast(band, 'wide')
-  const counted = SECTIONS.map((x) => ({ ...x, k: live.filter((r) => r.section === x.id).length })).filter((x) => x.k)
+  const counted = SECTIONS.filter((x) => graph || x.id !== 'finished')
+    .map((x) => ({ ...x, k: live.filter((r) => r.section === x.id).length }))
+    .filter((x) => x.k)
   const states = counted.length > 0 && (
     <span
       role="group"
@@ -604,7 +624,6 @@ export function Agents({
             setLight(next && graph ? { ids: idsOf(next), pin: true } : undefined)
           }}
         >
-          {x.id === 'waiting' && <Dot tone="run" hollow className="mr-1.5 inline-block" />}
           {x.label} <span className="nums text-fg-3">{x.k}</span>
         </Chip>
       ))}
@@ -633,6 +652,7 @@ export function Agents({
           <PageHead
             name="Agents"
             status={status}
+            sub={rows && history.data ? `${nowCount} now · ${thisWeek(history.data, now)} runs this week` : undefined}
             tools={
               <>
                 {roomy && states}
@@ -668,7 +688,7 @@ export function Agents({
       >
         <div className="relative flex min-h-0 flex-1">
           <Panes
-            className="ag-panes"
+            className={`ag-panes ${looking ? 'ag-looking-back' : ''}`}
             side={
               inspector && (
                 <div data-inspector className="flex min-h-0 flex-1 flex-col" aria-label="Inspector">
@@ -692,118 +712,12 @@ export function Agents({
               // half of the graph, and the nodes under it could still be pressed by nobody)
               className="absolute inset-0 z-40 bg-overlay"
             >
-              {past ? (
-                pastPane(<Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setPast(undefined)} />)
-              ) : (
-                <Inspector sel={sel} ctx={ctx!} onClose={() => choose(undefined)} />
-              )}
+              {past ? pastPane(shut) : <Inspector sel={sel} ctx={ctx!} onClose={() => choose(undefined)} />}
             </aside>
           )}
         </div>
       </Page>
     </div>
-  )
-}
-
-/** The runs as a list: a section per state, a row per run, a side quest one step in under the run it works for. With
- *  nothing at work, one calm line and its one action, and the recent runs under it. */
-function AgentList({
-  rows,
-  sel,
-  now,
-  basic,
-  pinned,
-  words,
-  onPick,
-  onOpen,
-  onWork,
-  onClear,
-}: {
-  rows: AgentRow[]
-  sel?: string
-  now: number
-  basic: boolean
-  pinned?: SectionId
-  words: string
-  onPick: (id: string) => void
-  onOpen: (r: AgentRow) => void
-  onWork: () => void
-  onClear: () => void
-}) {
-  const idle = !rows.some((r) => !r.vanishedAt && r.section !== 'finished')
-  const hit = (r: AgentRow) =>
-    !words || `${r.ref} ${r.title} ${hintOf(r)} ${placeOf(r)}`.toLowerCase().replace(/#/g, '').includes(words)
-  const sections = sectionsOf(rows.filter((r) => (!pinned || r.section === pinned) && hit(r)))
-  return (
-    <>
-      {idle && !pinned && !words && (
-        <Empty
-          align="start"
-          {...{ title: 'Nothing is running' }}
-          className="ag-empty"
-          action={
-            <Button variant="outline" size="sm" onClick={onWork}>
-              See all work
-            </Button>
-          }
-        />
-      )}
-      {!sections.length && (pinned || words) && (
-        <Empty
-          quiet
-          {...{ title: 'Nothing matches' }}
-          action={
-            <Button variant="ghost" size="sm" onClick={onClear}>
-              Clear the filter
-            </Button>
-          }
-        />
-      )}
-      {sections.map((s) => (
-        <section key={s.id} aria-label={s.label}>
-          <SectionLabel count={s.count}>{s.label}</SectionLabel>
-          {s.rows.map((r) => (
-            <ListRow
-              key={r.key}
-              data-agent={r.key}
-              className={`${r.depth ? 'ag-side' : ''} ${r.vanishedAt ? 'g-gone' : ''}`}
-              lead={<Ring row={r} size="size-2" />}
-              {...{
-                title: (
-                  <>
-                    <span className="mr-2 font-mono text-meta font-normal text-fg-3">{r.ref}</span>
-                    {r.title}
-                  </>
-                ),
-              }}
-              label={`${r.ref} ${r.title}`}
-              hint={hintOf(r)}
-              slots={[
-                { w: 176, node: <span className="ag-where">{placeOf(r)}</span>, align: 'start', key: 'where' },
-                { w: 64, node: elapsed(r.run.since, now), key: 'age' },
-                ...(basic
-                  ? []
-                  : [{ w: 56, node: r.run.costUsd != null ? `$${r.run.costUsd.toFixed(2)}` : '', key: 'cost' }]),
-              ]}
-              current={sel === `a:${r.key}`}
-              onClick={() => onPick(`a:${r.key}`)}
-              actions={
-                canOpen(r) ? (
-                  <IconButton
-                    size="sm"
-                    icon={ArrowUpRight}
-                    label={r.run.kind === 'pr' ? 'Open the pull request' : 'Open the ticket'}
-                    onClick={() => onOpen(r)}
-                  />
-                ) : (
-                  <span aria-hidden className="size-6" />
-                )
-              }
-            />
-          ))}
-        </section>
-      ))}
-    </>
   )
 }
 

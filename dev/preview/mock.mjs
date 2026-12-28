@@ -201,6 +201,7 @@ import {
   variantOf,
 } from './mock/explain.mjs'
 import { conductorMock } from './mock/conductor.mjs'
+import { history, records } from './mock/runs.mjs'
 const STARTED = Date.now()
 const DROPPED = { at: 0 } // MOCK_EVENTS_DROP: when the streams were cut (-1: armed)
 const EVENT_SEQ = { n: 1 } // the stream's ids, as the server numbers its patches
@@ -2104,100 +2105,13 @@ const mock = http
     // offer, "settings" names a Settings page, "long" an answer longer than three lines; any other is the short one with chips.
     // ?stream=1 sends { partial } lines, then { done }.
     // what was asked on a repository's Codebase map before (server/assistant.ts Kept): two, one walked and one only said
-    // the agents no longer at work (server/agentHistory.ts): runs that ended, and an answer of the guide's with its tour
-    if (p === '/agents/history')
-      return json(res, [
-        {
-          key: 'guide:k1',
-          kind: 'guide',
-          id: 'k1',
-          ref: 'guide',
-          title: 'Where is `createSeat` defined, and who calls it?',
-          what: 'guide',
-          ended: 'done',
-          at: new Date(Date.now() - 40 * 60_000).toISOString(),
-          repo: 'acme/app',
-          tour: 1,
-        },
-        {
-          key: 'job:acme/app#104:1',
-          kind: 'pr',
-          id: 'acme/app#104',
-          ref: '#104',
-          title: 'fix(billing): handles a paused seat before it changes the proration path',
-          what: 'revise',
-          ended: 'done',
-          at: new Date(Date.now() - 3 * 3600_000).toISOString(),
-          ms: 236_000,
-          costUsd: 0.57,
-          skills: ['revise-pr', 'read-code'],
-          steers: 2,
-          turns: 41,
-          // (what the state still holds of that run: server/agentHistory.ts moreOf)
-          // (as a real agent ends: markdown, with a heading, a list and a quote; the pane draws it, never its source)
-          said: '## What is open for your review\n\n**Both threads are answered.** The proration now reads the paused seat’s date before the invoice is cut.\n\n> Has the mid-cycle case been checked on a real invoice?\n\nIt matters because:\n- a seat paused mid-cycle is billed for the days it was on\n- two replies are drafted for Publish',
-          offered: [
-            { title: 'Publish the fix and the two replies', pick: true },
-            { title: 'Split the rounding change into its own pull request' },
-          ],
-          commands: [
-            { cmd: 'pnpm nx affected -t typecheck --base=origin/feat/seat-proration', ended: 'ended' },
-            { cmd: 'pnpm test server/billing', ended: 'ended' },
-            { cmd: 'pnpm dev --filter web', ended: 'stopped' },
-          ],
-        },
-        // (the same pull request, run twice before: a piece of work is ONE row of Earlier, which says its runs)
-        ...[5, 9].map((h, k) => ({
-          key: `job:acme/app#104:${k + 2}`,
-          kind: 'pr',
-          id: 'acme/app#104',
-          ref: '#104',
-          title: 'fix(billing): handles a paused seat before it changes the proration path',
-          what: 'revise',
-          ended: k ? 'cancelled' : 'done',
-          at: new Date(Date.now() - h * 3600_000).toISOString(),
-          ms: 90_000 * (k + 1),
-          costUsd: 0.21 + k * 0.1,
-        })),
-        {
-          key: 'exec:AC-207:r7',
-          kind: 'ticket',
-          id: 'AC-207',
-          ref: 'AC-207',
-          title: 'Export the invoices as CSV',
-          what: 'implement',
-          ended: 'failed',
-          at: new Date(Date.now() - 5 * 3600_000).toISOString(),
-          ms: 1_260_000,
-          costUsd: 1.92,
-          error: 'pnpm test failed: 2 tests in server/billing.test.ts',
-          skills: ['ship-ticket'],
-        },
-        {
-          key: 'job:acme/app#100:1',
-          kind: 'pr',
-          id: 'acme/app#100',
-          ref: '#100',
-          title: 'feat(billing): the agent read the diff and',
-          what: 'review',
-          ended: 'cancelled',
-          at: new Date(Date.now() - 26 * 3600_000).toISOString(),
-          ms: 48_000,
-          costUsd: 0.08,
-        },
-        {
-          key: 'exec:AC-203:r3',
-          kind: 'ticket',
-          id: 'AC-203',
-          ref: 'AC-203',
-          title: 'diff and checked how billing handles a paused',
-          what: 'implement',
-          ended: 'interrupted',
-          at: new Date(Date.now() - 50 * 3600_000).toISOString(),
-          ms: 600_000,
-          costUsd: 0.41,
-        },
-      ])
+    // the runs that ended (mock/runs.mjs), and one of them whole
+    if (p === '/agents/history') return json(res, history())
+    const past = /^\/runs\/([^/]+)$/.exec(p)
+    if (past) {
+      const r = records.find((x) => x.id === decodeURIComponent(past[1]))
+      return r ? json(res, r) : json(res, { error: 'That run is no longer kept' }, 404)
+    }
     if (p === '/assistant/kept')
       return json(res, [
         {
@@ -3532,6 +3446,7 @@ const mock = http
       // every state of the Agents view: the keys are the server's (a PR run is its id; a ticket run is exec:<run id>). The run that asked a
       // question (a PR of the list: its flow says "asks") and the failed ticket (AC-207) are the Inbox's own items; `parent` is a side quest
       const asks = listPrs[2]?.id ?? 'acme/app#102'
+      const TASK_OF = { Reviewing: 'Review', Implementing: 'Ship', 'Running tests': 'Fix CI' }
       const run = (key, kind, id, label, state, since, o = {}) => ({
         key,
         kind,
@@ -3541,6 +3456,8 @@ const mock = http
         since: ago(since),
         tasks: 0,
         ended: 0,
+        task: kind === 'exec' ? 'Ship' : (TASK_OF[o.doing] ?? 'Revise'),
+        repo: kind === 'pr' ? id.split('#')[0] : 'acme/app',
         ...o,
       })
       // what a run started: helpers (agents) with a task id, and what a helper ran itself (parent: that task id)
