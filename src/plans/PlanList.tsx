@@ -150,10 +150,9 @@ export function PlanList({
         help={help}
         primary={
           <Menu
-            variant="ghost"
+            variant="primary"
             size="md"
             icon={Plus}
-            label="New"
             side="bottom"
             align="end"
             items={[
@@ -161,7 +160,9 @@ export function PlanList({
               { id: 'idea', label: 'New idea', icon: Lightbulb, keys: K.planIdea, onSelect: () => onNew('idea') },
               { id: 'initiative', label: 'New initiative', icon: Target, onSelect: () => onNew('initiative') },
             ]}
-          />
+          >
+            New plan
+          </Menu>
         }
         more={undefined}
         tools={

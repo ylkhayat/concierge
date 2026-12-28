@@ -56,7 +56,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   }, [])
   // the way back to the list, at the start of every head under it, where the list is a pane of its own
   const back = beside ? undefined : <IconButton icon={ArrowLeft} label="All plans" onClick={() => setPane('list')} />
-  // N and I start a plan or an idea (the list's New menu shows them); typing in a field or holding a modifier is left alone
+  // N and I start a plan or an idea (the list's New plan menu shows them); typing in a field or holding a modifier is left alone
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
