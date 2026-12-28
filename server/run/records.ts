@@ -210,8 +210,10 @@ function ended(l: Launch, failed?: Error) {
   if (at.text) r.said = kept(at.text, SAID_MAX)
   if (at.cost) r.costUsd = (r.costUsd ?? 0) + at.cost
   const now = new Date().toISOString()
-  if (at.bad || (failed && !at.over)) end(r, 'failed', now, at.bad ?? failed?.message)
-  else end(r, at.over ? 'done' : 'cancelled', now)
+  if (at.over && !at.bad) end(r, 'done', now)
+  else if (l.byYou) end(r, 'cancelled', now)
+  else if (at.bad || (failed && failed.name !== 'AbortError')) end(r, 'failed', now, at.bad ?? failed?.message)
+  else end(r, 'interrupted', now) // (killed, or gone without a word: nobody chose that)
 }
 
 /** You went one way of an offer (app/alertsFeed.ts goWith): said on the run that made it. */

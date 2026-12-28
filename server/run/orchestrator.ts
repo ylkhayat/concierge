@@ -48,7 +48,7 @@ import {
   type Work,
 } from '../providers.ts'
 import { runEventKey, transition } from '../lifecycle.ts'
-import { launchesNow } from '../launches.ts'
+import { byYou, launchesNow } from '../launches.ts'
 import { fleet } from '../fleet.ts'
 import { ask as askMachine, heldWhy, machines, place, route, slotsHere, token } from '../machines.ts'
 import { repairOnce, PACKAGE, type Repaired } from '../cliRepair.ts'
@@ -1083,7 +1083,7 @@ export function enqueueBase(repo: string, under?: string) {
 }
 
 export function cancelBase(repo: string) {
-  children.get(`base:${repo}`)?.kill('SIGTERM')
+  byYou(() => children.get(`base:${repo}`)?.kill('SIGTERM'))
   const t = state.base[repo]
   if (t?.state === 'queued') transition('base', repo, t.queuedAt, t, 'cancelled', 'cancelled by you')
   save()
@@ -1153,7 +1153,7 @@ export function startBase(repo: string) {
 }
 
 export const cancelExplain = (pr: Pr) => {
-  children.get(`${pr.id}:explain`)?.kill('SIGTERM')
+  byYou(() => children.get(`${pr.id}:explain`)?.kill('SIGTERM'))
   if (pr.explain?.state === 'queued')
     transition('explain', pr.id, pr.explain.queuedAt, pr.explain, 'cancelled', 'cancelled by you')
   save()

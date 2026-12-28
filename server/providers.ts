@@ -1025,7 +1025,9 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
   // child's env gains envForRun's, and the run is watched so its live cost can stop it past its own cap. Otherwise
   // this is spawnProcess, untouched (no env change, no signal change).
   // every run is in the register of what is at work from here to its end (launches.ts)
-  const endOf = (code: number | null) => (code ? new Error(`it ended with code ${code}`) : undefined)
+  // (killed: no code, or 128 and the signal's number from one that ends by itself on it. It was cut off, it did not fail)
+  const endOf = (code: number | null) =>
+    code && !(code > 128 && code < 160) ? new Error(`it ended with code ${code}`) : undefined
   const registered = (child: AgentProcess) =>
     launched({
       purpose: opts.purpose,
@@ -1034,6 +1036,8 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
       work: opts.work,
       out: child.stdout,
       busy: () => busyUnder(child.pid),
+      child,
+      signal: opts.signal,
     })
   const run = telemetryRunEnv(opts.runId, kindOf(p))
   if (!run) {

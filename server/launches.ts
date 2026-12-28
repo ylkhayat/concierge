@@ -18,7 +18,7 @@ import { scrub } from './scrub.ts'
  *  `asked`: the words it was started with. */
 export type Work = { key?: string; label?: string; about?: string; asked?: string }
 /** `heardAt`: when it last said or did something. `did`: its last step. `resting`: its turn is over, so its silence says
- *  nothing. `open`: the command it waits on now, and since when. `busy`: whether anything runs under it (background.ts
+ *  nothing. `byYou`: it was stopped at your word. `open`: the command it waits on now, and since when. `busy`: whether anything runs under it (background.ts
  *  busyUnder, on the machine it is on), the check its own watch goes by. `asked`: you asked what it is doing, and what it said to that. */
 export type Launch = {
   id: string
@@ -29,6 +29,7 @@ export type Launch = {
   work?: Work
   did?: string
   resting?: boolean
+  byYou?: boolean
   open?: { cmd: string; at: string }
   busy?: () => Promise<boolean>
   asked?: { at: string; answer?: string; answeredAt?: string }
@@ -80,6 +81,8 @@ export function launched(l: {
   work?: Work
   out?: Readable
   busy?: () => Promise<boolean>
+  child?: Stops
+  signal?: AbortSignal
 }): (e?: unknown) => void {
   const id = `l${++n}`,
     ours = ctx.getStore() ?? l.work,
@@ -97,6 +100,7 @@ export function launched(l: {
     ...(l.busy && { busy: l.busy }),
   }
   live.set(id, row)
+  heedStop(row, l.child, l.signal)
   // (one that says no purpose is another machine's run, started for it here, or a probe: that machine keeps its record)
   const told = l.purpose && listed(row) ? watchers : []
   if (listed(row)) stale('/running', '/frontdesk')
@@ -182,6 +186,28 @@ export async function quietOf(
   return busy
     ? { runs: { since: l.open?.at ?? l.heardAt, ...(l.open && { cmd: l.open.cmd }) } }
     : { quiet: { since: l.heardAt, ...(l.did && { did: l.did }) } }
+}
+/** What stops a run at your word (a Cancel, a Stop) is done in here: a run ended any other way was cut off. */
+let you = false
+type Stops = { kill(sig?: NodeJS.Signals | number): boolean }
+/** See who ends a run: by its own `kill`, or the signal it was started with. */
+function heedStop(row: Launch, child?: Stops, signal?: AbortSignal) {
+  const mark = () => void (row.byYou ||= you)
+  signal?.addEventListener('abort', mark, { once: true })
+  if (!child) return
+  const kill = child.kill
+  child.kill = function (sig) {
+    mark()
+    return kill.call(this, sig)
+  }
+}
+export function byYou<T>(stop: () => T): T {
+  you = true
+  try {
+    return stop()
+  } finally {
+    you = false
+  }
 }
 /** The run at work under this key. */
 export const launchOf = (key: string): Launch | undefined =>

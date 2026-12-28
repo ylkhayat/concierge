@@ -19,6 +19,7 @@ import {
 import { jobs, state } from './store.ts'
 import { capped, hosted, machines } from './machines.ts'
 import { accountOf } from './providers.ts'
+import { byYou, launchesNow } from './launches.ts'
 import { fleet } from './fleet.ts'
 import { every } from './every.ts'
 
@@ -327,12 +328,13 @@ export async function stop(what: 'crit' | 'runs' | 'all') {
       }
     for (const [k, c] of children)
       if (k.endsWith(':rebase')) {
-        c.kill('SIGTERM')
+        byYou(() => c.kill('SIGTERM'))
         n++
       }
     // and every process below them (subagents, nested claude -p), plus strays from an earlier server
     const procs = [...ours, ...strayTrees].map((p) => p.pid)
     n += strayTrees.filter((p) => p.ppid === 1).length
+    for (const l of launchesNow()) l.byYou = true // (these are ended by their process ids, not one by one)
     term(procs)
   }
   if (what !== 'runs') {

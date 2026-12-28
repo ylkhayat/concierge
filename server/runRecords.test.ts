@@ -52,7 +52,8 @@ const runner = await import('./runner.ts')
 const { keepRuns, looseRecords, endLoose, refreshRuns, tookDirection } = await import('./run/records.ts')
 const { audit } = await import('./audit.ts')
 const { addSecret } = await import('./scrub.ts')
-const { launched, launchesNow, listed } = await import('./launches.ts')
+const { spawnAgent } = await import('./providers.ts')
+const { byYou, launched, launchesNow, listed } = await import('./launches.ts')
 config.repos['acme/app'] = join(tmp, 'repo')
 keepRuns()
 keepRuns() // (listening twice is listening once)
@@ -181,6 +182,38 @@ test('a quick call made as a run speaks or ends is not an agent at work; the run
   assert.ok(quick.length > 3)
   assert.deepEqual([...new Set(quick)], [false])
   assert.equal(named[0], 'Capturing the pages')
+})
+
+test('a run stopped by you says so; one killed by anything else was cut off, and one that broke failed', async () => {
+  const cli = join(tmp, 'bin', 'claude'),
+    was = readFileSync(cli, 'utf8')
+  const ends = async (body: string, stop: (c: { kill(): boolean }, abort: () => void) => void) => {
+    writeFileSync(cli, `#!/usr/bin/env node\n${body}\n`)
+    const ctrl = new AbortController(),
+      child = spawnAgent('claude', ['-p', 'hello'], { cwd: tmp, purpose: 'discussion', signal: ctrl.signal })
+    const r = all().at(-1)!
+    child.on('error', () => {})
+    const up = new Promise((ok) => child.stdout.once('data', ok)),
+      gone = new Promise((ok) => child.once('close', ok))
+    await up
+    stop(child, () => ctrl.abort())
+    await gone
+    return r.ended
+  }
+  const waits = 'console.log("{}"); setTimeout(() => {}, 20000)',
+    traps = `process.on('SIGTERM', () => process.exit(143)); ${waits}` // (as the real one ends on a SIGTERM)
+  try {
+    for (const body of [waits, traps]) {
+      assert.equal(await ends(body, (c) => c.kill()), 'interrupted')
+      assert.equal(await ends(body, (_, abort) => abort()), 'interrupted')
+      assert.equal(await ends(body, (c) => byYou(() => c.kill())), 'cancelled')
+      assert.equal(await ends(body, (_, abort) => byYou(abort)), 'cancelled')
+    }
+    const breaks = 'console.log("{}"); setTimeout(() => process.exit(2), 100)'
+    assert.equal(await ends(breaks, () => {}), 'failed')
+  } finally {
+    writeFileSync(cli, was)
+  }
 })
 
 test('no secret is kept in a record, in whatever it says: its words, its tour, its error, its jobs', async () => {

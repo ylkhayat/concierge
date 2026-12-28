@@ -68,7 +68,7 @@ import { busyUnder, newRun, watch as watchBackground } from '../background.ts'
 import { lookAt, machines, markFull, onRoom, signInFor, token, whyNowhere } from '../machines.ts'
 import { brokenCli, mayHeal, type Repaired } from '../cliRepair.ts'
 import { remoteAgent } from '../worker.ts'
-import { launched } from '../launches.ts'
+import { byYou, launched } from '../launches.ts'
 import { recordReplies, repliesIn } from '../replies.ts'
 import { conclude, threadsIn } from '../threads.ts'
 import { applyNotes, notesIn } from '../notes.ts'
@@ -196,7 +196,7 @@ export function cancelVisuals(pr: Pr) {
     bus.emit('change')
     return
   }
-  children.get(visualsKey(pr))?.kill('SIGTERM')
+  byYou(() => children.get(visualsKey(pr))?.kill('SIGTERM'))
 }
 
 /** A Design method as your skill says it (Settings → Skills), when it is installed here. */
@@ -353,7 +353,7 @@ export function cancelSetup(repo: string) {
     bus.emit('change')
     return
   }
-  children.get(`setup:${repo}`)?.kill('SIGTERM')
+  byYou(() => children.get(`setup:${repo}`)?.kill('SIGTERM'))
 }
 export async function startSetup(repo: string, on?: string) {
   const t = state.visualsSetup![repo],
@@ -508,7 +508,7 @@ export function cancelChat(view: ChatView, repo: string) {
     bus.emit('change')
     return
   }
-  children.get(`design-${view}:${repo}`)?.kill('SIGTERM')
+  byYou(() => children.get(`design-${view}:${repo}`)?.kill('SIGTERM'))
 }
 /** What Design read of a repository, for its Components or Tokens conversation: the components the map found, or each app's tokens. */
 export async function chatContext(view: ChatView, repo: string): Promise<string> {
@@ -702,7 +702,7 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   const work = { label: o.label }
   // one on another machine is in this machine's register too (launches.ts): it is this one that has the run
   const registered = (child: ReturnType<typeof remoteAgent>) => {
-    const ended = launched({ purpose: 'agent', provider, key: o.key, work, out: child.stdout, busy: child.busy })
+    const ended = launched({ purpose: 'agent', provider, key: o.key, work, out: child.stdout, busy: child.busy, child })
     child.once('close', () => ended())
     child.once('error', ended)
     return child
