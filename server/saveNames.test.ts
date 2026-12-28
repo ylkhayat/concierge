@@ -1,8 +1,9 @@
 // The writers that save often say what they changed: their saves read those entries and nothing else (saves.ts).
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { chmodSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { after, test } from 'node:test'
 import type { Direction, Go } from './moves.ts'
@@ -24,7 +25,7 @@ globalThis.fetch = async () => Response.json({ data: linear })
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them
 const { server } = await import('./app/align.ts')
 server.close()
-const { addSpend, addTokens, db, saveNow, state, STATE_DIR } = await import('./store.ts')
+const { addSpend, addTokens, config, db, saveNow, state, STATE_DIR } = await import('./store.ts')
 const { alert, seeAlerts } = await import('./alerts.ts')
 const background = await import('./background.ts')
 const { pin } = await import('./pins.ts')
@@ -38,6 +39,8 @@ const { linkStacks, markBehind, ops } = await import('./actions.ts')
 const { realDeps } = await import('./conductorWire.ts')
 const { syncStatuses } = await import('./linearSync.ts')
 const { bus } = await import('./runner.ts')
+const { start } = await import('./run/prRuns.ts')
+const { startExec } = await import('./run/execRuns.ts')
 after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref())
 
 const onDisk = (key: string) => JSON.parse(db.all().get(key) ?? 'null')
@@ -245,3 +248,123 @@ test('a save by a writer that names its entries reads no other', { timeout: 120_
   }
   assert.deepEqual(wrong, [])
 })
+
+test(
+  'what a turn left is saved when it ends, though the run goes on for what it left in the background',
+  { timeout: 60_000 },
+  async () => {
+    // a stand-in for the agent's CLI: it says the next line of its script each time the test lets it, and stays
+    const dir = mkdtempSync(join(tmpdir(), 'rd-save-runs-'))
+    writeFileSync(
+      join(dir, 'claude'),
+      `#!${process.execPath}
+const { existsSync, readFileSync } = require('node:fs')
+const at = process.env.CONCIERGE_RUN_FOR.replace(/\\W/g, '-')
+const script = () => JSON.parse(readFileSync('${dir}/' + at + '.json', 'utf8'))
+process.on('SIGTERM', () => {})
+let n = 0
+console.log(JSON.stringify({ type: 'system', subtype: 'init' }))
+const t = setInterval(() => {
+  if (existsSync('${dir}/end')) process.exit(0)
+  const lines = script()
+  while (n < lines.length) console.log(JSON.stringify(lines[n++]))
+}, 50)
+`,
+    )
+    chmodSync(join(dir, 'claude'), 0o755)
+    process.env.PATH = `${dir}${delimiter}${process.env.PATH}`
+    const says = (key: string, ...lines: object[]) => {
+      const file = join(dir, `${key.replace(/\W/g, '-')}.json`)
+      writeFileSync(`${file}.new`, JSON.stringify(lines)) // (never half of it: the stand-in reads it as it is written)
+      renameSync(`${file}.new`, file)
+    }
+    const block = (o: object) => `Done.\n\n\`\`\`deck-next\n${JSON.stringify(o)}\n\`\`\``
+    const result = (o: object) => ({ type: 'result', result: block(o), num_turns: 1, total_cost_usd: 1 })
+    // (background: the turn's result comes, and its process stays for this)
+    const left = {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'k',
+      tool_use_id: 'u',
+      is_backgrounded: true,
+      description: 'an eval',
+    }
+    const directions = [{ title: 'go on', steps: [{ act: 'agent', text: 'more', need: 'must' }] }]
+    config.repos['a/b'] = dir
+    state.works ??= {}
+    state.workOf ??= {}
+    state.base['a/b'] = { state: 'done', queuedAt: '' }
+    const mine = pr({ mine: true, waitingIds: ['c1'] } as Partial<Pr>)
+    const job = { kind: 'revise', state: 'queued', queuedAt: '2026-01-01', sessionId: randomUUID(), said: 'go' }
+    mine.job = job as unknown as Pr['job']
+    state.prs['a/b#2'] = { ...mine, id: 'a/b#2', number: 2, job: undefined }
+    const run = {
+      id: 'stack1',
+      ids: ['AB-1'],
+      repo: 'a/b',
+      role: 'stack',
+      label: 'Stack',
+      prompt: 'go',
+      sessionId: randomUUID(),
+      state: 'running',
+      queuedAt: '2026-01-01',
+      phases: {},
+      outcomes: {},
+      prs: [],
+      stack: [],
+    } as unknown as ExecRun
+    state.execs.stack1 = run
+    const wrong: string[] = []
+    const check = async (what: string, seen: () => unknown, written: () => unknown) => {
+      for (let i = 0; !seen(); i++) {
+        assert.ok(i < 200, `${what}: never heard`)
+        await wait(20)
+      }
+      await wait(1500)
+      if (!written()) wrong.push(what)
+    }
+    try {
+      says('a/b#1')
+      says('exec:stack1')
+      const ended = new Promise((ok) => bus.once('exec-finished', ok))
+      start(mine)
+      startExec(run)
+      await wait(2500) // (a start saves too: let it be over)
+      saveNow()
+      says('a/b#1', left, result({ directions, replies: [{ pr: 1, comment: 5, body: 'done' }] }))
+      await check(
+        "a PR's run: its answer, and the reply it drafted",
+        () => mine.lastSaid,
+        () =>
+          onDisk('prs/a/b#1')?.job.summary &&
+          onDisk('prs/a/b#1').job.next &&
+          onDisk('prs/a/b#1').lastSaid &&
+          [...db.all()].some(([k, v]) => k.startsWith('replies/') && v.includes('"done"')),
+      )
+      const said = {
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: block({ prs: [{ n: 2, state: 'working' }] }) }] },
+      }
+      says('exec:stack1', left, said)
+      await check(
+        "a stack's word on a PR, on the way",
+        () => state.prs['a/b#2'].byStack,
+        () => onDisk('prs/a/b#2')?.byStack?.state === 'working',
+      )
+      says('exec:stack1', left, said, result({ directions, handovers: [{ to: 'AB-9', brief: 'do it' }] }))
+      await check(
+        "a stack's run: its answer, and what it hands over",
+        () => run.summary,
+        () =>
+          onDisk('execs/stack1')?.summary && onDisk('execs/stack1').next && onDisk('execs/stack1').handovers?.length,
+      )
+      assert.equal(run.state, 'running') // (none of it is what a run's end saves)
+      assert.equal(mine.job!.state, 'running')
+      assert.deepEqual(wrong, [])
+      writeFileSync(join(dir, 'end'), '')
+      await ended
+    } finally {
+      writeFileSync(join(dir, 'end'), '')
+    }
+  },
+)

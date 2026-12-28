@@ -279,6 +279,7 @@ export async function startVisuals(pr: Pr, on?: string) {
       const text = String(m.result ?? '').trim()
       if (m.is_error) t.error = short(text || m.subtype, 400)
       else if (text) t.summary = text.slice(0, 2000)
+      save(`prs/${pr.id}`)
     },
     onEnd: (e) => {
       t.endedAt = new Date().toISOString()
@@ -429,6 +430,7 @@ export async function startSetup(repo: string, on?: string) {
       else if (text) t.summary = text.slice(0, 2000)
       const pr = text.match(/^PR (https:\/\/\S+)/m)?.[1]
       if (pr) t.prUrl = pr
+      save(`visualsSetup/${repo}`)
     },
     onEnd: (e) => {
       t.endedAt = new Date().toISOString()
@@ -603,6 +605,7 @@ export async function startChat(view: ChatView, repo: string, on?: string) {
       else if (text) t.summary = text.slice(0, 2000)
       const pr = text.match(/^PR (https:\/\/\S+)/m)?.[1]
       if (pr) t.prUrl = pr
+      save(`designChats/${id}`)
     },
     onEnd: (e) => {
       t.endedAt = new Date().toISOString()
@@ -1396,6 +1399,8 @@ export function start(pr: Pr, on?: string) {
           const ws = pr.mine ? watchesIn(String(r.result)) : []
           if (ws.length) bus.emit('watches', pr.id, pr.repo, ws)
         }
+        // now, not when the process ends: it stays for as long as what it left in the background does
+        save(`prs/${pr.id}`, `sessions/${pr.id}`, ...(pr.mine ? ['replies'] : []))
       },
       onEnd: (e) => {
         turns = e.turns

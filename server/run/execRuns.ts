@@ -522,6 +522,7 @@ export function startExec(run: ExecRun, on?: string) {
         const p = state.prs[`${run.repo}#${s.n}`]
         if (!p || (p.byStack?.run === run.id && p.byStack.state === s.state && p.byStack.sha === s.sha)) continue
         p.byStack = { run: run.id, at: new Date().toISOString(), head: p.headSha, ...s }
+        save(`prs/${p.id}`)
         const what = {
           working: 'is working on it',
           marked: `marked its fixes for Publish (${s.sha ?? 'committed'})`,
@@ -594,9 +595,11 @@ export function startExec(run: ExecRun, on?: string) {
     for (const l of stackLinesIn(text)) if (!run.stack.includes(l)) run.stack.push(l)
     // a stack's run drives every PR of it (the prompt keeps PR work its own); what it hands over is new work you asked
     // for, started only once every PR is worked (index.ts: not while the stack ended early)
-    if (said)
-      for (const h of handoversIn(text, run.ids))
-        run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
+    if (said) {
+      const hs = handoversIn(text, run.ids)
+      for (const h of hs) run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
+      if (hs.length || Object.keys(facts.outcomes).length) save(`execs/${run.id}`)
+    }
     if (said) {
       const ws = watchesIn(text)
       if (ws.length) bus.emit('watches', key, run.repo, ws)
@@ -681,6 +684,8 @@ export function startExec(run: ExecRun, on?: string) {
         read(text, true)
         cards = cardsIn(text)
       }
+      // now, not when the process ends: it stays for as long as what it left in the background does
+      save(`execs/${run.id}`, ...run.ids.map((id) => `sessions/${id}`))
     },
     onEnd: (e) => {
       turns = e.turns
