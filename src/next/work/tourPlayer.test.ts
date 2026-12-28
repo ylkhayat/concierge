@@ -106,21 +106,25 @@ test("anchor: the bubble keeps off the next step's node when a side is free, and
   assert.ok(t.x <= 96 && t.y <= 50)
 })
 
-test('resolve: a drawn key stays, a gone one goes to the nearest box above, none is skipped; the other lens keeps its key', () => {
-  assert.equal(stepKey(tree, 'solution/process/2', 'technical'), 'solution/process/2')
-  assert.equal(stepKey(tree, 'solution/process/9', 'technical'), 'solution/process')
-  assert.equal(stepKey(tree, 'solution/journey', 'technical'), 'solution/journey') // business: the reveal switches the lens
-  assert.equal(stepKey(tree, 'nowhere', 'technical'), undefined)
+test('resolve: a drawn key stays, a gone one goes to the nearest box above, none is skipped; a card of the Domain page is a place too', () => {
+  assert.equal(stepKey(tree, 'solution/process/2'), 'solution/process/2')
+  assert.equal(stepKey(tree, 'solution/process/9'), 'solution/process')
+  assert.equal(stepKey(tree, 'domain/rules/x'), undefined) // the domain is not written: nothing to go to
+  const cards = new Set(['domain', 'domain/rules/paused-seat'])
+  assert.equal(stepKey(tree, 'domain/rules/paused-seat', cards), 'domain/rules/paused-seat')
+  assert.equal(stepKey(tree, 'solution/journey', cards), 'domain', 'where it was on the map, in an older answer')
+  assert.equal(stepKey(tree, 'domain/rules/gone', cards), 'domain', 'a card that is gone: its page')
+  assert.equal(stepKey(tree, 'nowhere'), undefined)
   const steps = [{ at: 'problem' }, { at: 'nowhere' }, { at: 'outcome' }]
-  const r = liveSteps(steps, tree, 'technical')
+  const r = liveSteps(steps, tree)
   assert.deepEqual(
     r.steps.map((s) => s.at),
     ['problem', 'outcome'],
   )
   assert.equal(r.skipped, 1)
-  assert.equal(nextLive(steps, 0, 1, tree, 'technical'), 2) // forward over the gone one
-  assert.equal(nextLive(steps, 2, -1, tree, 'technical'), 0)
-  assert.equal(nextLive(steps, 2, 1, tree, 'technical'), undefined)
+  assert.equal(nextLive(steps, 0, 1, tree), 2) // forward over the gone one
+  assert.equal(nextLive(steps, 2, -1, tree), 0)
+  assert.equal(nextLive(steps, 2, 1, tree), undefined)
 })
 
 test('reveal: any order of nodes, each plan ends exactly at what the step needs', () => {
@@ -129,7 +133,7 @@ test('reveal: any order of nodes, each plan ends exactly at what the step needs'
   const deep = w('solution/process/2')
   assert.deepEqual(deep.open, ['solution', 'solution/process'])
   assert.equal(deep.focus, 'solution/process')
-  const there = revealPlan({ lens: 'technical', open: [] }, deep, { at: 'solution/process/2' }, tree)
+  const there = revealPlan({ open: [] }, deep, tree)
   assert.deepEqual(
     there.map((a) => [a.do, 'key' in a ? a.key : '']),
     [
@@ -139,31 +143,14 @@ test('reveal: any order of nodes, each plan ends exactly at what the step needs'
   )
   // ...then far across to the outcome: step out of the zoom first, close what is in the way (deepest first)
   const out = wantFor(tree, { at: 'outcome' }, false)
-  const back = revealPlan({ lens: 'technical', open: deep.open, focus: deep.focus }, out, { at: 'outcome' }, tree)
+  const back = revealPlan({ open: deep.open, focus: deep.focus }, out, tree)
   assert.equal(back[0].do, 'unzoom')
   const kinds = back.map((a) => a.do)
   assert.ok(kinds.every((k) => ['unzoom', 'close', 'open'].includes(k)))
   const last = back.at(-1) as { open: string[] }
   assert.deepEqual([...last.open].sort(), [...out.open].sort())
   // already there: nothing to do (no click without an effect)
-  assert.deepEqual(revealPlan({ lens: 'technical', open: out.open }, out, { at: 'outcome' }, tree), [])
-})
-
-test('reveal: a node only the other lens draws starts with the lens switch; a node of the same lens never does', () => {
-  const plan = revealPlan(
-    { lens: 'technical', open: [] },
-    wantFor(tree, { at: 'solution/journey' }, false),
-    { at: 'solution/journey' },
-    tree,
-  )
-  assert.deepEqual(plan[0], { do: 'lens', to: 'business' })
-  const same = revealPlan(
-    { lens: 'technical', open: [] },
-    wantFor(tree, { at: 'solution/process' }, false),
-    { at: 'solution/process' },
-    tree,
-  )
-  assert.ok(same.every((a) => a.do !== 'lens'))
+  assert.deepEqual(revealPlan({ open: out.open }, out, tree), [])
 })
 
 test('reveal: a thread in the lane is the box it is about; a look out keeps sections closed', () => {
@@ -190,18 +177,13 @@ test('a step on a visual the answer drew: found by its id, revealed like a drawn
   assert.equal(stepTarget({ node: 'odd-id' }, addrs, drawn), 'Odd Id', 'by the address its key writes')
   assert.equal(stepTarget({ node: 'solution.process.step-3' }, addrs, drawn), 'solution/process/2')
   assert.equal(stepTarget({ node: 'nowhere', at: 'outcome' }, addrs, drawn), 'outcome', 'none: the key it was given')
-  assert.equal(stepKey(drawn, 'pause-flow', 'technical'), 'pause-flow')
+  assert.equal(stepKey(drawn, 'pause-flow'), 'pause-flow')
   const inn = wantFor(drawn, { at: 'pause-flow', look: 'in' }, false)
   assert.equal(inn.focus, 'pause-flow')
   assert.ok(inn.open.includes('solution/process/2'), 'the way to it opened')
   const plain = wantFor(drawn, { at: 'pause-flow' }, false)
   assert.equal(plain.focus, 'pause-flow', 'a picture is a page: a step on it turns to it, whatever way it looks')
   assert.ok(plain.open.includes('solution/process/2'))
-  assert.deepEqual(
-    revealPlan({ lens: 'technical', open: [] }, inn, { at: 'pause-flow' }, drawn).filter((r) => r.do === 'lens'),
-    [],
-    'never a lens switch for it',
-  )
 })
 
 test('anchor: a row opened in a column with free ground beside it: the bubble is level with its title, over none of its sentences, the tip at its icon', () => {

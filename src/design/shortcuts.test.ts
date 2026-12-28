@@ -89,7 +89,6 @@ const KNOWN_VERBS: Record<string, string[]> = {
   space: ['pin', 'play'], // Standup pins a row; the Board plays a case
   c: ['copy', 'write'], // Standup copies; an item writes in the box
   x: ['drop', 'stop'], // Check drops a finding; Agents stops a run
-  t: ['go', 'lens'], // Standup's today; the Board's technical lens
   k: ['move', 'open'], // the list's "up"; a PR's Check
   left: ['move', 'sibling'], // a column, a step of a tour; on an item the pane beside
   right: ['move', 'sibling'],

@@ -1,19 +1,16 @@
 // The Board as a map of the work's terms (Board.tsx through PrPage.tsx / TicketPage.tsx): ONE recursive box, the Term,
 // the same at every depth. Each answers Given → Does → Gives, and opening it shows its parts, each the same three things
 // one level finer. The whole work is one Term: given the problem, it does the chosen approach and gives the outcome, so
-// the Problem, Solution and Outcome regions are depth 1 of the same recursion. The lens only chooses how the Solution's
-// parts are cut: Technical (input → steps → output: steps, then the file each one proves itself in) or Business
-// (contexts, their entities and the rules about them, the user's journey, the events). Built only from what the page
-// already has: the Intent and Understanding cards, the Domain when it was written, the checks. Pure, tested
-// (mindmap.test.ts). Review concerns pin to the most specific Term that owns them (`attach`), and roll up.
+// the Problem, Solution and Outcome regions are depth 1 of the same recursion. The Solution's parts are its input, its
+// steps, then its output (each step with the file it proves itself in); the same work in the words of the business is a
+// page of its own (domainCards.ts). Built only from what the page already has: the Intent and Understanding cards and the
+// checks. Pure, tested (mindmap.test.ts). Review concerns pin to the most specific Term that owns them (`attach`), and roll up.
 import type { Intent, Understanding } from '../../../server/card.ts'
-import type { Domain } from '../../../server/domain.ts'
 import { gistOf, roundsOf, severityOf } from './brief.ts'
 import { settled, type Concern } from './feedback.ts'
 import type { Tone, WNode } from './whiteboard.ts'
 import { ROLES, ROLE_WORD, type Role } from './stackRoles.ts'
 
-export type Lens = 'business' | 'technical'
 export type TermKind =
   | 'work'
   | 'problem'
@@ -105,14 +102,11 @@ export const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 32) || 'x'
-const CHANGE = { added: 'new', changed: 'changed', removed: 'removed', same: 'same' } as const
 
 export type MapInput = {
-  lens: Lens
   title: string // the PR's (or the ticket's) title: the root's term when there is no approach
   intent?: Intent
   understanding?: Understanding
-  domain?: Domain | null
   ticket?: { id: string; title: string }
   checks?: { name: string; tone: Tone }[]
   ci?: Tone
@@ -120,14 +114,13 @@ export type MapInput = {
   forwardPanel?: boolean // the ways show in the Next panel (Next.tsx): here one closed box that points there, not each way again
   stack?: { number: number; title: string; here: boolean; role?: Role }[] // the PRs it is stacked with, bottom to top (with roles: a whole stack's page, grouped by what each does for the work)
   writing?: boolean // the cards are being written now
-  write?: { business?: { label: string; go: () => void }; technical?: { label: string; go: () => void } } // what makes a missing lens
+  write?: { label: string; go: () => void } // what writes the steps when there are none
 }
 
-/** The work as one Term, cut by `lens`. Anything missing leaves its part out (or one quiet "not written yet" part). */
+/** The work as one Term. Anything missing leaves its part out (or one quiet "not written yet" part). */
 export function mapOf(x: MapInput): Term {
   const i = x.intent,
-    u = x.understanding,
-    d = x.domain ?? undefined
+    u = x.understanding
   // --- Problem: the root's Given, opened
   const problem = T('problem', 'Problem', 'problem', {
     given: x.ticket ? `${x.ticket.id} ${x.ticket.title}` : undefined,
@@ -186,17 +179,17 @@ export function mapOf(x: MapInput): Term {
         : []),
     ],
   })
-  // --- Solution: the root's Does, opened; its parts by lens
-  const sol = x.lens === 'technical' ? technical(u, x) : business(d, x)
+  // --- Solution: the root's Does, opened
+  const sol = solutionOf(u, x)
   const solution = T('solution', 'Solution', 'pr', {
     given: line(i?.problem),
     does: line(i?.chosen?.label),
     gives: line(i?.chosen?.why),
     parts: sol,
-    ...(x.lens === 'technical' && sol.length > 1 && { flow: 'row' as const }),
+    ...(sol.length > 1 && { flow: 'row' as const }),
   })
   // --- Outcome: the root's Gives, opened
-  const better = line(d?.outcome) ?? line(u?.changed)
+  const better = line(u?.changed)
   const outcome = T('outcome', 'Outcome', 'outcome', {
     does: better,
     gives: line(u?.check),
@@ -285,8 +278,8 @@ export function mapOf(x: MapInput): Term {
   )
 }
 
-/** Technical: what comes in → the steps (each proved in its file and lines) → what is true after, and its checks. */
-function technical(u: Understanding | undefined, x: MapInput): Term[] {
+/** What comes in → the steps (each proved in its file and lines) → what is true after, and its checks. */
+function solutionOf(u: Understanding | undefined, x: MapInput): Term[] {
   const checks = (x.checks ?? []).slice(0, 12).map((c) =>
     T(`solution/gives/check/${slug(c.name)}`, c.name, 'check', {
       tone: c.tone,
@@ -301,7 +294,7 @@ function technical(u: Understanding | undefined, x: MapInput): Term[] {
         ? T('solution/missing', 'Writing the steps', 'missing', { tone: 'run' })
         : T('solution/missing', 'Steps not written', 'missing', {
             does: 'The Understanding says how it works, step by step',
-            act: x.write?.technical,
+            act: x.write,
           }),
       ...(checks.length || u?.check ? [T('solution/gives', 'Output', 'outcome', { parts: [check] })] : []),
     ]
@@ -346,102 +339,14 @@ function technical(u: Understanding | undefined, x: MapInput): Term[] {
   ]
 }
 
-/** Business: the bounded contexts it touches, their entities and the rules about each; the journey; the events. */
-function business(d: Domain | undefined, x: MapInput): Term[] {
-  if (!d)
-    return [
-      T('solution/missing', 'Domain not written', 'missing', {
-        does: 'The domain view names its contexts, entities and rules',
-        act: x.write?.business,
-      }),
-    ]
-  const used = new Set<number>()
-  const ruleOf = (name: string) =>
-    d.rules.flatMap((r, k) =>
-      !used.has(k) &&
-      new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/s$/, '')}`, 'i').test(r.rule)
-        ? (used.add(k), [{ r, k }])
-        : [],
-    )
-  const ctxs = d.contexts
-    .filter((c) => c.touched || d.entities.some((e) => e.context === c.name))
-    .slice(0, 6)
-    .map((c) => {
-      const key = `solution/${slug(c.name)}`
-      const ents = d.entities
-        .filter((e) => e.context === c.name)
-        .slice(0, 8)
-        .map((e) => {
-          const ek = `${key}/${slug(e.name)}`
-          return T(ek, termOf(e.name, 3), 'entity', {
-            change: CHANGE[e.change],
-            does: line(e.meaning),
-            parts: ruleOf(e.name)
-              .slice(0, 4)
-              .map(({ r, k }) =>
-                T(`${ek}/rule-${k}`, termOf(r.rule) || 'A rule', 'rule', {
-                  change: CHANGE[r.change],
-                  does: line(r.rule),
-                }),
-              ),
-          })
-        })
-      return T(key, termOf(c.name, 3), 'context', {
-        does: line(c.meaning),
-        parts: ents,
-        change: c.touched ? 'changed' : 'same',
-      })
-    })
-  const rest = d.rules.map((r, k) => ({ r, k })).filter(({ k }) => !used.has(k))
-  const journey = d.journey.slice(0, 8).map((j, k) =>
-    T(`solution/journey/${k}`, termOf(j.step) || `Step ${k + 1}`, 'step', {
-      given: line(j.actor),
-      does: line(j.step),
-      change: CHANGE[j.change],
-    }),
-  )
-  return [
-    ...ctxs,
-    ...(rest.length
-      ? [
-          T('solution/rules', 'Rules', 'rule', {
-            parts: rest.slice(0, 8).map(({ r, k }) =>
-              T(`solution/rules/${k}`, termOf(r.rule) || 'A rule', 'rule', {
-                change: CHANGE[r.change],
-                does: line(r.rule),
-              }),
-            ),
-          }),
-        ]
-      : []),
-    ...(journey.length
-      ? [T('solution/journey', 'Journey', 'actor', { given: line(d.journey[0]?.actor), parts: journey, flow: 'chain' })]
-      : []),
-    ...(d.events.length
-      ? [
-          T('solution/events', 'Events', 'event', {
-            parts: d.events.slice(0, 6).map((e, k) =>
-              T(`solution/events/${k}`, termOf(e.name, 3), 'event', {
-                does: line(e.when),
-                given: line(e.when),
-                gives: line(e.name),
-              }),
-            ),
-          }),
-        ]
-      : []),
-  ]
-}
-
 // --- where a review concern belongs -----------------------------------------------------------------------------------
 
 const all = (t: Term): Term[] => [t, ...t.parts.flatMap(all)]
 const numsOf = (s?: string) => (s?.match(/\d+/g) ?? []).map(Number)
-/** The most specific Term that owns a concern; when unsure, up (never sideways). Technical: the step proved in its file
- *  at its line, else in its file, else the step in its nearest folder, else Process, else the Solution. Business: the
- *  rule, then the entity, then the context its words name, else the Solution. A comment on the PR as a whole: the
+/** The most specific Term that owns a concern; when unsure, up (never sideways): the step proved in its file
+ *  at its line, else in its file, else the step in its nearest folder, else Process, else the Solution. A comment on the PR as a whole: the
  *  Solution; one about the problem or the ticket itself: the Problem. */
-export function attach(c: Pick<Concern, 'path' | 'line' | 'said'>, root: Term, lens: Lens): string {
+export function attach(c: Pick<Concern, 'path' | 'line' | 'said'>, root: Term): string {
   const terms = all(root),
     has = (k: string) => terms.some((t) => t.key === k)
   if (!c.path)
@@ -449,55 +354,38 @@ export function attach(c: Pick<Concern, 'path' | 'line' | 'said'>, root: Term, l
       has('problem')
       ? 'problem'
       : 'solution'
-  if (lens === 'technical') {
-    const steps = terms.filter((t) => t.kind === 'step' && t.proof?.length)
-    const own = (t: Term) => t.key
-    const inFile = steps.filter((t) =>
-      t.proof!.some((p) => p.file === c.path || c.path!.endsWith(`/${p.file}`) || p.file.endsWith(`/${c.path}`)),
-    )
-    const atLine = c.line
-      ? inFile.find((t) =>
-          t.proof!.some((p) => {
-            const [a, b = a] = numsOf(p.lines)
-            return a !== undefined && c.line! >= a && c.line! <= b
-          }),
-        )
-      : undefined
-    if (atLine ?? inFile[0]) return own((atLine ?? inFile[0])!)
-    const dir = (p: string) => p.split('/').slice(0, -1)
-    const near = steps
-      .map((t) => ({
-        t,
-        n: Math.max(
-          ...t.proof!.map((p) => {
-            const a = dir(p.file),
-              b = dir(c.path!)
-            let n = 0
-            while (n < a.length && a[n] === b[n]) n++
-            return n
-          }),
-        ),
-      }))
-      .filter((x) => x.n > 0)
-      .sort((a, b) => b.n - a.n)[0]
-    if (near) return near.t.key
-    return has('solution/process') ? 'solution/process' : 'solution'
-  }
-  // business: the words name a rule, an entity, a context (deepest first)
-  const named = (t: Term) =>
-    t.term.length >= 3 &&
-    new RegExp(
-      `\\b${t.term
-        .split(/\s+/)[0]
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/s$/, '')}`,
-      'i',
-    ).test(`${c.said} ${c.path}`)
-  for (const kind of ['rule', 'entity', 'context'] as const) {
-    const hit = terms.find((t) => t.key.startsWith('solution/') && t.kind === kind && named(t))
-    if (hit) return hit.key
-  }
-  return 'solution'
+  const steps = terms.filter((t) => t.kind === 'step' && t.proof?.length)
+  const own = (t: Term) => t.key
+  const inFile = steps.filter((t) =>
+    t.proof!.some((p) => p.file === c.path || c.path!.endsWith(`/${p.file}`) || p.file.endsWith(`/${c.path}`)),
+  )
+  const atLine = c.line
+    ? inFile.find((t) =>
+        t.proof!.some((p) => {
+          const [a, b = a] = numsOf(p.lines)
+          return a !== undefined && c.line! >= a && c.line! <= b
+        }),
+      )
+    : undefined
+  if (atLine ?? inFile[0]) return own((atLine ?? inFile[0])!)
+  const dir = (p: string) => p.split('/').slice(0, -1)
+  const near = steps
+    .map((t) => ({
+      t,
+      n: Math.max(
+        ...t.proof!.map((p) => {
+          const a = dir(p.file),
+            b = dir(c.path!)
+          let n = 0
+          while (n < a.length && a[n] === b[n]) n++
+          return n
+        }),
+      ),
+    }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n)[0]
+  if (near) return near.t.key
+  return has('solution/process') ? 'solution/process' : 'solution'
 }
 
 // --- what a box says when it is a card (mapLayout.ts, Board.tsx): by kind, from what the Term already holds --------------
@@ -588,12 +476,11 @@ export function holdsOf(t: Term): string {
   const ch = ps.filter((p) => p.change && p.change !== 'same').length
   return `${ps.length} ${ps.length === 1 ? one : many}${ch ? `, ${ch} changed` : ''}`
 }
-/** The lens a key can only be drawn under (the Solution's parts are cut by it): Process, Input, Output are Technical's;
- *  the contexts, Rules, Journey and Events are Business's; the rest (the Problem, the Outcome, the root) are in both. */
-export function lensOf(key: string): Lens | undefined {
+/** A key from when the map had the domain inside its Solution (the contexts, Rules, Journey, Events): an older answer
+ *  still names them, and they are read on the Domain page now. */
+export function wasDomain(key: string): boolean {
   const [a, b] = key.split('/')
-  if (a !== 'solution' || !b || b === 'missing') return undefined
-  return b === 'process' || b === 'given' || b === 'gives' ? 'technical' : 'business'
+  return a === 'solution' && !!b && !['missing', 'process', 'given', 'gives'].includes(b)
 }
 
 /** Keys are paths: an old key (or one the map no longer has) resolves to its longest existing prefix. */
@@ -630,10 +517,10 @@ export function rollUp(root: Term, at: Map<string, Concern[]>): Map<string, numb
 
 /** The map as the Board's boxes: every Term a node (its parent the path above it), every concern a red card under the
  *  Term it belongs to, with how deep it is said on the card. */
-export function mapNodes(root: Term, concerns: Concern[], lens: Lens): { nodes: WNode[]; red: Map<string, number> } {
+export function mapNodes(root: Term, concerns: Concern[]): { nodes: WNode[]; red: Map<string, number> } {
   const at = new Map<string, Concern[]>()
   for (const c of concerns) {
-    const k = attach(c, root, lens)
+    const k = attach(c, root)
     at.set(k, [...(at.get(k) ?? []), c])
   }
   const red = rollUp(root, at)

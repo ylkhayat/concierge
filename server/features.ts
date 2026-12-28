@@ -35,7 +35,7 @@ export const FEATURES = {
   },
   explainDomain: {
     skill: 'explain-domain',
-    label: 'Business lens',
+    label: 'Domain',
     hint: 'A change in the language of the business',
     track: 'review',
     why: 'So someone outside the code can follow what a change means for the business',

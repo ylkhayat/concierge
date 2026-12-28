@@ -106,7 +106,7 @@ export const modelOf = (p: ProviderId, size: 'large' | 'small') =>
  * by a word, and a Claude account turns the word into the model picked for it there; unpicked, it inherits:
  *   agents    reviews, revisions, Ship runs, explanations: no word, so Sonnet
  *   planner   breaking a brief into a project (Plans): inherits Opus
- *   reading   deeper structured reads (the stack's check and answer, the business lens, discussions, skill reviews): Sonnet
+ *   reading   deeper structured reads (the stack's check and answer, the Domain page, discussions, skill reviews): Sonnet
  *   quick     small structured calls (next steps, turns, briefs, the standup, the stack tour): Haiku
  *   subagents what the agents' own subagents run on (CLAUDE_CODE_SUBAGENT_MODEL): Haiku. A skill's agent that names a
  *             model keeps it

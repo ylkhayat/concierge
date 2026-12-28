@@ -277,10 +277,12 @@ const VISUAL_HINT =
   `(2) Write it yourself, after the board block, in a fenced block \`\`\`visual NEW holding ${VISUAL_RULES} (at most ${VISUAL_MAX} characters). ` +
   `(3) Or add "brief" (what it must show) and Concierge's maker makes it while you go on. ` +
   `One picture for one thing: to redraw or improve a picture, give the SAME id as the old one and the new one takes its place. When a new picture makes an older one needless, also give {"op":"remove","id":OLD}. Never leave two pictures of the same thing on the board. ` +
-  `The board has pages: the map, and one page for each picture. A step whose node is that NEW id turns to the picture's page: the board shows it alone and large while you say what to see or try in it, in one short sentence; a step on a map node turns back. `
+  `The board has pages: the map, the Domain page (the work in the words of the business; its cards are the ids that start with "domain"), and one page for each picture. A step on a domain card turns to the Domain page. A step whose node is that NEW id turns to the picture's page: the board shows it alone and large while you say what to see or try in it, in one short sentence; a step on a map node turns back. `
 const STE_HINT =
   'Write the board text in ASD-STE100 Simplified Technical English: one fact per sentence, at most 20 words, active voice, present tense, the same word for the same thing. '
 
+// the most places told: a full map and the Domain page's cards after it
+const KEYS_TOLD = 240
 // the note's first and last words, so a reader of your words (the feed) can take it off again (dropBoardHint)
 const HEAD = "(Asked from Concierge's Board.",
   TAIL = 'End of the Board note.)'
@@ -289,7 +291,7 @@ const HEAD = "(Asked from Concierge's Board.",
 export function boardHint(board: unknown, words = ''): string {
   const r = v.safeParse(Ask, board)
   if (!r.success) return ''
-  const keys = [...new Set(r.output.keys.map((k) => k.trim()).filter(Boolean))].slice(0, 120)
+  const keys = [...new Set(r.output.keys.map((k) => k.trim()).filter(Boolean))].slice(0, KEYS_TOLD)
   if (r.output.tour) {
     const n = depthOf(words)
     // the addresses it may name (boardAddress.ts), each with the box's title: data to choose from, never to invent

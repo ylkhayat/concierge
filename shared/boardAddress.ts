@@ -5,8 +5,8 @@
 //  - SEMANTIC: `id`, the dotted path of what the node is: `problem`, `solution.process`, `solution.process.step-5`,
 //    `outcome.1`, `thread.8700`. It comes from the node's key (a path, 'solution/process/4'): '/' and ':' become '.', and a path segment that is a
 //    numeric segment (a 0-based index in the key) is written 1-based (`step-5` under `process`, a bare `1` elsewhere).
-//    So the id says what the node is, and does not change when the board is redrawn, drilled into, or shown under the
-//    other lens: a node is the same node wherever it is drawn.
+//    So the id says what the node is, and does not change when the board is redrawn or drilled
+//    into, and a card of the Domain page (`domain.rules.…`) is one as a box of the map is: a node is the same node wherever it is drawn.
 //  - POSITIONAL: `pos`, the 1-based ordinal chain from the root (`[2, 2, 5]`: the 2nd box of the root, its 2nd, its 5th),
 //    `ord` (the last of it: "the 5th of its siblings"), `depth`, and `parent`. Positional meaning depends on what is drawn
 //    now, so it is computed from the node list in order (addressesOf), never from the key alone.

@@ -1,8 +1,7 @@
 // The Board tour's player core: pure and tested (tourPlayer.test.ts). A tour is data: `[{ node, text }]`, addresses of nodes
 // (shared/boardAddress.ts) in the order to visit, any order. For each step the player (Board.tsx) does, in this order:
 //  RESOLVE  the node's key from its address when its turn comes (never a remembered rectangle): stepKey, liveStep.
-//  REVEAL   what must change for it to be seen, as a list of actions (revealPlan): switch the lens when the node is only in
-//           the other one, step out of a zoom elsewhere, close the sections that are in the way (deepest first), open the
+//  REVEAL   what must change for it to be seen, as a list of actions (revealPlan): step out of a zoom elsewhere, close the sections that are in the way (deepest first), open the
 //           ones on the way in (outermost first), zoom to its part. Each action is played at the choreography's pace
 //           (travelMs, FLIP_MS), at once under reduced motion.
 //  ANCHOR   one function (anchorOf) takes the node's ONE rectangle, in the board's own coordinate space, and returns both the
@@ -18,7 +17,9 @@
 import type { Tree } from './whiteboard.ts'
 import { pathTo } from './whiteboard.ts'
 import { beatsOf, seenBeats, travelMs } from './tour.ts'
-import { lensOf, resolveKey, type Lens } from './mindmap.ts'
+import { DOMAIN } from './boardPages.ts'
+import { cardAt } from './domainCards.ts'
+import { resolveKey, wasDomain } from './mindmap.ts'
 import { addressOf } from '../../../shared/boardAddress.ts'
 
 export type Rect = { x: number; y: number; w: number; h: number }
@@ -306,23 +307,23 @@ export function stepTarget(
   return s.at
 }
 
-/** The key a step's node is drawn by now: the key itself, else (it is not drawn) the nearest drawn box above it, else none. A key
- *  only the other lens draws is kept (the reveal switches the lens first). */
-export function stepKey(tree: Tree, key: string, lens: Lens): string | undefined {
+/** The key a step's node is drawn by now: the key itself, else (it is not drawn) the nearest drawn box above it, else none.
+ *  `cards`: the keys of the Domain page's cards, places of the Board as the map's boxes are. */
+export function stepKey(tree: Tree, key: string, cards?: ReadonlySet<string>): string | undefined {
   if (tree.nodes.has(key)) return key
-  const l = lensOf(key)
-  if (l && l !== lens) return key
-  return resolveKey(key, new Set(tree.nodes.keys()))
+  // (an older answer names the domain's parts by the map's keys they had: their page)
+  if (cards?.has(DOMAIN) && wasDomain(key)) return DOMAIN
+  return (cards && cardAt(key, cards)) ?? resolveKey(key, new Set(tree.nodes.keys()))
 }
 /** The steps that can still be shown, with the one-line note for each that cannot (its node is gone: skipped, never a stray
  *  pointer). */
 export function liveSteps<S extends { at: string }>(
   steps: readonly S[],
   tree: Tree,
-  lens: Lens,
+  cards?: ReadonlySet<string>,
 ): { steps: S[]; skipped: number } {
   const out = steps.flatMap((s) => {
-    const at = stepKey(tree, s.at, lens)
+    const at = stepKey(tree, s.at, cards)
     return at ? [{ ...s, at }] : []
   })
   return { steps: out, skipped: steps.length - out.length }
@@ -333,9 +334,9 @@ export function nextLive(
   from: number,
   dir: 1 | -1,
   tree: Tree,
-  lens: Lens,
+  cards?: ReadonlySet<string>,
 ): number | undefined {
-  for (let i = from + dir; i >= 0 && i < steps.length; i += dir) if (stepKey(tree, steps[i].at, lens)) return i
+  for (let i = from + dir; i >= 0 && i < steps.length; i += dir) if (stepKey(tree, steps[i].at, cards)) return i
 }
 
 // --- reveal ----------------------------------------------------------------------------------------------------------------
@@ -381,29 +382,17 @@ export function wantInView(
 }
 
 export type Reveal =
-  | { do: 'lens'; to: Lens }
-  | { do: 'unzoom'; key: string; open: string[] }
-  | { do: 'close' | 'open'; key: string; open: string[] }
-/** The actions that take the map from what it shows to what the step needs: the lens first when the node is only in the other
- *  one, then the clicks (beatsOf: step out of a zoom, close deepest first, open outermost first), those that change nothing
+  { do: 'unzoom'; key: string; open: string[] } | { do: 'close' | 'open'; key: string; open: string[] }
+/** The actions that take the map from what it shows to what the step needs: the clicks (beatsOf: step out of a zoom, close deepest first, open outermost first), those that change nothing
  *  dropped (seenBeats: no click without an effect). The last zoom is the map's own state (`want.focus`), applied after. */
 export function revealPlan(
-  from: { lens: Lens; open: readonly string[]; focus?: string },
+  from: { open: readonly string[]; focus?: string },
   want: Want,
-  step: { at: string },
   tree: Tree,
   look: (open: readonly string[], focus?: string) => string = (o, f) => `${[...o].sort().join(',')}|${f ?? ''}`,
 ): Reveal[] {
   const out: Reveal[] = []
-  const need = lensOf(step.at)
-  let lens = from.lens,
-    open = [...from.open]
-  if (need && need !== lens && !tree.nodes.has(step.at)) {
-    out.push({ do: 'lens', to: need })
-    lens = need
-    open = open.filter((k) => lensOf(k) !== need && lensOf(k) === undefined)
-  }
-  open = open.filter((k) => tree.nodes.has(k))
+  const open = from.open.filter((k) => tree.nodes.has(k))
   const beats: { click: string; open: string[]; out?: boolean }[] = beatsOf(
     open,
     want.open,

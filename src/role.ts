@@ -1,5 +1,5 @@
 // The roles a person joins: developer, product, design. One person can be all three, at once: there is no "working as"
-// to switch. A joined role adds what is its own (Design's places, the domain pane, its skills and what its runs use),
+// to switch. A joined role adds what is its own (Design's places, the Board's Domain page first, its skills and what its runs use),
 // and nothing is refused because of the role you are in.
 import { Code2, Lightbulb, Palette, type LucideIcon } from 'lucide-react'
 import { useApi } from './query.ts'
@@ -40,7 +40,7 @@ export const ready = (rs: Role[]) => rs.filter((r) => !ROLES[r].pending)
 export const reads = (joined: Role[]) => ({
   /** the code's own views (the technical lenses, the turns): a developer's */
   code: joined.includes('developer'),
-  /** the domain pane and whose words it speaks: product's, else design's; none for a developer alone */
+  /** the Board's Domain page and whose words it speaks: product's, else design's; none for a developer alone */
   domain: joined.includes('product')
     ? ('product' as const)
     : joined.includes('design')

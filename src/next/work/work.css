@@ -1034,29 +1034,6 @@
   color: var(--fg-2);
 }
 
-/* --- the domain pane (thread/DomainView.tsx): on the page's edges, an area a plain fill (no dashes, no coloured frame) --- */
-.work .domain {
-  padding-block: var(--s-4) var(--s-6);
-  padding-inline: var(--page-pad);
-}
-/* (the pane fills the page, so it is its own scroll region: what did not fit under a short window was cut at the
-   pane's foot with no way to it. Its last line ends clear of a card open over the chat box, as a reading pane's does) */
-.work-panel .domain {
-  height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-bottom: calc(var(--s-6) + var(--dock-over));
-}
-.work .domain-area {
-  border: 0;
-  background: var(--surface-1);
-}
-.work .domain-around {
-  flex: none;
-  border: 0;
-  background: var(--fill);
-}
-
 /* an empty pane's one action: its icon on the same edge as the line above it */
 .work-pane .state[data-align='start'] .state-act > button {
   margin-left: -13px; /* (the button's own padding and its icon's room: the icon lands on the text's edge) */

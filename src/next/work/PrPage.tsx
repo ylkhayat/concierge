@@ -66,6 +66,7 @@ import { Empty, ErrorState } from '../../design/Empty.tsx'
 import { Stack } from '../../design/layout/Stack.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import { appendDraft } from '../../draft.ts'
+import { focusDock } from '../dock/dom.ts'
 import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedFailed, useFeedLoading, useWholeTicket } from '../../lib.ts'
@@ -74,11 +75,9 @@ import { NotesCtx, type Notes as BoxNotes } from './notes.ts'
 import { TurnsCtx, type Turns as ThreadTurns } from './turns.ts'
 import { useMine } from '../../mine.ts'
 import { answersOf, asksOf } from '../../now.ts'
-import { explainPath, keepSame, refresh, useApi } from '../../query.ts'
+import { explainPath, keepSame, useApi } from '../../query.ts'
 import type { Intent, Understanding } from '../../../server/card.ts'
-import type { Domain } from '../../../server/domain.ts'
-import { COST } from '../../thread/cards.ts'
-import { mapNodes, mapOf, type Lens } from './mindmap.ts'
+import { mapNodes, mapOf } from './mindmap.ts'
 import { reads, useJoined } from '../../role.ts'
 import {
   sayTo,
@@ -91,7 +90,7 @@ import {
   type Discussions,
 } from '../../thread/Discussion.tsx'
 import { nowOf } from '../../thread/Dock.tsx'
-import { DomainView } from '../../thread/DomainView.tsx'
+import { useBoardDomain } from './useBoardDomain.tsx'
 import { lookOf, stateOfPr, wordOf, type Standing } from '../../../shared/workState.ts'
 import { publishOnly, sayHeld } from '../../../shared/publish.ts'
 import { usePublishPr } from '../../publishing.ts'
@@ -361,30 +360,45 @@ export function NextPrThread(given: PrThreadProps) {
   }, [asked])
   const answering = !!asked && !tell
   const [about, setAbout] = useState<string>() // the Board's box you are on: the box asks about it
+  // a question of the Domain page you are answering: the box is its answer box until your note is on its card, or the
+  // page is turned (`was`: the last note you left there before)
+  const noteOn = (key: string) => pr.notes?.findLast((n) => n.box === key && n.by === 'you')?.id
+  const [answerOn, setAnswerTo] = useState<{ key: string; title: string; was?: string }>()
+  const answerTo =
+    answerOn && slide === 'board' && pager.at === DOMAIN && !pane && noteOn(answerOn.key) === answerOn.was
+      ? answerOn
+      : undefined
   const slideRef = useRef(slide)
   slideRef.current = slide // (said on the Board: the agent may draw its answer there)
   const box = (
     <NextSteps
       more={() =>
-        slideRef.current === 'board' && nextQ.data?.board
-          ? {
-              board: { keys: boardKeys(pr.id), ...(nextQ.data.board >= 2 && { tour: true, nodes: boardNodes(pr.id) }) },
-            }
-          : undefined
+        answerTo
+          ? { box: answerTo.key, title: answerTo.title, send: true }
+          : slideRef.current === 'board' && nextQ.data?.board
+            ? {
+                board: {
+                  keys: boardKeys(pr.id),
+                  ...(nextQ.data.board >= 2 && { tour: true, nodes: boardNodes(pr.id) }),
+                },
+              }
+            : undefined
       }
       thread={`pr:${pr.id}`}
       attach={lane}
-      route={route}
+      route={answerTo ? undefined : route}
       commands={commands}
       stepper
-      answering={answering}
-      asking={asked ? plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question' : undefined}
-      replyUrl={`/prs/${enc(pr.id)}/reply`}
+      answering={answering || !!answerTo}
+      asking={
+        answerTo?.title ?? (asked ? plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question' : undefined)
+      }
+      replyUrl={`/prs/${enc(pr.id)}/${answerTo ? 'notes' : 'reply'}`}
       nextUrl={nextUrl}
       offered={nextQ.data?.steps?.directions}
       toast={toast}
       placeholder={
-        answering
+        answering || answerTo
           ? 'Your answer…'
           : pr.closed
             ? `It is ${pr.merged ? 'merged' : 'closed'}: new work starts a new PR`
@@ -1116,34 +1130,14 @@ export function NextPrThread(given: PrThreadProps) {
     [pr.notes, pr.id, pr.mine],
   )
   const turns = useMemo<ThreadTurns>(() => ({ held: heldTurns, at: `/prs/${enc(pr.id)}/threads` }), [pr.id, heldTurns])
-  // the Board: the work as a map of its terms (mindmap.ts), cut by the lens you chose; each concern pinned to what it criticises
-  const [lens, setLens0] = useState<Lens>(() => {
-    try {
-      return localStorage.getItem('board-lens') === 'business' ? 'business' : 'technical'
-    } catch {
-      return 'technical'
-    }
-  })
-  const setLens = (l: Lens) => {
-    setLens0(l)
-    try {
-      localStorage.setItem('board-lens', l)
-    } catch {
-      /* kept for this visit */
-    }
-  }
-  const domainPath = `/prs/${enc(pr.id)}/domain`
-  const dom = useApi<{ domain: Domain | null; writing?: boolean }>(lens === 'business' ? domainPath : undefined)
-  const writeDomain = useAct(() => api(domainPath, {}), { onDone: () => refresh(domainPath) })
+  // the Board: the work as a map of its terms (mindmap.ts); each concern pinned to what it criticises
   const iView = viewOf<Intent>(talks.d?.intent),
     understanding = viewOf<Understanding>(talks.d?.understanding)
   const nodes = useMemo((): WNode[] => {
     const root = mapOf({
-      lens,
       title: pr.title,
       intent: iView,
       understanding,
-      domain: dom.data?.domain,
       ticket: props.ticket && { id: props.ticket.id, title: props.ticket.title },
       checks: (pr.ci?.failing ?? []).map((f) => ({ name: f, tone: 'fail' as const })),
       ci: ci.tone,
@@ -1154,14 +1148,9 @@ export function NextPrThread(given: PrThreadProps) {
         steps: (d.steps ?? []).map((s) => s.text),
       })),
       writing: write.pending || tileOf(talks.d?.understanding).state === 'writing',
-      write: {
-        business: dom.data?.writing
-          ? undefined
-          : { label: basic ? 'Write it' : `Write it (${COST})`, go: () => void writeDomain.run() },
-        technical: { label: 'Write it', go: () => void write.run() },
-      },
+      write: { label: 'Write it', go: () => void write.run() },
     })
-    const { nodes: ns } = mapNodes(root, concerns, lens)
+    const { nodes: ns } = mapNodes(root, concerns)
     const again = againOf(talks.d, write, basic)
     // who reviews, on the Solution: approved with a green mark, asked for changes with a red one; and how much is settled
     return ns.map((n) =>
@@ -1183,11 +1172,9 @@ export function NextPrThread(given: PrThreadProps) {
     write.pending,
     talks.d,
     basic,
-    lens,
     pr.title,
     iView,
     understanding,
-    dom.data,
     props.ticket,
     nextQ.data,
     stack,
@@ -1259,9 +1246,15 @@ export function NextPrThread(given: PrThreadProps) {
       action={primary}
     />
   )
-  const domainPage = (
-    <DomainView path={domainPath} focus={hats.domain ?? 'product'} on={slide === 'board' && pager.at === DOMAIN} />
-  )
+  const domain = useBoardDomain(`/prs/${enc(pr.id)}/domain`, {
+    eye: hats.domain,
+    on: slide === 'board' && pager.at === DOMAIN,
+    answering: answerTo?.key,
+    onAnswer: (q) => {
+      setAnswerTo({ key: q.key, title: q.title, was: noteOn(q.key) })
+      requestAnimationFrame(() => focusDock('mode'))
+    },
+  })
   const picture = (
     <div className="work-board">
       <RestsScope
@@ -1276,9 +1269,9 @@ export function NextPrThread(given: PrThreadProps) {
             <NotesCtx.Provider value={boxNotes}>
               <Board
                 nodes={nodes}
-                map={{ lens, setLens }}
+                map
                 pager={pager}
-                domain={domainPage}
+                domain={domain}
                 known={known}
                 feed={all}
                 working={working}
@@ -1286,7 +1279,7 @@ export function NextPrThread(given: PrThreadProps) {
                 subject={pr.id}
                 looking={slide === 'board'}
                 updating={updating}
-                loading={talks.wait || feedLoading || (lens === 'business' && dom.isLoading)}
+                loading={talks.wait || feedLoading}
                 onAbout={setAbout}
                 onCompose={compose}
                 rest={nextPanel}
@@ -1484,13 +1477,15 @@ export function NextPrThread(given: PrThreadProps) {
         pane={pane}
         onPane={(id) => setPane(id as Pane | undefined)}
         ask={
-          asked
-            ? {
-                q: plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question',
-                on: answering,
-                set: (on) => setTell(!on),
-              }
-            : undefined
+          answerTo
+            ? { q: answerTo.title, on: true, set: (on) => !on && setAnswerTo(undefined) }
+            : asked
+              ? {
+                  q: plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question',
+                  on: answering,
+                  set: (on) => setTell(!on),
+                }
+              : undefined
         }
         box={box}
         onAsk={(q) => appendDraft(`pr:${pr.id}`, q)}

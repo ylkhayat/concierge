@@ -1549,7 +1549,7 @@ export const MODEL_KINDS: {
   {
     slot: 'reading',
     label: 'Deeper reads',
-    hint: 'The stack’s check and answer, the business lens, discussions, skill reviews',
+    hint: 'The stack’s check and answer, the Domain page, discussions, skill reviews',
     inherit: 'Sonnet',
     claudeOnly: true,
   },

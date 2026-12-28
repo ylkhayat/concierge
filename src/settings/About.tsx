@@ -334,7 +334,7 @@ export function HowItWorks({
       ],
     },
     {
-      name: role === 'design' ? 'Read the experience' : 'Read the domain',
+      name: 'Read the domain',
       icon: Palette,
       on: role !== 'developer',
       steps: [
@@ -342,10 +342,7 @@ export function HowItWorks({
           k: 'When',
           v: 'you open a PR or a ticket',
           at: 'roles',
-          tip:
-            role === 'design'
-              ? 'The Experience tab: the journey and the screens first.'
-              : 'The Domain tab, first in the panel.',
+          tip: `A page of the Board, the one it opens on${role === 'design' ? ': the journey and the screens first' : ''}.`,
         },
         {
           k: 'Runs',
@@ -364,9 +361,9 @@ export function HowItWorks({
           v:
             role === 'design'
               ? 'the journey, the screens and their states, the words'
-              : 'a context map, the journey, rules, events, the words',
+              : 'the questions for you, the areas, the journey, the rules, the words',
           at: 'roles',
-          tip: 'Drawn the way domain-driven design does: event-storming notes.',
+          tip: 'A question it asks is answered on the page: your words stay on its card.',
         },
       ],
     },
@@ -453,7 +450,7 @@ export function HowItWorks({
  */
 // which flows each role sees: its own work, and Ship or Revise only once the role sets its own command for them
 export const SHOWN: Record<Role, (name: string, own: Partial<Record<string, string>>) => boolean> = {
-  developer: (n) => !['Plan a project', 'Read the domain', 'Read the experience'].includes(n),
+  developer: (n) => !['Plan a project', 'Read the domain'].includes(n),
   product: (n, own) =>
     ['Plan a project', 'Read the domain', 'Talk about it'].includes(n) || (n === 'Ship a ticket' && !!own.exec),
   design: (n, own) =>

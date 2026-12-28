@@ -55,6 +55,8 @@ import { Slot } from '../../design/Slot.tsx'
 import { Md } from '../../components/Md.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
+import { Stack } from '../../design/layout/Stack.tsx'
+import { focusDock } from '../dock/dom.ts'
 import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedFailed, useFeedLoading, useWholeTicket } from '../../lib.ts'
@@ -72,7 +74,7 @@ import {
   type Discussions,
 } from '../../thread/Discussion.tsx'
 import { nowOf } from '../../thread/Dock.tsx'
-import { DomainView } from '../../thread/DomainView.tsx'
+import { useBoardDomain } from './useBoardDomain.tsx'
 import { phaseDoing } from '../../phases.ts'
 import { lookOf, stateOfTicket, wordOf } from '../../../shared/workState.ts'
 import { YOURS } from '../../thread/TicketThread.tsx'
@@ -777,6 +779,15 @@ export function NextTicketThread(given: TicketThreadProps) {
         : undefined
   const working =
     (now.who === 'agent' || now.who === 'concierge') && (now.state === 'working' || now.state === 'running')
+  // the ticket in the words of the business. (A ticket keeps no notes: an answer goes to its agent from the box)
+  const domain = useBoardDomain(`/exec/tickets/${encodeURIComponent(t.id)}/domain`, {
+    eye: lens.domain,
+    on: slide === 'board' && pager.at === DOMAIN,
+    onAnswer: (q) => {
+      appendDraft(`ticket:${t.id}`, `About “${q.title}”: `)
+      requestAnimationFrame(() => focusDock('mode'))
+    },
+  })
   // --- the Board: the ticket at the centre, its pull requests above, where it stands and what is open below --------------
   const since = feed.findLastIndex((a) => a.kind === 'section')
   const todos = feed.slice(since + 1).findLast((a) => a.todos?.length)?.todos
@@ -788,14 +799,13 @@ export function NextTicketThread(given: TicketThreadProps) {
   const cardNodes = useMemo((): WNode[] => {
     const again = againOf(talks.d, write, basic)
     const root = mapOf({
-      lens: 'technical',
       title: t.title,
       intent: viewOf<Intent>(talks.d?.intent),
       understanding: viewOf<Understanding>(talks.d?.understanding),
       writing: write.pending || tileOf(talks.d?.understanding).state === 'writing',
-      write: { technical: { label: 'Write it', go: () => void write.run() } },
+      write: { label: 'Write it', go: () => void write.run() },
     })
-    return mapNodes(root, [], 'technical').nodes.map((n) => (n.key === 'work' && again ? { ...n, open: again } : n))
+    return mapNodes(root, []).nodes.map((n) => (n.key === 'work' && again ? { ...n, open: again } : n))
   }, [talks.d, t.title, basic, write.pending]) // eslint-disable-line react-hooks/exhaustive-deps
   const nodes = useMemo(
     (): WNode[] => [
@@ -928,7 +938,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   ]
   const body = (
     <SectionHeadings.Provider value={false}>
-      <div className="space-y-3">{panelBody}</div>
+      <Stack gap={3}>{panelBody}</Stack>
     </SectionHeadings.Provider>
   )
 
@@ -987,13 +997,7 @@ export function NextTicketThread(given: TicketThreadProps) {
               }
               nodes={nodes}
               pager={pager}
-              domain={
-                <DomainView
-                  path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`}
-                  focus={lens.domain ?? 'product'}
-                  on={slide === 'board' && pager.at === DOMAIN}
-                />
-              }
+              domain={domain}
               feed={all}
               working={working}
               since={now.since ?? run?.startedAt}

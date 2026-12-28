@@ -1,5 +1,4 @@
 import { Outdated } from '../kit/Rests.tsx'
-import { Pin } from '../kit/Pin.tsx'
 import { K } from '../../design/shortcuts.ts'
 import { used as logUse } from '../kit/usage.ts'
 // The Board slide's middle: the chat with the agent, drawn on the work. The board always holds the same few components
@@ -63,7 +62,6 @@ import {
   Upload,
   Wrench,
   MessagesSquare,
-  StickyNote,
   MoreHorizontal,
   Pause,
   Play,
@@ -88,7 +86,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Md } from '../../components/Md.tsx'
-import { ActBtn, Btn, Button, IconButton, Why } from '../../design/Button.tsx'
+import { ActBtn, Btn, Button, Why } from '../../design/Button.tsx'
 import { useAct } from '../../act.ts'
 import { useDraft } from '../../draft.ts'
 import { Swap } from '../../design/Swap.tsx'
@@ -111,8 +109,8 @@ import {
 } from './board.ts'
 import type { RunRecord } from '../../../server/runRecord.ts'
 import { Tip } from '../../design/Tip.tsx'
-import { Tabs } from '../../components/Tabs.tsx'
 import { BoardHead } from './BoardHead.tsx'
+import { BoxNotes, NotePin } from './BoxNotes.tsx'
 import { DOMAIN, MAP, pageAt, pageBeside, pagesOf, sideOf } from './boardPages.ts'
 import type { Pager } from './useBoardPage.ts'
 import {
@@ -146,17 +144,7 @@ import { stack, useStackShown } from '../dock/stack.ts'
 import { cameras, type Camera } from '../cursor/camera.ts'
 import { endOf, follows, FOLLOW_MS, frameAt, movesOf, nextAt, planOf, type Frame, type Plan } from './choreo.ts'
 import { chipsOfExchange, touchedBy, type Chip } from './chat.ts'
-import {
-  holdsOf,
-  lensOf,
-  resolveKey,
-  tileMore,
-  tileOf,
-  type Lens,
-  type Proved,
-  type Term,
-  type TermKind,
-} from './mindmap.ts'
+import { holdsOf, resolveKey, tileMore, tileOf, type Proved, type Term, type TermKind } from './mindmap.ts'
 import {
   beatsOf,
   bubbleAt,
@@ -193,7 +181,7 @@ import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { CONCLUDED, TurnsCtx } from './turns.ts'
 import { RefsCtx } from './refs.ts'
-import { NOTE_WORD, NotesCtx, NotesOpenCtx, notesAt, roomFor } from './notes.ts'
+import { NotesCtx, NotesOpenCtx, roomFor } from './notes.ts'
 import { ROUND_WORD, settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
@@ -224,8 +212,7 @@ const drawnAt = (el: HTMLElement) => {
   const m = new DOMMatrixReadOnly(getComputedStyle(el).transform)
   return { x: m.m41, y: m.m42 }
 }
-const LENS = 'lens:switch' // where the tour's pointer goes to change the lens (not a box)
-type MapStep = TourStep // (a step's key may be one only the other lens draws: the pointer then switches the lens first, whichever way the tour goes)
+type MapStep = TourStep
 /** A drawn line as thin rectangles, one per stretch between its corners (what the pointer's tag keeps off). */
 const wireRects = (d: string) => {
   const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number),
@@ -383,175 +370,6 @@ function TurnWords({ gist, text }: { gist?: string; text: string }) {
         </Swap>
       </Button>
     </>
-  )
-}
-/** What a box of the Board is drawn as, whatever its kind: where its notes belong, and what a press is "off". */
-const BOX = '.xb-line, .xb-row, .xb-region, .xb-card'
-/** The notes on the box you are on, in the Details pane's lower part (or the lane, where that pane is hidden): yours
- *  and the agent's in one shape, each to take off, then your own to type in. Yours are held until sent together. */
-function BoxNotes({ n, onClose, focus }: { n: WNode; onClose?: () => void; focus?: boolean }) {
-  const c = useContext(NotesCtx)
-  const [v, setV] = useDraft(`note:${c?.at}/${n.key}`)
-  const add = useAct(async (text: string) => api(c!.at, { text, box: n.key, title: n.title }), {
-    onDone: () => setV(''),
-  })
-  const send = useAct(() => api(`${c!.at}/send`, {}))
-  const ask = useAct(() => api(`${c!.at}/ask`, { box: n.key, title: n.title }))
-  // a press anywhere off its box while nothing is typed: the notes close, as they opened, by a press. With words in
-  // the field they stay (several boxes can have theirs open at once), and so does what you typed
-  const form = useRef<HTMLFormElement>(null)
-  const close = useRef(onClose)
-  close.current = onClose
-  const empty = !v.trim()
-  useEffect(() => {
-    if (!empty) return
-    const away = (e: PointerEvent) => {
-      const box = form.current?.closest(BOX)
-      if (box && e.target instanceof Node && !box.contains(e.target)) close.current?.()
-    }
-    document.addEventListener('pointerdown', away, true)
-    return () => document.removeEventListener('pointerdown', away, true)
-  }, [empty])
-  if (!c) return null
-  const failed = add.error ? `Not saved: ${add.error}` : (send.error ?? ask.error)
-  const here = c.list.filter((x) => x.box === n.key),
-    inside = notesAt(c.list, n.key) - here.length
-  return (
-    <>
-      {(here.length > 0 || inside > 0) && (
-        <ol className="xb-tf-turns" aria-label={`Notes on ${n.title}`}>
-          {here.map((x) => (
-            <li key={x.id} className="xb-tf-turn xb-boxnote" data-by={x.by}>
-              <span className="xb-face" data-v={x.by === 'you' ? 'me' : 'agent'} aria-hidden>
-                {x.by === 'you' ? 'Y' : 'A'}
-              </span>
-              <span>
-                <b>{x.by === 'you' ? 'You' : 'Agent'}</b>
-                {x.text} {x.held && <em>held</em>}
-                {x.answer && (
-                  <span className="xb-note-answer">
-                    <b>{NOTE_WORD[x.answer.state] ?? x.answer.state}</b>
-                    {x.answer.text}
-                  </span>
-                )}{' '}
-                <ActBtn size="sm" variant="ghost" run={() => api(`${c.at}/${x.id}/drop`, {})}>
-                  {x.held ? 'Take back' : 'Remove'}
-                </ActBtn>
-              </span>
-            </li>
-          ))}
-          {inside > 0 && <li className="xb-note-none">{inside} more on the boxes inside it.</li>}
-        </ol>
-      )}
-      <form
-        ref={form}
-        className="xb-note-write"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (v.trim() && !add.pending) void add.run(v.trim())
-        }}
-      >
-        <input
-          value={v}
-          onChange={(e) => setV(e.target.value)}
-          className="field min-w-24 flex-1"
-          ref={
-            focus
-              ? (el) => void (el && !el.dataset.met && ((el.dataset.met = '1'), el.focus({ preventScroll: true })))
-              : undefined
-          }
-          onKeyDown={(e) => {
-            // (Esc closes these notes, and nothing else: the box stays picked, the page stays open)
-            if (e.key !== 'Escape' || !onClose) return
-            e.stopPropagation()
-            e.nativeEvent.stopImmediatePropagation()
-            onClose()
-          }}
-          aria-label={`Your note on ${n.title}`}
-          aria-busy={add.pending || undefined}
-          placeholder="Add a note…"
-        />
-        {c.agent && c.held > 0 && (
-          <Btn size="sm" variant="primary" act={send} why="none" className="shrink-0">
-            Send {c.held}
-          </Btn>
-        )}
-        {onClose && <IconButton size="sm" icon={X} label="Close (Esc)" onClick={onClose} />}
-      </form>
-      {/* what the agent can add, and why a press of any of these failed: a line that is always there, so a reason moves
-          nothing and takes no room from the field */}
-      <div className="xb-note-foot">
-        {c.agent && (
-          <Btn
-            size="sm"
-            variant="ghost"
-            tip="The agent writes what to know about this part: a risk, an assumption, what is left to check"
-            act={ask}
-            why="none"
-            className="shrink-0"
-          >
-            Ask the agent
-          </Btn>
-        )}
-        {failed && (
-          <Tip text={failed}>
-            <span role="alert" className="xb-note-why">
-              {failed}
-            </span>
-          </Tip>
-        )}
-      </div>
-    </>
-  )
-}
-/** A box's notes, as a pin on it (kit/Pin.tsx): the note icon, with how many when there are some. Pressed, the notes
- *  open beside the box with the focus in "Note on this box…"; several boxes' notes stay open at once, Esc closes one. */
-function NotePin({ n, inCard }: { n: WNode; inCard?: boolean }) {
-  const c = useContext(NotesCtx),
-    o = useContext(NotesOpenCtx)
-  if (!c) return null
-  const count = notesAt(c.list, n.key)
-  // (a card holds its notes in itself, mapLayout makes the room: the pin only opens and closes them)
-  if (inCard && o) {
-    const on = o.open.has(n.key)
-    return (
-      <span className="xb-pin" data-kept={count ? '' : undefined}>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={StickyNote}
-          label={count ? `${count} note${count === 1 ? '' : 's'} on ${n.title}` : `Add a note on ${n.title}`}
-          aria-expanded={on}
-          data-pin={on ? 'open' : count ? 'kept' : ''}
-          onPointerDown={(e) => e.stopPropagation()}
-          onDoubleClick={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            o.set(n.key, !on)
-          }}
-        >
-          {count || undefined}
-        </Button>
-      </span>
-    )
-  }
-  return (
-    <span className="xb-pin" data-kept={count ? '' : undefined}>
-      <Pin
-        icon={StickyNote}
-        label={count ? `${count} note${count === 1 ? '' : 's'} on ${n.title}` : `Add a note on ${n.title}`}
-        name={`Notes on ${n.title}`}
-        count={count || undefined}
-        open={o ? o.open.has(n.key) : undefined}
-        onOpen={o ? (on) => o.set(n.key, on) : undefined}
-        by={BOX}
-        close={!o}
-      >
-        <BoxNotes n={n} onClose={o ? () => o.set(n.key, false) : undefined} />
-      </Pin>
-    </span>
   )
 }
 function ThreadFocus({ n, state }: { n: WNode; state: string }) {
@@ -719,6 +537,13 @@ const REPLAY = 'replay:'
 const SLIDE_MS = 280
 const isReplay = (key: string) => key.startsWith(REPLAY)
 
+/** The Domain page as the Board holds it: its places (cards, by key) and how it is drawn, given what the Board knows. */
+export type BoardDomain = {
+  wait: boolean // its record has not been read yet: which cards there are is not known
+  places: { key: string; title: string; parent?: string }[]
+  page: (on: { lit?: string; addrOf: (key: string) => Address | undefined; onSolution?: () => void }) => ReactNode
+}
+
 export function Board({
   nodes,
   known,
@@ -740,11 +565,11 @@ export function Board({
   domain,
 }: {
   pager: Pager // the page on screen: the map, the domain, a picture (useBoardPage.ts)
-  domain?: ReactNode // the work in the words of the business: a page of its own beside the map
+  domain?: BoardDomain // the work in the words of the business: a page of its own beside the map
   updating?: { words: string; tip?: string } // what the Board shows is being written again right now (the page says): said in its head, never silent
   loading?: boolean // the page's reads have not all landed: the board's frame stands, no box is drawn (and none moves when they do)
   looking?: boolean // this Board is the pane on screen (the page says): only then may the agent's changes be played at you
-  map?: { lens: Lens; setLens: (l: Lens) => void } // the nodes are a map of terms (mindmap.ts): its layout, its way back, its lens
+  map?: boolean // the nodes are a map of terms (mindmap.ts): its layout, its way back
   rest?: ReactNode // the map's lane when nothing is picked: the Next panel (Next.tsx); Esc and Close come back to it
   restKey?: string // the box that stands for it on the map (the Outcome's "N ways forward"): a click shows it
   onCompose?: (text: string) => void // words put in the composer (focused, not sent): a thread's Accept / Push back
@@ -1017,12 +842,20 @@ export function Board({
   )
   // every box's address (shared/boardAddress.ts): its id and place, the same for the server, the DOM and the tour
   const addrs = useMemo(
-    () => addressesOf([...tree.nodes.values()].map((n) => ({ key: n.key, parent: n.parent, title: n.title }))),
-    [tree],
+    () => [
+      ...addressesOf([...tree.nodes.values()].map((n) => ({ key: n.key, parent: n.parent, title: n.title }))),
+      ...addressesOf(domain?.places ?? []),
+    ],
+    [tree, domain?.places],
   )
+  // (the cards of the Domain page are places of the Board too: a tour, the pointer and a note go to them by key)
+  const cards = useMemo(() => new Set((domain?.places ?? []).map((c) => c.key)), [domain?.places])
   const addrOf = useMemo(() => new Map<string, Address>(addrs.map((a) => [a.key, a])), [addrs])
   useEffect(() => {
-    drawnKeys.set(subject, [...tree.nodes.keys()])
+    drawnKeys.set(
+      subject,
+      addrs.map((a) => a.key),
+    )
     drawnNodes.set(
       subject,
       addrs.map((a) => ({ k: a.key, t: a.title })),
@@ -1163,11 +996,8 @@ export function Board({
     const drawnAt = x.ops
       ?.map((o) => ('at' in o ? o.at : 'in' in o ? o.in : 'from' in o ? o.from : undefined))
       .find((k) => k && resolveKey(k, keys))
-    // (a box drawn only under the other lens keeps its key and its lens: the pointer switches the lens, then goes on)
     const there = (k: string): { at: string } | undefined => {
-      const l = lensOf(k)
-      if (keys.has(k) || (map && l && l !== map.lens)) return { at: k }
-      const at = resolveKey(k, keys)
+      const at = stepKey(tree, k, cards)
       return at ? { at } : undefined
     }
     const steps: MapStep[] = x.tour?.length
@@ -1196,7 +1026,7 @@ export function Board({
   // a tour a run that ended showed, asked for from its page (Agents, Earlier): it plays here once the map stands
   const [pastTour, setPastTour] = useState(() => (map ? replayOf(param('replay')) : undefined))
   useEffect(() => {
-    if (!pastTour || !looking || loading || !tree.roots.length) return
+    if (!pastTour || !looking || loading || domain?.wait || !tree.roots.length) return
     let gone = false
     const done = () => {
       setPastTour(undefined)
@@ -1222,7 +1052,7 @@ export function Board({
     return () => {
       gone = true
     }
-  }, [pastTour, looking, loading, !tree.roots.length])
+  }, [pastTour, looking, loading, domain?.wait, !tree.roots.length])
   const stepOn = tour?.steps[tour.i]
   // its keys: → ← (l h) to move, Home End, Esc to leave; while the board has the focus or the pointer, and nothing is being
   // written in the composer (WorkLayout leaves these keys to the tour then)
@@ -1287,10 +1117,8 @@ export function Board({
   }>()
   const tvNow = useRef(tv)
   tvNow.current = tv
-  const keySet = useMemo(() => new Set(tree.nodes.keys()), [tree])
   // (a step's box as the map has it now: its nearest existing ancestor when the key is not drawn, so the agent lights that)
-  const stepAt = (st: MapStep) => (keySet.has(st.at) ? st.at : (resolveKey(st.at, keySet) ?? tree.roots[0]))
-  const [lensR, setLensR] = useState<{ x: number; y: number; w: number; h: number }>()
+  const stepAt = (st: MapStep) => stepKey(tree, st.at, cards) ?? tree.roots[0]
   // (the step's box may already say all of itself as a card on this board: then the tour stops at the card, tourPlayer.ts wantInView)
   const wantOf = (st0: MapStep) =>
     wantInView(tree, { ...st0, at: stepAt(st0) }, !!rest, (open, focus) => {
@@ -1315,8 +1143,6 @@ export function Board({
     }
     const st = tour.steps[tour.i]
     if (!st) return
-    // a step under the other lens: the pointer goes to the lens switch, clicks it, and the step goes on under it (the box may
-    // arrive a moment later: the Business lens is fetched; until then the nearest box there is is lit)
     const target = pageOf(stepAt(st))
     if (pageNow.current !== target) {
       // the step is on another page: the page turns first, then the pointer goes on in it
@@ -1338,43 +1164,9 @@ export function Board({
       setTv({ open: tvNow.current?.open ?? [], at: stepAt(st) })
       return
     }
-    const need = lensOf(st.at)
-    if (need && need !== map.lens && !tree.nodes.has(st.at)) {
-      const sw = root.current,
-        b = [...(sw?.querySelectorAll<HTMLElement>('.xb-maphead [data-tab]') ?? [])].find(
-          (e) => e.textContent?.trim().toLowerCase() === need,
-        ),
-        a = sw?.getBoundingClientRect(),
-        r = b?.getBoundingClientRect()
-      if (calm() || !a || !r) {
-        map.setLens(need)
-        return
-      }
-      // (the switch is in the head, in the field's pixels: the pointer goes there in the map's own)
-      const to = pan.pageToMap(r),
-        was = tvNow.current ?? { open: [], at: tree.roots[0] },
-        here = laidNow.current?.rectOf(was.at)
-      setLensR(to)
-      const ms = Math.max(340, travelMs(here ? Math.hypot(to.x - here.x, to.y - here.y) : 380))
-      let t: ReturnType<typeof setTimeout> | undefined = undefined
-      setTv({ ...was, at: LENS, busy: true, click: undefined, ms })
-      t = setTimeout(() => {
-        setTv((v) => ({ ...(v ?? was), click: LENS, busy: true }))
-        t = setTimeout(() => {
-          setTv((v) => ({
-            ...(v ?? was),
-            open: (v ?? was).open.filter((k) => lensOf(k) !== map.lens),
-            click: undefined,
-            busy: true,
-          }))
-          map.setLens(need)
-        }, 180)
-      }, ms)
-      return () => clearTimeout(t)
-    }
     const want = wantOf(st),
       from0 = tvNow.current ?? { open: [], at: tree.roots[0] }
-    const from = { ...from0, open: from0.open.filter((k) => tree.nodes.has(k)) } // (what the other lens had open is not there to close)
+    const from = { ...from0, open: from0.open.filter((k) => tree.nodes.has(k)) } // (what is gone is not there to close)
     const beats: { click: string; open: string[]; out?: boolean }[] = beatsOf(
       from.open,
       want.open,
@@ -1440,7 +1232,7 @@ export function Board({
       clearTimeout(t)
       if (!done) tvNow.current = want
     }
-  }, [tour?.key, tour?.i, !!map, map?.lens, turned, !!tour && tree.nodes.has(tour.steps[tour.i]?.at ?? '')])
+  }, [tour?.key, tour?.i, !!map, turned, !!tour && tree.nodes.has(tour.steps[tour.i]?.at ?? '')])
   // (you turned the page while it was paused: played on, it goes back to its step's page)
   useEffect(() => {
     if (tour?.mode === 'playing' && tour.steps[tour.i]) turnTo(pageOf(stepAt(tour.steps[tour.i])))
@@ -1454,8 +1246,8 @@ export function Board({
   }, [tour?.key, tour?.i]) // eslint-disable-line react-hooks/exhaustive-deps
   // (a step whose node is gone by the time its turn comes is passed over, in the direction going: never a pointer on nothing;
   // said once, quietly, to a screen reader)
-  const lensNow = useRef({ tree, lens: map?.lens })
-  lensNow.current = { tree, lens: map?.lens }
+  const placesNow = useRef({ tree, cards })
+  placesNow.current = { tree, cards }
   const [skipNote, setSkipNote] = useState('')
   // every change of step or mode goes through the one state machine (tourPlayer.ts playOn)
   const act = (e: PlayEvent) =>
@@ -1464,10 +1256,10 @@ export function Board({
       const p = playOn({ i: t.i, n: t.steps.length, mode: t.mode }, e)
       if (p.i === t.i) return p.mode === t.mode ? t : { ...t, mode: p.mode }
       const to = p.i,
-        { tree: tr, lens } = lensNow.current
-      if (!lens || stepKey(tr, t.steps[to].at, lens)) return { ...t, i: to, mode: p.mode }
+        { tree: tr, cards } = placesNow.current
+      if (stepKey(tr, t.steps[to].at, cards)) return { ...t, i: to, mode: p.mode }
       const dir = to >= t.i ? 1 : -1,
-        ok = nextLive(t.steps, to, dir, tr, lens) ?? nextLive(t.steps, to, dir === 1 ? -1 : 1, tr, lens)
+        ok = nextLive(t.steps, to, dir, tr, cards) ?? nextLive(t.steps, to, dir === 1 ? -1 : 1, tr, cards)
       queueMicrotask(() => setSkipNote('A step was skipped: its place is no longer on the board.'))
       return ok === undefined ? { ...t, mode: p.mode } : { ...t, i: ok, mode: p.mode }
     })
@@ -1531,13 +1323,70 @@ export function Board({
     const top = map ? MAP_HEAD + (tour ? 116 : 0) : 0
     return focusedVisual(key, Math.max(0, fieldW - 2 * PAD), Math.max(0, boardH - 2 * PAD - top), top)
   }
+  // the Domain page lays itself out (domainPage.css): where its cards stand is read off the page, in the field's own
+  // coordinates, again when it scrolls or changes size. The card a tour is on is brought to the middle of what shows
+  const domainEl = useRef<HTMLDivElement>(null)
+  const [domainAt, setDomainAt] = useState<Placed[]>([])
+  useLayoutEffect(() => {
+    const el = domainEl.current
+    if (!el || page !== DOMAIN) return
+    const read = () => {
+      const f = el.getBoundingClientRect(),
+        z = f.width / el.offsetWidth || 1
+      const now = [...el.querySelectorAll<HTMLElement>('[data-key]')].map((c): Placed => {
+        const r = c.getBoundingClientRect(),
+          key = c.dataset.key!
+        return {
+          id: key,
+          node: key,
+          type: c.querySelector('[data-key]') ? 'region' : 'line',
+          depth: 0,
+          x: Math.round((r.left - f.left) / z),
+          y: Math.round((r.top - f.top) / z),
+          w: Math.round(r.width / z),
+          h: Math.round(r.height / z),
+        }
+      })
+      setDomainAt((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now))
+    }
+    read()
+    const o = new ResizeObserver(read)
+    o.observe(el)
+    if (el.firstElementChild) o.observe(el.firstElementChild)
+    el.addEventListener('scroll', read, { passive: true })
+    return () => {
+      o.disconnect()
+      el.removeEventListener('scroll', read)
+    }
+  }, [page, domain?.places])
+  const domainOn = tour && page === DOMAIN ? view.at : undefined
+  useEffect(() => {
+    const el = domainEl.current,
+      card = domainOn && el?.querySelector<HTMLElement>(`[data-key="${CSS.escape(domainOn)}"]`)
+    if (!el || !card || domainOn === DOMAIN) return
+    const f = el.getBoundingClientRect(),
+      r = card.getBoundingClientRect(),
+      foot = parseFloat(getComputedStyle(el).paddingBottom) || 0
+    el.scrollBy({
+      top: (r.top - f.top) / (f.width / el.offsetWidth || 1) - (el.clientHeight - foot - card.offsetHeight) / 2,
+      behavior: calm() ? 'auto' : 'smooth',
+    })
+  }, [domainOn])
+  const titleOf = (k?: string) =>
+    k === undefined ? undefined : (tree.nodes.get(k)?.title ?? domain?.places.find((c) => c.key === k)?.title)
+  // the Domain page's way to the map: the Solution, opened
+  const toSolution = () => {
+    turnTo(MAP)
+    setCur('solution')
+    setHand({ open: new Set(['solution']), closed: new Set() })
+  }
   // what is laid out on the page on screen: what the pointer and its words are placed among
   const shownLaid = useMemo<typeof laid>(() => {
     if (onMap) return laid
-    if (page === DOMAIN) return { items: [], rectOf: () => undefined, wires: [] }
+    if (page === DOMAIN) return { items: domainAt, rectOf: (k) => domainAt.find((c) => c.node === k), wires: [] }
     const p = pictureAt(page)
     return { items: [p], rectOf: (k) => (k === page ? p : undefined), zoom: page, wires: [] }
-  }, [laid, page, fieldW, boardH, !!tour, !!map])
+  }, [laid, page, domainAt, fieldW, boardH, !!tour, !!map])
   // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
   const [over, setOver] = useState<string>()
   // (only a concern hovered changes the links: hovering any other box re-routes nothing)
@@ -1660,6 +1509,7 @@ export function Board({
     }
     const focus = (e: Event) => {
       const k = (e as CustomEvent<string>).detail
+      if (placesNow.current.cards.has(k)) turnTo(DOMAIN)
       if (treeNow.current.nodes.has(k)) {
         turnTo(pageOf(k))
         if (pageOf(k) !== MAP) return
@@ -1682,13 +1532,7 @@ export function Board({
   const [marked, setMarked] = useState<string>()
   useEffect(() => {
     const mark = (e: Event) => setMarked((e as CustomEvent<string | undefined>).detail)
-    const show = (e: Event) => {
-      const path = (e as CustomEvent<string>).detail
-      if (!goFile.current(path) && mapNow.current && mapNow.current.lens !== 'technical') {
-        pendingFile.current = path
-        mapNow.current.setLens('technical')
-      }
-    }
+    const show = (e: Event) => void goFile.current((e as CustomEvent<string>).detail)
     bus.addEventListener('mark', mark)
     bus.addEventListener('show', show)
     return () => {
@@ -1697,10 +1541,7 @@ export function Board({
     }
   }, [])
   // "On the board" from a step beside: the box that holds its file (by key, or by the files a box stands for), its
-  // ancestors opened so it is in sight, picked. Under the other lens (files live in Technical): the lens turns first.
-  const mapNow = useRef(map)
-  mapNow.current = map
-  const pendingFile = useRef<string | undefined>(undefined)
+  // ancestors opened so it is in sight, picked.
   const goFile = useRef<(path: string) => boolean>(() => false)
   goFile.current = (path) => {
     const base = path.split('/').pop()!
@@ -1738,13 +1579,6 @@ export function Board({
     root.current?.focus({ preventScroll: true })
     return true
   }
-  useEffect(() => {
-    const p = pendingFile.current
-    if (p && map?.lens === 'technical') {
-      pendingFile.current = undefined
-      goFile.current(p)
-    }
-  }, [map?.lens, tree]) // eslint-disable-line react-hooks/exhaustive-deps
   const markNode = useMemo(
     () =>
       !marked
@@ -1979,9 +1813,6 @@ export function Board({
     } else if (e.key === 'd' && laneMode && canOpen) {
       e.preventDefault()
       setLane(!laneOpen)
-    } else if (map && (e.key === 'b' || e.key === 't')) {
-      e.preventDefault()
-      map.setLens(e.key === 'b' ? 'business' : 'technical')
     } else if (e.key === 'Enter' && cur && pins.get(cur)?.length && (e.target as HTMLElement).closest('.xb-hit')) {
       e.preventDefault()
       openTalk(cur)
@@ -2438,7 +2269,7 @@ export function Board({
       if (x) return x
     }
   }
-  const r = on === LENS ? lensR : on ? boxOf(on) : undefined
+  const r = on ? boxOf(on) : undefined
   const bw = lane - 16,
     [boxH, setBoxH] = useState(200)
   const boxRef = useRef<HTMLElement>(null)
@@ -2681,7 +2512,7 @@ export function Board({
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
   // (on the map: short of the box's right end, where its badges and faces are)
   // (on a tour the pointer rests at the foot of the box's title, so the bubble hanging from it leaves the title clear)
-  const restT = map && tour && r ? (tree.nodes.get(on)?.title ?? '') : undefined
+  const restT = map && tour && r ? (titleOf(on) ?? '') : undefined
   // (on the map the pointer rests on the box's head row, just after its name, on the head's upper half: not on its sentences below)
   const tip0 =
     r && restT !== undefined
@@ -2714,7 +2545,7 @@ export function Board({
   const texts = useMemo(
     () => [
       ...shownLaid.items.map((i) => (i.type === 'region' ? { x: i.x, y: i.y, w: i.w, h: 34 } : i)),
-      ...(map ? [{ x: 0, y: 0, w: fieldW, h: PAD + MAP_HEAD }] : []), // the map's head: the way back and the lens
+      ...(map ? [{ x: 0, y: 0, w: fieldW, h: PAD + MAP_HEAD }] : []), // the map's head
       ...(zr0 ? [{ x: zr0.x + zr0.w - 130, y: zr0.y, w: 130, h: 34 }] : []),
       ...routed.flatMap(({ l, r }) =>
         r.label && l.label
@@ -2856,9 +2687,10 @@ export function Board({
           board: tourRoom,
           size: cardSize,
           next: nextRect,
-          others: covers,
+          // (the Domain page is cards all over: what is said stands beside its card, over a neighbour if it must)
+          others: page === DOMAIN ? [] : covers,
           obstacles: obst,
-          blocks: boxesElsewhere,
+          blocks: page === DOMAIN ? [] : boxesElsewhere,
         })
       : undefined
   // (a picture's page: what the guide says is a caption in the room kept above the picture, at its left edge; the
@@ -3718,18 +3550,6 @@ export function Board({
               map && <Outdated />
             )}
             {fieldW >= 1100 && viewCtl}
-            {map && fieldW >= 1100 && (
-              <Tabs
-                size="sm"
-                label="Lens"
-                value={map.lens}
-                onChange={(v) => map.setLens(v as Lens)}
-                options={[
-                  { id: 'business', label: 'Business' },
-                  { id: 'technical', label: 'Technical' },
-                ]}
-              />
-            )}
           </>
         )
       }
@@ -3925,8 +3745,18 @@ export function Board({
                   </div>
                 </div>
                 {domain && (
-                  <div className="bp-page" data-reads data-side={sideOf(DOMAIN, page, pages)} inert={page !== DOMAIN}>
-                    {domain}
+                  <div
+                    ref={domainEl}
+                    className="bp-page dock-clear"
+                    data-reads
+                    data-side={sideOf(DOMAIN, page, pages)}
+                    inert={page !== DOMAIN}
+                  >
+                    {domain.page({
+                      lit: tour && page === DOMAIN ? view.at : undefined,
+                      addrOf: (k) => addrOf.get(k),
+                      onSolution: tree.nodes.has('solution') ? toSolution : undefined,
+                    })}
                   </div>
                 )}
                 {/* (each picture's frame stays mounted while its page waits beside, so it never loads twice) */}

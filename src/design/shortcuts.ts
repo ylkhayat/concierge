@@ -39,7 +39,6 @@ export type Verb =
   | 'fit'
   | 'zoom' // the map nearer or farther
   | 'pan' // the map under the field
-  | 'lens'
   | 'reorder'
   | 'text' // a character with a meaning in the text being typed
 
@@ -169,7 +168,6 @@ const DEFS = {
   boardDiff: d('d', 'Open the diff', 'open', 'board'),
   boardFocus: d('f', 'Focus the box', 'fit', 'board'),
   boardFit: d('0', 'Fit the whole board', 'fit', 'board'),
-  boardLens: d('b / t', 'Business or technical', 'lens', 'board'),
   boardOut: d('esc', 'Step out', 'out', 'board'),
   boardZoomIn: d('+ / =', 'Zoom in', 'zoom', 'board'),
   boardZoomOut: d('-', 'Zoom out', 'zoom', 'board'),
