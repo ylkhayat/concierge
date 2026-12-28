@@ -4,6 +4,7 @@
 //   ?mock=inbox-fail   the same, and every write is refused with a reason
 //   ?mock=inbox-away   the same, with one set aside and one snoozed
 //   ?mock=inbox-calm   only what moves without you: nothing needs you
+//   ?mock=inbox-none   no work at all, as on a new install
 // Setting aside and snoozing do what the server's do, for the page that asked: a page loaded again starts over.
 import { listPrs, listTickets, mockRun } from './lists.mjs'
 
@@ -190,6 +191,7 @@ const ticket = ([id, title, min, { run: r, ...more }]) => ({
 })
 function make(mode) {
   if (!listPrs.length) return { prs: [], tickets: [] }
+  if (mode === 'inbox-none') return { prs: [], tickets: [] }
   if (mode === 'inbox-calm') return { prs: MOVING.map(pr(true)), tickets: [] }
   const all = {
     prs: [...[...YOURS, ...MOVING].map(pr(true)), ...STACK.map(pr(true, stackOf)), ...THEIRS.map(pr(false))],

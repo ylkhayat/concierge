@@ -4,7 +4,7 @@
 // A state only a press opens (a list, a card's notes, a button that failed) has its presses after the role: steps.mjs.
 const pr = (n) => `/review#acme/app%23${n}`
 export const SCREENS = [
-  // group, name, path, role, steps
+  // group, name, path, role, steps, and the widths it is for where that is not all of them
   ['shell', 'inbox', '/', 'developer'],
   ['shell', 'inbox-item', '/inbox#AC-200', 'developer'],
   ['shell', 'work', '/work', 'developer'],
@@ -48,9 +48,20 @@ export const SCREENS = [
     ],
   ],
   ['inbox', 'inbox-away', '/inbox?mock=inbox-away', 'developer', [{ press: '.inbox-away-hit', inPlace: true }]],
+  // nothing needs you while work goes on, one of its headings unfolded, and no work at all (a new install)
   ['inbox', 'inbox-calm', '/inbox?mock=inbox-calm', 'developer'],
-  // the shell in a phone's width (a phone itself opens the phone's app): looked at with INV_WIDTHS=390
-  ['inbox', 'inbox-phone', '/inbox?desktop=1&mock=inbox', 'developer'],
+  [
+    'inbox',
+    'inbox-calm-unfolded',
+    '/inbox?mock=inbox-calm',
+    'developer',
+    [{ press: '.wgroup-hit', says: 'Working', inPlace: true }],
+  ],
+  ['inbox', 'inbox-none', '/inbox?mock=inbox-none', 'developer'],
+  // the shell in a phone's width (a phone itself opens the phone's app), at that width only
+  ['inbox', 'inbox-phone', '/inbox?desktop=1&mock=inbox', 'developer', undefined, [390]],
+  ['inbox', 'inbox-calm-phone', '/inbox?desktop=1&mock=inbox-calm', 'developer', undefined, [390]],
+  ['inbox', 'inbox-none-phone', '/inbox?desktop=1&mock=inbox-none', 'developer', undefined, [390]],
   ['work', 'ticket-200', '/ship#AC-200', 'developer'],
   ['work', 'ticket-202', '/ship#AC-202', 'developer'],
   ['work', 'ticket-207', '/ship#AC-207', 'developer'],

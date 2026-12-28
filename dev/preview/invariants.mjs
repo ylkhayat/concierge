@@ -111,9 +111,10 @@ for (const w of widths) {
   console.log(`box / @${w}: the first page has no chat box, so no screen's can be held against it`)
 }
 
-for (const [, name, path, role, steps] of screens) {
+for (const [, name, path, role, steps, own] of screens) {
+  const at = own ?? widths // (a screen may name the only widths it is for)
   page.logs.length = 0
-  await size(widths[0])
+  await size(at[0])
   await send('Page.navigate', { url: 'about:blank' })
   const s = await send('Page.addScriptToEvaluateOnNewDocument', {
     // (each screen starts from an empty browser: what the one before it chose, the Agents' graph say, is not this one's)
@@ -135,15 +136,15 @@ try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.ha
     found[`${rule} ${name}`] = 1
     console.log(`${rule} ${name}: ${say}`)
   }
-  for (const w of widths) {
-    if (w !== widths[0]) {
+  for (const w of at) {
+    if (w !== at[0]) {
       await size(w)
       if (!(await settle(250, 3000))) {
         found[`error ${name}`] = 1
         continue
       }
     }
-    const p = w === widths[0] ? first : await js(PROBE)
+    const p = w === at[0] ? first : await js(PROBE)
     if (!p) {
       found[`error ${name}`] = 1
       page.logs.push(`no answer at ${w}`)

@@ -4882,7 +4882,9 @@ async function deskMock(req, res, p) {
   const asked = Number(/[?&]desk=(\d+)/.exec(req.headers.referer ?? '')?.[1] ?? NaN)
   if (process.env.MOCK_DESK === 'off' && Number.isNaN(asked)) return false
   const count = Number.isNaN(asked) ? Number(process.env.MOCK_DESK ?? 4) : asked
-  const ledger = deskLedger(count)
+  // (the Inbox's own pages with nothing that needs you: no agent asks there either)
+  const calm = /[?&]mock=inbox-(calm|none)\b/.exec(req.headers.referer ?? '')?.[1]
+  const ledger = calm === 'none' ? [] : deskLedger(count).filter((j) => !calm || j.state !== 'asks')
   // what was decided is sent when its moment comes; what was settled is kept a minute, so the receipt can say "sent"
   const nowMs = Date.now()
   for (const r of deskState.routed)
