@@ -109,6 +109,8 @@ export const logFile = (id: string) => mine(sharedLog(id))
 
 // one slot per running task: `<pr id>` for review/revise jobs, `<pr id>:explain` for explanations
 export const children = new Map<string, Pick<ChildProcess, 'kill'> & Partial<Pick<ChildProcess, 'stdin'>>>()
+// runs stopped because what they write to was replaced under them (orchestrator.ts stopReplaced): their end changes nothing
+export const orphaned = new Set<string>()
 export const feeds = new Map<string, Activity[]>()
 // runs whose result is in, kept alive only by a background task the agent started: a restart finds them done
 export const resultIn = new Set<string>()

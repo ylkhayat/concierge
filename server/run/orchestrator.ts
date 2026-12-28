@@ -16,6 +16,8 @@ import {
   jobs,
   overBudget,
   pickUp,
+  heldOnCopy,
+  onTookBack,
   recoverRuns,
   save,
   saveFirst,
@@ -56,7 +58,7 @@ import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow } from '../u
 import { sharedNow } from '../sharedEnv.ts'
 import { every } from '../every.ts'
 import { gateOn, noGrant, publishOn } from '../publish.ts'
-import { bus, children, loadActivity, note, resultIn } from './base.ts'
+import { bus, children, loadActivity, note, orphaned, resultIn } from './base.ts'
 import { runKey, startExec } from './execRuns.ts'
 import { type Ended } from './oneRun.ts'
 import { cancelled, paused } from './sessions.ts'
@@ -538,6 +540,8 @@ export function waitReason(): string | undefined {
     Object.values(state.base).filter((t) => t.state === 'queued').length
   if (!queued) return undefined
   if (fleet.elsewhere()) return `${fleet.elsewhere()} runs it now: nothing starts here`
+  if (heldOnCopy())
+    return `this machine started from an older copy of its state and asks the others for the newest: ${queued} queued until then`
   if (!homeReady) return `getting the agents ready after a restart: ${queued} queued, they start in a moment`
   if (overBudget()) return `today's budget is spent ($${spentToday().toFixed(2)} of $${state.settings.dailyBudgetUsd})`
   const plan = planSpent()
@@ -619,6 +623,48 @@ export const waitsBelow = (p: Pr) => {
   const b = state.prs[p.job?.after ?? '']?.job
   return !!b && (b.state === 'running' || (b.state === 'queued' && b.after !== p.id))
 }
+/**
+ * These entries were replaced by another machine's (store.ts tookBack). A run still at work for one writes to what is
+ * no longer the state: its result would be lost, and the work done again beside it. It is stopped, and the entry says
+ * how the run stands.
+ */
+export function stopReplaced(keys: string[]) {
+  const stop = (key: string, agent = true) => {
+    const child = children.get(key)
+    if (!child) return
+    if (agent) {
+      orphaned.add(key)
+      note(key, {
+        at: new Date().toISOString(),
+        kind: 'event',
+        text: 'Stopped: this machine had started from an older copy of its state and took the newest back, which this run was not part of.',
+      })
+    }
+    child.kill('SIGTERM')
+  }
+  for (const k of keys) {
+    const i = k.indexOf('/'),
+      id = k.slice(i + 1)
+    switch (k.slice(0, i)) {
+      case 'prs':
+        stop(id)
+        stop(`visuals:${id}`)
+        stop(`${id}:explain`, false) // (work of this process, not an agent's: it ends by itself once told)
+        break
+      case 'execs':
+        stop(`exec:${id}`)
+        break
+      case 'base':
+        stop(`base:${id}`, false)
+        break
+      case 'visualsSetup':
+        stop(`setup:${id}`)
+        break
+      case 'designChats':
+        stop(`design-${id}`)
+    }
+  }
+}
 export function pump() {
   noGrant(pumpNow)
 }
@@ -626,6 +672,8 @@ export function pumpNow() {
   if (!homeReady) return
   // another machine runs it now (fleet.ts), and this one stops shortly
   if (fleet.elsewhere()) return bus.emit('health')
+  // on a copy of its state, with the newest asked for (store.ts OnCopy): what is queued here may be done already
+  if (heldOnCopy()) return bus.emit('health')
   // a finished run whose process is still closing (a background task held it open) blocks the next run of its PR:
   // after two minutes of that, it is ended, so your words never wait on it for long
   for (const p of Object.values(state.prs))
@@ -738,7 +786,10 @@ export function pumpNow() {
         }
       }),
     ...Object.values(state.execs)
-      .filter((r) => r.state === 'queued' && !r.planning && canRun(r, 'exec', r.repo) && waited(r))
+      .filter(
+        (r) =>
+          r.state === 'queued' && !r.planning && !orphaned.has(runKey(r)) && canRun(r, 'exec', r.repo) && waited(r),
+      )
       .map((r) => ({ prio: 0, at: r.queuedAt, go: (on?: string) => startExec(r, on), exec: r })),
     ...Object.entries(state.base)
       .filter(([repo, t]) => t.state === 'queued' && available(providerFor('review', repo)) && hereHas(repo))
@@ -1139,11 +1190,13 @@ export function startOrchestrator() {
         if (a.kind === 'claude' && (planSpent(a.id) || limitedUntil(a.id))) void probePlan(a.id)
   }, 5 * 60_000).unref()
   every('pump', () => pump(), 30_000)
+  onTookBack.push(stopReplaced)
   // the runs a restart cut wait for this machine to know whether it may write (store.ts recoverRuns): asked until it
   // does. Their feeds are read first: one that continues is told what it already sent, from its feed
   if (!recoverRuns()) {
     const asking = setInterval(() => {
-      if (!fleet.mayWrite()) return // (not yet, or another machine holds the lease: asked again, cheaply)
+      // (not yet, another machine holds the lease, or the newest state is still asked for: asked again, cheaply)
+      if (!fleet.mayWrite() || heldOnCopy()) return
       clearInterval(asking)
       void Promise.all(runsNow().map((r) => loadActivity(r.key).catch(() => {}))).then(() => {
         recoverRuns()

@@ -91,6 +91,7 @@ import {
   append,
   bus,
   children,
+  orphaned,
   continuePrompt,
   finalWords,
   logFile,
@@ -944,6 +945,8 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
     // a run of ours ended on another machine: how much room it has now is asked at once, and what waits is placed there
     if (m) void lookAt(m.name)
     if (stopping) return // the server is going down: shutdown() saved it as it stands
+    // the state was replaced by a newer one, which says how this run stands: its end is no news about that one
+    if (orphaned.delete(o.key)) return void afterward.delete(o.key)
     o.onEnd({
       code,
       signal,
