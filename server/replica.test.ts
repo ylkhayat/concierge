@@ -734,3 +734,77 @@ test(
     }
   },
 )
+
+test(
+  'changes lost with the power are marked though the follower asks before this machine knows it holds the lease: its first save does not hide them',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'w'.repeat(64),
+      dir = mkdtempSync(join(tmpdir(), 'rd-lease-')),
+      [winSees, macSees] = [join(dir, 'win'), join(dir, 'mac')] // who holds the lease, as each machine sees it
+    for (const f of [winSees, macSees]) writeFileSync(f, 'win')
+    let win = await machine('win', 47931, 47932, 'mac', token, winSees)
+    const mac = await machine('mac', 47932, 47931, 'win', token, macSees)
+    try {
+      win.set('o/r#1', { title: 'on the disk' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'on the disk')
+      await stopped(win)
+      const putBack = fileOf(win, 'win')
+      win = await machine('win', 47931, 47932, 'mac', token, winSees, {}, win.root)
+      for (let i = 0; i < 10; i++) win.set('o/r#2', { title: `approved, ${i}` })
+      await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'approved, 9')
+      await stopped(win)
+      putBack()
+      writeFileSync(winSees, '')
+      win = await machine('win', 47931, 47932, 'mac', token, winSees, {}, win.root)
+      await until(async () => /older/.test((await mac.ask()).status.stateError ?? ''))
+      // what changed meanwhile is written at once when it may be: more than mac was ahead by
+      for (let i = 0; i < 40; i++) win.set(`o/r#${100 + i}`, { title: 'read again' })
+      await win.ask()
+      writeFileSync(winSees, 'win')
+      win.set('o/r#3', { title: 'the first save' })
+      await until(async () => {
+        assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 9')
+        return (await win.ask()).prs['o/r#2']?.title === 'approved, 9'
+      })
+      await until(async () => (await mac.ask()).status.caughtUp)
+      assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 9')
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a power loss that took the mark of a state taken back with it heals the same way',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'm'.repeat(64)
+    let win = await machine('win', 47951, 47952, 'mac', token)
+    const mac = await machine('mac', 47952, 47951, 'win', token)
+    try {
+      win.set('o/r#1', { title: 'yesterday' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
+      const copy = await win.copy()
+      win.set('o/r#1', { title: 'today' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'today')
+      await stopped(win)
+      const putBack = fileOf(win, 'win')
+      copyFileSync(copy, join(win.state, 'state.win.db'))
+      win = await machine('win', 47951, 47952, 'mac', token, undefined, {}, win.root)
+      await until(async () => (await win.ask()).prs['o/r#1']?.title === 'today')
+      for (let i = 0; i < 20; i++) win.set('o/r#2', { title: `approved, ${i}` })
+      await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'approved, 19')
+      await stopped(win)
+      putBack() // the file from before the state was taken back
+      win = await machine('win', 47951, 47952, 'mac', token, undefined, {}, win.root)
+      await until(async () => (await win.ask()).prs['o/r#2']?.title === 'approved, 19')
+      await until(async () => (await mac.ask()).status.caughtUp)
+      assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 19')
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)

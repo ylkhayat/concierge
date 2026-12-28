@@ -134,13 +134,17 @@ export function changesSince(
     mine = epoch(),
     log = { epoch: mine, head },
     taken = { epoch: theirEpoch, seq: since }
-  if (fleet.mayWrite() && untold(log, taken)) {
+  // Marked whoever holds the lease, or before that is known: the first save may take the log past what this follower has.
+  // (the number of a log no further than that, under an older identity: what was lost had the newer one in it. One that
+  // is further on has worked since, so that is for you to choose)
+  const said = against(log, taken)
+  if (untold(log, taken) || (!startedFromCopy() && said === 'ahead' && head <= since)) {
     lostChanges(head)
     throw new Error(held)
   }
   // (worked on from a copy older than its first follower: that one took changes under an identity the copy never had)
   const unknown = !!startedFromCopy()?.went && !!since && !!theirEpoch && !sameDatabase(mine, theirEpoch)
-  if (unknown || against(log, taken) !== 'in') {
+  if (unknown || said !== 'in') {
     if (fleet.mayWrite()) refuseApart(by, since, theirEpoch)
     throw new Error(
       `its state is older than what this machine took from it, or went another way since (its change log is at ${head}, this machine has ${since} of it): not taken. Each keeps its own`,
