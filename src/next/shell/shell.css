@@ -120,6 +120,11 @@
   box-shadow: inset -1px 0 0 var(--line);
   --pane-pad: 16px;
 }
+/* the list alone is the page (no room for its column): its rows and its foot end above what the chat box has grown by, a
+   tall draft or words that wait, and above a card open over it */
+.list-page {
+  padding-bottom: calc(var(--dock-grow) + var(--dock-over));
+}
 /* a list of the page's own, inside `main` (the repositories beside the map): the same column */
 .shell-main .shell-list {
   flex: none;

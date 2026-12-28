@@ -1022,7 +1022,7 @@ export function NextApp() {
                     <>
                       {/* the list alone is the page; it stays mounted behind an open item: back on it, its rows are where they were */}
                       {!beside && (
-                        <div className={listShown ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>
+                        <div className={listShown ? 'list-page flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>
                           <Caught what="The list" at={dest}>
                             {list}
                           </Caught>

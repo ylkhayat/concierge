@@ -20,6 +20,7 @@ export const CASES = [
   // (a picture's page in a low window, where its card's press area lay under the picture)
   'pr.board.picture.lane.focus-on 1699x1595@1.05,700x755@1.2 basic dark',
   'ticket.board.picture.lane.focus-on 1363x601@1 advanced dark',
+  'pressed.phone-to-held 1697x677@1,820x1597@1.25 basic light',
 ]
 
 const oneOf = (what, all, name) => {
