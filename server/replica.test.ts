@@ -4,14 +4,18 @@ import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import {
   appendFileSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
   existsSync,
 } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -19,11 +23,13 @@ import { test } from 'node:test'
 const here = new URL('.', import.meta.url).pathname
 type Machine = {
   p: ChildProcess
+  root: string
   state: string
   config: string
   said: string[] // what it printed besides its answers
   ask: () => Promise<any>
   set: (key: string, value: unknown) => void
+  copy: () => Promise<string> // today's copy of its state, as the server keeps one a day: the file it made
 }
 
 function machine(
@@ -34,8 +40,8 @@ function machine(
   token: string,
   holderFile?: string,
   env: Record<string, string> = {},
+  root = mkdtempSync(join(tmpdir(), `rd-replica-${name}-`)), // (given: a machine started again on the folders it had)
 ): Promise<Machine> {
-  const root = mkdtempSync(join(tmpdir(), `rd-replica-${name}-`))
   const state = join(root, 'state', 'concierge'),
     config = join(root, 'config', 'concierge')
   mkdirSync(join(state, 'hosts'), { recursive: true })
@@ -82,6 +88,7 @@ function machine(
   const next = () => new Promise<any>((ok) => waiters.push(ok))
   return next().then(() => ({
     p,
+    root,
     state,
     config,
     said,
@@ -91,8 +98,18 @@ function machine(
       return n
     },
     set: (key: string, value: unknown) => p.stdin!.write(JSON.stringify({ op: 'set', key, value }) + '\n'),
+    copy: () => {
+      const n = next()
+      p.stdin!.write(JSON.stringify({ op: 'copy' }) + '\n')
+      return n.then((r) => r.copy)
+    },
   }))
 }
+const stopped = (m: Machine) =>
+  new Promise((ok) => {
+    m.p.once('exit', ok)
+    m.p.kill()
+  })
 const until = async (f: () => Promise<boolean>, ms = 15_000) => {
   const end = Date.now() + ms
   while (Date.now() < end) {
@@ -280,6 +297,96 @@ test(
       writeFileSync(theirs, '{"port":2}')
       await until(async () => readFileSync(ours, 'utf8') === '{"port":2}' && took() === 2)
     } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a machine that starts from an older copy of its state takes the newest back from its follower, which keeps what it had',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'c'.repeat(64)
+    let win = await machine('win', 47841, 47842, 'mac', token)
+    const mac = await machine('mac', 47842, 47841, 'win', token)
+    try {
+      win.set('o/r#1', { title: 'yesterday' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
+      const copy = await win.copy()
+      win.set('o/r#1', { title: 'today: approved' })
+      win.set('o/r#2', { title: 'a fix taken today' })
+      await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'a fix taken today')
+      // win stops, and at its next start yesterday's copy stands where its database was (what store.ts does with one
+      // that can't be opened). Twice: the second time its followers know it as the database that took its state back
+      for (const _ of [1, 2]) {
+        await stopped(win)
+        for (const ext of ['', '-wal', '-shm']) rmSync(join(win.state, `state.win.db${ext}`), { force: true })
+        copyFileSync(copy, join(win.state, 'state.win.db'))
+        win = await machine('win', 47841, 47842, 'mac', token, undefined, {}, win.root)
+        await until(async () => {
+          assert.equal((await mac.ask()).prs['o/r#1']?.title, 'today: approved', 'the follower keeps the newer state')
+          const s = await win.ask()
+          return s.prs['o/r#1']?.title === 'today: approved' && s.prs['o/r#2']?.title === 'a fix taken today'
+        })
+        // mac compared its whole state with win's again: in step, on win's new log
+        await until(async () => (await mac.ask()).status.caughtUp)
+      }
+      // said where alerts are read, and what win started from is kept
+      assert.match((await win.ask()).alerts.join(' '), /older copy of its state.*mac/)
+      assert.ok(readdirSync(join(win.state, 'snapshots')).some((f) => f.startsWith('before-replace.')))
+      // and they go on in step: what win does next reaches mac
+      win.set('o/r#3', { title: 'after' })
+      await until(async () => (await mac.ask()).prs['o/r#3']?.title === 'after')
+      const st = (await mac.ask()).status
+      assert.equal(st.stateError, undefined)
+      assert.equal(st.applied, st.sourceHead)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a follower does not take a state older than its own from a machine on the version before, and says why',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'o'.repeat(64)
+    const win = await machine('win', 47851, 47852, 'mac', token)
+    const mac = await machine('mac', 47852, 47851, 'win', token)
+    const old = createServer((req, res) => {
+      // win on the version before, started from an older copy: asked from further on than its change log goes, it
+      // answers with its whole state
+      const state = req.url === '/x/replica'
+      res.writeHead(state ? 200 : 404, { 'content-type': 'application/json' })
+      res.end(
+        JSON.stringify(
+          state
+            ? { epoch, head: 0, upto: 0, full: [['prs/o/r#1', JSON.stringify({ title: 'yesterday' })]] }
+            : { error: 'unknown' },
+        ),
+      )
+    })
+    let epoch = ''
+    try {
+      win.set('o/r#1', { title: 'today' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'today')
+      const asked = await fetch('http://127.0.0.1:47851/x/replica', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: '{}',
+      })
+      epoch = ((await asked.json()) as { epoch: string }).epoch
+      await stopped(win)
+      old.listen(47851, '127.0.0.1')
+      await until(async () => {
+        const s = await mac.ask()
+        assert.equal(s.prs['o/r#1']?.title, 'today', 'the older state is not taken')
+        return /older/.test(s.status.stateError ?? '')
+      })
+    } finally {
+      old.close()
       win.p.kill()
       mac.p.kill()
     }

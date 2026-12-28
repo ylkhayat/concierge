@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, statSync, utimesSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { tidy, wouldEmpty } from './replica.ts'
+import { tidy, wentBack, wouldEmpty } from './replica.ts'
 
 test("at start, keys and sign-ins are readable by you alone and a failed pull's leftovers are gone", async () => {
   const config = mkdtempSync(join(tmpdir(), 'rd-tidy-c-')),
@@ -36,4 +36,17 @@ test('a whole copy from a machine with next to nothing is not taken over a state
   assert.ok(!wouldEmpty(6880, 6500)) // the fleet's state, a little behind or ahead
   assert.ok(!wouldEmpty(6880, 900)) // pruned hard, still the same state
   assert.ok(!wouldEmpty(12, 0)) // a new install here: takes whatever the fleet has
+})
+
+test('a change log further back than what a follower took from it is one that went back', () => {
+  assert.ok(wentBack({ epoch: 'e', head: 0 }, { epoch: 'e', seq: 120 })) // started from a copy: the log is empty
+  assert.ok(wentBack({ epoch: 'e', head: 100 }, { epoch: 'e', seq: 120 }))
+  assert.ok(!wentBack({ epoch: 'e', head: 120 }, { epoch: 'e', seq: 120 })) // in step
+  assert.ok(!wentBack({ epoch: 'e', head: 150 }, { epoch: 'e', seq: 120 })) // the follower is behind: the usual
+  assert.ok(!wentBack({ epoch: 'new', head: 0 }, { epoch: 'e', seq: 120 })) // another log (a database made anew): compared whole
+  assert.ok(!wentBack({ epoch: 'e', head: 0 }, { seq: 0 })) // a follower that has nothing of it yet
+  // once it took its state back, it is the same database one time on: a copy from before is older, however far its log went
+  assert.ok(wentBack({ epoch: 'e', head: 900 }, { epoch: 'e/1', seq: 4 }))
+  assert.ok(wentBack({ epoch: 'e/1', head: 3 }, { epoch: 'e/1', seq: 4 }))
+  assert.ok(!wentBack({ epoch: 'e/1', head: 0 }, { epoch: 'e', seq: 120 })) // the follower has not compared yet
 })

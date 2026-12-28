@@ -1,6 +1,6 @@
 // One machine for replica.test.ts, in its own process: its own state folder (XDG_STATE_HOME), its own fleet (the
-// holder is HOLDER), its worker on DECK_WORKER_PORT. The holder changes its state when told on stdin; every machine
-// prints its replica status and a digest of its state whenever asked.
+// holder is HOLDER), its worker on DECK_WORKER_PORT. The holder changes its state when told on stdin, and
+// keeps a copy of it when asked; every machine prints its replica status, its PRs and its alerts whenever asked.
 if (process.env.WHOLE_SECONDS) {
   // a disk that keeps whole seconds (a folder mounted into a container): the rest of a time given to a file is dropped
   const { syncBuiltinESMExports } = await import('node:module')
@@ -13,7 +13,7 @@ if (process.env.WHOLE_SECONDS) {
 }
 const { serve } = await import('../machines.ts')
 const { replicaExtras, replicaStatus } = await import('../replica.ts')
-const { state, save, saveNow } = await import('../store.ts')
+const { state, save, saveNow, snapshotNow } = await import('../store.ts')
 serve(
   () => 1,
   async () => ({ cpu: 0, mb: 0 }),
@@ -37,7 +37,15 @@ process.stdin.on('data', (c: string) => {
       delete (state.prs as Record<string, unknown>)[m.key!]
       saveNow()
     }
-    if (m.op === 'status') process.stdout.write(JSON.stringify({ status: replicaStatus(), prs: state.prs }) + '\n')
+    if (m.op === 'copy') process.stdout.write(JSON.stringify({ copy: snapshotNow() }) + '\n')
+    if (m.op === 'status')
+      process.stdout.write(
+        JSON.stringify({
+          status: replicaStatus(),
+          prs: state.prs,
+          alerts: Object.values(state.alerts ?? {}).flatMap((a) => a.updates.map((u) => u.text)),
+        }) + '\n',
+      )
   }
 })
 void save
