@@ -175,6 +175,10 @@ await pages[0].settle(500, 40000)
 const all = []
 let shown = 0,
   sized = 0
+// A browser that stops answering (the machine slept, or it crashed) says nothing about the layout: three turns in a
+// row with no answer end the run with that one sentence, in place of a fault for every state left.
+let silent = 0
+const DEAD = 3
 for (const pass of passes) {
   let done = 0
   for (const level of LEVELS) {
@@ -188,16 +192,27 @@ for (const pass of passes) {
           if (Date.now() > until) return
           const job = queue.shift()
           if (!job) return
-          const faults = await show(page, job.state, job.level, job.theme, job.sizes).catch((e) => [
-            {
-              rule: 'error',
-              say: String(e),
-              state: job.state.name,
-              level,
-              theme: job.theme,
-              size: sizeName(job.sizes[0]),
+          const faults = await show(page, job.state, job.level, job.theme, job.sizes).then(
+            (f) => ((silent = 0), f),
+            (e) => {
+              if (/did not answer in \d+s/.test(String(e)) && ++silent >= DEAD) {
+                console.error(
+                  `The browser stopped answering after ${shown + done} turns (did this machine sleep?). This run says nothing about the layout: run it again.`,
+                )
+                process.exit(2)
+              }
+              return [
+                {
+                  rule: 'error',
+                  say: String(e),
+                  state: job.state.name,
+                  level,
+                  theme: job.theme,
+                  size: sizeName(job.sizes[0]),
+                },
+              ]
             },
-          ])
+          )
           all.push(...faults)
           done++
           sized += job.sizes.length
