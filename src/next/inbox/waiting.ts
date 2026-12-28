@@ -6,7 +6,7 @@ import type { PrView, TicketView } from '../../../server/index.ts'
 import { phaseDoing } from '../../phases.ts'
 
 export type Rules = { waiting: (p: PrView) => boolean; ticketGroup: (t: TicketView) => string }
-/** The colour of a row's one dot: you are asked (wait), something broke (fail), yours to read (run), yours to start (idle). */
+/** The colour of a row's one dot: it waits on you (wait), something broke (fail), an agent is on it (run), yours to start (idle). */
 export type Tone = 'wait' | 'fail' | 'run' | 'idle' | 'ok'
 export type Item = {
   key: string // pr:<id> or ticket:<id>: a PR and a ticket can never share one
@@ -63,7 +63,7 @@ export function prRow(p: PrView, rules: Rules): { rank: Rank; why: string; tone:
   if (!p.mine && rules.waiting(p))
     return p.status === 'in-review'
       ? { rank: 'partway', why: 'You are partway through this review', tone: 'idle' }
-      : { rank: 'review', why: 'Waits for your review', tone: 'run' }
+      : { rank: 'review', why: 'Waits for your review', tone: 'wait' }
   return undefined
 }
 

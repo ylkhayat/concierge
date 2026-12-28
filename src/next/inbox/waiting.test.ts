@@ -118,6 +118,12 @@ test('a ticket is yours to start only while nothing has touched it', () => {
   assert.deepEqual(keys([], tickets), ['ticket:AC-1'])
 })
 
+test('what waits on you is amber, never the blue of an agent at work', () => {
+  const tone = (p: PrView) => inboxOf([p], [], rules)[0]?.tone
+  assert.equal(tone(pr(1, { status: 'ready' })), 'wait')
+  assert.equal(tone(pr(1, { mine: true, status: 'new', awaiting: 1 })), 'wait')
+})
+
 test('why it waits is said in plain words', () => {
   const why = (prs: PrView[], tickets: TicketView[] = []) => inboxOf(prs, tickets, rules)[0]?.why
   assert.equal(why([pr(1, { status: 'ready' })]), 'Waits for your review')
