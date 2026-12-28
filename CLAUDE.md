@@ -112,8 +112,9 @@ Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/pu
 - **`pnpm verify` before every push** (`pnpm check`, then `pnpm verify:ui`). `pnpm verify:ui [groups or screens]`
   starts the preview itself and asserts, on every screen of `dev/preview/screens.mjs` at five widths (1920, 1440, 1100,
   820, and a very wide 2560): no page error, nothing wider than its window, nothing moving while it loads, the chat box
-  at one place, no pane or card lying on a part of another, no words cut with no ellipsis, and the four rules of the
-  sweep below. A named capture gets a line in `screens.mjs`.
+  at one place in each of the shell's two patterns (under the pane beside a list, in the middle of a page with none),
+  no pane or card lying on a part of another, no words cut with no ellipsis, and the four rules of the sweep below.
+  A named capture gets a line in `screens.mjs`.
 - **States and sizes are generated, not listed**: `pnpm verify:sweep` (in `pnpm verify`) shows every state of the
   app, the cross product of its own registries (`dev/preview/matrix.mjs`: places, panes, where a pane was opened from,
   the lane, focus, the agents panel, Basic and Advanced, dark and light), at window sizes drawn by fast-check from 360
