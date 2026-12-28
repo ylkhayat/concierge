@@ -3,7 +3,10 @@
 // neutral icon and no source, so old data still shows.
 import {
   ACTIONS,
+  countsOf,
   isAction,
+  isFresh,
+  needsMe,
   sourceName,
   type Action,
   type AlertTone,
@@ -12,16 +15,12 @@ import {
 } from '../../../shared/alerts.ts'
 import type { Alert } from '../../../server/alerts.ts'
 
+export { countsOf, isFresh, needsMe }
 export type Update = Alert['updates'][number]
 export type Filter = 'needs' | 'all'
 
-/** An update you have not seen (the item was not looked at since it). */
-export const isFresh = (a: Alert, u: Update) => !a.seen || u.at > a.seen
 /** The item has something unseen. */
 export const hasFresh = (a: Alert) => !a.seen || a.seen < a.at
-/** The update is your move. */
-export const needsMe = (u: Update) => u.needs ?? u.tone === 'you'
-
 export type Line = {
   key: string
   at: string
@@ -121,18 +120,5 @@ export function groupsOf(alerts: Alert[], filter: Filter): Group[] {
   return out.sort((x, y) => Number(x.seen) - Number(y.seen) || y.at.localeCompare(x.at))
 }
 
-/** How many items need you, and how many others have something unseen (the rail's badge and its quiet dot). */
-export function countsOf(alerts: Alert[]): { needs: number; other: number } {
-  let needs = 0,
-    other = 0
-  for (const a of alerts) {
-    const fresh = a.updates.filter((u) => isFresh(a, u))
-    if (!fresh.length) continue
-    if (fresh.some(needsMe)) needs++
-    else other++
-  }
-  return { needs, other }
-}
-
-/** The filter the panel opens on: what needs you when something does. */
+/** The filter the panel opens on: what asks something of you when something does. */
 export const startFilter = (alerts: Alert[]): Filter => (countsOf(alerts).needs > 0 ? 'needs' : 'all')

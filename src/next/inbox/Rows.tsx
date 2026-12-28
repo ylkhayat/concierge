@@ -1,6 +1,7 @@
 // Work's list: its rows (the kit's WorkRow, as the Inbox's are, laid by the list's own width) with what only Work has,
 // a box to tick in select mode and the rows of a stack under one line that opens it; its headings; and the still rows
 // both lists show while they are read.
+import type { CountOf } from '../../design/Count.tsx'
 import { Check, ChevronRight, Layers } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import { SectionLabel, WorkRow } from '../kit/Row.tsx'
@@ -119,7 +120,7 @@ export function Section({
   actOf,
 }: {
   heading: string
-  count?: number
+  count?: CountOf
   rows: Shown[]
   selected?: string
   hrefOf: (id: string) => string

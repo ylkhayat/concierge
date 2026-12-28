@@ -2,11 +2,23 @@
 // owner: the server works it out from the records (server/signals.ts), pushes it on the event stream when it changes,
 // and a page only draws it (src/signals.ts useSignal, src/design/Count.tsx). A new cue is a line here and its rule
 // there, never a number worked out in a component.
+import type { AgentSection } from './agents.ts'
 import type { GroupName } from './workState.ts'
 
 type Said = { counts: string; one: string; many: string }
 /** `counts`: what it counts, in one sentence. `one` and `many`: its words after the number. */
 export const SIGNALS = {
+  'waiting-on-you': {
+    counts:
+      'Pieces of work whose move is yours: ready to publish, needs you and failing, together. The Inbox lists them.',
+    one: 'waiting on you',
+    many: 'waiting on you',
+  },
+  moving: {
+    counts: 'Pieces of work that ask nothing of you: working, with reviewers and all clear, together.',
+    one: 'is moving without you',
+    many: 'are moving without you',
+  },
   'ready-to-publish': {
     counts: 'Pull requests with fixes or replies held for one press of Publish.',
     one: 'ready to publish',
@@ -37,20 +49,31 @@ export const SIGNALS = {
     one: 'all clear',
     many: 'all clear',
   },
+  'agents-now': {
+    counts: 'Agents there are now: stuck, running, waiting and queued, together.',
+    one: 'now',
+    many: 'now',
+  },
+  'agents-stuck': {
+    counts:
+      'Agents that can not go on by themselves: they asked you something, they or their job failed, or they say nothing.',
+    one: 'agent stuck',
+    many: 'agents stuck',
+  },
   'agents-working': {
-    counts: 'Agents running now, one for each thing they work on.',
-    one: 'working',
-    many: 'working',
+    counts: 'Agents running now; what a run started to help it is not one more.',
+    one: 'agent running',
+    many: 'agents running',
   },
   'agents-waiting': {
     counts: 'Agents whose run ended while a job or a watch they set goes on: they are woken when it ends.',
-    one: 'waiting',
-    many: 'waiting',
+    one: 'agent waiting',
+    many: 'agents waiting',
   },
   'agents-queued': {
     counts: 'Agents that start when a machine is free.',
-    one: 'queued',
-    many: 'queued',
+    one: 'agent queued',
+    many: 'agents queued',
   },
   held: {
     counts: 'Messages of yours the front desk keeps until you say where they go.',
@@ -61,6 +84,16 @@ export const SIGNALS = {
     counts: 'Pull requests under Needs you whose explanation is there to read.',
     one: 'to read',
     many: 'to read',
+  },
+  alerts: {
+    counts: 'Things with an alert you have not seen that asks something of you.',
+    one: 'alert to look at',
+    many: 'alerts to look at',
+  },
+  'alerts-unseen': {
+    counts: 'Things with an alert you have not seen that asks nothing of you.',
+    one: 'other alert unseen',
+    many: 'other alerts unseen',
   },
   'shipped-today': {
     counts: 'Pull requests of yours merged and tickets done since midnight.',
@@ -81,13 +114,33 @@ export const HEADING_SIGNAL: Record<GroupName, SignalName> = {
   'All clear': 'all-clear',
 }
 
+/** The signal of each part of the Agents page (agents.ts); what finished is history, not a number. */
+export const AGENT_SIGNAL = {
+  stuck: 'agents-stuck',
+  working: 'agents-working',
+  waiting: 'agents-waiting',
+  queued: 'agents-queued',
+} as const satisfies Partial<Record<AgentSection, SignalName>>
+/** Signals that are sums, and what they are the sum of: a screen that shows both must agree (audit/predicates.ts). */
+export const SUMS: Partial<Record<SignalName, readonly SignalName[]>> = {
+  'waiting-on-you': ['ready-to-publish', 'needs-you', 'failing'],
+  moving: ['working', 'with-reviewers', 'all-clear'],
+  'agents-now': Object.values(AGENT_SIGNAL),
+}
+
 /** Which part of the work a place shows: one repository, one list (every pull request, yours, the ones you review, the
- *  tickets), both, or everything. A page picks its scope; it never works a number out again. */
-export type Scope = { repo?: string; list?: 'pr' | 'mine' | 'review' | 'ticket' }
-export const scopeKey = (s: Scope = {}) => [s.repo, s.list].filter(Boolean).join(' ') || 'all'
+ *  tickets), both, or everything. A page picks its scope; it never works a number out again.
+ *  A stack is one thing in every scope but its own (`stack`), where its pull requests are counted. */
+export type Scope = { repo?: string; list?: 'pr' | 'mine' | 'review' | 'ticket'; stack?: string }
+export const scopeKey = (s: Scope = {}) =>
+  s.stack ? `stack ${s.stack}` : [s.repo, s.list].filter(Boolean).join(' ') || 'all'
+/** A stack as a scope: the one a pull request is in, by its bottom one; or tickets that ship as one, with none yet. */
+export const prStack = (p: { repo: string; number: number; stack?: { number: number }[] }) =>
+  `${p.repo}#${p.stack?.[0]?.number ?? p.number}`
+export const ticketStack = (key: string) => `ticket:${key}`
 
 /** What is likely to need you next, though nothing about it does now: which piece of work, and why it is the one. */
-export type Next = { key: string; kind: 'pr' | 'ticket'; id: string; ref: string; title: string; why: string }
+export type Next = { key: string; kind: 'pr' | 'ticket' | 'stack'; id: string; ref: string; title: string; why: string }
 
 /** The signals as they are sent: by scope (scopeKey), a count that is 0 left out. */
 export type Signals = {

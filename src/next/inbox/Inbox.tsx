@@ -15,8 +15,9 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ActBtn, Button, IconButton } from '../../design/Button.tsx'
+import { Count } from '../../design/Count.tsx'
 import { Empty } from '../../design/Empty.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
 import { K } from '../../design/shortcuts.ts'
@@ -25,7 +26,9 @@ import { useBasic } from '../../level.ts'
 import { useNow, useStable } from '../../lib.ts'
 import { useConnected } from '../../live.ts'
 import { short } from '../../time.ts'
-import { wordOf } from '../../../shared/workState.ts'
+import { HEADING_SIGNAL, type Scope } from '../../../shared/signals.ts'
+import { wordOf, type GroupName } from '../../../shared/workState.ts'
+import { useNext, useSignal } from '../../signals.ts'
 import { useLevelSwitch } from '../kit/LevelSwitch.tsx'
 import { GoneRow, GroupHead, WorkRow } from '../kit/Row.tsx'
 import { sectionsOf } from '../shell/workRows.ts'
@@ -42,7 +45,7 @@ import { useHeldList } from './useHeldList.ts'
 import { useItems } from './useInbox.ts'
 import { useVerbs } from './useVerb.ts'
 import type { Verb } from './verb.ts'
-import { awaySays, calmOf, closedGroups, hintOf, inList, isYours, sumOf, type Item } from './waiting.ts'
+import { awaySays, closedGroups, hintOf, inList, isYours, type Item } from './waiting.ts'
 import './inbox.css'
 
 const GIVE_UP = 8000 // ms without the live connection before the wait is said to have failed
@@ -62,7 +65,7 @@ export function Calm({
 }: {
   icon?: LucideIcon
   heading: string
-  line?: string
+  line?: ReactNode
   action?: string
   onAction?: () => void
   quiet?: boolean
@@ -174,6 +177,30 @@ const CalmReading = () => (
     </div>
   </div>
 )
+
+/** "6 waiting on you · 26 are moving without you": the sums of the headings under it. */
+function InboxSum({ scope }: { scope: Scope }) {
+  const both = [useSignal('waiting-on-you', scope), useSignal('moving', scope)].every(Boolean)
+  return (
+    <>
+      <Count name="waiting-on-you" scope={scope} words />
+      {both && ' · '}
+      <Count name="moving" scope={scope} words />
+    </>
+  )
+}
+/** What the empty Inbox says is going on: how many move by themselves and which is likely next. The Working heading
+ *  under it does not say the next one again. */
+function CalmLine({ scope }: { scope: Scope }) {
+  const moving = useSignal('moving', scope),
+    next = useNext(scope)
+  if (!moving) return moving === 0 && 'What is open is set aside or snoozed.'
+  return (
+    <>
+      <Count name="moving" scope={scope} words />.{next && ` The next is likely ${next.ref}: ${next.why}.`}
+    </>
+  )
+}
 
 type Row = Item & { section: string; gone?: boolean }
 const placed = (i: Item): Row => ({ ...i, section: i.group })
@@ -289,7 +316,9 @@ export function Inbox({
     now = useNow(),
     connected = useConnected(),
     verbs = useVerbs(focus),
-    left = useLeft()
+    left = useLeft(),
+    scope = useMemo(() => ({ repo: focus }), [focus]),
+    next = useNext(scope)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set()),
     [awayOpen, setAwayOpen] = useState(false),
     [at, setAt] = useState<{ key?: string; i: number }>({ i: 0 })
@@ -462,7 +491,7 @@ export function Inbox({
     <section aria-label="Inbox" className="inbox">
       <header className="inbox-head">
         <h1 className="type-heading">Inbox</h1>
-        <p className="inbox-sum">{all && !calm && sumOf(all)}</p>
+        <p className="inbox-sum">{all && !calm && <InboxSum scope={scope} />}</p>
         {/* what waits out: in the heading's row, over nothing the list holds, so pressing it is the only thing that moves a row */}
         <span aria-live="polite" className="inbox-pill">
           <Button
@@ -525,7 +554,7 @@ export function Inbox({
                   (all.length ? (
                     <Calm
                       heading="Nothing needs you"
-                      line={calmOf(all)}
+                      line={<CalmLine scope={scope} />}
                       action="See all work"
                       onAction={onWork}
                       className="inbox-calm-said"
@@ -550,7 +579,7 @@ export function Inbox({
                 {sectionsOf(rows).map((s) => (
                   <section key={s.title}>
                     <GroupHead
-                      count={s.rows.filter((r) => !r.gone && !leftOf(r)).length}
+                      count={{ name: HEADING_SIGNAL[s.title as GroupName], scope }}
                       open={!folded.has(s.title)}
                       onToggle={() => setFolded((f) => flip(f, s.title))}
                     >
@@ -564,8 +593,8 @@ export function Inbox({
                   {closed.map((g) => (
                     <section key={g.group}>
                       <GroupHead
-                        count={g.items.length}
-                        hint={calm && g.group === 'Working' ? undefined : hintOf(g.group, g.items, now)}
+                        count={{ name: HEADING_SIGNAL[g.group], scope }}
+                        hint={calm && g.group === 'Working' ? undefined : hintOf(g.group, g.items, now, next)}
                         open={unfolded.has(g.group)}
                         onToggle={() => setUnfolded((u) => flip(u, g.group))}
                       >

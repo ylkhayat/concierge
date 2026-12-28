@@ -1,5 +1,5 @@
 // Looking over the agents without leaving the page (dev/overhaul/presence.md). Two parts:
-//   AgentPulse    one quiet line at the foot of the list ("1 held · 91 working · 4 queued"): that agents are at work,
+//   AgentPulse    one quiet line at the foot of the list ("1 held · 2 agents running · 1 queued"): that agents are at work,
 //                 and the way in. A switch made with the keys (Alt+↓ / ↑) says where it went there, for a moment.
 //   AgentSwitch   a dialog over the page: the agents as rows (the task, its domain and what it is doing now), the ones
 //                 that need you first; the arrows walk them and the pane beside says what that agent is doing as
@@ -68,10 +68,26 @@ const NO_AGENT = 'No agent at work'
 /** Its words, for a screen reader; empty when none of them has a number. */
 function usePulse(): string {
   const n = [useSignal(PULSE[0]), useSignal(PULSE[1]), useSignal(PULSE[2])]
-  return PULSE.flatMap((name, i) => (n[i] ? [saySignal(name, n[i])] : [])).join(' · ')
+  return PULSE.flatMap((name, i) => (n[i] ? [after(name, n[1]) ? `${n[i]} queued` : saySignal(name, n[i])] : [])).join(
+    ' · ',
+  )
 }
+/** "2 agents running · 1 queued": the second does not say "agent" again. */
+const after = (name: (typeof PULSE)[number], working?: number) => name === 'agents-queued' && !!working
 function Pulse() {
-  return PULSE.map((name) => <Count key={name} name={name} words className="agent-count" />)
+  const working = useSignal('agents-working'),
+    queued = useSignal('agents-queued')
+  return PULSE.map((name) =>
+    after(name, working) ? (
+      !!queued && (
+        <span key={name} className="agent-count">
+          <Count name={name} /> queued
+        </span>
+      )
+    ) : (
+      <Count key={name} name={name} words className="agent-count" />
+    ),
+  )
 }
 
 export function AgentSwitch({

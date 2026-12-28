@@ -103,8 +103,13 @@ export function MobileApp() {
   }
 
   const tabs: TabDef<Tab>[] = [
-    { id: 'tickets', icon: TicketIcon, label: 'Tickets', signal: { name: 'needs-you', scope: { list: 'ticket' } } },
-    { id: 'prs', icon: GitPullRequest, label: 'PRs', signal: { name: 'needs-you', scope: { list: 'pr' } } },
+    {
+      id: 'tickets',
+      icon: TicketIcon,
+      label: 'Tickets',
+      signal: { name: 'waiting-on-you', scope: { list: 'ticket' } },
+    },
+    { id: 'prs', icon: GitPullRequest, label: 'PRs', signal: { name: 'waiting-on-you', scope: { list: 'pr' } } },
     { id: 'read', icon: BookOpen, label: 'Read', signal: { name: 'to-read' } },
     { id: 'standup', icon: Megaphone, label: 'Standup' },
     { id: 'agents', icon: Bot, label: 'Agents', signal: { name: 'working' }, tone: 'run' },

@@ -1,15 +1,14 @@
 // The inbox, read from the live lists (live.ts): the same PRs and tickets the old lists show (without the
-// repositories that aren't on this machine, under the repository you focus on), as waiting.ts sorts them. Every count of
-// "what needs you" in the new shell comes from here, so the rail's badge, the tab's title and the list's heading agree.
+// repositories that aren't on this machine, under the repository you focus on), as shared/inbox.ts sorts them. The rows
+// only: how many there are is a signal (src/signals.ts), counted from the same file on the server.
 import type { ExecView, PrView } from '../../lib.ts'
 import { useAway } from '../../away.ts'
 import { useLists } from '../../live.ts'
 import { herePrs, hereTickets } from '../live.tsx'
-import { groupOf } from '../../components/ExecList.tsx'
-import { byPress, entriesOf, isYours, needsOf, unitsOf, type Entry, type Item, type Rules } from './waiting.ts'
+import { byPress, entriesOf, ticketGroupOf, isYours, unitsOf, type Entry, type Item, type Rules } from './waiting.ts'
 
-/** The lists' own rule: a ticket's group in Ship (ExecList). */
-export const RULES: Rules = { ticketGroup: (t) => groupOf(t).id }
+/** The lists' own rule: a ticket's group (ExecList says it by the same). */
+export const RULES: Rules = { ticketGroup: ticketGroupOf }
 
 const under = <T extends { repo?: string }>(all: T[], focus?: string) =>
   focus ? all.filter((x) => x.repo === focus) : all
@@ -39,4 +38,3 @@ export function useInbox(focus?: string): Entry[] | undefined {
       .sort(byPress),
   )
 }
-export { needsOf }

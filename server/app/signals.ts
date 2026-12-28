@@ -1,26 +1,23 @@
-// The signals of this server (shared/signals.ts): read from the lists as the open pages have them (the hubs), the front
-// desk's ledger and the words it holds, and pushed on the event stream (stream.ts) when what they say changed.
+// The signals of this server (shared/signals.ts): read from the lists as the open pages have them (the hubs), the runs
+// and the words the front desk holds, and pushed on the event stream (stream.ts) when what they say changed.
+import { alerts } from '../alerts.ts'
 import { every } from '../every.ts'
 import { live } from '../live.ts'
 import { bus } from '../runner.ts'
 import { signalsOf, signalsPush } from '../signals.ts'
-import { desk, ledgerNow } from './frontDesk.ts'
+import { desk } from './frontDesk.ts'
 import { awayHere } from './scopeView.ts'
 import { prsHub } from './stream.ts'
-import { execHub, runningRuns } from './ticketBoard.ts'
+import { execHub, hearRuns, runningRuns, silent } from './ticketBoard.ts'
 
 export const signals = signalsPush((self) => {
   const away = self ? awayHere() : new Set<string>()
-  const goesOn = new Set(
-    runningRuns()
-      .filter((r) => r.tasks || r.watches.length)
-      .map((r) => r.key),
-  )
   return signalsOf({
     prs: prsHub.list().filter((p) => !away.has(p.repo)),
     tickets: execHub.tickets().filter((t) => !t.repo || !away.has(t.repo)),
-    ledger: ledgerNow().map((j) => ({ ...j, waits: !!j.run && goesOn.has(j.run) })),
+    runs: runningRuns().map((r) => ({ ...r, quiet: silent.has(r.key) })),
     routed: desk.list(),
+    alerts: alerts(),
     now: Date.now(),
   })
 })
@@ -42,5 +39,15 @@ export function startSignals() {
   live.on('stale', (paths: string[]) => {
     if (paths.some((p) => p === '/running' || p === '/frontdesk')) refresh()
   })
-  every('signals', () => signals.refresh(), 30_000) // what changes with no word said: midnight
+  bus.on('alerts', signals.refresh)
+  bus.on('silent', refresh) // a run stopped saying anything, or spoke again
+  // what changes with no word said: midnight, and a run gone silent
+  every(
+    'signals',
+    async () => {
+      if (signals.open()) await hearRuns()
+      signals.refresh()
+    },
+    30_000,
+  )
 }

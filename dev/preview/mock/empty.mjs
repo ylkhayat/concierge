@@ -1,16 +1,17 @@
 // A page opened with ?mock=empty: a workspace with nothing in it at all, so what each place says when it is empty is
 // seen (and asserted on: screens.mjs). A page opened with ?mock=quiet: work goes on, and nothing of it needs you.
-import { isNext, OWED, piecesOf, prPiece, prRow, ticketPiece, ticketRow } from '../../../shared/inbox.ts'
+import { entriesOf, isYours, ticketGroupOf } from '../../../shared/inbox.ts'
 import { listPrs, listTickets } from './lists.mjs'
 import { statePrs, stateTickets } from './states.mjs'
 
 /** What the page that asks was opened with: 'empty', 'quiet', 'states' or nothing. */
 export const mockOf = (req) => /[?&]mock=(empty|quiet|states)\b/.exec(req.headers.referer ?? '')?.[1]
 
-const calm = (piece, row) => (x) => !OWED.includes(piece(x)?.heading) && !(row(x) && isNext(row(x)))
-const quietPrs = [...listPrs, ...statePrs].filter(calm(prPiece, prRow))
-const quietTickets = [...listTickets, ...stateTickets].filter(calm(ticketPiece, ticketRow))
-if (piecesOf(quietPrs, quietTickets).some((x) => x.rank)) throw new Error('?mock=quiet holds work that needs you')
+const asks = (prs, tickets) => entriesOf(prs, tickets).some(isYours)
+const quietPrs = [...listPrs, ...statePrs].filter((p) => !asks([p], []))
+// (and none that is yours to start: Work would offer it)
+const quietTickets = [...listTickets, ...stateTickets].filter((t) => !asks([], [t]) && ticketGroupOf(t) !== 'todo')
+if (asks(quietPrs, quietTickets)) throw new Error('?mock=quiet holds work that needs you')
 
 /** The pull requests and the tickets of a page opened so; undefined: the preview's own. */
 export const listsOf = (mode) =>

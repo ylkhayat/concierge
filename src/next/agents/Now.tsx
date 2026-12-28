@@ -1,4 +1,4 @@
-// Now: the agents at work, by how they stand (what needs you first). A row says what the run is for, the work, how it
+// Now: the agents at work, by how they stand (what is stuck first). A row says what the run is for, the work, how it
 // stands, for how long, and holds the one thing to do with it; a press on the row opens it beside the list. Where the
 // list is narrow the state, the age and the place go on a second line under the work, and the control keeps its place.
 import { Square } from 'lucide-react'
@@ -14,6 +14,7 @@ import { plainWords } from '../../design/codeWords.ts'
 import { Empty } from '../../design/Empty.tsx'
 import { Swap } from '../../design/Swap.tsx'
 import { StateMark, stateText } from '../../design/StateMark.tsx'
+import { AGENT_SIGNAL } from '../../../shared/signals.ts'
 import { wordOf, type AnyState, type Standing } from '../../../shared/workState.ts'
 import { ListRow } from '../kit/Row.tsx'
 import { elapsed, noteOf, placeOf, sectionsOf, standingOf, taskOf, type AgentRow, type SectionId } from './agentRows.ts'
@@ -138,7 +139,7 @@ export function AgentList({
           {r.run.kind !== 'plan' && r.run.kind !== 'other' && <StopRun run={r.run} toast={toast} />}
         </>
       )
-    if (r.section === 'needs' && canOpen(r))
+    if (r.section === 'stuck' && canOpen(r))
       return (
         <Button variant="quiet" size="sm" onClick={() => onOpen(r)}>
           {r.mark === 'asks' ? 'Answer' : 'Open'}
@@ -179,7 +180,9 @@ export function AgentList({
         <Part
           key={s.id}
           name={s.label}
-          count={s.count}
+          count={
+            !words && s.id !== 'finished' ? { name: AGENT_SIGNAL[s.id] } : s.rows.filter((r) => !r.vanishedAt).length
+          }
           open={!shut.has(s.id)}
           onToggle={() =>
             setShut((was) => {

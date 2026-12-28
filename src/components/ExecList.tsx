@@ -216,6 +216,14 @@ const ASIDE: Tier = {
   icon: Archive,
   tone: 'text-fg-3',
 }
+// snoozed, or left until it changes: the same, by itself back
+const SNOOZED: Tier = {
+  id: 'snoozed',
+  title: 'Snoozed',
+  hint: 'Tickets out of the way until they change, or until the time you chose',
+  icon: Archive,
+  tone: 'text-fg-3',
+}
 export const TIERS: Tier[] = [
   {
     id: 'you',
@@ -311,6 +319,8 @@ const inTier = (t: TicketView, x: Tier) => x.id === tierOf(t)
 
 /** The tickets that ship together: their PRs stacked on GitHub, or one run's (see ticketStacks). */
 export const runKey = (t: TicketView) => t.stack?.key
+/** Out of the groups until it changes or its time comes. */
+const asleep = (t: TicketView) => !!(t.snoozed || t.dimmed)
 
 /**
  * The sections, each a list of units: a ticket alone, or the tickets that ship as one stack, bottom first. A stack stays
@@ -327,28 +337,29 @@ export function groupedTickets(tickets: TicketView[], q: string): { tier: Tier; 
   const gi = (t: TicketView) => TIERS.findIndex((x) => inTier(t, x)) * 100 + orderOf(ticketState(t).state) // the section, then the table's order
   const units = new Map<string, TicketView[]>()
   for (const t of tickets.filter(hit).sort((a, b) => gi(a) - gi(b) || ticketOrder(a, b))) {
-    const k = runKey(t) ?? t.id
+    // (part of a stack put away: what is left of it is a thing of its own, as in the Inbox)
+    const k = runKey(t) ? `${runKey(t)}|${!!t.aside}|${asleep(t)}` : t.id
     units.set(k, [...(units.get(k) ?? []), t])
   }
   const all = [...units.values()].map((u) => u.sort((a, b) => a.stack!.ids.indexOf(a.id) - b.stack!.ids.indexOf(b.id)))
   const tierAt = (u: TicketView[]) => Math.floor(Math.min(...u.map(gi)) / 100)
   // bookmarked ones lead, whatever their state
   const aside = all.filter((u) => u.some((t) => t.aside)),
-    live = all.filter((u) => !aside.includes(u))
+    snoozed = all.filter((u) => !aside.includes(u) && u.some(asleep)),
+    live = all.filter((u) => !aside.includes(u) && !snoozed.includes(u))
   const pinned = live.filter((u) => u.some((t) => t.pinned)),
     open = live.filter((u) => !pinned.includes(u))
-  // dimmed ones sink to the end of their group
-  const dim = (u: TicketView[]) => (u.every((t) => t.dimmed) ? 1 : 0)
   const doneAt = (u: TicketView[]) => u[0].doneAt ?? ''
   const tiers = TIERS.map((tier, i) => ({
     tier,
     units: open
       .filter((u) => tierAt(u) === i)
-      .sort((a, b) => (tier.id === 'done' ? doneAt(b).localeCompare(doneAt(a)) : dim(a) - dim(b))),
+      .sort((a, b) => (tier.id === 'done' ? doneAt(b).localeCompare(doneAt(a)) : 0)),
   }))
   return [
     ...(pinned.length ? [{ tier: PINNED, units: pinned }] : []),
     ...tiers,
+    ...(snoozed.length ? [{ tier: SNOOZED, units: snoozed }] : []),
     ...(aside.length ? [{ tier: ASIDE, units: aside }] : []),
   ]
 }

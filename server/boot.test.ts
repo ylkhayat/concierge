@@ -9,6 +9,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import type { Signals } from '../shared/signals.ts'
 
 const freePort = () =>
   new Promise<number>((done) => {
@@ -87,7 +88,10 @@ test('the server starts in an empty home and answers', async () => {
       }
       clearTimeout(slow)
       ac.abort()
-      assert.deepEqual(JSON.parse(/event: signals\ndata: (.*)\n/.exec(got)![1]), { counts: {}, next: {} })
+      // an empty home has no work and no agent (what the machine itself has to say is an alert)
+      const { counts, next } = JSON.parse(/event: signals\ndata: (.*)\n/.exec(got)![1]) as Signals
+      const work = Object.keys(counts.all ?? {}).filter((name) => !name.startsWith('alerts'))
+      assert.deepEqual([work, next], [[], {}])
       assert.ok(got.indexOf('event: exec') < got.indexOf('event: signals'), 'after the lists they count')
     }
     // the pages: a path relative to the file broke when the code moved a folder down, and every page answered 404

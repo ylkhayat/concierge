@@ -6,7 +6,7 @@ import { statusTone } from '../../shared/alerts.ts'
 import { short } from '../time.ts'
 import { api, type PrView, type TicketView, useDeck } from '../lib.ts'
 import { ticketState } from '../components/ExecList.tsx'
-import { prPiece, ticketPiece } from '../../shared/inbox.ts'
+import { entriesOf, inList } from '../../shared/inbox.ts'
 import { stateOfPr } from '../../shared/workState.ts'
 import { Count } from '../design/Count.tsx'
 import { useSignal } from '../signals.ts'
@@ -87,10 +87,14 @@ export function AgentsTab({
     const t = setInterval(get, 30_000)
     return () => clearInterval(t)
   }, [get])
-  // what stands under Working (shared/inbox.ts): the pieces the signal counts
-  const isWorking = (x?: { heading?: string }) => x?.heading === 'Working'
-  const workingPrs = (prs ?? []).filter((p) => isWorking(prPiece(p))),
-    workingTickets = tickets.filter((t) => isWorking(ticketPiece(t)))
+  // what stands under Working (shared/inbox.ts): what the signal counts, a stack's pull requests one by one
+  const atWork = new Set(
+    inList(entriesOf(prs ?? [], tickets))
+      .filter((e) => e.group === 'Working')
+      .map((e) => e.key),
+  )
+  const workingPrs = (prs ?? []).filter((p) => atWork.has(`pr:${p.id}`)),
+    workingTickets = tickets.filter((t) => atWork.has(`ticket:${t.id}`))
   const news = alerts
     .filter((a) => !a.seen || a.at > a.seen)
     .sort((a, b) => b.at.localeCompare(a.at))

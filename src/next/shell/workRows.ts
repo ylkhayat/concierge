@@ -5,6 +5,7 @@ import type { PrView, TicketView } from '../../../server/index.ts'
 import {
   groupOfState,
   GROUPS,
+  mostPressing,
   sayStanding,
   stateOfPr,
   wordOf,
@@ -13,7 +14,7 @@ import {
 } from '../../../shared/workState.ts'
 import { phaseDoing } from '../../phases.ts'
 import type { Line } from '../inbox/Rows.tsx'
-import { ticketStanding, type Rules } from '../inbox/waiting.ts'
+import { BOOKMARKED, ticketStanding, type Rules } from '../inbox/waiting.ts'
 
 export type Rows = { title: string; rows: Line[] }[]
 
@@ -31,7 +32,7 @@ const said = (state: Standing): Said => ({
 export const prWhy = (p: PrView): Said => said(stateOfPr(p))
 
 /** Where a ticket stands: the Inbox's words for what is in it, and while an agent works, the phase it is in. */
-export function ticketWhy(t: TicketView, rules: Rules, doing: (phase?: string) => string = phaseDoing): Said {
+export function ticketWhy(t: TicketView, rules?: Rules, doing: (phase?: string) => string = phaseDoing): Said {
   const at = ticketStanding(t, rules, doing)
   // Linear's own word where it says more than "Done"
   if (at.state === 'done' && t.state && t.state.toLowerCase() !== wordOf(at).toLowerCase())
@@ -39,8 +40,7 @@ export function ticketWhy(t: TicketView, rules: Rules, doing: (phase?: string) =
   return said(at)
 }
 
-/** What the agent asks and what failed is under its own heading wherever the list sat it (Bookmarked, a stack that
- *  stands elsewhere): moved into the first such section, made in the headings' order if there is none. */
+/** What the agent asks and what failed is under its own heading though you bookmarked it: moved into the first such section, made in the headings' order if there is none. */
 function pulled(sections: Rows, owed: Map<string, string>): Rows {
   let out = sections
   for (const title of new Set(owed.values())) {
@@ -52,33 +52,38 @@ function pulled(sections: Rows, owed: Map<string, string>): Rows {
       out = out.map((s) => (s.title === title ? { ...s, rows: [...s.rows, ...moved] } : s))
     else {
       const rank = (t: string) => (GROUPS as readonly string[]).indexOf(t)
-      const at = out.findIndex((s) => rank(s.title) < 0 || rank(s.title) > rank(title))
+      const at = out.findIndex(
+        (s) => (rank(s.title) < 0 && s.title !== BOOKMARKED) || rank(s.title) > rank(title), // (Bookmarked stays on top)
+      )
       out = out.toSpliced(at < 0 ? out.length : at, 0, { title, rows: moved })
     }
   }
   return out.filter((s) => s.rows.length)
 }
 /** The heading a question or a failed run is put under, unless you put it away. */
-const headingOwed = ({ state }: Standing, away?: boolean) =>
+const headingOwed = ({ state: { state }, away }: { state: Standing; away?: boolean }) =>
   !away && (state === 'asks' || state === 'failed' || state === 'cut') ? groupOfState(state) : undefined
 
 /** Sections of rows from the lists' own sections: what each says is `line`, and where it must stand instead `owes`. */
 function rowsOf<T>(
   sections: { title: string; units: T[][] }[],
   line: (x: T) => Omit<Line, 'section' | 'stack'>,
-  owes: (x: T) => string | undefined,
+  stand: (x: T) => { state: Standing; away?: boolean },
 ): Rows {
   const owed = new Map<string, string>()
   const rows = sections.map((s) => ({
     title: s.title,
-    rows: s.units.flatMap((u) =>
-      u.map((x, i): Line => {
-        const l = line(x),
-          own = owes(x)
+    rows: s.units.flatMap((u) => {
+      // (a stack stays whole, where its most pressing one stands: one thing under one heading, as in the Inbox)
+      const at = u.map(stand),
+        top = mostPressing(at.map((x) => x.state.state)),
+        own = headingOwed(at.find((x) => x.state.state === top)!)
+      return u.map((x, i): Line => {
+        const l = line(x)
         if (own) owed.set(l.key, own)
         return { ...l, ...(u.length > 1 && { stack: { n: i + 1, of: u.length } }), section: own ?? s.title }
-      }),
-    ),
+      })
+    }),
   }))
   return pulled(
     rows.filter((s) => s.rows.length),
@@ -99,11 +104,11 @@ export const prRows = (sections: { group: { title: string }; units: PrView[][] }
       ref: `${short(p.repo)}#${p.number}`,
       ...prWhy(p),
     }),
-    (p) => headingOwed(stateOfPr(p), p.aside),
+    (p) => ({ state: stateOfPr(p), away: p.aside || !!p.snoozed }),
   )
 
 /** The same for tickets. */
-export const ticketRows = (sections: { tier: { title: string }; units: TicketView[][] }[], rules: Rules): Rows =>
+export const ticketRows = (sections: { tier: { title: string }; units: TicketView[][] }[], rules?: Rules): Rows =>
   rowsOf(
     sections.map((s) => ({ title: s.tier.title, units: s.units })),
     (t) => ({
@@ -115,7 +120,7 @@ export const ticketRows = (sections: { tier: { title: string }; units: TicketVie
       ref: t.id,
       ...ticketWhy(t, rules),
     }),
-    (t) => headingOwed(ticketStanding(t, rules), t.aside || t.dimmed),
+    (t) => ({ state: ticketStanding(t, rules), away: t.aside || t.dimmed || !!t.snoozed }),
   )
 
 /** Rows in sections, from a flat list that carries its section (what the held list gives back): consecutive rows of one

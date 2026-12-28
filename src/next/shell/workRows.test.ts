@@ -110,7 +110,7 @@ test('a held list is drawn under the headings it was shown with: rows of one hea
   )
 })
 
-test('what the agent asks and what failed stand under their own heading, wherever the list sat them', () => {
+test('what the agent asks and what failed stand under their own heading, though you bookmarked them', () => {
   const asks = { state: 'asks', step: 3, why: '', also: [] } as PrView['flow']
   const q = pr(102, { status: 'new', flow: asks }),
     idle = pr(103, { status: 'new' }),
@@ -120,7 +120,8 @@ test('what the agent asks and what failed stand under their own heading, whereve
   const shape = (rows: ReturnType<typeof prRows>) => rows.map((s) => [s.title, s.rows.map((r) => r.id.split('#')[1])])
   // no such heading yet: made, before the ones that come after it, after what waits for Publish
   let rows = prRows([
-    { group: { title: 'Ready to publish' }, units: [[pr(1, { mine: true, status: 'to-publish' }), q]] },
+    { group: { title: 'Bookmarked' }, units: [[q]] },
+    { group: { title: 'Ready to publish' }, units: [[pr(1, { mine: true, status: 'to-publish' })]] },
     { group: { title: 'Working' }, units: [[failed]] },
   ])
   assert.deepEqual(shape(rows), [
@@ -152,6 +153,15 @@ test('what the agent asks and what failed stand under their own heading, whereve
       ['Needs you', ['AC-1']],
       ['Not started', ['AC-2']],
     ],
+  )
+})
+
+test('a stack stays whole under its most pressing one: one thing under one heading, as in the Inbox', () => {
+  const asks = { state: 'asks', step: 3, why: '', also: [] } as PrView['flow']
+  const units = [[pr(1, { mine: true, status: 'to-publish' }), pr(2, { mine: true, status: 'ready', flow: asks })]]
+  assert.deepEqual(
+    prRows([{ group: { title: 'Ready to publish' }, units }]).map((s) => [s.title, s.rows.length]),
+    [['Ready to publish', 2]],
   )
 })
 

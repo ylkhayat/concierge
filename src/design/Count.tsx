@@ -7,6 +7,11 @@ import { useSignal } from '../signals.ts'
 
 export type SignalAt = { name: SignalName; scope?: Scope }
 
+/** A number beside a name: a signal by its name, or the size of a list drawn right there (one you filtered). */
+export type CountOf = SignalAt | number
+export const Beside = ({ of, className }: { of: CountOf; className?: string }) =>
+  typeof of === 'number' ? <span className={className}>{of}</span> : <Count {...of} className={className} />
+
 export function Count({
   name,
   scope,

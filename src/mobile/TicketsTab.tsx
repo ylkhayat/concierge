@@ -10,7 +10,7 @@ import { useSignal } from '../signals.ts'
 import { ticketWhy } from '../next/shell/workRows.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Cell, Chips, Group, NavIcon, Screen, SkeletonGroup } from './kit.tsx'
-import { keep, kept, RULES, useTicketActs, type Toast } from './parts.tsx'
+import { keep, kept, useTicketActs, type Toast } from './parts.tsx'
 
 function TicketRow({
   t,
@@ -28,7 +28,7 @@ function TicketRow({
   const acts = useTicketActs(t, toast)
   return (
     <Cell
-      at={ticketWhy(t, RULES).state}
+      at={ticketWhy(t).state}
       text={t.title}
       sub={[t.id, manyRepos && t.repo ? t.repo.split('/')[1] : undefined].filter(Boolean).join(' · ')}
       trail={<span className="ios-num">{short(t.updatedAt, now)}</span>}
@@ -70,7 +70,7 @@ export function TicketsTab({
   const inTeam = team === 'all' ? tickets : tickets.filter((t) => t.team === team)
   const repos = [...new Set(inTeam.map((t) => t.repo).filter((r): r is string => !!r))].sort()
   const scope: Scope = { list: 'ticket', ...(repo !== 'all' && { repo }) }
-  const needs = useSignal('needs-you', scope)
+  const needs = useSignal('waiting-on-you', scope)
   const list = repo === 'all' ? inTeam : inTeam.filter((t) => t.repo === repo)
   return (
     <Screen
@@ -84,7 +84,7 @@ export function TicketsTab({
             {team === 'all' && !!needs && (
               <>
                 {' · '}
-                <Count name="needs-you" scope={scope} words />
+                <Count name="waiting-on-you" scope={scope} words />
               </>
             )}
             {on(machine)}

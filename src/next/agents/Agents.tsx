@@ -29,6 +29,9 @@ import { AgentList } from './Now.tsx'
 import { Heading } from './Part.tsx'
 import { thisWeek } from './past.ts'
 import { replayParam } from '../work/tourPlayer.ts'
+import { Beside, Count } from '../../design/Count.tsx'
+import { useSignal } from '../../signals.ts'
+import { AGENT_SIGNAL } from '../../../shared/signals.ts'
 import { useInbox } from '../inbox/useInbox.ts'
 import { DOCK_ROOM } from '../dock/place.ts' // (the air at the page's foot: the graph is laid out above it)
 import { useDockVerbs, type Subject } from '../dock/verbs.ts'
@@ -145,7 +148,7 @@ export function Agents({
   }
   const graph = view === 'graph'
   const [find, setFind] = useState('')
-  // the Inbox's word on each run (a question, a failed run) is waited for, a moment: a row never turns from "Working" to "Needs you" a beat after it was drawn
+  // the Inbox's word on each run (a question, a failed run) is waited for, a moment: a row never turns from "Working" to "Stuck" a beat after it was drawn
   const [waited, setWaited] = useState(false)
   useEffect(() => {
     const t = setTimeout(() => setWaited(true), READ_MS)
@@ -414,19 +417,14 @@ export function Agents({
   // a pick the data no longer has (an agent that left a while ago, a worktree gone): nothing is open
   const shown = !!sel && !!ctx && (g!.byId.has(sel) || (sel.startsWith('a:') && !!selRow))
   const live = rows?.filter((r) => !r.vanishedAt) ?? []
-  const nowCount = rows ? live.filter((r) => r.section !== 'finished').length : ''
-  const nFail = live.filter((r) => r.mark === 'failed').length,
-    nAsks = live.filter((r) => r.mark === 'asks').length
+  const agentsNow = useSignal('agents-now')
   const jobsDown = machines?.find((m) => m.jobs && !m.up)
   // said only when something is wrong: the rows and the machines say the rest
-  const status: { tone: Tone; label: string } | undefined =
-    nFail || nAsks
-      ? { tone: nFail ? 'fail' : 'wait', label: nFail ? `${nFail} failed` : `${nAsks} asks you` }
-      : jobsDown
-        ? { tone: 'wait', label: `${jobsDown.name.split('.')[0]} is down: jobs can't run` }
-        : undefined
+  const status: { tone: Tone; label: string } | undefined = jobsDown
+    ? { tone: 'wait', label: `${jobsDown.name.split('.')[0]} is down: jobs can't run` }
+    : undefined
   const DOT: Record<SectionId, Tone> = {
-    needs: 'wait',
+    stuck: 'wait',
     working: 'run',
     queued: 'idle',
     waiting: 'run',
@@ -569,7 +567,7 @@ export function Agents({
             />
           }
         >
-          <Heading note={nowCount}>Now</Heading>
+          <Heading note={rows && <Count name="agents-now" />}>Now</Heading>
           <AgentList
             rows={rows ?? []}
             sel={sel}
@@ -611,8 +609,8 @@ export function Agents({
   // of their own, which the field fills while no agent is there to filter by its state
   const roomy = atLeast(band, 'wide')
   const counted = SECTIONS.filter((x) => graph || x.id !== 'finished')
-    .map((x) => ({ ...x, k: live.filter((r) => r.section === x.id).length }))
-    .filter((x) => x.k)
+    .map((x) => ({ ...x, on: live.filter((r) => r.section === x.id) }))
+    .filter((x) => x.on.length)
   const states = counted.length > 0 && (
     <span
       role="group"
@@ -634,7 +632,8 @@ export function Agents({
             setLight(next && graph ? { ids: idsOf(next), pin: true } : undefined)
           }}
         >
-          {x.label} <span className="nums text-fg-3">{x.k}</span>
+          {x.label}{' '}
+          <Beside of={x.id === 'finished' ? x.on.length : { name: AGENT_SIGNAL[x.id] }} className="nums text-fg-3" />
         </Chip>
       ))}
     </span>
@@ -662,7 +661,19 @@ export function Agents({
           <PageHead
             name="Agents"
             status={status}
-            sub={rows && history.data ? `${nowCount} now · ${thisWeek(history.data, now)} runs this week` : undefined}
+            sub={
+              rows && history.data ? (
+                <>
+                  {!!agentsNow && (
+                    <>
+                      <Count name="agents-now" words />
+                      {' · '}
+                    </>
+                  )}
+                  {`${thisWeek(history.data, now)} runs this week`}
+                </>
+              ) : undefined
+            }
             tools={
               <>
                 {roomy && states}

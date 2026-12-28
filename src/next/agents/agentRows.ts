@@ -4,6 +4,7 @@
 import type { Slot } from '../../../server/pool.ts'
 import { short } from '../../time.ts'
 import type { Standing } from '../../../shared/workState.ts'
+import { agentSection, ticketsIn, workOf, type AgentSection } from '../../../shared/agents.ts'
 
 export type Watch = {
   id?: string
@@ -50,14 +51,16 @@ export type Host = { name: string; up: boolean; here: boolean }
 export type Asked = { key: string; rank: string; why: string }
 
 export type Mark = 'working' | 'queued' | 'watching' | 'job' | 'finished' | 'failed' | 'asks' | 'silent'
+/** The parts of the list (shared/agents.ts says which a run is in). An agent that stopped is Stuck here; its work is what
+ *  "needs you", in the Inbox. */
 export const SECTIONS = [
-  { id: 'needs', label: 'Needs you' },
+  { id: 'stuck', label: 'Stuck' },
   { id: 'working', label: 'Working' },
   { id: 'waiting', label: 'Waiting' },
   { id: 'queued', label: 'Queued' },
   { id: 'finished', label: 'Recent' },
-] as const
-export type SectionId = (typeof SECTIONS)[number]['id']
+] as const satisfies { id: AgentSection; label: string }[]
+export type SectionId = AgentSection
 
 export type AgentRow = {
   key: string
@@ -88,20 +91,11 @@ export function refOf(r: Pick<Run, 'kind' | 'id' | 'label'>): { ref: string; tit
     const num = r.id.split('#')[1] ?? r.id
     return { ref: `#${num}`, title: r.label.replace(new RegExp(`^#${num}\\s*`), '') || r.label }
   }
-  const m = /^((?:[A-Z][A-Z0-9]*-\d+)(?:,\s*[A-Z][A-Z0-9]*-\d+)*)(?::\s*|$)([\s\S]*)$/.exec(r.label)
-  if (m) return { ref: m[1].replace(/\s+/g, ' '), title: m[2].replace(/^Go ahead with:\s*-?\s*/i, '') || 'Ship run' }
+  const m = ticketsIn(r.label)
+  if (m) return { ref: m.ids, title: m.rest.replace(/^Go ahead with:\s*-?\s*/i, '') || 'Ship run' }
   const st = /^Stack pass:\s*(.*)$/.exec(r.label)
   return st ? { ref: 'stack', title: st[1] } : { ref: /^[A-Z][A-Z0-9]*-\d+$/.test(r.id) ? r.id : 'run', title: r.label }
 }
-
-/** The key the Inbox gives the work of a run, for each thing it names: a PR's, or each ticket's. */
-const inboxKeys = (r: Run): string[] =>
-  r.kind === 'pr'
-    ? [`pr:${r.id}`]
-    : refOf(r)
-        .ref.split(', ')
-        .filter((x) => /^[A-Z][A-Z0-9]*-\d+$/.test(x))
-        .map((x) => `ticket:${x}`)
 
 /** The run's own words, "12m", "1h 04m", "2d 3h": time since `iso`, tabular. */
 export function elapsed(iso: string | undefined, now: number): string {
@@ -136,22 +130,13 @@ export function rowsOf(runs: Run[], slots: Held[], asked: Asked[] = []): AgentRo
   const refs = new Map(runs.map((r) => [r.key, refOf(r).ref]))
   return runs.map((run) => {
     const { ref, title } = refOf(run)
-    const ask = inboxKeys(run)
+    const ask = workOf(run)
       .map((k) => by.get(k))
       .find(Boolean)
     const jobFailed = run.watches?.find((w) => w.run && w.error)
     const slot = heldBy(run, slots),
       where = [run.machine ?? slot?.machine, slot ? poolName(slot) : undefined].filter(Boolean).join(', ') || undefined
-    const section: SectionId =
-      ask || jobFailed || run.quiet
-        ? 'needs'
-        : run.state === 'running'
-          ? 'working'
-          : run.state === 'queued'
-            ? 'queued'
-            : run.watches?.length || run.tasks > 0
-              ? 'waiting'
-              : 'finished'
+    const section: SectionId = agentSection(run, !!ask)
     const job = run.watches?.some((w) => w.run),
       watch = run.watches?.length
     const mark: Mark =
@@ -375,24 +360,9 @@ export const stateWord = (r: AgentRow): string =>
                   ? 'Running a job'
                   : 'Finished'
 
-/** The sentence beside the heading: "3 working · 1 queued · 2 of 4 worktrees in use". */
-export function summaryOf(runs: Run[], slots: Held[]): string {
-  const working = runs.filter((r) => r.state === 'running').length,
-    queued = runs.filter((r) => r.state === 'queued').length
-  const inUse = slots.filter((x) => x.busy).length
-  const parts = [
-    working ? `${working} working` : '',
-    queued ? `${queued} queued` : '',
-    slots.length ? `${inUse} of ${slots.length} worktrees in use` : '',
-  ].filter(Boolean)
-  return parts.length ? parts.join(' · ') : 'Nothing is working'
-}
-
-/** The sections that have rows, with their counts (a row that left is kept but not counted). */
+/** The sections that have rows. How many agents are in one is a signal (shared/signals.ts AGENT_SIGNAL). */
 export function sectionsOf(rows: AgentRow[]) {
-  return SECTIONS.map((s) => ({ ...s, rows: rows.filter((r) => r.section === s.id) }))
-    .filter((s) => s.rows.length)
-    .map((s) => ({ ...s, count: s.rows.filter((r) => !r.vanishedAt).length }))
+  return SECTIONS.map((s) => ({ ...s, rows: rows.filter((r) => r.section === s.id) })).filter((s) => s.rows.length)
 }
 
 export type Machine = {

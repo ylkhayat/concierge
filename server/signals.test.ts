@@ -2,9 +2,19 @@
 // one set; and the push, which says a change once.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inboxOf, type InboxPr, type InboxTicket } from '../shared/inbox.ts'
-import { HEADING_SIGNAL, saySignal, scopeKey, SIGNAL_NAMES, SIGNALS } from '../shared/signals.ts'
-import { GROUPS } from '../shared/workState.ts'
+import type { AgentRun } from '../shared/agents.ts'
+import { entriesOf, inList, unitsOf, type InboxPr, type InboxTicket } from '../shared/inbox.ts'
+import {
+  HEADING_SIGNAL,
+  saySignal,
+  scopeKey,
+  SIGNAL_NAMES,
+  SIGNALS,
+  SUMS,
+  type Scope,
+  type SignalName,
+} from '../shared/signals.ts'
+import { GROUPS, type GroupName } from '../shared/workState.ts'
 import { signalsOf, signalsPush, type Records } from './signals.ts'
 
 const NOW = Date.parse('2026-01-10T12:00:00')
@@ -21,7 +31,7 @@ const ticket = (id: string, bucket: string, more: Partial<InboxTicket> = {}): In
   updatedAt: at(10),
   ...more,
 })
-const of = (r: Partial<Records>) => signalsOf({ prs: [], tickets: [], ledger: [], routed: [], now: NOW, ...r })
+const of = (r: Partial<Records>) => signalsOf({ prs: [], tickets: [], runs: [], routed: [], now: NOW, ...r })
 
 const STATUSES =
   'ready in-review new conflict to-publish ci-failed failed interrupted approved answered clear reviewed preparing queued posting no-checkout closed'
@@ -33,48 +43,101 @@ const tickets = 'needs-you tend todo in-progress stalled shipped handed closed'
   .split(' ')
   .map((b, i) => ticket(`AC-${i}`, b, i % 2 ? { repo: 'acme/app' } : {}))
 
-test("the Inbox's rows under a heading and that heading's signal are one set, in every scope", () => {
-  const s = of({ prs, tickets })
-  const rows = inboxOf(prs, tickets)
+test("the Inbox's rows under a heading and that heading's signal are one set", () => {
+  // a stack, one bookmarked, one set aside, one snoozed: each a way the numbers used to part
+  const stack = [1, 3, 5].map((number) => ({ number }))
+  const all = [
+    ...prs.map((p) => (p.repo === 'acme/app' && [1, 3, 5].includes(p.number) ? { ...p, stack } : p)),
+    pr('acme/app#50', 'new', { mine: true, pinned: true }),
+    pr('acme/app#51', 'new', { mine: true, aside: true }),
+    pr('acme/api#52', 'new', { mine: true, snoozed: {} }),
+    pr('acme/api#53', 'failed', { mine: true, pinned: true }),
+  ]
+  const listed = [...tickets, ticket('AC-90', 'needs-you', { dimmed: true })]
+  const s = of({ prs: all, tickets: listed })
   let seen = 0
-  for (const heading of ['Ready to publish', 'Needs you', 'Failing'] as const)
-    for (const repo of [undefined, 'acme/app', 'acme/api'])
-      for (const list of [undefined, 'pr', 'mine', 'review', 'ticket'] as const) {
-        const listed = (r: (typeof rows)[number]) =>
-          !list ||
-          (list === 'pr' || list === 'ticket' ? r.kind === list : r.kind === 'pr' && r.mine === (list === 'mine'))
-        const n = rows.filter((r) => r.heading === heading && (!repo || r.repo === repo) && listed(r)).length
-        assert.equal(
-          s.counts[scopeKey({ repo, list })]?.[HEADING_SIGNAL[heading]] ?? 0,
-          n,
-          `${heading} ${repo} ${list}`,
-        )
-        seen += n
-      }
-  assert.ok(seen > 30)
+  for (const repo of [undefined, 'acme/app', 'acme/api']) {
+    const here = <T extends { repo?: string }>(xs: T[]) => (repo ? xs.filter((x) => x.repo === repo) : xs)
+    const same = (scope: Scope, heading: GroupName, n: number) => {
+      assert.equal(s.counts[scopeKey(scope)]?.[HEADING_SIGNAL[heading]] ?? 0, n, `${heading} ${JSON.stringify(scope)}`)
+      seen += n
+    }
+    const rows = inList(unitsOf(entriesOf(here(all), here(listed))))
+    for (const g of GROUPS) same({ repo }, g, rows.filter((r) => r.group === g).length)
+  }
+  assert.ok(seen > 60)
 })
 
-test('an agent that asks is counted once: as work that needs you, never among the agents', () => {
+test('a sum is its parts, in every scope; in a list, what you bookmarked is in the sum and under its own heading', () => {
+  const s = of({ prs: [...prs, pr('acme/app#50', 'new', { mine: true, pinned: true })], tickets })
+  for (const [scope, c] of Object.entries(s.counts))
+    for (const [whole, parts] of Object.entries(SUMS) as [SignalName, SignalName[]][]) {
+      const sum = parts.reduce((n, p) => n + (c[p] ?? 0), 0),
+        apart = whole === 'waiting-on-you' && ['all pr', 'mine', 'pr', 'acme/app mine', 'acme/app pr'].includes(scope)
+      assert.equal(c[whole] ?? 0, whole === 'agents-now' ? sum : sum + Number(apart), `${whole} in ${scope}`)
+    }
+})
+
+test('a stack is one thing, and in its own scope its pull requests are counted', () => {
+  const stack = [{ number: 1 }, { number: 2 }, { number: 3 }]
+  const s = of({
+    prs: [
+      pr('acme/app#1', 'new', { mine: true, stack }),
+      pr('acme/app#2', 'ci-failed', { mine: true, stack }),
+      pr('acme/app#3', 'preparing', { mine: true, stack }),
+    ],
+  })
+  assert.deepEqual(s.counts.all, { 'needs-you': 1, 'waiting-on-you': 1 })
+  assert.deepEqual(s.counts['stack acme/app#1'], { 'needs-you': 1, failing: 1, working: 1, 'waiting-on-you': 2 })
+})
+
+const agent = (id: string, more: Partial<AgentRun> = {}): AgentRun => ({
+  key: id,
+  kind: 'pr',
+  id,
+  label: id,
+  state: 'running',
+  tasks: 0,
+  ...more,
+})
+test('an agent is counted once, where the Agents page lists it; a helper under its run is not one more', () => {
   const s = of({
     prs: [pr('acme/app#1', 'ready', { flow: { state: 'asks' } })],
-    ledger: [
-      { kind: 'pr', id: 'acme/app#1', state: 'asks' },
-      { kind: 'pr', id: 'acme/app#2', state: 'running' },
-      { kind: 'pr', id: 'acme/api#3', state: 'queued' },
-      { kind: 'pr', id: 'acme/api#4', state: 'idle', waits: true },
-      { kind: 'pr', id: 'acme/api#5', state: 'idle' },
-      { kind: 'plan', id: 'p1', state: 'running' },
+    runs: [
+      agent('acme/app#1', { state: 'done', tasks: 1 }), // it asked: stuck, and its work needs you
+      agent('acme/app#2'),
+      agent('exec:side', { kind: 'exec', parent: 'acme/app#2' }),
+      agent('acme/api#3', { state: 'queued' }),
+      agent('acme/api#4', { state: 'done', watches: [{}] }),
+      agent('acme/api#5', { state: 'done' }),
+      agent('acme/api#6', { quiet: true }),
+      agent('plan:p1', { kind: 'plan', id: 'p1' }),
     ],
     routed: [{ verdict: 'held' }, { verdict: 'sent' }],
   })
   assert.deepEqual(s.counts.all, {
     'needs-you': 1,
+    'waiting-on-you': 1,
+    'agents-stuck': 2,
     'agents-working': 2,
     'agents-queued': 1,
     'agents-waiting': 1,
+    'agents-now': 6,
     held: 1,
   })
-  assert.deepEqual(s.counts['acme/app'], { 'needs-you': 1, 'agents-working': 1 })
+  assert.equal(s.counts['acme/app']['agents-working'], 1)
+})
+
+test('alerts are counted by the thing they are about: what asks something of you, and the rest unseen', () => {
+  const u = (min: number, tone: 'you' | 'info') => ({ at: at(min), tone })
+  const s = of({
+    alerts: [
+      { updates: [u(5, 'you'), u(3, 'info')] },
+      { updates: [u(5, 'info')] },
+      { seen: at(1), updates: [u(5, 'you')] },
+    ],
+  })
+  assert.deepEqual(s.counts.all, { alerts: 1, 'alerts-unseen': 1 })
 })
 
 test('nothing at all: no number and nothing next', () => {
@@ -84,9 +147,9 @@ test('nothing at all: no number and nothing next', () => {
 test("a ticket's agent counts in the ticket's repository", () => {
   const s = of({
     tickets: [ticket('AC-1', 'in-progress', { repo: 'acme/app', busy: true })],
-    ledger: [{ kind: 'ticket', id: 'AC-1', state: 'running' }],
+    runs: [agent('exec:run-1', { kind: 'exec', id: 'AC-1', label: 'AC-1: Export' })],
   })
-  assert.deepEqual(s.counts['acme/app'], { working: 1, 'agents-working': 1 })
+  assert.deepEqual(s.counts['acme/app'], { working: 1, moving: 1, 'agents-working': 1, 'agents-now': 1 })
 })
 
 test('what shipped today, and what there is to read', () => {
@@ -103,25 +166,23 @@ test('what shipped today, and what there is to read', () => {
   assert.equal(s.counts.all['to-read'], 1)
 })
 
-test('what is likely next is the nearest to needing you, with why; never what needs you already', () => {
+test('what is likely next, in each scope', () => {
   const s = of({
     prs: [
-      pr('acme/app#1', 'ready'),
-      pr('acme/app#2', 'answered', { mine: true }),
       pr('acme/app#3', 'preparing', { mine: true, updatedAt: at(5) }),
       pr('acme/app#4', 'preparing', { mine: true, updatedAt: at(50) }),
-      pr('acme/api#5', 'clear', { mine: true, flow: { state: 'waiting', waits: 'a job' } }),
+      pr('acme/api#5', 'clear', { mine: true, flow: { state: 'waiting', waits: 'CI' } }),
     ],
   })
-  assert.deepEqual(s.next.all, {
+  assert.deepEqual(s.next['acme/app'], {
     key: 'pr:acme/app#4',
     kind: 'pr',
     id: 'acme/app#4',
-    ref: 'app#4',
+    ref: '#4',
     title: 'acme/app#4',
-    why: 'Working',
+    why: 'an agent is on it',
   })
-  assert.equal(s.next['acme/api'].why, 'Waiting for a job')
+  assert.equal(s.next.all.why, 'CI is running')
   assert.equal(of({ prs: [pr('acme/app#1', 'ready')] }).next.all, undefined)
 })
 

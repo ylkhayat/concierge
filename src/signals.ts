@@ -7,6 +7,11 @@ import { useSignalsOf } from './live.ts'
 export const useSignal = (name: SignalName, scope?: Scope): number | undefined =>
   useSignalsOf((s) => s.counts[scopeKey(scope)]?.[name] ?? 0)
 
+/** Every number of one scope (a page that lays several out itself); undefined until the server has said them. */
+export const useSignals = (scope?: Scope): Partial<Record<SignalName, number>> | undefined =>
+  useSignalsOf((s) => s.counts[scopeKey(scope)] ?? NONE)
+const NONE = {}
+
 /** What is likely to need you next, and why; undefined when nothing is, or while it is not said yet. */
 export const useNext = (scope?: Scope): Next | undefined =>
   useSignalsOf((s) => s.next[scopeKey(scope)] ?? null) ?? undefined

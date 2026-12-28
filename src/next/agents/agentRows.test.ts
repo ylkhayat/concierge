@@ -15,7 +15,6 @@ import {
   standingOf,
   taskOf,
   sectionsOf,
-  summaryOf,
   VANISH_MS,
   type Held,
   type Run,
@@ -57,12 +56,12 @@ test('sections come in a fixed order, and only the ones with rows are there', ()
   ]
   const s = sectionsOf(arrange(rowsOf(runs, [], [{ key: 'pr:acme/web#4', rank: 'asks', why: 'Asked you a question' }])))
   assert.deepEqual(
-    s.map((x) => `${x.id}:${x.count}`),
-    ['needs:1', 'working:1', 'waiting:2', 'queued:1'],
+    s.map((x) => `${x.id}:${x.rows.length}`),
+    ['stuck:1', 'working:1', 'waiting:2', 'queued:1'],
   )
 })
 
-test('the Inbox joins by PR id and ticket id: a question or a failed run is "Needs you"; an Inbox row of another rank is not', () => {
+test('the Inbox joins by PR id and ticket id: a question or a failed run is stuck; an Inbox row of another rank is not', () => {
   const runs = [
     run('acme/web#1', { state: 'done', tasks: 1 }),
     run('acme/web#2', { state: 'done', ended: 1 }),
@@ -76,19 +75,19 @@ test('the Inbox joins by PR id and ticket id: a question or a failed run is "Nee
   const rows = arrange(rowsOf(runs, [], asked))
   assert.deepEqual(
     rows.map((r) => `${r.section}:${r.mark}`),
-    ['needs:asks', 'needs:failed', 'finished:finished'],
+    ['stuck:asks', 'stuck:failed', 'finished:finished'],
   )
   assert.equal(lineOf(rows[0], NOW), 'Asked you a question')
   assert.equal(lineOf(rows[1], NOW), 'Its run failed while implementing')
 })
 
-test('a job with an error needs you, and says which command failed', () => {
+test('a job with an error is stuck, and says which command failed', () => {
   const r = run('acme/web#9', {
     state: 'done',
     watches: [{ check: 'job', then: 'revise', until: ago(-5), run: 'pnpm eval', error: 'no space' }],
   })
   const [row] = arrange(rowsOf([r], []))
-  assert.equal(row.section, 'needs')
+  assert.equal(row.section, 'stuck')
   assert.equal(row.mark, 'failed')
   assert.equal(lineOf(row, NOW), 'Its job failed: pnpm eval')
 })
@@ -171,7 +170,6 @@ test('a run that left the data stays for a minute, in place, "Finished just now"
   )
   assert.equal(lineOf(kept[0], NOW), 'Finished just now')
   assert.equal(kept[0].mark, 'finished')
-  assert.equal(sectionsOf(kept)[0].count, 1) // not counted
   const later = keepVanished(live, kept, NOW + VANISH_MS - 1)
   assert.equal(later.length, 2)
   assert.equal(later.find((r) => r.key === 'acme/web#1')!.vanishedAt, NOW) // the clock started when it left
@@ -185,13 +183,7 @@ test('elapsed reads as a clock', () => {
   assert.equal(elapsed(ago(26 * 60), NOW), '1d 2h')
 })
 
-test('the heading sentence and the empty state', () => {
-  const slots = [slot('a', 1, { busy: true }), slot('a', 2), slot('b', 1), slot('b', 2)]
-  assert.equal(
-    summaryOf([run('x#1'), run('x#2'), run('x#3'), run('x#4', { state: 'queued' })], slots),
-    '3 working · 1 queued · 1 of 4 worktrees in use',
-  )
-  assert.equal(summaryOf([], []), 'Nothing is working')
+test('the empty state says which worktrees are free', () => {
   assert.equal(freeLine([slot('a', 1), slot('a', 2)]), 'All 2 worktrees are free')
   assert.equal(freeLine([]), 'No worktree is known yet')
 })
@@ -276,7 +268,7 @@ test('a row says how its run stands in the words every list uses, what it is for
   assert.equal(at({ watches: [{ check: 'CI on #1', then: 'revise', until }] })[0], 'Waiting for CI')
   assert.equal(at({ watches: [{ check: 'x', then: 'y', until, run: 'pnpm eval' }] })[0], 'Waiting for a job')
   assert.equal(at({ tasks: 1 })[0], 'Waiting for a command')
-  // silent in the middle of its turn: it needs you; once it said what it is doing, that is what its row says
+  // silent in the middle of its turn: it is stuck; once it said what it is doing, that is what its row says
   const quiet = { since: new Date(Date.now() - 12 * 60_000).toISOString(), did: 'ran `pnpm test`' }
   assert.deepEqual(at({ state: 'running', quiet }), [
     'Not responding',
@@ -286,7 +278,7 @@ test('a row says how its run stands in the words every list uses, what it is for
   assert.equal(
     rowsOf([{ key: 'k', kind: 'pr', id: 'a/b#1', label: '#1 x', state: 'running', tasks: 0, ended: 0, quiet }], [])[0]
       .section,
-    'needs',
+    'stuck',
   )
   // busy in one long command: at work, and it says which and for how long
   const runs = { since: new Date(Date.now() - 12 * 60_000).toISOString(), cmd: 'pnpm test' }

@@ -87,7 +87,7 @@ export function PrsTab({
     (x) => x.t,
     side,
   ).map((x) => ({ t: x.t, rows: x.units.flat() }))
-  const waits = useSignal('needs-you', { list: 'pr' })
+  const waits = useSignal('waiting-on-you', { list: 'pr' })
   const row = (p: PrView) => <PrRow key={p.id} p={p} now={now} toast={toast} onOpen={onOpen} />
   const count = (m: boolean) => open.filter((p) => !!p.mine === m)
   return (
@@ -98,7 +98,7 @@ export function PrsTab({
         prs ? (
           <>
             {waits ? (
-              <Count name="needs-you" scope={{ list: 'pr' }} words />
+              <Count name="waiting-on-you" scope={{ list: 'pr' }} words />
             ) : open.length ? (
               'Nothing needs you'
             ) : (
@@ -124,7 +124,7 @@ export function PrsTab({
                 {v === 'review' ? 'To review' : 'Mine'}
                 {prs && <span className="ios-num opacity-50">{count(v === 'mine').length}</span>}
                 {/* what needs you on each side, so the other side's never hides */}
-                <Badge name="needs-you" scope={{ list: v }} />
+                <Badge name="waiting-on-you" scope={{ list: v }} />
               </>
             ),
           }))}

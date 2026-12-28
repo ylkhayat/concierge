@@ -8,6 +8,7 @@
 // The open row (`current`) is a neutral fill, no ring. The whole row is the target.
 import type { MouseEvent, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { Beside, type CountOf } from '../../design/Count.tsx'
 import { Button } from '../../design/Button.tsx'
 import './kit.css'
 
@@ -105,7 +106,7 @@ export const GroupHead = ({
   onToggle,
 }: {
   children: string
-  count?: number
+  count?: CountOf
   hint?: string
   open: boolean
   onToggle: () => void
@@ -120,7 +121,7 @@ export const GroupHead = ({
     >
       <ChevronRight aria-hidden className="wgroup-mark" />
       <span className="shrink-0">{children}</span>
-      {count !== undefined && <span className="count">{count}</span>}
+      {count !== undefined && <Beside of={count} className="count" />}
       {!open && hint && <span className="wgroup-hint">{hint}</span>}
     </Button>
   </h2>
@@ -259,13 +260,13 @@ export const SectionLabel = ({
   className = '',
 }: {
   children: ReactNode
-  count?: number
+  count?: CountOf
   end?: ReactNode
   className?: string
 }) => (
   <h3 className={`section-label ${className}`}>
     <span className="min-w-0 truncate">{children}</span>
-    {count !== undefined && <span className="count">{count}</span>}
+    {count !== undefined && <Beside of={count} className="count" />}
     {end !== undefined && <span className="ml-auto flex shrink-0 items-center gap-1">{end}</span>}
   </h3>
 )

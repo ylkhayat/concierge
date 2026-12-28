@@ -224,3 +224,22 @@ export function ciChange(
   if (was === undefined || was === now || now === 'other') return undefined
   return now === 'failure' ? 'ci-red' : 'ci-green'
 }
+
+/** What says whether an alert was seen: the thing it is about, when you last looked, and its updates. */
+export type AlertSeen = { seen?: string; updates: { at: string; needs?: boolean; tone: AlertTone }[] }
+/** An update you have not seen (the item was not looked at since it). */
+export const isFresh = (a: Pick<AlertSeen, 'seen'>, u: { at: string }) => !a.seen || u.at > a.seen
+/** The update is your move. */
+export const needsMe = (u: { needs?: boolean; tone: AlertTone }) => u.needs ?? u.tone === 'you'
+/** How many things have an unseen update that is your move, and how many others something unseen. */
+export function countsOf(alerts: readonly AlertSeen[]): { needs: number; other: number } {
+  let needs = 0,
+    other = 0
+  for (const a of alerts) {
+    const fresh = a.updates.filter((u) => isFresh(a, u))
+    if (!fresh.length) continue
+    if (fresh.some(needsMe)) needs++
+    else other++
+  }
+  return { needs, other }
+}

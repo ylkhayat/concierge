@@ -26,6 +26,8 @@ import { useBasic } from '../../level.ts'
 import { api, useNow } from '../../lib.ts'
 import { reviewPlan } from '../../plan.ts'
 import { toast } from '../../toast.ts'
+import { HEADING_SIGNAL } from '../../../shared/signals.ts'
+import { GROUPS, type GroupName } from '../../../shared/workState.ts'
 import { Calm } from '../inbox/Inbox.tsx'
 import { usePublishHeld } from '../inbox/heldStore.ts'
 import { Slot, type SlotState } from '../../design/Slot.tsx'
@@ -35,6 +37,7 @@ import { useHeldList } from '../inbox/useHeldList.ts'
 import type { Kind } from './route.ts'
 import { prRows, rowCount, sectionsOf, ticketRows, unitCount } from './workRows.ts'
 
+const isHeading = (t: string): t is GroupName => (GROUPS as readonly string[]).includes(t)
 const busyPr = (s: string) => s === 'preparing' || s === 'queued' || s === 'posting'
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -341,7 +344,12 @@ export function WorkList({
                 <Section
                   key={s.title}
                   heading={s.title}
-                  count={unitCount(s.rows.filter((r) => !r.gone))}
+                  // (a list you filter counts what it shows; so do the headings no signal counts: Bookmarked, Done)
+                  count={
+                    !query && isHeading(s.title)
+                      ? { name: HEADING_SIGNAL[s.title], scope: { repo: focus, list: kind === 'pr' ? tab : 'ticket' } }
+                      : unitCount(s.rows.filter((r) => !r.gone))
+                  }
                   rows={s.rows as (Line & { gone?: boolean })[]}
                   selected={selected}
                   hrefOf={hrefOf}

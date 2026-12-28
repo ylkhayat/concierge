@@ -1164,6 +1164,26 @@ export function runningRuns() {
   return runs
 }
 
+/** The runs that said nothing in the middle of their turn when last asked: what the signals count as stuck. */
+export const silent = new Set<string>()
+/** The runs, with what each does in a quiet moment (busy in a long command, or not responding), and what it answered
+ *  when you asked (launches.ts). */
+export async function hearRuns(runs = runningRuns()) {
+  const heard = await Promise.all(
+    runs.map(async (r) => {
+      const l = r.state === 'running' ? launchOf(r.key) : undefined
+      return { ...r, ...(l && (await quietOf(l))), ...(l?.asked && { asked: l.asked }) }
+    }),
+  )
+  const now = heard.filter((r) => 'quiet' in r && r.quiet).map((r) => r.key)
+  if (now.length !== silent.size || now.some((k) => !silent.has(k))) {
+    silent.clear()
+    for (const k of now) silent.add(k)
+    bus.emit('silent')
+  }
+  return heard
+}
+
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startTicketBoard() {
   // what the board leaves out of a ticket (slimTicket): its whole description, last comment and run's last words
@@ -1523,14 +1543,7 @@ export function startTicketBoard() {
       { name: fleet.machine ?? 'this machine', up: true, here: true },
       ...[...machines.values()].map((m) => ({ name: m.name, up: !!m.status, here: false })),
     ]
-    // one that says nothing in the middle of its turn (busy in a long command, or not responding), and what it answered
-    // when you asked (launches.ts)
-    const heard = await Promise.all(
-      runs.map(async (r) => {
-        const l = r.state === 'running' ? launchOf(r.key) : undefined
-        return { ...r, ...(l && (await quietOf(l))), ...(l?.asked && { asked: l.asked }) }
-      }),
-    )
+    const heard = await hearRuns(runs)
     return c.json({
       runs: heard.sort(
         (a, b) =>

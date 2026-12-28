@@ -21,6 +21,8 @@ import { api, useNow } from '../../lib.ts'
 import { useAlerts } from '../../live.ts'
 import { short } from '../../time.ts'
 import { SOURCE_ICON, iconByName } from './alertIcons.ts'
+import { useSignal } from '../../signals.ts'
+import { saySignal } from '../../../shared/signals.ts'
 import { countsOf, groupsOf, startFilter, type Filter, type Group, type Line } from './alertRows.ts'
 import { NavParts } from './Rail.tsx'
 import { setNotify, useNotifier, usePermission, usePrefs, writePrefs } from './notify.ts'
@@ -32,15 +34,14 @@ type Seen = (keys?: string[]) => void
 /** A row that is a button with no look of its own (its fill comes from the row it is in). */
 const RowButton = (p: Omit<Parameters<typeof Btn>[0], 'variant'>) => <Btn variant="bare" {...p} />
 
-/** The rail's button: a bell; the number is what needs you, a quiet dot says there is more unseen. */
+/** The rail's button: a bell; the number is the alerts to look at, a quiet dot says there is more unseen. */
 export function AlertsButton({ pop, side }: { pop: RefObject<HTMLDivElement | null>; side: boolean }) {
-  const { needs, other } = countsOf(useAlerts()),
+  const needs = useSignal('alerts') ?? 0,
+    other = useSignal('alerts-unseen') ?? 0,
     held = focusBlock() // in a focus block the alerts wait, faded, until it ends
-  const tip = needs
-    ? `${needs} need${needs === 1 ? 's' : ''} you${other ? `, ${other} more unseen` : ''}`
-    : other
-      ? `${other} unseen`
-      : 'Alerts: nothing new'
+  const tip =
+    [needs && saySignal('alerts', needs), other && saySignal('alerts-unseen', other)].filter(Boolean).join(', ') ||
+    'Alerts: nothing new'
   return (
     <Button
       variant="ghost"
@@ -61,7 +62,7 @@ export function AlertsButton({ pop, side }: { pop: RefObject<HTMLDivElement | nu
       <NavParts
         icon={Bell}
         label="Alerts"
-        badge={needs || undefined}
+        signal={{ name: 'alerts' }}
         dot={needs === 0 && other > 0}
         keys={K.goAlerts}
       />
@@ -468,7 +469,7 @@ export function AlertsPopover({
           empty={
             <Empty
               icon={filter === 'needs' ? CheckCheck : Bell}
-              title={filter === 'needs' ? 'Nothing needs you' : 'Nothing yet'}
+              title={filter === 'needs' ? 'No alert to look at' : 'Nothing yet'}
               className="min-h-32"
             />
           }

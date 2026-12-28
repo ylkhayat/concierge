@@ -3,6 +3,7 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
+import { Beside, type CountOf } from '../../design/Count.tsx'
 
 export const Part = ({
   name,
@@ -12,7 +13,7 @@ export const Part = ({
   children,
 }: {
   name: string
-  count: number
+  count: CountOf
   open: boolean
   onToggle: () => void
   children: ReactNode
@@ -22,7 +23,7 @@ export const Part = ({
       <Button variant="ghost" size="sm" aria-expanded={open} onClick={onToggle} className="ag-fold">
         <ChevronRight aria-hidden data-open={open || undefined} className="ag-chev size-3.5" />
         <span>{name}</span>
-        <span className="nums font-normal text-fg-4">{count}</span>
+        <Beside of={count} className="nums font-normal text-fg-4" />
       </Button>
     </h3>
     {open && children}

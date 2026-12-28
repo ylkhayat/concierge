@@ -77,6 +77,7 @@ export async function drawer(file: string) {
   const page = await vite.ssrLoadModule(`/${file}`)
   const { queryClient } = (await vite.ssrLoadModule('/src/query.ts')) as { queryClient: QueryClient }
   return {
+    page, // what the file exports, for a test of a function that lives beside a component
     draw(name: string, props: object, reads: Record<string, unknown> = {}) {
       queryClient.clear()
       for (const [path, data] of Object.entries(reads))

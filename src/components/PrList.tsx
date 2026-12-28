@@ -42,6 +42,8 @@ type Group = { title: string; pinned?: boolean; aside?: boolean }
 const PINNED: Group = { title: 'Bookmarked', pinned: true }
 // what you set aside: out of the groups and the counts, one folded section at the foot until you bring it back
 const ASIDE: Group = { title: 'Set aside', aside: true }
+// snoozed: the same, until it changes or its time comes
+const SNOOZED: Group = { title: 'Snoozed', aside: true }
 
 // The headings, the same for your pull requests and the ones to review: the six of the table (shared/workState.ts),
 // then what no agent and nobody else moves here. Done: merged or closed in the last few days, then they leave
@@ -83,7 +85,8 @@ export function grouped(prs: PrView[], q: string, tab: Tab): { group: Group; uni
   // a stack's key is prefixed: its bottom PR's id alone would pull the stack into that PR's own row (a bottom PR that
   // closed has no stack of its own, and its row swallowed all 24 PRs above it)
   for (const p of hits) {
-    const k = stackKey(p) ? `stack:${stackKey(p)}` : p.id
+    // (part of a stack put away: what is left of it is a thing of its own, as in the Inbox)
+    const k = stackKey(p) ? `stack:${stackKey(p)}|${!!p.aside}|${!!p.snoozed}` : p.id
     units.set(k, [...(units.get(k) ?? []), p])
   }
   const every = [...units.values()].map((u) => {
@@ -94,7 +97,8 @@ export function grouped(prs: PrView[], q: string, tab: Tab): { group: Group; uni
   // bookmarked ones lead, whatever their state; the rest sit in the group that says where they stand (no "recent"
   // group: it pulled PRs out of their state and read as if they needed you)
   const aside = every.filter((u) => u.some((p) => p.aside)),
-    live = every.filter((u) => !aside.includes(u))
+    snoozed = every.filter((u) => !aside.includes(u) && u.some((p) => p.snoozed)),
+    live = every.filter((u) => !aside.includes(u) && !snoozed.includes(u))
   const pinned = live.filter((u) => u.some((p) => p.pinned)),
     all = live.filter((u) => !pinned.includes(u))
   return [
@@ -103,6 +107,7 @@ export function grouped(prs: PrView[], q: string, tab: Tab): { group: Group; uni
       group,
       units: all.filter((u) => Math.min(...u.map(gi)) === i).sort((a, b) => press(a) - press(b)),
     })),
+    ...(snoozed.length ? [{ group: SNOOZED, units: snoozed }] : []),
     ...(aside.length ? [{ group: ASIDE, units: aside }] : []),
   ]
 }

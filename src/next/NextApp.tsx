@@ -457,7 +457,7 @@ export function NextApp() {
   }, [dest, visuals]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the tab says where you are and the one number ──────────────────────────────────────────────────────────────────
-  const needs = useSignal('needs-you', { repo: focus })
+  const needs = useSignal('waiting-on-you', { repo: focus })
   useEffect(() => {
     document.title = `${needs ? `(${needs}) ` : ''}${NAMES[dest]} · Concierge`
   }, [needs, dest])
@@ -568,7 +568,7 @@ export function NextApp() {
     go('work')
   }
   const main: Place[] = [
-    place('inbox', InboxIcon, KEYS.go('i'), { signal: { name: 'needs-you', scope: { repo: focus } } }),
+    place('inbox', InboxIcon, KEYS.go('i'), { signal: { name: 'waiting-on-you', scope: { repo: focus } } }),
     place('work', Layers, KEYS.go('w'), {
       // the sidebar lists Work's two lists under it (ultra): there the switch over the list is not drawn
       sub:

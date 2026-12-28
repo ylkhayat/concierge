@@ -843,24 +843,6 @@ const PLANNING = {
   kids: [],
 }
 const json = (res, v, code = 200) => {
-  if (res.planning && Array.isArray(v?.runs))
-    v = {
-      ...v,
-      runs: [
-        { ...PLANNING, since: new Date(Date.now() - 180_000).toISOString() },
-        // (and a model run no engine of its own lists: the codebase being mapped)
-        {
-          ...PLANNING,
-          key: 'run:l3',
-          kind: 'other',
-          id: 'l3',
-          label: 'Mapping apps/web, libs/ui',
-          doing: 'Reading the code',
-          since: new Date(Date.now() - 60_000).toISOString(),
-        },
-        ...v.runs,
-      ],
-    }
   res.writeHead(code, { 'content-type': 'application/json' })
   res.end(swap(JSON.stringify(v), DOCS))
 }
@@ -881,7 +863,10 @@ const healthOf = () => ({
   ...(process.env.MOCK_PUBLISH && { publish: process.env.MOCK_PUBLISH }),
 })
 const pushAlerts = () => {
-  for (const r of pages) r.write(`event: alerts\ndata: ${JSON.stringify(alertsNow())}\n\n`)
+  for (const r of pages) {
+    r.write(`event: alerts\ndata: ${JSON.stringify(alertsNow())}\n\n`)
+    r.signals?.()
+  }
 }
 let publishOn = process.env.MOCK_PUBLISH === 'on'
 const PUBLISH = () => ({
@@ -1516,7 +1501,16 @@ const mock = http
       })
       // the signals, by the server's own rules (server/signals.ts): after the lists, and again when the desk or a list changes
       res.signals = () =>
-        ev('signals', signalsOf({ ...res.lists, ledger: deskOf(req), routed: deskState.routed, now: Date.now() }))
+        ev(
+          'signals',
+          signalsOf({
+            ...res.lists,
+            runs: runningNow(req).runs,
+            routed: deskState.routed,
+            alerts: mockOf(req) === 'empty' ? [] : alertsNow(),
+            now: Date.now(),
+          }),
+        )
       const inbox = inboxMode(req) // the Inbox's own thirty (mock/inbox.mjs)
       const own =
         inbox &&
@@ -1629,7 +1623,6 @@ const mock = http
       const none = nothing(p, healthMock.view)
       if (none) return json(res, none)
     }
-    if (p === '/running' && mockOf(req) === 'quiet') return json(res, runningOf(deskOf(req)))
     // MOCK_MS: every answer waits that long, as a real server's does: what a page draws before its reads land is seen
     // (and measured: layout shifts only show when the answers are not instant)
     if (process.env.MOCK_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_MS)))
@@ -3495,301 +3488,7 @@ const mock = http
             : { ok: true },
       )
     }
-    if (p === '/running') {
-      res.planning = /[?&]mock=planning\b/.test(req.headers.referer ?? '')
-      const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(),
-        none = process.env.MOCK_RUNNING === 'none' || /[?&]mock=none\b/.test(req.headers.referer ?? '')
-      const many = process.env.MOCK_RUNNING === 'many' || /[?&]mock=many\b/.test(req.headers.referer ?? '')
-      const LONG = 'studio-with-a-very-long-machine-name-that-keeps-going.tailnet-example.ts.net'
-      const slot = (machine, repo, n, o = {}) => ({
-        machine,
-        repo,
-        slot: n,
-        path: `/wt/${machine}/${repo.split('/').pop()}/pool-${n}`,
-        busy: false,
-        since: ago(40 * n),
-        ...o,
-      })
-      // every state of the Agents view: the keys are the server's (a PR run is its id; a ticket run is exec:<run id>). The run that asked a
-      // question (a PR of the list: its flow says "asks") and the failed ticket (AC-207) are the Inbox's own items; `parent` is a side quest
-      const asks = listPrs[2]?.id ?? 'acme/app#102'
-      const TASK_OF = { Reviewing: 'Review', Implementing: 'Ship', 'Running tests': 'Fix CI' }
-      const run = (key, kind, id, label, state, since, o = {}) => ({
-        key,
-        kind,
-        id,
-        label,
-        state,
-        since: ago(since),
-        tasks: 0,
-        ended: 0,
-        task: kind === 'exec' ? 'Ship' : (TASK_OF[o.doing] ?? 'Revise'),
-        repo: kind === 'pr' ? id.split('#')[0] : 'acme/app',
-        ...o,
-      })
-      // what a run started: helpers (agents) with a task id, and what a helper ran itself (parent: that task id)
-      const kid = (id, kind, cmd, at, o = {}) => ({ id, kind, cmd, at: ago(at), ...o })
-      const jobs = {
-        on: 'macbookpro',
-        hosts: [
-          { name: 'macbookpro', up: true, here: true },
-          { name: 'studio', up: true, here: false },
-          { name: LONG, up: false, here: false },
-          { name: 'mac', up: false, here: false },
-        ],
-      }
-      // MOCK_AGENTS=0: nothing at work, as the owner's own fleet looks at rest: two machines down, the jobs machine up
-      // with four free worktrees, and two runs that finished a while ago (also a page opened with ?mock=idle)
-      if (process.env.MOCK_AGENTS === '0' || /[?&]mock=idle\b/.test(req.headers.referer ?? ''))
-        return json(res, {
-          runs: [
-            run('acme/web#5990', 'pr', 'acme/web#5990', '#5990 Flaky checkout test', 'done', 50, {
-              ended: 1,
-              machine: 'windows',
-            }),
-            run('acme/web#5985', 'pr', 'acme/web#5985', '#5985 Rename the seat column', 'done', 140, {
-              ended: 2,
-              machine: 'windows',
-            }),
-          ],
-          slots: [1, 2, 3, 4].map((n) => slot('windows', 'bliro/app', n)),
-          jobs: {
-            on: 'windows',
-            hosts: [
-              { name: 'mac', up: false, here: false },
-              { name: 'macbookpro', up: false, here: false },
-              { name: 'windows', up: true, here: true },
-            ],
-          },
-        })
-      if (none)
-        return json(res, {
-          runs: [],
-          slots: [slot('macbookpro', 'acme/web', 1), slot('macbookpro', 'acme/web', 2), slot('studio', 'acme/web', 1)],
-          jobs,
-        })
-      // the agent watch (dock/AgentWatch.tsx): runs on the lists' own PRs and a ticket, their words changing every few seconds
-      // (?mock=watch1: one PR besides the open one; ?mock=watch3: two PRs and a ticket)
-      const watchMode = /[?&]mock=(watch[13]|stop)\b/.exec(req.headers.referer ?? '')?.[1] ?? process.env.MOCK_WATCH
-      if (watchMode) {
-        const say = (i) =>
-          ['Reviewing', 'Running tests', 'Implementing', 'Revising'][Math.floor(Date.now() / 7000 + i) % 4]
-        const mine = run('acme/app#104', 'pr', 'acme/app#104', '#104 Pause a seat', 'running', 2, {
-          doing: say(0),
-          machine: 'macbookpro',
-        })
-        const more = [
-          run('acme/app#105', 'pr', 'acme/app#105', '#105 Invite flow', 'running', 12, {
-            doing: say(1),
-            machine: 'studio',
-            model: 'sonnet',
-          }),
-          ...(watchMode === 'watch3'
-            ? [
-                run('acme/app#107', 'pr', 'acme/app#107', '#107 Seat export', 'running', 7, {
-                  doing: say(2),
-                  machine: 'macbookpro',
-                  model: 'opus',
-                }),
-                run('exec:run-AC-200', 'exec', 'AC-200', 'AC-200: Export the invoices as CSV', 'running', 4, {
-                  doing: say(3),
-                  machine: 'studio',
-                  model: 'sonnet',
-                }),
-              ]
-            : []),
-        ]
-        // (#110 is the list's own "preparing" PR: its agent is at work, so its box shows Stop)
-        const busy = run('acme/app#110', 'pr', 'acme/app#110', '#110 Chore billing', 'running', 1, {
-          doing: say(1),
-          machine: 'macbookpro',
-        })
-        return json(res, { jobs, runs: [mine, ...(watchMode === 'stop' ? [busy] : []), ...more], slots: [] })
-      }
-      if (many) {
-        const titles = [
-          'Pause a seat',
-          'Invite flow',
-          'Seat export',
-          'Proration column',
-          'Billing eval',
-          'Flaky checkout',
-          'Email digest',
-          'Audit log',
-          'Policy sync',
-          'Usage meter',
-          'Refund path',
-          'Team roles',
-        ]
-        const states = ['running', 'running', 'running', 'done', 'queued', 'running', 'done', 'running', 'done', 'done']
-        const machinesM = ['macbookpro', 'studio', LONG]
-        const runs = [],
-          slots = []
-        for (let i = 0; i < 26; i++) {
-          const n = 7000 + i,
-            key = `acme/web#${n}`,
-            st = states[i % states.length],
-            m = machinesM[i % 3]
-          const o = {
-            machine: m,
-            doing: st === 'running' ? ['Reviewing', 'Implementing', 'Revising'][i % 3] : undefined,
-            costUsd: st === 'running' ? 0.2 + i / 10 : undefined,
-          }
-          if (st === 'running' && i % 4 === 0)
-            o.kids = [
-              kid(`h${i}a`, 'agent', 'Check the proration edge cases', 20, { task: `t${i}a` }),
-              kid(`c${i}a`, 'shell', 'pnpm vitest run billing', 12),
-              kid(`c${i}b`, 'shell', 'pnpm typecheck', 5, { parent: `t${i}a` }),
-            ]
-          if (st === 'done' && i % 3 === 0)
-            o.watches = [{ id: `w${i}`, check: `CI on #${n}`, then: 'revise', until: ago(-40), at: ago(5) }]
-          runs.push(run(key, 'pr', key, `#${n} ${titles[i % titles.length]}`, st, 5 + i * 7, o))
-          if (st === 'running')
-            slots.push(
-              slot(m, 'acme/web', slots.filter((x) => x.machine === m).length + 1, {
-                busy: true,
-                run: key,
-                pr: key,
-                ref: `origin/b-${n}`,
-                since: ago(5 + i * 7),
-              }),
-            )
-        }
-        for (const m of machinesM) for (let k = 0; k < 3; k++) slots.push(slot(m, 'acme/api', k + 1))
-        return json(res, { jobs, runs, slots })
-      }
-      return json(res, {
-        jobs,
-        runs: [
-          run(
-            'acme/web#6001',
-            'pr',
-            'acme/web#6001',
-            '#6001 Pause a seat without losing the proration history across a very long title that keeps going',
-            'running',
-            74,
-            {
-              machine: 'macbookpro',
-              tasks: 4,
-              ended: 1,
-              helpers: 3,
-              doing: 'Reviewing',
-              costUsd: 1.24,
-              session: 'mock-session-1',
-              kids: [
-                kid(
-                  'b1',
-                  'detached',
-                  'nohup pnpm vitest run --project billing --reporter verbose > /tmp/billing.log 2>&1 &',
-                  38,
-                ),
-                kid('h1', 'agent', 'Read the billing logs for the last 30 days', 37, { task: 'task-h1' }),
-                kid('h2', 'agent', 'Check the proration edge cases', 30, { task: 'task-h2' }),
-                kid('h2c1', 'shell', 'pnpm vitest run server/billing/prorate.test.ts', 22, { parent: 'task-h2' }),
-                kid('h2c2', 'shell', 'pnpm typecheck', 21, { parent: 'task-h2' }),
-                kid('h3', 'agent', 'Draft the reply to the reviewer', 12, { task: 'task-h3' }),
-                kid('b3', 'shell', 'pnpm typecheck', 90, { endedAt: new Date(Date.now() - 30e3).toISOString() }),
-              ],
-            },
-          ),
-          run('acme/web#6002', 'pr', 'acme/web#6002', '#6002 Desktop: invite flow', 'queued', 3),
-          run(
-            'exec:run-AI-1114',
-            'exec',
-            'AI-1114',
-            'AI-1114: Paused member still gets product emails',
-            'running',
-            30,
-            {
-              machine: 'studio',
-              doing: 'Implementing',
-              ...(/mock=silent/.test(req.headers.referer ?? '') && {
-                quiet: { since: ago(12), did: 'ran `pnpm test server/mail`' },
-              }),
-              ...(/mock=busy/.test(req.headers.referer ?? '') && {
-                runs: { since: ago(12), cmd: 'pnpm test server/mail' },
-              }),
-              costUsd: 0.62,
-              session: 'mock-session-2',
-              tasks: 1,
-              kids: [kid('d1', 'detached', 'nohup pnpm dev --port 4400 > /tmp/dev.log &', 25)],
-            },
-          ),
-          run('exec:run-side-1', 'exec', 'run-side-1', 'Stack pass: Check the flaky checkout test', 'running', 9, {
-            machine: LONG,
-            role: 'side',
-            parent: 'acme/web#6001',
-            doing: 'Looking into a flaky test',
-            tasks: 1,
-            kids: [kid('s1', 'shell', 'pnpm playwright test checkout --repeat-each 20', 6)],
-          }),
-          run(asks, 'pr', asks, `#${asks.split('#')[1]} Pause a seat: the agent asked about the flag`, 'done', 55, {
-            tasks: 1,
-            machine: 'studio',
-            kids: [kid('a1', 'shell', 'pnpm storybook --ci', 50)],
-          }),
-          run('exec:run-AC-207', 'exec', 'AC-207', 'AC-207: Export the invoices as CSV', 'done', 200, { ended: 1 }),
-          run('acme/web#5980', 'pr', 'acme/web#5980', '#5980 Billing eval suite', 'done', 45, {
-            machine: 'macbookpro',
-            watches: [
-              {
-                id: 'w2',
-                check: 'the eval on #5980',
-                then: 'revise',
-                until: ago(-30),
-                at: ago(40),
-                run: 'pnpm eval --suite billing',
-                log: '/tmp/eval-billing.log',
-                on: 'studio',
-                error: 'studio refused it: no space left on the disk',
-              },
-            ],
-          }),
-          run('acme/web#5970', 'pr', 'acme/web#5970', '#5970 Seat export, end to end', 'done', 25, {
-            machine: 'macbookpro',
-            watches: [
-              {
-                id: 'w3',
-                check: 'the e2e run',
-                then: 'revise',
-                until: ago(-90),
-                at: ago(8),
-                run: 'pnpm test:e2e --project seats',
-                log: '/tmp/e2e-seats.log',
-                on: 'macbookpro',
-              },
-            ],
-          }),
-          run('acme/web#5960', 'pr', 'acme/web#5960', '#5960 Rename the proration column', 'done', 15, {
-            watches: [{ id: 'w1', check: 'CI on #5960', then: 'revise', until: ago(-60), at: ago(5) }],
-          }),
-          run('acme/web#5990', 'pr', 'acme/web#5990', '#5990 Flaky checkout test', 'done', 180, { ended: 1 }),
-        ],
-        slots: [
-          slot('macbookpro', 'acme/web', 1, {
-            busy: true,
-            run: 'acme/web#6001',
-            pr: 'acme/web#6001',
-            label: '#6001 Pause a seat',
-            ref: 'origin/pause-seat',
-          }),
-          slot('macbookpro', 'acme/web', 2, {
-            busy: true,
-            run: 'acme/web#5970',
-            pr: 'acme/web#5970',
-            ref: 'origin/seat-export',
-          }),
-          slot('macbookpro', 'acme/web', 3),
-          slot('macbookpro', 'acme/web', 0, { adhoc: true, path: '/wt/macbookpro/review-pr-5960', since: ago(300) }),
-          slot('studio', 'acme/web', 1, { busy: true, run: 'exec:run-AI-1114', ref: 'origin/AI-1114-emails' }),
-          slot('studio', 'acme/api', 1),
-          slot('studio', 'acme/web', 2, { busy: true, run: 'acme/web#5980', pr: 'acme/web#5980' }),
-          slot(LONG, 'acme/web', 1, { busy: true, run: 'exec:run-side-1', since: ago(9) }),
-          slot(LONG, 'acme/web', 2, { since: ago(600) }),
-          ...Array.from({ length: Number(process.env.MOCK_SLOTS ?? 0) }, (_, i) => slot('studio', 'acme/web', i + 3)),
-        ],
-      })
-    }
+    if (p === '/running') return json(res, runningNow(req))
     // what a run left running (its background commands), and a job's output, for the Agents view's terminals
     if (/^\/(prs|exec)\/.+\/background$/.test(p))
       return json(res, {
@@ -4886,6 +4585,316 @@ function deskKnown() {
     stacks: [],
     repos: DESK_REPOS,
   }
+}
+/** What runs, as the page that asks sees it: GET /running, and what its signals count. */
+function runningNow(req) {
+  // (a page of ?desk=n agents, or a quiet one: the runs are those of its ledger)
+  if (mockOf(req) === 'quiet' || /[?&]desk=\d/.test(req.headers.referer ?? '')) return runningOf(deskOf(req))
+  if (mockOf(req) === 'empty') return nothing('/running')
+  const planning = /[?&]mock=planning\b/.test(req.headers.referer ?? '')
+  const shown = (v) =>
+    planning
+      ? {
+          ...v,
+          runs: [
+            { ...PLANNING, since: new Date(Date.now() - 180_000).toISOString() },
+            // (and a model run no engine of its own lists: the codebase being mapped)
+            {
+              ...PLANNING,
+              key: 'run:l3',
+              kind: 'other',
+              id: 'l3',
+              label: 'Mapping apps/web, libs/ui',
+              doing: 'Reading the code',
+              since: new Date(Date.now() - 60_000).toISOString(),
+            },
+            ...v.runs,
+          ],
+        }
+      : v
+  const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(),
+    none = process.env.MOCK_RUNNING === 'none' || /[?&]mock=none\b/.test(req.headers.referer ?? '')
+  const many = process.env.MOCK_RUNNING === 'many' || /[?&]mock=many\b/.test(req.headers.referer ?? '')
+  const LONG = 'studio-with-a-very-long-machine-name-that-keeps-going.tailnet-example.ts.net'
+  const slot = (machine, repo, n, o = {}) => ({
+    machine,
+    repo,
+    slot: n,
+    path: `/wt/${machine}/${repo.split('/').pop()}/pool-${n}`,
+    busy: false,
+    since: ago(40 * n),
+    ...o,
+  })
+  // every state of the Agents view: the keys are the server's (a PR run is its id; a ticket run is exec:<run id>). The run that asked a
+  // question (a PR of the list: its flow says "asks") and the failed ticket (AC-207) are the Inbox's own items; `parent` is a side quest
+  const asks = listPrs[2]?.id ?? 'acme/app#102'
+  const TASK_OF = { Reviewing: 'Review', Implementing: 'Ship', 'Running tests': 'Fix CI' }
+  const run = (key, kind, id, label, state, since, o = {}) => ({
+    key,
+    kind,
+    id,
+    label,
+    state,
+    since: ago(since),
+    tasks: 0,
+    ended: 0,
+    task: kind === 'exec' ? 'Ship' : (TASK_OF[o.doing] ?? 'Revise'),
+    repo: kind === 'pr' ? id.split('#')[0] : 'acme/app',
+    ...o,
+  })
+  // what a run started: helpers (agents) with a task id, and what a helper ran itself (parent: that task id)
+  const kid = (id, kind, cmd, at, o = {}) => ({ id, kind, cmd, at: ago(at), ...o })
+  const jobs = {
+    on: 'macbookpro',
+    hosts: [
+      { name: 'macbookpro', up: true, here: true },
+      { name: 'studio', up: true, here: false },
+      { name: LONG, up: false, here: false },
+      { name: 'mac', up: false, here: false },
+    ],
+  }
+  // MOCK_AGENTS=0: nothing at work, as the owner's own fleet looks at rest: two machines down, the jobs machine up
+  // with four free worktrees, and two runs that finished a while ago (also a page opened with ?mock=idle)
+  if (process.env.MOCK_AGENTS === '0' || /[?&]mock=idle\b/.test(req.headers.referer ?? ''))
+    return shown({
+      runs: [
+        run('acme/web#5990', 'pr', 'acme/web#5990', '#5990 Flaky checkout test', 'done', 50, {
+          ended: 1,
+          machine: 'windows',
+        }),
+        run('acme/web#5985', 'pr', 'acme/web#5985', '#5985 Rename the seat column', 'done', 140, {
+          ended: 2,
+          machine: 'windows',
+        }),
+      ],
+      slots: [1, 2, 3, 4].map((n) => slot('windows', 'bliro/app', n)),
+      jobs: {
+        on: 'windows',
+        hosts: [
+          { name: 'mac', up: false, here: false },
+          { name: 'macbookpro', up: false, here: false },
+          { name: 'windows', up: true, here: true },
+        ],
+      },
+    })
+  if (none)
+    return shown({
+      runs: [],
+      slots: [slot('macbookpro', 'acme/web', 1), slot('macbookpro', 'acme/web', 2), slot('studio', 'acme/web', 1)],
+      jobs,
+    })
+  // the agent watch (dock/AgentWatch.tsx): runs on the lists' own PRs and a ticket, their words changing every few seconds
+  // (?mock=watch1: one PR besides the open one; ?mock=watch3: two PRs and a ticket)
+  const watchMode = /[?&]mock=(watch[13]|stop)\b/.exec(req.headers.referer ?? '')?.[1] ?? process.env.MOCK_WATCH
+  if (watchMode) {
+    const say = (i) => ['Reviewing', 'Running tests', 'Implementing', 'Revising'][Math.floor(Date.now() / 7000 + i) % 4]
+    const mine = run('acme/app#104', 'pr', 'acme/app#104', '#104 Pause a seat', 'running', 2, {
+      doing: say(0),
+      machine: 'macbookpro',
+    })
+    const more = [
+      run('acme/app#105', 'pr', 'acme/app#105', '#105 Invite flow', 'running', 12, {
+        doing: say(1),
+        machine: 'studio',
+        model: 'sonnet',
+      }),
+      ...(watchMode === 'watch3'
+        ? [
+            run('acme/app#107', 'pr', 'acme/app#107', '#107 Seat export', 'running', 7, {
+              doing: say(2),
+              machine: 'macbookpro',
+              model: 'opus',
+            }),
+            run('exec:run-AC-200', 'exec', 'AC-200', 'AC-200: Export the invoices as CSV', 'running', 4, {
+              doing: say(3),
+              machine: 'studio',
+              model: 'sonnet',
+            }),
+          ]
+        : []),
+    ]
+    // (#110 is the list's own "preparing" PR: its agent is at work, so its box shows Stop)
+    const busy = run('acme/app#110', 'pr', 'acme/app#110', '#110 Chore billing', 'running', 1, {
+      doing: say(1),
+      machine: 'macbookpro',
+    })
+    return shown({ jobs, runs: [mine, ...(watchMode === 'stop' ? [busy] : []), ...more], slots: [] })
+  }
+  if (many) {
+    const titles = [
+      'Pause a seat',
+      'Invite flow',
+      'Seat export',
+      'Proration column',
+      'Billing eval',
+      'Flaky checkout',
+      'Email digest',
+      'Audit log',
+      'Policy sync',
+      'Usage meter',
+      'Refund path',
+      'Team roles',
+    ]
+    const states = ['running', 'running', 'running', 'done', 'queued', 'running', 'done', 'running', 'done', 'done']
+    const machinesM = ['macbookpro', 'studio', LONG]
+    const runs = [],
+      slots = []
+    for (let i = 0; i < 26; i++) {
+      const n = 7000 + i,
+        key = `acme/web#${n}`,
+        st = states[i % states.length],
+        m = machinesM[i % 3]
+      const o = {
+        machine: m,
+        doing: st === 'running' ? ['Reviewing', 'Implementing', 'Revising'][i % 3] : undefined,
+        costUsd: st === 'running' ? 0.2 + i / 10 : undefined,
+      }
+      if (st === 'running' && i % 4 === 0)
+        o.kids = [
+          kid(`h${i}a`, 'agent', 'Check the proration edge cases', 20, { task: `t${i}a` }),
+          kid(`c${i}a`, 'shell', 'pnpm vitest run billing', 12),
+          kid(`c${i}b`, 'shell', 'pnpm typecheck', 5, { parent: `t${i}a` }),
+        ]
+      if (st === 'done' && i % 3 === 0)
+        o.watches = [{ id: `w${i}`, check: `CI on #${n}`, then: 'revise', until: ago(-40), at: ago(5) }]
+      runs.push(run(key, 'pr', key, `#${n} ${titles[i % titles.length]}`, st, 5 + i * 7, o))
+      if (st === 'running')
+        slots.push(
+          slot(m, 'acme/web', slots.filter((x) => x.machine === m).length + 1, {
+            busy: true,
+            run: key,
+            pr: key,
+            ref: `origin/b-${n}`,
+            since: ago(5 + i * 7),
+          }),
+        )
+    }
+    for (const m of machinesM) for (let k = 0; k < 3; k++) slots.push(slot(m, 'acme/api', k + 1))
+    return shown({ jobs, runs, slots })
+  }
+  return shown({
+    jobs,
+    runs: [
+      run(
+        'acme/web#6001',
+        'pr',
+        'acme/web#6001',
+        '#6001 Pause a seat without losing the proration history across a very long title that keeps going',
+        'running',
+        74,
+        {
+          machine: 'macbookpro',
+          tasks: 4,
+          ended: 1,
+          helpers: 3,
+          doing: 'Reviewing',
+          costUsd: 1.24,
+          session: 'mock-session-1',
+          kids: [
+            kid(
+              'b1',
+              'detached',
+              'nohup pnpm vitest run --project billing --reporter verbose > /tmp/billing.log 2>&1 &',
+              38,
+            ),
+            kid('h1', 'agent', 'Read the billing logs for the last 30 days', 37, { task: 'task-h1' }),
+            kid('h2', 'agent', 'Check the proration edge cases', 30, { task: 'task-h2' }),
+            kid('h2c1', 'shell', 'pnpm vitest run server/billing/prorate.test.ts', 22, { parent: 'task-h2' }),
+            kid('h2c2', 'shell', 'pnpm typecheck', 21, { parent: 'task-h2' }),
+            kid('h3', 'agent', 'Draft the reply to the reviewer', 12, { task: 'task-h3' }),
+            kid('b3', 'shell', 'pnpm typecheck', 90, { endedAt: new Date(Date.now() - 30e3).toISOString() }),
+          ],
+        },
+      ),
+      run('acme/web#6002', 'pr', 'acme/web#6002', '#6002 Desktop: invite flow', 'queued', 3),
+      run('exec:run-AI-1114', 'exec', 'AI-1114', 'AI-1114: Paused member still gets product emails', 'running', 30, {
+        machine: 'studio',
+        doing: 'Implementing',
+        ...(/mock=silent/.test(req.headers.referer ?? '') && {
+          quiet: { since: ago(12), did: 'ran `pnpm test server/mail`' },
+        }),
+        ...(/mock=busy/.test(req.headers.referer ?? '') && {
+          runs: { since: ago(12), cmd: 'pnpm test server/mail' },
+        }),
+        costUsd: 0.62,
+        session: 'mock-session-2',
+        tasks: 1,
+        kids: [kid('d1', 'detached', 'nohup pnpm dev --port 4400 > /tmp/dev.log &', 25)],
+      }),
+      run('exec:run-side-1', 'exec', 'run-side-1', 'Stack pass: Check the flaky checkout test', 'running', 9, {
+        machine: LONG,
+        role: 'side',
+        parent: 'acme/web#6001',
+        doing: 'Looking into a flaky test',
+        tasks: 1,
+        kids: [kid('s1', 'shell', 'pnpm playwright test checkout --repeat-each 20', 6)],
+      }),
+      run(asks, 'pr', asks, `#${asks.split('#')[1]} Pause a seat: the agent asked about the flag`, 'done', 55, {
+        tasks: 1,
+        machine: 'studio',
+        kids: [kid('a1', 'shell', 'pnpm storybook --ci', 50)],
+      }),
+      run('exec:run-AC-207', 'exec', 'AC-207', 'AC-207: Export the invoices as CSV', 'done', 200, { ended: 1 }),
+      run('acme/web#5980', 'pr', 'acme/web#5980', '#5980 Billing eval suite', 'done', 45, {
+        machine: 'macbookpro',
+        watches: [
+          {
+            id: 'w2',
+            check: 'the eval on #5980',
+            then: 'revise',
+            until: ago(-30),
+            at: ago(40),
+            run: 'pnpm eval --suite billing',
+            log: '/tmp/eval-billing.log',
+            on: 'studio',
+            error: 'studio refused it: no space left on the disk',
+          },
+        ],
+      }),
+      run('acme/web#5970', 'pr', 'acme/web#5970', '#5970 Seat export, end to end', 'done', 25, {
+        machine: 'macbookpro',
+        watches: [
+          {
+            id: 'w3',
+            check: 'the e2e run',
+            then: 'revise',
+            until: ago(-90),
+            at: ago(8),
+            run: 'pnpm test:e2e --project seats',
+            log: '/tmp/e2e-seats.log',
+            on: 'macbookpro',
+          },
+        ],
+      }),
+      run('acme/web#5960', 'pr', 'acme/web#5960', '#5960 Rename the proration column', 'done', 15, {
+        watches: [{ id: 'w1', check: 'CI on #5960', then: 'revise', until: ago(-60), at: ago(5) }],
+      }),
+      run('acme/web#5990', 'pr', 'acme/web#5990', '#5990 Flaky checkout test', 'done', 180, { ended: 1 }),
+    ],
+    slots: [
+      slot('macbookpro', 'acme/web', 1, {
+        busy: true,
+        run: 'acme/web#6001',
+        pr: 'acme/web#6001',
+        label: '#6001 Pause a seat',
+        ref: 'origin/pause-seat',
+      }),
+      slot('macbookpro', 'acme/web', 2, {
+        busy: true,
+        run: 'acme/web#5970',
+        pr: 'acme/web#5970',
+        ref: 'origin/seat-export',
+      }),
+      slot('macbookpro', 'acme/web', 3),
+      slot('macbookpro', 'acme/web', 0, { adhoc: true, path: '/wt/macbookpro/review-pr-5960', since: ago(300) }),
+      slot('studio', 'acme/web', 1, { busy: true, run: 'exec:run-AI-1114', ref: 'origin/AI-1114-emails' }),
+      slot('studio', 'acme/api', 1),
+      slot('studio', 'acme/web', 2, { busy: true, run: 'acme/web#5980', pr: 'acme/web#5980' }),
+      slot(LONG, 'acme/web', 1, { busy: true, run: 'exec:run-side-1', since: ago(9) }),
+      slot(LONG, 'acme/web', 2, { since: ago(600) }),
+      ...Array.from({ length: Number(process.env.MOCK_SLOTS ?? 0) }, (_, i) => slot('studio', 'acme/web', i + 3)),
+    ],
+  })
 }
 /** The ledger of the page that asks: ?desk=n agents, none when it was opened empty, none that asks when quiet. */
 function deskOf(req) {
