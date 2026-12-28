@@ -506,12 +506,16 @@
   .mark-cut {
     stroke: var(--on-tone);
   }
-  /* the ring turns while work goes on; slower, never still, where motion is reduced: it is the only sign of it */
-  .mark[data-shape='ring'] > svg {
+  /* the ring turns while work goes on; slower, never still, where motion is reduced: it is the only sign of it. The arc
+     turns inside its drawing, about the drawing's centre: the drawing's own box stays where it is (a turned square is
+     wider than it stands, so the layout rules saw the mark move whenever something opened beside it) */
+  .mark[data-shape='ring'] > svg > path {
+    transform-box: view-box;
+    transform-origin: center;
     animation: busy-spin 1.1s linear infinite;
   }
   @media (prefers-reduced-motion: reduce) {
-    .mark[data-shape='ring'] > svg {
+    .mark[data-shape='ring'] > svg > path {
       animation-duration: 4s;
     }
   }
