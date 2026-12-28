@@ -109,6 +109,16 @@ class World {
       : (this.known.tickets.find((t) => `ticket:${t.id}` === key)?.prs ?? [])
   /** The ticket's or stack's journeys a PR is part of. */
   homesOf = (pr: string) => HOMES.filter((k) => this.membersOf(k).includes(pr))
+  /** An agent is in the middle of a run on it: its own, or the ticket's or stack's it is part of. */
+  midRun(t: Routed['target']): boolean {
+    if (!t) return false
+    const keys = [t.key, ...(t.part ? [`pr:${t.part}`] : [])]
+    return keys.some((k) => {
+      const own = this.liveOn(k)
+      const at = own ?? (k.startsWith('pr:') ? this.homesOf(k.slice(3)).map(this.liveOn).find(Boolean) : undefined)
+      return at?.state === 'running'
+    })
+  }
   /** Who is there to take words for a piece of work: its own agent at work; else, for a PR, the agent at work on the
    *  ticket or stack it is part of; else its own agent that waits for an answer. An agent at work on another kind of work
    *  than the words ask for takes none (unless the person chose it). */
@@ -179,6 +189,8 @@ class World {
     const pr = t.kind === 'pr' ? t.id : t.part
     if (pr && !this.known.prs.some((p) => p.id === pr)) return { ok: false, error: 'Unknown PR' }
     if (!this.up.size) return { ok: false, error: 'No machine can work on this now: every machine is away' }
+    const m = this.messages.find((x) => x.id === r.id)
+    if (m && this.midRun(t)) m.interrupted = true
     await null
     const on = pr ? `pr:${pr}` : t.key
     const there = [on, ...(pr ? this.homesOf(pr) : [])].map((k) => this.liveOn(k)?.run).find(Boolean)
@@ -219,6 +231,7 @@ class World {
     this.timers = this.timers.filter((t) => t.at > this.now)
     for (const t of due) t.fn()
     await Promise.all([this.desk.due(), this.desk.due()]) // (the grace's own timer and the tick, at once)
+    await new Promise((r) => setImmediate(r)) // (what a timer sent is not awaited by it: it has arrived now)
   }
 
   // --- what a client sees, and every rule
@@ -229,6 +242,8 @@ class World {
       if (m.now) m.last = m.now
       if (m.last.verdict === 'failed') m.failedAt ??= this.now
       else delete m.failedAt
+      if (m.last.verdict === 'waits' && !this.midRun(m.last.target)) m.freeSince ??= this.now
+      else delete m.freeSince
       m.told = this.told.filter((x) => x.id === m.id).map((x) => x.run)
     }
     return {
@@ -288,6 +303,7 @@ class World {
       first,
       ...(taker && { taker }),
       ...(first.target && this.had(first.target) && { session: true }),
+      midRun: this.midRun(first.target),
       told: [],
       now: first,
       last: first,
@@ -443,6 +459,7 @@ const commands: fc.Arbitrary<Cmd>[] = [
         async (w) => {
           const m = nth(w.messages, o.which)
           if (!m) return
+          if (o.how === 'now') m.pressed = true
           const body = o.how === 'to' ? { to: o.to, part: o.part } : o.how === 'now' ? { now: true } : { cancel: true }
           await Promise.all([w.desk.move(m.id, body), ...(o.both ? [w.desk.move(m.id, body), w.desk.due()] : [])])
         },
@@ -498,7 +515,10 @@ const commands: fc.Arbitrary<Cmd>[] = [
       for (const r of waiting) {
         const now = after.find((x) => x.id === r.id)
         assert.ok(now, `${r.id} (${r.verdict}) did not survive the restart`)
-        assert.ok(now.verdict === 'held' || now.verdict === 'failed', `${r.id} is ${now.verdict} after a restart`)
+        assert.ok(
+          now.verdict === (r.verdict === 'waits' ? 'waits' : r.verdict === 'failed' ? 'failed' : 'held'),
+          `${r.id} is ${now.verdict} after a restart`,
+        )
         assert.equal(now.text, r.text)
       }
     }),

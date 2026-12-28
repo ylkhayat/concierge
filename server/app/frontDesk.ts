@@ -12,7 +12,18 @@ import type { FrontDesk, Journey, Routed } from '../../shared/frontDesk.ts'
 import { ask } from '../ask.ts'
 import { every } from '../every.ts'
 import { fleet } from '../fleet.ts'
-import { Desk, bare, ledgerOf, modelStep, target, type DeskRun, type Known, type Sent } from '../frontDesk.ts'
+import {
+  Desk,
+  addressOf,
+  bare,
+  choicesOf,
+  ledgerOf,
+  modelStep,
+  target,
+  type DeskRun,
+  type Known,
+  type Sent,
+} from '../frontDesk.ts'
 import { runTag } from '../gate.ts'
 import { levelOf } from '../level.ts'
 import { heldWhy } from '../machines.ts'
@@ -24,7 +35,7 @@ import { pendingOf } from '../reply.ts'
 import { bodyOf } from '../routes/validate.ts'
 import { realDeps as models } from '../routes/models.ts'
 import { bus } from '../runner.ts'
-import { addSpend, config, overBudget, save, state, type Pr } from '../store.ts'
+import { addSpend, config, heldOnCopy, overBudget, save, state, type Pr } from '../store.ts'
 import { ratesNow } from '../telemetry.ts'
 import { startBatch } from './alertsFeed.ts'
 import { sayPr } from './handoff.ts'
@@ -70,7 +81,7 @@ export function knownNow(): Known {
       title: p.title,
       ...(p.mine && { mine: true }),
       ...(stack && { stack }),
-      ...(session && { session }),
+      ...(session && { session, ...(p.job?.endedAt && { ended: p.job.endedAt }) }),
     }
   })
   const tickets = ticketViews().map((t) => {
@@ -78,7 +89,12 @@ export function knownNow(): Known {
       (x) => state.prs[x] && !state.prs[x].closed,
     )
     const session = !!(t.run || state.sessions[t.id])
-    return { id: t.id, title: t.title, ...(mine.length && { prs: mine }), ...(session && { session }) }
+    return {
+      id: t.id,
+      title: t.title,
+      ...(mine.length && { prs: mine }),
+      ...(session && { session, ...(t.run?.endedAt && { ended: t.run.endedAt }) }),
+    }
   })
   // where new work can start: the repositories a machine can work on now
   const repos = Object.keys(config.repos).filter((r) => !heldWhy(r))
@@ -259,6 +275,7 @@ export const desk = new Desk({
   known: knownNow,
   model,
   send,
+  may: () => fleet.mayWrite() && !fleet.elsewhere() && !heldOnCopy(),
   load: () => state.desk ?? [],
   keep: (all) => {
     if (all.length) state.desk = all
@@ -286,6 +303,22 @@ export function startFrontDesk() {
     }
     return c.json(view)
   })
+  // who gets the words being typed, what sending does and why; asked while the person types, so by the rules alone
+  app.get('/frontdesk/to', (c) =>
+    c.json(
+      addressOf(
+        {
+          text: c.req.query('text') ?? '',
+          here: c.req.query('here'),
+          open: c.req.query('open') === '1',
+          to: c.req.query('to'),
+        },
+        ledgerNow(),
+        knownNow(),
+      ),
+    ),
+  )
+  app.get('/frontdesk/choices', (c) => c.json(choicesOf(ledgerNow(), knownNow(), Date.now())))
   app.post('/frontdesk', async (c) => {
     const b = await bodyOf(c, DeskSay)
     if (!b.ok) return b.res

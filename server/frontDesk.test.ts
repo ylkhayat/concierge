@@ -4,6 +4,8 @@ import { GRACE_MS, SETTLED_MS, type Journey, type Routed } from '../shared/front
 import {
   DESK_CAP_USD,
   Desk,
+  addressOf,
+  choicesOf,
   continuesAt,
   bare,
   decide,
@@ -347,15 +349,25 @@ test('the model step: titles only, the words fenced, the answer checked against 
 })
 
 // --- the desk, on a clock of its own
-function harness(o: { model?: DeskDeps['model']; send?: (r: Routed) => Sent | Promise<Sent>; kept?: Kept[] } = {}) {
+function harness(
+  o: {
+    model?: DeskDeps['model']
+    send?: (r: Routed) => Sent | Promise<Sent>
+    kept?: Kept[]
+    may?: () => boolean
+    stopped?: boolean
+  } = {},
+) {
+  let stopped = !!o.stopped
   let now = Date.parse('2026-12-22T10:00:00Z')
   const sent: Routed[] = [],
     timers: { at: number; fn: () => void }[] = []
   let kept: Kept[] = o.kept ?? []
   const desk = new Desk({
     now: () => now,
-    ledger: () => ledger(),
+    ledger: () => ledger().map((j) => (stopped && j.state === 'running' ? { ...j, state: 'idle' as const } : j)),
     known: () => known,
+    ...(o.may && { may: o.may }),
     ...(o.model && { model: o.model }),
     send: async (r) => {
       sent.push({ ...r })
@@ -372,11 +384,13 @@ function harness(o: { model?: DeskDeps['model']; send?: (r: Routed) => Sent | Pr
     for (const t of timers.splice(0).filter((t) => (t.at <= now ? true : (timers.push(t), false)))) t.fn()
     await desk.due()
   }
-  return { desk, sent, pass, kept: () => kept, at: () => now }
+  /** every run at work stops */
+  const stop = () => void (stopped = true)
+  return { desk, sent, pass, stop, kept: () => kept, at: () => now }
 }
 const routed = (x: unknown) => x as Routed
 
-test('the desk: a steer waits the grace, then goes; it stays a minute as sent', async () => {
+test('the desk: words for an agent at work wait for its run to stop, then go; they stay a minute as sent', async () => {
   const h = harness()
   const r = routed(await h.desk.say('  PR 110: also escape the quotes  '))
   assert.deepEqual([r.verdict, r.by, r.text, r.run], ['steer', 'rule', 'PR 110: also escape the quotes', 'exec:t1'])
@@ -385,9 +399,14 @@ test('the desk: a steer waits the grace, then goes; it stays a minute as sent', 
   await h.pass(GRACE_MS - 1)
   assert.equal(h.sent.length, 0)
   await h.pass(30)
+  assert.deepEqual([r.verdict, r.effect, r.sendAt, h.sent.length], ['waits', 'held', undefined, 0])
+  await h.pass(3600_000) // however long it works
+  assert.equal(h.desk.get(r.id)!.verdict, 'waits')
+  h.stop()
+  await h.pass(1000)
   assert.deepEqual(
     h.sent.map((x) => [x.verdict, x.target?.key, x.target?.part]),
-    [['steer', 'ticket:AC-200', 'acme/app#110']],
+    [['start', 'ticket:AC-200', 'acme/app#110']], // (its run is over: the same road, which goes on with its session)
   )
   assert.deepEqual([h.desk.get(r.id)!.verdict, h.desk.get(r.id)!.sendAt], ['sent', undefined])
   await h.pass(SETTLED_MS - 100)
@@ -396,6 +415,31 @@ test('the desk: a steer waits the grace, then goes; it stays a minute as sent', 
   assert.equal(h.desk.list().length, 0)
   await h.pass(5000)
   assert.equal(h.sent.length, 1) // never twice
+})
+test('the desk: words that wait are sent now, taken back, kept across a restart, and wait where this machine may not send', async () => {
+  const h = harness()
+  const say = async (text: string) => {
+    const r = routed(await h.desk.say(text))
+    await h.pass(GRACE_MS + 50)
+    assert.equal(r.verdict, 'waits')
+    return r
+  }
+  const now = await say('PR 110: escape the quotes')
+  assert.equal(routed(await h.desk.move(now.id, { now: true })).verdict, 'sent')
+  assert.deepEqual(
+    h.sent.map((x) => x.verdict),
+    ['steer'], // (its agent is still at work: it is told between its steps)
+  )
+  const gone = await say('PR 110: and the header')
+  assert.equal(routed(await h.desk.move(gone.id, { cancel: true })).verdict, 'cancelled')
+  const kept = await say('PR 110: and the footer')
+  let may = false
+  const again = harness({ kept: h.kept(), stopped: true, may: () => may })
+  await again.pass(5000)
+  assert.deepEqual([again.desk.get(kept.id)!.verdict, again.sent.length], ['waits', 0])
+  may = true
+  await again.pass(1000)
+  assert.deepEqual([again.desk.get(kept.id)!.verdict, again.sent.length], ['sent', 1])
 })
 test('the desk: cancel within the grace, send now, and the same words twice are one message', async () => {
   const h = harness({ send: () => ({ ok: true, run: 'exec:new' }) })
@@ -470,6 +514,7 @@ test('the desk: words that come with the journey the person chose go there, with
   const r = routed(await h.desk.say('why did the check fail?', 'pr:acme/app#102', undefined, 'pr:acme/app#102'))
   assert.deepEqual([r.verdict, r.by, r.target?.key, calls], ['steer', 'you', 'pr:acme/app#102', 0])
   assert.ok(r.sendAt)
+  h.stop()
   await h.pass(GRACE_MS + 50)
   assert.deepEqual(
     h.sent.map((x) => x.text),
@@ -505,6 +550,8 @@ test('the desk: the person redirects a held message: sent at once, by you', asyn
   // a pending one can be sent elsewhere within its grace, and goes once
   const p = routed(await h.desk.say('PR 110: escape the quotes'))
   await h.desk.move(p.id, { to: 'pr:acme/app#102' })
+  assert.equal(h.sent.length, 2) // (PR 102's agent is at work: they wait there)
+  h.stop()
   await h.pass(GRACE_MS + 50)
   assert.deepEqual(
     h.sent.slice(2).map((x) => x.target?.key),
@@ -514,6 +561,7 @@ test('the desk: the person redirects a held message: sent at once, by you', asyn
 test('the desk: a send that fails says why, keeps the words, and can be sent elsewhere', async () => {
   let ok = false
   const h = harness({
+    stopped: true,
     send: () => (ok ? { ok: true } : { ok: false, error: 'The agent is busy; try again in a moment' }),
   })
   const r = routed(await h.desk.say('PR 110: escape the quotes'))
@@ -536,7 +584,7 @@ test('the desk: a restart keeps what was held, and holds what was about to be se
     h.kept().map((k) => k.r.verdict),
     ['held', 'steer'],
   )
-  const again = harness({ kept: h.kept() })
+  const again = harness({ kept: h.kept(), stopped: true })
   await again.pass(GRACE_MS * 2)
   assert.equal(again.sent.length, 0)
   const list = again.desk.list()
@@ -708,4 +756,123 @@ test('the ledger: a model run with no engine of its own is a task, counted and n
   const j = by(l, 'task:l3')
   assert.deepEqual(j && [j.kind, j.label, j.title, j.state], ['task', 'Task', 'Mapping apps/web', 'running'])
   assert.equal(targetOfKey('task:l3', l, known), undefined)
+})
+
+// --- who gets the words, said before they are sent
+test('who gets the words: the item of the page, with what sending does there and why', () => {
+  const l = ledger()
+  const at = (here: string, k: Known = known) => addressOf({ text: '', here, open: true }, l, k)
+  const said = (here: string, k?: Known) => {
+    const a = at(here, k)
+    return [a.to?.task, a.to?.name, a.to?.state, a.to?.effect, a.why]
+  }
+  assert.deepEqual(said('pr:acme/app#102'), [
+    'Review',
+    '#102',
+    'running',
+    'held',
+    'Chosen for you: you are on #102, and its agent is working.',
+  ])
+  assert.deepEqual(said('pr:acme/app#120'), [
+    'Revise',
+    '#120',
+    'asks',
+    'continues',
+    'Chosen for you: the agent on #120 is waiting for an answer.',
+  ])
+  // a queued run begins with the words; one PR of its stack is named by its own number
+  assert.deepEqual(said('pr:acme/app#104'), [
+    'Stack',
+    '#104',
+    'queued',
+    'continues',
+    'Chosen for you: you are on #104, and its agent starts soon, with your words.',
+  ])
+  assert.deepEqual(said('pr:acme/api#102'), [
+    'Review',
+    '#102',
+    'idle',
+    'starts',
+    'Chosen for you: you are on #102, and no agent has worked on it.',
+  ])
+  const before = { ...known, tickets: known.tickets.map((t) => ({ ...t, session: true })) }
+  assert.deepEqual(said('ticket:AC-201', before), [
+    'Ship',
+    'AC-201',
+    'idle',
+    'continues',
+    'Chosen for you: you are on AC-201, and its agent worked on it before.',
+  ])
+  assert.equal(at('ticket:AC-201').to?.title, 'Audit log for seat changes')
+})
+test('who gets the words: read from the words, or chosen; nobody while they do not say', () => {
+  const l = ledger()
+  const k = { ...known, repos: ['acme/app'] }
+  const of = (text: string, o: { here?: string; to?: string } = {}) => addressOf({ text, ...o }, l, k)
+  assert.deepEqual(of(''), { why: 'Your words say who gets them. Or choose.' })
+  const named = of('review PR 104')
+  assert.deepEqual([named.to?.key, named.to?.part], ['stack:acme/app#103', 'acme/app#104'])
+  assert.match(named.why, /^Chosen for you: PR #104 is named, and /)
+  const fresh = of('fix the flaky login test on CI')
+  assert.deepEqual([fresh.to?.key, fresh.to?.effect, fresh.to?.name], ['new:acme/app', 'starts', 'in app'])
+  assert.equal(fresh.why, 'Chosen for you: nothing here matches it, so it is new work in app.')
+  assert.equal(of('make it faster').to, undefined)
+  assert.match(of('make it faster').why, /^Not sure yet: /)
+  const two = addressOf({ text: 'fix the flaky login test on CI' }, l, { ...known, repos: ['acme/app', 'acme/api'] })
+  assert.deepEqual(two, { why: 'New work: choose its repository.' })
+  // the choice wins over the words and the page; one that is not there is no choice
+  const mine = of('review PR 104', { here: 'pr:acme/app#111', to: 'pr:acme/app#120' })
+  assert.deepEqual(
+    [mine.to?.key, mine.why],
+    ['pr:acme/app#120', 'You chose it, and its agent is waiting for an answer.'],
+  )
+  assert.equal(of('review PR 104', { to: 'pr:nope/x#1' }).to?.part, 'acme/app#104')
+})
+test('what the box says before a message is what the message then does', async () => {
+  for (const text of [
+    'review acme/app#102',
+    'PR 110: escape the quotes',
+    'start AC-201',
+    'answer PR 120',
+    'fix PR 104',
+  ]) {
+    const h = harness()
+    const a = addressOf({ text }, ledger(), known)
+    const r = routed(await h.desk.say(text))
+    assert.deepEqual([r.target?.key, r.target?.part, r.effect], [a.to?.key, a.to?.part, a.to?.effect], text)
+    await h.pass(GRACE_MS + 50)
+    assert.equal(h.desk.get(r.id)!.verdict, a.to?.effect === 'held' ? 'waits' : 'sent', text)
+  }
+})
+test('whom the person can pick: who is there, who worked in the last week, new work, and the rest once each', () => {
+  const now = Date.parse('2026-12-22T10:00:00Z')
+  const k: Known = {
+    ...known,
+    repos: ['acme/app'],
+    prs: known.prs.map((p) => (p.id === 'acme/api#102' ? { ...p, session: true, ended: '2026-12-21T10:00:00Z' } : p)),
+    tickets: known.tickets.map((t) => (t.id === 'AC-201' ? { ...t, session: true, ended: '2026-12-01T10:00:00Z' } : t)),
+  }
+  const c = choicesOf(ledger(), k, now)
+  assert.deepEqual(
+    c.now.map((x) => [x.key, x.effect]),
+    [
+      ['pr:acme/app#120', 'continues'],
+      ['pr:acme/app#102', 'held'],
+      ['ticket:AC-200', 'held'],
+      ['stack:acme/app#103', 'continues'],
+    ],
+  )
+  assert.deepEqual(
+    c.earlier.map((x) => [x.key, x.effect]),
+    [['pr:acme/api#102', 'continues']],
+  )
+  assert.deepEqual(
+    c.fresh.map((x) => [x.key, x.effect]),
+    [['new:acme/app', 'starts']],
+  )
+  // (longer ago than a week: found by the search; the PRs of the ticket and the stack at work are theirs)
+  assert.deepEqual(
+    c.more.map((x) => x.key),
+    ['ticket:AC-201'],
+  )
 })

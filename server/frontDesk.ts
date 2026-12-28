@@ -16,6 +16,10 @@ import {
   GRACE_MS,
   INTENTS,
   SETTLED_MS,
+  type Address,
+  type Choice,
+  type Choices,
+  type Effect,
   type Intent,
   type Journey,
   type Routed,
@@ -46,8 +50,8 @@ export type DeskRun = {
 /** The open PRs and tickets, as ids and titles: what a message can name, and how they belong together. */
 export type Known = {
   /** `session`: an agent worked on it before, and words for it continue that agent's session (run/sessions.ts) */
-  prs: { id: string; title: string; mine?: boolean; stack?: string; session?: boolean }[] // stack: its stack's id (the bottom PR's id)
-  tickets: { id: string; title: string; prs?: string[]; session?: boolean }[]
+  prs: { id: string; title: string; mine?: boolean; stack?: string; session?: boolean; ended?: string }[] // stack: its stack's id (the bottom PR's id)
+  tickets: { id: string; title: string; prs?: string[]; session?: boolean; ended?: string }[] // ended: when its last run did
   stacks: { id: string; key?: string; prs: string[] }[] // key: what its run is named by (STACK-<repo>-<bottom>)
   /** the repositories new work can start in (one a machine can work on now) */
   repos?: string[]
@@ -212,6 +216,8 @@ export type Decision = {
   intent: Intent
   confidence: number // 0..1
   why: string
+  /** `why` without what its agent is doing: the ground it was chosen on ("PR #102 is named") */
+  ground?: string
   options?: Target[]
 }
 
@@ -312,6 +318,33 @@ export function targetOfKey(
   return { ...target(kind, id, part), ...(j && { label: j.label }) }
 }
 
+/** The journey that has a target's work, and the target as that journey names it. */
+function journeyAt(t: Target, ledger: Journey[]): { j?: Journey; to: Target } {
+  let j = ledger.find((x) => x.key === t.key)
+  // a ticket worked together with others by one run is that run's journey
+  if (!j && t.kind === 'ticket') j = ledger.find((x) => x.kind === 'ticket' && x.label.split(', ').includes(t.id))
+  if (j) return { j, to: { ...t, key: j.key, id: j.id, label: j.label } }
+  if (t.kind === 'pr') {
+    // (at work, as the ledger has it: beside a ticket whose agent only waits for an answer a PR stands alone, whether
+    // an old run of its own is still listed or not)
+    const home = ledger.find((x) => x.kind !== 'pr' && on(x.state) && x.members?.includes(t.id))
+    if (home) return { j: home, to: { key: home.key, kind: home.kind, id: home.id, label: home.label, part: t.id } }
+  }
+  return { to: t }
+}
+/** An agent is in the middle of a run on it (its own, or the run it is part of): words for it wait until that run stops. */
+export function runningAt(t: Target | undefined, ledger: Journey[]): boolean {
+  if (!t || t.kind === 'new') return false
+  const at = (x: Target) => journeyAt(x, ledger).j?.state === 'running'
+  return at(t) || (!!t.part && at(target('pr', t.part)))
+}
+/** What sending words there does now. (A queued run has not started: it begins with them, so it continues.) */
+export function effectOf(t: Target, ledger: Journey[], known: Known): Effect {
+  if (runningAt(t, ledger)) return 'held'
+  const { j } = journeyAt(t, ledger)
+  return (j && live(j)) || continuesAt(t, known) ? 'continues' : 'starts'
+}
+
 /**
  * Where a target's words go: to its own journey; or, for a PR whose ticket's or stack's agent is live, to that journey
  * with `part`. A steer when an agent is there AND does that kind of work (one that asked takes any answer); else a start.
@@ -325,20 +358,8 @@ export function routeTo(
   yours = false,
 ): Decision {
   // work nobody has yet: there is no agent to tell, one starts (on a ticket made for it: app/newTask.ts)
-  if (t.kind === 'new') return { verdict: 'start', target: t, intent, confidence, why }
-  let j = ledger.find((x) => x.key === t.key)
-  // a ticket worked together with others by one run is that run's journey
-  if (!j && t.kind === 'ticket') j = ledger.find((x) => x.kind === 'ticket' && x.label.split(', ').includes(t.id))
-  let to: Target = j ? { ...t, key: j.key, id: j.id, label: j.label } : t
-  if (!j && t.kind === 'pr') {
-    // (at work, as the ledger has it: beside a ticket whose agent only waits for an answer a PR stands alone, whether
-    // an old run of its own is still listed or not)
-    const home = ledger.find((x) => x.kind !== 'pr' && on(x.state) && x.members?.includes(t.id))
-    if (home) {
-      j = home
-      to = { key: home.key, kind: home.kind, id: home.id, label: home.label, part: t.id }
-    }
-  }
+  if (t.kind === 'new') return { verdict: 'start', target: t, intent, confidence, why, ground: why }
+  const { j, to } = journeyAt(t, ledger)
   if (j && live(j) && (yours || j.state === 'asks' || fits(intent, j.intent)))
     return {
       verdict: 'steer',
@@ -347,6 +368,7 @@ export function routeTo(
       intent,
       confidence,
       why: `${why}, its agent is ${j.state === 'asks' ? 'waiting for you' : j.state}`,
+      ground: why,
     }
   return {
     verdict: 'start',
@@ -354,6 +376,7 @@ export function routeTo(
     intent,
     confidence,
     why: j && live(j) ? `${why}, its agent does other work (${j.intent})` : `${why}, no agent on it`,
+    ground: why,
   }
 }
 
@@ -507,6 +530,117 @@ export function decide(text: string, here: string | undefined, ledger: Journey[]
   return unsure('it names no PR, ticket or agent', 0, liveOptions(ledger))
 }
 
+// ── who gets the words, said before they are sent ───────────────────────────────────────────────────────────────────
+const TASK: Record<string, string> = { review: 'Review', revise: 'Revise', implement: 'Ship' }
+/** A target as the "To" line and its list say it. */
+export function choiceOf(t: Target, ledger: Journey[], known: Known): Choice {
+  const { j, to } = journeyAt(t, ledger)
+  const pr = to.kind === 'pr' ? to.id : to.part
+  const p = pr ? known.prs.find((x) => x.id === pr) : undefined
+  const ticket = to.kind === 'ticket' ? known.tickets.find((x) => x.id === to.id) : undefined
+  const title = to.part || to.kind === 'pr' ? p?.title : (ticket?.title ?? j?.title ?? titleOf('stack', to.id, known))
+  const ended = to.kind === 'pr' ? p?.ended : ticket?.ended
+  return {
+    ...to,
+    task:
+      to.kind === 'new'
+        ? 'New agent'
+        : to.kind === 'stack'
+          ? 'Stack'
+          : to.kind === 'ticket'
+            ? 'Ship'
+            : (TASK[(j && live(j) && j.intent) || ''] ?? (p?.mine ? 'Revise' : 'Review')),
+    name:
+      to.kind === 'new'
+        ? `in ${to.id.split('/').pop()}`
+        : to.part || to.kind === 'pr'
+          ? `#${numOf(pr!)}`
+          : to.kind === 'stack'
+            ? to.label.replace(/^Stack /, '')
+            : to.label,
+    ...(to.kind !== 'new' && title && { title }),
+    state: j?.state ?? 'idle',
+    effect: effectOf(t, ledger, known),
+    ...(ended && { ended }),
+  }
+}
+/** How its agent stands, as the end of the reason. */
+const standing = (c: Choice) =>
+  c.state === 'asks'
+    ? 'its agent is waiting for an answer'
+    : c.state === 'running'
+      ? 'its agent is working'
+      : c.state === 'queued'
+        ? 'its agent starts soon, with your words'
+        : c.effect === 'continues'
+          ? 'its agent worked on it before'
+          : 'no agent has worked on it'
+/**
+ * Who gets these words if they are sent now, and why, in one sentence. The rules only, never the small model: it is asked
+ * while the person types. `open`: the words are for the item of the page (`here`); `to`: the person chose.
+ */
+export function addressOf(
+  o: { text: string; here?: string; open?: boolean; to?: string },
+  ledger: Journey[],
+  known: Known,
+): Address {
+  const picked = targetOfKey(o.to, ledger, known)
+  if (picked) {
+    const to = choiceOf(picked, ledger, known)
+    return { to, why: to.kind === 'new' ? `You chose new work ${to.name}.` : `You chose it, and ${standing(to)}.` }
+  }
+  const at = o.open ? targetOfKey(o.here, ledger, known) : undefined
+  if (at) {
+    const to = choiceOf(at, ledger, known)
+    return {
+      to,
+      why:
+        to.state === 'asks'
+          ? `Chosen for you: the agent on ${to.name} is waiting for an answer.`
+          : `Chosen for you: you are on ${to.name}, and ${standing(to)}.`,
+    }
+  }
+  if (!o.text.trim()) return { why: 'Your words say who gets them. Or choose.' }
+  const d = decide(o.text.trim().slice(0, MAX_TEXT), o.here, ledger, known)
+  if (d.confidence < SURE || !d.target)
+    return {
+      why: d.options?.[0]?.kind === 'new' ? 'New work: choose its repository.' : `Not sure yet: ${d.why}.`,
+    }
+  const to = choiceOf(d.target, ledger, known)
+  return {
+    to,
+    why:
+      to.kind === 'new'
+        ? `Chosen for you: nothing here matches it, so it is new work ${to.name}.`
+        : `Chosen for you: ${d.ground ?? d.why}, and ${standing(to)}.`,
+  }
+}
+const EARLIER_MS = 7 * 86400_000
+export const MAX_EARLIER = 8
+/** Whom the person can pick: who is there now, who worked in the last week and can go on, new work; the rest for the search. */
+export function choicesOf(ledger: Journey[], known: Known, now: number): Choices {
+  const at = ledger
+    .filter((j) => live(j) && (j.kind === 'pr' || j.kind === 'ticket' || j.kind === 'stack'))
+    .sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
+    .map((j) => choiceOf({ key: j.key, kind: j.kind, id: j.id, label: j.label }, ledger, known))
+  const busy = new Set(at.map((c) => c.key))
+  const rest = [...known.prs.map((p) => target('pr', p.id)), ...known.tickets.map((t) => target('ticket', t.id))]
+    // (a PR whose ticket's or stack's agent is at work is that agent's: it is in the list once)
+    .filter((t) => !busy.has(journeyAt(t, ledger).to.key))
+    .map((t) => choiceOf(t, ledger, known))
+  const earlier = rest
+    .filter((c) => c.effect === 'continues' && c.ended && now - Date.parse(c.ended) < EARLIER_MS)
+    .sort((a, b) => b.ended!.localeCompare(a.ended!))
+    .slice(0, MAX_EARLIER)
+  const listed = new Set(earlier.map((c) => c.key))
+  return {
+    now: at,
+    earlier,
+    fresh: (known.repos ?? []).map((r) => choiceOf(target('new', r), ledger, known)),
+    more: rest.filter((c) => !listed.has(c.key)),
+  }
+}
+
 // ── the small model, when the rules are unsure ──────────────────────────────────────────────────────────────────────
 export const DESK_CAP_USD = 0.02 // the most the one call may spend
 export const DESK_SYSTEM =
@@ -635,11 +769,13 @@ export type DeskDeps = {
   send: (r: Routed, choice?: unknown) => Promise<Sent>
   load?: () => Kept[]
   keep?: (all: Kept[]) => void
+  /** this machine may send now (false: another has the lease, or its state is an old copy): what waits goes on waiting */
+  may?: () => boolean
   /** call back after ms (the grace): setTimeout, or a test's own clock */
   later?: (fn: () => void, ms: number) => void
   changed?: () => void
   /** what was decided, and how it ended: one line each, for looking back at a message that went wrong (GET /debug/desk) */
-  logged?: (what: 'routed' | 'sent' | 'failed' | 'cancelled' | 'moved', r: Routed) => void
+  logged?: (what: 'routed' | 'waits' | 'sent' | 'failed' | 'cancelled' | 'moved', r: Routed) => void
 }
 export type Refusal = { error: string; code: string; status: 400 | 404 | 409 }
 const FAILED_MS = 3600_000 // a failed one keeps the person's words an hour, to send them elsewhere
@@ -661,8 +797,9 @@ export class Desk {
         r.why = 'Concierge restarted before it was sent'
         delete r.sendAt
         delete r.run
+        delete r.effect
       }
-      if (r.verdict === 'held') this.all.push({ ...k, r })
+      if (r.verdict === 'held' || r.verdict === 'waits') this.all.push({ ...k, r })
       else if (r.verdict === 'failed') this.all.push({ ...k, r, settledAt: d.now() })
       // sent a moment ago: remembered, so the same words again (a retry across the restart) are not sent twice
       else if (r.verdict === 'sent' && d.now() - Date.parse(r.at) < TWICE_MS)
@@ -755,6 +892,7 @@ export class Desk {
       ...(d.verdict !== 'held' && d.target && { target: d.target }),
       ...(d.verdict === 'steer' && d.run && { run: d.run }),
       ...(d.verdict === 'start' && continuesAt(d.target, known) && { continues: true }),
+      ...(d.verdict !== 'held' && d.target && { effect: effectOf(d.target, ledger, known) }),
       intent: d.intent,
       by,
       why: d.why,
@@ -768,18 +906,39 @@ export class Desk {
     return r
   }
 
-  /** Send what is due (its grace is over). Called at the end of each grace, and on a tick in case one was missed. */
+  /** Send what is due (its grace is over), and what waited for a run that has stopped. Called at the end of each grace, and
+   *  on a tick. */
   async due(): Promise<void> {
     const now = this.d.now()
-    await Promise.all(
-      this.all
-        .filter((e) => pending(e.r) && !e.busy && e.r.sendAt && Date.parse(e.r.sendAt) <= now)
-        .map((e) => this.deliver(e)),
-    )
+    const due = this.all.filter((e) => pending(e.r) && !e.busy && e.r.sendAt && Date.parse(e.r.sendAt) <= now)
+    const waits = this.d.may?.() === false ? [] : this.all.filter((e) => e.r.verdict === 'waits' && !e.busy)
+    if (!due.length && !waits.length) return // (the ledger is read only for a message that needs it)
+    const ledger = this.d.ledger()
+    await Promise.all([
+      ...due.map((e) => (runningAt(e.r.target, ledger) ? this.wait(e) : this.deliver(e))),
+      ...waits.filter((e) => !runningAt(e.r.target, ledger)).map((e) => this.deliver(e)),
+    ])
+  }
+  /** Its agent is in the middle of a run: the words stay here, and go when it stops (due), or when the person says so. */
+  private wait(e: Entry) {
+    e.r.verdict = 'waits'
+    e.r.effect = 'held'
+    delete e.r.sendAt
+    delete e.r.continues
+    this.saved()
+    this.d.logged?.('waits', e.r)
   }
   private async deliver(e: Entry): Promise<void> {
     e.busy = true
-    const res = await this.d.send(e.r, e.choice).catch((x: Error): Sent => ({ ok: false, error: x.message }))
+    // (what waited goes as things are now: to the agent that is there, else as a start)
+    const how =
+      e.r.verdict === 'waits' && e.r.target
+        ? routeTo({ ...e.r.target, part: undefined }, (e.r.intent as Intent) ?? 'other', this.d.ledger(), 1, '', true)
+            .verdict
+        : e.r.verdict
+    const res = await this.d
+      .send({ ...e.r, verdict: how }, e.choice)
+      .catch((x: Error): Sent => ({ ok: false, error: x.message }))
     e.busy = false
     delete e.r.sendAt
     if (res.ok) {
@@ -817,6 +976,7 @@ export class Desk {
       r.verdict = 'cancelled'
       delete r.sendAt
       delete r.options
+      delete r.effect
       e.settledAt = this.d.now()
       this.saved()
       this.d.logged?.('cancelled', r)
@@ -827,6 +987,7 @@ export class Desk {
       const t = targetOfKey(o.to, ledger, this.d.known(), o.part || undefined)
       if (!t) return { error: 'That is not a PR, ticket or stack here', code: 'target', status: 400 }
       // the person chose: an agent that is there takes the words, whatever it is doing
+      // (one in the middle of a run gets them when it stops, unless they are sent now)
       const d = routeTo({ ...t, part: undefined }, (r.intent as Intent) ?? 'other', ledger, 1, 'you picked it', true)
       r.verdict = d.verdict
       r.target = t.part && d.target ? { ...d.target, part: t.part } : d.target
@@ -839,11 +1000,14 @@ export class Desk {
       delete r.options
       delete r.error
       delete e.settledAt
-      await this.deliver(e)
+      if (r.target) r.effect = effectOf(r.target, ledger, this.d.known())
+      if (!o.now && runningAt(r.target, ledger)) this.wait(e)
+      else await this.deliver(e)
       return r
     }
     if (o.now) {
-      if (!pending(r)) return { error: 'Say where it should go first', code: 'held', status: 409 }
+      if (!pending(r) && r.verdict !== 'waits')
+        return { error: 'Say where it should go first', code: 'held', status: 409 }
       await this.deliver(e)
       return r
     }

@@ -33,7 +33,8 @@ type Routed = {
   id: string
   text: string
   at: string                       // ISO
-  verdict: 'steer' | 'start' | 'held' | 'sent' | 'cancelled' | 'failed'
+  verdict: 'steer' | 'start' | 'held' | 'waits' | 'sent' | 'cancelled' | 'failed'
+  effect?: 'continues' | 'starts' | 'held' // what sending it does
   target?: { key: string; kind: Journey['kind'] | 'new'; id: string; label: string; part?: string } // part: one PR of a stack; new: work nobody has, id its repository
   run?: string                     // steer: the run it goes to
   intent?: string
@@ -68,8 +69,32 @@ budget ≤ $0.02) with the ledger and the open PRs/tickets as titles only. When 
 A steer needs intent AND target to match a running journey; otherwise it is a start. The server sends a 'steer'/'start'
 at `sendAt` through the code the existing endpoints use (never an HTTP call to itself).
 
+**Words for an agent in the middle of a run wait.** After the grace such a message reads `waits`: it has its target, it
+is kept across a restart, and it goes when the run stops (looked at once a second, only on the machine that may write).
+`now: true` tells the agent at once: it reads the words between its steps, and its run is not ended. `held` stays what it
+was: nobody is sure where the words go. A queued run has not started: it begins with the words, so it `continues`.
+
+## GET /api/frontdesk/to  `?text=&here=&open=1&to=` → `{ to?: Choice, why: string }`
+Who gets these words if they are sent now, what sending does and why, for the box to show while the person types: the
+rules only, no model, nothing kept. `open=1`: the words are for the item of the page (`here`). `to`: the person chose.
+`why` is one whole sentence, shown as it is; with no `to` it says what is missing.
+```ts
+type Choice = Target & {
+  task: string                     // "Revise", "Review", "Ship", "Stack", "New agent"
+  name: string                     // "#118", "AC-200", "app#103", "in app"
+  title?: string
+  state: Journey['state']
+  effect: 'continues' | 'starts' | 'held'
+  ended?: string                   // ISO: when its last run ended
+}
+```
+
+## GET /api/frontdesk/choices → `{ now, earlier, fresh, more }` (each `Choice[]`)
+Whom the person can pick: agents there now, the ones of the last week that can go on (at most 8), new work, one per
+repository, and the other open work for the list's search.
+
 ## POST /api/frontdesk/:id  `{ to?: string /* a journey key, optional `part` */, part?: string, cancel?: true, now?: true }` → `Routed`
-The person's say: redirect (by: 'you', sends at once), cancel within the grace, or send now.
+The person's say: redirect (by: 'you', sends at once, or waits when that agent is in the middle of a run; with `now` it does not wait), cancel within the grace, or send now.
 
 ## Client
 - `GET /api/frontdesk` is polled with the page's existing cadence for /running (or pushed, if /running is).

@@ -49,6 +49,12 @@ export type Message = {
   last: Routed
   /** when it was first seen failed */
   failedAt?: number
+  /** when it was first seen waiting for a run that is no longer going (the world's answer) */
+  freeSince?: number
+  /** the agent it was first for was in the middle of a run; it was told while one was; the person said "Send now" */
+  midRun: boolean
+  interrupted?: boolean
+  pressed?: boolean
 }
 export type Seen = {
   now: number
@@ -154,7 +160,7 @@ export function ledgerOfLog(
 }
 
 /** Every accepted message is in exactly one place: with an agent (told once), on its way (a few seconds, to be changed),
- *  waiting at the front desk with a reason, or taken back by the person. */
+ *  waiting at the front desk with a reason or until its agent's run stops (and no longer), or taken back by the person. */
 export const everyMessageInOnePlace: Rule = (s) =>
   first(s.messages, (m) => {
     const r = m.now
@@ -169,6 +175,14 @@ export const everyMessageInOnePlace: Rule = (s) =>
         if (!r.target) return `${where} is on its way to nowhere`
         if (!r.sendAt) return `${where} is on its way with no time to go`
         return Date.parse(r.sendAt) + 1000 < s.now ? `${where} was due and never went` : undefined
+      case 'waits':
+        return m.told.length
+          ? `${where} waits for its agent, and an agent was told`
+          : !r.target
+            ? `${where} waits for nobody`
+            : m.freeSince !== undefined && m.freeSince + 1000 < s.now
+              ? `${where} waits for a run that has stopped`
+              : undefined
       case 'held':
         return m.told.length
           ? `${where} waits at the front desk, and an agent was told`
@@ -285,6 +299,19 @@ export const sentAfterTheGrace: Rule = (s) =>
       : undefined
   })
 
+/** Words never reach an agent in the middle of its run unless the person says so ("Send now"): what the receipt says of
+ *  that on arrival is true of the world. */
+export const heldWhileItWorks: Rule = (s) =>
+  first(s.messages, (m) => {
+    const r = m.first
+    if (r.verdict !== 'steer' && r.verdict !== 'start') return undefined
+    if ((r.effect === 'held') !== m.midRun)
+      return `${JSON.stringify(m.text)} reads ${r.effect}, and its agent ${m.midRun ? 'is' : 'is not'} in the middle of a run`
+    return m.interrupted && !m.pressed
+      ? `${JSON.stringify(m.text)} was told to an agent in the middle of its run`
+      : undefined
+  })
+
 export const RULES: Record<string, Rule> = {
   oneAgentPerWork,
   aPrOfLiveWorkIsItsPart,
@@ -298,4 +325,5 @@ export const RULES: Record<string, Rule> = {
   theReceiptIsTrue,
   continuesBeforeStarting,
   sentAfterTheGrace,
+  heldWhileItWorks,
 }

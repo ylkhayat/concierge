@@ -44,3 +44,11 @@ test('POST /api/frontdesk: words nobody can place are held; the person cancels o
   assert.equal((await post(`/api/frontdesk/${held.id}`, { cancel: true })).status, 409)
   assert.equal(state.desk, undefined)
 })
+test('GET /api/frontdesk/to and /choices: who gets the words, and whom to pick, with nothing open', async () => {
+  const to = await app.request('/api/frontdesk/to?text=make%20it%20faster&here=pr:nope/x%231&open=1')
+  assert.equal(to.status, 200)
+  assert.deepEqual(await to.json(), { why: 'Not sure yet: it names no PR, ticket or agent.' })
+  const c = await app.request('/api/frontdesk/choices')
+  assert.deepEqual(await c.json(), { now: [], earlier: [], fresh: [], more: [] })
+  assert.equal(state.desk, undefined) // (asking keeps nothing)
+})

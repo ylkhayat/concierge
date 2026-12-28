@@ -32,13 +32,32 @@ export type Journey = {
 }
 /** Where words go. `new`: work nobody has yet, in a repository (`id`): a ticket is made for it and an agent starts. */
 export type Target = { key: string; kind: Journey['kind'] | 'new'; id: string; label: string; part?: string } // part: one PR of a stack
+/** What sending does: the agent that has the work goes on with your words (`continues`), a fresh one begins (`starts`), or
+ *  they wait here because that agent is in the middle of its run, and it gets them when the run stops (`held`). */
+export type Effect = 'continues' | 'starts' | 'held'
+/** Somebody your words can go to: the task, its work, how it stands and what sending there does. */
+export type Choice = Target & {
+  task: string // "Revise", "Review", "Ship", "Stack", "New agent"
+  name: string // the work's short name, never cut: "#118", "AC-200", "app#103"; new work: "in app"
+  title?: string // the work in words
+  state: Journey['state']
+  effect: Effect
+  ended?: string // ISO: when its last run ended
+}
+/** GET /frontdesk/to: who gets these words if they are sent now. `why`: one whole sentence, shown as it is. No `to`: nobody
+ *  yet, and `why` says what is missing. */
+export type Address = { to?: Choice; why: string }
+/** GET /frontdesk/choices: whom the person can pick. `more`: the other open work, for the list's search. */
+export type Choices = { now: Choice[]; earlier: Choice[]; fresh: Choice[]; more: Choice[] }
 export type Routed = {
   id: string
   text: string
   at: string // ISO
-  verdict: 'steer' | 'start' | 'held' | 'sent' | 'cancelled' | 'failed'
+  // held: nobody is sure where it goes, the person says; waits: it has its agent, which gets it when its run stops
+  verdict: 'steer' | 'start' | 'held' | 'waits' | 'sent' | 'cancelled' | 'failed'
   target?: Target
   run?: string // steer: the run it goes to
+  effect?: Effect // what sending it does (none: it has nowhere to go yet)
   intent?: string
   by: 'rule' | 'model' | 'you'
   why: string // a few plain words: "PR #102 is named", "its agent is running"

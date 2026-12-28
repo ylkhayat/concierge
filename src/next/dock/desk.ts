@@ -194,6 +194,8 @@ export function receiptOf(r: Routed): string {
         : /^DRAFT-\d+$/.test(r.target?.id ?? '') // (publishing is off: the task is held here, server/drafts.ts)
           ? `${to} held here · agent started`
           : `${to} created · agent started`
+    case 'waits':
+      return `Held for ${to} · sent when it stops`
     case 'cancelled':
       return 'Not sent'
     case 'failed':
