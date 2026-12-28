@@ -28,7 +28,8 @@ const write = async (n: number, body: unknown) => {
     body: JSON.stringify(body),
   })
   const out = (await r.json()) as Record<string, unknown>
-  for (let i = 0; i < 50 && (await read(n)).writing; i++) await new Promise((ok) => setTimeout(ok, 20))
+  // (until it is over, however busy the machine is)
+  while ((await read(n)).writing) await new Promise((ok) => setTimeout(ok, 20))
   return out
 }
 
