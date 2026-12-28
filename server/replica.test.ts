@@ -1751,3 +1751,65 @@ test(
     }
   },
 )
+
+for (const [i, then] of (['an older value of it', 'nothing new'] as const).entries())
+  test(
+    `the lease comes while the last of a whole state is on its way: what this machine saves then is its own work, kept aside and said when the other one runs Concierge again and has ${then}`,
+    { timeout: 60_000 },
+    async () => {
+      const lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
+      writeFileSync(lease, 'win')
+      const entries: [string, string][] = [['prs/o/r#1', JSON.stringify({ title: 'on win' })]]
+      const theirs = new StateDb(':memory:')
+      theirs.replace(new Map(entries))
+      // win: all of its state, and jobs that come in a second answer, which waits until it is let go
+      let asked = () => {},
+        letGo = () => {}
+      const second = new Promise<void>((ok) => (asked = ok)),
+        free = new Promise<void>((ok) => (letGo = ok))
+      let later = 0,
+        head = 7
+      const win = createServer((req, res) => {
+        let body = ''
+        req.on('data', (c) => (body += c))
+        req.on('end', async () => {
+          const { since, after } = JSON.parse(body)
+          const at = () => ({ speaks: 3, epoch: 'e', head, proc: 'p' })
+          const answer = (o: object, code = 200) => {
+            res.writeHead(code, { 'content-type': 'application/json' })
+            res.end(JSON.stringify(o))
+          }
+          if (req.url === '/x/replica-page') return answer({ ...at(), part: after ? [] : entries })
+          if (req.url !== '/x/replica') return answer({ error: 'no' }, 500)
+          const says = { upto: head, digest: theirs.digest(), taken: {} }
+          if (!since) return answer({ ...at(), ...says, count: 1, ...(!later && { jobsMore: true }) })
+          if (!later++) {
+            asked()
+            await free
+          }
+          const changes = since < head ? entries.map(([key, value]) => ({ key, value })) : []
+          answer({ ...at(), ...says, changes })
+        })
+      })
+      await new Promise<void>((ok) => win.listen(48141 + 2 * i, '127.0.0.1', ok))
+      const mac = await machine('mac', 48142 + 2 * i, 48141 + 2 * i, 'win', 'a'.repeat(64), lease)
+      try {
+        await second
+        assert.equal((await mac.ask()).prs['o/r#1'].title, 'on win')
+        writeFileSync(lease, 'mac')
+        mac.set('o/r#1', { title: 'late' })
+        await until(async () => (await mac.ask()).prs['o/r#1'].title === 'late')
+        letGo()
+        await until(async () => (await mac.ask()).status.following === undefined)
+        if (then !== 'nothing new') head = 8
+        writeFileSync(lease, 'win')
+        await until(async () => (await mac.ask()).prs['o/r#1'].title === 'on win')
+        await until(async () => /held work win had never taken \(its own\)/.test((await mac.ask()).alerts.join(' ')))
+        assert.ok(kept(mac).some((c) => c['o/r#1'] === 'late'))
+      } finally {
+        letGo()
+        win.close()
+        mac.p.kill()
+      }
+    },
+  )

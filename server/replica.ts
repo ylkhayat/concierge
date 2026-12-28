@@ -626,15 +626,16 @@ async function pullState() {
       // (a machine on the version before the patches were apart holds the same in other entries: compared as those)
       const unlike = !!r.digest && r.digest !== digestFor(r.speaks ?? 0) && !unlikes.has(from)
       // (a loss of its own is put right by that machine's whole state, whatever comparing the two says)
-      const same = whole || (!!r.digest && r.digest === digestFor(r.speaks ?? 0))
+      const same = !!r.digest && r.digest === digestFor(r.speaks ?? 0)
       const mine = fleet.machine ? r.taken?.[fleet.machine] : undefined
       if ((unlike || (!same && mine && lostSince(mine))) && !whole && !again) {
         fromTheStart(from)
         again = true
         continue
       }
-      // (a whole copy that still differs: that machine counts entries this one keeps elsewhere. Not asked again and again)
-      if (unlike) {
+      // (a whole copy that still differs: that machine counts entries this one keeps elsewhere. Not asked again and again.
+      // With work of its own since, that is what differs: compared again when it next follows)
+      if (unlike && !db.ownWork) {
         unlikes.add(from)
         console.warn(
           `replica: ${from}'s whole state, taken, is still not what it says it holds: not compared with it again`,
@@ -645,7 +646,9 @@ async function pullState() {
         db.setKv('epoch', replaced(epoch()))
         leftCopy()
       }
-      if (same) inStep(from, r)
+      // (by what is here now, not by the whole state of an answer before: the lease may have come here since, and what was
+      // saved then is this machine's own)
+      if (same && !r.whole) inStep(from, r)
       Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
       break
     }
