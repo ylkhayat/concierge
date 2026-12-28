@@ -1,9 +1,9 @@
 // Which Work a closed PR is in (app/works.ts): the same one, with the same id, from whichever side it is read.
+import './test-port.ts'
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import type { Pr } from './store.ts'
 
-process.env.PORT = '0'
 const { server } = await import('./app/align.ts')
 const { state } = await import('./store.ts')
 const { rememberSaid, workOfMember } = await import('./app/works.ts')

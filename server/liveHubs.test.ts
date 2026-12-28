@@ -1,5 +1,6 @@
 // The live lists (app/stream.ts prsHub, app/ticketBoard.ts execHub) are built for the pages that show them: with none
 // open a change builds nothing, and a page that comes back is given what changed while it was away.
+import './test-port.ts'
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import { after, test } from 'node:test'

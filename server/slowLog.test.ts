@@ -1,4 +1,5 @@
 // What the log says when something held the server's one thread: which job it was, by name.
+import './test-port.ts'
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'

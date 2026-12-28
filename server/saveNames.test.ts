@@ -1,4 +1,5 @@
 // The writers that save often say what they changed: their saves read those entries and nothing else (saves.ts).
+import './test-port.ts'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'

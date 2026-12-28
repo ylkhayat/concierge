@@ -1,5 +1,6 @@
 // An answer whose closing block can't be read, end to end through the runner against a stand-in CLI: asked for once
 // more in the same conversation, busy until then, and a failure with its own kind when it fails again.
+import './test-port.ts'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'

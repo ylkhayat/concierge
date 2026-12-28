@@ -1,9 +1,9 @@
 // The front desk's routes on the real app (server/app/frontDesk.ts), with an empty state: the shapes of the contract
 // (dev/overhaul/front-desk.md), and that nothing is sent or asked of a model when there is nothing to send to.
+import './test-port.ts'
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 
-process.env.CONCIERGE_PORT = '0' // (any free one: another test's app may hold the usual one)
 const { state } = await import('./store.ts')
 state.settings.dailyBudgetUsd = 0 // today's budget is reached: no test here can reach a real model
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them

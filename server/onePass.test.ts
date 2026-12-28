@@ -1,4 +1,5 @@
 // A pass over every pull request reads each of them once (onePass.ts), and finds what reading it anew each time finds.
+import './test-port.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Ticket } from './linear.ts'
