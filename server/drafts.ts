@@ -88,6 +88,7 @@ export type Named = {
   handed?: Record<string, unknown>
   workOf?: Record<string, string>
   aside?: string[]
+  snoozed?: Record<string, unknown>
   pinned?: Record<string, string>
 }
 /** A draft was published as `to`: what named it names the ticket. Returns the keys of what changed, for the saver. */
@@ -107,6 +108,7 @@ export function rekey(s: Named, from: string, to: string): string[] {
   move(s.handed, from, to, 'handed')
   move(s.workOf, `ticket:${from}`, `ticket:${to}`, 'workOf')
   move(s.pinned, `ticket:${from}`, `ticket:${to}`, 'pinned')
+  move(s.snoozed, `ticket:${from}`, `ticket:${to}`, 'snoozed')
   if (s.aside?.includes(`ticket:${from}`)) {
     s.aside = s.aside.map((x) => (x === `ticket:${from}` ? `ticket:${to}` : x))
     changed.push('aside')

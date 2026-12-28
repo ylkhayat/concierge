@@ -155,6 +155,8 @@ export const WorkspaceBody = v.looseObject({ owner: text, on: flag })
 export const TrackerBody = v.looseObject({ owner: text, tracker: text })
 /** POST /pins and /aside: bookmark (on) or drop one (key: "pr:<id>" or "ticket:<id>"). */
 export const PinBody = v.looseObject({ key: v.string(), on: flag })
+/** POST /snooze: away until it changes, or until a time (ISO); on: false brings it back. */
+export const SnoozeBody = v.looseObject({ key: v.string(), on: flag, until: text })
 /** POST /lane: the lane of what is being typed (asked: what it answers). */
 export const LaneBody = v.looseObject({ text: v.string(), asked: text })
 /** POST /auto-start: review what arrives without being asked. */

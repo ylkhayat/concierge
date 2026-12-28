@@ -422,6 +422,7 @@ type State = {
   }
   desk?: import('./frontDesk.ts').Kept[] // the front desk's messages not yet sent (frontDesk.ts): held ones wait across a restart
   aside?: string[] // set aside, out of the way until you bring them back: "pr:<id>", "stack:<repo>#<bottom>", "ticket:<id>"
+  snoozed?: Record<string, import('./snooze.ts').Snooze> // out of the Inbox until they change or a time comes, by the same keys (snooze.ts)
   pinned?: Record<string, string> // bookmarked PRs and tickets ("pr:<id>", "ticket:<id>") → their state when last seen (pins.ts)
 }
 

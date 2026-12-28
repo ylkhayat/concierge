@@ -104,6 +104,7 @@ import { logged, resume } from './webhookIntake.ts'
 import { app } from './works.ts'
 import { commandFor } from '../skillScan.ts'
 import { planHold } from '../plans.ts'
+import { snoozedView, ticketSig, type Snoozed } from '../snooze.ts'
 
 export type PrHealth = Awaited<ReturnType<typeof prHealth>>
 export let issuesAt = 0 // when your GitHub issues were last searched (the ticket sync)
@@ -120,6 +121,7 @@ export type TicketView = Omit<Ticket, 'prs'> & {
   replanning?: string
   cut?: true
   aside?: boolean
+  snoozed?: Snoozed // out of the Inbox until it changes or a time comes (snooze.ts)
   queued?: Queued
   waitsOn?: string
   background: number
@@ -280,6 +282,16 @@ export function buildTicketViews(): TicketView[] {
   })
   // the tickets that ship together (their PRs stacked on GitHub, or one run's), for the list to keep as one
   const stacks = ticketStacks(views, (k) => state.prs[k]?.stack)
+  const sigOf = (key: string) => sigOfTicketKey(key, views, stacks)
+  const snoozedOf = (id: string): Snoozed | undefined => {
+    if (!state.snoozed) return undefined
+    const group = stacks.get(id)
+    for (const k of [`ticket:${id}`, ...(group ? [`stack:ticket:${group.key}`] : [])]) {
+      const s = snoozedView(state.snoozed[k], () => sigOf(k))
+      if (s) return s
+    }
+    return undefined
+  }
   // dimmed for now: until its state moves on (another bucket), then it's back to normal by itself
   return views.map((v) => ({
     ...v,
@@ -287,9 +299,21 @@ export function buildTicketViews(): TicketView[] {
     aside: !!state.aside?.some(
       (k) => k === `ticket:${v.id}` || (!!stacks.get(v.id) && k === `stack:ticket:${stacks.get(v.id)!.key}`),
     ),
+    snoozed: snoozedOf(v.id),
     pinned: `ticket:${v.id}` in pins(),
     dimmed: state.dimmed?.[v.id] === v.bucket,
   }))
+}
+/** The fingerprint of a ticket or of the tickets that ship together ("ticket:<id>", "stack:ticket:<key>") as they are. */
+export function sigOfTicketKey(
+  key: string,
+  views: Parameters<typeof ticketSig>[0] = ticketViews(),
+  stacks?: Map<string, TicketStack>,
+): string | undefined {
+  const of = key.startsWith('stack:ticket:') ? key.slice('stack:ticket:'.length) : undefined
+  const group = (t: (typeof views)[number]) => (stacks ? stacks.get(t.id) : (t as TicketView).stack)?.key
+  const found = views.filter((t) => (of === undefined ? `ticket:${t.id}` === key : group(t) === of))
+  return found.length ? ticketSig(found) : undefined
 }
 export const handedView = (h: TicketHandover, all: TicketPr[]): HandedView => {
   const main = mainOf(h, isOpen)!

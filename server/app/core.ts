@@ -51,6 +51,8 @@ import { dropClosed } from './stream.ts'
 import { autoClean, cap, ticketViews } from './ticketBoard.ts'
 import { flushHooks, heartbeat, hookBusy, refreshBaseMaps } from './webhookIntake.ts'
 import { draftsFor } from '../replies.ts'
+import { countsOf } from '../held.ts'
+import { prSig, snoozedView, type Snoozed } from '../snooze.ts'
 import { viewOf } from '../threads.ts'
 import { viewOf as notesOf } from '../notes.ts'
 import { viewFlow } from '../flow.ts'
@@ -64,6 +66,8 @@ export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & {
   turns?: Record<string, import('../threads.ts').ThreadView> // by thread id: your turns on it and what the agent concluded (threads.ts)
   replanning?: string
   aside?: boolean
+  snoozed?: Snoozed // out of the Inbox until it changes or a time comes (snooze.ts)
+  held?: { fixes: number; replies: number } // what Publish will send from it (held.ts)
   queued?: Queued
   hasBody: boolean
   background: number
@@ -183,7 +187,32 @@ function viewsNow(): PrView[] {
 }
 /** What the board's feedback reads beside the threads (PrView): each drafted or posted reply by the comment it answers,
  *  whether a fix waits for Publish, and when one last landed. */
-export function feedbackOf(id: string): Pick<PrView, 'replied' | 'fixWaiting' | 'fixLandedAt' | 'turns' | 'notes'> {
+/** How many fixes and replies wait for Publish on it. */
+export const heldCounts = (id: string) => countsOf(pendingFor(state.fixes, id), draftsFor(state.replies, id))
+/** The fingerprint of a pull request or of a whole stack ("pr:<id>", "stack:<repo>#<bottom>") as it is now. */
+export function sigOfPrKey(key: string): string | undefined {
+  const id = key.slice(key.indexOf(':') + 1),
+    p = state.prs[id]
+  if (!p) return undefined
+  const all = key.startsWith('stack:') && p.stack ? p.stack.map((x) => state.prs[`${x.repo}#${x.number}`]) : [p]
+  return prSig(
+    all.filter((x) => !!x),
+    heldCounts,
+  )
+}
+function snoozedPr(p: Pr): Snoozed | undefined {
+  if (!state.snoozed) return undefined
+  const keys = [`pr:${p.id}`, ...(p.stack ? [`stack:${p.repo}#${p.stack[0].number}`] : [])]
+  for (const k of keys) {
+    const s = snoozedView(state.snoozed[k], () => sigOfPrKey(k))
+    if (s) return s
+  }
+  return undefined
+}
+export function feedbackOf(
+  id: string,
+): Pick<PrView, 'replied' | 'fixWaiting' | 'held' | 'fixLandedAt' | 'turns' | 'notes'> {
+  const held = heldCounts(id)
   const turns = viewOf(state.threads ?? {}, id),
     notes = notesOf(state.notes ?? {}, id)
   const replies = perPass('repliesByPr', '', () => groupBy(Object.values(state.replies ?? {}), (r) => r.pr)),
@@ -209,7 +238,8 @@ export function feedbackOf(id: string): Pick<PrView, 'replied' | 'fixWaiting' | 
           ]),
       ),
     }),
-    ...(pendingFor(state.fixes, id).length && { fixWaiting: true }),
+    ...(held.fixes && { fixWaiting: true }),
+    ...((held.fixes || held.replies) && { held }),
     ...(landed && { fixLandedAt: landed }),
     ...(turns && { turns }),
     ...(notes && { notes }),
@@ -341,6 +371,7 @@ function baseViewsNow(): PrView[] {
           (!said || said.flow.state === 'waiting') && p.mine && p.stack && p.stack.length > 1 && p.job?.state === 'done'
             ? (q0.job?.next?.steps ?? []).filter((x) => x.kind === 'do' && agentWork(q0.job?.next, x.text))
             : []
+        const snoozed = snoozedPr(p)
         const work = !(q.job?.next?.steps ?? []).length ? workLeft(left.map((x) => x.text)) : undefined
         return {
           ...pr,
@@ -361,6 +392,7 @@ function baseViewsNow(): PrView[] {
           aside: !!state.aside?.some(
             (k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`),
           ),
+          ...(snoozed && { snoozed }),
           hasBody: !!body?.trim(),
           background: openTasks(p.id),
           repoPath,

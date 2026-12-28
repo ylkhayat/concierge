@@ -22,8 +22,13 @@ import { visualHeaders } from '../boardVisuals.ts'
 import { PinBody } from '../../shared/api.ts'
 import { machinesRoutes } from '../routes/machines.ts'
 import { prTarget, ticketTarget } from './alertsFeed.ts'
-import { type PrView, views } from './core.ts'
-import { type TicketView, execBoard, ticketViews } from './ticketBoard.ts'
+import { type PrView, sigOfPrKey, views } from './core.ts'
+import { inboxRoutes, wake, type Deps as InboxDeps } from '../routes/inbox.ts'
+import { fixesOf, repliesOf, type HeldPr } from '../held.ts'
+import { pendingFor } from '../fixes.ts'
+import { draftsFor } from '../replies.ts'
+import { every } from '../every.ts'
+import { type TicketView, execBoard, sigOfTicketKey, ticketViews } from './ticketBoard.ts'
 import { forgetMachine, sharedChanged } from './webhookSetup.ts'
 import { app } from './works.ts'
 import { signinHere } from './align.ts'
@@ -202,6 +207,34 @@ export function keepKey(k: SharedKey, v: string | null) {
   console.log(`shared keys: ${KEY_LABEL[k]} ${v ? 'set' : 'removed'}`)
 }
 
+/** What Publish sends with this pull request: its own fixes and replies, or its stack's, one entry for each that has any. */
+function heldFor(id: string): HeldPr[] | undefined {
+  const p = state.prs[id]
+  if (!p) return undefined
+  const all = p.stack && p.stack.length > 1 ? p.stack.map((x) => state.prs[`${x.repo}#${x.number}`]) : [p]
+  return all
+    .filter((x) => !!x)
+    .map((x) => ({
+      id: x.id,
+      number: x.number,
+      title: x.title,
+      fixes: fixesOf(pendingFor(state.fixes, x.id)),
+      replies: repliesOf(draftsFor(state.replies, x.id), x.threads),
+    }))
+    .filter((x) => x.fixes.length || x.replies.length)
+}
+const inbox: InboxDeps = {
+  held: heldFor,
+  sigOf: (key) => (/^(stack:)?ticket:/.test(key) ? sigOfTicketKey(key) : sigOfPrKey(key)),
+  all: () => state.snoozed ?? {},
+  keep: (all) => {
+    state.snoozed = all
+    save()
+    bus.emit('change')
+    bus.emit('exec')
+  },
+}
+
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startScopeView() {
   // the role the page is in comes with each request: what it starts runs that role's commands (roles.ts)
@@ -285,7 +318,6 @@ export function startScopeView() {
     bus.emit('exec')
     return c.json({ ok: true })
   })
-  // bookmarks: on or off for a PR ("pr:<id>") or a ticket ("ticket:<id>")
   // set aside: a PR, a stack or a ticket you can't move on now, out of your lists' way (one quiet folded section) and out
   // of the counts, until you bring it back; kept across devices
   app.post('/aside', async (c) => {
@@ -300,6 +332,10 @@ export function startScopeView() {
     bus.emit('exec')
     return c.json({ ok: true })
   })
+  // what Publish will send, and snooze: server/routes/inbox.ts. A snooze whose time came is let go within half a minute
+  inboxRoutes(app, inbox)
+  every('snoozed', () => void (fleet.mayWrite() && wake(inbox)), 30_000)
+  // bookmarks: on or off for a PR ("pr:<id>") or a ticket ("ticket:<id>")
   app.post('/pins', async (c) => {
     const b = await bodyOf(c, PinBody)
     if (!b.ok) return b.res
