@@ -3774,6 +3774,24 @@ const mock = http
             edits: d.proposal.hunks.filter((h) => h.tag !== 'keep' && h.decision !== 'reject').length,
             at: d.proposal.at,
           })),
+        // (?mock=skillnews: one held until you allow it, and one you picked that is gone)
+        news: /[?&]mock=skillnews\b/.test(req.headers.referer ?? '')
+          ? [
+              {
+                id: 'held:deploy-notes',
+                at: ago(20),
+                title: 'deploy-notes is held: no run uses it until you allow it',
+                text: 'It tells the agent to push without asking',
+                skill: 'deploy-notes',
+              },
+              {
+                id: 'n1',
+                at: ago(90),
+                title: 'A skill you picked is gone',
+                text: 'Its feature is back on the default skill. Review: “house-review” is gone, now “review”.',
+              },
+            ]
+          : [],
         budget: { usd: 10, spentUsd: 0.41 },
       })
     if (p === '/skills/health/version') {

@@ -459,12 +459,10 @@ async function dropSource(url: string, why: string) {
   saveConfig({ skillSources: skillSources().filter((u) => u !== url) })
   fetched = undefined // the list changed: its clone goes and the agents' links are redone
   console.warn(`skills: ${url} is gone (${why}): taken off the list`)
-  const { alert } = await import('./alerts.ts')
-  alert(
-    { kind: 'system', id: 'skills', label: 'Skills', title: 'Skills' },
-    `The skill source ${url.replace(/^https?:\/\/(www\.)?/, '')} can no longer be reached, so it was removed. What used its skills is back on the defaults.`,
-    'info',
-    true,
+  const { skillNote } = await import('./skillNews.ts')
+  skillNote(
+    'A skill source was removed',
+    `${url.replace(/^https?:\/\/(www\.)?/, '')} can no longer be reached. What used its skills is back on the defaults.`,
   )
 }
 /**

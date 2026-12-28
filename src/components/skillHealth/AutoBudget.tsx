@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { useApi } from '../../query.ts'
 import { Group, input, Row } from '../../ui/settings.tsx'
 import type { Ready } from '../../../server/skillAuto.ts'
+import type { SkillNews } from '../../../server/skillNews.ts'
 
-export type ReadyView = { plans: Ready[]; budget: { usd: number; spentUsd: number } }
+export type ReadyView = { plans: Ready[]; news: SkillNews[]; budget: { usd: number; spentUsd: number } }
 
 export function AutoBudget({ saveConfig }: { saveConfig: (body: object, msg: string) => Promise<void> | void }) {
   const q = useApi<ReadyView>('/skills/ready')

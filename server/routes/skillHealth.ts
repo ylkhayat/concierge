@@ -27,6 +27,7 @@ import {
 } from '../skillHealthRun.ts'
 import { autoAnalyse, autoBudget, autoState, readyPlans } from '../skillAuto.ts'
 import { stale } from '../live.ts'
+import { readSkillNote, skillNews } from '../skillNews.ts'
 import { evaluate, whenEvalsChange } from '../skillEvalRun.ts'
 import { healthStore } from '../skillHealthStore.ts'
 import { draftAll, draftProposal, reviewSet, setsView, whenSetsChange } from '../skillSetRun.ts'
@@ -67,8 +68,12 @@ export function skillHealthRoutes(app: App) {
   whenChecked(() => void autoAnalyse().catch((e: Error) => console.warn('skill auto-analyse:', e.message)))
   // the Inbox's line per skill whose plan is ready, and what Analyse spent on its own this month
   app.get('/skills/ready', (c) =>
-    c.json({ plans: readyPlans(), budget: { usd: autoBudget(), spentUsd: autoState().spentUsd } }),
+    c.json({ plans: readyPlans(), news: skillNews(), budget: { usd: autoBudget(), spentUsd: autoState().spentUsd } }),
   )
+  app.post('/skills/news/read', async (c) => {
+    readSkillNote(String((await c.req.json<{ id?: string }>().catch(() => ({}) as { id?: string })).id))
+    return c.json({ ok: true })
+  })
   // checked once shortly after the start (then after every fetch, setup.ts), so the page opens with findings
   setTimeout(() => void checkAll(), 30_000).unref()
   app.get('/skills/health', (c) => c.json(healthView()))

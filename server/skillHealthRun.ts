@@ -699,7 +699,6 @@ const RISKY = new Set(['concierge-conflict', 'contract-removed'])
  */
 function holdNew(ps: Place[], s: Store) {
   const first = !s.baselined
-  const fresh: string[] = []
   for (const sk of Object.values(s.skills)) {
     const p = ps.find((x) => x.key === sk.place)
     if (!p || p.kind !== 'source' || p.owned) continue
@@ -721,18 +720,8 @@ function holdNew(ps: Place[], s: Store) {
       hash: sk.hash,
       why: high.map((f) => f.why.split('. ')[0]),
     }
-    fresh.push(sk.name)
   }
   s.baselined ??= new Date().toISOString()
-  if (fresh.length)
-    void import('./alerts.ts').then(({ alert }) =>
-      alert(
-        { kind: 'system', id: 'skill-health', label: 'Skills', title: 'Skills' },
-        `Held before any run uses ${fresh.length === 1 ? 'it' : 'them'}: ${fresh.join(', ')}. ${fresh.length === 1 ? 'It tells' : 'They tell'} the agent to do what Concierge owns (a merge, its own worktree, an ungated push). Skills, Waits on you: allow, or use the default instead.`,
-        'warn',
-        true,
-      ),
-    )
 }
 
 /** After a fetch (setup.ts sourceClone): check what changed, then lay the removed, held and patched skills over. */

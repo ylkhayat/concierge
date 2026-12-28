@@ -70,13 +70,8 @@ async function forgetGonePicks() {
     )
     .join('; ')
   console.warn(`skills: picks no longer there, back to the defaults (${says})`)
-  const { alert } = await import('./alerts.ts')
-  alert(
-    { kind: 'system', id: 'skills', label: 'Skills', title: 'Skills' },
-    `A skill you picked is no longer there, so its feature is back on the default skill. ${says}.`,
-    'info',
-    true,
-  )
+  const { skillNote } = await import('./skillNews.ts')
+  skillNote('A skill you picked is gone', `Its feature is back on the default skill. ${says}.`)
 }
 async function keep() {
   await forgetGonePicks().catch((e: Error) => console.warn('skills:', e.message))

@@ -394,6 +394,7 @@ type State = {
   upstreamTold?: { at: string; behind: number } // a fork: when it was last told the original repo moved on (index.ts)
   alerts?: Record<string, import('./alerts.ts').Alert> // in-app alerts, one per PR or ticket (alerts.ts)
   conditions?: Record<string, import('../shared/setup.ts').Holds> // what is not as it should be in Concierge itself now (conditions.ts)
+  skillNotes?: import('./skillNews.ts').SkillNote[] // what changed in your skills by itself, until you read it (skillNews.ts)
   here?: import('./whileAway.ts').Here // when you were last in front of a page, on any device (whileAway.ts)
   connected?: string[] // connector fixes applied (e.g. Linear by API key), re-applied when the container is rebuilt
   usage?: import('./usage.ts').Usage // the Claude plan's windows, as the agents last reported them

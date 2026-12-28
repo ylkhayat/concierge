@@ -42,7 +42,7 @@ import { usePublishHeld } from './heldStore.ts'
 import { Meanwhile, useAwayRead, type AwayPart } from './Meanwhile.tsx'
 import { doVerb, RowButton, useRowPublish } from './RowButton.tsx'
 import { plainClick, Reading } from './Rows.tsx'
-import { SkillPlans, useReadyPlans } from './SkillPlans.tsx'
+import { SkillPlans, useSkillLines } from './SkillPlans.tsx'
 import { AwayMenu, SnoozeButton } from './SnoozeButton.tsx'
 import { useHeldList } from './useHeldList.ts'
 import { useItems } from './useInbox.ts'
@@ -293,7 +293,7 @@ export function Inbox({
   onAway: (part: Exclude<AwayPart, 'approved'>) => void
 }) {
   const read = useItems(focus),
-    plans = useReadyPlans(),
+    skills = useSkillLines(),
     setup = useSetup(),
     now = useNow(),
     connected = useConnected(),
@@ -306,7 +306,7 @@ export function Inbox({
     // its sentence and the pane beside it are made of
     { read: awayRead, away: wasAway } = useAwayRead(),
     all =
-      plans && setup && awayRead && (said || !wasAway) && (said || read?.some((i) => !i.away && isYours(i)))
+      skills && setup && awayRead && (said || !wasAway) && (said || read?.some((i) => !i.away && isYours(i)))
         ? read
         : undefined
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set()),
@@ -349,7 +349,7 @@ export function Inbox({
       : undefined
   }
   // nothing needs you: said once, where the rows would be; what moves by itself is under it
-  const calm = !!all && !rows.length && !plans?.length
+  const calm = !!all && !rows.length && !skills?.plans.length && !skills?.news.length
   const pill = open.pill || (unfolded.size ? shut.pill : '')
   const letIn = () => {
     open.letIn()
@@ -615,7 +615,7 @@ export function Inbox({
                     {!folded.has(s.title) && <ul>{draw(s.rows)}</ul>}
                   </section>
                 ))}
-                <SkillPlans plans={plans!} />
+                <SkillPlans {...skills!} />
                 <div className="inbox-closed">
                   {closed.map((g) => (
                     <section key={g.group}>
