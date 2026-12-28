@@ -537,8 +537,12 @@ export function startSelfCheck() {
         addSpend(r.costUsd, r.provider, r.tokens)
         save()
         bus.emit('health')
+        stale(`/prs/${encodeURIComponent(p.id)}/domain`)
       },
-      (e) => console.error(`domain ${p.id}: ${e.message}`),
+      (e) => {
+        console.error(`domain ${p.id}: ${e.message}`)
+        stale(`/prs/${encodeURIComponent(p.id)}/domain`)
+      },
     )
     return c.json({ ok: true })
   })
@@ -605,8 +609,12 @@ export function startSelfCheck() {
         addSpend(r.costUsd, r.provider, r.tokens)
         save()
         bus.emit('health')
+        stale('/stacks/domain')
       },
-      (e) => console.error(`domain ${s.key}: ${e.message}`),
+      (e) => {
+        console.error(`domain ${s.key}: ${e.message}`)
+        stale('/stacks/domain')
+      },
     )
     return c.json({ ok: true })
   })
@@ -642,8 +650,12 @@ export function startSelfCheck() {
         addSpend(r.costUsd, r.provider, r.tokens)
         save()
         bus.emit('health')
+        stale(`/exec/tickets/${encodeURIComponent(t.id)}/domain`)
       },
-      (e) => console.error(`domain ${t.id}: ${e.message}`),
+      (e) => {
+        console.error(`domain ${t.id}: ${e.message}`)
+        stale(`/exec/tickets/${encodeURIComponent(t.id)}/domain`)
+      },
     )
     return c.json({ ok: true })
   })

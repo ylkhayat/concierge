@@ -100,7 +100,11 @@ export function writeDomain(
       kept.set(id, d)
       await mkdir(dir, { recursive: true })
       await writeFile(file(id), JSON.stringify(d))
+      writing.delete(id) // (before it is said: the page that is told reads it again at once)
       done(r)
-    }, fail)
-    .finally(() => writing.delete(id))
+    })
+    .catch((e: Error) => {
+      writing.delete(id)
+      fail(e)
+    })
 }

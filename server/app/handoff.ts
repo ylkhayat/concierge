@@ -460,9 +460,12 @@ export function startHandoff() {
     if (!b.ok) return b.res
     const id = addNote((state.notes ??= {}), p.id, b.body.box, b.body.title, String(b.body.text ?? ''))
     if (!id) return c.json({ error: 'Write your note' }, 400)
+    // (someone else's pull request has no agent here: the answer stays a note)
+    const now = b.body.send && p.mine ? sendNotes(state.notes, p.id, new Date(), id) : undefined
     save(`notes/${id}`)
+    const how = now && sendReply(p, now.text + REPLY_NOTE, String(b.body.text).trim())
     bus.emit('change')
-    return c.json({ ok: true, id, held: heldNotes(state.notes, p.id).length })
+    return c.json({ ok: true, id, ...(how && { sent: how }), held: heldNotes(state.notes, p.id).length })
   })
   app.post('/prs/:id/notes/:note/drop', (c) => {
     const p = pr(c.req.param('id'))

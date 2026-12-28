@@ -38,6 +38,23 @@ test('notes: yours are held, sent together with their box and id, and answered b
   assert.equal(viewOf(l, PR)![1].answer, undefined)
 })
 
+test('notes: an answer goes alone and at once, the notes still held stay held', () => {
+  const l: Ledger = {}
+  const held = addNote(l, PR, 'problem', undefined, 'Mention the refund case.')!,
+    said = addNote(l, PR, 'domain/questions/who-approves', 'Who approves?', 'The security team does.')!
+  const sent = sendHeld(l, PR, new Date(), said)!
+  assert.deepEqual([sent.ids, sent.count], [[said], 1])
+  assert.match(
+    sent.text,
+    new RegExp(`note ${said} on box "domain/questions/who-approves" \\(Who approves\\?\\): The sec`),
+  )
+  assert.ok(!sent.text.includes('refund'))
+  assert.deepEqual(
+    heldOf(l, PR).map((n) => n.id),
+    [held],
+  )
+})
+
 test('notes: the agent leaves its own on a box, once; any note is yours to take off', () => {
   const l: Ledger = {}
   const mine = notesIn(

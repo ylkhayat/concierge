@@ -57,18 +57,29 @@ export const heldOf = (ledger: Ledger, pr: string) =>
   Object.values(ledger).filter((n) => n.pr === pr && n.by === 'you' && !n.sentAt)
 
 const where = (n: Pick<Note, 'box' | 'title'>) => `box "${n.box}"${n.title ? ` (${n.title})` : ''}`
-/** The held notes of a PR as one message for its agent, each with its id and its box; they are marked sent. */
+/** The held notes of a PR as one message for its agent, each with its id and its box; they are marked sent. `only`: that
+ *  one alone goes (an answer you gave to a question of the Board), the others stay held. */
 export function sendHeld(
   ledger: Ledger,
   pr: string,
   now = new Date(),
+  only?: string,
 ): { text: string; ids: string[]; count: number } | undefined {
-  const held = heldOf(ledger, pr).sort((a, b) => a.at.localeCompare(b.at))
+  const held = heldOf(ledger, pr)
+    .filter((n) => !only || n.id === only)
+    .sort((a, b) => a.at.localeCompare(b.at))
   if (!held.length) return undefined
   const lines = held.map((n) => `- note ${n.id} on ${where(n)}: ${n.text.replace(/\s*\n\s*/g, ' ')}`)
   for (const n of held) n.sentAt = now.toISOString()
+  const of = `#${pr.split('#')[1]}`
+  if (only)
+    return {
+      text: `My answer to a question on the Board of ${of}, asked in the words of the business. Take it into account; change code only if it says so. In your closing block's "notes" field say how it stands, by its id.\n\n${lines[0]}`,
+      ids: [only],
+      count: 1,
+    }
   return {
-    text: `My notes on the Board of #${pr.split('#')[1]}, all of them together. Each is about one box of the map (a part of this change). Read every one before you act: one can change what is right for another. Do what each asks, or answer it. In your closing block's "notes" field say how each stands, by its id.\n\n${lines.join('\n')}`,
+    text: `My notes on the Board of ${of}, all of them together. Each is about one box of the map (a part of this change). Read every one before you act: one can change what is right for another. Do what each asks, or answer it. In your closing block's "notes" field say how each stands, by its id.\n\n${lines.join('\n')}`,
     ids: held.map((n) => n.id),
     count: held.length,
   }
