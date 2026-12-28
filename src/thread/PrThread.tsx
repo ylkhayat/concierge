@@ -24,22 +24,21 @@ import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip, type
 import { lastUpdate, ShippingVital, useLaneActions, Vitals } from './Vitals.tsx'
 import { useToolCommands, type Command } from '../ui/Slash.tsx'
 import { reads, useJoined, type Role } from '../role.ts'
-import { DomainView } from './DomainView.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 
 const Explain = lazy(() => import('../components/Explain.tsx'))
 
-type Pane = 'overview' | 'explain' | 'description' | 'turns' | 'ticket' | 'domain' | 'stack'
+type Pane = 'overview' | 'explain' | 'description' | 'turns' | 'ticket' | 'stack'
 // the panel's tab carries over to the next PR, per role (each role keeps its place), and sits in the URL
 const lastPane: Partial<Record<Role, Pane>> = {}
-const PANES: Pane[] = ['overview', 'explain', 'description', 'turns', 'ticket', 'domain', 'stack']
-// what each role's panel has: the code's views for a developer; the domain first for product and design, and of
+const PANES: Pane[] = ['overview', 'explain', 'description', 'turns', 'ticket', 'stack']
+// what each role's panel has: the code's views for a developer; for product and design, of
 // Explain only what isn't technical
 // (the vitals sit over the panel, always; how it changed direction opens from Explain; the tools are the box's / commands)
 const ROLE_PANES: Record<Role, Pane[]> = {
   developer: ['overview', 'explain', 'description'],
-  product: ['overview', 'domain', 'explain', 'description'],
-  design: ['overview', 'domain', 'explain', 'description'],
+  product: ['overview', 'explain', 'description'],
+  design: ['overview', 'explain', 'description'],
 }
 let lastWhole = false
 // how far along shipping is, by what comes next (of 4): a run, going through it, publishing, merging
@@ -93,7 +92,6 @@ const TAB: Record<Pane, string> = {
   description: 'Description',
   turns: 'Turns',
   ticket: 'Ticket',
-  domain: 'Domain',
   stack: 'Stack',
 }
 
@@ -537,7 +535,7 @@ export function PrThread(given: PrThreadProps) {
           ...(props.ticket ? [{ id: 'ticket' as const, label: props.ticket.id }] : []),
           ...panes.map((p) => ({
             id: p,
-            label: p === 'domain' && role === 'design' ? 'Experience' : TAB[p],
+            label: TAB[p],
             fill: p === 'explain',
             rail: p === 'overview',
           })),
@@ -640,8 +638,6 @@ export function PrThread(given: PrThreadProps) {
                 <p className="text-small text-fg-3">No description.</p>
               )}
             </div>
-          ) : shown === 'domain' ? (
-            <DomainView path={`/prs/${enc(pr.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />
           ) : shown === 'turns' ? (
             <div>
               <button onClick={() => setPane('explain')} className={`${ghost} m-2`}>

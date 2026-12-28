@@ -1313,29 +1313,6 @@
       "count": 3
     }
   },
-  "src/thread/DomainView.tsx": {
-    "design/no-corner-off-scale": {
-      "count": 1
-    },
-    "design/no-fixed-max-w-class": {
-      "count": 2
-    },
-    "design/no-raw-palette": {
-      "count": 4
-    },
-    "design/no-refetch-interval": {
-      "count": 1
-    },
-    "design/no-shadow-off-scale": {
-      "count": 1
-    },
-    "design/no-title": {
-      "count": 2
-    },
-    "design/no-value-in-class": {
-      "count": 6
-    }
-  },
   "src/thread/Helpers.tsx": {
     "design/no-refetch-interval": {
       "count": 2

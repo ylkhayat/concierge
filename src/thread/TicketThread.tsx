@@ -25,8 +25,6 @@ import { Composer, Off, ThreadHeader, ThreadLayout } from '../ui/Thread.tsx'
 import { useHeld } from '../held.ts'
 import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip } from './Discussion.tsx'
 import { lastUpdate, ShippingVital, useLaneActions, Vitals } from './Vitals.tsx'
-import { reads, useJoined, type Role } from '../role.ts'
-import { DomainView } from './DomainView.tsx'
 import { useToolCommands, type Command } from '../ui/Slash.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 
@@ -47,13 +45,13 @@ export const YOURS: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => st
   dock: TITLE.dock,
 }
 
-type Pane = 'overview' | 'ticket' | 'domain'
+type Pane = 'overview' | 'ticket'
 // where the ticket is (the Shipping card): progress, while the Next panel says what to do. The card said the Next
 // panel's headline again, just above it
 // (where it is, not an order: "Start it" on the card read as a second button)
 const TICKET_STAGE = (at: number) =>
   `${['Not started', 'Being built', 'In review', 'Shipped'][Math.min(Math.max(at, 1), 4) - 1]} · step ${at} of 4`
-const PANES: Pane[] = ['overview', 'ticket', 'domain']
+const PANES: Pane[] = ['overview', 'ticket']
 let lastPane: Pane | undefined
 
 export function TicketThread(given: TicketThreadProps) {
@@ -91,15 +89,10 @@ export function TicketThread(given: TicketThreadProps) {
   const feedLoading = useFeedLoading(`ticket:${t.id}`)
   const heldRepos = useHeld()
   const held = t.repo ? heldRepos[t.repo] : undefined // no machine can work on its application now: read only
-  // product and design read the ticket's domain beside the ticket; the tools are a developer's
-  // what the roles you joined read here, as the one this page's panes were written for
-  const lens = reads(useJoined())
-  const role: Role = lens.code ? 'developer' : (lens.domain ?? 'developer'),
-    panes: Pane[] = role === 'developer' ? ['overview', 'ticket'] : ['overview', 'ticket', 'domain']
   const [paneState, setPaneState] = useState<Pane>(
     () => PANES.find((p) => p === param('tpane')) ?? lastPane ?? 'overview',
   )
-  const pane: Pane = panes.includes(paneState) ? paneState : 'overview'
+  const pane = paneState
   const setPane = (p: Pane) => {
     lastPane = p
     setPaneState(p)
@@ -370,9 +363,9 @@ export function TicketThread(given: TicketThreadProps) {
       }
       next={dock}
       composer={<Composer>{steer}</Composer>}
-      tabs={panes.map((p) => ({
+      tabs={PANES.map((p) => ({
         id: p,
-        label: p === 'overview' ? 'Overview' : p === 'ticket' ? 'Ticket' : role === 'design' ? 'Experience' : 'Domain',
+        label: p === 'overview' ? 'Overview' : 'Ticket',
         rail: p === 'overview',
       }))}
       tab={pane}
@@ -445,11 +438,6 @@ export function TicketThread(given: TicketThreadProps) {
             onPr={openPr}
             onOpen={() => setPane('ticket')}
             onStack={props.onSelect}
-          />
-        ) : pane === 'domain' ? (
-          <DomainView
-            path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`}
-            focus={role === 'design' ? 'design' : 'product'}
           />
         ) : (
           ticketBody
