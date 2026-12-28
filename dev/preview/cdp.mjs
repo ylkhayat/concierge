@@ -38,6 +38,8 @@ export async function open({ port = 0, width = 1920, height = 1000 } = {}) {
     CHROME,
     [
       '--headless=new',
+      // (a page kept for Back holds its live stream: six of them take every connection, and the next page gets no list)
+      '--disable-features=BackForwardCache',
       '--disable-gpu',
       '--no-sandbox',
       '--hide-scrollbars',
