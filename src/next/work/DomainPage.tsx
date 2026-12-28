@@ -16,6 +16,7 @@ import {
   Reply,
   Scale,
   Shapes,
+  StickyNote,
   WholeWord,
   Zap,
   type LucideIcon,
@@ -28,7 +29,7 @@ import { SkeletonBox } from '../../design/Skeleton.tsx'
 import { attrsOf, type Address } from '../../../shared/boardAddress.ts'
 import { NotePin } from './BoxNotes.tsx'
 import { besideOf, type Change, type DomainCard, type DomainPart, type PartId } from './domainCards.ts'
-import { NotesCtx } from './notes.ts'
+import { answerStands, NotesCtx } from './notes.ts'
 import type { DomainRead } from './useDomain.ts'
 import './domainPage.css'
 
@@ -99,19 +100,25 @@ export function DomainPage({
     questions: (p) =>
       p.cards.map((c) => {
         const said = notes?.list.findLast((n) => n.box === c.key && n.by === 'you')
+        const stands = said && answerStands(said, !!notes?.agent)
         return (
           <li key={c.key} className="dp-card dp-ask" {...at(c)}>
-            {said ? (
+            {stands?.sent ? (
               <CircleCheck aria-hidden className="dp-mark size-3.5" data-done="" />
+            ) : stands ? (
+              <StickyNote aria-hidden className="dp-mark size-3.5" />
             ) : (
               <CircleHelp aria-hidden className="dp-mark size-3.5" />
             )}
             <div className="dp-say">
               <p className="dp-name">{c.title}</p>
-              {said && (
-                <p className="dp-text">
-                  <b>Answered</b> {said.text}
-                </p>
+              {said && stands && (
+                <>
+                  <p className="dp-text">
+                    <b>Your answer</b> {said.text}
+                  </p>
+                  <p className="dp-text">{stands.words}</p>
+                </>
               )}
             </div>
             {pin(c)}

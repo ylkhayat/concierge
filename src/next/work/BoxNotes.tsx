@@ -65,7 +65,7 @@ export function BoxNotes({
               </span>
               <span>
                 <b>{x.by === 'you' ? 'You' : 'Agent'}</b>
-                {x.text} {x.held && <em>held</em>}
+                {x.text} {x.held && c.agent && <em>held</em>}
                 {x.answer && (
                   <span className="xb-note-answer">
                     <b>{NOTE_WORD[x.answer.state] ?? x.answer.state}</b>
@@ -73,7 +73,7 @@ export function BoxNotes({
                   </span>
                 )}{' '}
                 <ActBtn size="sm" variant="ghost" run={() => api(`${c.at}/${x.id}/drop`, {})}>
-                  {x.held ? 'Take back' : 'Remove'}
+                  {x.held && c.agent ? 'Take back' : 'Remove'}
                 </ActBtn>
               </span>
             </li>

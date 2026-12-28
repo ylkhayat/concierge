@@ -22,6 +22,17 @@ export type Notes = {
 export const NotesCtx = createContext<Notes | undefined>(undefined)
 /** The agent's answer on a note, in the page's words. */
 export const NOTE_WORD: Record<string, string> = { done: 'Done', answered: 'Answered', 'needs-you': 'Needs you' }
+/** What became of your answer to a question of the Domain page, as its card says it. `agent`: there is one to send it to. */
+export function answerStands(n: Pick<BoxNote, 'held' | 'answer'>, agent: boolean): { sent: boolean; words: string } {
+  if (!agent) return { sent: false, words: 'Kept as a note' }
+  if (n.held) return { sent: false, words: 'Kept as a note, not sent yet' }
+  return {
+    sent: true,
+    words: n.answer
+      ? `${NOTE_WORD[n.answer.state] ?? n.answer.state}${n.answer.text ? `: ${n.answer.text}` : ''}`
+      : 'Sent to its agent',
+  }
+}
 /** How many notes a box holds, its own and those on the boxes inside it. */
 export const notesAt = (list: readonly BoxNote[], key: string) =>
   list.filter((n) => n.box === key || n.box.startsWith(`${key}/`)).length
