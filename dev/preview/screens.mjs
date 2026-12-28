@@ -260,6 +260,8 @@ export const SCREENS = [
   ['views', 'agents-earlier-full', '/running?earlier=job%3Aacme%2Fapp%23104%3A2', 'developer'],
   // one that says nothing in the middle of its turn: under Needs you, with Stop and the question
   ['views', 'agents-silent', '/running?mock=silent#exec%3Arun-AI-1114', 'developer'],
+  // as silent, but busy in one long command: at work, and it says which and for how long
+  ['views', 'agents-busy', '/running?mock=busy#exec%3Arun-AI-1114', 'developer'],
   ['views', 'agents-earlier-failed', '/running?earlier=exec%3AAC-207%3Ar7', 'developer'],
   ['views', 'agents-earlier-old', '/running?earlier=exec%3AAC-203%3Aold2', 'developer'],
   // at rest: no agent at all, and two that ended a while ago

@@ -141,15 +141,43 @@ test('a run’s stream is read beside its caller: no line is lost to the caller,
   watchers.splice(watchers.indexOf(w), 1)
 })
 
-test('a run silent in the middle of its turn is not responding; one whose turn is over only waits', () => {
-  const end = launched({ purpose: 'agent', provider: 'claude', key: 'acme/app#8' })
+test('a run silent in the middle of its turn is not responding; one whose turn is over only waits', async () => {
+  const end = launched({ purpose: 'agent', provider: 'claude', key: 'acme/app#8', busy: async () => false })
   const l = launchOf('acme/app#8')!,
     from = Date.parse(l.heardAt)
   l.did = 'pnpm test'
-  assert.equal(quietOf(l, from + QUIET_MS - 1), undefined)
-  assert.deepEqual(quietOf(l, from + QUIET_MS), { since: l.heardAt, did: 'pnpm test' })
+  assert.deepEqual(await quietOf(l, from + QUIET_MS - 1), {})
+  assert.deepEqual(await quietOf(l, from + QUIET_MS), { quiet: { since: l.heardAt, did: 'pnpm test' } })
   l.resting = true
-  assert.equal(quietOf(l, from + QUIET_MS), undefined)
+  assert.deepEqual(await quietOf(l, from + QUIET_MS), {})
   end()
   assert.equal(launchOf('acme/app#8'), undefined)
+})
+
+test('a run busy in one long command is at work, however long it says nothing: which command, and since when', async () => {
+  let busy: boolean | Promise<boolean> = true
+  const out = new PassThrough(),
+    line = async (m: object) => {
+      out.write(`${JSON.stringify(m)}\n`)
+      await new Promise((r) => setTimeout(r, 5))
+    }
+  const end = launched({ purpose: 'agent', provider: 'claude', key: 'acme/app#9', out, busy: async () => busy })
+  out.on('data', () => {})
+  const l = launchOf('acme/app#9')!
+  const use = { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test --run' } }
+  await line({ type: 'assistant', message: { content: [use] } })
+  const at = l.heardAt,
+    late = Date.parse(at) + QUIET_MS
+  assert.deepEqual(await quietOf(l, late), { runs: { since: at, cmd: 'pnpm test --run' } })
+  // nothing runs under it any more, though its command never came back: that is not responding
+  busy = false
+  assert.deepEqual(await quietOf(l, late), { quiet: { since: at, did: 'pnpm test --run' } })
+  // its command ended: what runs under it now is not that one, so none is named
+  busy = true
+  await line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] } })
+  assert.deepEqual(await quietOf(l, Date.parse(l.heardAt) + QUIET_MS), { runs: { since: l.heardAt } })
+  // a check that never answers is no reason to say it hangs, nor to keep the page waiting
+  busy = new Promise(() => {})
+  assert.deepEqual(await quietOf(l, Date.parse(l.heardAt) + QUIET_MS, 10), { runs: { since: l.heardAt } })
+  end()
 })

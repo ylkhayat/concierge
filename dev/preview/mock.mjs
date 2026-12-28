@@ -3648,6 +3648,9 @@ const mock = http
               ...(/mock=silent/.test(req.headers.referer ?? '') && {
                 quiet: { since: ago(12), did: 'ran `pnpm test server/mail`' },
               }),
+              ...(/mock=busy/.test(req.headers.referer ?? '') && {
+                runs: { since: ago(12), cmd: 'pnpm test server/mail' },
+              }),
               costUsd: 0.62,
               session: 'mock-session-2',
               tasks: 1,

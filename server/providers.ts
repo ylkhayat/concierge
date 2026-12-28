@@ -10,6 +10,7 @@ import { linearReadsOnly, mergeSettings, offDeny, type Purpose } from './launch.
 import { opencodeConfig, opencodeEnv, opencodeModels } from './opencode.ts'
 import { codexServers, copilotServers, outOfSet, SET_FLAG, takeRule, type McpRule } from './connectorSets.ts'
 import { endLate, launched } from './launches.ts'
+import { busyUnder } from './background.ts'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { launch } from './sandbox.ts'
 import { capOf, runIdOf, telemetryEnv, telemetryPort, watchRun } from './telemetry.ts'
@@ -1025,12 +1026,19 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
   // this is spawnProcess, untouched (no env change, no signal change).
   // every run is in the register of what is at work from here to its end (launches.ts)
   const endOf = (code: number | null) => (code ? new Error(`it ended with code ${code}`) : undefined)
-  const registered = (out: Readable) =>
-    launched({ purpose: opts.purpose, provider: p, key: opts.runFor, work: opts.work, out })
+  const registered = (child: AgentProcess) =>
+    launched({
+      purpose: opts.purpose,
+      provider: p,
+      key: opts.runFor,
+      work: opts.work,
+      out: child.stdout,
+      busy: () => busyUnder(child.pid),
+    })
   const run = telemetryRunEnv(opts.runId, kindOf(p))
   if (!run) {
     const plain = spawnProcess(p, args, opts),
-      ended = registered(plain.stdout)
+      ended = registered(plain)
     plain.once('close', (code) => ended(endOf(code)))
     plain.once('error', ended)
     endLate(plain, opts.purpose, opts.limitMs)
@@ -1049,7 +1057,7 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
     abort: () => ctrl.abort(),
     ...(opts.runFor && { for: opts.runFor }),
   })
-  const ended = registered(child.stdout)
+  const ended = registered(child)
   child.once('close', stop)
   child.once('close', (code) => ended(endOf(code)))
   child.once('error', ended)

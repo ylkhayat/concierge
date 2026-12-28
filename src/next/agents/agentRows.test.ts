@@ -288,6 +288,14 @@ test('a row says how its run stands in the words every list uses, what it is for
       .section,
     'needs',
   )
+  // busy in one long command: at work, and it says which and for how long
+  const runs = { since: new Date(Date.now() - 12 * 60_000).toISOString(), cmd: 'pnpm test' }
+  assert.deepEqual(at({ state: 'running', doing: 'Revising', runs }), [
+    'Working',
+    'Work',
+    'running `pnpm test` for 12m',
+  ])
+  assert.equal(at({ state: 'running', runs: { since: runs.since } })[2], 'running a command for 12m')
   assert.equal(
     at({ state: 'running', asked: { at: until, answer: 'Waiting on the suite' } })[2],
     'it says: Waiting on the suite',

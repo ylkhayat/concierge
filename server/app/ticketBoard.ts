@@ -1519,12 +1519,14 @@ export function startTicketBoard() {
       { name: fleet.machine ?? 'this machine', up: true, here: true },
       ...[...machines.values()].map((m) => ({ name: m.name, up: !!m.status, here: false })),
     ]
-    // one that says nothing in the middle of its turn, and what it answered when you asked (launches.ts)
-    const heard = runs.map((r) => {
-      const l = r.state === 'running' ? launchOf(r.key) : undefined,
-        quiet = l && quietOf(l)
-      return { ...r, ...(quiet && { quiet }), ...(l?.asked && { asked: l.asked }) }
-    })
+    // one that says nothing in the middle of its turn (busy in a long command, or not responding), and what it answered
+    // when you asked (launches.ts)
+    const heard = await Promise.all(
+      runs.map(async (r) => {
+        const l = r.state === 'running' ? launchOf(r.key) : undefined
+        return { ...r, ...(l && (await quietOf(l))), ...(l?.asked && { asked: l.asked }) }
+      }),
+    )
     return c.json({
       runs: heard.sort(
         (a, b) =>

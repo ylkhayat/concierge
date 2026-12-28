@@ -39,6 +39,8 @@ export type Run = {
   repo?: string
   /** it says nothing in the middle of its turn: since when, and what it did last (server/launches.ts quietOf) */
   quiet?: { since: string; did?: string }
+  /** as silent, but at work: a command has run under it since then */
+  runs?: { since: string; cmd?: string }
   /** you asked what it is doing, and what it said to that */
   asked?: { at: string; answer?: string; answeredAt?: string }
 }
@@ -230,6 +232,11 @@ export function keepVanished(live: AgentRow[], prev: AgentRow[], now: number): A
   return [...live, ...kept]
 }
 
+/** A run that says nothing because a command of its is still going: which, and for how long. */
+const busyWords = (x: NonNullable<Run['runs']>, now: number) =>
+  `running ${x.cmd ? `\`${x.cmd}\`` : 'a command'} for ${elapsed(x.since, now)}`
+const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
+
 /** What a row says under its title: what it is doing now, then where. Plain words. */
 export function lineOf(r: AgentRow, now: number): string {
   if (r.vanishedAt) return 'Finished just now'
@@ -252,7 +259,11 @@ export function lineOf(r: AgentRow, now: number): string {
       ...(run.quiet.did ? [`last: ${run.quiet.did}`] : []),
     )
   else if (run.state === 'running')
-    parts.push(run.doing ?? 'Working', ...(r.where ? [r.where] : []), ...(help ? [help] : []))
+    parts.push(
+      run.runs ? upper(busyWords(run.runs, now)) : (run.doing ?? 'Working'),
+      ...(r.where ? [r.where] : []),
+      ...(help ? [help] : []),
+    )
   else if (run.state === 'queued') parts.push('Queued')
   else if (job)
     parts.push(`Running a job: ${job.run}${job.on ? `, on ${job.on}` : ''}`, ...(giveUp(job) ? [giveUp(job)] : []))
@@ -280,7 +291,12 @@ export function hintOf(r: AgentRow): string {
   if (failed) return `Its job failed: ${failed.run}`
   if (run.quiet) return silentWords(run)
   if (run.state === 'running')
-    return [run.doing ?? 'Working', run.helpers ? n(run.helpers, 'helper') : ''].filter(Boolean).join(' · ')
+    return [
+      run.runs ? busyWords(run.runs, Date.now()) : (run.doing ?? 'Working'),
+      run.helpers ? n(run.helpers, 'helper') : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
   if (run.state === 'queued') return 'Queued'
   if (job) return `Running a job: ${job.run}`
   if (watch) return `Watching ${watch.check}, then ${watch.then}`

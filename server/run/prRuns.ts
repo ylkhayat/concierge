@@ -700,7 +700,7 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   }
   // one on another machine is in this machine's register too (launches.ts): it is this one that has the run
   const registered = (child: ReturnType<typeof remoteAgent>) => {
-    const ended = launched({ purpose: 'agent', provider, key: o.key, out: child.stdout })
+    const ended = launched({ purpose: 'agent', provider, key: o.key, out: child.stdout, busy: child.busy })
     child.once('close', () => ended())
     child.once('error', ended)
     return child

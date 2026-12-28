@@ -18,7 +18,8 @@ import { scrub } from './scrub.ts'
  *  `asked`: the words it was started with. */
 export type Work = { key?: string; label?: string; about?: string; asked?: string }
 /** `heardAt`: when it last said or did something. `did`: its last step. `resting`: its turn is over, so its silence says
- *  nothing. `asked`: you asked what it is doing, and what it said to that. */
+ *  nothing. `open`: the command it waits on now, and since when. `busy`: whether anything runs under it (background.ts
+ *  busyUnder, on the machine it is on), the check its own watch goes by. `asked`: you asked what it is doing, and what it said to that. */
 export type Launch = {
   id: string
   purpose: string
@@ -28,6 +29,8 @@ export type Launch = {
   work?: Work
   did?: string
   resting?: boolean
+  open?: { cmd: string; at: string }
+  busy?: () => Promise<boolean>
   asked?: { at: string; answer?: string; answeredAt?: string }
 }
 /** One line of a run's own stream, parsed (Claude Code's stream-json, or another tool's translated to it). */
@@ -37,7 +40,14 @@ export type Line = {
   parent_tool_use_id?: string | null
   message?: {
     model?: string
-    content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[]
+    content?: {
+      type: string
+      text?: string
+      name?: string
+      input?: Record<string, unknown>
+      id?: string
+      tool_use_id?: string
+    }[]
     usage?: Record<string, number>
   }
   [k: string]: unknown
@@ -69,6 +79,7 @@ export function launched(l: {
   key?: string
   work?: Work
   out?: Readable
+  busy?: () => Promise<boolean>
 }): (e?: unknown) => void {
   const id = `l${++n}`,
     ours = ctx.getStore() ?? l.work,
@@ -83,6 +94,7 @@ export function launched(l: {
     at,
     heardAt: at,
     ...(work && { work }),
+    ...(l.busy && { busy: l.busy }),
   }
   live.set(id, row)
   // (one that says no purpose is another machine's run, started for it here, or a probe: that machine keeps its record)
@@ -109,6 +121,7 @@ const stepOf = (c: { name?: string; input?: Record<string, unknown> }) => {
  *  stream, and the first lines would be gone before they listened. */
 function hear(row: Launch, out: Readable, told: Watcher[]) {
   let buf = ''
+  const open = new Map<string, { cmd: string; at: string }>() // its commands that have not come back yet, oldest first
   const on = (chunk: Buffer | string) => {
     row.heardAt = new Date().toISOString()
     buf += chunk
@@ -123,15 +136,24 @@ function hear(row: Launch, out: Readable, told: Watcher[]) {
       } catch {
         continue
       }
-      if (m.type === 'result') row.resting = true
+      if (m.type === 'result') {
+        row.resting = true
+        open.clear()
+      }
       if (m.type === 'assistant' && !m.parent_tool_use_id) {
         row.resting = false
         for (const c of m.message?.content ?? []) {
-          if (c.type === 'tool_use') row.did = stepOf(c)
-          else if (c.type === 'text' && c.text?.trim() && row.asked && !row.asked.answer)
+          if (c.type === 'tool_use') {
+            row.did = stepOf(c)
+            const cmd = words(c.input?.command)
+            if (cmd && c.id) open.set(c.id, { cmd, at: row.heardAt })
+          } else if (c.type === 'text' && c.text?.trim() && row.asked && !row.asked.answer)
             Object.assign(row.asked, { answer: scrub(c.text).trim().slice(0, 600), answeredAt: row.heardAt })
         }
       }
+      if (m.type === 'user' && Array.isArray(m.message?.content))
+        for (const c of m.message.content) if (c.type === 'tool_result' && c.tool_use_id) open.delete(c.tool_use_id)
+      row.open = [...open.values()][0]
       for (const w of told) w.said?.(row, m, raw)
     }
   }
@@ -146,9 +168,21 @@ function hear(row: Launch, out: Readable, told: Watcher[]) {
 /** How long a run may say nothing before it reads as not responding: a turn's longest quiet step (a test suite, a long
  *  answer being thought out) is mostly shorter. Sooner than what stops it by itself (run/oneRun.ts HANG_MS). */
 export const QUIET_MS = 9 * 60_000
-/** A run gone silent in the middle of its turn: since when, and what it did last. */
-export const quietOf = (l: Launch, now = Date.now()): { since: string; did?: string } | undefined =>
-  !l.resting && now - Date.parse(l.heardAt) >= QUIET_MS ? { since: l.heardAt, ...(l.did && { did: l.did }) } : undefined
+/** A run gone silent in the middle of its turn. Something runs under it (a test suite, a build): it is at work, and
+ *  `runs` says since when and on which command, when that is known. Nothing does: it is not responding (`quiet`), with
+ *  what it did last. A check that says nothing within `ms`, or can't be made, says it is busy: never on a guess. */
+export async function quietOf(
+  l: Launch,
+  now = Date.now(),
+  ms = 3000,
+): Promise<{ quiet?: { since: string; did?: string }; runs?: { since: string; cmd?: string } }> {
+  if (l.resting || now - Date.parse(l.heardAt) < QUIET_MS) return {}
+  const late = new Promise<true>((r) => setTimeout(() => r(true), ms).unref())
+  const busy = l.busy ? await Promise.race([l.busy().catch(() => true), late]) : true
+  return busy
+    ? { runs: { since: l.open?.at ?? l.heardAt, ...(l.open && { cmd: l.open.cmd }) } }
+    : { quiet: { since: l.heardAt, ...(l.did && { did: l.did }) } }
+}
 /** The run at work under this key. */
 export const launchOf = (key: string): Launch | undefined =>
   [...live.values()].findLast((l) => l.work?.key === key && l.purpose !== 'small')
