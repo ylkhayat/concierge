@@ -33,12 +33,12 @@ const resumed = args.includes('--resume'), id = given(resumed ? '--resume' : '--
 appendFileSync(process.env.STAND_IN + '/started', JSON.stringify({ id, resumed }) + '\\n')
 let total = 0
 try { total = Number(readFileSync(bill, 'utf8')) } catch {}
-writeFileSync(bill, String(total + 0.5))
 out({ type: 'system', subtype: 'init', session_id: id, mcp_servers: [] })
 const tour = JSON.stringify({ tour: [{ at: 'problem', say: 'It starts here' }, { at: 'checks', say: 'And ends here' }] })
 const text = 'It is fixed.\\n\\n\`\`\`board\\n' + tour + '\\n\`\`\`\\n\\n\`\`\`deck-next\\n{"state":"waiting","directions":[{"title":"Publish it","recommended":true,"steps":[{"act":"agent","text":"Go on","need":"must"}]},{"title":"Split it","steps":[{"act":"agent","text":"Split","need":"must"}]}]}\\n\`\`\`'
 setTimeout(() => {
   out({ type: 'assistant', message: { model: 'big-1', content: [{ type: 'text', text }], usage: { input_tokens: 1000, cache_read_input_tokens: 60000, output_tokens: 1000 } } })
+  writeFileSync(bill, String(total + 0.5)) // (one stopped before its answer, to go on another model, bills nothing)
   out({ type: 'result', subtype: 'success', is_error: false, num_turns: 3, result: text, session_id: id, total_cost_usd: total + 0.5, modelUsage: { 'big-1': { contextWindow: 100000 } } })
   setTimeout(() => process.exit(0), 100)
 }, 100)
@@ -312,6 +312,18 @@ test('what a conversation cost before is its own total, not the sum of the recor
   keep('conv-r')
   assert.deepEqual(goOn(state.runs!['job:acme/app#1:older'], notes), { how: 'continue' })
   assert.equal(pr.job!.sessionCostBefore, 0.2)
+  await until(() => pr.job!.state === 'done')
+})
+
+test('an older conversation is told its own last words when it can’t be resumed, never those of the run after it', async () => {
+  const r = { ...first(), session: 'conv-0', said: 'The export now retries.' }
+  Object.assign(pr.job!, { summary: 'The docs are written.', next: { steps: [{ text: 'Publish the docs' }] } })
+  assert.deepEqual(goOn(r, notes), { how: 'continue' })
+  assert.deepEqual([pr.job!.lastWords, pr.job!.lastSteps], ['The export now retries.', undefined])
+  await until(() => pr.job!.state === 'done')
+  Object.assign(pr.job!, { summary: 'The docs are written.', next: { steps: [{ text: 'Publish the docs' }] } })
+  assert.deepEqual(goOn({ ...r, context: { used: 95, of: 100 } }, notes), { how: 'new' })
+  assert.deepEqual([pr.job!.lastWords, pr.job!.lastSteps], ['The export now retries.', undefined])
   await until(() => pr.job!.state === 'done')
 })
 

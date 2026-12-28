@@ -60,7 +60,17 @@ export function remember(keys: string[], id: string, total: number, provider: Pr
 export const sameProvider = (s: { provider?: ProviderId } | undefined, p: ProviderId) =>
   !!s && (s.provider ?? 'claude') === p
 
-type OwnSession = Pick<NonNullable<Pr['job']>, 'sessionId' | 'resumed' | 'sessionCostBefore' | 'provider' | 'machine'>
+type OwnSession = Pick<
+  NonNullable<Pr['job']>,
+  | 'sessionId'
+  | 'resumed'
+  | 'sessionCostBefore'
+  | 'provider'
+  | 'machine'
+  | 'lastWords' // (what that conversation said last, not the PR's latest run)
+  | 'lastSteps'
+  | 'lastEndedAt'
+>
 // `talk`: the conversation this run goes on in, when it is not the PR's latest (one opened from Earlier, or a new one)
 export function enqueue(
   pr: Pr,

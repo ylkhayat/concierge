@@ -77,6 +77,8 @@ export function goOn(r: RunRecord, notes: { pr: string; exec: string }): { how: 
   const p = r.id.startsWith('job:') ? state.prs[r.key!] : undefined
   if (p) {
     if (p.job?.state === 'queued' || p.job?.state === 'running') return busy
+    // what it is handed if its conversation can't go on: its own last words, not those of a run after it
+    const last = { lastWords: r.said, lastSteps: undefined, lastEndedAt: r.endedAt }
     enqueue(
       p,
       'reply',
@@ -84,13 +86,14 @@ export function goOn(r: RunRecord, notes: { pr: string; exec: string }): { how: 
       said,
       undefined,
       anew
-        ? { sessionId: randomUUID(), resumed: false, sessionCostBefore: 0 }
+        ? { sessionId: randomUUID(), resumed: false, sessionCostBefore: 0, ...last }
         : p.job?.sessionId === r.session
           ? undefined // (the one its next run resumes anyway)
           : {
               sessionId: r.session!,
               resumed: true,
               sessionCostBefore: spent(r),
+              ...last,
               provider: r.provider as ProviderId,
               ...(r.machine && { machine: r.machine }),
             },
