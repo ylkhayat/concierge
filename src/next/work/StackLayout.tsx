@@ -56,7 +56,7 @@ export function StackLayout<Id extends string>({
   crumb: { text: string; href: string; tip: string } // what it is and where: "Stack of 3 · app"
   name: string
   chip: Standing
-  say: { lead: string; rest?: string } // who has the move, then the counts
+  say: { lead: ReactNode; rest?: ReactNode; tip: string } // who has the move, then the counts
   meta?: ReactNode // its size, for the details
   more: MenuItem[]
   rows: ReactNode // its tickets, shown while it has no pull request yet (its pull requests are the list's rows)
@@ -220,7 +220,7 @@ export function StackLayout<Id extends string>({
       publish={publish}
       chip={chip}
       say={{ lead: say.lead, rest: say.rest ?? '', time: '' }}
-      sayTip={[say.lead, say.rest].filter(Boolean).join(' · ')}
+      sayTip={say.tip}
       details={[
         { name: 'Pull requests', node: <span className="nums">{members.length}</span> },
         ...(meta ? [{ name: 'Size', node: meta }] : []),

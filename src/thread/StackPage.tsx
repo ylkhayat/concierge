@@ -28,7 +28,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
-import { useContext, useEffect, useState, type ComponentProps } from 'react'
+import { Fragment, useContext, useEffect, useState, type ComponentProps } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import { useNext } from '../components/Moves.tsx'
 import { useMineList } from '../mine.ts'
@@ -46,7 +46,10 @@ import { refresh, remember, useApi } from '../query.ts'
 import { StatusBadge, statusMeta } from '../components/StatusBadge.tsx'
 import { groupOf } from '../components/ExecList.tsx'
 import { sayHeld } from '../../shared/publish.ts'
-import { mostPressing, stateOfPr, stateOfTicket, tallyOf } from '../../shared/workState.ts'
+import { Count } from '../design/Count.tsx'
+import { useSignals } from '../signals.ts'
+import { HEADING_SIGNAL, prStack, saySignal, ticketStack, type Scope } from '../../shared/signals.ts'
+import { GROUPS, mostPressing, stateOfPr, stateOfTicket, tallyOf } from '../../shared/workState.ts'
 import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
 import { useStackNext } from './StackNext.tsx'
@@ -127,7 +130,13 @@ export function StackPage({
   const standings = members.length
     ? members.map((p) => stateOfPr(p).state)
     : tickets.map((t) => stateOfTicket(t, groupOf(t).id).state)
-  const tallies = tallyOf(standings)
+  // how many stand under each heading, and how many wait on you: the server's numbers for this stack (a pull request in
+  // no stack has no such scope: it is one line, said here)
+  const scope: Scope = {
+    stack: members[0]?.stack ? prStack(members[0]) : members[0] ? undefined : ticketStack(tickets[0]?.stack?.key ?? ''),
+  }
+  const signals = useSignals(scope)
+  const tallies = scope.stack ? GROUPS.map((g) => HEADING_SIGNAL[g]).filter((s) => signals?.[s]) : []
   const fresh = members.filter((p) => p.flow.next === 'run' && !p.job && !p.missing.length)
   // the actions a PR's own menu offers for "its stack", here where the stack is: each says how many PRs it reaches
   const enc = encodeURIComponent,
@@ -548,7 +557,22 @@ export function StackPage({
           all.length > 1 ? `Stack of ${all.length}` : plain(all[0]?.title ?? members[0]?.title ?? stack.title ?? ''),
         // the stack stands where its most pressing pull request does; the sentence counts the rest, in the lists' order
         chip: { state: mostPressing(standings) ?? 'clear' },
-        say: { lead: tallies[0] ?? 'Nothing waits on you', rest: tallies.slice(1).join(' · ') },
+        say: {
+          lead: tallies[0] ? (
+            <Count name={tallies[0]} scope={scope} words />
+          ) : (
+            signals && (scope.stack ? 'Nothing waits on you' : (tallyOf(standings)[0] ?? 'Nothing waits on you'))
+          ),
+          rest:
+            tallies.length > 1 &&
+            tallies.slice(1).map((name, i) => (
+              <Fragment key={name}>
+                {i > 0 && ' · '}
+                <Count name={name} scope={scope} words />
+              </Fragment>
+            )),
+          tip: tallies.map((s) => saySignal(s, signals![s]!)).join(' · '),
+        },
         meta: (
           <span className="text-meta tabular-nums text-fg-3">
             <span className="text-ok-text">+{add}</span> <span className="text-fail-text">−{del}</span>
@@ -582,7 +606,7 @@ export function StackPage({
             : []),
         ],
         labels: {
-          answer: `Waits on you ${asks.length}`,
+          answer: 'Waits on you',
           tickets: tickets.length ? `Tickets ${tickets.length}` : 'Tickets',
         },
       }}
@@ -607,7 +631,13 @@ export function StackPage({
           }
           status={
             <>
-              {fact(asks.length, 'waiting on you', 'wait')}
+              <Pill tone={signals?.['waiting-on-you'] ? 'wait' : 'quiet'}>
+                {signals?.['waiting-on-you'] ? (
+                  <Count name="waiting-on-you" scope={scope} words className="tabular-nums" />
+                ) : (
+                  'Nothing waits on you'
+                )}
+              </Pill>
               {fact(working.length, working.length === 1 ? 'agent working' : 'agents working', 'run')}
               {fact(fresh.length, 'not started', 'quiet')}
               <span className="text-meta tabular-nums text-fg-3">
@@ -823,9 +853,11 @@ export function StackPage({
                 id: 'answer' as const,
                 label: 'Waits on you',
                 badge: (
-                  <span className="ml-1.5 rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text">
-                    {asks.length}
-                  </span>
+                  <Count
+                    name="waiting-on-you"
+                    scope={scope}
+                    className="ml-1.5 rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text"
+                  />
                 ),
               },
             ]

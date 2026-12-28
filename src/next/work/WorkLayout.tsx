@@ -482,7 +482,7 @@ export function WorkLayout({
   primaryWait?: boolean // who has the move isn't read yet: the slot holds its place
   more: MenuItem[]
   chip: Standing
-  say: { lead: string; rest: string; time: string }
+  say: { lead: ReactNode; rest: ReactNode; time: string }
   sayTip: string // the sentence, and the same in full for the pointer and the keyboard
   statusWait?: boolean // how it stands is not read yet: a still bar in the status's place, then the chip and the sentence once
   ledger?: { label: string; body: ReactNode } // while an agent works: its plan and steps, one click away
