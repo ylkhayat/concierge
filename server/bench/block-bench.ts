@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks'
-import { StateDb } from '../db.ts'
+import { Incoming, StateDb } from '../db.ts'
 import { put } from '../merge.ts'
 import { APP, fakeGitHub, fill, isMine, newFix, prId, TOOLS, tickets } from './synthetic-state.ts'
 
@@ -285,17 +285,53 @@ await measure(
   () => db.snapshot(join(root, `copy${++copies}.db`)),
   { runs: 3 },
 )
-const { changesSince } = await import('../replica.ts')
-await measure('copy: the whole state, for another machine', () => JSON.stringify(changesSince(0)), { runs: 3 })
+const { changesSince, pageAfter } = await import('../replica.ts')
+await measure('copy: the whole state, for a machine on the version before', () => JSON.stringify(changesSince(0)), {
+  runs: 3,
+})
+// each page is a request of its own, so the thread is free between two of them (`wait(0)`)
 await measure(
-  'copy: another machine takes the whole state',
-  () => {
-    const theirs = new StateDb(join(root, `theirs${++copies}.db`))
-    for (const c of theirs.replace(whole)) JSON.parse(c.value!)
-    theirs.close()
+  'copy: the whole state, for another machine, in pages',
+  async () => {
+    for (let after = ''; ; await wait(0)) {
+      const { part } = pageAfter(after)
+      JSON.stringify(part)
+      if (!part.length) return
+      after = part.at(-1)![0]
+    }
   },
   { runs: 3 },
 )
+// a new machine takes every entry; one that was away takes what differs
+for (const [who, share] of [
+  ['a new machine', 1],
+  ['a machine with a tenth out of date', 0.1],
+] as const) {
+  let theirs: StateDb
+  await measure(
+    `copy: ${who} takes the whole state, in pages`,
+    async () => {
+      const all = new Incoming(theirs, 'patches')
+      for (let after = ''; ; await wait(0)) {
+        const { part } = JSON.parse(JSON.stringify(pageAfter(after))) as { part: [string, string][] }
+        if (!part.length) break
+        all.add(part)
+        after = part.at(-1)![0]
+      }
+      const changes = all.changes()
+      theirs.write(changes)
+      for (const c of changes) if (c.value !== null && !c.key.startsWith('patches/')) JSON.parse(c.value)
+    },
+    {
+      runs: 3,
+      before: () => {
+        theirs = new StateDb(join(root, `theirs${++copies}.db`))
+        const keep = [...whole].filter((_, i) => i % 10 >= share * 10)
+        if (keep.length) theirs.write(keep.map(([key, value]) => ({ key, value })))
+      },
+    },
+  )
+}
 
 console.table(rows)
 const memory = process.memoryUsage()

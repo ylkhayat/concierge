@@ -135,7 +135,7 @@ const kv = (m: Machine, name: string, k: string) => {
 /** The PRs' titles in each copy it kept of a state it replaced whole. */
 const kept = (m: Machine) =>
   readdirSync(join(m.state, 'snapshots'))
-    .filter((f) => f.startsWith('before-replace.'))
+    .filter((f) => f.startsWith('before-replace.') && f.endsWith('.db')) // (not one still being made)
     .map((f) => {
       const d = new DatabaseSync(join(m.state, 'snapshots', f), { readOnly: true })
       try {
@@ -696,7 +696,7 @@ test(
       let body = ''
       req.on('data', (c) => (body += c))
       req.on('end', () => {
-        const whole = req.url === '/x/replica' && !JSON.parse(body).since
+        const whole = req.url === '/x/replica' && !JSON.parse(body).since // (sent in one answer: the version before)
         if (req.url === '/x/replica' && !whole) later++
         res.writeHead(whole ? 200 : 500, { 'content-type': 'application/json' })
         res.end(
@@ -878,6 +878,112 @@ test(
       assert.deepEqual([...(await mac.ask()).alerts, ...(await win.ask()).alerts], [])
     } finally {
       win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a whole state comes in pages while the machine it comes from goes on working: all of it arrives, and what changed meanwhile too',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'y'.repeat(64)
+    const win = await machine('win', 47971, 47972, 'mac', token)
+    let mac: Machine | undefined
+    const ask = async (path: string, body: object) =>
+      (
+        await fetch(`http://127.0.0.1:47971/x/${path}`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}` },
+          body: JSON.stringify(body),
+        })
+      ).json() as Promise<any>
+    try {
+      for (let i = 0; i < 12; i++) win.set(`o/r#${i}`, { title: `t${i}`, body: 'x'.repeat(700_000) })
+      await until(async () => !!(await win.ask()).prs['o/r#11'])
+      const first = await ask('replica', { speaks: 2 })
+      assert.equal(first.full, undefined)
+      const keys: string[] = []
+      for (let after = '', n = 0; ; n++) {
+        const { part } = await ask('replica-page', { after })
+        if (!part.length) {
+          assert.ok(n >= 4, `${n} pages`)
+          break
+        }
+        assert.ok(JSON.stringify(part).length < 3_000_000)
+        keys.push(...part.map(([k]: [string]) => k))
+        after = keys.at(-1)!
+      }
+      assert.equal(new Set(keys).size, first.count)
+      assert.equal(keys.length, first.count)
+
+      const starting = machine('mac', 47972, 47971, 'win', token)
+      let n = 0
+      const working = setInterval(() => {
+        win.set(`o/r#${n % 12}`, { title: `edited ${n}`, body: 'y'.repeat(700_000) })
+        if (n === 20) win.p.stdin!.write(JSON.stringify({ op: 'del', key: 'o/r#0' }) + '\n')
+        n++
+      }, 30)
+      mac = await starting
+      await until(async () => Object.keys((await mac!.ask()).prs).length > 5)
+      clearInterval(working)
+      win.p.stdin!.write(JSON.stringify({ op: 'del', key: 'o/r#1' }) + '\n')
+      await until(async () => !(await mac!.ask()).prs['o/r#1'] && (await mac!.ask()).status.caughtUp)
+      assert.deepEqual((await mac.ask()).prs, (await win.ask()).prs)
+      assert.ok(!mac.said.some((l) => /not what it says/.test(l)))
+      assert.deepEqual(kept(mac).length <= 1, true) // taken once: in step by the numbers and by what each holds
+    } finally {
+      win.p.kill()
+      mac?.p.kill()
+    }
+  },
+)
+
+test(
+  'a machine cut off in the middle of a whole state keeps its own as it was, and takes the other whole the next time',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'z'.repeat(64)
+    const pr = (title: string) => JSON.stringify({ title })
+    const mac = await machine('mac', 47982, 47981, 'win', token)
+    let proc = 'one',
+      cut = 0
+    // win, whose second page never comes; then it starts again half-way through; then all of it comes
+    const win = createServer((req, res) => {
+      let body = ''
+      req.on('data', (c) => (body += c))
+      req.on('end', () => {
+        const { after, since } = JSON.parse(body)
+        const answer = (o: object, code = 200) => {
+          res.writeHead(code, { 'content-type': 'application/json' })
+          res.end(JSON.stringify(o))
+        }
+        if (req.url === '/x/replica')
+          return answer({ speaks: 2, epoch: 'e', head: 7, upto: 7, proc, ...(since ? { changes: [] } : { count: 2 }) })
+        if (req.url !== '/x/replica-page') return answer({ error: 'no' }, 500)
+        if (!after) return answer({ epoch: 'e', head: 7, proc, part: [['prs/o/r#1', pr('from win')]] })
+        if (after === 'prs/o/r#2') return answer({ epoch: 'e', head: 7, proc, part: [] })
+        if (cut++ < 3) return answer({ error: 'cut' }, 500)
+        const was = proc
+        if (cut < 6) proc = `again ${cut}`
+        answer({ epoch: 'e', head: 7, proc: cut < 6 ? proc : was, part: [['prs/o/r#2', pr('also from win')]] })
+      })
+    })
+    try {
+      win.listen(47981, '127.0.0.1')
+      const seen = new Set<string>()
+      await until(async () => {
+        const s = await mac.ask()
+        if (s.status.stateError) seen.add(s.status.stateError)
+        const titles = Object.values(s.prs).map((p: any) => p.title)
+        if (!titles.length) return false
+        assert.deepEqual(titles.sort(), ['also from win', 'from win'], 'never a part of it')
+        return true
+      })
+      assert.ok(cut >= 6)
+      assert.match([...seen].join(' '), /started again/)
+    } finally {
+      win.close()
       mac.p.kill()
     }
   },

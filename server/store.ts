@@ -445,16 +445,21 @@ const snapshots = (): string[] => {
 let keptCopy = false // a copy was kept at this start: what follows it at once needs no second one
 function keepCopy(d: StateDb, what: string): string {
   keptCopy = true
-  mkdirSync(SNAPSHOTS, { recursive: true })
-  const prefix = `${what}.${basename(DB_FILE)}.`,
-    dest = join(SNAPSHOTS, `${prefix}${Date.now()}.db`)
+  const dest = copyPath(what)
   d.snapshot(dest)
+  keepThree(what)
+  return dest
+}
+const copyPath = (what: string) => {
+  mkdirSync(SNAPSHOTS, { recursive: true })
+  return join(SNAPSHOTS, `${what}.${basename(DB_FILE)}.${Date.now()}.db`)
+}
+const keepThree = (what: string) => {
   for (const f of readdirSync(SNAPSHOTS)
-    .filter((x) => x.startsWith(prefix))
+    .filter((x) => x.startsWith(`${what}.${basename(DB_FILE)}.`) && !UNFINISHED.test(x))
     .sort()
     .slice(0, -3))
     rmSync(join(SNAPSHOTS, f), { force: true })
-  return dest
 }
 // before the database's shape changes (migrations/index.ts): a copy of it as it was, to go back to by hand
 // and the file is checked first (db.ts check): one SQLite finds damaged is not opened
@@ -833,6 +838,12 @@ export const changedAt = () => changed
 export function keepBeforeReplace() {
   timed('copy of the state before it is replaced', () => keepCopy(db, 'before-replace'))
 }
+/** The same copy, made beside the server (db.ts snapshotAside): for a machine that saves nothing of its own meanwhile. */
+export const keepBeforeReplaceAside = () =>
+  timed('copy of the state before it is replaced, made beside the server', async () => {
+    await db.snapshotAside(copyPath('before-replace'))
+    keepThree('before-replace')
+  })
 /** Returns the keys of the entries it changed here. */
 export function applyRemote(got: { key: string; value: string | null }[], full?: Map<string, string>) {
   return full ? timed("another machine's whole state, taken", () => applyChanges(got, full)) : applyChanges(got)

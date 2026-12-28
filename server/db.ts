@@ -69,6 +69,61 @@ export function copyWithoutLog(from: DatabaseSync, dest: string) {
 export const UNFINISHED = /\.unfinished(-journal)?$/
 const COPY_MS = 30 * 60_000 // a copy that takes longer is stuck: half a minute is the longest seen on a busy machine
 
+// How much one answer to another machine holds: a page this size is read, sent and compared in a few milliseconds each,
+// where a whole state held the thread for a second and more on both sides
+const PAGE = 2_000_000
+/** `rows` until they hold PAGE characters, one row at least. */
+function upTo<T extends { value: string | null }>(rows: Iterable<T>): T[] {
+  const out: T[] = []
+  let chars = 0
+  for (const r of rows) {
+    out.push(r)
+    chars += r.value?.length ?? 0
+    if (chars >= PAGE) break
+  }
+  return out
+}
+
+/**
+ * Another machine's whole state as it comes, page by page, beside this one's, which stays as it is until all of it is
+ * here: a machine cut off half-way has its own state still, never a part of each. Only the entries of the kind `ahead`
+ * (a top-level name) that are new here are written as they come: for what means nothing until the entry it belongs to is
+ * here too, and is most of a state's size (patches.ts).
+ */
+export class Incoming {
+  private db: StateDb
+  private theirs = new Map<string, string>()
+  private differ = new Set<string>()
+  private from: number
+  private ahead?: string
+  constructor(db: StateDb, ahead?: string) {
+    this.db = db
+    this.ahead = ahead
+    this.from = db.head()
+  }
+  add(page: [string, string][]) {
+    const now: { key: string; value: string }[] = []
+    for (const [key, value] of page) {
+      this.theirs.set(key, value)
+      const ours = this.db.get(key)
+      if (ours === undefined && this.ahead && key.startsWith(`${this.ahead}/`)) now.push({ key, value })
+      else if (ours !== value) this.differ.add(key)
+    }
+    this.db.write(now)
+  }
+  /** What makes this state theirs. What changed here since the first page is compared again. */
+  changes(): { key: string; value: string | null }[] {
+    for (const k of this.db.changedKeys(this.from)) if (this.theirs.has(k)) this.differ.add(k)
+    return [
+      ...[...this.differ].flatMap((key) => {
+        const value = this.theirs.get(key)!
+        return this.db.get(key) === value ? [] : [{ key, value }]
+      }),
+      ...this.db.keys().flatMap((key) => (this.theirs.has(key) ? [] : [{ key, value: null }])),
+    ]
+  }
+}
+
 export class StateDb {
   private db: DatabaseSync
   private file: string
@@ -460,11 +515,31 @@ export class StateDb {
   oldest(): number {
     return (this.db.prepare('SELECT COALESCE(MIN(seq), 0) AS n FROM changes').get() as { n: number }).n
   }
-  /** What changed after `seq`, at most `limit` changes, oldest first. */
+  /** What changed after `seq`, oldest first: at most `limit` changes, and no more once they hold PAGE characters. */
   since(seq: number, limit = 2000): Change[] {
-    return this.db
-      .prepare('SELECT seq, key, value, at FROM changes WHERE seq > ? ORDER BY seq LIMIT ?')
-      .all(seq, limit) as Change[]
+    return upTo(
+      this.db
+        .prepare('SELECT seq, key, value, at FROM changes WHERE seq > ? ORDER BY seq LIMIT ?')
+        .iterate(seq, limit) as Iterable<Change>,
+    )
+  }
+  /** The entries after `key`, in the order of their keys, until they hold PAGE characters. None: that was the last. */
+  page(key: string): [string, string][] {
+    return upTo(
+      this.db.prepare('SELECT key, value FROM entries WHERE key > ? ORDER BY key').iterate(key) as Iterable<{
+        key: string
+        value: string
+      }>,
+    ).map((r) => [r.key, r.value])
+  }
+  /** The keys that changed after `seq`, each once. */
+  changedKeys(seq: number): string[] {
+    return (this.db.prepare('SELECT DISTINCT key FROM changes WHERE seq > ?').all(seq) as { key: string }[]).map(
+      (r) => r.key,
+    )
+  }
+  keys(): string[] {
+    return (this.db.prepare('SELECT key FROM entries').all() as { key: string }[]).map((r) => r.key)
   }
   getKv(k: string): string | undefined {
     return (this.db.prepare('SELECT v FROM kv WHERE k = ?').get(k) as { v: string } | undefined)?.v

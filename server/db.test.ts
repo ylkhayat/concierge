@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { setImmediate as turn } from 'node:timers/promises'
-import { damaged, StateDb } from './db.ts'
+import { damaged, Incoming, StateDb } from './db.ts'
 
 const fresh = () => new StateDb(join(mkdtempSync(join(tmpdir(), 'rd-db-')), 'state.db'))
 
@@ -327,4 +327,56 @@ test('the digest is the same for the same entries, however they came to be, and 
   a.write([{ key: 'k', value: '1' }])
   b.replace(new Map([['k1', '']]))
   assert.notEqual(a.digest(), b.digest())
+})
+
+test("another machine's whole state, page by page: nothing changes here until it is all in, and what changed here meanwhile is compared again", () => {
+  const theirs = new StateDb(':memory:'),
+    ours = new StateDb(':memory:')
+  const big = 'x'.repeat(900_000)
+  theirs.write([
+    { key: 'a', value: '1' },
+    { key: 'b', value: big },
+    { key: 'c', value: big },
+    { key: 'd', value: big },
+    { key: 'e', value: '5' },
+  ])
+  ours.write([
+    { key: 'a', value: '1' },
+    { key: 'b', value: 'old' },
+    { key: 'gone', value: '1' },
+  ])
+  const was = ours.all(),
+    incoming = new Incoming(ours)
+  let after = '',
+    pages = 0
+  for (let part; (part = theirs.page(after)).length; after = part.at(-1)![0], pages++) incoming.add(part)
+  assert.equal(pages, 2) // a page ends once it holds two million characters
+  assert.deepEqual(ours.all(), was)
+  ours.write([
+    { key: 'a', value: '2' }, // it was the same as theirs when its page came
+    { key: 'new', value: '1' },
+  ])
+  const changes = incoming.changes()
+  assert.deepEqual(changes.map((c) => c.key).sort(), ['a', 'b', 'c', 'd', 'e', 'gone', 'new'])
+  ours.write(changes)
+  assert.deepEqual(ours.all(), theirs.all())
+  assert.deepEqual(incoming.changes(), [])
+  // what may come ahead is written with its page, where it is new here; the rest of the page still waits
+  const early = new Incoming(ours, 'texts')
+  ours.write([{ key: 'texts/1', value: 'mine' }])
+  early.add([
+    ['f', '1'],
+    ['texts/1', 'theirs'],
+    ['texts/2', 'new'],
+  ])
+  assert.deepEqual([ours.get('f'), ours.get('texts/1'), ours.get('texts/2')], [undefined, 'mine', 'new'])
+  // the change log is read in pages too, one change at least
+  assert.deepEqual(
+    theirs.since(0).map((c) => c.key),
+    ['a', 'b', 'c', 'd'],
+  )
+  assert.deepEqual(
+    theirs.since(4).map((c) => c.key),
+    ['e'],
+  )
 })

@@ -3,7 +3,7 @@
 //
 //   the state  a follower asks the holder for its change log since the last change it has (db.ts), every 2s, and
 //              applies it (store.ts applyRemote). A run's update is one entry, a few kilobytes. A follower too far
-//              behind (or new) takes every entry once. A holder that started from an older copy of its state sends
+//              behind (or new) takes every entry once, in pages, and is what it was until it has them all. A holder that started from an older copy of its state sends
 //              nothing of it: it first takes the newest state back from the machines that followed it (leaveCopy). One
 //              that worked on before they could be asked never replaces theirs by its own, nor its own by theirs.
 //   files      what agents and the app write beside the state and that the other machine needs to go on where this
@@ -47,16 +47,19 @@ import {
   heldOnCopy,
   jobs,
   keepBeforeReplace,
+  keepBeforeReplaceAside,
   leftCopy,
   lostChanges,
   saveNow,
   startedFromCopy,
+  timed,
   tookBack,
 } from './store.ts'
 import { against, newestFirst, replaced, sameDatabase, takenBack, untold } from './lineage.ts'
 import type { Conductor } from './conductors.ts'
 import type { Job } from './jobs.ts'
 import { call, staleSource } from './worker.ts'
+import { Incoming } from './db.ts'
 import { PATCHES, together } from './patches.ts'
 import { every } from './every.ts'
 import { expired } from './retention.ts'
@@ -91,8 +94,9 @@ const epoch = () => db.getKv('epoch') ?? (db.setKv('epoch', randomUUID()), db.ge
  * What this version knows of the exchange, said by both sides (a machine on a version before that says nothing: 0), so
  * two versions can follow each other while an update goes round:
  *   1  a fix's patch text is an entry of its own (patches.ts). One that doesn't know is sent whole fixes
+ *   2  a whole state is said by its size, and asked for in pages (pageAfter). One that doesn't know is sent it in one answer
  */
-const SPEAKS = 1
+const SPEAKS = 2
 type Changes = {
   speaks?: number
   epoch: string
@@ -101,7 +105,9 @@ type Changes = {
   term?: number
   more?: boolean
   changes?: { key: string; value: string | null }[]
-  full?: [string, string][]
+  full?: [string, string][] // every entry, for a machine on a version before the pages
+  count?: number // every entry is to be taken: how many there are, to ask for in pages
+  proc?: string // with `count`: the start of that machine that answers, as in each page
   digest?: string // what the entries there hold (db.ts digest), to compare once a follower is at `head`
   jobs?: Job[] // the holder's job rows changed after the follower's `jobsSince` (jobs.ts: not in the change log)
   jobsMore?: boolean
@@ -177,12 +183,16 @@ export function changesSince(
       epoch: mine,
       head,
       upto: head,
-      full: asIs
-        ? [...db.all()]
-        : together(
-            [...db.all(PATCHES)].map(([key, value]) => ({ key, value })),
-            (k) => db.get(k),
-          ).map((c) => [c.key, c.value!]),
+      ...(speaks >= 2 && { count: db.count(), proc }),
+      full:
+        speaks >= 2
+          ? undefined
+          : asIs
+            ? [...db.all()]
+            : together(
+                [...db.all(PATCHES)].map(([key, value]) => ({ key, value })),
+                (k) => db.get(k),
+              ).map((c) => [c.key, c.value!]),
       ...extra,
     }
   const got = db.since(since)
@@ -202,6 +212,19 @@ export function changesSince(
   }
 }
 
+type Page = { epoch: string; head: number; proc: string; part: [string, string][]; term?: number }
+/**
+ * The holder's whole state, a page at a time, in the order of the keys: what comes after the entry `after`. It goes on
+ * changing meanwhile, so the pages are of different moments. What evens them out is the change log: read from the head
+ * said with the count, it holds every change made while the pages were read, and an entry set again to what it is
+ * changes nothing.
+ */
+export function pageAfter(after: string): Page {
+  if (heldOnCopy())
+    throw new Error('its state is an older one of its own: it asks for the newest before it sends its own')
+  return { epoch: epoch(), head: db.head(), proc, part: db.page(after) }
+}
+
 /**
  * A whole copy that would empty this machine: the other side has nothing, or a small fraction of what is here. That is
  * what a machine with a new, empty state looks like (renamed, reinstalled, its file lost), not the fleet's state: taking
@@ -217,11 +240,26 @@ const follow = {
   at: 0,
   error: undefined as string | undefined,
 }
+/** Another machine's whole state, asked for in pages. `moved`: it changed there meanwhile, so its log is still to be read. */
+async function pages(from: string, base: string, first: Changes) {
+  // (a machine that may save writes nothing before it has all of it: its own log would run on for a state it has not taken)
+  const all = new Incoming(db, fleet.mayWrite() ? undefined : PATCHES)
+  for (let after = ''; ;) {
+    const p = await call<Page>(base, token(), 'POST', '/x/replica-page', { after }, 60_000)
+    if (staleSource(p.term) || p.proc !== first.proc || p.epoch !== first.epoch)
+      throw new Error(`${from} started again, or gave way to another, while its state was read: asked for anew`)
+    const last = p.part.at(-1)
+    if (!last) return { all, moved: p.head !== first.head }
+    all.add(p.part)
+    after = last[0]
+  }
+}
 /**
  * One answer from `from`'s change log, taken here: what changed there after the last change this machine has of it, or
- * every entry (this machine is new to it, or too far behind).
+ * every entry (this machine is new to it, or too far behind). `still`: whether its state is the one to have, asked
+ * again before this machine's own is replaced whole (reading all of it takes a while, and the lease may move).
  */
-async function take(from: string, base: string) {
+async function take(from: string, base: string, still: () => boolean) {
   const since = Number(db.getKv(`applied:${from}`) ?? 0),
     known = db.getKv(`epoch:${from}`)
   const r = await call<Changes>(
@@ -249,23 +287,31 @@ async function take(from: string, base: string) {
       `${from}'s state is older than what this machine took from it (its change log is at ${r.head}, this machine has ${since} of it): not taken`,
     )
   let took: string[] = [] // of a whole state: the entries that were not here as they are there
-  if (r.full) {
+  const count = r.count ?? r.full?.length
+  if (count !== undefined) {
     const ours = db.count()
-    if (wouldEmpty(ours, r.full.length))
+    if (wouldEmpty(ours, count))
       throw new Error(
-        `${from} has ${r.full.length} entries where this machine has ${ours}: not taken (its state looks newly made, and taking it would remove what is here)`,
+        `${from} has ${count} entries where this machine has ${ours}: not taken (its state looks newly made, and taking it would remove what is here)`,
       )
-    // replaced whole: what is here is kept aside first (the last three such copies, in snapshots/)
+    const got = r.full ? undefined : await pages(from, base, r)
+    if (got?.moved) r.more = true
+    // replaced whole: what is here is kept aside first (the last three such copies, in snapshots/). A machine that may
+    // save makes it on the spot: nothing it saves then falls between the copy and the state that takes its place
     if (ours)
       try {
-        keepBeforeReplace()
+        if (fleet.mayWrite()) keepBeforeReplace()
+        else await keepBeforeReplaceAside()
       } catch (e) {
         // what a machine on an older copy holds may be nowhere else: not replaced without a copy
         if (startedFromCopy()) throw e
         console.warn(`replica: couldn't keep a copy before taking ${from}'s state: ${(e as Error).message}`)
       }
-    took = applyRemote([], new Map(r.full))
-    console.log(`replica: took all ${r.full.length} entries from ${from}`)
+    if (!still()) throw new Error(`${from} runs Concierge no more: its state is not taken`)
+    took = got
+      ? timed("another machine's whole state, taken", () => applyRemote(got.all.changes()))
+      : applyRemote([], new Map(r.full))
+    console.log(`replica: took all ${count} entries from ${from}`)
   } else if (r.changes?.length) applyRemote(r.changes)
   if (r.jobs?.length) {
     jobs.apply(r.jobs)
@@ -277,7 +323,7 @@ async function take(from: string, base: string) {
   }
   db.setKv(`applied:${from}`, String(r.upto))
   db.setKv(`epoch:${from}`, r.epoch)
-  return { ...r, took }
+  return { ...r, whole: count !== undefined, took }
 }
 /** This machine worked on from an older state of its own (since `went`), and now follows `from`, whose state it took. */
 function tookOver(from: string, went: string, differed: number) {
@@ -308,8 +354,8 @@ async function pullState() {
     if (apart) db.setKv(`applied:${from}`, '0')
     // a long backlog in pages of 2000, then wait for the next tick
     for (let round = 0, again = false, differed = 0; round < 50; round++) {
-      const r = await take(from, peer.base)
-      if (r.full && startedFromCopy()) {
+      const r = await take(from, peer.base, () => fleet.elsewhere() === from)
+      if (r.whole && startedFromCopy()) {
         // what a copy lacked is here: this database holds that machine's state now. From this first answer on, whatever
         // comes of the pages after it: taken whole again, what this machine did would leave the few copies kept
         db.setKv('epoch', replaced(epoch()))
@@ -326,7 +372,7 @@ async function pullState() {
       // never took). The whole state is taken again, once, what is here kept aside as for any whole copy; and said
       // (a machine on the version before the patches were apart holds the same in other entries: not compared)
       const unlike = !!r.speaks && !!r.digest && r.digest !== db.digest() && !unlikes.has(from)
-      if (unlike && !r.full && !again) {
+      if (unlike && !r.whole && !again) {
         db.setKv(`applied:${from}`, '0')
         again = true
         continue
@@ -419,7 +465,8 @@ async function takeBack(newest: { name: string; base: string; epoch?: string; se
   saveNow() // what changed here and is not written yet is part of what is replaced (and kept), not a change to what comes
   // all of it, whatever this copy has of that machine's own change log
   for (const k of ['applied', 'jobs', 'conductors']) db.setKv(`${k}:${newest.name}`, '0')
-  let r = await take(newest.name, newest.base)
+  const still = () => fleet.mayWrite()
+  let r = await take(newest.name, newest.base, still)
   db.setKv('epoch', takenBack(newest.epoch!, newest.seq))
   tookBack(r.took)
   const text = `${me} ${lost ? 'had lost the last changes of its state (it stopped before they were on its disk)' : 'started from an older copy of its state'}, so it took ${newest.name}'s back: the newest among the machines. What only ${me} had (its last changes before it stopped, and what it did since it started) is not in it; what it started from is kept in its snapshots folder (before-replace).`
@@ -430,7 +477,7 @@ async function takeBack(newest: { name: string; base: string; epoch?: string; se
   )
   // (the state is whole from the first answer: a page of these that doesn't come is said, and undoes nothing)
   try {
-    while (r.jobsMore || r.conductorsMore) r = await take(newest.name, newest.base)
+    while (r.more || r.jobsMore || r.conductorsMore) r = await take(newest.name, newest.base, still)
   } catch (e) {
     console.warn(`replica: not all of ${newest.name}'s jobs came with its state: ${(e as Error).message}`)
   }
@@ -904,6 +951,7 @@ export const replicaExtras = {
     ),
     term: fleet.term?.(),
   }),
+  'replica-page': async (b: { after?: string }) => ({ ...pageAfter(String(b.after ?? '')), term: fleet.term?.() }),
   // how much of another machine's change log this one has taken, and under which identity: what a machine that
   // started from an older copy of its state asks every other one, to take the newest back (leaveCopy)
   'replica-of': async (b: { of?: string }) => {
