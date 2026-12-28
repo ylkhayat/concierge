@@ -20,6 +20,9 @@ serve(
   replicaExtras,
   () => [],
 )
+// asked to stop: it does, as the server does (app/align.ts). With no listener of its own the signal can be lost: execa
+// listens for it while a command runs, and one that comes as the command ends finds nobody
+process.on('SIGTERM', () => process.exit(0))
 process.stdin.setEncoding('utf8')
 let buf = ''
 process.stdin.on('data', (c: string) => {

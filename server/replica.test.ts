@@ -19,10 +19,12 @@ import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 
 const { StateDb } = await import('./db.ts')
 const here = new URL('.', import.meta.url).pathname
+const started = new Set<ChildProcess>()
+after(() => started.forEach((p) => p.kill('SIGKILL'))) // (one still there would keep this file from ending)
 type Machine = {
   p: ChildProcess
   root: string
@@ -73,6 +75,8 @@ function machine(
     },
     stdio: ['pipe', 'pipe', 'inherit'],
   })
+  started.add(p)
+  p.once('exit', () => started.delete(p))
   let out = '',
     waiters: ((v: any) => void)[] = []
   const said: string[] = []
@@ -149,9 +153,17 @@ const kept = (m: Machine) =>
         d.close()
       }
     })
+/** Stopped, and gone: one that doesn't end within five seconds of being asked is ended, and that is said. */
 const stopped = (m: Machine) =>
-  new Promise((ok) => {
-    m.p.once('exit', ok)
+  new Promise<void>((ok) => {
+    const hard = setTimeout(() => {
+      console.warn(`machine ${m.p.pid} did not end when asked: killed`)
+      m.p.kill('SIGKILL')
+    }, 5_000)
+    m.p.once('exit', () => {
+      clearTimeout(hard)
+      ok()
+    })
     m.p.kill()
   })
 const until = async (f: () => Promise<boolean>, ms = 15_000) => {
@@ -1572,16 +1584,23 @@ test(
       win = await f.start.win(win.root)
       assert.equal(await has(win), 1)
       await until(async () => (await has(mac)) === 1)
-      // the copies it names stay, though more than three are made
+      // the copies it names stay, though more than three are made. (what `differ` left the first time is one: replaced when
+      // both were on again)
+      const saysOf = (n: number) => until(async () => named((await win.ask()).alerts).length === n)
+      await saysOf(1)
       for (let n = 1; n <= 5; n++) {
         await differ(n)
         mac = await f.start.mac(mac.root)
         await until(() => inStep(mac, `win, ${n}`, 'o/r#3'))
-        await until(async () => named((await win.ask()).alerts).length === n)
+        await saysOf(n + 1)
       }
       const files = readdirSync(join(mac.state, 'snapshots'))
       for (const c of named((await win.ask()).alerts)) assert.ok(files.includes(c), c)
-      assert.ok(kept(mac).some((c) => c['o/r#9'] === 'late, 1'))
+      for (let n = 0; n <= 5; n++)
+        assert.ok(
+          kept(mac).some((c) => c['o/r#9'] === `late, ${n}`),
+          `late, ${n}`,
+        )
     } finally {
       win.p.kill()
       mac.p.kill()
