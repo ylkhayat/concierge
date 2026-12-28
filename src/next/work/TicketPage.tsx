@@ -50,14 +50,14 @@ import { StackNav } from '../../components/StackNav.tsx'
 import { ActBtn, Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
-import { Empty } from '../../design/Empty.tsx'
+import { Empty, ErrorState } from '../../design/Empty.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import { Md } from '../../components/Md.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
-import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
+import { api, enc, param, setParam, useFeedFailed, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
 import { answersOf, asksOf } from '../../now.ts'
 import { reads, useJoined } from '../../role.ts'
@@ -143,7 +143,8 @@ export function NextTicketThread(given: TicketThreadProps) {
   const outLabel = draft ? 'Make it a ticket' : t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'
   const out = () => (draft ? void publishTask.run() : open_(t.url))
   const feed = useMine(`ticket:${t.id}`, x.feed) // with your words still on their way: shown the moment you send them
-  const feedLoading = useFeedLoading(`ticket:${t.id}`)
+  const feedLoading = useFeedLoading(`ticket:${t.id}`),
+    feedFailed = useFeedFailed(`ticket:${t.id}`)
   const heldRepos = useHeld()
   const held = t.repo ? heldRepos[t.repo] : undefined // no machine can work on its application now: read only
   const lens = reads(useJoined())
@@ -1045,8 +1046,9 @@ export function NextTicketThread(given: TicketThreadProps) {
         {/* (while it is read the conversation's own still bars stand over the page: ui/Thread.tsx) */}
         <Slot
           hold={false}
-          state={run || all.length ? 'ready' : feedLoading ? 'loading' : 'empty'}
+          state={all.length ? 'ready' : feedFailed.error ? 'failed' : run ? 'ready' : feedLoading ? 'loading' : 'empty'}
           loading={<span hidden />}
+          failed={<ErrorState title="Couldn’t read the activity" error={feedFailed.error} retry={feedFailed.again} />}
           empty={
             // nothing has run: what starts it is here, in the middle of the page, with the two ways to read first
             <Empty

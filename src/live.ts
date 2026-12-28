@@ -237,6 +237,29 @@ export function useFeedLoading(key: string) {
   }, [key])
   return on
 }
+// the feeds whose first read failed, and why: nothing is known of them, so the page never says "nothing has run"
+const failedFeeds = new Map<string, Error>()
+/** Why an item's feed could not be read (nothing of it is here), and the way to read it again. */
+export function useFeedFailed(key: string): { error?: Error; again: () => void } {
+  const [error, setError] = useState(() => failedFeeds.get(key))
+  useEffect(() => {
+    const f = () => setError(failedFeeds.get(key))
+    f()
+    addEventListener('feed-loading', f)
+    return () => removeEventListener('feed-loading', f)
+  }, [key])
+  return { error, again: () => openFeed(key) }
+}
+/** Read a feed for the part of the page that shows it, saying that it loads and, if it fails, why. */
+function openFeed(id: string) {
+  failedFeeds.delete(id)
+  loadingFeed(id, !peekFeed(id))
+  void readFeed(id)
+    .catch((e: Error) => {
+      if (!peekFeed(id)) failedFeeds.set(id, e)
+    })
+    .finally(() => loadingFeed(id, false))
+}
 const feedUrl = (key: string) =>
   key.startsWith('ticket:')
     ? `/exec/tickets/${key.slice(7)}/activity`
@@ -316,10 +339,7 @@ export function useFeed(id: string | undefined): Activity[] {
   useEffect(() => {
     if (!id) return
     onScreen.set(id, (onScreen.get(id) ?? 0) + 1)
-    if (!peekFeed(id)) loadingFeed(id, true)
-    readFeed(id)
-      .catch(() => {})
-      .finally(() => loadingFeed(id, false))
+    openFeed(id)
     return () => {
       const n = (onScreen.get(id) ?? 1) - 1
       if (n > 0) onScreen.set(id, n)

@@ -189,7 +189,7 @@ export function setParam(k: string, v?: string | number | null) {
 }
 
 // the live stream, the lists it keeps and the feeds live in live.ts; re-exported for the callers that import them from here
-export { prefetchFeed, useDeck, useFeedLoading, wholeFeed } from './live.ts'
+export { prefetchFeed, useDeck, useFeedFailed, useFeedLoading, wholeFeed } from './live.ts'
 
 /** One function for the component's whole life that always runs the newest `f`: a list's rows, memoized on their props,
  *  don't all draw again because the parent made a new closure (a click re-renders the two rows it changes, not 40). */

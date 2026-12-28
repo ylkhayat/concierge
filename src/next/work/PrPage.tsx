@@ -63,13 +63,13 @@ import { Badge } from '../../design/Badge.tsx'
 import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
-import { Empty } from '../../design/Empty.tsx'
+import { Empty, ErrorState } from '../../design/Empty.tsx'
 import { Stack } from '../../design/layout/Stack.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
 import { adv, useBasic } from '../../level.ts'
-import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
+import { api, enc, param, setParam, useFeedFailed, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { githubRef, RefsCtx } from './refs.ts'
 import { NotesCtx, type Notes as BoxNotes } from './notes.ts'
 import { TurnsCtx, type Turns as ThreadTurns } from './turns.ts'
@@ -166,7 +166,8 @@ export function NextPrThread(given: PrThreadProps) {
     setSubmit,
   } = x
   const feed = useMine(`pr:${pr.id}`, x.feed) // with your words still on their way: shown the moment you send them
-  const feedLoading = useFeedLoading(pr.id)
+  const feedLoading = useFeedLoading(pr.id),
+    feedFailed = useFeedFailed(pr.id)
   const held = useHeld()[pr.repo] // no machine can work on its application now: read only
   const hats = reads(useJoined())
   const [frame, size] = useFrame()
@@ -1517,8 +1518,9 @@ export function NextPrThread(given: PrThreadProps) {
         {/* (while it is read the conversation's own still bars stand over the page: ui/Thread.tsx) */}
         <Slot
           hold={false}
-          state={count > 0 ? 'ready' : feedLoading ? 'loading' : 'empty'}
+          state={count > 0 ? 'ready' : feedFailed.error ? 'failed' : feedLoading ? 'loading' : 'empty'}
           loading={<span hidden />}
+          failed={<ErrorState title="Couldn’t read the activity" error={feedFailed.error} retry={feedFailed.again} />}
           empty={
             <Empty {...{ title: pr.mine ? 'Nothing has run on this PR yet' : 'No agent has looked at this PR yet' }} />
           }
