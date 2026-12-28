@@ -16,6 +16,7 @@ import {
   token as machineToken,
   rotateToken,
   ask,
+  askPeers,
   statsHere,
   type Stats,
 } from '../machines.ts'
@@ -281,7 +282,11 @@ export function machinesRoutes(app: App, { signinHere, forgetMachine }: Deps) {
     const here = [...children.values()].filter((x) => !(x as { machine?: string }).machine).length
     // every machine is asked: once for every page looking, at most every 4s (each page asked every 5s on its own)
     const [mine, others] = await shared('/machines/stats', 4000, () =>
-      Promise.all([statsHere(ownUsage, here, slotsHere(state.settings.maxJobs)), ask<Stats>('stats', {})]),
+      Promise.all([
+        statsHere(ownUsage, here, slotsHere(state.settings.maxJobs)),
+        // (on a machine that does not run Concierge the others are asked directly: it keeps no list of them)
+        fleet.machine && fleet.elsewhere() ? askPeers<Stats>('stats', {}) : ask<Stats>('stats', {}),
+      ]),
     )
     const all = [mine, ...others.flatMap(([, r]) => (r ? [r] : []))]
     return c.json({

@@ -86,6 +86,31 @@ export const ask = <T>(what: string, input: unknown, only?: string) =>
       ),
   )
 
+/**
+ * The same question to every other machine, straight from their heartbeat files: for a read made on a machine that
+ * does not run Concierge (only the one that does keeps `machines`). Its own page then shows the whole fleet's numbers,
+ * not this machine's alone. One that is off answers nothing, after three seconds at most.
+ */
+export async function askPeers<T>(what: string, input: unknown) {
+  const dir = join(STATE_DIR, 'hosts')
+  const files = (await readdir(dir).catch(() => [] as string[])).filter(
+    (f) =>
+      f.endsWith('.json') && !f.startsWith('.') && !f.includes('.sync-conflict-') && f.slice(0, -5) !== fleet.machine,
+  )
+  return Promise.all(
+    files.map(async (f) => {
+      const name = f.slice(0, -5)
+      try {
+        const b = JSON.parse(await readFile(join(dir, f), 'utf8')) as { worker?: string }
+        if (!b.worker || !/^https?:\/\/[\w.:[\]-]+$/.test(b.worker)) return [name, undefined] as const
+        return [name, await call<T>(b.worker, token(), 'POST', `/x/${what}`, input, 3000)] as const
+      } catch {
+        return [name, undefined] as const
+      }
+    }),
+  )
+}
+
 export type Machine = { name: string; base: string; status?: WorkerStatus; seen: number }
 export const machines = new Map<string, Machine>()
 
