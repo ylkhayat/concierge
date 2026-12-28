@@ -9,7 +9,7 @@
 // sheet-<name>-<theme>.png, the widths side by side. Prints the page errors per capture. Look at the sheets.
 import { spawnSync } from 'node:child_process'
 import { launch } from './chrome.mjs'
-import { SCREENS } from './screens.mjs'
+import { PHONE, SCREENS } from './screens.mjs'
 import { take } from './steps.mjs'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -125,11 +125,16 @@ const probes = []
 let bad = 0,
   broken = 0 // captures that hung or came back blank: the run fails on these
 for (const theme of themes)
-  for (const [, name, path, role, steps] of screens) {
+  for (const [, name, path, role, steps, only] of screens) {
     const files = []
-    for (const w of widths) {
+    for (const w of only === 'phone' ? [PHONE[0]] : (only ?? widths)) {
       logs = []
-      await send('Emulation.setDeviceMetricsOverride', { width: w, height: H, deviceScaleFactor: 1, mobile: false })
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: w,
+        height: only === 'phone' ? PHONE[1] : H,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
       await send('Page.navigate', { url: 'about:blank' })
       await sleep(100)
       const s = await send('Page.addScriptToEvaluateOnNewDocument', {

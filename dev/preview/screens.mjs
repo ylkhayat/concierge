@@ -1,10 +1,20 @@
 // Every screen the preview can show, by group: the sweep captures them (sweep.mjs), the invariants assert on them
 // (invariants.mjs). A new page or state of a page gets a line here, and both cover it: screens.test.ts reads the
 // app's places, panes, Settings pages and the kit's sections from where the app defines them and fails on one with no line.
+// A sixth word, 'phone', is a screen of the phone's app: shown at PHONE and at no other size.
 // A state only a press opens (a list, a card's notes, a button that failed) has its presses after the role: steps.mjs.
 const pr = (n) => `/review#acme/app%23${n}`
 // words written in the chat box
 const say = (words) => ({ press: '[data-composer]', type: words, inPlace: true })
+// the phone's app has no address for an open item: its list, the item's row, then the bar that opens the message sheet
+export const PHONE = [390, 844]
+const sheet = (number, ...steps) => [
+  { press: 'button', says: 'PRs', inPlace: true },
+  { press: 'button', says: number, inPlace: true },
+  { press: '.ios-chatpill', inPlace: true },
+  ...steps,
+]
+const typed = (words) => ({ press: '.ios-sheet [data-composer]', type: words, inPlace: true })
 export const SCREENS = [
   // group, name, path, role, steps, and the widths it is for where that is not all of them
   ['shell', 'inbox', '/', 'developer'],
@@ -295,6 +305,28 @@ export const SCREENS = [
     [say('Keep it, but only under 700 px wide.'), { press: '.work-send', inPlace: true }],
   ],
   ['frame', 'send-held', '/review?waits=Skip%20the%20slow%20browser%20run%20for%20now.#acme/app%23110', 'developer'],
+  // the same line in the phone's message sheet (NextSteps.tsx): at rest, held with the words that wait, refused
+  ['frame', 'phone-to', '/', 'developer', sheet('app#102'), 'phone'],
+  [
+    'frame',
+    'phone-to-held',
+    '/?waits=Skip%20the%20slow%20browser%20run%20for%20now.',
+    'developer',
+    sheet('app#110'),
+    'phone',
+  ],
+  [
+    'frame',
+    'phone-to-failed',
+    '/?send=fails',
+    'developer',
+    sheet('app#102', typed('Keep it, but only under 700 px wide.'), {
+      press: '.ios-sheet button',
+      says: 'Send',
+      inPlace: true,
+    }),
+    'phone',
+  ],
   ['views', 'agents', '/running', 'developer'],
   ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
   // a run that ended, opened from Earlier: what it was asked, said, showed and offered; one that failed; one from before

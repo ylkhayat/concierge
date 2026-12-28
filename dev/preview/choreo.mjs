@@ -7,7 +7,7 @@
 //  - a long sequence is capped (the last beat says "and N more changes")
 //  - an edit made while you are on another pane never moves your view: the dock offers "Open Board?" and the chip opens it
 //  - the agent watch (from 1440px): empty on the PR it is about, one line per other run, three at most, +N more; a click opens it
-//  - the Stop button is an icon in Send's own slot; the status slot says what the agent is doing; the ask strip and the assistant
+//  - Stop is a button of its own with its word, beside Send; the status slot says what the agent is doing; the ask strip and the assistant
 //    card never overlap
 //  - the browser's layout-shift total stays 0.0000 through all of it, and the dock box never moves
 import { launch } from './chrome.mjs'
@@ -285,12 +285,12 @@ await pane('Board')
 await sleep(2000)
 const box = () =>
   ev(
-    `(() => { const s = document.querySelector('.work-sendslot'); const b = s?.querySelector('button'); const box = document.querySelector('.dock .work-box'); const r = b?.getBoundingClientRect(), sr = s?.getBoundingClientRect(), br = box?.getBoundingClientRect(); return { w: r && Math.round(r.width), h: r && Math.round(r.height), x: r && Math.round(r.x), slot: sr && Math.round(sr.width), inside: !!(r && br && r.right <= br.right + 0.5 && r.left >= br.left), text: b?.textContent.trim(), label: b?.getAttribute('aria-label'), note: document.querySelector('.work-working')?.textContent ?? '' } })()`,
+    `(() => { const s = document.querySelector('.work-sendslot'); const b = s?.querySelector('button'), stop = document.querySelector('.work-stop button'); const box = document.querySelector('.dock .work-box'); const r = b?.getBoundingClientRect(), sr = s?.getBoundingClientRect(), br = box?.getBoundingClientRect(); return { w: r && Math.round(r.width), h: r && Math.round(r.height), x: r && Math.round(r.x), slot: sr && Math.round(sr.width), inside: !!(r && br && r.right <= br.right + 0.5 && r.left >= br.left), text: b?.textContent.trim(), label: b?.getAttribute('aria-label'), stop: stop?.firstChild && stop.innerText.trim(), note: document.querySelector('.work-working')?.textContent ?? '' } })()`,
   )
 const idle = await box()
 check(
-  'while the agent works the slot holds Stop: an icon, labelled, no wider than the slot, inside the box',
-  idle.label === 'Stop' && idle.text === '' && idle.w <= idle.slot && idle.inside,
+  'while the agent works Stop is there with its word, and Send keeps its own place inside the box',
+  idle.stop === 'Stop' && idle.label !== 'Stop' && idle.w <= idle.slot && idle.inside,
   idle,
 )
 check(
@@ -304,8 +304,8 @@ const typed = await ev(`document.querySelector('textarea[data-composer]').value`
 check('the box stays typeable while it works', typed.length > 4, typed)
 const withText = await box()
 check(
-  'with words typed the slot swaps to Send, same place and size',
-  withText.label !== 'Stop' && withText.x === idle.x && withText.w === idle.w && withText.h === idle.h,
+  'with words typed Stop stays and Send has not moved',
+  withText.stop === 'Stop' && withText.x === idle.x && withText.w === idle.w && withText.h === idle.h,
   [idle, withText],
 )
 await ev(

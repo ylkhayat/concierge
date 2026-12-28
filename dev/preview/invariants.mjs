@@ -40,7 +40,7 @@
 // judges and rewrites the lines of its own screens only.
 // INV_TIME=1 prints where the time went (the pages' own loading and settling, then each rule).
 import { open } from './cdp.mjs'
-import { SCREENS } from './screens.mjs'
+import { PHONE, SCREENS } from './screens.mjs'
 import { take } from './steps.mjs'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
@@ -120,9 +120,11 @@ for (const first of ['/', '/work']) {
 }
 
 for (const [, name, path, role, steps, own] of screens) {
-  const at = own ?? widths // (a screen may name the only widths it is for)
+  // (a screen may name the only widths it is for; 'phone' is the phone's app: its own size, and no chat box to hold in place)
+  const at = own === 'phone' ? [PHONE[0]] : (own ?? widths)
+  const high = own === 'phone' ? PHONE[1] : H
   page.logs.length = 0
-  await size(at[0])
+  await size(at[0], high)
   await send('Page.navigate', { url: 'about:blank' })
   const s = await send('Page.addScriptToEvaluateOnNewDocument', {
     // (each screen starts from an empty browser: what the one before it chose, the Agents' graph say, is not this one's)
@@ -146,7 +148,7 @@ try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.ha
   }
   for (const w of at) {
     if (w !== at[0]) {
-      await size(w)
+      await size(w, high)
       if (!(await settle(250, 3000))) {
         found[`error ${name}`] = 1
         continue
