@@ -766,13 +766,7 @@ test('who gets the words: the item of the page, with what sending does there and
     const a = at(here, k)
     return [a.to?.task, a.to?.name, a.to?.state, a.to?.effect, a.why]
   }
-  assert.deepEqual(said('pr:acme/app#102'), [
-    'Review',
-    '#102',
-    'running',
-    'held',
-    'Chosen for you: you are on #102, and its agent is working.',
-  ])
+  assert.deepEqual(said('pr:acme/app#102'), ['Review', '#102', 'running', 'held', 'Chosen for you: you are on #102.'])
   assert.deepEqual(said('pr:acme/app#120'), [
     'Revise',
     '#120',
@@ -786,22 +780,16 @@ test('who gets the words: the item of the page, with what sending does there and
     '#104',
     'queued',
     'continues',
-    'Chosen for you: you are on #104, and its agent starts soon, with your words.',
+    'Chosen for you: you are on #104.',
   ])
-  assert.deepEqual(said('pr:acme/api#102'), [
-    'Review',
-    '#102',
-    'idle',
-    'starts',
-    'Chosen for you: you are on #102, and no agent has worked on it.',
-  ])
+  assert.deepEqual(said('pr:acme/api#102'), ['Review', '#102', 'idle', 'starts', 'Chosen for you: you are on #102.'])
   const before = { ...known, tickets: known.tickets.map((t) => ({ ...t, session: true })) }
   assert.deepEqual(said('ticket:AC-201', before), [
     'Ship',
     'AC-201',
     'idle',
     'continues',
-    'Chosen for you: you are on AC-201, and its agent worked on it before.',
+    'Chosen for you: you are on AC-201.',
   ])
   assert.equal(at('ticket:AC-201').to?.title, 'Audit log for seat changes')
 })
@@ -812,7 +800,7 @@ test('who gets the words: read from the words, or chosen; nobody while they do n
   assert.deepEqual(of(''), { why: 'Your words say who gets them. Or choose.' })
   const named = of('review PR 104')
   assert.deepEqual([named.to?.key, named.to?.part], ['stack:acme/app#103', 'acme/app#104'])
-  assert.match(named.why, /^Chosen for you: PR #104 is named, and /)
+  assert.equal(named.why, 'Chosen for you: PR #104 is named.')
   const fresh = of('fix the flaky login test on CI')
   assert.deepEqual([fresh.to?.key, fresh.to?.effect, fresh.to?.name], ['new:acme/app', 'starts', 'in app'])
   assert.equal(fresh.why, 'Chosen for you: nothing here matches it, so it is new work in app.')
@@ -822,10 +810,7 @@ test('who gets the words: read from the words, or chosen; nobody while they do n
   assert.deepEqual(two, { why: 'New work: choose its repository.' })
   // the choice wins over the words and the page; one that is not there is no choice
   const mine = of('review PR 104', { here: 'pr:acme/app#111', to: 'pr:acme/app#120' })
-  assert.deepEqual(
-    [mine.to?.key, mine.why],
-    ['pr:acme/app#120', 'You chose it, and its agent is waiting for an answer.'],
-  )
+  assert.deepEqual([mine.to?.key, mine.why], ['pr:acme/app#120', 'You chose it.'])
   assert.equal(of('review PR 104', { to: 'pr:nope/x#1' }).to?.part, 'acme/app#104')
 })
 test('what the box says before a message is what the message then does', async () => {

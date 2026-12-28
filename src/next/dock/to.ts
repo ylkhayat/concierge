@@ -17,7 +17,12 @@ export const said: Record<'guide' | 'command' | 'conductor', Said> = {
     does: 'answers here',
     why: 'Chosen for you: it is a question. No agent is told.',
   },
-  command: { who: 'place', name: 'Concierge', does: 'runs a command', why: 'A command: no agent is told.' },
+  command: {
+    who: 'place',
+    name: 'Concierge',
+    does: 'runs a command',
+    why: 'Chosen for you: it starts with a slash. No agent is told.',
+  },
   conductor: { who: 'conductor', name: 'Conductor', does: 'drafts a plan you approve', why: 'You chose it.' },
 }
 export const placeSaid = (to: string): Said => ({

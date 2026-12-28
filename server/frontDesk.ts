@@ -564,19 +564,9 @@ export function choiceOf(t: Target, ledger: Journey[], known: Known): Choice {
     ...(ended && { ended }),
   }
 }
-/** How its agent stands, as the end of the reason. */
-const standing = (c: Choice) =>
-  c.state === 'asks'
-    ? 'its agent is waiting for an answer'
-    : c.state === 'running'
-      ? 'its agent is working'
-      : c.state === 'queued'
-        ? 'its agent starts soon, with your words'
-        : c.effect === 'continues'
-          ? 'its agent worked on it before'
-          : 'no agent has worked on it'
 /**
- * Who gets these words if they are sent now, and why, in one sentence. The rules only, never the small model: it is asked
+ * Who gets these words if they are sent now, and why them, in one sentence: only the ground they were chosen on. What
+ * their agent is doing is the state and the effect beside the name, never said again here. The rules only, never the small model: it is asked
  * while the person types. `open`: the words are for the item of the page (`here`); `to`: the person chose.
  */
 export function addressOf(
@@ -587,7 +577,7 @@ export function addressOf(
   const picked = targetOfKey(o.to, ledger, known)
   if (picked) {
     const to = choiceOf(picked, ledger, known)
-    return { to, why: to.kind === 'new' ? `You chose new work ${to.name}.` : `You chose it, and ${standing(to)}.` }
+    return { to, why: to.kind === 'new' ? `You chose new work ${to.name}.` : 'You chose it.' }
   }
   const at = o.open ? targetOfKey(o.here, ledger, known) : undefined
   if (at) {
@@ -597,7 +587,7 @@ export function addressOf(
       why:
         to.state === 'asks'
           ? `Chosen for you: the agent on ${to.name} is waiting for an answer.`
-          : `Chosen for you: you are on ${to.name}, and ${standing(to)}.`,
+          : `Chosen for you: you are on ${to.name}.`,
     }
   }
   if (!o.text.trim()) return { why: 'Your words say who gets them. Or choose.' }
@@ -612,7 +602,7 @@ export function addressOf(
     why:
       to.kind === 'new'
         ? `Chosen for you: nothing here matches it, so it is new work ${to.name}.`
-        : `Chosen for you: ${d.ground ?? d.why}, and ${standing(to)}.`,
+        : `Chosen for you: ${d.ground ?? d.why}.`,
   }
 }
 const EARLIER_MS = 7 * 86400_000
