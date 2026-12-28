@@ -11,6 +11,7 @@ import type { Readable } from 'node:stream'
 import { timedOut } from './errors.ts'
 import type { Purpose } from './launch.ts'
 import { stale } from './live.ts'
+import { scrub } from './scrub.ts'
 
 /** What a run works for: `key` names the thing as the list of runs does (a PR's id, exec:<run>, plan:<id>), `label` says
  *  it. `about`: the piece of work it is about (`pr:<id>`, `ticket:<id>`), when it runs beside that work's own agent;
@@ -96,7 +97,9 @@ export function launched(l: {
   }
 }
 
-const words = (v: unknown) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, 160) : '')
+// (no secret reaches a page: taken out before the words are cut, as part of one is still a secret)
+const words = (v: unknown) =>
+  typeof v === 'string' && v.trim() ? scrub(v).replace(/\s+/g, ' ').trim().slice(0, 160) : ''
 /** A step of a run in a few words: its command, or the file or the thing it is on. */
 const stepOf = (c: { name?: string; input?: Record<string, unknown> }) => {
   const i = c.input ?? {}
@@ -126,7 +129,7 @@ function hear(row: Launch, out: Readable, told: Watcher[]) {
         for (const c of m.message?.content ?? []) {
           if (c.type === 'tool_use') row.did = stepOf(c)
           else if (c.type === 'text' && c.text?.trim() && row.asked && !row.asked.answer)
-            Object.assign(row.asked, { answer: c.text.trim().slice(0, 600), answeredAt: row.heardAt })
+            Object.assign(row.asked, { answer: scrub(c.text).trim().slice(0, 600), answeredAt: row.heardAt })
         }
       }
       for (const w of told) w.said?.(row, m, raw)

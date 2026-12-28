@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { after, test } from 'node:test'
 
 const tmp = mkdtempSync(join(tmpdir(), 'rd-runs-'))
@@ -50,6 +51,7 @@ const { state, config } = await import('./store.ts')
 const runner = await import('./runner.ts')
 const { keepRuns, looseRecords, endLoose, refreshRuns, tookDirection } = await import('./run/records.ts')
 const { audit } = await import('./audit.ts')
+const { addSecret } = await import('./scrub.ts')
 const { launched } = await import('./launches.ts')
 config.repos['acme/app'] = join(tmp, 'repo')
 keepRuns()
@@ -90,6 +92,7 @@ const lastStart = () =>
     id: string
     resumed: boolean
   }
+const first = () => state.runs![Object.keys(state.runs!).find((k) => k.startsWith('job:'))!]
 const all = () => Object.values(state.runs ?? {})
 
 test('a run has one record: what it was asked, its words, what it offered and showed, its cost and how full it is', async () => {
@@ -154,6 +157,47 @@ test('a run of another kind has one too, about the work it names; a quick call h
   assert.deepEqual([r.ended, r.error], ['failed', 'it ended with code 1'])
 })
 
+test('no secret is kept in a record, in whatever it says: its words, its tour, its error, its jobs', async () => {
+  const key = 'sk-live-fedcba9876543210'
+  addSecret(key)
+  const talk = async (text: string, bad = false) => {
+    const out = new PassThrough()
+    const end = launched({
+      purpose: 'discussion',
+      provider: 'claude',
+      work: { label: 'Discussing', about: 'pr:acme/app#1', asked: `Why ${key}?` },
+      out,
+    })
+    out.on('data', () => {})
+    out.write(`${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })}\n`)
+    out.write(`${JSON.stringify({ type: 'result', is_error: bad, result: text })}\n`)
+    await new Promise((r) => setTimeout(r, 20))
+    end()
+    return all().at(-1)!
+  }
+  const tour = JSON.stringify({ tour: [{ at: 'problem', say: `The key is ${key}` }] })
+  const well = await talk(`It uses ${key}.\n\n\`\`\`board\n${tour}\n\`\`\``)
+  assert.equal(well.showed?.length, 1)
+  const failed = await talk(`${'x'.repeat(285)} ${key}`, true) // (cut in the middle of it)
+  assert.equal(failed.ended, 'failed')
+  // a pull request's run: its last words, its directions and its jobs, as the state has them
+  const own = first(),
+    was = { summary: pr.job!.summary, next: pr.job!.next }
+  Object.assign(pr.job!, {
+    summary: `Done with ${key}`,
+    next: { directions: [{ id: 'd', title: `Rotate ${key}`, steps: [] }], steps: [] },
+  })
+  state.background = {
+    [pr.id]: [{ id: 'j', task: 'j', kind: 'bash', cmd: `curl -H ${key}`, at: '2999-01-01T00:00:00Z' }],
+  } as never
+  refreshRuns()
+  const latest = all().findLast((r) => r.id.startsWith('job:'))!
+  assert.ok(latest !== own && latest.jobs?.length && latest.offered?.length)
+  assert.deepEqual(JSON.stringify(state.runs).match(/.{20}sk-.{8}/g), null)
+  Object.assign(pr.job!, was)
+  delete state.background[pr.id]
+})
+
 test('a record left open by a server that went is found by the self-check and closed', () => {
   state.runs!['run:left'] = {
     id: 'run:left',
@@ -187,7 +231,6 @@ const keep = (id: string) => {
   mkdirSync(at, { recursive: true })
   writeFileSync(join(at, `${id}.jsonl`), '')
 }
-const first = () => state.runs![Object.keys(state.runs!).find((k) => k.startsWith('job:'))!]
 
 test('a run whose conversation is kept goes on in it; one whose conversation is gone starts anew from its summary', async () => {
   const r = first()

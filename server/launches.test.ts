@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { EventEmitter } from 'node:events'
 import { isTimeout } from './errors.ts'
 import { PassThrough } from 'node:stream'
+import { addSecret } from './scrub.ts'
 import {
   endLate,
   forWork,
@@ -120,6 +121,21 @@ test('a run’s stream is read beside its caller: no line is lost to the caller,
   line({ type: 'assistant', message: { content: [{ type: 'text', text: 'The suite is slow.' }] } })
   await new Promise((r) => setTimeout(r, 5))
   assert.equal(l.asked.answer, 'The suite is slow.')
+  // (no secret reaches a page: neither whole nor cut in two by the length kept)
+  addSecret('sk-live-0123456789abcdef')
+  l.asked = { at: new Date().toISOString() }
+  const cmd = `${'x'.repeat(150)} sk-live-0123456789abcdef`
+  line({
+    type: 'assistant',
+    message: {
+      content: [
+        { type: 'text', text: `I am calling it with ${'y'.repeat(570)} sk-live-0123456789abcdef` },
+        { type: 'tool_use', name: 'Bash', input: { command: cmd } },
+      ],
+    },
+  })
+  await new Promise((r) => setTimeout(r, 5))
+  assert.equal(`${l.did} ${l.asked.answer}`.includes('sk-'), false)
   end(new Error('it broke'))
   assert.deepEqual(seen, ['started', 'ended it broke'])
   watchers.splice(watchers.indexOf(w), 1)

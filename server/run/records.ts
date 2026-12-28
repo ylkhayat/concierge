@@ -27,8 +27,13 @@ import {
   type RunRecord,
 } from '../runRecord.ts'
 import { parseLine } from './base.ts'
+import { scrub } from '../scrub.ts'
 import { save, state, type ExecRun, type Job, type Pr } from '../store.ts'
 
+/** Words kept on a record: with no secret in them (a record goes to every machine of the fleet), taken out before they
+ *  are cut, as part of one is still a secret. */
+const kept = (text: string, max: number) => cutWords(scrub(text), max)
+const clean = <T>(x: T): T => JSON.parse(scrub(JSON.stringify(x))) as T
 const ENDED = new Set(['done', 'failed', 'cancelled', 'interrupted'])
 const records = () => (state.runs ??= {})
 export const jobRecord = (p: Pr, j: Job) => `job:${p.id}:${j.queuedAt}`
@@ -88,7 +93,7 @@ function openHeld(h: Held, key: string): RunRecord {
     ...(work && { work }),
     title: titleOf(work) ?? run?.label ?? run?.ids.join(', ') ?? key,
     repo: p?.repo ?? run?.repo,
-    ...((rec.said || by) && { asked: { ...(rec.said && { text: cutWords(rec.said, 2000) }), ...(by && { by }) } }),
+    ...((rec.said || by) && { asked: { ...(rec.said && { text: kept(rec.said, 2000) }), ...(by && { by }) } }),
     provider: rec.provider ?? 'claude',
     ...(rec.sessionId && { session: rec.sessionId }),
     at: rec.startedAt ?? new Date().toISOString(),
@@ -98,14 +103,15 @@ function openHeld(h: Held, key: string): RunRecord {
 function copyHeld(r: RunRecord, h: Held): boolean {
   const was = JSON.stringify(r)
   const { p, rec } = h
-  if (rec.summary) r.said = cutWords(rec.summary, SAID_MAX)
+  if (rec.summary) r.said = kept(rec.summary, SAID_MAX)
   const next = 'next' in rec ? rec.next : undefined
-  if (next?.directions?.length) r.offered = offeredOf(next.directions, r.offered)
+  if (next?.directions?.length) r.offered = offeredOf(clean(next.directions), r.offered)
   if (r.key) {
-    const jobs = jobsOf(state.background?.[r.key], r.at, r.jobs)
+    const tasks = state.background?.[r.key]?.map((t) => ({ ...t, cmd: scrub(t.cmd) }))
+    const jobs = jobsOf(tasks, r.at, r.jobs)
     if (jobs) r.jobs = jobs
   }
-  if (rec.error && r.ended === 'failed') r.error = rec.error.slice(0, 300)
+  if (rec.error && r.ended === 'failed') r.error = scrub(rec.error).slice(0, 300)
   // (what it did is taken into the ledgers in the moments after it ends; later the ledgers say what came after it)
   if (p && r.endedAt && Date.now() - Date.parse(r.endedAt) < 2 * 60_000) {
     const fixes = pendingFor(state.fixes, p.id).length,
@@ -123,7 +129,7 @@ const told = (r: RunRecord) => {
 function end(r: RunRecord, how: RunEnd, at: string, error?: string) {
   r.ended = how
   r.endedAt = at
-  if (error) r.error = error.slice(0, 300)
+  if (error) r.error = scrub(error).slice(0, 300)
   trimRuns(records())
   told(r)
 }
@@ -155,7 +161,7 @@ function started(l: Launch) {
       ...(work && { work }),
       title: titleOf(work) ?? l.work?.label ?? PURPOSE_TASK[l.purpose] ?? 'Work',
       ...(work?.startsWith('pr:') && { repo: work.slice(3).split('#')[0] }),
-      ...(l.work?.asked && { asked: { text: cutWords(l.work.asked, 2000), by: 'you' as const } }),
+      ...(l.work?.asked && { asked: { text: kept(l.work.asked, 2000), by: 'you' as const } }),
       provider: l.provider,
       ...(fleet.machine && { machine: fleet.machine }),
       at: l.at,
@@ -187,8 +193,11 @@ function said(l: Launch, m: Parameters<NonNullable<(typeof watchers)[0]['said']>
   // what it puts on the Board, as the page reads it (run/base.ts parseLine): the answer to what was asked
   if (raw.includes('```board'))
     for (const a of parseLine(raw)) {
-      const titles = new Map((a.board ?? []).flatMap((o) => (o.op === 'visual' ? [[o.id, o.title] as const] : [])))
-      if (showed(r, { tour: a.tour, visuals: a.visuals, titles }, r.asked?.text ?? r.title, a.at)) told(r)
+      const titles = new Map(
+        (a.board ?? []).flatMap((o) => (o.op === 'visual' ? [[o.id, scrub(o.title)] as const] : [])),
+      )
+      if (showed(r, { tour: a.tour && clean(a.tour), visuals: a.visuals, titles }, r.asked?.text ?? r.title, a.at))
+        told(r)
     }
 }
 function ended(l: Launch, failed?: Error) {
@@ -198,7 +207,7 @@ function ended(l: Launch, failed?: Error) {
   if (!r) return
   // a pull request's or a ticket's ends when its own state says so: a process that ended may go on in another
   if (r.id.startsWith('job:') || r.id.startsWith('exec:')) return void save(`runs/${r.id}`)
-  if (at.text) r.said = cutWords(at.text, SAID_MAX)
+  if (at.text) r.said = kept(at.text, SAID_MAX)
   if (at.cost) r.costUsd = (r.costUsd ?? 0) + at.cost
   const now = new Date().toISOString()
   if (at.bad || (failed && !at.over)) end(r, 'failed', now, at.bad ?? failed?.message)
@@ -209,7 +218,7 @@ function ended(l: Launch, failed?: Error) {
 export function tookDirection(key: string, title: string, at: string) {
   const r = fleet.mayWrite() ? latestOf(state.runs ?? {}, key) : undefined
   if (!r) return
-  tookWay(r, title, at)
+  tookWay(r, scrub(title), at)
   told(r)
 }
 /** Records of runs whose work still has them as its latest: what the state learned since (a job that ended, the
