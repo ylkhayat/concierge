@@ -49,6 +49,7 @@ import { pending, shapeKey, useSettled } from '../settle.ts'
 import { move, noStacks, oneStack, shapeOf, shift, stacksOf, type Shape } from '../stackEdit.ts'
 import { inSettings } from '../copy.ts'
 import { PHASES } from '../phases.ts'
+import { ticketGroupOf } from '../../shared/inbox.ts'
 import { groupOfState, orderOf, stateOfTicket, type AnyState } from '../../shared/workState.ts'
 import { Spinner } from '../design/Spinner.tsx'
 
@@ -59,7 +60,6 @@ export type Group = {
   icon: LucideIcon
   tone: string
   card: string
-  match: (t: TicketView) => boolean
   dot?: string
   badge?: string
 }
@@ -77,7 +77,6 @@ export const GROUPS: Group[] = [
     icon: LoaderCircle,
     tone: 'text-run-text',
     card: 'bg-run/5 ring-run/15',
-    match: (t) => t.busy,
   },
   {
     id: 'needs-you',
@@ -88,7 +87,6 @@ export const GROUPS: Group[] = [
     icon: MessageCircleQuestion,
     tone: 'text-wait-text',
     card: 'bg-wait/6 ring-wait/20',
-    match: (t) => t.bucket === 'needs-you',
   },
   {
     id: 'tend',
@@ -99,7 +97,6 @@ export const GROUPS: Group[] = [
     icon: Wrench,
     tone: 'text-fail-text',
     card: 'bg-fail/5 ring-fail/15',
-    match: (t) => t.bucket === 'tend',
   },
   // its last run failed and nothing has moved since: yours to run again or steer (Linear still says In progress or Todo, where it sat unseen)
   {
@@ -111,8 +108,6 @@ export const GROUPS: Group[] = [
     icon: AlertTriangle,
     tone: 'text-fail-text',
     card: 'bg-fail/5 ring-fail/15',
-    match: (t) =>
-      !t.busy && !t.queued && t.run?.state === 'failed' && ['in-progress', 'stalled', 'todo'].includes(t.bucket),
   },
   {
     id: 'stalled',
@@ -123,7 +118,6 @@ export const GROUPS: Group[] = [
     icon: Hourglass,
     tone: 'text-wait-text',
     card: 'bg-wait/5 ring-wait/15',
-    match: (t) => t.bucket === 'stalled',
   },
   {
     id: 'in-progress',
@@ -134,7 +128,6 @@ export const GROUPS: Group[] = [
     icon: CircleDot,
     tone: 'text-accent-text',
     card: 'bg-accent/5 ring-accent/15',
-    match: (t) => t.bucket === 'in-progress',
   },
   {
     id: 'todo',
@@ -145,7 +138,6 @@ export const GROUPS: Group[] = [
     icon: CircleDashed,
     tone: 'text-fg-2',
     card: 'bg-fg-3/4 ring-line',
-    match: (t) => t.bucket === 'todo',
   },
   {
     id: 'triage',
@@ -156,7 +148,6 @@ export const GROUPS: Group[] = [
     icon: Inbox,
     tone: 'text-fg-3',
     card: 'bg-fg-3/4 ring-line',
-    match: (t) => t.bucket === 'triage',
   },
   {
     id: 'backlog',
@@ -167,7 +158,6 @@ export const GROUPS: Group[] = [
     icon: Archive,
     tone: 'text-fg-3',
     card: 'bg-fg-3/4 ring-zinc-500/15',
-    match: (t) => t.bucket === 'backlog',
   },
   {
     id: 'shipped',
@@ -178,7 +168,6 @@ export const GROUPS: Group[] = [
     icon: CircleCheck,
     tone: 'text-ok-text',
     card: 'bg-ok/5 ring-ok/15',
-    match: (t) => t.bucket === 'shipped',
   },
   {
     id: 'handed',
@@ -189,7 +178,6 @@ export const GROUPS: Group[] = [
     icon: Users,
     tone: 'text-fg-3',
     card: 'bg-fg-3/4 ring-line',
-    match: (t) => t.bucket === 'handed',
   },
   {
     id: 'closed',
@@ -200,14 +188,13 @@ export const GROUPS: Group[] = [
     icon: CircleCheck,
     tone: 'text-fg-3',
     card: 'bg-fg-3/4 ring-zinc-500/15',
-    match: (t) => t.bucket === 'closed',
   },
 ]
 /** A ticket that waits on you, as every count of them says it (the rail's badge, the page's chip, Today): it needs
  *  you or is to tend, and isn't dimmed or set aside. One definition, so the numbers agree wherever they are shown. */
 export const WAITS = ['needs-you', 'tend', 'failed']
 export const ticketWaits = (t: TicketView) => !t.dimmed && !t.aside && !t.snoozed && WAITS.includes(groupOf(t).id)
-export const groupOf = (t: TicketView) => GROUPS.find((g) => g.match(t))!
+export const groupOf = (t: TicketView) => GROUPS.find((g) => g.id === ticketGroupOf(t))!
 
 /** The list's sections, by who acts next, so its top always says where to look: you, the agents, nobody yet. */
 const DONE_DAYS = 2 // as the server keeps them (linear.ts)
