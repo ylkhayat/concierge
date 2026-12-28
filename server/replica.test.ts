@@ -650,15 +650,17 @@ test(
 )
 
 test(
-  'a machine on a copy from before its first follower: a heartbeat file that can not be read holds it no longer than the wait, and the follower keeps the newer state',
+  'a machine on a copy from before its log had an identity: a heartbeat file that can not be read holds it no longer than the wait, and the follower keeps the newer state',
   { timeout: 60_000 },
   async () => {
     const token = 'b'.repeat(64),
       quick = { DECK_COPY_WAIT_MS: '600' }
     let win = await machine('win', 47911, 47912, 'mac', token)
     win.set('o/r#1', { title: 'yesterday' })
-    await win.copy()
-    assert.equal(kv(win, 'win', 'epoch'), undefined)
+    // (made by the version before, where a database had no identity until its first follower)
+    const copy = new DatabaseSync(await win.copy())
+    copy.exec("DELETE FROM kv WHERE k = 'epoch'")
+    copy.close()
     win.set('o/r#1', { title: 'today' })
     let mac = await machine('mac', 47912, 47911, 'win', token)
     try {

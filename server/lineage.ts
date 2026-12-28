@@ -5,7 +5,7 @@
 //
 //   <id>/<n>/<at>.<tag>/<at>.<tag>…
 //
-//   id   the database, from its first follower on
+//   id   the database, from its first start on (in the version before: from its first follower on, so a copy may have none)
 //   n    grows each time its machine replaced its state by a newer one. A version from before the forks reads only these two
 //   at   a fork: up to change <at> this log is the one the forks before it tell of, and after it another one. `tag` tells
 //        two forks at the same change apart
@@ -53,7 +53,7 @@ export type Taken = { epoch?: string; seq: number }
  */
 export function against(log: { epoch?: string; head: number }, taken: Taken): 'in' | 'ahead' | 'apart' {
   if (!taken.epoch || !taken.seq) return 'in'
-  if (!log.epoch) return 'ahead' // a copy from before the database's first follower
+  if (!log.epoch) return 'ahead' // a copy from before the log had an identity
   const a = parse(log.epoch),
     b = parse(taken.epoch)
   if (a.id !== b.id) return 'in'

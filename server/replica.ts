@@ -219,7 +219,7 @@ export function changesSince(
     lostChanges(head)
     throw new Error(held)
   }
-  // (worked on from a copy older than its first follower: that one took changes under an identity the copy never had)
+  // (worked on from a copy that has no identity: a follower took changes under an identity the copy never had)
   const unknown = !!startedFromCopy()?.went && !!since && !!theirEpoch && !sameDatabase(mine, theirEpoch)
   if (unknown || said !== 'in' || (speaks >= 3 && wentPast(since, theirEpoch, mark))) {
     if (fleet.mayWrite()) refuseApart(by, since, theirEpoch)
