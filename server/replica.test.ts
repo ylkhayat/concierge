@@ -450,7 +450,7 @@ test(
 )
 
 test(
-  'two machines at the same change that hold different states are found out: the follower takes the whole state again, and says so',
+  'two machines that each saved what the other never took are found out: the follower takes the whole state, says so, and keeps what it had',
   { timeout: 60_000 },
   async () => {
     const token = 'd'.repeat(64),
@@ -482,8 +482,9 @@ test(
       await until(async () => !(await win.ask()).prs['o/r#4'])
       const s = await win.ask()
       assert.deepEqual(s.prs, (await mac.ask()).prs)
-      assert.match(s.alerts.join(' '), /without holding the state mac has.*1 of its entries differed/)
-      assert.ok(readdirSync(join(win.state, 'snapshots')).some((f) => f.startsWith('before-replace.')))
+      assert.match(s.alerts.join(' '), /win held work mac had never taken \(its own\).*2 of its entries differed/)
+      const was = kept(win).at(-1)! // (as it was before anything of mac's was written)
+      assert.deepEqual([was['o/r#4'], was['o/r#5']], ['saved on win after mac took over', undefined])
       await until(async () => (await win.ask()).status.caughtUp)
     } finally {
       win.p.kill()
@@ -1494,7 +1495,7 @@ test(
       // and win, where you look, says both
       await until(async () => {
         const said = (await win.ask()).alerts.join(' ')
-        return /took win's whole state again.*\(mac's\)/.test(said) && /\(its own\)/.test(said)
+        return /pi held work win had never taken \(mac's\)/.test(said) && /mac held .*\(its own\)/.test(said)
       })
     } finally {
       for (const m of [win, mac, pi]) m.p.kill()
@@ -1677,3 +1678,50 @@ test(
     }
   },
 )
+
+for (const also of [false, true])
+  test(
+    `a later value of an entry the other machine has an older one of is not written over by that machine's log before it is kept and said${also ? ', with another entry only this one has' : ''}`,
+    { timeout: 60_000 },
+    async () => {
+      const f = await pair(also ? 48121 : 48111)
+      let { win, mac } = f
+      try {
+        win.set('o/r#0', { title: 'first' })
+        await until(() => inStep(mac, 'first', 'o/r#0'))
+        f.lease('mac')
+        await until(async () => (await mac.ask()).status.following === undefined)
+        mac.set('o/r#1', { title: 'seen by win' })
+        await until(() => inStep(win, 'seen by win'))
+        // win is off, and mac goes on with the same entry; then it is off too, and win takes over with what it had
+        await stopped(win)
+        mac.set('o/r#1', { title: 'late' })
+        if (also) mac.set('o/r#2', { title: 'late too' })
+        await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'late')
+        await stopped(mac)
+        f.lease('win')
+        win = await f.start.win(win.root)
+        mac = await f.start.mac(mac.root)
+        await until(() => inStep(mac, 'seen by win'))
+        for (const m of [mac, win])
+          await until(async () =>
+            /mac held work win had never taken \(its own\)/.test((await m.ask()).alerts.join(' ')),
+          )
+        const said = (await win.ask()).alerts as string[]
+        assert.equal(said.length, 1)
+        // the copy it names has what was replaced
+        const copy = /snapshots folder: (before-replace\.\S+\.db)\./.exec(said[0])![1]
+        const d = new DatabaseSync(join(mac.state, 'snapshots', copy), { readOnly: true })
+        const title = (key: string) =>
+          JSON.parse(
+            (d.prepare('SELECT value FROM entries WHERE key = ?').get(`prs/${key}`) as { value: string }).value,
+          ).title
+        assert.equal(title('o/r#1'), 'late')
+        if (also) assert.equal(title('o/r#2'), 'late too')
+        d.close()
+      } finally {
+        win.p.kill()
+        mac.p.kill()
+      }
+    },
+  )

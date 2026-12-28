@@ -144,7 +144,7 @@ type Changes = {
   mark?: string // the change `upto`, in one value (db.ts markOf): sent back with the next question
   digest?: string // what the entries there hold (db.ts digest), to compare once a follower is at `head`
   heard?: number // how many of the notices sent with the question are kept there now
-  taken?: Record<string, Claim> // what is in the state there of every other machine's log, once a follower is at `head`
+  taken?: Record<string, Claim> // what is in the state there of every other machine's log
   jobs?: Job[] // the holder's job rows changed after the follower's `jobsSince` (jobs.ts: not in the change log)
   jobsMore?: boolean
   conductors?: Conductor[] // the holder's conductor rows changed after the follower's `conductorsSince` (conductors.ts: not in the change log)
@@ -268,7 +268,7 @@ export function changesSince(
     upto,
     mark: db.markOf(upto),
     more: upto < head,
-    ...(upto === head && { taken: claims() }),
+    taken: claims(),
     changes: asIs
       ? got.map(({ key, value }) => ({ key, value }))
       : together(
@@ -514,6 +514,14 @@ async function take(
     throw new Error(
       `${from}'s state is older than what this machine took from it (its change log is at ${r.head}, this machine has ${since} of it): not taken`,
     )
+  // Work that is here and `from` never took: `from`'s changes may be older values of the same entries, and written over it
+  // one by one nothing would keep it, nor tell. So all of `from`'s state is taken instead: a copy first, and that is said
+  if (r.changes?.length && r.taken && unseenBy(from, r.taken).length) {
+    fromTheStart(from)
+    r = await ask({ since: 0, epoch: known })
+    if (staleSource(r.term))
+      throw new Error(`${from} answers from term ${r.term}, behind the one this machine knows: not taken`)
+  }
   let copy: string | undefined // of what is here, once kept
   let took: string[] = [] // of a whole state: the entries that were not here as they are there
   const keep = (text?: string) => {
@@ -606,6 +614,8 @@ async function pullState() {
         db.setKv('epoch', replaced(epoch()))
         leftCopy()
       }
+      // (now, not once its jobs are here too: until then what this machine had would count as work here still)
+      if (r.whole) inStep(from, r)
       if (r.more || r.jobsMore || r.conductorsMore) {
         Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
         continue
