@@ -141,7 +141,9 @@ export function Ties({ p }: { p: Plan }) {
                 onClick={() => openPlan(t.id)}
                 className="-ml-2 max-w-full !justify-start truncate font-normal"
               >
-                <span className="text-fg-3">{cap(t.says)}</span> <span className="text-fg-1">{t.title}</span>
+                <span className="min-w-0 truncate">
+                  <span className="text-fg-3">{cap(t.says)}</span> <span className="text-fg-1">{t.title}</span>
+                </span>
               </Button>
             }
             under={

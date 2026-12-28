@@ -289,7 +289,7 @@ export function ScenarioBar({
             ) : (
               <p className="text-fg-3">
                 {p.pending
-                  ? 'Nothing yet: Apply changes the plan, Write sends it'
+                  ? 'Nothing yet: Apply changes the plan, Publish sends it'
                   : 'Nothing: these are only in the plan'}
               </p>
             )}
@@ -347,7 +347,7 @@ export function ScenarioBar({
             ) : (
               <p className="text-fg-3">
                 {p.pending
-                  ? 'Nothing yet: Apply changes the plan, Write sends it'
+                  ? 'Nothing yet: Apply changes the plan, Publish sends it'
                   : 'Nothing: these are only in the plan'}
               </p>
             )}
