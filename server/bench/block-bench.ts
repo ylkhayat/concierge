@@ -106,7 +106,7 @@ const made = new StateDb(file)
 const size = fill(made)
 made.close()
 console.log(
-  `state: ${size.entries} entries, ${round(size.mb)} MB of JSON, ${round(size.fixesMb)} MB of it in fixes; and 20,000 changes kept\n`,
+  `state: ${size.entries} entries, ${round(size.mb)} MB of JSON, ${round(size.fixesMb)} MB of it in the fixes' patches; and 20,000 changes kept\n`,
 )
 let opened!: StateDb, rowsRead!: Map<string, string>
 await measure('start: open the file and check it', () => (opened = new StateDb(file, undefined, { check: true })), {
@@ -127,90 +127,64 @@ for (const m of ['config', 'fleet', 'lifecycle', 'jobs', 'conductors']) await im
 let store!: typeof import('../store.ts')
 await measure('start: store.ts, whole', async () => (store = await import('../store.ts')), { runs: 1 })
 store ??= await import('../store.ts')
-const { state, db, prune, saveNow } = store
+const { state, db, prune, save, saveFirst, saveNow } = store
 
 // --- saves -----------------------------------------------------------------------------------------------------------
 await wait(1500) // the save a start asks for
 await measure('save: every entry (before a stop)', saveNow)
-// what store.ts's timer runs, a second after a save(): the changes found, then written
-const { Saver } = await import('../saves.ts')
-const { entriesOf } = await import('../merge.ts')
-const live = state as unknown as Record<string, unknown>
-const saver = new Saver(live, new Map([...entriesOf(live)].map(([k, v]) => [k, JSON.stringify(v)])))
-const pass = () => db.write(saver.changes())
-const settled = () => {
-  while (saver.owes()) pass()
+// what store.ts's timer runs, a second after a save(), run at once: the changes found, then written
+const unnamed = () => {
+  save()
+  saveFirst()
 }
-pass() // its first reads everything
+const settled = () => {
+  for (let i = 0; i < 40; i++) saveFirst() // the round over the quiet entries, to its end
+}
 let edits = 0
 const edit = () => (state.prs[prId(0)].job!.summary = `edit ${++edits}`)
-await measure(
-  'save: one small change, named',
-  () => {
-    saver.touch(`prs/${prId(0)}`)
-    pass()
+await measure('save: one small change, named', () => saveFirst(`prs/${prId(0)}`), { before: edit })
+await measure('save: one small change, not named', unnamed, {
+  before: () => {
+    settled()
+    edit()
   },
-  { before: edit },
-)
-await measure(
-  'save: one small change, not named',
-  () => {
-    saver.unnamed()
-    pass()
-  },
-  {
-    before: () => {
-      settled()
-      edit()
-    },
-  },
-)
-await measure('save: one later pass over quiet entries', pass, {
+})
+let later = 0
+await measure('save: one later pass over quiet entries', () => saveFirst(), {
   runs: 15,
   before: () => {
-    if (saver.owes()) return
-    saver.unnamed()
-    pass()
+    if (later++ % 15 === 0) unnamed()
   },
 })
 const fixes = state.fixes!
 for (const mb of [1, 12]) {
-  await measure(
-    `save: a ${mb} MB fix added, not named`,
-    () => {
-      saver.unnamed()
-      pass()
+  await measure(`save: a ${mb} MB fix added, named`, () => saveFirst(`fixes/new${mb}`), {
+    before: () => {
+      settled()
+      fixes[`new${mb}`] = { ...newFix(`new${mb}`, mb), why: `edit ${++edits}` }
     },
-    {
-      before: () => {
-        settled()
-        fixes[`new${mb}`] = newFix(`new${mb}-${++edits}`, mb)
-      },
+  })
+  await measure(`save: that ${mb} MB fix's state changed, named`, () => saveFirst(`fixes/new${mb}`), {
+    before: () => {
+      settled()
+      if (fixes[`new${mb}`]) fixes[`new${mb}`].why = `edit ${++edits}`
     },
-  )
-  await measure(
-    `save: one small change while that ${mb} MB fix waits`,
-    () => {
-      saver.unnamed()
-      pass()
+  })
+  await measure(`save: one small change, not named, while that ${mb} MB fix waits`, unnamed, {
+    before: () => {
+      settled()
+      edit()
     },
-    {
-      before: () => {
-        settled()
-        edit()
-      },
-    },
-  )
+  })
   delete fixes[`new${mb}`]
-  settled()
+  saveFirst(`fixes/new${mb}`)
 }
 await measure('state: prune()', () => prune())
 await measure('state: the change log trimmed (every 10 min)', () => db.trim(), {
   before: () => {
     for (let i = 0; i < 600; i++) {
-      saver.touch(`prs/${prId(i % 50)}`)
       state.prs[prId(i % 50)].heardAt = String(++edits)
-      if (i % 50 === 49) pass()
+      if (i % 50 === 49) saveFirst(...Array.from({ length: 50 }, (_, k) => `prs/${prId(k)}`))
     }
   },
 })

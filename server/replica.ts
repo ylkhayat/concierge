@@ -57,6 +57,7 @@ import { against, newestFirst, replaced, sameDatabase, takenBack, untold } from 
 import type { Conductor } from './conductors.ts'
 import type { Job } from './jobs.ts'
 import { call, staleSource } from './worker.ts'
+import { PATCHES, together } from './patches.ts'
 import { every } from './every.ts'
 import { expired } from './retention.ts'
 
@@ -86,7 +87,14 @@ async function heartbeats() {
 // --- the state: follow the holder's change log -----------------------------------------------------------------------
 /** This database's identity (lineage.ts): a follower that has another one's numbers starts over (it was recreated). */
 const epoch = () => db.getKv('epoch') ?? (db.setKv('epoch', randomUUID()), db.getKv('epoch')!)
+/**
+ * What this version knows of the exchange, said by both sides (a machine on a version before that says nothing: 0), so
+ * two versions can follow each other while an update goes round:
+ *   1  a fix's patch text is an entry of its own (patches.ts). One that doesn't know is sent whole fixes
+ */
+const SPEAKS = 1
 type Changes = {
+  speaks?: number
   epoch: string
   head: number
   upto: number
@@ -131,6 +139,7 @@ export function changesSince(
   jobsSince = 0,
   conductorsSince = 0,
   by?: string,
+  speaks = 0,
 ): Changes {
   // (each error here is read by the machine that asked, beside this one's name)
   const held = 'its state is an older one of its own: it asks for the newest before it sends its own'
@@ -157,12 +166,25 @@ export function changesSince(
   }
   const rows = jobs.changedSince(jobsSince, 501),
     more = rows.length > 500,
-    extra = { jobs: rows.slice(0, 500), ...(more && { jobsMore: true }) }
+    extra = { speaks: SPEAKS, jobs: rows.slice(0, 500), ...(more && { jobsMore: true }) }
   const crows = conductors.changedSince(conductorsSince, 501)
   Object.assign(extra, { conductors: crows.slice(0, 500), ...(crows.length > 500 && { conductorsMore: true }) })
-  Object.assign(extra, { digest: db.digest() })
+  // (one that is sent whole fixes holds other entries than these: nothing to compare)
+  const asIs = speaks >= 1
+  if (asIs) Object.assign(extra, { digest: db.digest() })
   if (!since || theirEpoch !== mine || since < (db.oldest() || head + 1) - 1)
-    return { epoch: mine, head, upto: head, full: [...db.all()], ...extra }
+    return {
+      epoch: mine,
+      head,
+      upto: head,
+      full: asIs
+        ? [...db.all()]
+        : together(
+            [...db.all(PATCHES)].map(([key, value]) => ({ key, value })),
+            (k) => db.get(k),
+          ).map((c) => [c.key, c.value!]),
+      ...extra,
+    }
   const got = db.since(since)
   const upto = got.at(-1)?.seq ?? since
   return {
@@ -170,7 +192,12 @@ export function changesSince(
     head,
     upto,
     more: upto < head,
-    changes: got.map(({ key, value }) => ({ key, value })),
+    changes: asIs
+      ? got.map(({ key, value }) => ({ key, value }))
+      : together(
+          got.map(({ key, value }) => ({ key, value })),
+          (k) => db.get(k),
+        ),
     ...extra,
   }
 }
@@ -206,6 +233,7 @@ async function take(from: string, base: string) {
       since,
       epoch: known,
       by: fleet.machine,
+      speaks: SPEAKS,
       jobsSince: Number(db.getKv(`jobs:${from}`) ?? 0),
       conductorsSince: Number(db.getKv(`conductors:${from}`) ?? 0),
     },
@@ -222,7 +250,7 @@ async function take(from: string, base: string) {
     )
   let took: string[] = [] // of a whole state: the entries that were not here as they are there
   if (r.full) {
-    const ours = db.all().size
+    const ours = db.count()
     if (wouldEmpty(ours, r.full.length))
       throw new Error(
         `${from} has ${r.full.length} entries where this machine has ${ours}: not taken (its state looks newly made, and taking it would remove what is here)`,
@@ -296,7 +324,8 @@ async function pullState() {
       // At the same change as that machine, and not the same state: the numbers only say how much of its log was
       // taken, not that both started from the same entries (after a takeover, each may have saved what the other
       // never took). The whole state is taken again, once, what is here kept aside as for any whole copy; and said
-      const unlike = !!r.digest && r.digest !== db.digest() && !unlikes.has(from)
+      // (a machine on the version before the patches were apart holds the same in other entries: not compared)
+      const unlike = !!r.speaks && !!r.digest && r.digest !== db.digest() && !unlikes.has(from)
       if (unlike && !r.full && !again) {
         db.setKv(`applied:${from}`, '0')
         again = true
@@ -861,6 +890,7 @@ export const replicaExtras = {
     since?: number
     epoch?: string
     by?: string
+    speaks?: number
     jobsSince?: number
     conductorsSince?: number
   }) => ({
@@ -870,6 +900,7 @@ export const replicaExtras = {
       Number(b.jobsSince) || 0,
       Number(b.conductorsSince) || 0,
       b.by && NAME.test(b.by) ? b.by : undefined, // (a machine on the version before doesn't say)
+      Number(b.speaks) || 0,
     ),
     term: fleet.term?.(),
   }),

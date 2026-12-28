@@ -138,7 +138,7 @@ test('a fix whose last context line is blank keeps it, lands, and a cut one is r
     'landed',
   )
   const cut = { ...(h as object), patch: (h as { patch: string }).patch.trim(), state: 'failed' } as Fix
-  assert.ok(shortHunks(cut.patch))
+  assert.ok(shortHunks(cut.patch!))
   assert.equal(await repair(work, cut), true)
   assert.equal(cut.state, 'pending')
 })

@@ -53,7 +53,7 @@ const must = async (cwd: string, args: string[], o?: { env?: NodeJS.ProcessEnv; 
 export async function applyInMemory(
   repo: string,
   base: string,
-  fix: Pick<Fix, 'patch'>,
+  fix: { patch: string },
 ): Promise<{ sha: string; state: Outcome['state']; why?: string }> {
   const tmp = mkdtempSync(join(tmpdir(), 'land-'))
   try {
@@ -95,7 +95,7 @@ export async function applyInMemory(
   }
 }
 
-/** Land the fixes: each PR's on its own tip (a held rebase's result when there is one), then every PR that changed in one
+/** Land the fixes (each with its patch text): each PR's on its own tip (a held rebase's result when there is one), then every PR that changed in one
  *  atomic push, each branch under a lease on the sha it was built from. Says what each step took. */
 export async function landFixes(
   repo: string,
@@ -115,7 +115,11 @@ export async function landFixes(
     // a PR rebased here and held (its rebase came before this Publish in a plan): built from the rebased commit, pushed over GitHub's
     let cur = p.at?.from === old[i] ? p.at.to : old[i]
     for (const f of fixes[i]) {
-      const r = await applyInMemory(repo, cur, f)
+      // (its text gone is never "nothing to land": left out and said, and made again from its commits: fixes.ts repair)
+      const r: Awaited<ReturnType<typeof applyInMemory>> =
+        f.patch === undefined
+          ? { sha: cur, state: 'failed', why: `the patch of "${f.subjects[0] ?? f.id}" is missing` }
+          : await applyInMemory(repo, cur, { patch: f.patch })
       outcomes.push({ id: f.id, state: r.state, ...(r.why && { why: r.why }) })
       if (r.state === 'landed') cur = r.sha
     }

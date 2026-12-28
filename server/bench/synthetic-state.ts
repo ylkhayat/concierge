@@ -3,6 +3,7 @@
 import { sigOf } from '../deps.ts'
 import type { StateDb } from '../db.ts'
 import type { Fix } from '../fixes.ts'
+import { apart } from '../patches.ts'
 
 export const ME = 'dev'
 export const APP = 'acme/app' // its PRs name tickets
@@ -349,13 +350,16 @@ export const tickets = () =>
 
 /** Fill a new database: the entries, then a change log as long as the one that is kept (a run's and a PR's updates). */
 export function fill(db: StateDb): { entries: number; mb: number; fixesMb: number } {
-  const all = [...entries()].map(([key, v]) => ({ key, value: JSON.stringify(v) }))
+  const all = apart([...entries()].map(([key, v]) => ({ key, value: JSON.stringify(v) }))) as {
+    key: string
+    value: string
+  }[]
   db.write(all)
   const moving = all.filter((e) => e.key.startsWith('execs/') || e.key.startsWith('prs/'))
   for (let n = 0; n < LOG_ROWS; n += moving.length) db.write(moving.slice(0, LOG_ROWS - n))
   db.trim()
   const size = (l: typeof all) => l.reduce((n, e) => n + e.value.length, 0) / 1e6
-  return { entries: all.length, mb: size(all), fixesMb: size(all.filter((e) => e.key.startsWith('fixes/'))) }
+  return { entries: all.length, mb: size(all), fixesMb: size(all.filter((e) => e.key.startsWith('patches/'))) }
 }
 
 // --- what GitHub answers, made from the same PRs ---------------------------------------------------------------------

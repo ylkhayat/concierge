@@ -20,6 +20,7 @@ import { forked } from './lineage.ts'
 import { drop, emptyMeta, entriesOf, merge, put, type Meta } from './merge.ts'
 import { Saver } from './saves.ts'
 import { damaged, StateDb, UNFINISHED } from './db.ts'
+import { apart, patchKey, PATCHES } from './patches.ts'
 import { Jobs } from './jobs.ts'
 import { Conductors } from './conductors.ts'
 export { config }
@@ -590,6 +591,7 @@ const kindOf = (key: string) => {
   const i = key.indexOf('/')
   return i < 0 ? key : key.slice(0, i)
 }
+const isPatch = (key: string) => kindOf(key) === PATCHES
 const isCached = (key: string) => Object.hasOwn(CACHED, kindOf(key))
 const ttlOf = (key: string): number | undefined => CACHED[kindOf(key)]
 // a database the version before left: its entries of those kinds move to the cache (copied, then taken out, in one
@@ -607,6 +609,25 @@ try {
   console.error(
     `state: couldn't move what can be read again into the cache (${(e as Error).message}): left in the state as it was`,
   )
+}
+// and a database the version before left has each fix's patch text inside the fix: apart from here on (patches.ts), each
+// fix and its text in one transaction. One that can't be (the disk is full) stays as it is, and is read from there
+try {
+  const whole = db.entriesOfKinds(['fixes']).flatMap((e) => {
+    const c = apart([e])
+    return c.length > 1 ? [c] : []
+  })
+  if (whole.length && !keptCopy) keepCopy(db, 'before-patch-move')
+  for (const c of whole) db.write(c)
+  if (whole.length) console.log(`state: the patch text of ${whole.length} fixes is kept apart from them`)
+} catch (e) {
+  console.error(`state: couldn't keep the fixes' patch text apart from them (${(e as Error).message}): left as it was`)
+}
+/** The patch text of a fix (undefined: there is none kept). In the fix itself only until its first save (write). */
+export const patchOf = (f: Pick<import('./fixes.ts').Fix, 'id' | 'patch'>): string | undefined => {
+  if (f.patch !== undefined) return f.patch
+  const j = db.get(patchKey(f.id))
+  return j === undefined ? undefined : (JSON.parse(j) as string)
 }
 // the event log is read from this database from here on (lifecycle.ts): the files stay what is written and what travels
 useEventsTable(db)
@@ -648,16 +669,18 @@ setInterval(() => {
 }, 15_000).unref()
 /**
  * Write changes where each belongs: the entries (and the change log the other machines follow), or the cache. They
- * are two writes, and one may fail after the other landed: `landed` is told what is written, as it is.
+ * are two writes, and one may fail after the other landed: `landed` is told what is written, as it is. A fix's patch
+ * text goes to its own entry, in the same transaction, and then out of the fix as it is held here (patchOf reads it).
  */
 function write(
   changes: { key: string; value: string | null }[],
   landed: (written: { key: string; value: string | null }[]) => void = () => {},
 ) {
   const cached = changes.filter((c) => isCached(c.key)),
-    entries = cached.length ? changes.filter((c) => !isCached(c.key)) : changes
+    entries = apart(cached.length ? changes.filter((c) => !isCached(c.key)) : changes)
   db.write(entries)
-  landed(entries)
+  for (const c of entries) if (c.key.startsWith('fixes/')) delete state.fixes?.[c.key.slice(6)]?.patch
+  landed(entries.filter((c) => !isPatch(c.key)))
   if (!cached.length) return
   db.cacheWrite(cached, ttlOf)
   landed(cached)
@@ -693,7 +716,7 @@ function loadState(): State | null {
     const into: Record<string, unknown> = {}
     let bad = 0
     // one entry that can't be read is left out and said, not the reason the server doesn't start
-    for (const [k, j] of db.all())
+    for (const [k, j] of db.all(PATCHES))
       try {
         put(into, k, JSON.parse(j))
       } catch {
@@ -789,7 +812,10 @@ const last = new Map<string, string>()
 for (const [k, v] of entriesOf(state as unknown as Record<string, unknown>)) last.set(k, JSON.stringify(v))
 // a new database: filled from what the JSON snapshots held (once)
 if (db.empty && last.size) {
-  write([...last].map(([key, value]) => ({ key, value })))
+  write(
+    [...last].map(([key, value]) => ({ key, value })),
+    (written) => written.forEach((c) => last.set(c.key, c.value!)),
+  )
   console.log(`state: moved ${last.size} entries into ${mine('state.db')}`)
 }
 
@@ -818,8 +844,14 @@ function applyChanges(got: { key: string; value: string | null }[], full?: Map<s
   let cached: { key: string; value: string | null }[] = []
   // wakes are jobs now (jobs.ts): a machine on the version before still sends them as entries, which are not taken
   const owed = (k: string) => k.startsWith('outbox/')
-  if (full) full = new Map([...full].filter(([k]) => !owed(k)))
-  else got = got.filter((c) => !owed(c.key))
+  // (and its fixes with their patch text in them)
+  if (full)
+    full = new Map(
+      apart([...full].map(([key, value]) => ({ key, value })))
+        .filter((c) => !owed(c.key))
+        .map((c) => [c.key, c.value!]),
+    )
+  else got = apart(got.filter((c) => !owed(c.key)))
   if (full) {
     const rest = new Map<string, string>()
     for (const [k, v] of full)
@@ -837,6 +869,7 @@ function applyChanges(got: { key: string; value: string | null }[], full?: Map<s
     applied.push(...cached)
   }
   for (const c of applied) {
+    if (isPatch(c.key)) continue // (read when it is needed)
     if (c.value === null) {
       drop(state as unknown as Record<string, unknown>, c.key)
       last.delete(c.key)

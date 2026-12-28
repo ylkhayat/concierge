@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { groupBy, perPass } from './onePass.ts'
+import { patchOf } from './store.ts'
 
 export const MAILBOX = 'refs/concierge/fix/'
 
@@ -19,7 +20,9 @@ export type Fix = {
   base: string // the PR head the fix was made on
   commits: string[]
   subjects: string[] // the agent's commits it holds (their shas there), oldest first
-  patch: string // `git format-patch` of those commits: lands on any machine
+  // `git format-patch` of those commits: lands on any machine. Here only until the fix is saved: then it is an entry of
+  // its own (patches.ts), read with store.ts patchOf
+  patch?: string
   run?: string
   machine?: string
   at: string
@@ -39,7 +42,7 @@ const gitIn =
     run('git', args, { cwd: at, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }).then((r) => r.stdout.trim())
 // a patch as git wrote it, never trimmed: trimming cut a last context line that is blank (one space), so the hunk came
 // up short and every Publish failed it as "corrupt patch", sent it back to the agent, and the redo was cut the same way
-const patchOf = (dir: string, commits: string[]) =>
+const formatPatch = (dir: string, commits: string[]) =>
   Promise.all(
     commits.map((c) =>
       run('git', ['format-patch', '-1', '--stdout', '--no-signature', c], {
@@ -73,10 +76,12 @@ export function shortHunks(patch: string): boolean {
   return false
 }
 
-/** Rebuild a fix's patch from its commits where this clone has them; a failed one goes back to pending. True if repaired. */
+/** Rebuild a fix's patch, cut or gone, from its commits where this clone has them; a failed one goes back to pending. True if repaired. */
 export async function repair(dir: string, f: Fix): Promise<boolean> {
+  const had = patchOf(f)
   if (
-    !shortHunks(f.patch) ||
+    (had !== undefined && !shortHunks(had)) ||
+    !f.commits.length ||
     !(
       await Promise.all(
         f.commits.map((c) =>
@@ -89,9 +94,9 @@ export async function repair(dir: string, f: Fix): Promise<boolean> {
     ).every(Boolean)
   )
     return false
-  f.patch = await patchOf(dir, f.commits)
+  const patch = (f.patch = await formatPatch(dir, f.commits))
   if (f.state === 'failed') Object.assign(f, { state: 'pending', why: undefined, endedAt: undefined })
-  return !shortHunks(f.patch)
+  return !shortHunks(patch)
 }
 // a commit whose change is already in `onto`: merging it there changes nothing (the old three-argument merge-tree prints
 // what the merge would change, nothing when nothing)
@@ -133,7 +138,7 @@ export async function harvest(dir: string, head: string, sha: string): Promise<H
   for (const c of (await git(['rev-list', '--reverse', '--no-merges', sha, `^${from}`])).split('\n').filter(Boolean))
     if (!(await applied(git, c, tip))) commits.push(c)
   if (!commits.length) return { spent: true }
-  const patch = await patchOf(dir, commits)
+  const patch = await formatPatch(dir, commits)
   const subjects = await Promise.all(commits.map((c) => git(['log', '-1', '--format=%s', c])))
   return { base: tip, commits, subjects, patch }
 }

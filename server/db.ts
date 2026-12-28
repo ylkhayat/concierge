@@ -266,7 +266,7 @@ export class StateDb {
     return Number(this.db.prepare('DELETE FROM cache WHERE expires IS NOT NULL AND expires <= ?').run(now).changes)
   }
   /** The entries of these kinds (a top-level name: itself and everything under "<name>/"). */
-  private entriesOfKinds(kinds: string[]): { key: string; value: string; at: string }[] {
+  entriesOfKinds(kinds: string[]): { key: string; value: string; at: string }[] {
     const q = this.db.prepare('SELECT key, value, at FROM entries WHERE key = ? OR (key > ? AND key < ?)') // "/" is followed by "0"
     return kinds.flatMap((k) => q.all(k, `${k}/`, `${k}0`) as { key: string; value: string; at: string }[])
   }
@@ -356,12 +356,21 @@ export class StateDb {
       : 0
   }
 
-  /** Every entry, by key (its JSON). */
-  all(): Map<string, string> {
+  /** Every entry, by key (its JSON); without those of the kind `but` (a top-level name), which are not read. */
+  all(but = ''): Map<string, string> {
     const out = new Map<string, string>()
-    for (const r of this.db.prepare('SELECT key, value FROM entries').all() as { key: string; value: string }[])
-      out.set(r.key, r.value)
+    const rows = but
+      ? this.db.prepare('SELECT key, value FROM entries WHERE key < ? OR key >= ?').all(`${but}/`, `${but}0`) // "/" is followed by "0"
+      : this.db.prepare('SELECT key, value FROM entries').all()
+    for (const r of rows as { key: string; value: string }[]) out.set(r.key, r.value)
     return out
+  }
+  /** One entry's JSON (undefined: there is none). */
+  get(key: string): string | undefined {
+    return (this.db.prepare('SELECT value FROM entries WHERE key = ?').get(key) as { value: string } | undefined)?.value
+  }
+  count(): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM entries').get() as { n: number }).n
   }
   get empty() {
     return !this.db.prepare('SELECT 1 AS x FROM entries LIMIT 1').get()

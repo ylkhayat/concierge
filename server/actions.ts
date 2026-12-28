@@ -17,7 +17,7 @@ import { onceIn } from './effects.ts'
 import { landFixes, type Outcome } from './land.ts'
 import { landMerge, linkStack, pushLeased, rebaseStack, scratchClone, type Conflict } from './ghstack.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
-import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend, heldRebase } from './store.ts'
+import { config, patchOf, save, state, STATE_DIR, type Pr, type StackRef, addSpend, heldRebase } from './store.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
 import { predictConflict } from './conflicts.ts'
 import { authFailed, checkClaudeAuth } from './claudeLogin.ts'
@@ -903,7 +903,8 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
       if (!fixes.some((f) => f.length) && !chain.some((p) => p.behindBase || heldRebase(p)))
         return 'nothing to land: no fix waits and every PR sits on the one below'
       // each PR's fixes go on in git's object store (seconds, no checkout) and are pushed under a lease on what they were built from
-      const got = await landFixes(repo, shape, fixes, say)
+      const texts = fixes.map((l) => l.map((f) => ({ ...f, patch: patchOf(f) })))
+      const got = await landFixes(repo, shape, texts, say)
       outcomes.push(...got.outcomes)
       movedTo(repo, got.moved)
       // your local branches follow after: the push is what you wait for

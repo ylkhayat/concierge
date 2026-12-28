@@ -13,7 +13,7 @@ if (process.env.WHOLE_SECONDS) {
 }
 const { serve } = await import('../machines.ts')
 const { replicaExtras, replicaStatus } = await import('../replica.ts')
-const { state, save, saveNow, snapshotNow, heldOnCopy } = await import('../store.ts')
+const { patchOf, state, save, saveNow, snapshotNow, heldOnCopy } = await import('../store.ts')
 serve(
   () => 1,
   async () => ({ cpu: 0, mb: 0 }),
@@ -28,9 +28,9 @@ process.stdin.on('data', (c: string) => {
   while ((i = buf.indexOf('\n')) >= 0) {
     const line = buf.slice(0, i)
     buf = buf.slice(i + 1)
-    const m = JSON.parse(line) as { op: string; key?: string; value?: unknown }
+    const m = JSON.parse(line) as { op: string; key?: string; value?: unknown; map?: 'prs' | 'fixes' }
     if (m.op === 'set') {
-      ;(state.prs as Record<string, unknown>)[m.key!] = m.value
+      ;((state[m.map ?? 'prs'] ??= {}) as Record<string, unknown>)[m.key!] = m.value
       saveNow()
     }
     if (m.op === 'del') {
@@ -43,6 +43,7 @@ process.stdin.on('data', (c: string) => {
         JSON.stringify({
           status: replicaStatus(),
           prs: state.prs,
+          patches: Object.fromEntries(Object.values(state.fixes ?? {}).map((f) => [f.id, patchOf(f)])),
           held: heldOnCopy(),
           alerts: Object.values(state.alerts ?? {}).flatMap((a) => a.updates.map((u) => u.text)),
         }) + '\n',

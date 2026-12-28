@@ -29,7 +29,7 @@ type Machine = {
   config: string
   said: string[] // what it printed besides its answers
   ask: () => Promise<any>
-  set: (key: string, value: unknown) => void
+  set: (key: string, value: unknown, map?: 'prs' | 'fixes') => void
   copy: () => Promise<string> // today's copy of its state, as the server keeps one a day: the file it made
 }
 
@@ -98,7 +98,8 @@ function machine(
       p.stdin!.write(JSON.stringify({ op: 'status' }) + '\n')
       return n
     },
-    set: (key: string, value: unknown) => p.stdin!.write(JSON.stringify({ op: 'set', key, value }) + '\n'),
+    set: (key: string, value: unknown, map?: 'prs' | 'fixes') =>
+      p.stdin!.write(JSON.stringify({ op: 'set', key, value, map }) + '\n'),
     copy: () => {
       const n = next()
       p.stdin!.write(JSON.stringify({ op: 'copy' }) + '\n')
@@ -837,6 +838,44 @@ test(
       await until(async () => (await win.ask()).prs['o/r#2']?.title === 'approved, 19')
       await until(async () => (await mac.ask()).status.caughtUp)
       assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 19')
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a fix and its patch text reach every machine, whichever version it runs, and the one that takes over has both',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'x'.repeat(64),
+      lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
+    writeFileSync(lease, 'win')
+    const win = await machine('win', 47961, 47962, 'mac', token, lease)
+    const mac = await machine('mac', 47962, 47961, 'win', token, lease)
+    const fix = (o: object) => ({ id: 'f1', pr: 'o/r#1', commits: ['c1'], subjects: ['s'], state: 'pending', ...o })
+    const patch = 'From a\n+ caf\u00e9 \u2192 \n '
+    try {
+      win.set('f1', fix({ patch }), 'fixes')
+      await until(async () => (await mac.ask()).patches.f1 === patch)
+      // one on the version before asks without saying what it knows: a fix as it knows them, and nothing it doesn't
+      const asked = await fetch('http://127.0.0.1:47961/x/replica', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: '{}',
+      })
+      const old = (await asked.json()) as { full: [string, string][]; digest?: string }
+      const fixes = old.full.filter(([k]) => /^(fixes|patches)/.test(k)).map(([k, v]) => [k, JSON.parse(v)])
+      assert.deepEqual(fixes, [['fixes/f1', fix({ patch })]])
+      assert.equal(old.digest, undefined)
+      writeFileSync(lease, 'mac')
+      mac.set('o/r#2', { title: 'from mac' })
+      await until(async () => (await win.ask()).prs['o/r#2']?.title === 'from mac')
+      await until(async () => (await win.ask()).status.caughtUp)
+      assert.equal((await mac.ask()).patches.f1, patch)
+      assert.equal((await win.ask()).patches.f1, patch)
+      assert.deepEqual([...(await mac.ask()).alerts, ...(await win.ask()).alerts], [])
     } finally {
       win.p.kill()
       mac.p.kill()

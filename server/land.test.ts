@@ -57,7 +57,7 @@ async function fixOn(work: string, root: string, head: string, file: string, bod
   const wt = join(root, `agent-${head}-${file}`)
   git(work, 'worktree', 'add', '-q', '--detach', wt, `origin/${head}`)
   commit(wt, file, body, `fix: ${file}`)
-  return record({}, pr, head, await harvest(work, head, git(wt, 'rev-parse', 'HEAD'))) as Fix
+  return record({}, pr, head, await harvest(work, head, git(wt, 'rev-parse', 'HEAD'))) as Fix & { patch: string }
 }
 
 test("a fix on PR 2 of 3 lands without a checkout: only 2 moves, under a lease; what sits above is gh stack's to restack", async () => {
