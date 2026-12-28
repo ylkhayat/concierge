@@ -229,12 +229,46 @@ test('a ticket’s new agent takes the conversation’s place too: the ticket’
   assert.equal(state.sessions['AC-7']?.id, next.sessionId)
 })
 
-test('an older conversation than the last is the one it goes on in, and what it cost so far is not counted again', async () => {
+test('what a conversation cost before is its own total, not the sum of the records that are left', async () => {
+  // a pull request's: the older of its two conversations, which cost 9 before the one record left of it (0.2)
+  keep('conv-0')
   const r = { ...first(), session: 'conv-0', costUsd: 0.2 }
   state.runs!['job:acme/app#1:old'] = { ...r, id: 'job:acme/app#1:old' }
-  writeFileSync(join(tmp, 'home', '.claude', 'projects', 'x', 'conv-0.jsonl'), '')
+  state.sessions[pr.id] = { id: 'conv-0', total: 9.2 }
+  writeFileSync(join(tmp, 'stand-in', 'conv-0'), '9.2')
   assert.deepEqual(goOn(r, notes), { how: 'continue' })
-  assert.deepEqual([pr.job!.sessionId, pr.job!.sessionCostBefore], ['conv-0', 0.2])
+  assert.deepEqual([pr.job!.sessionId, pr.job!.sessionCostBefore], ['conv-0', 9.2])
+  await until(() => pr.job!.state === 'done')
+  assert.deepEqual([pr.job!.sessionCostUsd, Math.round(pr.job!.costUsd! * 100) / 100], [9.7, 0.5]) // (only its own)
+
+  // a ticket's: its run says what the conversation had cost before it, and what it added
+  keep('conv-t')
+  const at = new Date().toISOString()
+  state.execs.old = {
+    id: 'old',
+    ids: ['AC-8'],
+    repo: 'acme/app',
+    state: 'done',
+    sessionId: 'conv-t',
+    queuedAt: at,
+    startedAt: at,
+    costBefore: 12,
+    costUsd: 3,
+  } as never
+  writeFileSync(join(tmp, 'stand-in', 'conv-t'), '15')
+  const t = { ...r, id: 'exec:AC-8:old', key: 'exec:old', session: 'conv-t', costUsd: 3 }
+  state.runs![t.id] = t
+  assert.deepEqual(goOn(t, notes), { how: 'continue' })
+  const next = Object.values(state.execs).find((x) => x.ids[0] === 'AC-8' && x.id !== 'old')!
+  assert.deepEqual([next.resume, next.costBefore], ['conv-t', 15])
+  await until(() => next.state === 'done')
+  assert.equal(next.costUsd, 0.5)
+
+  // nothing else knows it: the records do
+  state.runs!['job:acme/app#1:older'] = { ...r, id: 'job:acme/app#1:older', session: 'conv-r' }
+  keep('conv-r')
+  assert.deepEqual(goOn(state.runs!['job:acme/app#1:older'], notes), { how: 'continue' })
+  assert.equal(pr.job!.sessionCostBefore, 0.2)
   await until(() => pr.job!.state === 'done')
 })
 

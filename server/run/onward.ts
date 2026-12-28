@@ -40,9 +40,23 @@ export function onward(r: RunRecord): Onward | undefined {
   }
   return onwardOf(r, sessionThere(r))
 }
-/** What its conversation has cost so far: the next run of it reports a running total. */
-const spent = (r: RunRecord) =>
-  Object.values(state.runs ?? {}).reduce((n, x) => n + (x.session === r.session ? (x.costUsd ?? 0) : 0), 0)
+/** What its conversation has cost so far: the next run of it reports a running total, so what is missing here would be
+ *  counted a second time. What the runs say of the conversation itself, the latest being the largest; the records of
+ *  it only when nothing else knows it (they are pruned, and a run from before them has none). */
+function spent(r: RunRecord): number {
+  const job = r.key ? state.prs[r.key]?.job : undefined
+  const own = [
+    ...Object.values(state.sessions).flatMap((s) => (s.id === r.session ? [s.total] : [])),
+    ...(job?.sessionId === r.session ? [job?.sessionCostUsd ?? job?.sessionCostBefore ?? 0] : []),
+    ...Object.values(state.execs).flatMap((x) =>
+      x.sessionId === r.session ? [(x.costBefore ?? 0) + (x.costUsd ?? 0)] : [],
+    ),
+  ]
+  const most = Math.max(0, ...own)
+  return (
+    most || Object.values(state.runs ?? {}).reduce((n, x) => n + (x.session === r.session ? (x.costUsd ?? 0) : 0), 0)
+  )
+}
 
 /** A new agent takes the conversation's place: the one before it is no longer the work's own, or the next fresh run
  *  would go on in it, as full as it was (sessions.ts sessionOf). The new one is kept as it reports (remember). */
