@@ -3,11 +3,13 @@
    the reading column and any card over the box share):
 
      [ a card over the box: the assistant's answer, the conductor's plan            ]   overlay material
+     [ words held until an agent stops                               Send now   x   ]   only while some wait
+     [ To  who gets them ▾   what that does                                         ]   the To line (ToLine.tsx)
      [ your words, growing upward over the page                                     ]   the field
-     [ where they go ▾  model ▾  publish        one line of status          ?  Send ]   the toolbar, 28px controls
+     [ why them, or what Send answers              model ▾  publish  ?  Send        ]   the foot, 28px controls
 
-   The box is neutral in every mode and state: colour is a 6px dot, never an edge. Nothing here moves after it is drawn:
-   every control's room is reserved, the status is one line that is cut short, a tall draft grows upward. */
+   The box is neutral in every mode and state: colour is a state's mark or a word, never an edge. Nothing here moves
+   after it is drawn: every part's room is reserved, the reason is two lines at most, a tall draft grows upward. */
 
 /* --- the row and the pane ------------------------------------------------------------------------------------------ */
 .dock-row {
@@ -53,11 +55,17 @@
 }
 
 /* --- the box ------------------------------------------------------------------------------------------------------- */
-.work-box {
+/* what stands on the page's foot: the box, and over it the words that wait. It grows upward (ChatDock.tsx --dock-grow) */
+.work-stack {
   position: absolute;
   left: 0;
   right: 0;
   bottom: var(--s-3);
+  display: grid;
+  gap: var(--s-2);
+}
+.work-box {
+  position: relative;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--surface-1);
@@ -68,9 +76,11 @@
   border-color: var(--line-strong);
 }
 .work-row {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-2);
 }
+
 .work-ta {
   position: relative;
   min-width: 0;
@@ -80,19 +90,23 @@
   box-sizing: border-box;
   width: 100%;
   height: auto;
-  min-height: 38px;
+  min-height: 44px;
   max-height: 148px; /* six lines */
   field-sizing: content;
   resize: none;
   border: 0;
   outline: 0;
   background: transparent;
-  padding: var(--s-3) var(--s-3) var(--s-1);
+  padding: var(--s-15) var(--s-15) 0;
   font-size: var(--fs-body);
   line-height: 22px;
   color: var(--fg-1);
   box-shadow: none;
   white-space: pre-wrap;
+}
+/* on their way: still here, quieter, until they are taken */
+.work-ta > .work-ta-in[data-sending] {
+  color: var(--fg-3);
 }
 .work-ta > .work-ta-in::placeholder {
   color: var(--fg-4);
@@ -102,6 +116,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* (with words waiting over the box, what is attached stands in it: two lines never lie on each other) */
+.wait-line + .work-box .work-chips {
+  position: static;
 }
 /* what is attached to the words (picked suggestions): a line above the box, over the page */
 .work-chips {
@@ -114,11 +132,25 @@
 /* --- the toolbar --------------------------------------------------------------------------------------------------- */
 .dock-bar {
   display: flex;
-  height: 36px;
+  height: var(--ctl-lg);
   min-width: 0;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--s-2);
-  padding: 0 var(--s-2) var(--s-2);
+  padding-inline-start: var(--s-15);
+}
+/* what the agent of this page is doing, beside why it gets the words: only where both fit */
+.work-now {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  color: var(--fg-3);
+}
+@container foot (max-width: 700px) {
+  .work-now {
+    display: none;
+  }
 }
 .work-controls {
   display: flex;
@@ -186,16 +218,16 @@
   clip-path: inset(50%);
 }
 
-/* the status slot: one line in the toolbar's free middle, at its right end. It is the only place the box says what
-   happened to your words and what the agent of this page is doing */
+/* the reason, at the foot's left: why these words go where they go. What happened to the last ones (sending, sent, not
+   sent) stands in its place for a moment, so the box says one thing about them, at one place */
 .work-slot {
   container: slot / inline-size;
   display: flex;
   min-width: 0;
-  height: var(--ctl-md);
+  height: var(--ctl-lg);
   flex: 1 1 0;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: var(--s-3);
   overflow: hidden;
   font-size: var(--fs-meta);
@@ -206,11 +238,11 @@
 .work-note,
 .work-sent,
 .work-working {
-  /* it takes the slot's free room and sets its words at the right: new words change no box's left edge */
+  /* it takes the slot's free room, its words at the left where the reason stood */
   display: inline-flex;
   min-width: 0;
   flex: 1 1 0;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: var(--s-2);
   overflow: hidden;
@@ -311,7 +343,7 @@
   background: color-mix(in oklch, var(--surface-1) 60%, var(--bg-app));
   box-shadow: none;
 }
-.work-box[data-off-now] :is(.work-controls, .work-sendslot, .work-hints) {
+.work-box[data-off-now] :is(.to-row, .work-controls, .work-sendslot, .work-hints) {
   opacity: 0.45;
 }
 .work-box[data-off-now] textarea {
@@ -498,9 +530,9 @@
   background: linear-gradient(to bottom, transparent, var(--bg-app) 14px);
 }
 .dock-watch[data-desk] {
-  /* the strip's line is centred on the chat box's bar: the box ends 12px over the window's foot, its bar (28px) 9px over
-     the box's; the strip (28px) at the same height */
-  --desk-foot: 21px;
+  /* the strip's line is centred on the chat box's bar: the box ends 12px over the window's foot, its foot's controls (28px) 11px
+     over the box's; the strip (28px) at the same height */
+  --desk-foot: 23px;
   height: var(--ctl-md);
   bottom: var(--desk-foot);
 }

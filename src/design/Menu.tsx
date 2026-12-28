@@ -253,6 +253,12 @@ export type SelectOption<T extends string> = {
   aside?: string
   /** what the button says when this one is chosen, where its label is too short alone to tell it from another group's */
   short?: string
+  /** a mark in the icon's place (a piece of work's state) */
+  lead?: ReactNode
+  /** the word at the row's end says what choosing it does: never cut, on a line of its own where the list is narrow */
+  does?: string
+  /** listed only once something is typed in the search (the long tail of a list that opens short) */
+  found?: boolean
 }
 
 /** One value among several: the button shows the chosen one, the list opens under it at least as wide. `label` says
@@ -272,11 +278,17 @@ export function Select<T extends string>({
   keys,
   look = 'outline',
   search,
+  find: finds = 'Filter…',
+  children,
 }: Place & {
   label: string
   /** a long list (a setup's skills): a field on top of the list narrows it as you type, and the list is wider, so a
    *  row has room for its one line of what it is */
   search?: boolean
+  /** what that field says while it is empty */
+  find?: string
+  /** what the button shows, in place of the chosen option's label (a mark and two weights of words) */
+  children?: ReactNode
   /** `ghost`: no box, one chevron, as a Menu's own button looks (a value in a row of properties) */
   look?: 'outline' | 'ghost'
   /** a line about the button on hover and focus (the list's own rows are not under it, as they are in a Tip's wrapper) */
@@ -294,8 +306,9 @@ export function Select<T extends string>({
   const chosen = options.find((o) => o.value === value)
   const [q, setQ] = useState('')
   const all = options
+  const shut = options.filter((o) => !o.found)
   const find = q.trim().toLowerCase()
-  options = search && find ? all.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(find)) : all
+  options = search && find ? all.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(find)) : shut
   const field = useRef<HTMLInputElement>(null)
   const rows: Row[] = options.map((o) => ({
     key: o.value,
@@ -306,7 +319,10 @@ export function Select<T extends string>({
     node: (
       <>
         {/* the check has a gutter of its own at the left, so every row's words start on one line */}
-        <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
+        {!o.lead && (
+          <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
+        )}
+        {o.lead}
         {o.icon && <o.icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />}
         <span className={`truncate ${o.hint ? KEEPS : 'min-w-0'}`}>{o.label}</span>
         <span className="menu-hint">{o.hint}</span>
@@ -315,6 +331,7 @@ export function Select<T extends string>({
             {o.aside}
           </span>
         )}
+        {o.does && <span className="menu-does">{o.does}</span>}
       </>
     ),
   }))
@@ -347,10 +364,13 @@ export function Select<T extends string>({
         className={`min-w-0 justify-between text-fg-1 ${className}`}
       >
         <span className="sr-only">{label}: </span>
-        {chosen?.icon && <chosen.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
-        <span className={`min-w-0 flex-1 truncate text-left ${chosen ? '' : 'text-fg-3'}`}>
-          {chosen ? (chosen.short ?? chosen.label) : placeholder}
-        </span>
+        {children}
+        {!children && chosen?.icon && <chosen.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
+        {!children && (
+          <span className={`min-w-0 flex-1 truncate text-left ${chosen ? '' : 'text-fg-3'}`}>
+            {chosen ? (chosen.short ?? chosen.label) : placeholder}
+          </span>
+        )}
         {look === 'ghost' ? (
           <ChevronDown aria-hidden className="size-3.5 shrink-0 text-fg-4" />
         ) : (
@@ -380,7 +400,7 @@ export function Select<T extends string>({
                   onChange(options[0].value)
                 } else if (e.key.length === 1 || e.key === 'Home' || e.key === 'End') e.stopPropagation()
               }}
-              placeholder="Filter…"
+              placeholder={finds}
               aria-label={`Filter: ${label}`}
               spellCheck={false}
               className="field"

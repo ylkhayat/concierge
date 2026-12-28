@@ -1,5 +1,5 @@
 import { K } from '../design/shortcuts.ts'
-import { ChevronDown, GitPullRequest, Layers, Send, Split, Workflow } from 'lucide-react'
+import { ChevronDown, GitPullRequest, Layers, Send, Split, TriangleAlert, Workflow } from 'lucide-react'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
@@ -9,9 +9,9 @@ import { useDraft } from '../draft.ts'
 import { armedCls } from '../arm.tsx'
 import { useAct } from '../act.ts'
 import { Btn, Why } from '../design/Btn.tsx'
-import { laned, sayNow, settle } from '../mine.ts'
+import { heardOf, laned, sayNow, settle } from '../mine.ts'
 import { useMention, useSlash, type Command } from '../ui/Slash.tsx'
-import { refresh } from '../query.ts'
+import { refresh, useApi } from '../query.ts'
 import { Menu } from '../design/Menu.tsx'
 import { Dot } from '../design/Dot.tsx'
 import { hintsOf } from '../next/work/composerHints.ts'
@@ -19,7 +19,21 @@ import { Button } from '../design/Button.tsx'
 import { focusDock } from '../next/dock/dom.ts'
 import { DockHooksContext, type DockHooks, type Submit } from '../next/dock/hooks.ts'
 import { navItems } from '../next/dock/nav.ts'
-import { KeysHelp, Note, RouteNote, SendButton, SendTo, SentNote, Working, type Asked } from '../next/dock/parts.tsx'
+import type { FrontDesk } from '../../shared/frontDesk.ts'
+import {
+  KeysHelp,
+  Note,
+  RouteNote,
+  SendButton,
+  SendTo,
+  SentNote,
+  TO,
+  Working,
+  type Asked,
+} from '../next/dock/parts.tsx'
+import { notSent, said as SAYS, talkSaid, type Peek } from '../next/dock/to.ts'
+import { Reason, ToLine, useAddress, WaitingLine, type Other } from '../next/dock/ToLine.tsx'
+import { useDeskWrites } from '../next/dock/useDesk.ts'
 import { dock, useDockSnapshot, useSlice } from '../next/dock/store.ts'
 
 /**
@@ -204,6 +218,76 @@ export function NextSteps({
       /* private window */
     }
   }
+  // who gets the words (dock/ToLine.tsx): the server's word for them, or the one the person picked, for this message only
+  const desk = hooks?.desk
+  // (the phone's sheet is this box with no dock around it: its item's own agent, by the same line)
+  const alone = !hooks && beside == null && !shipTo && !handover && /^(pr|ticket):/.test(thread)
+  const [chosen, setChosen] = useState<{ thread: string; id: string }>()
+  const picked = chosen?.thread === thread ? chosen.id : undefined
+  const talk = /^lane:(intent|understanding)$/.exec(picked ?? '')?.[1] as Exclude<Lane, 'ship'> | undefined
+  const journey = picked && !talk && picked !== 'guide' ? picked : undefined
+  const peek: Peek | undefined = desk
+    ? toConductor?.on
+      ? { said: SAYS.conductor }
+      : (route?.force ?? talk)
+        ? { said: talkSaid(TO[(route?.force ?? talk)!].label) }
+        : picked === 'guide'
+          ? { said: { ...SAYS.guide, why: 'You chose it. No agent is told.' } }
+          : journey
+            ? { ask: {} }
+            : desk.peek(text, { answering: !!answering })
+    : alone
+      ? { ask: { open: true, here: thread } }
+      : undefined
+  const own = desk?.here ?? (alone ? thread : undefined)
+  const addr = useAddress(peek && 'ask' in peek ? peek.ask : undefined, text, journey)
+  // they are for the item of this page (its own path takes them), and its agent is in the middle of a run: they wait
+  const mine = !!own && !!peek && 'ask' in peek && (journey ? journey === own : !!peek.ask.open)
+  const wait = mine && addr?.to?.effect === 'held'
+  const writes = useDeskWrites((e) => toast(e.message, 'error'))
+  const deskQ = useApi<FrontDesk>('/frontdesk', { enabled: alone, retry: false })
+  const saidWho = peek && 'said' in peek ? peek.said : undefined
+  const others: Other[] = desk
+    ? [
+        ...(asked
+          ? [
+              asked.on
+                ? { id: 'tell', label: 'Its agent, not as the answer', icon: TO.ship.icon, does: 'continues its run' }
+                : { id: 'answer', label: 'Answer its question', icon: TO.ship.icon, does: 'continues its run' },
+            ]
+          : []),
+        { id: 'guide', label: 'Guide', icon: TO.auto.icon, does: SAYS.guide.does },
+        ...(route && !route.force
+          ? (['intent', 'understanding'] as const).map((l) => ({
+              id: `lane:${l}`,
+              label: TO[l].label,
+              icon: TO[l].icon,
+              does: talkSaid('').does,
+            }))
+          : []),
+        ...(toConductor ? [{ id: 'conductor', label: 'Conductor', icon: Workflow, does: SAYS.conductor.does }] : []),
+        ...(hooks?.subject?.general
+          ? [{ id: 'general', label: 'General', icon: TO.auto.icon, does: 'closes this item' }]
+          : []),
+      ]
+    : []
+  const choose = (id: string) => {
+    if (id !== 'conductor') toConductor?.set(false)
+    if (id === 'conductor') toConductor?.set(true)
+    else if (id === 'tell' || id === 'answer') asked?.set(id === 'answer')
+    else if (id === 'general') hooks?.subject?.general?.()
+    else setChosen({ thread, id })
+    requestAnimationFrame(() => box.current?.focus({ preventScroll: true }))
+  }
+  const toLine = peek && (
+    <ToLine
+      at={addr}
+      said={saidWho?.who === 'page' && sendsTo ? { ...saidWho, name: sendsTo } : saidWho}
+      pick={picked}
+      onPick={choose}
+      others={others}
+    />
+  )
   const [placing, setPlacing] = useSlice<string>(thread, 'placing') // words sent on Auto whose lane is still being found
   // a handed ticket's words, routed and about to go: where, why, and how to settle the send that waits on it
   const [routed, setRouted] = useSlice<{
@@ -297,21 +381,30 @@ export function NextSteps({
   // words that didn't go: back in the box, above anything written since
   const back = (words: string) => setText([words, typed.current.trim()].filter(Boolean).join('\n\n'))
   /**
-   * One send, from the click (Enter, the button) to the server's answer: no second one meanwhile. Your words show in
-   * the conversation at once and the box empties; they come back if it fails, with why under the box.
+   * One send, from the click (Enter, the button) to the server's answer: no second one meanwhile. With a To line your
+   * words stay in the box until they are taken, then show in the conversation; without one they show there at once and
+   * come back if it fails. Either way why is under them.
    */
   const running = useRef(0) // which of the pooled acts the run now starting belongs to
-  const runSend = async (words: string): Promise<void> => {
+  const runSend = async (words: string, via?: (said: string) => Promise<unknown>): Promise<void> => {
     const idx = running.current // (this run's act: read before anything awaits)
     // suggestions picked over the box: their steers and your words go to the agent as one message
     const said = extra ? (attach!.merge?.(words) ?? [attach!.words(), words].filter(Boolean).join('\n\n')) : words
-    const fixed: Lane | undefined = extra
-      ? 'ship'
-      : !route
+    // (`via`: the front desk takes them. With a To line they stay in the box, dimmed, until they are taken: a failure
+    // finds them where they were)
+    const keep = !!peek
+    const fixed: Lane | undefined =
+      extra || via
         ? 'ship'
-        : (route.force ?? (answering ? 'ship' : pin !== 'auto' ? pin : undefined))
-    const id = said ? sayNow(thread, said, { lane: fixed && fixed !== 'ship' ? fixed : undefined }) : undefined
-    setText('')
+        : peek
+          ? (route?.force ?? talk ?? 'ship')
+          : !route
+            ? 'ship'
+            : (route.force ?? (answering ? 'ship' : pin !== 'auto' ? pin : undefined))
+    const turn = { lane: fixed && fixed !== 'ship' ? fixed : undefined }
+    const had = heardOf(thread, said)
+    let id = said && !keep ? sayNow(thread, said, turn) : undefined
+    if (!keep) setText('')
     setSentTo(undefined)
     let went = false
     try {
@@ -322,8 +415,13 @@ export function NextSteps({
         lane = await where(words)
         if (id && lane !== 'ship') laned(thread, id, lane)
       }
-      const r = (said ? await deliver(lane, said) : undefined) as Reply
+      const r = (said ? await (via ? via(said) : deliver(lane, said)) : undefined) as Reply
       went = true
+      if (keep) {
+        setText('')
+        setChosen((c) => (c?.thread === thread ? undefined : c)) // (the page may have changed meanwhile: its pick stays)
+        if (said && !via) id = sayNow(thread, said, { ...turn, had })
+      }
       if (extra) {
         await attach!.run()
         attach!.done()
@@ -343,10 +441,10 @@ export function NextSteps({
       if (r?.handedOver?.length && nextUrl) void refresh(nextUrl) // a handover took steps away: the card reads again
       // a discussion's turn is on the page with its answer; words handed on whole never come to this conversation
       if (id) settle(thread, id, true, lane !== 'ship' || (r?.handedOver?.length && !r.sent) ? 0 : undefined)
-      if (said) setSentTo({ lane, text: said, how: lane === 'ship' ? HOW[r?.sent ?? ''] : undefined })
+      if (said && !via) setSentTo({ lane, text: said, how: lane === 'ship' ? HOW[r?.sent ?? ''] : undefined })
     } catch (e) {
       if (id) settle(thread, id, went) // (went, and what came after it failed: your turn stays, and the reason shows)
-      if (!went) back(words)
+      if (!went && !keep) back(words)
       if (e === KEPT) {
         acts[idx]?.reset()
         return
@@ -364,14 +462,14 @@ export function NextSteps({
   const lent = useRef<(string | undefined)[]>([])
   const at = lent.current.indexOf(thread)
   const send = at >= 0 ? acts[at] : idle
-  const start = (words: string) => {
+  const start = (words: string, via?: (said: string) => Promise<unknown>) => {
     let i = lent.current.indexOf(thread)
     if (i < 0) i = acts.findIndex((a, n) => !a.pending && !(lent.current[n] && a.error))
     if (i < 0) i = acts.findIndex((a) => !a.pending)
     if (i < 0 || acts[i].pending) return // (three sends are under way: the fourth waits for you to press again)
     lent.current[i] = thread
     running.current = i
-    void acts[i].run(words)
+    void acts[i].run(words, via)
   }
   // sent to the wrong place: the same words, to another lane
   const moving = useAct((l: Lane, t: string) => deliver(l, t).then(() => setSentTo({ lane: l, text: t })))
@@ -423,19 +521,32 @@ export function NextSteps({
       void c.run()
       return
     }
-    if (!dockHooks) return void start(text.trim())
     const sent = text.trim()
+    if (!dockHooks)
+      return void start(
+        sent,
+        alone && (wait || (journey && journey !== thread))
+          ? (said) => writes.send(said, { here: thread, to: journey ?? thread })
+          : undefined,
+      )
+    if (desk && talk) return void start(sent)
     // (picked suggestions or answers go with plain words; a "?" or a "/" is still the dock's: the assistant, a place)
     const r: Submit =
-      extra && !/^[/?]/.test(sent) ? { kind: 'send' } : dockHooks.submit(sent, { answering: !!answering })
+      extra && !/^[/?]/.test(sent) && (!journey || mine)
+        ? { kind: 'send' }
+        : dockHooks.submit(picked === 'guide' ? `? ${sent}` : sent, { answering: !!answering, to: journey })
     if (r.kind === 'consume') {
-      if (r.clear) setText('')
+      if (r.clear) {
+        setText('')
+        setChosen(undefined)
+      }
       r.run()
       focusDock('sent')
       return
     }
+    if (r.kind === 'desk') return void start(sent, r.send)
     if (dockHooks.local) return void dock.say(dockHooks.local, undefined, 'hint') // (no page has the box: nothing to send to)
-    start(sent) // (bound to the page it was typed on, even when the move below takes you elsewhere)
+    start(sent, wait ? desk?.hold : undefined) // (bound to the page it was typed on, even when the move below takes you elsewhere)
     if (r.kind === 'both') r.run()
     else r.offer?.()
   }
@@ -448,12 +559,23 @@ export function NextSteps({
     // the status slot: ONE line, one thing at a time. Why a send failed, why nothing can be sent, where the words are going
     // or went, a move and its way back, an offer, what the agent of this page is doing
     // (with the Conductor as the target the agent's "Sent to" and "Working" are not about these words)
-    const status = err ? (
-      <Why>{err}</Why>
+    const failed = err ?? desk?.failed
+    const why = saidWho?.why ?? addr?.why
+    const status = failed ? (
+      peek ? (
+        <span className="to-failed" role="alert">
+          <TriangleAlert aria-hidden />
+          <span>{notSent(failed)}</span>
+        </span>
+      ) : (
+        <Why>{failed}</Why>
+      )
     ) : off ? (
       <Note lead={<Dot tone="wait" />} action={off.fix}>
         Off for now: {off.why}
       </Note>
+    ) : peek && send.pending && !routed ? (
+      <Reason>Sending</Reason>
     ) : placing && !routed ? (
       <Note lead={<Split aria-hidden className="dock-ico animate-pulse" />}>Finding where your words fit…</Note>
     ) : routed ? (
@@ -488,9 +610,9 @@ export function NextSteps({
     ) : dockHooks?.desk?.held ? (
       // a message held at the front desk stays in sight until it is placed or dropped
       dockHooks.desk.held
-    ) : toConductor?.on ? null : sentTo && !send.pending ? (
+    ) : toConductor?.on && !peek ? null : sentTo && !send.pending && !(peek && text.trim()) ? (
       <>
-        {dockHooks?.working && <Working {...dockHooks.working} />}
+        {!peek && dockHooks?.working && <Working {...dockHooks.working} />}
         <SentNote
           to={sentTo}
           unsettled={route?.unsettled}
@@ -498,6 +620,8 @@ export function NextSteps({
           onMove={route ? (l) => void moving.run(l, sentTo.text) : undefined}
         />
       </>
+    ) : peek ? (
+      <Reason>{desk?.waits && !text.trim() ? 'It gets them when it stops.' : why}</Reason>
     ) : dockHooks?.working ? (
       <Working {...dockHooks.working} />
     ) : null
@@ -505,6 +629,20 @@ export function NextSteps({
     return (
       <div className="work-row">
         {attach?.chips && <div className="work-chips">{attach.chips}</div>}
+        <div className="to-row" data-control="to" inert={!!off || send.pending}>
+          {toLine ??
+            (!hooks?.reading && (answers || (route && !route.force) || toConductor || sendsTo) ? (
+              <SendTo
+                pin={pin}
+                onPin={setPin}
+                lanes={!!route && !route.force}
+                conductor={toConductor}
+                to={sendsTo}
+                ask={asked}
+                subject={hooks?.subject}
+              />
+            ) : null)}
+        </div>
         {/* the command and mention lists open above the box, as wide as it (anchored on this row, which spans it) */}
         <div className="work-ta" style={mention.open ? mention.anchor : slash.anchor}>
           {slash.menu}
@@ -515,6 +653,8 @@ export function NextSteps({
             className="work-ta-in"
             value={text}
             onChange={(e) => setText(e.target.value)}
+            readOnly={!!peek && send.pending}
+            data-sending={peek && send.pending ? '' : undefined}
             rows={1}
             onKeyDown={(e) => {
               if (mention.onKeyDown(e) || slash.onKeyDown(e)) return
@@ -550,25 +690,17 @@ export function NextSteps({
           />
         </div>
         <div className="dock-bar">
-          <div className="work-controls" inert={!!off}>
-            <span data-control="to">
-              {answers || (route && !route.force) || toConductor || sendsTo ? (
-                <SendTo
-                  pin={pin}
-                  onPin={setPin}
-                  lanes={!!route && !route.force}
-                  conductor={toConductor}
-                  to={sendsTo}
-                  ask={asked}
-                  subject={hooks?.subject}
-                />
-              ) : null}
-            </span>
-            {model && <span data-control="model">{model}</span>}
-            <span data-control="publish">{beside}</span>
-          </div>
           <div className="work-slot" data-note={status ? '' : undefined}>
             {status}
+          </div>
+          {peek && dockHooks?.working && !toConductor?.on && (
+            <span className="work-now">
+              <Working {...dockHooks.working} />
+            </span>
+          )}
+          <div className="work-controls" inert={!!off}>
+            {model && <span data-control="model">{model}</span>}
+            <span data-control="publish">{beside}</span>
           </div>
           <span data-control="hints" className="work-hints">
             <KeysHelp keys={hints.map((h) => h.keys)} />
@@ -593,7 +725,21 @@ export function NextSteps({
   }
   return (
     <div className="space-y-2">
+      {alone && deskQ.data && (
+        <WaitingLine
+          routed={deskQ.data.routed ?? []}
+          here={thread}
+          busy={writes.busy}
+          onNow={(r) => void writes.say(r, { now: true })}
+          onDrop={(r) =>
+            void writes.say(r, { cancel: true }).then((x) => {
+              if (x?.verdict === 'cancelled') back(r.text)
+            })
+          }
+        />
+      )}
       {attach?.chips}
+      {alone && <div className="to-row to-tall">{toLine}</div>}
       {asking !== undefined ? (
         <div className="work-slot">
           {answering ? (
@@ -615,6 +761,7 @@ export function NextSteps({
           data-composer
           value={text}
           onChange={(e) => setText(e.target.value)}
+          readOnly={alone && send.pending}
           rows={1}
           onKeyDown={(e) => {
             if (mention.onKeyDown(e) || slash.onKeyDown(e)) return
@@ -628,8 +775,14 @@ export function NextSteps({
           className="max-h-[240px] min-h-10 w-full resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body [field-sizing:content] @[1100px]/thread:min-h-[4.75rem] outline-none ring-1 ring-line transition-all duration-300 placeholder:text-fg-3 hover:ring-line-strong focus:ring-2 focus:ring-accent/50"
         />
       </div>
-      {/* why a send failed: under the box that has your words again */}
-      <Why>{send.error ?? routing.error ?? moving.error}</Why>
+      {/* why a send failed: under the box that has your words; else why they go where they go */}
+      {alone ? (
+        <p className="to-why" data-failed={send.error ? '' : undefined} role={send.error ? 'alert' : undefined}>
+          {send.error ? notSent(send.error) : send.pending ? 'Sending' : addr?.why}
+        </p>
+      ) : (
+        <Why>{send.error ?? routing.error ?? moving.error}</Why>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {/* the box's keys, under it (in the placeholder they were gone at the first letter, and a bare ↵ said nothing) */}
         {inLine && (placing || routed) ? (

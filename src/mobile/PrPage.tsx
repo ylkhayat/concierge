@@ -288,7 +288,7 @@ export function PrPage({
           nextUrl={nextUrl}
           offered={offer.data?.steps?.directions}
           toast={toast}
-          placeholder={busy ? 'Tell it something while it works: it reads it between steps' : placeholder}
+          placeholder={busy ? 'Tell it something while it works' : placeholder}
         />
       </Sheet>
     </>

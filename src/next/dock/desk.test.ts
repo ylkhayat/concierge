@@ -157,21 +157,23 @@ test('only the agent of the open item may move the page', () => {
   assert.ok(!mayMove(undefined, 'a/b#1'))
 })
 test('a receipt is one line', () => {
-  assert.equal(receiptOf(routed('1', 'steer')), '→ PR #102 · steering its agent')
-  assert.equal(receiptOf(routed('1', 'start')), '→ PR #102 · new agent')
+  assert.equal(receiptOf(routed('1', 'steer')), '→ PR #102 · continues its run')
+  // its agent is in the middle of a run: the words wait for its end
+  assert.equal(receiptOf({ ...routed('1', 'steer'), effect: 'held' }), '→ PR #102 · held until it stops')
+  assert.equal(receiptOf(routed('1', 'start')), '→ PR #102 · starts a new agent')
   // it worked on this before: the same agent goes on
-  assert.equal(receiptOf({ ...routed('1', 'start'), continues: true }), '→ PR #102 · continuing its agent')
+  assert.equal(receiptOf({ ...routed('1', 'start'), continues: true }), '→ PR #102 · continues its run')
   assert.equal(receiptOf(routed('1', 'sent')), 'Sent → PR #102')
   assert.equal(receiptOf(routed('1', 'cancelled')), 'Not sent')
   assert.equal(receiptOf(routed('1', 'failed', { error: 'no machine is free' })), 'Not sent: no machine is free')
-  assert.equal(receiptOf(routed('1', 'held', { target: undefined })), 'Held · “fix the flaky checkout test…”')
+  assert.equal(receiptOf(routed('1', 'held', { target: undefined })), 'Who gets “fix the flaky checkout test…”?')
   assert.equal(
     receiptOf(
       routed('1', 'steer', {
         target: { key: 'stack:a/b#3', kind: 'stack', id: 'a/b#3', label: 'Stack app#3', part: 'a/b#4' },
       }),
     ),
-    '→ PR #4 of Stack app#3 · steering its agent',
+    '→ PR #4 of Stack app#3 · continues its run',
   )
 })
 test('the seconds before it is sent', () => {

@@ -38,9 +38,12 @@ import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
 import { AgentPulse, AgentSwitch } from '../presence/AgentSwitch.tsx'
 import { useListWidth } from './listWidth.ts'
+import { setDraft } from '../../draft.ts'
 import { param, setParam } from '../../lib.ts'
 import { AgentWatch } from './AgentWatch.tsx'
 import { DESK, escOf, isGuide, pageOf, step, stepAsks, type Focus, type Seated } from './desk.ts'
+import { WaitingLine } from './ToLine.tsx'
+import { pageSaid, placeSaid, said as SAYS, waitingOf, type Peek } from './to.ts'
 import { DOOR, SAID, stepOf, wheelOf, type Door, type Open } from './wheel.ts'
 import { hereOf, watchOf } from './watch.ts'
 import './dock.css'
@@ -68,7 +71,7 @@ export type Shell = Omit<ShellNav, 'prs' | 'tickets' | 'settings'> & {
 
 // how many runs the agents popover lists (the rest are a count), and the box's height at rest (dock.css --dock-box)
 const WATCH_ROWS = 8
-const BOX_REST = 76
+const BOX_REST = 130
 const GUESS_MS = 8000 // how long "Asked the guide · Change" stays (the chip's own time: store.ts CHIP_MS)
 // `/change`, on any page (Advanced: Skills is): a row of the slash list like Conductor's
 const CHANGE: Suggest = {
@@ -101,6 +104,21 @@ const watch = (shown: string, owner?: string, subject?: string) => {
   w.shown = shown
   w.subject = subject
 }
+
+/** The page as the dock's router reads it (route.ts). */
+const dockRoute = (nav: NavCtx, ctx?: { key: string }) =>
+  routeCtxOf(
+    nav,
+    ctx
+      ? isDesignKey(ctx.key)
+        ? 'design'
+        : ctx.key.includes('#')
+          ? 'pr'
+          : isPlanKey(ctx.key)
+            ? 'plan'
+            : 'ticket'
+      : nav.shell.dest,
+  )
 
 export function ChatDock({ shell }: { shell: Shell }) {
   const { ctx, note } = useDockSnapshot()
@@ -207,8 +225,24 @@ export function ChatDock({ shell }: { shell: Shell }) {
     open,
     hereJ,
     backKey,
+    subject,
   })
-  live.current = { nav, ctx, shell, model, cond, startItem, verbs, sendChange, desk, general, open, hereJ, backKey }
+  live.current = {
+    nav,
+    ctx,
+    shell,
+    model,
+    cond,
+    startItem,
+    verbs,
+    sendChange,
+    desk,
+    general,
+    open,
+    hereJ,
+    backKey,
+    subject,
+  }
   const guard = useRef(once()).current
   const why = useRef<string>(undefined)
 
@@ -337,8 +371,49 @@ export function ChatDock({ shell }: { shell: Shell }) {
     return () => void (codebaseGuide.again = undefined)
   }, [askNow])
 
-  const submit = useRef((text: string, o: { answering: boolean }): Submit => {
+  /** Who the words being typed are for, for the To line: `submit`'s own rules, with nothing done. */
+  const peek = useRef((text: string, o: { answering: boolean }): Peek => {
+    const { nav, ctx, verbs, desk, open, hereJ, cond } = live.current
+    const t = text.trim()
+    if (cond.on) return { said: SAYS.conductor }
+    if (t && askOf(t) !== undefined) return { said: SAYS.guide }
+    if (t.startsWith('/')) return { said: SAYS.command }
+    const w = wheelOf({
+      text,
+      desk: desk.on,
+      open,
+      answering: o.answering,
+      names: { prs: nav.shell.prs, tickets: nav.shell.tickets },
+      about: nav.shell.dest === 'codebase' && !!codebaseGuide.repo,
+    })
+    if (t && !o.answering) {
+      const d = decide(text, dockRoute(nav, ctx))
+      const act = d.target ? toAction(d.target) : undefined
+      if (d.action === 'navigate' && act) return { said: placeSaid(movedTo(act, nav)) }
+      if (d.action === 'both' && act) {
+        const s = stepOf({ wheel: w, action: 'both', target: d.target, desk: desk.on, open })
+        if (s.words === 'desk') return { ask: hereJ ? { here: hereJ } : {} }
+      }
+    }
+    if (t ? verbs?.words?.(text) : !ctx && verbs?.words && verbs.subject)
+      return { said: pageSaid(live.current.subject.label) }
+    // (nothing typed: the open item's agent, else whoever the words will be for)
+    if (!t) return open ? page() : { ask: {} }
+    if (w.to === 'guide') return { said: SAYS.guide }
+    return w.to === 'desk' ? { ask: hereJ ? { here: hereJ } : {} } : page()
+    function page(): Peek {
+      return hereJ ? { ask: { open: true, here: hereJ } } : { said: pageSaid(live.current.subject.label) }
+    }
+  }).current
+  const submit = useRef((text: string, o: { answering: boolean; to?: string }): Submit => {
     const { nav, ctx, shell, verbs, sendChange } = live.current
+    // the person chose who gets them: nothing is read from the words (the open item's own agent: the page's own path)
+    if (o.to) {
+      const { desk, hereJ, backKey } = live.current,
+        to = o.to
+      if (to === hereJ) return { kind: 'send' }
+      return { kind: 'desk', send: () => desk.send(text, backKey, { ...(hereJ && { here: hereJ }), to }) }
+    }
     // `?` and `/ask`: the assistant, on any page (never the agent's)
     const explicit = askOf(text)
     if (explicit !== undefined)
@@ -380,29 +455,14 @@ export function ChatDock({ shell }: { shell: Shell }) {
       about: nav.shell.dest === 'codebase' && !!codebaseGuide.repo,
     })
     const toDesk = (): Submit => ({
-      kind: 'consume',
-      clear: true,
-      run: () => live.current.desk.send(text, backKey, hereJ ? { here: hereJ } : undefined),
+      kind: 'desk',
+      send: () => live.current.desk.send(text, backKey, hereJ ? { here: hereJ } : undefined),
     })
     const id = newRouteId()
     let chip: NavAction | undefined
     // while the box is the answer to the agent's question nothing is read as a place (a "/" is still a command)
     if (!o.answering) {
-      const d = decide(
-        text,
-        routeCtxOf(
-          nav,
-          ctx
-            ? isDesignKey(ctx.key)
-              ? 'design'
-              : ctx.key.includes('#')
-                ? 'pr'
-                : isPlanKey(ctx.key)
-                  ? 'plan'
-                  : 'ticket'
-            : nav.shell.dest,
-        ),
-      )
+      const d = decide(text, dockRoute(nav, ctx))
       const act = d.target ? toAction(d.target) : undefined
       const move = () => guard(id) && act && perform(act)
       if (d.action === 'navigate' && act) return { kind: 'consume', clear: true, run: move }
@@ -563,18 +623,21 @@ export function ChatDock({ shell }: { shell: Shell }) {
     addEventListener('keydown', on)
     return () => removeEventListener('keydown', on)
   }, [walk])
+  // (words held for the open item are the line over the box; held for another one they get their receipt here)
+  const pending = desk.pending && !waitingOf(desk.routed, hereJ).includes(desk.pending) ? desk.pending : undefined
   const hooks: DockHooks = {
+    reading: !desk.read,
     desk: desk.on
       ? {
           // Tab in the text field: the next agent, at the end the front desk (no agents: the key is the browser's)
           tab: (back) => walk(back),
-          receipt: desk.pending ? (
+          receipt: pending ? (
             <DeskNote
-              key={desk.pending.id}
-              r={desk.pending}
-              items={placeItems(desk.pending, desk)}
+              key={pending.id}
+              r={pending}
+              items={placeItems(pending, desk)}
               busy={desk.busy}
-              onUndo={() => desk.undo(desk.pending!, backKey)}
+              onUndo={() => desk.undo(pending, backKey)}
             />
           ) : (
             // the page's own guess (a question taken for the guide's): the other doors, one menu away
@@ -594,16 +657,37 @@ export function ChatDock({ shell }: { shell: Shell }) {
                       // (the guide was the wrong door: it ends, and the words go where the person says)
                       if (guess.guide) guides.stop(guess.guide)
                       setGuess(undefined)
-                      desk.send(
-                        guess.text,
-                        backKey,
-                        hereJ ? { here: hereJ, ...(d !== 'desk' && { to: hereJ }) } : undefined,
-                      )
+                      // (these words left the box for the guide: if they do not get there, they come back to it)
+                      desk
+                        .send(
+                          guess.text,
+                          backKey,
+                          hereJ ? { here: hereJ, ...(d !== 'desk' && { to: hereJ }) } : undefined,
+                        )
+                        .catch((e: Error) => {
+                          setDraft(backKey, guess.text)
+                          dispatchEvent(new CustomEvent(`draft:${backKey}`))
+                          dock.say(`Not sent: ${e.message}`, undefined, 'hint')
+                        })
                     },
                   })),
                 ]}
               />
             )
+          ),
+          peek,
+          here: hereJ,
+          hold: (text) => live.current.desk.send(text, backKey, { here: hereJ, to: hereJ }),
+          waits: !!hereJ && waitingOf(desk.routed, hereJ).length > 0,
+          failed: desk.failed?.back === backKey ? desk.failed.why : undefined,
+          over: (
+            <WaitingLine
+              routed={desk.routed}
+              here={hereJ}
+              busy={desk.busy}
+              onNow={desk.now}
+              onDrop={(r) => desk.undo(r, backKey)}
+            />
           ),
           // (a held message waits AT the front desk: with an item open the strip's amber dot says it, and its popover has it)
           held: !ctx && desk.held[0] && (
@@ -751,7 +835,7 @@ export function ChatDock({ shell }: { shell: Shell }) {
     // (the box is mounted by the page's frame, maybe after the row, and a card comes and goes: found again when the row's
     // children change)
     const find = () => {
-      const b = row.querySelector<HTMLElement>('.work-box'),
+      const b = row.querySelector<HTMLElement>('.work-stack'),
         c = row.querySelector<HTMLElement>('.dock-card > *')
       if (b === box && c === card) return
       for (const el of [box, card]) if (el) size.unobserve(el)

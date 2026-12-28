@@ -1133,6 +1133,7 @@ dialog.modal footer.border-t {
 .menu-pop.menu-wide {
   width: min(34rem, 92vw);
   max-width: min(34rem, 92vw);
+  container: menu / inline-size;
 }
 .menu-search {
   position: sticky;
@@ -1158,6 +1159,24 @@ dialog.modal footer.border-t {
 .menu-item[aria-selected='true'],
 .menu-item[aria-checked='true'] {
   font-weight: 400;
+}
+/* what choosing a row does, at its end: whole always, under the row's words where the list is narrow */
+.menu-does {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--fg-3);
+}
+@container menu (max-width: 480px) {
+  .menu-item:has(> .menu-does) {
+    flex-wrap: wrap;
+    padding-block: var(--s-1);
+    row-gap: 0;
+  }
+  .menu-item > .menu-does {
+    flex-basis: 100%;
+    padding-inline-start: calc(var(--s-4) + var(--s-3)); /* under the words, past the mark */
+    text-align: start;
+  }
 }
 .menu-hint {
   min-width: 0;

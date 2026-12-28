@@ -70,8 +70,8 @@ export function PlanBoard({
   }, [])
   const model = useMemo(() => boardOf(p, later), [p, later])
   const laid = useMemo(() => (area.w ? layoutBoard(model, area) : undefined), [model, area])
-  // the chat box lies over the foot of the ground: what would end behind it scrolls clear of it instead (--dock-h 100 and 16)
-  const drawn = laid ? (laid.content + 116 > area.h ? laid.content + 116 : laid.height) : 0
+  // the chat box lies over the foot of the ground: what would end behind it scrolls clear of it instead (--dock-h 154 and 16)
+  const drawn = laid ? (laid.content + 170 > area.h ? laid.content + 170 : laid.height) : 0
   const total = model.streams.reduce((n, s) => n + s.tickets.length, 0),
     done = model.streams.reduce((n, s) => n + s.done, 0)
   return (

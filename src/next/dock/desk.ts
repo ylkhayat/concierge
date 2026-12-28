@@ -9,6 +9,7 @@
 // ── the contract (dev/overhaul/front-desk.md): the server's own types ──
 import { afterMove, opened, plain } from '../../../shared/deskWords.ts'
 import type { FrontDesk, Journey, Routed, Target } from '../../../shared/frontDesk.ts'
+import { DOES } from './to.ts'
 export type { FrontDesk, Journey, Routed, Target }
 
 // ── journeys and their seats ────────────────────────────────────────────────────────────────────────────────────────
@@ -169,7 +170,7 @@ export function sendOf(o: { on: boolean; focus: Focus; text: string }): 'route' 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const part = (t: Target) => (t.part ? `PR #${t.part.split('#').pop()} of ${t.label}` : t.label)
 
-/** One line for what the front desk decided: "→ PR #102 · steering its agent", "→ AC-200 · new agent". */
+/** One line for what the front desk decided: "→ PR #102 · continues its run", "→ AC-200 · starts a new agent". */
 /** The message is new work (server/frontDesk.ts `newWork`): its ticket is made when it is sent. */
 export const isNewWork = (r: Pick<Routed, 'target' | 'options' | 'made'>) =>
   !!r.made || r.target?.kind === 'new' || r.options?.[0]?.kind === 'new'
@@ -178,15 +179,11 @@ export function receiptOf(r: Routed): string {
   const to = r.target ? part(r.target) : 'nowhere yet'
   switch (r.verdict) {
     case 'steer':
-      return `→ ${to} · steering its agent`
     case 'start':
-      return r.target?.kind === 'new'
-        ? `→ ${to} · starting an agent`
-        : r.continues // (it worked on this before: the same agent goes on, with what it knows)
-          ? `→ ${to} · continuing its agent`
-          : `→ ${to} · new agent`
+      // (a server from before `effect` says it by the verdict: a start that `continues` is the agent that worked on it)
+      return `→ ${to} · ${DOES[r.effect ?? (r.verdict === 'steer' || r.continues ? 'continues' : 'starts')]}`
     case 'held':
-      return isNewWork(r) ? 'New task · which repository?' : `Held · “${cut(r.text, 28)}”`
+      return isNewWork(r) ? 'New task · which repository?' : `Who gets “${cut(r.text, 28)}”?`
     case 'sent':
       // (new work: the receipt names the ticket that was made for it)
       return !isNewWork(r)

@@ -1,7 +1,9 @@
 // The chat frame: the app's one chat box, the same in every mode. One place (the foot of the pane it serves), one width
 // (the dock column: `.dock-col`, the edges the board lane and any card over it share), one structure:
+//   [ To  who gets them ▾   what that does                                               ]   <- the To line (dock/ToLine.tsx)
 //   [ your words, growing upward over the page                                          ]   <- the field
-//   [ where they go ▾ · model ▾ · publish        one line of status            ? · Send ]   <- the toolbar
+//   [ why them, or what Send answers             model ▾ · publish · ? · Send           ]   <- the foot
+// Words that wait for an agent to stop stand in a line over it, in the same stack.
 // The mode (chatModes.ts) changes the placeholder and which controls are lit (`data-off` hides the ones it does not
 // light, keeping their room); it changes no colour: the box is neutral in every mode. Answering the agent's question and
 // "Pick for me" are states of this box, not other boxes. The composer inside (components/NextSteps.tsx) is the page's,
@@ -15,6 +17,7 @@ import { isPlanKey } from '../../plans/dock.ts'
 import { isDesignKey } from '../design/dock.ts'
 import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import { focusDock } from '../dock/dom.ts'
+import { DockHooksContext } from '../dock/hooks.ts'
 import type { Asked } from '../dock/parts.tsx'
 import { offOf, type Mode } from './chatModes.ts'
 import { ModelPick, useSendable } from './ModelPick.tsx'
@@ -47,6 +50,7 @@ export function ChatFrame({
   held?: string // why no machine can work on its application now: the box stays, off, and says so in its header
   box: ReactNode // the composer
 }) {
+  const over = useContext(DockHooksContext)?.desk?.over
   const model = useModelChoice(subject)
   const now = useRef(model)
   now.current = model
@@ -98,14 +102,17 @@ export function ChatFrame({
                 <AskNow.Provider value={asked}>
                   <div className="work-foot-in dock-col">
                     <OffNow.Provider value={off}>
-                      <div
-                        className="work-box"
-                        data-off-now={off ? '' : undefined}
-                        data-asking={ask?.on ? '' : undefined}
-                        role={ask?.on ? 'group' : undefined}
-                        aria-label={ask?.on ? `Your answer to the agent’s question: ${ask.q}` : undefined}
-                      >
-                        {box}
+                      <div className="work-stack">
+                        {over}
+                        <div
+                          className="work-box"
+                          data-off-now={off ? '' : undefined}
+                          data-asking={ask?.on ? '' : undefined}
+                          role={ask?.on ? 'group' : undefined}
+                          aria-label={ask?.on ? `Your answer to the agent’s question: ${ask.q}` : undefined}
+                        >
+                          {box}
+                        </div>
                       </div>
                     </OffNow.Provider>
                   </div>

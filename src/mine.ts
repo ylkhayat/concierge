@@ -48,8 +48,14 @@ export function withMine<A extends Turn>(feed: A[], mine: Mine[]): A[] {
   ]
 }
 
+/** How often `thread` already holds these words: read before a send whose turn is shown only once it went (`had`). */
+export const heardOf = (thread: string, text: string) => saidIn(seen.get(thread) ?? [], text)
 /** Say it now: shown at once in `thread`. Returns its id, to settle it with. `tag`: the caller's own note on it. */
-export function sayNow(thread: string, text: string, o: { lane?: Mine['lane']; tag?: string } = {}): number {
+export function sayNow(
+  thread: string,
+  text: string,
+  o: { lane?: Mine['lane']; tag?: string; had?: number } = {},
+): number {
   const m: Mine = { id: ++seq, text, at: new Date().toISOString(), had: saidIn(seen.get(thread) ?? [], text), ...o }
   all.set(thread, [...(all.get(thread) ?? []), m])
   changed()

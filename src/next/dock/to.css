@@ -1,0 +1,173 @@
+/* The To line, the reason under your words and the words that wait (ToLine.tsx): in the desktop's chat box and in the
+   phone's sheet, which has no dock around it. */
+/* --- the To line --------------------------------------------------------------------------------------------------- */
+.to-row {
+  min-width: 0;
+  height: var(--ctl-md);
+}
+.to-line {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--s-2);
+  padding-inline-start: var(--s-15);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+/* no answer yet: its room is kept, and no one is named who may not be the one */
+.to-line[data-reading] {
+  visibility: hidden;
+}
+.to-word {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--fg-3);
+}
+/* the recipient: the task and its number whole, the work's title gives way */
+.to-line .to-chip {
+  min-width: 0;
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  gap: var(--s-15);
+  padding-inline: var(--s-1) var(--s-15);
+  border-radius: var(--radius-chip);
+  background: var(--fill);
+  font-weight: 400;
+}
+@media (any-hover: hover) {
+  .to-line .to-chip:hover {
+    background: var(--fill-strong);
+  }
+}
+.to-chip > b {
+  flex: none;
+  font-weight: 590;
+}
+.to-name {
+  flex: none;
+  color: var(--fg-2);
+}
+.to-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-2);
+}
+.to-ico {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  color: var(--fg-3);
+}
+.to-ico > svg {
+  width: 14px;
+  height: 14px;
+}
+.to-fx {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-meta);
+  color: var(--fg-2);
+}
+.to-fx > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.to-line[data-effect='starts'] > .to-fx {
+  color: var(--fg-1);
+}
+.to-line[data-effect='held'] > .to-fx {
+  color: var(--st-wait-text);
+}
+/* the phone's sheet: the effect has a line of its own under the recipient, whoever gets the words */
+.to-tall {
+  height: calc(var(--ctl-md) + var(--lh-meta) + var(--s-1));
+}
+.to-tall > .to-line {
+  flex-wrap: wrap;
+  align-content: space-between;
+  gap: 0 var(--s-2);
+}
+.to-tall > .to-line > .to-chip {
+  max-width: calc(100% - var(--s-8));
+}
+.to-tall > .to-line > .to-fx {
+  flex-basis: 100%;
+  height: var(--lh-meta);
+}
+
+/* why them: under the words, whole, on two lines at most */
+.to-why {
+  min-width: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--fg-3);
+  white-space: normal;
+}
+p.to-why[data-failed] {
+  color: var(--st-fail-text);
+}
+p.to-why {
+  min-height: calc(var(--lh-meta) * 2);
+}
+.to-failed {
+  display: inline-flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: var(--s-15);
+  color: var(--st-fail-text);
+  white-space: normal;
+}
+.to-failed > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-block-start: var(--s-05);
+}
+
+/* --- words that wait for an agent to stop -------------------------------------------------------------------------- */
+.wait-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--st-wait) 14%, var(--bg-app));
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--fg-1);
+}
+.wait-line > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-inline-end: var(--s-1);
+  color: var(--st-wait-text);
+}
+.wait-say {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wait-say > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wait-say b {
+  font-weight: 510;
+}
+.wait-more {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--fg-2);
+}

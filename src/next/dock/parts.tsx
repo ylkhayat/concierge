@@ -384,7 +384,7 @@ export function placeItems(
   r: Desked,
   desk: { ledger: Journey[]; repos?: string[]; move: (r: Desked, to: Place) => void; cancel: (r: Desked) => void },
 ): MenuItem[] {
-  const at = new Set(desk.ledger.filter(live).map((j) => j.key))
+  const at = new Map(desk.ledger.filter(live).map((j) => [j.key, j.state]))
   const places = placesFor(r, desk.ledger, 6, desk.repos)
   return [
     { heading: 'Send it to' },
@@ -405,7 +405,13 @@ export function placeItems(
       label: t.part ? `PR #${t.part.split('#').pop()} of ${t.label}` : t.label,
       icon: t.kind === 'new' ? Plus : t.kind === 'task' ? Compass : KIND_ICON[t.kind], // (a task is never a place for words)
       hint:
-        t.kind === 'new' ? 'Makes a ticket, starts an agent' : at.has(t.key) ? 'Steers its agent' : 'Starts an agent',
+        t.kind === 'new'
+          ? 'Makes a ticket, starts an agent'
+          : at.get(t.key) === 'running'
+            ? 'Held until its agent stops'
+            : at.has(t.key)
+              ? 'Continues its run'
+              : 'Starts its agent',
       onSelect: () => desk.move(r, t),
     })),
     { separator: true as const },
@@ -415,7 +421,7 @@ export function placeItems(
 
 /**
  * What the front desk decided for the words just sent, for the seconds before the server sends them: where they go
- * ("→ PR #102 · steering its agent"; why is its tip), Undo with the seconds left (the words come back into the box), and
+ * ("→ PR #102 · continues its run"; why is its tip), Undo with the seconds left (the words come back into the box), and
  * the other places one menu away. One line of the status slot, as "Moved to Board · Back" is.
  */
 export function DeskNote({

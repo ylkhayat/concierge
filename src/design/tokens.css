@@ -217,7 +217,7 @@
   --col: 720px; /* a reading or form column */
   --measure: 72ch; /* running text never wider */
   --dock-w: 800px; /* the chat box, and everything that lines up with it (.dock-col) */
-  --dock-h: 100px;
+  --dock-h: 154px;
   --dock-over: 0px; /* the height of a card open over the chat box: a page pads its scroll by it (.dock-clear) */
   /* --- layers: the one ordered list, bottom to top. A z-index anywhere is one of these names, so what covers what is
      decided here. Each group is its own stacking context, so a number only orders the names of its group. (Popovers,

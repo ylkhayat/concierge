@@ -194,7 +194,7 @@ export function TicketPage({
             nextUrl={nextUrl}
             offered={nextQ.data?.steps?.directions}
             toast={toast}
-            placeholder={t.busy ? 'Tell it something while it works: it reads it between steps' : placeholder}
+            placeholder={t.busy ? 'Tell it something while it works' : placeholder}
           />
         </Sheet>
       )}
