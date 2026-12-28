@@ -288,7 +288,14 @@ if (!only.length || only.some((w) => 'tick: sync'.includes(w))) {
 // --- whole copies ----------------------------------------------------------------------------------------------------
 let copies = 0
 const whole = db.all()
-await measure('copy: the daily copy of the state', () => db.snapshot(join(root, `copy${++copies}.db`)), { runs: 3 })
+await measure('copy: the daily copy of the state', () => db.snapshotAside(join(root, `copy${++copies}.db`)), {
+  runs: 3,
+})
+await measure(
+  'copy: one that must be there first (a change of the shape, a state replaced)',
+  () => db.snapshot(join(root, `copy${++copies}.db`)),
+  { runs: 3 },
+)
 const { changesSince } = await import('../replica.ts')
 await measure('copy: the whole state, for another machine', () => JSON.stringify(changesSince(0)), { runs: 3 })
 await measure(

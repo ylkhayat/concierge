@@ -18,7 +18,7 @@ import { fleet } from './fleet.ts'
 import { mine } from './perMachine.ts'
 import { drop, emptyMeta, entriesOf, merge, put, type Meta } from './merge.ts'
 import { Saver } from './saves.ts'
-import { damaged, StateDb } from './db.ts'
+import { damaged, StateDb, UNFINISHED } from './db.ts'
 import { Jobs } from './jobs.ts'
 import { Conductors } from './conductors.ts'
 export { config }
@@ -616,13 +616,20 @@ function write(
   db.cacheWrite(cached, ttlOf)
   landed(cached)
 }
-/** Today's copy of the state, if there isn't one yet; the last seven are kept. Returns the file it made. */
-export function snapshotNow(keep = 7): string | undefined {
+/**
+ * Today's copy of the state, if there isn't one yet, made beside the server (db.ts snapshotAside); the last seven are
+ * kept. Returns the file it made.
+ */
+export async function snapshotNow(keep = 7): Promise<string | undefined> {
   mkdirSync(SNAPSHOTS, { recursive: true })
   const name = `${basename(DB_FILE)}.${new Date().toISOString().slice(0, 10)}.db`,
     dest = join(SNAPSHOTS, name)
   if (existsSync(dest)) return undefined
-  timed('daily copy of the state', () => db.snapshot(dest))
+  // what a copy cut short by a stop left behind (one another process is still making is younger than this)
+  for (const f of readdirSync(SNAPSHOTS).filter((x) => UNFINISHED.test(x)))
+    if (Date.now() - (statSync(join(SNAPSHOTS, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) > DAY)
+      rmSync(join(SNAPSHOTS, f), { force: true })
+  await db.snapshotAside(dest)
   const mine = readdirSync(SNAPSHOTS)
     .filter((f) => f.startsWith(`${basename(DB_FILE)}.`) && f.endsWith('.db'))
     .sort()

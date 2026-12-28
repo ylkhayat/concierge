@@ -188,9 +188,9 @@ export const expireNow = () =>
     (e: Error) => console.warn(`retention: ${e.message}`),
   )
 // a copy of the state a day, seven kept (store.ts): what a start falls back to if the file is damaged
-export const copyState = () => {
+export const copyState = async () => {
   try {
-    const f = snapshotNow()
+    const f = await snapshotNow()
     if (f) console.log(`state: kept a copy (${f})`)
   } catch (e) {
     console.warn(`state: couldn't keep a copy: ${(e as Error).message}`)
@@ -518,7 +518,7 @@ export function startStream() {
   )
   setTimeout(expireNow, 5 * 60_000).unref()
   every('retention', expireNow, 86400_000)
-  setTimeout(copyState, 10 * 60_000).unref()
+  setTimeout(() => void copyState(), 10 * 60_000).unref()
   every('state snapshot', copyState, 6 * 3600_000)
   // several machines (fleet.ts): their own alerts, such as the sync between them being down
   fleet.watch?.(condition)

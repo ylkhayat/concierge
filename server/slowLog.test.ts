@@ -8,7 +8,7 @@ await import('./app/core.ts') // the app's parts, entered the way server/index.t
 const { server } = await import('./app/align.ts')
 const { driveTick } = await import('./app/drive.ts')
 const { replanTick } = await import('./app/drivers.ts')
-const { applyRemote, db, keepBeforeReplace, slow, snapshotNow } = await import('./store.ts')
+const { applyRemote, db, keepBeforeReplace, slow } = await import('./store.ts')
 server.close()
 
 /** What the log said while `run` went. */
@@ -36,7 +36,6 @@ const onASlowClock = (run: () => unknown) =>
   })
 
 for (const [name, run] of [
-  ['daily copy of the state', () => snapshotNow()],
   ['copy of the state before it is replaced', keepBeforeReplace],
   ["another machine's whole state, taken", () => applyRemote([], db.all())],
   ['drive tick', driveTick],

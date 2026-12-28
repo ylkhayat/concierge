@@ -4,8 +4,12 @@
 // the last change it has (replica.ts): a run's update moves a few kilobytes, not the 7 MB file a file sync re-sent.
 // Only the machine holding the lease writes its own changes (fleet.ts); the others apply what they pull, and log it too,
 // so whichever machine holds the lease next can be followed the same way.
-import { createHash } from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { renameSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { MIGRATIONS, type Migration } from './migrations/index.ts'
 
 export type Change = { seq: number; key: string; value: string | null; at: string } // value null: the entry was deleted
@@ -47,14 +51,34 @@ export function damaged(e: unknown): boolean {
   return typeof code === 'number' && [SQLITE_CORRUPT, SQLITE_NOTADB].includes(code & 0xff)
 }
 
+/**
+ * A copy of a database in a file of its own, as it is at one moment, without the change log (it is for followers, and
+ * a copy without it is a tenth the size). VACUUM INTO reads in one transaction: what another connection writes
+ * meanwhile goes to the write-ahead log and is not in the copy.
+ */
+export function copyWithoutLog(from: DatabaseSync, dest: string) {
+  from.prepare('VACUUM INTO ?').run(dest)
+  const copy = new DatabaseSync(dest)
+  try {
+    copy.exec('DELETE FROM changes; VACUUM;')
+  } finally {
+    copy.close()
+  }
+}
+/** What a copy still being made ends in (its rollback journal's name too): never taken for a copy. */
+export const UNFINISHED = /\.unfinished(-journal)?$/
+const COPY_MS = 30 * 60_000 // a copy that takes longer is stuck: half a minute is the longest seen on a busy machine
+
 export class StateDb {
   private db: DatabaseSync
+  private file: string
   private trimmedAt = 0
   private keep: number
   /** A step of the shape that didn't go through at this opening (none: all taken). */
   failed?: MigrationFailure
   constructor(file: string, keep = KEEP, opts: OpenOptions = {}) {
     this.keep = keep
+    this.file = file
     this.db = new DatabaseSync(file)
     // WAL: a write never waits for a read; NORMAL: durable at each checkpoint, which is what a crash can cost here
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;')
@@ -432,16 +456,28 @@ export class StateDb {
     this.db.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, v)
   }
   /**
-   * A copy of the entries as they are now, in a file of its own (the change log left out: it is for followers, and a
-   * copy without it is a tenth the size). What a start falls back to when this file is damaged.
+   * A copy of the entries as they are now, made before this returns: for what must not go on without one (a change of
+   * the shape, a state replaced whole). It holds the thread for as long as it takes, seconds on a large state.
    */
   snapshot(dest: string) {
-    this.db.prepare('VACUUM INTO ?').run(dest)
-    const copy = new DatabaseSync(dest)
+    copyWithoutLog(this.db, dest)
+  }
+  /**
+   * The same copy, made by a process of its own (stateCopy.ts) while this one goes on reading and writing: what a start
+   * falls back to when this file is damaged. It holds every write that landed before the copy began and none after. It
+   * has its name only once it is whole and checked: one cut short, or that failed, leaves nothing at `dest`.
+   */
+  async snapshotAside(dest: string) {
+    const making = `${dest}.${randomUUID().slice(0, 8)}.unfinished`
     try {
-      copy.exec('DELETE FROM changes; VACUUM;')
+      await promisify(execFile)(
+        process.execPath,
+        [fileURLToPath(new URL('./stateCopy.ts', import.meta.url)), this.file, making],
+        { timeout: COPY_MS, killSignal: 'SIGKILL' },
+      )
+      renameSync(making, dest)
     } finally {
-      copy.close()
+      for (const f of [making, `${making}-journal`]) rmSync(f, { force: true })
     }
   }
   close() {

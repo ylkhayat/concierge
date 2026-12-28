@@ -37,7 +37,7 @@ process.stdin.on('data', (c: string) => {
       delete (state.prs as Record<string, unknown>)[m.key!]
       saveNow()
     }
-    if (m.op === 'copy') process.stdout.write(JSON.stringify({ copy: snapshotNow() }) + '\n')
+    if (m.op === 'copy') void snapshotNow().then((copy) => process.stdout.write(JSON.stringify({ copy }) + '\n'))
     if (m.op === 'status')
       process.stdout.write(
         JSON.stringify({

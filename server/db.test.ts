@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { closeSync, mkdtempSync, openSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, readdirSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { setImmediate as turn } from 'node:timers/promises'
 import { damaged, StateDb } from './db.ts'
 
 const fresh = () => new StateDb(join(mkdtempSync(join(tmpdir(), 'rd-db-')), 'state.db'))
@@ -94,6 +95,61 @@ test('a snapshot is the entries in a file of its own, opened like any state', ()
     ['settings/maxJobs', '2'],
   ])
   assert.equal(b.since(0).length, 0)
+})
+
+test('a copy made beside the server, while it writes: one moment of the state, whole, and no write waited for it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rd-db-')),
+    a = new StateDb(join(dir, 'state.db')),
+    snap = join(dir, 'snap.db')
+  // every write sets all of these to its number, in one transaction: a copy with two numbers in it is of two moments
+  const keys = Array.from({ length: 100 }, (_, i) => `prs/x#${i}`)
+  const writeAll = (n: number) => a.write(keys.map((key) => ({ key, value: `{"n":${n},"pad":"${'x'.repeat(500)}"}` })))
+  a.write(Array.from({ length: 1000 }, (_, i) => ({ key: `fixes/${i}`, value: JSON.stringify('y'.repeat(10_000)) })))
+  a.cacheWrite([{ key: 'ticketRefs/A-1', value: '{}' }])
+  let n = 1
+  writeAll(n)
+  let going = true
+  const copying = a.snapshotAside(snap).finally(() => (going = false))
+  while (going) {
+    if (n < 2000) writeAll(++n)
+    await turn()
+  }
+  await copying
+  assert.ok(n > 10, `only ${n} writes landed while it was made`)
+  const b = new StateDb(snap)
+  assert.deepEqual(b.check(), [])
+  const all = b.all(),
+    seen = new Set(keys.map((k) => JSON.parse(all.get(k)!).n as number))
+  assert.equal(seen.size, 1, `the copy holds writes ${[...seen].join(', ')} at once`)
+  assert.ok([...seen][0] >= 1 && [...seen][0] <= n)
+  assert.equal(all.size, 1100)
+  assert.equal(b.cacheGet('ticketRefs/A-1'), '{}')
+  assert.equal(b.schema, a.schema)
+  assert.equal(b.since(0).length, 0)
+  b.close()
+  // the state itself has every write, and is sound
+  assert.equal(JSON.parse(a.all().get(keys[0])!).n, n)
+  assert.deepEqual(a.check(), [])
+  assert.deepEqual(
+    readdirSync(dir).filter((f) => f.startsWith('snap')),
+    ['snap.db'],
+  )
+})
+
+test('a copy that fails leaves nothing that looks like one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rd-db-')),
+    file = join(dir, 'state.db'),
+    a = new StateDb(file)
+  a.write(Array.from({ length: 300 }, (_, i) => ({ key: `k${i}`, value: JSON.stringify('x'.repeat(500)) })))
+  a.raw.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  const fd = openSync(file, 'r+')
+  writeSync(fd, Buffer.alloc(4096 * 6, 0xff), 0, 4096 * 6, 4096 * 2) // pages in the middle, as a disk fault leaves them
+  closeSync(fd)
+  await assert.rejects(a.snapshotAside(join(dir, 'snap.db')), /malformed|damaged/)
+  assert.deepEqual(
+    readdirSync(dir).filter((f) => f.startsWith('snap')),
+    [],
+  )
 })
 
 test('the cache: values with an expiry each, beside the entries and never in the change log', () => {
