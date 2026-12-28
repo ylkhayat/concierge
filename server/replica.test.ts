@@ -777,6 +777,41 @@ test(
 )
 
 test(
+  'a follower whose heartbeat file can not be read is waited for, not taken for none: once it can, its newer state is taken back',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'u'.repeat(64),
+      lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
+    writeFileSync(lease, 'win')
+    let win = await machine('win', 47941, 47942, 'mac', token, lease)
+    const mac = await machine('mac', 47942, 47941, 'win', token, lease)
+    try {
+      win.set('o/r#1', { title: 'yesterday' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
+      await win.copy()
+      win.set('o/r#1', { title: 'today' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'today')
+      await stopped(win)
+      damage(win, 'win')
+      writeFileSync(lease, '')
+      win = await machine('win', 47941, 47942, 'mac', token, lease, {}, win.root)
+      const beat = join(win.state, 'hosts', 'mac.json'),
+        whole = readFileSync(beat)
+      writeFileSync(beat, '')
+      writeFileSync(lease, 'win')
+      await new Promise((r) => setTimeout(r, 1200)) // several turns
+      assert.equal((await win.ask()).held, true)
+      writeFileSync(beat, whole) // its next beat
+      await until(async () => (await win.ask()).prs['o/r#1']?.title === 'today')
+      assert.equal((await mac.ask()).prs['o/r#1']?.title, 'today')
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
   'a power loss that took the mark of a state taken back with it heals the same way',
   { timeout: 60_000 },
   async () => {

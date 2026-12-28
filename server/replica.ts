@@ -61,21 +61,26 @@ import { every } from './every.ts'
 import { expired } from './retention.ts'
 
 // --- where the other machines answer: their heartbeats (hosts/<name>.json, bin/standby) say ------------------------
-export async function peers(): Promise<{ name: string; base: string; active?: boolean }[]> {
+type Peer = { name: string; base: string; active?: boolean }
+export const peers = async () => (await heartbeats()).peers
+/** The other machines, and the names of those whose file can't be read now: there, with no address until their next beat. */
+async function heartbeats() {
   const dir = join(STATE_DIR, 'hosts'),
-    out: { name: string; base: string; active?: boolean }[] = []
+    out: Peer[] = [],
+    unread: string[] = []
   for (const f of await readdir(dir).catch(() => [] as string[])) {
     if (!f.endsWith('.json') || f.startsWith('.') || f.slice(0, -5) === fleet.machine) continue
     let b: { worker?: string; active?: boolean }
     try {
       b = JSON.parse(await readFile(join(dir, f), 'utf8'))
     } catch {
-      continue // gone meanwhile, or cut by a crash: its next beat writes it again
+      unread.push(f.slice(0, -5)) // cut by a crash: its next beat writes it again
+      continue
     }
     if (b.worker && /^https?:\/\/[\w.:[\]-]+$/.test(b.worker))
       out.push({ name: f.slice(0, -5), base: b.worker, active: b.active })
   }
-  return out
+  return { peers: out, unread }
 }
 
 // --- the state: follow the holder's change log -----------------------------------------------------------------------
@@ -350,16 +355,17 @@ async function leaveCopy() {
 }
 /** One round of asking, and the newest state taken back if there is one. Else why not; `sure`: asking again won't help. */
 async function askForNewest(): Promise<{ why: string; sure: boolean }> {
-  const log = { epoch: db.getKv('epoch'), head: db.head() }
+  const log = { epoch: db.getKv('epoch'), head: db.head() },
+    { peers, unread } = await heartbeats()
   const asked = await Promise.all(
-    (await peers()).map((p) =>
+    peers.map((p) =>
       call<{ epoch?: string; applied: number }>(p.base, token(), 'POST', '/x/replica-of', { of: fleet.machine }).then(
         (r) => ({ ...p, epoch: r.epoch, seq: r.applied }),
         () => p.name,
       ),
     ),
   )
-  const silent = asked.filter((a) => typeof a === 'string'),
+  const silent = [...unread, ...asked.filter((a) => typeof a === 'string')],
     [newest] = asked
       .filter((a) => typeof a !== 'string')
       .filter((a) => against(log, a) === 'ahead')
