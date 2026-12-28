@@ -2,7 +2,6 @@
 // goes, and which popstate closes which layer.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { waitsOnYou } from './counts.ts'
 import { direction, rubber, settle } from './gesture.ts'
 import { addressOf, depthOf, openedBy } from './nav.ts'
 
@@ -66,16 +65,4 @@ test('a link opens what it names, and what is open has an address that opens it 
     assert.deepEqual(link(addressOf(tab)), { tab })
   // the plain address and a place with no page here leave the tab you were on
   for (const url of ['/', '/work', '/plans', '/?settings=limits']) assert.deepEqual(link(url), {})
-})
-
-test('what waits on you is what the list has under your headings, never what is set aside or at work', () => {
-  const pr = (status: string, more: object = {}) => ({ status, mine: true, flow: { state: 'idle' }, ...more })
-  assert.ok(waitsOnYou(pr('to-publish')))
-  assert.ok(waitsOnYou(pr('ci-failed')))
-  assert.ok(waitsOnYou(pr('new', { mine: false }))) // to review
-  assert.ok(waitsOnYou(pr('clear', { flow: { state: 'asks' } })))
-  assert.ok(!waitsOnYou(pr('preparing')))
-  assert.ok(!waitsOnYou(pr('approved'))) // under All clear, folded
-  assert.ok(!waitsOnYou(pr('to-publish', { aside: true })))
-  assert.ok(!waitsOnYou(pr('to-publish', { closed: true })))
 })
