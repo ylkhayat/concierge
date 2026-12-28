@@ -83,6 +83,20 @@ export const SCREENS = [
     'developer',
     [{ press: '.wgroup-hit', says: 'Working', inPlace: true }],
   ],
+  // no row of it is chosen for you: Enter presses nothing until an arrow (or a click) puts you on one
+  [
+    'inbox',
+    'inbox-calm-enter',
+    '/inbox?mock=inbox-calm',
+    'developer',
+    [
+      { press: '.wgroup-hit', says: 'Working', inPlace: true },
+      { key: 'Enter' },
+      { there: '.inbox:not(:has([data-current], [data-press="sure"]))' },
+      { key: 'ArrowDown' },
+      { there: '.inbox [data-current]' },
+    ],
+  ],
   ['inbox', 'inbox-none', '/inbox?mock=inbox-none', 'developer'],
   // a first visit, the lists on their way: the chat box, the list's name and its foot stand where they will, whether
   // rows come, nothing needs you or there is no work

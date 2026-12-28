@@ -347,7 +347,9 @@ export function Inbox({
 
   // ── the row you are on ─────────────────────────────────────────────────────────────────────────────────────────────
   const walk = [...rows, ...below].filter((r) => !leftOf(r))
-  const cur = walk.find((r) => r.key === at.key) ?? walk[Math.min(at.i, walk.length - 1)]
+  // (nothing needs you: a heading you unfold puts you on none of its rows, so Enter stops no agent you did not choose)
+  const chosen = walk.find((r) => r.key === at.key),
+    cur = chosen ?? (rows.length ? walk[Math.min(at.i, walk.length - 1)] : undefined)
   // back from an item, you are on its row
   const was = useRef(selected)
   useEffect(() => {
@@ -633,15 +635,19 @@ export function Inbox({
               <Kbd keys={K.listOpen} /> {curVerb.word.toLowerCase().replace(/\bci\b/, 'CI')}
             </span>
           )}
-          <span>
-            <Kbd keys={K.inboxOpen} /> open
-          </span>
-          <span>
-            <Kbd keys={K.inboxAside} /> set aside
-          </span>
-          <span>
-            <Kbd keys={K.inboxSnooze} /> snooze
-          </span>
+          {cur && (
+            <>
+              <span>
+                <Kbd keys={K.inboxOpen} /> open
+              </span>
+              <span>
+                <Kbd keys={K.inboxAside} /> set aside
+              </span>
+              <span>
+                <Kbd keys={K.inboxSnooze} /> snooze
+              </span>
+            </>
+          )}
           {nextUndo() !== undefined && (
             <span>
               <Kbd keys={K.inboxUndo} /> undo

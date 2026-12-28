@@ -533,8 +533,8 @@ export function NextApp() {
         select(ids[down ? Math.min(i + 1, ids.length - 1) : Math.max(i - 1, 0)])
       }
     } else if (e.key === '/' && filter) filter.focus()
-    else if (e.key === 'Enter' && listed && !selected && document.activeElement === document.body) {
-      // nothing open and no row walked to yet: Enter opens the first one (the home pane's "Open")
+    else if (e.key === 'Enter' && dest === 'work' && !selected && document.activeElement === document.body) {
+      // Work, nothing open and no row walked to yet: Enter opens the first one (the home pane's "Open")
       const first = document.querySelector<HTMLElement>('[data-inbox-row]')
       if (!first) return
       first.click()
