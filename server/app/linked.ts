@@ -3,6 +3,7 @@ import { type Ticket } from '../linear.ts'
 import { pendingOf } from '../reply.ts'
 import { areaOf, suggestPr } from '../links.ts'
 import { state, type Pr } from '../store.ts'
+import { perPass } from '../onePass.ts'
 import { type TicketView, execBoard, prsOf, ticketViews } from './ticketBoard.ts'
 
 export type Linked = {
@@ -25,7 +26,8 @@ export const firstLine = (t?: string) =>
     ?.slice(0, 180)
 // its own: named in its title or branch, or one its body closes ("Fixes AI-12"). A body that only mentions tickets (a
 // release's list, an ADR's references) would tie every one of them, and their PRs, into one Work
-export const ticketsOf = (p: Pr) => {
+export const ticketsOf = (p: Pr): Ticket[] => perPass('ticketsOf', p, () => readTickets(p))
+const readTickets = (p: Pr) => {
   const closes = [
     ...(p.body ?? '').matchAll(
       /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of|implements?)[:\s]+([A-Za-z]{2,4}-\d{1,6})\b/gi,

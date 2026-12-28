@@ -30,6 +30,7 @@ import { gateOn, publishOn } from '../publish.ts'
 import { checkWatches, goWith, jobTail, liveGo, once, settleGo, startWait } from './alertsFeed.ts'
 import { ASK, type Offer, REPLY_NOTE, continueExec, factsOn, stepsFor, stepsKnown } from './answers.ts'
 import { answered, driveKey, driveOf, holdWords } from './handoff.ts'
+import { onePass } from '../onePass.ts'
 import { pr } from './scopeView.ts'
 import { posting, publishing } from './selfCheck.ts'
 import { resumeRun, runOffer } from './stackMoves.ts'
@@ -292,7 +293,8 @@ export function replanningWhy(at: { p?: Pr; run?: ExecRun }) {
   const r = replanOf(at)
   return r?.state === 'running' ? r.why : undefined
 }
-export function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
+export const shown = (o: Offer, at: { p?: Pr; run?: ExecRun }): Offer => onePass(() => readOffer(o, at))
+function readOffer(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
   const { p, run } = at
   if (!p && !run) return o
   const key = p ? p.id : `exec:${run!.id}`
@@ -569,17 +571,21 @@ export const replanTick = (force?: string) => timed('re-plan tick', () => replan
 async function replan(force?: string) {
   const now = new Date(),
     all = (state.replans ??= {})
-  const drivers = new Map<string, Driver>()
-  for (const p of Object.values(state.prs))
-    if (p.mine && !p.closed && !p.dismissed) {
-      const d = driverFor(p.id)
-      if (d) drivers.set(driverKey(d), d)
-    }
+  // every driver and its facts in one pass, before anything below is awaited or started: a fact that moves meanwhile is
+  // a change the next tick finds
+  const drivers = onePass(() => {
+    const by = new Map<string, Driver>()
+    for (const p of Object.values(state.prs))
+      if (p.mine && !p.closed && !p.dismissed) {
+        const d = driverFor(p.id)
+        if (d) by.set(driverKey(d), d)
+      }
+    return new Map([...by].map(([key, d]) => [key, { d, facts: factsOn(atOf(d)) }]))
+  })
   for (const k of Object.keys(all)) if (!drivers.has(k)) delete all[k]
-  for (const [key, d] of drivers) {
+  for (const [key, { d, facts }] of drivers) {
     const j = holderOf(d),
       st = all[key],
-      facts = factsOn(atOf(d)),
       live = isLive(d)
     // its re-plan run ended: what it cost counts against the day
     if (st?.runAt && !live) {

@@ -14,6 +14,7 @@ import { originOk } from '../guard.ts'
 import { forgetOwed, clickGrants } from '../publish.ts'
 import { extraHosts } from './align.ts'
 import { doPoll } from './core.ts'
+import { perPass } from '../onePass.ts'
 import { type Linked, firstLine, linksOfPr, linksOfTicket, ticketsOf } from './linked.ts'
 import { execBoard } from './ticketBoard.ts'
 
@@ -40,7 +41,16 @@ export function ticketless(repo: string) {
   }
   return noTickets.repos.has(repo)
 }
-export function workEdges(k: string): string[] {
+export const workEdges = (k: string): string[] => perPass('workEdges', k, () => readEdges(k))
+/** The open PRs of each ticket (ticketsOf the other way round). */
+const prsByTicket = () =>
+  perPass('prsByTicket', '', () => {
+    const by = new Map<string, string[]>()
+    for (const p of Object.values(state.prs))
+      if (!p.closed) for (const t of ticketsOf(p)) by.set(t.id, [...(by.get(t.id) ?? []), `pr:${p.id}`])
+    return by
+  })
+function readEdges(k: string): string[] {
   const manual = Object.values(state.works ?? {})
     .flatMap((w) => w.links)
     .flatMap(([a, b]) => (a === k ? [b] : b === k ? [a] : []))
@@ -64,13 +74,7 @@ export function workEdges(k: string): string[] {
       ...manual,
     ]
   }
-  const id = k.slice(7)
-  return [
-    ...Object.values(state.prs)
-      .filter((p) => !p.closed && ticketsOf(p).some((t) => t.id === id))
-      .map((p) => `pr:${p.id}`),
-    ...manual,
-  ]
+  return [...(prsByTicket().get(k.slice(7)) ?? []), ...manual]
 }
 /** A member's Work (merged with any other it is now linked to) and its members, labelled. */
 export function workOfMember(key: string) {
