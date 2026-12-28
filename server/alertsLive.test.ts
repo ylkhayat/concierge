@@ -10,7 +10,7 @@ const port = await new Promise<number>((done) => {
   })
 })
 process.env.CONCIERGE_PORT = String(port)
-process.env.PATH = '/usr/bin:/bin' // (not node's own folder: a global `claude` sits beside it on many machines)
+// (the PATH stays as test-env.ts made it: stand-ins that refuse come first, so no agent CLI or gh of this machine is found)
 process.env.GH_TOKEN = 'none' // (the sync the stream starts can sign in nowhere)
 
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them
