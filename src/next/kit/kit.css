@@ -281,14 +281,34 @@
   }
 }
 .wrow-gone {
-  display: flex;
+  display: grid;
+  grid-template: 'lead said act' auto / var(--lead-w) minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--s-2);
+  column-gap: var(--s-2);
   min-height: var(--row-h-2);
   padding-inline: var(--pane-pad);
   color: var(--fg-3);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
+}
+.wrow-gone > .wrow-lead {
+  align-self: center;
+}
+.wrow-said {
+  grid-area: said;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wrow-back {
+  display: flex;
+  grid-area: act;
+  align-items: center;
+}
+.wrow-strut {
+  display: none;
+  grid-area: 1 / 1 / -1 / -1;
 }
 /* rows on their way: the row's own height and marks, still */
 .lskel {
@@ -339,6 +359,24 @@
   }
   .wrow-meta > .wrow-from {
     flex: 1 1 0;
+  }
+  .wrow-gone {
+    min-height: 0;
+  }
+  .wrow-strut {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--s-2);
+    padding-block: var(--s-2);
+    padding-inline-end: calc(var(--more-w) + var(--act-w) + 2 * var(--s-2));
+  }
+  .wrow-strut > :first-child {
+    flex: 1000 1 calc(var(--lead-w) + var(--s-2) + var(--title-w));
+    height: var(--lh-small);
+  }
+  .wrow-strut > :last-child {
+    flex: 1 1 calc(var(--lead-w) + var(--s-2) + var(--state-w));
+    height: var(--lh-meta);
   }
   /* (its bars wrap as the words they stand for do, so the rows that come are as tall) */
   .lskel {

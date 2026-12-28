@@ -239,16 +239,21 @@ export function WorkRow({
   )
 }
 
-/** A line where a row was, at the row's height: what became of it, and the way back. */
+/** A line where a row was, at the row's height: what became of it, and the way back. (The two empty parts under it take
+ *  the room a row's title and state do, so the line is as tall as the rows are in this list.) */
 export const GoneRow = ({ icon, children, act }: { icon: ReactNode; children: string; act?: ReactNode }) => (
   <div className="wrow-gone">
+    <span aria-hidden className="wrow-strut">
+      <i />
+      <i />
+    </span>
     <span aria-hidden className="wrow-lead">
       {icon}
     </span>
-    <span role="status" className="min-w-0 flex-1 truncate">
+    <span role="status" className="wrow-said">
       {children}
     </span>
-    {act}
+    {act && <span className="wrow-back">{act}</span>}
   </div>
 )
 
