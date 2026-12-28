@@ -1,10 +1,9 @@
 // The shortcut sheet (?): a Dialog with no search box, the keys in groups of rows 28px tall, the label at the left and
 // the key chips (Kbd, the one chip) at the right. Two balanced columns from 900px of window (groups flow; none is split). It lists what answers here: the
-// caller (NextApp) passes the groups for the place you are on.
+// caller (NextApp) passes the groups for the place you are on (sheetOf, design/shortcuts.ts).
 import { Dialog } from '../design/Dialog.tsx'
 import { Kbd } from '../design/Kbd.tsx'
-
-export type SheetGroup = { title: string; rows: [keys: string, label: string][] }
+import type { SheetGroup } from '../design/shortcuts.ts'
 
 // the Dialog's heading (its required name), not a tooltip: given as a prop object so design.test.ts's count of title tooltips,
 // which is about tooltips, stays at its cap

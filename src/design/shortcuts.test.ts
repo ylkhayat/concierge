@@ -4,7 +4,20 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { pageKeys } from '../next/dock/focus.ts'
 import { PATHS } from '../next/shell/route.ts'
-import { clashes, go, K, liveTogether, norm, owned, SHORTCUTS, verbsOf, waysOf, type Shortcut } from './shortcuts.ts'
+import {
+  clashes,
+  go,
+  K,
+  liveTogether,
+  norm,
+  owned,
+  sheetOf,
+  SHORTCUTS,
+  verbsOf,
+  waysOf,
+  type Shortcut,
+  type ShortcutId,
+} from './shortcuts.ts'
 
 const s = (keys: string, where: Shortcut['where'], verb: Shortcut['verb'], more: Partial<Shortcut> = {}): Shortcut => ({
   keys,
@@ -189,6 +202,52 @@ test('every key written in src/ is in the registry', () => {
   }
   assert.deepEqual(missing, [])
   assert.ok(seen > 30, `the scan found only ${seen} keys: it no longer reads the source`)
+})
+
+const PLACES = new Set(['i', 'w', 'u', '0', '1', '2', '3'])
+const sheet = (page: string, pr?: boolean, without: ShortcutId[] = []) =>
+  Object.fromEntries(
+    sheetOf({ page, places: PLACES, ...(pr !== undefined && { item: { pr, without: new Set(without) } }) }).map((g) => [
+      g.title,
+      g.rows.map(([keys, does]) => `${keys}: ${does}`),
+    ]),
+  )
+
+test('the ? sheet lists the keys of the page it is opened on, and of no other', () => {
+  const agents = sheet('agents')
+  assert.ok(agents['This page'].includes('x: Stop the selection (twice)'))
+  assert.ok(agents['This page'].includes('/: Filter the list'))
+  assert.ok(!agents['This page'].includes('n: New plan'))
+  assert.equal(agents['Open item'], undefined)
+  assert.ok(sheet('plans')['This page'].includes('n: New plan'))
+  // (Standup has no filter, and its arrows are its columns')
+  const standup = sheet('standup')['This page']
+  assert.ok(standup.includes('j / k: Walk the list') && standup.includes('h / l / left / right: The column beside'))
+  assert.ok(!standup.some((r) => r.startsWith('/')))
+  // the letters and the arrows that do the same are one row
+  assert.ok(sheet('inbox')['This page'].includes('j / k / down / up: Walk the list'))
+})
+
+test('the ? sheet lists every key of an open item, but for what the item does not have', () => {
+  const pr = sheet('work', true)
+  for (const id of ['itemPrimary', 'itemPublish', 'itemFocus', 'paneCheck', 'checkDrop', 'itemCrit'] as const)
+    assert.ok(pr['Open item'].includes(`${K[id]}: ${SHORTCUTS[id].does}`), id)
+  assert.ok(pr['The Board'].includes(`${K.boardFit}: ${SHORTCUTS.boardFit.does}`))
+  assert.ok(!sheet('work', true, ['itemCrit'])['Open item'].some((r) => r.startsWith('o:')))
+  // a ticket has none of the keys of a pull request
+  assert.ok(!sheet('work', false)['Open item'].some((r) => /crit|findings|GitHub/.test(r)))
+})
+
+test('the ? sheet names the places there are, and the agents from anywhere', () => {
+  const at = sheet('inbox')
+  assert.deepEqual(at['Go to'], [
+    'g i: Inbox',
+    'g w: Work',
+    'g u: Agents',
+    'g 0: Every repository',
+    'g 1 / g 3: The first … ninth repository',
+  ])
+  assert.ok(at.Everywhere.includes('alt+down: The next agent'))
 })
 
 test('K gives each shortcut its keys', () => {

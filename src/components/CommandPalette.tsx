@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Kbd } from '../design/Kbd.tsx'
 import { isTyping, type PrView, type TicketView } from '../lib.ts'
 import { rankEntries, type PaletteEntry } from './paletteRank.ts'
-import { ShortcutSheet, type SheetGroup } from './ShortcutSheet.tsx'
+import type { SheetGroup } from '../design/shortcuts.ts'
+import { ShortcutSheet } from './ShortcutSheet.tsx'
 import type { Command } from './Palette.tsx'
 
 type Entry = PaletteEntry & { icon: LucideIcon; keys?: string; run: () => void }
@@ -33,14 +34,14 @@ export function CommandPalette({
   prs,
   tickets,
   commands,
-  sheet: groups,
+  sheet,
   onPr,
   onTicket,
 }: {
   prs: PrView[]
   tickets: TicketView[]
   commands: Command[]
-  sheet: SheetGroup[]
+  sheet: () => SheetGroup[]
   onPr: (id: string) => void
   onTicket: (id: string) => void
 }) {
@@ -113,7 +114,7 @@ export function CommandPalette({
 
   return (
     <>
-      <ShortcutSheet open={sheetOpen} onClose={() => setSheetOpen(false)} groups={groups} />
+      <ShortcutSheet open={sheetOpen} onClose={() => setSheetOpen(false)} groups={sheetOpen ? sheet() : []} />
       <dialog
         ref={dialog}
         aria-label="Search or run a command"

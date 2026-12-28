@@ -1,5 +1,5 @@
 import { codebaseGuide } from './dock/assistant.ts'
-import { K } from '../design/shortcuts.ts'
+import { K, sheetOf, type ShortcutId } from '../design/shortcuts.ts'
 import { adopt, adv, useBasic } from '../level.ts'
 import { ChatDock } from './dock/ChatDock.tsx'
 import { Cursor } from './cursor/Cursor.tsx'
@@ -80,7 +80,6 @@ import { useApi } from '../query.ts'
 import { useJoined } from '../role.ts'
 import { sayPlaceRole } from '../lib.ts'
 import { scopeDefault, setScope, useScope } from '../scope.ts'
-import type { SheetGroup } from '../components/ShortcutSheet.tsx'
 import { toast, TOASTER } from '../toast.ts'
 import { Caught } from '../ui/Caught.tsx'
 import { label, VERSION } from '../version.ts'
@@ -779,58 +778,25 @@ export function NextApp() {
     else if (listed && r && selected && shell.selRepo !== r) select(undefined)
   }
   const paletteViews = [...main, ...own]
-  // the ? sheet: only what answers on this page, in groups (src/components/ShortcutSheet.tsx)
-  const sheetGroups: SheetGroup[] = [
-    {
-      title: 'Go to',
-      rows: [
-        ...paletteViews.filter((p) => p.keys).map((p) => [p.keys!, p.label] as [string, string]),
-        ...moreItems
-          .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i && !!i.keys)
-          .map((i) => [i.keys!, i.label] as [string, string]),
-        [K.goAlerts, 'Alerts'],
-        [K.goSettings, 'Settings'],
-        [K.palette, 'Jump anywhere, run a command'],
-      ],
-    },
-    {
-      title: 'Lists',
-      rows:
-        listed || dest === 'codebase'
-          ? [
-              [K.listMove, 'Walk the list'],
-              [K.listOpen, 'Open the row you are on'],
-              ...(dest === 'work' || dest === 'codebase'
-                ? ([[K.listFilter, 'Filter the list']] as [string, string][])
-                : []),
-              [K.listOut, 'Back to the list, clear the filter'],
-            ]
-          : [[K.dialogOut, 'Close']],
-    },
-    {
-      title: 'Open item',
-      rows:
-        listed && selected
-          ? [
-              [`${K.paneActivity} / ${K.paneBoard}`, 'Activity or board'],
-              [K.paneStack, 'The stack'],
-              [K.itemWrite, 'Write in the box'],
-              [K.itemMenu, 'The more menu'],
-              [K.itemCrit, 'Open crit'],
-              [K.itemResume, 'Resume the session in a terminal'],
-              [K.itemGithub, 'Open on GitHub'],
-            ]
-          : [],
-    },
-    {
-      title: 'Chat box',
-      rows: [
-        [K.chatSend, 'Send'],
-        [K.chatLine, 'A new line'],
-        [K.chatSlash, 'Places to go (in the box)'],
-      ],
-    },
-  ]
+  // the ? sheet: only what answers on this page, read from the registry as it opens (sheetOf, src/design/shortcuts.ts)
+  const sheetGroups = () => {
+    const openPr = shell.pr && livePrs()?.find((p) => p.id === shell.pr!.id)
+    const without = new Set<ShortcutId>([
+      ...(openPr && critUrl(openPr) ? [] : (['itemCrit'] as const)),
+      ...(openPr?.job ? [] : (['itemResume'] as const)),
+      ...((openPr?.stack?.length ?? 0) > 1 ? [] : (['paneStack'] as const)),
+      // (the findings are those of a review of someone else's pull request)
+      ...(openPr && !openPr.mine ? [] : (['paneCheck', 'checkDrop', 'checkMove'] as const)),
+      ...(basic ? (['itemPublish'] as const) : []),
+      ...(atLeast(arr, 'wide') ? [] : (['itemFocus'] as const)),
+    ])
+    const none = [...(focusRepos.length > 1 ? [] : ['0', '1']), ...(repos.length ? [] : ['c'])]
+    return sheetOf({
+      page: dest,
+      places: new Set(Object.keys(chords).filter((k) => !none.includes(k))),
+      item: listed && selected ? { pr: !!openPr, without } : undefined,
+    })
+  }
 
   useWebMcp({
     get prs() {

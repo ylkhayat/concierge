@@ -99,7 +99,7 @@ const DEFS = {
   agentPrev: d('alt+up', 'The previous agent', 'move', 'everywhere', TYPING),
   agentAsksNext: d('alt+shift+down', 'The next agent waiting on you', 'move', 'everywhere', TYPING),
   agentAsksPrev: d('alt+shift+up', 'The previous agent waiting on you', 'move', 'everywhere', TYPING),
-  agentSwitch: d('alt+a', 'Look over the agents, without leaving the page', 'open', 'everywhere', TYPING),
+  agentSwitch: d('alt+a', 'Look over the agents, from any page', 'open', 'everywhere', TYPING),
 
   // ── a list (the inbox, Work, and the pages that are a list) ───────────────────────────────────────────────────────
   listMove: d('j / k', 'Walk the list', 'move', 'list'),
@@ -301,3 +301,56 @@ export const WHERES: [Where, string][] = [
   ['chat', 'Typing in the chat box'],
   ['dialog', 'A dialog or a menu'],
 ]
+
+/** Where the sheet is opened, and what is there to press: the page's name, the places `g` goes to from it, and the item
+ *  open on it, a pull request or not, with the shortcuts of an item that have nothing to act on here. */
+export type SheetAt = {
+  page: string
+  places: ReadonlySet<string>
+  item?: { pr: boolean; without: ReadonlySet<ShortcutId> }
+}
+export type SheetGroup = { title: string; rows: [keys: string, label: string][] }
+// the keys every list has but for these: the pages that answer them
+const LIST_ONLY: Partial<Record<ShortcutId, string[]>> = {
+  listMoveArrows: ['inbox', 'work'],
+  listFilter: ['work', 'agents', 'codebase'],
+  listOut: ['inbox', 'work', 'agents', 'plans', 'skills', 'design', 'codebase'],
+}
+
+/** What answers on this page, from the registry and in its order: a shortcut said there is in the sheet with nothing
+ *  more to write. Two shortcuts that do the same (the letters and the arrows) are one row. Pure. */
+export function sheetOf(at: SheetAt): SheetGroup[] {
+  const here = (id: ShortcutId) => {
+    const { page } = SHORTCUTS[id]
+    if (page && page !== at.page && !(page === 'pr' && at.item?.pr)) return false
+    return !at.item?.without.has(id) && (LIST_ONLY[id]?.includes(at.page) ?? true)
+  }
+  const rows = (ids: ShortcutId[]): SheetGroup['rows'] => {
+    const by = new Map<string, string>()
+    for (const id of ids.filter(here)) {
+      const { does, keys } = SHORTCUTS[id],
+        was = by.get(does)
+      by.set(does, was ? `${was} / ${keys}` : keys)
+    }
+    return [...by].map(([does, keys]) => [keys, does])
+  }
+  const every = inContext('everywhere'),
+    isPlace = (id: ShortcutId) => SHORTCUTS[id].verb === 'go'
+  // (the repositories by number: the first and the last there is, not nine chips)
+  const places = every.filter(isPlace).flatMap((id): SheetGroup['rows'] => {
+    const ways = parseAlternatives(K[id]).filter((k) => at.places.has(k.slice(2)))
+    return ways.length ? [[[...new Set([ways[0], ways[ways.length - 1]])].join(' / '), SHORTCUTS[id].does]] : []
+  })
+  return [
+    { title: 'Go to', rows: places },
+    { title: 'Everywhere', rows: rows(every.filter((id) => !isPlace(id))) },
+    { title: 'This page', rows: rows(inContext('list')) },
+    ...(at.item
+      ? [
+          { title: 'Open item', rows: rows(inContext('item')) },
+          { title: 'The Board', rows: rows(inContext('board')) },
+        ]
+      : []),
+    { title: 'Chat box', rows: rows(inContext('chat')) },
+  ]
+}
