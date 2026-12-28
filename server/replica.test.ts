@@ -646,3 +646,91 @@ test(
     }
   },
 )
+
+test(
+  'a machine on a copy from before its first follower: a heartbeat file that can not be read holds it no longer than the wait, and the follower keeps the newer state',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'b'.repeat(64),
+      quick = { DECK_COPY_WAIT_MS: '600' }
+    let win = await machine('win', 47911, 47912, 'mac', token)
+    win.set('o/r#1', { title: 'yesterday' })
+    await win.copy()
+    assert.equal(kv(win, 'win', 'epoch'), undefined)
+    win.set('o/r#1', { title: 'today' })
+    let mac = await machine('mac', 47912, 47911, 'win', token)
+    try {
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'today')
+      await stopped(mac)
+      await stopped(win)
+      damage(win, 'win')
+      writeFileSync(join(win.state, 'hosts', 'old.json'), '{"worker": "http')
+      win = await machine('win', 47911, 47912, 'mac', token, undefined, quick, win.root)
+      await until(async () => !(await win.ask()).held)
+      mac = await machine('mac', 47912, 47911, 'win', token, undefined, {}, mac.root)
+      await until(async () => {
+        const s = await mac.ask()
+        assert.equal(s.prs['o/r#1']?.title, 'today')
+        return /each keeps its own/i.test(s.status.stateError ?? '')
+      })
+      assert.match((await win.ask()).alerts.join(' '), /is still on mac/)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  "what a machine did on an older copy stays among the kept copies, though the pages after the other's state never come",
+  { timeout: 60_000 },
+  async () => {
+    const token = 'g'.repeat(64),
+      lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
+    writeFileSync(lease, 'win')
+    let win = await machine('win', 47921, 47922, 'mac', token, lease)
+    let later = 0
+    // mac, running Concierge: its state comes, and what should follow it never does
+    const mac = createServer((req, res) => {
+      let body = ''
+      req.on('data', (c) => (body += c))
+      req.on('end', () => {
+        const whole = req.url === '/x/replica' && !JSON.parse(body).since
+        if (req.url === '/x/replica' && !whole) later++
+        res.writeHead(whole ? 200 : 500, { 'content-type': 'application/json' })
+        res.end(
+          JSON.stringify(
+            whole
+              ? {
+                  epoch: 'mac',
+                  head: 9,
+                  upto: 9,
+                  full: [['prs/o/r#1', JSON.stringify({ title: 'on mac' })]],
+                  jobsMore: true,
+                }
+              : { error: 'cut' },
+          ),
+        )
+      })
+    })
+    try {
+      win.set('o/r#1', { title: 'yesterday' })
+      await win.copy()
+      await stopped(win)
+      damage(win, 'win')
+      win = await machine('win', 47921, 47922, 'mac', token, lease, { DECK_COPY_WAIT_MS: '600' }, win.root)
+      await until(async () => !(await win.ask()).held)
+      win.set('o/r#2', { title: 'done on the copy' })
+      await until(async () => (await win.ask()).prs['o/r#2'])
+      mac.listen(47922, '127.0.0.1')
+      writeFileSync(lease, 'mac')
+      await until(async () => (await win.ask()).prs['o/r#1']?.title === 'on mac')
+      await until(async () => later >= 5 || kept(win).length >= 3)
+      assert.ok(kept(win).some((s) => s['o/r#2'] === 'done on the copy'))
+      assert.equal(kept(win).length, 1)
+    } finally {
+      mac.close()
+      win.p.kill()
+    }
+  },
+)

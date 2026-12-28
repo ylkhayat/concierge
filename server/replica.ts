@@ -66,9 +66,11 @@ export async function peers(): Promise<{ name: string; base: string; active?: bo
     out: { name: string; base: string; active?: boolean }[] = []
   for (const f of await readdir(dir).catch(() => [] as string[])) {
     if (!f.endsWith('.json') || f.startsWith('.') || f.slice(0, -5) === fleet.machine) continue
-    const b = JSON.parse(await readFile(join(dir, f), 'utf8').catch(() => '{}')) as {
-      worker?: string
-      active?: boolean
+    let b: { worker?: string; active?: boolean }
+    try {
+      b = JSON.parse(await readFile(join(dir, f), 'utf8'))
+    } catch {
+      continue // gone meanwhile, or cut by a crash: its next beat writes it again
     }
     if (b.worker && /^https?:\/\/[\w.:[\]-]+$/.test(b.worker))
       out.push({ name: f.slice(0, -5), base: b.worker, active: b.active })
@@ -240,6 +242,16 @@ async function take(from: string, base: string) {
   db.setKv(`epoch:${from}`, r.epoch)
   return { ...r, took }
 }
+/** This machine worked on from an older state of its own (since `went`), and now follows `from`, whose state it took. */
+function tookOver(from: string, went: string, differed: number) {
+  const me = fleet.machine
+  const text = `${me} had worked on from an older copy of its state since ${went}, and ${from} runs Concierge now, so ${me} took ${from}'s state whole: ${differed} of its entries differed. What ${me} held is kept in its snapshots folder (before-replace).`
+  console.warn(`replica: ${text}`)
+  alertAs(
+    { kind: 'system', id: 'state-differed', label: 'Machines', title: `${me} and ${from} held different states` },
+    { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: me }, text },
+  )
+}
 async function pullState() {
   if (heldOnCopy() && fleet.mayWrite()) return leaveCopy()
   const from = fleet.elsewhere()
@@ -255,12 +267,19 @@ async function pullState() {
   try {
     // worked on from a copy, and now following: the other's state is taken whole, never change by change into this
     // one, so the copy kept of this one is what it was
-    const apart = startedFromCopy()?.went
+    let apart = startedFromCopy()?.went
     if (apart) db.setKv(`applied:${from}`, '0')
     // a long backlog in pages of 2000, then wait for the next tick
-    for (let round = 0, again = !!apart, differed = 0; round < 50; round++) {
+    for (let round = 0, again = false, differed = 0; round < 50; round++) {
       const r = await take(from, peer.base)
-      if (again) differed += r.took.length
+      if (r.full && startedFromCopy()) {
+        // what a copy lacked is here: this database holds that machine's state now. From this first answer on, whatever
+        // comes of the pages after it: taken whole again, what this machine did would leave the few copies kept
+        db.setKv('epoch', replaced(epoch()))
+        leftCopy()
+        if (apart) tookOver(from, apart, r.took.length)
+        apart = undefined
+      } else if (again) differed += r.took.length
       if (r.more || r.jobsMore || r.conductorsMore) {
         Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
         continue
@@ -284,16 +303,14 @@ async function pullState() {
       // (nothing differed: only in what that machine counts and this one keeps elsewhere)
       if (differed) {
         const me = fleet.machine
-        const text = apart
-          ? `${me} had worked on from an older copy of its state since ${apart}, and ${from} runs Concierge now, so ${me} took ${from}'s state whole: ${differed} of its entries differed. What ${me} held is kept in its snapshots folder (before-replace).`
-          : `${me} was at the same change as ${from} without holding the state ${from} has, so it took ${from}'s whole state again: ${differed} of its entries differed. What it held is kept in its snapshots folder (before-replace).`
+        const text = `${me} was at the same change as ${from} without holding the state ${from} has, so it took ${from}'s whole state again: ${differed} of its entries differed. What it held is kept in its snapshots folder (before-replace).`
         console.warn(`replica: ${text}`)
         alertAs(
           { kind: 'system', id: 'state-differed', label: 'Machines', title: `${me} and ${from} held different states` },
           { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: me }, text },
         )
       }
-      // in step, so what a copy lacked is here: this database holds that machine's state now
+      // in step by changes alone: what a copy lacked is here too
       if (startedFromCopy()) {
         db.setKv('epoch', replaced(epoch()))
         leftCopy()
@@ -318,6 +335,17 @@ let askingSince = 0
  */
 async function leaveCopy() {
   askingSince ||= Date.now()
+  // (whatever goes wrong, it goes wrong for COPY_WAIT_MS at most: nothing starts here meanwhile)
+  const r = await askForNewest().catch((e: Error) => ({ why: e.message, sure: false }))
+  if (heldOnCopy() && fleet.mayWrite()) {
+    if (!r.sure && Date.now() - askingSince < COPY_WAIT_MS) return
+    goOnFromCopy()
+    console.warn(`replica: ${fleet.machine} works on from the older state it has (${r.why})`)
+  }
+  askingSince = 0
+}
+/** One round of asking, and the newest state taken back if there is one. Else why not; `sure`: asking again won't help. */
+async function askForNewest(): Promise<{ why: string; sure: boolean }> {
   const log = { epoch: db.getKv('epoch'), head: db.head() }
   const asked = await Promise.all(
     (await peers()).map((p) =>
@@ -332,17 +360,14 @@ async function leaveCopy() {
       .filter((a) => typeof a !== 'string')
       .filter((a) => against(log, a) === 'ahead')
       .sort(newestFirst)
-  if (!fleet.mayWrite()) return // (the lease moved meanwhile: this machine follows)
-  let why = silent.length ? `${silent.join(', ')} didn't say what it has` : 'no other machine has a newer one'
-  if (newest)
-    try {
-      return await takeBack(newest)
-    } catch (e) {
-      why = `couldn't take ${newest.name}'s: ${(e as Error).message}`
-    }
-  if ((newest || silent.length) && Date.now() - askingSince < COPY_WAIT_MS) return
-  goOnFromCopy()
-  console.warn(`replica: ${fleet.machine} works on from the copy of its state it started from (${why})`)
+  if (newest && fleet.mayWrite())
+    // (else the lease moved meanwhile: this machine follows)
+    await takeBack(newest).catch((e: Error) => {
+      throw new Error(`couldn't take ${newest.name}'s: ${e.message}`)
+    })
+  return silent.length
+    ? { why: `${silent.join(', ')} didn't say what it has`, sure: false }
+    : { why: 'no other machine has a newer one', sure: true }
 }
 /**
  * The state of `newest` taken whole, as a follower takes one (what is here is kept aside first). The change log then
