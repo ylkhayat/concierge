@@ -46,6 +46,9 @@ function machine(
   env: Record<string, string> = {},
   root = mkdtempSync(join(tmpdir(), `rd-replica-${name}-`)), // (given: a machine started again on the folders it had)
 ): Promise<Machine> {
+  // a fixed port stays under the numbers a system hands out by itself (Linux from 32768, macOS from 49152): above
+  // them another connection can hold the port, the machine then listens nowhere and the other one waits for nothing
+  assert.ok(port < 32768 && peerPort < 32768, `a test machine's port is under 32768 (${port}, ${peerPort})`)
   const state = join(root, 'state', 'concierge'),
     config = join(root, 'config', 'concierge')
   mkdirSync(join(state, 'hosts'), { recursive: true })
@@ -177,8 +180,8 @@ const until = async (f: () => Promise<boolean>, ms = 15_000) => {
 
 test("the follower takes the holder's state and files over the machines' link", { timeout: 60_000 }, async () => {
   const token = 'k'.repeat(64)
-  const win = await machine('win', 47811, 47812, 'mac', token)
-  const mac = await machine('mac', 47812, 47811, 'win', token)
+  const win = await machine('win', 27811, 27812, 'mac', token)
+  const mac = await machine('mac', 27812, 27811, 'win', token)
   try {
     const set = (key: string, value: unknown) => win.p.stdin!.write(JSON.stringify({ op: 'set', key, value }) + '\n')
     set('o/r#1', { title: 'one' })
@@ -257,8 +260,8 @@ test(
     const token = 'h'.repeat(64),
       lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
     writeFileSync(lease, 'win')
-    const win = await machine('win', 47821, 47822, 'mac', token, lease)
-    const mac = await machine('mac', 47822, 47821, 'win', token, lease)
+    const win = await machine('win', 27821, 27822, 'mac', token, lease)
+    const mac = await machine('mac', 27822, 27821, 'win', token, lease)
     try {
       win.set('o/r#1', { title: 'from win' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'from win')
@@ -326,9 +329,9 @@ test(
   { timeout: 60_000 },
   async () => {
     const token = 's'.repeat(64)
-    const win = await machine('win', 47831, 47832, 'mac', token)
+    const win = await machine('win', 27831, 27832, 'mac', token)
     // mac's disk drops the milliseconds, and its full pull stays away (once through, it ends the settings' own pull)
-    const mac = await machine('mac', 47832, 47831, 'win', token, undefined, {
+    const mac = await machine('mac', 27832, 27831, 'win', token, undefined, {
       WHOLE_SECONDS: '1',
       DECK_REPLICA_SETTINGS_MS: '100',
       DECK_REPLICA_FILES_MS: '600000',
@@ -364,8 +367,8 @@ test(
   { timeout: 60_000 },
   async () => {
     const token = 'c'.repeat(64)
-    let win = await machine('win', 47841, 47842, 'mac', token)
-    const mac = await machine('mac', 47842, 47841, 'win', token)
+    let win = await machine('win', 27841, 27842, 'mac', token)
+    const mac = await machine('mac', 27842, 27841, 'win', token)
     try {
       win.set('o/r#1', { title: 'yesterday' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
@@ -379,7 +382,7 @@ test(
         await stopped(win)
         for (const ext of ['', '-wal', '-shm']) rmSync(join(win.state, `state.win.db${ext}`), { force: true })
         copyFileSync(copy, join(win.state, 'state.win.db'))
-        win = await machine('win', 47841, 47842, 'mac', token, undefined, {}, win.root)
+        win = await machine('win', 27841, 27842, 'mac', token, undefined, {}, win.root)
         await until(async () => {
           assert.equal((await mac.ask()).prs['o/r#1']?.title, 'today: approved', 'the follower keeps the newer state')
           const s = await win.ask()
@@ -409,8 +412,8 @@ test(
   { timeout: 60_000 },
   async () => {
     const token = 'o'.repeat(64)
-    const win = await machine('win', 47851, 47852, 'mac', token)
-    const mac = await machine('mac', 47852, 47851, 'win', token)
+    const win = await machine('win', 27851, 27852, 'mac', token)
+    const mac = await machine('mac', 27852, 27851, 'win', token)
     const old = createServer((req, res) => {
       // win on the version before, started from an older copy: asked from further on than its change log goes, it
       // answers with its whole state
@@ -428,14 +431,14 @@ test(
     try {
       win.set('o/r#1', { title: 'today' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'today')
-      const asked = await fetch('http://127.0.0.1:47851/x/replica', {
+      const asked = await fetch('http://127.0.0.1:27851/x/replica', {
         method: 'POST',
         headers: { authorization: `Bearer ${token}` },
         body: '{}',
       })
       epoch = ((await asked.json()) as { epoch: string }).epoch
       await stopped(win)
-      old.listen(47851, '127.0.0.1')
+      old.listen(27851, '127.0.0.1')
       await until(async () => {
         const s = await mac.ask()
         assert.equal(s.prs['o/r#1']?.title, 'today', 'the older state is not taken')
@@ -458,8 +461,8 @@ test(
       [winSees, macSees] = [join(dir, 'win'), join(dir, 'mac')] // who holds the lease, as each machine sees it
     const lease = (holder: string, files = [winSees, macSees]) => files.forEach((f) => writeFileSync(f, holder))
     lease('win')
-    const win = await machine('win', 47861, 47862, 'mac', token, winSees)
-    const mac = await machine('mac', 47862, 47861, 'win', token, macSees)
+    const win = await machine('win', 27861, 27862, 'mac', token, winSees)
+    const mac = await machine('mac', 27862, 27861, 'win', token, macSees)
     const has = async (m: Machine, key: string) => until(async () => !!(await m.ask()).prs[key])
     try {
       // each has followed the other once: from here they go on by changes, never by a whole copy
@@ -501,8 +504,8 @@ test(
       lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder'),
       quick = { DECK_COPY_WAIT_MS: '600' }
     writeFileSync(lease, 'win')
-    let win = await machine('win', 47871, 47872, 'mac', token, lease)
-    let mac = await machine('mac', 47872, 47871, 'win', token, lease)
+    let win = await machine('win', 27871, 27872, 'mac', token, lease)
+    let mac = await machine('mac', 27872, 27871, 'win', token, lease)
     try {
       win.set('o/r#1', { title: 'yesterday' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
@@ -513,14 +516,14 @@ test(
       await stopped(mac)
       await stopped(win)
       damage(win, 'win')
-      win = await machine('win', 47871, 47872, 'mac', token, lease, quick, win.root)
+      win = await machine('win', 27871, 27872, 'mac', token, lease, quick, win.root)
       // mac is off: win holds its runs a while for its word, then works on from the copy
       assert.equal((await win.ask()).held, true)
       await until(async () => !(await win.ask()).held)
       // well past the last change mac had of it
       for (let i = 0; i < 12; i++) win.set('o/r#3', { title: `done since, ${i}` })
       await until(async () => (await win.ask()).prs['o/r#3']?.title === 'done since, 11')
-      mac = await machine('mac', 47872, 47871, 'win', token, lease, quick, mac.root)
+      mac = await machine('mac', 27872, 27871, 'win', token, lease, quick, mac.root)
       await until(async () => /each keeps its own/i.test((await mac.ask()).status.stateError ?? ''))
       await new Promise((r) => setTimeout(r, 800)) // some more turns: it stays so
       const [w, m] = [await win.ask(), await mac.ask()]
@@ -531,7 +534,7 @@ test(
       assert.equal(w.alerts.filter((t: string) => /is not in it is still on mac/.test(t)).length, 1)
       assert.match(w.alerts.join(' '), /state\.win\.db\.\d{4}-\d\d-\d\d\.db/) // the copy it started from
       // a follower on the version before says no name, and is sent nothing either
-      const asked = await fetch('http://127.0.0.1:47871/x/replica', {
+      const asked = await fetch('http://127.0.0.1:27871/x/replica', {
         method: 'POST',
         headers: { authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -543,7 +546,7 @@ test(
       // you go on with mac's: it takes over, and win takes its state whole, keeping what it had
       await stopped(win)
       writeFileSync(lease, 'mac')
-      win = await machine('win', 47871, 47872, 'mac', token, lease, quick, win.root)
+      win = await machine('win', 27871, 27872, 'mac', token, lease, quick, win.root)
       await until(async () => {
         const s = await win.ask()
         return (
@@ -569,8 +572,8 @@ test(
   { timeout: 60_000 },
   async () => {
     const token = 'n'.repeat(64)
-    let win = await machine('win', 47881, 47882, 'mac', token)
-    let mac = await machine('mac', 47882, 47881, 'win', token)
+    let win = await machine('win', 27881, 27882, 'mac', token)
+    let mac = await machine('mac', 27882, 27881, 'win', token)
     try {
       win.set('o/r#1', { title: 'last week' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'last week')
@@ -579,8 +582,8 @@ test(
       await win.copy()
       await stopped(win)
       damage(win, 'win')
-      mac = await machine('mac', 47882, 47881, 'win', token, undefined, {}, mac.root)
-      win = await machine('win', 47881, 47882, 'mac', token, undefined, {}, win.root)
+      mac = await machine('mac', 27882, 27881, 'win', token, undefined, {}, mac.root)
+      win = await machine('win', 27881, 27882, 'mac', token, undefined, {}, win.root)
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
       const s = await win.ask()
       assert.equal(s.prs['o/r#1']?.title, 'yesterday')
@@ -598,19 +601,19 @@ test(
   { timeout: 60_000 },
   async () => {
     const token = 'p'.repeat(64)
-    let win = await machine('win', 47891, 47892, 'mac', token)
-    const mac = await machine('mac', 47892, 47891, 'win', token)
+    let win = await machine('win', 27891, 27892, 'mac', token)
+    const mac = await machine('mac', 27892, 27891, 'win', token)
     try {
       win.set('o/r#1', { title: 'on the disk' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'on the disk')
       await stopped(win)
       const putBack = fileOf(win, 'win')
-      win = await machine('win', 47891, 47892, 'mac', token, undefined, {}, win.root)
+      win = await machine('win', 27891, 27892, 'mac', token, undefined, {}, win.root)
       for (let i = 0; i < 20; i++) win.set('o/r#2', { title: `approved, ${i}` })
       await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'approved, 19')
       await stopped(win)
       putBack() // (its log is not empty: it only stops earlier)
-      win = await machine('win', 47891, 47892, 'mac', token, undefined, {}, win.root)
+      win = await machine('win', 27891, 27892, 'mac', token, undefined, {}, win.root)
       await until(async () => (await win.ask()).prs['o/r#2']?.title === 'approved, 19')
       // win's log grows past all mac ever had of it
       for (let i = 0; i < 40; i++) win.set('o/r#3', { title: `since, ${i}` })
@@ -636,8 +639,8 @@ test(
     const token = 't'.repeat(64),
       lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
     writeFileSync(lease, 'win')
-    let win = await machine('win', 47901, 47902, 'mac', token, lease)
-    const mac = await machine('mac', 47902, 47901, 'win', token, lease)
+    let win = await machine('win', 27901, 27902, 'mac', token, lease)
+    const mac = await machine('mac', 27902, 27901, 'win', token, lease)
     try {
       win.set('o/r#1', { title: 'yesterday' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
@@ -648,10 +651,10 @@ test(
       damage(win, 'win')
       // it starts before it has the lease, and is started again when it gets it: nothing is written in between
       writeFileSync(lease, '')
-      win = await machine('win', 47901, 47902, 'mac', token, lease, {}, win.root)
+      win = await machine('win', 27901, 27902, 'mac', token, lease, {}, win.root)
       await stopped(win)
       writeFileSync(lease, 'win')
-      win = await machine('win', 47901, 47902, 'mac', token, lease, {}, win.root)
+      win = await machine('win', 27901, 27902, 'mac', token, lease, {}, win.root)
       assert.equal(kv(win, 'win', 'epoch')!.split('/').length, 4) // (two forks: both starts were on the copy)
       await until(async () => (await win.ask()).prs['o/r#1']?.title === 'today')
       assert.equal((await mac.ask()).prs['o/r#1']?.title, 'today')
@@ -668,23 +671,23 @@ test(
   async () => {
     const token = 'b'.repeat(64),
       quick = { DECK_COPY_WAIT_MS: '600' }
-    let win = await machine('win', 47911, 47912, 'mac', token)
+    let win = await machine('win', 27911, 27912, 'mac', token)
     win.set('o/r#1', { title: 'yesterday' })
     // (made by the version before, where a database had no identity until its first follower)
     const copy = new DatabaseSync(await win.copy())
     copy.exec("DELETE FROM kv WHERE k = 'epoch'")
     copy.close()
     win.set('o/r#1', { title: 'today' })
-    let mac = await machine('mac', 47912, 47911, 'win', token)
+    let mac = await machine('mac', 27912, 27911, 'win', token)
     try {
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'today')
       await stopped(mac)
       await stopped(win)
       damage(win, 'win')
       writeFileSync(join(win.state, 'hosts', 'old.json'), '{"worker": "http')
-      win = await machine('win', 47911, 47912, 'mac', token, undefined, quick, win.root)
+      win = await machine('win', 27911, 27912, 'mac', token, undefined, quick, win.root)
       await until(async () => !(await win.ask()).held)
-      mac = await machine('mac', 47912, 47911, 'win', token, undefined, {}, mac.root)
+      mac = await machine('mac', 27912, 27911, 'win', token, undefined, {}, mac.root)
       await until(async () => {
         const s = await mac.ask()
         assert.equal(s.prs['o/r#1']?.title, 'today')
@@ -705,7 +708,7 @@ test(
     const token = 'g'.repeat(64),
       lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
     writeFileSync(lease, 'win')
-    let win = await machine('win', 47921, 47922, 'mac', token, lease)
+    let win = await machine('win', 27921, 27922, 'mac', token, lease)
     let later = 0
     // mac, running Concierge: its state comes, and what should follow it never does
     const mac = createServer((req, res) => {
@@ -735,11 +738,11 @@ test(
       await win.copy()
       await stopped(win)
       damage(win, 'win')
-      win = await machine('win', 47921, 47922, 'mac', token, lease, { DECK_COPY_WAIT_MS: '600' }, win.root)
+      win = await machine('win', 27921, 27922, 'mac', token, lease, { DECK_COPY_WAIT_MS: '600' }, win.root)
       await until(async () => !(await win.ask()).held)
       win.set('o/r#2', { title: 'done on the copy' })
       await until(async () => (await win.ask()).prs['o/r#2'])
-      mac.listen(47922, '127.0.0.1')
+      mac.listen(27922, '127.0.0.1')
       writeFileSync(lease, 'mac')
       await until(async () => (await win.ask()).prs['o/r#1']?.title === 'on mac')
       await until(async () => later >= 5 || kept(win).length >= 3)
@@ -760,20 +763,20 @@ test(
       dir = mkdtempSync(join(tmpdir(), 'rd-lease-')),
       [winSees, macSees] = [join(dir, 'win'), join(dir, 'mac')] // who holds the lease, as each machine sees it
     for (const f of [winSees, macSees]) writeFileSync(f, 'win')
-    let win = await machine('win', 47931, 47932, 'mac', token, winSees)
-    const mac = await machine('mac', 47932, 47931, 'win', token, macSees)
+    let win = await machine('win', 27931, 27932, 'mac', token, winSees)
+    const mac = await machine('mac', 27932, 27931, 'win', token, macSees)
     try {
       win.set('o/r#1', { title: 'on the disk' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'on the disk')
       await stopped(win)
       const putBack = fileOf(win, 'win')
-      win = await machine('win', 47931, 47932, 'mac', token, winSees, {}, win.root)
+      win = await machine('win', 27931, 27932, 'mac', token, winSees, {}, win.root)
       for (let i = 0; i < 10; i++) win.set('o/r#2', { title: `approved, ${i}` })
       await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'approved, 9')
       await stopped(win)
       putBack()
       writeFileSync(winSees, '')
-      win = await machine('win', 47931, 47932, 'mac', token, winSees, {}, win.root)
+      win = await machine('win', 27931, 27932, 'mac', token, winSees, {}, win.root)
       await until(async () => /older/.test((await mac.ask()).status.stateError ?? ''))
       // what changed meanwhile is written at once when it may be: more than mac was ahead by
       for (let i = 0; i < 40; i++) win.set(`o/r#${100 + i}`, { title: 'read again' })
@@ -800,8 +803,8 @@ test(
     const token = 'u'.repeat(64),
       lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
     writeFileSync(lease, 'win')
-    let win = await machine('win', 47941, 47942, 'mac', token, lease)
-    const mac = await machine('mac', 47942, 47941, 'win', token, lease)
+    let win = await machine('win', 27941, 27942, 'mac', token, lease)
+    const mac = await machine('mac', 27942, 27941, 'win', token, lease)
     try {
       win.set('o/r#1', { title: 'yesterday' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
@@ -811,7 +814,7 @@ test(
       await stopped(win)
       damage(win, 'win')
       writeFileSync(lease, '')
-      win = await machine('win', 47941, 47942, 'mac', token, lease, {}, win.root)
+      win = await machine('win', 27941, 27942, 'mac', token, lease, {}, win.root)
       const beat = join(win.state, 'hosts', 'mac.json'),
         whole = readFileSync(beat)
       writeFileSync(beat, '')
@@ -833,8 +836,8 @@ test(
   { timeout: 60_000 },
   async () => {
     const token = 'm'.repeat(64)
-    let win = await machine('win', 47951, 47952, 'mac', token)
-    const mac = await machine('mac', 47952, 47951, 'win', token)
+    let win = await machine('win', 27951, 27952, 'mac', token)
+    const mac = await machine('mac', 27952, 27951, 'win', token)
     try {
       win.set('o/r#1', { title: 'yesterday' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
@@ -844,13 +847,13 @@ test(
       await stopped(win)
       const putBack = fileOf(win, 'win')
       copyFileSync(copy, join(win.state, 'state.win.db'))
-      win = await machine('win', 47951, 47952, 'mac', token, undefined, {}, win.root)
+      win = await machine('win', 27951, 27952, 'mac', token, undefined, {}, win.root)
       await until(async () => (await win.ask()).prs['o/r#1']?.title === 'today')
       for (let i = 0; i < 20; i++) win.set('o/r#2', { title: `approved, ${i}` })
       await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'approved, 19')
       await stopped(win)
       putBack() // the file from before the state was taken back
-      win = await machine('win', 47951, 47952, 'mac', token, undefined, {}, win.root)
+      win = await machine('win', 27951, 27952, 'mac', token, undefined, {}, win.root)
       await until(async () => (await win.ask()).prs['o/r#2']?.title === 'approved, 19')
       await until(async () => (await mac.ask()).status.caughtUp)
       assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 19')
@@ -868,15 +871,15 @@ test(
     const token = 'x'.repeat(64),
       lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
     writeFileSync(lease, 'win')
-    const win = await machine('win', 47961, 47962, 'mac', token, lease)
-    const mac = await machine('mac', 47962, 47961, 'win', token, lease)
+    const win = await machine('win', 27961, 27962, 'mac', token, lease)
+    const mac = await machine('mac', 27962, 27961, 'win', token, lease)
     const fix = (o: object) => ({ id: 'f1', pr: 'o/r#1', commits: ['c1'], subjects: ['s'], state: 'pending', ...o })
     const patch = 'From a\n+ caf\u00e9 \u2192 \n '
     try {
       win.set('f1', fix({ patch }), 'fixes')
       await until(async () => (await mac.ask()).patches.f1 === patch)
       // one on the version before asks without saying what it knows: a fix as it knows them, and nothing it doesn't
-      const asked = await fetch('http://127.0.0.1:47961/x/replica', {
+      const asked = await fetch('http://127.0.0.1:27961/x/replica', {
         method: 'POST',
         headers: { authorization: `Bearer ${token}` },
         body: '{}',
@@ -906,11 +909,11 @@ test(
   { timeout: 60_000 },
   async () => {
     const token = 'y'.repeat(64)
-    const win = await machine('win', 47971, 47972, 'mac', token)
+    const win = await machine('win', 27971, 27972, 'mac', token)
     let mac: Machine | undefined
     const ask = async (path: string, body: object) =>
       (
-        await fetch(`http://127.0.0.1:47971/x/${path}`, {
+        await fetch(`http://127.0.0.1:27971/x/${path}`, {
           method: 'POST',
           headers: { authorization: `Bearer ${token}` },
           body: JSON.stringify(body),
@@ -935,7 +938,7 @@ test(
       assert.equal(new Set(keys).size, first.count)
       assert.equal(keys.length, first.count)
 
-      const starting = machine('mac', 47972, 47971, 'win', token)
+      const starting = machine('mac', 27972, 27971, 'win', token)
       let n = 0
       const working = setInterval(() => {
         win.set(`o/r#${n % 12}`, { title: `edited ${n}`, body: 'y'.repeat(700_000) })
@@ -963,7 +966,7 @@ test(
   async () => {
     const token = 'z'.repeat(64)
     const pr = (title: string) => JSON.stringify({ title })
-    const mac = await machine('mac', 47982, 47981, 'win', token)
+    const mac = await machine('mac', 27982, 27981, 'win', token)
     let proc = 'one',
       cut = 0
     // win, whose second page never comes; then it starts again half-way through; then all of it comes
@@ -988,7 +991,7 @@ test(
       })
     })
     try {
-      win.listen(47981, '127.0.0.1')
+      win.listen(27981, '127.0.0.1')
       const seen = new Set<string>()
       await until(async () => {
         const s = await mac.ask()
@@ -1024,8 +1027,8 @@ test(
     const token = 'a'.repeat(64),
       lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
     writeFileSync(lease, 'win')
-    let win = await machine('win', 47991, 47992, 'mac', token, lease)
-    let mac = await machine('mac', 47992, 47991, 'win', token, lease)
+    let win = await machine('win', 27991, 27992, 'mac', token, lease)
+    let mac = await machine('mac', 27992, 27991, 'win', token, lease)
     try {
       win.set('o/r#1', { title: 'on the disk' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'on the disk')
@@ -1033,13 +1036,13 @@ test(
       const inStepMark = kv(mac, 'mac', 'mark:win')!.split(' ')[1]
       await stopped(win)
       const putBack = fileOf(win, 'win')
-      win = await machine('win', 47991, 47992, 'mac', token, lease, {}, win.root)
+      win = await machine('win', 27991, 27992, 'mac', token, lease, {}, win.root)
       for (let i = 0; i < 5; i++) win.set('o/r#2', { title: `approved, ${i}` })
       await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'approved, 4')
       await stopped(mac)
       await stopped(win)
       putBack()
-      win = await machine('win', 47991, 47992, 'mac', token, lease, {}, win.root)
+      win = await machine('win', 27991, 27992, 'mac', token, lease, {}, win.root)
       for (let i = 0; i < 40; i++) win.set('o/r#3', { title: `since, ${i}` })
       await until(async () => (await win.ask()).prs['o/r#3']?.title === 'since, 39')
 
@@ -1047,10 +1050,10 @@ test(
       // in win's log is answered too
       const since = Number(kv(mac, 'mac', 'applied:win')),
         epoch = kv(mac, 'mac', 'epoch:win')
-      const unmarked = await askWin(47991, token, { since, epoch, speaks: 2 })
+      const unmarked = await askWin(27991, token, { since, epoch, speaks: 2 })
       assert.ok(unmarked.changes.length && unmarked.head > since)
 
-      mac = await machine('mac', 47992, 47991, 'win', token, lease, {}, mac.root)
+      mac = await machine('mac', 27992, 27991, 'win', token, lease, {}, mac.root)
       await until(async () => /went another way.*Each keeps its own/.test((await mac.ask()).status.stateError ?? ''))
       await new Promise((r) => setTimeout(r, 1000)) // (asked again five times)
       const m = await mac.ask(),
@@ -1060,17 +1063,17 @@ test(
       assert.equal(w.held, false)
       assert.equal(w.alerts.length, 1)
       assert.match(w.alerts[0], /win lost its last changes.*still on mac/)
-      assert.ok((await askWin(47991, token, { ...inStep, mark: inStepMark, speaks: 3 })).changes.length)
+      assert.ok((await askWin(27991, token, { ...inStep, mark: inStepMark, speaks: 3 })).changes.length)
 
       // still so after win started again, and once its log no longer has that change
       await stopped(win)
       const d = new DatabaseSync(join(win.state, 'state.win.db'))
       d.prepare('DELETE FROM changes WHERE seq <= ?').run(since + 1)
       d.close()
-      win = await machine('win', 47991, 47992, 'mac', token, lease, {}, win.root)
+      win = await machine('win', 27991, 27992, 'mac', token, lease, {}, win.root)
       await until(async () => (await win.ask()).alerts.length > 0)
       const mark = kv(mac, 'mac', 'mark:win')!.split(' ')[1]
-      assert.match((await askWin(47991, token, { since, epoch, mark, speaks: 3 })).error, /Each keeps its own/)
+      assert.match((await askWin(27991, token, { since, epoch, mark, speaks: 3 })).error, /Each keeps its own/)
       assert.equal((await mac.ask()).prs['o/r#2']?.title, 'approved, 4')
 
       // you go on with mac's: win takes it whole, and keeps what it had
@@ -1096,8 +1099,8 @@ test(
   { timeout: 60_000 },
   async () => {
     const token = 'b'.repeat(64)
-    let win = await machine('win', 48001, 48002, 'mac', token)
-    let mac = await machine('mac', 48002, 48001, 'win', token)
+    let win = await machine('win', 28001, 28002, 'mac', token)
+    let mac = await machine('mac', 28002, 28001, 'win', token)
     try {
       win.set('o/r#1', { title: 'one' })
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'one')
@@ -1105,7 +1108,7 @@ test(
       for (let i = 0; i < 3; i++) {
         await stopped(mac)
         if (i) await stopped(win)
-        if (i) win = await machine('win', 48001, 48002, 'mac', token, undefined, {}, win.root)
+        if (i) win = await machine('win', 28001, 28002, 'mac', token, undefined, {}, win.root)
         for (let k = 0; k < 10; k++) win.set('o/r#2', { title: `round ${i}, ${k}` })
         // a follower from before the marks: what it took is known by its number alone
         if (i === 2) {
@@ -1113,7 +1116,7 @@ test(
           d.prepare("DELETE FROM kv WHERE k = 'mark:win'").run()
           d.close()
         }
-        mac = await machine('mac', 48002, 48001, 'win', token, undefined, {}, mac.root)
+        mac = await machine('mac', 28002, 28001, 'win', token, undefined, {}, mac.root)
         await until(async () => {
           const s = await mac.ask()
           return s.prs['o/r#2']?.title === `round ${i}, 9` && s.status.caughtUp
@@ -1182,7 +1185,7 @@ test(
   'a machine that lost its last changes, followed the one that had them and runs Concierge again is followed as before, each time',
   { timeout: 120_000 },
   async () => {
-    const f = await pair(48011)
+    const f = await pair(28011)
     let { win } = f
     const { mac } = f
     try {
@@ -1231,7 +1234,7 @@ test(
   'a third machine through a loss, a failover and a return: one that was off all the while is followed on, one that followed too, and one that alone has a lost change is not overwritten',
   { timeout: 120_000 },
   async () => {
-    const f = await pair(48021)
+    const f = await pair(28021)
     let { win, mac } = f
     let pi = await f.start.pi()
     try {
@@ -1297,7 +1300,7 @@ test(
   'a state whose pages are of two moments is taken as it was at one: evened out first, or not at all if the other machine is gone by then',
   { timeout: 60_000 },
   async () => {
-    const mac = await machine('mac', 48032, 48031, 'win', 'd'.repeat(64))
+    const mac = await machine('mac', 28032, 28031, 'win', 'd'.repeat(64))
     const pr = (title: string) => JSON.stringify({ title })
     // win, whose state moves while its pages are read: #1 is read before the change 8, #2 and #3 after 9
     let log: 'gone' | 'there' | 'again' = 'gone',
@@ -1337,7 +1340,7 @@ test(
       })
     })
     try {
-      win.listen(48031, '127.0.0.1')
+      win.listen(28031, '127.0.0.1')
       for (const how of ['gone', 'again'] as const) {
         log = how
         asked = 0
@@ -1364,7 +1367,7 @@ test(
   'work a follower did while it ran Concierge, that the machine it follows never took, is not replaced without a word; a new machine that only takes a state has nothing to say',
   { timeout: 90_000 },
   async () => {
-    const f = await pair(48041)
+    const f = await pair(28041)
     let { win } = f
     const { mac } = f
     try {
@@ -1403,7 +1406,7 @@ test(
   'a third machine on the version before, or just updated from it, is not refused for changes it has no more: it is judged by the numbers and the digest, until it can say what it has',
   { timeout: 90_000 },
   async () => {
-    const f = await pair(48051)
+    const f = await pair(28051)
     let { win, mac } = f
     let pi = await f.start.pi()
     try {
@@ -1433,16 +1436,16 @@ test(
       f.lease('win')
       await until(async () => (await win.ask()).status.following === undefined)
       // it may be further on than win's log, for as long as win does nothing: not a loss either
-      const early = await askWin(48051, f.token, { since: 99, epoch: took.epoch, by: 'pi' })
+      const early = await askWin(28051, f.token, { since: 99, epoch: took.epoch, by: 'pi' })
       assert.match(early.error, /asked again as it goes on/)
       for (let i = 0; i < 5; i++) win.set('o/r#3', { title: `back on win, ${i}` })
       await until(() => inStep(mac, 'back on win, 4', 'o/r#3'))
       // on the version before: it is told the identity it knows, and goes on by changes
-      const old = await askWin(48051, f.token, { ...took, by: 'pi' })
+      const old = await askWin(28051, f.token, { ...took, by: 'pi' })
       assert.equal(old.error, undefined)
       assert.equal(old.epoch, took.epoch)
       // one that says what it took is exact is held to it
-      const sure = await askWin(48051, f.token, { ...took, by: 'po', speaks: 3 })
+      const sure = await askWin(28051, f.token, { ...took, by: 'po', speaks: 3 })
       assert.match(sure.error, /Each keeps its own/)
       const said = (await win.ask()).alerts.length
       // updated: in step, and exact from then on
@@ -1463,7 +1466,7 @@ test(
   'a machine with an older state takes over: whoever holds work of a third one that it never took says so, that third one too',
   { timeout: 90_000 },
   async () => {
-    const f = await pair(48061)
+    const f = await pair(28061)
     let { win, mac } = f
     const pi = await f.start.pi()
     try {
@@ -1507,11 +1510,11 @@ test(
   'a machine that takes the newest state back from another holds what that one had of every machine: whose work is in it is not told it was replaced',
   { timeout: 90_000 },
   async () => {
-    const f = await pair(48071)
+    const f = await pair(28071)
     let { win, mac } = f
     const pi = await f.start.pi()
     // (win asks pi too)
-    writeFileSync(join(win.state, 'hosts', 'pi.json'), JSON.stringify({ worker: 'http://127.0.0.1:48073' }))
+    writeFileSync(join(win.state, 'hosts', 'pi.json'), JSON.stringify({ worker: 'http://127.0.0.1:28073' }))
     try {
       win.set('o/r#1', { title: 'first' })
       await until(async () => (await inStep(mac, 'first')) && (await inStep(pi, 'first')))
@@ -1542,7 +1545,7 @@ test(
   'what was replaced on a follower is said on the machine that runs Concierge too, kept through a restart until it is, and the copy it names stays',
   { timeout: 120_000 },
   async () => {
-    const f = await pair(48081)
+    const f = await pair(28081)
     let { win, mac } = f
     const named = (alerts: string[]) =>
       alerts.flatMap((a) => /snapshots folder: (before-replace\.\S+\.db)\./.exec(a)?.[1] ?? [])
@@ -1613,7 +1616,7 @@ test(
   'a machine that ran Concierge for the first time and lost all of that with the power is not taken for a new one: what it did comes back from its follower',
   { timeout: 60_000 },
   async () => {
-    const f = await pair(48091)
+    const f = await pair(28091)
     const { win } = f
     let { mac } = f
     try {
@@ -1664,8 +1667,8 @@ test(
         res.end(JSON.stringify({ epoch: 'e', head: 7, upto: 7, digest, ...what }))
       })
     })
-    await new Promise<void>((ok) => win.listen(48101, '127.0.0.1', ok))
-    const mac = await machine('mac', 48102, 48101, 'win', 'e'.repeat(64))
+    await new Promise<void>((ok) => win.listen(28101, '127.0.0.1', ok))
+    const mac = await machine('mac', 28102, 28101, 'win', 'e'.repeat(64))
     try {
       await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'one')
       const at = asked.changes
@@ -1684,7 +1687,7 @@ for (const also of [false, true])
     `a later value of an entry the other machine has an older one of is not written over by that machine's log before it is kept and said${also ? ', with another entry only this one has' : ''}`,
     { timeout: 60_000 },
     async () => {
-      const f = await pair(also ? 48121 : 48111)
+      const f = await pair(also ? 28121 : 28111)
       let { win, mac } = f
       try {
         win.set('o/r#0', { title: 'first' })
@@ -1731,10 +1734,10 @@ test(
   { timeout: 60_000 },
   async () => {
     const token = 'f'.repeat(64)
-    const win = await machine('win', 48131, 48132, 'mac', token)
+    const win = await machine('win', 28131, 28132, 'mac', token)
     // (it looks once in three seconds: what it says before the first look can be read)
     const slow = { DECK_REPLICA_MS: '3000' }
-    const mac = await machine('mac', 48132, 48131, 'win', token, undefined, slow)
+    const mac = await machine('mac', 28132, 28131, 'win', token, undefined, slow)
     try {
       win.set('o/r#1', { title: 'behind this' })
       const { status, prs } = await mac.ask()
@@ -1791,8 +1794,8 @@ for (const [i, then] of (['an older value of it', 'nothing new'] as const).entri
           answer({ ...at(), ...says, changes })
         })
       })
-      await new Promise<void>((ok) => win.listen(48141 + 2 * i, '127.0.0.1', ok))
-      const mac = await machine('mac', 48142 + 2 * i, 48141 + 2 * i, 'win', 'a'.repeat(64), lease)
+      await new Promise<void>((ok) => win.listen(28141 + 2 * i, '127.0.0.1', ok))
+      const mac = await machine('mac', 28142 + 2 * i, 28141 + 2 * i, 'win', 'a'.repeat(64), lease)
       try {
         await second
         assert.equal((await mac.ask()).prs['o/r#1'].title, 'on win')
