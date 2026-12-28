@@ -41,7 +41,7 @@ export const Under = ({ at, rest }: { at: AnyState | Standing; rest: (string | u
     {rest.filter(Boolean).map((x, i) => (
       <span key={i}>
         {' · '}
-        {x}
+        <Coded text={x!} />
       </span>
     ))}
   </>
