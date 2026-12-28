@@ -124,6 +124,8 @@ const before = () => {
   const m = JSON.parse(db.getKv('moved') || 'null') as { now: string; was: string } | null
   return m && m.now === epoch() ? m.was : epoch()
 }
+/** What the entries here hold, as one that speaks this counts them. */
+const digestFor = (speaks: number) => (speaks >= 1 ? db.digest() : digestOfWhole(db))
 const epochFor = (speaks: number) => (speaks >= 3 ? epoch() : before())
 /** What a machine's state holds of another one's change log: up to change `seq`, as that one said it (`mark`). */
 type Claim = { epoch: string; seq: number; mark?: string }
@@ -238,7 +240,7 @@ export function changesSince(
   Object.assign(extra, { conductors: crows.slice(0, 500), ...(crows.length > 500 && { conductorsMore: true }) })
   // (one that is sent whole fixes holds other entries than these: it compares those)
   const asIs = speaks >= 1
-  Object.assign(extra, { digest: asIs ? db.digest() : digestOfWhole(db) })
+  Object.assign(extra, { digest: digestFor(speaks) })
   if (!since || theirEpoch !== mine || since < (db.oldest() || head + 1) - 1)
     return {
       epoch: mine,
@@ -611,10 +613,10 @@ async function pullState() {
       // At the same change as that machine, and not the same state: the numbers only say how much of its log was
       // taken, not that both started from the same entries (after a takeover, each may have saved what the other
       // never took). The whole state is taken again, once, what is here kept aside as for any whole copy; and said
-      // (a machine on the version before the patches were apart holds the same in other entries: not compared)
-      const unlike = !!r.speaks && !!r.digest && r.digest !== db.digest() && !unlikes.has(from)
+      // (a machine on the version before the patches were apart holds the same in other entries: compared as those)
+      const unlike = !!r.digest && r.digest !== digestFor(r.speaks ?? 0) && !unlikes.has(from)
       // (a loss of its own is put right by that machine's whole state, whatever comparing the two says)
-      const same = whole || (!!r.digest && r.digest === db.digest())
+      const same = whole || (!!r.digest && r.digest === digestFor(r.speaks ?? 0))
       const mine = fleet.machine ? r.taken?.[fleet.machine] : undefined
       if ((unlike || (!same && mine && lostSince(mine))) && !whole && !again) {
         fromTheStart(from)

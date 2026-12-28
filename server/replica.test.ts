@@ -1614,3 +1614,45 @@ test(
     }
   },
 )
+
+test(
+  'a machine that follows one on the version before compares states with it too, and takes its whole state once when they differ',
+  { timeout: 60_000 },
+  async () => {
+    const fix = { id: 'f1', pr: 'o/r#1', commits: ['c1'], subjects: ['s'], state: 'pending', patch: 'a text' }
+    const entries: [string, string][] = [
+      ['fixes/f1', JSON.stringify(fix)],
+      ['prs/o/r#1', JSON.stringify({ title: 'one' })],
+    ]
+    const theirs = new StateDb(':memory:')
+    theirs.replace(new Map(entries))
+    const asked = { whole: 0, changes: 0 }
+    // win: its first answer leaves something out, as when both had saved what the other never took
+    const win = createServer((req, res) => {
+      let body = ''
+      req.on('data', (c) => (body += c))
+      req.on('end', () => {
+        if (req.url !== '/x/replica') return res.writeHead(500).end('{}')
+        const { since } = JSON.parse(body)
+        const n = since ? ++asked.changes && 0 : ++asked.whole
+        res.writeHead(200, { 'content-type': 'application/json' })
+        const what = since ? { changes: [] } : { full: n === 1 ? entries.slice(0, 1) : entries }
+        // (the first time whole is not compared again: it is what it is told to be)
+        const digest = n === 1 ? undefined : theirs.digest()
+        res.end(JSON.stringify({ epoch: 'e', head: 7, upto: 7, digest, ...what }))
+      })
+    })
+    await new Promise<void>((ok) => win.listen(48101, '127.0.0.1', ok))
+    const mac = await machine('mac', 48102, 48101, 'win', 'e'.repeat(64))
+    try {
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'one')
+      const at = asked.changes
+      await until(async () => asked.changes > at + 3)
+      assert.equal(asked.whole, 2) // (once, and in step from then on)
+      assert.equal((await mac.ask()).patches.f1, 'a text')
+    } finally {
+      win.close()
+      mac.p.kill()
+    }
+  },
+)
