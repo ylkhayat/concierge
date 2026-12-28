@@ -42,13 +42,15 @@ export function AgentPulse({ desk, onOpen }: { desk: Desk; onOpen: () => void })
   const told = useAnnounced()
   const toldRow = told && told !== 'desk' ? rows.find((r) => r.key === told) : undefined
   const said = told === 'desk' ? 'Front desk' : toldRow && `${toldRow.task} · ${toldRow.domain}`
+  // until the server has said the numbers, the line says nothing about them: "No agent at work" would be a guess
+  const known = working !== undefined
   if (!words && !rows.length) return null
   return (
     <Button
       variant="ghost"
       size="sm"
       className="agent-pulse"
-      label={`Agents: ${words || NO_AGENT}. Look over them`}
+      label={known ? `Agents: ${words || NO_AGENT}. Look over them` : 'Agents. Look over them'}
       tip="Look over the agents"
       tipSide="top"
       keys={K.agentSwitch}
@@ -56,7 +58,7 @@ export function AgentPulse({ desk, onOpen }: { desk: Desk; onOpen: () => void })
     >
       <Dot tone={held ? 'wait' : working ? 'run' : 'idle'} live={!held && !!working} />
       <span className="nums" role={said ? 'status' : undefined}>
-        {said ?? (words ? <Pulse /> : NO_AGENT)}
+        {said ?? (known ? words ? <Pulse /> : NO_AGENT : UNREAD)}
       </span>
     </Button>
   )
@@ -65,6 +67,8 @@ export function AgentPulse({ desk, onOpen }: { desk: Desk; onOpen: () => void })
 /** The agents' line, signal by signal. An agent that asks is not in it: its work needs you, and is counted there. */
 const PULSE = ['held', 'agents-working', 'agents-queued'] as const
 const NO_AGENT = 'No agent at work'
+/** Before the server has said them: the line's name, which claims nothing. */
+const UNREAD = 'Agents'
 /** Its words, for a screen reader; empty when none of them has a number. */
 function usePulse(): string {
   const n = [useSignal(PULSE[0]), useSignal(PULSE[1]), useSignal(PULSE[2])]
