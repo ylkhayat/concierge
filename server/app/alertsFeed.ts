@@ -898,6 +898,7 @@ export async function goWith(
   // shown from the start: every step it will run marked starting, so the card answers the click at once
   ;(state.goes ??= {})[key] = g
   g.steps.push(...plan.side.map((m) => ({ i: m.i, act: m.act, text: m.text, state: 'started' as const })))
+  save(`goes/${key}`) // before any of it is run
   bus.emit('change')
   let published: 'done' | 'sent' | undefined
   const toAgent: string[] = [] // publish steps Concierge had nothing for: the agent's to do

@@ -19,7 +19,7 @@ import { WORK_DIR, makeClones, CLONES } from '../config.ts'
 import { replicaStatus } from '../replica.ts'
 import { laneByModel } from '../laneModel.ts'
 import { checks } from '../setup.ts'
-import { config, state, STATE_DIR, addSpend } from '../store.ts'
+import { config, state, STATE_DIR, addSpend, save } from '../store.ts'
 import { watchTailnet } from '../tailscale.ts'
 import { gitIdentity } from '../gitIdentity.ts'
 import { skillsAdviceRoutes } from '../routes/skillsAdvice.ts'
@@ -105,6 +105,7 @@ export async function remindUpstream() {
   const last = state.upstreamTold
   if (last && Date.now() - Date.parse(last.at) < 3 * 86400_000 && up.behind < last.behind + 10) return
   state.upstreamTold = { at: new Date().toISOString(), behind: up.behind }
+  save('upstreamTold')
   alertAs(
     { kind: 'system', id: 'upstream', label: 'Concierge updates', title: 'Concierge updates' },
     {

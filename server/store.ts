@@ -918,12 +918,14 @@ export function addSpend(
   s.input += tokens?.input ?? 0
   s.output += tokens?.output ?? 0
   s.runs++
+  save('spend', 'spendBy')
 }
 /** Tokens only, for a run whose own result line had none (Copilot, filled from its telemetry): no dollars, not another run. */
 export function addTokens(provider: import('./providers.ts').ProviderId, tokens: { input?: number; output?: number }) {
   const s = (((state.spendBy ??= {})[today()] ??= {})[provider] ??= { usd: 0, input: 0, output: 0, runs: 0 })
   s.input += tokens.input ?? 0
   s.output += tokens.output ?? 0
+  save('spendBy')
 }
 export const overBudget = () => state.settings.dailyBudgetUsd != null && spentToday() >= state.settings.dailyBudgetUsd
 /** What is left of today's budget, in dollars (undefined: no budget is set). */

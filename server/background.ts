@@ -227,12 +227,14 @@ export function newRun(key: string) {
   // a subagent lives inside its parent's process: a new process (a restart, a pause, a handover) means it is gone,
   // and no task_notification will ever say so. Shells may outlive it (detached), so only agents end here
   // a stack run's finished subagents stay too: what each PR came to stays readable across its restarts
-  if (l)
+  if (l) {
     state.background![key] = l.filter(
       (t) =>
         (!t.endedAt && !t.stoppedAt && t.kind !== 'agent' && !t.parent) ||
         (key.startsWith('exec:') && t.kind === 'agent' && !!t.endedAt && !t.parent),
     )
+    save(`background/${key}`)
+  }
 }
 
 export type Branch = { what: string; state: 'working' | 'done'; at: string; endedAt?: string; kids: Branch[] }
@@ -370,7 +372,9 @@ export async function busyUnder(pid?: number): Promise<boolean> {
  */
 export async function view(key: string, agentPid?: number) {
   const list = (state.background?.[key] ?? []).slice(-20)
-  const v = await viewOf(list, agentPid)
+  const known = list.filter((t) => t.output).length
+  const v = await viewOf(list, agentPid) // (it finds where a task prints)
+  if (list.filter((t) => t.output).length > known) save(`background/${key}`)
   ended(key, list, v.tasks)
   return v
 }

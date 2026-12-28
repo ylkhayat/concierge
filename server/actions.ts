@@ -73,11 +73,13 @@ class Ops extends Map<string, Op> {
   set(id: string, op: Op) {
     super.set(id, op)
     state.ops = { ...state.ops, [id]: op }
+    save(`ops/${id}`) // on the disk while it runs: a start after a crash finds what was cut
     return this
   }
   delete(id: string) {
     const had = super.delete(id)
     if (state.ops) delete state.ops[id]
+    save(`ops/${id}`)
     return had
   }
 }
@@ -1283,10 +1285,15 @@ export function linkStacks(prs: Pr[]): Pr[] {
     ask = (x: Pr) => {
       if (!x.unlinked) {
         x.unlinked = true
+        save(`prs/${x.id}`)
         asked.push(x)
       }
     }
-  for (const p of prs) if (!p.builtOn) p.unlinked = false // linked since, here or elsewhere
+  for (const p of prs)
+    if (!p.builtOn && p.unlinked) {
+      p.unlinked = false // linked since, here or elsewhere
+      save(`prs/${p.id}`)
+    }
   // a chain is worked from its top: a PR lower in it is the same chain
   for (const p of prs.filter(
     (x) => x.builtOn && !prs.some((q) => q !== x && q.builtOn?.includes(x.number) && q.repo === x.repo),
@@ -1360,9 +1367,15 @@ export async function followRemote(prs: Pr[]) {
 
 /**
  * Your stacked PRs whose base (the PR below) moved past them, after a push or a rebase down the stack: marked, never
- * pushed for you. One fetch per repo; the bottom PR (on the default branch) is never marked.
+ * pushed for you. One fetch per repo; the bottom PR (on the default branch) is never marked. It runs on after the
+ * sync's own save, so it saves the PRs it marks.
  */
 export async function markBehind(prs: Pr[]) {
+  const mark = (p: Pr, behindBase: boolean, predictedConflict?: string[]) => {
+    if (!!p.behindBase === behindBase && `${p.predictedConflict}` === `${predictedConflict}`) return
+    Object.assign(p, { behindBase, predictedConflict })
+    save(`prs/${p.id}`)
+  }
   const stacked = prs.filter(
     (p) => p.mine && !p.closed && p.stack && p.stack[0].number !== p.number && checkedOut(p.repo),
   )
@@ -1375,7 +1388,7 @@ export async function markBehind(prs: Pr[]) {
     )
     if (!ok) continue
     for (const p of mine) {
-      p.behindBase = !(await sh(
+      const behind = !(await sh(
         'git',
         ['merge-base', '--is-ancestor', `origin/${p.base}`, `origin/${p.head}`],
         dir,
@@ -1384,13 +1397,9 @@ export async function markBehind(prs: Pr[]) {
         () => false,
       ))
       // a rebase onto the moved base is coming: say now, before any agent starts, whether it will conflict
-      const guess = p.behindBase ? await predictConflict(dir, `origin/${p.head}`, `origin/${p.base}`) : undefined
-      p.predictedConflict = guess && 'files' in guess ? guess.files : undefined
+      const guess = behind ? await predictConflict(dir, `origin/${p.head}`, `origin/${p.base}`) : undefined
+      mark(p, behind, guess && 'files' in guess ? guess.files : undefined)
     }
   }
-  for (const p of prs)
-    if (!stacked.includes(p)) {
-      p.behindBase = false
-      p.predictedConflict = undefined
-    }
+  for (const p of prs) if (!stacked.includes(p)) mark(p, false)
 }
