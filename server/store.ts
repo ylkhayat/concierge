@@ -537,15 +537,16 @@ function fromCopy(why: string): StateDb {
 }
 export const db = openDb()
 /**
- * This machine, one of several, runs on a copy of its state (put there by fromCopy, or by hand), so another machine
- * may have what came after it. Kept in the database until this machine holds a newer state again: a restart in between
+ * This machine, one of several, runs on an older state of its own: a copy (put there by fromCopy, or by hand), or one
+ * whose last changes were lost with the power (`lost`: found when a machine that took them asks for more). So another
+ * machine may have what came after it. Kept in the database until this machine holds a newer state again: a restart in between
  * changes nothing. Two times in its life:
  *   held  the other machines are asked for the newest state first (replica.ts leaveCopy). No run starts meanwhile: one
  *         that did would work on what may be done already, and lose its result when the newer state comes
  *   went  nobody had a newer one, or nobody who could say in time: this machine works on from the copy, so its state
  *         and one with what the copy lacks are two from here on, and neither replaces the other by itself
  */
-export type OnCopy = { at: string; copy?: string; went?: string }
+export type OnCopy = { at: string; copy?: string; lost?: true; went?: string }
 let onCopy = JSON.parse(db.getKv('copy') || 'null') as OnCopy | null
 const setOnCopy = (c: OnCopy | null) => {
   onCopy = c
@@ -562,6 +563,14 @@ export const heldOnCopy = () => !!onCopy && !onCopy.went
 /** Work on from the copy: see OnCopy. */
 export function goOnFromCopy() {
   if (onCopy) setOnCopy({ ...onCopy, went: new Date().toISOString() })
+}
+/**
+ * Another machine took changes this one's log lost after change `at`, though no copy was started from: from here on as
+ * if one was. Marked at once: a few saves later the log's number would pass what that machine has, and say nothing.
+ */
+export function lostChanges(at: number) {
+  db.setKv('epoch', forked(db.getKv('epoch')!, at))
+  setOnCopy({ at: new Date().toISOString(), lost: true })
 }
 if (!fleet.machine) goOnFromCopy() // one machine: nobody to ask
 /** This machine holds another one's newer state whole: it is on its copy no more. */
@@ -610,14 +619,18 @@ export const jobs = new Jobs(db, () => fleet.machine ?? 'local')
 /** The conductors (conductors.ts): plans run by the server, one row each; followers get the rows in the replica answer like jobs. */
 export const conductors = new Conductors(db)
 const runKey = (entity: string, id: string, run: string) => runEventKey(entity as never, id, run)
+/** Hold a run's lease: from its start until it leaves `running`. */
+const leaseRun = (entity: string, id: string, run: string) => {
+  const key = runKey(entity, id, run)
+  jobs.enqueue('run', key, { entity, id, run }, { maxAttempts: 100_000 })
+  jobs.claim({ kinds: ['run'], key })
+}
 onTransition.push((entity, id, run, from, to) => {
   if (!fleet.mayWrite()) return
   try {
     const key = runKey(entity, id, run)
-    if (to === 'running') {
-      jobs.enqueue('run', key, { entity, id, run }, { maxAttempts: 100_000 })
-      jobs.claim({ kinds: ['run'], key })
-    } else if (from === 'running') {
+    if (to === 'running') leaseRun(entity, id, run)
+    else if (from === 'running') {
       const j = jobs.byKey('run', key)
       if (j?.state === 'running') jobs.complete(j.id)
     }
@@ -1165,15 +1178,19 @@ export const afterMerge = (f: (keys: string[]) => void) => {
 /** Told which entries were replaced when this machine took the newest state back: what still works for one is stopped. */
 export const onTookBack: ((keys: string[]) => void)[] = []
 /**
- * The newest state was taken back whole, in the place of the copy this machine started from; `keys`: the entries that
+ * The newest state was taken back whole, in the place of the older one this machine ran on; `keys`: the entries that
  * replaced. What they say was going has nothing behind it here: it is picked up as after a restart (recoverRuns, which
  * is asked until it did).
  */
 export function tookBack(keys: string[]) {
   for (const f of onTookBack) f(keys)
-  jobs.recover(['run'], 'done') // (the leases this machine held when it stopped came back with that state: as at a start)
-  const among = new Set(keys)
-  wereRunning.push(...runningNow().filter((r) => among.has(r.key)))
+  const among = new Set(keys),
+    running = runningNow()
+  // (the leases this machine held when it stopped came back with that state, and a stopped run's is still here: let go
+  // as at a start, but for the runs that go on)
+  jobs.recover(['run'], 'done')
+  for (const r of running) if (!among.has(r.key)) leaseRun(r.entity, r.id, r.runId)
+  wereRunning.push(...running.filter((r) => among.has(r.key)))
   recoverOthers(among)
   leftCopy()
   save()

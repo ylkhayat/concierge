@@ -6,7 +6,7 @@
 //   <id>/<n>/<at>.<tag>/<at>.<tag>…
 //
 //   id   the database, from its first follower on
-//   n    how many times its machine replaced its state by a newer one. A version from before the forks reads only these two
+//   n    grows each time its machine replaced its state by a newer one. A version from before the forks reads only these two
 //   at   a fork: up to change <at> this log is the one the forks before it tell of, and after it another one. `tag` tells
 //        two forks at the same change apart
 import { randomUUID } from 'node:crypto'
@@ -22,16 +22,22 @@ export function forked(epoch: string, at: number): string {
   const { id, n, forks } = parse(epoch)
   return [id, n, ...forks, forkAt(at)].join('/')
 }
-/** The identity of this database (`epoch`) once it holds the state another machine took from its log `taken`, up to change `at`. */
-export function takenBack(epoch: string, taken: string, at: number): string {
-  const t = parse(taken)
-  return [parse(epoch).id, t.n + 1, ...t.forks, forkAt(at)].join('/')
+/** The identity of a database once it holds the state another machine took from its log `taken`, up to change `at`. */
+export function takenBack(taken: string, at: number): string {
+  const { id, n, forks } = parse(taken)
+  return [id, n + 1, ...forks, forkAt(at)].join('/')
 }
-/** The identity of this database once it holds all of another machine's state: its followers compare theirs whole, once. */
+/**
+ * The identity of this database once it holds all of another machine's state: its followers compare theirs whole, once.
+ * By the clock, not one more: done again from the same old copy, one more would be the identity of the first time.
+ */
 export function replaced(epoch: string): string {
   const { id, n } = parse(epoch)
-  return `${id}/${n + 1}`
+  replacedAt = Math.max(n + 1, replacedAt + 1, Date.now())
+  return `${id}/${replacedAt}`
 }
+let replacedAt = 0
+export const sameDatabase = (a: string, b: string) => parse(a).id === parse(b).id
 
 export type Taken = { epoch?: string; seq: number }
 /**
@@ -55,8 +61,16 @@ export function against(log: { epoch?: string; head: number }, taken: Taken): 'i
     ...(a.n === b.n ? [log.head] : []),
   )
   if (taken.seq <= shared) return 'in'
-  return i >= a.forks.length - 1 ? 'ahead' : 'apart'
+  // several forks at one change are starts from one copy with nothing written between them: nothing of this log's own
+  // that the other never took. (after a replacement the numbers are another line's: they can't tell)
+  return a.n === b.n && a.forks.slice(i + 1).every((f) => parseInt(f) === parseInt(a.forks[i])) ? 'ahead' : 'apart'
 }
+/**
+ * Whether a machine took changes this log lost and only the log's number tells so: no copy was started from, the last
+ * changes never reached the disk (a power loss). Once the log has grown past what was taken, nothing would tell.
+ */
+export const untold = (log: { epoch: string; head: number }, taken: Taken) =>
+  against(log, taken) !== 'in' && against({ ...log, head: Infinity }, taken) === 'in'
 /** The newest first, of what machines took from one log: the later line, then the further along it. */
 export function newestFirst(x: Taken, y: Taken): number {
   const a = parse(x.epoch ?? ''),

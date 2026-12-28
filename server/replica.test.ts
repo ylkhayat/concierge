@@ -111,6 +111,18 @@ function damage(m: Machine, name: string) {
   for (const ext of ['-wal', '-shm']) rmSync(join(m.state, `state.${name}.db${ext}`), { force: true })
   writeFileSync(join(m.state, `state.${name}.db`), 'not a database: '.repeat(64))
 }
+/** Its state file as it is while it is stopped, to put back later: what a disk that lost the last writes has. */
+function fileOf(m: Machine, name: string) {
+  const file = join(m.state, `state.${name}.db`)
+  const d = new DatabaseSync(file)
+  d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  d.close()
+  const was = readFileSync(file)
+  return () => {
+    for (const ext of ['-wal', '-shm']) rmSync(file + ext, { force: true })
+    writeFileSync(file, was)
+  }
+}
 const kv = (m: Machine, name: string, k: string) => {
   const d = new DatabaseSync(join(m.state, `state.${name}.db`), { readOnly: true })
   try {
@@ -559,6 +571,75 @@ test(
       assert.equal(s.prs['o/r#1']?.title, 'yesterday')
       assert.equal(s.held, false) // mac answered: nothing to wait for
       assert.deepEqual(s.alerts, [])
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a machine whose last changes were lost with the power, no copy started from, takes them back from its follower, and never sends it the older state',
+  { timeout: 60_000 },
+  async () => {
+    const token = 'p'.repeat(64)
+    let win = await machine('win', 47891, 47892, 'mac', token)
+    const mac = await machine('mac', 47892, 47891, 'win', token)
+    try {
+      win.set('o/r#1', { title: 'on the disk' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'on the disk')
+      await stopped(win)
+      const putBack = fileOf(win, 'win')
+      win = await machine('win', 47891, 47892, 'mac', token, undefined, {}, win.root)
+      for (let i = 0; i < 20; i++) win.set('o/r#2', { title: `approved, ${i}` })
+      await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'approved, 19')
+      await stopped(win)
+      putBack() // (its log is not empty: it only stops earlier)
+      win = await machine('win', 47891, 47892, 'mac', token, undefined, {}, win.root)
+      await until(async () => (await win.ask()).prs['o/r#2']?.title === 'approved, 19')
+      // win's log grows past all mac ever had of it
+      for (let i = 0; i < 40; i++) win.set('o/r#3', { title: `since, ${i}` })
+      await until(async () => {
+        const s = await mac.ask()
+        assert.equal(s.prs['o/r#2']?.title, 'approved, 19')
+        return s.prs['o/r#3']?.title === 'since, 39' && s.status.caughtUp
+      })
+      const s = await win.ask()
+      assert.equal(s.held, false)
+      assert.match(s.alerts.join(' '), /lost the last changes of its state.*took mac's back/)
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
+
+test(
+  'a machine started twice from a copy before it wrote anything still takes the newest state back',
+  { timeout: 60_000 },
+  async () => {
+    const token = 't'.repeat(64),
+      lease = join(mkdtempSync(join(tmpdir(), 'rd-lease-')), 'holder')
+    writeFileSync(lease, 'win')
+    let win = await machine('win', 47901, 47902, 'mac', token, lease)
+    const mac = await machine('mac', 47902, 47901, 'win', token, lease)
+    try {
+      win.set('o/r#1', { title: 'yesterday' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'yesterday')
+      await win.copy()
+      win.set('o/r#1', { title: 'today' })
+      await until(async () => (await mac.ask()).prs['o/r#1']?.title === 'today')
+      await stopped(win)
+      damage(win, 'win')
+      // it starts before it has the lease, and is started again when it gets it: nothing is written in between
+      writeFileSync(lease, '')
+      win = await machine('win', 47901, 47902, 'mac', token, lease, {}, win.root)
+      await stopped(win)
+      writeFileSync(lease, 'win')
+      win = await machine('win', 47901, 47902, 'mac', token, lease, {}, win.root)
+      assert.equal(kv(win, 'win', 'epoch')!.split('/').length, 4) // (two forks: both starts were on the copy)
+      await until(async () => (await win.ask()).prs['o/r#1']?.title === 'today')
+      assert.equal((await mac.ask()).prs['o/r#1']?.title, 'today')
     } finally {
       win.p.kill()
       mac.p.kill()

@@ -541,7 +541,7 @@ export function waitReason(): string | undefined {
   if (!queued) return undefined
   if (fleet.elsewhere()) return `${fleet.elsewhere()} runs it now: nothing starts here`
   if (heldOnCopy())
-    return `this machine started from an older copy of its state and asks the others for the newest: ${queued} queued until then`
+    return `this machine runs on an older copy of its state and asks the others for the newest: ${queued} queued until then`
   if (!homeReady) return `getting the agents ready after a restart: ${queued} queued, they start in a moment`
   if (overBudget()) return `today's budget is spent ($${spentToday().toFixed(2)} of $${state.settings.dailyBudgetUsd})`
   const plan = planSpent()
@@ -637,7 +637,7 @@ export function stopReplaced(keys: string[]) {
       note(key, {
         at: new Date().toISOString(),
         kind: 'event',
-        text: 'Stopped: this machine had started from an older copy of its state and took the newest back, which this run was not part of.',
+        text: 'Stopped: this machine ran on an older copy of its state and took the newest back, which this run was not part of.',
       })
     }
     child.kill('SIGTERM')
@@ -1190,14 +1190,16 @@ export function startOrchestrator() {
         if (a.kind === 'claude' && (planSpent(a.id) || limitedUntil(a.id))) void probePlan(a.id)
   }, 5 * 60_000).unref()
   every('pump', () => pump(), 30_000)
-  onTookBack.push(stopReplaced)
   // the runs a restart cut wait for this machine to know whether it may write (store.ts recoverRuns): asked until it
   // does. Their feeds are read first: one that continues is told what it already sent, from its feed
-  if (!recoverRuns()) {
-    const asking = setInterval(() => {
+  let asking: NodeJS.Timeout | undefined
+  const askForCut = () => {
+    if (asking || recoverRuns()) return
+    asking = setInterval(() => {
       // (not yet, another machine holds the lease, or the newest state is still asked for: asked again, cheaply)
       if (!fleet.mayWrite() || heldOnCopy()) return
       clearInterval(asking)
+      asking = undefined
       void Promise.all(runsNow().map((r) => loadActivity(r.key).catch(() => {}))).then(() => {
         recoverRuns()
         save()
@@ -1207,6 +1209,11 @@ export function startOrchestrator() {
       })
     }, 1000).unref()
   }
+  askForCut()
+  onTookBack.push((keys) => {
+    stopReplaced(keys)
+    askForCut() // (still held at this moment, so it asks: what the newest state calls running is picked up)
+  })
 
   void agentHomesReady().then(() => {
     homeReady = true

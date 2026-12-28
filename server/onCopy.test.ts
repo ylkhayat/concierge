@@ -95,7 +95,9 @@ test('nothing starts on a copy of the state until the other machines were asked 
   assert.equal(job(2).state, 'running') // left as the copy has it: the newer state may say it ended
   assert.equal(started(1) + started(2), 0)
   assert.match(runner.waitReason()!, /older copy of its state/)
-  // nobody has a newer one: it works on from the copy
+})
+
+test('with no newer state to be had, it works on from the copy', async () => {
   store.goOnFromCopy()
   await until(() => started(1) === 1 && started(2) === 1)
 })
@@ -132,4 +134,10 @@ test('a run at work for an entry the newest state replaced is stopped, and the e
   runner.pump()
   await until(() => started(2) === from + 1)
   assert.equal(started(1), 2)
+  // a run whose entry stayed as it was goes on, and so does its lease
+  const lease = () => store.jobs.list({ state: 'running' }).filter((j) => j.kind === 'run')
+  assert.equal(lease().length, 1)
+  store.tookBack([])
+  assert.equal(runner.running(), 1)
+  assert.equal(lease().length, 1)
 })

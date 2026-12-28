@@ -48,11 +48,12 @@ import {
   jobs,
   keepBeforeReplace,
   leftCopy,
+  lostChanges,
   saveNow,
   startedFromCopy,
   tookBack,
 } from './store.ts'
-import { against, newestFirst, replaced, takenBack } from './lineage.ts'
+import { against, newestFirst, replaced, sameDatabase, takenBack, untold } from './lineage.ts'
 import type { Conductor } from './conductors.ts'
 import type { Job } from './jobs.ts'
 import { call, staleSource } from './worker.ts'
@@ -106,7 +107,7 @@ function refuseApart(name: string | undefined, seq: number, theirEpoch?: string)
   const me = fleet.machine,
     from = startedFromCopy()
   const since = from
-    ? `${me} started from an older copy of its state (${from.copy ? `${from.copy}, ` : ''}${from.at}) and worked on from it`
+    ? `${me} ${from.lost ? 'lost its last changes' : 'started from an older copy of its state'} (${from.copy ? `${from.copy}, ` : ''}${from.at}) and worked on from there`
     : `${me} runs on a state that lost changes ${by} had taken`
   const text = `${since}. What was done before that and is not in it is still on ${by} (it took ${me}'s changes up to ${seq}). Nothing is replaced: ${me} keeps its state, ${by} keeps its own and no longer follows. You choose which to go on with. For ${by}'s: stop Concierge on ${me}, let ${by} take over, then start ${me} again: it takes ${by}'s, and keeps what it had in its snapshots folder (before-replace). For ${me}'s: stop Concierge on ${by}, move its ${name ? `state.${name}.db` : 'state database'} (and the -wal and -shm files beside it) to another folder, and start it again: it takes ${me}'s.`
   console.warn(`replica: ${text}`)
@@ -125,11 +126,19 @@ export function changesSince(
   by?: string,
 ): Changes {
   // (each error here is read by the machine that asked, beside this one's name)
-  if (heldOnCopy() && fleet.mayWrite())
-    throw new Error('it started from a copy of its state, and asks for the newest before it sends its own')
+  const held = 'its state is an older one of its own: it asks for the newest before it sends its own'
+  if (heldOnCopy() && fleet.mayWrite()) throw new Error(held) // (before epoch(): a copy that has no identity gets none here)
   const head = db.head(),
-    mine = epoch()
-  if (against({ epoch: mine, head }, { epoch: theirEpoch, seq: since }) !== 'in') {
+    mine = epoch(),
+    log = { epoch: mine, head },
+    taken = { epoch: theirEpoch, seq: since }
+  if (fleet.mayWrite() && untold(log, taken)) {
+    lostChanges(head)
+    throw new Error(held)
+  }
+  // (worked on from a copy older than its first follower: that one took changes under an identity the copy never had)
+  const unknown = !!startedFromCopy()?.went && !!since && !!theirEpoch && !sameDatabase(mine, theirEpoch)
+  if (unknown || against(log, taken) !== 'in') {
     if (fleet.mayWrite()) refuseApart(by, since, theirEpoch)
     throw new Error(
       `its state is older than what this machine took from it, or went another way since (its change log is at ${head}, this machine has ${since} of it): not taken. Each keeps its own`,
@@ -302,7 +311,7 @@ async function pullState() {
 const COPY_WAIT_MS = Number(process.env.DECK_COPY_WAIT_MS) || 30_000
 let askingSince = 0
 /**
- * This machine runs Concierge on a copy of its state, and has started nothing on it (store.ts OnCopy). Every other
+ * This machine runs Concierge on an older state of its own, and starts nothing on it (store.ts OnCopy). Every other
  * machine is asked how much of this one's change log it has. One that has what the copy lacks: its state is taken back.
  * All answered and none has: nothing more is to be had, and this one works on. One that didn't answer is asked again
  * at the next tick, for COPY_WAIT_MS.
@@ -341,14 +350,15 @@ async function leaveCopy() {
  * of the lost changes than `newest` had is known, and so is a copy from before, should this machine start from one again.
  */
 async function takeBack(newest: { name: string; base: string; epoch?: string; seq: number }) {
-  const me = fleet.machine
+  const me = fleet.machine,
+    lost = startedFromCopy()?.lost
   saveNow() // what changed here and is not written yet is part of what is replaced (and kept), not a change to what comes
   // all of it, whatever this copy has of that machine's own change log
   for (const k of ['applied', 'jobs', 'conductors']) db.setKv(`${k}:${newest.name}`, '0')
   let r = await take(newest.name, newest.base)
-  db.setKv('epoch', takenBack(epoch(), newest.epoch!, newest.seq))
+  db.setKv('epoch', takenBack(newest.epoch!, newest.seq))
   tookBack(r.took)
-  const text = `${me} started from an older copy of its state, so it took ${newest.name}'s back: the newest among the machines. What only ${me} had (its last changes before it stopped, and what it did since it started) is not in it; what it started from is kept in its snapshots folder (before-replace).`
+  const text = `${me} ${lost ? 'had lost the last changes of its state (it stopped before they were on its disk)' : 'started from an older copy of its state'}, so it took ${newest.name}'s back: the newest among the machines. What only ${me} had (its last changes before it stopped, and what it did since it started) is not in it; what it started from is kept in its snapshots folder (before-replace).`
   console.log(`replica: ${text}`)
   alertAs(
     { kind: 'system', id: 'state-taken-back', label: 'Machines', title: `${me} started from an older state` },
