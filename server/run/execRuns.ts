@@ -761,6 +761,18 @@ export function startExec(run: ExecRun, on?: string) {
       if (!e.resulted && (run.resume || run.continuing) && whyEnded(undefined, e.stderr) === 'session-gone') {
         for (const id of run.ids)
           if (state.sessions[id]?.id === (run.resume ?? run.sessionId)) delete state.sessions[id]
+        if (run.unread && run.blockAsked) {
+          // (as a PR's run: it had finished and was only asked for its closing block. Its conversation gone, it fails
+          // with that reason; started over, it shipped the same ticket again)
+          run.error = unreadAnswer(run.unread)
+          run.continuing = false
+          ev('failed', 'session gone')
+          told('error', run.error)
+          save()
+          bus.emit('exec')
+          pump()
+          return
+        }
         if (run.replyTo) {
           // a reply (yours, or a result Concierge owed it: a watch that held, a job's output) to a conversation that is
           // gone: a new one, handed what the agent said last and the words themselves, as a PR's follow-up gets. It ended

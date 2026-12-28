@@ -1052,10 +1052,19 @@ export const offHolds = (p: ProviderId, own?: boolean) => gateOn() && !publishOn
 /** A run a publishing click started (Post, Approve, Push & reply; a Go's push order) carries its right to publish (publish.ts). */
 export const ownRight = (t: { kind?: string; publish?: boolean }) =>
   t.publish === true || t.kind === 'post' || t.kind === 'approve' || t.kind === 'publish'
-type Queued = Parameters<typeof fresh>[0] & { pick?: Pick; publish?: boolean }
-/** The account a run goes to at its start (settle): the one picked by hand for it while that can run, else the order's. */
+type Queued = Parameters<typeof fresh>[0] & { pick?: Pick; publish?: boolean; unread?: string; blockAsked?: boolean }
+/**
+ * A run asked again for its closing block (its work is done, only its answer could not be read) answers in the
+ * conversation it has, so it stays on the account that holds it, whatever the order says by then. Moved, it got a new
+ * session and its whole command again: a ticket shipped twice, a Post sent twice.
+ */
+const stays = (t: Queued) => !!(t.unread && t.blockAsked)
+/**
+ * The account a run goes to at its start (settle): its own for one that stays, else the one picked by hand for it while
+ * that can run, else the order's.
+ */
 const takes = (t: Queued, work: Work, repo?: string) =>
-  t.pick && available(t.pick.account) ? t.pick.account : providerFor(work, repo)
+  stays(t) ? (t.provider ?? 'claude') : t.pick && available(t.pick.account) ? t.pick.account : providerFor(work, repo)
 /**
  * Every run goes to the account the order picks now (providerFor), a reply as much as fresh work: the order you set is
  * the one that is used. May it start now: that account can take work, and may take this run as publishing stands. One
@@ -1063,7 +1072,7 @@ const takes = (t: Queued, work: Work, repo?: string) =>
  * showed as working for ever with nothing behind it.
  */
 export const canRun = (t: Queued, work: Work, repo?: string) =>
-  available(providerFor(work, repo)) && !offHolds(takes(t, work, repo), ownRight(t))
+  available(stays(t) ? takes(t, work, repo) : providerFor(work, repo)) && !offHolds(takes(t, work, repo), ownRight(t))
 /** What queued work waits for, when it can't start: the account the order picks, why, and until when. */
 export function waitingOn(t: Queued, work: Work, repo?: string) {
   // several machines: none that may have the repository can take it (machines.ts whyNowhere)
@@ -1091,13 +1100,8 @@ export function waitingOn(t: Queued, work: Work, repo?: string) {
  * account it ran on. (Between two Claude Code accounts the orchestrator copies the conversation across instead, when it
  * gets there first: rebalance.)
  */
-export function settle(
-  t: Parameters<typeof fresh>[0] & { pick?: Pick },
-  work: Work,
-  key: string,
-  handoff?: (prev: ProviderId) => void,
-  repo?: string,
-) {
+export function settle(t: Queued, work: Work, key: string, handoff?: (prev: ProviderId) => void, repo?: string) {
+  if (stays(t)) return
   const prev = t.provider ?? 'claude'
   // picked by hand for this run (modelChoice.ts): that account, whatever the order says; one that can't run by now
   // (it was fine when you sent it) drops the pick and the order decides, as for any run
@@ -1508,7 +1512,13 @@ export function start(pr: Pr, on?: string) {
           delete state.sessions[pr.id]
           // a review/revise just starts over in a new session (a restart may have stopped it before its session was
           // saved); a follow-up needs the old one, so say so
-          if (!isFollowUp(job.kind)) {
+          if (job.unread && job.blockAsked) {
+            // (it had finished and was only asked for its closing block: its conversation gone, it is a failure with
+            // that reason, never the same work again in a new one)
+            job.error = unreadAnswer(job.unread)
+            ev('failed', 'session gone', { continuing: false })
+            told('error', job.error)
+          } else if (!isFollowUp(job.kind)) {
             ev('queued', 'session gone', {
               sessionId: randomUUID(),
               resumed: false,

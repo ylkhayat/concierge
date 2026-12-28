@@ -33,6 +33,7 @@ process.stdin.once('data', (c) => {
   fs.appendFileSync(${JSON.stringify(join(tmp, 'asked.jsonl'))}, JSON.stringify({ prompt: JSON.parse(String(c).split('\\n')[0]).message.content, resume: at < 0 ? undefined : args[at + 1] }) + '\\n')
   out({ type: 'system', subtype: 'init', session_id: 'stub', mcp_servers: [] })
   if (answer.dies) process.kill(process.pid, 'SIGKILL')
+  if (answer.gone) { process.stderr.write('No conversation found with session ID: stub\\n'); process.exit(1) }
   setTimeout(() => {
     out({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, total_cost_usd: 0, ...answer })
     process.exit(0)
@@ -211,4 +212,24 @@ test('a ticket’s run the same: asked once, its outcome taken from the repaired
   assert.equal(asked().length, 4)
   assert.equal(bad.state, 'failed')
   assert.equal(classify(bad.error!).kind, 'unread')
+})
+
+test('asked for its block again, it stays on the account that holds its conversation, whatever the order says by then', () => {
+  // (a run that finished on one account while the order came to prefer another: moved, it was handed a new session
+  // and its whole command again)
+  let handed = 0
+  const moved = { provider: 'codex' as never, continuing: true }
+  runner.settle(moved, 'exec', 'k', () => void handed++)
+  assert.equal(handed, 1) // any other run that continues is handed over, as before
+  const t = { provider: 'codex' as never, continuing: true, unread: 'no block', blockAsked: true }
+  runner.settle(t, 'exec', 'k', () => void handed++)
+  assert.equal(handed, 1)
+  assert.equal(t.provider, 'codex')
+})
+
+test('its conversation gone when it is asked again: a failure that says so, never the same work started over', async () => {
+  const r = await revise([{ result: 'I fixed the null check in the loader.' }, { gone: true }, { result: 'again' }])
+  assert.equal(asked().length, 2) // the command, then the ask: no third run from the start
+  assert.equal(r.job.state, 'failed')
+  assert.equal(classify(r.job.error!).kind, 'unread')
 })
