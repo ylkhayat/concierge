@@ -16,6 +16,7 @@ export type Finding = {
     | 'silent-ci'
     | 'two-drivers'
     | 'stuck-plan'
+    | 'run-no-process'
   key: string
   what: string
   fix?:
@@ -23,6 +24,7 @@ export type Finding = {
     | { kind: 'end-watch'; watch: string }
     | { kind: 'cancel-run'; run: string }
     | { kind: 'resume-plan'; plan: string }
+    | { kind: 'pick-up'; run: string }
 }
 
 type Holder = { state: string; closed?: boolean }
@@ -39,9 +41,14 @@ export type Facts = {
   works?: WorkRun[][]
   /** each plan that shows as working, and whether a planner of this process is behind it (plans.ts working) */
   plans?: { id: string; title: string; working: boolean }[]
+  /** each run in state `running` (a PR's id, or exec:<run>), and for how long nothing has been behind it: no process, no
+   *  entry in the launcher's register, no lease another machine holds (0: something is) */
+  runs?: { key: string; bareMs: number }[]
 }
 
 const LIVE = new Set(['running', 'queued'])
+/** How long a run may show as running with nothing behind it: the moments between two steps of a start are shorter. */
+export const BARE_MS = 2 * 60_000
 
 export function audit(f: Facts, now = Date.now()): Finding[] {
   const out: Finding[] = []
@@ -68,6 +75,17 @@ export function audit(f: Facts, now = Date.now()): Finding[] {
         key: `plan:${p.id}`,
         what: `The plan "${p.title}" shows as working, but its planner is gone`,
         fix: { kind: 'resume-plan', plan: p.id },
+      })
+  // a run that shows as running with nothing behind it (a start that never got its process, a machine that restarted
+  // while another held the run): nothing would ever end it, its PR counted as busy and held its stack's land. It goes
+  // the way a restart's cut does: back in the queue to continue, or waiting for you past the limits (store.ts pickUp)
+  for (const r of f.runs ?? [])
+    if (r.bareMs >= BARE_MS)
+      out.push({
+        rule: 'run-no-process',
+        key: r.key,
+        what: `It shows as running, but nothing has been behind it for ${Math.round(r.bareMs / 60_000)} minutes`,
+        fix: { kind: 'pick-up', run: r.key },
       })
   // a watch or job of a go whose holder is gone, closed or stopped: it would wake a run nobody waits for
   for (const w of Object.values(f.watches)) {

@@ -660,9 +660,8 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   // may it publish (publish.ts)? Decided here, once, for wherever it runs: the switch, or the click that started it
   const publish = mayPublish(undefined) || o.publish === true
   rights.set(o.key, publish)
-  // a tool that can't be held to a list of tools (Codex, Copilot, Gemini) gets no agent run while it may not publish:
-  // its own connectors could write where no flag reaches
-  if (!publish && !isClaudeCode(provider))
+  // (the queue holds such a run before its start, canRun; this is for a start that came by another way, or late)
+  if (offHolds(provider, o.publish))
     return o.onError(
       new Error(
         `Publishing is off, and ${accountOf(provider).label} can't be held to reading only (it takes no list of refused tools): this run waits for publishing to be on, or for a Claude account to take it.`,
@@ -1046,12 +1045,27 @@ export const fresh = (t: {
   kind?: string
 }) => !t.continuing && !t.resumed && !t.resume && !t.replyTo && !(t.kind && isFollowUp(t.kind as JobKind))
 /**
- * Every run goes to the account the order picks now (providerFor), a reply as much as fresh work: the order you set is
- * the one that is used. May it start now: that account can take work.
+ * A tool that can't be held to a list of tools (Codex, Copilot, Gemini) gets no agent run while publishing is off: its
+ * own connectors could write where no flag reaches. `own`: the run's own right to publish, from the click that started it.
  */
-export const canRun = (_t: Parameters<typeof fresh>[0], work: Work, repo?: string) => available(providerFor(work, repo))
+export const offHolds = (p: ProviderId, own?: boolean) => gateOn() && !publishOn() && !own && !isClaudeCode(p)
+/** A run a publishing click started (Post, Approve, Push & reply; a Go's push order) carries its right to publish (publish.ts). */
+export const ownRight = (t: { kind?: string; publish?: boolean }) =>
+  t.publish === true || t.kind === 'post' || t.kind === 'approve' || t.kind === 'publish'
+type Queued = Parameters<typeof fresh>[0] & { pick?: Pick; publish?: boolean }
+/** The account a run goes to at its start (settle): the one picked by hand for it while that can run, else the order's. */
+const takes = (t: Queued, work: Work, repo?: string) =>
+  t.pick && available(t.pick.account) ? t.pick.account : providerFor(work, repo)
+/**
+ * Every run goes to the account the order picks now (providerFor), a reply as much as fresh work: the order you set is
+ * the one that is used. May it start now: that account can take work, and may take this run as publishing stands. One
+ * that may not stays queued and says why (waitingOn): started, it was refused with its state already `running`, and
+ * showed as working for ever with nothing behind it.
+ */
+export const canRun = (t: Queued, work: Work, repo?: string) =>
+  available(providerFor(work, repo)) && !offHolds(takes(t, work, repo), ownRight(t))
 /** What queued work waits for, when it can't start: the account the order picks, why, and until when. */
-export function waitingOn(t: Parameters<typeof fresh>[0], work: Work, repo?: string) {
+export function waitingOn(t: Queued, work: Work, repo?: string) {
   // several machines: none that may have the repository can take it (machines.ts whyNowhere)
   const acct = t.provider ?? providerFor(work, repo)
   const nowhere = repo ? whyNowhere(repo, acct) : undefined
@@ -1062,7 +1076,14 @@ export function waitingOn(t: Parameters<typeof fresh>[0], work: Work, repo?: str
   }
   const p = providerFor(work, repo),
     w = whyNot(p)
-  return { label: accountOf(p).label, why: w?.why ?? 'busy', until: w?.until }
+  // the account can take work, only not this run while publishing is off (offHolds)
+  if (!w)
+    return {
+      label: accountOf(takes(t, work, repo)).label,
+      why: "publishing is off, and its tool can't be held to reading only: this waits for publishing to be on, or for a Claude account to take it",
+      until: undefined,
+    }
+  return { label: accountOf(p).label, why: w.why, until: w.until }
 }
 /**
  * Put work on the account the order picks now, when it is on another one. Fresh work just moves. Work that continues
@@ -1088,7 +1109,7 @@ export function settle(
     })
     delete t.pick
   }
-  const p = t.pick?.account ?? providerFor(work, repo)
+  const p = takes(t, work, repo)
   if (p === prev || !available(p)) return
   const why = t.pick
     ? `you picked ${accountOf(p).label}`
@@ -1136,6 +1157,8 @@ export const handoffNote = (prev: ProviderId, last?: string) =>
   (last?.trim() ? ` Its last message was:\n\n${last.trim().slice(0, 4000)}\n\n` : ' ') +
   'Read the current state (the PR, its threads, the ticket) before you act.)'
 
+/** How long a reply waits for the small model to sort it before its agent starts without (the variable is for tests). */
+const SORT_MS = Number(process.env.DECK_SORT_MS) || 30_000
 export function start(pr: Pr, on?: string) {
   const cwd = config.repos[pr.repo]
   const job = pr.job!
@@ -1240,7 +1263,7 @@ export function start(pr: Pr, on?: string) {
       provider: job.provider,
       on,
       // Post, Approve, Push & reply: your click started it, and is its right to publish (publish.ts)
-      publish: job.kind === 'post' || job.kind === 'approve' || job.kind === 'publish',
+      publish: ownRight(job),
       sideOnly: !!pr.mine && (pr.stack?.length ?? 0) > 1, // a stack is pushed together by Publish (side.ts stackNote)
       onSession: (id) => {
         if (job.sessionId !== id) {
@@ -1576,7 +1599,7 @@ export function start(pr: Pr, on?: string) {
           )
           save()
           bus.emit('change')
-          void repairCli(job.machine)
+          void repairCli(job.machine, pr.id)
             .catch((err: Error): Repaired => ({ ok: false, error: err.message }))
             .then((r) => {
               if (pr.job !== job || job.state !== 'running') return
@@ -1607,7 +1630,14 @@ export function start(pr: Pr, on?: string) {
         pump()
       },
       onError: (e) => {
-        job.error = e.message
+        // its process is there: what it says as it closes is read with this (onEnd)
+        if (children.has(pr.id)) return void (job.error = e.message)
+        // refused before there was one (publishing went off while its reply was sorted): nothing would ever end it, so
+        // it waits in the queue again, where its reason shows
+        ev('queued', 'refused', { error: undefined })
+        note(pr.id, { at: new Date().toISOString(), kind: 'event', text: e.message })
+        save()
+        bus.emit('change')
       },
     })
   if (job.kind !== 'reply' || job.continuing || job.route) return void go()
@@ -1656,8 +1686,15 @@ export function start(pr: Pr, on?: string) {
     return
   }
   // one that only asks, or whose words don't say: sorted (and answered, when the last report already answers it) before any agent starts
-  void sort().then((r) => {
-    if (job.state !== 'running') return // stopped while it was being sorted
+  // (within SORT_MS, or it goes to the full agent as when its sorting fails: it is `running` meanwhile with no process,
+  // and a small call that never answered left it so for ever)
+  void Promise.race([
+    sort(),
+    new Promise<Awaited<ReturnType<typeof sort>>>((r) =>
+      setTimeout(() => r({ route: 'change', costUsd: 0 }), SORT_MS).unref(),
+    ),
+  ]).then((r) => {
+    if (pr.job !== job || job.state !== 'running' || job.startedAt !== startedAt) return // stopped while it was being sorted
     job.route = r.route
     if (r.answer) {
       const at = new Date().toISOString()

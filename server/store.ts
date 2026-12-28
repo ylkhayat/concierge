@@ -845,11 +845,22 @@ export const tooOldToResume = (run: Pick<Job & ExecRun, 'startedAt' | 'queuedAt'
   const from = Date.parse(run.startedAt ?? run.queuedAt)
   return limit > 0 && Number.isFinite(from) && now - from > limit
 }
-export function pickUp(entity: 'job' | 'exec', id: string, runId: string, run: Job | ExecRun) {
+/**
+ * A run that was cut goes on: back in the queue to continue its conversation, or it waits for you (too old, or cut too
+ * many times in a row). `cause` and `when`: what cut it, for the event log and its words (a restart, unless said).
+ */
+export function pickUp(
+  entity: 'job' | 'exec',
+  id: string,
+  runId: string,
+  run: Job | ExecRun,
+  cause = 'restart',
+  when = 'the server restarted',
+) {
   const deploy = run.deployStop
   delete run.deployStop
   if (tooOldToResume(run)) {
-    run.error = `It had been running for over ${resumeLimitMs() / 3600_000} hours when the server restarted, so it was not started again by itself. Run it again to continue.`
+    run.error = `It had been running for over ${resumeLimitMs() / 3600_000} hours when ${when}, so it was not started again by itself. Run it again to continue.`
     return transition(entity, id, runId, run, 'interrupted', 'too old to resume', { continuing: false } as Partial<
       Job & ExecRun
     >)
@@ -865,7 +876,7 @@ export function pickUp(entity: 'job' | 'exec', id: string, runId: string, run: J
       Job & ExecRun
     >)
   }
-  return transition(entity, id, runId, run, 'queued', 'restart', {
+  return transition(entity, id, runId, run, 'queued', cause, {
     continuing: true,
     continued: (run.continued ?? 0) + 1,
     error: undefined,

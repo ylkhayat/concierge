@@ -833,7 +833,7 @@ export function startExec(run: ExecRun, on?: string) {
         )
         save()
         bus.emit('exec')
-        void repairCli(run.machine)
+        void repairCli(run.machine, key)
           .catch((err: Error): Repaired => ({ ok: false, error: err.message }))
           .then((r) => {
             if (state.execs[run.id] !== run || run.state !== 'running') return
@@ -861,7 +861,12 @@ export function startExec(run: ExecRun, on?: string) {
       finished()
     },
     onError: (e) => {
-      run.error = e.message
+      // (as a PR's job: with a process, its close says the rest; refused before there was one, it waits in the queue again)
+      if (children.has(key)) return void (run.error = e.message)
+      ev('queued', 'refused', { error: undefined })
+      note(key, { at: new Date().toISOString(), kind: 'event', text: e.message })
+      save()
+      bus.emit('exec')
     },
   })
 }

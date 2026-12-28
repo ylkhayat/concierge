@@ -9,7 +9,16 @@ import { alertAs } from '../alerts.ts'
 import { gistOf } from '../../shared/alerts.ts'
 import { fleet } from '../fleet.ts'
 import { heldWhy } from '../machines.ts'
-import { bus, note, cancelExec, cancelExplain, enqueueExplain, explainAfterBase } from '../runner.ts'
+import {
+  bareRuns,
+  bus,
+  note,
+  cancelExec,
+  cancelExplain,
+  enqueueExplain,
+  explainAfterBase,
+  pickUpBare,
+} from '../runner.ts'
 import { loadBase, loadNodes, loadOverlay, loadSkeleton } from '../explain.ts'
 import { restsOn, sigOf, source, watchRests } from '../deps.ts'
 import { stale } from '../live.ts'
@@ -71,6 +80,8 @@ export const auditFacts = (): AuditFacts => ({
     : Object.values(state.plans ?? {})
         .filter((p) => p.busy)
         .map((p) => ({ id: p.id, title: p.title, working: planWorking(p.id) })),
+  // (only on the machine that may write the state: elsewhere a run's process is on another machine's side)
+  runs: fleet.mayWrite() ? bareRuns() : [],
   // per branch, not per whole Work: each of your open PRs with its tickets' runs and its stack's run. Tickets of one
   // stack built at the same time, each by its own run on its own branch, are one Work with several runs by design.
   // Only what is really running: a queued run has no session at work yet (a PR run queued behind its ticket's or its
@@ -116,7 +127,7 @@ export async function auditTick() {
     } else if (f.fix?.kind === 'cancel-run') {
       cancelExec(f.fix.run)
       changed = true
-    }
+    } else if (f.fix?.kind === 'pick-up' && !(await pickUpBare(f.fix.run))) continue // it ended meanwhile, or its process is back
     note(where, {
       at: new Date().toISOString(),
       kind: f.fix ? 'event' : 'error',

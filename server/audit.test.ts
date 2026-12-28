@@ -180,3 +180,19 @@ test('a plan shown as working with no planner behind it is found, with the way t
     [['stuck-plan', 'plan:p1', { kind: 'resume-plan', plan: 'p1' }]],
   )
 })
+
+test('a run that shows as running with nothing behind it is picked up, once that has lasted', () => {
+  const f = audit(
+    facts({
+      runs: [
+        { key: 'o/r#1', bareMs: 0 }, // its process is there
+        { key: 'o/r#2', bareMs: 30_000 }, // between two steps of its start
+        { key: 'exec:e1', bareMs: 10 * 60_000 },
+      ],
+    }),
+  )
+  assert.deepEqual(
+    f.map((x) => [x.rule, x.key, x.fix]),
+    [['run-no-process', 'exec:e1', { kind: 'pick-up', run: 'exec:e1' }]],
+  )
+})

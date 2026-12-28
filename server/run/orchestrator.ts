@@ -13,7 +13,9 @@ import {
   type ExecRun,
   type ExplainTask,
   type JobState,
+  jobs,
   overBudget,
+  pickUp,
   save,
   saveFirst,
   spentToday,
@@ -42,7 +44,8 @@ import {
   type ProviderId,
   type Work,
 } from '../providers.ts'
-import { transition } from '../lifecycle.ts'
+import { runEventKey, transition } from '../lifecycle.ts'
+import { launchesNow } from '../launches.ts'
 import { fleet } from '../fleet.ts'
 import { ask as askMachine, heldWhy, machines, place, route, slotsHere, token } from '../machines.ts'
 import { repairOnce, PACKAGE, type Repaired } from '../cliRepair.ts'
@@ -52,7 +55,7 @@ import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow } from '../u
 import { sharedNow } from '../sharedEnv.ts'
 import { every } from '../every.ts'
 import { gateOn, noGrant, publishOn } from '../publish.ts'
-import { bus, children, note, resultIn } from './base.ts'
+import { bus, children, loadActivity, note, resultIn } from './base.ts'
 import { runKey, startExec } from './execRuns.ts'
 import { type Ended } from './oneRun.ts'
 import { cancelled, paused } from './sessions.ts'
@@ -360,15 +363,76 @@ export function startOver(
 // which provider each running agent is on (none: Claude)
 export const runningOn = new Map<string, ProviderId>()
 
-/** Repair the `claude` CLI where a run ran (cliRepair.ts): here, or on the machine that took it (its worker does it there). */
-export async function repairCli(machine?: string): Promise<Repaired> {
-  if (!machine || machine === fleet.machine || !machines.has(machine)) return repairOnce()
-  const [answer] = await askMachine<Repaired>('repair-cli', {}, machine)
-  return answer?.[1] ?? { ok: false, error: `${machine} didn't answer (it may run an older Concierge)` }
+// the runs whose CLI is being repaired now: each stays `running` meanwhile, on purpose, with no process (bareRuns)
+const repairing = new Set<string>()
+/** Repair the `claude` CLI where the run `key` ran (cliRepair.ts): here, or on the machine that took it (its worker does it there). */
+export async function repairCli(machine: string | undefined, key: string): Promise<Repaired> {
+  repairing.add(key)
+  try {
+    if (!machine || machine === fleet.machine || !machines.has(machine)) return await repairOnce()
+    const [answer] = await askMachine<Repaired>('repair-cli', {}, machine)
+    return answer?.[1] ?? { ok: false, error: `${machine} didn't answer (it may run an older Concierge)` }
+  } finally {
+    repairing.delete(key)
+  }
 }
 export const cliWhere = (machine?: string) => (machine && machine !== fleet.machine ? machine : 'this machine')
 export const cliBroken = (where: string, why?: string) =>
   `The claude CLI on ${where} can't start and Concierge couldn't repair it${why ? ` (${why})` : ''}. On that machine: npm install -g ${PACKAGE}`
+
+// --- a run with nothing behind it (audit.ts run-no-process) ---------------------------------------------------------
+const runsNow = () => [
+  ...Object.values(state.prs).flatMap((p) =>
+    p.job?.state === 'running'
+      ? [{ key: p.id, entity: 'job' as const, id: p.id, runId: p.job.queuedAt, run: p.job }]
+      : [],
+  ),
+  ...Object.values(state.execs)
+    .filter((r) => r.state === 'running')
+    .map((r) => ({ key: runKey(r), entity: 'exec' as const, id: r.ids.join(' → '), runId: r.id, run: r })),
+]
+/** Something is behind a running run: its process (here, or the one another machine runs for this server), a run the
+ *  launcher has in its register for it (launches.ts), a lease another machine holds and renews, or its CLI's repair. */
+const behind = (r: ReturnType<typeof runsNow>[number], now: number) => {
+  if (children.has(r.key) || repairing.has(r.key) || launchesNow().some((l) => l.work?.key === r.key)) return true
+  // (this machine's own lease says nothing: its beat renews every row it holds, whatever became of the run)
+  const held = jobs.byKey('run', runEventKey(r.entity, r.id, r.runId))
+  return held?.state === 'running' && held.owner !== jobs.machine() && (held.leaseUntil ?? 0) > now
+}
+const bareSince = new Map<string, number>() // run (and its start) → when it was first seen with nothing behind it
+/**
+ * Every run in state `running`, and for how long nothing has been behind it, counted from the first look that found it
+ * so (0: something is). Only running ones: a queued run waits for its start, whatever it waits for.
+ */
+export function bareRuns(now = Date.now()): { key: string; bareMs: number }[] {
+  const seen = new Set<string>()
+  const out = runsNow().map((r) => {
+    const k = `${r.key}|${r.run.startedAt}`
+    if (behind(r, now)) return { key: r.key, bareMs: 0 }
+    seen.add(k)
+    if (!bareSince.has(k)) bareSince.set(k, now)
+    return { key: r.key, bareMs: now - bareSince.get(k)! }
+  })
+  for (const k of bareSince.keys()) if (!seen.has(k)) bareSince.delete(k)
+  return out
+}
+/**
+ * Put right a run found running with nothing behind it: it goes the way a restart's cut does (store.ts pickUp), back in
+ * the queue to continue its conversation, or waiting for you when it is too old or was cut too often. False: it isn't
+ * so any more (it ended, or something is behind it again).
+ */
+export async function pickUpBare(key: string): Promise<boolean> {
+  // a continued run is told what it already sent, read from its feed: in memory before it starts (execRuns.ts startExecRuns)
+  await loadActivity(key).catch(() => {})
+  const r = runsNow().find((x) => x.key === key)
+  if (!r || behind(r, Date.now())) return false
+  pickUp(r.entity, r.id, r.runId, r.run, 'no process', 'it was found with no process behind it')
+  if (r.run.state === 'interrupted') r.run.endedAt = new Date().toISOString()
+  save()
+  bus.emit(r.entity === 'exec' ? 'exec' : 'change')
+  pump()
+  return true
+}
 
 export function cancel(pr: Pr) {
   // queued, or marked running with no process behind it here (it died without its end being written, so Stop killed
