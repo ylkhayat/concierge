@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PrView, TicketView } from '../../../server/index.ts'
 import type { Rules } from '../inbox/waiting.ts'
-import { prRows, prWhy, rowCount, sectionsOf, ticketRows, ticketWhy } from './workRows.ts'
+import { prRows, prWhy, rowCount, sectionsOf, ticketRows, ticketWhy, unitCount } from './workRows.ts'
 
 const rules: Rules = {
   waiting: (p) =>
@@ -178,4 +178,12 @@ test('every count equals the rows under it: a heading, and the list as a whole',
     rows.map((s) => s.rows.length),
   )
   assert.equal(rowCount(rows), 3)
+})
+
+test('the number beside a heading counts a stack as one thing, whatever its pull requests say', () => {
+  const stack = (n: number, of: number) => ({ stack: { n, of } })
+  assert.equal(unitCount([{}, stack(1, 5), stack(2, 5), stack(3, 5), stack(4, 5), stack(5, 5)]), 2)
+  assert.equal(unitCount([stack(1, 2), stack(2, 2), stack(1, 3), stack(2, 3), stack(3, 3), {}]), 3) // two stacks in a row
+  assert.equal(unitCount([stack(3, 5), {}]), 2) // a stack whose first rows stand under another heading
+  assert.equal(unitCount([]), 0)
 })

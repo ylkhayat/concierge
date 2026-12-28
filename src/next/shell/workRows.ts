@@ -135,3 +135,9 @@ export function sectionsOf<T extends { section?: string }>(rows: T[]): { title: 
 
 /** How many rows a list holds: the one number its tab, its headings and its rows all agree on. */
 export const rowCount = (sections: Rows) => sections.reduce((n, s) => n + s.rows.length, 0)
+/**
+ * The number beside a heading: the things under it, a stack as one. A stack sits under the heading of its most pressing
+ * pull request, so counting its rows said "Ready to publish 6" for one pull request and a stack with one ready in it.
+ */
+export const unitCount = (rows: readonly Pick<Line, 'stack'>[]) =>
+  rows.reduce((n, r, i) => n + (r.stack && i > 0 && rows[i - 1].stack && rows[i - 1].stack!.n < r.stack.n ? 0 : 1), 0)

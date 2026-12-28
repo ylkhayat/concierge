@@ -33,7 +33,7 @@ import { Reading, Section, type Line, type Pick } from '../inbox/Rows.tsx'
 import { RULES } from '../inbox/useInbox.ts'
 import { useHeldList } from '../inbox/useHeldList.ts'
 import type { Kind } from './route.ts'
-import { prRows, rowCount, sectionsOf, ticketRows } from './workRows.ts'
+import { prRows, rowCount, sectionsOf, ticketRows, unitCount } from './workRows.ts'
 
 const busyPr = (s: string) => s === 'preparing' || s === 'queued' || s === 'posting'
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -341,7 +341,7 @@ export function WorkList({
                 <Section
                   key={s.title}
                   heading={s.title}
-                  count={s.rows.filter((r) => !r.gone).length}
+                  count={unitCount(s.rows.filter((r) => !r.gone))}
                   rows={s.rows as (Line & { gone?: boolean })[]}
                   selected={selected}
                   hrefOf={hrefOf}
