@@ -454,12 +454,15 @@ const copyPath = (what: string) => {
   mkdirSync(SNAPSHOTS, { recursive: true })
   return join(SNAPSHOTS, `${what}.${basename(DB_FILE)}.${Date.now()}.db`)
 }
-const keepThree = (what: string) => {
-  for (const f of readdirSync(SNAPSHOTS)
+/** `but`: whether one stays all the same, by its name and how many are newer. */
+const keepThree = (what: string, but: (file: string, back: number) => boolean = () => false) => {
+  readdirSync(SNAPSHOTS)
     .filter((x) => x.startsWith(`${what}.${basename(DB_FILE)}.`) && !UNFINISHED.test(x))
     .sort()
-    .slice(0, -3))
-    rmSync(join(SNAPSHOTS, f), { force: true })
+    .reverse()
+    .forEach((f, back) => {
+      if (back >= 3 && !but(f, back)) rmSync(join(SNAPSHOTS, f), { force: true })
+    })
 }
 // before the database's shape changes (migrations/index.ts): a copy of it as it was, to go back to by hand
 // and the file is checked first (db.ts check): one SQLite finds damaged is not opened
@@ -844,14 +847,27 @@ export const changedAt = () => changed
  * What another machine changed, pulled from its change log (replica.ts): into the database and into the state as it
  * runs here, never counted as a change of ours. `full`: every entry it has (this one was too far behind).
  */
-/** A copy of the state as it is, kept before it is replaced whole by another machine's (the last three are kept). */
-export function keepBeforeReplace() {
-  timed('copy of the state before it is replaced', () => keepCopy(db, 'before-replace'))
+/**
+ * A copy of the state as it is, kept before it is replaced whole by another machine's: its file. The last three are
+ * kept, and of the seven before them each one an alert names (here, or not told yet: replica.ts notices): you may
+ * still need it.
+ */
+export function keepBeforeReplace(): string {
+  const file = copyPath('before-replace')
+  timed('copy of the state before it is replaced', () => db.snapshot(file))
+  keepNamed()
+  return file
+}
+const keepNamed = () => {
+  const said = JSON.stringify(Object.values(state.alerts ?? {}).map((a) => a.updates)) + (db.getKv('notices') ?? '')
+  keepThree('before-replace', (f, back) => back < 10 && said.includes(f))
 }
 /** The same copy, made beside the server (db.ts snapshotAside): for a machine that saves nothing of its own meanwhile. */
-export async function keepBeforeReplaceAside() {
-  await db.snapshotAside(copyPath('before-replace'))
-  keepThree('before-replace')
+export async function keepBeforeReplaceAside(): Promise<string> {
+  const file = copyPath('before-replace')
+  await db.snapshotAside(file)
+  keepNamed()
+  return file
 }
 /** Returns the keys of the entries it changed here. */
 export function applyRemote(got: { key: string; value: string | null }[], full?: Map<string, string>) {

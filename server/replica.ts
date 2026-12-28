@@ -28,9 +28,9 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { CLAUDE_HOME, sessionDir } from './agentHome.ts'
-import { alertAs } from './alerts.ts'
+import { alertAs, alerts } from './alerts.ts'
 import { reloadConfig } from './config.ts'
 import { signInFile } from './signinRules.ts'
 import { settingsSync } from './settingsSync.ts'
@@ -51,6 +51,7 @@ import {
   leftCopy,
   lostAndWentOn,
   lostChanges,
+  saveFirst,
   saveNow,
   startedFromCopy,
   timed,
@@ -140,6 +141,7 @@ type Changes = {
   proc?: string // the start of that machine that answers, as in each page
   mark?: string // the change `upto`, in one value (db.ts markOf): sent back with the next question
   digest?: string // what the entries there hold (db.ts digest), to compare once a follower is at `head`
+  heard?: number // how many of the notices sent with the question are kept there now
   taken?: Record<string, Claim> // what is in the state there of every other machine's log, once a follower is at `head`
   jobs?: Job[] // the holder's job rows changed after the follower's `jobsSince` (jobs.ts: not in the change log)
   jobsMore?: boolean
@@ -413,31 +415,51 @@ function unseenBy(from: string, taken: Record<string, Claim>): string[] {
     ...others.map(([of]) => `${of}'s`),
   ]
 }
-const HELD = 'What it held is kept in its snapshots folder (before-replace).'
+/** Where what a machine held is, for you to find: under its state folder. */
+const heldIn = (copy?: string) =>
+  copy ? `What it held is kept in its snapshots folder: ${basename(copy)}.` : 'No copy of what it held could be kept.'
 /**
- * This machine's state is about to be replaced by `from`'s, and `n` of its entries differ. Said where that may cost
- * something: this machine had worked on from an older copy; its state was said to be the same (`again`); or `from`
+ * What to say when this machine's state is replaced by `from`'s, and `n` of its entries differ. Said where that may
+ * cost something: this machine had worked on from an older copy; its state was said to be the same (`again`); or `from`
  * never took work that is here. Not said of one that is only new, or far behind.
  */
-function sayReplaced(from: string, n: number, again: boolean, taken?: Record<string, Claim>) {
+function whatReplaced(from: string, n: number, again: boolean, taken?: Record<string, Claim>): string | undefined {
   const me = fleet.machine,
     went = startedFromCopy()?.went,
-    lacks = taken ? unseenBy(from, taken) : []
-  const text = went
-    ? `${me} had worked on from an older copy of its state since ${went}, and ${from} runs Concierge now, so ${me} took ${from}'s state whole: ${n} of its entries differed. ${HELD}`
-    : !n // (nothing differs: only in what that machine counts and this one keeps elsewhere)
-      ? undefined
-      : again
-        ? `${me} was at the same change as ${from} without holding the state ${from} has, so it took ${from}'s whole state again: ${n} of its entries differed.${lacks.length ? ` It held work ${from} had never taken (${lacks.join(', ')}).` : ''} ${HELD}`
-        : lacks.length
-          ? `${me} held work ${from} had never taken (${lacks.join(', ')}), and ${from} runs Concierge now, so ${me} took ${from}'s state whole: ${n} of its entries differed. ${HELD}`
-          : undefined
-  if (!text) return
+    lacks = taken ? unseenBy(from, taken).join(', ') : ''
+  if (went)
+    return `${me} had worked on from an older copy of its state since ${went}, and ${from} runs Concierge now, so ${me} took ${from}'s state whole: ${n} of its entries differed.`
+  if (!n) return // (nothing differs: only in what that machine counts and this one keeps elsewhere)
+  if (again)
+    return `${me} was at the same change as ${from} without holding the state ${from} has, so it took ${from}'s whole state again: ${n} of its entries differed.${lacks && ` It held work ${from} had never taken (${lacks}).`}`
+  if (lacks)
+    return `${me} held work ${from} had never taken (${lacks}), and ${from} runs Concierge now, so ${me} took ${from}'s state whole: ${n} of its entries differed.`
+}
+/**
+ * What was replaced on a machine is said where you look: on the one that runs Concierge, whose alerts every machine has.
+ * A follower saves nothing in the state, so it keeps the notice beside it, through a restart, shows it itself, and sends
+ * it with its question until the machine it follows says it has it (or until it runs Concierge itself).
+ */
+type Notice = { machine: string; from: string; text: string }
+const notices = () => JSON.parse(db.getKv('notices') || '[]') as Notice[]
+const keepNotices = (l: Notice[]) => db.setKv('notices', JSON.stringify(l.slice(-10)))
+/** Said here, once: sent again (an answer that never came), it is the same one. */
+function show({ machine, from, text }: Notice) {
+  const id = 'state-differed'
+  if (alerts().some((a) => a.key === `system:${id}` && a.updates.some((u) => u.text === text))) return
   console.warn(`replica: ${text}`)
   alertAs(
-    { kind: 'system', id: 'state-differed', label: 'Machines', title: `${me} and ${from} held different states` },
-    { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: me }, text },
+    { kind: 'system', id, label: 'Machines', title: `${machine} and ${from} held different states` },
+    { action: 'degraded', tone: 'warn', source: { kind: 'machine', name: machine }, text },
   )
+}
+/** Notices of a follower, or this machine's own: how many are in the state from here on (none: it may not save now). */
+function hear(l: unknown): number {
+  if (!Array.isArray(l) || !l.length || !fleet.mayWrite() || heldOnCopy()) return 0
+  for (const n of l.slice(0, 10) as Partial<Notice>[])
+    if (NAME.test(String(n?.machine)) && NAME.test(String(n?.from)) && typeof n.text === 'string')
+      show({ machine: n.machine!, from: n.from!, text: n.text.slice(0, 2000) })
+  return saveFirst('alerts') ? l.length : 0
 }
 /** What this machine holds is `from`'s state, as of the answer `r`: nothing here is only its own any more. */
 function inStep(from: string, r: Changes) {
@@ -449,12 +471,18 @@ function inStep(from: string, r: Changes) {
 /**
  * One answer from `from`'s change log, taken here: what changed there after the last change this machine has of it, or
  * every entry (this machine is new to it, or too far behind). `still`: whether its state is the one to have, asked
- * again before this machine's own is replaced whole (reading all of it takes a while, and the lease may move). `say`:
- * told how many entries a whole state replaces, before it does, so that a stop in between leaves none unsaid.
+ * again before this machine's own is replaced whole (reading all of it takes a while, and the lease may move). `why`:
+ * what to say of a whole state that replaces so many entries; kept before it does, so that a stop leaves none unsaid.
  */
-async function take(from: string, base: string, still: () => boolean, say: (n: number, r: Changes) => void = () => {}) {
+async function take(
+  from: string,
+  base: string,
+  still: () => boolean,
+  why: (n: number, r: Changes) => string | undefined = () => undefined,
+) {
   const since = Number(db.getKv(`applied:${from}`) ?? 0),
     known = db.getKv(`epoch:${from}`),
+    told = notices(),
     sure = exact(),
     speaks = sure ? SPEAKS : 2
   const ask = (had: { since: number; epoch?: string; mark?: string }) =>
@@ -467,12 +495,14 @@ async function take(from: string, base: string, still: () => boolean, say: (n: n
         ...had,
         by: fleet.machine,
         speaks,
+        ...(told.length && { notices: told }),
         jobsSince: Number(db.getKv(`jobs:${from}`) ?? 0),
         conductorsSince: Number(db.getKv(`conductors:${from}`) ?? 0),
       },
       60_000,
     )
   let r = await ask({ since, epoch: known, mark: markTaken(from, since) })
+  if (r.heard) keepNotices(notices().slice(r.heard))
   // an answer from a holder behind the term this machine knows (it was cut off and has not seen who took over):
   // not applied. An answer without a term (an older machine) is taken as before
   if (staleSource(r.term))
@@ -482,7 +512,13 @@ async function take(from: string, base: string, still: () => boolean, say: (n: n
     throw new Error(
       `${from}'s state is older than what this machine took from it (its change log is at ${r.head}, this machine has ${since} of it): not taken`,
     )
+  let copy: string | undefined // of what is here, once kept
   let took: string[] = [] // of a whole state: the entries that were not here as they are there
+  const keep = (text?: string) => {
+    const was = notices()
+    if (text) keepNotices([...was, { machine: fleet.machine!, from, text: `${text} ${heldIn(copy)}` }])
+    return () => keepNotices(was)
+  }
   const count = r.count ?? r.full?.length
   if (count !== undefined) {
     const ours = db.count()
@@ -498,8 +534,8 @@ async function take(from: string, base: string, still: () => boolean, say: (n: n
     // save makes it on the spot: nothing it saves then falls between the copy and the state that takes its place
     if (ours)
       try {
-        if (fleet.mayWrite()) keepBeforeReplace()
-        else await keepBeforeReplaceAside()
+        if (fleet.mayWrite()) copy = keepBeforeReplace()
+        else copy = await keepBeforeReplaceAside()
       } catch (e) {
         // what a machine on an older copy holds may be nowhere else: not replaced without a copy
         if (startedFromCopy()) throw e
@@ -508,12 +544,18 @@ async function take(from: string, base: string, still: () => boolean, say: (n: n
     if (!still()) throw new Error(`${from} runs Concierge no more: its state is not taken`)
     if (got) {
       const changes = timed('comparing with the state of another machine', () => got.all.changes())
-      say(changes.length, r)
-      took = timed("another machine's whole state, taken", () => applyRemote(changes))
+      const undo = keep(why(changes.length, r))
+      try {
+        took = timed("another machine's whole state, taken", () => applyRemote(changes))
+      } catch (e) {
+        undo()
+        throw e
+      }
     } else {
       took = applyRemote([], new Map(r.full))
-      say(took.length, r) // (a machine on the version before sends all of it at once: compared as it is applied)
+      keep(why(took.length, r)) // (a machine on the version before sends all of it at once: compared as it is applied)
     }
+    for (const n of notices()) show(n)
     console.log(`replica: took all ${count} entries from ${from}`)
   } else if (r.changes?.length) applyRemote(r.changes)
   if (r.jobs?.length) {
@@ -528,13 +570,14 @@ async function take(from: string, base: string, still: () => boolean, say: (n: n
   db.setKv(`applied:${from}`, String(r.upto))
   db.setKv(`epoch:${from}`, r.epoch)
   if (sure) setExact(true) // (as before: only that number is new)
-  return { ...r, whole: count !== undefined, took }
+  return { ...r, whole: count !== undefined, took, copy }
 }
 async function pullState() {
   if (heldOnCopy() && fleet.mayWrite()) return leaveCopy()
   const from = fleet.elsewhere()
   if (!from) {
     follow.from = undefined
+    if (hear(notices())) keepNotices([]) // (its own, from when it followed)
     return
   } // this machine holds it (or nobody does): nothing to follow
   const peer = (await peers()).find((p) => p.name === from)
@@ -552,7 +595,7 @@ async function pullState() {
         from,
         peer.base,
         () => fleet.elsewhere() === from,
-        (n, r) => sayReplaced(from, n, again, r.taken),
+        (n, r) => whatReplaced(from, n, again, r.taken),
       )
       whole ||= r.whole
       if (r.whole && startedFromCopy()) {
@@ -663,7 +706,7 @@ async function takeBack(newest: { name: string; base: string; epoch?: string; se
   db.setKv('epoch', takenBack(newest.epoch!, newest.seq))
   inStep(newest.name, r)
   tookBack(r.took)
-  const text = `${me} ${lost ? 'had lost the last changes of its state (it stopped before they were on its disk)' : 'started from an older copy of its state'}, so it took ${newest.name}'s back: the newest among the machines. What only ${me} had (its last changes before it stopped, and what it did since it started) is not in it; what it started from is kept in its snapshots folder (before-replace).`
+  const text = `${me} ${lost ? 'had lost the last changes of its state (it stopped before they were on its disk)' : 'started from an older copy of its state'}, so it took ${newest.name}'s back: the newest among the machines. What only ${me} had (its last changes before it stopped, and what it did since it started) is not in it; what it started from is kept: ${r.copy ? `${basename(r.copy)}, in its snapshots folder` : 'nowhere, no copy could be made'}.`
   console.log(`replica: ${text}`)
   alertAs(
     { kind: 'system', id: 'state-taken-back', label: 'Machines', title: `${me} started from an older state` },
@@ -1133,20 +1176,25 @@ export const replicaExtras = {
     by?: string
     speaks?: number
     mark?: string
+    notices?: unknown
     jobsSince?: number
     conductorsSince?: number
-  }) => ({
-    ...changesSince(
-      Number(b.since) || 0,
-      b.epoch,
-      Number(b.jobsSince) || 0,
-      Number(b.conductorsSince) || 0,
-      b.by && NAME.test(b.by) ? b.by : undefined, // (a machine on the version before doesn't say)
-      Number(b.speaks) || 0,
-      typeof b.mark === 'string' ? b.mark : undefined,
-    ),
-    term: fleet.term?.(),
-  }),
+  }) => {
+    const heard = hear(b.notices) // (first: they are kept whatever is said of the state)
+    return {
+      ...changesSince(
+        Number(b.since) || 0,
+        b.epoch,
+        Number(b.jobsSince) || 0,
+        Number(b.conductorsSince) || 0,
+        b.by && NAME.test(b.by) ? b.by : undefined, // (a machine on the version before doesn't say)
+        Number(b.speaks) || 0,
+        typeof b.mark === 'string' ? b.mark : undefined,
+      ),
+      ...(heard && { heard }),
+      term: fleet.term?.(),
+    }
+  },
   'replica-page': async (b: { after?: string; speaks?: number }) => ({
     ...pageAfter(String(b.after ?? ''), Number(b.speaks) || SPEAKS),
     term: fleet.term?.(),
@@ -1192,6 +1240,7 @@ if (fleet.machine) {
   // how often: the state every 2s, files every 20s (a test sets them shorter)
   const stateMs = Number(process.env.DECK_REPLICA_MS) || 2_000,
     filesEvery = Number(process.env.DECK_REPLICA_FILES_MS) || 20_000
+  for (const n of notices()) show(n) // (what no machine that runs Concierge has yet)
   every('replica state', pullState, stateMs)
   // what the other machines have that is newer is asked for every tick (a small question). Walking this machine's own
   // files to see what changed here (about fifteen thousand of them) is done every tick only while something is going

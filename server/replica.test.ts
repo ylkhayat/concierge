@@ -1370,9 +1370,10 @@ test(
       win = await f.start.win(win.root)
       win.set('o/r#3', { title: 'back on win' })
       await until(() => inStep(mac, 'back on win', 'o/r#3'))
-      assert.equal((await mac.ask()).prs['o/r#9'], undefined)
+      await until(async () => !(await mac.ask()).prs['o/r#9'])
       assert.ok(kept(mac).some((c) => c['o/r#9'] === 'late'))
       assert.match((await mac.ask()).alerts.join(' '), /mac held work win had never taken/)
+      await until(async () => /mac held work win had never taken/.test((await win.ask()).alerts.join(' '))) // (where you look)
     } finally {
       win.p.kill()
       mac.p.kill()
@@ -1465,12 +1466,19 @@ test(
       win = await f.start.win(win.root)
       win.set('o/r#3', { title: 'win again' })
       await until(() => inStep(pi, 'win again', 'o/r#3'))
+      await until(async () => (await pi.ask()).alerts.some((a: string) => /^pi .*had never taken/.test(a))) // (its state is taken whole at the second look)
       assert.ok(kept(pi).some((c) => c['o/r#2'] === 'mac worked, 9'))
       assert.match((await pi.ask()).alerts.join(' '), /held work win had never taken \(mac's\)/)
       mac = await f.start.mac(mac.root)
       await until(() => inStep(mac, 'win again', 'o/r#3'))
+      await until(async () => (await mac.ask()).alerts.some((a: string) => /^mac .*had never taken/.test(a))) // (its state is taken whole at the second look)
       assert.ok(kept(mac).some((c) => c['o/r#2'] === 'mac worked, 9'))
       assert.match((await mac.ask()).alerts.join(' '), /held work win had never taken \(its own/)
+      // and win, where you look, says both
+      await until(async () => {
+        const said = (await win.ask()).alerts.join(' ')
+        return /took win's whole state again.*\(mac's\)/.test(said) && /\(its own\)/.test(said)
+      })
     } finally {
       for (const m of [win, mac, pi]) m.p.kill()
     }
@@ -1508,6 +1516,70 @@ test(
       assert.doesNotMatch((await mac.ask()).alerts.join(' '), /had never taken/)
     } finally {
       for (const m of [win, mac, pi]) m.p.kill()
+    }
+  },
+)
+
+test(
+  'what was replaced on a follower is said on the machine that runs Concierge too, kept through a restart until it is, and the copy it names stays',
+  { timeout: 120_000 },
+  async () => {
+    const f = await pair(48081)
+    let { win, mac } = f
+    const named = (alerts: string[]) =>
+      alerts.flatMap((a) => /snapshots folder: (before-replace\.\S+\.db)\./.exec(a)?.[1] ?? [])
+    const differ = async (n: number) => {
+      // mac works alone, and win never takes it
+      await stopped(win)
+      f.lease('mac')
+      await until(async () => (await mac.ask()).status.following === undefined)
+      mac.set('o/r#9', { title: `late, ${n}` })
+      await until(async () => (await mac.ask()).prs['o/r#9']?.title === `late, ${n}`)
+      await stopped(mac)
+      f.lease('win')
+      win = await f.start.win(win.root)
+      win.set('o/r#3', { title: `win, ${n}` })
+      await until(async () => (await win.ask()).prs['o/r#3']?.title === `win, ${n}`)
+    }
+    try {
+      win.set('o/r#1', { title: 'first' })
+      await until(() => inStep(mac, 'first'))
+      await differ(0)
+      // nobody to tell: kept, and shown again after each restart
+      await stopped(win)
+      const d = new DatabaseSync(join(mac.state, 'state.mac.db'))
+      const put = d.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+      const kept0 = { machine: 'mac', from: 'win', text: 'mac was replaced. Kept: before.' }
+      put.run('notices', JSON.stringify([kept0]))
+      d.close()
+      for (let i = 0; i < 2; i++) {
+        mac = await f.start.mac(mac.root)
+        await until(async () => (await mac.ask()).alerts.includes(kept0.text))
+        await stopped(mac)
+        assert.match(kv(mac, 'mac', 'notices')!, /mac was replaced/)
+      }
+      // one that knows: it is in its state, once, and then in every machine's
+      win = await f.start.win(win.root)
+      mac = await f.start.mac(mac.root)
+      const has = async (m: Machine) => (await m.ask()).alerts.filter((a: string) => a === kept0.text).length
+      await until(async () => (await has(win)) === 1 && kv(mac, 'mac', 'notices') === '[]')
+      await stopped(win)
+      win = await f.start.win(win.root)
+      assert.equal(await has(win), 1)
+      await until(async () => (await has(mac)) === 1)
+      // the copies it names stay, though more than three are made
+      for (let n = 1; n <= 5; n++) {
+        await differ(n)
+        mac = await f.start.mac(mac.root)
+        await until(() => inStep(mac, `win, ${n}`, 'o/r#3'))
+        await until(async () => named((await win.ask()).alerts).length === n)
+      }
+      const files = readdirSync(join(mac.state, 'snapshots'))
+      for (const c of named((await win.ask()).alerts)) assert.ok(files.includes(c), c)
+      assert.ok(kept(mac).some((c) => c['o/r#9'] === 'late, 1'))
+    } finally {
+      win.p.kill()
+      mac.p.kill()
     }
   },
 )
