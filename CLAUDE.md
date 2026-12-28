@@ -193,14 +193,18 @@ past it (`server/conds.ts`). Nothing waits on a thing that will never come; a ne
 elsewhere. What loads has its height (`Skeleton`); a slot of the page never appears, vanishes or changes place with
 its content. `src/design/design.test.ts` counts what still goes around this, and each count only goes down.
 
-**A number is a signal, and the server says it.** Every count and cue about the work (needs you, failing, agents working,
-held, shipped today, what is likely next) has one name, one meaning and one owner: named in `shared/signals.ts`, worked
-out from the records by one pure function (`server/signals.ts`, per repository, per list and in total), and pushed on the
-event stream when it changes. A page picks a scope and draws it (`Count`, `useSignal`); it never counts again. What
-the Inbox lists is the same pieces the signals count (`shared/inbox.ts`). "Needs you" is one number: an agent that asks is
-work that needs you, never a second count beside it. A new cue is a line in `SIGNALS` and its rule in `signalsOf`, with
-its test. The rule `signal` of `pnpm verify` fails when one name shows two numbers on a screen, `design.test.ts` caps the
-numbers still worked out in a component, and every place has a screen with nothing in it (`?mock=empty`).
+**A number is a signal, and the server says it.** Every count and cue about the work (waiting on you, needs you, agents
+running, held, alerts, shipped today, what is likely next) has one name, one meaning and one owner: named in
+`shared/signals.ts`, worked out from the records by one pure function (`server/signals.ts`, per repository, per list, per
+stack and in total), and pushed on the event stream when it changes. A page picks a scope and draws it (`Count`,
+`useSignal`); it never counts again. What the signals count is what the page lists, by the same file (`shared/inbox.ts` for
+the work, `shared/agents.ts` for the agents): a stack is one thing, and what a run started to help it is not one more
+agent. Two numbers that differ have two words: `waiting-on-you` is the sum of Ready to publish, Needs you and Failing (the
+rail, the tab's title, the Inbox), "needs you" is that one heading, and an agent that can't go on is "stuck". A new cue is a
+line in `SIGNALS` and its rule in `signalsOf`, with its test; a sum is also a line in `SUMS`. The rule `signal` of `pnpm
+verify` fails when one name shows two numbers on a screen, when a sum is less than its parts, and when a heading a signal
+counts has a number of its own; `design.test.ts` caps the numbers still worked out in a component, and every place has a
+screen with nothing in it (`?mock=empty`).
 
 ## The Board is the one place to understand
 
