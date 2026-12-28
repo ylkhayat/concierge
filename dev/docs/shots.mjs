@@ -123,11 +123,11 @@ const SCENES = [
   [
     'explain',
     'basic',
-    pr(111),
+    pr(107),
     async () => {
       await tab('board')
       await sleep(2000)
-      await click('Business')
+      await click('Domain')
       await sleep(2500)
     },
     5000,
@@ -137,7 +137,7 @@ const SCENES = [
     'basic',
     pr(104),
     async () => {
-      await tab('check')
+      await tab('board')
       await sleep(1200)
     },
     5000,
