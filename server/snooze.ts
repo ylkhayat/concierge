@@ -127,3 +127,7 @@ export function stillAway(
   )
   return keep.length === Object.keys(all).length ? all : Object.fromEntries(keep)
 }
+
+/** What was set aside, without these: a run of it failed, or stopped responding, which nobody would see there. */
+export const backIn = (aside: string[] | undefined, keys: readonly string[]): string[] | undefined =>
+  aside?.some((k) => keys.includes(k)) ? aside.filter((k) => !keys.includes(k)) : aside

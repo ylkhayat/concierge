@@ -264,6 +264,8 @@ if (LIVE)
 // your words to an agent, and its canned answer a moment later (naming two paths, so the Board puts it on their area):
 // kept per feed, added to what the feed reads, and said to every open page as the server does (an 'activity' line)
 
+const NEWS = new Set() // the open pages, for /mock/notice
+
 // MOCK_LONG=1: #107 has a long history, as a real PR of a few days does (~40 exchanges: runs, your words, its answers,
 // pushes, the checks), its /next says the server takes words said on the Board (board: 1), and a message sent from the
 // Board is answered with what the agent drew: a focus, a kept box inside a folder, a box for now with a note, a link;
@@ -1433,6 +1435,10 @@ const mock = http
       pushAlerts()
       return json(res, { ok: true })
     }
+    if (p === '/mock/notice') {
+      for (const say of NEWS) say(Object.fromEntries(new URL(req.url, 'http://x').searchParams))
+      return json(res, { ok: true })
+    }
     if (p.startsWith('/mock/alert')) {
       const q = new URL(req.url, 'http://x').searchParams,
         list = alertsNow(),
@@ -1608,6 +1614,11 @@ const mock = http
       if (!resumed || own) ev('prs', counted(req, res.lists).prs, `mock:${EVENT_SEQ.n}`)
       if (!resumed || own) ev('exec', board(res.lists.tickets))
       res.signals()
+      // news (server/notices.ts): none, until /mock/notice pushes some
+      ev('notices', [])
+      const news = (n) => ev('notices', [{ key: 'pr:acme/app#107', at: new Date().toISOString(), why: 'failed', title: '#107: Revise failed', body: 'Pause a seat without losing its history', ...n }]) // prettier-ignore
+      NEWS.add(news)
+      req.on('close', () => NEWS.delete(news))
       ev('alerts', mockOf(req) === 'empty' ? [] : alertsNow())
       if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? ''))
         ev('health', {

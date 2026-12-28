@@ -28,6 +28,7 @@ const NAMES = [
   'exec',
   'exec-patch',
   'signals',
+  'notices',
   'health',
   'alerts',
   'activity',
@@ -45,7 +46,7 @@ export function createLive(o: {
   let es: Source | undefined
   let open = false
   let prs: { id: string }[] | undefined, exec: { tickets: { id: string }[] } | undefined
-  let health: string | undefined, alerts: string | undefined, signals: string | undefined
+  let health: string | undefined, alerts: string | undefined, signals: string | undefined, notices: string | undefined
   let hello: string | undefined // this stream's id (the server's first word): the tabs read their feeds with it
   let lastId: string | undefined // the id of the last event that had one: what the server resumes from
   let wait = 1000,
@@ -117,6 +118,7 @@ export function createLive(o: {
         } else if (name === 'health') health = data
         else if (name === 'alerts') alerts = data
         else if (name === 'signals') signals = data
+        else if (name === 'notices') notices = data
         o.send({ type: name, data })
       })
     }
@@ -135,6 +137,7 @@ export function createLive(o: {
       if (prs) m.push({ type: 'prs', data: JSON.stringify(prs) })
       if (exec) m.push({ type: 'exec', data: JSON.stringify(exec) })
       if (signals) m.push({ type: 'signals', data: signals })
+      if (notices) m.push({ type: 'notices', data: notices })
       if (health) m.push({ type: 'health', data: health })
       if (alerts) m.push({ type: 'alerts', data: alerts })
       return m

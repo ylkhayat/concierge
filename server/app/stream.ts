@@ -55,7 +55,7 @@ import { REPLY_NOTE, continueExec } from './answers.ts'
 import { type PrView, doPoll, healthView, views } from './core.ts'
 import { awayHere, scopeOf } from './scopeView.ts'
 import { publishStack } from './selfCheck.ts'
-import { signals } from './signals.ts'
+import { noticesFor, signals } from './signals.ts'
 import { execHub, loginNotice, pollTickets } from './ticketBoard.ts'
 import { forgetMachine } from './webhookSetup.ts'
 import { app } from './works.ts'
@@ -311,6 +311,7 @@ export function startStream() {
       // first, this stream's id: the page reads its feeds with it, which is how it says which ones it follows
       await stream.writeSSE({ event: 'hello', data: sid, retry: 1000 }) // (a drop is tried again in 1 s, not the browser's 3)
       const sendAlerts = () => stream.writeSSE({ event: 'alerts', data: JSON.stringify(alerts()) })
+      const sendNotices = () => void stream.writeSSE({ event: 'notices', data: JSON.stringify(noticesFor(self)) })
       const sendStale = (data: string, id: string) => void stream.writeSSE({ event: 'stale', id, data })
       everyPage.add(same)
       // joining the lists first: each is brought up to date as it is joined (and what that changed is numbered like any
@@ -356,6 +357,8 @@ export function startStream() {
       // comes back joins again, so it is given them as they are now
       const sendSignals = (data: string) => void stream.writeSSE({ event: 'signals', data })
       signals.join(sendSignals, self)
+      bus.on('notices', sendNotices)
+      sendNotices()
       await stream.writeSSE({ event: 'health', data: JSON.stringify(healthView()) })
       await sendAlerts()
       // a word every 20 s, so a proxy doesn't close a quiet stream and the page can tell it is alive
@@ -366,6 +369,7 @@ export function startStream() {
       prsHub.leave(patch)
       bus.off('alerts', sendAlerts)
       signals.leave(sendSignals)
+      bus.off('notices', sendNotices)
       execHub.leave(execPatch)
       everyPage.delete(same)
       streams.delete(sid)

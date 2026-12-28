@@ -5,6 +5,7 @@
 import { skipToken, useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import type { Alert } from '../server/alerts.ts'
+import type { Notice } from '../server/notices.ts'
 import {
   api,
   enc,
@@ -29,6 +30,7 @@ export const LIVE = {
   health: ['live', 'health'],
   alerts: ['live', 'alerts'],
   signals: ['live', 'signals'],
+  notices: ['live', 'notices'],
   connected: ['live', 'connected'],
   feed: (id: string) => ['live', 'feed', id],
 } as const
@@ -108,6 +110,7 @@ function connect(scope: string | undefined): () => void {
     put<ExecView>(LIVE.exec, (prev) => (prev ? { ...prev, ...meta, tickets: patched(prev.tickets, p) } : prev))
   })
   es.addEventListener('signals', (e) => put(LIVE.signals, JSON.parse(e.data) as Signals))
+  es.addEventListener('notices', (e) => put(LIVE.notices, JSON.parse(e.data) as Notice[]))
   es.addEventListener('alerts', (e) => put(LIVE.alerts, JSON.parse(e.data) as Alert[]))
   // a run's lines arrive many a second: gathered, and applied a few times a second, so a feed is drawn once for a
   // burst instead of once a line. Only feeds already read are kept (one never opened is read whole when it opens)
@@ -186,6 +189,8 @@ export const useHealth = () => useKept<Health>(LIVE.health)
 export const useHealthOf = <R>(select: (health: Health) => R) => useKept(LIVE.health, select)
 const NO_ALERTS: Alert[] = []
 export const useAlerts = () => useKept<Alert[]>(LIVE.alerts) ?? NO_ALERTS
+/** The last things that were news (server/notices.ts); undefined until the stream says. */
+export const useNotices = () => useKept<Notice[]>(LIVE.notices)
 /** The signals (signals.ts reads one by its name). */
 export const useSignalsOf = <R>(select: (s: Signals) => R) => useKept(LIVE.signals, select)
 /** Whether the stream is up. */

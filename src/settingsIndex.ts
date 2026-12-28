@@ -83,6 +83,8 @@ export const SETTINGS_INDEX: Found[] = [
   { say: 'Who can open Concierge', page: 'machines', has: 'Who can open it', sub: 'access' },
   { say: 'Update now', page: 'machines', has: 'Updates', sub: 'updates' },
   { say: 'Live updates (GitHub webhooks)', page: 'machines', has: 'Live updates (GitHub webhooks)', sub: 'live' },
+  { say: 'Notifications: something new waits on you', page: 'appearance', has: 'Something new waits on you' },
+  { say: 'Notifications: something you started failed', page: 'appearance', has: 'Something you started failed' },
   { say: 'Theme: light, dark, system', page: 'appearance', has: 'Theme' },
   { say: 'Palette', page: 'appearance', has: 'Palette' },
   { say: 'Texture', page: 'appearance', has: 'Texture' },

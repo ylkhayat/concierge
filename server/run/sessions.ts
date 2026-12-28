@@ -73,6 +73,16 @@ type OwnSession = Pick<
   | 'route' // (already known: not sorted, and not started short from its last report)
 >
 // `talk`: the conversation this run goes on in, when it is not the PR's latest (one opened from Earlier, or a new one)
+let alone = false
+/** Runs started in `start` are Concierge's own doing (Auto-review, the drive of a stack): the run says so. */
+export function byItself(start: () => unknown) {
+  alone = true
+  try {
+    start()
+  } finally {
+    alone = false
+  }
+}
 export function enqueue(
   pr: Pr,
   kind: JobKind = 'review',
@@ -170,6 +180,7 @@ export function enqueue(
   const picked = said ? takenPick() : undefined // a model picked by hand for the message that started this run (modelChoice.ts)
   if (picked) pr.job.pick = picked
   if (said) pr.job.said = said
+  if (alone) pr.job.auto = true
   if (currentRole() !== 'developer') pr.job.as = currentRole()
   if (after) pr.job.after = after
   // your words start a run at once: more of them reach it between its steps (tell), or join it while it is queued

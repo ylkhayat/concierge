@@ -85,7 +85,8 @@ function openHeld(h: Held, key: string): RunRecord {
   if (had) return had
   const { p, job, run, rec } = h,
     work = p ? `pr:${p.id}` : workOfExec(run!)
-  const by = saidBy(rec.said) ?? (run?.byYou ? 'you' : run?.auto ? 'concierge' : undefined)
+  const by =
+    (job?.auto && 'concierge') || (saidBy(rec.said) ?? (run?.byYou ? 'you' : run?.auto ? 'concierge' : undefined))
   return (records()[h.id] = {
     id: h.id,
     key,

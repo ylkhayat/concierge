@@ -1,11 +1,10 @@
 // Alerts in the next design: the rail's bell, and one panel that is the list. Each line is one thing that happened,
 // structured: what (an icon in its tone), who (an avatar or a kind's icon and a name), the action in two or three
-// words, its gist, the item's reference and its age. Hover changes a fill and nothing else. What ends or needs you also
-// reaches you outside the panel (notify.ts).
+// words, its gist, the item's reference and its age. Hover changes a fill and nothing else.
 import { K } from '../../design/shortcuts.ts'
-import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, Ellipsis, type LucideIcon } from 'lucide-react'
+import { Bell, CheckCheck, ChevronDown, Ellipsis } from 'lucide-react'
 import { useEffect, useState, type RefObject } from 'react'
-import { CATEGORIES, statusTone } from '../../../shared/alerts.ts'
+import { statusTone } from '../../../shared/alerts.ts'
 import type { Alert } from '../../../server/alerts.ts'
 import { useAct } from '../../act.ts'
 import { Btn, Button } from '../../design/Button.tsx'
@@ -25,7 +24,6 @@ import { useSignal } from '../../signals.ts'
 import { saySignal } from '../../../shared/signals.ts'
 import { countsOf, groupsOf, startFilter, type Filter, type Group, type Line } from './alertRows.ts'
 import { NavParts } from './Rail.tsx'
-import { setNotify, useNotifier, usePermission, usePrefs, writePrefs } from './notify.ts'
 import { CODES_MATCH } from '../../settings/codes.ts'
 import { decideJoin, useJoins } from '../../settings/joins.ts'
 import type { SettingsTab } from '../../settings/shared.ts'
@@ -310,76 +308,19 @@ function GroupRows({
   )
 }
 
-const STATES = {
-  on: {
-    icon: BellRing,
-    cls: 'text-accent-text',
-  },
-  off: {
-    icon: BellOff,
-    cls: '',
-  },
-  blocked: {
-    icon: BellOff,
-    cls: 'text-fail-text',
-    tip: "The browser blocks notifications for this site. Allow them in the address bar's site settings, then switch on",
-  },
-  unsupported: {
-    icon: BellOff,
-    cls: 'text-fg-4',
-    tip: "This browser can't show desktop notifications; the panel and toasts still work",
-  },
-} as const satisfies Record<string, { icon: LucideIcon; cls: string; tip?: string }>
-
-/** "Notify me": the one place the browser is asked for permission, and what the state is. */
-function NotifySwitch() {
-  const prefs = usePrefs(),
-    perm = usePermission()
-  const state =
-    perm === 'unsupported'
-      ? 'unsupported'
-      : perm === 'denied'
-        ? 'blocked'
-        : prefs.on && perm === 'granted'
-          ? 'on'
-          : 'off'
-  const flip = useAct(() => setNotify(state !== 'on'))
-  const S = STATES[state]
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      icon={S.icon}
-      iconClass={S.cls}
-      tip={'tip' in S ? S.tip : undefined} // only what stops it: the browser blocks it, or can't
-      aria-pressed={state === 'on'}
-      onClick={() => void flip.run()}
-      act={flip}
-      why="none"
-      disabled={state === 'unsupported'}
-    >
-      Notify me
-    </Button>
-  )
-}
-
 export function AlertsPopover({
   pop,
   onOpen,
   onSettings,
-  isOpen,
 }: {
   pop: RefObject<HTMLDivElement | null>
   onOpen: (a: Alert) => void
   onSettings: (t: SettingsTab) => void
-  isOpen: (a: Alert) => boolean
 }) {
   const alerts = useAlerts(),
-    now = useNow(),
-    prefs = usePrefs()
+    now = useNow()
   const mark = useAct((keys?: string[]) => api('/alerts/seen', keys ? { keys } : {}))
   const seen: Seen = (keys) => void mark.run(keys)
-  useNotifier(alerts, { open: onOpen, onItem: isOpen }) // mounted for the page's life: the notifications go on while the panel is shut
   const [pick, setPick] = useState<Filter>()
   const counts = countsOf(alerts),
     filter = pick ?? startFilter(alerts),
@@ -402,14 +343,6 @@ export function AlertsPopover({
     onOpen(a)
   }
   const menu: MenuItem[] = [
-    { heading: 'Notify me about' },
-    ...CATEGORIES.map((c) => ({
-      id: c.id,
-      label: c.label,
-      icon: prefs.cats[c.id] ? Check : Blank,
-      onSelect: () => writePrefs({ ...prefs, cats: { ...prefs.cats, [c.id]: !prefs.cats[c.id] } }),
-    })),
-    { separator: true },
     {
       id: 'seen',
       label: 'Mark all seen',
@@ -460,7 +393,6 @@ export function AlertsPopover({
           ]}
         />
         <span className="flex-1" />
-        <NotifySwitch />
         <Menu variant="ghost" size="sm" icon={Ellipsis} label="Alert settings" side="bottom" align="end" items={menu} />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
@@ -504,5 +436,3 @@ export function AlertsPopover({
     </div>
   )
 }
-/** An icon's place with nothing in it: a menu row that is off keeps its text where the on ones have a check. */
-const Blank = (() => <span aria-hidden className="size-3.5 shrink-0" />) as unknown as LucideIcon

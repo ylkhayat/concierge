@@ -75,6 +75,7 @@ export type Job = {
   lastSteps?: string[] // a reply: the steps the last run left, handed to a fresh conversation (replyRoute.ts)
   lastEndedAt?: string // a reply: when the run it follows ended (its conversation's cache is warm for a few minutes)
   route?: import('./replyRoute.ts').Route // a reply: how it was sent (answered, mid-size model, large model)
+  auto?: boolean // Concierge started it by itself (Auto-review, the drive of a stack): it is not one you started
   capped?: boolean // it stopped at its spending cap
   escalated?: boolean // an edit that continued on the large model
   unread?: string // why its answer's closing block couldn't be read (next.ts faultsOf); gone once one is

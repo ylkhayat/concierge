@@ -106,3 +106,13 @@ test('a page in front of you says so; back after half an hour, what happened is 
   await post('/away/read')
   assert.equal((await get()).away, undefined)
 })
+
+test('what you set aside is back when its run fails; one that ends well stays aside', async () => {
+  const { bus } = await import('./runner.ts')
+  state.aside = ['pr:acme/app#1', 'ticket:AC-1']
+  bus.emit('finished', 'acme/app#1', { kind: 'reply', state: 'done' })
+  assert.deepEqual(state.aside, ['pr:acme/app#1', 'ticket:AC-1'])
+  bus.emit('finished', 'acme/app#1', { kind: 'reply', state: 'failed' })
+  assert.deepEqual(state.aside, ['ticket:AC-1'])
+  delete state.aside
+})

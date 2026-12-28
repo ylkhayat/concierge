@@ -1,185 +1,140 @@
-// One place that says "something ended or needs you": a desktop notification when the tab is hidden or the window is
-// not in front, a toast (with Open) when you are in the app but on another item, nothing when you are on that item
-// (the page shows it). The decision is pure (`decide`); the hook below only reads the browser and acts. Permission is
-// asked once, from the switch in the Alerts panel (never on load). Starting is not an end: `run-started` never notifies.
-// A bookmarked item (an update with `pin`) notifies even when its category is off.
+// How what the server says is news (server/notices.ts) reaches you: a desktop notification when Concierge is not in front
+// of you, a toast when it is and you are on another page, nothing in the Inbox or on the item itself, which show it. Two
+// switches, kept per browser (Settings, Preferences), say for what a notification goes out. The decision is pure
+// (`reach`); the rest reads the browser and acts. Permission is asked from the switches, never on load.
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { toast as sonner } from 'sonner'
-import { ACTIONS, CATEGORIES, isAction, sentence, statusTone, type Category } from '../../../shared/alerts.ts'
-import type { Alert } from '../../../server/alerts.ts'
+import type { Notice } from '../../../server/notices.ts'
 import { focusBlock } from '../../deskTime.ts'
-import { needsMe, type Update } from './alertRows.ts'
 
-export type Prefs = { on: boolean; cats: Record<Category, boolean> }
-/** All categories on: the ends and the needs. (What starts is never one.) */
-export const DEFAULT_PREFS: Prefs = {
-  on: false,
-  cats: Object.fromEntries(CATEGORIES.map((c) => [c.id, true])) as Record<Category, boolean>,
-}
+/** Something new waits on you; something you started failed. */
+export type Prefs = Record<Notice['why'], boolean>
 export type Permission = NotificationPermission | 'unsupported'
 export type Env = {
   /** the tab is hidden or the window is not in front */ away: boolean
-  /** you are looking at this very item */ onItem: boolean
+  /** what you look at shows it: its own page, or the Inbox */ shown: boolean
   permission: Permission
   prefs: Prefs
-  /** a focus block: they wait in the panel */ held?: boolean
+  /** a focus block: nothing interrupts */ held?: boolean
 }
-export type Decision = 'desktop' | 'toast' | 'none'
-export const tagOf = (a: Alert, u: Update) => `${a.key}|${u.at}`
+export type Reach = 'desktop' | 'toast' | 'none'
 
-/** Is this update one that notifies at all, given the categories? */
-export function wanted(u: Update, prefs: Prefs): boolean {
-  if (u.pin) return true // a bookmarked item: always
-  if (!u.action || !isAction(u.action)) return u.tone === 'you' && prefs.cats.needs // an older update: only when it needs you
-  const m = ACTIONS[u.action]
-  return m.notifies && (prefs.cats[m.category] || (needsMe(u) && prefs.cats.needs))
+/** How one piece of news reaches you. */
+export function reach(n: Pick<Notice, 'why'>, env: Env): Reach {
+  if (env.held) return 'none'
+  if (env.away) return env.permission === 'granted' && env.prefs[n.why] ? 'desktop' : 'none'
+  return env.shown ? 'none' : 'toast'
 }
 
-/** How one update reaches you. `told` holds the tags already shown, so nothing repeats (several tabs, a re-render). */
-export function decide(a: Alert, u: Update, env: Env, told: ReadonlySet<string> = new Set()): Decision {
-  if (told.has(tagOf(a, u))) return 'none'
-  if (u.action === 'run-started') return 'none'
-  if (env.held || !wanted(u, env.prefs)) return 'none'
-  if (env.away) return env.permission === 'granted' && (env.prefs.on || !!u.pin) ? 'desktop' : 'none'
-  return env.onItem ? 'none' : 'toast'
-}
+/** Whether the page in front shows it: its own page; the Inbox, but for a run that is of no work there. */
+export const shownBy = (n: Pick<Notice, 'key'>, at: { item?: string; inbox: boolean }) =>
+  n.key === at.item || (at.inbox && !n.key.startsWith('run:'))
 
-/** The words: the title says who and what in a few words; the body the item and the gist. */
-export function wordsOf(a: Alert, u: Update): { title: string; body: string } {
-  if (u.action && isAction(u.action)) {
-    // a review's verdict is its words ("lee approved"); any other action's detail is the gist, on the body's second line
-    const review = u.action === 'review-posted',
-      item = a.kind === 'system' ? '' : `${a.label} ${a.title}`
-    return {
-      title: sentence(u.action, u.source, review ? u.detail : undefined),
-      body: [item, review ? '' : u.detail].filter(Boolean).join('\n'),
-    }
+/** The switches as this browser kept them. Before there were two, there was one, for everything: on is both on. */
+export function prefsOf(kept: string | null): Prefs {
+  try {
+    const v = JSON.parse(kept ?? 'null') as (Partial<Prefs> & { on?: boolean }) | null
+    return { waits: v?.waits ?? !!v?.on, failed: v?.failed ?? !!v?.on }
+  } catch {
+    return { waits: false, failed: false }
   }
-  return a.kind === 'system'
-    ? { title: a.title, body: u.text }
-    : { title: `${a.label} ${u.tone === 'you' ? 'needs you' : 'changed'}`, body: `${a.title}\n${u.text}` }
 }
 
-const MARK = { wait: '#d99a2b', fail: '#e0584f', ok: '#3fae6a', idle: '#8a8f98' } as const
-/** A small round mark in the tone's colour, as the notification's icon. */
-export const iconOf = (tone: keyof typeof MARK) =>
-  `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="26" fill="${MARK[tone]}"/></svg>`)}`
+const MARK = { waits: '#d99a2b', failed: '#e0584f' } as const
+/** A small round mark in its colour, as the notification's icon. */
+export const iconOf = (why: Notice['why']) =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="26" fill="${MARK[why]}"/></svg>`)}`
 
-// ── the browser's side: the switch's state, kept per browser ──────────────────────────────────────────────────────
+// ── the browser's side ────────────────────────────────────────────────────────────────────────────────────────────
 const KEY = 'notify:prefs'
 const subs = new Set<() => void>()
+const told = () => subs.forEach((f) => f())
+const listen = (f: () => void) => {
+  subs.add(f)
+  return () => {
+    subs.delete(f)
+  }
+}
 let cached: Prefs | undefined
 export function readPrefs(): Prefs {
   if (cached) return cached
+  let kept: string | null = null
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Prefs> | null
-    cached = { on: !!v?.on, cats: { ...DEFAULT_PREFS.cats, ...v?.cats } }
+    kept = localStorage.getItem(KEY)
   } catch {
-    cached = DEFAULT_PREFS
+    /* private window: as if nothing was chosen */
   }
-  return cached
+  return (cached = prefsOf(kept))
 }
-export function writePrefs(next: Prefs) {
+function writePrefs(next: Prefs) {
   cached = next
   try {
     localStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* private window: it lasts until the page does */
   }
-  subs.forEach((f) => f())
+  told()
 }
-export const usePrefs = () =>
-  useSyncExternalStore((f) => {
-    subs.add(f)
-    return () => {
-      subs.delete(f)
-    }
-  }, readPrefs)
+export const usePrefs = () => useSyncExternalStore(listen, readPrefs)
 export const permissionNow = (): Permission =>
   typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
-const permSubs = new Set<() => void>()
-export const usePermission = () =>
-  useSyncExternalStore((f) => {
-    permSubs.add(f)
-    return () => {
-      permSubs.delete(f)
-    }
-  }, permissionNow)
+export const usePermission = () => useSyncExternalStore(listen, permissionNow)
 
-/** The switch: on (asks the browser once, if it has not been asked), or off. Returns what it ended as. */
-export async function setNotify(on: boolean): Promise<'on' | 'off' | 'blocked' | 'unsupported'> {
-  if (!on) {
-    writePrefs({ ...readPrefs(), on: false })
-    return 'off'
-  }
-  let p = permissionNow()
-  if (p === 'unsupported') return 'unsupported'
-  if (p === 'default') p = await Notification.requestPermission()
-  permSubs.forEach((f) => f())
-  if (p !== 'granted') {
-    writePrefs({ ...readPrefs(), on: false })
-    return p === 'denied' ? 'blocked' : 'off'
-  }
-  writePrefs({ ...readPrefs(), on: true })
-  return 'on'
-}
-/** A bookmark's click asks for the permission too (once), through the same switch. */
-export function askOnBookmark() {
-  if (permissionNow() === 'default') void setNotify(true)
+/** One switch. On asks the browser, if it was not asked; it stays off when the browser says no. */
+export async function setNotify(why: Notice['why'], on: boolean) {
+  if (on && permissionNow() === 'default') await Notification.requestPermission()
+  writePrefs({ ...readPrefs(), [why]: on && permissionNow() === 'granted' })
 }
 
-export const isAway = () => document.hidden || !document.hasFocus()
-const told = new Set<string>()
+const desktop = (n: Notice, open?: () => void) => {
+  const shown = new Notification(n.title, { body: n.body, tag: `${n.key}|${n.at}`, icon: iconOf(n.why) })
+  shown.onclick = () => {
+    window.focus()
+    open?.()
+    shown.close()
+  }
+}
+/** One of them now, to see that they come through. */
+export const sendTest = () =>
+  desktop({
+    key: 'test',
+    at: String(Date.now()),
+    why: 'waits',
+    title: 'Notifications work',
+    body: 'Sent from Settings.',
+  })
 
-/** Watches the alerts for new updates and raises each one the way `decide` says. Pre-existing ones are not announced. */
-export function useNotifier(alerts: Alert[], ctx: { open: (a: Alert) => void; onItem: (a: Alert) => boolean }) {
-  const since = useRef<string | undefined>(undefined)
-  const prefs = usePrefs()
-  const run = useRef(ctx)
+/** Says each piece of news as it comes. What was there when the page opened is not news. */
+export function useNotifier(
+  notices: Notice[] | undefined,
+  ctx: { open: (n: Notice) => void; at: { item?: string; inbox: boolean } },
+) {
+  const since = useRef<string | undefined>(undefined),
+    run = useRef(ctx)
   run.current = ctx
   useEffect(() => {
-    const newest = alerts.reduce((m, a) => (a.at > m ? a.at : m), '')
+    if (!notices) return
     const from = since.current
-    since.current = newest > (from ?? '') ? newest : from
+    since.current = notices.reduce((m, n) => (n.at > m ? n.at : m), from ?? '')
     if (from === undefined) return
-    for (const a of alerts)
-      for (const u of a.updates) {
-        if (u.at <= from) continue
-        const env: Env = {
-          away: isAway(),
-          onItem: run.current.onItem(a),
-          permission: permissionNow(),
-          prefs,
-          held: !!focusBlock(),
-        }
-        const how = decide(a, u, env, told)
-        if (how === 'none') continue
-        told.add(tagOf(a, u))
-        const { title, body } = wordsOf(a, u)
-        if (how === 'desktop') {
-          const n = new Notification(title, { body, tag: tagOf(a, u), icon: iconOf(statusTone(u)) })
-          n.onclick = () => {
-            window.focus()
-            run.current.open(a)
-            n.close()
-          }
-        } else {
-          const tone = statusTone(u)
-          const show =
-            tone === 'ok'
-              ? sonner.success
-              : tone === 'fail'
-                ? sonner.error
-                : u.tone === 'warn'
-                  ? sonner.warning
-                  : sonner
-          show(title, {
-            id: tagOf(a, u),
-            description: body,
-            duration: 8000,
-            action: { label: 'Open', onClick: () => run.current.open(a) },
-          })
-        }
-      }
-  }, [alerts]) // eslint-disable-line react-hooks/exhaustive-deps -- prefs are read when an update arrives
+    for (const n of notices) {
+      if (n.at <= from) continue
+      const how = reach(n, {
+        away: document.hidden || !document.hasFocus(),
+        shown: shownBy(n, run.current.at),
+        permission: permissionNow(),
+        prefs: readPrefs(),
+        held: !!focusBlock(),
+      })
+      const open = () => run.current.open(n)
+      if (how === 'desktop') desktop(n, open)
+      else if (how === 'toast')
+        (n.why === 'failed' ? sonner.error : sonner.warning)(n.title, {
+          id: `${n.key}|${n.at}`,
+          description: n.body,
+          duration: 8000,
+          action: { label: 'Open', onClick: open },
+        })
+    }
+  }, [notices])
 }

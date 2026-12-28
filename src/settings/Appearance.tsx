@@ -15,6 +15,7 @@ import type { SetupView } from '../../server/index.ts'
 import { PALETTES, paletteNow, setPalette, setTexture, TEXTURES, textureNow, type Theme } from '../lib.ts'
 import { Group, Row, Segmented, Toggle } from '../ui/settings.tsx'
 import { Button } from '../design/Button.tsx'
+import { Notifications } from './Notifications.tsx'
 import { type SaveConfig } from './shared.ts'
 
 export const SCALES = [
@@ -123,6 +124,7 @@ export function Appearance({
   })
   return (
     <>
+      <Notifications />
       <Group title="Look" hint="Saved in this browser only.">
         <Row icon={Sun} title="Theme">
           <Segmented value={theme} options={THEMES} onChange={onTheme} />

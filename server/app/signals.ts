@@ -18,7 +18,11 @@ import { awayHere } from './scopeView.ts'
 import { prsHub } from './stream.ts'
 import { conditionOf } from '../../shared/setup.ts'
 import { app } from './works.ts'
-import { execHub, hearRuns, runningRuns, silent } from './ticketBoard.ts'
+import { execBoard, execHub, hearRuns, runningRuns, silent } from './ticketBoard.ts'
+import { entriesOf } from '../../shared/inbox.ts'
+import { noticesKept } from '../notices.ts'
+import { backIn } from '../snooze.ts'
+import { save, state, type ExecRun, type Job } from '../store.ts'
 
 export const signals = signalsPush((self) => {
   const away = self ? awayHere() : new Set<string>()
@@ -42,6 +46,7 @@ const refresh = () => {
     soon ??= setTimeout(() => {
       soon = undefined
       signals.refresh()
+      look()
     }, 1000)
 }
 
@@ -79,8 +84,48 @@ const tell = () => {
     stale(path)
     moved = true
   }
-  if (moved) signals.refresh()
+  if (moved) {
+    signals.refresh()
+    look()
+  }
 }
+
+// what is said outside the page (notices.ts), once everything it is read from has been read
+const notices = noticesKept()
+const look = () => {
+  if (!signals.open() || !execBoard.at) return
+  const entries = entriesOf(prsHub.list(), execHub.tickets())
+  if (
+    notices.look({
+      entries,
+      setup: conditionsNow().setup,
+      runs: Object.values(state.runs ?? {}).map((r) => ({ ...r })),
+    })
+  )
+    bus.emit('notices')
+}
+/** The last ones, for a page of this machine without those of the repositories it does not show. */
+export const noticesFor = (self: boolean) => {
+  const away = self ? awayHere() : undefined
+  return notices.list().filter((n) => !n.repo || !away?.has(n.repo))
+}
+/** Work you set aside comes back when its run failed or stopped responding: nothing else would show it. */
+function comeBack(keys: string[]) {
+  if (!state.aside?.length || !fleet.mayWrite()) return
+  const all = keys.flatMap((k) => {
+    const p = k.startsWith('pr:') ? state.prs[k.slice(3)] : undefined
+    const run = p ? undefined : execHub.tickets().find((t) => `ticket:${t.id}` === k)?.stack
+    return [k, ...(p?.stack?.length ? [`stack:${p.repo}#${p.stack[0].number}`] : []), ...(run ? [`stack:ticket:${run.key}`] : [])] // prettier-ignore
+  })
+  const left = backIn(state.aside, all)
+  if (left === state.aside) return
+  state.aside = left
+  save()
+  bus.emit('change')
+  bus.emit('exec')
+}
+const workOfRun = (key: string) =>
+  key.startsWith('exec:') ? (state.execs[key.slice(5)]?.ids ?? []).map((id) => `ticket:${id}`) : [`pr:${key}`]
 
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startSignals() {
@@ -100,12 +145,20 @@ export function startSignals() {
     return c.json({ ok: true, view: [{ path: '/away', data: awayView() }] })
   })
   bus.on('lists', signals.refresh) // a list was just sent: what counts it goes right after
+  bus.on('lists', refresh)
   bus.on('change', refresh) // the front desk and the runs
   live.on('stale', (paths: string[]) => {
     if (paths.some((p) => p === '/running' || p === '/frontdesk')) refresh()
   })
   bus.on('alerts', signals.refresh)
   bus.on('silent', refresh) // a run stopped saying anything, or spoke again
+  bus.on('silent', () => comeBack([...silent.keys()].flatMap(workOfRun)))
+  bus.on('finished', (id: string, job: Job) => {
+    if (job.state === 'failed') comeBack([`pr:${id}`])
+  })
+  bus.on('exec-finished', (run: ExecRun) => {
+    if (run.state === 'failed') comeBack(workOfRun(`exec:${run.id}`))
+  })
   // what changes with no word said: midnight, and a run gone silent
   every(
     'signals',
@@ -113,6 +166,7 @@ export function startSignals() {
       if (signals.open()) await Promise.all([hearRuns(), readTheirs()])
       tell()
       signals.refresh()
+      look()
     },
     30_000,
   )

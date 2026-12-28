@@ -4,7 +4,7 @@ import { planStack as pipelinePlan, type Member } from '../pipeline.ts'
 import { ops } from '../actions.ts'
 import { stepHash } from '../next.ts'
 import { fleet } from '../fleet.ts'
-import { tell, bus, note, ticketBusy, enqueue } from '../runner.ts'
+import { tell, bus, note, ticketBusy, byItself, enqueue } from '../runner.ts'
 import { onePass } from '../onePass.ts'
 import { pendingFor } from '../fixes.ts'
 import { REPLIES_NOTE, draftsFor } from '../replies.ts'
@@ -164,13 +164,15 @@ function startWhatMay() {
     for (const { id, step } of plan.start) {
       const p = state.prs[id],
         d = dv[id]
-      if (step === 'revise') enqueue(p, 'revise')
-      else if (step === 'fix') sendReply(p, DRIVE_FIX)
-      else
-        sendReply(
-          p,
-          `Don't push: a stack is pushed together, by Publish. Mark your fix commits for it (git update-ref ${fixRef(p.head)} HEAD), then carry on to ready.`,
-        )
+      byItself(() => {
+        if (step === 'revise') enqueue(p, 'revise')
+        else if (step === 'fix') sendReply(p, DRIVE_FIX)
+        else
+          sendReply(
+            p,
+            `Don't push: a stack is pushed together, by Publish. Mark your fix commits for it (git update-ref ${fixRef(p.head)} HEAD), then carry on to ready.`,
+          )
+      })
       d.runs++
       moved = true
     }

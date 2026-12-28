@@ -156,7 +156,7 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'appearance',
         label: SETTINGS.appearance,
-        hint: 'Look, size, how links open',
+        hint: 'Notifications, look, how links open',
         icon: Palette,
       },
       { id: 'about', label: SETTINGS.about, hint: 'Setup, settings file, shortcuts', icon: BookOpen },

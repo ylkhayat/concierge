@@ -986,11 +986,6 @@
       "count": 3
     }
   },
-  "src/next/shell/notify.ts": {
-    "design/no-eslint-disable": {
-      "count": 1
-    }
-  },
   "src/next/shell/useArrangement.ts": {
     "design/no-script-measure": {
       "count": 1

@@ -71,7 +71,7 @@ import { Spinner } from '../design/Spinner.tsx'
 import { useNewVersion, useReload } from '../fresh.ts'
 import { useHeld } from '../held.ts'
 import { api, critUrl, isTyping, param, setParam, useStable, useTheme, type PrView } from '../lib.ts'
-import { liveExec, livePrs, useLists, useMe, useStream } from '../live.ts'
+import { liveExec, livePrs, useLists, useMe, useNotices, useStream } from '../live.ts'
 import { setMachineNames } from '../machineNames.ts'
 import { appColor } from '../appColor.ts'
 import { workspaceFor, type DesignFrom, type DesignView, type Visuals } from '../modes.ts'
@@ -93,6 +93,7 @@ import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
 import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
 import { AlertsButton, AlertsPopover } from './shell/Alerts.tsx'
+import { useNotifier } from './shell/notify.ts'
 import { fixOf, StatusSlot, useTroubles, useUpdate } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { usePaneFocus } from './work/paneFocus.ts'
@@ -806,6 +807,18 @@ export function NextApp() {
   const openAlert = useStable((a: Alert) =>
     a.kind === 'pr' ? goPr(a.target) : a.kind === 'ticket' ? goTicket(a.target) : undefined,
   )
+  useNotifier(useNotices(), {
+    open: (n) => {
+      const [kind, id] = [n.key.slice(0, n.key.indexOf(':')), n.key.slice(n.key.indexOf(':') + 1)]
+      if (kind === 'pr') goPr(id)
+      else if (kind === 'ticket') goTicket(id)
+      else go(kind === 'setup' ? 'inbox' : basic ? 'work' : 'agents')
+    },
+    at: {
+      item: shell.pr ? `pr:${shell.pr.id}` : shell.ticket ? `ticket:${shell.ticket}` : undefined,
+      inbox: dest === 'inbox' && !settingsOpen,
+    },
+  })
   // a finger has no keyboard: the menus drop their shortcut hints there (their rows are taller in shell.css)
   const coarse = useMedia('(pointer: coarse)')
   const plain = (items: MenuItem[]): MenuItem[] =>
@@ -1202,14 +1215,7 @@ export function NextApp() {
         </Caught>
       )}
       <Caught what="Alerts" line>
-        <AlertsPopover
-          pop={alertsPop}
-          onOpen={openAlert}
-          onSettings={setSettingsOpen}
-          isOpen={(a) =>
-            a.kind === 'pr' ? shell.pr?.id === a.target : a.kind === 'ticket' ? shell.ticket === a.target : false
-          }
-        />
+        <AlertsPopover pop={alertsPop} onOpen={openAlert} onSettings={setSettingsOpen} />
       </Caught>
 
       <Caught what="The key hints" line>

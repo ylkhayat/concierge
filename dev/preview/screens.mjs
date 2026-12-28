@@ -120,6 +120,8 @@ export const SCREENS = [
     ],
     [1440],
   ],
+  // the two reasons a notification goes out, with whether this browser lets it
+  ['settings', 'settings-notifications', '/inbox?settings=appearance', 'developer'],
   ['settings', 'settings-machines-to-know', '/inbox?settings=machines&mock=toknow', 'developer'],
   // back after three hours: one line of what happened, each part the way to its list, closed with one press; and no
   // line when nothing did

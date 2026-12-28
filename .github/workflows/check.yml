@@ -36,7 +36,8 @@ jobs:
       matrix:
         groups:
           - shell,work,work-more
-          - frame,settings
+          - frame
+          - settings
           - pair,views,plans
           - states
           - inbox
