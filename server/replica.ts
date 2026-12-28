@@ -1240,6 +1240,9 @@ if (fleet.machine) {
   // how often: the state every 2s, files every 20s (a test sets them shorter)
   const stateMs = Number(process.env.DECK_REPLICA_MS) || 2_000,
     filesEvery = Number(process.env.DECK_REPLICA_FILES_MS) || 20_000
+  // this log's identity, from the first start on: a disk that lost the first work done here still has it, and isn't taken
+  // for another database. (a copy that has none says so by that: lineage.ts against)
+  if (!startedFromCopy()) epoch()
   for (const n of notices()) show(n) // (what no machine that runs Concierge has yet)
   every('replica state', pullState, stateMs)
   // what the other machines have that is newer is asked for every tick (a small question). Walking this machine's own

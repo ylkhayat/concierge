@@ -1583,3 +1583,31 @@ test(
     }
   },
 )
+
+test(
+  'a machine that ran Concierge for the first time and lost all of that with the power is not taken for a new one: what it did comes back from its follower',
+  { timeout: 60_000 },
+  async () => {
+    const f = await pair(48091)
+    const { win } = f
+    let { mac } = f
+    try {
+      win.set('o/r#1', { title: 'first' })
+      await until(() => inStep(mac, 'first'))
+      await loses(mac, 'mac', f.start.mac, async (m) => {
+        f.lease('mac')
+        await until(async () => (await m.ask()).status.following === undefined)
+        for (let i = 0; i < 5; i++) m.set('o/r#2', { title: `mac, ${i}` })
+        await until(() => inStep(win, 'mac, 4', 'o/r#2'))
+      })
+      mac = await f.start.mac(mac.root)
+      await until(async () => (await mac.ask()).prs['o/r#2']?.title === 'mac, 4')
+      mac.set('o/r#3', { title: 'and on' })
+      await until(() => inStep(win, 'and on', 'o/r#3'))
+      assert.equal((await win.ask()).prs['o/r#2'].title, 'mac, 4')
+    } finally {
+      win.p.kill()
+      mac.p.kill()
+    }
+  },
+)
