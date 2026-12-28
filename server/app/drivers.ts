@@ -23,7 +23,7 @@ import type { Now, Replan } from '../contract.ts'
 import { changed } from '../facts.ts'
 import { decide, due, replanPrompt, spend } from '../replan.ts'
 import { MOVES_REMINDER, withDirections } from '../moves.ts'
-import { save, state, type ExecRun, type Pr } from '../store.ts'
+import { save, state, timed, type ExecRun, type Pr } from '../store.ts'
 import { every } from '../every.ts'
 import { stale } from '../live.ts'
 import { gateOn, publishOn } from '../publish.ts'
@@ -565,7 +565,8 @@ export async function goOf(c: Context, self: string | undefined, none: () => Pro
  * ponytail: found from your open PRs (a Work with none has no PR fact to change), and the day's spend is kept per
  * driver: a Work whose driver changes starts a new count. Carry it on the Work if that ever lets a cap slip.
  */
-export async function replanTick(force?: string) {
+export const replanTick = (force?: string) => timed('re-plan tick', () => replan(force))
+async function replan(force?: string) {
   const now = new Date(),
     all = (state.replans ??= {})
   const drivers = new Map<string, Driver>()

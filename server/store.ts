@@ -622,7 +622,7 @@ export function snapshotNow(keep = 7): string | undefined {
   const name = `${basename(DB_FILE)}.${new Date().toISOString().slice(0, 10)}.db`,
     dest = join(SNAPSHOTS, name)
   if (existsSync(dest)) return undefined
-  db.snapshot(dest)
+  timed('daily copy of the state', () => db.snapshot(dest))
   const mine = readdirSync(SNAPSHOTS)
     .filter((f) => f.startsWith(`${basename(DB_FILE)}.`) && f.endsWith('.db'))
     .sort()
@@ -752,9 +752,12 @@ export const changedAt = () => changed
  */
 /** A copy of the state as it is, kept before it is replaced whole by another machine's (the last three are kept). */
 export function keepBeforeReplace() {
-  keepCopy(db, 'before-replace')
+  timed('copy of the state before it is replaced', () => keepCopy(db, 'before-replace'))
 }
 export function applyRemote(got: { key: string; value: string | null }[], full?: Map<string, string>) {
+  return full ? timed("another machine's whole state, taken", () => applyChanges(got, full)) : applyChanges(got)
+}
+function applyChanges(got: { key: string; value: string | null }[], full?: Map<string, string>) {
   // What this machine keeps in its cache (CACHED) still comes in the state of a machine on the version before: taken
   // into the cache here, never into the entries. That such an entry went there is not followed (a newer machine moved
   // it to its own cache, or dropped what it no longer needed: this one reads it again when it needs it).
@@ -1040,10 +1043,25 @@ export function saveNow() {
   if (fence()) return
   flush(true)
 }
+let longest: { what: string; ms: number } | undefined // of the jobs timed since the last look at the thread, below
 /** Logs work that held the (single) server thread long enough to be felt. */
 export const slow = (what: string, t: number) => {
   const ms = performance.now() - t
+  if (ms > (longest?.ms ?? 0)) longest = { what, ms }
   if (ms > 150) logSlow(`${what} took ${Math.round(ms)}ms`)
+}
+/** Do `run`, and log it when it was slow. An async one is timed to its end, what it waited for included. */
+export function timed<T>(what: string, run: () => T): T {
+  const t = performance.now()
+  let later = false
+  try {
+    const r = run()
+    if (!(r instanceof Promise)) return r
+    later = true
+    return r.finally(() => slow(what, t)) as T
+  } finally {
+    if (!later) slow(what, t)
+  }
 }
 // also kept in a file that outlives the container (docker logs go with it), written off the thread
 const SLOW_LOG = mine(join(STATE_DIR, 'slow.log')) // this machine's own (perMachine.ts)
@@ -1051,11 +1069,16 @@ const logSlow = (line: string) => {
   console.warn(`slow: ${line}`)
   void appendFile(SLOW_LOG, `${new Date().toISOString()} ${line}\n`).catch(() => {})
 }
-// the thread frozen for over half a second: everything waits behind it, the page included
+// the thread frozen for over half a second: everything waits behind it, the page included. The longest job timed
+// meanwhile is named: when its time is far below the block's, something not timed held the thread
 let tick = performance.now()
 setInterval(() => {
   const lag = performance.now() - tick - 1000
-  if (lag > 500) logSlow(`server thread blocked ~${Math.round(lag)}ms`)
+  if (lag > 500)
+    logSlow(
+      `server thread blocked ~${Math.round(lag)}ms${longest ? ` (longest timed job: ${longest.what}, ${Math.round(longest.ms)}ms)` : ''}`,
+    )
+  longest = undefined
   tick = performance.now()
 }, 1000).unref()
 save()

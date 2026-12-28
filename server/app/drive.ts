@@ -7,7 +7,7 @@ import { fleet } from '../fleet.ts'
 import { tell, bus, note, ticketBusy, enqueue } from '../runner.ts'
 import { pendingFor } from '../fixes.ts'
 import { REPLIES_NOTE, draftsFor } from '../replies.ts'
-import { save, state, type Pr, heldRebase } from '../store.ts'
+import { save, state, type Pr, heldRebase, timed } from '../store.ts'
 import { every } from '../every.ts'
 import { continueExec } from './answers.ts'
 import { type PrView, baseViews } from './core.ts'
@@ -78,7 +78,8 @@ export function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().ma
 }
 export const toldStack = new Set<string>() // `${stack run}:${pr}:${step}` its agent was told about (driveTick)
 /** Every 10s, each stack Drive moves or that publishes by itself: start what its plan says may start now. Nothing else decides. */
-export function driveTick() {
+export const driveTick = () => timed('drive tick', startWhatMay)
+function startWhatMay() {
   if (fleet.elsewhere()) return
   // Drive (every PR pushed on to ready by itself) is gone: the stack's card offers the moves and you press Go. A PR
   // still marked from before is let go, so nothing starts by itself
