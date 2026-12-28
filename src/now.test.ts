@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { Now, Offered } from '../server/contract.ts'
 import type { Go } from '../server/moves.ts'
 import { asksOf, cardMode, elapsed, goLive, listed, shortNow, type NextView } from './now.ts'
+import { nowOf } from '../server/now.ts'
 import { saidIn, waiting, withMine, type Mine } from './mine.ts'
 
 const d = (title: string, by: 'agent' | 'concierge' = 'agent'): Offered => ({
@@ -79,19 +80,33 @@ test('a go whose direction the offer dropped keeps its rows while it runs or hol
   assert.equal(goLive(go(['sent', 'done'])), false)
   assert.equal(goLive(go(['held'])), true)
 })
-test('the header pill says the Now line in two words', () => {
-  assert.equal(shortNow(now('agent', 'working')), 'Agent working')
-  assert.equal(shortNow(now('concierge', 'running')), 'Concierge running')
-  assert.equal(shortNow(now('you', 'asks')), 'Waits on you')
+test('the header pill says the Now line in the words of the table', () => {
+  assert.equal(shortNow(now('agent', 'working')), 'Working')
+  assert.equal(shortNow(now('concierge', 'running')), 'Working')
+  assert.equal(shortNow(now('you', 'asks')), 'Asks you')
   assert.equal(shortNow(now('you', 'ready')), 'Ready for you')
   assert.equal(shortNow(now('reviewers', 'waiting')), 'With reviewers')
   assert.equal(shortNow(now('agent', 'replanning')), 'Re-planning')
   assert.equal(shortNow(now('concierge', 'failed')), 'Failed')
   assert.equal(shortNow(now('nobody', 'done', 'Merged yesterday')), 'Merged')
   assert.equal(shortNow(now('nobody', 'done', 'It was closed')), 'Closed')
-  assert.equal(shortNow(now('nobody', 'done', 'All clear')), 'Done')
+  assert.equal(shortNow(now('nobody', 'done', 'All clear')), 'All clear')
   assert.equal(shortNow(now('nobody', 'done', '')), undefined) // nothing said: the pill keeps its own word
   assert.equal(shortNow(undefined), undefined)
+})
+// the lines themselves are the server's (server/now.ts): read from it, so a line it words anew is caught here
+test('what Concierge has at hand for the agent reads as a wait, its own tools as work, a cut run as interrupted', () => {
+  const said = (i: object) => shortNow(nowOf({ facts: { prs: [] } as never, offered: 0, ...i }))
+  const step = (act: string) => ({ go: { at: '', steps: [{ act, text: 'x', state: 'running' }] } })
+  assert.equal(said(step('job')), 'Waiting for a job')
+  assert.equal(said(step('watch')), 'Waiting for a check')
+  assert.equal(said(step('side')), 'Waiting for a side quest')
+  assert.equal(said({ waits: { what: '"pnpm eval"' } }), 'Waiting for a job')
+  assert.equal(said({ op: { label: 'Smart publish', state: 'running' } }), 'Working')
+  assert.equal(said({ run: { state: 'interrupted' } }), 'Interrupted')
+  assert.equal(said({ run: { state: 'failed', error: 'the tests' } }), 'Failed')
+  const publishing = nowOf({ facts: { prs: [] } as never, offered: 0, op: { label: 'Publish', state: 'running' } })
+  assert.equal(shortNow(publishing, { state: 'publishing' }), 'Publishing')
 })
 test('elapsed time reads in seconds, minutes, then hours', () => {
   const t = Date.parse('2026-01-01T00:00:00Z')

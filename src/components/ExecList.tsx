@@ -48,6 +48,7 @@ import { pending, shapeKey, useSettled } from '../settle.ts'
 import { move, noStacks, oneStack, shapeOf, shift, stacksOf, type Shape } from '../stackEdit.ts'
 import { inSettings } from '../copy.ts'
 import { PHASES } from '../phases.ts'
+import { groupOfState, orderOf, stateOfTicket, type AnyState } from '../../shared/workState.ts'
 import { Spinner } from '../design/Spinner.tsx'
 
 export type Group = {
@@ -207,12 +208,9 @@ export const WAITS = ['needs-you', 'tend', 'failed']
 export const ticketWaits = (t: TicketView) => !t.dimmed && !t.aside && WAITS.includes(groupOf(t).id)
 export const groupOf = (t: TicketView) => GROUPS.find((g) => g.match(t))!
 
-/**
- * The list's sections, by who acts next, so its top always says where to look: you, the agents, nobody yet. Each holds
- * some of the groups above (a ticket's colour and the home's counts), in this order.
- */
+/** The list's sections, by who acts next, so its top always says where to look: you, the agents, nobody yet. */
 const DONE_DAYS = 2 // as the server keeps them (linear.ts)
-export type Tier = { id: string; title: string; hint: string; icon: LucideIcon; tone: string; groups: string[] }
+export type Tier = { id: string; title: string; hint: string; icon: LucideIcon; tone: string }
 // a state that only repeats its section ("Todo" under Ready, "In Progress" under In progress) is not said on the row: one signal per row
 const SAYS_GROUP = /^(to ?do|in progress|backlog|triage)$/i
 const PINNED: Tier = {
@@ -221,7 +219,6 @@ const PINNED: Tier = {
   hint: 'Tickets you bookmarked: kept on top until they are done, and every change of their state is an alert',
   icon: Bookmark,
   tone: 'text-accent fill-current',
-  groups: [],
 }
 // what you set aside: out of the sections and the counts, one folded section at the foot until you bring it back
 const ASIDE: Tier = {
@@ -230,32 +227,42 @@ const ASIDE: Tier = {
   hint: 'Tickets and stacks you set aside for now: out of the way until you bring them back',
   icon: Archive,
   tone: 'text-fg-3',
-  groups: [],
 }
 export const TIERS: Tier[] = [
   {
     id: 'you',
-    title: 'Waiting on you',
-    hint: 'Your move: the agent asked you something, a PR has red CI or open threads, or a run failed',
+    title: 'Needs you',
+    hint: 'Your move: the agent asked you something, a PR has threads to answer, or a run was cut short',
     icon: MessageCircleQuestion,
     tone: 'text-wait-text',
-    groups: ['needs-you', 'tend', 'failed'],
+  },
+  {
+    id: 'failing',
+    title: 'Failing',
+    hint: 'A PR has red CI, or a run failed',
+    icon: AlertTriangle,
+    tone: 'text-fail-text',
   },
   {
     id: 'running',
-    title: 'Running',
+    title: 'Working',
     hint: 'An agent is working on it',
     icon: LoaderCircle,
     tone: 'text-run-text',
-    groups: ['running'],
   },
   {
     id: 'review',
-    title: 'In review',
+    title: 'With reviewers',
     hint: 'Its PR is open and green: nothing waits on you',
     icon: CircleCheck,
     tone: 'text-ok-text',
-    groups: ['shipped'],
+  },
+  {
+    id: 'clear',
+    title: 'All clear',
+    hint: 'You stopped its run: nothing goes on until you run it again',
+    icon: CircleCheck,
+    tone: 'text-fg-3',
   },
   {
     id: 'flight',
@@ -263,15 +270,13 @@ export const TIERS: Tier[] = [
     hint: 'Started; the ones untouched for a day first',
     icon: CircleDot,
     tone: 'text-accent-text',
-    groups: ['stalled', 'in-progress'],
   },
   {
     id: 'next',
-    title: 'Ready',
+    title: 'Not started',
     hint: 'Ready to pick, by priority',
     icon: CircleDashed,
     tone: 'text-fg-2',
-    groups: ['todo'],
   },
   {
     id: 'later',
@@ -279,7 +284,6 @@ export const TIERS: Tier[] = [
     hint: 'Triage and backlog: never picked on their own, but you can run one by hand',
     icon: Archive,
     tone: 'text-fg-3',
-    groups: ['triage', 'backlog'],
   },
   {
     id: 'handed',
@@ -287,7 +291,6 @@ export const TIERS: Tier[] = [
     hint: 'Someone else has it now: never waiting on you; open one to steer it',
     icon: Users,
     tone: 'text-fg-3',
-    groups: ['handed'],
   },
   {
     id: 'done',
@@ -295,14 +298,28 @@ export const TIERS: Tier[] = [
     hint: `Done or cancelled in the last ${DONE_DAYS} days, newest first`,
     icon: CircleCheck,
     tone: 'text-fg-3',
-    groups: ['closed'],
   },
 ]
-const ORDER = TIERS.flatMap((x) => x.groups)
+/** A ticket's state (shared/workState.ts), and the section it stands in: the table's six headings, then what is not
+ *  under way. */
+export const ticketState = (t: TicketView) => stateOfTicket(t, groupOf(t).id)
+const SECTION: Partial<Record<string, string>> = {
+  'Ready to publish': 'you',
+  'Needs you': 'you',
+  Failing: 'failing',
+  Working: 'running',
+  'With reviewers': 'review',
+  'All clear': 'clear',
+}
+const REST: Partial<Record<AnyState, string>> = { notstarted: 'next', later: 'later', handed: 'handed', done: 'done' }
+export const tierOf = (t: TicketView): string => {
+  const { state } = ticketState(t)
+  return SECTION[groupOfState(state) ?? ''] ?? REST[state] ?? 'flight'
+}
 /** Done or cancelled lately: shown under Done, faded, until DONE_DAYS have passed. */
 export const isDone = (t: TicketView) =>
   t.bucket === 'closed' && !!t.doneAt && Date.now() - Date.parse(t.doneAt) < DONE_DAYS * 86_400_000
-const inTier = (t: TicketView, x: Tier) => x.groups.includes(groupOf(t).id)
+const inTier = (t: TicketView, x: Tier) => x.id === tierOf(t)
 
 /** The tickets that ship together: their PRs stacked on GitHub, or one run's (see ticketStacks). */
 export const runKey = (t: TicketView) => t.stack?.key
@@ -319,14 +336,14 @@ export function groupedTickets(tickets: TicketView[], q: string): { tier: Tier; 
     // a closed one only while it's freshly done (else it's kept just for what names it), or while a run works on it (a
     // handover to a ticket that was already Done: it shows under Agents on it, never hidden)
     (t.bucket !== 'closed' || isDone(t) || t.busy)
-  const gi = (t: TicketView) => ORDER.indexOf(groupOf(t).id)
+  const gi = (t: TicketView) => TIERS.findIndex((x) => inTier(t, x)) * 100 + orderOf(ticketState(t).state) // the section, then the table's order
   const units = new Map<string, TicketView[]>()
   for (const t of tickets.filter(hit).sort((a, b) => gi(a) - gi(b) || ticketOrder(a, b))) {
     const k = runKey(t) ?? t.id
     units.set(k, [...(units.get(k) ?? []), t])
   }
   const all = [...units.values()].map((u) => u.sort((a, b) => a.stack!.ids.indexOf(a.id) - b.stack!.ids.indexOf(b.id)))
-  const tierAt = (u: TicketView[]) => TIERS.findIndex((x) => x.groups.includes(ORDER[Math.min(...u.map(gi))]))
+  const tierAt = (u: TicketView[]) => Math.floor(Math.min(...u.map(gi)) / 100)
   // bookmarked ones lead, whatever their state
   const aside = all.filter((u) => u.some((t) => t.aside)),
     live = all.filter((u) => !aside.includes(u))

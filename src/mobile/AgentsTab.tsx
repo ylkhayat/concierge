@@ -5,7 +5,8 @@ import type { RunEvent } from '../../server/lifecycle.ts'
 import { statusTone } from '../../shared/alerts.ts'
 import { short } from '../time.ts'
 import { api, type PrView, type TicketView, useDeck } from '../lib.ts'
-import { statusMeta } from '../components/StatusBadge.tsx'
+import { ticketState } from '../components/ExecList.tsx'
+import { stateOfPr } from '../../shared/workState.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Cell, Group, NavIcon, Screen, SkeletonGroup } from './kit.tsx'
 import { busyPr, usePrActs, useTicketActs, type Open, type Toast } from './parts.tsx'
@@ -22,12 +23,11 @@ const TONE = {
 
 function WorkingPr({ p, now, toast, onOpen }: { p: PrView; now: number; toast: Toast; onOpen: (o: Open) => void }) {
   const acts = usePrActs(p, toast)
-  const label = statusMeta(p.status, p.mine).label
   return (
     <Cell
-      dot="bg-run animate-pulse"
+      at={stateOfPr(p)}
       text={p.title}
-      sub={[`#${p.number}`, p.job?.kind, label].filter(Boolean).join(' · ')}
+      sub={[`#${p.number}`, p.job?.kind].filter(Boolean).join(' · ')}
       trail={p.job?.startedAt ? <span className="ios-num">{short(p.job.startedAt, now)}</span> : undefined}
       onClick={() => onOpen({ kind: 'pr', id: p.id })}
       acts={acts}
@@ -38,9 +38,9 @@ function WorkingTicket({ t, toast, onOpen }: { t: TicketView; toast: Toast; onOp
   const acts = useTicketActs(t, toast)
   return (
     <Cell
-      dot="bg-run animate-pulse"
+      at={{ ...ticketState(t), note: t.run?.phase }}
       text={t.title}
-      sub={`${t.id} · ${t.run?.phase ?? 'working'}`}
+      sub={t.id}
       onClick={() => onOpen({ kind: 'ticket', id: t.id })}
       acts={acts}
     />

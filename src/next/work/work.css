@@ -1038,8 +1038,8 @@
   margin-left: -13px; /* (the button's own padding and its icon's room: the icon lands on the text's edge) */
 }
 
-/* the header's status chip stands out of the ground in the light theme too (the kit's fill is too close to it there) */
-:root:not(.dark) .work-status .chip {
+/* a quiet status chip stands out of the ground in the light theme too (the kit's fill is too close to it there) */
+:root:not(.dark) .work-status .state-chip[data-tone='idle'] {
   background: var(--fill-strong);
 }
 

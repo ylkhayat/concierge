@@ -11,6 +11,8 @@ import {
 import { useEffect, useId, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 import type { Linked } from '../../server/index.ts'
 import { isTyping } from '../lib.ts'
+import type { AnyState } from '../../shared/workState.ts'
+import { StateMark } from '../design/StateMark.tsx'
 import { Tabs } from './Tabs.tsx'
 import { DOT, STATE, type Me } from './Linked.tsx'
 
@@ -22,6 +24,7 @@ export type NavItem = {
   title: string
   url?: string // on GitHub or Linear: the ↗ on its row
   dot: string
+  at?: AnyState // where it stands (shared/workState.ts): its mark on its row; without one, the dot
   state: string // its status as a colour and in words (CI, review state)
   threads?: number
   linked?: Linked // its agent, for the hand-over card on its row
@@ -233,7 +236,11 @@ function List({
                 title={`${x.title} · ${x.state}`}
                 className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none"
               >
-                <span className={`size-2 shrink-0 rounded-full ${x.dot}`} title={x.state} />
+                {x.at ? (
+                  <StateMark state={x.at} />
+                ) : (
+                  <span className={`size-2 shrink-0 rounded-full ${x.dot}`} title={x.state} />
+                )}
                 <Icon className="size-3.5 shrink-0 text-fg-3" />
                 <span className={`shrink-0 font-mono text-small font-semibold ${on ? 'text-accent-text' : ''}`}>
                   {x.ref}

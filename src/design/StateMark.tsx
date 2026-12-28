@@ -104,24 +104,34 @@ function Shape({ state }: { state: AnyState }) {
   return <Glyph strokeWidth={mark.shape === 'tile' ? 2.6 : 2} />
 }
 
-export function StateMark({ state, label, className = '' }: { state: AnyState; label?: string; className?: string }) {
+export function StateMark({
+  state,
+  label,
+  n,
+  className = '',
+}: {
+  state: AnyState
+  label?: string
+  n?: number // a number in the shape's place, on a tile of the state's colour (the worktree it is worked in)
+  className?: string
+}) {
   const { mark, tone } = lookOf(state)
   return (
     <span
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      data-shape={mark.shape}
+      data-shape={n === undefined ? mark.shape : 'tile'}
       data-tone={tone}
       data-state={state}
       className={`mark ${className}`}
     >
-      <Shape state={state} />
+      {n === undefined ? <Shape state={state} /> : <b className="mark-n">{n}</b>}
     </span>
   )
 }
 
-/** The state on a pill. `at` carries what "Waiting" waits for; `note` is shown after the word (a count). */
+/** The state on a pill. `at` carries what "Waiting" waits for (its note, a count or a reason, is a row's to say). */
 export function StateChip({ at, className = '' }: { at: AnyState | Standing; className?: string }) {
   const s: Standing = typeof at === 'string' ? { state: at } : at,
     word = wordOf(s),
@@ -130,7 +140,6 @@ export function StateChip({ at, className = '' }: { at: AnyState | Standing; cla
     <span data-tone={lookOf(s.state).tone} className={`state-chip ${long ? GIVES : ''} ${className}`}>
       <StateMark state={s.state} />
       <span className={`state-chip-word ${long ? GIVES_WORDS : ''}`}>{word}</span>
-      {s.note && <span className="state-chip-note">{s.note}</span>}
     </span>
   )
 }

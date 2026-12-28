@@ -9,8 +9,10 @@ import { useArm } from '../arm.tsx'
 import { startRun } from '../planHold.ts'
 import { api, type Activity, type PrView, type TicketView, useWholeTicket } from '../lib.ts'
 import { short } from '../time.ts'
-import { groupOf } from '../components/ExecList.tsx'
-import { statusMeta } from '../components/StatusBadge.tsx'
+import { groupOf, ticketState } from '../components/ExecList.tsx'
+import { StateChip } from '../design/StateMark.tsx'
+import { standingOf } from '../now.ts'
+import { stateOfPr, wordOf } from '../../shared/workState.ts'
 import { Md } from '../components/Md.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { useNext } from '../components/Moves.tsx'
@@ -71,19 +73,10 @@ export function TicketPage({
         since: t.queued ? undefined : run?.startedAt,
         tone: 'run',
       }
-    : { who: 'nobody', state: 'waiting', line: g.title, tone: g.id === 'needs-you' ? 'wait' : 'idle' }
+    : { who: 'nobody', state: 'waiting', line: wordOf(ticketState(t)), tone: g.id === 'needs-you' ? 'wait' : 'idle' }
   const here = nowOf(nextQ, fallback)
-  const stands = t.busy
-    ? t.queued
-      ? 'Queued'
-      : 'Working'
-    : handedBack
-      ? run!.state === 'failed'
-        ? 'Failed'
-        : 'Done'
-      : g.id === 'needs-you'
-        ? 'Asks you'
-        : 'Not started'
+  const own = ticketState(t),
+    at = standingOf(here, own) ?? own
   const [composing, setComposing] = useState(false)
   const compose = () => {
     setComposing(true)
@@ -101,12 +94,11 @@ export function TicketPage({
         back={back}
         below={!!t.repo}
         head={
-          <div className="ios-head pb-1">
+          <div className="ios-head pb-3">
             <p className="ios-foot ios-dim">{[t.id, t.repo?.split('/')[1]].filter(Boolean).join(' · ')}</p>
             <h1 className="mt-1 ios-title2">{t.title}</h1>
             <p className="mt-2 flex flex-wrap items-center gap-x-2 ios-sub ios-dim">
-              <span className={`ios-dot ${g.dot ?? 'bg-fg-4'} ${t.busy ? 'animate-pulse' : ''}`} />
-              <span className="text-fg-2">{g.title}</span>
+              <StateChip at={at} />
               <span className="ios-num">{short(t.updatedAt, now)}</span>
             </p>
           </div>
@@ -136,7 +128,7 @@ export function TicketPage({
             inline
             shipping={
               <ShippingVital
-                title={stands}
+                title={wordOf(at)}
                 tone={here.tone === 'idle' ? 'run' : here.tone}
                 busy={t.busy}
                 at={t.busy ? 1 : run ? 2 : 1}
@@ -173,13 +165,7 @@ export function TicketPage({
             <Group head="Pull requests">
               {linked.map((p) =>
                 'id' in p ? (
-                  <Cell
-                    key={p.id}
-                    dot={statusMeta(p.status, p.mine).dot}
-                    text={p.title}
-                    sub={`#${p.number} · ${statusMeta(p.status, p.mine).label}`}
-                    onClick={() => onPr(p.id)}
-                  />
+                  <Cell key={p.id} at={stateOfPr(p)} text={p.title} sub={`#${p.number}`} onClick={() => onPr(p.id)} />
                 ) : (
                   <Cell
                     key={p.url}

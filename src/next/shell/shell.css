@@ -542,7 +542,7 @@
 }
 .lrow {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
   grid-template-rows: 20px 16px;
   grid-template-areas: 'lead title age' '. meta meta';
   column-gap: var(--s-2);
@@ -595,8 +595,8 @@
   grid-area: lead;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 .lrow-dot {
   width: 8px;
@@ -664,6 +664,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the state's word, in its colour (stateText); what belongs beside it stays quiet */
+.lrow-word {
+  font-weight: var(--font-weight-medium);
+}
 /* a stack: one 32px line that opens the whole stack, then its rows under a hairline rail */
 .lstack-head {
   display: flex;
@@ -720,7 +724,7 @@ button.lstack-head {
 /* rows on their way: the row's own height and marks, still */
 .lskel {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 24px;
+  grid-template-columns: 18px minmax(0, 1fr) 24px;
   grid-template-rows: 20px 16px;
   column-gap: var(--s-2);
   align-content: center;
@@ -729,17 +733,16 @@ button.lstack-head {
   padding-inline: var(--pane-pad);
 }
 .lskel > :nth-child(1) {
-  width: 8px;
-  height: 8px;
+  width: 16px;
+  height: 16px;
   margin: 0 auto;
-  border-radius: 9999px;
 }
 .lskel > :nth-child(4) {
   grid-column: 2;
 }
 @container list (min-width: 640px) {
   .lrow {
-    grid-template-columns: 16px 16px 72px minmax(0, 1fr) fit-content(280px) 40px;
+    grid-template-columns: 18px 16px 72px minmax(0, 1fr) fit-content(280px) 40px;
     grid-template-rows: 100%;
     grid-template-areas: 'lead kind ref title why age';
     height: var(--row-h);

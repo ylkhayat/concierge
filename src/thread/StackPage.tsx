@@ -43,6 +43,8 @@ import { StackLayout } from '../next/work/StackLayout.tsx'
 import { StackRows } from '../next/work/parts.tsx'
 import { refresh, remember, useApi } from '../query.ts'
 import { StatusBadge, statusMeta } from '../components/StatusBadge.tsx'
+import { groupOf } from '../components/ExecList.tsx'
+import { mostPressing, stateOfPr, stateOfTicket, tallyOf } from '../../shared/workState.ts'
 import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
 import { useStackNext } from './StackNext.tsx'
@@ -121,6 +123,10 @@ export function StackPage({
   const asks = members.filter((p) => waiting(p) || !!askOf(p)),
     working = members.filter((p) => busy(p) || !!p.stackWorking) // its own run, or a helper of the stack's run on it now
   // no agent has looked at them yet: started bottom first, each after the one below it (it reads what that one found)
+  const standings = members.length
+    ? members.map((p) => stateOfPr(p).state)
+    : tickets.map((t) => stateOfTicket(t, groupOf(t).id).state)
+  const tallies = tallyOf(standings)
   const fresh = members.filter((p) => p.flow.next === 'run' && !p.job && !p.missing.length)
   // the actions a PR's own menu offers for "its stack", here where the stack is: each says how many PRs it reaches
   const enc = encodeURIComponent,
@@ -659,24 +665,9 @@ export function StackPage({
         icons: { prs: Layers, answer: Inbox, flow: Workflow, check: Scale, tickets: Ticket },
         name:
           all.length > 1 ? `Stack of ${all.length}` : plain(all[0]?.title ?? members[0]?.title ?? stack.title ?? ''),
-        chip: asks.length
-          ? { tone: 'wait', label: 'Your move' }
-          : working.length
-            ? { tone: 'run', label: 'Working' }
-            : { tone: 'idle', label: 'Nothing waits' },
-        say: {
-          lead: asks.length
-            ? `${asks.length} wait${asks.length === 1 ? 's' : ''} on you`
-            : working.length
-              ? `${working.length} agent${working.length === 1 ? '' : 's'} working`
-              : 'Nothing waits on you',
-          rest: [
-            asks.length && working.length ? `${working.length} working` : '',
-            fresh.length ? `${fresh.length} not started` : '',
-          ]
-            .filter(Boolean)
-            .join(' · '),
-        },
+        // the stack stands where its most pressing pull request does; the sentence counts the rest, in the lists' order
+        chip: { state: mostPressing(standings) ?? 'clear' },
+        say: { lead: tallies[0] ?? 'Nothing waits on you', rest: tallies.slice(1).join(' · ') },
         meta: (
           <span className="text-meta tabular-nums text-fg-3">
             <span className="text-ok-text">+{add}</span> <span className="text-fail-text">−{del}</span>
@@ -809,7 +800,7 @@ export function StackPage({
                       </span>
                     </td>
                     <td className="w-px whitespace-nowrap px-2 py-1.5 align-top">
-                      <StatusBadge status={p.status} mine={p.mine} />
+                      <StatusBadge pr={p} />
                     </td>
                     <td
                       className={`${cell} w-px align-top text-meta`}
@@ -965,7 +956,7 @@ export function StackPage({
               <div className="work-pane work-pane-pad">
                 <StackRows
                   items={members.map((p) => {
-                    const m = statusMeta(p.status, p.mine)
+                    const m = statusMeta(p)
                     return {
                       id: p.id,
                       kind: 'pr' as const,
@@ -973,6 +964,7 @@ export function StackPage({
                       title: p.title,
                       url: p.url,
                       dot: m.dot,
+                      at: m.state,
                       state: m.label,
                       threads: p.mine ? p.unresolved : undefined,
                     }

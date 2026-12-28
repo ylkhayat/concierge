@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { diff } from './pins.ts'
+import { diff, prText } from './pins.ts'
 
 test('a bookmark: first sight records, a change alerts once, a closed one ends, a missing one stays', () => {
   let r = diff({ 'pr:a': '', 'ticket:B-1': 'todo', 'pr:gone': 'ready for you' }, [
@@ -22,4 +22,11 @@ test('a bookmark: first sight records, a change alerts once, a closed one ends, 
     ],
   )
   assert.ok(!('pr:a' in r.next) && r.next['ticket:B-1'] === 'asking you on Linear')
+})
+
+test("a bookmarked PR's change is told in the words of the lists", () => {
+  const at = (status: string, mine = true) => prText({ status, mine, flow: { state: '' } })
+  assert.equal(at('to-publish'), 'ready to publish')
+  assert.equal(at('ci-failed'), 'CI failing')
+  assert.equal(at('ready', false), 'ready for you')
 })

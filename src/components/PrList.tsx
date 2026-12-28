@@ -26,6 +26,7 @@ import { treeOf } from '../desk.ts'
 import { useDragPick } from '../pick.ts'
 import { reviewPlan } from '../plan.ts'
 import { statusMeta, StatusBadge } from './StatusBadge.tsx'
+import { groupOfState, GROUPS, orderOf, stateOfPr } from '../../shared/workState.ts'
 import { short } from '../time.ts'
 import { plain } from './StackNav.tsx'
 import { useFlip } from '../flip.ts'
@@ -36,30 +37,20 @@ import { useTouch } from '../recent.ts'
 import { Spinner } from '../design/Spinner.tsx'
 
 export type Tab = 'review' | 'mine'
-type Group = { title: string; statuses: PrView['status'][]; pinned?: boolean; aside?: boolean }
-const PINNED: Group = { title: 'Bookmarked', statuses: [], pinned: true }
+type Group = { title: string; pinned?: boolean; aside?: boolean }
+const PINNED: Group = { title: 'Bookmarked', pinned: true }
 // what you set aside: out of the groups and the counts, one folded section at the foot until you bring it back
-const ASIDE: Group = { title: 'Set aside', statuses: [], aside: true }
+const ASIDE: Group = { title: 'Set aside', aside: true }
 
-const GROUPS: Record<Tab, Group[]> = {
-  review: [
-    { title: 'Needs you', statuses: ['ready', 'in-review', 'failed', 'interrupted'] },
-    { title: 'Running', statuses: ['preparing', 'posting', 'queued'] },
-    { title: 'Not started', statuses: ['new', 'no-checkout'] },
-    { title: 'Reviewed by you', statuses: ['reviewed'] },
-    { title: 'Closed', statuses: ['closed'] },
-  ],
-  mine: [
-    { title: 'CI failing', statuses: ['ci-failed'] },
-    { title: 'Needs a rebase', statuses: ['conflict'] },
-    { title: 'Approved · ready to merge', statuses: ['approved'] },
-    { title: 'Feedback waiting', statuses: ['new', 'failed', 'interrupted', 'no-checkout'] },
-    { title: 'Running', statuses: ['preparing', 'posting', 'queued'] },
-    { title: 'Ready for you', statuses: ['ready', 'in-review'] },
-    { title: 'Waiting on reviewers', statuses: ['answered'] },
-    { title: 'All clear', statuses: ['clear'] },
-    { title: 'Done', statuses: ['closed'] }, // merged or closed in the last few days, then they leave
-  ],
+// The headings, the same for your pull requests and the ones to review: the six of the table (shared/workState.ts),
+// then what no agent and nobody else moves here. Done: merged or closed in the last few days, then they leave
+const AWAY = 'Not on this machine',
+  DONE = 'Done'
+export const headings: string[] = [...GROUPS, AWAY, DONE]
+const HEADINGS: Group[] = headings.map((title) => ({ title }))
+export const headingOf = (p: PrView): string => {
+  const { state } = stateOfPr(p)
+  return groupOfState(state) ?? (state === 'away' ? AWAY : DONE)
 }
 
 export const tabOf = (p: PrView): Tab => (p.mine ? 'mine' : 'review')
@@ -77,12 +68,12 @@ const stackKey = (p: PrView) => (p.stack ? `${p.repo}#${p.stack[0].number}` : un
  */
 export function grouped(prs: PrView[], q: string, tab: Tab): { group: Group; units: PrView[][] }[] {
   const needle = q.trim().toLowerCase()
-  const gi = (p: PrView) => GROUPS[tab].findIndex((g) => g.statuses.includes(p.status))
+  const gi = (p: PrView) => HEADINGS.findIndex((g) => g.title === headingOf(p)),
+    press = (u: PrView[]) => Math.min(...u.map((p) => orderOf(stateOfPr(p).state))) // under a heading, the table's order
   const hits = prs
     .filter(
       (p) =>
         tabOf(p) === tab &&
-        gi(p) >= 0 &&
         (!needle || `${p.title} ${p.repo}#${p.number} ${p.author.login}`.toLowerCase().includes(needle)),
     )
     .sort(tab === 'mine' ? minePrOrder : reviewPrOrder)
@@ -106,7 +97,10 @@ export function grouped(prs: PrView[], q: string, tab: Tab): { group: Group; uni
     all = live.filter((u) => !pinned.includes(u))
   return [
     ...(pinned.length ? [{ group: PINNED, units: pinned }] : []),
-    ...GROUPS[tab].map((group, i) => ({ group, units: all.filter((u) => Math.min(...u.map(gi)) === i) })),
+    ...HEADINGS.map((group, i) => ({
+      group,
+      units: all.filter((u) => Math.min(...u.map(gi)) === i).sort((a, b) => press(a) - press(b)),
+    })),
     ...(aside.length ? [{ group: ASIDE, units: aside }] : []),
   ]
 }
@@ -208,7 +202,7 @@ export function PrList({
     try {
       return JSON.parse(localStorage.getItem('prlist-shut') ?? '')
     } catch {
-      return { 'Reviewed by you': true, Closed: true, Done: true }
+      return { 'All clear': true, [DONE]: true }
     }
   })
   const isShut = (t: string) => shut[t] ?? t === ASIDE.title // set aside starts folded
@@ -383,9 +377,7 @@ export function PrList({
                   {g.pinned && <Bookmark className="size-3.5 fill-current text-accent" aria-hidden />}
                   {g.title}
                   <span className="rounded-full bg-hover px-1.5 py-px text-micro font-medium normal-case tabular-nums tracking-normal text-fg-3">
-                    {g.pinned || g.aside
-                      ? units.length
-                      : units.flat().filter((p) => g.statuses.includes(p.status)).length}
+                    {g.pinned || g.aside ? units.length : units.flat().filter((p) => headingOf(p) === g.title).length}
                   </span>
                 </button>
               </h2>
@@ -395,7 +387,7 @@ export function PrList({
                     <Stack
                       key={stackKey(u[0])}
                       prs={u}
-                      here={g.pinned || g.aside ? u.map((p) => p.status) : g.statuses}
+                      here={g.pinned || g.aside ? undefined : g.title}
                       byNumber={byNumber}
                       selected={u.some((p) => p.id === selected || `stack:${p.id}` === selected) ? selected : undefined}
                       onSelect={select}
@@ -620,9 +612,9 @@ const Row = memo(function Row({ p, active, onSelect, activeRef, pick, act }: Row
           <Avatar src={p.author.avatar} className="size-6" />
           <span
             role="img"
-            aria-label={statusMeta(p.status, p.mine).label}
-            title={statusMeta(p.status, p.mine).label}
-            className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-line transition-colors duration-300 ${statusMeta(p.status, p.mine).dot} ${working ? 'animate-pulse' : ''}`}
+            aria-label={statusMeta(p).label}
+            title={statusMeta(p).label}
+            className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-line transition-colors duration-300 ${statusMeta(p).dot} ${working ? 'animate-pulse' : ''}`}
           />
         </span>
       </PickMark>
@@ -648,7 +640,7 @@ const Row = memo(function Row({ p, active, onSelect, activeRef, pick, act }: Row
       </span>
       {/* the last column: its status, and under it (on hover) the quick actions */}
       <Trail actions={<Quick p={p} act={act} />}>
-        <StatusBadge status={p.status} mine={p.mine} compact />
+        <StatusBadge pr={p} compact />
       </Trail>
     </a>
   )
@@ -656,7 +648,7 @@ const Row = memo(function Row({ p, active, onSelect, activeRef, pick, act }: Row
 
 type StackProps = {
   prs: PrView[]
-  here: PrView['status'][]
+  here?: string // the heading it sits under: its pull requests of another state ride along, quieter
   byNumber: Map<string, PrView>
   selected?: string
   onSelect: (id: string) => void
@@ -673,7 +665,7 @@ const sameStack = (a: StackProps, b: StackProps) =>
   a.act === b.act &&
   a.prs.length === b.prs.length &&
   a.prs.every((p, i) => p === b.prs[i]) &&
-  a.here.join() === b.here.join() &&
+  a.here === b.here &&
   a.prs.every((p) =>
     (p.stack ?? []).every((s) => a.byNumber.get(`${p.repo}#${s.number}`) === b.byNumber.get(`${p.repo}#${s.number}`)),
   )
@@ -756,8 +748,8 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, act
             return (
               <span
                 key={s.number}
-                title={`#${s.number} ${m ? statusMeta(m.status, m.mine).label : ''}`}
-                className={`h-1 flex-1 rounded-full ${m ? statusMeta(m.status, m.mine).dot : 'bg-fill-strong'} ${m && !here.includes(m.status) ? 'opacity-35' : ''}`}
+                title={`#${s.number} ${m ? statusMeta(m).label : ''}`}
+                className={`h-1 flex-1 rounded-full ${m ? statusMeta(m).dot : 'bg-fill-strong'} ${m && here && headingOf(m) !== here ? 'opacity-35' : ''}`}
               />
             )
           })}
@@ -765,7 +757,7 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, act
       </a>
       {prs.map((p, i) => {
         const active = p.id === selected,
-          lit = here.includes(p.status)
+          lit = !here || headingOf(p) === here
         const working = p.status === 'preparing' || p.status === 'posting' || !!p.stackWorking // only the PRs a helper is on now, not the whole stack
         return (
           <a
@@ -777,7 +769,7 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, act
             data-held={(!!held[p.repo] && !away.has(p.repo)) || undefined}
             {...bindRow(p, pick, pickable(p) && !held[p.repo])}
             aria-current={active}
-            title={`${p.title}\n${p.repo}#${p.number} · ${statusMeta(p.status, p.mine).label}${held[p.repo] ? `\nActions off: ${held[p.repo]}` : ''}`}
+            title={`${p.title}\n${p.repo}#${p.number} · ${statusMeta(p).label}${held[p.repo] ? `\nActions off: ${held[p.repo]}` : ''}`}
             className={`group relative flex w-full items-center gap-2.5 overflow-hidden rounded-ctl py-1.5 pl-2.5 pr-2 text-left -outline-offset-2 transition-[background-color,box-shadow] duration-[120ms] ${active ? ACTIVE : pick.picked.includes(p.id) ? PICKED : IDLE}`}
           >
             {working && <Shimmer />}
@@ -788,7 +780,7 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, act
               <span className="relative my-auto flex">
                 <PickMark p={p} pick={pick} small>
                   <span
-                    className={`relative rounded-full ring-[3px] ring-white transition-all duration-300 dark:ring-zinc-900 ${statusMeta(p.status, p.mine).dot} ${lit ? 'size-2.5' : 'size-2 opacity-50'} ${working ? 'animate-pulse' : ''}`}
+                    className={`relative rounded-full ring-[3px] ring-white transition-all duration-300 dark:ring-zinc-900 ${statusMeta(p).dot} ${lit ? 'size-2.5' : 'size-2 opacity-50'} ${working ? 'animate-pulse' : ''}`}
                   />
                 </PickMark>
               </span>
@@ -806,9 +798,7 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, act
             </span>
             {/* one trailing thing, only when it matters: it needs you, it failed, or it runs; the dot says the rest */}
             <Trail actions={<Quick p={p} act={act} />}>
-              {['wait', 'fail', 'run'].includes(statusMeta(p.status, p.mine).kind) && (
-                <StatusBadge status={p.status} mine={p.mine} compact />
-              )}
+              {['wait', 'fail', 'run'].includes(statusMeta(p).kind) && <StatusBadge pr={p} compact />}
             </Trail>
           </a>
         )

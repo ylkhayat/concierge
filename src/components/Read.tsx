@@ -73,7 +73,7 @@ export function Read({
             )}
             <ol className="overflow-hidden card ">
               {list.map((p, i) => {
-                const m = statusMeta(p.status, p.mine)
+                const m = statusMeta(p)
                 const stale = p.explain?.headSha && p.explain.headSha !== p.headSha
                 return (
                   <li key={p.id} className={i ? 'border-t border-line ' : ''}>

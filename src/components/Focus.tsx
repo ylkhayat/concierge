@@ -24,6 +24,7 @@ import type { Rules } from '../desk.ts'
 import { api, critUrl, enc, type PrView, type TicketView } from '../lib.ts'
 import { useArm } from '../arm.tsx'
 import { Pick } from '../ui/Pick.tsx'
+import { StateMark } from '../design/StateMark.tsx'
 import { statusMeta } from './StatusBadge.tsx'
 import { Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -217,7 +218,7 @@ function PrCard({
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
   const pr = card.pr
-  const m = statusMeta(pr.status, pr.mine)
+  const m = statusMeta(pr)
   const key = `${pr.id}:${pr.explain?.endedAt ?? ''}`
   const [line, setLine] = useState(headlines.get(key))
   useEffect(() => {
@@ -251,7 +252,7 @@ function PrCard({
     <>
       <header className="space-y-2">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-3">
-          <span className={`size-2 rounded-full ${m.dot}`} />
+          <StateMark state={m.state} />
           {m.label}
           <span className="font-mono">
             {pr.repo.split('/')[1]}#{pr.number}

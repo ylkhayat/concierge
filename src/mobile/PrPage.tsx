@@ -16,7 +16,9 @@ import type { Now } from '../../server/contract.ts'
 import { useAct } from '../act.ts'
 import { api, critUrl, enc, type Activity, type PrView } from '../lib.ts'
 import { short } from '../time.ts'
-import { statusMeta } from '../components/StatusBadge.tsx'
+import { StateChip } from '../design/StateMark.tsx'
+import { standingOf } from '../now.ts'
+import { stateOfPr, wordOf } from '../../shared/workState.ts'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { Step } from '../components/Focus.tsx'
 import { useNext } from '../components/Moves.tsx'
@@ -49,7 +51,7 @@ export function PrPage({
   onTour: () => void
   onTicket: (id: string) => void
 }) {
-  const m = statusMeta(pr.status, pr.mine)
+  const own = stateOfPr(pr)
   const busy = busyPr(pr)
   const key = `${pr.id}:${pr.explain?.endedAt ?? ''}`
   const [line, setLine] = useState(headlines.get(key))
@@ -100,7 +102,7 @@ export function PrPage({
       ? { who: 'you', state: 'asks', line: 'The agent asks you', tone: 'wait' }
       : { who: 'nobody', state: 'waiting', line: pr.flow.why, tone: 'idle' }
   const here = nowOf(nextQ, fallback)
-  const stands = busy ? (pr.status === 'queued' ? 'Queued' : 'Working') : asks ? 'Asks you' : m.label
+  const at = standingOf(here, own) ?? own
   const step =
     !busy &&
     !asks &&
@@ -128,15 +130,14 @@ export function PrPage({
         back={back}
         below
         head={
-          <div className="ios-head pb-1">
+          <div className="ios-head pb-3">
             <p className="ios-foot ios-dim">
               {repoOf(pr)}#{pr.number}
               {stackAt}
             </p>
             <h1 className="mt-1 ios-title2">{pr.title}</h1>
             <p className="mt-2 flex flex-wrap items-center gap-x-2 ios-sub ios-dim">
-              <span className={`ios-dot ${m.dot} ${busy ? 'animate-pulse' : ''}`} />
-              <span className="text-fg-2">{stands}</span>
+              <StateChip at={at} />
               <span className="text-ok-text ios-num">+{pr.additions}</span>
               <span className="text-fail-text ios-num">−{pr.deletions}</span>
               <span className="ios-num">{short(pr.updatedAt, now)}</span>
@@ -162,7 +163,7 @@ export function PrPage({
             inline
             shipping={
               <ShippingVital
-                title={stands}
+                title={wordOf(at)}
                 tone={here.tone === 'idle' ? 'run' : here.tone}
                 busy={busy}
                 at={busy ? 1 : 2}

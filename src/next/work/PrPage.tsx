@@ -92,6 +92,7 @@ import {
 } from '../../thread/Discussion.tsx'
 import { nowOf } from '../../thread/Dock.tsx'
 import { DomainView } from '../../thread/DomainView.tsx'
+import { lookOf, stateOfPr, wordOf, type Standing } from '../../../shared/workState.ts'
 import { TITLE } from '../../thread/PrThread.tsx'
 import { useStackNext } from '../../thread/StackNext.tsx'
 import { useLaneActions } from '../../thread/Vitals.tsx'
@@ -418,8 +419,10 @@ export function NextPrThread(given: PrThreadProps) {
     driver = nextQ.data?.driver
   const sentence = sayOf(now, driver && ![pr.id, `pr:${pr.id}`].includes(driver.key) ? driver.label : undefined)
   // red checks on a PR nobody is working on or asking about: the chip says so, and the sentence names what fails
-  const red = !busy && !asked && !pr.closed && !pr.merged && ciRed(pr.ci, pr.status)
-  const chip = red ? { tone: 'fail' as const, label: 'CI red' } : chipOf(now)
+  // (not over fixes held for Publish: they are sent first, and CI runs again on them)
+  const own = stateOfPr(pr)
+  const red = !busy && !asked && !pr.closed && !pr.merged && own.state !== 'publish' && ciRed(pr.ci, pr.status)
+  const chip: Standing = red ? { state: 'ci' } : chipOf(now, own)
   // when it asks, the chip says so and the sentence is the question itself (the box below is its answer box)
 
   // --- the one action, by the flow's next step ----------------------------------------------------------------------
@@ -1472,8 +1475,8 @@ export function NextPrThread(given: PrThreadProps) {
           feed: all,
           working,
           since: now.since ?? job?.startedAt,
-          tone: chip.tone,
-          label: chip.label,
+          tone: lookOf(chip.state).tone,
+          label: wordOf(chip),
           line: working && now.who === 'agent' ? now.line : undefined,
           detail: working && now.state === 'queued' ? now.detail : undefined,
         }}

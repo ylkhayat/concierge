@@ -45,7 +45,8 @@ import {
 } from 'react'
 import { atLeast, bandOf, type Band } from '../../design/bands.ts'
 import { Button, IconButton } from '../../design/Button.tsx'
-import { Chip } from '../../design/Chip.tsx'
+import { StateChip } from '../../design/StateMark.tsx'
+import type { Standing } from '../../../shared/workState.ts'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Slot } from '../../design/Slot.tsx'
 import { anchorTo, hide, placeNow } from '../../design/pop.ts'
@@ -477,7 +478,7 @@ export function WorkLayout({
   primary?: ReactNode // the one action, chosen by state; none when nothing waits
   primaryWait?: boolean // who has the move isn't read yet: the slot holds its place
   more: MenuItem[]
-  chip: { tone: StatusTone; label: string }
+  chip: Standing
   say: { lead: string; rest: string; time: string }
   sayTip: string // the sentence, and the same in full for the pointer and the keyboard
   statusWait?: boolean // how it stands is not read yet: a still bar in the status's place, then the chip and the sentence once
@@ -697,9 +698,7 @@ export function WorkLayout({
               </StopAbove.Provider>
             )}
             <Team on={subject} />
-            <Chip dot={chip.tone} live={live.working}>
-              {chip.label}
-            </Chip>
+            <StateChip at={chip} />
             <Tip text={sayTip} side="bottom">
               <p role="status" className="work-say">
                 <b>{say.lead}</b>

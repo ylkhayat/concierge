@@ -3,26 +3,14 @@
 // can never say different things about the same moment.
 import type { Now } from '../../../server/contract.ts'
 import { PHASES } from '../../phases.ts'
+import { standingOf } from '../../now.ts'
+import type { Standing } from '../../../shared/workState.ts'
 import { LEADING_MARK } from '../../../server/agentName.ts'
 
-const NOT_STARTED = /^Not started:\s*/i
-export type ChipTone = 'idle' | 'run' | 'wait' | 'ok' | 'fail'
+const SAID = /^(Not started|Ready for you):\s*/i
 
-/** The status chip: the Now line in a word or two, in its tone. */
-export function chipOf(n: Now): { tone: ChipTone; label: string } {
-  const tone = n.tone
-  if (n.state === 'replanning') return { tone, label: 'Re-planning' }
-  if (n.state === 'failed') return { tone: 'fail', label: 'Failed' }
-  if (n.state === 'done')
-    return { tone, label: /\bmerged\b/i.test(n.line) ? 'Merged' : /\bclosed\b/i.test(n.line) ? 'Closed' : 'All clear' }
-  if (n.who === 'agent') return { tone, label: n.state === 'queued' ? 'Queued' : 'Working' }
-  if (n.who === 'concierge') return { tone, label: n.state === 'queued' ? 'Queued' : 'Concierge at work' }
-  // a ticket nobody has started: the chip says so, and the sentence is who has the move (sayOf)
-  if (n.who === 'you' && NOT_STARTED.test(n.line)) return { tone, label: 'Not started' }
-  if (n.who === 'you') return { tone, label: n.state === 'asks' ? 'Asks you' : 'Your move' }
-  if (n.who === 'reviewers') return { tone, label: 'With reviewers' }
-  return { tone, label: 'Waiting' }
-}
+/** The status chip: the Now line as a state of the table. `own`: the state the lists give the same work. */
+export const chipOf = (n: Now, own?: Standing): Standing => standingOf(n, own) ?? { state: 'clear' }
 
 /** The sentence beside the chip. While an agent works it is the phase; otherwise who has the move and why. `driver`:
  *  another page's agent drives this one, and is named. It carries no age: the list beside the page has one of its own
@@ -30,15 +18,12 @@ export function chipOf(n: Now): { tone: ChipTone; label: string } {
 export function sayOf(n: Now, driver?: string): { lead: string; rest: string; time: string } {
   const working = (n.who === 'agent' || n.who === 'concierge') && (n.state === 'working' || n.state === 'running')
   const from = driver ? `driven from ${driver}` : ''
-  // the chip says "Failed": the sentence is the reason alone
+  // the chip says "Failed" or "Interrupted": the sentence is the reason alone
   if (n.state === 'failed')
     return { lead: reasonOf(n.line), rest: [n.detail, from].filter(Boolean).join(' · '), time: '' }
   if (working) return { lead: n.detail || n.line, rest: from, time: '' }
-  // the chip says "Not started": the sentence is the rest ("Yours to run")
-  const line =
-    n.who === 'you' && NOT_STARTED.test(n.line)
-      ? n.line.replace(NOT_STARTED, '').replace(/^./, (c) => c.toUpperCase())
-      : n.line
+  // the chip says "Not started" or "Ready for you": the sentence is the rest ("Yours to run", "2 ways forward")
+  const line = n.who === 'you' ? n.line.replace(SAID, '').replace(/^./, (c) => c.toUpperCase()) : n.line
   return { lead: line, rest: [n.detail, from].filter(Boolean).join(' · '), time: '' }
 }
 /** A failed Now line without the word the chip already says: "The agent's run failed: pnpm test failed" is "pnpm test failed". */
@@ -46,7 +31,7 @@ export function reasonOf(line: string): string {
   const run = /^The agent's run failed(?:: ([\s\S]+))?$/.exec(line)
   if (run) return run[1] ?? 'It did not say why'
   const cut = /^The agent's run was interrupted(?:: ([\s\S]+))?$/.exec(line)
-  if (cut) return cut[1] ? `Interrupted: ${cut[1]}` : 'Interrupted'
+  if (cut) return cut[1] ?? 'It stopped before it finished'
   const op = /^(.+?) failed(?:: ([\s\S]+))?$/.exec(line)
   if (op) return op[2] ? `${op[1]}: ${op[2]}` : op[1]
   return line
@@ -104,7 +89,7 @@ export function ciText(
   if (ci?.state === 'success') return { tone: 'ok', text: 'Green' }
   return { tone: 'idle', text: 'Not known' }
 }
-/** The header over a red CI: the chip says "CI red", the sentence names what fails, and what the page said before follows it. */
+/** The header over a red CI: the chip says "CI failing", the sentence names what fails, and what the page said before follows it. */
 export function ciSay(
   was: { lead: string; rest: string; time: string },
   ci: CiRead | undefined,

@@ -210,8 +210,8 @@ test("your PR in the list: purple beats red, a question beats red, red beats the
     return `${r.status}:${r.flow.state}`
   }
   // a fix or a draft waits for Publish: purple, red or not, approved or not
-  assert.equal(at({ said: S('fixed'), red: true }), 'in-review:fixed')
-  assert.equal(at({ said: S('fixed'), approved: true }), 'in-review:fixed')
+  assert.equal(at({ said: S('fixed', 'to-publish'), red: true }), 'to-publish:fixed')
+  assert.equal(at({ said: S('fixed', 'to-publish'), approved: true }), 'to-publish:fixed')
   // the stack's agent needs you, or works on it: that stands over red
   assert.equal(at({ said: S('asks', 'ready'), red: true }), 'ready:asks')
   // the stack found nothing (or its fixes are on GitHub) but CI is red: red, Fix CI
@@ -225,6 +225,33 @@ test("your PR in the list: purple beats red, a question beats red, red beats the
   // no word from the stack: the PR's own flow decides (and orders red there itself, after a push it owes)
   assert.equal(at({ red: true }), 'clear:own')
   assert.equal(at({ work: S('needs-fix') }), 'in-review:needs-fix')
+})
+
+test('what is held for Publish has a status of its own, before the approval and before red', async () => {
+  const { stackFlow, statusOfFlow } = await import('./flow.ts')
+  const of = (state: string, more = {}) =>
+    statusOfFlow({ state, step: 3, why: '', also: [] } as never, { mine: true, ...more } as never, false)
+  assert.equal(of('fixed'), 'to-publish')
+  assert.equal(of('fixed', { reviewDecision: 'APPROVED' }), 'to-publish')
+  assert.equal(of('ci-failed', { reviewDecision: 'APPROVED' }), 'ci-failed')
+  assert.equal(of('feedback', { reviewDecision: 'APPROVED' }), 'approved')
+  const by = { run: 'r', at: '1', state: 'marked' } as never
+  assert.equal(stackFlow(by, true)?.status, 'to-publish')
+  assert.equal(stackFlow(by, false)?.status, 'in-review') // nothing of it is held: the reviewers have it
+})
+
+test('a conflict is said over "with reviewers", never over what is held for Publish', () => {
+  const S = (state: string, status: string) => ({ status, flow: { state, step: 3, why: state, also: [] } }) as never
+  const at = (said: never) =>
+    viewFlow({ red: false, approved: false, own: () => S('own', 'clear'), said, conflict: true }).status
+  assert.equal(at(S('waiting', 'in-review')), 'conflict')
+  assert.equal(at(S('fixed', 'to-publish')), 'to-publish')
+})
+
+test('a PR whose agent left something running says what it waits for', () => {
+  const base = { mine: true, hasCheckout: true, headSha: 'h', awaiting: 0 } as unknown as FlowIn
+  assert.equal(flowOf({ ...base, waits: '"pnpm eval"', waitsFor: 'a job' }).waits, 'a job')
+  assert.equal(flowOf(base).waits, undefined)
 })
 
 // the live case: #5844 merged, the list still said 'Approved · ready to merge' and offered Merge (the stack's last word won)

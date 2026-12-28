@@ -1,39 +1,22 @@
-// Tickets: by team and repo, in the board's groups (the rare ones folded). A row swipes left for Stop, Run and Linear.
+// Tickets: by team and repo, under the desktop list's headings (the rare ones folded). A row swipes left for Stop, Run and Linear.
 import { CircleEllipsis } from 'lucide-react'
 import { useState } from 'react'
 import { short } from '../time.ts'
 import type { TicketView } from '../lib.ts'
-import { groupOf, GROUPS } from '../components/ExecList.tsx'
+import { tierOf, TIERS } from '../components/ExecList.tsx'
+import { ticketWhy } from '../next/shell/workRows.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Cell, Chips, Group, NavIcon, Screen, SkeletonGroup } from './kit.tsx'
-import { keep, kept, ticketWaits, useTicketActs, type Toast } from './parts.tsx'
-
-/** What a ticket's row says under its title: its id, its repo when there is a choice, and what it waits on. */
-export function ticketLine(t: TicketView, manyRepos: boolean) {
-  const state = t.queued
-    ? 'queued'
-    : t.busy
-      ? `agent at work${t.run?.phase ? ` · ${t.run.phase}` : ''}`
-      : t.bucket === 'needs-you'
-        ? 'asked you'
-        : t.bucket === 'tend'
-          ? 'needs fixing'
-          : /^(to ?do|in progress|backlog|triage)$/i.test(t.state)
-            ? undefined
-            : t.state
-  return [t.id, manyRepos && t.repo ? t.repo.split('/')[1] : undefined, state].filter(Boolean).join(' · ')
-}
+import { keep, kept, RULES, ticketWaits, useTicketActs, type Toast } from './parts.tsx'
 
 function TicketRow({
   t,
-  dot,
   manyRepos,
   now,
   toast,
   onOpen,
 }: {
   t: TicketView
-  dot: string
   manyRepos: boolean
   now: number
   toast: Toast
@@ -42,9 +25,9 @@ function TicketRow({
   const acts = useTicketActs(t, toast)
   return (
     <Cell
-      dot={t.busy ? `${dot} animate-pulse` : dot}
+      at={ticketWhy(t, RULES).state}
       text={t.title}
-      sub={ticketLine(t, manyRepos)}
+      sub={[t.id, manyRepos && t.repo ? t.repo.split('/')[1] : undefined].filter(Boolean).join(' · ')}
       trail={<span className="ios-num">{short(t.updatedAt, now)}</span>}
       onClick={() => onOpen(t.id)}
       acts={acts}
@@ -133,25 +116,17 @@ export function TicketsTab({
           <Empty className="py-16" title="No tickets yet" hint="Tickets assigned to you in Linear show up here." />
         )
       ) : (
-        GROUPS.map((g) => {
-          const rows = list.filter((t) => groupOf(t).id === g.id)
+        TIERS.map((g) => {
+          const rows = list.filter((t) => tierOf(t) === g.id)
           return (
             <Group
               key={g.id}
               head={g.title}
               n={rows.length}
-              folded={['backlog', 'shipped', 'triage', 'handed'].includes(g.id)}
+              folded={['review', 'clear', 'later', 'handed'].includes(g.id)}
             >
               {rows.map((t) => (
-                <TicketRow
-                  key={t.id}
-                  t={t}
-                  dot={g.dot ?? 'bg-fg-4'}
-                  manyRepos={manyRepos}
-                  now={now}
-                  toast={toast}
-                  onOpen={onOpen}
-                />
+                <TicketRow key={t.id} t={t} manyRepos={manyRepos} now={now} toast={toast} onOpen={onOpen} />
               ))}
             </Group>
           )

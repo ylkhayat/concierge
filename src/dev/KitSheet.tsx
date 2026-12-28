@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { Chip } from '../components/Chip.tsx'
 import { StatusBadge } from '../components/StatusBadge.tsx'
+import type { PrFacts } from '../../shared/workState.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Button } from '../design/Button.tsx'
@@ -232,15 +233,15 @@ function Badges() {
       <Row label="StatusBadge">
         {(['new', 'preparing', 'ready', 'in-review', 'reviewed', 'failed', 'conflict', 'approved'] as const).map(
           (s) => (
-            <StatusBadge key={s} status={s} />
+            <StatusBadge key={s} pr={demoPr(s)} />
           ),
         )}
       </Row>
       <Row label="… compact">
-        <StatusBadge status="ready" compact />
-        <StatusBadge status="failed" compact />
-        <StatusBadge status="preparing" compact />
-        <StatusBadge status="approved" compact />
+        <StatusBadge pr={demoPr('ready')} compact />
+        <StatusBadge pr={demoPr('failed')} compact />
+        <StatusBadge pr={demoPr('preparing')} compact />
+        <StatusBadge pr={demoPr('approved')} compact />
         <span className="text-meta text-fg-4">hover one: its word</span>
       </Row>
       <Row label="StateBadge">
@@ -935,6 +936,8 @@ function MotionDemo() {
     </>
   )
 }
+
+const demoPr = (status: string): PrFacts => ({ status, flow: { state: '' } })
 
 export function KitSheet() {
   return (

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PrView, TicketView } from '../../../server/index.ts'
+import { lookOf } from '../../../shared/workState.ts'
 import { inboxOf, needsYou, summaryOf, shippedToday, thenOf, toReview, type Rank, type Rules } from './waiting.ts'
 
 // the lists' own rules, as they stand in PrList.tsx (waiting) and ExecList.tsx (groupOf)
@@ -119,36 +120,36 @@ test('a ticket is yours to start only while nothing has touched it', () => {
 })
 
 test('what waits on you is amber, never the blue of an agent at work', () => {
-  const tone = (p: PrView) => inboxOf([p], [], rules)[0]?.tone
+  const tone = (p: PrView) => lookOf(inboxOf([p], [], rules)[0].state.state).tone
   assert.equal(tone(pr(1, { status: 'ready' })), 'wait')
   assert.equal(tone(pr(1, { mine: true, status: 'new', awaiting: 1 })), 'wait')
 })
 
 test('why it waits is said in plain words', () => {
   const why = (prs: PrView[], tickets: TicketView[] = []) => inboxOf(prs, tickets, rules)[0]?.why
-  assert.equal(why([pr(1, { status: 'ready' })]), 'Waits for your review')
-  assert.equal(why([pr(1, { status: 'in-review' })]), 'You are partway through this review')
-  assert.equal(why([pr(1, { mine: true, status: 'new', awaiting: 2, unresolved: 3 })]), '2 review threads to answer')
-  assert.equal(why([pr(1, { mine: true, status: 'new', awaiting: 1 })]), '1 review thread to answer')
-  assert.equal(why([pr(1, { mine: true, status: 'approved' })]), 'Approved: yours to merge')
+  assert.equal(why([pr(1, { status: 'ready' })]), 'Ready for you')
+  assert.equal(why([pr(1, { status: 'in-review' })]), 'Ready for you · partway through')
+  assert.equal(why([pr(1, { mine: true, status: 'new', awaiting: 2, unresolved: 3 })]), 'Threads to answer · 2')
+  assert.equal(why([pr(1, { mine: true, status: 'new' })]), 'Threads to answer · in the review itself')
+  assert.equal(why([pr(1, { mine: true, status: 'approved' })]), 'Approved')
   assert.equal(
     why([pr(1, { mine: true, status: 'reviewed', flow: { state: 'ci-failed', step: 3, why: '', also: [] } })]),
-    'CI is red',
+    'CI failing',
   )
-  assert.equal(why([pr(1, { status: 'interrupted' })]), 'Its run was interrupted')
-  assert.equal(why([], [ticket('AC-1', 'needs-you')]), 'Asked you a question')
+  assert.equal(why([pr(1, { status: 'interrupted' })]), 'Interrupted')
+  assert.equal(why([], [ticket('AC-1', 'needs-you')]), 'Asks you')
   assert.equal(
     why([], [ticket('AC-1', 'in-progress', { run: { state: 'failed', phase: 'checking' } as TicketView['run'] })]),
-    'Its run failed while running checks',
+    'Failed · while running checks',
   )
-  assert.equal(why([], [ticket('AC-1', 'todo', { run: { state: 'failed' } as TicketView['run'] })]), 'Its run failed')
+  assert.equal(why([], [ticket('AC-1', 'todo', { run: { state: 'failed' } as TicketView['run'] })]), 'Failed')
   assert.equal(
     why([], [ticket('AC-1', 'tend', { pr: { ci: 'success', openThreads: 2 } as TicketView['pr'] })]),
-    '2 review threads to answer',
+    'Threads to answer · 2',
   )
   assert.equal(
     why([], [ticket('AC-1', 'tend', { pr: { ci: 'failure', openThreads: 1 } as TicketView['pr'] })]),
-    'CI is red on its PR, 1 thread to answer',
+    'CI failing · 1 thread to answer',
   )
   for (const i of inboxOf(
     [pr(1, { status: 'ready' }), pr(2, { mine: true, status: 'new' })],
@@ -231,9 +232,9 @@ test("the home pane gets one line per kind under each counted section, and its s
   assert.deepEqual(
     s[0].kinds.map((k) => [k.label, k.n, k.first.id]),
     [
-      ['Asked you a question', 2, 'AC-2'],
-      ['Approved: yours to merge', 1, 'acme/app#3'],
-      ['Review threads to answer', 2, 'acme/app#4'],
+      ['Asks you', 2, 'AC-2'],
+      ['Approved', 1, 'acme/app#3'],
+      ['Threads to answer', 2, 'acme/app#4'],
     ],
   )
   assert.equal(

@@ -5,19 +5,39 @@ import { chipOf, ledgerLabel, askOf, plainAsk, reasonOf, sayOf, sayText } from '
 
 const now = (n: Partial<Now>): Now => ({ who: 'nobody', state: 'waiting', line: '', tone: 'idle', ...n })
 
-test('the chip says the Now line in a word or two', () => {
-  assert.deepEqual(chipOf(now({ who: 'agent', state: 'working', tone: 'run' })), { tone: 'run', label: 'Working' })
-  assert.equal(chipOf(now({ who: 'agent', state: 'queued', tone: 'run' })).label, 'Queued')
-  assert.equal(chipOf(now({ who: 'you', state: 'asks', tone: 'wait' })).label, 'Asks you')
-  assert.equal(chipOf(now({ who: 'you', state: 'ready', tone: 'wait' })).label, 'Your move')
-  assert.equal(
-    chipOf(now({ who: 'you', state: 'ready', line: 'Not started: yours to run', tone: 'wait' })).label,
-    'Not started',
-  )
-  assert.deepEqual(chipOf(now({ state: 'failed', tone: 'idle' })), { tone: 'fail', label: 'Failed' })
-  assert.equal(chipOf(now({ state: 'done', line: 'It is merged', tone: 'ok' })).label, 'Merged')
-  assert.equal(chipOf(now({ state: 'done', line: 'Nothing waits on you', tone: 'ok' })).label, 'All clear')
-  assert.equal(chipOf(now({ who: 'reviewers' })).label, 'With reviewers')
+test('the chip says the Now line as a state of the table', () => {
+  const state = (n: Partial<Now>) => chipOf(now({ line: 'said', ...n })).state
+  assert.equal(state({ who: 'agent', state: 'working' }), 'working')
+  assert.equal(state({ who: 'agent', state: 'queued' }), 'queued')
+  assert.equal(state({ who: 'you', state: 'asks' }), 'asks')
+  assert.equal(state({ who: 'you', state: 'ready' }), 'reviewed')
+  assert.equal(state({ who: 'you', state: 'ready', line: 'Not started: yours to run' }), 'notstarted')
+  assert.equal(state({ state: 'failed' }), 'failed')
+  assert.equal(state({ state: 'done', line: 'It is merged' }), 'merged')
+  assert.equal(state({ state: 'done', line: 'Nothing waits on you' }), 'clear')
+  assert.equal(state({ who: 'reviewers' }), 'reviewers')
+  assert.equal(chipOf(now({})).state, 'clear') // nothing said yet
+})
+
+test('the header says the state the lists say, where nobody is at work', () => {
+  const ready = now({ who: 'you', state: 'ready', line: 'Ready for you: 2 ways forward' })
+  assert.equal(chipOf(ready, { state: 'publish' }).state, 'publish')
+  assert.equal(chipOf(ready, { state: 'rebase' }).state, 'rebase')
+  assert.equal(chipOf(ready, { state: 'threads', note: '3' }).note, undefined) // the count is a row's to say
+  assert.equal(chipOf(ready, { state: 'reviewers' }).state, 'reviewed') // it has something to offer: that is yours
+  assert.equal(chipOf(now({ who: 'reviewers', line: 'Waits on reviewers' }), { state: 'ci' }).state, 'ci')
+  // a ticket whose agent asked on the tracker, with no run of ours: the list's question, not "Not started"
+  assert.equal(chipOf({ ...ready, line: 'Not started: yours to run' }, { state: 'asks' }).state, 'asks')
+  // an agent at work, or its question, is said over all of it
+  assert.equal(chipOf(now({ who: 'agent', state: 'working', line: 'x' }), { state: 'publish' }).state, 'working')
+  assert.equal(chipOf(now({ who: 'you', state: 'asks', line: 'x' }), { state: 'publish' }).state, 'asks')
+  // what the list still has at work while the page has heard it ended
+  assert.equal(chipOf(now({ state: 'done', line: 'Nothing waits on you' }), { state: 'working' }).state, 'clear')
+})
+
+test('what the chip says is not said again beside it', () => {
+  const ready = now({ who: 'you', state: 'ready', line: 'Ready for you: 2 ways forward' })
+  assert.equal(sayText(sayOf(ready)), '2 ways forward')
 })
 
 test('while an agent works the sentence is the phase and how long; otherwise who has the move and why', () => {
@@ -82,7 +102,8 @@ test('a failed run says its reason once: the chip already says failed', () => {
     'pnpm test failed: 2 tests in server/billing.test.ts',
   )
   assert.equal(reasonOf("The agent's run failed"), 'It did not say why')
-  assert.equal(reasonOf("The agent's run was interrupted: machine slept"), 'Interrupted: machine slept')
+  assert.equal(reasonOf("The agent's run was interrupted: machine slept"), 'machine slept')
+  assert.equal(reasonOf("The agent's run was interrupted"), 'It stopped before it finished')
   assert.equal(reasonOf('Smart rebase failed: conflict in billing.ts'), 'Smart rebase: conflict in billing.ts')
 })
 

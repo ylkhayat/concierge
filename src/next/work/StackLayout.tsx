@@ -10,7 +10,7 @@ import type { Domain } from '../../../server/domain.ts'
 import { useAct } from '../../act.ts'
 import { ActivityFeed } from '../../components/ActivityFeed.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
-import type { StatusTone } from '../../design/StateBadge.tsx'
+import { lookOf, wordOf, type Standing } from '../../../shared/workState.ts'
 import { useBasic } from '../../level.ts'
 import { api, enc, param, setParam, type Activity, type PrView } from '../../lib.ts'
 import { useFeed } from '../../live.ts'
@@ -53,7 +53,7 @@ export function StackLayout<Id extends string>({
   back?: { label: string; go: () => void }
   crumb: { text: string; href: string; tip: string } // what it is and where: "Stack of 3 · app"
   name: string
-  chip: { tone: StatusTone; label: string }
+  chip: Standing
   say: { lead: string; rest?: string } // who has the move, then the counts
   meta?: ReactNode // its size, for the details
   more: MenuItem[]
@@ -227,7 +227,13 @@ export function StackLayout<Id extends string>({
       boardCounts={false}
       peekLabel="Intent and understanding"
       picturePeek={peekFacts(facts).length ? <PicturePeek facts={peekFacts(facts)} /> : undefined}
-      live={{ feed, working, since: drive?.live ? drive.since : undefined, tone: chip.tone, label: chip.label }}
+      live={{
+        feed,
+        working,
+        since: drive?.live ? drive.since : undefined,
+        tone: lookOf(chip.state).tone,
+        label: wordOf(chip),
+      }}
       panes={tabs.map((t) => ({
         id: t.id,
         label: t.label,

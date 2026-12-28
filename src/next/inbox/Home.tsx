@@ -6,6 +6,7 @@
 import { K } from '../../design/shortcuts.ts'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
+import { StateMark, stateText } from '../../design/StateMark.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
 import { short } from '../../time.ts'
 import { useNow } from '../../lib.ts'
@@ -15,8 +16,6 @@ import { Calm } from './Inbox.tsx'
 import { plainClick, type Shown } from './Rows.tsx'
 import { useCounts } from './useInbox.ts'
 import type { Item } from './waiting.ts'
-
-const DOT = { wait: 'bg-wait', fail: 'bg-fail', run: 'bg-run', idle: 'bg-fg-4', ok: 'bg-ok' } as const
 
 export function HomePane<T extends Shown>({
   rows,
@@ -62,7 +61,8 @@ export function HomePane<T extends Shown>({
                 <p className="type-title line-clamp-2">{top.title}</p>
                 <p className="type-small mt-1 flex h-5 items-center gap-2 text-fg-3">
                   <span className="shrink-0 font-mono text-meta">{top.ref}</span>
-                  <span className="min-w-0 truncate text-fg-2">{top.why}</span>
+                  <StateMark state={top.state.state} />
+                  <span className={`min-w-0 truncate ${stateText(top.state.state)}`}>{top.why}</span>
                 </p>
                 <div className="mt-4">
                   <Button variant="primary" size="lg" keys={K.listOpen} onClick={() => onOpen(top)}>
@@ -90,7 +90,7 @@ export function HomePane<T extends Shown>({
                 key={r.key}
                 href={hrefOf(r.id)}
                 onClick={plainClick(() => onOpen(r)) as unknown as () => void}
-                lead={<span aria-hidden className={`size-2 rounded-full ${DOT[r.tone]}`} />}
+                lead={<StateMark state={r.state.state} />}
                 {...{ title: <span className="font-normal text-fg-2">{r.title}</span> }}
                 label={r.title}
                 slots={[
@@ -102,7 +102,7 @@ export function HomePane<T extends Shown>({
             {!rows &&
               [0, 1, 2].map((i) => (
                 <div key={i} className="skel-row">
-                  <span className="skel-bar size-2 shrink-0 rounded-full" />
+                  <span className="skel-bar size-4 shrink-0" />
                   <span className="skel-bar w-1/2" />
                 </div>
               ))}

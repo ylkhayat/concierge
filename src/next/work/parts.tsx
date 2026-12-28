@@ -8,6 +8,7 @@ import { useAct } from '../../act.ts'
 import { IconButton } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
+import { StateMark, stateText } from '../../design/StateMark.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
 import { api, isTyping } from '../../lib.ts'
 import { tileOf } from '../../thread/cards.ts'
@@ -86,9 +87,9 @@ export function StackRows({
                 {
                   w: 144,
                   node: (
-                    <span className="inline-flex max-w-full items-center gap-2">
-                      <span aria-hidden className={`dot ${x.dot}`} />
-                      <span className="truncate">{x.state}</span>
+                    <span className="flex items-center gap-2">
+                      {x.at ? <StateMark state={x.at} /> : <span aria-hidden className={`dot ${x.dot}`} />}
+                      <span className={`truncate ${x.at ? stateText(x.at) : ''}`}>{x.state}</span>
                     </span>
                   ),
                   align: 'start',

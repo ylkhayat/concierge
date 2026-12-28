@@ -37,7 +37,7 @@ import type { Now } from '../../../server/contract.ts'
 import { useAct } from '../../act.ts'
 import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
 import { handoverBox, localOnly, useTicketThread, type TicketThreadProps } from '../../components/ExecDetail.tsx'
-import { PHASE_LABEL } from '../../components/ExecList.tsx'
+import { groupOf, PHASE_LABEL } from '../../components/ExecList.tsx'
 import { handedPlaceholder } from '../../components/Handed.tsx'
 import { missingTitle } from '../../components/Missing.tsx'
 import { movesUnder, useNext } from '../../components/Moves.tsx'
@@ -73,6 +73,7 @@ import {
 import { nowOf } from '../../thread/Dock.tsx'
 import { DomainView } from '../../thread/DomainView.tsx'
 import { phaseDoing } from '../../phases.ts'
+import { lookOf, stateOfTicket, wordOf } from '../../../shared/workState.ts'
 import { YOURS } from '../../thread/TicketThread.tsx'
 import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
@@ -298,6 +299,7 @@ export function NextTicketThread(given: TicketThreadProps) {
       .filter(Boolean)
       .join(' · ') || undefined
   // the page's own reading of now, for the moment before /next has said its own (and for a ticket with no run yet)
+  const own = stateOfTicket(t, groupOf(t).id)
   const fallback: Now = t.busy
     ? {
         who: 'agent',
@@ -329,14 +331,16 @@ export function NextTicketThread(given: TicketThreadProps) {
               line: `The agent's run failed${run.error ? `: ${run.error}` : ''}`,
               tone: 'fail',
             }
-          : next
-            ? { who: 'you', state: 'ready', line: YOURS[next](t), tone: 'wait' }
-            : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
+          : next === 'pr' && own.state === 'reviewers' // its PR is open and green: its reviewers have it, as the lists say
+            ? { who: 'reviewers', state: 'waiting', line: 'Waits on reviewers', tone: 'idle' }
+            : next
+              ? { who: 'you', state: 'ready', line: YOURS[next](t), tone: 'wait' }
+              : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
   const now = nowOf(nextQ, fallback),
     driver = nextQ.data?.driver
   const here = run ? [`exec:${run.id}`, run.id, `ticket:${t.id}`] : [`ticket:${t.id}`]
   const sentence = sayOf(now, driver && !here.includes(driver.key) ? driver.label : undefined)
-  const chip = chipOf(now)
+  const chip = chipOf(now, own)
   // when it asks, the chip says so and the sentence is the question itself (the box below is its answer box)
 
   // --- the one action, by where the ticket stands -------------------------------------------------------------------
@@ -644,8 +648,8 @@ export function NextTicketThread(given: TicketThreadProps) {
   const labelOf = (c: ReactNode) => (isValidElement(c) ? textOf((c.props as { label?: ReactNode }).label) : '')
   // (Linear's state is left out where the chip already says it: Todo for "Not started", In Progress for "Working")
   const sameAsChip = (w: string) =>
-    (chip.label === 'Not started' && /^(to ?do|backlog|triage|unstarted)$/i.test(w)) ||
-    (chip.label === 'Working' && /^in progress$/i.test(w))
+    (chip.state === 'notstarted' && /^(to ?do|backlog|triage|unstarted)$/i.test(w)) ||
+    (chip.state === 'working' && /^in progress$/i.test(w))
   const linearRaw = labelOf(chipList.find((c) => nameOfChip(labelOf(c)) === 'Linear state'))
     .replace(/^Linear · /, '')
     .replace(next === 'tend' && now.who === 'you' ? / · (CI red|\d+ open threads?)/g : /$^/, '')
@@ -1014,8 +1018,8 @@ export function NextTicketThread(given: TicketThreadProps) {
           feed: all,
           working,
           since: now.since ?? run?.startedAt,
-          tone: chip.tone,
-          label: chip.label,
+          tone: lookOf(chip.state).tone,
+          label: wordOf(chip),
           line: working && now.who === 'agent' ? now.line : undefined,
           detail: working && now.state === 'queued' ? now.detail : undefined,
         }}

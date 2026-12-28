@@ -53,6 +53,7 @@ export type Flow = {
   why: string // one sentence: what is true right now
   next?: FlowAction
   also: FlowAction[] // other moves that make sense here, quieter
+  waits?: string // working, with no agent at it: what Concierge runs or watches for the agent ("CI", "a job")
   of?: FlowState // while a tool run shows (tool-running, tool-failed): where the PR itself is
 }
 
@@ -77,6 +78,7 @@ export type FlowIn = {
   crit?: { live: boolean; finishes: number; known: boolean; findings?: number; open?: number; blocking?: number } // known: there is a crit session to open or restart; findings: the AI review's comments, open: unresolved
   op?: { label: string; state: 'running' | 'done' | 'failed'; result?: string } // the latest tool run
   waits?: string // what Concierge runs for its agent now (a job, a watch): it is working, not waiting on you
+  waitsFor?: string // the same in a word or two, for its state: "CI", "a job"
 }
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
@@ -128,7 +130,7 @@ export function stackFlow(b: NonNullable<Pr['byStack']>, pending: boolean): Said
   // marked or checked: what Publish lands is the ledger, not the agent's word. Said, but nothing reached it: said so
   if ((b.state === 'marked' || b.state === 'checked') && pending)
     return {
-      status: 'in-review',
+      status: 'to-publish',
       flow: {
         state: 'fixed',
         step: 3,
@@ -235,7 +237,7 @@ export const feedbackIsNewer = (feedbackAt: string | undefined, held: { at: stri
  *  and no CI runs until it is rebased, so the list says that (it sat under All clear with a rebase waiting). */
 export function viewFlow(o: Parameters<typeof viewFlow0>[0] & { conflict?: boolean }): Said {
   const v = viewFlow0(o)
-  return o.conflict && (v.status === 'clear' || v.status === 'approved' || v.status === 'answered')
+  return o.conflict && (['clear', 'approved', 'answered'].includes(v.status) || v.flow.state === 'waiting')
     ? {
         status: 'conflict',
         flow: {
@@ -294,6 +296,7 @@ export function flowOf(f: FlowIn): Flow {
       state: 'working',
       step: 3,
       why: `Concierge runs ${f.waits} for the agent; it is woken when that ends.`,
+      ...(f.waitsFor && { waits: f.waitsFor }),
       also: [],
     }
   if (running)
@@ -364,6 +367,7 @@ export function flowInOf(
     !p.mine && p.myReview && ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'].includes(p.myReview.state)
       ? p.myReview
       : undefined
+  const left = Object.values(state.watches ?? {}).find((w) => w.key === p.id)
   return {
     mine: !!p.mine,
     closed: !!p.closed,
@@ -381,9 +385,10 @@ export function flowInOf(
     askedAgain: !!mineR && mineR.commitId !== p.headSha && !!p.requested,
     job: p.job && { ...p.job, asks: pendingOf(p.job.next) > 0 },
     // a job or watch it left (or a go): the PR is busy with it, its asks wait
-    waits: Object.values(state.watches ?? {})
-      .filter((w) => w.key === p.id)
-      .map((w) => (w.job ? `"${w.job.cmd.slice(0, 60)}"` : 'a watch'))[0],
+    ...(left && {
+      waits: left.job ? `"${left.job.cmd.slice(0, 60)}"` : 'a watch',
+      waitsFor: left.job ? 'a job' : left.cond?.kind === 'ci-green' ? 'CI' : left.cond ? 'a merge' : 'a check',
+    }),
     toPublish:
       !!p.job &&
       p.job.state === 'done' &&
@@ -420,6 +425,9 @@ export function statusOfFlow(flow: Flow, p: Pick<Pr, 'mine' | 'reviewDecision' |
         ? 'queued'
         : 'preparing'
   if (s === 'failed') return j?.state === 'interrupted' ? 'interrupted' : 'failed'
+  // what is held here for Publish comes before everything GitHub says of it, then a red head: neither is ready to merge
+  if (s === 'fixed') return 'to-publish'
+  if (s === 'ci-failed') return 'ci-failed'
   // approved on GitHub: ready for you to merge, whatever crit or open comments still say
   if (p.mine && p.reviewDecision === 'APPROVED') return 'approved'
   switch (s) {
@@ -432,10 +440,7 @@ export function statusOfFlow(flow: Flow, p: Pick<Pr, 'mine' | 'reviewDecision' |
     case 'feedback':
       return 'new'
     case 'in-crit':
-    case 'fixed':
       return 'in-review'
-    case 'ci-failed':
-      return 'ci-failed'
     case 'reviewed':
       return 'reviewed'
     case 'to-review':

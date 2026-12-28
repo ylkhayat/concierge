@@ -256,11 +256,7 @@ export function Overview({
                     <span className={`min-w-0 flex-1 truncate ${here ? 'font-medium text-fg-1' : 'text-fg-2'}`}>
                       {s.title}
                     </span>
-                    {p ? (
-                      <StatusBadge status={p.status} mine={p.mine} compact />
-                    ) : (
-                      <span className="text-meta text-fg-4">not tracked</span>
-                    )}
+                    {p ? <StatusBadge pr={p} compact /> : <span className="text-meta text-fg-4">not tracked</span>}
                   </button>
                 </li>
               )

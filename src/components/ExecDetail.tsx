@@ -48,7 +48,9 @@ import { StackNav, type NavItem } from './StackNav.tsx'
 import { stamp } from '../time.ts'
 import { ConnectCard } from './ConnectCard.tsx'
 import { StatusField, type StatusTone } from './DetailHeader.tsx'
-import { shortNow } from '../now.ts'
+import { standingOf } from '../now.ts'
+import { lookOf, stateOfTicket, wordOf, type WorkTone } from '../../shared/workState.ts'
+import { stateIcon } from '../design/StateMark.tsx'
 import type { Linked } from '../../server/index.ts'
 import { inSettings } from '../copy.ts'
 import { PHASES } from '../phases.ts'
@@ -87,15 +89,13 @@ function stageOf(t: TicketView): { at: number; broken: boolean } {
           : 0
   return { at, broken: tend || out === 'failed' || out === 'refined' || run?.state === 'failed' }
 }
-const NOW_TONE: Record<string, StatusTone> = { fail: 'rose', run: 'blue', ok: 'emerald', wait: 'amber', idle: 'zinc' }
-const GROUP_TONE: Record<string, StatusTone> = {
-  running: 'blue',
-  'needs-you': 'amber',
-  tend: 'rose',
-  failed: 'rose',
-  stalled: 'amber',
-  'in-progress': 'violet',
-  shipped: 'emerald',
+const NOW_TONE: Record<WorkTone, StatusTone> = {
+  publish: 'publish',
+  fail: 'rose',
+  run: 'blue',
+  ok: 'emerald',
+  wait: 'amber',
+  idle: 'zinc',
 }
 
 type Action = ExecView['actions'][number]
@@ -405,13 +405,14 @@ export function useTicketThread({
     </OneLine>
   )
   // one wording: where the Now line has spoken, the pill is its short form and its tone, not the list group's own word
-  const short = shortNow(said)
+  const own = stateOfTicket(t, g.id),
+    at = standingOf(said, own) ?? own
   const statusField = (
     <StatusField
-      label={short ?? g.title}
-      icon={short && g.id !== 'running' && said!.tone === 'run' ? undefined : g.icon}
-      spin={g.id === 'running'}
-      tone={short ? NOW_TONE[said!.tone] : (GROUP_TONE[g.id] ?? 'zinc')}
+      label={wordOf(at)}
+      icon={stateIcon(at.state)}
+      spin={lookOf(at.state).mark.shape === 'ring'}
+      tone={NOW_TONE[lookOf(at.state).tone]}
       steps={STEPS.map((x) => STEP_LABEL[x])}
       {...stageOf(t)}
     />

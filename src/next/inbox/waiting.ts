@@ -3,18 +3,17 @@
 // come in as `rules`, as they do for the desk (desk.ts), so this file and the old lists can never disagree on them.
 // The number of items it yields is the one count the rail's badge, the tab's title and the list's heading show.
 import type { PrView, TicketView } from '../../../server/index.ts'
+import { sayStanding, stateOfPr, stateOfTicket, wordOf, type Standing } from '../../../shared/workState.ts'
 import { phaseDoing } from '../../phases.ts'
 
 export type Rules = { waiting: (p: PrView) => boolean; ticketGroup: (t: TicketView) => string }
-/** The colour of a row's one dot: it waits on you (wait), something broke (fail), an agent is on it (run), yours to start (idle). */
-export type Tone = 'wait' | 'fail' | 'run' | 'idle' | 'ok'
 export type Item = {
   key: string // pr:<id> or ticket:<id>: a PR and a ticket can never share one
   kind: 'pr' | 'ticket'
   id: string // what the address names: owner/repo#12, AC-1
   title: string
-  why: string // why it waits, in plain words
-  tone: Tone
+  state: Standing // where it stands: its mark, its colour, its word (shared/workState.ts)
+  why: string // the same in words, with what belongs beside it ("Threads to answer · 3")
   at: string // since when (ISO): the newest first within a rank
   rank: Rank
   ref: string // where it lives, short: app#12, AC-1
@@ -32,67 +31,37 @@ export const isReview = (i: { rank: Rank }) => i.rank === 'review'
 export const needsYou = <T extends { rank: Rank }>(items: T[]) => items.filter((i) => !isNext(i) && !isReview(i))
 export const toReview = <T extends { rank: Rank }>(items: T[]) => items.filter(isReview)
 
-const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
 const short = (repo: string) => repo.split('/')[1] ?? repo
 
+type Placed = { rank: Rank; state: Standing; why: string }
+const placed = (rank: Rank, state: Standing): Placed => ({ rank, state, why: sayStanding(state) })
+
 /** Where a PR stands in the inbox, if it is in it: the first rule that fits, so one PR is one row. */
-export function prRow(p: PrView, rules: Rules): { rank: Rank; why: string; tone: Tone } | undefined {
+export function prRow(p: PrView, rules: Rules): Placed | undefined {
   if (p.closed || p.aside || busy(p)) return undefined // done, put aside, or an agent has it: nothing for you yet
-  if (p.flow.state === 'asks') return { rank: 'asks', why: 'Asked you a question', tone: 'wait' }
-  if (p.flow.state === 'failed' || p.status === 'failed' || p.status === 'interrupted')
-    return {
-      rank: 'failed',
-      why: p.status === 'interrupted' ? 'Its run was interrupted' : 'Its run failed',
-      tone: 'fail',
-    }
-  if (p.flow.state === 'tool-failed') return { rank: 'failed', why: 'A tool run on it failed', tone: 'fail' }
-  if (p.mine && p.flow.state === 'ci-failed') return { rank: 'yours', why: 'CI is red', tone: 'fail' }
-  if (p.mine && rules.waiting(p)) {
-    const threads = p.awaiting || p.unresolved || 0
-    return {
-      rank: 'yours',
-      why: threads
-        ? `${n(threads, 'review thread')} to answer`
-        : p.status === 'approved'
-          ? 'Approved: yours to merge'
-          : 'New feedback to read',
-      tone: 'wait',
-    }
-  }
-  if (!p.mine && rules.waiting(p))
-    return p.status === 'in-review'
-      ? { rank: 'partway', why: 'You are partway through this review', tone: 'idle' }
-      : { rank: 'review', why: 'Waits for your review', tone: 'wait' }
+  const state = stateOfPr(p)
+  if (p.flow.state === 'asks') return placed('asks', state)
+  if (['failed', 'tool-failed'].includes(p.flow.state) || p.status === 'failed' || p.status === 'interrupted')
+    return placed('failed', state)
+  if (p.mine && (p.flow.state === 'ci-failed' || rules.waiting(p))) return placed('yours', state)
+  if (!p.mine && rules.waiting(p)) return placed(p.status === 'in-review' ? 'partway' : 'review', state)
   return undefined
 }
 
-export function ticketRow(t: TicketView, rules: Rules): { rank: Rank; why: string; tone: Tone } | undefined {
+export function ticketRow(t: TicketView, rules: Rules): Placed | undefined {
   if (t.dimmed || t.aside || t.busy) return undefined
-  const g = rules.ticketGroup(t)
-  if (g === 'needs-you') return { rank: 'asks', why: 'Asked you a question', tone: 'wait' }
-  if (g === 'failed')
-    return {
-      rank: 'failed',
-      why: `Its run failed${t.run?.phase && t.run.phase !== 'done' ? ` while ${phaseDoing(t.run.phase).toLowerCase()}` : ''}`,
-      tone: 'fail',
-    }
-  if (g === 'tend') {
-    const red = t.pr?.ci === 'failure',
-      threads = t.pr?.openThreads ?? 0
-    return {
-      rank: 'yours',
-      why: red
-        ? `CI is red on its PR${threads ? `, ${n(threads, 'thread')} to answer` : ''}`
-        : threads
-          ? `${n(threads, 'review thread')} to answer`
-          : 'Its PR needs fixing',
-      tone: red ? 'fail' : 'wait',
-    }
+  const g = rules.ticketGroup(t),
+    state = stateOfTicket(t, g)
+  if (g === 'needs-you') return placed('asks', state)
+  if (g === 'failed') {
+    const phase = t.run?.phase
+    const note = phase && phase !== 'done' ? `while ${phaseDoing(phase).toLowerCase()}` : undefined
+    return placed('failed', { ...state, ...(note && { note }) })
   }
+  if (g === 'tend') return placed('yours', state)
   // ready to pick and nothing has touched it: no run, queued nowhere, no PR open
-  if (g === 'todo' && !t.queued && !t.run && !t.prs.length)
-    return { rank: 'start', why: 'Yours to start', tone: 'idle' }
+  if (g === 'todo' && !t.queued && !t.run && !t.prs.length) return placed('start', state)
   return undefined
 }
 
@@ -140,25 +109,18 @@ export function shippedToday(prs: PrView[], tickets: TicketView[], now: number) 
   )
 }
 
-/** What kind a row is, in the words the rows use (without the numbers, the phase and the ticket's PR): "2 review threads
- *  to answer" and "CI is red on its PR, 1 thread to answer" are two kinds, "Review threads to answer" and "CI is red". */
-export function kindWords(why: string): string {
-  if (/review threads? to answer/.test(why)) return 'Review threads to answer'
-  return why.replace(/ while .*$/, '').replace(/ on its PR.*$/, '')
-}
-
 /** What waits, for the home pane: under each of the list's counted sections ("Needs you", "To review") one line per kind
  *  that is in it, with how many and the first of its kind. The sums are the list's own counts. */
-export type Kind = { label: string; tone: Tone; n: number; first: Item }
+export type Kind = { label: string; n: number; first: Item }
 export type Summary = { title: string; n: number; kinds: Kind[] }
 export function summaryOf(items: Item[]): Summary[] {
   const group = (title: string, of: Item[]): Summary => {
     const by = new Map<string, Kind>()
     for (const i of of) {
-      const label = kindWords(i.why),
+      const label = wordOf(i.state),
         k = by.get(label)
       if (k) k.n++
-      else by.set(label, { label, tone: i.tone, n: 1, first: i })
+      else by.set(label, { label, n: 1, first: i })
     }
     return { title, n: of.length, kinds: [...by.values()] }
   }

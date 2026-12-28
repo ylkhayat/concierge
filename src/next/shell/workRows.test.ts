@@ -35,43 +35,42 @@ const ticket = (id: string, bucket: string, more: Partial<TicketView> = {}): Tic
   }) as unknown as TicketView
 
 test('what waits on you says what the inbox says; the rest says where it stands, in words', () => {
-  assert.equal(prWhy(pr(1, { status: 'ready' }), rules).why, 'Waits for your review')
-  assert.equal(prWhy(pr(2, { status: 'preparing' }), rules).why, 'An agent is reading it')
-  assert.equal(prWhy(pr(3, { status: 'reviewed' }), rules).why, 'You reviewed it')
-  assert.equal(prWhy(pr(4, { mine: true, status: 'approved' }), rules).why, 'Approved: yours to merge')
-  assert.equal(prWhy(pr(5, { closed: true, merged: true }), rules).why, 'Merged')
+  assert.equal(prWhy(pr(1, { status: 'ready' })).why, 'Ready for you')
+  assert.equal(prWhy(pr(2, { status: 'preparing' })).why, 'Working')
+  assert.equal(prWhy(pr(3, { status: 'reviewed' })).why, 'You reviewed it')
+  assert.equal(prWhy(pr(4, { mine: true, status: 'approved' })).why, 'Approved')
+  assert.equal(prWhy(pr(5, { closed: true, merged: true })).why, 'Merged')
 })
 
-test('a shipped ticket is green only while the CI of its PR is', () => {
+test('a shipped ticket is with its reviewers only while the CI of its PR is', () => {
   const shipped = (ci: string) => ticketWhy(ticket('AC-1', 'shipped', { pr: { ci } as TicketView['pr'] }), rules)
-  assert.deepEqual(shipped('failure'), { why: 'CI is red on its PR', tone: 'fail' })
-  assert.deepEqual(shipped('success'), { why: 'Its PR is open and green', tone: 'ok', quiet: true })
+  assert.deepEqual(shipped('failure'), { state: { state: 'ci' }, why: 'CI failing' })
+  assert.deepEqual(shipped('success'), { state: { state: 'reviewers' }, why: 'With reviewers' })
 })
 
-test('red CI is said in the section it sits in, with its threads, unless the agent asks', () => {
+test('red CI is said with its threads, unless the agent asks', () => {
   const red = pr(1, { mine: true, status: 'ci-failed', awaiting: 2 })
-  assert.equal(prWhy(red, rules).why, 'CI is red · 2 review threads to answer')
-  assert.equal(
-    prWhy({ ...red, flow: { state: 'asks', step: 3, why: '', also: [] } }, rules).why,
-    'Asked you a question',
-  )
+  assert.equal(prWhy(red).why, 'CI failing · 2 threads to answer')
+  assert.equal(prWhy({ ...red, flow: { state: 'asks', step: 3, why: '', also: [] } }).why, 'Asks you')
 })
 
 test('a ticket says its state: a question, a failed run, the phase, ready, handed over', () => {
-  assert.equal(
-    ticketWhy(ticket('AC-1', 'needs-you'), { ...rules, ticketGroup: () => 'needs-you' }).why,
-    'Asked you a question',
-  )
-  assert.equal(
-    ticketWhy(ticket('AC-2', 'in-progress', { busy: true }), rules, () => 'Implementing').why,
-    'An agent is on it',
-  )
+  assert.equal(ticketWhy(ticket('AC-1', 'needs-you'), { ...rules, ticketGroup: () => 'needs-you' }).why, 'Asks you')
+  assert.equal(ticketWhy(ticket('AC-2', 'in-progress', { busy: true }), rules, () => 'Implementing').why, 'Working')
   assert.equal(
     ticketWhy(
       ticket('AC-3', 'todo', { run: { state: 'done' } as TicketView['run'], prs: [{}] as TicketView['prs'] }),
       rules,
     ).why,
-    'Ready to start',
+    'Not started',
+  )
+  assert.equal(
+    ticketWhy(
+      ticket('AC-5', 'todo', { busy: true, run: { phase: 'implementing' } as TicketView['run'] }),
+      rules,
+      () => 'Implementing',
+    ).why,
+    'Working · implementing',
   )
   assert.equal(ticketWhy(ticket('AC-4', 'handed'), rules).why, 'Handed over')
 })
@@ -114,71 +113,53 @@ test('a held list is drawn under the headings it was shown with: rows of one hea
   )
 })
 
-test('a row says the reason it is in its section first; its other reasons come after a dot', () => {
-  const red = pr(1, { mine: true, status: 'ci-failed', awaiting: 2 }),
-    rebase = pr(2, { mine: true, status: 'conflict' }),
-    rider = pr(3, { mine: true, status: 'clear' })
-  const rows = prRows(
-    [
-      { group: { title: 'CI failing' }, units: [[red, rider]] },
-      { group: { title: 'Needs a rebase' }, units: [[rebase]] },
-    ],
-    rules,
-  )
-  const why = (n: number) => rows.flatMap((s) => s.rows).find((r) => r.id === `acme/app#${n}`)!.why
-  assert.equal(why(1), 'CI is red · 2 review threads to answer')
-  assert.equal(why(2), 'Needs a rebase')
-  assert.equal(why(3), 'All clear') // it rides along: it does not claim the heading's reason
-})
-
-test('a row the inbox files under "Needs you" is under that heading here too, first', () => {
+test('what the agent asks and what failed stand under their own heading, wherever the list sat them', () => {
   const asks = { state: 'asks', step: 3, why: '', also: [] } as PrView['flow']
   const q = pr(102, { status: 'new', flow: asks }),
     idle = pr(103, { status: 'new' }),
-    listed = pr(104, { status: 'ready' })
-  // no such section yet: made, first
-  let rows = prRows([{ group: { title: 'Not started' }, units: [[q], [idle]] }], rules)
-  assert.deepEqual(
-    rows.map((s) => [s.title, s.rows.map((r) => r.id)]),
+    listed = pr(104, { status: 'ready' }),
+    failed = pr(105, { status: 'failed' }),
+    cut = pr(106, { status: 'interrupted' })
+  const shape = (rows: ReturnType<typeof prRows>) => rows.map((s) => [s.title, s.rows.map((r) => r.id.split('#')[1])])
+  // no such heading yet: made, before the ones that come after it, after what waits for Publish
+  let rows = prRows(
     [
-      ['Needs you', ['acme/app#102']],
-      ['Not started', ['acme/app#103']],
-    ],
-  )
-  assert.equal(rows[0].rows[0].section, 'Needs you')
-  // one already: the row joins it, and leaves where it sat
-  rows = prRows(
-    [
-      { group: { title: 'Needs you' }, units: [[listed]] },
-      { group: { title: 'Not started' }, units: [[q]] },
+      { group: { title: 'Ready to publish' }, units: [[pr(1, { mine: true, status: 'to-publish' }), q]] },
+      { group: { title: 'Working' }, units: [[failed]] },
     ],
     rules,
   )
-  assert.deepEqual(
-    rows.map((s) => [s.title, s.rows.length]),
-    [['Needs you', 2]],
+  assert.deepEqual(shape(rows), [
+    ['Ready to publish', ['1']],
+    ['Needs you', ['102']],
+    ['Failing', ['105']],
+  ])
+  assert.equal(rows[1].rows[0].section, 'Needs you')
+  // one already: the row joins it, and leaves where it sat
+  rows = prRows(
+    [
+      { group: { title: 'Bookmarked' }, units: [[q], [idle]] },
+      { group: { title: 'Needs you' }, units: [[listed], [cut]] },
+    ],
+    rules,
   )
-  // a failed run too, and the question stays in the line, after a heading's own reason on Mine
-  const failed = pr(105, { status: 'failed' })
-  assert.equal(prRows([{ group: { title: 'Feedback waiting' }, units: [[failed]] }], rules)[0].title, 'Needs you')
-  const mineAsk = pr(4, { mine: true, status: 'ci-failed', flow: asks })
-  assert.equal(
-    prRows([{ group: { title: 'CI failing' }, units: [[mineAsk]] }], rules)[0].rows[0].why,
-    'Asked you a question',
-  )
-  // tickets: the same, under their own heading
+  assert.deepEqual(shape(rows), [
+    ['Bookmarked', ['103']],
+    ['Needs you', ['104', '106', '102']],
+  ])
+  // tickets: the same headings
   const t = ticketRows(
     [
       { tier: { title: 'Bookmarked' }, units: [[ticket('AC-1', 'needs-you')]] },
-      { tier: { title: 'Ready' }, units: [[ticket('AC-2', 'todo', { prs: [{}] as TicketView['prs'] })]] },
+      { tier: { title: 'Not started' }, units: [[ticket('AC-2', 'todo', { prs: [{}] as TicketView['prs'] })]] },
     ],
     { ...rules, ticketGroup: (x) => (x.id === 'AC-1' ? 'needs-you' : 'todo') },
   )
   assert.deepEqual(
     t.map((s) => [s.title, s.rows.map((r) => r.id)]),
     [
-      ['Waiting on you', ['AC-1']],
-      ['Ready', ['AC-2']],
+      ['Needs you', ['AC-1']],
+      ['Not started', ['AC-2']],
     ],
   )
 })

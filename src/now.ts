@@ -5,6 +5,7 @@
 import type { Gone, Now, Offered, Replan } from '../server/contract.ts'
 import type { Go } from '../server/moves.ts'
 import type { NextSteps } from '../server/next.ts'
+import { groupOfState, wordOf, type AnyState, type Standing } from '../shared/workState.ts'
 
 /** A thread's /next (GET /prs/:id/next, /exec/:run/next), and what a refused Go carries in its body. */
 export type NextView = {
@@ -91,17 +92,52 @@ export function answersOf(v: NextView | undefined): Answer[] {
   return asked.size === 1 ? [...asked.values()][0] : []
 }
 
-/** The Now line in two words, for the header's pill: the same reading, shorter. Undefined: the pill keeps its own. */
-export function shortNow(n: Now | undefined): string | undefined {
+// states the lists put before what an agent offers or the reviewers have: the header says the same one
+const FIRST = new Set<AnyState>(['approved', 'stopped'])
+const pressing = (s: Standing | undefined) =>
+  !!s && (['Ready to publish', 'Needs you', 'Failing'].includes(groupOfState(s.state) ?? '') || FIRST.has(s.state))
+/** What Concierge has at hand for the agent, which is woken when it ends (server/now.ts writes these lines). */
+const waitsFor = (n: Now): string | undefined =>
+  /^Concierge (watches|runs a watch)/.test(n.line)
+    ? 'a check'
+    : /^A side quest runs/.test(n.line)
+      ? 'a side quest'
+      : /^Concierge runs the job/.test(n.line) || /^Concierge runs .* for the agent$/.test(n.line)
+        ? 'a job'
+        : undefined
+
+/** The Now line as a state of the table (shared/workState.ts), for a page's header. `own`: the state the lists give the
+ *  same work (its status): the Now line says who has the move, the list's state says over what, so where nobody works
+ *  the two are one word everywhere. Undefined: nothing is said yet. */
+export function standingOf(n: Now | undefined, own?: Standing): Standing | undefined {
   if (!n?.line) return undefined
-  if (n.state === 'replanning') return 'Re-planning'
-  if (n.state === 'failed') return 'Failed'
-  if (n.state === 'done') return /\bmerged\b/i.test(n.line) ? 'Merged' : /\bclosed\b/i.test(n.line) ? 'Closed' : 'Done'
-  if (n.who === 'agent') return n.state === 'queued' ? 'Queued' : 'Agent working'
-  if (n.who === 'concierge') return n.state === 'queued' ? 'Concierge queued' : 'Concierge running'
-  if (n.who === 'you') return n.state === 'asks' ? 'Waits on you' : n.state === 'ready' ? 'Ready for you' : undefined
-  if (n.who === 'reviewers') return 'With reviewers'
-  return undefined
+  const mine = own && { state: own.state, ...(own.what && { what: own.what }) } // (its note is a row's to say)
+  if (n.state === 'replanning') return { state: 'replanning' }
+  if (n.state === 'failed') return { state: /\brun was interrupted\b/.test(n.line) ? 'cut' : 'failed' }
+  if (n.state === 'done' && /\bmerged\b/i.test(n.line)) return { state: 'merged' }
+  if (n.state === 'done' && /\bclosed\b/i.test(n.line)) return { state: 'closed' }
+  if (n.state === 'queued') return { state: 'queued' }
+  // (its list knows more closely what it is at: publishing, or a wait it is woken from)
+  if (n.who === 'agent') return mine?.state === 'publishing' || mine?.state === 'waiting' ? mine : { state: 'working' }
+  if (n.who === 'concierge') {
+    const what = waitsFor(n)
+    if (what) return { state: 'waiting', what: own?.state === 'waiting' && own.what ? own.what : what }
+    return { state: own?.state === 'publishing' ? 'publishing' : 'working' }
+  }
+  if (n.state === 'asks') return { state: 'asks' }
+  const account = /^Waiting for (an account)\b/.exec(n.line)
+  if (account) return { state: 'waiting', what: account[1] }
+  if (pressing(mine)) return mine
+  // a ticket nobody has started: the chip says so, and the sentence is who has the move
+  if (n.who === 'you' && /^Not started\b/i.test(n.line)) return { state: 'notstarted' }
+  if (n.who === 'you') return { state: 'reviewed' }
+  if (n.who === 'reviewers') return { state: 'reviewers' }
+  return mine && groupOfState(mine.state) !== 'Working' ? mine : { state: 'clear' }
+}
+/** The same as its word alone. Undefined: the pill keeps its own. */
+export const shortNow = (n: Now | undefined, own?: Standing): string | undefined => {
+  const s = standingOf(n, own)
+  return s && wordOf(s)
 }
 
 /** "12s", "4m", "1h 05m": how long since `since`. */

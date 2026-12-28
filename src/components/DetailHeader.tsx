@@ -3,6 +3,7 @@ import { useId, type CSSProperties } from 'react'
 
 const TONE = {
   violet: 'bg-accent/10 text-accent-text ring-accent/25',
+  publish: 'bg-publish/10 text-publish-text ring-publish/25',
   emerald: 'bg-ok/10 text-ok-text ring-ok/25',
   amber: 'bg-wait/10 text-wait-text ring-wait/30',
   rose: 'bg-fail/10 text-fail-text ring-fail/25',

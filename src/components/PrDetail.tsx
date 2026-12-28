@@ -52,7 +52,9 @@ import { type Sync } from './NextPanel.tsx'
 // the graph libraries (React Flow, ELK, Mermaid) load only when the tab opens
 import { Avatar } from './PrList.tsx'
 import { StatusField, type StatusTone } from './DetailHeader.tsx'
-import { shortNow } from '../now.ts'
+import { standingOf } from '../now.ts'
+import { lookOf, stateOfPr, wordOf } from '../../shared/workState.ts'
+import { stateIcon } from '../design/StateMark.tsx'
 import { LinkedPills } from './Linked.tsx'
 import { StackNav, type NavItem } from './StackNav.tsx'
 import type { Linked } from '../../server/index.ts'
@@ -839,22 +841,27 @@ export function usePrThread({
     </div>
   )
   const statusField = (() => {
-    const m = statusMeta(pr.status, pr.mine)
+    const m = statusMeta(pr)
     // one wording: where the Now line has spoken, the pill is its short form and its tone (the status's own
     // word said "Reviewed" or "All clear" while a tool of Concierge's ran)
-    const short = shortNow(said)
+    const at = standingOf(said, stateOfPr(pr)),
+      short = at && wordOf(at)
     const tone = (
-      { fail: 'rose', run: 'blue', ok: 'emerald', wait: 'amber', idle: 'zinc' } as const satisfies Record<
-        string,
-        StatusTone
-      >
-    )[short ? said!.tone : m.kind]
+      {
+        publish: 'publish',
+        fail: 'rose',
+        run: 'blue',
+        ok: 'emerald',
+        wait: 'amber',
+        idle: 'zinc',
+      } as const satisfies Record<string, StatusTone>
+    )[at ? lookOf(at.state).tone : m.kind]
     const steps = pr.mine ? STEPS_MINE : STEPS
     return (
       <StatusField
         label={short ?? m.label + (pr.status === 'approved' && pr.awaiting ? ` · ${pr.awaiting} to answer` : '')}
-        icon={short && !m.spin && said!.tone === 'run' ? undefined : m.icon}
-        spin={m.spin}
+        icon={stateIcon(at?.state ?? m.state)}
+        spin={lookOf(at?.state ?? m.state).mark.shape === 'ring'}
         tone={tone}
         steps={steps}
         at={flow.step >= 4 ? steps.length : flow.step}
@@ -1309,7 +1316,7 @@ export function stackItems(pr: PrView, prs: PrView[]): NavItem[] {
   const tracked = new Map(prs.map((p) => [`${p.repo}#${p.number}`, p]))
   return pr.stack!.map((s) => {
     const t = tracked.get(`${s.repo}#${s.number}`),
-      m = t && statusMeta(t.status, t.mine)
+      m = t && statusMeta(t)
     return {
       id: t?.id ?? `${s.repo}#${s.number}`,
       kind: 'pr' as const,
@@ -1317,6 +1324,7 @@ export function stackItems(pr: PrView, prs: PrView[]): NavItem[] {
       title: s.title,
       url: s.url,
       dot: m?.dot ?? 'bg-fill-strong',
+      at: m?.state,
       state: m?.label ?? 'not requested from you; opens GitHub',
       threads: t?.mine ? t.unresolved : undefined,
     }

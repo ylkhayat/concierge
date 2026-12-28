@@ -497,6 +497,12 @@
     width: 18px;
     height: 18px;
   }
+  .mark-n {
+    font-size: var(--fs-micro);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
   .mark-cut {
     stroke: var(--on-tone);
   }
@@ -532,10 +538,6 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .state-chip-note {
-    flex: none;
-    font-variant-numeric: tabular-nums;
   }
   /* a chip: a short fact or a choice on one line, 24px (28 in a toolbar). It says; as a button it opens something */
   .chip {

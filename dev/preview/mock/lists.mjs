@@ -119,7 +119,7 @@ if (listPrs[2])
 // #103 holds fixes for Publish and conflicts with its base: Publish is next, and no direction offers it (its /next)
 if (listPrs[3])
   Object.assign(listPrs[3], {
-    status: 'in-review',
+    status: 'to-publish',
     mergeable: 'CONFLICTING',
     fixWaiting: true,
     flow: {

@@ -230,6 +230,7 @@ export type Status =
   | 'posting'
   | 'ready'
   | 'in-review'
+  | 'to-publish' // your own PR: fixes or replies are held here until you publish them
   | 'reviewed'
   | 'failed'
   | 'interrupted'

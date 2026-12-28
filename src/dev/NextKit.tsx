@@ -419,9 +419,7 @@ function WorkStates() {
           {STATE_IDS.filter((s) => WORK_STATES[s].group === g).map((s) => (
             <span key={s} className="flex w-72 items-center gap-2">
               <StateMark state={s} />
-              <StateChip
-                at={s === 'waiting' ? { state: s, what: 'CI' } : s === 'threads' ? { state: s, note: '3' } : s}
-              />
+              <StateChip at={s === 'waiting' ? { state: s, what: 'CI' } : s} />
               <span className={`type-meta ${stateText(s)}`}>{actionOf(s)}</span>
             </span>
           ))}

@@ -4,7 +4,7 @@ import { ArrowUpRight, CircleEllipsis } from 'lucide-react'
 import type { PrView, TicketView } from '../lib.ts'
 import { readingList } from '../components/Read.tsx'
 import { waiting } from '../components/PrList.tsx'
-import { statusMeta } from '../components/StatusBadge.tsx'
+import { stateOfPr } from '../../shared/workState.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Cell, Group, Screen, SkeletonGroup, NavIcon, Tap, type BackTo } from './kit.tsx'
 import { RULES, repoOf, TourBody, type Toast } from './parts.tsx'
@@ -52,14 +52,13 @@ export function ReadTab({
         groups.map(({ unit, prs: list }) => (
           <Group key={unit.key} head={unit.kind !== 'pr' ? unit.title : undefined}>
             {list.map((p) => {
-              const m = statusMeta(p.status, p.mine)
               const stale = p.explain?.headSha && p.explain.headSha !== p.headSha
               return (
                 <Cell
                   key={p.id}
-                  dot={m.dot}
+                  at={stateOfPr(p)}
                   text={p.title}
-                  sub={`${repoOf(p)}#${p.number} · ${stale ? 'explained for an earlier push' : m.label}`}
+                  sub={`${repoOf(p)}#${p.number}${stale ? ' · explained for an earlier push' : ''}`}
                   onClick={() => onOpen(p.id)}
                 />
               )

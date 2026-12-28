@@ -117,7 +117,7 @@ export function watchPins() {
       const raw = state.prs[id]
       if (raw?.closed) return [{ key, text: 'Closed or merged', you: false, gone: true }]
       const p = prs.get(id)
-      return p ? [{ key, text: prText(p.status, !!p.mine), you: prYours(p.status, !!p.mine) }] : []
+      return p ? [{ key, text: prText(p), you: prYours(p.status, !!p.mine) }] : []
     }
     const t = tickets.get(id)
     return t ? [{ key, text: ticketText(t.bucket), you: ticketYours(t.bucket), gone: t.bucket === 'closed' }] : []

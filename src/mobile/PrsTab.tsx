@@ -1,16 +1,16 @@
 // Pull requests: to review and yours, a segmented control between the two (each with what waits on you), then the
-// groups: the agent asks you, waiting on you, at work, the rest, done (folded). A row swipes left for Stop, Merge,
+// headings of the desktop's list, what is all clear folded. A row swipes left for Stop, Merge,
 // Explain or GitHub.
 import { CircleEllipsis, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { short } from '../time.ts'
 import { useSettled } from '../settle.ts'
 import type { PrView } from '../lib.ts'
-import { waiting } from '../components/PrList.tsx'
-import { statusMeta } from '../components/StatusBadge.tsx'
+import { headingOf, headings } from '../components/PrList.tsx'
+import { orderOf, stateOfPr } from '../../shared/workState.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Badge, Cell, Group, NavIcon, Screen, Segmented, SkeletonGroup } from './kit.tsx'
-import { busyPr, keep, kept, repoOf, usePrActs, waitsOnYou, type Toast } from './parts.tsx'
+import { keep, kept, repoOf, usePrActs, waitsOnYou, type Toast } from './parts.tsx'
 import { on } from './TicketsTab.tsx'
 
 export function PrRow({
@@ -24,14 +24,13 @@ export function PrRow({
   toast: Toast
   onOpen: (id: string) => void
 }) {
-  const m = statusMeta(p.status, p.mine)
   const acts = usePrActs(p, toast)
   const stack = p.stack ? ` · ${p.stack.findIndex((s) => s.number === p.number) + 1}/${p.stack.length}` : ''
   return (
     <Cell
-      dot={busyPr(p) ? `${m.dot} animate-pulse` : m.dot}
+      at={stateOfPr(p)}
       text={p.title}
-      sub={`${repoOf(p)}#${p.number}${stack} · ${m.label}`}
+      sub={`${repoOf(p)}#${p.number}${stack}`}
       trail={
         <>
           {p.explain?.state === 'done' && <Sparkles className="text-accent" aria-label="explained" />}
@@ -71,21 +70,21 @@ export function PrsTab({
   const open = (prs ?? []).filter((p) => !p.closed)
   const mine = side === 'mine'
   const list = open.filter((p) => !!p.mine === mine)
-  const asks0 = list.filter((p) => !busyPr(p) && p.flow.state === 'asks')
-  const needs0 = list.filter((p) => !busyPr(p) && !asks0.includes(p) && waiting(p))
-  const work0 = list.filter(busyPr)
-  const done0 = list.filter(
-    (p) => !asks0.includes(p) && !needs0.includes(p) && !work0.includes(p) && ['reviewed', 'clear'].includes(p.status),
-  )
-  const rest0 = list.filter((p) => ![...asks0, ...needs0, ...work0, ...done0].includes(p))
+  const press = (p: PrView) => orderOf(stateOfPr(p).state)
   // as on the desktop list (settle.ts): rows keep their group while updates still come in, then move once, so the
   // list under your thumb doesn't reshuffle on every patch
-  const [asks, needs, work, done, rest] = useSettled(
-    [asks0, needs0, work0, done0, rest0].map((ps, i) => ({ t: String(i), units: ps.map((x) => [x]) })),
+  const groups = useSettled(
+    headings.map((t) => ({
+      t,
+      units: list
+        .filter((p) => headingOf(p) === t)
+        .sort((a, b) => press(a) - press(b))
+        .map((x) => [x]),
+    })),
     (x: PrView) => x.id,
     (x) => x.t,
     side,
-  ).map((x) => x.units.flat())
+  ).map((x) => ({ t: x.t, rows: x.units.flat() }))
   const waits = open.filter(waitsOnYou).length
   const row = (p: PrView) => <PrRow key={p.id} p={p} now={now} toast={toast} onOpen={onOpen} />
   const count = (m: boolean) => open.filter((p) => !!p.mine === m)
@@ -135,21 +134,11 @@ export function PrsTab({
         />
       ) : (
         <>
-          <Group head="The agent asks you" n={asks.length} folded={false}>
-            {asks.map(row)}
-          </Group>
-          <Group head="Waiting on you" n={needs.length} folded={false}>
-            {needs.map(row)}
-          </Group>
-          <Group head="Agents at work" n={work.length} folded={false}>
-            {work.map(row)}
-          </Group>
-          <Group head={mine ? 'Waiting on others' : 'Not started'} n={rest.length} folded={false}>
-            {rest.map(row)}
-          </Group>
-          <Group head="Done" n={done.length} folded>
-            {done.map(row)}
-          </Group>
+          {groups.map((g) => (
+            <Group key={g.t} head={g.t} n={g.rows.length} folded={g.t === 'All clear'}>
+              {g.rows.map(row)}
+            </Group>
+          ))}
         </>
       )}
     </Screen>

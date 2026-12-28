@@ -1,5 +1,6 @@
 // Bookmarks: PRs and tickets you want to keep an eye on. They lead their list while they're still open, and every
 // change of their state becomes an alert (one that needs you when it's your move). Keyed like alerts: "pr:<id>", "ticket:<id>".
+import { stateOfPr, wordOf, type PrFacts } from '../shared/workState.ts'
 import { save, state } from './store.ts'
 
 /** What an item is now, in words, and whether that's your move; `gone`: closed, merged or done, so the bookmark ends. */
@@ -48,25 +49,11 @@ export function watch(now: Seen[]): Change[] {
   return changes
 }
 
-// how a PR's state reads (as in the list's badge; your own PRs read a few differently)
-const PR_TEXT: Record<string, string> = {
-  new: 'new',
-  queued: 'queued',
-  preparing: 'being reviewed',
-  posting: 'posting',
-  ready: 'ready for you',
-  'in-review': 'in review',
-  reviewed: 'reviewed',
-  failed: 'failed',
-  interrupted: 'interrupted',
-  'no-checkout': 'without a checkout',
-  clear: 'all clear',
-  approved: 'approved',
-  answered: 'waiting on reviewers',
-  closed: 'closed',
+/** How a PR's state reads inside a sentence ("Now ready for you"): the word every list says (shared/workState.ts). */
+export const prText = (p: PrFacts) => {
+  const s = wordOf(stateOfPr(p))
+  return /^[A-Z]{2}/.test(s) ? s : s[0].toLowerCase() + s.slice(1) // (CI keeps its capitals)
 }
-const MINE_TEXT: Record<string, string> = { new: 'feedback waiting', ready: 'in crit', posting: 'publishing' }
-export const prText = (status: string, mine: boolean) => (mine && MINE_TEXT[status]) || PR_TEXT[status] || status
 export const prYours = (status: string, mine: boolean) =>
   (mine ? ['new', 'approved', 'failed', 'interrupted'] : ['ready', 'in-review', 'failed', 'interrupted']).includes(
     status,

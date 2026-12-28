@@ -12,7 +12,9 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { wordOf, type Standing } from '../../shared/workState.ts'
 import { Btn } from '../design/Btn.tsx'
+import { StateMark, stateText } from '../design/StateMark.tsx'
 import { direction, rubber } from './gesture.ts'
 
 /** A press with the look of the part it is in (ios.css): the kit's button with no recipe of its own. */
@@ -277,9 +279,10 @@ const ACT_W = 76
 // one row open at a time: opening one closes the other
 let openRow: (() => void) | undefined
 
-/** A row: a status dot (or an icon), its title, a line under it, a value at the end and a chevron. Swiped left it
+/** A row: its state's mark (or a dot, or an icon), its title, a line under it, a value at the end and a chevron. Swiped left it
  *  shows `acts`; a tap opens it (or closes the actions, when they show). */
 export function Cell({
+  at,
   dot,
   icon: Icon,
   text,
@@ -292,6 +295,7 @@ export function Cell({
   strong,
   disabled,
 }: {
+  at?: Standing // a piece of work: its state's mark in front, its word first in the line under it (shared/workState.ts)
   dot?: string
   icon?: LucideIcon
   text: ReactNode
@@ -370,13 +374,30 @@ export function Cell({
   }
   const face = (
     <>
-      <span className={Icon ? 'ios-lead ios-lead-icon' : dot ? 'ios-lead' : 'ios-lead-none'}>
-        {Icon ? <Icon aria-hidden /> : dot ? <span className={`ios-dot ${dot}`} /> : null}
+      <span
+        className={at ? 'ios-lead ios-lead-mark' : Icon ? 'ios-lead ios-lead-icon' : dot ? 'ios-lead' : 'ios-lead-none'}
+      >
+        {at ? (
+          <StateMark state={at.state} />
+        ) : Icon ? (
+          <Icon aria-hidden />
+        ) : dot ? (
+          <span className={`ios-dot ${dot}`} />
+        ) : null}
       </span>
       <span className="ios-main">
         <span className="ios-text">
-          <span className={`block ${strong ? 'ios-headline' : 'ios-body'} ${sub ? 'ios-clamp2' : ''}`}>{text}</span>
-          {sub && <span className="mt-0.5 block ios-sub ios-dim ios-one">{sub}</span>}
+          <span className={`block ${strong ? 'ios-headline' : 'ios-body'} ${sub || at ? 'ios-clamp2' : ''}`}>
+            {text}
+          </span>
+          {(sub || at) && (
+            <span className="mt-0.5 block ios-sub ios-dim ios-one">
+              {at && <span className={`font-medium ${stateText(at.state)}`}>{wordOf(at)}</span>}
+              {at?.note && ` · ${at.note}`}
+              {at && sub && ' · '}
+              {sub}
+            </span>
+          )}
         </span>
         {trail !== undefined && <span className="ios-trail ios-sub">{trail}</span>}
         {chevron && (onClick || href) && <ChevronRight aria-hidden className="ios-chev" />}

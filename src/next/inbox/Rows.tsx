@@ -2,12 +2,14 @@
 // places look like one product. A row is a link of ONE height: beside the open item (or in a narrow window) 52px, the
 // title on one line over its meta line (kind, id, why); with the list alone on a wider pane, 36px in columns. Which
 // one is the list pane's own container query (shell.css: .lrow), so nothing is measured and nothing is drawn twice.
-// The gutter holds one glyph: the status dot (its one colour), the check that replaces it, or the box in select mode.
+// The gutter holds one glyph: the mark of its state, the check that replaces it, or the box in select mode. The state's
+// word follows in the same colour (shared/workState.ts); no edge of a row ever says a state.
 import { Check, ChevronRight, CircleDot, GitPullRequest, Layers } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import { SectionLabel } from '../kit/Row.tsx'
 import { short } from '../../time.ts'
-import type { Tone } from './waiting.ts'
+import { StateMark, stateText } from '../../design/StateMark.tsx'
+import { wordOf, type Standing } from '../../../shared/workState.ts'
 
 /** What a row says: the inbox's items are this, and so are Work's lines. */
 export type Line = {
@@ -15,8 +17,8 @@ export type Line = {
   kind: 'pr' | 'ticket'
   id: string
   title: string
-  why: string
-  tone: Tone
+  state: Standing
+  why: string // the state in words, with what belongs beside it
   at: string
   ref: string
   quiet?: boolean // "Up next", or finished: the same row, quieter
@@ -24,8 +26,6 @@ export type Line = {
   stack?: { n: number; of: number } // Work: its place in its stack (rows of one stack follow each other, bottom first)
 }
 export type Shown = Line & { gone?: boolean }
-
-const DOT: Record<Tone, string> = { wait: 'bg-wait', fail: 'bg-fail', run: 'bg-run', idle: 'bg-fg-4', ok: 'bg-ok' }
 
 /** A plain left click goes through `go`; a modified one (new tab, new window) is the browser's. */
 export const plainClick = (go: () => void) => (e: MouseEvent) => {
@@ -76,7 +76,7 @@ export function Row({
         data-dim={item.gone || (pick && !pick.ok) ? '' : undefined}
         className={`lrow ${on && !pick ? 'sel-row' : ''}`}
       >
-        {/* one 16px place: the status dot, the check that replaces it, or in select mode the box */}
+        {/* one 18px place: the state's mark, the check that replaces it, or in select mode the box */}
         <span aria-hidden className="lrow-lead">
           {pick ? (
             <span
@@ -87,7 +87,7 @@ export function Row({
           ) : item.gone ? (
             <Check className="size-3 text-ok-text" />
           ) : (
-            <span className={`lrow-dot ${DOT[item.tone]}`} />
+            <StateMark state={item.state.state} />
           )}
         </span>
         <span className="lrow-title">{item.title}</span>
@@ -103,7 +103,16 @@ export function Row({
             </span>
           )}
           <span className="lrow-why">
-            {dead ? left : pick && !pick.ok && pick.why ? pick.why : item.why}
+            {dead ? (
+              left
+            ) : pick && !pick.ok && pick.why ? (
+              pick.why
+            ) : (
+              <>
+                <span className={`lrow-word ${stateText(item.state.state)}`}>{wordOf(item.state)}</span>
+                {item.state.note && ` · ${item.state.note}`}
+              </>
+            )}
             {item.gone && !dead && <span className="sr-only"> (no longer waits on you)</span>}
           </span>
         </span>
@@ -156,7 +165,10 @@ export function Section({
         act={actOf?.(x)}
       />
     )
-    const group = i.stack && i.stack.n === 1 && i.stack.of > 1 && !pickOf ? rows.slice(at, at + i.stack.of) : undefined
+    // (one of its rows may stand under another heading: the group is the rows that follow on, not the next `of`)
+    let end = at + 1
+    while (i.stack && rows[end]?.stack?.of === i.stack.of && rows[end].stack!.n > rows[end - 1].stack!.n) end++
+    const group = end - at > 1 && !pickOf ? rows.slice(at, end) : undefined
     if (!group) {
       out.push(row(i))
       continue

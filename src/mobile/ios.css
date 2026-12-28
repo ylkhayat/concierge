@@ -365,6 +365,10 @@ a.ios-face {
   margin-right: var(--s-3);
   flex-shrink: 0;
 }
+.ios-lead-mark {
+  width: 18px;
+  margin-right: var(--s-2);
+}
 .ios-lead-icon {
   width: 29px;
   margin-right: 14px;

@@ -107,7 +107,7 @@ export const REST_IDS = Object.keys(REST) as RestId[]
 
 export const lookOf = (s: AnyState): Look => (s in TABLE ? TABLE[s as StateId] : REST[s as RestId])
 export const groupOfState = (s: AnyState): GroupName | undefined =>
-  s in TABLE ? TABLE[s as StateId].group : s === 'replanning' ? 'Working' : undefined
+  s in TABLE ? TABLE[s as StateId].group : s === 'replanning' ? 'Working' : s === 'seen' ? 'All clear' : undefined
 export const actionOf = (s: AnyState): string | undefined => (s in TABLE ? WORK_STATES[s as StateId].action : undefined)
 /** Where a state sorts: the table's own order, then the rest. */
 export const orderOf = (s: AnyState) => {
@@ -117,6 +117,20 @@ export const orderOf = (s: AnyState) => {
 /** The most pressing of several (a stack's one state). */
 export const mostPressing = (all: AnyState[]): AnyState | undefined =>
   all.length ? all.reduce((a, b) => (orderOf(b) < orderOf(a) ? b : a)) : undefined
+
+const TALLY: Record<GroupName, (n: number) => string> = {
+  'Ready to publish': (n) => `${n} ready to publish`,
+  'Needs you': (n) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
+  Failing: (n) => `${n} failing`,
+  Working: (n) => `${n} working`,
+  'With reviewers': (n) => `${n} with reviewers`,
+  'All clear': (n) => `${n} all clear`,
+}
+/** How many stand under each heading, in words and in the headings' order: "2 need you", "1 failing". */
+export const tallyOf = (all: AnyState[]): string[] =>
+  GROUPS.map((g) => [g, all.filter((s) => groupOfState(s) === g).length] as const)
+    .filter(([, n]) => n)
+    .map(([g, n]) => TALLY[g](n))
 
 /** A piece of work's state, and what belongs beside its word: what it waits for ("a job"), how many threads, why it queues. */
 export type Standing = { state: AnyState; what?: string; note?: string }
@@ -163,7 +177,8 @@ export function stateOfPr(p: PrFacts): Standing {
   if (p.status === 'failed' || flow.state === 'failed' || flow.state === 'tool-failed') return { state: 'failed' }
   if (p.status === 'ci-failed' || (p.mine && flow.state === 'ci-failed'))
     return { state: 'ci', ...(n && { note: threads(n) }) }
-  const open: Standing = { state: 'threads', ...(n && { note: String(n) }) }
+  // (changes can be asked for in the review itself, with no thread to count)
+  const open: Standing = { state: 'threads', note: n ? String(n) : 'in the review itself' }
   switch (p.status) {
     case 'conflict':
       return { state: 'rebase', ...(n && { note: threads(n) }) }
@@ -182,7 +197,7 @@ export function stateOfPr(p: PrFacts): Standing {
       // you stopped its review and nothing came since: it is not asked of you as if it were new
       return { state: p.job?.state === 'cancelled' && p.job.headSha === p.headSha ? 'stopped' : 'toreview' }
     default: // ready, in-review: a review to post; on your own, work its agent left
-      if (!p.mine) return { state: 'reviewed' }
+      if (!p.mine) return { state: 'reviewed', ...(p.status === 'in-review' && { note: 'partway through' }) }
       return flow.state === 'waiting' ? { state: 'reviewers' } : n ? open : { state: 'reviewed' }
   }
 }
