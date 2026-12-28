@@ -5,9 +5,10 @@
 // words or label hold `says`). What it opens lies over the page, so nothing around it may move (`push` of
 // src/design/audit/predicates.ts); `inPlace` says of a press that opens a part of the page itself (a card's own
 // editor) that what is under it makes room. `type`: the words written where the press put the cursor.
-//   { wait: '<selector>', still: '<selector>' }
+//   { wait: '<selector>', still: ['<selector>', …], starts?: ['<selector>', …] }
 // `wait`: nothing is pressed; what is still being read arrives (the first element the selector finds). What `still`
 // names was there before it and is where it was, and as wide: a page says while it loads only what the answer keeps.
+// `starts`: the same for what is as wide as its words (a count): where it starts, and not its width.
 import { sleep } from './cdp.mjs'
 
 const FIND = (s) => `(() => {
@@ -22,26 +23,43 @@ const FIND = (s) => `(() => {
   return [r.left + r.width / 2, r.top + r.height / 2]
 })()`
 
-const STAND = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => {
+const STAND = ({ still, starts = [] }) => `${JSON.stringify([...still, ...starts])}.map((sel, i) => {
+  const e = document.querySelector(sel)
+  if (!e) return null
   const r = e.getBoundingClientRect()
-  return [e.className || e.tagName, [r.x, r.y, r.width].map(Math.round).join()]
+  return [r.x, r.y, ...(i < ${still.length} ? [r.width] : [])].map(Math.round).join()
 })`
 async function arrive(s, { js, settle }) {
-  const had = await js(`!!document.querySelector(${JSON.stringify(s.wait)})`),
-    before = await js(STAND(s.still))
-  if (had) return [{ rule: 'error', say: `${s.wait} was there before it was waited for: nothing was seen to arrive` }]
-  for (let i = 0; i < 80 && !(await js(`!!document.querySelector(${JSON.stringify(s.wait)})`)); i++) await sleep(150)
-  if (!(await js(`!!document.querySelector(${JSON.stringify(s.wait)})`)))
-    return [{ rule: 'error', say: `${s.wait} did not arrive` }]
+  const all = [...s.still, ...(s.starts ?? [])],
+    here = `!!document.querySelector(${JSON.stringify(s.wait)})`
+  const early = [{ rule: 'error', say: `${s.wait} was there before what it must not move: nothing was seen to arrive` }]
+  // (the page itself is still starting: what is held to its place is all there first)
+  let before
+  for (let i = 0; i < 80; i++) {
+    if (await js(here)) return early
+    before = await js(STAND(s))
+    if (before?.every(Boolean)) break
+    await sleep(100)
+  }
+  const none = all.filter((_, i) => !before?.[i])
+  if (none.length) return [{ rule: 'error', say: `not on the page while it loads: ${none.join(', ')}` }]
+  await sleep(300)
+  before = await js(STAND(s))
+  if (await js(here)) return early
+  for (let i = 0; i < 100 && !(await js(here)); i++) await sleep(150)
+  if (!(await js(here))) return [{ rule: 'error', say: `${s.wait} did not arrive` }]
   await settle(300, 4000)
-  const after = await js(STAND(s.still))
-  if (!before.length) return [{ rule: 'error', say: `nothing on the page is ${s.still}` }]
-  return before
-    .filter(([, at], i) => after[i]?.[1] !== at)
-    .map(([name, at], i) => ({
-      rule: 'shift',
-      say: `${name} stood at ${at} (x, y, width) and is not there now: ${after[i]?.[1]}`,
-    }))
+  const after = await js(STAND(s))
+  return all.flatMap((sel, i) =>
+    after[i] === before[i]
+      ? []
+      : [
+          {
+            rule: 'shift',
+            say: `${sel} stood at ${before[i]} (x, y, and its width), and at ${after[i]} once ${s.wait} came`,
+          },
+        ],
+  )
 }
 
 /**

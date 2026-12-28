@@ -80,7 +80,7 @@ export const SCREENS = [
     name,
     `/inbox?mock=${mock}`,
     'developer',
-    [{ wait, still: '.work-box, .inbox-head > h1, .inbox-keys, .agent-pulse' }],
+    [{ wait, still: ['.work-box', '.inbox-head > h1', '.inbox-keys'], starts: ['.agent-pulse'] }],
   ]),
   // the shell in a phone's width (a phone itself opens the phone's app), at that width only
   ['inbox', 'inbox-phone', '/inbox?desktop=1&mock=inbox', 'developer', undefined, [390]],
