@@ -1,4 +1,4 @@
-// Standup: the desktop's facts (useStandup) as three lists to read out (did, blocked, next), Copy in the bar, a tap
+// Standup: the desktop's facts (useStandup) as three lists to read out, under the desktop's own titles, Copy in the bar, a tap
 // opens the ticket; your own notes and the written summary under them.
 import { Check, CircleEllipsis, Copy } from 'lucide-react'
 import { useState } from 'react'
@@ -6,6 +6,7 @@ import type { TicketView } from '../lib.ts'
 import { lastWorkday, Own, planOf, progressOf, useStandup, WrittenPanel } from '../components/Standup.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { Cell, Group, NavIcon, Screen, SkeletonGroup } from './kit.tsx'
+import { planTitle, spanTitle } from '../next/standup/standupDays.ts'
 import type { Toast } from './parts.tsx'
 
 export function StandupTab({
@@ -39,6 +40,8 @@ export function StandupTab({
     day,
     empty,
   } = useStandup(from, [], toast, tickets)
+  const did = spanTitle(day),
+    next = planTitle(day, day)
   const line = (id: string, project: string | undefined, rest: string) =>
     [id, project, rest].filter(Boolean).join(' · ')
   return (
@@ -61,7 +64,7 @@ export function StandupTab({
       ) : (
         <>
           {empty && <Empty className="py-16" title="Nothing on your tickets for this standup yet" />}
-          <Group head="Did" n={done.length} folded={false}>
+          <Group head={did} n={done.length} folded={false}>
             {done.map((d) => (
               <Cell
                 key={d.id}
@@ -83,7 +86,7 @@ export function StandupTab({
               />
             ))}
           </Group>
-          <Group head="Next" n={plan.length} folded={false}>
+          <Group head={next} n={plan.length} folded={false}>
             {plan.map((n) => (
               <Cell
                 key={n.id}
@@ -97,7 +100,7 @@ export function StandupTab({
           <section className="ios-group space-y-2">
             <h3 className="ios-group-h ios-foot">Your notes</h3>
             <Own
-              title="Did"
+              title={did}
               own={notes.did}
               onOwn={(l) => setNotes('did', l)}
               placeholder="Something you did (a call, a spike)"
@@ -108,7 +111,7 @@ export function StandupTab({
               onOwn={(l) => setNotes('blockers', l)}
               placeholder="A blocker (design, an answer, access)"
             />
-            <Own title="Next" own={notes.next} onOwn={(l) => setNotes('next', l)} placeholder="A plan for today" />
+            <Own title={next} own={notes.next} onOwn={(l) => setNotes('next', l)} placeholder="A plan for today" />
           </section>
           <div className="ios-group">
             <WrittenPanel
