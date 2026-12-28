@@ -183,7 +183,7 @@ test('what counts as a number worked out in a component', () => {
   assert.equal(n('<Count name="needs-you" />'), 0)
 })
 test('numbers worked out in a component: no more than there are', () => {
-  const MOST = 168
+  const MOST = 163
   const found = files.flatMap((f) =>
     workedOut(readFileSync(join(src, f), 'utf8')).map((l) => `${f}: ${l.slice(0, 100)}`),
   )
