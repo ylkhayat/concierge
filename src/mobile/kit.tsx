@@ -288,6 +288,7 @@ export function Cell({
   icon: Icon,
   text,
   sub,
+  line,
   trail,
   onClick,
   href,
@@ -302,6 +303,8 @@ export function Cell({
   icon?: LucideIcon
   text: ReactNode
   sub?: ReactNode
+  /** the line under it as the list writes it, in place of the state's word and `sub` */
+  line?: ReactNode
   trail?: ReactNode
   onClick?: () => void
   href?: string
@@ -391,17 +394,18 @@ export function Cell({
       </span>
       <span className="ios-main">
         <span className="ios-text">
-          <span className={`block ${strong ? 'ios-headline' : 'ios-body'} ${sub || at ? 'ios-clamp2' : ''}`}>
+          <span className={`block ${strong ? 'ios-headline' : 'ios-body'} ${sub || at || line ? 'ios-clamp2' : ''}`}>
             {text}
           </span>
-          {(sub || at) && (
-            <span className="mt-0.5 block ios-sub ios-dim ios-one">
-              {at && <span className={`font-medium ${stateText(at.state)}`}>{wordOf(at)}</span>}
-              {at?.note && ` · ${at.note}`}
-              {at && sub && ' · '}
-              {sub}
-            </span>
-          )}
+          {line ??
+            ((sub || at) && (
+              <span className="mt-0.5 block ios-sub ios-dim ios-one">
+                {at && <span className={`font-medium ${stateText(at.state)}`}>{wordOf(at)}</span>}
+                {at?.note && ` · ${at.note}`}
+                {at && sub && ' · '}
+                {sub}
+              </span>
+            ))}
         </span>
         {trail !== undefined && !act && <span className="ios-trail ios-sub">{trail}</span>}
         {chevron && !act && (onClick || href) && <ChevronRight aria-hidden className="ios-chev" />}

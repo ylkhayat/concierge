@@ -1,7 +1,18 @@
 // What the phone's pages share: the rules its lists sort by, the counts on its tabs, what a row offers when swiped, and
 // the pieces of a detail page (what the agent is doing, what it left running, what it said), the menu sheet and the
 // tour sheet.
-import { Bot, Monitor, Play, RefreshCw, Square, ArrowUpRight, Sparkles, GitPullRequest, Zap } from 'lucide-react'
+import {
+  Bot,
+  Megaphone,
+  Monitor,
+  Play,
+  RefreshCw,
+  Square,
+  ArrowUpRight,
+  Sparkles,
+  GitPullRequest,
+  Zap,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Overlay } from '../../server/explain.ts'
 import { useAct } from '../act.ts'
@@ -20,10 +31,11 @@ import { Tour } from '../components/Tour.tsx'
 import { startRun } from '../planHold.ts'
 import { Cell, Group, Segmented, Tap, type RowAct } from './kit.tsx'
 import { Sheet } from './Sheet.tsx'
-import { back } from './nav.ts'
+import type { Detent } from './gesture.ts'
+import { back, type At } from './nav.ts'
 
 export type Toast = (m: string, tone?: 'ok' | 'error') => void
-export type Open = { kind: 'pr' | 'ticket' | 'read'; id: string }
+export type Open = At
 
 export const kept = <T,>(k: string, d: T): T => {
   try {
@@ -170,18 +182,20 @@ export function ChatBar({ placeholder, onOpen }: { placeholder: string; onOpen: 
   )
 }
 
-// --- the menu: sync, auto-review, appearance, the desktop view, what today cost ---------------------------------------
+// --- the menu: Standup, sync, auto-review, appearance, the desktop view, what today cost ---------------------------------------
 
 export function MenuSheet({
   open,
   health,
   theme,
   setTheme,
+  onStandup,
 }: {
   open: boolean
   health: ReturnType<typeof useDeck>['health']
   theme: 'system' | 'light' | 'dark'
   setTheme: (t: 'system' | 'light' | 'dark') => void
+  onStandup: () => void
 }) {
   // both are writes: pending on their row, once, and a failure said under it
   const refresh = useAct(() => api('/poll', {}))
@@ -192,8 +206,10 @@ export function MenuSheet({
   const auto = useAct((): Promise<{ autoStart: boolean }> => api('/auto-start', { on: !autoOn }), {
     apply: (h) => setAutoSaid(h.autoStart),
   })
+  // half of a small phone would cut its last choice
+  const detents: Detent[] = innerHeight < 720 ? ['full'] : ['half', 'full']
   return (
-    <Sheet open={open} heading="Concierge" detents={['half', 'full']}>
+    <Sheet open={open} heading="Concierge" detents={detents}>
       <div className="-mt-4">
         <Group
           footer={
@@ -202,6 +218,7 @@ export function MenuSheet({
               : undefined
           }
         >
+          <Cell icon={Megaphone} text="Standup" onClick={onStandup} />
           <li className="ios-cell">
             <Tap act={refresh} busy={false} done={false} className="ios-face">
               <span className="ios-lead ios-lead-icon">

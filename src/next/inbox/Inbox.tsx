@@ -140,7 +140,7 @@ function LevelNote() {
 }
 
 /** "6 waiting on you · 26 are moving without you": the sums of the headings under it. */
-function InboxSum({ scope }: { scope: Scope }) {
+export function InboxSum({ scope }: { scope: Scope }) {
   const both = [useSignal('waiting-on-you', scope), useSignal('moving', scope)].every(Boolean)
   return (
     <>
@@ -152,7 +152,7 @@ function InboxSum({ scope }: { scope: Scope }) {
 }
 /** What the empty Inbox says is going on: how many move by themselves and which is likely next. The Working heading
  *  under it does not say the next one again. */
-function CalmLine({ scope }: { scope: Scope }) {
+export function CalmLine({ scope }: { scope: Scope }) {
   const moving = useSignal('moving', scope),
     next = useNext(scope)
   if (!moving) return moving === 0 && 'What is open is set aside or snoozed.'

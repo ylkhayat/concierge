@@ -15,6 +15,8 @@ Object.assign(React, {
   useSyncExternalStore: <T>(subscribe: (f: () => void) => () => void, get: () => T, server = get) =>
     useSyncExternalStore(subscribe, get, server),
 })
+// (what is drawn elsewhere on the page, a sheet over it, is drawn where it is written: here there is no elsewhere)
+Object.assign(createRequire(import.meta.url)('react-dom'), { createPortal: (children: unknown) => children })
 
 /** The few parts of a browser the app's modules read as they load. */
 function standIn() {
@@ -24,6 +26,7 @@ function standIn() {
     dataset: {},
     classList: { add: nothing, remove: nothing, toggle: nothing, contains: () => false },
     setAttribute: nothing,
+    getAttribute: () => null,
     appendChild: nothing,
   })
   const root = node()
@@ -42,6 +45,7 @@ function standIn() {
     innerHeight: 900,
     addEventListener: nothing,
     removeEventListener: nothing,
+    getComputedStyle: () => ({ direction: 'ltr' }),
     matchMedia: () => ({ matches: false, addEventListener: nothing, removeEventListener: nothing }),
     document: {
       documentElement: root,
@@ -78,6 +82,8 @@ export async function drawer(file: string) {
   const { queryClient } = (await vite.ssrLoadModule('/src/query.ts')) as { queryClient: QueryClient }
   return {
     page, // what the file exports, for a test of a function that lives beside a component
+    /** another file, as the page itself has it: what a test changes there the page draws with */
+    load: (other: string) => vite.ssrLoadModule(`/${other}`),
     draw(name: string, props: object, reads: Record<string, unknown> = {}) {
       queryClient.clear()
       for (const [path, data] of Object.entries(reads))

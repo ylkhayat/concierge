@@ -14,30 +14,36 @@ import { kindOfId, routeOf } from '../next/shell/route.ts'
 type Layer = { close: () => void }
 const layers: Layer[] = []
 
-export type Tab = 'tickets' | 'prs' | 'read' | 'standup' | 'agents'
-/** What can be open over a tab: a pull request, a ticket, or a pull request to read. */
-export type At = { kind: 'pr' | 'ticket' | 'read'; id: string }
+export type Tab = 'inbox' | 'tickets' | 'prs' | 'read' | 'agents'
+/** What can be open over a tab: a pull request, a ticket, a pull request to read, or Standup (one page: its id is ''). */
+export type At = { kind: 'pr' | 'ticket' | 'read' | 'standup'; id: string }
 const TAB_PATH: Record<Tab, string> = {
+  inbox: '/inbox',
   tickets: '/ship',
   prs: '/review',
   read: '/read',
-  standup: '/standup',
   agents: '/running',
 }
-export const TAB_OF: Record<At['kind'], Tab> = { ticket: 'tickets', pr: 'prs', read: 'read' }
+export const TAB_OF: Record<At['kind'], Tab> = { ticket: 'tickets', pr: 'prs', read: 'read', standup: 'inbox' }
 
 /** The address of a tab, or of what is open over it. */
 export const addressOf = (at: Tab | At) =>
-  typeof at === 'string' ? TAB_PATH[at] : `${TAB_PATH[TAB_OF[at.kind]]}#${encodeURIComponent(at.id)}`
+  typeof at === 'string'
+    ? TAB_PATH[at]
+    : at.kind === 'standup'
+      ? '/standup'
+      : `${TAB_PATH[TAB_OF[at.kind]]}#${encodeURIComponent(at.id)}`
 
 /** What an address opens on the phone: its tab, and the item it names. Nothing for a place the phone has no page for
  *  (Plans, Settings) and for the plain address: the tab you were on. A stack's link opens the item it is named after. */
 export function openedBy(pathname: string, hash: string): { tab?: Tab; at?: At } {
   const { dest, selected, kind } = routeOf(pathname, hash)
-  if (dest === 'standup') return { tab: 'standup' }
+  if (dest === 'standup') return { tab: TAB_OF.standup, at: { kind: 'standup', id: '' } }
   if (dest === 'agents') return { tab: 'agents' }
   if (dest !== 'work' && dest !== 'inbox') return {}
-  const read = pathname.split('/')[1] === 'read'
+  const place = pathname.split('/')[1],
+    read = place === 'read'
+  if (!selected && place === 'inbox') return { tab: 'inbox' }
   if (!selected) return kind ? { tab: read ? 'read' : kind === 'pr' ? 'prs' : 'tickets' } : {}
   const at: At = {
     kind: kindOfId(selected) === 'ticket' ? 'ticket' : read ? 'read' : 'pr',
@@ -69,6 +75,13 @@ if (typeof addEventListener !== 'undefined')
 export function push(close: () => void, address?: string) {
   layers.push({ close })
   history.pushState({ iosDepth: layers.length }, '', address)
+}
+
+/** Put a layer in the place of the top one, on its entry (a page that a menu opened): one Back leaves both. */
+export function instead(close: () => void, address: string) {
+  layers.pop()?.close()
+  layers.push({ close })
+  history.replaceState({ iosDepth: layers.length }, '', address)
 }
 
 /** The page the app was opened on, by a link or a reload. A link gets its tab's entry under it, so Back has somewhere

@@ -1,0 +1,77 @@
+/* The phone's Inbox (InboxTab.tsx): the phone's list, with the buttons of the desktop's rows at a thumb's size. */
+.ios-inbox .ios-group-h > span:first-child {
+  display: inline-flex;
+  gap: var(--s-15);
+}
+/* a row that was put away has an icon where its state's mark was: the same room, so its title stays where it is */
+.ios-inbox .ios-lead-icon {
+  width: 18px;
+  margin-right: var(--s-2);
+}
+.ios-inbox .ios-lead-icon svg {
+  width: 18px;
+  height: 18px;
+  color: var(--fg-3);
+}
+/* one line, whatever it holds: a part that does not fit goes to a second line, which is not shown */
+.ios-inbox-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-1);
+  height: 1.33em;
+  margin-top: var(--s-05);
+  overflow: hidden;
+}
+.ios-inbox-line > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ios-inbox-line b {
+  font-weight: var(--font-weight-medium);
+}
+/* the button at a row's end: the kit's, given the phone's type and a thumb's height, as Publish has here. A long step
+   (Ask for a review again) takes two lines: the title keeps the row */
+.ios-inbox-act {
+  --ctl-md: 44px;
+  --text-small: calc(var(--ios-b) * 0.94);
+  --lh-small: 1.2;
+  --btn-fw: 600;
+  display: inline-grid;
+  align-items: center;
+  justify-items: end;
+}
+.ios-inbox-act > * {
+  grid-area: 1 / 1;
+}
+.ios-inbox-act > [data-off] {
+  visibility: hidden;
+}
+.ios-inbox-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-end: calc(var(--s-4) * -1); /* its glyph ends where the buttons do */
+}
+.ios-inbox .wact > .swap > * {
+  max-width: 5.8em;
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
+/* it holds the space above its first heading: the list starts at one height whether a heading or a sentence comes first */
+.ios-inbox {
+  display: flow-root;
+}
+/* the one sentence of a list with nothing in it: no last word on a line of its own */
+.ios-inbox > .state {
+  text-wrap: balance;
+}
+/* why the last press did not go through: all of it, under its row */
+.ios-inbox-fail {
+  padding: 0 var(--s-4) var(--s-3) calc(var(--s-4) * 2 + var(--s-2) + var(--s-05));
+  color: var(--st-fail-text);
+}

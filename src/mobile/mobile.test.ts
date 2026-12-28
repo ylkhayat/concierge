@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { direction, rubber, settle } from './gesture.ts'
-import { addressOf, depthOf, openedBy } from './nav.ts'
+import { addressOf, depth, depthOf, instead, openedBy, push } from './nav.ts'
 
 const H = 800,
   half = 400
@@ -47,6 +47,16 @@ test("Back lands on an entry: ours say how many layers stay open, a kit sheet's 
   assert.equal(depthOf({ sheet: 'dlg1' }), undefined)
 })
 
+test('a page a menu opened takes the place of the menu: one Back leaves both', () => {
+  const said: string[] = [],
+    put = (state: { iosDepth: number }, _: string, address?: string) => said.push(`${state.iosDepth} ${address ?? ''}`)
+  Object.assign(globalThis, { history: { pushState: put, replaceState: put } })
+  push(() => said.push('the menu closed'))
+  instead(() => said.push('the page closed'), '/standup')
+  assert.deepEqual(said, ['1 ', 'the menu closed', '1 /standup'])
+  assert.equal(depth(), 1)
+})
+
 test('a link opens what it names, and what is open has an address that opens it again', () => {
   const link = (url: string) => {
     const u = new URL(url, 'http://localhost')
@@ -59,9 +69,9 @@ test('a link opens what it names, and what is open has an address that opens it 
   assert.deepEqual(link('/review#stack:acme/app#107'), { tab: 'prs', at: pr })
   assert.deepEqual(link('/ship#AC-200'), { tab: 'tickets', at: ticket })
   assert.deepEqual(link('/work#stack:ticket:AC-200'), { tab: 'tickets', at: ticket })
-  for (const at of [pr, ticket, { kind: 'read', id: 'acme/app#3' } as const])
+  for (const at of [pr, ticket, { kind: 'read', id: 'acme/app#3' } as const, { kind: 'standup', id: '' } as const])
     assert.deepEqual(link(addressOf(at)).at, at)
-  for (const tab of ['tickets', 'prs', 'read', 'standup', 'agents'] as const)
+  for (const tab of ['inbox', 'tickets', 'prs', 'read', 'agents'] as const)
     assert.deepEqual(link(addressOf(tab)), { tab })
   // the plain address and a place with no page here leave the tab you were on
   for (const url of ['/', '/work', '/plans', '/?settings=limits']) assert.deepEqual(link(url), {})

@@ -1,26 +1,24 @@
-// Standup: the desktop's facts (useStandup) as three lists to read out, under the desktop's own titles, Copy in the bar, a tap
-// opens the ticket; your own notes and the written summary under them.
-import { Check, CircleEllipsis, Copy } from 'lucide-react'
+// Standup, opened from the menu: the desktop's facts (useStandup) as three lists to read out, under the desktop's own
+// titles, Copy in the bar, a tap opens the ticket; your own notes and the written summary under them.
+import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
 import type { TicketView } from '../lib.ts'
 import { lastWorkday, Own, planOf, progressOf, useStandup, WrittenPanel } from '../components/Standup.tsx'
 import { Empty } from '../design/Empty.tsx'
-import { Cell, Group, NavIcon, Screen, SkeletonGroup } from './kit.tsx'
+import { Cell, Group, NavIcon, Screen, SkeletonGroup, type BackTo } from './kit.tsx'
 import { planTitle, spanTitle } from '../next/standup/standupDays.ts'
 import type { Toast } from './parts.tsx'
 
-export function StandupTab({
+export function StandupPage({
   tickets,
   toast,
+  back,
   onOpen,
-  onMenu,
-  top,
 }: {
   tickets: TicketView[]
   toast: Toast
+  back: BackTo
   onOpen: (id: string) => void
-  onMenu: () => void
-  top: number
 }) {
   const [from] = useState(lastWorkday) // the last working day; the desktop picks another day and teams
   const {
@@ -47,14 +45,9 @@ export function StandupTab({
   return (
     <Screen
       name="Standup"
-      top={top}
+      back={back}
       sub={since ? `What changed since ${since}` : ' '}
-      trailing={
-        <>
-          <NavIcon icon={copied ? Check : Copy} label="Copy the facts" onClick={() => s && copy()} />
-          <NavIcon icon={CircleEllipsis} label="More" onClick={onMenu} />
-        </>
-      }
+      trailing={<NavIcon icon={copied ? Check : Copy} label="Copy the facts" onClick={() => s && copy()} />}
     >
       {!s ? (
         <>

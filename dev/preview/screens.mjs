@@ -20,12 +20,15 @@ const answered = (n, words, says = words) => {
 // the phone's app has no address for an open item: its list, the item's row, then the bar that opens the message sheet
 export const PHONE = [390, 844]
 const sheet = (number, ...steps) => [
-  { press: 'button', says: 'PRs', inPlace: true },
+  { press: '.ios-tab', says: 'PRs', inPlace: true },
   { press: 'button', says: number, inPlace: true },
   { press: '.ios-chatpill', inPlace: true },
   ...steps,
 ]
 const typed = (words) => ({ press: '.ios-sheet [data-composer]', type: words, inPlace: true })
+const phoneFold = (says) => ({ press: '.ios-inbox .ios-group-h', says, inPlace: true })
+const phoneArrives = (wait) => [{ wait, still: ['.ios-large', '.ios-head-sub', '.ios-tabbar'] }]
+const phoneMenu = { press: '.ios-navbtn', says: 'More', inPlace: true }
 export const SCREENS = [
   // group, name, path, role, steps, and the widths it is for where that is not all of them
   ['shell', 'inbox', '/', 'developer'],
@@ -106,6 +109,23 @@ export const SCREENS = [
   ],
   ['inbox', 'inbox-calm-phone', '/inbox?desktop=1&mock=inbox-calm', 'developer', undefined, [390]],
   ['inbox', 'inbox-none-phone', '/inbox?desktop=1&mock=inbox-none', 'developer', undefined, [390]],
+  // the phone's own Inbox, its first tab (mobile/InboxTab.tsx): rows, one armed to publish, one refused, its folded
+  // headings opened, what is put away, nothing that needs you and no work; the lists arriving late, with its name and
+  // the tab bar where they stay; and the menu, with Standup in it and then open
+  ...[
+    ['', 'inbox'],
+    ['-publish-sure', 'inbox', [{ press: '.ios-inbox .btn-publish', says: '#107' }]],
+    ['-failed', 'inbox-fail', [{ press: '.ios-inbox .wact', says: '#119', inPlace: true }]],
+    ['-unfolded', 'inbox', [phoneFold('Working'), phoneFold('With reviewers'), phoneFold('All clear')]],
+    ['-away', 'inbox-away', [phoneFold('Set aside and snoozed')]],
+    ['-calm', 'inbox-calm'],
+    ['-none', 'inbox-none'],
+    ['-first', 'inbox-late', phoneArrives('.ios-inbox .wact')],
+    ['-first-calm', 'inbox-calmlate', phoneArrives('.inbox-calm-said')],
+    ['-first-none', 'inbox-nonelate', phoneArrives('.ios-inbox > .state')],
+    ['-menu', 'inbox', [phoneMenu]],
+    ['-standup', 'inbox', [phoneMenu, { press: '.ios-sheet button', says: 'Standup', inPlace: true }]],
+  ].map(([name, mock, steps]) => ['inbox', `phone-inbox${name}`, `/inbox?mock=${mock}`, 'developer', steps, 'phone']),
   ['work', 'ticket-200', '/ship#AC-200', 'developer'],
   ['work', 'ticket-202', '/ship#AC-202', 'developer'],
   ['work', 'ticket-207', '/ship#AC-207', 'developer'],

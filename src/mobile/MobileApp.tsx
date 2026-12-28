@@ -1,9 +1,9 @@
-// Concierge on a phone, as an iOS app: five tabs (Tickets, PRs, Read, Standup, Agents) in a tab bar, each a page with a
+// Concierge on a phone, as an iOS app: five tabs (Inbox, Tickets, PRs, Read, Agents) in a tab bar, each a page with a
 // large title that folds into a glass bar; a tap on a row pushes its page from the right (‹ Back, or a swipe from the
 // left edge, goes back); a row swipes left for its actions; pull down to read the lists again; the menu and the tour
-// are sheets. The pages are files of their own (TicketsTab, PrsTab, ReadTab, StandupTab, AgentsTab, PrPage,
-// TicketPage); their parts are kit.tsx and Sheet.tsx, their look ios.css.
-import { BookOpen, Bot, GitPullRequest, Megaphone, Ticket as TicketIcon } from 'lucide-react'
+// are sheets, and Standup is a page the menu opens. The pages are files of their own (InboxTab, TicketsTab, PrsTab,
+// ReadTab, AgentsTab, PrPage, TicketPage, StandupPage); their parts are kit.tsx and Sheet.tsx, their look ios.css.
+import { BookOpen, Bot, GitPullRequest, Inbox, Ticket as TicketIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toaster } from 'sonner'
 import { toast, TOASTER } from '../toast.ts'
@@ -12,23 +12,29 @@ import { api, useDeck, useNow, useTheme } from '../lib.ts'
 import { staleAll } from '../query.ts'
 import { Empty } from '../design/Empty.tsx'
 import { Screen, TabBar, Tap, type BackTo, type TabDef } from './kit.tsx'
-import { addressOf, back, backToRoot, begin, openedBy, push, TAB_OF, type Tab } from './nav.ts'
+import { addressOf, back, backToRoot, begin, instead, openedBy, push, TAB_OF, type Tab } from './nav.ts'
 import { keep, kept, MenuSheet, repoOf, TourSheet, type Open } from './parts.tsx'
+import { InboxTab } from './InboxTab.tsx'
 import { TicketsTab } from './TicketsTab.tsx'
 import { PrsTab } from './PrsTab.tsx'
 import { ReadPage, ReadTab } from './ReadTab.tsx'
-import { StandupTab } from './StandupTab.tsx'
+import { StandupPage } from './StandupPage.tsx'
 import { AgentsTab } from './AgentsTab.tsx'
 import { PrPage } from './PrPage.tsx'
 import { TicketPage } from './TicketPage.tsx'
 import './ios.css'
 
 const TITLE: Record<Tab, string> = {
+  inbox: 'Inbox',
   tickets: 'Tickets',
   prs: 'Pull requests',
   read: 'Read',
-  standup: 'Standup',
   agents: 'Agents',
+}
+/** The tab you were on; the Inbox the first time (and for a tab there is no more). */
+const keptTab = (): Tab => {
+  const t = kept<Tab>('m-tab', 'inbox')
+  return t in TITLE ? t : 'inbox'
 }
 /** A page pushed over the tab: `from` is where an edge swipe let it go, so it leaves from there. */
 type Entry = Open & { key: number; leaving?: boolean; from?: number }
@@ -38,7 +44,7 @@ const LEAVE = 400 // ms a page takes to leave (ios.css --ios-dur)
 export function MobileApp() {
   const [theme, setTheme] = useTheme() // here, so the app follows the phone's light and dark while it is open
   const [first] = useState(() => openedBy(location.pathname, location.hash)) // what the address asked for
-  const [tab, setTabState] = useState<Tab>(() => first.tab ?? kept('m-tab', 'tickets'))
+  const [tab, setTabState] = useState<Tab>(() => first.tab ?? keptTab())
   const [stack, setStack] = useState<Entry[]>(() => (first.at ? [{ ...first.at, key: 0 }] : []))
   const [menu, setMenu] = useState(false)
   const [tour, setTour] = useState<string>()
@@ -95,6 +101,11 @@ export function MobileApp() {
     setMenu(true)
     push(() => setMenu(false))
   }
+  const openStandup = () => {
+    const e: Entry = { kind: 'standup', id: '', key: ++seq }
+    setStack((s) => [...s, e])
+    instead(() => pop(e.key), addressOf(e))
+  }
   // pull to refresh: the server reads GitHub and Linear now, and every list on screen is read again
   const polling = useAct(() => api('/poll', {}))
   const refresh = () => {
@@ -103,6 +114,7 @@ export function MobileApp() {
   }
 
   const tabs: TabDef<Tab>[] = [
+    { id: 'inbox', icon: Inbox, label: 'Inbox', signal: { name: 'waiting-on-you' } },
     {
       id: 'tickets',
       icon: TicketIcon,
@@ -111,21 +123,20 @@ export function MobileApp() {
     },
     { id: 'prs', icon: GitPullRequest, label: 'PRs', signal: { name: 'waiting-on-you', scope: { list: 'pr' } } },
     { id: 'read', icon: BookOpen, label: 'Read', signal: { name: 'to-read' } },
-    { id: 'standup', icon: Megaphone, label: 'Standup' },
     { id: 'agents', icon: Bot, label: 'Agents', signal: { name: 'working' }, tone: 'run' },
   ]
 
   const openId = (kind: Open['kind']) => (id: string) => open({ kind, id })
   const common = { now, toast, onMenu: openMenu, onRefresh: refresh, machine: me?.machine, top }
   const root =
-    tab === 'tickets' ? (
+    tab === 'inbox' ? (
+      <InboxTab onOpen={open} {...common} />
+    ) : tab === 'tickets' ? (
       <TicketsTab tickets={exec?.tickets} onOpen={openId('ticket')} {...common} />
     ) : tab === 'prs' ? (
       <PrsTab prs={prs} onOpen={openId('pr')} {...common} />
     ) : tab === 'read' ? (
       <ReadTab prs={prs} tickets={tickets} onOpen={openId('read')} {...common} />
-    ) : tab === 'standup' ? (
-      <StandupTab tickets={tickets} toast={toast} onOpen={openId('ticket')} onMenu={openMenu} top={top} />
     ) : (
       <AgentsTab prs={prs} tickets={tickets} alerts={alerts} onOpen={open} {...common} />
     )
@@ -134,11 +145,14 @@ export function MobileApp() {
   const titleOf = (e?: Entry) => {
     if (!e) return TITLE[tab]
     if (e.kind === 'ticket') return e.id
+    if (e.kind === 'standup') return 'Standup'
     const p = prs?.find((x) => x.id === e.id)
     return e.kind === 'read' ? 'Read' : p ? `${repoOf(p)}#${p.number}` : 'Back'
   }
   const page = (e: Entry, i: number): ReactNode => {
     const backTo: BackTo = { label: titleOf(stack[i - 1]), onBack: back }
+    if (e.kind === 'standup')
+      return <StandupPage tickets={tickets} toast={toast} back={backTo} onOpen={openId('ticket')} />
     const f = e === head ? feed : feedOf(e.kind === 'ticket' ? `ticket:${e.id}` : e.id)
     if (e.kind === 'ticket') {
       const t = tickets.find((x) => x.id === e.id)
@@ -216,7 +230,7 @@ export function MobileApp() {
       </div>
       <TabBar tabs={tabs} value={tab} onChange={setTab} />
       <Late on={!prs} />
-      <MenuSheet open={menu} health={health} theme={theme} setTheme={setTheme} />
+      <MenuSheet open={menu} health={health} theme={theme} setTheme={setTheme} onStandup={openStandup} />
       <TourSheet pr={tourPr} prs={prs ?? []} toast={toast} />
       <Toaster
         position="top-center"
