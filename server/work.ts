@@ -28,8 +28,16 @@ export function component(start: string, edges: (k: string) => string[]): string
   return [...seen]
 }
 
-/** The Work these members form: theirs if they have one, the oldest when they had several (the others merge into it). */
-export function workFor(s: WorkStore, members: string[], now = new Date().toISOString()): WorkMemory {
+/**
+ * The Work these members form: theirs if they have one, the oldest when they had several (the others merge into it).
+ * `guest`: one that is no member and stays with this Work all the same (a closed PR, app/works.ts).
+ */
+export function workFor(
+  s: WorkStore,
+  members: string[],
+  now = new Date().toISOString(),
+  guest: (k: string) => boolean = () => false,
+): WorkMemory {
   const ids = [...new Set(members.map((m) => s.workOf[m]).filter((x): x is string => !!x && !!s.works[x]))]
   const all = ids.map((id) => s.works[id]).sort((a, b) => a.at.localeCompare(b.at))
   let w = all[0]
@@ -46,7 +54,7 @@ export function workFor(s: WorkStore, members: string[], now = new Date().toISOS
   // the parts still on this Work but no longer linked to these members (a link undone): a Work of their own, with what
   // was said on them. Left here, two unrelated groups shared one id, and a card on one read the other's diffs
   // (a desktop PR's Understanding came out about fifty monorepo PRs). Several groups among them split again when read.
-  const gone = Object.keys(s.workOf).filter((k) => s.workOf[k] === w.id && !members.includes(k))
+  const gone = Object.keys(s.workOf).filter((k) => s.workOf[k] === w.id && !members.includes(k) && !guest(k))
   if (gone.length) {
     const out = new Set(gone),
       id = randomUUID().slice(0, 8)

@@ -50,10 +50,31 @@ const prsByTicket = () =>
       if (!p.closed) for (const t of ticketsOf(p)) by.set(t.id, [...(by.get(t.id) ?? []), `pr:${p.id}`])
     return by
   })
-function readEdges(k: string): string[] {
-  const manual = Object.values(state.works ?? {})
+/** What you linked to it yourself. */
+const linkedByYou = (k: string) =>
+  Object.values(state.works ?? {})
     .flatMap((w) => w.links)
     .flatMap(([a, b]) => (a === k ? [b] : b === k ? [a] : []))
+// A closed PR names its ticket and its stack, and they no longer name it (an open Work isn't made of every PR it ever
+// had). So it forms no Work with them: read from its side they were one, from theirs two, and each reading merged or
+// split them again, with a new id every time. It is a guest of the first it names, and keeps to that one's Work.
+const closedPr = (k: string) => k.startsWith('pr:') && !!state.prs[k.slice(3)]?.closed
+const group = (k: string) => component(k, (x) => (closedPr(x) ? linkedByYou(x) : workEdges(x)))
+const hostOf = (k: string): string | undefined => (closedPr(k) && !linkedByYou(k).length ? workEdges(k)[0] : undefined)
+function memoryOf(key: string) {
+  const store = state as unknown as WorkStore & typeof state
+  const host = hostOf(key),
+    mine = store.workOf[key]
+  const members = group(host ?? key)
+  // (one alone in a Work brings what was said on it; one still in another's leaves that as it is)
+  if (host && !Object.entries(store.workOf).some(([k, id]) => k !== key && mine && id === mine)) members.push(key)
+  return workFor(store, members, undefined, (k) => {
+    const h = hostOf(k)
+    return !!h && members.includes(h)
+  })
+}
+function readEdges(k: string): string[] {
+  const manual = linkedByYou(k)
   const open = (id: string) => !!state.prs[id] && !state.prs[id].closed
   if (k.startsWith('pr:')) {
     const p = state.prs[k.slice(3)]
@@ -79,7 +100,7 @@ function readEdges(k: string): string[] {
 /** A member's Work (merged with any other it is now linked to) and its members, labelled. */
 export function workOfMember(key: string) {
   const keys = component(key, workEdges)
-  const w = workFor(state as unknown as WorkStore & typeof state, keys)
+  const w = memoryOf(key)
   const members = keys
     .map((k) => {
       if (k.startsWith('pr:')) {
