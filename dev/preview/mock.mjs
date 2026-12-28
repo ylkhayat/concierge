@@ -1023,11 +1023,14 @@ const FOUND20 = [
 }))
 /** The findings of a pull request's review on the page that asks: #104's five (?mock=findings20: twenty of them), and
  *  #102's on a page opened with ?mock=check. */
+const FOUND_KEYS = structuredClone(FOUND)
 const foundOf = (req, id) =>
   id.endsWith('#104')
-    ? /[?&]mock=findings20\b/.test(req.headers.referer ?? '')
-      ? FOUND20
-      : FOUND
+    ? /[?&]mock=findingskeys\b/.test(req.headers.referer ?? '')
+      ? FOUND_KEYS // (a page that drops and keeps by its keys: what it does is not seen on the pages open beside it)
+      : /[?&]mock=findings20\b/.test(req.headers.referer ?? '')
+        ? FOUND20
+        : FOUND
     : id.endsWith('#102') && /[?&]mock=check\b/.test(req.headers.referer ?? '')
       ? FOUND
       : undefined
@@ -1720,7 +1723,7 @@ const mock = http
     }
     if (/^\/prs\/[^/]+\/findings\/[^/]+$/.test(p) && req.method === 'POST') {
       const b = await bodyOf(req),
-        f = [...FOUND, ...FOUND20].find((x) => x.id === p.split('/').pop())
+        f = foundOf(req, decodeURIComponent(p.split('/')[2]))?.find((x) => x.id === p.split('/').pop())
       if (f) f.dropped = !!b.dropped
       for (const r of pages) r.signals?.()
       return json(res, { ok: true })

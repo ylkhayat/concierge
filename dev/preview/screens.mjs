@@ -163,7 +163,7 @@ export const SCREENS = [
   [
     'work-more',
     'pr-104-findings-keys',
-    '/review?pane=board&mock=findings#acme/app%23104',
+    '/review?pane=board&mock=findingskeys#acme/app%23104',
     'developer',
     [
       { key: 'k', still: '.dock .work-box' },
