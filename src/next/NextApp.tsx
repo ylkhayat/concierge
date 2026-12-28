@@ -986,7 +986,7 @@ export function NextApp() {
         <div
           className="shell-body"
           data-listed={listed ? '' : undefined}
-          data-inbox={dest === 'inbox' && beside && !selected && !settingsOpen && !awayFocus ? '' : undefined}
+          data-beside={dest === 'inbox' && beside && !selected && !settingsOpen && !awayFocus ? '' : undefined}
         >
           {beside && listed && !awayFocus && (
             <aside className={`shell-list ${settingsOpen || focused ? 'hidden' : ''}`}>

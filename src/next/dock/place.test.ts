@@ -76,6 +76,17 @@ test('the stylesheet is the rule: the shell is a grid with a list column, the bo
   assert.match(pane, /margin-inline:\s*auto/)
 })
 
+test('a list with a pane: only its list column is wider, so by the same rule the box stands under the pane', () => {
+  for (const arr of ['wide', 'ultra']) {
+    const at = shell.indexOf(`.shell[data-arr='${arr}']:has(.shell-body[data-beside] .pv) {`)
+    assert.ok(at >= 0, `${arr}: the pattern is no longer where this test reads it`)
+    const said = shell.slice(shell.indexOf('{', at) + 1, shell.indexOf('}', at)).trim()
+    assert.match(said, /^--shell-list: [^;]+;$/) // (the column and nothing else: no area and no edge of the box's own)
+  }
+  // 1440 wide: a list of 747 beside a pane of 637, and the box is in the pane, a narrow room's gutter off each side
+  assert.deepEqual(standOf(1384, 747), { x: 763, w: 605 })
+})
+
 test('nothing places the box by script: no stage marker in a page, no placement variable in a stylesheet', () => {
   assert.doesNotMatch(dock + shell, /--dock-(?:x|bx|bw|pane|lead|aside|peek-x)\b/)
   assert.doesNotMatch(dock + shell, /data-(?:shelf|free|aside|lead|peek|snap|placed|strip)\b/)

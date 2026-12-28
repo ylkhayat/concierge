@@ -80,6 +80,9 @@
   height: var(--row-h);
   padding-inline: var(--pane-pad);
 }
+.inbox-calm .state-hint {
+  text-wrap: balance;
+}
 .inbox-calm-said > svg {
   color: var(--st-ok);
 }
@@ -141,7 +144,7 @@
   }
 }
 /* beside an open item it is a list to go through: its name and what waits to be let in */
-.shell-body:not([data-inbox]) > .shell-list :is(.inbox-sum, .inbox-all) {
+.shell-body:not([data-beside]) > .shell-list :is(.inbox-sum, .inbox-all) {
   display: none;
 }
 @media (pointer: coarse) {
@@ -157,7 +160,6 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   padding: var(--s-4) var(--s-6) var(--dock-room);
-  border-inline-start: 1px solid var(--line);
   color: var(--fg-3);
   font-size: var(--fs-small);
   line-height: var(--lh-small);

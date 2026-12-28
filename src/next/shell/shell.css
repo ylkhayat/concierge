@@ -61,6 +61,7 @@
   /* what a page keeps free at the end of its scroll. The page ends where the chat box's row starts (the rows below), so
      it is only air: what does lie over the page, a tall draft or a card over the box, adds its own height (.dock-clear) */
   --dock-room: var(--s-6);
+  --desk-room: 60px; /* the agents strip's band at the foot of the list column (dock.css) */
   display: grid;
   grid-template-columns:
     [rail-start] var(--shell-rail) [rail-end list-start] var(--shell-list)
@@ -136,29 +137,28 @@
 .shell-list:not(.hidden) + .shell-main {
   grid-area: main;
 }
-/* the Inbox with nothing open: its list and the pane that says what the row's button will do share the page's row, the
-   chat box's row under both (the box is where it is on every page). The list ends where the chat box starts in an
-   ultra window. With nothing listed there is no pane, and the list has the row */
-.shell-body[data-inbox] {
-  --inbox-list: max(54%, 584px); /* (its rows keep their two buttons beside them) */
+/* A LIST WITH A PANE: a list page with nothing open (`data-beside` on the body), and a pane (`.pv`) that says more of the
+   row you are on. The list column is wider, and that is all: the pane is the page (`main`), and the chat box is centred
+   in `dock` as ever, so it stands under the pane. The list runs to the window's foot, over the agents strip's line.
+   With no pane (nothing is listed) the columns are every other page's and the list has the page's row */
+.shell[data-arr='wide']:has(.shell-body[data-beside] .pv) {
+  --shell-list: max(54% - 0.54 * var(--shell-rail), 584px); /* (its rows keep their two buttons beside them) */
 }
-.shell[data-arr='ultra'] .shell-body[data-inbox] {
-  --inbox-list: clamp(600px, 50% - 214px, 1120px);
+.shell[data-arr='ultra']:has(.shell-body[data-beside] .pv) {
+  --shell-list: clamp(600px, 50% - 214px, 1120px);
 }
-.shell-body[data-inbox] > .shell-list {
+.shell-body[data-beside]:has(.pv) > .shell-list {
+  padding-bottom: var(--desk-room);
+}
+.shell-body[data-beside]:has(.pv) > .shell-list .list-scroll {
+  padding-bottom: var(--s-3);
+}
+.shell-body[data-beside]:not(:has(.pv)) > .shell-list {
   grid-area: 1 / list-start / 2 / main-end;
   box-shadow: none;
 }
-.shell-body[data-inbox] > .shell-list + .shell-main {
+.shell-body[data-beside]:not(:has(.pv)) > .shell-list + .shell-main {
   display: none;
-}
-.shell-body[data-inbox]:has(.pv) > .shell-list {
-  width: var(--inbox-list);
-}
-.shell-body[data-inbox]:has(.pv) > .shell-list + .shell-main {
-  display: flex;
-  grid-area: 1 / list-start / 2 / main-end;
-  margin-inline-start: var(--inbox-list);
 }
 /* ── Focus: the pane of the open item has the room (work/paneFocus.ts says when; the page sets nothing here) ───────
    `data-focus="main"` on the shell. The grid's TRACKS do not change, so the `dock` area, the chat box in it and the
@@ -204,10 +204,10 @@
 }
 /* with a front desk the agents strip stands at the list column's foot (dock.css): the list ends its scroll clear of it,
    and it stands over the level's note while that is there */
-.shell:has(.dock-watch[data-desk]) .shell-list .list-scroll {
-  padding-bottom: 60px;
+.shell:has(.dock-watch[data-desk]) .shell-body:not([data-beside]) > .shell-list .list-scroll {
+  padding-bottom: var(--desk-room);
 }
-.shell:has(.shell-list .level-note)
+.shell:has(.shell-body:not([data-beside]) > .shell-list .level-note)
   :is(.shell-list:not(.hidden), .shell[data-focus='main'] .shell-list)
   ~ .dock-row
   > .dock-watch[data-watch][data-desk] {

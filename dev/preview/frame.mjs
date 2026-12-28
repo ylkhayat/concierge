@@ -112,7 +112,10 @@ for (const w of WIDTHS) {
     continue
   }
   const f0 = rects[0].frame
-  const same = rects.every((r) => r.frame.join() === f0.join())
+  // (a list with a pane beside it has a wider list column, and the box one place of its own under the pane: shell.css)
+  const first = new Map()
+  for (const r of rects) if (!first.has(r.lead)) first.set(r.lead, r.frame.join())
+  const same = rects.every((r) => r.frame.join() === first.get(r.lead))
   // where place.ts says: centred in the room right of the list column, a gutter off each side, at most --dock-w wide
   const stands = rects.every((r) => {
     const at = standOf(r.row[2], r.lead)

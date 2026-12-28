@@ -1,7 +1,8 @@
 // Where the chat box stands: in the shell's own `dock` area, by the stylesheet alone (shell/shell.css is the grid,
 // dock.css `.dock-pane` the rule). No page marks a stage, no script measures one: the shell's grid has a list column
 // from wide whether or not the page on screen fills it, and the box is centred in the room right of it. So it is at
-// one place per window width on every page, and a change to a page cannot move it.
+// one place per window width on every page, and a change to a page cannot move it. The shell has one other pattern, a
+// list with a pane (shell.css): its list column is wider, and by the same rule the box is centred under the pane.
 //
 // This file is the rule as arithmetic, for whoever needs the number (a test, a preview script, a page that lines
 // something up with the box in a canvas): `standOf`. place.test.ts holds the stylesheet and the tokens to it.

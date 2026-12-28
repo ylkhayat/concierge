@@ -77,7 +77,7 @@ const levelWas = (
 )?.level
 await config(JSON.stringify({ level: 'advanced' }))
 
-const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return b.width ? [Math.round(b.x), Math.round(b.width)].join(' w') : null }; return { box: r('.work-box'), over: document.documentElement.scrollWidth - innerWidth, shift: +(window.__cls ?? 0).toFixed(4) } })()`
+const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return b.width ? [Math.round(b.x), Math.round(b.width)].join(' w') : null }; return { box: r('.work-box'), beside: !!document.querySelector('.shell-body[data-beside] .pv'), over: document.documentElement.scrollWidth - innerWidth, shift: +(window.__cls ?? 0).toFixed(4) } })()`
 
 // the rules of the layout, asked in the page: src/design/audit/predicates.ts (the same code the size sweep, the kit's
 // stress gallery and the app's own audit run) and the kit's `clip`
@@ -97,18 +97,26 @@ const spent = {} // rule → ms
 const began = Date.now()
 const found = {} // key → how bad
 
-// the first page: it warms a cold vite, which compiles for seconds, and where it has the chat box is the box's place
-const place = {} // width → where the chat box stands
-await size(widths[0])
-await send('Page.navigate', { url: base + '/' })
-await settle(500, 40000)
-for (const w of widths) {
-  await size(w)
-  await settle(250, 3000)
-  place[w] = (await js(PROBE))?.box
-  if (place[w]) continue
-  found[`box / @${w}`] = 1
-  console.log(`box / @${w}: the first page has no chat box, so no screen's can be held against it`)
+// the first pages: they warm a cold vite, which compiles for seconds, and where they have the chat box is the box's
+// place. The shell has two patterns, and the box one place in each: a list with a pane beside it (the Inbox as it
+// opens), and every other page (shell.css)
+const place = {} // width, and whether a pane stands beside the list → where the chat box stands
+const spot = (w, p) => `${w}${p?.beside ? ' beside' : ''}`
+for (const first of ['/', '/work']) {
+  await size(widths[0])
+  await send('Page.navigate', { url: base + first })
+  await settle(500, 40000)
+  for (const w of widths) {
+    await size(w)
+    await settle(250, 3000)
+    const p = await js(PROBE)
+    if (p?.box) {
+      place[spot(w, p)] ??= p.box
+      continue
+    }
+    found[`box ${first} @${w}`] = 1
+    console.log(`box ${first} @${w}: this page has no chat box, so no screen's can be held against it`)
+  }
 }
 
 for (const [, name, path, role, steps, own] of screens) {
@@ -159,9 +167,10 @@ try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.ha
       found[`${k} ${name} @${w}`] = lay[k].length
       console.log(`${k} ${name} @${w}: ${lay[k].slice(0, 3).join('; ')}${lay[k].length > 3 ? '; …' : ''}`)
     }
-    if (p.box && place[w] && p.box !== place[w]) {
+    const its = place[spot(w, p)]
+    if (p.box && its && p.box !== its) {
       found[`box ${name} @${w}`] = 1
-      console.log(`box ${name} @${w}: the chat box is at x${p.box}, and at x${place[w]} on the first page`)
+      console.log(`box ${name} @${w}: the chat box is at x${p.box}, and at x${its} on the first page of its pattern`)
     }
   }
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.identifier }).catch(() => {})
