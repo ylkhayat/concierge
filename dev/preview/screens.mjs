@@ -232,15 +232,19 @@ export const SCREENS = [
   }),
   // and on the phone: a row of its list, a stack's line there, its page
   ...[
-    ['row', '', '.ios-cell-act .btn-publish', '#901'],
-    ['line', '', '.ios-cell-act .btn-publish', 'Publish 3 PRs'],
-    ['pr', '#acme/app%23901', '.btn-publish', 'Publish'],
-  ].map(([on, item, press, says]) => [
+    ['row', '#901'],
+    ['line', 'Publish 3 PRs'],
+    ['pr', 'Publish', { press: '.ios-face', says: 'Hold the seat', inPlace: true }],
+  ].map(([on, says, opens]) => [
     'publish',
     `publish-phone-${on}-armed`,
-    `/review?mock=states${item}`,
+    '/review?mock=states',
     'developer',
-    [...(item ? [] : [{ press: 'button', says: 'Mine', inPlace: true }]), { press, says }],
+    [
+      { press: 'button', says: 'Mine', inPlace: true },
+      ...(opens ? [opens] : []),
+      { press: opens ? '.pub-row .btn-publish' : '.btn-publish', says },
+    ],
     'phone',
   ]),
   // and in the header of its page
