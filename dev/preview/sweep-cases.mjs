@@ -16,6 +16,7 @@ export const CASES = [
   'place.codebase-lens-graph 1699x1115@1,700x602@1.1 advanced dark',
   'pr.ticket.on-board.lane.focus-off 1545x1321@1.25 basic light',
   'place.skills-skill-review-pr 1440x606@1,700x1577@1.25 advanced dark',
+  'place.codebase.agents 1100x1528@1,700x1190@1.25 advanced light',
 ]
 
 const oneOf = (what, all, name) => {

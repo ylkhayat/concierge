@@ -694,21 +694,24 @@ function Map_({
   // the heading's tools: the lens switch, closing the open boxes, the folder search
   const headTools = (
     <>
-      <Segmented
-        size="md"
-        label="Lens"
-        value={graphLens && hasGraph ? 'graph' : business ? 'business' : 'technical'}
-        options={[
-          { id: 'business', label: 'Business', icon: Briefcase },
-          { id: 'technical', label: 'Technical', icon: Cpu },
-          ...(hasGraph ? [{ id: 'graph', label: 'Graph', icon: Waypoints }] : []),
-        ]}
-        onChange={(v) => {
-          setGraphLens(v === 'graph')
-          if (v !== 'graph') setBusiness(v === 'business')
-          setSelected(undefined)
-        }}
-      />
+      {/* what gives way, in order: the search, as far as it can still be written in, then the lens's words and the title */}
+      <div className="flex min-w-54 shrink">
+        <Segmented
+          size="md"
+          label="Lens"
+          value={graphLens && hasGraph ? 'graph' : business ? 'business' : 'technical'}
+          options={[
+            { id: 'business', label: 'Business', icon: Briefcase },
+            { id: 'technical', label: 'Technical', icon: Cpu },
+            ...(hasGraph ? [{ id: 'graph', label: 'Graph', icon: Waypoints }] : []),
+          ]}
+          onChange={(v) => {
+            setGraphLens(v === 'graph')
+            if (v !== 'graph') setBusiness(v === 'business')
+            setSelected(undefined)
+          }}
+        />
+      </div>
       {!business && !graphLens && open.size > 0 && (
         <Button
           variant="ghost"
@@ -741,7 +744,7 @@ function Map_({
           ]}
         />
       </Tip>
-      <div className="relative w-56 min-w-0 shrink">
+      <div className="relative w-56 min-w-28 shrink-9999">
         <SearchField
           data-filter
           value={query}
