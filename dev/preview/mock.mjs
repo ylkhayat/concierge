@@ -1,3 +1,4 @@
+import { heldOf, inboxLists, inboxMode, inboxPrs, inboxWrite } from './mock/inbox.mjs'
 import { statePrs, stateTickets } from './mock/states.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 // A made-up API for looking at the UI without a server: node dev/preview/mock.mjs (port 4799). Plans, roles and the few
@@ -1259,6 +1260,15 @@ const mock = http
       }
       return json(res, { ok: true, result: null, view: healthMock.view })
     }
+    if (/^\/prs\/[^/]+\/held$/.test(p)) {
+      const mode = inboxMode(req)
+      return json(res, heldOf(decodeURIComponent(p.split('/')[2]), mode ? inboxPrs(mode) : [...listPrs, ...statePrs]))
+    }
+    if (req.method === 'POST' && inboxMode(req)) {
+      const r = await inboxWrite(inboxMode(req), p, await bodyOf(req))
+      return json(res, r.body, r.status)
+    }
+    if (req.method === 'POST' && ['/snooze', '/aside', '/stacks/publish'].includes(p)) return json(res, { ok: true })
     if (req.method === 'POST' && p === '/review/run') return json(res, { ok: true })
     if (req.method === 'POST' && /^\/(prs\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/steer)$/.test(p)) {
       const body = await bodyOf(req),
@@ -1458,17 +1468,24 @@ const mock = http
         console.log(`events: last=${last ?? '-'} ${resumed ? 'resumed' : last ? 'resync' : 'fresh'}`)
       if (last && !resumed) ev('resync', 'mock restarted')
       const states = /[?&]mock=states\b/.test(req.headers.referer ?? '') // every state of a piece of work, once (mock/states.mjs)
-      if (!resumed) ev('prs', states ? statePrs : listPrs, `mock:${EVENT_SEQ.n}`)
-      if (!resumed)
-        ev('exec', {
-          actions: [],
-          missing: [],
-          tickets: states ? stateTickets : listTickets,
-          at: new Date().toISOString(),
-          polling: false,
-          configured: true,
-          hasKey: true,
+      const inbox = inboxMode(req) // the Inbox's own thirty (mock/inbox.mjs)
+      const board = (tickets) => ({
+        actions: [],
+        missing: [],
+        tickets,
+        at: new Date().toISOString(),
+        polling: false,
+        configured: true,
+        hasKey: true,
+      })
+      const own =
+        inbox &&
+        inboxLists(inbox, (l) => {
+          ev('prs', l.prs)
+          ev('exec', board(l.tickets))
         })
+      if (!resumed || own) ev('prs', own ? own.prs : states ? statePrs : listPrs, `mock:${EVENT_SEQ.n}`)
+      if (!resumed || own) ev('exec', board(own ? own.tickets : states ? stateTickets : listTickets))
       ev('alerts', alertsNow())
       if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? ''))
         ev('health', {

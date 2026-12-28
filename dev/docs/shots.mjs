@@ -87,7 +87,9 @@ const click = (text) =>
 const pr = (n) => `/review#acme/app%23${n}`
 // the Inbox's line for review-pr's ready plan opens the skill on the Skills page
 const reviewPr = async () => {
-  await ev(`[...document.querySelectorAll('.lrow')].find((b) => /^review-pr:/.test(b.textContent.trim()))?.click()`)
+  await ev(
+    `[...document.querySelectorAll('.wrow-link')].find((b) => /^review-pr:/.test(b.textContent.trim()))?.click()`,
+  )
   await sleep(3500)
 }
 const tap = async (x, y) => {

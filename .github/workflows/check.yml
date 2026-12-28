@@ -38,7 +38,7 @@ jobs:
           - shell,work,work-more
           - frame,settings
           - pair,views,plans
-          - states
+          - states,inbox
           - kit
     name: ui (${{ matrix.groups }})
     steps:

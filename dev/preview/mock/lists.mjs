@@ -122,6 +122,7 @@ if (listPrs[3])
     status: 'to-publish',
     mergeable: 'CONFLICTING',
     fixWaiting: true,
+    held: { fixes: 1, replies: 2 },
     flow: {
       state: 'fixed',
       step: 3,
@@ -336,7 +337,7 @@ export const mockDomain = {
       8703: { state: 'draft', at: ago(28), body: 'Paused seats now count toward the minimum, with a test.' },
       8710: { state: 'posted', at: ago(20), body: 'Logged, with the date it ended.' },
     }
-    p.fixWaiting = true
+    Object.assign(p, { fixWaiting: true, held: { fixes: 1, replies: 0 } })
     p.unresolved = p.threads.filter((t) => !t.resolved).length
   }
 }

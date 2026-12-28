@@ -21,6 +21,7 @@ const MINE = [
     {
       status: 'to-publish',
       fixWaiting: true,
+      held: { fixes: 2, replies: 3 },
       flow: flow('fixed', 'The fixes are committed; they wait for Publish.', { next: 'publish' }),
     },
   ],
@@ -180,6 +181,7 @@ const STACK = [
     status: 'to-publish',
     lane: 'ready',
     fixWaiting: true,
+    held: { fixes: 1, replies: 0 },
     flow: flow('fixed', 'The fixes are committed; they wait for Publish.', { next: 'publish' }),
   },
   {
