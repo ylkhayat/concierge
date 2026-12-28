@@ -2,6 +2,7 @@
 import { CircleEllipsis } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { RunEvent } from '../../server/lifecycle.ts'
+import { statusTone } from '../../shared/alerts.ts'
 import { short } from '../time.ts'
 import { api, type PrView, type TicketView, useDeck } from '../lib.ts'
 import { statusMeta } from '../components/StatusBadge.tsx'
@@ -113,10 +114,11 @@ export function AgentsTab({
           <Group head="Updates" n={news.length} folded={false}>
             {news.map((a) => {
               const last = a.updates.at(-1)
+              const tone = last && statusTone(last)
               return (
                 <Cell
                   key={a.key}
-                  dot={last?.tone === 'you' ? 'bg-wait' : last?.tone === 'warn' ? 'bg-fail' : 'bg-ok'}
+                  dot={tone === 'wait' ? 'bg-wait' : tone === 'fail' ? 'bg-fail' : 'bg-ok'}
                   text={a.title}
                   sub={last?.text}
                   trail={<span className="ios-num">{short(a.at, now)}</span>}

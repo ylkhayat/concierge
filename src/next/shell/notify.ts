@@ -5,7 +5,7 @@
 // A bookmarked item (an update with `pin`) notifies even when its category is off.
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { toast as sonner } from 'sonner'
-import { ACTIONS, CATEGORIES, isAction, sentence, type Category } from '../../../shared/alerts.ts'
+import { ACTIONS, CATEGORIES, isAction, sentence, statusTone, type Category } from '../../../shared/alerts.ts'
 import type { Alert } from '../../../server/alerts.ts'
 import { focusBlock } from '../../deskTime.ts'
 import { needsMe, type Update } from './alertRows.ts'
@@ -60,10 +60,10 @@ export function wordsOf(a: Alert, u: Update): { title: string; body: string } {
     : { title: `${a.label} ${u.tone === 'you' ? 'needs you' : 'changed'}`, body: `${a.title}\n${u.text}` }
 }
 
-const MARK = { you: '#d99a2b', warn: '#e0584f', ok: '#3fae6a', info: '#8a8f98' } as const
+const MARK = { wait: '#d99a2b', fail: '#e0584f', ok: '#3fae6a', idle: '#8a8f98' } as const
 /** A small round mark in the tone's colour, as the notification's icon. */
 export const iconOf = (tone: keyof typeof MARK) =>
-  `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="26" fill="${MARK[tone] ?? MARK.info}"/></svg>`)}`
+  `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="26" fill="${MARK[tone]}"/></svg>`)}`
 
 // ── the browser's side: the switch's state, kept per browser ──────────────────────────────────────────────────────
 const KEY = 'notify:prefs'
@@ -157,14 +157,22 @@ export function useNotifier(alerts: Alert[], ctx: { open: (a: Alert) => void; on
         told.add(tagOf(a, u))
         const { title, body } = wordsOf(a, u)
         if (how === 'desktop') {
-          const n = new Notification(title, { body, tag: tagOf(a, u), icon: iconOf(u.tone) })
+          const n = new Notification(title, { body, tag: tagOf(a, u), icon: iconOf(statusTone(u)) })
           n.onclick = () => {
             window.focus()
             run.current.open(a)
             n.close()
           }
         } else {
-          const show = u.tone === 'ok' ? sonner.success : u.tone === 'warn' ? sonner.error : sonner
+          const tone = statusTone(u)
+          const show =
+            tone === 'ok'
+              ? sonner.success
+              : tone === 'fail'
+                ? sonner.error
+                : u.tone === 'warn'
+                  ? sonner.warning
+                  : sonner
           show(title, {
             id: tagOf(a, u),
             description: body,

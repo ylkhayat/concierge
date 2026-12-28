@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Alert } from '../../../server/alerts.ts'
+import { statusTone } from '../../../shared/alerts.ts'
 import { countsOf, groupsOf, lineOf, startFilter } from './alertRows.ts'
 import { DEFAULT_PREFS, decide, iconOf, tagOf, wordsOf, wanted, type Env } from './notify.ts'
 
@@ -146,7 +147,16 @@ test('notify: the words and the icon', () => {
     title: '#6001 needs you',
     body: 'Paused seat billing\nSomething changed',
   })
-  assert.ok(iconOf('warn').startsWith('data:image/svg+xml'))
+  assert.ok(iconOf('fail').startsWith('data:image/svg+xml'))
+})
+
+test('a warning is amber, as what needs you; red is for what failed', () => {
+  for (const action of ['run-stuck', 'degraded', 'machine-asks', 'stack-unlinked', undefined])
+    assert.equal(statusTone({ tone: 'warn', action }), 'wait', String(action))
+  for (const action of ['run-failed', 'job-failed', 'ci-red', 'publish-failed', 'signin-broken', 'refused'])
+    assert.equal(statusTone({ tone: 'warn', action }), 'fail', action)
+  assert.equal(statusTone({ tone: 'you' }), 'wait')
+  assert.equal(statusTone({ tone: 'ok', action: 'run-finished' }), 'ok')
 })
 
 import { troublesOf } from './statusState.ts'

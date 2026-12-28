@@ -89,6 +89,24 @@ export type Action = keyof typeof ACTIONS
 export const isAction = (x: unknown): x is Action => typeof x === 'string' && x in ACTIONS
 export const metaOf = (a: Action): Meta => ACTIONS[a]
 
+// what failed, was refused or broke; every other `warn` is something to look at
+const FAILURES: ReadonlySet<Action> = new Set<Action>([
+  'run-failed',
+  'job-failed',
+  'watch-failed',
+  'ci-red',
+  'publish-failed',
+  'signin-broken',
+  'refused',
+])
+/** What an update means, in the design's tones: a warning is amber, and red is for what failed. */
+export const statusTone = (u: { tone: AlertTone; action?: string }): 'wait' | 'fail' | 'ok' | 'idle' =>
+  u.tone === 'warn'
+    ? isAction(u.action) && FAILURES.has(u.action)
+      ? 'fail'
+      : 'wait'
+    : ({ you: 'wait', ok: 'ok', info: 'idle' } as const)[u.tone]
+
 /** Who did it, in a word or two: a login, a run's kind, a machine, or the kind itself. */
 export const sourceName = (s?: Source): string =>
   s?.name ||

@@ -644,6 +644,9 @@ html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='suc
 html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='error'] [data-icon] {
   color: var(--st-fail-text);
 }
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='warning'] [data-icon] {
+  color: var(--st-wait-text);
+}
 html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button] {
   left: auto;
   right: var(--s-2);

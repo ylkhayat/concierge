@@ -5,7 +5,7 @@
 import { K } from '../../design/shortcuts.ts'
 import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, Ellipsis, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type RefObject } from 'react'
-import { CATEGORIES } from '../../../shared/alerts.ts'
+import { CATEGORIES, statusTone } from '../../../shared/alerts.ts'
 import type { Alert } from '../../../server/alerts.ts'
 import { useAct } from '../../act.ts'
 import { Btn, Button } from '../../design/Button.tsx'
@@ -15,7 +15,7 @@ import { Slot } from '../../design/Slot.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Segmented } from '../../design/Segmented.tsx'
 import { hide, showAt } from '../../design/pop.ts'
-import { TONE, type Tone } from '../../design/tone.ts'
+import { TONE } from '../../design/tone.ts'
 import { focusBlock } from '../../deskTime.ts'
 import { api, useNow } from '../../lib.ts'
 import { useAlerts } from '../../live.ts'
@@ -31,7 +31,6 @@ import type { SettingsTab } from '../../settings/shared.ts'
 type Seen = (keys?: string[]) => void
 /** A row that is a button with no look of its own (its fill comes from the row it is in). */
 const RowButton = (p: Omit<Parameters<typeof Btn>[0], 'variant'>) => <Btn variant="bare" {...p} />
-const TONE_OF = { you: 'wait', warn: 'fail', ok: 'ok', info: 'idle' } as const satisfies Record<string, Tone>
 
 /** The rail's button: a bell; the number is what needs you, a quiet dot says there is more unseen. */
 export function AlertsButton({ pop, side }: { pop: RefObject<HTMLDivElement | null>; side: boolean }) {
@@ -192,7 +191,7 @@ function LineRow({
         <span className="flex size-4 items-center justify-center">
           <Icon
             aria-hidden
-            className={`${sub ? 'size-3' : 'size-3.5'} ${l.fresh ? TONE[TONE_OF[l.tone] ?? 'idle'].text : 'text-fg-4'}`}
+            className={`${sub ? 'size-3' : 'size-3.5'} ${l.fresh ? TONE[statusTone(l)].text : 'text-fg-4'}`}
           />
         </span>
         <Who s={l.source} fresh={l.fresh} />
@@ -235,7 +234,11 @@ function GroupRows({
 }) {
   const [more, setMore] = useState(false),
     a = g.alert
-  const worst = g.lines.find((l) => l.tone === 'you') ?? g.lines.find((l) => l.tone === 'warn') ?? g.lines[0]
+  const worst =
+    g.lines.find((l) => l.tone === 'you') ??
+    g.lines.find((l) => statusTone(l) === 'fail') ??
+    g.lines.find((l) => l.tone === 'warn') ??
+    g.lines[0]
   const Icon = iconByName(worst.icon),
     rest = g.lines.slice(g.shown.length)
   return (
@@ -247,7 +250,7 @@ function GroupRows({
         className="row-wash arow h-8 w-full rounded-ctl px-2 text-left text-small outline-none"
       >
         <span className="flex size-4 items-center justify-center">
-          <Icon aria-hidden className={`size-3.5 ${TONE[TONE_OF[worst.tone] ?? 'idle'].text}`} />
+          <Icon aria-hidden className={`size-3.5 ${TONE[statusTone(worst)].text}`} />
         </span>
         {/* the title starts on the source column's edge and runs through the words' */}
         <span className="arow-title min-w-0 truncate font-medium text-fg-1">{a.title}</span>
