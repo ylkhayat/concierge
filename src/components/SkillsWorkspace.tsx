@@ -1226,7 +1226,14 @@ function Detail({
   }
   const canRemove = r.source !== 'plugin' && r.mode !== 'off'
   const removeNx = canRemove ? (
-    <Confirm variant="ghost" icon={Trash2} confirm="Confirm" onConfirm={remove} className="data-armed:text-fail-text">
+    // (the head's one action keeps its words: what is beside it gives way)
+    <Confirm
+      variant="ghost"
+      icon={Trash2}
+      confirm="Confirm"
+      onConfirm={remove}
+      className="shrink-0 data-armed:text-fail-text"
+    >
       {r.source === 'company' ? 'Turn off here' : 'Remove'}
     </Confirm>
   ) : undefined
@@ -1395,7 +1402,8 @@ function Detail({
             </>
           }
           tools={
-            <>
+            // (one line that gives way: the chip's long words and the choice are cut before the title is gone)
+            <Cluster gap={3} wrap={false} className="empty:hidden">
               {/* ONE chip says what is being reviewed, there from the first frame (the list knows both): the change across
                   skills this one is part of, else the change Concierge prepared for it alone */}
               {part && onChange ? (
@@ -1438,7 +1446,7 @@ function Detail({
                 />
               )}
               {tools}
-            </>
+            </Cluster>
           }
           primary={removeNx}
         />
