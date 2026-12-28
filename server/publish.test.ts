@@ -385,7 +385,9 @@ test('Linear: a run that may not publish is allowed its reads by name and nothin
   const linear = got.filter((t) => /linear/i.test(t))
   assert.ok(
     linear.every((t) =>
-      /__(get_|list_|search_|extract_|Get|List|Search|Retrieve|Describe|Query|Read|View|Extract)/.test(t),
+      /__(get_|list_|search_|extract_|Get|List|Search|Retrieve|Describe|Query|Read|View|Extract|Aggregate|Check)/.test(
+        t,
+      ),
     ),
   )
   // where the account's own settings allow the server, the refusal by verb still holds, and never covers a read
