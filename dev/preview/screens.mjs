@@ -70,6 +70,18 @@ export const SCREENS = [
     [{ press: '.wgroup-hit', says: 'Working', inPlace: true }],
   ],
   ['inbox', 'inbox-none', '/inbox?mock=inbox-none', 'developer'],
+  // a first visit, the lists on their way: the chat box, the list's name and its foot stand where they will, whether
+  // rows come or nothing needs you
+  ...[
+    ['inbox-first', 'inbox-late', '.wrow'],
+    ['inbox-first-calm', 'inbox-calmlate', '.inbox-calm'],
+  ].map(([name, mock, wait]) => [
+    'inbox',
+    name,
+    `/inbox?mock=${mock}`,
+    'developer',
+    [{ wait, still: '.work-box, .inbox-head > h1, .inbox-keys, .agent-pulse' }],
+  ]),
   // the shell in a phone's width (a phone itself opens the phone's app), at that width only
   ['inbox', 'inbox-phone', '/inbox?desktop=1&mock=inbox', 'developer', undefined, [390]],
   [

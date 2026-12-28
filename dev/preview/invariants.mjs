@@ -78,7 +78,7 @@ const levelWas = (
 )?.level
 await config(JSON.stringify({ level: 'advanced' }))
 
-const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return b.width ? [Math.round(b.x), Math.round(b.width)].join(' w') : null }; return { box: r('.work-box'), beside: !!document.querySelector('.shell-body[data-beside] .pv'), over: document.documentElement.scrollWidth - innerWidth, shift: +(window.__cls ?? 0).toFixed(4) } })()`
+const PROBE = `(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return b.width ? [Math.round(b.x), Math.round(b.width)].join(' w') : null }; return { box: r('.work-box'), beside: !!document.querySelector('.shell-body[data-beside]'), over: document.documentElement.scrollWidth - innerWidth, shift: +(window.__cls ?? 0).toFixed(4) } })()`
 
 // the rules of the layout, asked in the page: src/design/audit/predicates.ts (the same code the size sweep, the kit's
 // stress gallery and the app's own audit run) and the kit's `clip`
@@ -99,9 +99,9 @@ const began = Date.now()
 const found = {} // key → how bad
 
 // the first pages: they warm a cold vite, which compiles for seconds, and where they have the chat box is the box's
-// place. The shell has two patterns, and the box one place in each: a list with a pane beside it (the Inbox as it
-// opens), and every other page (shell.css)
-const place = {} // width, and whether a pane stands beside the list → where the chat box stands
+// place. The shell has two patterns, and the box one place in each: a list with room for a pane beside it (the
+// Inbox with nothing open), and every other page (shell.css)
+const place = {} // width, and which of the two → where the chat box stands
 const spot = (w, p) => `${w}${p?.beside ? ' beside' : ''}`
 for (const first of ['/', '/work']) {
   await size(widths[0])

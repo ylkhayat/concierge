@@ -5,6 +5,9 @@
 // words or label hold `says`). What it opens lies over the page, so nothing around it may move (`push` of
 // src/design/audit/predicates.ts); `inPlace` says of a press that opens a part of the page itself (a card's own
 // editor) that what is under it makes room. `type`: the words written where the press put the cursor.
+//   { wait: '<selector>', still: '<selector>' }
+// `wait`: nothing is pressed; what is still being read arrives (the first element the selector finds). What `still`
+// names was there before it and is where it was, and as wide: a page says while it loads only what the answer keeps.
 import { sleep } from './cdp.mjs'
 
 const FIND = (s) => `(() => {
@@ -19,6 +22,28 @@ const FIND = (s) => `(() => {
   return [r.left + r.width / 2, r.top + r.height / 2]
 })()`
 
+const STAND = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => {
+  const r = e.getBoundingClientRect()
+  return [e.className || e.tagName, [r.x, r.y, r.width].map(Math.round).join()]
+})`
+async function arrive(s, { js, settle }) {
+  const had = await js(`!!document.querySelector(${JSON.stringify(s.wait)})`),
+    before = await js(STAND(s.still))
+  if (had) return [{ rule: 'error', say: `${s.wait} was there before it was waited for: nothing was seen to arrive` }]
+  for (let i = 0; i < 80 && !(await js(`!!document.querySelector(${JSON.stringify(s.wait)})`)); i++) await sleep(150)
+  if (!(await js(`!!document.querySelector(${JSON.stringify(s.wait)})`)))
+    return [{ rule: 'error', say: `${s.wait} did not arrive` }]
+  await settle(300, 4000)
+  const after = await js(STAND(s.still))
+  if (!before.length) return [{ rule: 'error', say: `nothing on the page is ${s.still}` }]
+  return before
+    .filter(([, at], i) => after[i]?.[1] !== at)
+    .map(([name, at], i) => ({
+      rule: 'shift',
+      say: `${name} stood at ${at} (x, y, width) and is not there now: ${after[i]?.[1]}`,
+    }))
+}
+
 /**
  * Takes the steps of a screen in the page. `send` sends a CDP method, `js` evaluates (a promise is awaited), `settle`
  * waits until the page holds still. Answers what went wrong, a line each: a step whose control is not there, and a
@@ -27,6 +52,10 @@ const FIND = (s) => `(() => {
 export async function take(steps, { send, js, settle }) {
   const wrong = []
   for (const s of steps ?? []) {
+    if (s.wait) {
+      wrong.push(...(await arrive(s, { js, settle })))
+      continue
+    }
     let at
     for (let i = 0; i < 40 && !at; i++) {
       at = await js(FIND(s))

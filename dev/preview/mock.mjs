@@ -1,4 +1,4 @@
-import { heldOf, inboxLists, inboxMode, inboxPrs, inboxWrite } from './mock/inbox.mjs'
+import { heldOf, inboxLate, inboxLists, inboxMode, inboxPrs, inboxWrite } from './mock/inbox.mjs'
 import { published, statePrs } from './mock/states.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 // A made-up API for looking at the UI without a server: node dev/preview/mock.mjs (port 4799). Plans, roles and the few
@@ -1499,6 +1499,8 @@ const mock = http
         configured: true,
         hasKey: true,
       })
+      const inbox = inboxMode(req) // the Inbox's own thirty (mock/inbox.mjs)
+      if (inboxLate(inbox)) await new Promise((r) => setTimeout(r, inboxLate(inbox)))
       // the signals, by the server's own rules (server/signals.ts): after the lists, and again when the desk or a list changes
       res.signals = () =>
         ev(
@@ -1511,7 +1513,6 @@ const mock = http
             now: Date.now(),
           }),
         )
-      const inbox = inboxMode(req) // the Inbox's own thirty (mock/inbox.mjs)
       const own =
         inbox &&
         inboxLists(inbox, (l) => {
@@ -4904,7 +4905,7 @@ function deskOf(req) {
   const asked = /[?&]desk=(\d+)/.exec(req.headers.referer ?? '')?.[1]
   if (process.env.MOCK_DESK === 'off' && !asked) return []
   const all = deskLedger(Number(asked ?? process.env.MOCK_DESK ?? 4))
-  return mode === 'quiet' || inbox === 'inbox-calm' ? all.filter((j) => j.state !== 'asks') : all
+  return mode === 'quiet' || /^inbox-calm/.test(inbox ?? '') ? all.filter((j) => j.state !== 'asks') : all
 }
 async function deskMock(req, res, p) {
   if (process.env.MOCK_DESK === 'off' && !/[?&]desk=\d/.test(req.headers.referer ?? '')) return false

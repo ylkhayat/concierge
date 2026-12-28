@@ -544,7 +544,7 @@ export function Inbox({
             {focus.split('/')[1] ?? focus}
           </Button>
         )}
-        {!centred && (
+        {all && !calm && (
           <Button variant="ghost" size="sm" onClick={onWork} className="inbox-all">
             See all work
           </Button>

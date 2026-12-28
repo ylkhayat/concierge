@@ -137,25 +137,33 @@
 .shell-list:not(.hidden) + .shell-main {
   grid-area: main;
 }
-/* A LIST WITH A PANE: a list page with nothing open (`data-beside` on the body), and a pane (`.pv`) that says more of the
-   row you are on. The list column is wider, and that is all: the pane is the page (`main`), and the chat box is centred
-   in `dock` as ever, so it stands under the pane. The list runs to the window's foot, over the agents strip's line.
-   With no pane (nothing is listed) the columns are every other page's and the list has the page's row */
-.shell[data-arr='wide']:has(.shell-body[data-beside] .pv) {
+/* A LIST WITH A PANE: a list page with nothing open (`data-beside` on the body). The list column is wider, and that is
+   all: the pane, which says more of the row you are on, is the page (`main`), and the chat box is centred in `dock` as
+   ever, so it stands under the pane. The list runs to the window's foot, over the agents strip's line.
+   The columns are the page's, not the answer's: they are the same while the list is read, with rows, and with none, so
+   nothing that stands in them (the box, the list's name, its foot) moves when the list arrives or empties */
+.shell[data-arr='wide']:has(.shell-body[data-beside]) {
   --shell-list: max(54% - 0.54 * var(--shell-rail), 584px); /* (its rows keep their two buttons beside them) */
 }
-.shell[data-arr='ultra']:has(.shell-body[data-beside] .pv) {
+.shell[data-arr='ultra']:has(.shell-body[data-beside]) {
   --shell-list: clamp(600px, 50% - 214px, 1120px);
 }
-.shell-body[data-beside]:has(.pv) > .shell-list {
+.shell-body[data-beside] > .shell-list {
   padding-bottom: var(--desk-room);
 }
-.shell-body[data-beside]:has(.pv) > .shell-list .list-scroll {
+.shell-body[data-beside] > .shell-list .list-scroll {
   padding-bottom: var(--s-3);
 }
+/* with nothing listed there is no pane (`.pv`) and the page beside the list is empty: the list keeps its column, and its
+   head and what it says are as wide as both, down to the chat box's row */
 .shell-body[data-beside]:not(:has(.pv)) > .shell-list {
-  grid-area: 1 / list-start / 2 / main-end;
   box-shadow: none;
+}
+.shell-body[data-beside]:not(:has(.pv)) > .shell-list > .inbox > :is(.inbox-head, .inbox-room) {
+  width: calc(100vw - var(--shell-rail));
+}
+.shell-body[data-beside]:not(:has(.pv)) > .shell-list > .inbox > .inbox-room {
+  margin-bottom: calc(var(--dock-h) - var(--desk-room) - var(--bar-h));
 }
 .shell-body[data-beside]:not(:has(.pv)) > .shell-list + .shell-main {
   display: none;
