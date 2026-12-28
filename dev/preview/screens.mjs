@@ -119,6 +119,18 @@ export const SCREENS = [
   ['work-more', 'pr-107-board-zoomed', '/review?pane=board&view=1.5,-420,-160#acme/app%23107', 'developer'],
   ['work-more', 'ticket-200-board-focus', '/ship?tpane=board&panefocus=on#AC-200', 'developer'],
   ['work-more', 'pr-107-activity-focus', '/review?pane=activity&panefocus=on#acme/app%23107', 'developer'],
+  // the Board's pages: a picture's, and turning them with the arrows (the head, the tabs and the chat box stand still)
+  ['work-more', 'pr-107-board-picture', '/review?pane=board&page=pause-way&mock=pictures#acme/app%23107', 'developer'],
+  [
+    'work-more',
+    'pr-107-board-turned',
+    '/review?pane=board&mock=pictures#acme/app%23107',
+    'developer',
+    ['ArrowRight', 'ArrowRight', 'ArrowLeft'].map((key) => ({
+      key,
+      still: '.bp-select, .bp-beside, .work-tabs, .dock .work-box',
+    })),
+  ],
   ['work-more', 'pr-110-board', '/review?pane=board#acme/app%23110', 'developer'], // a run at work: the pointer's working state
   ['work-more', 'pr-107-explain', '/review?pane=explain#acme/app%23107', 'developer'],
   ['work-more', 'pr-111-board', '/review?pane=board#acme/app%23111', 'developer'],
@@ -270,7 +282,7 @@ export const SCREENS = [
   // what a pane or a settings page says when its read failed (?mock=unread): never empty, never loading for ever
   ['states', 'unread-ticket-activity', '/ship?mock=unread#AC-203', 'developer'],
   ['states', 'unread-pr-activity', '/review?mock=unread#acme/app%23104', 'developer'],
-  ['states', 'unread-pr-domain', '/review?pane=domain&mock=unread#acme/app%23107', 'product'],
+  ['states', 'unread-pr-domain', '/review?pane=board&page=domain&mock=unread#acme/app%23107', 'product'],
   ['states', 'unread-pr-turns', '/review?pane=turns&mock=unread#acme/app%23107', 'developer'],
   ['states', 'unread-settings-skills', '/?settings=skills&mock=unread', 'developer'],
   ['states', 'unread-settings-connections', '/?settings=connections&mock=unread', 'developer'],
@@ -279,11 +291,12 @@ export const SCREENS = [
   ['frame', 'pr-104-check', '/review?pane=check#acme/app%23104', 'developer'],
   ['frame', 'pr-107-activity', '/review#acme/app%23107', 'developer'],
   ['frame', 'pr-107-stack', '/review?pane=stack#acme/app%23107', 'developer'],
+  // an old link to the domain's pane opens its page of the Board
   ['frame', 'pr-107-domain', '/review?pane=domain#acme/app%23107', 'product'],
   ['frame', 'pr-107-description', '/review?pane=description#acme/app%23107', 'developer'],
   ['frame', 'pr-104-explain', '/review?pane=explain#acme/app%23104', 'developer'],
   ['frame', 'ticket-200-ticket-pane', '/ship?tpane=ticket#AC-200', 'developer'],
-  ['frame', 'ticket-200-domain', '/ship?tpane=domain#AC-200', 'product'],
+  ['frame', 'ticket-200-domain', '/ship?tpane=board&page=domain#AC-200', 'product'],
   // the picture of Intent and Understanding beside the Board, in each state (Pair.tsx; the mock's cards by PR number)
   ...[
     [105, 'agent'],

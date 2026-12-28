@@ -1,7 +1,7 @@
 // The states of the app, generated: every value of every registry the app keeps, crossed. Nobody lists a state here,
 // so none can be forgotten (the fault this answers: "Check opened from the Board" was a state nobody had written in
 // screens.mjs). `pnpm verify:sweep` (sizes.mjs) loads them; matrix.test.ts holds the registries to the app's source.
-//   a work page   kind (pull request, ticket) × what is on screen (a slide, or a pane of the page's PANES) × where the
+//   a work page   kind (pull request, ticket) × what is on screen (a slide, a page of the Board, or a pane of the page's PANES) × where the
 //                 pane was opened from (over the Activity, over the Board) × the Board's lane (closed, open: only with
 //                 the Board on screen or under the pane) × the pane in focus or not × the agents panel closed or open
 //   a place       every other screen: the shell's places, Design's views, the pages of Settings, and the pages a
@@ -13,6 +13,7 @@
 // stays, for captures by name); the kit's gallery is not here: its parts stand in boxes of their own widths.
 import { readFileSync } from 'node:fs'
 import { PATHS } from '../../src/next/shell/route.ts'
+import { PAGE_KINDS } from '../../src/next/work/boardPages.ts'
 import { SLIDES } from '../../src/next/work/slides.ts'
 import { SCREENS } from './screens.mjs'
 
@@ -30,6 +31,7 @@ const panesOf = (file) => quoted(found(read(file), /const PANES: Pane\[\] = \[([
 export const REG = {
   places: Object.values(PATHS), // shell/route.ts
   slides: [...SLIDES], // work/slides.ts
+  pages: [...PAGE_KINDS], // work/boardPages.ts: the pages of the Board
   panes: { pr: panesOf('src/next/work/PrPage.tsx'), ticket: panesOf('src/next/work/TicketPage.tsx') },
   designViews: quoted(found(read('src/modes.ts'), /export type DesignView = ([^\n]+)/, 'DesignView')),
   settings: [
@@ -54,7 +56,7 @@ const KINDS = {
 }
 const paramOf = (path, key) => path.match(new RegExp(`[?&]${key}=([^&#]*)`))?.[1]
 /** The named capture that opens `what` (a pane or a slide) on a page of this kind: its item, its role and what the
- *  mock is asked for. A pane that is one role's own (Domain) is opened as that role. */
+ *  mock is asked for. */
 function captureOf(kind, what) {
   const { path, param } = KINDS[kind]
   const line =
@@ -67,17 +69,20 @@ function captureOf(kind, what) {
   return { item: p.slice(p.indexOf('#')), role, mock: paramOf(p, 'mock') }
 }
 
+/** How a page of the Board is opened by its link: a picture is one the mock's agent drew. */
+const PAGE_LINK = { map: [], domain: ['page=domain'], picture: ['page=pause-way', 'mock=pictures'] }
+
 /** Every state of a work page: { name, path, role, axes }. */
 function workStates() {
   const out = []
   for (const kind of Object.keys(KINDS)) {
     const { path, param } = KINDS[kind]
     const onScreen = [
-      ...REG.slides.map((s) => ({ what: s, under: [s] })),
-      ...REG.panes[kind].map((p) => ({ what: p, under: REG.under })),
+      ...REG.slides.map((s) => ({ what: s, under: [s], pages: s === 'board' ? REG.pages : [null] })),
+      ...REG.panes[kind].map((p) => ({ what: p, under: REG.under, pages: [null] })),
     ]
-    for (const { what, under } of onScreen)
-      for (const u of under) {
+    for (const { what, under, pages } of onScreen)
+      for (const [u, page] of under.flatMap((u) => pages.map((p) => [u, p]))) {
         const board = u === 'board'
         for (const lane of board ? REG.lane : ['closed'])
           for (const focus of REG.focus)
@@ -87,6 +92,7 @@ function workStates() {
               const q = [
                 what !== 'activity' && `${param}=${what}`,
                 pane && board && 'under=board',
+                ...(page ? PAGE_LINK[page] : []),
                 lane === 'open' && 'lane=open',
                 `panefocus=${focus}`,
                 agents === 'open' && 'switch=open',
@@ -97,6 +103,7 @@ function workStates() {
                   kind,
                   what,
                   pane ? `on-${u}` : '',
+                  page && page !== 'map' ? page : '',
                   lane === 'open' ? 'lane' : '',
                   `focus-${focus}`,
                   agents === 'open' ? 'agents' : '',
@@ -105,7 +112,7 @@ function workStates() {
                   .join('.'),
                 path: `${path}?${q.join('&')}${c.item}`,
                 role: c.role,
-                axes: { kind, on: what, under: pane ? u : null, lane: board ? lane : null, focus, agents },
+                axes: { kind, on: what, page, under: pane ? u : null, lane: board ? lane : null, focus, agents },
               })
             }
       }

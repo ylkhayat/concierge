@@ -576,6 +576,21 @@ const skilled = (seed, feed) => {
         ],
   )
 }
+// (a page opened with ?mock=pictures: its agent drew two pictures, so its Board has a page for each)
+const asksPictures = (req) => /[?&]mock=pictures\b/.test(req.headers.referer ?? '')
+const drewPictures = () => [
+  { at: new Date(now - 200e3).toISOString(), kind: 'you', text: 'Show me how a pause reaches the invoice' },
+  {
+    at: new Date(now - 180e3).toISOString(),
+    kind: 'result',
+    text: 'Two pictures: the way a pause takes to the invoice, and the invoice before and after.',
+    board: [
+      ['pause-way', 'How a pause reaches the invoice'],
+      ['before-after', 'The invoice before and after a pause in the middle of a cycle'],
+    ].map(([id, title]) => ({ op: 'visual', id, in: 'solution', title, keep: true })),
+    visuals: ['pause-way', 'before-after'].map((id) => ({ id, ref: 'mock-visual' })),
+  },
+]
 const feedJson = (res, seed) =>
   setTimeout(
     () =>
@@ -588,6 +603,7 @@ const feedJson = (res, seed) =>
               ? ticketLongFeed()
               : feedOf(seed)),
           ...(saidTo.get(feedKeyOf(seed)) ?? []),
+          ...(res.req && asksPictures(res.req) ? drewPictures() : []),
           ...(seed.includes('AC-207')
             ? [
                 {

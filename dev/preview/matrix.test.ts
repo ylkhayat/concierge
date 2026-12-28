@@ -37,6 +37,7 @@ test('the parameters the states are built with are still read by the app', () =>
     ['src/next/work/PrPage.tsx', 'pane'],
     ['src/next/work/TicketPage.tsx', 'tpane'],
     ['src/next/work/Board.tsx', 'lane'],
+    ['src/next/work/useBoardPage.ts', 'page'],
     ['src/next/work/paneFocus.ts', 'panefocus'],
   ])
     assert.match(
@@ -60,12 +61,14 @@ test('a work page is shown in every combination of what its registries allow', (
       const pane = !(REG.slides as string[]).includes(what)
       for (const under of pane ? (REG.under as string[]) : [what]) {
         const board = under === 'board'
-        for (const lane of board ? (REG.lane as string[]) : [null])
+        const pages = !pane && board ? (REG.pages as string[]) : [null]
+        for (const [lane, page] of (board ? (REG.lane as string[]) : [null]).flatMap((l) => pages.map((p) => [l, p])))
           for (const focus of REG.focus as string[])
             for (const agents of REG.agents as string[]) {
               const hit = mine.filter(
                 (s) =>
                   s.axes.on === what &&
+                  s.axes.page === page &&
                   (pane ? s.axes.under === under : true) &&
                   s.axes.lane === lane &&
                   s.axes.focus === focus &&
@@ -80,10 +83,10 @@ test('a work page is shown in every combination of what its registries allow', (
       }
     }
   }
-  // (the count, said once so a change of it is seen: 2 slides and 6 panes of a pull request, 2 and 2 of a ticket)
+  // (the count, said once so a change of it is seen: 2 slides, 3 pages of the Board, the panes of each kind of page)
   const n = (kind: 'pr' | 'ticket') => {
     const p = REG.panes[kind].length
-    return (1 + 2 + p + 2 * p) * 4 // activity, the Board with its lane closed and open, a pane over each (the lane too)
+    return (1 + 2 * REG.pages.length + p + 2 * p) * 4 // activity, each page of the Board with its lane closed and open, a pane over each (the lane too)
   }
   assert.equal(work.length, n('pr') + n('ticket'))
 })
@@ -108,8 +111,6 @@ test('a state has a name and an address of its own, and a role the app knows', (
   assert.deepEqual(twice(states.map((s) => s.name)), [])
   assert.deepEqual(twice(states.map((s) => `${s.role} ${s.path} ${JSON.stringify(s.steps ?? '')}`)), [])
   for (const s of states) assert.ok((REG.roles as string[]).includes(s.role), `${s.name}: the role ${s.role}`)
-  // a pane that is one role's own is opened as a role that has it
-  for (const s of work.filter((s) => s.axes.on === 'domain')) assert.notEqual(s.role, 'developer', s.name)
 })
 
 test('every kept case of the sweep names a state, a level and a theme that are there (sweep-cases.mjs)', () => {

@@ -9,6 +9,9 @@
 // `wait`: nothing is pressed; what is still being read arrives (the first element the selector finds). What `still`
 // names was there before it and is where it was, and as wide: a page says while it loads only what the answer keeps.
 // `starts`: the same for what is as wide as its words (a count): where it starts, and not its width.
+//   { key: 'ArrowRight', still: '<selector>' }
+// `key` is a real key with the focus on the page itself; `still` names what may not move because of it, while it runs
+// and after (a page of the Board slides: the head, the tabs and the chat box stand).
 import { sleep } from './cdp.mjs'
 
 const FIND = (s) => `(() => {
@@ -63,6 +66,35 @@ async function arrive(s, { js, settle }) {
   )
 }
 
+const CODE = { ArrowLeft: 37, ArrowRight: 39, ArrowUp: 38, ArrowDown: 40, Enter: 13, Escape: 27 }
+const BOXES = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => {
+  const r = e.getBoundingClientRect()
+  return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(' ')
+})`
+/** A key, and what stands still under it: looked at half way through and once it is over. */
+async function keyed(s, { send, js, settle }) {
+  await js('document.activeElement?.blur()')
+  const before = await js(BOXES(s.still))
+  if (!before?.length) return [{ rule: 'error', say: `no step: nothing at ${s.still} to hold still under ${s.key}` }]
+  const key = { key: s.key, code: s.key, windowsVirtualKeyCode: CODE[s.key] ?? s.key.toUpperCase().charCodeAt(0) }
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+  const wrong = []
+  for (const [when, wait] of [
+    ['half way', () => sleep(120)],
+    ['after', () => settle(300, 4000)],
+  ]) {
+    await wait()
+    const now = await js(BOXES(s.still))
+    if (now.join() !== before.join())
+      wrong.push({
+        rule: 'push',
+        say: `${s.key} moved what stands still, ${when}: ${before.join(', ')} → ${now.join(', ')}`,
+      })
+  }
+  return wrong
+}
+
 /**
  * Takes the steps of a screen in the page. `send` sends a CDP method, `js` evaluates (a promise is awaited), `settle`
  * waits until the page holds still. Answers what went wrong, a line each: a step whose control is not there, and a
@@ -73,6 +105,10 @@ export async function take(steps, { send, js, settle }) {
   for (const s of steps ?? []) {
     if (s.wait) {
       wrong.push(...(await arrive(s, { js, settle })))
+      continue
+    }
+    if (s.key) {
+      wrong.push(...(await keyed(s, { send, js, settle })))
       continue
     }
     let at
