@@ -36,6 +36,18 @@ export function sideOf(id: string, at: string, pages: readonly BoardPage[]): 'be
  *  Product and Design, the map for a developer). */
 export const opensOn = (link: string | undefined, left: string | undefined, domainFirst: boolean): string =>
   link || left || (domainFirst ? DOMAIN : MAP)
+/** Whether the page the Board is on was asked for, which is when it may do by itself what costs money (the Domain's record).
+ *  `link`: the page turned to or named by the address, `named`: it was so by name, and not on the way of ← →, a swipe or a
+ *  tour. With none, it is where the Board opened: the page your role opens on was asked for, the one it was left on not. */
+export const isAskedFor = (link: string | undefined, named: boolean, left: string | undefined, domainFirst: boolean) =>
+  link ? named : !left && domainFirst
+/** Whether the Domain page has its record written by itself: `read`, what is known of it, `asked`, the page is on screen and
+ *  was asked for, `sent`, it has done so already. */
+export const writesItself = (
+  read: { domain: unknown; writing: boolean; failed?: string } | undefined,
+  asked: boolean,
+  sent: boolean,
+) => asked && !sent && !!read && !read.domain && !read.writing && !read.failed
 
 /** The page a link opens: the one it names, or the one an old link's pane became (the domain had a pane of its own, and the
  *  findings of a review, which are under the map). */

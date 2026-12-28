@@ -7,6 +7,7 @@ import type { Domain } from '../../../server/domain.ts'
 import { useAct, type Act } from '../../act.ts'
 import { api } from '../../lib.ts'
 import { refresh, useApi } from '../../query.ts'
+import { writesItself } from './boardPages.ts'
 import { partsOf, type DomainPart, type Eye } from './domainCards.ts'
 
 type Read = {
@@ -47,7 +48,7 @@ export function useDomain(
   const none = !!q.data && !q.data.domain && !q.data.writing
   const asked = useRef<string>(undefined)
   useEffect(() => {
-    if (!o.asked || !none || q.data?.failed || !path || asked.current === path) return
+    if (!path || !writesItself(q.data, o.asked, asked.current === path)) return
     asked.current = path
     void first.run()
   })

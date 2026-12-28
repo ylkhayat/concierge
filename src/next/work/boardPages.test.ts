@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   arrowsAre,
   DOMAIN,
+  isAskedFor,
   linkOf,
   MAP,
   opensOn,
@@ -13,6 +14,7 @@ import {
   sideOf,
   pulled,
   swipeOf,
+  writesItself,
   type Pull,
 } from './boardPages.ts'
 
@@ -59,6 +61,24 @@ test('where it opens: the link, then where you left it, then the role', () => {
   assert.equal(opensOn(undefined, MAP, true), MAP)
   assert.equal(opensOn(undefined, undefined, true), DOMAIN)
   assert.equal(opensOn(undefined, undefined, false), MAP)
+})
+
+test('the domain is written by itself, once, where it was asked for: by name, or as the page your role opens on', () => {
+  const none = { domain: null, writing: false }
+  const landed = isAskedFor(undefined, false, undefined, true)
+  assert.equal(writesItself(none, landed, false), true, 'Product and Design land on it')
+  assert.equal(writesItself(none, landed, true), false, 'once')
+  assert.equal(writesItself({ ...none, writing: true }, landed, false), false, 'not beside a write at work')
+  assert.equal(
+    writesItself({ ...none, failed: 'budget' }, landed, false),
+    false,
+    'nor again on a reload after one failed',
+  )
+  assert.equal(writesItself(undefined, landed, false), false, 'nor before it is known that there is none')
+  assert.equal(isAskedFor(DOMAIN, true, undefined, false), true, 'picked, or a link to it')
+  assert.equal(isAskedFor(DOMAIN, false, DOMAIN, false), false, 'a developer passes through it')
+  assert.equal(isAskedFor(DOMAIN, false, DOMAIN, true), false, 'and so does Product, once it has turned a page')
+  assert.equal(isAskedFor(undefined, false, DOMAIN, true), false, 'back where this visit left it: nobody asked')
 })
 
 test('← and →: a tour first, then a box you picked, then the pages', () => {

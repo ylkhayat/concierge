@@ -345,6 +345,14 @@ export const SCREENS = [
       { there: '.dp-lead button', says: 'Write it' },
     ],
   ],
+  // the page Product lands on, with no page in the address: written by itself, as one asked for by name is
+  [
+    'frame',
+    'pr-107-domain-landed',
+    '/review?pane=board&mock=domain-none#acme/app%23107',
+    'product',
+    [{ there: '.dp-lead', says: 'Writing it in the words of the business' }],
+  ],
   [
     'frame',
     'pr-107-domain-failed',
