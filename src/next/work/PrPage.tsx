@@ -395,7 +395,7 @@ export function NextPrThread(given: PrThreadProps) {
     <NextSteps
       more={() =>
         answerTo
-          ? { box: answerTo.key, title: answerTo.title, send: true }
+          ? { box: answerTo.key, title: answerTo.title }
           : slideRef.current === 'board' && nextQ.data?.board
             ? {
                 board: {
@@ -414,7 +414,7 @@ export function NextPrThread(given: PrThreadProps) {
       asking={
         answerTo?.title ?? (asked ? plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question' : undefined)
       }
-      replyUrl={`/prs/${enc(pr.id)}/${answerTo ? 'notes' : 'reply'}`}
+      replyUrl={`/prs/${enc(pr.id)}/${answerTo ? (pr.mine ? 'notes/answer' : 'notes') : 'reply'}`}
       nextUrl={nextUrl}
       offered={nextQ.data?.steps?.directions}
       toast={toast}

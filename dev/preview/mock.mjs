@@ -2551,7 +2551,7 @@ const mock = http
     }
     // notes on the Board's boxes (server/notes.ts): held on the PR's view, sent together; the mock's agent answers each
     // two seconds later, and writes two of its own when asked
-    const noteAt = /^\/prs\/([^/]+)\/notes(?:\/(send|ask)|\/([^/]+)\/drop)?$/.exec(p)
+    const noteAt = /^\/prs\/([^/]+)\/notes(?:\/(send|answer|ask)|\/([^/]+)\/drop)?$/.exec(p)
     if (noteAt && req.method === 'POST') {
       const i = listPrs.findIndex((x) => x.id === decodeURIComponent(noteAt[1]))
       if (i < 0) return json(res, { error: 'Unknown PR' }, 404)
@@ -2566,10 +2566,11 @@ const mock = http
             `id: ${nextId()}\nevent: prs-patch\ndata: ${JSON.stringify({ set: [listPrs[i]], del: [], order: listPrs.map((x) => x.id) })}\n\n`,
           )
       }
-      if (noteAt[2] === 'send' || (b.send && !noteAt[2])) {
+      if (noteAt[2] === 'send' || noteAt[2] === 'answer') {
+        const answer = noteAt[2] === 'answer'
         // (an answer to a question of the Domain page: one note, written and sent at once)
-        if (b.send) notes.push({ id: id(), box: b.box, title: b.title, text: b.text, by: 'you', at: now(), held: true })
-        const sent = b.send ? notes.slice(-1) : notes.filter((n) => n.held)
+        if (answer) notes.push({ id: id(), box: b.box, title: b.title, text: b.text, by: 'you', at: now(), held: true })
+        const sent = answer ? notes.slice(-1) : notes.filter((n) => n.held)
         if (!sent.length) return json(res, { error: 'No note is waiting' }, 400)
         for (const n of sent) delete n.held
         tell()

@@ -1,4 +1,5 @@
 // --- a task handed to another agent from a PR's discussion or chat: onto the ticket it names, or a new ticket made in
+import { createHash } from 'node:crypto'
 import { settled as needsNoReply } from '../judge.ts'
 import { ghSend, getMe, gh } from '../github.ts'
 import { issueOf, keyFor } from '../issues.ts'
@@ -20,6 +21,7 @@ import { boardHint } from '../../shared/board.ts'
 import { BoxAsk, BoxNote, ThreadTurn, Words } from '../../shared/api.ts'
 import { addTurn, dropTurn, heldOf, sendHeld } from '../threads.ts'
 import { addNote, askFor, dropNote, heldOf as heldNotes, sendHeld as sendNotes } from '../notes.ts'
+import { once } from './alertsFeed.ts'
 import { REPLY_NOTE, continueExec } from './answers.ts'
 import { driverFor, driverKey, driverTag, sentOn } from './drivers.ts'
 import { pr } from './scopeView.ts'
@@ -460,12 +462,49 @@ export function startHandoff() {
     if (!b.ok) return b.res
     const id = addNote((state.notes ??= {}), p.id, b.body.box, b.body.title, String(b.body.text ?? ''))
     if (!id) return c.json({ error: 'Write your note' }, 400)
-    // (someone else's pull request has no agent here: the answer stays a note)
-    const now = b.body.send && p.mine ? sendNotes(state.notes, p.id, new Date(), id) : undefined
     save(`notes/${id}`)
-    const how = now && sendReply(p, now.text + REPLY_NOTE, String(b.body.text).trim())
     bus.emit('change')
-    return c.json({ ok: true, id, ...(how && { sent: how }), held: heldNotes(state.notes, p.id).length })
+    return c.json({ ok: true, id, held: heldNotes(state.notes, p.id).length })
+  })
+  // your answer to a question of the Board's Domain page: kept as the note of its card and sent to the agent at once with
+  // its question, once for the same answer to the same question (a retry, a second tab)
+  app.post('/prs/:id/notes/answer', async (c) => {
+    const p = pr(c.req.param('id'))
+    if (!p?.mine) return c.json({ error: 'Only your own pull request has an agent to answer' }, 400)
+    const b = await bodyOf(c, BoxNote)
+    if (!b.ok) return b.res
+    const said = String(b.body.text ?? '').trim(),
+      ledger = (state.notes ??= {}),
+      id = addNote(ledger, p.id, b.body.box, b.body.title, said)
+    if (!id) return c.json({ error: 'Write your answer' }, 400)
+    const { box, title, text } = ledger[id]
+    const key = `answer:${p.id}:${createHash('sha1')
+      .update(JSON.stringify([box, title, text]))
+      .digest('hex')}`
+    if (!once(key, 7 * 86_400_000)) {
+      // the agent has it: the note that says so stays the one there is (taken off meanwhile: it is on the card again)
+      const was = Object.values(ledger).find(
+        (n) => n.id !== id && n.pr === p.id && n.sentAt && n.box === box && n.title === title && n.text === text,
+      )
+      if (was) dropNote(ledger, p.id, id)
+      else ledger[id].sentAt = state.effects![key]
+      const kept = was?.id ?? id
+      save(`notes/${kept}`)
+      bus.emit('change')
+      return c.json({ ok: true, id: kept, already: true })
+    }
+    try {
+      const how = sendReply(p, sendNotes(ledger, p.id, new Date(), id)!.text + REPLY_NOTE, said)
+      save(`notes/${id}`)
+      bus.emit('change')
+      return c.json({ ok: true, id, sent: how })
+    } catch (e) {
+      // (it did not go: nothing says it did, and the next press sends it)
+      dropNote(ledger, p.id, id)
+      delete state.effects![key]
+      save('effects')
+      throw e
+    }
   })
   app.post('/prs/:id/notes/:note/drop', (c) => {
     const p = pr(c.req.param('id'))
