@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { direction, rubber, settle } from './gesture.ts'
-import { depthOf } from './nav.ts'
+import { addressOf, depthOf, openedBy } from './nav.ts'
 
 const H = 800,
   half = 400
@@ -45,4 +45,24 @@ test("Back lands on an entry: ours say how many layers stay open, a kit sheet's 
   assert.equal(depthOf(null), 0)
   assert.equal(depthOf({}), 0)
   assert.equal(depthOf({ sheet: 'dlg1' }), undefined)
+})
+
+test('a link opens what it names, and what is open has an address that opens it again', () => {
+  const link = (url: string) => {
+    const u = new URL(url, 'http://localhost')
+    return openedBy(u.pathname, u.hash)
+  }
+  const pr = { kind: 'pr', id: 'acme/app#107' } as const,
+    ticket = { kind: 'ticket', id: 'AC-200' } as const
+  assert.deepEqual(link('/review#acme/app#107'), { tab: 'prs', at: pr })
+  assert.deepEqual(link('/inbox#acme%2Fapp%23107'), { tab: 'prs', at: pr })
+  assert.deepEqual(link('/review#stack:acme/app#107'), { tab: 'prs', at: pr })
+  assert.deepEqual(link('/ship#AC-200'), { tab: 'tickets', at: ticket })
+  assert.deepEqual(link('/work#stack:ticket:AC-200'), { tab: 'tickets', at: ticket })
+  for (const at of [pr, ticket, { kind: 'read', id: 'acme/app#3' } as const])
+    assert.deepEqual(link(addressOf(at)).at, at)
+  for (const tab of ['tickets', 'prs', 'read', 'standup', 'agents'] as const)
+    assert.deepEqual(link(addressOf(tab)), { tab })
+  // the plain address and a place with no page here leave the tab you were on
+  for (const url of ['/', '/work', '/plans', '/?settings=limits']) assert.deepEqual(link(url), {})
 })

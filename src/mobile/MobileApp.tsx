@@ -14,7 +14,7 @@ import { readingList } from '../components/Read.tsx'
 import { waiting } from '../components/PrList.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { Screen, TabBar, Tap, type BackTo, type TabDef } from './kit.tsx'
-import { back, backToRoot, push } from './nav.ts'
+import { addressOf, back, backToRoot, begin, openedBy, push, TAB_OF, type Tab } from './nav.ts'
 import {
   busyPr,
   keep,
@@ -36,7 +36,6 @@ import { PrPage } from './PrPage.tsx'
 import { TicketPage } from './TicketPage.tsx'
 import './ios.css'
 
-type Tab = 'tickets' | 'prs' | 'read' | 'standup' | 'agents'
 const TITLE: Record<Tab, string> = {
   tickets: 'Tickets',
   prs: 'Pull requests',
@@ -51,8 +50,9 @@ const LEAVE = 400 // ms a page takes to leave (ios.css --ios-dur)
 
 export function MobileApp() {
   const [theme, setTheme] = useTheme() // here, so the app follows the phone's light and dark while it is open
-  const [tab, setTabState] = useState<Tab>(() => kept('m-tab', 'tickets'))
-  const [stack, setStack] = useState<Entry[]>([])
+  const [first] = useState(() => openedBy(location.pathname, location.hash)) // what the address asked for
+  const [tab, setTabState] = useState<Tab>(() => first.tab ?? kept('m-tab', 'tickets'))
+  const [stack, setStack] = useState<Entry[]>(() => (first.at ? [{ ...first.at, key: 0 }] : []))
   const [menu, setMenu] = useState(false)
   const [tour, setTour] = useState<string>()
   const [top, setTop] = useState(0) // the tab tapped again at its root: its page scrolls to the top
@@ -76,8 +76,23 @@ export function MobileApp() {
   const open = (o: Open) => {
     const e = { ...o, key: ++seq }
     setStack((s) => [...s, e])
-    push(() => pop(e.key))
+    push(() => pop(e.key), addressOf(o))
   }
+  useEffect(() => {
+    if (first.at) begin(() => pop(0), addressOf(tab), addressOf(first.at)) // the page the address opened gets its place in the history
+    // a link followed while the app is open changes the address alone: an entry with no state of ours
+    const linked = () => {
+      if (history.state) return
+      const to = openedBy(location.pathname, location.hash)
+      if (to.tab) setTabState(to.tab)
+      if (!to.at) return
+      const e = { ...to.at, key: ++seq }
+      setStack((s) => [...s.filter((x) => x.leaving), e])
+      begin(() => pop(e.key), addressOf(TAB_OF[e.kind]), addressOf(to.at))
+    }
+    addEventListener('hashchange', linked)
+    return () => removeEventListener('hashchange', linked)
+  }, []) // once: what it calls holds nothing of a render
   const setTab = (t: Tab) => {
     if (t === tab) {
       if (live.length) backToRoot()
@@ -85,7 +100,7 @@ export function MobileApp() {
       return
     }
     setStack([])
-    backToRoot()
+    backToRoot(addressOf(t))
     setTabState(t)
     keep('m-tab', t)
   }
@@ -175,12 +190,13 @@ export function MobileApp() {
           />
         )
     }
+    const read = e.kind === 'ticket' ? exec : prs // its list is in, and it isn't there
     return (
       <Screen name="" back={backTo}>
         <Empty
           className="py-16"
-          title={prs ? 'It is gone' : 'Loading…'}
-          hint={prs ? 'It closed or moved.' : undefined}
+          title={read ? 'It is gone' : 'Loading…'}
+          hint={read ? 'It closed or moved.' : undefined}
         />
       </Screen>
     )
