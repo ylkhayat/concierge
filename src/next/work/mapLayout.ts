@@ -23,7 +23,7 @@ import {
   type Wire,
 } from './whiteboard.ts'
 
-export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the lens
+export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the pages
 // (the sentences under a box's title start where its words do, not at its icon: one left edge below the row)
 const SENT_IN = 34,
   STACK_W = 1200 // the board's width under which the root's columns stack
