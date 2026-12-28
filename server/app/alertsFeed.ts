@@ -603,7 +603,7 @@ export const targetsOfKey = (key: string) =>
 export function watchEnded(w: Watch, ok: boolean, how: string) {
   for (const t of targetsOfKey(w.key)) alertAs(t, watchEndOf(w, ok, how))
 }
-/** CI on your PRs: said when it turns red or green on the head (the first sight of a PR only records). */
+/** CI on your PRs: said in its Activity, and to you, when it turns red or green on the head (the first sight of a PR only records). */
 export const ciWas = new Map<string, string>()
 export function ciChanges() {
   for (const p of Object.values(state.prs)) {
@@ -617,13 +617,18 @@ export function ciChanges() {
     ciWas.set(p.id, now)
     const action = ciChange(was, now as 'failure' | 'success' | 'other')
     if (!action) continue
+    const red = Array.isArray(p.ci?.failing) ? p.ci.failing.join(', ') : ''
+    note(`pr:${p.id}`, {
+      at: new Date().toISOString(),
+      kind: 'event',
+      text: now === 'failure' ? `CI failed${red && `: ${red}`}` : 'CI is green',
+    })
     alertAs(prTarget(p), {
       action,
       tone: now === 'failure' ? 'warn' : 'ok',
       needs: now === 'failure',
       source: { kind: 'ci' },
-      detail:
-        now === 'failure' ? gistOf(Array.isArray(p.ci?.failing) ? p.ci!.failing.join(', ') : undefined, 50) : undefined,
+      detail: now === 'failure' ? gistOf(red || undefined, 50) : undefined,
     })
   }
 }
@@ -682,12 +687,11 @@ export async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Prom
       w.blocked.why,
     )
   }
-  if (!w.key.startsWith('exec:'))
-    note(where, {
-      at,
-      kind: 'event',
-      text: met ? `The watch held: ${w.then}` : `The watch ran out of time: ${w.check}`,
-    })
+  note(where, {
+    at,
+    kind: 'event',
+    text: met ? `The watch held: ${w.then}` : `The watch ran out of time: ${w.check}`,
+  })
   watchEnded(w, met, 'never held')
   return deliver(w, wakeText(w, met), met)
 }

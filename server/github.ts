@@ -1039,7 +1039,6 @@ export function changesOf(
   // a PR you already reviewed asks for you again
   if (!next.mine && !prev.requested && next.requested && prev.myReview)
     out.push({ text: 'asked for your review again' })
-  if (!prev.closed && next.closed) out.push({ text: 'merged or closed the PR' })
   return out
 }
 /** Outside events found by the last sync, for the server to put in each PR's Activity. */

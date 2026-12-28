@@ -184,7 +184,6 @@ export function outsideAction(text: string, who?: string): { action: Action; det
   if (text === 'requested changes') return { action: 'review-posted', detail: 'asked for changes' }
   if (text === 'reviewed with comments') return { action: 'review-posted', detail: 'reviewed with comments' }
   if (text === 'asked for your review again') return { action: 'review-requested', detail: 'again' }
-  if (/^merged or closed/.test(text)) return { action: 'closed' }
   return { action: 'comment', detail: text.replace(/^[^:]*: /, '') }
 }
 

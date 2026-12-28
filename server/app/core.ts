@@ -511,6 +511,17 @@ export function afterSync(fresh: string[], openBefore: Set<string>) {
       void autoClean(`${justClosed.map((p) => `#${p.number}`).join(', ')} closed`, (w) =>
         justClosed.some((p) => belongsTo(w, p)),
       )
+    // said here, once, however it was seen: by the full sync, or by a webhook that named it
+    for (const p of justClosed) {
+      const text = p.merged ? `Merged into ${p.base}` : 'Closed without being merged'
+      note(`pr:${p.id}`, { at: p.closedAt ?? new Date().toISOString(), kind: 'event', text })
+      alertAs(prTarget(p), {
+        action: p.merged ? 'merged' : 'closed',
+        tone: p.merged ? 'ok' : 'info',
+        source: { kind: 'github' },
+        text,
+      })
+    }
     ciChanges()
     trackTurns() // a PR whose head moved: how it changed direction, in the background
     // what others did since the last sync goes into each PR's Activity, as outside events
@@ -523,8 +534,8 @@ export function afterSync(fresh: string[], openBefore: Set<string>) {
         alertAs(prTarget(p), {
           action: o.action,
           detail: o.detail,
-          tone: mine ? 'you' : o.action === 'closed' ? 'info' : 'info',
-          needs: mine && o.action !== 'pushed' && o.action !== 'closed',
+          tone: mine ? 'you' : 'info',
+          needs: mine && o.action !== 'pushed',
           source: {
             kind: e.who ? 'person' : 'github',
             ...(e.who && { name: e.who.split(', ')[0], ...(e.who === p.author.login && { avatar: p.author.avatar }) }),

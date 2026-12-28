@@ -419,7 +419,9 @@ export const ENDS = new Set(['done', 'failed', 'cancelled', 'interrupted'])
 // the last thing Concierge itself said on each feed: said once, not again each time the same check comes to the same end
 // (one handover line was written 5,271 times in a day, every two minutes). ponytail: in memory, so once more per restart
 export const lastSaid = new Map<string, string>()
-export function note(id: string, raw: Activity, keep = true) {
+export function note(to: string, raw: Activity, keep = true) {
+  // a pull request's feed is its id: a line told to its work ("pr:o/r#1") is told there, not to a feed nobody reads
+  const id = to.replace(/^pr:/, '')
   const a = { ...raw, text: scrub(raw.kind === 'you' ? dropBoardHint(raw.text) : raw.text) } // no secret reaches a log or the page (nor the Board's note: it is for the agent)
   if (a.kind === 'event' || a.kind === 'error') {
     const k = `${a.kind}:${a.text}`

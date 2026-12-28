@@ -71,7 +71,6 @@ test('what each event says: the action to sentence map, the sync words, jobs and
   assert.deepEqual(outsideAction('approved', 'lee'), { action: 'review-posted', detail: 'approved' })
   assert.deepEqual(outsideAction('left 2 new comments waiting on you'), { action: 'comment', detail: '2 new comments' })
   assert.equal(outsideAction('pushed abc1234').action, 'pushed')
-  assert.equal(outsideAction('merged or closed the PR').action, 'closed')
   assert.equal(outsideAction('src/a.ts:4: “why?”').action, 'comment')
   // a job ending, in each way; a watch holding or running out
   const job = { job: { cmd: 'pnpm test:e2e --shard 1/4' }, then: 'rerun the failed jobs' }
