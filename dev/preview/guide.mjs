@@ -80,7 +80,7 @@ if (process.env.G_REDUCED)
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 // the recorder: one line a frame, read from the elements' own transforms (no layout is forced, so it costs the page nothing)
 await send('Page.addScriptToEvaluateOnNewDocument', {
-  source: `localStorage.setItem('role','developer'); localStorage.setItem('theme', ${JSON.stringify(THEME)}); localStorage.setItem('level','basic'); localStorage.setItem('board-lens','technical'); localStorage.setItem('send-lane','ship');
+  source: `localStorage.setItem('role','developer'); localStorage.setItem('theme', ${JSON.stringify(THEME)}); localStorage.setItem('level','basic'); localStorage.setItem('send-lane','ship');
   window.__gm = { f: [], marks: [], on: false, still: 0 }
   window.__shift = 0
   new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__shift += e.value; (window.__ls ??= []).push(e.sources.map((s) => { const n = s.node?.nodeType === 1 ? s.node : s.node?.parentElement; return (n?.tagName ?? '?') + '.' + String(n?.className?.baseVal ?? n?.className ?? '').split(' ').slice(0, 3).join('.') + ' ' + [s.previousRect.x, s.previousRect.y, s.previousRect.width, s.previousRect.height].map(Math.round) + ' > ' + [s.currentRect.x, s.currentRect.y, s.currentRect.width, s.currentRect.height].map(Math.round) })) } }).observe({ type: 'layout-shift', buffered: true })

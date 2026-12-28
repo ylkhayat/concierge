@@ -72,6 +72,9 @@ function captureOf(kind, what) {
 /** How a page of the Board is opened by its link: a picture is one the mock's agent drew. */
 const PAGE_LINK = { map: [], domain: ['page=domain'], picture: ['page=pause-way', 'mock=pictures'] }
 
+// the pull request whose Domain page is written (the others' are being written, a screen of its own)
+const PAGE_ITEM = { pr: { domain: '#acme/app%23107' } }
+
 /** Every state of a work page: { name, path, role, axes }. */
 function workStates() {
   const out = []
@@ -110,7 +113,7 @@ function workStates() {
                 ]
                   .filter(Boolean)
                   .join('.'),
-                path: `${path}?${q.join('&')}${c.item}`,
+                path: `${path}?${q.join('&')}${PAGE_ITEM[kind]?.[page] ?? c.item}`,
                 role: c.role,
                 axes: { kind, on: what, page, under: pane ? u : null, lane: board ? lane : null, focus, agents },
               })

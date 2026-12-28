@@ -5,6 +5,34 @@ const ago = (min) => new Date(Date.now() - min * 60_000).toISOString()
 const SEAT = 'fix(billing): handles a paused seat before it changes the proration path'
 const rec = (o) => ({ provider: 'claude', machine: 'macbookpro', ended: 'done', ...o })
 const records = [
+  // one whose answer was a tour that steps onto a card of the Board's Domain page
+  rec({
+    id: 'job:acme/app#107:1',
+    key: 'acme/app#107',
+    task: 'Revise',
+    work: 'pr:acme/app#107',
+    title: 'fix(billing): paused seat before it changes the proration path',
+    repo: 'acme/app',
+    asked: { text: 'Why can an owner not be paused?', by: 'you' },
+    at: ago(204),
+    endedAt: ago(200),
+    said: 'A team must keep one person who can pay.',
+    showed: [
+      {
+        kind: 'tour',
+        title: 'Why an owner cannot be paused',
+        at: ago(201),
+        steps: [
+          {
+            at: 'domain/rules/a-paused-owner-is-refused',
+            say: 'An owner cannot be paused: a team must keep one person who can pay.',
+          },
+        ],
+      },
+    ],
+    costUsd: 0.12,
+    turns: 6,
+  }),
   rec({
     id: 'job:acme/app#104:1',
     key: 'acme/app#104',
@@ -176,7 +204,7 @@ export const history = () =>
       repo: 'acme/app',
       tour: 1,
     },
-    ...records.map(ended),
+    ...records.filter((r) => r.key !== 'acme/app#107').map(ended),
     before(
       1,
       'pr',

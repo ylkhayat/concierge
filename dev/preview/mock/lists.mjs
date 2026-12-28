@@ -213,9 +213,19 @@ export const mockDomain = {
     { name: 'Seat paused', when: 'An admin pauses a member' },
     { name: 'Seat resumed', when: 'An admin resumes them' },
   ],
-  screens: [],
-  glossary: [],
-  questions: [],
+  screens: [
+    { name: 'Members', change: 'A paused member is greyed, with the date', states: 'active, paused, invited' },
+    { name: 'Pause a member', change: 'Says what the member keeps and what stops being billed' },
+  ],
+  glossary: [
+    { term: 'Paused seat', meaning: 'A place kept for a member who is away, not billed' },
+    { term: 'Cycle', meaning: 'The month a team pays for, from its first day' },
+  ],
+  questions: [
+    'Can a team pause its last admin?',
+    'After how long does a paused seat end on its own?',
+    'Is the member told by email, and who signs it?',
+  ],
 }
 // #107: its review asked for changes; 12 threads on 4 files in every state (MOCK_FEW=1: one; MOCK_MANY=1: 24)
 {

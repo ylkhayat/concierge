@@ -69,7 +69,7 @@ await send('Page.enable')
 await send('Emulation.setFocusEmulationEnabled', { enabled: true })
 await view(W)
 await send('Page.addScriptToEvaluateOnNewDocument', {
-  source: `localStorage.setItem('role','developer'); localStorage.setItem('theme', ${JSON.stringify(THEME)}); localStorage.setItem('level', ${JSON.stringify(LEVEL)}); localStorage.setItem('board-lens','technical'); localStorage.setItem('send-lane','ship'); 
+  source: `localStorage.setItem('role','developer'); localStorage.setItem('theme', ${JSON.stringify(THEME)}); localStorage.setItem('level', ${JSON.stringify(LEVEL)}); localStorage.setItem('send-lane','ship'); 
   window.__shift = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!window.__resizing) { window.__shift += e.value; (window.__ls ??= []).push({ v: +e.value.toFixed(5), at: Math.round(e.startTime), src: e.sources.map((s) => { const n = s.node?.nodeType === 1 ? s.node : s.node?.parentElement; return (n?.tagName ?? '?') + '.' + String(n?.className?.baseVal ?? n?.className ?? '').split(' ').slice(0, 3).join('.') + ' ' + [s.previousRect.x, s.previousRect.y, s.previousRect.width, s.previousRect.height].map((n) => +n.toFixed(1)) + '>' + [s.currentRect.x, s.currentRect.y, s.currentRect.width, s.currentRect.height].map((n) => +n.toFixed(1)) }) }) } }).observe({ type: 'layout-shift', buffered: true })`,
 })
 let bad = 0

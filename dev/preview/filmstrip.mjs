@@ -85,7 +85,7 @@ await send('Emulation.setDeviceMetricsOverride', {
   mobile: false,
 })
 await send('Page.addScriptToEvaluateOnNewDocument', {
-  source: `try { localStorage.setItem('role','developer'); localStorage.setItem('send-lane','ship'); localStorage.setItem('design','next'); localStorage.setItem('theme', ${JSON.stringify(process.env.THEME ?? 'dark')}); localStorage.setItem('board-lens','technical') } catch {}`,
+  source: `try { localStorage.setItem('role','developer'); localStorage.setItem('send-lane','ship'); localStorage.setItem('design','next'); localStorage.setItem('theme', ${JSON.stringify(process.env.THEME ?? 'dark')}); } catch {}`,
 })
 await send('Page.navigate', { url })
 await sleep(4500)

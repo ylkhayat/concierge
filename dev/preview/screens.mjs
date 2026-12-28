@@ -293,6 +293,19 @@ export const SCREENS = [
   ['frame', 'pr-107-stack', '/review?pane=stack#acme/app%23107', 'developer'],
   // an old link to the domain's pane opens its page of the Board
   ['frame', 'pr-107-domain', '/review?pane=domain#acme/app%23107', 'product'],
+  // the Domain page: nothing to decide; being written; written for an earlier commit; a tour's step on one of its cards;
+  // a question about to be answered
+  ['frame', 'pr-107-domain-plain', '/review?pane=board&page=domain&mock=domain-plain#acme/app%23107', 'product'],
+  ['frame', 'pr-107-domain-writing', '/review?pane=board&page=domain&mock=domain-writing#acme/app%23107', 'product'],
+  ['frame', 'pr-107-domain-old', '/review?pane=board&page=domain&mock=domain-old#acme/app%23107', 'design'],
+  ['frame', 'pr-107-domain-tour', '/review?pane=board&replay=job%3Aacme%2Fapp%23107%3A1~0#acme/app%23107', 'product'],
+  [
+    'frame',
+    'pr-107-domain-answer',
+    '/review?pane=board&page=domain#acme/app%23107',
+    'product',
+    [{ press: '.dp-ask button', says: 'Answer' }],
+  ],
   ['frame', 'pr-107-description', '/review?pane=description#acme/app%23107', 'developer'],
   ['frame', 'pr-104-explain', '/review?pane=explain#acme/app%23104', 'developer'],
   ['frame', 'ticket-200-ticket-pane', '/ship?tpane=ticket#AC-200', 'developer'],

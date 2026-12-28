@@ -430,9 +430,9 @@ const AGENT_TOUR = (keys) => [
     say: 'Fixed, an admin can pause and resume a seat without a cent of drift.',
   },
 ]
-// a tour that crosses lenses (ask with "lens"): a step in Technical (Process), one in Business (Journey; a rule), then boxes that are
-// open already or have nothing to open (the Problem, the Outcome), so the pointer must switch the lens and never click for nothing
-const LENS_TOUR = [
+// a tour that crosses pages (ask with "domain"): a step on the map (Process), one on a card of the Domain page, then boxes that
+// are open already or have nothing to open (the Problem, the Outcome), so the page must turn and turn back
+const DOMAIN_TOUR = [
   {
     at: 'problem',
     title: 'The problem',
@@ -446,7 +446,7 @@ const LENS_TOUR = [
     say: 'Technically, the seat is marked paused with a `pausedAt` time and the member is signed out.',
   },
   {
-    at: 'solution/journey',
+    at: 'domain/journey/pauses-a-member',
     title: 'What an admin does',
     look: 'in',
     say: 'In business terms: the admin pauses a member, the member is signed out, billing skips the seat.',
@@ -459,22 +459,26 @@ const LENS_TOUR = [
   },
 ]
 // a tour the way the server serves it now: each step names a node by address (shared/boardAddress.ts), the key beside it; the
-// order is odd on purpose: the end first, deep in Process, back to the top, across to the other lens, back into Process, then Input
+// order is odd on purpose: the end first, deep in Process, back to the top, across to the Domain page, back into Process, then Input
 const ODD_TOUR = [
   ['outcome', 'outcome', 'Where it ends: an admin can pause a seat and lose nothing.'],
   ['solution/process/4', 'solution.process.step-5', 'The last step pins the version and the update script.'],
   ['problem', 'problem', 'The problem: removing a member to stop paying loses their drafts.'],
-  ['solution/journey', 'solution.journey', 'In business terms: pause, sign out, billing skips the seat.'],
+  [
+    'domain/rules/a-paused-owner-is-refused',
+    'domain.rules.a-paused-owner-is-refused',
+    'In business terms: an owner cannot pause their own seat.',
+  ],
   ['solution/process/1', 'solution.process.step-2', 'Technically the seat is marked paused with a `pausedAt` time.'],
   ['solution/given', 'solution.given', 'It starts from the member and the seat.'],
 ].map(([at, node, say]) => ({ at, node, say, title: node.split('.').pop() }))
 const boardReply = (keys, text = '', tour = false) => {
   const has = (k) => keys.includes(k)
   if (tour && /odd/i.test(text)) return { text: 'Out of order on purpose.', tour: ODD_TOUR }
-  if (tour && /lens/i.test(text))
+  if (tour && /domain/i.test(text))
     return {
       text: 'It reads one way as a design and another as a flow: the pause is a state on the seat, and for the admin it is one click.',
-      tour: LENS_TOUR,
+      tour: DOMAIN_TOUR,
     }
   if (tour && /how|why|explain|walk/i.test(text))
     return {
@@ -577,6 +581,7 @@ const skilled = (seed, feed) => {
   )
 }
 // (a page opened with ?mock=pictures: its agent drew two pictures, so its Board has a page for each)
+let domainAsked = 0 // when the Domain page of ?mock=domain-ask had its record asked for
 const asksPictures = (req) => /[?&]mock=pictures\b/.test(req.headers.referer ?? '')
 const drewPictures = () => [
   { at: new Date(now - 200e3).toISOString(), kind: 'you', text: 'Show me how a pause reaches the invoice' },
@@ -2501,8 +2506,10 @@ const mock = http
             `id: ${nextId()}\nevent: prs-patch\ndata: ${JSON.stringify({ set: [listPrs[i]], del: [], order: listPrs.map((x) => x.id) })}\n\n`,
           )
       }
-      if (noteAt[2] === 'send') {
-        const sent = notes.filter((n) => n.held)
+      if (noteAt[2] === 'send' || (b.send && !noteAt[2])) {
+        // (an answer to a question of the Domain page: one note, written and sent at once)
+        if (b.send) notes.push({ id: id(), box: b.box, title: b.title, text: b.text, by: 'you', at: now(), held: true })
+        const sent = b.send ? notes.slice(-1) : notes.filter((n) => n.held)
         if (!sent.length) return json(res, { error: 'No note is waiting' }, 400)
         for (const n of sent) delete n.held
         tell()
@@ -2884,15 +2891,28 @@ const mock = http
             ],
       })
     if (p === '/standup/days') return json(res, { at: [] })
-    // the Board's Business lens: #107 has its domain written (MOCK_NODOMAIN=1: none yet); every other PR has none
-    if (/^\/prs\/[^/]+\/domain$/.test(p) && req.method === 'GET')
+    // the Board's Domain page: #107 has its record, every other PR's is being written. A page opened with
+    // ?mock=domain-plain: with nothing to decide, no screens and no words; domain-writing: being written; domain-old:
+    // written for an earlier commit; domain-ask: none until it is asked for, then written in two seconds
+    if (/^\/prs\/[^/]+\/domain$/.test(p)) {
+      const how = /[?&]mock=domain-(\w+)/.exec(req.headers.referer ?? '')?.[1],
+        plain = { ...mockDomain, questions: [], screens: [], glossary: [] }
+      if (req.method === 'POST') {
+        domainAsked = Date.now()
+        setTimeout(() => {
+          for (const r of pages) r.write(`event: stale\ndata: ${JSON.stringify([p])}\n\n`)
+        }, 2100)
+        return json(res, { ok: true })
+      }
+      const age = Date.now() - domainAsked,
+        writing = how === 'writing' || !decodeURIComponent(p).includes('#107/') || (how === 'ask' && age < 2000)
       return json(res, {
-        domain: decodeURIComponent(p).includes('#107/') && !process.env.MOCK_NODOMAIN ? mockDomain : null,
-        stale: false,
-        writing: false,
+        domain: writing || (how === 'ask' && !domainAsked) ? null : how === 'plain' ? plain : mockDomain,
+        stale: how === 'old',
+        writing,
         explained: true,
       })
-    if (/^\/prs\/[^/]+\/domain$/.test(p) && req.method === 'POST') return json(res, { ok: true })
+    }
     // a whole stack's PRs and the files each changes (the board reads what each does for the work from them)
     if (p === '/stacks/files')
       return json(res, [
@@ -2901,7 +2921,7 @@ const mock = http
         { number: 111, files: ['server/seats.ts', 'server/log.ts'] },
       ])
     // a whole stack's product lens: written (MOCK_NODOMAIN=1: none yet)
-    if (p === '/stacks/domain')
+    if (p === '/stacks/domain' || /^\/exec\/tickets\/[^/]+\/domain$/.test(p))
       return json(
         res,
         req.method === 'POST'
