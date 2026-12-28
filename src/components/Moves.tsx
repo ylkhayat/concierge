@@ -44,7 +44,13 @@ import { useEffect, useMemo, useState } from 'react'
 function brief(state: Go['steps'][number]['state'], at: string): string {
   const m = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 60_000)),
     t = m < 1 ? 'now' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`
-  return state === 'running' ? t : state === 'started' ? 'starting' : state === 'sent' ? 'with agent' : state
+  return state === 'running'
+    ? t
+    : state === 'started'
+      ? 'starting'
+      : state === 'sent'
+        ? 'with agent'
+        : state
 }
 
 export const ACT: Record<Act, { icon: LucideIcon; label: string; tone: string; text: string }> = {
@@ -300,7 +306,7 @@ export function Moves({
                     variant="primary"
                     size="sm"
                     icon={m.act === 'publish' ? Upload : Play}
-                    className={`min-w-16 ${m.act === 'publish' ? '!bg-ok' : ''}`}
+                    className="min-w-16"
                     busy={press.busy === d.title}
                     armed={press.armed === d.title}
                     onClick={() => press.go(d)}
@@ -1046,7 +1052,7 @@ export function MovesCard({
                   variant="primary"
                   size="sm"
                   icon={publishing ? Upload : Play}
-                  className={`min-w-24 shrink-0 ${publishing ? '!bg-ok' : ''}`}
+                  className="min-w-24 shrink-0"
                   busy={going.pending && mine?.dir === d.title}
                   armed={armed === 'go'}
                   why="none"

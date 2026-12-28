@@ -62,8 +62,9 @@ export type Group = {
   badge?: string
 }
 
-// a ticket's state, in the order an agent picks them, plus what is running right now. Each has its own colour
-// (its dot in the list, its chip on the page); the list's sections below put them together by who acts next
+// a ticket's state, in the order an agent picks them, plus what is running right now. Each takes the colour of what it
+// means (design/tone.ts; its dot in the list, its chip on the page), grey for one nobody is asked about; the list's
+// sections below put them together by who acts next
 export const GROUPS: Group[] = [
   {
     id: 'running',
@@ -146,14 +147,13 @@ export const GROUPS: Group[] = [
   },
   {
     id: 'triage',
-    dot: 'bg-fuchsia-500',
-    badge:
-      'text-fuchsia-700 bg-fuchsia-50 ring-fuchsia-200 dark:text-fuchsia-300 dark:bg-fuchsia-500/10 dark:ring-fuchsia-500/20',
+    dot: 'bg-fg-3',
+    badge: 'text-fg-2 bg-fill/60 ring-line-strong',
     title: 'Triage',
     hint: 'Not triaged yet: never picked on its own, but you can run it by hand',
     icon: Inbox,
-    tone: 'text-fuchsia-600 dark:text-fuchsia-400',
-    card: 'bg-fuchsia-500/[0.04] ring-fuchsia-500/15',
+    tone: 'text-fg-3',
+    card: 'bg-fg-3/4 ring-line',
     match: (t) => t.bucket === 'triage',
   },
   {
@@ -180,13 +180,13 @@ export const GROUPS: Group[] = [
   },
   {
     id: 'handed',
-    dot: 'bg-teal-500',
-    badge: 'text-teal-700 bg-teal-50 ring-teal-200 dark:text-teal-300 dark:bg-teal-500/10 dark:ring-teal-500/20',
+    dot: 'bg-fg-4',
+    badge: 'text-fg-2 bg-fill/60 ring-line-strong',
     title: 'Handed over',
     hint: 'Someone else has it now: never picked, never waiting on you, but you can still steer or run it',
     icon: Users,
-    tone: 'text-teal-600 dark:text-teal-400',
-    card: 'bg-teal-500/[0.04] ring-teal-500/15',
+    tone: 'text-fg-3',
+    card: 'bg-fg-3/4 ring-line',
     match: (t) => t.bucket === 'handed',
   },
   {
@@ -286,7 +286,7 @@ export const TIERS: Tier[] = [
     title: 'Handed over',
     hint: 'Someone else has it now: never waiting on you; open one to steer it',
     icon: Users,
-    tone: 'text-teal-600 dark:text-teal-400',
+    tone: 'text-fg-3',
     groups: ['handed'],
   },
   {
