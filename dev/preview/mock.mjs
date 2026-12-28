@@ -1,5 +1,5 @@
 import { heldOf, inboxLists, inboxMode, inboxPrs, inboxWrite } from './mock/inbox.mjs'
-import { statePrs, stateTickets } from './mock/states.mjs'
+import { published, statePrs, stateTickets } from './mock/states.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 // A made-up API for looking at the UI without a server: node dev/preview/mock.mjs (port 4799). Plans, roles and the few
 // reads the app needs to start; anything else answers 404, which the app takes as "not there".
@@ -1306,6 +1306,27 @@ const mock = http
       }
       return json(res, { ok: true })
     }
+    // Publish on a page of ?mock=states: it runs, then it is done. states-publishing never ends, states-published was over
+    // at once, states-failed is refused by GitHub (a button's states, each held still for its screen)
+    const pressed = /^\/prs\/(.+)\/publish$/.exec(decodeURIComponent(p))
+    if (
+      req.method === 'POST' &&
+      (pressed || p === '/stacks/publish') &&
+      /mock=states\b/.test(req.headers.referer ?? '')
+    ) {
+      const id = pressed?.[1] ?? (await bodyOf(req)).pr,
+        how = /mock=states-(\w+)/.exec(req.headers.referer)?.[1]
+      const tell = (phase) => {
+        for (const r of pages)
+          if (r.from === req.headers.referer)
+            r.write(`event: prs\ndata: ${JSON.stringify(published(statePrs, id, phase))}\n\n`)
+      }
+      if (how !== 'published') tell('running')
+      if (how === 'published') tell('done')
+      else if (how === 'failed') setTimeout(() => tell('failed'), 150)
+      else if (how !== 'publishing') setTimeout(() => tell('done'), 3000)
+      return json(res, { ok: true, landing: [], posting: [] })
+    }
     // the publishing switch (src/components/PublishSwitch.tsx): MOCK_PUBLISH=on starts it on; a click turns it either way
     if (req.method === 'POST' && p === '/settings') {
       const b = await bodyOf(req)
@@ -1469,6 +1490,7 @@ const mock = http
         console.log(`events: last=${last ?? '-'} ${resumed ? 'resumed' : last ? 'resync' : 'fresh'}`)
       if (last && !resumed) ev('resync', 'mock restarted')
       const states = /[?&]mock=states\b/.test(req.headers.referer ?? '') // every state of a piece of work, once (mock/states.mjs)
+      res.from = req.headers.referer
       const inbox = inboxMode(req) // the Inbox's own thirty (mock/inbox.mjs)
       const board = (tickets) => ({
         actions: [],

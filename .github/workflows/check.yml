@@ -39,6 +39,7 @@ jobs:
           - frame,settings
           - pair,views,plans
           - states,inbox
+          - publish
           - kit
     name: ui (${{ matrix.groups }})
     steps:

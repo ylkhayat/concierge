@@ -166,7 +166,7 @@ export const SCREENS = [
     'pr-103-publish-held',
     '/review#acme/app%23103',
     'developer',
-    [{ press: '.work-primary button', says: 'Smart publish' }],
+    [{ press: '.work-primary button', says: 'Publish' }],
   ],
   // every state of a piece of work, in its list (mock/states.mjs): yours, to review and the tickets, each with an item
   // open; then the list alone
@@ -177,6 +177,26 @@ export const SCREENS = [
   ['states', 'states-tickets-list', '/ship?mock=states', 'developer'],
   ['states', 'states-inbox', '/inbox?mock=states', 'developer'],
   ['states', 'states-stack', '/review?mock=states#stack:acme/app%23921', 'developer'],
+  // Publish, from its press to its answer (PublishButton.tsx): on a pull request, on a stack and on a row
+  ...[
+    ['pr', '/review?mock=states', '#acme/app%23901', '.work-primary button'],
+    ['stack', '/review?mock=states', '#stack:acme/app%23941', '.work-primary button'],
+    ['row', '/review?list=mine&mock=states', '', '.lrow-act button'],
+  ].flatMap(([on, page, item, press]) => {
+    const go = { press, says: 'Publish' }
+    return [
+      ['publish', `publish-${on}`, `${page}${item}`, 'developer'],
+      ['publish', `publish-${on}-armed`, `${page}${item}`, 'developer', [go]],
+      // (the state's own word under the header changes with the second press: what it moves there is its news)
+      ...['publishing', 'published', 'failed'].map((s) => [
+        'publish',
+        `publish-${on}-${s}`,
+        `${page}-${s}${item}`,
+        'developer',
+        [go, { press, says: 'Publish', inPlace: true }],
+      ]),
+    ]
+  }),
   // and in the header of its page
   ...[902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 932, 933].map((n) => [
     'states',

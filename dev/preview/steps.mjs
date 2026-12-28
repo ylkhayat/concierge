@@ -40,14 +40,23 @@ export async function take(steps, { send, js, settle }) {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
     await sleep(200) // (what a resting pointer shows is there before the press, not because of it)
     await js(
-      `import('/src/design/audit/predicates.ts').then((m) => { window.__rules = m; window.__before = m.places(document) })`,
+      // (what moves by itself, a mark that turns while work goes on, was not moved by the press)
+      `import('/src/design/audit/predicates.ts').then(async (m) => {
+        const first = m.places(document)
+        await new Promise((r) => setTimeout(r, 60))
+        window.__rules = m
+        window.__before = m.places(document)
+        window.__still = new Set(m.movedOf(first, window.__before, 0.1))
+      })`,
     )
     const press = { x, y, button: 'left', clickCount: 1 }
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...press })
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...press })
     await settle(300, 4000)
     if (s.inPlace) continue
-    const moved = await js(`window.__rules.pushed(window.__step, window.__before, document).map((f) => f.say)`)
+    const moved = await js(
+      `window.__rules.pushed(window.__step, window.__before, document, window.__still).map((f) => f.say)`,
+    )
     for (const say of moved ?? ['the check of what moved did not run']) wrong.push({ rule: 'push', say })
   }
   // (the pointer leaves, so what is looked at is the state and not a hover)

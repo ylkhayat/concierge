@@ -22,6 +22,7 @@ const MINE = [
       status: 'to-publish',
       fixWaiting: true,
       held: { fixes: 2, replies: 3 },
+      reviewers: ['dev2'],
       flow: flow('fixed', 'The fixes are committed; they wait for Publish.', { next: 'publish' }),
     },
   ],
@@ -181,7 +182,7 @@ const STACK = [
     status: 'to-publish',
     lane: 'ready',
     fixWaiting: true,
-    held: { fixes: 1, replies: 0 },
+    held: { fixes: 1, replies: 2 },
     flow: flow('fixed', 'The fixes are committed; they wait for Publish.', { next: 'publish' }),
   },
   {
@@ -220,7 +221,90 @@ const stacked = STACK.map(({ title, ...more }, i) => ({
   stack: stackOf,
   plan: PLAN,
 }))
-export const statePrs = listPrs.length ? [...MINE.map(pr(true)), ...stacked, ...THEIRS.map(pr(false))] : []
+// another stack of yours, all of it at rest: three are ready to publish and one asks. Its one Publish takes the three
+// and restacks the one that asks as it is
+const held = (title, fixes, replies) => ({
+  title,
+  status: 'to-publish',
+  lane: 'ready',
+  fixWaiting: true,
+  held: { fixes, replies },
+  flow: flow('fixed', 'The fixes are committed; they wait for Publish.', { next: 'publish' }),
+})
+const READY = [
+  held('Keep the export jobs in their own queue', 2, 3),
+  held('Limit an export to one per member', 1, 1),
+  {
+    title: 'Write the export to a stream',
+    status: 'ready',
+    lane: 'yours',
+    flow: flow('asks', 'Its run stopped on a decision only you can make.', { next: 'answer' }),
+  },
+  held('Say when an export is ready', 2, 3),
+]
+const readyId = (i) => `acme/app#${941 + i}`
+const readyStack = READY.map((x, i) => ({
+  ...stackOf[0],
+  number: 941 + i,
+  title: x.title,
+  url: `https://github.com/acme/app/pull/${941 + i}`,
+  head: `st${941 + i}`,
+  base: i ? `st${940 + i}` : 'main',
+}))
+const READY_PLAN = {
+  start: [],
+  landing: [],
+  land: { ids: READY.map((_, i) => readyId(i)), post: [0, 1, 3].map(readyId), fixes: 3 },
+  counts: { busy: 0, todo: 0, yours: 1, ready: 3, done: 0 },
+  goal: 4,
+  alignable: false,
+  sides: [0, 1, 3].map(readyId),
+}
+const ready = READY.map(({ title, ...more }, i) => ({
+  ...pr(true)([title, more], 40 + i),
+  base: i ? `st${940 + i}` : 'main',
+  stack: readyStack,
+  plan: READY_PLAN,
+}))
+export const statePrs = listPrs.length ? [...MINE.map(pr(true)), ...ready, ...stacked, ...THEIRS.map(pr(false))] : []
+
+/** The same lists once Publish was pressed on one of them: `running`, `done` or `failed`, for it or for its whole stack. */
+export function published(prs, id, phase) {
+  const on = prs.find((p) => p.id === id)
+  const ids = on?.plan?.land?.ids ?? [id]
+  const label = ids.length > 1 ? `Publish (stack of ${ids.length})` : `Publish (#${on?.number})`
+  const op = {
+    action: 'publish',
+    label,
+    at: ago(0),
+    ...{
+      running: { state: 'running', last: 'git push origin st901' },
+      done: { state: 'done', endedAt: new Date().toISOString(), result: 'landed' },
+      failed: {
+        state: 'failed',
+        endedAt: new Date().toISOString(),
+        result: `GitHub refused the push: #${on?.number} moved. Nothing was posted.`,
+      },
+    }[phase],
+  }
+  return prs.map((p) => {
+    if (!ids.includes(p.id)) return p
+    const plan = p.plan && { ...p.plan, ...(phase === 'running' && { landing: ids, land: undefined }) }
+    if (phase !== 'done') return { ...p, op, plan, ...(phase === 'running' && p.lane && { lane: 'landing' }) }
+    const over = p.plan && { ...p.plan, land: undefined, sides: [] }
+    if (!p.held) return { ...p, op, plan: over }
+    return {
+      ...p,
+      op,
+      plan: over,
+      held: undefined,
+      fixWaiting: undefined,
+      status: 'answered',
+      ...(p.lane && { lane: 'done' }),
+      flow: flow('answered', 'You answered their review: ask them to look again.', { next: 'rerequest', step: 4 }),
+    }
+  })
+}
 
 const TICKETS = [
   ['Say why a seat cannot be paused', { bucket: 'needs-you', state: 'In Progress' }],
