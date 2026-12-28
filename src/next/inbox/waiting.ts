@@ -253,26 +253,26 @@ export function hintOf(group: GroupName, items: Item[], now: number): string {
   return approved ? `${approved} approved, to merge on GitHub` : ''
 }
 
-/** "4 need you · 26 are moving without you". */
+/** "4 need you · 26 are moving without you". What is nothing is not counted: the empty Inbox says that itself. */
 export function sumOf(items: Item[]): string {
   const need = needsOf(items),
     rest = inList(items).length - need
   return dots([
-    need ? `${need} ${need === 1 ? 'needs' : 'need'} you` : 'Nothing needs you',
+    !!need && `${need} ${need === 1 ? 'needs' : 'need'} you`,
     !!rest && `${rest} ${rest === 1 ? 'is' : 'are'} moving without you`,
   ])
 }
-/** What the empty Inbox says is going on: who is at work and what comes next, from the facts. */
-export function calmOf(items: Item[], now: number): string {
+/** What the empty Inbox says is going on: who is at work and what comes next, from the facts. `agents`: how many are
+ *  working, by the count the page's foot reads too, so the two never disagree. */
+export function calmOf(items: Item[], now: number, agents = 0): string {
   const by = (g: GroupName) => inList(items).filter((i) => i.group === g)
-  const working = by('Working'),
-    out = by('With reviewers'),
+  const out = by('With reviewers'),
     next = likelyNext(items)
-  if (next)
-    return `${working.length === 1 ? '1 piece of work is' : `${working.length} pieces of work are`} in hand. The next is likely ${next.item.ref}: ${next.why}.`
+  const first = agents ? `${agents} ${agents === 1 ? 'agent is' : 'agents are'} working. ` : ''
+  if (next) return `${first}The next is likely ${next.item.ref}: ${next.why}.`
   if (out.length)
     return `${out.length} ${out.length === 1 ? 'is' : 'are'} with reviewers, ${hintOf('With reviewers', out, now)}.`
-  return 'No agent is working and no review is out.'
+  return first ? `${first}No review is out.` : 'No agent is working and no review is out.'
 }
 /** "Set aside 2 · Snoozed 1", for the foot of the list; empty when nothing is away. */
 export const awaySays = (items: Item[]) => {

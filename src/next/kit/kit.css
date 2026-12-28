@@ -396,6 +396,10 @@
 .wact {
   flex: none;
 }
+/* (words with no fill under them end where the filled buttons end, whatever longer word they keep room for) */
+.wact.btn-ghost .swap {
+  justify-items: end;
+}
 .wact > .swap > * {
   display: inline-flex;
   align-items: center;

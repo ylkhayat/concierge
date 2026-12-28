@@ -859,12 +859,14 @@ export function NextApp() {
   const list = !listed ? null : dest === 'inbox' ? (
     <Inbox
       focus={focus}
+      agents={agentsRunning}
       selected={selected}
       beside={beside}
       hrefOf={hrefOf}
       onOpen={select}
       onWork={() => go('work')}
       onAllRepos={() => setFocus(undefined)}
+      onRepos={() => setSettingsOpen('repos')}
     />
   ) : (
     <Work

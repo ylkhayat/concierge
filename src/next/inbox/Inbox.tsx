@@ -4,8 +4,18 @@
 // place, and what the live lists would add or move waits behind a pill until you press it or look away.
 // It is worked from the keyboard: the row you are on is filled, Enter presses its button, and the keys at the foot do
 // the rest (`onKey`). Beside it, where there is room, a pane says what that button will do (Preview.tsx).
-import { Archive, AlarmClock, Check, ChevronRight, RotateCw, Sparkles, X, type LucideIcon } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Archive,
+  AlarmClock,
+  Check,
+  ChevronRight,
+  Inbox as InboxIcon,
+  RotateCw,
+  Sparkles,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ActBtn, Button, IconButton } from '../../design/Button.tsx'
 import { Empty } from '../../design/Empty.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -215,20 +225,26 @@ const LeftRow = ({ item, left, last }: { item: Item; left: Left; last: boolean }
 export function Inbox({
   focus,
   selected,
+  agents,
   beside,
   hrefOf,
   onOpen,
   onWork,
   onAllRepos,
+  onRepos,
 }: {
   focus?: string
   selected?: string
+  /** how many agents are working, as the page's foot counts them */
+  agents: number
   /** a pane stands beside the list: a press on a row shows it there, and a second one opens it */
   beside: boolean
   hrefOf: (id: string) => string
   onOpen: (id: string) => void
   onWork: () => void
   onAllRepos: () => void
+  /** to where the repositories are chosen: the one thing to do when there is no work at all */
+  onRepos: () => void
 }) {
   const read = useItems(focus),
     plans = useReadyPlans(),
@@ -273,6 +289,8 @@ export function Inbox({
         }
       : undefined
   }
+  // nothing needs you: that is the page, said once, in the middle of it; what moves by itself is under it
+  const calm = !!all && !rows.length && !plans?.length
   const pill = open.pill || (unfolded.size ? shut.pill : '')
   const letIn = () => {
     open.letIn()
@@ -318,7 +336,8 @@ export function Inbox({
     'inbox',
     useMemo(() => all && open.held.rows.map((r) => ({ ...r, key: r.lead.key })), [all, open.held.rows]),
   )
-  useSayCurrent(useMemo(() => all && (cur ? [cur] : []), [all, cur]))
+  // (no pane beside a calm page, also with a closed heading unfolded: the page would jump aside)
+  useSayCurrent(useMemo(() => all && (cur && !calm ? [cur] : []), [all, cur, calm]))
 
   const onKey = useStable((e: KeyboardEvent): boolean => {
     if (document.querySelector(':popover-open')) return false // a menu has the keys
@@ -379,7 +398,7 @@ export function Inbox({
               on={!selected ? cur?.key === r.key : selected === r.open}
               now={now}
               href={hrefOf(r.open)}
-              onPick={() => (beside && !selected && cur?.key !== r.key ? goTo(r) : openIt(r))}
+              onPick={() => (beside && !calm && !selected && cur?.key !== r.key ? goTo(r) : openIt(r))}
               onOpen={openIt}
             />
           )}
@@ -398,7 +417,7 @@ export function Inbox({
     <section aria-label="Inbox" className="inbox">
       <header className="inbox-head">
         <h1 className="type-heading">Inbox</h1>
-        <p className="inbox-sum">{all && sumOf(all)}</p>
+        <p className="inbox-sum">{all && !calm && sumOf(all)}</p>
         {/* what waits out: in the heading's row, over nothing the list holds, so pressing it is the only thing that moves a row */}
         <span aria-live="polite" className="inbox-pill">
           <Button
@@ -426,13 +445,15 @@ export function Inbox({
             {focus.split('/')[1] ?? focus}
           </Button>
         )}
-        <Button variant="ghost" size="sm" onClick={onWork} className="inbox-all">
-          See all work
-        </Button>
+        {!calm && (
+          <Button variant="ghost" size="sm" onClick={onWork} className="inbox-all">
+            See all work
+          </Button>
+        )}
       </header>
-      <div className="min-h-0 flex-1" {...open.bind}>
+      <div className="inbox-room" {...open.bind}>
         <div className="list-scroll">
-          <div ref={list} className={`work-rows ${!all ? 'h-full' : cur ? '' : 'lcol'}`}>
+          <div ref={list} className={`work-rows ${!all ? 'h-full' : calm ? 'lcol' : ''}`}>
             {!all ? (
               lost ? (
                 <div role="alert" className="state-line">
@@ -445,16 +466,36 @@ export function Inbox({
                 <Reading label="Reading what needs you" />
               )
             ) : (
-              <>
-                {!rows.length && (
-                  <Calm
-                    className="inbox-calm"
-                    heading="Nothing needs you"
-                    line={calmOf(all, now)}
-                    action="See all work"
-                    onAction={onWork}
-                  />
-                )}
+              <div
+                className={calm ? 'inbox-calm' : undefined}
+                style={calm ? ({ '--under': closed.length + (away.length ? 1 : 0) } as CSSProperties) : undefined}
+              >
+                {calm &&
+                  (all.length ? (
+                    <Calm
+                      heading="Nothing needs you"
+                      line={calmOf(all, now, agents)}
+                      action="See all work"
+                      onAction={onWork}
+                      className="inbox-calm-said"
+                    />
+                  ) : focus ? (
+                    <Calm
+                      icon={InboxIcon}
+                      heading={`No open work in ${focus.split('/')[1] ?? focus}`}
+                      line="Its pull requests, the reviews asked of you and your tickets show here."
+                      action="Show every repository"
+                      onAction={onAllRepos}
+                    />
+                  ) : (
+                    <Calm
+                      icon={InboxIcon}
+                      heading="No open work yet"
+                      line="Choose the repositories you work in. Your pull requests, the reviews asked of you and your tickets then show here."
+                      action="Choose repositories"
+                      onAction={onRepos}
+                    />
+                  ))}
                 {sectionsOf(rows).map((s) => (
                   <section key={s.title}>
                     <GroupHead
@@ -519,15 +560,15 @@ export function Inbox({
                     )}
                   </section>
                 )}
-              </>
+              </div>
             )}
           </div>
         </div>
       </div>
       {/* the keys, where there are any to press; on the row you are on Enter's is beside its button */}
-      {!(all && !walk.length) && (
-        <p aria-hidden className="inbox-keys">
-          {!selected && all && (
+      {(!all || !!walk.length || calm) && (
+        <p aria-hidden className="inbox-keys" data-empty={walk.length ? undefined : ''}>
+          {!selected && all && !!walk.length && (
             <>
               <span>
                 <Kbd keys={K.listMoveArrows} /> move

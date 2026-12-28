@@ -35,8 +35,24 @@
 .inbox-closed {
   padding-block-start: var(--s-1);
 }
+/* the list's room, measured, so that the calm page can stand in its middle */
+.inbox-room {
+  flex: 1;
+  min-height: 0;
+  container: inbox-room / size;
+}
+/* nothing needs you: the words and the headings under them, together in the middle. Where they start is reckoned from
+   the headings while closed (`--under` of them), so unfolding one moves nothing above it */
 .inbox-calm {
-  min-height: 200px;
+  --said: 220px;
+  padding-block: max(var(--s-2), calc((100cqh - var(--said) - var(--under) * var(--row-h)) / 2)) var(--s-4);
+}
+.inbox-calm .state-title {
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+}
+.inbox-calm-said > svg {
+  color: var(--st-ok);
 }
 .inbox-away {
   color: var(--fg-4);
@@ -73,6 +89,10 @@
   flex: none;
   align-items: center;
   gap: var(--s-15);
+}
+/* (nothing to press: its room is kept, its line is not drawn) */
+.inbox-keys[data-empty] {
+  box-shadow: none;
 }
 /* a narrow window: the count on a line of its own, and no keys to name */
 .shell[data-arr='narrow'] .inbox-head {
