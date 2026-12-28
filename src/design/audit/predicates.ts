@@ -93,6 +93,8 @@ export const GAP_TOKEN = '--page-pad'
 export const GAP_TIMES = 4
 /** A pane, for `gap`: a box at least this wide and tall (px at zoom 1). */
 const PANE_MIN = 200
+/** What is centred: the room on its other side is at least this share of the room on the one looked at. */
+const CENTRED = 0.6
 /** The widths the kit names: a box that stands at one of them has stopped growing. */
 const FIXED_WIDTHS = [
   '--col',
@@ -440,9 +442,14 @@ export function gap(root: ParentNode = document): Fault[] {
         if (!ink) continue
         const empty = far === 'right' ? pane.b.right - ink.right : ink.left - pane.b.left
         const behind = far === 'right' ? ink.left - pane.b.left : pane.b.right - ink.right
-        if (empty <= band || behind >= empty * 0.6) continue // (centred: the room is on both sides)
+        if (empty <= band || behind >= empty * CENTRED) continue // (centred: the room is on both sides)
         const who = culprit(pane.el, ink, far, far === 'right' ? pane.b.right : pane.b.left)
         if (!who) continue
+        // (its lines may be short at this moment, or start at its edge: whether it is centred is its own box's to say)
+        const r = who.getBoundingClientRect()
+        const before = r.left - pane.b.left,
+          after = pane.b.right - r.right
+        if (far === 'right' ? before >= after * CENTRED : after >= before * CENTRED) continue
         out.push({
           rule: 'gap',
           say: `${Math.round(empty)}px of nothing between ${nameOf(who)} in ${nameOf(pane.el)} and ${nameOf(other.el)}: ${nameOf(who)} stops at ${Math.round(who.getBoundingClientRect().width / z)}px`,

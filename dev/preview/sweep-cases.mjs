@@ -22,6 +22,8 @@ export const CASES = [
   'ticket.board.picture.lane.focus-on 1363x601@1 advanced dark',
   'pressed.phone-to-held 1697x677@1,820x1597@1.25 basic light',
   'place.work-pane-board-replay-job-3Aacme-2Fapp-23104-3A1-0-acme-app-23104.agents 1418x969@1,949x947@1 advanced dark',
+  'ticket.ticket.on-activity.focus-off 1573x1328@1,895x1573@1,1709x753@1,3777x603@1.15 basic dark',
+  'ticket.activity.focus-off 1573x1328@1,895x1573@1,1709x753@1,3777x603@1.15 basic dark',
 ]
 
 const oneOf = (what, all, name) => {

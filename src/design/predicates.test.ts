@@ -282,3 +282,20 @@ test('gap: with a covered pane left out, the pane over it is measured in its pla
   ])
   assert.deepEqual(gapsOf(pushed({ inert: true }), open, details()), [['narrow', 'panel', 'details']])
 })
+test('gap: a column with the same room on both sides is centred, however short its lines are', () => {
+  const col: At = [1803, 2723]
+  assert.deepEqual(gapsOf(region(col, [1803, 2422]), details()), [])
+  assert.deepEqual(gapsOf(region(col, [1803, 1900]), details()), [])
+  assert.deepEqual(gapsOf(region(col, [2600, 2723]), details()), [])
+})
+test('gap: the same column off the middle is not centred, whatever its words are', () => {
+  const said = [['col', 'read', 'details']]
+  assert.deepEqual(gapsOf(region([1486, 2406], [1486, 2105]), details()), said)
+  // (the share of the room the other side must have is the one there was: six tenths)
+  assert.deepEqual(gapsOf(region([1700, 2620], [1700, 2319]), details()), said)
+  assert.deepEqual(gapsOf(region([1725, 2645], [1725, 2344]), details()), [])
+})
+test('gap: two panes that stand apart are said, though each is centred in what is in it', () => {
+  const a = new FakeBox('narrow', [750, 1670], { words: [1000, 1400] })
+  assert.deepEqual(gapsOf(a, details()), [['narrow', 'details']])
+})
