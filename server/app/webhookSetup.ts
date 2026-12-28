@@ -10,7 +10,7 @@ import { alertAs, condition } from '../alerts.ts'
 import { runs, totals } from '../lifecycle.ts'
 import { fleet } from '../fleet.ts'
 import { latestHeads, readLatest } from '../versions.ts'
-import { machines, ask } from '../machines.ts'
+import { machines, ask, askPeers } from '../machines.ts'
 import { updateStatus } from '../updateStatus.ts'
 import { applyShared, type SharedKey } from '../sharedEnv.ts'
 import { children } from '../runner.ts'
@@ -337,7 +337,9 @@ export function startWebhookSetup() {
     await writeFile(join(STATE_DIR, 'update-asked'), text)
     // the other machines too: each reads its own update-asked (it never travels), so the button reached only the
     // machine it was pressed on. A machine on an older version doesn't know the call and updates on its own schedule
-    if (!upstream && machines.size) void ask('updateAsked', { text }).catch(() => {})
+    // (pressed on a machine that does not run Concierge: it keeps no list of the others, so it asks each directly)
+    if (!upstream && fleet.machine && fleet.elsewhere()) void askPeers('updateAsked', { text }).catch(() => {})
+    else if (!upstream && machines.size) void ask('updateAsked', { text }).catch(() => {})
     return c.json({ ok: true })
   })
 }
