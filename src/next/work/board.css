@@ -2815,6 +2815,11 @@
   justify-content: flex-start;
   padding-top: var(--s-2);
 }
+/* (a picture shown on its own page is worked in itself: what is pressed of its card is its head, never what lies under it) */
+.xb-card[data-kind='visual'][data-live] > .xb-hit {
+  height: 2.125rem;
+  min-height: 0;
+}
 .xb-visual {
   position: absolute;
   top: 2.125rem;

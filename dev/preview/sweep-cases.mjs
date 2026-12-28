@@ -17,6 +17,9 @@ export const CASES = [
   'pr.ticket.on-board.lane.focus-off 1545x1321@1.25 basic light',
   'place.skills-skill-review-pr 1440x606@1,700x1577@1.25 advanced dark',
   'place.codebase.agents 1100x1528@1,700x1190@1.25 advanced light',
+  // (a picture's page in a low window, where its card's press area lay under the picture)
+  'pr.board.picture.lane.focus-on 1699x1595@1.05,700x755@1.2 basic dark',
+  'ticket.board.picture.lane.focus-on 1363x601@1 advanced dark',
 ]
 
 const oneOf = (what, all, name) => {
