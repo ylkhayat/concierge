@@ -3,6 +3,7 @@
 // agent run is woken to post them: one did, found the push not landed, and asked again (CLAUDE.md "A fix is a record").
 import { randomUUID } from 'node:crypto'
 import { githubMark } from './agentName.ts'
+import { groupBy, perPass } from './onePass.ts'
 
 export type Reply = {
   id: string
@@ -110,10 +111,15 @@ export function recordReplies(
   return n
 }
 
-export const draftsFor = (ledger: Record<string, Reply> | undefined, pr: string) =>
-  Object.values(ledger ?? {})
-    .filter((r) => r.pr === pr && r.state === 'draft')
-    .sort((a, b) => a.at.localeCompare(b.at))
+export const draftsFor = (ledger: Record<string, Reply> | undefined, pr: string): Reply[] =>
+  perPass('draftsFor', ledger, () =>
+    groupBy(
+      Object.values(ledger ?? {})
+        .filter((r) => r.state === 'draft')
+        .sort((a, b) => a.at.localeCompare(b.at)),
+      (r) => r.pr,
+    ),
+  ).get(pr) ?? []
 
 type Send = (method: 'POST' | 'PATCH', path: string, body: unknown) => Promise<{ html_url?: string }>
 type There = { id?: number; body?: string; html_url?: string; in_reply_to_id?: number }

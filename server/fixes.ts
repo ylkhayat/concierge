@@ -8,6 +8,7 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
+import { groupBy, perPass } from './onePass.ts'
 
 export const MAILBOX = 'refs/concierge/fix/'
 
@@ -249,10 +250,15 @@ export function record(
   return fix
 }
 
-export const pendingFor = (ledger: Record<string, Fix> | undefined, pr: string) =>
-  Object.values(ledger ?? {})
-    .filter((f) => f.pr === pr && f.state === 'pending')
-    .sort((a, b) => a.at.localeCompare(b.at))
+export const pendingFor = (ledger: Record<string, Fix> | undefined, pr: string): Fix[] =>
+  perPass('pendingFor', ledger, () =>
+    groupBy(
+      Object.values(ledger ?? {})
+        .filter((f) => f.state === 'pending')
+        .sort((a, b) => a.at.localeCompare(b.at)),
+      (f) => f.pr,
+    ),
+  ).get(pr) ?? []
 
 /**
  * The commit a PR's marked fix ends at, for whoever needs the commit itself (the force-push of a rebased branch): the

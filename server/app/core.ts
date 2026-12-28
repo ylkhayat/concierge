@@ -32,6 +32,7 @@ import { ciRed, flowInOf, flowOf, saidOf, workLeft, type Flow } from '../flow.ts
 import { fill } from '../config.ts'
 import { accounts } from '../providers.ts'
 import { pendingFor } from '../fixes.ts'
+import { groupBy, onePass, perPass } from '../onePass.ts'
 import { slot } from '../roles.ts'
 import { reviewIn, missingFor } from '../setup.ts'
 import { config, overBudget, save, spentToday, state, type BaseTask, type Pr, today } from '../store.ts'
@@ -155,7 +156,8 @@ export const critOfView = (p: Pr) => {
   return base ? { ...crit!, host: new URL(base).hostname } : crit
 }
 /** Every PR as the page sees it, each stack's with its lane and the stack's plan (pipeline.ts) on it. */
-export function views(): PrView[] {
+export const views = (): PrView[] => onePass(viewsNow)
+function viewsNow(): PrView[] {
   const vs = baseViews(),
     byId = new Map(vs.map((v) => [v.id, v])),
     done = new Set<string>()
@@ -184,9 +186,11 @@ export function views(): PrView[] {
 export function feedbackOf(id: string): Pick<PrView, 'replied' | 'fixWaiting' | 'fixLandedAt' | 'turns' | 'notes'> {
   const turns = viewOf(state.threads ?? {}, id),
     notes = notesOf(state.notes ?? {}, id)
-  const rs = Object.values(state.replies ?? {}).filter((r) => r.pr === id && r.comment)
-  const landed = Object.values(state.fixes ?? {})
-    .filter((f) => f.pr === id && f.state === 'landed')
+  const replies = perPass('repliesByPr', '', () => groupBy(Object.values(state.replies ?? {}), (r) => r.pr)),
+    fixes = perPass('fixesByPr', '', () => groupBy(Object.values(state.fixes ?? {}), (f) => f.pr))
+  const rs = (replies.get(id) ?? []).filter((r) => r.comment)
+  const landed = (fixes.get(id) ?? [])
+    .filter((f) => f.state === 'landed')
     .map((f) => f.endedAt ?? f.at)
     .sort()
     .at(-1)
@@ -211,7 +215,8 @@ export function feedbackOf(id: string): Pick<PrView, 'replied' | 'fixWaiting' | 
     ...(notes && { notes }),
   }
 }
-export function baseViews(): PrView[] {
+export const baseViews = (): PrView[] => onePass(baseViewsNow)
+function baseViewsNow(): PrView[] {
   const critOff = reviewIn() === 'concierge' // reviews read in Concierge: no crit to show or open
   const maps = new Map<string, string | undefined>()
   const mappedAt = (repo: string) => {

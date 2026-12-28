@@ -5,6 +5,7 @@ import { issueOf, keyFor } from '../issues.ts'
 import { gql, ticketEnded } from '../linear.ts'
 import { execCommand } from '../exec.ts'
 import { stepHash } from '../next.ts'
+import { perPass } from '../onePass.ts'
 import { routeSteps } from '../reply.ts'
 import { fleet } from '../fleet.ts'
 import { tell, bus, note, enqueueExec, ticketBusy, enqueue } from '../runner.ts'
@@ -163,7 +164,8 @@ export const driveKey = (p: Pr) => {
 // each stack's latest drive, from one pass over the runs, kept half a second: every PR of the list asks (profiled: a
 // scan of every run per PR was the PR list's heaviest part)
 export let drives: { at: number; n: number; by: Map<string, ExecRun> } | undefined
-export const driveOf = (key: string) => {
+export const driveOf = (key: string) => perPass('latestDrives', '', latestDrives).get(key)
+const latestDrives = () => {
   const n = Object.keys(state.execs).length
   if (!drives || drives.n !== n || Date.now() - drives.at > 500) {
     const by = new Map<string, ExecRun>()
@@ -173,7 +175,7 @@ export const driveOf = (key: string) => {
     }
     drives = { at: Date.now(), n, by }
   }
-  return drives.by.get(key)
+  return drives.by
 }
 
 /**

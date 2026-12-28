@@ -22,3 +22,13 @@ export function perPass<T>(what: string, of: unknown, work: () => T): T {
   if (!kept.has(of)) kept.set(of, work())
   return kept.get(of)!
 }
+/** `list` by each one's `key`, in its order. */
+export function groupBy<T, K>(list: Iterable<T>, key: (x: T) => K): Map<K, T[]> {
+  const by = new Map<K, T[]>()
+  for (const x of list) {
+    const group = by.get(key(x))
+    if (group) group.push(x)
+    else by.set(key(x), [x])
+  }
+  return by
+}

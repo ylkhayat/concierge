@@ -5,6 +5,7 @@ import { ops } from '../actions.ts'
 import { stepHash } from '../next.ts'
 import { fleet } from '../fleet.ts'
 import { tell, bus, note, ticketBusy, enqueue } from '../runner.ts'
+import { onePass } from '../onePass.ts'
 import { pendingFor } from '../fixes.ts'
 import { REPLIES_NOTE, draftsFor } from '../replies.ts'
 import { save, state, type Pr, heldRebase, timed } from '../store.ts'
@@ -99,9 +100,12 @@ function startWhatMay() {
     delete state.autoPublish
     moved = true
   } // the old "publish by itself" switch, removed
-  const heads = new Map<string, Pr>()
-  for (const x of open) if (dv[x.id]) heads.set(driveKey(x), x)
-  for (const x of open) if (!heads.has(driveKey(x)) && stackRunOf(x)) heads.set(driveKey(x), x) // a stack its agent runs: told what its PRs still need
+  const heads = onePass(() => {
+    const by = new Map<string, Pr>()
+    for (const x of open) if (dv[x.id]) by.set(driveKey(x), x)
+    for (const x of open) if (!by.has(driveKey(x)) && stackRunOf(x)) by.set(driveKey(x), x) // a stack its agent runs: told what its PRs still need
+    return by
+  })
   if (!heads.size) {
     if (moved) {
       save()

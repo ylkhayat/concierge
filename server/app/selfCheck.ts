@@ -29,6 +29,7 @@ import { ciRed } from '../flow.ts'
 import { ciAsk } from '../ci.ts'
 import { domainOf, writeDomain, writingDomain } from '../domain.ts'
 import { pendingFor } from '../fixes.ts'
+import { groupBy, perPass } from '../onePass.ts'
 import { draftsFor, postReplies } from '../replies.ts'
 import { tick as graphTick } from '../codeGraph.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, type Owner } from '../roles.ts'
@@ -334,11 +335,21 @@ export const ticketVersion = (t: { prs: { repo: string; number: number }[] }) =>
   t.prs.map((x) => state.prs[`${x.repo}#${x.number}`]?.headSha.slice(0, 7) ?? x.number).join(',') || 'ticket'
 /** Every PR of the tree `p` sits in, as refs, each after the one it is built on (PRs built on the same one are one stack). */
 export function treeChain(p: Pr): StackRef[] {
-  const root = (x: Pr) => x.stack?.[0].number ?? x.number
+  const tree = treeOf(p)
+  return perPass('treeChain', tree, () => {
+    const open = perPass('openByTree', '', () =>
+      groupBy(
+        Object.values(state.prs).filter((x) => !x.closed),
+        treeOf,
+      ),
+    )
+    return chainOf(open.get(tree) ?? [])
+  })
+}
+const treeOf = (p: Pr) => `${p.repo}#${p.stack?.[0].number ?? p.number}`
+function chainOf(tree: Pr[]): StackRef[] {
   const refs = new Map<number, StackRef>()
-  for (const x of Object.values(state.prs))
-    if (!x.closed && x.repo === p.repo && root(x) === root(p))
-      for (const r of x.stack ?? []) if (!refs.has(r.number)) refs.set(r.number, r)
+  for (const x of tree) for (const r of x.stack ?? []) if (!refs.has(r.number)) refs.set(r.number, r)
   const byHead = new Map([...refs.values()].map((r) => [r.head, r])),
     out: StackRef[] = [],
     seen = new Set<number>()

@@ -10,13 +10,18 @@ const { server } = await import('./app/align.ts')
 const { replanTick } = await import('./app/drivers.ts')
 const { onePass, perPass } = await import('./onePass.ts')
 const { execBoard } = await import('./app/ticketBoard.ts')
+const { baseViews, feedbackOf, views } = await import('./app/core.ts')
+const { driveOf } = await import('./app/handoff.ts')
+const { treeChain } = await import('./app/selfCheck.ts')
+const { pendingFor } = await import('./fixes.ts')
+const { draftsFor } = await import('./replies.ts')
 const { workEdges, workOfMember } = await import('./app/works.ts')
 const { state } = await import('./store.ts')
 server.close()
 
 // 40 open PRs of yours in stacks of four, each with a ticket of its own and one that every fourth shares; and closed ones
 const N = 40
-const read = { bodies: 0 }
+const read = { bodies: 0, closed: 0, ledgers: 0 }
 const ref = (n: number) => ({
   repo: 'o/r',
   number: n,
@@ -51,7 +56,6 @@ for (let i = 0; i < N + 10; i++) {
     id: `o/r#${i}`,
     title: `AB-${i} do it`,
     mine: true,
-    closed: i >= N,
     headSha: `sha${i}`,
     threads: [],
     stack: [0, 1, 2, 3].map((k) => ref(from + k)),
@@ -63,7 +67,14 @@ for (let i = 0; i < N + 10; i++) {
     },
   }
   Object.defineProperty(p, 'body', { enumerable: true, get: () => (read.bodies++, `Fixes AB-${40 + (i % 4)}`) })
+  Object.defineProperty(p, 'closed', { enumerable: true, get: () => (read.closed++, i >= N) })
   state.prs[`o/r#${i}`] = p as unknown as Pr
+}
+for (let i = 0; i < 200; i++) {
+  const of = (o: object) => Object.defineProperty(o, 'pr', { get: () => (read.ledgers++, `o/r#${i % N}`) }) as never
+  const at = new Date(Date.parse(AT) - (i % 7) * 1000).toISOString() // not in the order they are kept in
+  ;(state.replies ??= {})[`r${i}`] = of({ id: `r${i}`, at, comment: i, body: 'x', state: i % 3 ? 'draft' : 'posted' })
+  ;(state.fixes ??= {})[`f${i}`] = of({ id: `f${i}`, at, head: 'h', commits: [], state: i % 2 ? 'landed' : 'pending' })
 }
 Object.assign(state, { works: {}, workOf: {} }) // (startWorks)
 const members = [...Object.keys(state.prs).map((id) => `pr:${id}`), ...execBoard.tickets.map((t) => `ticket:${t.id}`)]
@@ -77,6 +88,34 @@ test('the re-plan tick reads what each pull request names once, and once more fo
   await replanTick()
   assert.ok(read.bodies > N + 10, 'no offer was read')
   assert.ok(read.bodies <= (N + 10) * (N + 1), `${read.bodies} reads of ${N + 10} PRs' bodies, for ${N} offers`)
+})
+
+test('the list of pull requests reads each stack, reply and fix a few times in all, not once for each pull request', () => {
+  baseViews()
+  for (const list of [baseViews, views]) {
+    Object.assign(read, { closed: 0, ledgers: 0 })
+    assert.equal(list().length, N)
+    assert.ok(read.ledgers <= 400 * 6, `${read.ledgers} reads of 400 replies and fixes`)
+    assert.ok(read.closed <= (N + 10) * 20, `${read.closed} reads of ${N + 10} PRs`)
+  }
+})
+
+test('in a pass, a pull request has the stack, replies and fixes it has outside of one', () => {
+  const all = () =>
+    Object.values(state.prs).map((p) => [
+      treeChain(p),
+      driveOf(`STACK-r-${p.number}`),
+      draftsFor(state.replies, p.id).map((r) => r.id),
+      pendingFor(state.fixes, p.id).map((f) => f.id),
+      feedbackOf(p.id),
+    ])
+  const [stack, , drafts, fixes] = all()[1] as [{ number: number }[], unknown, string[], string[]]
+  assert.deepEqual(
+    stack.map((x) => x.number),
+    [0, 1, 2, 3],
+  )
+  assert.ok(drafts.length > 1 && fixes.length === 0)
+  assert.deepEqual(onePass(all), all())
 })
 
 test('in a pass, each member has the links and the fellow members it has outside of one', () => {
