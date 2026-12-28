@@ -179,3 +179,15 @@ test('a button keeps its width while it works: its words change through busyText
   )
   assert.deepEqual(hits, [])
 })
+
+test('Publish is one button: nothing else wears its tone, and the act has no other name', () => {
+  const at = (re: RegExp, but: string[] = []) =>
+    code.filter((f) => !but.includes(f) && re.test(readFileSync(join(src, f), 'utf8').replace(/\/\/.*$/gm, '')))
+  assert.deepEqual(
+    at(/btn-publish|variant="publish"/, ['design/Button.tsx', 'design/PublishButton.tsx']),
+    [],
+    'Use PublishButton (src/design/PublishButton.tsx), with usePublishPr or usePublishStack (src/publishing.ts)',
+  )
+  // (NextSteps takes the older words when you type them)
+  assert.deepEqual(at(/Push & reply|smart publish/i, ['components/NextSteps.tsx']), [], 'It is called Publish')
+})

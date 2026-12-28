@@ -21,6 +21,9 @@ import { standingOf } from '../now.ts'
 import { stateOfPr, wordOf } from '../../shared/workState.ts'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { Step } from '../components/Focus.tsx'
+import { PublishRow } from '../design/PublishButton.tsx'
+import { usePublishPr } from '../publishing.ts'
+import { publishOnly } from '../../shared/publish.ts'
 import { useNext } from '../components/Moves.tsx'
 import { plain } from '../components/ActivityFeed.tsx'
 import { Dock, nowOf } from '../thread/Dock.tsx'
@@ -37,6 +40,7 @@ const headlines = new Map<string, { headline: string; what: string; risk: string
 export function PrPage({
   pr,
   feed,
+  prs,
   now,
   toast,
   back,
@@ -44,6 +48,7 @@ export function PrPage({
   onTicket,
 }: {
   pr: PrView
+  prs: PrView[]
   feed: Activity[]
   now: number
   toast: Toast
@@ -89,6 +94,16 @@ export function PrPage({
   // now and next: the same read and the same dock as the desktop's thread (thread/Dock.tsx)
   const nextUrl = `/prs/${enc(pr.id)}/next`,
     nextQ = useNext(nextUrl)
+  // Publish stands under the title, with what it sends beside it: alone, it is not offered a second time below
+  const pub = usePublishPr(pr, prs)
+  const steps = nextQ.data?.steps
+  const offer =
+    pub.on && nextQ.data && steps
+      ? {
+          ...nextQ,
+          data: { ...nextQ.data, steps: { ...steps, directions: steps.directions?.filter((d) => !publishOnly(d)) } },
+        }
+      : nextQ
   const asks = pr.flow.state === 'asks'
   const fallback: Now = busy
     ? {
@@ -108,7 +123,7 @@ export function PrPage({
     !asks &&
     (pr.flow.next === 'crit'
       ? !!crit
-      : ['post', 'publish', 'fix', 'finalize', 'retry', 'rerequest', 'merge'].includes(pr.flow.next ?? ''))
+      : ['post', 'fix', 'finalize', 'retry', 'rerequest', 'merge'].includes(pr.flow.next ?? ''))
   const [composing, setComposing] = useState(false)
   const compose = () => {
     setComposing(true)
@@ -142,6 +157,11 @@ export function PrPage({
               <span className="text-fail-text ios-num">−{pr.deletions}</span>
               <span className="ios-num">{short(pr.updatedAt, now)}</span>
             </p>
+            {pub.on && (
+              <div className="mt-3">
+                <PublishRow pub={pub} />
+              </div>
+            )}
           </div>
         }
       >
@@ -223,7 +243,7 @@ export function PrPage({
             </Tap>
           )}
           <Dock
-            next={nextQ}
+            next={offer}
             fallback={fallback}
             here={[pr.id, target]}
             replyUrl={`/prs/${enc(pr.id)}/reply`}
@@ -266,7 +286,7 @@ export function PrPage({
           attach={lane}
           replyUrl={`/prs/${enc(pr.id)}/reply`}
           nextUrl={nextUrl}
-          offered={nextQ.data?.steps?.directions}
+          offered={offer.data?.steps?.directions}
           toast={toast}
           placeholder={busy ? 'Tell it something while it works: it reads it between steps' : placeholder}
         />

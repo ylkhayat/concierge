@@ -5,7 +5,7 @@ import { ArrowUpRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CardView } from '../../../server/discussions.ts'
 import { useAct } from '../../act.ts'
-import { IconButton } from '../../design/Button.tsx'
+import { Button, IconButton } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { StateMark, stateText } from '../../design/StateMark.tsx'
@@ -54,10 +54,12 @@ export function StackRows({
   current,
   onOpen,
 }: {
-  items: NavItem[]
+  /** `held`: what it holds until the stack is published. `answer`: it asks you something, its one button here */
+  items: (NavItem & { held?: string; answer?: () => void })[]
   current?: string
   onOpen: (x: NavItem) => void
 }) {
+  const asks = items.some((x) => x.answer) // (the button's place is on every row then: the columns stay in line)
   return (
     <section aria-label="The stack, bottom to top">
       <SectionLabel count={items.length}>Pull requests, bottom to top</SectionLabel>
@@ -71,6 +73,7 @@ export function StackRows({
                   <span className="work-stack-ref">{x.ref}</span> {plain(x.title)}
                 </>
               }
+              hint={x.held || undefined}
               label={`${x.ref} ${plain(x.title)}`}
               slots={[
                 // (where it stands in the stack: a cell of its own width, so the state column below it never moves)
@@ -98,15 +101,29 @@ export function StackRows({
               ]}
               current={x.id === current}
               onClick={() => onOpen(x)}
+              shown={asks}
               actions={
-                x.url ? (
-                  <IconButton
-                    size="sm"
-                    icon={ArrowUpRight}
-                    label={`${x.ref} on GitHub`}
-                    onClick={() => open(x.url, '_blank', 'noreferrer')}
-                  />
-                ) : undefined
+                <>
+                  {x.answer ? (
+                    <Button variant="outline" size="sm" onClick={x.answer}>
+                      Answer
+                    </Button>
+                  ) : (
+                    asks && (
+                      <span aria-hidden className="btn-outline btn-sm invisible">
+                        Answer
+                      </span>
+                    )
+                  )}
+                  {x.url && (
+                    <IconButton
+                      size="sm"
+                      icon={ArrowUpRight}
+                      label={`${x.ref} on GitHub`}
+                      onClick={() => open(x.url, '_blank', 'noreferrer')}
+                    />
+                  )}
+                </>
               }
             />
           </li>

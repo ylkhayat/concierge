@@ -205,10 +205,10 @@
   },
   "src/components/Focus.tsx": {
     "design/no-bare-button": {
-      "count": 14
+      "count": 13
     },
     "design/no-confirm": {
-      "count": 4
+      "count": 3
     },
     "design/no-corner-off-scale": {
       "count": 1
@@ -421,7 +421,7 @@
   },
   "src/components/PrDetail.tsx": {
     "design/no-bare-button": {
-      "count": 9
+      "count": 8
     },
     "design/no-fixed-max-w-class": {
       "count": 1
@@ -1408,7 +1408,7 @@
   },
   "src/thread/StackPage.tsx": {
     "design/no-bare-button": {
-      "count": 8
+      "count": 7
     },
     "design/no-fixed-max-w-class": {
       "count": 1

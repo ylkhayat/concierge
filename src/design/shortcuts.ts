@@ -148,7 +148,7 @@ const DEFS = {
   itemWrite: d('c', 'Write in the box', 'write', 'item'),
   itemMenu: d('.', 'The more menu', 'menu', 'item'),
   itemPrimary: d('enter', 'Press the main button', 'open', 'item'),
-  itemPublish: d('p', 'Publishing on or read-only', 'toggle', 'item'),
+  itemPublish: d('p', 'Agents may publish, on or off', 'toggle', 'item'),
   itemFocus: d('z', 'Give the pane the room, or give it back', 'toggle', 'item'),
   itemOut: d('esc', 'Close the sheet, back to the list', 'out', 'item'),
   checkDrop: d('x', 'Drop or keep the finding', 'drop', 'item', { page: 'pr' }),

@@ -112,6 +112,7 @@
   --st-fail: oklch(0.64 0.2 25);
   /* done and held here: one press sends it (Publish). A hue of its own, clear of the accent's violet and of red */
   --st-publish: oklch(0.57 0.22 310);
+  --st-publish-hover: oklch(0.52 0.22 310);
   --on-publish: oklch(0.99 0 0);
   --st-idle: var(--fg-3);
   /* the chat frame's tints, one per mode (src/next/work/chatModes.ts): the box's border, glow and Send take the mode's */
@@ -293,6 +294,7 @@
   --st-ok-text: oklch(0.82 0.12 155);
   --st-fail-text: oklch(0.78 0.13 25);
   --st-publish: oklch(0.72 0.17 310);
+  --st-publish-hover: oklch(0.77 0.16 310);
   --st-publish-text: oklch(0.84 0.11 310);
   --on-publish: oklch(0.17 0.04 310);
   --accent: oklch(0.7 0.14 var(--accent-h));

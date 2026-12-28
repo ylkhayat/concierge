@@ -73,6 +73,19 @@
   font-size: var(--fs-small);
   line-height: var(--lh-small);
 }
+/* a Publish that failed: its reason is beside the button, and here on a page with no room for it there */
+.work-say-why {
+  display: none;
+  color: var(--st-fail-text);
+}
+@container stage (max-width: 699.98px) {
+  .work-say-why {
+    display: inline;
+  }
+  .work-say-why + .work-say-own {
+    display: none;
+  }
+}
 .work-status-skel {
   display: block;
   width: var(--side-pane-w);
@@ -147,6 +160,11 @@
 .work-primary button > :not(svg):not([aria-hidden]) {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* (Publish says how many it lands: as wide as its longest word, which it keeps from the start) */
+.work-primary:has(.btn-publish) {
+  width: auto;
+  min-width: 120px;
 }
 .work-primary fieldset {
   height: 100%;

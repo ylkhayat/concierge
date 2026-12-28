@@ -582,6 +582,21 @@ a.ios-face {
   width: 18px;
   height: 18px;
 }
+/* Publish under a page's title (design/PublishButton.tsx): the phone's type, a thumb's height, and its own colours over
+   what .ios gives every button */
+.ios .pub-row {
+  --fs-meta: calc(var(--ios-b) * 0.82);
+  --lh-meta: calc(var(--ios-b) * 1.1);
+}
+.ios .btn-publish {
+  min-height: 44px;
+  font-size: calc(var(--ios-b) * 0.94);
+  font-weight: 600;
+  color: var(--on-publish);
+}
+.ios .btn-publish:is([data-stage='publishing'], [data-stage='published']) {
+  color: var(--st-publish-text);
+}
 /* a switch, as the system draws it */
 .ios-switch {
   position: relative;

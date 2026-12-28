@@ -10,6 +10,7 @@ import type { Domain } from '../../../server/domain.ts'
 import { useAct } from '../../act.ts'
 import { ActivityFeed } from '../../components/ActivityFeed.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
+import type { Pub } from '../../design/PublishButton.tsx'
 import { lookOf, wordOf, type Standing } from '../../../shared/workState.ts'
 import { useBasic } from '../../level.ts'
 import { api, enc, param, setParam, type Activity, type PrView } from '../../lib.ts'
@@ -46,6 +47,7 @@ export function StackLayout<Id extends string>({
   next,
   box,
   members,
+  publish,
   drive,
   toast,
 }: {
@@ -66,6 +68,7 @@ export function StackLayout<Id extends string>({
   next?: ReactNode // now and next: the board's lane when nothing is picked
   box?: ReactNode // the message to the whole stack
   members: PrView[] // its pull requests, bottom first
+  publish?: Pub // the stack's one Publish, in the header
   drive?: { id: string; live: boolean; since?: string } // the stack agent's run: the pointer follows it while it works
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
@@ -214,6 +217,7 @@ export function StackLayout<Id extends string>({
       crumb={crumb}
       name={name}
       more={more}
+      publish={publish}
       chip={chip}
       say={{ lead: say.lead, rest: say.rest ?? '', time: '' }}
       sayTip={[say.lead, say.rest].filter(Boolean).join(' · ')}

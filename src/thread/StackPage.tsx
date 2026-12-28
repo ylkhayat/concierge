@@ -15,6 +15,7 @@ import {
   Check as Tick,
   ChevronRight,
   CircleCheck,
+  CircleHelp,
   Compass,
   Inbox,
   GitCompareArrows,
@@ -22,7 +23,6 @@ import {
   Pencil,
   RefreshCw,
   Scale,
-  Send,
   Ticket,
   TriangleAlert,
   Workflow,
@@ -35,7 +35,8 @@ import { useMineList } from '../mine.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
 import { ArmLabel, useArm } from '../arm.tsx'
 import { useAct } from '../act.ts'
-import { ActBtn, Btn, Why } from '../design/Btn.tsx'
+import { ActBtn, Btn } from '../design/Btn.tsx'
+import { usePublishStack } from '../publishing.ts'
 import type { Say } from '../toast.ts'
 import { useBasic } from '../level.ts'
 import { api, type Activity, type PrView, type TicketView, useNow } from '../lib.ts'
@@ -44,11 +45,11 @@ import { StackRows } from '../next/work/parts.tsx'
 import { refresh, remember, useApi } from '../query.ts'
 import { StatusBadge, statusMeta } from '../components/StatusBadge.tsx'
 import { groupOf } from '../components/ExecList.tsx'
+import { sayHeld } from '../../shared/publish.ts'
 import { mostPressing, stateOfPr, stateOfTicket, tallyOf } from '../../shared/workState.ts'
 import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
 import { useStackNext } from './StackNext.tsx'
-import { StateBadge } from '../design/StateBadge.tsx'
 import { Helpers } from './Helpers.tsx'
 import { Circuit } from './Circuit.tsx'
 import { Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
@@ -78,7 +79,7 @@ function Frame<Id extends string>({
 }: ComponentProps<typeof ThreadLayout<Id>> & {
   nx?: Pick<
     ComponentProps<typeof StackLayout>,
-    'crumb' | 'name' | 'chip' | 'say' | 'meta' | 'more' | 'members' | 'drive' | 'toast'
+    'crumb' | 'name' | 'chip' | 'say' | 'meta' | 'more' | 'members' | 'publish' | 'drive' | 'toast'
   > & {
     labels: Partial<Record<string, string>>
     icons: Partial<Record<string, LucideIcon>>
@@ -236,6 +237,8 @@ export function StackPage({
     { onError: () => setReqSaid(undefined) },
   )
   const setReq = (on: boolean) => void req.run(on)
+  // the stack's one Publish: what the plan's land takes, from the bottom up; the PR that asks is restacked as it is
+  const pub = usePublishStack(members)
   // what Publish takes: the plan's land, from the bottom up to the highest PR that is ready or has fixes waiting
   const readyN = plan?.land?.fixes ?? 0
   const landIds = plan?.land?.ids ?? []
@@ -262,15 +265,6 @@ export function StackPage({
       </span>
     </div>
   )
-  const publishing = useAct(
-    (): Promise<{ landing: number[]; posting: number[] }> => api('/stacks/publish', { pr: anchor.id }),
-    {
-      onDone: (r) =>
-        toast(
-          `Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`,
-        ),
-    },
-  )
   // a Publish landing now (one push for the PRs it took): say so, or the page looks like nothing happened
   const landingNow = members.filter((p) => p.lane === 'landing')
   // someone else's stack: what's next is reviewing what no agent has read yet, then a verdict on each the review finished.
@@ -294,31 +288,6 @@ export function StackPage({
         )
     })
   const accepting = useAct(() => accept(decide))
-  // a land that just went through: said for a while, or Publish only vanishes and the page looks like nothing happened
-  // ponytail: the 15 minutes are checked on render, so the line leaves at the next update after that
-  const landed = landingNow.length
-    ? undefined
-    : members
-        .map((p) => p.op)
-        .find(
-          (o) =>
-            (o?.action === 'publish' || o?.action === 'smart-rebase') &&
-            o.state === 'done' &&
-            o.result?.startsWith('landed') &&
-            o.endedAt &&
-            Date.now() - Date.parse(o.endedAt) < 15 * 60_000,
-        )
-  // a Publish that failed: said on the card (it fails in the background, after the click), until the next one starts
-  const pubFailed = landingNow.length
-    ? undefined
-    : members
-        .map((p) => p.op)
-        .find(
-          (o) =>
-            (o?.action === 'publish' || o?.action === 'smart-rebase') &&
-            o.state === 'failed' &&
-            Date.now() - Date.parse(o.endedAt ?? o.at) < 60 * 60_000,
-        )
   const step = {
     why: landingNow.length
       ? `Landing ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'}`
@@ -326,63 +295,7 @@ export function StackPage({
         ? `${goal} of your ${mineHere.length} PRs have work left: ${[tally.busy && `${tally.busy} working`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready to publish`, tally.todo && `${tally.todo} not started`].filter(Boolean).join(', ')}.`
         : 'Nothing left to do on your PRs here.',
   }
-  // one primary button: Publish when something is ready. Nothing starts by itself: the card above offers the moves
   const spinning = tally.busy > 0
-  const stepBtn = mineHere.length > 0 && (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      {readyN > 0 && !landingNow.length && (
-        <Btn
-          variant="primary"
-          size="sm"
-          className="shrink-0"
-          icon={Send}
-          act={publishing}
-          armed={armed === 'publish'}
-          onClick={() => arm('publish', () => void publishing.run())}
-          tip={`Land the fixes and restack the ${readyN} PR${readyN === 1 ? '' : 's'}, then post their replies`}
-        >
-          {armed === 'publish' ? (
-            <ArmLabel>{`Confirm: smart publish ${readyN}`}</ArmLabel>
-          ) : (
-            <>Smart publish · {readyN}</>
-          )}
-        </Btn>
-      )}
-    </span>
-  )
-  const toggle = (on: boolean, set: (v: boolean) => void, label: string, title: string) => (
-    <Button
-      variant="bare"
-      type="button"
-      role="switch"
-      data-act="switch"
-      aria-checked={on}
-      onClick={() => void set(!on)}
-      tip={title}
-      className={`inline-flex items-center gap-1 transition-colors ${on ? 'text-ok-text' : 'text-fg-3 hover:text-fg-1'}`}
-    >
-      <span
-        className={`flex size-3 items-center justify-center rounded ${on ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}
-      >
-        {on && <Tick className="size-2" strokeWidth={3} />}
-      </span>
-      {label}
-    </Button>
-  )
-  const stepOpts = mineHere.length > 0 && (
-    <div className="flex flex-wrap items-center gap-3 text-meta">
-      <span className="text-fg-4">When publishing</span>
-      {toggle(
-        reqOn,
-        setReq,
-        `ask ${askers.length ? `${askers.length} reviewer${askers.length === 1 ? '' : 's'}` : 'reviewers'} again`,
-        askers.length
-          ? `Once the fixes land, ask ${askers.join(', ')} to review again`
-          : "Once the fixes land, ask who hasn't approved to review again",
-      )}
-      <Why>{req.error}</Why>
-    </div>
-  )
   const [more, setMore] = useState(false)
   // your words to the stack show the moment you send them (mine.ts), tagged with the run there was then: they stay
   // until the stack agent's next run has them, and come back into the box if the send fails, with why under it
@@ -435,11 +348,10 @@ export function StackPage({
           <span className="text-meta text-fg-3">
             {stackOpts.length ? 'or answer below' : 'Answer below: the next run starts with it'}
           </span>
-          {stepBtn && <span className="ml-auto">{stepBtn}</span>}
         </div>
       </div>
-    ) : // something to land (or landing, or a land that failed): the step card, with Publish, even while a PR waits on you
-    // (it lists those too). Before, the "waits on you" panel hid Publish whenever one PR asked anything
+    ) : // something to land (or landing): the step card, even while a PR waits on you
+    // (it lists those too). Publish itself is the header's
     !mineHere.length && (fresh.length > 0 || decide.length > 0 || answers.length > 0) ? (
       <div className="card space-y-2 px-3.5 py-2.5 text-small">
         {decide.length > 0 && (
@@ -510,10 +422,7 @@ export function StackPage({
           </div>
         )}
       </div>
-    ) : card && !readyN && !landingNow.length && !pubFailed ? undefined : asks.length === 1 &&
-      !readyN &&
-      !landingNow.length &&
-      !pubFailed ? (
+    ) : card && !readyN && !landingNow.length ? undefined : asks.length === 1 && !readyN && !landingNow.length ? (
       <Button
         variant="bare"
         onClick={() => onSelect(asks[0].id)}
@@ -538,37 +447,8 @@ export function StackPage({
               className={`size-1.5 shrink-0 rounded-full ${landingNow.length || spinning ? 'bg-run animate-pulse' : goal ? 'bg-wait' : 'bg-ok'}`}
             />
             <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
-            {/* the last Publish, as a badge: what it landed or why it failed shows on hover, never as lines of its own */}
-            {pubFailed ? (
-              <StateBadge
-                tone="fail"
-                label="publish failed"
-                title="Publish failed"
-                at={
-                  pubFailed.endedAt &&
-                  new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                }
-                detail={pubFailed.result ?? pubFailed.last ?? 'It stopped without saying why'}
-                hint="Nothing was pushed. Publish again once this is put right."
-              />
-            ) : (
-              landed && (
-                <StateBadge
-                  tone="ok"
-                  label="published"
-                  title="Published"
-                  at={new Date(landed.endedAt!).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                  detail={landed.result ?? ''}
-                />
-              )
-            )}
-            {stepBtn}
           </div>
         )}
-        {mineHere.length > 0 && !landingNow.length && <div className="pl-3.5">{stepOpts}</div>}
         {offered.some((a) => a.id !== 'smart-rebase') && (
           <div className="flex flex-wrap items-center gap-1.5">
             <Button
@@ -660,6 +540,7 @@ export function StackPage({
                 } · ${(members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? ''}`,
         },
         members,
+        publish: pub,
         drive: driveRun ? { id: driveRun.id, live: driving, since: driveRun.at } : undefined,
         toast,
         icons: { prs: Layers, answer: Inbox, flow: Workflow, check: Scale, tickets: Ticket },
@@ -673,16 +554,33 @@ export function StackPage({
             <span className="text-ok-text">+{add}</span> <span className="text-fail-text">−{del}</span>
           </span>
         ),
-        more: onGitHub?.url
-          ? [
-              {
-                id: 'github',
-                label: 'This stack on GitHub',
-                icon: ArrowUpRight,
-                onSelect: () => void window.open(onGitHub.url!, '_blank', 'noreferrer'),
-              },
-            ]
-          : [],
+        more: [
+          ...(mineHere.length
+            ? [
+                {
+                  id: 'rerequest',
+                  label: reqOn ? 'Leave the reviewers alone after Publish' : 'Ask the reviewers again after Publish',
+                  icon: CircleHelp,
+                  hint:
+                    req.error ??
+                    (askers.length
+                      ? `${reqOn ? 'Now: ' : ''}${askers.join(', ')} ${askers.length > 1 ? 'are' : 'is'} asked once the fixes land`
+                      : 'Who has not approved is asked once the fixes land'),
+                  onSelect: () => setReq(!reqOn),
+                },
+              ]
+            : []),
+          ...(onGitHub?.url
+            ? [
+                {
+                  id: 'github',
+                  label: 'This stack on GitHub',
+                  icon: ArrowUpRight,
+                  onSelect: () => void window.open(onGitHub.url!, '_blank', 'noreferrer'),
+                },
+              ]
+            : []),
+        ],
         labels: {
           answer: `Waits on you ${asks.length}`,
           tickets: tickets.length ? `Tickets ${tickets.length}` : 'Tickets',
@@ -742,6 +640,7 @@ export function StackPage({
             replyUrl={`/stacks/${encodeURIComponent(anchor.id)}/reply`}
             idle={asks.length ? `Waits on you: ${asks.map((p) => `#${p.number}`).join(', ')}` : undefined}
             action={ownNode}
+            ownPublish={pub.on}
           />
         )
       }
@@ -966,6 +865,8 @@ export function StackPage({
                       dot: m.dot,
                       at: m.state,
                       state: m.label,
+                      held: p.mine ? sayHeld(p.held) : undefined,
+                      answer: p.flow.next === 'answer' ? () => onSelect(p.id) : undefined,
                       threads: p.mine ? p.unresolved : undefined,
                     }
                   })}

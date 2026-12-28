@@ -4,7 +4,7 @@
 //
 // Which one: `primary` is the one thing to do on a surface (one per view); `quiet` the rest; `outline` a secondary
 // action in a row of settings; `ghost` inside dense rows; `bare` has no look at all (a link in a line, a row that
-// acts) and keeps the states. `tone="danger"` for what removes or stops something. Three sizes. With an icon and no
+// acts) and keeps the states. `publish` is Publish's alone (PublishButton.tsx). `tone="danger"` for what removes or stops something. Three sizes. With an icon and no
 // words it is a square of the same height, and `label` is required: it names the button to a screen reader and shows
 // as its tooltip, on hover and on focus. A press shows by colour and nothing shrinks.
 //
@@ -34,7 +34,7 @@ type Common = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   done?: boolean
   error?: string
   /** bare: no recipe and no layout, the caller's own (a link in a line of text, a chip that acts, a row of a menu); the states are the same */
-  variant: 'primary' | 'quiet' | 'outline' | 'ghost' | 'bare' | Part
+  variant: 'primary' | 'quiet' | 'outline' | 'ghost' | 'publish' | 'bare' | Part
   size?: 'sm' | 'md' | 'lg'
   /** danger: it removes or stops something */
   tone?: 'danger'
@@ -73,7 +73,13 @@ const PART: Partial<Record<Loose['variant'], string>> = {
   seg: 'seg-opt',
 }
 // whole names: Tailwind only ships the classes it can read in the source
-const LOOK = { primary: 'btn-primary', quiet: 'btn-quiet', outline: 'btn-outline', ghost: 'btn-ghost' }
+const LOOK = {
+  primary: 'btn-primary',
+  quiet: 'btn-quiet',
+  outline: 'btn-outline',
+  ghost: 'btn-ghost',
+  publish: 'btn-publish',
+}
 const SIZE = { sm: 'btn-sm', md: '', lg: 'btn-lg' }
 
 /** A failure's reason, on one line, in the fail tone: under or beside the control it belongs to. */

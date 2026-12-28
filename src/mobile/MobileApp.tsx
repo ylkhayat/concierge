@@ -162,6 +162,7 @@ export function MobileApp() {
         return (
           <PrPage
             pr={pr}
+            prs={prs ?? []}
             feed={f}
             now={now}
             toast={toast}

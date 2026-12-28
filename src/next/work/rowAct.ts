@@ -1,12 +1,14 @@
 // The one thing to do with a row of a list, without opening it: the same step its page's main button runs (the
 // server's flow says which, PrView.flow.next), as the same write. Only steps that are safe unseen are here: one that
-// asks for your eyes first (a publish, a review to post, a merge, an answer) is done on its page, so the row offers
-// nothing and opening it is the step. Pure: the row's data in, the write out (rowAct.test.ts).
+// asks for your eyes first (a review to post, a merge, an answer) is done on its page, so the row offers nothing and
+// opening it is the step. Publish is here: it says what it sends before the press that sends it, and the button is the
+// one of the page (RowAct.tsx). A stack's is at the stack's top, never on the rows in it. Pure: the row's data in, the write out (rowAct.test.ts).
 import type { PrView, TicketView } from '../../../server/index.ts'
+import { publishFor } from '../../../shared/publishFor.ts'
 
 /** The fix round's brief to the agent, in the session it already has. */
 export const FIX_ROUND =
-  'Apply the fixes for the threads you classed as fix, commit them locally, and draft a reply on every open thread (crit if it is running, otherwise in your final message). Do not push and do not post anything to GitHub: that waits for Push & reply.'
+  'Apply the fixes for the threads you classed as fix, commit them locally, and draft a reply on every open thread (crit if it is running, otherwise in your final message). Do not push and do not post anything to GitHub: that waits for Publish.'
 
 export type RowDo = {
   key: 'run' | 'fix' | 'fix-ci' | 'retry' | 'rerequest' | 'start'
@@ -25,12 +27,20 @@ export type RowDo = {
   off?: string
 }
 
+/** Publish: its button reads the pull request itself (publishing.ts). */
+export type RowPublish = { key: 'publish'; pr: PrView }
+const JUST = 6000 // a publish that ended this recently still says so on its button
+const published = (p: PrView) =>
+  p.op?.action === 'publish' && p.op.state === 'done' && Date.now() - Date.parse(p.op.endedAt ?? p.op.at) < JUST
+
 const enc = encodeURIComponent
 const BUSY = new Set(['preparing', 'queued', 'posting'])
 const threads = (n: number) => `${n} thread${n === 1 ? '' : 's'}`
 
 /** A pull request's step from its row; nothing while an agent has it, when it is closed, or when the step needs you. */
-export function prRowDo(p: PrView, lacks?: string): RowDo | undefined {
+export function prRowDo(p: PrView, lacks?: string): RowDo | RowPublish | undefined {
+  if (p.mine && !p.closed && (p.stack?.length ?? 0) < 2 && (publishFor(p, [p]) || published(p)))
+    return { key: 'publish', pr: p }
   if (p.closed || BUSY.has(p.status)) return undefined
   const at = (path: string) => `/prs/${enc(p.id)}/${path}`
   const waiting = p.awaiting ?? p.unresolved ?? 0

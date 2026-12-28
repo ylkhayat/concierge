@@ -2,14 +2,22 @@
 // failed with the reason) and the row stays where it is. A ticket's start goes through startRun, as its page's does.
 import { CircleHelp, Play, RotateCcw, Wand } from 'lucide-react'
 import { ActBtn } from '../../design/Button.tsx'
+import { PublishButton } from '../../design/PublishButton.tsx'
+import { usePublishPr } from '../../publishing.ts'
 import { api } from '../../lib.ts'
 import { startRun } from '../../planHold.ts'
 import { toast } from '../../toast.ts'
-import type { RowDo } from './rowAct.ts'
+import type { RowDo, RowPublish } from './rowAct.ts'
 
 const ICON = { play: Play, wand: Wand, again: RotateCcw, ask: CircleHelp } as const
 
-export function RowAct({ d }: { d: RowDo }) {
+/** A row's Publish: the page's own button, its sentence over the list while it is armed (a row has no place for it). */
+function RowPublishing({ pr }: { pr: RowPublish['pr'] }) {
+  return <PublishButton pub={usePublishPr(pr, [pr])} size="sm" words="float" />
+}
+
+export function RowAct({ d }: { d: RowDo | RowPublish }) {
+  if (d.key === 'publish') return <RowPublishing pr={d.pr} />
   return (
     <ActBtn
       variant="outline"

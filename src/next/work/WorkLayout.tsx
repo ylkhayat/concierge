@@ -45,6 +45,7 @@ import {
 } from 'react'
 import { atLeast, bandOf, type Band } from '../../design/bands.ts'
 import { Button, IconButton } from '../../design/Button.tsx'
+import { PublishButton, PublishSay, type Pub } from '../../design/PublishButton.tsx'
 import { StateChip } from '../../design/StateMark.tsx'
 import type { Standing } from '../../../shared/workState.ts'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
@@ -439,6 +440,7 @@ export function WorkLayout({
   crumb,
   name,
   primary,
+  publish,
   primaryWait,
   more,
   chip,
@@ -476,6 +478,7 @@ export function WorkLayout({
   crumb: { text: string; href?: string; tip: string }
   name: string
   primary?: ReactNode // the one action, chosen by state; none when nothing waits
+  publish?: Pub // its Publish: while there is one it is the one action, with its words beside it
   primaryWait?: boolean // who has the move isn't read yet: the slot holds its place
   more: MenuItem[]
   chip: Standing
@@ -657,8 +660,15 @@ export function WorkLayout({
             )}
           </Tip>
           <h1 className="work-name">{name}</h1>
+          {publish?.on && <PublishSay pub={publish} className="work-beside" />}
           <div className="work-primary">
-            {primaryWait ? <span aria-hidden className="work-skel" /> : withKey(primary)}
+            {primaryWait ? (
+              <span aria-hidden className="work-skel" />
+            ) : publish?.on ? (
+              <PublishButton pub={publish} keys={K.itemPrimary} />
+            ) : (
+              withKey(primary)
+            )}
           </div>
           <IconButton
             variant="ghost"
@@ -701,8 +711,11 @@ export function WorkLayout({
             <StateChip at={chip} />
             <Tip text={sayTip} side="bottom">
               <p role="status" className="work-say">
-                <b>{say.lead}</b>
-                {say.rest && ` · ${say.rest}`}
+                {publish?.stage === 'failed' && <span className="work-say-why">{publish.why}</span>}
+                <span className="work-say-own">
+                  <b>{say.lead}</b>
+                  {say.rest && ` · ${say.rest}`}
+                </span>
               </p>
             </Tip>
           </Slot>

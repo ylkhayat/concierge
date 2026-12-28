@@ -50,7 +50,11 @@ const draw = (pr: PrView, reads?: Record<string, unknown>, prs = [pr]) =>
     },
     reads,
   )
-const publishes = (html: string) => buttonsOf(html).filter((b) => b === 'Push & reply' || b === 'Smart publish')
+// (the button holds every word it will say, in one place: the one shown is the one not hidden)
+const publishes = (html: string) =>
+  [...html.matchAll(/<button[^>]*btn-publish[\s\S]*?<\/button>/g)].map(
+    (m) => /pub-form"><span class="pub-mark">[\s\S]*?<\/span>([^<]+)<\/span>/.exec(m[0])?.[1] ?? '',
+  )
 const next = (directions: unknown[]) => ({
   [`/prs/${encodeURIComponent(held.id)}/next`]: {
     turn: 't1',
@@ -66,9 +70,9 @@ test('Publish is a button when it is next and no direction offers it', () => {
     by: 'concierge',
     steps: [{ id: 'a', act: 'action', action: 'smart-rebase', text: 'Rebase #103', need: 'must' }],
   }
-  assert.deepEqual(publishes(draw(conflict, next([rebase]))), ['Push & reply'], 'held fixes on a conflict')
-  assert.deepEqual(publishes(draw(held, next([]))), ['Push & reply'], 'nothing is offered')
-  assert.deepEqual(publishes(draw(held)), ['Push & reply'], 'the offer is not read yet')
+  assert.deepEqual(publishes(draw(conflict, next([rebase]))), ['Publish'], 'held fixes on a conflict')
+  assert.deepEqual(publishes(draw(held, next([]))), ['Publish'], 'nothing is offered')
+  assert.deepEqual(publishes(draw(held)), ['Publish'], 'the offer is not read yet')
 })
 
 test('Publish is a button on a stacked pull request behind the one below it', () => {
@@ -79,7 +83,7 @@ test('Publish is a button on a stacked pull request behind the one below it', ()
     behindBase: true,
     stack: [below, held].map((p) => ({ repo: p.repo, number: p.number, title: p.title, author: 'dev1', url: p.url })),
   } as unknown as PrView
-  assert.deepEqual(publishes(draw(top, next([]), [below, top])), ['Smart publish'])
+  assert.deepEqual(publishes(draw(top, next([]), [below, top])), ['Publish'])
 })
 
 test('where the code departs from a convention is read in Check, or in crit when crit holds the review', () => {

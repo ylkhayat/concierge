@@ -140,7 +140,7 @@ export function NextTicketThread(given: TicketThreadProps) {
       onOpenLinked({ kind: 'ticket', id: r.id, label: r.id, title: t.title, agent: 'none' })
     },
   })
-  const outLabel = draft ? 'Publish as a ticket' : t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'
+  const outLabel = draft ? 'Make it a ticket' : t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'
   const out = () => (draft ? void publishTask.run() : open_(t.url))
   const feed = useMine(`ticket:${t.id}`, x.feed) // with your words still on their way: shown the moment you send them
   const feedLoading = useFeedLoading(`ticket:${t.id}`)

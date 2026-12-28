@@ -76,6 +76,133 @@
     opacity: 0.4;
   }
 }
+/* Publish, and nothing else (PublishButton.tsx): the one button in the publish tone. Under way it is a wash of it, done it
+   is words with no ground: neither asks to be pressed */
+@utility btn-publish {
+  border-radius: var(--radius-ctl);
+  padding: var(--btn-pad, var(--s-15) var(--s-3));
+  font-size: var(--text-small);
+  font-weight: var(--btn-fw, 600);
+  background: var(--st-publish);
+  color: var(--on-publish);
+  transition:
+    background-color var(--dur),
+    color var(--dur),
+    opacity var(--dur);
+  &:hover:not(:disabled) {
+    background: var(--st-publish-hover);
+  }
+  &:disabled {
+    background: var(--fill);
+    color: var(--fg-3);
+  }
+  &[data-stage='publishing'],
+  &[data-stage='publishing']:hover {
+    background: color-mix(in oklab, var(--st-publish) 22%, transparent);
+    color: var(--st-publish-text);
+  }
+  &[data-stage='published'],
+  &[data-stage='published']:hover {
+    background: transparent;
+    color: var(--st-publish-text);
+  }
+}
+/* armed: the button drains from its end while it waits for the second press (PublishButton.tsx ARMED_MS) */
+@utility pub-drain {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-under);
+  pointer-events: none;
+  transform-origin: left;
+  background: var(--st-publish-hover);
+  animation: arm 8s linear forwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+/* the words beside it: quiet at rest, the sentence of what will happen once armed, the reason when it failed */
+@utility pub-say {
+  min-width: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--fg-3);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  & b {
+    font-weight: var(--font-weight-medium);
+    color: var(--fg-1);
+  }
+  &[data-stage='published'] {
+    color: var(--st-publish-text);
+  }
+}
+.pub-form {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-15);
+}
+.pub-mark,
+.pub-mark svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.pub-esc {
+  white-space: nowrap;
+}
+@media (hover: none), (pointer: coarse) {
+  .pub-esc {
+    display: none;
+  }
+}
+.pub-again {
+  color: var(--st-publish-text);
+  white-space: nowrap;
+}
+.pub-failed {
+  color: var(--st-fail-text);
+}
+.pub-failed svg {
+  display: inline-block;
+  width: var(--fs-small);
+  height: var(--fs-small);
+  vertical-align: -2px;
+}
+/* words and button on one line. It is as tall as its longest words from the start: a press moves nothing under it */
+.pub-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: calc(var(--lh-meta) * 4);
+}
+/* a header's place for the words, at the button's left: as wide whatever it says, so the title never moves. A page too
+   narrow for it shows them over the line under the header, and only while there is something to read; a reason that was read stays in that line */
+.work-beside {
+  flex: none;
+  width: clamp(15rem, 36cqi, 27rem);
+  margin-right: var(--s-1);
+  text-align: right;
+}
+@container stage (max-width: 699.98px) {
+  .work-row1 {
+    position: relative;
+  }
+  .work-beside {
+    position: absolute;
+    inset: 100% var(--page-pad) auto;
+    z-index: var(--z-head);
+    width: auto;
+    padding: var(--s-2) var(--s-3);
+    border-radius: var(--radius-ctl);
+    background: var(--overlay);
+    box-shadow: var(--e2);
+    text-align: left;
+  }
+  .work-beside:is([data-stage='rest'], [data-stage='publishing'], [data-stage='failed'][data-read]) {
+    display: none;
+  }
+}
 /* the rest of the family: an outlined one for secondary actions in a row of settings, and a bare one inside dense rows */
 @utility btn-outline {
   border-radius: var(--radius-ctl);
@@ -923,20 +1050,20 @@ dialog.modal footer.border-t {
 @layer components {
   /* three heights, 24 / 28 / 32: a line of text sits in the middle of each, whatever the element (align-content
      centres a block's lines; a link gets a box to have a height at all) */
-  :is(.btn-primary, .btn-quiet, .btn-outline, .btn-ghost) {
+  :is(.btn-primary, .btn-publish, .btn-quiet, .btn-outline, .btn-ghost) {
     min-height: var(--ctl-md);
     align-content: center;
     line-height: var(--lh-small);
   }
-  :is(.btn-primary, .btn-quiet, .btn-outline, .btn-ghost).btn-sm {
+  :is(.btn-primary, .btn-publish, .btn-quiet, .btn-outline, .btn-ghost).btn-sm {
     min-height: var(--ctl-sm);
     font-size: var(--fs-meta);
     line-height: var(--lh-meta);
   }
-  :is(.btn-primary, .btn-quiet, .btn-outline, .btn-ghost).btn-lg {
+  :is(.btn-primary, .btn-publish, .btn-quiet, .btn-outline, .btn-ghost).btn-lg {
     min-height: var(--ctl-lg);
   }
-  :is(a, span, label):is(.btn-primary, .btn-quiet, .btn-outline, .btn-ghost) {
+  :is(a, span, label):is(.btn-primary, .btn-publish, .btn-quiet, .btn-outline, .btn-ghost) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -952,7 +1079,7 @@ dialog.modal footer.border-t {
 /* a hover arrives at once and leaves in 150ms: a list under a moving pointer reads fast and never flickers. Only
    where there is a pointer that hovers */
 @media (any-hover: hover) {
-  :is(.btn-primary, .btn-quiet, .btn-outline, .btn-ghost, .menu-item, .hov, .row, .chip, .tab):hover {
+  :is(.btn-primary, .btn-publish, .btn-quiet, .btn-outline, .btn-ghost, .menu-item, .hov, .row, .chip, .tab):hover {
     transition-duration: 0s;
   }
 }

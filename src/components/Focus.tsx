@@ -451,16 +451,6 @@ export function Step({
         </Button>
       </>
     ),
-    publish: (
-      <Button
-        variant="bare"
-        onClick={() => arm('publish', () => post('publish', {}, 'Pushing and replying'))}
-        className={green}
-      >
-        <Upload className="size-5" />
-        {confirm('publish', 'Push & reply')}
-      </Button>
-    ),
     fix: (
       <Button variant="bare" onClick={() => post('reply', { text: FIX }, 'Fix round started')} className={violet}>
         <Wand className="size-5" />

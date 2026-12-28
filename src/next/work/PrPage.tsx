@@ -93,6 +93,8 @@ import {
 import { nowOf } from '../../thread/Dock.tsx'
 import { DomainView } from '../../thread/DomainView.tsx'
 import { lookOf, stateOfPr, wordOf, type Standing } from '../../../shared/workState.ts'
+import { publishOnly, sayHeld } from '../../../shared/publish.ts'
+import { usePublishPr } from '../../publishing.ts'
 import { TITLE } from '../../thread/PrThread.tsx'
 import { useStackNext } from '../../thread/StackNext.tsx'
 import { useLaneActions } from '../../thread/Vitals.tsx'
@@ -172,6 +174,13 @@ export function NextPrThread(given: PrThreadProps) {
 
   const stack = pr.stack && pr.stack.length > 1 ? pr.stack : undefined
   const stackTarget = stack && `stack:${stack[0].repo}#${stack[0].number}`
+  // Publish, in the header while there is something to send. Asked for from the menu where the next step is another one
+  // (the agent asks, CI is red), it takes the header's place armed, its sentence beside it
+  const [wanted, setWanted] = useState<string>()
+  const pub = usePublishPr(pr, prs, wanted === pr.id)
+  useEffect(() => {
+    if (wanted === pr.id && pub.el.current) pub.press(true)
+  }, [wanted])
   // every next step the stack's agents wait on, answered at once (two or more of its PRs waiting)
   const { card: stackNext, covers } = useStackNext({ stack: stack ?? [], prs, toast })
 
@@ -277,12 +286,13 @@ export function NextPrThread(given: PrThreadProps) {
           ...(pr.mine && job && !basic
             ? [
                 {
-                  id: 'smart-publish',
+                  id: 'publish',
                   group: 'Next',
-                  label: 'Smart publish',
+                  label: 'Publish',
                   hint: 'Pushes the fixes and posts the drafted replies',
                   confirm: true,
-                  run: () => act('publish', 'Publishing: Concierge pushes the fixes and posts the replies'),
+                  // (nothing counted here: a mark the page has not heard of is still collected and landed by the server)
+                  run: () => (pub.on ? pub.send() : act('publish', 'Publishing: the fixes, then the replies')),
                 },
               ]
             : []),
@@ -422,21 +432,17 @@ export function NextPrThread(given: PrThreadProps) {
   // (not over fixes held for Publish: they are sent first, and CI runs again on them)
   const own = stateOfPr(pr)
   const red = !busy && !asked && !pr.closed && !pr.merged && own.state !== 'publish' && ciRed(pr.ci, pr.status)
-  const chip: Standing = red ? { state: 'ci' } : chipOf(now, own)
+  const chip: Standing = pub.stage === 'publishing' ? { state: 'publishing' } : red ? { state: 'ci' } : chipOf(now, own)
   // when it asks, the chip says so and the sentence is the question itself (the box below is its answer box)
 
   // --- the one action, by the flow's next step ----------------------------------------------------------------------
-  const [dlg, setDlg] = useState<'ways' | 'details' | 'publish'>()
-  const directions = nextQ.data?.steps?.directions ?? []
+  const [dlg, setDlg] = useState<'ways' | 'details'>()
+  // (Publish alone, offered as a way: it is the header's button, said once)
+  const directions = (nextQ.data?.steps?.directions ?? []).filter((d) => !pub.on || !publishOnly(d))
   // a step Concierge already offers as its own direction (Publish, Fix CI) is pressed there, with its other steps
   const byConcierge = (f: (m: OfferedStep) => boolean) =>
     directions.some((d) => d.by === 'concierge' && d.steps.some(f))
-  const covered =
-    next === 'publish'
-      ? byConcierge((m) => m.act === 'publish')
-      : next === 'fix-ci'
-        ? byConcierge((m) => m.action === 'fix-ci')
-        : false
+  const covered = next === 'fix-ci' && byConcierge((m) => m.action === 'fix-ci')
   const ways =
     directions.length > 0 ||
     !!nextQ.data?.go ||
@@ -445,8 +451,6 @@ export function NextPrThread(given: PrThreadProps) {
     !!nextQ.data?.replan
   const canStop = busy && !!now.stop && now.who !== 'concierge'
   const waiting = pr.awaiting ?? pr.unresolved ?? 0
-  const stacked = (pr.stack?.length ?? 0) > 1,
-    pubLabel = stacked ? 'Smart publish' : 'Push & reply'
   // the findings said once, from the list the Check tab shows (what will be posted), not from the review's own count
   const checks = useCheck(pr.mine ? undefined : pr.id),
     toPost = checks.filter((f) => !f.dropped).length
@@ -498,7 +502,6 @@ export function NextPrThread(given: PrThreadProps) {
     rerequest: 'Ask to re-review',
     'restart-crit': 'Restart crit',
     'retry-op': 'Run it again',
-    publish: pubLabel,
   }
   const ownStep = !busy && !!next && next !== 'answer' && next !== 'cancel' && next !== 'publish' && !covered
   // what the primary button names is not said again: where it asks for the verdict the sentence is what the review found,
@@ -510,11 +513,16 @@ export function NextPrThread(given: PrThreadProps) {
         !asked && now.who === 'you' && pr.mine && next === 'run' && waiting && job
         ? `${waiting} review thread${waiting === 1 ? '' : 's'} to answer`
         : undefined
-  const said_ = asked
-    ? askOf(questions.length ? questions : flow.why ? [flow.why] : [], sentence)
-    : foundWhy
-      ? { ...sentence, lead: foundWhy }
-      : sentence
+  const said_ =
+    pub.stage === 'publishing'
+      ? { ...sentence, lead: 'Pushing the fixes, then the replies', rest: '' }
+      : own.state === 'publish' && !busy && !asked
+        ? { ...sentence, lead: 'Held until you press Publish', rest: '' }
+        : asked
+          ? askOf(questions.length ? questions : flow.why ? [flow.why] : [], sentence)
+          : foundWhy
+            ? { ...sentence, lead: foundWhy }
+            : sentence
   const header = red ? ciSay(said_, pr.ci) : said_
   const link = (label: string, icon: LucideIcon, go: () => void, tip?: string) => ({
     node: (
@@ -576,42 +584,40 @@ export function NextPrThread(given: PrThreadProps) {
                       ...fit(BIG[next], SHORT[next]!, (next === 'run' || next === 'finalize') && lacks ? lacks : why),
                       id: next,
                     }
-                  : next === 'publish' && !covered && !busy
-                    ? { ...fit(BIG.publish, pubLabel, why), id: 'publish' }
-                    : (next === 'publish' || next === 'fix-ci') && covered
-                      ? {
-                          ...link(
-                            next === 'publish' ? 'Publish…' : 'Fix CI…',
-                            next === 'publish' ? Upload : Wand,
-                            () => setDlg('ways'),
-                            'Concierge offers it with its steps: pick what goes along, then Go',
-                          ),
-                          id: next,
-                        }
-                      : // the agent asked: the box at the foot shows the question and holds the one Answer button, so the header adds none
-                        asked
-                        ? { node: undefined }
-                        : next === 'answer'
+                  : covered
+                    ? {
+                        ...link(
+                          'Fix CI…',
+                          Wand,
+                          () => setDlg('ways'),
+                          'Concierge offers it with its steps: pick what goes along, then Go',
+                        ),
+                        id: 'fix-ci',
+                      }
+                    : // the agent asked: the box at the foot shows the question and holds the one Answer button, so the header adds none
+                      asked
+                      ? { node: undefined }
+                      : next === 'answer'
+                        ? {
+                            ...link(
+                              'Answer',
+                              Reply,
+                              focusBox,
+                              directions.length
+                                ? 'Write your answer in the box, or pick among what it offers there or in the menu'
+                                : 'Write your answer in the box: it acts on it in the same session',
+                            ),
+                          }
+                        : ways && now.who === 'you'
                           ? {
                               ...link(
-                                'Answer',
-                                Reply,
-                                focusBox,
-                                directions.length
-                                  ? 'Write your answer in the box, or pick among what it offers there or in the menu'
-                                  : 'Write your answer in the box: it acts on it in the same session',
+                                'Choose next',
+                                Split,
+                                () => setDlg('ways'),
+                                'What the agent offers as next moves',
                               ),
                             }
-                          : ways && now.who === 'you'
-                            ? {
-                                ...link(
-                                  'Choose next',
-                                  Split,
-                                  () => setDlg('ways'),
-                                  'What the agent offers as next moves',
-                                ),
-                              }
-                            : { node: undefined }
+                          : { node: undefined }
   // Stop stands where Send is (the box, while it is empty), not in the header
   const stop =
     chosen.node && isValidElement(chosen.node) && chosen.id === 'cancel'
@@ -676,10 +682,10 @@ export function NextPrThread(given: PrThreadProps) {
     finalize: { id: 'finalize', label: 'Finish the last comments', icon: Wand, onSelect: () => void runFinalize() },
     publish: {
       id: 'publish',
-      label: `${pubLabel}…`,
+      label: 'Publish…',
       icon: Upload,
-      hint: 'Pushes the fixes and posts the drafted replies; asks first',
-      onSelect: () => setDlg(covered ? 'ways' : 'publish'),
+      hint: `${sayHeld(pr.held)}: the header says what goes, and asks first`,
+      onSelect: () => setWanted(pr.id),
     },
     post: {
       id: 'post',
@@ -736,7 +742,7 @@ export function NextPrThread(given: PrThreadProps) {
           'run',
           ...(pr.mine && waiting ? ['fix'] : []),
           ...(pr.mine && pr.awaiting ? ['finalize', 'read'] : []),
-          ...(pr.mine && job ? ['publish'] : []),
+          ...(sayHeld(pr.held) && !pub.on ? ['publish'] : []),
           ...(deciding ? ['post'] : []),
           ...(pr.behindBase && below ? ['rebase'] : []),
           ...(critDown ? ['restart-crit'] : []),
@@ -1249,6 +1255,7 @@ export function NextPrThread(given: PrThreadProps) {
       next={nextQ}
       replyUrl={`/prs/${enc(pr.id)}/reply`}
       publishOff={publishOn === false}
+      ownPublish={pub.on}
       onDecide={compose}
       idle={now.line}
       action={primary}
@@ -1443,6 +1450,7 @@ export function NextPrThread(given: PrThreadProps) {
         crumb={{ text: `${pr.repo.split('/')[1]}#${pr.number}`, href: pr.url, tip: 'Open on GitHub' }}
         name={pr.title}
         stop={stop}
+        publish={pub}
         primary={
           primary && (
             <>
@@ -1531,34 +1539,6 @@ export function NextPrThread(given: PrThreadProps) {
       <Dialog {...named('Ways forward', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
         {dlg === 'ways' && <div className="h-72">{nextPanel}</div>}
       </Dialog>
-      <Dialog
-        {...named(
-          pubLabel,
-          stacked
-            ? 'Lands the ready PRs of the stack, then posts the drafted replies on GitHub.'
-            : 'Pushes the fixes and posts the drafted replies on GitHub.',
-        )}
-        open={dlg === 'publish'}
-        onClose={() => setDlg(undefined)}
-        size="sm"
-        footer={
-          <>
-            <Button variant="quiet" onClick={() => setDlg(undefined)}>
-              Not now
-            </Button>
-            <Button
-              variant="primary"
-              icon={Upload}
-              onClick={() => {
-                setDlg(undefined)
-                void act('publish', 'Publishing: Concierge pushes the fixes and posts the replies')
-              }}
-            >
-              {pubLabel}
-            </Button>
-          </>
-        }
-      />
       <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>
         {dlg === 'details' && <DetailList items={metaItems} />}
       </Details>

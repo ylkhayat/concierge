@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import type { Offered } from '../../../server/contract.ts'
+import { publishOnly } from '../../../shared/publish.ts'
 import type { Go } from '../../../server/moves.ts'
 import { ArmLabel, useArm } from '../../arm.tsx'
 import { ACT, useGo, type Next } from '../../components/Moves.tsx'
@@ -215,6 +216,7 @@ export function NextPanel({
   next,
   replyUrl,
   publishOff,
+  ownPublish,
   onDecide,
   idle,
 }: {
@@ -222,12 +224,13 @@ export function NextPanel({
   next: Next
   replyUrl: string
   publishOff?: boolean
+  ownPublish?: boolean // the page's header has the Publish button: Publish alone is not offered again as a way
   onDecide?: (q: string) => void // a decision's question, put in the composer to answer
   idle?: string // the page's own word on what is next, when nothing is offered
   action?: ReactNode // (the header's primary button: no longer said again here; the header has it)
 }) {
   const v = next.data
-  const all = useMemo(() => listed(v), [v])
+  const all = useMemo(() => listed(v).filter((d) => !ownPublish || !publishOnly(d)), [v, ownPublish])
   const { going, mine, start } = useGo(next, replyUrl)
   const { armed, arm } = useArm()
   const cur = going.pending ? mine : v?.go,
