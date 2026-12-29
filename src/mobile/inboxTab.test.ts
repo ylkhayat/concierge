@@ -97,6 +97,8 @@ test('what is wrong with Concierge itself is first, under Setup: who asks to joi
   assert.deepEqual(heads(html).slice(0, 2), ['Setup2', 'Ready to publish1'])
   assert.match(words(html), /mini-server asks to join.*code 4821/s)
   assert.match(html, /aria-label="Approve: mini-server asks to join"/)
+  // (a button with nothing to press keeps its room, unseen: these are not such)
+  assert.match(html, /<span><span class="contents"><button\b[^>]*aria-label="Approve: mini-server asks to join"/)
   assert.match(words(html), /GitHub does not sync.*No answer for 9 minutes/s)
   // with no work at all it is still what the list has
   assert.deepEqual(heads(draw({ prs: [], tickets: [] }, setup)), ['Setup2'])

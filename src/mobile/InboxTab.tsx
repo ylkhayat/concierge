@@ -75,7 +75,7 @@ function InboxRow({
     fail = error ?? pub?.why
   // it left its heading, or was put away: nothing to press until the list is let in, and its button keeps its room, so
   // the words beside it stay as they are
-  const over = !!left || (!pub && (item.gone || item.section !== item.group))
+  const over = !!left || (!pub && (item.gone || item.section !== placed(item).section))
   const last = useRef(verb)
   if (!over) last.current = verb
   const step = onPhone(last.current)
