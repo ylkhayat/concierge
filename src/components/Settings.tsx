@@ -68,7 +68,7 @@ function MachinesWord() {
   const word = meWordOf(useUpdate())
   return (
     word && (
-      <span className="ml-auto flex items-center gap-1.5 text-meta text-fg-3">
+      <span className="flex items-center gap-1.5 text-meta text-fg-3">
         <span aria-hidden className="size-1.5 rounded-full bg-accent" />
         {word}
       </span>
@@ -607,6 +607,7 @@ export function SettingsDialog({
                   size="sm"
                   lead={<t.icon className="size-4 text-fg-4" />}
                   title={t.label}
+                  hint={t.id === 'machines' ? <MachinesWord /> : undefined}
                   current={tab === t.id && !list}
                   onClick={() => go(t.id)}
                 />
@@ -769,7 +770,6 @@ export function SettingsDialog({
                     >
                       <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />
                       {t.label}
-                      {t.id === 'machines' && <MachinesWord />}
                       {basic && keptOn.has(t.id) && (
                         <span className="ml-auto rounded-chip bg-accent-soft px-1.5 text-micro font-medium text-accent-text">
                           custom

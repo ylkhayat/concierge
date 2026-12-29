@@ -26,7 +26,7 @@ export const skillNews = (held: Record<string, Held> = healthStore().held): Skil
   ...Object.values(held).map((h) => ({
     id: `held:${h.name}`,
     at: h.at,
-    title: `${h.name} is held: no run uses it until you allow it`,
+    title: `${h.name} is held until you allow it`,
     text: h.why.join('; '),
     skill: h.name,
   })),

@@ -148,7 +148,13 @@ export const SCREENS = [
     [390],
   ],
   // Settings says it on the line of Machines
-  ['settings', 'settings-machines-word', '/inbox?settings=machines&mock=down', 'developer'],
+  [
+    'settings',
+    'settings-machines-word',
+    '/inbox?settings=machines&mock=down',
+    'developer',
+    [{ there: '.row-slot', says: 'Machine down' }],
+  ],
   // back after three hours: one line of what happened, each part the way to its list, closed with one press; and no
   // line when nothing did
   ['inbox', 'inbox-back', '/inbox?mock=inbox-back', 'developer'],

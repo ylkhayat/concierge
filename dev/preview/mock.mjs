@@ -3724,7 +3724,7 @@ const mock = http
               {
                 id: 'held:deploy-notes',
                 at: ago(20),
-                title: 'deploy-notes is held: no run uses it until you allow it',
+                title: 'deploy-notes is held until you allow it',
                 text: 'It tells the agent to push without asking',
                 skill: 'deploy-notes',
               },
