@@ -61,6 +61,12 @@ function useLogin(on: boolean) {
   save()
 }
 
+/** On the login, and it works: what was said of it when it stopped is over too (the notice stayed after a new sign-in). */
+function backOnLogin() {
+  state.claudeLoginLapsed = undefined
+  useLogin(true)
+}
+
 // one sign-in per account at a time (by its folder; '' is the first account): starting one account's never ends another's
 type Pending = { child: ReturnType<typeof spawn>; url?: string; done?: boolean; ok?: boolean; out: string }
 const pendings = new Map<string, Pending>()
@@ -92,7 +98,7 @@ export function startClaudeLogin(home?: string): Promise<string> {
     )
     p.ok = /"loggedIn":\s*true/.test(st) && !/"authMethod":\s*"oauth_token"/.test(st)
     if (p.ok && !home) {
-      useLogin(true)
+      backOnLogin()
       console.log('claude: agents now run on your claude.ai login')
     }
   })
@@ -168,17 +174,21 @@ const checkDefault = () =>
       if (!state.claudeLoginLapsed) return
       if (works(await claudeAuth(undefined, true))) {
         console.log('claude: the claude.ai login works again; agents are back on it')
-        useLogin(true)
-        state.claudeLoginLapsed = undefined
-        save()
+        backOnLogin()
       }
       return
     }
     useLogin(true)
-    if (works(await claudeAuth())) return
+    if (works(await claudeAuth())) {
+      if (state.claudeLoginLapsed) backOnLogin()
+      return
+    }
     // once more a minute later before falling back: a check can land while the login refreshes itself
     await new Promise((r) => setTimeout(r, 60_000))
-    if (works(await claudeAuth())) return
+    if (works(await claudeAuth())) {
+      if (state.claudeLoginLapsed) backOnLogin()
+      return
+    }
     console.warn('claude: the claude.ai login stopped working; agents fall back to the token')
     useLogin(false)
     state.claudeLoginLapsed = new Date().toISOString()

@@ -7,7 +7,7 @@ import { critOfPr, deliberateNote, ownReviewFile, normsOf, refreshCrit, statusOf
 import { addException, exceptionsOf } from '../norms.ts'
 import { condition, lasting } from '../conditions.ts'
 import { fleet } from '../fleet.ts'
-import { machines, matrix } from '../machines.ts'
+import { machines, matrix, otherLogins } from '../machines.ts'
 import { accountToken, accountTokenAt } from '../sharedEnv.ts'
 import { collectFixes, tailOf } from '../runner.ts'
 import { stopAt, planRunsWith, routing, whyNot, planSpent, loadActivity, bus, note, enqueue, pump } from '../runner.ts'
@@ -201,7 +201,11 @@ export function startLogins() {
           if (first) pinLogin(a.id, first)
           continue
         }
-        const other = Object.entries(by).filter(([, w]) => w && w !== a.login)
+        const here = by[fleet.machine]
+        const other = [
+          ...(here && here !== a.login ? [[fleet.machine, here] as const] : []),
+          ...otherLogins(a.id, a.login), // (one that sleeps still counts, as it last said: these words stay as they are)
+        ]
         if (other.length)
           off.push(
             `${a.label} is ${loginText(a.login)}, but ${other.map(([m, w]) => `${m} has it signed in as ${loginText(w)}`).join(', ')}`,

@@ -29,7 +29,7 @@ import { condition } from '../conditions.ts'
 import { pins } from '../pins.ts'
 import { homedir } from 'node:os'
 import { fleet } from '../fleet.ts'
-import { machines, hosted } from '../machines.ts'
+import { machines, hosted, signInsThere } from '../machines.ts'
 import { accountToken, sharedNow } from '../sharedEnv.ts'
 import { tailOf } from '../runner.ts'
 import {
@@ -825,7 +825,7 @@ export async function loginNotice() {
     for (const id of ids) where.set(id, [...(where.get(id) ?? []), m])
   }
   add(fleet.machine ?? 'this machine', [...lapsedLogins(), ...lapsedSignIns()])
-  for (const m of machines.values()) add(m.name, m.status?.lapsed)
+  for (const [m, s] of signInsThere()) add(m, s.lapsed)
   // only the accounts that have work (picked for some, in the order, or a repository's): an idle one is no news
   const used = new Set(
     [

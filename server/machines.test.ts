@@ -145,3 +145,38 @@ test('a machine that answered "full" has no room as of now, and one whose run en
   machines.clear()
   win.close()
 })
+
+test('a machine that goes to sleep is signed in as it last said: a notice about it is not written anew', async () => {
+  const { createServer } = await import('node:http')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { fleet } = await import('./fleet.ts')
+  const { STATE_DIR } = await import('./paths.ts')
+  const { otherLogins, refresh, signInsThere } = await import('./machines.ts')
+  const me = fleet.machine
+  fleet.machine = 'here'
+  machines.clear()
+  const who = { claude: 'token:abc' }
+  const mac = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json', connection: 'close' })
+    res.end(JSON.stringify({ name: 'mac', slots: 2, running: 0, freeMb: 8000, who, lapsed: ['person'] }))
+  })
+  await new Promise<void>((ok) => mac.listen(0, '127.0.0.1', ok))
+  try {
+    const { port } = mac.address() as { port: number }
+    mkdirSync(join(STATE_DIR, 'hosts'), { recursive: true })
+    writeFileSync(join(STATE_DIR, 'hosts', 'mac.json'), JSON.stringify({ worker: `http://127.0.0.1:${port}` }))
+    await refresh()
+    assert.ok(machines.get('mac')?.status)
+    const awake = [otherLogins('claude', 'login:me@acme.com|Acme'), signInsThere()]
+    assert.deepEqual(awake[0], [['mac', 'token:abc']])
+    await new Promise((ok) => mac.close(ok))
+    await refresh()
+    assert.equal(machines.get('mac')?.status, undefined) // asleep: it takes no work
+    assert.deepEqual([otherLogins('claude', 'login:me@acme.com|Acme'), signInsThere()], awake)
+    assert.deepEqual(otherLogins('claude', 'token:abc'), []) // signed in as the account's own login: no notice
+  } finally {
+    mac.close()
+    machines.clear()
+    fleet.machine = me
+  }
+})

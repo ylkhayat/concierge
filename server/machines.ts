@@ -111,8 +111,33 @@ export async function askPeers<T>(what: string, input: unknown) {
   )
 }
 
-export type Machine = { name: string; base: string; status?: WorkerStatus; seen: number }
+type SignIns = Pick<WorkerStatus, 'who' | 'lapsed'>
+const saidIn = (s: WorkerStatus): SignIns => ({ who: s.who, lapsed: s.lapsed })
+export type Machine = {
+  name: string
+  base: string
+  status?: WorkerStatus
+  seen: number
+  said?: SignIns // what it last said of its sign-ins, kept while it is silent
+}
 export const machines = new Map<string, Machine>()
+/**
+ * Each other machine's sign-ins, by name: a silent one's as it last said them. A machine that goes to sleep is signed in
+ * as it was, so a notice about it stays as it is: it was written anew each time a laptop woke up for half a minute.
+ */
+export const signInsThere = (): [string, SignIns][] =>
+  [...machines.values()]
+    .flatMap((m): [string, SignIns][] => {
+      const s = m.status ? saidIn(m.status) : m.said
+      return s ? [[m.name, s]] : []
+    })
+    .sort(([a], [b]) => a.localeCompare(b))
+/** The other machines signed in to an account as someone else than `login`, and as whom. */
+export const otherLogins = (account: string, login: string): [string, string][] =>
+  signInsThere().flatMap(([m, s]): [string, string][] => {
+    const who = s.who?.[account]
+    return who && who !== login ? [[m, who]] : []
+  })
 
 // --- placing on change, not on a timer: what waits for room is placed the moment a machine has more of it
 let roomGrew: (() => void) | undefined
@@ -135,11 +160,11 @@ export async function lookAt(name: string) {
   const now = machines.get(name)
   if (!status || !now || now.base !== m.base) return // gone or silent: the round every 15s says so
   const before = roomOf(now)
-  machines.set(name, { ...now, status, seen: Date.now() })
+  machines.set(name, { ...now, status, said: saidIn(status), seen: Date.now() })
   if (roomOf(machines.get(name)) > before) roomGrew?.()
 }
 
-async function refresh() {
+export async function refresh() {
   // only the control plane sends work out; every other machine is a worker itself
   if (!fleet.machine || fleet.elsewhere()) {
     machines.clear()
@@ -176,7 +201,13 @@ async function refresh() {
           `machines: ${name} ${status ? `answers at ${b.worker} (${status.slots} slots)` : `doesn't answer at ${b.worker}`}`,
         )
       if (status && !was?.status) cameBack?.(name, !looked)
-      machines.set(name, { name, base: b.worker, status, seen: status ? Date.now() : (was?.seen ?? 0) })
+      machines.set(name, {
+        name,
+        base: b.worker,
+        status,
+        said: status ? saidIn(status) : was?.said,
+        seen: status ? Date.now() : (was?.seen ?? 0),
+      })
       if (roomOf(machines.get(name)) > roomOf(was)) more = true
       critElsewhere(name, status?.crit)
     }),
