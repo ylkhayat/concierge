@@ -65,7 +65,8 @@ import '../settings/settings.css'
 
 /** On Machines' line: what the dot on you is for. */
 function MachinesWord() {
-  const word = meWordOf(useUpdate())
+  const up = useUpdate()
+  const word = up.down.length ? `${up.down.length} down` : meWordOf(up) // (beside "Machines", in a narrow list)
   return (
     word && (
       <span className="flex items-center gap-1.5 text-meta text-fg-3">

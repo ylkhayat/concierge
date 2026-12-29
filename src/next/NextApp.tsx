@@ -1273,9 +1273,8 @@ export function NextApp() {
       </Caught>
       {beside ? (
         <Toaster
-          position="bottom-left"
-          offset={{ bottom: 48, left: 'calc(var(--notice-in) + 12px)' }}
-          style={{ '--width': '296px' } as React.CSSProperties}
+          position="bottom-right"
+          offset={{ bottom: 'var(--notice-up)', right: 'var(--s-4)' }}
           theme={theme}
           {...TOASTER}
         />

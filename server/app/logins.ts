@@ -7,6 +7,7 @@ import { critOfPr, deliberateNote, ownReviewFile, normsOf, refreshCrit, statusOf
 import { addException, exceptionsOf } from '../norms.ts'
 import { condition, lasting } from '../conditions.ts'
 import { fleet } from '../fleet.ts'
+import { otherLoginsSay, placementSays, type OtherLogin } from '../fleetWords.ts'
 import { machines, matrix, otherLogins } from '../machines.ts'
 import { accountToken, accountTokenAt } from '../sharedEnv.ts'
 import { collectFixes, tailOf } from '../runner.ts'
@@ -19,7 +20,6 @@ import {
   accounts,
   available,
   identityOf,
-  loginText,
   providerFor,
   envOf as accountEnv,
   limitedUntil,
@@ -193,7 +193,7 @@ export function startLogins() {
     'logins per machine',
     () => {
       if (!fleet.machine || fleet.elsewhere() || !machines.size) return
-      const off: string[] = []
+      const off: OtherLogin[] = []
       for (const a of accounts()) {
         const by = loginsOf(a.id)
         if (!a.login) {
@@ -206,17 +206,9 @@ export function startLogins() {
           ...(here && here !== a.login ? [[fleet.machine, here] as const] : []),
           ...otherLogins(a.id, a.login), // (one that sleeps still counts, as it last said: these words stay as they are)
         ]
-        if (other.length)
-          off.push(
-            `${a.label} is ${loginText(a.login)}, but ${other.map(([m, w]) => `${m} has it signed in as ${loginText(w)}`).join(', ')}`,
-          )
+        if (other.length) off.push({ label: a.label, login: a.login, on: other })
       }
-      condition(
-        'logins',
-        off.length
-          ? `${off.join('; ')}. That machine takes none of the account's work until it signs in again as its login, or you make its login the account's.`
-          : undefined,
-      )
+      condition('logins', otherLoginsSay(off))
     },
     30_000,
   )
@@ -249,19 +241,7 @@ export function startLogins() {
       if (!fleet.machine || fleet.elsewhere()) return
       const m = matrix(),
         none = m.filter((r) => !r.order.length && r.why)
-      condition(
-        'placement',
-        lasting(
-          'placement',
-          none.length
-            ? {
-                title: `No machine can work on ${none.map((r) => r.repo.split('/')[1] ?? r.repo).join(', ')}`,
-                text: `${none.map((r) => `${r.repo}: ${r.why}`).join('; ')}. Its reviews and runs wait until one can.`,
-              }
-            : undefined,
-          2 * 60_000,
-        ),
-      )
+      condition('placement', lasting('placement', placementSays(none), 2 * 60_000))
       const now = JSON.stringify(m.map((r) => [r.repo, r.order]))
       if (now === placedAs) return
       if (placedAs)

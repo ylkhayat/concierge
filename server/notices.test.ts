@@ -83,6 +83,16 @@ test('the first look only sees what is there; the last ones are kept for a page 
   assert.equal(k.look(asks), false)
   assert.equal(k.list().length, 1)
 })
+test('what is wrong with Concierge itself is not told again each time a laptop wakes and sleeps', () => {
+  const k = noticesKept(),
+    off = told([], [], [{ key: 'placement', at: '', title: 'No machine', state: 'halted', text: '', act: 'Open', page: 'machines' }]) // prettier-ignore
+  k.look(told())
+  assert.equal(k.look(off, '2026-01-10T12:00:00Z'), true)
+  k.look(told())
+  assert.equal(k.look(off, '2026-01-10T13:00:00Z'), false)
+  k.look(told())
+  assert.equal(k.look(off, '2026-01-11T12:00:00Z'), true)
+})
 test('set aside, it comes back when its run failed or stopped responding', () => {
   assert.deepEqual(backIn(['pr:a/b#1', 'pr:a/b#2'], ['pr:a/b#1']), ['pr:a/b#2'])
   const aside = ['pr:a/b#2']

@@ -85,15 +85,26 @@ export function noticesOf(was: Told, now: Told, at = new Date().toISOString()): 
 }
 
 const KEEP = 20
+/** How long what is wrong with Concierge itself is not told again: a laptop that wakes and sleeps ends it and starts it
+ *  each time, and it is in Setup meanwhile. */
+const QUIET_MS = 12 * 3_600_000
 /** The looks one after another: what each brought, the newest last. The first only sees what is there. A page that
  *  lost its stream for a moment is given the last ones again and says those it has not said. */
 export function noticesKept() {
   let was: Told | undefined
   let kept: Notice[] = []
+  const toldAt = new Map<string, number>()
+  const again = (n: Notice) => {
+    if (!n.key.startsWith('setup:') || n.key.startsWith('setup:join:')) return false
+    const at = Date.parse(n.at)
+    if (at - (toldAt.get(n.key) ?? -Infinity) < QUIET_MS) return true
+    toldAt.set(n.key, at)
+    return false
+  }
   return {
     /** Whether it brought any. */
     look(now: Told, at?: string): boolean {
-      const fresh = was ? noticesOf(was, now, at) : []
+      const fresh = was ? noticesOf(was, now, at).filter((n) => !again(n)) : []
       was = now
       kept = [...kept, ...fresh].slice(-KEEP)
       return fresh.length > 0

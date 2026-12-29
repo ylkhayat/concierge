@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { linearAppRoutes } from '../routes/linearApp.ts'
+import { signInEnded } from '../fleetWords.ts'
 import { stale } from '../live.ts'
 import { storybookFile } from '../visuals.ts'
 import { compress } from 'hono/compress'
@@ -398,7 +399,9 @@ export function startAlign() {
           : !r.login
             ? 'signed-out'
             : a.login && r.who && r.who !== a.login
-              ? 'other-login'
+              ? signInEnded(a.login, r.who)
+                ? 'signed-out'
+                : 'other-login'
               : 'signed-in'
     const list: MachineReady[] = [[fleet.machine ?? 'This machine', here] as const, ...there].map(([name, r]) => ({
       name,

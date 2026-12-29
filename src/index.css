@@ -635,6 +635,13 @@ html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] {
   line-height: 1.45;
   align-items: flex-start;
 }
+/* a notice is a glance: its first lines, the whole of it where it opens */
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-description] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
 html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-icon] {
   margin-top: 1px;
 }
