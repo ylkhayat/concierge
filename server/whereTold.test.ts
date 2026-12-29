@@ -1,5 +1,6 @@
 // Where each thing that happens is told, on the real app's parts: an entry in the Activity of the work it is about, a
 // row of the Inbox, or both. What happens and leaves no trace is what this file is there to refuse.
+import './test-port.ts'
 import assert from 'node:assert/strict'
 import { entriesOf } from '../shared/inbox.ts'
 import { after, test } from 'node:test'
