@@ -189,6 +189,8 @@ export const SCREENS = [
   ],
   // an agent that stopped responding needs you: asked what it is doing from its row, and its preview says what that does
   ['inbox', 'inbox-silent', '/inbox?mock=inbox-silent', 'developer'],
+  // what broke is told on its own row: a Publish that failed (Ready to publish, with the reason), a stack's pass (Failing)
+  ['inbox', 'inbox-broke', '/inbox?mock=inbox-broke', 'developer'],
   [
     'inbox',
     'inbox-silent-ask',

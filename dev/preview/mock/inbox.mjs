@@ -4,6 +4,7 @@
 //   ?mock=inbox-fail   the same, and every write is refused with a reason
 //   ?mock=inbox-away   the same, with one set aside and one snoozed
 //   ?mock=inbox-silent the same, and one agent stopped responding in the middle of its turn
+//   ?mock=inbox-broke  the same, and a Publish failed on one PR and a stack's pass broke
 //   ?mock=inbox-join   the same, a machine asks to join and a sign-in broke: both under Setup
 //   ?mock=inbox-signin nothing of the work needs you, and a sign-in broke
 //   ?mock=inbox-back   back after three hours, with what happened meanwhile
@@ -236,6 +237,20 @@ function listsIn(mode) {
   if (mode === 'inbox-away') {
     all.prs.find((p) => p.number === 121).aside = true
     all.prs.find((p) => p.number === 119).snoozed = {}
+  }
+  if (mode === 'inbox-broke') {
+    // a Publish that failed on one ready to publish, and a stack's pass that broke: each on its own row
+    const ready = all.prs.find((p) => p.status === 'to-publish')
+    if (ready) ready.op = { action: 'publish', state: 'failed', error: 'the push was refused' }
+    // (nothing runs on the stack since its pass broke: its PRs are at rest, as the one of YOURS that waits on nobody)
+    for (const p of all.prs)
+      if (STACK.some((r) => r[0] === p.number))
+        Object.assign(p, {
+          status: 'clear',
+          job: undefined,
+          flow: flow('waiting', 'The pass of this stack failed.', { next: 'run' }),
+          stackEnded: 'failed',
+        })
   }
   if (mode === 'inbox-silent') {
     const p = all.prs.find((p) => p.number === 131)
