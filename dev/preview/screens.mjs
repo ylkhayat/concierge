@@ -125,6 +125,8 @@ export const SCREENS = [
   ['settings', 'settings-machines-to-know', '/inbox?settings=machines&mock=toknow', 'developer'],
   // a skill held before any run uses it, and one you picked that is gone: said in the Inbox's Skills section
   ['inbox', 'inbox-skill-news', '/inbox?mock=skillnews', 'developer', [{ there: 'li', says: 'is held' }]],
+  // a machine that does not answer: a dot on you, and why beside it where the rail has names
+  ['shell', 'rail-me-dot', '/inbox?mock=down', 'developer', [{ there: '.nav-why', says: 'Machine down' }]],
   // back after three hours: one line of what happened, each part the way to its list, closed with one press; and no
   // line when nothing did
   ['inbox', 'inbox-back', '/inbox?mock=inbox-back', 'developer'],

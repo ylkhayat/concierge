@@ -83,7 +83,6 @@ export type Job = {
   gathering?: boolean // a new reply waiting a moment for more of your messages
   pausedAt?: string // stopped near the end of the plan's window: it continues its session once the window resets
   after?: string // a planned review: it starts once this PR's (the one below it in its stack) has finished
-  alerted?: boolean // stopped by restart after restart, and you were told
   publishLeft?: boolean // view only: its next steps asked for a push or post (index.ts hides those steps; the flow still offers Publish)
   unfollowed?: boolean // marked done while the server was stopping: what follows a finish is still owed (runner.ts followUnfollowed)
   state: JobState
@@ -212,7 +211,6 @@ export type ExecRun = {
   lastWords?: string // a follow-up: what the session it continues last said (handed to a new one if it must move)
   pausedAt?: string // stopped near the end of the plan's window: it continues its session once the window resets
   after?: string // a planned review: it starts once this PR's (the one below it in its stack) has finished
-  alerted?: boolean // stopped by restart after restart, and you were told
   unfollowed?: boolean // marked done while the server was stopping: what follows a finish is still owed (runner.ts followUnfollowed)
   next?: import('./next.ts').NextSteps
   unread?: string // why its answer's closing block couldn't be read (next.ts faultsOf); gone once one is
@@ -391,8 +389,6 @@ type State = {
   // what each provider cost and used, per day: dollars where known, and tokens
   spendBy?: Record<string, Record<string, { usd: number; input: number; output: number; runs: number }>> // how often runs loaded each org skill
   assistant?: import('./assistant.ts').Use // what the assistant spent a day (its own cap) and when the last hour's questions were asked (assistant.ts)
-  upstreamTold?: { at: string; behind: number } // a fork: when it was last told the original repo moved on (index.ts)
-  alerts?: Record<string, import('./alerts.ts').Alert> // in-app alerts, one per PR or ticket (alerts.ts)
   conditions?: Record<string, import('../shared/setup.ts').Holds> // what is not as it should be in Concierge itself now (conditions.ts)
   skillNotes?: import('./skillNews.ts').SkillNote[] // what changed in your skills by itself, until you read it (skillNews.ts)
   here?: import('./whileAway.ts').Here // when you were last in front of a page, on any device (whileAway.ts)

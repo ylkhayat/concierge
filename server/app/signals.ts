@@ -1,6 +1,5 @@
 // The signals of this server (shared/signals.ts): read from the lists as the open pages have them (the hubs), the runs
 // and the words the front desk holds, and pushed on the event stream (stream.ts) when what they say changed.
-import { alerts } from '../alerts.ts'
 import { conditions, setupNow } from '../conditions.ts'
 import { config } from '../config.ts'
 import { every } from '../every.ts'
@@ -31,7 +30,6 @@ export const signals = signalsPush((self) => {
     tickets: execHub.tickets().filter((t) => !t.repo || !away.has(t.repo)),
     runs: runningRuns().map((r) => ({ ...r, quiet: silent.has(r.key) })),
     routed: desk.list(),
-    alerts: alerts(),
     setup: conditionsNow().setup,
     away: meanwhileNow(),
     repos: Object.keys(config.repos).filter((x) => !away.has(x)),
@@ -150,7 +148,6 @@ export function startSignals() {
   live.on('stale', (paths: string[]) => {
     if (paths.some((p) => p === '/running' || p === '/frontdesk')) refresh()
   })
-  bus.on('alerts', signals.refresh)
   bus.on('silent', refresh) // a run stopped saying anything, or spoke again
   bus.on('silent', () => comeBack([...silent.keys()].flatMap(workOfRun)))
   bus.on('finished', (id: string, job: Job) => {

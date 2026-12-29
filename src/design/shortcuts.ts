@@ -87,7 +87,6 @@ const DEFS = {
   goPlans: d('g p', 'Plans', 'go', 'everywhere'),
   goDesign: d('g m', 'Design, the map', 'go', 'everywhere'),
   goTokens: d('g t', 'Design, the tokens', 'go', 'everywhere'),
-  goAlerts: d('g a', 'Alerts', 'go', 'everywhere'),
   goSettings: d('g ,', 'Settings', 'go', 'everywhere'),
   goRepoAll: d('g 0', 'Every repository', 'go', 'everywhere'),
   goRepo: d('g 1 / g 2 / g 3 / g 4 / g 5 / g 6 / g 7 / g 8 / g 9', 'The first … ninth repository', 'go', 'everywhere'),
@@ -128,8 +127,6 @@ const DEFS = {
   planIdea: d('i', 'New idea', 'new', 'list', { page: 'plans' }),
   planUndo: d('mod+z', 'Undo a change', 'undo', 'list', { page: 'plans' }),
   planRedo: d('shift+mod+z', 'Redo a change', 'undo', 'list', { page: 'plans' }),
-  // the alerts' list
-  alertDone: d('e', 'Mark the alert done', 'drop', 'list', { page: 'alerts' }),
 
   // ── an open item (a pull request, a ticket, a stack) ──────────────────────────────────────────────────────────────
   paneActivity: d('1', 'Activity', 'go', 'item'),

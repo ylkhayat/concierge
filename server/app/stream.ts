@@ -10,9 +10,7 @@ import { live } from '../live.ts'
 import { createLog, startBeat } from '../eventLog.ts'
 import { resumeInterrupted, runAction } from '../actions.ts'
 import { forgetTickets } from '../linear.ts'
-import { alertAs, alerts } from '../alerts.ts'
 import { condition } from '../conditions.ts'
-import { gistOf } from '../../shared/alerts.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { fleet } from '../fleet.ts'
@@ -49,7 +47,7 @@ import { sweep as expireOld } from '../retention.ts'
 import { linearChanged } from '../linearSync.ts'
 import { every } from '../every.ts'
 import { unawaited } from '../unawaited.ts'
-import { JOB, agentOf, jobTail, prTarget, ticketTarget } from './alertsFeed.ts'
+import { jobTail } from './alertsFeed.ts'
 import { alignHere, connectorsHere, signinHere } from './align.ts'
 import { REPLY_NOTE, continueExec } from './answers.ts'
 import { type PrView, doPoll, healthView, views } from './core.ts'
@@ -310,7 +308,6 @@ export function startStream() {
       }
       // first, this stream's id: the page reads its feeds with it, which is how it says which ones it follows
       await stream.writeSSE({ event: 'hello', data: sid, retry: 1000 }) // (a drop is tried again in 1 s, not the browser's 3)
-      const sendAlerts = () => stream.writeSSE({ event: 'alerts', data: JSON.stringify(alerts()) })
       const sendNotices = () => void stream.writeSSE({ event: 'notices', data: JSON.stringify(noticesFor(self)) })
       const sendStale = (data: string, id: string) => void stream.writeSSE({ event: 'stale', id, data })
       everyPage.add(same)
@@ -352,7 +349,6 @@ export function startStream() {
         })
       }
       staleSubs.add(sendStale)
-      bus.on('alerts', sendAlerts)
       // the signals (shared/signals.ts), after the lists they count: whole, and again whenever they change. A page that
       // comes back joins again, so it is given them as they are now
       const sendSignals = (data: string) => void stream.writeSSE({ event: 'signals', data })
@@ -360,14 +356,12 @@ export function startStream() {
       bus.on('notices', sendNotices)
       sendNotices()
       await stream.writeSSE({ event: 'health', data: JSON.stringify(healthView()) })
-      await sendAlerts()
       // a word every 20 s, so a proxy doesn't close a quiet stream and the page can tell it is alive
       const stopBeat = startBeat(() => stream.writeSSE({ event: 'ping', data: '' }))
       await new Promise<void>((resolve) => stream.onAbort(resolve))
       stopBeat()
       staleSubs.delete(sendStale)
       prsHub.leave(patch)
-      bus.off('alerts', sendAlerts)
       signals.leave(sendSignals)
       bus.off('notices', sendNotices)
       execHub.leave(execPatch)
@@ -399,32 +393,6 @@ export function startStream() {
   for (const p of Object.values(state.prs)) {
     // an explanation only reads, and you asked for it: it always picks back up
     if (p.explain?.state === 'interrupted' && !p.closed) enqueueExplain(p, p.explain.fresh)
-    // one that just ran out of restarts asks you, once
-    if (p.job?.state === 'interrupted' && !p.closed && stoppedRestarts(p.job.error) && !p.job.alerted) {
-      alertAs(prTarget(p), {
-        action: 'run-failed',
-        tone: 'you',
-        needs: true,
-        source: agentOf(JOB[p.job.kind]),
-        detail: gistOf(p.job.error, 120),
-        text: `${JOB[p.job.kind] ?? 'Agent'} stopped: ${p.job.error}`,
-      })
-      p.job.alerted = true
-    }
-  }
-  for (const r of Object.values(state.execs)) {
-    if (r.state === 'interrupted' && stoppedRestarts(r.error) && !r.alerted) {
-      for (const id of r.ids)
-        alertAs(ticketTarget(id), {
-          action: 'run-failed',
-          tone: 'you',
-          needs: true,
-          source: agentOf(r.label ?? 'Ship'),
-          detail: gistOf(r.error, 120),
-          text: `${r.label ?? 'Ship'} stopped: ${r.error}`,
-        })
-      r.alerted = true
-    }
   }
 
   dropClosed()

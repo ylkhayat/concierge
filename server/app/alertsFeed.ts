@@ -1,4 +1,4 @@
-// --- in-app alerts (toasts and their inbox): what happened to each PR and ticket, as it happens ---
+// --- what follows an event: a run that ended, a watch that held, a go whose step is over; each said in the Activity ---
 import { HOOKS_DIR } from '../gate.ts'
 import { readFile, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -24,10 +24,8 @@ import {
   type Handover,
 } from '../exec.ts'
 import { stepHash, type NextSteps } from '../next.ts'
-import { pendingOf } from '../reply.ts'
-import { alertAs, seeAlerts, whenAlerts } from '../alerts.ts'
-import { condition, conditions, storageCondition, whenConditions } from '../conditions.ts'
-import { ciChange, gistOf, watchEndOf, type Source } from '../../shared/alerts.ts'
+import { condition, conditions, happened, storageCondition, whenConditions } from '../conditions.ts'
+import { conditionOf } from '../../shared/setup.ts'
 import { randomUUID } from 'node:crypto'
 import { fleet } from '../fleet.ts'
 import { machines, token as machineToken } from '../machines.ts'
@@ -60,7 +58,6 @@ import {
   spentToday,
   state,
   type ExecRun,
-  type Job,
   type Pr,
   STATE_DIR,
 } from '../store.ts'
@@ -73,8 +70,8 @@ import { driveKey, holdWords } from './handoff.ts'
 import { tookDirection } from '../run/records.ts'
 import { treeChain } from './selfCheck.ts'
 import { AUTO_GO_ON, driveStack, runOffer, sendReply } from './stackMoves.ts'
-import { execBoard, pollTickets } from './ticketBoard.ts'
-import { refsOf, settleHandovers } from './ticketHandover.ts'
+import { pollTickets } from './ticketBoard.ts'
+import { settleHandovers } from './ticketHandover.ts'
 import { app, workOfMember } from './works.ts'
 
 export const JOB = {
@@ -85,21 +82,6 @@ export const JOB = {
   publish: 'Publish',
   reply: 'Your reply',
 } as const
-export const prTarget = (p: Pr) => ({ kind: 'pr' as const, id: p.id, label: `#${p.number}`, title: p.title })
-export const ticketTarget = (id: string) => {
-  const t = execBoard.tickets.find((x) => x.id === id)
-  return { kind: 'ticket' as const, id, label: id, title: t?.title ?? id }
-}
-export const asks = (n?: NextSteps) => pendingOf(n) > 0
-// what the agent asks, in its own words, so the alert says what to decide instead of "it asks you something"
-// the question, or what is next, in a few words: what an alert says an agent asks
-export const askDetail = (n?: NextSteps) => {
-  const d = n?.decisions ?? []
-  if (d.length) return `${gistOf(d[0].question, 80) ?? ''}${d.length > 1 ? ` (+${d.length - 1})` : ''}`
-  return n?.actions.length ? n.actions.map((a) => a.label).join(' · ') : ''
-}
-/** A run's kind (Review, Revise, Ship…) as the source of an alert. */
-export const agentOf = (name?: string): Source => ({ kind: 'agent', name: name ?? 'Agent' })
 // what a run couldn't do: N commands refused reads as "finished" otherwise
 export const refusedNote = (r: { refused?: string[] }) =>
   r.refused?.length
@@ -337,15 +319,6 @@ export async function handOver(from: ExecRun | { src: string; key: string }, hs:
         ? `Handed over to ${names}: ${ids.length === 1 ? 'its own run' : 'one run for them, in this order,'} started, and its progress shows on ${ids[0]}.${assigned}\n${brief}`
         : `Could not start ${names}'s run.${assigned}`,
     })
-    if (next)
-      for (const id of ids)
-        alertAs(ticketTarget(id), {
-          action: 'handed-over',
-          tone: 'info',
-          source: { kind: 'agent', name: src },
-          detail: 'its run started',
-          text: `Handed over from ${src}: its run started`,
-        })
   }
   void pollTickets()
 }
@@ -608,18 +581,7 @@ export function deliver(w: Watch, text: string, ok: boolean, why?: string): bool
   }
   return true
 }
-/** The items a run key stands for: a PR, or the tickets of a ship run. */
-export const targetsOfKey = (key: string) =>
-  key.startsWith('exec:')
-    ? (state.execs[key.slice(5)]?.ids ?? []).map(ticketTarget)
-    : state.prs[key]
-      ? [prTarget(state.prs[key])]
-      : []
-/** A job ended or a watch fired (or ran out): you hear of it, on each item its run is about. */
-export function watchEnded(w: Watch, ok: boolean, how: string) {
-  for (const t of targetsOfKey(w.key)) alertAs(t, watchEndOf(w, ok, how))
-}
-/** CI on your PRs: said in its Activity, and to you, when it turns red or green on the head (the first sight of a PR only records). */
+/** CI on your PRs: said in its Activity when it turns red or green on the head (the first sight of a PR only records). */
 export const ciWas = new Map<string, string>()
 export function ciChanges() {
   for (const p of Object.values(state.prs)) {
@@ -631,20 +593,12 @@ export function ciChanges() {
         p.ci && p.ci.sha === p.headSha && (p.ci.state === 'failure' || p.ci.state === 'success') ? p.ci.state : 'other',
       was = ciWas.get(p.id)
     ciWas.set(p.id, now)
-    const action = ciChange(was, now as 'failure' | 'success' | 'other')
-    if (!action) continue
+    if (was === undefined || was === now || now === 'other') continue
     const red = Array.isArray(p.ci?.failing) ? p.ci.failing.join(', ') : ''
     note(`pr:${p.id}`, {
       at: new Date().toISOString(),
       kind: 'event',
       text: now === 'failure' ? `CI failed${red && `: ${red}`}` : 'CI is green',
-    })
-    alertAs(prTarget(p), {
-      action,
-      tone: now === 'failure' ? 'warn' : 'ok',
-      needs: now === 'failure',
-      source: { kind: 'ci' },
-      detail: now === 'failure' ? gistOf(red || undefined, 50) : undefined,
     })
   }
 }
@@ -660,11 +614,6 @@ export async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Prom
       : undefined
     if (!text) return false // it can't be reached now: tried again on the next pass
     note(where, { at, kind: 'event', text: `The job on ${w.on} ended: ${w.job.cmd.slice(0, 200)}` })
-    watchEnded(
-      w,
-      met && /exit code 0\b/.test(text),
-      /exit code \d+/.exec(text)?.[0] ?? (met ? 'ended' : 'ran out of time'),
-    )
     return deliver(w, text, met && /exit code 0\b/.test(text))
   }
   if (w.job) {
@@ -683,11 +632,6 @@ export async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Prom
     if (t && !t.endedAt && !t.stoppedAt) t.endedAt = at
     note(where, { at, kind: 'event', text: `The job on the side ended: ${w.job.cmd.slice(0, 200)}` })
     const text = await jobText(w, met)
-    watchEnded(
-      w,
-      met && /exit code 0\b/.test(text),
-      w.job.error ? "didn't start" : (/exit code \d+/.exec(text)?.[0] ?? (met ? 'ended' : 'ran out of time')),
-    )
     return deliver(w, text, met && /exit code 0\b/.test(text))
   }
   if (blocked && w.blocked) {
@@ -695,7 +639,6 @@ export async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Prom
     const past = w.blocked.action
       ? ` Offer the ${w.blocked.action} action (one of Concierge's actions) as a step to get past it, then the watch again.`
       : ' Offer what gets past it as a step (an action, a side quest, a decide), then the watch again.'
-    watchEnded(w, false, gistOf(w.blocked.why, 60) ?? "can't hold")
     return deliver(
       w,
       `The watch you left (${w.check}) can't hold as things are: ${w.blocked.why}. You meant to: ${w.then}.${past}`,
@@ -708,7 +651,6 @@ export async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Prom
     kind: 'event',
     text: met ? `The watch held: ${w.then}` : `The watch ran out of time: ${w.check}`,
   })
-  watchEnded(w, met, 'never held')
   return deliver(w, wakeText(w, met), met)
 }
 /** Start the jobs not started yet: a worktree each, at its ref (a PR's branch by default), shown as the run's background work. */
@@ -1273,17 +1215,37 @@ export async function checkWatches() {
   }
 }
 
+/** Two machines whose states differed: what the list of alerts of before said of it is kept as the condition it is now
+ *  (it names the copy of what was replaced, which is kept for as long as something names it). The rest of that list is
+ *  dropped: each thing in it is in an Activity. */
+export function stateDifferences(alerts: unknown) {
+  const all = (alerts ?? {}) as Record<string, { title?: string; updates?: { text?: string }[] }>
+  for (const id of ['state-differed', 'state-taken-back'] as const) {
+    const a = all[`system:${id}`]
+    for (const u of a?.updates ?? []) if (u.text) happened(id, a!.title ?? conditionOf(id).title, u.text)
+  }
+}
+
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startAlertsFeed() {
-  whenAlerts(() => bus.emit('alerts'))
   whenConditions(() => bus.emit('setup'))
   // gone features leave no state: Linear releases by merge (Linear's own release integration does that, from CI) with its
-  // alert, auto-exec (tickets start when you run them), and a suggested verdict (the review skill proposes one)
+  // alert, the reminder that a fork is behind, the list of alerts, auto-exec (tickets start when you run them), and a suggested verdict (the review skill proposes one)
   {
     const s = state as unknown as Record<string, unknown>
-    for (const k of ['autoRelease', 'releaseSeen', 'releaseLog', 'releaseError', 'execAuto', 'execSeen']) delete s[k]
+    stateDifferences(s.alerts)
+    for (const k of [
+      'autoRelease',
+      'releaseSeen',
+      'releaseLog',
+      'releaseError',
+      'execAuto',
+      'execSeen',
+      'alerts',
+      'upstreamTold',
+    ])
+      delete s[k]
     delete (state.settings as { verdict?: unknown }).verdict
-    delete state.alerts?.['system:releases']
   }
   bus.on('health', planAlert)
   every('plan alert', planAlert, 60_000)
@@ -1291,70 +1253,19 @@ export function startAlertsFeed() {
     condition('memory', short ? 'Runs are waiting: under 1.5 GB of memory free on this machine' : undefined),
   )
   every('storage alert', diskAlert, 60_000)
-  // a run starting answers whatever its item was waiting on: the alert stops asking for you
-  bus.on('started', (id: string, job: Job) => {
-    const p = state.prs[id]
-    if (p) {
-      alertAs(prTarget(p), { action: 'run-started', tone: 'info', source: agentOf(JOB[job.kind]) })
-      seeAlerts([`pr:${p.id}`])
-    }
-  })
-  bus.on('exec-started', (run: ExecRun) => {
-    for (const id of run.ids) {
-      alertAs(ticketTarget(id), { action: 'run-started', tone: 'info', source: agentOf(run.label) })
-      seeAlerts([`ticket:${id}`])
-    }
-  })
   bus.on('exec-finished', (run: ExecRun) => {
     if (run.state === 'done')
       void runOffer(run, false)
         .then((x) => (x === ASK ? undefined : settleGo(`exec:${run.id}`, x.steps?.directions, run.endedAt)))
         .catch(() => {})
     const read = stepsFor(run, `exec:${run.id}`).catch(() => null) // ready by the time you look
-    // its steps read, the ticket may hand over to the PR it opened (handover.ts): then that is what the alert says
+    // its steps read, the ticket may hand over to the PR it opened (handover.ts)
     void read.then(() => {
       settleHandovers(run.ids, true)
       bus.emit('exec')
     })
-    for (const id of run.ids) {
-      const out = run.outcomes[id]?.outcome
-      if (run.refused?.length)
-        alertAs(ticketTarget(id), {
-          action: 'refused',
-          tone: 'warn',
-          source: agentOf(run.label ?? 'Ship'),
-          detail: refusedNote(run),
-        })
-      if (run.state === 'failed')
-        alertAs(ticketTarget(id), {
-          action: 'run-failed',
-          tone: 'warn',
-          source: agentOf(run.label ?? 'Ship'),
-          detail: gistOf(run.error, 120),
-        })
-      else if (run.state === 'done')
-        void read.then((n) => {
-          const h = state.handed?.[id]
-          const src = agentOf(run.label ?? 'Ship')
-          if (h?.run === run.id)
-            return alertAs(ticketTarget(id), {
-              action: 'handed-over',
-              tone: 'ok',
-              source: src,
-              detail: `to ${refsOf(h)}`,
-              text: `${run.label ?? 'Ship'} finished: handed over to ${refsOf(h)}, whose agent owns the next steps`,
-            })
-          if (asks(n ?? undefined) || out === 'refined')
-            return alertAs(ticketTarget(id), {
-              action: 'asks-you',
-              tone: 'you',
-              needs: true,
-              source: src,
-              detail: askDetail(n ?? undefined) || 'needs your decision on Linear',
-            })
-          alertAs(ticketTarget(id), { action: 'run-finished', tone: 'ok', source: src, detail: out })
-        })
-    }
+    if (run.refused?.length)
+      note(`exec:${run.id}`, { at: run.endedAt ?? new Date().toISOString(), kind: 'event', text: refusedNote(run) })
     // a stack's run that left PRs undone goes on (below) before anything it handed over starts
     if (run.state === 'done' && run.handovers?.length && !stackEndedEarly(run)) void handOver(run, run.handovers)
     // the stack's agent ended its turn with PRs still open and no STACK line: go on once by itself (a second early end

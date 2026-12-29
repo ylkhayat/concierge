@@ -10,7 +10,7 @@ export type Ended = {
   hung?: boolean
   why?: string
 } // why: the code its failure carried, when it had one (worker.ts: 'busy', 'lost'), read by outcome.ts before any wording
-export const STALL_MS = 15 * 60_000 // no output at all for this long: said in the feed and alerted, once per silence
+export const STALL_MS = 15 * 60_000 // no output at all for this long: said in the feed, once per silence
 // silent this long mid-turn with nothing running under it: it waits on a model reply that never comes (a dropped
 // connection). Stopped and continued in the same session, like a network drop (at most MAX_CONTINUES in a row)
 export const HANG_MS = 20 * 60_000

@@ -26,15 +26,13 @@ globalThis.fetch = async () => Response.json({ data: linear })
 await import('./app/core.ts') // the app's parts, entered the way server/index.ts enters them
 const { server } = await import('./app/align.ts')
 server.close()
-const { addSpend, addTokens, config, db, saveNow, state, STATE_DIR } = await import('./store.ts')
-const { alert, seeAlerts } = await import('./alerts.ts')
+const { addSpend, addTokens, config, db, saveNow, state } = await import('./store.ts')
 const background = await import('./background.ts')
 const { pin } = await import('./pins.ts')
 const { goWith, once, settleGo, startAlertsFeed } = await import('./app/alertsFeed.ts')
 const { driveTick } = await import('./app/drive.ts')
 const { replanTick } = await import('./app/drivers.ts')
 const { sweep } = await import('./app/ticketBoard.ts')
-const { remindUpstream } = await import('./app/webhookSetup.ts')
 const { app } = await import('./app/works.ts')
 const { linkStacks, markBehind, ops } = await import('./actions.ts')
 const { realDeps } = await import('./conductorWire.ts')
@@ -69,12 +67,6 @@ const direction = (act: string, text: string) =>
   ({ title: 'd', steps: [{ act, text, action: 'rerun-ci', need: 'must' }] }) as unknown as Direction
 const ticket = { id: 'AB-1', title: 'a ticket', prs: [] } as unknown as Parameters<typeof syncStatuses>[0][number]
 const writers: { what: string; write: () => unknown; written: () => unknown }[] = [
-  {
-    what: 'an alert raised',
-    write: () => alert({ kind: 'pr', id: 'a/b#1', label: '#1', title: 'one' }, 'its run ended'),
-    written: () => onDisk('alerts/pr:a/b#1')?.updates.at(-1).text === 'its run ended',
-  },
-  { what: 'alerts seen', write: () => seeAlerts(), written: () => !!onDisk('alerts/pr:a/b#1')?.seen },
   {
     what: "a run's command that ended",
     write: () => {
@@ -217,14 +209,6 @@ const writers: { what: string; write: () => unknown; written: () => unknown }[] 
     what: 'tokens counted alone',
     write: () => addTokens('claude', { input: 2 }),
     written: () => Object.keys(state.spend).every((d) => onDisk(`spendBy/${d}`)?.claude.input === 7),
-  },
-  {
-    what: 'the reminder that the original moved on',
-    write: () => {
-      writeFileSync(join(STATE_DIR, 'upstream'), '3 2026-01-01T00:00:00Z https://x/y.git\nabc one\n')
-      return remindUpstream()
-    },
-    written: () => onDisk('upstreamTold')?.behind === 3 || onDisk('upstreamTold/behind') === 3,
   },
 ]
 

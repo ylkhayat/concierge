@@ -24,8 +24,7 @@
   }
 }
 /* what opens from the rail (More, You) sits 8px off the rail's edge: the rail pads its buttons by 8px, the popover's own gap is 6px */
-.rail .menu-pop,
-.rail-pop {
+.rail .menu-pop {
   margin-left: 1.0625rem;
 }
 /* Settings' list inside the new shell: 40px rows with a pointer, 44px for a finger or a narrow window */
@@ -40,13 +39,6 @@
 .shell[data-arr='narrow'] .set-row {
   min-height: 2.75rem;
 }
-/* a row of the alerts panel: the pointer and the keyboard's place light it the same way, with the popover's row wash */
-.row-wash:hover,
-.row-wash:focus-visible,
-.row-wash:has(:focus-visible) {
-  background: var(--overlay-row);
-}
-
 /* ── The shell's frame: ONE grid ──────────────────────────────────────────────────────────────────────────────────
      rail | list | main        the page (a page with no list of the shell's takes `list` and `main` together)
      rail | list | dock        the one chat box, centred in `dock`; the agents strip at the foot of `list`
@@ -323,6 +315,7 @@
   box-shadow: 0 0 0 2px var(--bg-rail);
 }
 .nav-name,
+.nav-why,
 .nav-count,
 .nav-keys {
   display: none;
@@ -411,6 +404,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
+}
+.rail[data-side] .nav-why {
+  display: block;
+  flex: none;
+  color: var(--fg-3);
+  font-size: var(--fs-meta);
 }
 .rail[data-side] .nav-count {
   display: block;
@@ -781,47 +780,6 @@ dialog.cmdk[open] {
   align-items: center;
   gap: var(--s-15);
 }
-/* the alerts lane (Alerts.tsx): 480px (its words column keeps about 220), as tall as what it holds (160 at least, for its empty line), never more than
-   576 or the window's room; it opens bottom-aligned with the bell and grows upward. Every row is one grid: tone 16 | who 88 |
-   words | ref 56 | age 32, a group's title across who and words. A system row's actions (Approve, Sign in) appear over its
-   ref and age on hover or focus, so the age never moves */
-.alerts-pop {
-  width: min(480px, 100vw - 32px);
-  min-height: 160px;
-  max-height: min(576px, 100dvh - 32px);
-}
-.arow {
-  display: grid;
-  grid-template-columns: 16px 88px minmax(0, 1fr) 56px 32px;
-  align-items: center;
-  column-gap: var(--s-2);
-  min-width: 0;
-}
-.arow-title {
-  grid-column: 2 / 4;
-}
-.arow-wrap {
-  position: relative;
-}
-.arow-act {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--s-1);
-  padding: 0 var(--s-1) 0 var(--s-2);
-  border-radius: var(--r-ctl);
-  /* opaque over the text it covers, in the row's own hover wash */
-  background: linear-gradient(var(--overlay-row), var(--overlay-row)), var(--overlay);
-  opacity: 0;
-  transition: opacity var(--dur) var(--ease-state);
-}
-.arow-wrap:is(:hover, :focus-within) > .arow-act {
-  opacity: 1;
-}
-
 /* Settings is a place of its own: the whole window. Its sidebar stands where the app's does (which is put away with
    the chat box), and its top row is the way back */
 .shell[data-settings][data-arr] {

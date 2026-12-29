@@ -2,12 +2,11 @@
 // it, as Tailscale vouches (Tailscale-User-Login), and where from (X-Forwarded-For). A request on this machine itself
 // (127.0.0.1, no such header) is you, as always. One through the link is let in only for the logins allowed:
 // Settings → Machines lists them, CONCIERGE_ALLOW adds more; with none listed yet, the first person to open it becomes
-// its owner (and an alert says so). A link that doesn't pass who is calling can't be checked this way: it is let in only
+// its owner (and Setup says so). A link that doesn't pass who is calling can't be checked this way: it is let in only
 // when CONCIERGE_PASSWORD is set (the password is then what protects it), else refused. With a password set, it is
 // asked on top.
 import type { Hono } from 'hono'
 import { basicAuth } from 'hono/basic-auth'
-import { alertAs } from './alerts.ts'
 import { config, saveConfig } from './config.ts'
 import { setting } from './paths.ts'
 
@@ -41,16 +40,6 @@ export function refuse(w: Who): string | undefined {
   const list = allowed()
   if (!list.length) {
     saveConfig({ access: { logins: [w.login] } })
-    alertAs(
-      { kind: 'system', id: 'access', label: 'Access', title: 'Access' },
-      {
-        action: 'access-changed',
-        tone: 'info',
-        source: { kind: 'concierge', name: 'Access' },
-        detail: `only ${w.login} now`,
-        text: `Only ${w.login} can open Concierge through your tailnet now: add others in Settings → Machines.`,
-      },
-    )
     return undefined
   }
   return list.includes(w.login)

@@ -204,7 +204,7 @@ const SAYS_GROUP = /^(to ?do|in progress|backlog|triage)$/i
 const PINNED: Tier = {
   id: 'pinned',
   title: 'Bookmarked',
-  hint: 'Tickets you bookmarked: kept on top until they are done, and every change of their state is an alert',
+  hint: 'Tickets you bookmarked: kept on top until they are done',
   icon: Bookmark,
   tone: 'text-accent fill-current',
 }
@@ -749,13 +749,7 @@ export function ExecList({
               <span className="invisible -my-1 flex justify-end gap-0.5 group-hover:visible group-focus-within:visible">
                 {(
                   [
-                    [
-                      'pinned',
-                      Bookmark,
-                      t.pinned
-                        ? 'Remove the bookmark'
-                        : 'Bookmark: keep it on top, and alert me when its state changes',
-                    ],
+                    ['pinned', Bookmark, t.pinned ? 'Remove the bookmark' : 'Bookmark: keep it on top'],
                     // dimming is gone (Set aside does it): a ticket dimmed before keeps the way back
                     ...(t.dimmed ? [['dimmed', Moon, 'Undim: back to normal in the list'] as const] : []),
                   ] as const

@@ -5,7 +5,7 @@
 // (X-Hub-Signature-256, HMAC-SHA256 with a secret only Concierge and GitHub know); anything else is refused with no
 // word on why, and a sender that keeps failing it is cut off for a minute. A good delivery is answered 202 at once and
 // handled after: each PR it names is read again (coalesced: a burst of events is one read) through the same path a
-// poll takes, so its Activity, alerts and the page update exactly as with polling. Only the control plane acts on
+// poll takes, so its Activity, the Inbox and the page update exactly as with polling. Only the control plane acts on
 // them; the funnel lives there.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'

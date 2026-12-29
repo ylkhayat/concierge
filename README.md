@@ -133,7 +133,7 @@ gh repo fork ylkhayat/concierge --clone && cd concierge   # origin is your fork,
 ```
 
 The updater (and the Update button) keeps updating from your fork, and only tells you when this repo has new
-commits: Settings → Machines → Updates lists them, and an alert says so every few days. You choose when to take them:
+commits: Settings → Machines → Updates lists them. You choose when to take them:
 **Merge and update** there merges them into yours and pushes the result to your
 fork, or set `CONCIERGE_UPSTREAM=merge` in `.env` to do that on every update. If they conflict with your changes,
 nothing is touched and it says so: run `git merge upstream/main` and resolve the conflict. Fewer conflicts: keep your changes small and in their own files, and send the general ones back as a

@@ -1,8 +1,7 @@
 // The signals from the records (shared/signals.ts names them): one pure function, for every repository, every list and
 // in total, and the push that says them to the open pages only when their content changed. Which records: the lists as
-// the pages have them, the runs of the agents and the words the front desk holds, the alerts (app/signals.ts reads them).
+// the pages have them, the runs of the agents and the words the front desk holds (app/signals.ts reads them).
 import type { Routed } from '../shared/frontDesk.ts'
-import { countsOf, type AlertSeen } from '../shared/alerts.ts'
 import { agentSection, agentsIn, workOf, type AgentRun } from '../shared/agents.ts'
 import {
   entriesOf,
@@ -39,7 +38,6 @@ export type Records = {
   /** the runs, as GET /running lists them */
   runs: readonly AgentRun[]
   routed: readonly Pick<Routed, 'verdict'>[]
-  alerts?: readonly AlertSeen[]
   /** what Setup lists (shared/setup.ts), and the repositories Concierge works in: it belongs to none, so it is under
    *  every one */
   setup?: readonly unknown[]
@@ -144,9 +142,6 @@ export function signalsOf(r: Records): Signals {
     }
   }
   add('held', {}, r.routed.filter((m) => m.verdict === 'held').length)
-  const unseen = countsOf(r.alerts ?? [])
-  add('alerts', {}, unseen.needs)
-  add('alerts-unseen', {}, unseen.other)
   return { counts, next }
 }
 

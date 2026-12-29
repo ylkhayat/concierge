@@ -273,7 +273,6 @@ export function runAgain(key: string): string | undefined {
   const again = {
     continued: 0,
     error: undefined,
-    alerted: undefined,
     endedAt: undefined,
     pausedAt: undefined,
     notBefore: undefined,

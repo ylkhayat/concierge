@@ -1,5 +1,5 @@
 // What the assistant is told of the app: a small, scrubbed snapshot of what the pages already poll (the work list,
-// alerts, runs, machines, usage, the settings index), scoped to the page on screen and bounded in size. Titles,
+// what is wrong with Concierge itself, runs, machines, usage, the settings index), scoped to the page on screen and bounded in size. Titles,
 // statuses and counts only: never a comment, a description, a diff, a CI log or a turn's text, and never a key (every
 // line passes scrub(), and the fields are chosen, not filtered). Also the list of valid destinations: the one set of
 // places an answer may send the person to (assistant.ts checks every intent against it).
@@ -27,6 +27,7 @@ export const SETTINGS_PAGES = [
 ] as const
 
 /** What the page says is on screen. Everything else the model is told comes from the server. */
+import { conditionOf } from '../shared/setup.ts'
 export type Page = { view: string; target?: string; mode?: string }
 
 export type PrRow = {
@@ -42,7 +43,7 @@ export type TicketRow = { id: string; title: string; state: string; bucket?: str
 export type Source = {
   prs: PrRow[]
   tickets: TicketRow[]
-  alerts: { target: string; tone: string; text: string }[]
+  wrong: { title: string; text: string }[] // with Concierge itself (conditions.ts)
   runs: { id: string; entity: string; provider: string; state: string; costUsd?: number }[]
   machines: { name: string; online: boolean; running?: number; slots?: number }[]
   usage: { todayUsd: number; budgetUsd: number | null; days: { day: string; usd: number }[] }
@@ -51,7 +52,7 @@ export type Source = {
 export const emptySource = (): Source => ({
   prs: [],
   tickets: [],
-  alerts: [],
+  wrong: [],
   runs: [],
   machines: [],
   usage: { todayUsd: 0, budgetUsd: null, days: [] },
@@ -70,7 +71,7 @@ export type Dests = {
 
 /** Characters in the snapshot at most (about 1.5k tokens): the room each section may take is below. */
 export const SNAPSHOT_CHARS = 6000
-const ROOM = { prs: 1700, tickets: 1400, alerts: 700, runs: 500, machines: 350, usage: 350, settings: 600 }
+const ROOM = { prs: 1700, tickets: 1400, wrong: 700, runs: 500, machines: 350, usage: 350, settings: 600 }
 const TITLE = 80
 
 /** One line of third-party text, made safe to quote as data: one line, clipped, scrubbed, and unable to close its fence. */
@@ -139,7 +140,7 @@ export function buildSnapshot(
   const want = {
     prs: all || topic === 'work' || topic === 'overview',
     tickets: all || topic === 'work' || topic === 'overview',
-    alerts: all || topic === 'work',
+    wrong: all || topic === 'work',
     runs: all || topic === 'runs',
     machines: all || topic === 'runs',
     usage: all || topic === 'usage',
@@ -165,11 +166,11 @@ export function buildSnapshot(
     want.prs && section('Pull requests', lists ? prs.map(prLine) : prs.slice(0, few ? 5 : 8).map(prLine), ROOM.prs),
     want.tickets &&
       section('Tickets', lists ? tickets.map(ticketLine) : tickets.slice(0, few ? 5 : 8).map(ticketLine), ROOM.tickets),
-    want.alerts &&
+    want.wrong &&
       section(
-        'Alerts',
-        src.alerts.slice(0, 15).map((a) => `- ${datum(a.tone, 8)} | ${datum(a.target, 60)} | ${datum(a.text, 100)}`),
-        ROOM.alerts,
+        'Wrong with Concierge itself',
+        src.wrong.slice(0, 15).map((x) => `- ${datum(x.title, 60)} | ${datum(x.text, 200)}`),
+        ROOM.wrong,
       ),
     want.runs &&
       section(
@@ -234,9 +235,9 @@ export function buildSnapshot(
 
 /** The real data, read the way the pages' own routes read it (only fields the snapshot names are kept). */
 export async function liveSource(): Promise<Source> {
-  const [{ state, spentToday }, { alerts }, { machines }, { SETTINGS_INDEX }, { ticketViews }] = await Promise.all([
+  const [{ state, spentToday }, { conditions }, { machines }, { SETTINGS_INDEX }, { ticketViews }] = await Promise.all([
     import('./store.ts'),
-    import('./alerts.ts'),
+    import('./conditions.ts'),
     import('./machines.ts'),
     import('../src/settingsIndex.ts'),
     import('./app/ticketBoard.ts'),
@@ -266,9 +267,7 @@ export async function liveSource(): Promise<Source> {
   return {
     prs,
     tickets,
-    alerts: alerts()
-      .filter((a) => !a.seen)
-      .map((a) => ({ target: a.target, tone: a.updates[0]?.tone ?? 'info', text: a.updates[0]?.text ?? a.title })),
+    wrong: conditions().map((x) => ({ title: x.title ?? conditionOf(x.id).title, text: x.text })),
     runs: Object.values(state.execs)
       .sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))
       .slice(0, 20)

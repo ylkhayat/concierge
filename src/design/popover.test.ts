@@ -1,6 +1,6 @@
 // A closed popover must be gone. The browser hides one with display:none, and a display class on the same element
 // (flex, grid, block) beats that: the panel then lies invisible over the page and takes every hover and click under it
-// (the Alerts panel did, over the lists). A popover that needs a layout says `hidden … open:flex`.
+// (one did, over the lists). A popover that needs a layout says `hidden … open:flex`.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'

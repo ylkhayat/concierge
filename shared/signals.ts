@@ -92,16 +92,6 @@ export const SIGNALS = {
     one: 'to read',
     many: 'to read',
   },
-  alerts: {
-    counts: 'Things with an alert you have not seen that asks something of you.',
-    one: 'alert to look at',
-    many: 'alerts to look at',
-  },
-  'alerts-unseen': {
-    counts: 'Things with an alert you have not seen that asks nothing of you.',
-    one: 'other alert unseen',
-    many: 'other alerts unseen',
-  },
   'shipped-today': {
     counts: 'Pull requests of yours merged and tickets done since midnight.',
     one: 'shipped today',

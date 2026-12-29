@@ -4,14 +4,12 @@ import { runOwns, refreshOne } from '../github.ts'
 import { type Ticket } from '../linear.ts'
 import { withoutCiWatch } from '../next.ts'
 import { carryNote, handoverDue, mainOf, type PrRef, type TicketHandover } from '../handover.ts'
-import { alertAs } from '../alerts.ts'
-import { gistOf } from '../../shared/alerts.ts'
 import { bus, note, ticketBusy, enqueueExplain, explainAfterBase, mapping } from '../runner.ts'
 import { draftsFor } from '../replies.ts'
 import { whenMissingChanges } from '../setup.ts'
 import { isFollowUp, save, state, type Job, type Pr } from '../store.ts'
 import { withGrant } from '../publish.ts'
-import { JOB, agentOf, askDetail, asks, prTarget, refusedNote, settleGo, ticketTarget } from './alertsFeed.ts'
+import { refusedNote, settleGo } from './alertsFeed.ts'
 import { ASK, stepsFor } from './answers.ts'
 import { prOffer } from './drivers.ts'
 import { autoPublish, postHeld, posting } from './selfCheck.ts'
@@ -73,15 +71,6 @@ export function settleHandover(t: Ticket, quiet = false) {
     if (run.handedSaid?.includes(text)) return true
     run.handedSaid = [...(run.handedSaid ?? []), text].slice(-8)
     note(`exec:${run.id}`, { at: h.at, kind: 'event', text })
-    // news only when it is: the first pass after an update hands over every older shipped ticket, quietly
-    if (!quiet && Date.now() - Date.parse(run.endedAt ?? run.queuedAt) < 6 * 3600_000)
-      alertAs(ticketTarget(t.id), {
-        action: 'handed-over',
-        tone: 'info',
-        source: { kind: 'agent', name: run.label ?? 'Ship' },
-        detail: `to ${refsOf(h)}`,
-        text: `Handed over to ${refsOf(h)}: its agent owns the next steps`,
-      })
   }
   return true
 }
@@ -205,36 +194,12 @@ export function startTicketHandover() {
     })
     // an agent may have pushed from its own worktree: your checkout of that branch follows when it is only behind
     if (pr.mine) setTimeout(() => followRemote([pr]).catch((e) => console.error('follow remote:', e.message)), 3000)
-    const src = agentOf(JOB[job.kind])
     if (job.refused?.length)
-      alertAs(prTarget(pr), { action: 'refused', tone: 'warn', source: src, detail: refusedNote(job) })
+      note(pr.id, { at: job.endedAt ?? new Date().toISOString(), kind: 'event', text: refusedNote(job) })
     if (job.state === 'done')
       stepsFor(job, id)
-        .then((n) => {
-          bus.emit('change')
-          if (asks(n ?? undefined))
-            alertAs(prTarget(pr), {
-              action: 'asks-you',
-              tone: 'you',
-              needs: true,
-              source: src,
-              detail: askDetail(n ?? undefined),
-            })
-          else
-            alertAs(prTarget(pr), {
-              action: job.kind === 'publish' ? 'published' : 'run-finished',
-              tone: 'ok',
-              source: src,
-            })
-        })
+        .then(() => bus.emit('change'))
         .catch(() => {})
-    if (job.state === 'failed')
-      alertAs(prTarget(pr), {
-        action: job.kind === 'publish' ? 'publish-failed' : 'run-failed',
-        tone: 'warn',
-        source: src,
-        detail: gistOf(job.error, 120),
-      })
     if (isFollowUp(job.kind)) {
       // show the new review at once; GitHub can take a few seconds to list it, so look twice more
       const sync = () =>

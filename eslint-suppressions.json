@@ -954,14 +954,6 @@
       "count": 1
     }
   },
-  "src/next/shell/Alerts.tsx": {
-    "design/no-bare-button": {
-      "count": 1
-    },
-    "design/no-min-h-number": {
-      "count": 1
-    }
-  },
   "src/next/shell/Open.tsx": {
     "design/no-fixed-max-w-class": {
       "count": 1

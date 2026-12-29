@@ -1,5 +1,5 @@
 // One live connection for every Concierge tab (a SharedWorker): it holds the event stream, keeps the latest PR list,
-// board, health and alerts (applying their patches as they come), relays every event to each tab, and hands a tab that
+// board, health and signals (applying their patches as they come), relays every event to each tab, and hands a tab that
 // opens what is current at once, instead of each tab downloading it all and streaming on its own. What it does is in
 // liveCore.ts (so it can be tested); this is only the browser's side of it.
 import { createLive, type Msg } from './liveCore.ts'

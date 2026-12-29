@@ -1,6 +1,6 @@
 // A component of the app as the HTML it draws, for a test: node reads no JSX, so vite loads it (as it does for the
 // page) and React draws it once, with no browser. Effects do not run and nothing is asked of a server: what a page
-// has read is given to it by path (`reads`; what the event stream says, by its name: `live/alerts`). Enough to say which controls a state shows; how they look is `pnpm verify:ui`.
+// has read is given to it by path (`reads`; what the event stream says, by its name: `live/health`). Enough to say which controls a state shows; how they look is `pnpm verify:ui`.
 import { createRequire } from 'node:module'
 import type { ComponentType } from 'react'
 import type { QueryClient } from '@tanstack/react-query'

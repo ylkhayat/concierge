@@ -41,7 +41,7 @@ const dests = () => buildSnapshot(src(), { view: 'work' }).dests
 test('the snapshot never holds a secret, however it got into a title', () => {
   const s = src()
   s.prs[0].title = `leak ${CANARY} here`
-  s.alerts.push({ target: 'pr:x', tone: 'warn', text: `token ${CANARY}` })
+  s.wrong.push({ title: 'x', text: `token ${CANARY}` })
   s.tickets[0].title = `split ${CANARY.slice(0, 8)}${CANARY.slice(8)}`
   const { text } = buildSnapshot(s, { view: 'work', target: `pr:${CANARY}` })
   assert.ok(!text.includes(CANARY))
@@ -378,7 +378,7 @@ const fat = (): Source => ({
   ...src(),
   prs: [{ id: 'acme/web#104', title: 'PRTITLE-UNRELATED', state: 'open', ci: 'red', waiting: 1 }],
   tickets: [{ id: 'AC-200', title: 'TICKETTITLE-UNRELATED', state: 'Todo' }],
-  alerts: [{ target: 'pr:x', tone: 'warn', text: 'ALERT-UNRELATED' }],
+  wrong: [{ title: 'x', text: 'WRONG-UNRELATED' }],
   runs: [{ id: 'run-1', entity: 'exec', provider: 'claude', state: 'failed' }],
 })
 const promptFor = (q: string, page = { view: 'inbox' } as { view: string; target?: string }) => {
@@ -391,7 +391,7 @@ test('topic: agents and runs see runs and machines only', () => {
     const { topic, prompt } = promptFor(q)
     assert.equal(topic, 'runs', q)
     assert.match(prompt, /run-1/)
-    for (const x of ['PRTITLE', 'TICKETTITLE', 'ALERT', 'acme/web#104', 'AC-200', 'Daily budget'])
+    for (const x of ['PRTITLE', 'TICKETTITLE', 'WRONG', 'acme/web#104', 'AC-200', 'Daily budget'])
       assert.ok(!prompt.includes(x), `${q}: ${x}`)
   }
 })
@@ -399,7 +399,7 @@ test('topic: spend and cost see the usage only', () => {
   const { topic, prompt } = promptFor('how much did I spend this week')
   assert.equal(topic, 'usage')
   assert.match(prompt, /Spend today/)
-  for (const x of ['PRTITLE', 'TICKETTITLE', 'run-1', 'ALERT', 'Daily budget', 'mini'])
+  for (const x of ['PRTITLE', 'TICKETTITLE', 'run-1', 'WRONG', 'Daily budget', 'mini'])
     assert.ok(!prompt.includes(x), x)
 })
 test('topic: settings and accounts see the settings index only', () => {
@@ -419,7 +419,7 @@ test('topic: pull request and ticket words or ids see the work slice only', () =
 test('topic: unknown is a small overview, without runs, spend or settings', () => {
   const { topic, prompt } = promptFor('anything I should know')
   assert.equal(topic, 'overview')
-  for (const x of ['run-1', 'Spend today', 'Daily budget', 'ALERT']) assert.ok(!prompt.includes(x), x)
+  for (const x of ['run-1', 'Spend today', 'Daily budget', 'WRONG']) assert.ok(!prompt.includes(x), x)
   assert.equal(topicOf('hello', { view: 'agents' }), 'runs')
   assert.equal(topicOf('hello', { view: 'work', target: 'pr:a/b#1' }), 'work')
 })

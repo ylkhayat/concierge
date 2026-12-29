@@ -29,18 +29,7 @@ const save = () => {
 }
 
 import { cleanTies, tiedTo, tiesText, type Tied, TIE_KINDS, type TieKind } from './planTies.ts'
-import {
-  flowOf,
-  flowText,
-  loopWith,
-  projectsBefore,
-  seenTies,
-  standingOf,
-  standingText,
-  tiesOf,
-  unblocked,
-} from './planFlow.ts'
-import { alert } from './alerts.ts'
+import { flowOf, flowText, loopWith, projectsBefore, seenTies, standingOf, standingText, tiesOf } from './planFlow.ts'
 import { pendingOf, rawDesc, snapOf as syncedOf, takeTracker, type Synced } from './planSync.ts'
 import { haiku } from './ask.ts'
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
@@ -2107,26 +2096,6 @@ export async function flowTick(now = Date.now()) {
     .sort((a, b) => (a.trackedAt ?? '').localeCompare(b.trackedAt ?? ''))
     .slice(0, 6)
   for (const p of due) await refreshTracker(p.id).catch(() => {})
-  announceFlow()
-}
-/** Said once per plan and wait: what it waited for is done, it can start. */
-export function announceFlow() {
-  const all = plans()
-  let changed = false
-  for (const p of all) {
-    const { keep, freed } = unblocked(p.waited, flowOf(p, all), all)
-    if (freed.length)
-      alert(
-        { kind: 'system', id: `plan:${p.id}`, label: 'Plans', title: p.title },
-        `${freed.map((t) => `“${t}”`).join(' and ')} ${freed.length > 1 ? 'are' : 'is'} done: “${p.title}” ${keep.length ? 'waits for less now' : 'can start'}`,
-        'ok',
-      )
-    if (keep.join() !== (p.waited ?? []).join()) {
-      p.waited = keep.length ? keep : undefined
-      changed = true
-    }
-  }
-  if (changed) save()
 }
 export async function linkProject(id: string, projectId: string) {
   const p = planOf(id)

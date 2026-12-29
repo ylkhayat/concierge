@@ -160,18 +160,6 @@ test('an agent is counted once, where the Agents page lists it; a helper under i
   assert.equal(s.counts['acme/app']['agents-working'], 1)
 })
 
-test('alerts are counted by the thing they are about: what asks something of you, and the rest unseen', () => {
-  const u = (min: number, tone: 'you' | 'info') => ({ at: at(min), tone })
-  const s = of({
-    alerts: [
-      { updates: [u(5, 'you'), u(3, 'info')] },
-      { updates: [u(5, 'info')] },
-      { seen: at(1), updates: [u(5, 'you')] },
-    ],
-  })
-  assert.deepEqual(s.counts.all, { alerts: 1, 'alerts-unseen': 1 })
-})
-
 test('nothing at all: no number and nothing next', () => {
   assert.deepEqual(of({}), { counts: {}, next: {} })
 })

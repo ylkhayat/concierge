@@ -19,7 +19,7 @@ test('each part of the shell and each open item stops alone', () => {
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
   const app = read('./next/NextApp.tsx'),
     open = read('./next/shell/Open.tsx')
-  for (const part of ['Rail', 'Cursor', 'ChatDock', 'BottomBar', 'AlertsPopover', 'KeyHints', 'PaletteLive'])
+  for (const part of ['Rail', 'Cursor', 'ChatDock', 'BottomBar', 'KeyHints', 'PaletteLive'])
     assert.match(app, new RegExp(`<Caught what="[^"]+" line>\\s*<${part}\\b`), part)
   for (const page of ['StackLive', 'PrLive', 'TicketLive'])
     assert.match(open, new RegExp(`<Caught what="[^"]+">\\s*<${page}\\b`), page)

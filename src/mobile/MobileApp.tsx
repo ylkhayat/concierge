@@ -54,7 +54,7 @@ export function MobileApp() {
   const setEdge = (x: number | undefined) => setEdgeState((edgeAt.current = x))
   const live = stack.filter((e) => !e.leaving)
   const head = live.at(-1)
-  const { me, prs, exec, alerts, health, feed, feedOf } = useDeck(
+  const { me, prs, exec, health, feed, feedOf } = useDeck(
     head?.kind === 'pr' ? head.id : head?.kind === 'ticket' ? `ticket:${head.id}` : undefined,
   )
   const now = useNow()
@@ -138,7 +138,7 @@ export function MobileApp() {
     ) : tab === 'read' ? (
       <ReadTab prs={prs} tickets={tickets} onOpen={openId('read')} {...common} />
     ) : (
-      <AgentsTab prs={prs} tickets={tickets} alerts={alerts} onOpen={open} {...common} />
+      <AgentsTab prs={prs} tickets={tickets} onOpen={open} {...common} />
     )
 
   /** The name a page goes by in the "‹ Back" of the page over it. */

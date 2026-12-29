@@ -17,8 +17,7 @@
 //     caps: { usd, runs, spentUsd, runsStarted }, runs: string[],
 //     planner?: 'model' | 'fallback',  who wrote the plan; plannerNote? one line on why the model's plan was not used
 //     modelUsd,                  what the model's calls cost (plan, decisions, report); part of caps.spentUsd and of the cap
-//     report?,                   the closing report (<= 600 chars) once written; it is also posted to the dock's feed (an alert
-//                                'Conductor'), never to GitHub or Linear
+//     report?,                   the closing report (<= 600 chars) once written, on its page only: never posted to GitHub or Linear
 //     stopped?: { at, cancelled: string[], notUndone: string[] },   what stop-everything did, and what it could not undo
 //     canEdit,                   Advanced only: show the plan editor and the caps
 //     holder,                    false on a follower: show it read-only (every write below answers 409 'follower')

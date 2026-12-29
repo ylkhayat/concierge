@@ -257,12 +257,11 @@ test('K gives each shortcut its keys', () => {
 })
 
 test('the chat box leaves every single key of the places, the lists and the items to the page that has it', () => {
-  // (the alerts are a popover: nothing is typed anywhere while one is open)
-  const pages = [...Object.keys(PATHS), 'pr', 'alerts']
+  const pages = [...Object.keys(PATHS), 'pr']
   for (const [id, x] of Object.entries(SHORTCUTS)) {
     if (!['everywhere', 'list', 'item'].includes(x.where)) continue
     assert.ok(!x.page || pages.includes(x.page), `${id} is of the page "${x.page}", which is no place of the app`)
-    if (x.typing || x.verb === 'write' || x.page === 'alerts') continue
+    if (x.typing || x.verb === 'write') continue
     const kept = pageKeys({ page: x.page ?? 'work', item: x.where === 'item', pr: x.page === 'pr' })
     for (const w of waysOf(x.keys)) {
       const first = w.split(' ')[0]

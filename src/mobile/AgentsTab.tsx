@@ -2,9 +2,8 @@
 import { CircleEllipsis } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { RunEvent } from '../../server/lifecycle.ts'
-import { statusTone } from '../../shared/alerts.ts'
 import { short } from '../time.ts'
-import { api, type PrView, type TicketView, useDeck } from '../lib.ts'
+import { api, type PrView, type TicketView } from '../lib.ts'
 import { ticketState } from '../components/ExecList.tsx'
 import { entriesOf, inList } from '../../shared/inbox.ts'
 import { stateOfPr } from '../../shared/workState.ts'
@@ -53,7 +52,6 @@ function WorkingTicket({ t, toast, onOpen }: { t: TicketView; toast: Toast; onOp
 export function AgentsTab({
   prs,
   tickets,
-  alerts,
   now,
   toast,
   onOpen,
@@ -64,7 +62,6 @@ export function AgentsTab({
 }: {
   prs?: PrView[]
   tickets: TicketView[]
-  alerts: ReturnType<typeof useDeck>['alerts']
   now: number
   toast: Toast
   onOpen: (o: Open) => void
@@ -95,10 +92,6 @@ export function AgentsTab({
   )
   const workingPrs = (prs ?? []).filter((p) => atWork.has(`pr:${p.id}`)),
     workingTickets = tickets.filter((t) => atWork.has(`ticket:${t.id}`))
-  const news = alerts
-    .filter((a) => !a.seen || a.at > a.seen)
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 20)
   const at = useSignal('working')
   return (
     <Screen
@@ -108,7 +101,7 @@ export function AgentsTab({
         prs ? (
           <>
             {at ? <Count name="working" words /> : 'Nothing working'}
-            {` · ${news.length} update${news.length === 1 ? '' : 's'}${on(machine)}`}
+            {on(machine)}
           </>
         ) : (
           ' '
@@ -128,23 +121,6 @@ export function AgentsTab({
             {workingTickets.map((t) => (
               <WorkingTicket key={t.id} t={t} toast={toast} onOpen={onOpen} />
             ))}
-          </Group>
-          <Group head="Updates" n={news.length} folded={false}>
-            {news.map((a) => {
-              const last = a.updates.at(-1)
-              const tone = last && statusTone(last)
-              return (
-                <Cell
-                  key={a.key}
-                  dot={tone === 'wait' ? 'bg-wait' : tone === 'fail' ? 'bg-fail' : 'bg-ok'}
-                  text={a.title}
-                  sub={last?.text}
-                  trail={<span className="ios-num">{short(a.at, now)}</span>}
-                  onClick={((k) =>
-                    k === 'pr' || k === 'ticket' ? () => onOpen({ kind: k, id: a.target }) : undefined)(a.kind)}
-                />
-              )
-            })}
           </Group>
         </>
       )}
@@ -173,7 +149,7 @@ export function AgentsTab({
           })}
         </Group>
       )}
-      {runs && !runs.length && prs && !at && !news.length && (
+      {runs && !runs.length && prs && !at && (
         <Empty
           className="py-16"
           title="No agents at work"

@@ -1,6 +1,6 @@
 // One machine for replica.test.ts, in its own process: its own state folder (XDG_STATE_HOME), its own fleet (the
 // holder is HOLDER), its worker on DECK_WORKER_PORT. The holder changes its state when told on stdin, and
-// keeps a copy of it when asked; every machine prints its replica status, its PRs and its alerts whenever asked.
+// keeps a copy of it when asked; every machine prints its replica status, and its PRs whenever asked.
 if (process.env.WHOLE_SECONDS) {
   // a disk that keeps whole seconds (a folder mounted into a container): the rest of a time given to a file is dropped
   const { syncBuiltinESMExports } = await import('node:module')

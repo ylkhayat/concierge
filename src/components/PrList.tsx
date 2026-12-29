@@ -533,7 +533,7 @@ function Quick({ p, act }: { p: PrView; act: Act }) {
       what: 'pin' as const,
       Icon: Bookmark,
       on: !!p.pinned,
-      label: p.pinned ? 'Remove the bookmark' : 'Bookmark: keep it on top, and alert me when its state changes',
+      label: p.pinned ? 'Remove the bookmark' : 'Bookmark: keep it on top',
     },
     ...(!p.stack
       ? [

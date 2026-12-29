@@ -8,7 +8,6 @@ import { stale } from '../live.ts'
 import { storybookFile } from '../visuals.ts'
 import { compress } from 'hono/compress'
 import { createGzip, constants as zconst } from 'node:zlib'
-import { alertAs } from '../alerts.ts'
 import { condition } from '../conditions.ts'
 import { fleet } from '../fleet.ts'
 import { behind, overdue, readLatest, type Running } from '../versions.ts'
@@ -42,7 +41,6 @@ import { afterMerge, config, saveNow, state } from '../store.ts'
 import { setting } from '../paths.ts'
 import { hostOk } from '../guard.ts'
 import { every } from '../every.ts'
-import { agentOf, prTarget, ticketTarget } from './alertsFeed.ts'
 import { loginsOf } from './logins.ts'
 import { KEY_LABEL } from './scopeView.ts'
 import { readyHere, securityHere, signedInHere } from './stream.ts'
@@ -243,7 +241,7 @@ export async function adoptKeys() {
       .join(', ')}`,
   )
 }
-// every machine on the latest commit: read from GitHub, and an alert for one that stays behind past an update's time
+// every machine on the latest commit: read from GitHub, and a condition for one that stays behind past an update's time
 export async function checkVersions() {
   if (fleet.elsewhere()) return
   await readLatest().catch((e) => console.warn('versions:', (e as Error).message))
@@ -282,7 +280,7 @@ export type MachineReady = {
   state: 'signed-in' | 'key' | 'signed-out' | 'other-login' | 'no-answer'
   who?: string
 }
-// which account takes the work: when it moves to a fallback (a plan window spent, a limit, a lapsed sign-in), an alert
+// which account takes the work: when it moves to a fallback (a plan window spent, a limit, a lapsed sign-in), a condition
 // says so until it moves back, and the sidebar follows at once
 export let routedAs = ''
 export let exiting = false
@@ -379,15 +377,9 @@ export function startAlign() {
   every('adopt keys', () => adoptKeys(), 10 * 60_000)
   setTimeout(() => void checkVersions(), 30_000).unref()
   every('versions', () => checkVersions(), 5 * 60_000)
-  onCameBack((name, atStart) => {
+  onCameBack((name) => {
     pushConnectors(name)
     alignLater(name) // back online, however long it was away: brought in line, and what still differs is said
-    // a machine came online: said once, as a notification (pin), unless this one only just started and is seeing it for the first time
-    if (!atStart)
-      alertAs(
-        { kind: 'system', id: `machine:${name}`, label: 'Machines', title: `${name} is online` },
-        { action: 'machine-online', tone: 'info', pin: true, source: { kind: 'machine', name } },
-      )
   })
   app.get('/accounts/:id/machines', async (c) => {
     const a = accounts().find((x) => x.id === c.req.param('id'))
@@ -530,25 +522,6 @@ export function startAlign() {
     },
     30_000,
   )
-  // a run that has said nothing for a while: you hear about it, once per silence
-  bus.on('stalled', (key: string, label: string) => {
-    const p = state.prs[key]
-    if (p)
-      alertAs(prTarget(p), {
-        action: 'run-stuck',
-        tone: 'warn',
-        source: agentOf(label),
-        detail: 'no output for 15 minutes',
-      })
-    else if (key.startsWith('exec:'))
-      for (const id of state.execs[key.slice(5)]?.ids ?? [])
-        alertAs(ticketTarget(id), {
-          action: 'run-stuck',
-          tone: 'warn',
-          source: agentOf(label),
-          detail: 'no output for 15 minutes',
-        })
-  })
 
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     process.on(sig, () => void stopServer('asked'))

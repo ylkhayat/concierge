@@ -88,9 +88,9 @@ test('the server starts in an empty home and answers', async () => {
       }
       clearTimeout(slow)
       ac.abort()
-      // an empty home has no work and no agent (what the machine itself has to say is an alert)
+      // an empty home has no work and no agent (what is wrong with the machine itself is under Setup)
       const { counts, next } = JSON.parse(/event: signals\ndata: (.*)\n/.exec(got)![1]) as Signals
-      const work = Object.keys(counts.all ?? {}).filter((name) => !name.startsWith('alerts'))
+      const work = Object.keys(counts.all ?? {}).filter((name) => name !== 'setup' && name !== 'waiting-on-you')
       assert.deepEqual([work, next], [[], {}])
       assert.ok(got.indexOf('event: exec') < got.indexOf('event: signals'), 'after the lists they count')
     }

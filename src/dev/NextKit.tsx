@@ -602,8 +602,8 @@ function Rows() {
         <div className="min-w-0 rounded-card bg-bg-app py-2">
           <SectionLabel count={0}>Running</SectionLabel>
           <Empty quiet title="Nothing is running" />
-          <SectionLabel>Alerts</SectionLabel>
-          <ErrorState quiet title="Couldn't load the alerts" retry={() => {}} />
+          <SectionLabel>Runs</SectionLabel>
+          <ErrorState quiet title="Couldn't load the runs" retry={() => {}} />
         </div>
       </div>
     </Part>

@@ -17,7 +17,6 @@ import { continueExec } from './app/answers.ts'
 import { treeChain } from './app/selfCheck.ts'
 import { Engine, type Deps, type PrInfo, type RunInfo, type RunRef, type Tag } from './conductor.ts'
 import { ask } from './ask.ts'
-import { alert } from './alerts.ts'
 import { liveSource } from './assistantSnapshot.ts'
 import { factsOf, makeModel, say as askSay, type AskDeps } from './conductorAsk.ts'
 import { resolve, scoped } from './modelChoice.ts'
@@ -104,8 +103,6 @@ export const askDeps: AskDeps = {
 
 export const realDeps: Deps = {
   model: makeModel(askDeps),
-  feed: (c, text) =>
-    alert({ kind: 'system', id: `conductor:${c.id}`, label: 'Conductor', title: c.goal.slice(0, 80) }, text, 'info'),
   jobs,
   table: conductors,
   get ledger() {

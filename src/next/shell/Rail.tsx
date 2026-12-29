@@ -43,8 +43,8 @@ export function NavParts({
   icon?: LucideIcon
   label: string
   signal?: SignalAt
-  /** a quiet mark on the icon (something unseen) */
-  dot?: boolean
+  /** a quiet mark on the icon, and in a word why: said beside the name where the rail has names */
+  dot?: string
   keys?: string
   /** in the icon's place (an avatar, a repository's tile) */
   children?: ReactNode
@@ -57,6 +57,7 @@ export function NavParts({
         {dot && <span aria-hidden className="nav-dot" />}
       </span>
       <span className="nav-name">{label}</span>
+      {dot && <span className="nav-why">{dot}</span>}
       {keys && (
         <span aria-hidden className="nav-keys">
           <Kbd keys={keys} />
@@ -110,7 +111,7 @@ export const asItem = (p: Place): MenuItem => ({
   onSelect: p.go,
 })
 
-/** The rail or (with `side`) the sidebar, from 700 up. `head`: the repository switch. `foot`: alerts, the status
+/** The rail or (with `side`) the sidebar, from 700 up. `head`: the repository switch. `foot`: the status
  *  slot and you. */
 export function Rail({
   side,

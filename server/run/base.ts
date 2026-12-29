@@ -299,7 +299,7 @@ export function parseLine(line: string): Activity[] {
   return []
 }
 
-/** What each refusal in a run's result was: "Bash: git diff …", for the run's summary and its alert. */
+/** What each refusal in a run's result was: "Bash: git diff …", for the run's summary and its Activity. */
 export const refusalsOf = (r: any): string[] =>
   (r?.permission_denials ?? [])
     .map((d: any) => `${d.tool_name}: ${toolLabel(d.tool_name, d.tool_input ?? {})}`)

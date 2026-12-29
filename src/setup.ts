@@ -25,6 +25,11 @@ export function useSetup(): (SetupItem & { advanced?: boolean })[] | undefined {
 }
 const NONE: SetupItem[] = []
 
+/** Settings, Machines, from anywhere: a page of Advanced, so that level first (saved: Settings reads it as it opens). */
+export async function openMachines(basic: boolean) {
+  if (basic) await toLevel('advanced')
+  dispatchEvent(new CustomEvent('concierge:settings', { detail: { page: 'machines' } }))
+}
 /** Opens the page of Settings where it is put right (a machine that asks: the tab with who may open Concierge). */
 export async function openSetup(s: SetupItem & { advanced?: boolean }) {
   if (s.advanced) await toLevel('advanced') // (saved first: Settings reads the level again as it opens)

@@ -1,7 +1,6 @@
 // --- scope: this machine or the whole fleet --------------------------------------------------------------------------
 import { getMe } from '../github.ts'
-import { alertAs, alerts, seeAlerts } from '../alerts.ts'
-import { pin, pins, prText, prYours, ticketText, ticketYours, watch, type Seen } from '../pins.ts'
+import { endPins, pin, pins } from '../pins.ts'
 import { infraView } from '../infra.ts'
 import { fleet } from '../fleet.ts'
 import { fleetMachines } from '../perMachine.ts'
@@ -21,14 +20,13 @@ import { bodyOf } from '../routes/validate.ts'
 import { visualHeaders } from '../boardVisuals.ts'
 import { PinBody } from '../../shared/api.ts'
 import { machinesRoutes } from '../routes/machines.ts'
-import { prTarget, ticketTarget } from './alertsFeed.ts'
-import { type PrView, sigOfPrKey, views } from './core.ts'
+import { sigOfPrKey } from './core.ts'
 import { inboxRoutes, wake, type Deps as InboxDeps } from '../routes/inbox.ts'
 import { fixesOf, repliesOf, type HeldPr } from '../held.ts'
 import { pendingFor } from '../fixes.ts'
 import { draftsFor } from '../replies.ts'
 import { every } from '../every.ts'
-import { type TicketView, execBoard, sigOfTicketKey, ticketViews } from './ticketBoard.ts'
+import { execBoard, sigOfTicketKey, ticketViews } from './ticketBoard.ts'
 import { forgetMachine, sharedChanged } from './webhookSetup.ts'
 import { app } from './works.ts'
 import { signinHere } from './align.ts'
@@ -115,39 +113,15 @@ export async function heldTarget(c: { req: { path: string; json: <T>() => Promis
   }
   return undefined
 }
-// each change of a bookmarked item's state is an alert; a merged, closed or done one loses its bookmark
+// a merged, closed or done item loses its bookmark
 export function watchPins() {
-  const keys = Object.keys(pins())
-  if (!keys.length) return
-  const prs = keys.some((k) => k.startsWith('pr:')) ? new Map(views().map((p) => [p.id, p])) : new Map<string, PrView>()
-  const tickets = keys.some((k) => k.startsWith('ticket:'))
-    ? new Map(ticketViews().map((t) => [t.id, t]))
-    : new Map<string, TicketView>()
-  const now: Seen[] = keys.flatMap((key): Seen[] => {
-    const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
-    if (kind === 'pr') {
-      const raw = state.prs[id]
-      if (raw?.closed) return [{ key, text: 'Closed or merged', you: false, gone: true }]
-      const p = prs.get(id)
-      return p ? [{ key, text: prText(p), you: prYours(p.status, !!p.mine) }] : []
-    }
-    const t = tickets.get(id)
-    return t ? [{ key, text: ticketText(t.bucket), you: ticketYours(t.bucket), gone: t.bucket === 'closed' }] : []
-  })
-  for (const ch of watch(now)) {
-    const [kind, id] = [ch.key.slice(0, ch.key.indexOf(':')), ch.key.slice(ch.key.indexOf(':') + 1)]
-    const target = kind === 'pr' ? state.prs[id] && prTarget(state.prs[id]) : ticketTarget(id)
-    if (target)
-      alertAs(target, {
-        action: ch.gone ? (/merged/i.test(ch.text) ? 'merged' : 'closed') : 'status-changed',
-        tone: ch.you ? 'you' : ch.gone ? 'ok' : 'info',
-        needs: ch.you,
-        pin: true,
-        source: { kind: 'concierge', name: 'Bookmark' },
-        detail: ch.text,
-        text: ch.text,
-      })
-  }
+  if (!Object.keys(pins()).length) return
+  endPins((key) =>
+    key.startsWith('pr:')
+      ? !!state.prs[key.slice(3)]?.closed
+      : execBoard.tickets.some((t) => `ticket:${t.id}` === key) &&
+        ticketViews().some((t) => `ticket:${t.id}` === key && t.bucket === 'closed'),
+  )
 }
 export let pinsSoon: ReturnType<typeof setTimeout> | undefined
 export const pinsLater = () => {
@@ -309,7 +283,6 @@ export function startScopeView() {
       409,
     )
   })
-  app.get('/alerts', (c) => c.json(alerts()))
   // dim a ticket for now: it stays listed, faded and last in its group, until its state changes
   app.post('/exec/tickets/:id/dim', async (c) => {
     const { on } = await c.req.json<{ on?: boolean }>()
@@ -356,11 +329,6 @@ export function startScopeView() {
   })
   bus.on('change', pinsLater)
   bus.on('exec', pinsLater)
-  app.post('/alerts/seen', async (c) => {
-    const { keys } = await c.req.json<{ keys?: string[] }>().catch(() => ({ keys: undefined }))
-    seeAlerts(keys)
-    return c.json({ ok: true })
-  })
   // machine: which of two machines runs it (DECK_NAME), so crit links opened through the shared link reach this one.
   app.get('/me', async (c) =>
     c.json({

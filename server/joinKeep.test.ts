@@ -22,7 +22,7 @@ test('a waiting ask is kept in a private file without any key, and is there afte
   assert.equal(a.state, 'waiting')
   assert.equal(statSync(FILE).mode & 0o777, 0o600)
   assert.ok(!readFileSync(FILE, 'utf8').includes('k'.repeat(64)))
-  j.restoreJoins(-1) // the server started again: the Map is gone, the file is read
+  j.restoreJoins() // the server started again: the Map is gone, the file is read
   assert.deepEqual(
     j.waiting().map((w) => [w.id, w.name, w.code]),
     [[a.id, 'laptop', a.code]],
@@ -32,7 +32,7 @@ test('a waiting ask is kept in a private file without any key, and is there afte
   const s = (await j.status(a.id, '127.0.0.1', 10)) as { state: string; setup?: { key: string; name: string } }
   assert.deepEqual([s.state, s.setup?.name, s.setup?.key], ['approved', 'laptop', 'k'.repeat(64)])
   // the decision is kept too: another restart still answers it, and nothing waits any more
-  j.restoreJoins(-1)
+  j.restoreJoins()
   assert.equal(j.waiting().length, 0)
   assert.equal(((await j.status(a.id, '127.0.0.1')) as { state: string }).state, 'approved')
   // and still only to the address that asked
@@ -53,18 +53,18 @@ test('an old ask, a damaged file and a file with strange entries give nothing ba
       { ...ok, extra: 'x', key: 'secret' },
     ]),
   )
-  j.restoreJoins(-1)
+  j.restoreJoins()
   assert.deepEqual(
     j.waiting().map((w) => w.id),
     ['a1'],
   )
   writeFileSync(FILE, '{ not json')
-  j.restoreJoins(-1)
+  j.restoreJoins()
   assert.equal(j.waiting().length, 0)
   writeFileSync(FILE, '{"a":1}')
-  j.restoreJoins(-1)
+  j.restoreJoins()
   assert.equal(j.waiting().length, 0)
   writeFileSync(FILE, '[]')
-  j.restoreJoins(-1)
+  j.restoreJoins()
   assert.equal(j.waiting().length, 0)
 })

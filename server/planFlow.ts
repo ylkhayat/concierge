@@ -242,17 +242,3 @@ export function flowText(p: Flowing, all: Flowing[]): string {
     ? `Where this plan stands among the others (from the trackers):\n${lines.map((l) => `- ${l}`).join('\n')}`
     : ''
 }
-
-/**
- * What changed since the plans a plan waited for were last noted: the ones that are done now. `waited` is the list
- * kept on the plan; returns the new list to keep and the titles to announce.
- */
-export function unblocked(waited: string[] | undefined, f: Flow, all: Flowing[]): { keep: string[]; freed: string[] } {
-  const keep = f.waits.map((w) => w.id)
-  const freed = (waited ?? [])
-    .filter((id) => !keep.includes(id))
-    .map((id) => all.find((x) => x.id === id))
-    .filter((x): x is Flowing => !!x && standingOf(x).state === 'done')
-    .map((x) => x.title)
-  return { keep, freed }
-}

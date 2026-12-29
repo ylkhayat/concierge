@@ -7,9 +7,7 @@ import { ghBudget, githubTraffic, outside, poll, slowedUntil } from '../github.t
 import { hookLive } from '../hooks.ts'
 import { trackTurns } from '../turns.ts'
 import { decisionsOnly, noPublish, type NextSteps } from '../next.ts'
-import { alertAs } from '../alerts.ts'
 import { condition, lasting } from '../conditions.ts'
-import { outsideAction } from '../../shared/alerts.ts'
 import { pins } from '../pins.ts'
 import { fleet } from '../fleet.ts'
 import { machines } from '../machines.ts'
@@ -41,7 +39,7 @@ import { config, overBudget, save, spentToday, state, type BaseTask, type Pr, to
 import { every } from '../every.ts'
 import { unawaited } from '../unawaited.ts'
 import { gateOn, publishOn, waitingForPublish } from '../publish.ts'
-import { agentWork, ciChanges, prTarget } from './alertsFeed.ts'
+import { agentWork, ciChanges } from './alertsFeed.ts'
 import { planOf } from './drive.ts'
 import { replanningWhy } from './drivers.ts'
 import { answeredAt, driveKey, driveOf } from './handoff.ts'
@@ -508,7 +506,7 @@ async function syncNow(light: boolean) {
 
 /**
  * What follows reading PRs from GitHub, whether a poll read them or a webhook named them: others' doings into each
- * PR's Activity and the alerts, a new review request alerted (and started, with auto-review), worktrees of a PR that
+ * PR's Activity, a new review request started (with auto-review), worktrees of a PR that
  * just closed, a new head explained, stacks aligned. One path, so a webhook changes nothing in how it is told.
  */
 export function afterSync(fresh: string[], openBefore: Set<string>) {
@@ -523,34 +521,12 @@ export function afterSync(fresh: string[], openBefore: Set<string>) {
     for (const p of justClosed) {
       const text = p.merged ? `Merged into ${p.base}` : 'Closed without being merged'
       note(`pr:${p.id}`, { at: p.closedAt ?? new Date().toISOString(), kind: 'event', text })
-      alertAs(prTarget(p), {
-        action: p.merged ? 'merged' : 'closed',
-        tone: p.merged ? 'ok' : 'info',
-        source: { kind: 'github' },
-        text,
-      })
     }
     ciChanges()
     trackTurns() // a PR whose head moved: how it changed direction, in the background
     // what others did since the last sync goes into each PR's Activity, as outside events
     for (const e of outside.splice(0)) {
       note(e.id, { at: e.at ?? new Date().toISOString(), kind: 'event', who: e.who, text: e.text })
-      const p = state.prs[e.id]
-      if (p) {
-        const o = outsideAction(e.text, e.who),
-          mine = p.mine && !e.info
-        alertAs(prTarget(p), {
-          action: o.action,
-          detail: o.detail,
-          tone: mine ? 'you' : 'info',
-          needs: mine && o.action !== 'pushed',
-          source: {
-            kind: e.who ? 'person' : 'github',
-            ...(e.who && { name: e.who.split(', ')[0], ...(e.who === p.author.login && { avatar: p.author.avatar }) }),
-          },
-          text: e.who ? `${e.who}: ${e.text}` : e.text,
-        })
-      }
     }
     // First ever poll: show the backlog but only auto-run requests that arrive from now on.
     if (!state.seeded) {
@@ -560,13 +536,6 @@ export function afterSync(fresh: string[], openBefore: Set<string>) {
       for (const id of fresh) {
         const pr = state.prs[id]
         if (!pr) continue
-        if (!pr.mine)
-          alertAs(prTarget(pr), {
-            action: 'review-requested',
-            tone: 'you',
-            needs: true,
-            source: { kind: 'person', name: pr.author.login, avatar: pr.author.avatar },
-          })
         if (state.autoStart && autoReviews(pr)) byItself(() => enqueue(pr))
       }
     // a PR an agent already reviewed, pushed to since and not yet decided on: the review read a head that's gone, so it
@@ -607,14 +576,7 @@ export function afterSync(fresh: string[], openBefore: Set<string>) {
       () => {
         bus.emit('change')
         alignStacks(Object.values(state.prs))
-        for (const p of linkStacks(Object.values(state.prs)))
-          alertAs(prTarget(p), {
-            action: 'stack-unlinked',
-            tone: 'warn',
-            source: { kind: 'github' },
-            detail: `built on #${p.stack![p.stack!.findIndex((s) => s.number === p.number) - 1]?.number ?? '?'}`,
-            text: `Not in its stack on GitHub: it is built on #${p.stack![p.stack!.findIndex((s) => s.number === p.number) - 1]?.number ?? '?'}, but reviewers see it on its own. Link into stack puts it there.`,
-          })
+        linkStacks(Object.values(state.prs))
       },
       (e) => console.error('stack check:', e.message),
     )

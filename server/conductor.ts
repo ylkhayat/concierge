@@ -107,8 +107,6 @@ export type Deps = {
   planner?: Planner
   /** stage B: the model's plan, decisions and report (conductorAsk.ts makeModel); absent, only fakePlanner and no decisions */
   model?: Model
-  /** the report goes to the dock's feed (alerts.ts); never to GitHub or Linear */
-  feed?(c: Conductor, text: string): void
 }
 const DECIDABLE: Step['kind'][] = ['start_run', 'drive_stack', 'restack', 'wait_for']
 export type PlannedBy = { steps: StepSpec[]; ai: Ai }
@@ -536,10 +534,8 @@ export class Engine {
         })
       : undefined
     const text = r?.ok ? r.text : facts
-    let wrote = false
-    const w = this.d.table.update(cid, (x) => {
+    this.d.table.update(cid, (x) => {
       if (x.plan.ai?.report) return false
-      wrote = true
       x.plan.ai = {
         ...x.plan.ai,
         usd: (x.plan.ai?.usd ?? 0) + (r?.usd ?? 0),
@@ -549,7 +545,6 @@ export class Engine {
       }
       x.spentUsd += r?.usd ?? 0
     })
-    if (wrote && w) this.d.feed?.(w, text)
   }
 
   /** May this step start now? Caps, who is busy, and what needs a press, in that order of cheapness. Called by the tick and again by the job. */

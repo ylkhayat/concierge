@@ -1,15 +1,7 @@
 // The new shell's first moments, before the setup check answers: its frame at its final geometry (the rail or the
 // sidebar, the list column with its heading and still rows, the main pane), so nothing moves when the data lands.
 // The places, the list and the chat box come into slots that are already there.
-import {
-  Activity as Pulse,
-  Bell,
-  ClipboardList,
-  Inbox as InboxIcon,
-  Layers,
-  Network,
-  type LucideIcon,
-} from 'lucide-react'
+import { Activity as Pulse, ClipboardList, Inbox as InboxIcon, Layers, Network, type LucideIcon } from 'lucide-react'
 import { useBasic } from '../../level.ts'
 import { Reading } from '../inbox/Rows.tsx'
 import { NavParts } from './Rail.tsx'
@@ -82,9 +74,6 @@ export function ShellBoot() {
               </span>
             ))}
             <span className="flex-1" />
-            <span className="nav-item">
-              <NavParts icon={Bell} label="Alerts" />
-            </span>
             <span className="nav-item">
               <NavParts label="You">
                 <span className="avatar" />

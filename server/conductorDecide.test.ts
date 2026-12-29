@@ -24,7 +24,6 @@ function world(file = join(dir(), 's.db'), model?: Partial<Model>) {
     large: [] as boolean[],
     decisions: [] as DecideInput[],
     reports: 0,
-    feed: [] as string[],
     answer: (() => ({ ok: true, choice: 'retry', reason: 'flaky', usd: 0.01, cached: false })) as (
       i: DecideInput,
     ) => Decision,
@@ -84,7 +83,6 @@ function world(file = join(dir(), 's.db'), model?: Partial<Model>) {
     stop: () => 'stopped',
     note: () => {},
     model: m,
-    feed: (_c, text) => w.feed.push(text),
   }
   return { ...w, w, db, jobs, table, engine: new Engine(deps) }
 }
@@ -266,7 +264,6 @@ test('the report: one model call at the end, stored on the conductor, posted to 
   assert.equal(d.status, 'done')
   assert.equal(x.w.reports, 1)
   assert.equal(d.plan.ai!.report, 'All went well.')
-  assert.deepEqual(x.feed, ['All went well.'])
   assert.equal(viewOf(d, { advanced: false, holder: true }).report, 'All went well.')
   assert.equal(d.spentUsd, 0.02)
   // a restart does not write it twice
@@ -283,7 +280,6 @@ test('the report: one model call at the end, stored on the conductor, posted to 
   await go(y)
   assert.match(y.table.get(e.id)!.plan.ai!.report!, /done/)
   assert.equal(y.table.get(e.id)!.plan.ai!.reportBy, 'facts')
-  assert.equal(y.feed.length, 1)
 })
 
 test('a stopped conductor writes no report', async () => {

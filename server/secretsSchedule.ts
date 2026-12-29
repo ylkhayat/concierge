@@ -101,7 +101,7 @@ let started = false
 export function startBackups() {
   if (started) return
   started = true
-  // (a failure is the alert's to say, not a log line's at every try)
+  // (a failure is the condition's to say, not a log line's at every try)
   const quiet = (f: () => Promise<unknown>) => () => f().catch(() => {})
   every(
     'secrets backup',

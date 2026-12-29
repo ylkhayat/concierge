@@ -1,8 +1,7 @@
-// Health, said only when something is wrong. The rail keeps one place for it: empty while everything works, and when
-// something doesn't, the icon of the worst problem (Offline, Sign in, Budget…) in its tone. Pressing it goes to the fix (a
-// Settings page, or a reload); there is no panel to open and read. What used to sit in a status panel lives where it
-// is used: the publish switch beside Send, agents on Agents, machines, spend and versions in Settings.
-import { AlertTriangle, ArrowUpCircle, Check, RefreshCw, WifiOff, type LucideIcon } from 'lucide-react'
+// The rail's foot, over You: one place, empty while all is well. It says that the page lost Concierge (Offline), that it is
+// older than it (Reload), or that an update is under way. What is wrong with Concierge itself is in the Inbox, under
+// Setup; a version to take and a machine that is down are a dot on You, with the word beside it and a row of its menu.
+import { AlertTriangle, Check, RefreshCw, WifiOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAct } from '../../act.ts'
 import { takeNewer } from '../../fresh.ts'
@@ -10,44 +9,11 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { api } from '../../lib.ts'
 import { useLoad } from '../../components/Load.tsx'
 import { Button } from '../../design/Button.tsx'
-import { TONE } from '../../design/tone.ts'
-import { useConnected, useHealthOf } from '../../live.ts'
+import { useConnected } from '../../live.ts'
 import { refresh, useApi } from '../../query.ts'
-import type { SettingsTab } from '../../settings/shared.ts'
 import { sha, VERSION } from '../../version.ts'
 import { NavParts } from './Rail.tsx'
-import { troublesOf, type Trouble } from './statusState.ts'
-
-const ICON: Partial<Record<Trouble['id'], LucideIcon>> = { offline: WifiOff, reload: RefreshCw, update: ArrowUpCircle }
-
-/** What is wrong now, worst first (statusState.ts troublesOf), from what the page already reads. */
-export function useTroubles(): Trouble[] {
-  const connected = useConnected(),
-    load = useLoad()
-  const h = useHealthOf((x) => ({
-    error: !!x.pollError,
-    slowed: x.traffic?.slowedUntil,
-    cap: x.settings?.dailyBudgetUsd ?? null,
-    spent: x.spentToday ?? 0,
-  }))
-  const claude = useApi<{ loggedIn?: boolean }>('/claude-auth', { staleTime: 60_000 }).data?.loggedIn
-  const u = useApi<{ version?: string; deployed?: string; latest?: { sha: string } }>('/update', {
-    staleTime: 60_000,
-  }).data
-  if (!h) return [] // not read yet: nothing is known to be wrong
-  const runs = u?.version ? sha(u.version) : u?.deployed
-  return troublesOf({
-    connected,
-    syncFailed: h.error,
-    syncPaused: !!h.slowed && h.slowed > Date.now(),
-    claude,
-    machinesDown: (load?.machines ?? []).filter((m) => !m.up).length,
-    machinesUp: (load?.machines ?? []).filter((m) => m.up).length + 1, // (this machine answers: you are reading it)
-    budgetPct: h.cap ? (h.spent / h.cap) * 100 : undefined,
-    stale: !!u?.version && u.version !== VERSION,
-    behind: !!u?.latest && !!runs && !u.latest.sha.startsWith(runs) && !runs.startsWith(u.latest.sha),
-  })
-}
+import { troubleOf, type Trouble } from './statusState.ts'
 
 type UpdateView = {
   version?: string
@@ -89,30 +55,33 @@ export function useUpdate() {
   useEffect(() => {
     if (watched && stale && !busy) takeNewer()
   }, [watched, stale, busy])
-  return { busy, current, behind: behindOf(u), says: u?.status?.text, error: act.error, run: () => void act.run() }
+  const connected = useConnected()
+  const down = (useLoad()?.machines ?? []).filter((m) => !m.up).map((m) => m.name)
+  return {
+    trouble: troubleOf({ connected, stale }),
+    /** the machines that do not answer */
+    down,
+    busy,
+    current,
+    behind: behindOf(u),
+    says: u?.status?.text,
+    error: act.error,
+    run: () => void act.run(),
+  }
 }
 
-/** What pressing a trouble does: its Settings page, a reload, the update itself, or nothing where only waiting helps. */
-export const fixOf = (t: Trouble, onSettings: (tab: SettingsTab) => void, update?: () => void) =>
-  t.id === 'reload' ? takeNewer : t.id === 'update' && update ? update : t.fix ? () => onSettings(t.fix!) : undefined
+/** Pressing it: a reload; nothing helps offline but waiting. */
+export const fixOf = (t: Trouble) => (t.id === 'reload' ? takeNewer : undefined)
 
-/** The rail's one place for health: EMPTY (and kept) while everything works. A problem shows its icon in its tone,
- *  with every problem's sentence in the tip, and pressing it goes to the fix. An update under way shows its spinner
- *  here; that a newer version is out is not a problem: it is a dot on You and the first row of its menu. */
 export function StatusSlot({
-  troubles,
   up,
   side,
-  onSettings,
 }: {
-  troubles: Trouble[]
   up: ReturnType<typeof useUpdate>
   /** the labelled sidebar: the word is drawn beside the icon */
   side: boolean
-  onSettings: (tab: SettingsTab) => void
 }) {
-  const all = troubles.filter((x) => x.id !== 'update'),
-    t = all[0]
+  const t = up.trouble
   const tipSide = side ? 'top' : 'right'
   if (up.busy || up.error || (up.current && !t))
     return (
@@ -138,21 +107,20 @@ export function StatusSlot({
       </div>
     )
   if (!t) return <div aria-hidden className="status-slot" />
-  const Icon = ICON[t.id] ?? AlertTriangle
-  const tone = t.tone === 'accent' ? 'text-accent-text' : TONE[t.tone].text
+  const Icon = t.id === 'offline' ? WifiOff : RefreshCw
   return (
     <div className="status-slot">
       <Button
         variant="ghost"
         label={`${t.word}: ${t.says}`}
-        tip={all.map((x) => x.says).join('\n')}
+        tip={t.says}
         tipSide={tipSide}
-        onClick={fixOf(t, onSettings)}
+        onClick={fixOf(t)}
         className="nav-item"
       >
         {/* the icon wears the tone; the word stays ink */}
         <NavParts label={t.word}>
-          <Icon aria-hidden className={tone} />
+          <Icon aria-hidden className={t.tone === 'fail' ? 'text-fail-text' : 'text-accent-text'} />
         </NavParts>
       </Button>
     </div>

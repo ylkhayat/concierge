@@ -6,7 +6,6 @@ import { watch as fsWatch } from 'node:fs'
 import { join } from 'node:path'
 import { stale } from '../live.ts'
 import { tokenChanged } from '../github.ts'
-import { alertAs } from '../alerts.ts'
 import { condition } from '../conditions.ts'
 import { runs, totals } from '../lifecycle.ts'
 import { fleet } from '../fleet.ts'
@@ -20,7 +19,7 @@ import { WORK_DIR, makeClones, CLONES } from '../config.ts'
 import { replicaStatus } from '../replica.ts'
 import { laneByModel } from '../laneModel.ts'
 import { checks } from '../setup.ts'
-import { config, state, STATE_DIR, addSpend, save } from '../store.ts'
+import { config, state, STATE_DIR, addSpend } from '../store.ts'
 import { watchTailnet } from '../tailscale.ts'
 import { gitIdentity } from '../gitIdentity.ts'
 import { skillsAdviceRoutes } from '../routes/skillsAdvice.ts'
@@ -68,7 +67,7 @@ export const forgetMachine = async (name?: string) => {
     await rm(join(STATE_DIR, 'hosts', `${name}.json`), { force: true })
   return true
 }
-// the machines out of step for 5 minutes (the one followed doesn't answer, or files can't come over): an alert that
+// the machines out of step for 5 minutes (the one followed doesn't answer, or files can't come over): a condition that
 // clears itself once they are back in step
 export let outOfStep: number | undefined
 // the Intent and Understanding discussions beside a PR or ticket (discussions.ts). target: "pr:<id>" or "ticket:<id>"
@@ -98,25 +97,6 @@ export async function readUpstream() {
       .filter(Boolean)
       .map((l) => ({ sha: l.slice(0, l.indexOf(' ')), subject: l.slice(l.indexOf(' ') + 1) })),
   }
-}
-// a fork behind the original repo: said now and then (every 3 days at most, or sooner once it is 10 commits further)
-export async function remindUpstream() {
-  const up = await readUpstream()
-  if (!up?.behind) return
-  const last = state.upstreamTold
-  if (last && Date.now() - Date.parse(last.at) < 3 * 86400_000 && up.behind < last.behind + 10) return
-  state.upstreamTold = { at: new Date().toISOString(), behind: up.behind }
-  save('upstreamTold')
-  alertAs(
-    { kind: 'system', id: 'upstream', label: 'Concierge updates', title: 'Concierge updates' },
-    {
-      action: 'update-available',
-      tone: 'info',
-      source: { kind: 'concierge' },
-      detail: `${up.behind} new commit${up.behind === 1 ? '' : 's'}`,
-      text: `The original Concierge has ${up.behind} new commit${up.behind === 1 ? '' : 's'} your fork lacks: Settings → Machines → Updates merges them`,
-    },
-  )
 }
 // "now": restart even with agents working (they continue after, losing what ran in their background)
 // this machine's update log (bin/update writes update.<machine>.log), else the shared one of an older install
@@ -319,8 +299,6 @@ export function startWebhookSetup() {
       upstream: up && { ...up, note: note?.replace(/^.*?\d{4}: /, '') },
     }) // the build this server runs (bin/update)
   })
-  setTimeout(() => void remindUpstream(), 60_000).unref()
-  every('upstream reminder', () => remindUpstream(), 3600_000)
   app.post('/update', async (c) => {
     const { now, upstream } = await c.req
       .json<{ now?: boolean; upstream?: boolean }>()

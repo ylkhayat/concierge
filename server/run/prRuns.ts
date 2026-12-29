@@ -835,7 +835,6 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
       kind: 'event',
       text: `No output for ${STALL_MS / 60_000} minutes: the agent may be stuck (a hung command, or waiting on a background task). Stop it under Running if it doesn't move.`,
     })
-    bus.emit('stalled', o.key, o.label)
   }, 60_000)
   watch.unref()
   // how long handling a piece of agent output holds the thread (scrub, parse, log): measured to the end of the event
@@ -1759,7 +1758,7 @@ export function stopAll() {
  * one whose result is already in was only waiting on a background task, so it is done.
  */
 /**
- * Runs the last server marked done while it was stopping: what follows a finish (the alert, a prep handing over to its
+ * Runs the last server marked done while it was stopping: what follows a finish (its Activity, a prep handing over to its
  * tickets, a stack's submit, a handover) never happened, because nothing was left to do it. Said again now, once.
  */
 export function followUnfollowed() {

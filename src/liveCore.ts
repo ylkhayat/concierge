@@ -1,5 +1,5 @@
 // What the live worker (liveWorker.ts) does, with the browser taken out so it can be tested: one event stream held for
-// every tab, the latest PR list, board, health and alerts kept (patches applied as they come), and what is sent to the
+// every tab, the latest PR list, board, health and signals kept (patches applied as they come), and what is sent to the
 // tabs. It remembers the id of the last event it got and says it when it opens the stream again (?last=), so the server
 // sends what was missed ('resync' when it can't); and it opens the stream again when nothing was heard for a while
 // (the server says 'ping' every 20 s, so a quiet stream is a dead one: a proxy that dropped it without telling anyone).
@@ -30,7 +30,6 @@ const NAMES = [
   'signals',
   'notices',
   'health',
-  'alerts',
   'activity',
   'stale',
   'resync',
@@ -46,7 +45,7 @@ export function createLive(o: {
   let es: Source | undefined
   let open = false
   let prs: { id: string }[] | undefined, exec: { tickets: { id: string }[] } | undefined
-  let health: string | undefined, alerts: string | undefined, signals: string | undefined, notices: string | undefined
+  let health: string | undefined, signals: string | undefined, notices: string | undefined
   let hello: string | undefined // this stream's id (the server's first word): the tabs read their feeds with it
   let lastId: string | undefined // the id of the last event that had one: what the server resumes from
   let wait = 1000,
@@ -116,7 +115,6 @@ export function createLive(o: {
           const d = JSON.parse(data)
           exec = { ...exec, ...d.meta, tickets: patched(exec.tickets, d) }
         } else if (name === 'health') health = data
-        else if (name === 'alerts') alerts = data
         else if (name === 'signals') signals = data
         else if (name === 'notices') notices = data
         o.send({ type: name, data })
@@ -139,7 +137,6 @@ export function createLive(o: {
       if (signals) m.push({ type: 'signals', data: signals })
       if (notices) m.push({ type: 'notices', data: notices })
       if (health) m.push({ type: 'health', data: health })
-      if (alerts) m.push({ type: 'alerts', data: alerts })
       return m
     },
   }

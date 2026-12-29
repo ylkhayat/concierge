@@ -1,10 +1,9 @@
-// Live state: the PR list, the board, the machine's health, the alerts and the runs' feeds, as the event stream
+// Live state: the PR list, the board, the machine's health and the runs' feeds, as the event stream
 // (/api/events) says them. They live in the one cache the reads live in (query.ts), under ['live', …]: a patch from
 // the stream is written there, and each part of the page reads its own share through a selector, so a change to one
 // PR draws that PR's row and page again and nothing else. Nothing here asks on a timer.
 import { skipToken, useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import type { Alert } from '../server/alerts.ts'
 import type { Notice } from '../server/notices.ts'
 import {
   api,
@@ -28,7 +27,6 @@ export const LIVE = {
   prs: ['live', 'prs'],
   exec: ['live', 'exec'],
   health: ['live', 'health'],
-  alerts: ['live', 'alerts'],
   signals: ['live', 'signals'],
   notices: ['live', 'notices'],
   connected: ['live', 'connected'],
@@ -111,7 +109,6 @@ function connect(scope: string | undefined): () => void {
   })
   es.addEventListener('signals', (e) => put(LIVE.signals, JSON.parse(e.data) as Signals))
   es.addEventListener('notices', (e) => put(LIVE.notices, JSON.parse(e.data) as Notice[]))
-  es.addEventListener('alerts', (e) => put(LIVE.alerts, JSON.parse(e.data) as Alert[]))
   // a run's lines arrive many a second: gathered, and applied a few times a second, so a feed is drawn once for a
   // burst instead of once a line. Only feeds already read are kept (one never opened is read whole when it opens)
   let lines: { id: string; a: Activity }[] = [],
@@ -187,8 +184,6 @@ export const useExec = () => useKept<ExecView>(LIVE.exec)
 export const useExecOf = <R>(select: (exec: ExecView) => R) => useKept(LIVE.exec, select)
 export const useHealth = () => useKept<Health>(LIVE.health)
 export const useHealthOf = <R>(select: (health: Health) => R) => useKept(LIVE.health, select)
-const NO_ALERTS: Alert[] = []
-export const useAlerts = () => useKept<Alert[]>(LIVE.alerts) ?? NO_ALERTS
 /** The last things that were news (server/notices.ts); undefined until the stream says. */
 export const useNotices = () => useKept<Notice[]>(LIVE.notices)
 /** The signals (signals.ts reads one by its name). */
@@ -371,11 +366,10 @@ export function useDeck(key: string | undefined | ((exec?: ExecView) => string |
     prs = usePrs(),
     health = useHealth(),
     connected = useConnected(),
-    exec = useExec(),
-    alerts = useAlerts()
+    exec = useExec()
   const selected = typeof key === 'function' ? key(exec) : key
   const feed = useFeed(selected)
   // one item's feed, right from the render that opens it: the open one's, else what is kept
   const feedOf = (k: string) => (k === selected ? feed : (peekFeed(k) ?? NO_LINES))
-  return { me, prs, health, connected, feed, feedOf, exec, alerts }
+  return { me, prs, health, connected, feed, feedOf, exec }
 }

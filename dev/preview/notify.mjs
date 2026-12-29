@@ -1,4 +1,4 @@
-// What the page would notify, for an alert pushed live by the mock (/mock/notice), with the browser's Notification stubbed:
+// What the page would notify, for a notice pushed live by the mock (/mock/notice), with the browser's Notification stubbed:
 //   node dev/preview/notify.mjs <out file>
 // Away (the window is not in front: headless without focus), and in front (focus emulated) on another page, on that very
 // item and in the Inbox; with one switch off. Prints title / body / tag, or the toast's words, or nothing.

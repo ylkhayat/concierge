@@ -1,7 +1,6 @@
 // The plans routes, out of server/index.ts: mounted on the API there.
 import { saveConfig, userConfig } from '../config.ts'
 import {
-  announceFlow,
   putInitiative,
   splitIntoProjects,
   quickAsk,
@@ -250,7 +249,6 @@ export function plansRoutes(app: App) {
     try {
       await refreshTracker(p.id)
       for (const t of tiedView(p).slice(0, 8)) await refreshTracker(t.id).catch(() => {})
-      announceFlow()
       return c.json(withHistory(planOf(p.id)))
     } catch (e) {
       return planErr(c, e)

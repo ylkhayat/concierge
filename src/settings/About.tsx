@@ -57,9 +57,7 @@ export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => vo
     true,
   )
     .flatMap(([k, d]) =>
-      k === 'g h'
-        ? [row('goInbox'), row('goWork'), row('goReview'), row('goShip'), row('goAgents'), row('goAlerts'), [k, d]]
-        : [[k, d]],
+      k === 'g h' ? [row('goInbox'), row('goWork'), row('goReview'), row('goShip'), row('goAgents'), [k, d]] : [[k, d]],
     )
     .map(([k, d]) => [k, d.replace('(Review, Ship)', '(Inbox, Work)')])
     .filter(([k]) => k !== K.help && k !== K.palette)

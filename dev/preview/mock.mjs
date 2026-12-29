@@ -871,8 +871,6 @@ const json = (res, v, code = 200) => {
 }
 // what changed is said to every open page, as the server does (live.ts stale): the pages showing it read it again
 const pages = new Set()
-let kept
-const alertsNow = () => (kept ??= process.env.MOCK_ALERTS ? ALERTS_() : [])
 let STATUS = process.env.MOCK_STATUS
 const healthOf = () => ({
   spentToday: STATUS === 'degraded' ? 18.4 : 6.1,
@@ -885,12 +883,6 @@ const healthOf = () => ({
   })),
   ...(process.env.MOCK_PUBLISH && { publish: process.env.MOCK_PUBLISH }),
 })
-const pushAlerts = () => {
-  for (const r of pages) {
-    r.write(`event: alerts\ndata: ${JSON.stringify(alertsNow())}\n\n`)
-    r.signals?.()
-  }
-}
 let publishOn = process.env.MOCK_PUBLISH === 'on'
 const PUBLISH = () => ({
   publish: publishOn,
@@ -1427,54 +1419,8 @@ const mock = http
       const b = await bodyOf(req)
       return json(res, { stacks: b.stacks ?? (b.ids ?? []).map((i) => [i]) })
     }
-    // alerts the page changes or the test pushes: /alerts/seen marks them, /mock/alert?action=&tone=&who=&detail=&pr= adds an update to a PR's alert and tells every open page
-    if (p === '/alerts/seen') {
-      const b = await bodyOf(req)
-      const list = alertsNow()
-      for (const a of list) if (!b.keys || b.keys.includes(a.key)) a.seen = new Date().toISOString()
-      pushAlerts()
-      return json(res, { ok: true })
-    }
     if (p === '/mock/notice') {
       for (const say of NEWS) say(Object.fromEntries(new URL(req.url, 'http://x').searchParams))
-      return json(res, { ok: true })
-    }
-    if (p.startsWith('/mock/alert')) {
-      const q = new URL(req.url, 'http://x').searchParams,
-        list = alertsNow(),
-        n = q.get('pr') ?? '6100',
-        key = `pr:acme/app#${n}`
-      const a =
-        list.find((x) => x.key === key) ??
-        (list.unshift({
-          key,
-          kind: 'pr',
-          target: `acme/app#${n}`,
-          label: `#${n}`,
-          title: q.get('title') ?? 'A pushed alert',
-          updates: [],
-          at: '',
-        }),
-        list[0])
-      const at = new Date().toISOString()
-      a.updates.push({
-        at,
-        tone: q.get('tone') ?? 'info',
-        action: q.get('action') ?? 'run-finished',
-        source: { kind: q.get('kind') ?? 'agent', name: q.get('who') ?? 'Review' },
-        detail: q.get('detail') ?? undefined,
-        needs: q.get('needs') === '1' || undefined,
-        pin: q.get('pin') === '1' || undefined,
-        text: `${q.get('who') ?? 'Review'} ${q.get('action')}`,
-      })
-      a.at = at
-      delete a.seen
-      pushAlerts()
-      return json(res, { ok: true })
-    }
-    if (p === '/mock/reset-alerts') {
-      kept = undefined
-      pushAlerts()
       return json(res, { ok: true })
     }
     // an agent edits a PR's Board on its own (nobody asked in words): /mock/agent-edit?pr=acme/app%23104&n=5 (n operations, 1 to 9;
@@ -1595,7 +1541,6 @@ const mock = http
             ...counted(req, res.lists),
             runs: runningNow(req).runs,
             routed: deskState.routed,
-            alerts: mockOf(req) === 'empty' ? [] : alertsNow(),
             setup: inbox ? inboxSetup(inbox) : [],
             away: inboxAway(inbox).meanwhile,
             now: Date.now(),
@@ -1619,7 +1564,6 @@ const mock = http
       const news = (n) => ev('notices', [{ key: 'pr:acme/app#107', at: new Date().toISOString(), why: 'failed', title: '#107: Revise failed', body: 'Pause a seat without losing its history', ...n }]) // prettier-ignore
       NEWS.add(news)
       req.on('close', () => NEWS.delete(news))
-      ev('alerts', mockOf(req) === 'empty' ? [] : alertsNow())
       if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? ''))
         ev('health', {
           spentToday: 0,
@@ -4032,8 +3976,10 @@ const mock = http
             })),
           })),
         )
-      if (p === '/load' && STATUS) {
-        const bad = STATUS === 'degraded'
+      // (?mock=down: a machine does not answer)
+      const down = /[?&]mock=down\b/.test(req.headers.referer ?? '')
+      if (p === '/load' && (STATUS || down)) {
+        const bad = down || STATUS === 'degraded'
         return json(res, {
           tools: 0,
           runs: [
@@ -4150,7 +4096,7 @@ const mock = http
         })
       if (p === '/access')
         return json(res, { logins: ['me@acme.com', 'sam@acme.com'], you: 'me@acme.com', proxied: true, fromEnv: [] })
-      // (MOCK_ALERTS=1: the machine its alert says is asking; else none)
+      // (MOCK_JOIN=1: a machine is asking; else none)
       // what is wrong with Concierge itself: under Setup on the Inbox's own pages, and the rest on Settings → Machines
       if (p === '/here') return json(res, { ok: true })
       if (p === '/away') return json(res, { away: inboxAway(inboxMode(req)).away })
@@ -4177,7 +4123,7 @@ const mock = http
       if (p === '/machines/joins')
         return json(res, {
           joins:
-            process.env.MOCK_ALERTS === '1' && !joined
+            process.env.MOCK_JOIN === '1' && !joined
               ? [
                   {
                     id: 'x1',
@@ -4488,117 +4434,6 @@ setInterval(
     }),
   IDLE_MS / 30,
 ).unref()
-// MOCK_ALERTS=1: what happened, for the alerts panel: every action and every kind of source, some grouped, some seen,
-// system ones with their actions (MOCK_ALERTS=empty: none). /mock/alert?action=ci-red pushes one more, live, to every open page.
-function ALERTS_() {
-  if (process.env.MOCK_ALERTS === 'empty') return []
-  const at = (m) => new Date(Date.now() - m * 60_000).toISOString()
-  const U = (m, action, tone, source, detail, extra = {}) => ({
-    at: at(m),
-    tone,
-    action,
-    source,
-    detail,
-    text: `${source?.name ?? ''} ${action}${detail ? `: ${detail}` : ''}`,
-    ...extra,
-  })
-  const pr = (n, title, updates, seen) => ({
-    key: `pr:acme/app#${n}`,
-    kind: 'pr',
-    target: `acme/app#${n}`,
-    label: `#${n}`,
-    title,
-    updates,
-    at: updates.at(-1).at,
-    ...(seen && { seen: at(seen) }),
-  })
-  const tk = (id, title, updates, seen) => ({
-    key: `ticket:${id}`,
-    kind: 'ticket',
-    target: id,
-    label: id,
-    title,
-    updates,
-    at: updates.at(-1).at,
-    ...(seen && { seen: at(seen) }),
-  })
-  const sys = (id, label, updates) => ({
-    key: `system:${id}`,
-    kind: 'system',
-    target: id,
-    label,
-    title: label,
-    updates,
-    at: updates.at(-1).at,
-  })
-  const agent = (name) => ({ kind: 'agent', name }),
-    person = (name) => ({ kind: 'person', name, avatar: `https://i.pravatar.cc/32?u=${name}` })
-  return [
-    // one item with several fresh updates: a group
-    pr(6001, 'fix(billing): how billing handles a paused seat before it changes the proration path', [
-      U(70, 'run-started', 'info', agent('Revise')),
-      U(64, 'run-finished', 'ok', agent('Revise')),
-      U(40, 'ci-red', 'warn', { kind: 'ci' }, 'unit, e2e', { needs: true }),
-      U(22, 'review-posted', 'info', person('martin'), 'asked for changes'),
-      U(9, 'comment', 'you', person('lee'), '2 new comments', { needs: true }),
-      U(4, 'asks-you', 'you', agent('Revise'), 'keep the paused seat free?', { needs: true }),
-    ]),
-    tk('WA-1524', 'Paused member still gets product emails?', [
-      U(11, 'asks-you', 'you', agent('Ship'), 'only billing emails, or all?', { needs: true }),
-    ]),
-    pr(6002, 'chore(ui): tidy the seat table', [
-      U(15, 'review-requested', 'you', person('nadia'), undefined, { needs: true }),
-    ]),
-    pr(6003, 'feat(export): stream large exports', [
-      U(18, 'run-failed', 'warn', agent('Review'), 'a tool was refused twice', { needs: true }),
-    ]),
-    pr(6004, 'fix(auth): refresh the token earlier', [
-      U(26, 'ci-green', 'ok', { kind: 'ci' }),
-      U(19, 'published', 'ok', { kind: 'concierge', name: 'Publish' }, '3 PRs'),
-    ]),
-    pr(6005, 'refactor(db): split the pool', [
-      U(31, 'job-finished', 'ok', { kind: 'job', name: 'pnpm test:e2e' }, 'rerun the failed jobs'),
-      U(30, 'watch-fired', 'ok', { kind: 'concierge', name: 'Watch' }, 'merge it'),
-    ]),
-    pr(6006, 'fix(api): retry on 502', [
-      U(33, 'job-failed', 'warn', { kind: 'job', name: 'pnpm eval' }, 'exit code 1', { needs: true }),
-    ]),
-    pr(6007, 'chore(deps): bump', [
-      U(36, 'merged', 'ok', { kind: 'github', name: 'martin' }),
-      U(45, 'pushed', 'info', person('lee'), 'a1b2c3d'),
-    ]),
-    pr(6008, 'docs: runbook', [
-      U(41, 'closed', 'info', person('nadia')),
-      U(48, 'run-stuck', 'warn', agent('Review'), 'no output for 15 minutes'),
-    ]),
-    pr(6009, 'feat(ui): bookmarks', [
-      U(50, 'status-changed', 'info', { kind: 'concierge', name: 'Bookmark' }, 'Ready to merge', { pin: true }),
-      U(55, 'handed-over', 'info', agent('Ship'), 'to AC-210'),
-    ]),
-    tk('AC-210', 'Handover target', [
-      U(58, 'publish-failed', 'warn', { kind: 'concierge', name: 'Publish' }, 'the push was rejected', { needs: true }),
-      U(61, 'refused', 'warn', agent('Ship'), 'a tool was refused'),
-    ]),
-    pr(6010, 'old: already seen', [U(300, 'run-finished', 'ok', agent('Review'))], 280),
-    pr(6011, 'old: seen too', [U(500, 'review-posted', 'info', person('martin'), 'approved')], 480),
-    pr(101, 'An older alert with only its text', [
-      { at: at(75), tone: 'warn', text: 'Its run failed: a tool was refused twice.' },
-    ]),
-    sys('join-x1', 'A machine asks to join', [
-      U(6, 'machine-asks', 'warn', { kind: 'machine', name: 'mini-server' }, undefined, { needs: true }),
-    ]),
-    sys('claude-login', 'Claude sign-in', [
-      U(8, 'signin-broken', 'warn', { kind: 'concierge', name: 'Claude' }, 'agents use the token instead', {
-        needs: true,
-      }),
-    ]),
-    sys('upstream', 'Concierge updates', [U(80, 'update-available', 'info', { kind: 'concierge' }, '12 new commits')]),
-    sys('machine:studio', 'Machines', [U(90, 'machine-online', 'info', { kind: 'machine', name: 'studio' })]),
-    sys('accounts', 'Accounts', [
-      U(95, 'degraded', 'warn', { kind: 'concierge', name: 'Accounts' }, 'Claude (work) is at its limit'),
-    ]),
-  ].sort((x, y) => y.at.localeCompare(x.at))
-}
 
 // ── The front desk, as the chat box sees it (dev/overhaul/front-desk.md): GET /frontdesk, POST /frontdesk, POST /frontdesk/:id ──
 // MOCK_DESK: how many agents are at work (default 4; 0: none; off: the routes answer 404, as an older server does). A page

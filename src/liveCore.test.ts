@@ -148,8 +148,8 @@ test('a stream that goes quiet is opened again after a minute, saying the last i
 test('events of a stream already left are ignored', (t) => {
   const { sources, sent } = rig(t)
   t.mock.timers.tick(SILENT_MS)
-  sources[0].say('alerts', [], 'x:9')
-  assert.ok(!sent.some((m) => m.type === 'alerts'))
+  sources[0].say('signals', [], 'x:9')
+  assert.ok(!sent.some((m) => m.type === 'signals'))
 })
 
 test('a stream the browser gave up on is opened again, waiting longer each time up to 15 s', (t) => {

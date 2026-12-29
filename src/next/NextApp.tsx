@@ -31,14 +31,12 @@ import {
   SwatchBook,
   type LucideIcon,
   AlertTriangle,
-  Bell,
   Moon,
   Server,
   Sun,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Toaster } from 'sonner'
-import type { Alert } from '../../server/alerts.ts'
 import {
   BudgetBanner,
   CodebaseLive,
@@ -81,6 +79,7 @@ import { sayPlaceRole } from '../lib.ts'
 import { scopeDefault, setScope, useScope } from '../scope.ts'
 import { toast, TOASTER } from '../toast.ts'
 import { Caught } from '../ui/Caught.tsx'
+import { openMachines } from '../setup.ts'
 import { label, VERSION } from '../version.ts'
 import { VIEWS } from '../views.ts'
 import { useWebMcp } from '../webmcp.ts'
@@ -92,9 +91,9 @@ import { Open, type Opened } from './shell/Open.tsx'
 import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
 import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
-import { AlertsButton, AlertsPopover } from './shell/Alerts.tsx'
 import { useNotifier } from './shell/notify.ts'
-import { fixOf, StatusSlot, useTroubles, useUpdate } from './shell/Status.tsx'
+import { meWord } from './shell/statusState.ts'
+import { fixOf, StatusSlot, useUpdate } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { usePaneFocus } from './work/paneFocus.ts'
 import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
@@ -486,8 +485,7 @@ export function NextApp() {
 
   // ── keys: the places (g i, g w, …) and a list that is walked before it is opened ───────────────────────────────
   const workList = useRef<WorkList>({ query: '', tab: 'review' })
-  const alertsPop = useRef<HTMLDivElement>(null),
-    bar = useRef<HTMLElement>(null)
+  const bar = useRef<HTMLElement>(null)
   const chord = useRef(0)
   const onKey = useStable((e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -662,8 +660,7 @@ export function NextApp() {
       ]),
     ),
     p: () => go('plans'),
-    // what the rail's foot holds: the alerts, and Settings (in You)
-    a: () => document.querySelector<HTMLElement>('[data-alerts-button]')?.click(),
+    // Settings, in You
     ',': () => openSettings(),
     ...(designer && { m: () => go('design', undefined, 'map') }),
     ...(designer && !basic && { t: () => go('design', undefined, 'tokens') }),
@@ -689,8 +686,8 @@ export function NextApp() {
       onSelect: () => pickRepo(r),
     })),
   ]
-  const troubles = useTroubles()
   const update = useUpdate()
+  const onMe = meWord({ down: update.down.length, behind: update.behind && !update.busy })
   const { scope, several } = useScope()
   // You: who, then the three settings that are chosen in place (segmented rows: the menu stays open), then the ways out
   const youItems: MenuItem[] = [
@@ -746,6 +743,13 @@ export function NextApp() {
           },
         ]
       : []),
+    ...update.down.map((name) => ({
+      id: `down:${name}`,
+      label: `${name} is down`,
+      icon: Server,
+      hint: 'It does not answer. Settings, Machines',
+      onSelect: () => void openMachines(basic),
+    })),
     { id: 'settings', label: 'Settings', icon: Settings2, keys: K.goSettings, onSelect: openSettings },
     // always there: one press looks for a newer version and takes it (Settings → Machines → Updates has the steps and
     // the other machines; this is the short way). Its hint says what it found
@@ -804,9 +808,6 @@ export function NextApp() {
     openPr: goPr,
     openTicket: goTicket,
   })
-  const openAlert = useStable((a: Alert) =>
-    a.kind === 'pr' ? goPr(a.target) : a.kind === 'ticket' ? goTicket(a.target) : undefined,
-  )
   useNotifier(useNotices(), {
     open: (n) => {
       const [kind, id] = [n.key.slice(0, n.key.indexOf(':')), n.key.slice(n.key.indexOf(':') + 1)]
@@ -938,12 +939,11 @@ export function NextApp() {
             }
             foot={
               <>
-                <StatusSlot troubles={troubles} up={update} side={sidebar} onSettings={setSettingsOpen} />
-                <AlertsButton pop={alertsPop} side={sidebar} />
+                <StatusSlot up={update} side={sidebar} />
                 <Menu
                   variant="ghost"
-                  label={`${myName}: the theme, the level and Settings`}
-                  tip={sidebar ? undefined : 'You, the theme and Settings'}
+                  label={`${myName}: ${onMe ? `${onMe}, ` : ''}the theme, the level and Settings`}
+                  tip={sidebar ? undefined : `You, the theme and Settings${onMe ? `. ${onMe}` : ''}`}
                   tipSide="right"
                   side="top"
                   align="start"
@@ -951,8 +951,8 @@ export function NextApp() {
                   data-on={settingsOpen ? '' : undefined}
                   className="nav-item"
                 >
-                  {/* a newer version is out: a dot on you, and the menu's "Update Concierge" */}
-                  <NavParts label={myName} dot={update.behind && !update.busy}>
+                  {/* a machine is down, or a newer version is out: the menu has the row for each */}
+                  <NavParts label={myName} dot={onMe}>
                     <Avatar name={myName} src={me?.avatar || undefined} />
                   </NavParts>
                 </Menu>
@@ -1201,23 +1201,21 @@ export function NextApp() {
               ...own.map(asItem),
               ...moreItems,
               { separator: true },
-              ...troubles
-                .filter((t) => t.id !== 'update')
-                .map((t) => ({
-                  id: `trouble:${t.id}`,
-                  label: t.says,
-                  icon: AlertTriangle,
-                  onSelect: fixOf(t, setSettingsOpen, update.run) ?? (() => {}),
-                })),
+              ...(update.trouble
+                ? [
+                    {
+                      id: 'trouble',
+                      label: update.trouble.says,
+                      icon: AlertTriangle,
+                      onSelect: fixOf(update.trouble) ?? (() => {}),
+                    },
+                  ]
+                : []),
               ...youItems.slice(1),
             ])}
           />
         </Caught>
       )}
-      <Caught what="Alerts" line>
-        <AlertsPopover pop={alertsPop} onOpen={openAlert} onSettings={setSettingsOpen} />
-      </Caught>
-
       <Caught what="The key hints" line>
         <KeyHints />
       </Caught>
@@ -1248,7 +1246,6 @@ export function NextApp() {
               group: 'Go to' as const,
               run: p.go,
             })),
-            { id: 'alerts', label: 'Alerts', icon: Bell, keys: K.goAlerts, group: 'Go to' as const, run: chords.a },
             ...(basic ? [] : repos).map((r) => ({
               id: `map:${r}`,
               label: `Codebase: ${r}`,

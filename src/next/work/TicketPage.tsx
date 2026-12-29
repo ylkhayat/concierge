@@ -611,7 +611,7 @@ export function NextTicketThread(given: TicketThreadProps) {
           id: 'pin',
           label: pin.on ? 'Remove the bookmark' : 'Bookmark',
           icon: Bookmark,
-          hint: pin.on ? undefined : 'Keeps it on top of the list; each change of its state is an alert',
+          hint: pin.on ? undefined : 'Keeps it on top of the list',
           onSelect: pin.toggle,
         },
         ...(t.dimmed

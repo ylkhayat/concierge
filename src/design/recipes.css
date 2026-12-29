@@ -969,7 +969,6 @@ dialog.modal[data-edge='right']:not([open]) {
 .pop.tip,
 .menu-pop,
 .pop.bg-surface-2,
-.rail-pop,
 dialog.modal {
   background: var(--overlay);
 }

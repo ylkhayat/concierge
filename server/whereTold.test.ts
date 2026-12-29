@@ -116,3 +116,16 @@ test('what you set aside is back when its run fails; one that ends well stays as
   assert.deepEqual(state.aside, ['ticket:AC-1'])
   delete state.aside
 })
+
+test('the list of alerts of before is dropped; what it said of two states that differed is a condition', async () => {
+  const { stateDifferences } = await import('./app/alertsFeed.ts')
+  const { conditions } = await import('./conditions.ts')
+  stateDifferences({
+    'system:state-differed': {
+      title: 'a and b held different states',
+      updates: [{ text: 'kept as before-replace-1' }],
+    },
+    'pr:acme/app#1': { title: 'one', updates: [{ text: 'its run ended' }] },
+  })
+  assert.deepEqual(conditions().map((c) => [c.id, c.title, c.text]), [['state-differed', 'a and b held different states', 'kept as before-replace-1']]) // prettier-ignore
+})

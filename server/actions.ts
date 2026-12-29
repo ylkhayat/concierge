@@ -1277,7 +1277,7 @@ const linkChain = (top: Pr, chain: Pr[], label: string) =>
 
 /**
  * Your PRs built on each other that GitHub doesn't list as one stack (`builtOn`, read with the stacks): linked now when
- * every PR in the chain is yours, else marked `unlinked` (an alert and a "Link into stack" action). Returns the ones newly
+ * every PR in the chain is yours, else marked `unlinked` (its page says it, with a "Link into stack" action). Returns the ones newly
  * marked. Called after each poll.
  */
 export function linkStacks(prs: Pr[]): Pr[] {
